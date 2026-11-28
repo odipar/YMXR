@@ -38,6 +38,37 @@ listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
 version of the tune file bound (BINARIES.md 1), and a release's number names
 the tools rather than either.
 
+## Unreleased
+
+The handler of a target of a sync uses no register, reads its second place
+in its head, and runs copy from frame on a separate path.
+
+- **No register.** The head writes the sync with four moves of
+  immediates: before write 1 a move copies the row's fine and one the
+  row's coarse from the two places into the immediates of writes 3 and 4,
+  and each pad between writes 2 and 3 is two `tst.l` of a long of RAM, 32
+  cycles in 8 bytes. Under Hatari each sync of the kit's tunes and of
+  `ym/square-sync`, at a frame and at a tick, is 32, 32n and 32 cycles on
+  the bus, as in 0.21.0.
+- **The second place in the head.** The coarse's move reads the second
+  place in its operand, which the start, the place's reset, the step and
+  the loop write. A tick of a source's row is 312 cycles at a sync length
+  of 1, 536 at 8 and 792 at 16, against 394, 618 and 874 in 0.21.0, and
+  one that ends a pass 298, 522 and 778, against 380, 604 and 860.
+- **Copy from frame.** On copy from frame the handler runs writes 1 to 4 and
+  the end of interrupt: the frame writes the row's fine and coarse into the
+  immediates of writes 3 and 4 in the stretch that makes the row current at
+  the targets of a sync (SPEC.md 4.4.1, 5.1). A tick is 172 cycles at a sync
+  length of 1, 396 at 8 and 652 at 16, against 380, 604 and 860.
+- **Sizes.** The handler is 280 bytes an instance against 246, the plain
+  player 11,716 bytes against 11,356, and the SNDH core 12,408 against
+  12,048 (LINKER.md, BINARIES.md 2.1).
+- **The kit.** `sync-copies`, of version 15: copy from frame on two
+  targets of a sync, a deferred start that replaces one, a source of rows
+  that replaces the other and copy from frame that replaces that source,
+  and a reset of a running source's place on the third target (SPEC.md
+  7.6).
+
 ## Published
 
 ### 0.21.0, 2026-11-28
