@@ -438,8 +438,8 @@ YMXR_init:
                 ENDPIECE countedthree_1
 ; The handlers of a target of a sync, linked as the counted handler of two
 ; columns is, an instance its head and that handler, in bank 0 alone
-; (handlers.S), and the copy of the second place and the immediates of the
-; head.
+; (handlers.S), but for the second place, which is in the head, and the
+; immediates the two moves of the head write.
                 PIECE   synced_1
                 tst.w   d6
                 bne.s   .linkedsyn
@@ -451,18 +451,13 @@ YMXR_init:
                 lea     TWC_PTR1(a5),a3
                 move.l  a3,TWC_STEP1(a5)
                 move.l  a3,TWC_LOOP1W(a5)
-                lea     TWC_PTR2(a5),a3
-                move.l  a3,TWC_STEP2(a5)
+                lea     TWS_P2(a5),a3           ; the second place, the coarse's
+                move.l  a3,TWC_STEP2(a5)        ; move's operand in the head
                 move.l  a3,TWC_LOOP2W(a5)
                 lea     TWC_PTR1+PLACE_LO(a5),a3
                 move.l  a3,TWC_CNT(a5)          ; the first place, compared
                 lea     TWS_FIRST(a5),a3
                 move.l  a3,TWS_COPYA(a5)        ; the word the tick writes
-                lea     TWS_P2(a5),a3           ; the second place, copied to
-                move.l  a3,TWS_A2(a5)           ; the coarse's move
-                .if     YMXR_PCREL
-                move.l  a3,TWS_K2(a5)
-                .endif
                 lea     TWS_W4(a5),a3           ; each move's byte, to the
                 move.l  a3,TWS_V2(a5)           ; immediate of its write
                 lea     TWS_W3(a5),a3

@@ -443,6 +443,19 @@ ymxr_sreads:    dc.w    s_0-ymxr_frame+2,s_1-ymxr_frame+2,s_2-ymxr_frame+2
                 ENDPIECE sync_10
                 .endif
 
+; The second place of the handler a5 at TWC_PTR2 to the operand of the
+; coarse's move, TWS_P2, under YMXR_PCREL a displacement TWS_K2 bytes
+; longer (ticks.S, TICKW). d4 clobbered.
+                .macro  SECOND
+                .if     YMXR_PCREL
+                move.w  TWC_PTR2(a5),d4
+                add.w   #TWS_K2,d4
+                move.w  d4,TWS_P2(a5)
+                .else
+                move.l  TWC_PTR2(a5),TWS_P2(a5)
+                .endif
+                .endm
+
 ; The block of the handler of a target of a sync (handlers.S), which a
 ; link keeps for a song that starts a source on one: the start of several
 ; columns that sends a start on a target of a sync to that handler, and
@@ -536,7 +549,104 @@ ymxr_syncwide:  move.w  d4,d5
                 lea     ymxr_wcopy(pc),a2       ; are the target's (copy.S)
                 adda.w  d4,a2
                 lea     ymxr_at_synced(pc),a5
-                bra.w   ymxr_copy_twoat
+                bra.w   ymxr_scopy
+                .endif
+; The end of the start of a counted source of two columns in a tune that
+; syncs a voice, which init aims the start's branch to the vector's write
+; at (ymxr_syncaim): where a5 is the effect's handler of a target of a
+; sync, the second place, which the start wrote at TWC_PTR2, copied to
+; the coarse's move, and under YMXR_PCREL the second loop cell moved by
+; the same distance. At level 7, in the start's window. d4 clobbered.
+ymxr_syncenv:   move.l  a2,-(sp)
+                lea     ymxr_at_synced(pc),a2
+                move.w  d6,d4
+                add.w   d4,d4
+                adda.w  (a2,d4.w),a2
+                cmpa.l  a2,a5
+                movea.l (sp)+,a2
+                bne.w   ymxr_waimed
+                SECOND
+                .if     YMXR_PCREL
+                add.w   #TWS_K2,TWC_CELLS+CELL_STRIDE(a5)
+                .endif
+                bra.w   ymxr_waimed
+
+                .if     YMXR_MAP
+; The start of copy from frame on a target of a sync, as ymxr_copy_twoat
+; starts it on the counted handler of two columns, with the registers it
+; is entered with (copy.S): the places at the frame values, the second at
+; TWS_P2 (ticks.S, TICKW). At level 7 from the first write to the
+; vector's.
+ymxr_scopy:     move.w  d6,d4
+                add.w   d4,d4
+                adda.w  (a5,d4.w),a5            ; the effect's handler
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                WSLOT   TWC_SEL1,TWC_PTR1,TWC_CELLS,FX_FIRST,0
+                WSLOT   TWC_SEL2,TWS_P2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
+                move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
+                move.w  #LOOPW,TWC_LAST(a5)     ; repeating
+                move.b  #5,FX_SHAPE(a3)
+                .if     YMXR_DEFER
+                tst.b   WS_ARMING(a0)           ; an armed start (4.8)
+                bne.s   .level
+                .endif
+                lea     ymxr_timers(pc),a2
+                lsl.w   #3,d6                   ; the effect's, eight bytes a
+                movea.w (a2,d6.w),a2            ; timer
+                move.l  a5,(a2)
+.level:         move.w  (sp)+,sr
+                lea     YM_SELECT.w,a2          ; the chip's select register,
+                move.l  (sp)+,d6                ; which the frame reads it in
+                moveq   #1,d0                   ; NZ: several columns' return
+                rts
+                .endif
+
+; The place's reset of a source of several columns in a tune that syncs
+; a voice, which init aims each effect's call at (ymxr_syncaim):
+; ymxr_widereset's, or with the lookup in ymxr_xreset's, the reset where
+; the effect cuts; and where the timer runs the effect's handler of a
+; target of a sync, the second place the reset wrote at TWC_PTR2 copied
+; to the coarse's move. At level 7 from before the reset to after the
+; copy. d3 the effect, and for ymxr_xreset a3 the record; d0 to d5, a3
+; and a5 clobbered, as the reset clobbers them.
+ymxr_syncreset: move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                move.w  d3,-(sp)
+                bsr.w   ymxr_widereset
+                .if     YMXR_MAP
+                bra.s   ymxr_ssecond
+ymxr_syncxreset:
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                move.w  d3,-(sp)
+                bsr.w   ymxr_xreset
+                .endif
+ymxr_ssecond:   move.w  (sp)+,d3
+                lea     ymxr_timers(pc),a5
+                move.w  d3,d0
+                lsl.w   #3,d0
+                movea.w (a5,d0.w),a5
+                movea.l (a5),a5                 ; the running handler
+                lea     ymxr_at_synced(pc),a3
+                add.w   d3,d3
+                adda.w  (a3,d3.w),a3            ; the effect's handler of a
+                cmpa.l  a3,a5                   ; target of a sync
+                bne.s   .other
+                SECOND
+.other:         move.w  (sp)+,sr
+                rts
+; The displacement of each call, from the site of the place's reset
+; ymxr_resets has an effect, the site's word less 1.
+WCALL           equ     ymxr_tick0_wcall-ymxr_tick0_reset+2
+                .if     (ymxr_tick3_wcall-ymxr_tick3_reset+2)<>WCALL
+                .error  "effect 3 lays its reset of several columns out apart from effect 0"
+                .endif
+                .if     YMXR_MAP
+XCALL           equ     ymxr_tick0_xcall-ymxr_tick0_reset+2
+                .if     (ymxr_tick3_xcall-ymxr_tick3_reset+2)<>XCALL
+                .error  "effect 3 lays its reset of a cut out apart from effect 0"
+                .endif
                 .endif
 
 ; The displacement word of the bra.w into the pads of a handler of a
@@ -742,7 +852,7 @@ ymxr_sfirst:    movem.l d6-d7/a1/a6,-(sp)
 ; byte 10 of its bound tune (BINARIES.md 1.5), and otherwise ymxr_widestart,
 ; or ymxr_copywide for a tune that copies from frame, as ymxr_copyinit
 ; aims them, on every init. a6 the workspace; every register kept.
-ymxr_syncaim:   movem.l d1-d2/d4/a1-a4,-(sp)
+ymxr_syncaim:   movem.l d1-d2/d4/a1-a5,-(sp)
                 lea     ymxr_widestart(pc),a3
                 .if     YMXR_MAP
                 tst.b   WS_EFFECTS(a6)          ; copy from frame
@@ -772,6 +882,51 @@ ymxr_syncaim:   movem.l d1-d2/d4/a1-a4,-(sp)
                 sub.l   a1,d1
                 move.w  d1,(a1)
                 .endif
-                movem.l (sp)+,d1-d2/d4/a1-a4
+; And the counted start's branch to the vector's write at ymxr_syncenv
+; for a tune that syncs a voice, and otherwise at the write.
+                lea     ymxr_waimed(pc),a3
+                movea.l WS_TUNE(a6),a1
+                tst.b   TF_SYNC(a1)
+                bpl.s   .env
+                lea     ymxr_syncenv(pc),a3
+.env:           lea     ymxr_wenv+2(pc),a1
+                move.l  a3,d1
+                sub.l   a1,d1
+                move.w  d1,(a1)
+; And each effect's call of the place's reset of several columns, and
+; with the lookup in its call of the reset of a cut, at ymxr_syncreset
+; and ymxr_syncxreset for a tune that syncs a voice, and otherwise at
+; ymxr_widereset and ymxr_xreset.
+                lea     ymxr_widereset(pc),a3
+                .if     YMXR_MAP
+                lea     ymxr_xreset(pc),a5
+                .endif
+                movea.l WS_TUNE(a6),a1
+                tst.b   TF_SYNC(a1)
+                bpl.s   .resets
+                lea     ymxr_syncreset(pc),a3
+                .if     YMXR_MAP
+                lea     ymxr_syncxreset(pc),a5
+                .endif
+.resets:        lea     ymxr_resets(pc),a2
+                moveq   #3,d2
+.reset:         btst    d2,ymxr_k_effect+1(pc)
+                beq.s   .rnext
+                move.w  (a2),d4                 ; the site of the reset
+                lea     (a4,d4.w),a1
+                lea     WCALL-1(a1),a1
+                move.l  a3,d1
+                sub.l   a1,d1
+                move.w  d1,(a1)
+                .if     YMXR_MAP
+                lea     (a4,d4.w),a1
+                lea     XCALL-1(a1),a1
+                move.l  a5,d1
+                sub.l   a1,d1
+                move.w  d1,(a1)
+                .endif
+.rnext:         lea     RES_SIZE(a2),a2
+                dbra    d2,.reset
+                movem.l (sp)+,d1-d2/d4/a1-a5
                 rts
                 ENDPIECE synced_4

@@ -629,15 +629,15 @@ q\{ct}:         bra.w   \{tick}_done
 ; effect shares: the effect alone is here, since the branch that
 ; reaches it has a byte's displacement and the routine is further off.
 \{tick}_wrow:   moveq   #(\fx-WS_FX)/FX_SIZE,d3
-                bsr.w   ymxr_widereset
-                bra.s   \{tick}_done
+\{tick}_wcall:  bsr.w   ymxr_widereset          ; ymxr_syncreset in a tune
+                bra.s   \{tick}_done            ; that syncs a voice
                 .if     YMXR_MAP
 ; The place's reset in a tune that cuts a source, through the running
 ; cut (ymxr_xreset).
 \{tick}_xrow:   lea     \fx(a0),a3             ; the record
                 moveq   #(\fx-WS_FX)/FX_SIZE,d3
-                bsr.w   ymxr_xreset
-                bra.s   \{tick}_done
+\{tick}_xcall:  bsr.w   ymxr_xreset             ; ymxr_syncxreset in a tune
+                bra.s   \{tick}_done            ; that syncs a voice
                 .endif
 
 \{tick}_place:
