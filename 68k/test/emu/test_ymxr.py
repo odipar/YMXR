@@ -4598,6 +4598,10 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                     kind = "mapped " + kind
                 if copy:
                     kind = "copy %s %s" % (copy, "move" if moved else then)
+                if model.syncing(i):
+                    # the handler of a target of a sync, and its path of
+                    # copy from frame (68k/player/ticks.S, TICKW)
+                    kind = ("synced copy " if copy else "synced ") + then
                 elif crun:
                     # the counted handler of a cut, by the source's shape
                     kind = "cut %s%s %s" % ("mapped " if mapping else "",
@@ -5714,6 +5718,45 @@ def frame_registers(at, code, symbols, cycles_of, frames):
         cycles._settle(None)
         out.append(cycles.spent["registers"] - before)
     return out
+
+
+def synced_read(general):
+    """performance.md's section on a tick of a target of a sync against
+    the kit's ticks of that handler, on the player as it is: a row
+    written, the end of a pass and copy from frame, each at the sync
+    lengths 1, 8 and 16, a pad of 32 cycles a step between them
+    (68k/player/ticks.S, TICKW)."""
+    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    if "\n## A tick of a target of a sync\n" not in text:
+        return ["performance.md has no section on a tick of a target of a sync"]
+    section = text[text.index("\n## A tick of a target of a sync\n") + 1:]
+    section = section[:section.index("\n## ")] if "\n## " in section else section
+    counted = {}
+    for kind, spent in general.items():
+        counted.setdefault(kind.replace(" alone", ""), set()).update(spent)
+    stale = []
+    for row, kind in (("a row written, the places stepped", "synced on"),
+                      ("the end, the places to row `RR`", "synced loop"),
+                      ("copy from frame", "synced copy loop")):
+        m = re.search(r"^\| %s \| ([\d,]+) \| ([\d,]+) \| ([\d,]+) \|$" % re.escape(row),
+                      section, re.M)
+        spent = counted.get(kind, set())
+        if not spent:
+            stale.append("the kit runs no tick of a target of a sync as %s" % kind)
+            continue
+        least = min(spent)
+        want = (least, least + 7 * 32, least + 15 * 32)
+        missing = [w for w in want[1:] if w not in spent]
+        if missing:
+            stale.append("the kit runs %s at %s cycles, without %s" % (
+                kind, sorted(spent), missing))
+        if not m:
+            stale.append("performance.md's section on a tick of a target of a sync has no"
+                         " row \"%s\"" % row)
+        elif tuple(int(x.replace(",", "")) for x in m.groups()) != want:
+            stale.append("performance.md reads %s for %s of a target of a sync, and the rig"
+                         " counts %s" % (m.groups(), row, want))
+    return stale
 
 
 def copy_read(code, symbols, cycles_of):
@@ -9234,6 +9277,9 @@ def main():
             # as it is
             stale += cut_read(code, symbols, cycles_of, general)
             stale += copy_read(code, symbols, cycles_of)
+    if costs and kit and not args and PCREL and not LEAN:
+        # the kit's ticks of a target of a sync against performance.md
+        stale += synced_read(general)
     if costs and fixtures and PCREL and not LEAN:
         # plan.md's shares, gates and parts over the eleven fixtures
         stale += plan_read(walker or FrameWalk(cycles_of, code, symbols), tunes, measured)

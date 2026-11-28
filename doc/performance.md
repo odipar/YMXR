@@ -723,10 +723,37 @@ value, a period 32,768 more than the row's, which the kit's `envelope`
 tune does on its first source's last two rows, 800 and then 33,696, its
 928 with the marker.
 
-The player is 11,356 bytes, 1,224 of them the counted shapes' twelve
+The player is 11,716 bytes, 1,224 of them the counted shapes' twelve
 instances, four each of one, two and three columns. Where a tick reads an
-absolute address, 11,016 bytes and 1,320, instances of 110 bytes against
+absolute address, 11,382 bytes and 1,320, instances of 110 bytes against
 the marked shape's 102 for two columns.
+
+## A tick of a target of a sync
+
+A start on `syncToneA` to `syncToneC`, targets 25 to 27, runs the counted
+handler of two columns with the sync of SPEC.md 1.12.3 at its head, the
+handler of a target of a sync (LINKER.md). Its four writes are moves of
+immediates, and the head uses no register: before write 1 a move copies the
+row's fine from the first place into the immediate of write 3, and one the
+row's coarse from the second place into that of write 4, and each of the 15
+pads between writes 2 and 3 is two `tst.l` of a long of RAM, 32 cycles in 8
+bytes. On copy from frame the handler runs a separate path, writes 1 to 4
+and the end of interrupt: the frame writes the row's fine and coarse into
+the two immediates in the stretch that makes the row current at the targets
+of a sync (SPEC.md 4.4.1, 5.1).
+
+The rig counts these on the kit's tunes, on the player as it is, at sync
+lengths of 1, 8 and 16, a pad of 32 cycles a step between them:
+
+| tick | 1 | 8 | 16 |
+|---|---|---|---|
+| a row written, the places stepped | 312 | 536 | 792 |
+| the end, the places to row `RR` | 298 | 522 | 778 |
+| copy from frame | 172 | 396 | 652 |
+
+In 0.21.0 the head saved three registers on the stack and read the row
+through a0: 394, 618 and 874 cycles on the path that writes a row, and 380,
+604 and 860 on the path that ends a pass, which copy from frame ran.
 
 ## A tick through an absolute address
 
@@ -792,11 +819,11 @@ reports -1 for one further off (BINARIES.md 1.5), and the layouts put a
 tune's DTX1 tables before its image and a set's subtunes before the
 images, so the rows of the tune a host loads are beside the player at any
 length of image. A host that places them further off assembles this build,
-which is 11,016 bytes against 11,356. Two figures move against each other:
+which is 11,382 bytes against 11,716. Two figures move against each other:
 a place is a word where it was a long, which shortens a timer's handlers
 by 48 bytes, and a start does the arithmetic that turns a row's address
 into a displacement, 38 bytes more of the timer's frame code. The init and
-the routines the four timers share, the reach check among them, are 380
+the routines the four timers share, the reach check among them, are 374
 bytes more.
 
 What the two cores do to a tune, under Hatari over 900 frames of Turrican -
@@ -874,15 +901,15 @@ target, source or control column through a test of the pending start,
 about 50 cycles a start and 22 a stop or a retune.
 
 The second bank, the installers, the stubs and the stop's write-back make
-the player 16,230 bytes against 11,356, and 16,070 against 11,016 where a
+the player 16,590 bytes against 11,716, and 16,436 against 11,382 where a
 tick reads an absolute address. Each handler gains a stub: an instance of
 the wide handler is 106 bytes against 102, and of the marked shape of two
 columns 98 against 94.
 
-The lookup in, `YMXR_MAP=1`, makes the player 30,306 bytes against 11,356,
-and 29,812 against 11,016 where a tick reads an absolute address. With the
-deferred start in as well, 42,714 against 16,230, and 42,466 against
-16,070.
+The lookup in, `YMXR_MAP=1`, makes the player 30,778 bytes against 11,716,
+and 30,490 against 11,382 where a tick reads an absolute address. With the
+deferred start in as well, 43,704 against 16,590, and 43,150 against
+16,436.
 
 ## A cut
 
@@ -981,18 +1008,18 @@ which starts four sources: 9,772 cycles, four through a transformation,
 two of them under a cut, and 9,562, four of two and three columns under a
 cut.
 
-The player with the lookup in is 30,306 bytes against 21,966 in release
-0.15.0, before the cut, and 29,812 against 23,256 where a tick reads an
-absolute address; with the deferred start in as well, 42,714 against
-35,908, and 42,466 against 37,954. Of the 8,340 bytes it is longer than in
+The player with the lookup in is 30,778 bytes against 21,966 in release
+0.15.0, before the cut, and 30,490 against 23,256 where a tick reads an
+absolute address; with the deferred start in as well, 43,704 against
+35,908, and 43,150 against 37,954. Of the 8,812 bytes it is longer than in
 that release, 3,264 are the cut's blocks, which a link leaves out of the
 player of a song that cuts no source (LINKER.md): 2,744 of routines and
 130 of each effect's frame code. With the deferred start in, the blocks
-are 3,740 of the 6,806. The blocks of copy from frame, which a link keeps
+are 3,740 of the 7,796. The blocks of copy from frame, which a link keeps
 only for a song that copies from frame, are 2,816 bytes of the rest, and
 2,926 with the deferred start in (Copy from frame). The blocks of the sync
 and of the handler of its targets, which a link keeps only for a song that
-syncs a voice, are 3,668 bytes, and 3,960 with the deferred start in
+syncs a voice, are 4,276 bytes, and 4,574 with the deferred start in
 (LINKER.md).
 
 ## Copy from frame
