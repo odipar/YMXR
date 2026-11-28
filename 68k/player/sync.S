@@ -253,12 +253,12 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 bra.w   ymxr_noise
 
 ; The sync of a voice (1.12.3), at level 7: 0 to the coarse register, d3,
-; and a step later 0 to the fine one, d2; then a5 bytes into the pads of
-; a tick's sync (ticks.S, SPADS), the sync length's, each a step, and the
-; fine in d1 to the fine register; a step later the coarse register and
-; its value, d0. A step is 32 cycles, and SSYNC_STEP1 to SSYNC_STEP3 are
-; the nops that time the three gaps as SYNC_STEP1 to SYNC_STEP3 time a
-; tick's (ticks.S). a2 the select register; d2 clobbered.
+; and a step later 0 to the fine one, d2; then a5 bytes into the frame's
+; pads (ticks.S, SPADS), the sync length's, each a step, and the fine in
+; d1 to the fine register; a step later the coarse register and its
+; value, d0. A step is 32 cycles, and SSYNC_STEP1 to SSYNC_STEP3 are the
+; nops that time the three gaps as SYNC_STEP1 to SYNC_STEP3 time a tick's
+; (ticks.S). a2 the select register; d2 clobbered.
 SSYNC_STEP1     equ     4
 SSYNC_STEP2     equ     0
 SSYNC_STEP3     equ     4
@@ -547,10 +547,10 @@ ymxr_syncwide:  move.w  d4,d5
 ; makes its row current, whose first tick has the row's sync length
 ; (SPEC.md 5.1).
                 .even
-ymxr_sdisp:     dc.w    TWS_D1,TWS_D1-(1*PAD),TWS_D1-(2*PAD),TWS_D1-(3*PAD)
-                dc.w    TWS_D1-(4*PAD),TWS_D1-(5*PAD),TWS_D1-(6*PAD),TWS_D1-(7*PAD)
-                dc.w    TWS_D1-(8*PAD),TWS_D1-(9*PAD),TWS_D1-(10*PAD),TWS_D1-(11*PAD)
-                dc.w    TWS_D1-(12*PAD),TWS_D1-(13*PAD),TWS_D1-(14*PAD),TWS_D1-(15*PAD)
+ymxr_sdisp:     dc.w    TWS_D1,TWS_D1-(1*TPAD),TWS_D1-(2*TPAD),TWS_D1-(3*TPAD)
+                dc.w    TWS_D1-(4*TPAD),TWS_D1-(5*TPAD),TWS_D1-(6*TPAD),TWS_D1-(7*TPAD)
+                dc.w    TWS_D1-(8*TPAD),TWS_D1-(9*TPAD),TWS_D1-(10*TPAD),TWS_D1-(11*TPAD)
+                dc.w    TWS_D1-(12*TPAD),TWS_D1-(13*TPAD),TWS_D1-(14*TPAD),TWS_D1-(15*TPAD)
 ymxr_sv:        dc.b    0,0,0,0
 ymxr_sfresh:    dc.b    0,0,0,0
                 .if     YMXR_MAP
