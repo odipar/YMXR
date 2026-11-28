@@ -1953,9 +1953,9 @@ of `mapped.ymxr`, a tune of version 10, of `cut.ymxr`, a tune of version
 tune of version 12, of `sync.ymxr`, a tune of version 13, of
 `sync-targets.ymxr`, a tune of version 13, of `sync-volume.ymxr`, a tune
 of version 13, of `sync-even.ymxr`, a tune of version 15, of
-`sync-heads.ymxr`, a tune of version 15, and the empty record of
-`wrong-version.ymxr` included, each with the sha256 and the length
-`MANIFEST.txt` lists.
+`sync-heads.ymxr`, a tune of version 15, of `sync-copies.ymxr`, a tune of
+version 15, and the empty record of `wrong-version.ymxr` included, each
+with the sha256 and the length `MANIFEST.txt` lists.
 
 ---
 

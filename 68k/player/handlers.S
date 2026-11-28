@@ -1309,6 +1309,24 @@ TWS_V1          equ     ymxr_syn0_ptr1-ymxr_syn0+6
                 .endif
 TWS_W3          equ     ymxr_syn0_w3-ymxr_syn0+3
 TWS_W4          equ     ymxr_syn0_c2-ymxr_syn0+4
+; The two branches and the word a start of copy from frame writes (ticks.S,
+; TICKW): the displacement of the first select's slot's bra.s, to the
+; fine's move or to write 1; that of the bra.w after the coarse, to the
+; test of the last row or to the path that ends a pass; and the loop word
+; of copy from frame, a bra.s past the loop's moves.
+TWS_ENTRY       equ     ymxr_syn0_sel1-ymxr_syn0+1
+TWS_ENTRYW      equ     ymxr_syn0_ptr1-ymxr_syn0_sel1-2
+TWS_ENTRYC      equ     (ymxr_syn0_c1-ymxr_syn0_sel1-2)&$FF
+TWS_END         equ     ymxr_syn0_end-ymxr_syn0+2
+TWS_ENDW        equ     ymxr_syn0_cnt-ymxr_syn0_end-2
+TWS_ENDC        equ     ymxr_syn0_last-ymxr_syn0_end-2
+TWS_COPYW       equ     $6000|(ymxr_syn0_lend-ymxr_syn0_last-2)
+                .if     (ymxr_syn0_sel1-ymxr_syn0_c1+2)>128
+                .error  "write 1 of a handler of a target of a sync is past its first slot's bra.s"
+                .endif
+                .if     ((ymxr_syn0_lend-ymxr_syn0_last-2)=0)|((ymxr_syn0_lend-ymxr_syn0_last-2)>127)
+                .error  "the loop word of copy from frame on a target of a sync is no bra.s"
+                .endif
                 .if     (ymxr_syn0_bcs-ymxr_syn0+1)<>TWC_SEL2
                 .error  "the bcs.s of a handler of a target of a sync is apart from TWC_SEL2"
                 .endif
