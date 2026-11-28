@@ -1291,20 +1291,20 @@ TWS_D1          equ     ymxr_syn0_w3-ymxr_syn0_first-2
                 .if     (ymxr_syn0_w3-ymxr_syn0_pads)<>(PADS*TPAD)
                 .error  "the pads of a handler of a target of a sync are not TPAD bytes each"
                 .endif
-; The addresses the link writes (init.S): the operand the copy of the
-; second place writes, and under YMXR_PCREL the add after it, the operand
-; of the coarse's move; the operand that move writes, the immediate of
-; the coarse's write; and the operand the fine's move writes, the
-; immediate of the fine's write. The fine's move reads the first place,
-; at TWC_PTR1, and the bcs.s after it has its displacement at TWC_SEL2.
-TWS_A2          equ     ymxr_syn0_head-ymxr_syn0+4
-TWS_P2          equ     ymxr_syn0_v2-ymxr_syn0+2
+; The second place, the operand of the coarse's move, which the link aims
+; the step and the loop at (init.S) and a start and the place's reset
+; write (sync.S); the distance a place moves from TWC_PTR2 to there, which
+; under YMXR_PCREL a copy adds; and the addresses the link writes into the
+; two moves, the immediates of the coarse's write and of the fine's. The
+; fine's move reads the first place, at TWC_PTR1, and the bcs.s after it
+; has its displacement at TWC_SEL2.
+TWS_P2          equ     ymxr_syn0_head-ymxr_syn0+2
+TWS_K2          equ     TWC_PTR2-TWS_P2
                 .if     YMXR_PCREL
-TWS_K2          equ     ymxr_syn0_k2-ymxr_syn0+4
-TWS_V2          equ     ymxr_syn0_v2-ymxr_syn0+4
+TWS_V2          equ     ymxr_syn0_head-ymxr_syn0+4
 TWS_V1          equ     ymxr_syn0_ptr1-ymxr_syn0+4
                 .else
-TWS_V2          equ     ymxr_syn0_v2-ymxr_syn0+6
+TWS_V2          equ     ymxr_syn0_head-ymxr_syn0+6
 TWS_V1          equ     ymxr_syn0_ptr1-ymxr_syn0+6
                 .endif
 TWS_W3          equ     ymxr_syn0_w3-ymxr_syn0+3

@@ -262,8 +262,8 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     \sync
 ; With \sync, the handler of a target of a sync (SPEC.md 5.1): the head
 ; below, before the first byte, which the first read's slot branches to,
-; and the first select's slot to the head; the slot keeps the register at
-; +3, where a start writes it and the remap and the recut read it. At the
+; and the first select's slot to that; the slot keeps the register at +3,
+; where a start writes it and the remap and the recut read it. At the
 ; timer's level, which masks every other timer, the head writes the sync
 ; of SPEC.md 1.12.3 from the row at the places: 0 to the voice's coarse
 ; register, 0 to its fine one a step later, n steps later the row's fine
@@ -278,14 +278,13 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; The head uses no register. The row's fine and coarse are immediates of
 ; their writes, which a move fills from each column's place before the
 ; first write: the fine's in the first read's slot, its operand at
-; TWC_PTR1 the first place, and the coarse's in the head, its operand a
-; copy the head makes of the second place at TWC_PTR2, where the start,
-; the place's reset, the step and the loop write it; under YMXR_PCREL a
-; place is a displacement from its operand, so the copy adds the distance
-; between the two. A branch is between the copy and the move: the rig's
-; emulator translates a run of instructions up to its branch once, and a
-; move later in the run of the copy would read the operand as it was. The
-; link writes the addresses of the head (init.S).
+; TWC_PTR1 the first place, and the coarse's in the head, its operand the
+; second place, at TWS_P2, where the start, the place's reset, the step
+; and the loop write it (sync.S, init.S). A tick reads each place before
+; it steps it, and a branch is between the step and the next tick's read:
+; the rig's emulator translates a run of instructions up to its branch
+; once, and a read later in the run of a write would read the operand as
+; it was.
 \{name}_pads:
                 TPADS
 \{name}_w3:     move.b  #0,YM_SELECT+2.w        ; +3: the row's fine
@@ -294,15 +293,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_rowl:   move.w  #0,($12345678).l        ; the row's coarse; +2 the row's
                 bra.w   \{name}_cnt             ; length, +4 the first word's
                 .if     YMXR_PCREL              ; address
-\{name}_head:   move.w  \{name}_p2(pc),($12345678).l ; +4: the coarse's
-\{name}_k2:     addi.w  #\{name}_p2-\{name}_v2-2,($12345678).l ; move's
-                bra.w   \{name}_ptr1            ; operand, +4 the same
-\{name}_v2:     move.b  \{name}_v2(pc),($12345678).l ; +2 the copy, +4 the
-                .else                           ; coarse's immediate
-\{name}_head:   move.l  \{name}_p2(pc),($12345678).l
-                bra.w   \{name}_ptr1
-\{name}_v2:     move.b  ($12345678).l,($12345678).l ; +2 the copy, +6 the
-                .endif                          ; coarse's immediate
+\{name}_head:   move.b  \{name}_head(pc),($12345678).l ; +2 the second place,
+                .else                           ; +4 the coarse's immediate
+\{name}_head:   move.b  ($12345678).l,($12345678).l ; +2 the second place,
+                .endif                          ; +6 the coarse's immediate
 \{name}_c1:     move.l  #$01000000,YM_SELECT.w  ; +2: the coarse register, its 0
                 NOPS    SYNC_STEP1
 \{name}_f1:     move.l  #$00000000,YM_SELECT.w  ; +2: the fine register, its 0
@@ -310,22 +304,24 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_first:  bra.w   \{name}_w3              ; +2: the sync length's
 \name:
                 MARK    \colour
-\{name}_sel1:   bra.s   \{name}_head
+\{name}_sel1:   bra.s   \{name}_ptr1
                 dc.b    0,8                     ; +3: the first register
                 dc.w    0
 ; The slots of TWC's two selects and two reads: the fine's move, a bcs.s,
-; the branch to the coarse's move, and the second place at TWC_PTR2. The
-; move clears C, so the bcs.s falls through, and its displacement is the
-; byte at TWC_SEL2, where a start writes the second column's register.
+; the branch to the head, and four bytes at TWC_PTR2, where a start and
+; the place's reset write the second place before they copy it to
+; TWS_P2. The move clears C, so the bcs.s falls through, and its
+; displacement is the byte at TWC_SEL2, where a start writes the second
+; column's register.
                 .if     YMXR_PCREL
 \{name}_ptr1:   move.b  \{name}_last(pc),($12345678).l ; +2 the first place,
 \{name}_bcs:    bcs.s   \{name}_ptr1            ; +4 the fine's immediate
-                bra.w   \{name}_v2
+                bra.w   \{name}_head
 \{name}_p2:     dc.w    0,0
                 .else
 \{name}_ptr1:   move.b  ($12345678).l,($12345678).l ; +2 the first place,
 \{name}_bcs:    bcs.s   \{name}_ptr1            ; +6 the fine's immediate
-                bra.w   \{name}_v2
+                bra.w   \{name}_head
 \{name}_p2:     dc.l    0
                 dc.w    0
                 .endif

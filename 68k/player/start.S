@@ -443,6 +443,7 @@ ymxr_wstart_handler equ *
                 move.b  #3,FX_SHAPE(a3)
 ; The vector, at level 7: a tick due in the window fires once it points
 ; at the new handler.
+ymxr_waimed     equ     *
 .aimed:
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; an armed start (4.8)
@@ -533,6 +534,9 @@ ymxr_wstart_handler equ *
                 move.w  d4,TWC_LASTP(a5)
                 move.b  #5,FX_SHAPE(a3)
                 move.w  (sp)+,(sp)              ; the level pushed, over R
+; The branch to the vector's write, which init aims at ymxr_syncenv for a
+; tune that syncs a voice (sync.S, ymxr_syncaim).
+ymxr_wenv       equ     *
                 bra.w   .aimed
 .cwideaim:      moveq   #0,d5
                 move.b  FX_TARGET(a3),d5
