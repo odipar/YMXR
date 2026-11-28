@@ -201,8 +201,6 @@ EVEN = 14
 LENGTH = 15
 # The first target of a sync, syncToneA (SPEC.md 2.1).
 SYNC_TARGET = 25
-# The bytes of a pad of a sync, each a step (68k/player/ticks.S, PAD).
-SYNC_PAD = 4
 
 # Bit 31 of a source's index entry: the source's rows are whole bytes and
 # a player counts them (SPEC.md 3.1).
@@ -4568,13 +4566,14 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             moved = copy and aimed(m, symbols, i)
             if fx.get("synced"):
                 # the word the frame writes, the displacement of the bra.w
-                # into the pads of n - 1 steps, SYNC_PAD bytes a pad
+                # into the pads of n - 1 steps, TPAD bytes a pad
                 # (68k/player/ticks.S, TICKW)
                 first = symbols["ymxr_syn%d_first" % i]
                 one = symbols["ymxr_syn%d_w3" % i] - first - 2
-                assert m.word(CODE + first + 2) == (one - SYNC_PAD * fx["first"]) & 0xFFFF, \
+                pad = equate("TPAD", symbols)
+                assert m.word(CODE + first + 2) == (one - pad * fx["first"]) & 0xFFFF, \
                     "frame %d: a tick of effect %d syncs for %d steps, not %d" % (
-                        f, i, (one - (m.word(CODE + first + 2) - 0x10000)) // SYNC_PAD + 1,
+                        f, i, (one - (m.word(CODE + first + 2) - 0x10000)) // pad + 1,
                         fx["first"] + 1)
             want, then = model.tick(i)
             if cycles:

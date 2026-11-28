@@ -1280,7 +1280,7 @@ TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
 ; which the frame writes (ymxr_sfirst): the displacement of the bra.w
 ; into the pads and the immediate the tick writes it from; that
 ; displacement's address, which the link writes into the immediate's
-; move; and the displacement of a sync length of 1, PAD bytes a pad.
+; move; and the displacement of a sync length of 1, TPAD bytes a pad.
 TWS_F1          equ     ymxr_syn0_f1-ymxr_syn0+2
 TWS_C1          equ     ymxr_syn0_c1-ymxr_syn0+2
 TWS_C2          equ     ymxr_syn0_c2-ymxr_syn0+2
@@ -1288,8 +1288,32 @@ TWS_FIRST       equ     ymxr_syn0_first-ymxr_syn0+2
 TWS_ROWL        equ     ymxr_syn0_rowl-ymxr_syn0+2
 TWS_COPYA       equ     ymxr_syn0_rowl-ymxr_syn0+4
 TWS_D1          equ     ymxr_syn0_w3-ymxr_syn0_first-2
-                .if     (ymxr_syn0_w3-ymxr_syn0_pads)<>(PADS*PAD)
-                .error  "the pads of a handler of a target of a sync are not PAD bytes each"
+                .if     (ymxr_syn0_w3-ymxr_syn0_pads)<>(PADS*TPAD)
+                .error  "the pads of a handler of a target of a sync are not TPAD bytes each"
+                .endif
+; The addresses the link writes (init.S): the operand the copy of the
+; second place writes, and under YMXR_PCREL the add after it, the operand
+; of the coarse's move; the operand that move writes, the immediate of
+; the coarse's write; and the operand the fine's move writes, the
+; immediate of the fine's write. The fine's move reads the first place,
+; at TWC_PTR1, and the bcs.s after it has its displacement at TWC_SEL2.
+TWS_A2          equ     ymxr_syn0_head-ymxr_syn0+4
+TWS_P2          equ     ymxr_syn0_v2-ymxr_syn0+2
+                .if     YMXR_PCREL
+TWS_K2          equ     ymxr_syn0_k2-ymxr_syn0+4
+TWS_V2          equ     ymxr_syn0_v2-ymxr_syn0+4
+TWS_V1          equ     ymxr_syn0_ptr1-ymxr_syn0+4
+                .else
+TWS_V2          equ     ymxr_syn0_v2-ymxr_syn0+6
+TWS_V1          equ     ymxr_syn0_ptr1-ymxr_syn0+6
+                .endif
+TWS_W3          equ     ymxr_syn0_w3-ymxr_syn0+3
+TWS_W4          equ     ymxr_syn0_c2-ymxr_syn0+4
+                .if     (ymxr_syn0_bcs-ymxr_syn0+1)<>TWC_SEL2
+                .error  "the bcs.s of a handler of a target of a sync is apart from TWC_SEL2"
+                .endif
+                .if     (ymxr_syn0_p2-ymxr_syn0)<>TWC_PTR2
+                .error  "the second place of a handler of a target of a sync is apart from TWC"
                 .endif
 
                 .if     YMXR_DEFER
