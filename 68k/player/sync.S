@@ -556,7 +556,8 @@ ymxr_syncwide:  move.w  d4,d5
 ; at (ymxr_syncaim): where a5 is the effect's handler of a target of a
 ; sync, the second place, which the start wrote at TWC_PTR2, copied to
 ; the coarse's move, and under YMXR_PCREL the second loop cell moved by
-; the same distance. At level 7, in the start's window. d4 clobbered.
+; the same distance; and the handler of a source's rows (ticks.S, TICKW).
+; At level 7, in the start's window. d4 clobbered.
 ymxr_syncenv:   move.l  a2,-(sp)
                 lea     ymxr_at_synced(pc),a2
                 move.w  d6,d4
@@ -569,13 +570,18 @@ ymxr_syncenv:   move.l  a2,-(sp)
                 .if     YMXR_PCREL
                 add.w   #TWS_K2,TWC_CELLS+CELL_STRIDE(a5)
                 .endif
+                move.b  #TWS_ENTRYW,TWS_ENTRY(a5)
+                move.w  #TWS_ENDW,TWS_END(a5)
                 bra.w   ymxr_waimed
 
                 .if     YMXR_MAP
 ; The start of copy from frame on a target of a sync, as ymxr_copy_twoat
 ; starts it on the counted handler of two columns, with the registers it
-; is entered with (copy.S): the places at the frame values, the second at
-; TWS_P2 (ticks.S, TICKW). At level 7 from the first write to the
+; is entered with (copy.S): the handler of copy from frame on a target of
+; a sync (ticks.S, TICKW), its places at the frame values, the second at
+; TWS_P2, its loop word, and the frame values of the start in the
+; immediates of the fine's write and the coarse's, which the frame writes
+; from then on (ymxr_sfirst). At level 7 from the first write to the
 ; vector's.
 ymxr_scopy:     move.w  d6,d4
                 add.w   d4,d4
@@ -585,8 +591,14 @@ ymxr_scopy:     move.w  d6,d4
                 WSLOT   TWC_SEL1,TWC_PTR1,TWC_CELLS,FX_FIRST,0
                 WSLOT   TWC_SEL2,TWS_P2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
                 move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
-                move.w  #LOOPW,TWC_LAST(a5)     ; repeating
+                move.w  #TWS_COPYW,TWC_LAST(a5) ; repeating
                 move.b  #5,FX_SHAPE(a3)
+                move.b  #TWS_ENTRYC,TWS_ENTRY(a5)
+                move.w  #TWS_ENDC,TWS_END(a5)
+                movea.l FX_FIRST(a3),a2
+                move.b  (a2),TWS_W3(a5)
+                movea.l FX_FIRST2(a3),a2
+                move.b  (a2),TWS_W4(a5)
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; an armed start (4.8)
                 bne.s   .level
@@ -804,6 +816,8 @@ ymxr_sfirst:    movem.l d6-d7/a1/a6,-(sp)
                 move.w  d1,TWS_ROWL-TWS_FIRST(a3)
                 move.b  d2,(a5)
                 move.b  d5,FV_STRIDE(a5)
+                move.b  d2,TWS_W3-TWS_FIRST(a3)
+                move.b  d5,TWS_W4-TWS_FIRST(a3)
                 move.w  d6,sr
                 bra.s   .done
                 .endif
@@ -833,12 +847,16 @@ ymxr_sfirst:    movem.l d6-d7/a1/a6,-(sp)
                 move.w  d1,TWS_ROWL-TWS_FIRST(a3)
                 move.b  d2,(a5)
                 move.b  d5,FV_STRIDE(a5)
+                move.b  d2,TWS_W3-TWS_FIRST(a3)
+                move.b  d5,TWS_W4-TWS_FIRST(a3)
 .cslot:         movea.l (a1)+,a3
                 move.w  (a1)+,(a3)
                 move.w  (a1)+,TWS_ROWL-TWS_FIRST(a3)
-                movea.l (a1)+,a3
-                move.b  (a1)+,(a3)
-                move.b  (a1)+,FV_STRIDE(a3)
+                movea.l (a1)+,a5
+                move.b  (a1),(a5)
+                move.b  (a1)+,TWS_W3-TWS_FIRST(a3)
+                move.b  (a1),FV_STRIDE(a5)
+                move.b  (a1)+,TWS_W4-TWS_FIRST(a3)
                 cmpa.l  a6,a1
                 bne.s   .cslot
                 move.w  d6,sr

@@ -20,9 +20,11 @@ import org.ymxs.YMXS.Effect;
 import org.ymxs.YMXS.Identity;
 import org.ymxs.YMXS.Pair;
 import org.ymxs.YMXS.Register;
+import org.ymxs.YMXS.Retune;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Timer;
+import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Transformation;
 import org.ymxs.YMXS.Two;
 import org.ymxs.YMXS.Voice;
@@ -289,6 +291,66 @@ class SyncTest {
                     lengths.getOrDefault(r, Map.of())));
         }
         return new org.ymxs.YMXS.Tune("Ticks of a sync", "", "SyncTest", 50,
+                Tunes.repeating(rows, 0));
+    }
+
+    /** Copy from frame on the targets of a sync, for the kit: copy from
+     *  frame on syncToneA on Timer A from row 1, which a deferred start of a
+     *  drum on setR8 at row 12 replaces at the next tick; a source of four
+     *  rows on syncToneB on Timer B from row 2, whose timer and place a row
+     *  resets at row 6, the timer running; and copy from frame on syncToneC on
+     *  Timer C from row 3, a source of rows on the same target from row 7
+     *  at the running row, and copy from frame again from row 10. Rows set
+     *  the periods of voices A and C while copy from frame runs on them,
+     *  and the sync lengths 1, 8 and 16; Timer B stops at row 16, and A and
+     *  C at row 17. */
+    static org.ymxs.YMXS.Tune copies() {
+        Pair steps = new Pair("steps", Tunes.repeating(List.of(new Two(150, 0),
+                new Two(140, 0), new Two(130, 1), new Two(120, 0)), 0));
+        Single drum = new Single("drum", Tunes.once(List.of(15, 12, 9, 6)));
+        int count = 20;
+        List<Map<Timer, Effect>> effects = new ArrayList<>();
+        List<Map<Register, Integer>> registers = new ArrayList<>();
+        for (int r = 0; r < count; r++) {
+            effects.add(new EnumMap<>(Timer.class));
+            registers.add(new EnumMap<>(Register.class));
+        }
+        effects.get(1).put(Timer.A, Tunes.copying(Tunes.target(25), Chip.prescaler(10), 100,
+                true, true, false, Tunes.NO_PARTS, new Cut(0, 0)));
+        effects.get(2).put(Timer.B, Tunes.starting(Tunes.target(26), steps,
+                Chip.prescaler(10), 80, true, true, false, Tunes.NO_PARTS, new Cut(0, 3)));
+        effects.get(3).put(Timer.C, Tunes.copying(Tunes.target(27), Chip.prescaler(10), 120,
+                true, true, false, Tunes.NO_PARTS, new Cut(0, 0)));
+        effects.get(6).put(Timer.B, new Retune(new Timing(Chip.prescaler(10), 80, true, true)));
+        effects.get(7).put(Timer.C, Tunes.starting(Tunes.target(27), steps,
+                Chip.prescaler(10), 120, false, false, false, Tunes.NO_PARTS, new Cut(0, 3)));
+        effects.get(10).put(Timer.C, Tunes.copying(Tunes.target(27), Chip.prescaler(10), 120,
+                false, false, false, Tunes.NO_PARTS, new Cut(0, 0)));
+        effects.get(12).put(Timer.A, Tunes.starting(Tunes.target(8), drum,
+                Chip.prescaler(10), 100, false, true, true, Tunes.NO_PARTS, new Cut(0, 3)));
+        effects.get(16).put(Timer.B, Tunes.STOP);
+        effects.get(17).put(Timer.A, Tunes.STOP);
+        effects.get(17).put(Timer.C, Tunes.STOP);
+        registers.get(0).putAll(Map.of(Register.R0, 200, Register.R1, 1, Register.R2, 100,
+                Register.R3, 0, Register.R4, 50, Register.R5, 2, Register.R7, 56));
+        registers.get(0).putAll(Map.of(Register.R8, 15, Register.R9, 15, Register.R10, 15));
+        registers.get(4).putAll(Map.of(Register.R0, 0, Register.R1, 2));
+        registers.get(5).putAll(Map.of(Register.R4, 90, Register.R5, 0));
+        registers.get(8).put(Register.R0, 180);
+        registers.get(11).putAll(Map.of(Register.R4, 0, Register.R5, 3));
+        registers.get(13).put(Register.R4, 60);
+        Map<Integer, Map<Voice, Integer>> lengths = Map.ofEntries(
+                Map.entry(2, Map.of(Voice.A, 8)), Map.entry(4, Map.of(Voice.A, 16, Voice.C, 8)),
+                Map.entry(5, Map.of(Voice.B, 16)), Map.entry(8, Map.of(Voice.A, 1, Voice.C, 16)),
+                Map.entry(9, Map.of(Voice.B, 8)), Map.entry(11, Map.of(Voice.C, 1, Voice.A, 8)),
+                Map.entry(13, Map.of(Voice.C, 16, Voice.B, 1)));
+        List<Row> rows = new ArrayList<>();
+        for (int r = 0; r < count; r++) {
+            Set<Voice> syncs = r == 0 ? Set.of(Voice.A, Voice.B, Voice.C) : Set.of();
+            rows.add(row(registers.get(r), effects.get(r), syncs,
+                    lengths.getOrDefault(r, Map.of())));
+        }
+        return new org.ymxs.YMXS.Tune("Copies of a sync", "", "SyncTest", 50,
                 Tunes.repeating(rows, 0));
     }
 

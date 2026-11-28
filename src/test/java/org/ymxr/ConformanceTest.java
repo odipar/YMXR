@@ -200,6 +200,15 @@ final class ConformanceTest {
                     + " Timer B, each synced with the sync lengths 1, 2, 3, 8, 9 and 16 of the"
                     + " rows; rows that set the fine frame value of voice A and then of voice C"
                     + " to 0 and back"),
+            Fixture.built("sync-copies", "`SyncTest.copies`", () -> schema(SyncTest.copies()),
+                    "version 15 at 50 Hz: copy from frame on `syncToneA` on Timer A, which a"
+                    + " deferred start of a drum on `setR8` replaces, and on `syncToneC` on"
+                    + " Timer C, which a source of four rows on `syncToneC` replaces at the"
+                    + " running row and copy from frame replaces again; a source of four rows"
+                    + " on `syncToneB` on Timer B whose timer and place a row resets while it"
+                    + " runs; rows"
+                    + " that set the periods of voices A and C while copy from frame runs on"
+                    + " them, and the sync lengths 1, 8 and 16"),
             Fixture.built("wrong-version", "`ConformanceTest.wrongVersion`", () -> wrongVersion(),
                     String.format(Locale.ROOT, "chambers with the version word $%04X: a reader"
                             + " produces an empty record of it", WRONG_VERSION)));

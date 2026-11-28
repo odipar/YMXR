@@ -462,6 +462,8 @@ YMXR_init:
                 move.l  a3,TWS_V2(a5)           ; immediate of its write
                 lea     TWS_W3(a5),a3
                 move.l  a3,TWS_V1(a5)
+                move.b  #TWS_ENTRYW,TWS_ENTRY(a5) ; the handler of a source's
+                move.w  #TWS_ENDW,TWS_END(a5)   ; rows (ticks.S, TICKW)
                 lea     TWS_SIZE(a5),a5
 .nolinksyn:     dbra    d2,.linksyn
 .linkedsyn:

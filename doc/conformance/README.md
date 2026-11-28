@@ -1,7 +1,7 @@
 # The conformance kit
 
-**1.** The kit is 25 tunes under `tunes/`, each a `.ymxr` (SPEC.md 3.3)
-beside its `.rows` (3), and a reference record of each (SPEC.md 7): 19,141
+**1.** The kit is 26 tunes under `tunes/`, each a `.ymxr` (SPEC.md 3.3)
+beside its `.rows` (3), and a reference record of each (SPEC.md 7): 19,182
 entries, one line each, the first line of each record among them. The kit
 tests the two documents, [SPEC.md](../SPEC.md) and YMXS's `doc/SPEC.md`:
 an implementer who has read them alone writes a reader (2), and a record
@@ -35,10 +35,10 @@ version 10, and `cut` and `cuts` as YMXS structures it writes at version
 kit's `cuts.json`; `sync`, `sync-targets` and `sync-volume` as YMXS
 structures it writes at version 13, the second the YMXS kit's `sync.json`
 under the identity with Timers A and C at a prescaler of 10, and
-`sync-even` and `sync-heads` as ones it writes at version 15;
-`wrong-version` is `chambers` with the version word $0010. The published
-music belongs to its composers, and the repository's LICENSE excludes it:
-a copy of the kit has the tunes for the exercise alone.
+`sync-even`, `sync-heads` and `sync-copies` as ones it writes at version
+15; `wrong-version` is `chambers` with the version word $0010. The
+published music belongs to its composers, and the repository's LICENSE
+excludes it: a copy of the kit has the tunes for the exercise alone.
 
 **4. The exercise.** Initial condition: an implementer whose reading
 excludes the three repositories and every implementation of the format,
@@ -420,6 +420,7 @@ Two places changed for entries that left output as it is:
 | `sync-volume` | version 13 at 50 Hz; a square on `syncToneA` under the identity, each tick a sync of voice A (SPEC.md 5.1), beside a sample on `setR8`, the volume of that voice, through a transformation, and a deferred start of the sample on `setR10` through another (SPEC.md 1.10): a target of a sync among effects that map a value, rule 2(k) |
 | `sync-even` | version 15 at 50 Hz; the sync length columns, read on every row, and the record's `lengths` (SPEC.md 1.12.2, 7.3): rows that sync each voice at their frame with sync lengths 1, 2, 3, 8, 11 and 16, to periods whose fine is 0 and other than 0, a square of four rows on `syncToneA` whose syncs rows set to lengths 2, 3 and 16, and a row that sets a voice's sync length without a sync |
 | `sync-heads` | version 15 at 50 Hz; copy from frame on `syncToneA` and on `syncToneC` and a source of four rows on `syncToneB`, each tick a sync of its voice (SPEC.md 5.1) with the sync length of the row or of the row before, 1, 2, 3, 8, 9 or 16, beside rows that set the fine of voice A and then of voice C to 0 and back |
+| `sync-copies` | version 15 at 50 Hz; copy from frame on `syncToneA`, which a deferred start of a drum on `setR8` replaces (SPEC.md 4.8), and on `syncToneC`, which a source of four rows replaces at the running row and copy from frame replaces again, beside a source of four rows on `syncToneB` whose timer and place a row resets while it runs (1.8.4); rows that set the periods of voices A and C while copy from frame runs on them, at sync lengths 1, 8 and 16 |
 | `wrong-version` | the version word $000F: a reader produces an empty record |
 
 `SOURCES.md` records where each tune comes from and what it reaches in

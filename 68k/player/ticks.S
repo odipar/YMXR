@@ -285,13 +285,23 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; the rig's emulator translates a run of instructions up to its branch
 ; once, and a read later in the run of a write would read the operand as
 ; it was.
+;
+; A start of copy from frame on the handler makes it the handler of copy
+; from frame on a target of a sync: the first select's slot branches to
+; write 1, the branch after the coarse to the head of the path that ends
+; a pass, and the loop word there is a bra.s past the loop's moves, to
+; the end of interrupt. The frame writes the row's fine and coarse into
+; the immediates of their writes (sync.S, ymxr_sfirst), so the tick runs
+; writes 1 to 4 and the end of interrupt; a hook of a pending start
+; replaces the loop word, as it replaces the general handler's. Any other
+; start makes it the handler of a source's rows again, as the link does.
 \{name}_pads:
                 TPADS
 \{name}_w3:     move.b  #0,YM_SELECT+2.w        ; +3: the row's fine
                 NOPS    SYNC_STEP3
 \{name}_c2:     move.l  #$01000000,YM_SELECT.w  ; +2 the coarse register, +4
 \{name}_rowl:   move.w  #0,($12345678).l        ; the row's coarse; +2 the row's
-                bra.w   \{name}_cnt             ; length, +4 the first word's
+\{name}_end:    bra.w   \{name}_cnt             ; length, +4 the first word's
                 .if     YMXR_PCREL              ; address
 \{name}_head:   move.b  \{name}_head(pc),($12345678).l ; +2 the second place,
                 .else                           ; +4 the coarse's immediate
@@ -391,7 +401,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_loop3:  move.l  #0,($12345678).l
                 .endif
                 .endif
-                COUNT   PERF_LOOP,0
+\{name}_lend:   COUNT   PERF_LOOP,0
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif

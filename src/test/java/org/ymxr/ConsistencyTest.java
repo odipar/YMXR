@@ -959,11 +959,12 @@ final class ConsistencyTest {
                 "the last row's period less the marker");
     }
 
-    /** A count spelled out, one to twenty. */
+    /** A count spelled out, zero to twenty-six. */
     private static final List<String> SPELLED = List.of("zero", "one", "two", "three", "four",
             "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
             "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
-            "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five");
+            "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five",
+            "twenty-six");
 
     static int spelled(String word) {
         int at = SPELLED.indexOf(word);
@@ -1027,9 +1028,9 @@ final class ConsistencyTest {
                 + " `([\\w-]+)\\.ymxr`, (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr` and"
                 + " `([\\w-]+)\\.ymxr`, (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr`,"
                 + " (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr`, `([\\w-]+)\\.ymxr` and"
-                + " `([\\w-]+)\\.ymxr`, and (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr` and"
-                + " `([\\w-]+)\\.ymxr`; and `wrong-version\\.ymxr`, version"
-                + " `\\$([0-9A-F]{4})`").matcher(guide);
+                + " `([\\w-]+)\\.ymxr`, and (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr`,"
+                + " `([\\w-]+)\\.ymxr` and `([\\w-]+)\\.ymxr`; and `wrong-version\\.ymxr`,"
+                + " version `\\$([0-9A-F]{4})`").matcher(guide);
         assertTrue(tunes.find(), "writing.md has no count of the kit's tune files");
         assertEquals(files.size(), spelled(tunes.group(1)), "the kit's tune files");
         TreeMap<Integer, List<String>> versions = new TreeMap<>();
@@ -1039,7 +1040,7 @@ final class ConsistencyTest {
             int version = (file[4] & 0xFF) << 8 | file[5] & 0xFF;
             String name = one.getFileName().toString();
             if (name.equals("wrong-version.ymxr")) {
-                assertEquals(Integer.parseInt(tunes.group(24), 16), version,
+                assertEquals(Integer.parseInt(tunes.group(25), 16), version,
                         "wrong-version.ymxr's version");
                 assertTrue(!Tune.reads(version), "wrong-version.ymxr is one a reader"
                         + " reads");
@@ -1071,10 +1072,10 @@ final class ConsistencyTest {
                 tunes.group(19) + ".ymxr"), versions.get(Integer.parseInt(tunes.group(16))),
                 "the kit's tune files of version " + tunes.group(16));
         assertEquals(3, spelled(tunes.group(15)), "the count of version " + tunes.group(16));
-        assertEquals(List.of(tunes.group(22) + ".ymxr", tunes.group(23) + ".ymxr"),
-                versions.get(Integer.parseInt(tunes.group(21))),
+        assertEquals(List.of(tunes.group(22) + ".ymxr", tunes.group(23) + ".ymxr",
+                tunes.group(24) + ".ymxr"), versions.get(Integer.parseInt(tunes.group(21))),
                 "the kit's tune files of version " + tunes.group(21));
-        assertEquals(2, spelled(tunes.group(20)), "the count of version " + tunes.group(21));
+        assertEquals(3, spelled(tunes.group(20)), "the count of version " + tunes.group(21));
         String manifest = read(Path.of("doc/conformance/MANIFEST.txt"));
         for (Path one : files) {
             assertTrue(manifest.contains(" tunes/" + one.getFileName() + "\n"),

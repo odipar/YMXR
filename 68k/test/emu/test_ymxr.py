@@ -7353,6 +7353,9 @@ def one_state(tick_syncs, rows_made):
     for one in tick_syncs:
         by_frame.setdefault(one[0], []).append(one)
     carried = {frozen({})}
+    # the record of the row the frame before made current, whose copy from
+    # frame is the source a tick before the frame's start of its effect runs
+    earlier = {}
     for f, (before, point, after, started) in enumerate(rows_made):
         # (made current, the effects started, each effect's sync length
         # less 1 at its next tick and at the ticks after it)
@@ -7381,7 +7384,8 @@ def one_state(tick_syncs, rows_made):
                         kept.add((made, begun, frozen(state)))
                     continue
                 first, rowl = state[i]
-                copying = point.get(i, (0, 0, 0, False))[3]
+                ran = point if made or i in begun or i not in started else earlier
+                copying = ran.get(i, (0, 0, 0, False))[3]
                 values = after if made else before
                 # the coarse register's four bits (SPEC.md 4.4)
                 period = (values[2 * v], values[2 * v + 1] & 0x0F)
@@ -7404,6 +7408,7 @@ def one_state(tick_syncs, rows_made):
         # the row made current after the frame's last tick
         carried = {frozen(dict(state) if made else current(dict(state), begun, started, point))
                    for made, begun, state in live}
+        earlier = point
 
 
 # The vector the 68000 runs where an interrupt acknowledge finds no
@@ -8884,7 +8889,8 @@ def main():
                                          "mapped.ymxr", "cut.ymxr", "cuts.ymxr",
                                          "copy-from-frame.ymxr", "sync.ymxr",
                                          "sync-targets.ymxr", "sync-volume.ymxr",
-                                         "sync-even.ymxr", "sync-heads.ymxr")]
+                                         "sync-even.ymxr", "sync-heads.ymxr",
+                                         "sync-copies.ymxr")]
             # and a hard sync whose period changes every four rows and
             # whose timer's rate changes with it (ym/square-sync)
             tunes.append(os.path.join(ROOT, "ym", "square-sync", "square-sync.ymxr"))
