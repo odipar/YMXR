@@ -1864,4 +1864,36 @@ final class ConsistencyTest {
                 "the reach at thirty-four");
         assertEquals(Columns.MAPPED, Integer.parseInt(reach.group(4)));
     }
+
+    /** The rule of tools.md's -hatari row for the stamps Hatari writes late
+     *  on line 310 is the rig's: the line, the cycle the late stamps begin
+     *  at, the cycle they end at and how late they are. */
+    @Test
+    void theLateStampsOfLine310AreTheRigs() throws IOException {
+        String rig = read(RIG);
+        int[] late = new int[4];
+        String[] named = {"LATE_LINE", "LATE_FROM", "LATE_TO", "LATE_BY"};
+        for (int i = 0; i < 4; i++) {
+            Matcher one = Pattern.compile("^" + named[i] + " = (\\d+)$", Pattern.MULTILINE)
+                    .matcher(rig);
+            assertTrue(one.find(), "the rig has no " + named[i]);
+            late[i] = Integer.parseInt(one.group(1));
+        }
+        String tools = read(TOOLS);
+        Matcher gap = wrapped("a gap from a write stamped at cycles (\\d+) to (\\d+) of line"
+                + " (\\d+) to one stamped at cycle (\\d+) or later").matcher(tools);
+        assertTrue(gap.find(), "tools.md's -hatari row has no gap across line 310");
+        assertEquals(late[1], Integer.parseInt(gap.group(1)), "the first cycle");
+        assertEquals(late[2] + late[3] - 1, Integer.parseInt(gap.group(2)), "the last cycle");
+        assertEquals(late[0], Integer.parseInt(gap.group(3)), "the line");
+        assertEquals(late[2], Integer.parseInt(gap.group(4)), "the end-of-line interrupt");
+        Matcher why = wrapped("restarts the video counter through an interrupt at cycle (\\d+)"
+                + " of that line, and where the interrupt comes during an MFP access, each stamp"
+                + " up to the end-of-line interrupt at cycle (\\d+) is late by the cycles the"
+                + " access had run, (\\d+) for an end of interrupt").matcher(tools);
+        assertTrue(why.find(), "tools.md's -hatari row has no reason for line 310");
+        assertEquals(late[1], Integer.parseInt(why.group(1)), "the restart");
+        assertEquals(late[2], Integer.parseInt(why.group(2)), "the end-of-line interrupt");
+        assertEquals(late[3], Integer.parseInt(why.group(3)), "the cycles late");
+    }
 }
