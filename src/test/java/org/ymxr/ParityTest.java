@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -932,6 +933,60 @@ final class ParityTest {
                 both("ymxs-to-prg", json, "-silent", "-r20"));
         both("ymxr-layout", sndh);
         both("ymxr-layout", program);
+    }
+
+    /**
+     * {@code -pal} in both trees (tools.md 13.1): the program and its
+     * report from a file that leaves the stub Timer C, the clock a file
+     * names left as it is, a rate other than 50 Hz, the two clocks it is
+     * passed with, and the two SNDH writers, which report {@code -pal} as
+     * not a flag of the tool.
+     */
+    @Test
+    void theClockLeftToTheDisplayIsTheSameInBothTrees() throws Exception {
+        byte[] fifty = Files.readAllBytes(Path.of("doc/conformance/tunes/plays-once.ymxr"));
+        byte[] sixty = fifty.clone();
+        Tune.putWord(sixty, Tune.FRAME_RATE_AT, 60);
+        byte[] sndh = both("ymxr-sndh", fifty, "-silent");
+        assertEquals(Prg.FLAG_PAL, Tune.getWord(both("ymxr-prg", sndh, "-pal"),
+                Prg.HEADER + Prg.STUB_FLAGS_AT));
+        byte[] vbl = both("ymxr-sndh", fifty, "-silent", "-vbl");
+        assertArrayEquals(both("ymxr-prg", vbl, "-silent"), both("ymxr-prg", vbl, "-pal"));
+        org.ymxs.YMXS.Tune fade = YmxsTest.fade();
+        byte[] json = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(fade)))
+                .getBytes(StandardCharsets.UTF_8);
+        assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent"), "-silent",
+                "-pal"), both("ymxs-to-prg", json, "-pal"));
+        Map<String, byte[]> inputs = Map.of("ymxr-prg", sndh, "ymxs-to-prg", json);
+        for (Map.Entry<String, byte[]> tool : inputs.entrySet()) {
+            for (String[] flags : List.of(new String[] {"-pal", "-vbl"},
+                    new String[] {"-tc", "-pal"}, new String[] {"-pal", "-tc", "-vbl"})) {
+                Ran two = same(tool.getKey(), tool.getValue(), flags);
+                String clocks = flags.length == 3 ? "-vbl and -tc"
+                        : flags[0].equals("-tc") ? "-tc and -pal" : "-vbl and -pal";
+                assertEquals(2, two.exit(), two.said());
+                assertEquals(tool.getKey() + ": " + clocks + " name two clocks\n", two.said());
+            }
+        }
+        org.ymxs.YMXS.Tune fast = new org.ymxs.YMXS.Tune("Sixty", fade.composer(),
+                fade.writer(), 60, fade.table());
+        byte[] mixed = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(fade, fast)))
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] alone = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(fast)))
+                .getBytes(StandardCharsets.UTF_8);
+        for (Ran rate : List.of(same("ymxr-prg", both("ymxr-sndh", sixty, "-silent"), "-pal"),
+                same("ymxr-prg", both("ymxs-to-sndh", mixed, "-silent"), "-pal"),
+                same("ymxs-to-prg", mixed, "-silent", "-pal"),
+                same("ymxs-to-prg", alone, "-silent", "-pal"))) {
+            assertEquals(1, rate.exit(), rate.said());
+            assertTrue(rate.said().endsWith(": -pal requires every subtune to play at 50 Hz\n"),
+                    rate.said());
+        }
+        for (Ran writer : List.of(same("ymxr-sndh", fifty, "-pal"),
+                same("ymxs-to-sndh", json, "-pal"))) {
+            assertEquals(2, writer.exit(), writer.said());
+            assertTrue(writer.said().endsWith(": not a flag of the tool: -pal\n"), writer.said());
+        }
     }
 
     /**

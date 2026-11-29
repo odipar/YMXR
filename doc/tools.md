@@ -68,14 +68,14 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 | `ym-to-ymxs` | a dump | a structure of one tune | `-rRR`, `-r` |
 | `ymxs-to-ymxr` | a structure | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-mN`, `-copies[S]` |
 | `ymxs-to-sndh` | a structure | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-carried` |
-| `ymxs-to-prg` | a structure | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh` and `-rROWS` |
+| `ymxs-to-prg` | a structure | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS` and `-pal` |
 | `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-mN`, `-copies[S]`, `-rRR`, `-r` |
 | `ymxr-trace` | a tune file | the record of SPEC.md 7 | `-rROWS` |
 | `ymxr-layout` | a multi file, a bound tune, an SNDH file or a program | the record of BINARIES.md 6 | - |
 | `ymxr-bind` | a tune file | a bound tune (BINARIES.md 1) | - |
 | `ymxr-multi` | the tune files named | a multi file | `-nNAME`, `-mN`, `-copies[S]` |
 | `ymxr-sndh` | a tune file or a multi file | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-carried` |
-| `ymxr-prg` | an SNDH file | a TOS program | `-rROWS`, `-vbl` |
+| `ymxr-prg` | an SNDH file | a TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal` |
 
 **2.1** Each tool is written twice, under one name, in the two trees of
 section 19: in Java as the script `bin/<tool>`, one line running
@@ -397,12 +397,12 @@ the default of 12.1 where both are blank; the subtune names the titles,
 errors of 12.2 are exit 1. The report is that of 7.3 alone; the tool
 omits a summary line.
 
-**7.6 `ymxs-to-prg`.** The flags are those of 7.5 and `-rROWS`, ROWS the
-rows the program plays, 0 by default. The output is the program of
-section 13 around the SNDH file of 7.5; the errors of 13.2 are exit 1.
-The report is that of 7.3 and the row `the program`, `B bytes, until a
-key stops it` for ROWS 0 and `B bytes, ROWS rows` otherwise; the tool
-omits a summary line.
+**7.6 `ymxs-to-prg`.** The flags are those of 7.5, `-rROWS`, ROWS the
+rows the program plays, 0 by default, and `-pal` as 13.1 defines it. The
+output is the program of section 13 around the SNDH file of 7.5; the
+errors of 13.2 are exit 1. The report is that of 7.3 and the row `the
+program`, `B bytes, until a key stops it` for ROWS 0 and `B bytes, ROWS
+rows` otherwise; the tool omits a summary line.
 
 ---
 
@@ -718,14 +718,21 @@ of BINARIES.md 4: the stub patched with the subtune count, the rate of
 the clock tag and the FLAG letters read from the tags, ROWS from
 `-rROWS`, 0 by default, and the core's offset. The program plays from
 the clock the file's tag names, Timer C or the VBL, and from the clock
-passed where `-vbl` or `-tc` names one (BINARIES.md 4.3); `-vbl` and
-`-tc` together are `-vbl and -tc name two clocks`, exit 2. It plays ROWS
-rows and stops, or plays on until SPACE or ESC for ROWS 0; lists the
-subtunes; selects one on LEFT, RIGHT, UP, DOWN or a typed number; and
-starts the next subtune where a subtune that plays once has ended.
-The `-vbl` override requires every subtune in a set to play at 50 Hz.
-A mixed-rate program runs from Timer C and counts rows played toward
-`-rROWS`. Timer C callbacks with no row leave the count as it is.
+passed where `-vbl` or `-tc` names one (BINARIES.md 4.3). `-pal` sets
+bit 2 of the flags word where bit 1 is clear: the program then reads the
+display at each start, and plays from the VBL on a colour display at 50
+Hz and from Timer C on another (BINARIES.md 4.7). Where the clock tag is
+`!V` or the FLAG letters have `c`, bit 1 is set and `-pal` leaves the
+program as it is. Two or three of `-vbl`, `-tc` and `-pal` together are
+exit 2, with the line `X and Y name two clocks`, X and Y the first two
+of them in that order. It plays ROWS rows and stops, or plays on until
+SPACE or ESC for ROWS 0; lists the subtunes; selects one on LEFT, RIGHT,
+UP, DOWN or a typed number; and starts the next subtune where a subtune
+that plays once has ended. The `-vbl` override requires every subtune in
+a set to play at 50 Hz; `-pal` requires the same of a set and of a
+single tune. A mixed-rate program runs from Timer C and counts rows
+played toward `-rROWS`. Timer C callbacks with no row leave the count as
+it is.
 
 **13.2 Errors**, each exit 1: the lines of BINARIES.md 4's tag reader
 for a file outside the layout (`not an SNDH file: no SNDH at 12`, `the
@@ -742,18 +749,21 @@ is a 50 Hz clock, so this set needs a separate host or the VBL asked
 for` where the clock tag is `!V` or the FLAG letters have `c`, the rate
 is other than 50, and the clock is left to the file. With several
 subtunes the line ends at `separate host`. A `-vbl` override on a set
-with another rate reports the line of BINARIES.md 4.5.
-The tool reports `the set claims Timer C and the clock asked for is
-Timer C: the player's handler has
-that timer` where `-tc` is passed and the FLAG letters have `c`.
+with another rate reports the line of BINARIES.md 4.5, and `-pal` on a
+file with a subtune at a rate other than 50 Hz, a mixed-rate file
+included, `-pal requires every subtune to play at 50 Hz`. The tool
+reports `the set claims Timer C and the clock asked for is Timer C: the
+player's handler has that timer` where `-tc` is passed and the FLAG
+letters have `c`.
 
-**13.3 The report:** the heading `the SNDH file: B bytes, N subtunes
-at H Hz, FLAG <letters>`; the heading `the stub: B bytes, patched` with
-the rows `the subtunes`, N; `the rows to play`, `0, until a key stops
-it` or ROWS; `it plays from`, one of `Timer C, T ticks a second and a
-row every K`, T the stub's field at 28 and K T divided by the rate
-(BINARIES.md 4.10), the same with `, asked for` after it where `-tc`
-named the clock, `the VBL, asked for`, `the VBL, the file's clock tag`
+**13.3 The report:** the heading `the SNDH file: B bytes, N subtunes at
+H Hz, FLAG <letters>`; the heading `the stub: B bytes, patched` with the
+rows `the subtunes`, N; `the rows to play`, `0, until a key stops it` or
+ROWS; `it plays from`, one of `Timer C, T ticks a second and a row every
+K`, T the stub's field at 28 and K T divided by the rate (BINARIES.md
+4.10), the same with `, asked for` after it where `-tc` named the clock,
+the same after `the VBL on a 50 Hz colour display, otherwise ` where
+`-pal` set bit 2, `the VBL, asked for`, `the VBL, the file's clock tag`
 and `the VBL, the set claims Timer C`; `the screen`, `cleared before the
 banner`; the heading `the program: B bytes`. The summary line is
 `ymxr-prg: B bytes, until a key stops it` or `ymxr-prg: B bytes, ROWS

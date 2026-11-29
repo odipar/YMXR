@@ -575,7 +575,8 @@ the SNDH file begins at the byte after the stub's last.
 | bit | set by the tool where | the stub then |
 |---|---|---|
 | 0 | this version writes 0 | reads it as 0: the screen is cleared on every run (4.6 step 1) |
-| 1 | the clock tag is `!V`, the `FLAG` letters contain `c`, or the VBL is asked for | plays from the VBL; with the bit clear, from Timer C (4.7) |
+| 1 | the clock tag is `!V`, the `FLAG` letters contain `c`, or the VBL is asked for | plays from the VBL; with bits 1 and 2 clear, from Timer C (4.7) |
+| 2 | `-pal` is passed and bit 1 is clear | reads the display at each start: plays from the VBL on a colour display at 50 Hz, and from Timer C on another (4.7 step 4) |
 
 **4.4 The program.** A tool with the stub, an SNDH file of F bytes and
 a row count `rows` writes, in order:
@@ -627,6 +628,7 @@ tags are:
 | the tags end and `##` is absent | `the SNDH file's tags have no '##' subtune count` |
 | the tags end and the clock tag is absent | `the SNDH file's tags have no TC or !V rate` |
 | `-vbl` was passed and at least one subtune in the set plays at a rate other than 50 Hz | `-vbl requires every subtune in a set to play at 50 Hz` |
+| `-pal` was passed and at least one subtune plays at a rate other than 50 Hz | `-pal requires every subtune to play at 50 Hz` |
 | the clock tag is `!V` or the `FLAG` letters contain `c`, the rate H is other than 50, and the caller leaves the clock to the file | `the file plays from the VBL at H Hz: the stub's VBL is a 50 Hz clock, so this set needs a separate host`, with ` or the VBL asked for` appended for a single tune |
 | `YMXS` is absent past `HDNS` | `the SNDH file has no core: no YMXS past its tags` |
 | R is before the byte after `HDNS`, or its entry triple does not reach C as defined by 3.1 and 3.4 | `the core begins at C, and the entry triple reaches R` |
@@ -634,7 +636,7 @@ tags are:
 
 A reader of 6.1 reports a condition of this table that reads the SNDH
 file. The four that read the stub a tool is handed and its `rows`
-argument are the tool's, and so is the one that reads the caller's
+argument are the tool's, and so are the two that read the caller's
 clock: a reader of a program whose stub is of an earlier version reports
 the record of 6.5, and one of a file whose clock tag is `!V` at a rate
 other than 50 the record of 6.4.
@@ -689,9 +691,10 @@ at 16.
 2. Call the core's exit, then its init with `d0.w` = `s`; the program
    leaves init's result unread.
 3. *Done* (4.8) is 0, and the rows left are `rows`.
-4. Where bit 1 of the flags is set: write the VBL vector with a handler
-   that writes the VBL vector with the handler of 4.8 and returns, and
-   stop.
+4. Where bit 1 of the flags is set, or bit 2 is set with bit 1 of the
+   shifter's resolution at $FF8260 clear and bit 1 of the sync mode at
+   $FF820A set: write the VBL vector with a handler that writes the VBL
+   vector with the handler of 4.8 and returns, and stop.
 5. Otherwise: write the Timer C vector with the handler of 4.8; write 0
    to the accumulator (4.8); write the field at 26 to Timer C's data
    register; write bits 7 to 4 of TCDCR as the field at 24, bits 3 to 0
@@ -705,6 +708,12 @@ Note: the 68000 acknowledges a VBL that comes while a start runs at
 level 7 as the level drops, part way through a frame. The handler of step
 4 runs at the first VBL after a start, and the first tick at the next, at
 the start of a frame.
+
+Note: bits 1 and 0 of $FF8260 read 0 in low resolution, 1 in medium and
+2 in high, the monochrome display; bit 1 of $FF820A reads 1 at 50 Hz and
+0 at 60 Hz. The VBL of a display at 60 Hz or in high resolution comes at
+a rate other than 50 Hz, so a program with bit 2 set plays from Timer C
+on it.
 
 Note: the two fields make the ticks the field at 28 reads, 2,457,600
 divided by the prescaler's divisor and by the count; the operating
@@ -803,14 +812,14 @@ with `d0.w` the subtune, 1 to `N`, calls play at the rate of the clock
 tag, and calls exit at the end; it reads the end of a tune that plays
 once in the state byte (2.4). The clock tag names the clock an SNDH host
 under TOS calls play from: `TC` Timer C, and `!V` the VBL, written where
-the set claims Timer C or the VBL is selected (3.2, 3.3 step 5).
-The `FLAG` letters list the timers the set claims. A host that ticks
-from a timer selects one outside
-those claims. Under `TC` the program of 4 installs a Timer C handler
-and arms the timer at the `ticks` of 4.10. It adds the rate to an
-accumulator on each tick and calls play for each `ticks` the
-accumulator reaches (4.7, 4.8). It restores the vector at exit
-(4.6 step 6). Under `!V` it calls play from the VBL (4.3).
+the set claims Timer C or the VBL is selected (3.2, 3.3 step 5). The
+`FLAG` letters list the timers the set claims. A host that ticks from a
+timer selects one outside those claims. Under `TC` the program of 4
+installs a Timer C handler where its flags and the display select Timer
+C (4.3, 4.7), and arms the timer at the `ticks` of 4.10. It adds the
+rate to an accumulator on each tick and calls play for each `ticks` the
+accumulator reaches (4.7, 4.8). It restores the vector at exit (4.6 step
+6). Under `!V` it calls play from the VBL (4.3).
 
 **5.5 A player that reads a row through a displacement.** A tick reads
 its row through a signed word displacement from the instruction that

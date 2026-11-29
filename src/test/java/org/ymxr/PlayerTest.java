@@ -320,8 +320,9 @@ final class PlayerTest {
         assertEquals(Prg.STUB_PRESCALER_AT, row(said, "the prescaler").getValue());
         assertEquals(Prg.STUB_COUNT_AT, row(said, "the timer's count").getValue());
         assertEquals(Prg.STUB_TICKS_AT, row(said, "the timer's rate").getValue());
-        Map<String, Integer> bits = flags(binaries, "4. The program stub", 2);
+        Map<String, Integer> bits = flags(binaries, "4. The program stub", 3);
         assertEquals(Prg.FLAG_VBL, 1 << row(bits, "the clock tag is `!V`").getValue());
+        assertEquals(Prg.FLAG_PAL, 1 << row(bits, "`-pal` is passed").getValue());
     }
 
     @Test

@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -1391,5 +1393,77 @@ final class BinariesTest {
         IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class,
                 () -> Prg.of(cut, 0));
         assertTrue(said(wrong).contains("no HDNS"), said(wrong));
+    }
+
+    /** The row {@code it plays from} of the program's report (tools.md
+     *  13.3), as {@code ymxr-prg} prints it. */
+    private static String plays(byte[] sndh, byte[] prg, Sndh.Asked asked) {
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        Prg.made(new Report(true, new PrintStream(buffer, true, StandardCharsets.UTF_8)),
+                sndh, prg, 0, asked);
+        return buffer.toString(StandardCharsets.UTF_8).lines()
+                .filter(line -> line.startsWith("  it plays from")).findFirst().orElse("");
+    }
+
+    /**
+     * {@code -pal} on a file that leaves the stub Timer C (BINARIES.md
+     * 4.3): bit 2 of the flags word set, every other byte of the program
+     * as without it, and the report's row of the two clocks the display
+     * selects between.
+     */
+    @Test
+    void theClockLeftToTheDisplaySetsBitTwo() throws IOException {
+        byte[] sndh = Sndh.of(List.of(tune("chambers")),
+                new Sndh.Options("Fifty", null, null, false, false));
+        byte[] plain = Prg.of(sndh, 0);
+        byte[] pal = Prg.of(sndh, 0, Sndh.Asked.CHOSEN, true);
+        assertEquals(0, Tune.getWord(plain, Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals(Prg.FLAG_PAL, Tune.getWord(pal, Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals("  it plays from          the VBL on a 50 Hz colour display, otherwise"
+                + " Timer C, 150 ticks a second and a row every 3",
+                plays(sndh, pal, Sndh.Asked.CHOSEN));
+        assertEquals("  it plays from          Timer C, 150 ticks a second and a row every 3",
+                plays(sndh, plain, Sndh.Asked.CHOSEN));
+        Tune.putWord(pal, Prg.HEADER + Prg.STUB_FLAGS_AT, 0);
+        assertArrayEquals(plain, pal, "the flags word alone differs");
+    }
+
+    /** {@code -pal} on a file whose set plays from the VBL leaves bit 1 the
+     *  clock and the program as without it: a set that claims Timer C,
+     *  which the writer tags !V, and a tag of !V asked for. */
+    @Test
+    void theClockLeftToTheDisplayKeepsTheVblAFileNames() throws IOException {
+        byte[] file = tune("four-timers").clone();
+        Tune.putWord(file, Tune.FRAME_RATE_AT, 50);
+        byte[] claimed = Sndh.of(List.of(file),
+                new Sndh.Options("Four at fifty", null, null, false, false));
+        byte[] tagged = Sndh.of(List.of(tune("chambers")), new Sndh.Options("Tagged", null,
+                null, false, false, Sndh.Ticks.CHOSEN, Sndh.Asked.VBL));
+        assertEquals("!V", tags(tagged).clock());
+        for (byte[] sndh : List.of(claimed, tagged)) {
+            byte[] pal = Prg.of(sndh, 0, Sndh.Asked.CHOSEN, true);
+            assertEquals(Prg.FLAG_VBL, Tune.getWord(pal, Prg.HEADER + Prg.STUB_FLAGS_AT));
+            assertArrayEquals(Prg.of(sndh, 0), pal, "-pal leaves the program as it was");
+            assertEquals("  it plays from          the VBL, the file's clock tag",
+                    plays(sndh, pal, Sndh.Asked.CHOSEN));
+        }
+    }
+
+    /** {@code -pal} on a set with a subtune at another rate than 50 Hz, a
+     *  single tune or a set of one rate or of two: the stub's VBL is a
+     *  50 Hz clock. */
+    @Test
+    void theClockLeftToTheDisplayRequiresFiftyHertz() throws IOException {
+        byte[] fifty = tune("chambers");
+        byte[] sixty = fifty.clone();
+        Tune.putWord(sixty, Tune.FRAME_RATE_AT, 60);
+        for (List<byte[]> set : List.of(List.of(sixty), List.of(sixty, sixty),
+                List.of(fifty, sixty))) {
+            byte[] sndh = Sndh.of(set, new Sndh.Options("Sixty", null, null, false, false));
+            IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class,
+                    () -> Prg.of(sndh, 0, Sndh.Asked.CHOSEN, true));
+            assertEquals("-pal requires every subtune to play at 50 Hz", said(wrong));
+            Prg.of(sndh, 0);
+        }
     }
 }

@@ -51,9 +51,10 @@ var Rows = []string{"-r"}
 // -link is accepted as the default for existing calls.
 var Links = []string{"-carried", "-link"}
 
-// Clocks are the clocks ymxr-prg reads, each over the clock the file
-// names.
-var Clocks = []string{"-vbl", "-tc"}
+// Clocks are the clocks the two program writers read: -vbl and -tc, each
+// over the clock the file names, and -pal, the VBL on a 50 Hz colour
+// display and Timer C on another.
+var Clocks = []string{"-vbl", "-tc", "-pal"}
 
 // AskedOf is the clock the flags ask for, where the two name one; a call
 // that names both is wrong (exit 2).
@@ -73,6 +74,28 @@ func AskedOf(t *tool.Tool, args []string) sndh.Asked {
 		asked = one
 	}
 	return asked
+}
+
+// PalOf is whether -pal is passed: the stub then reads the display as it
+// starts a subtune (BINARIES.md 4.7). A call that passes it with -vbl or
+// -tc, or passes those two, is wrong (exit 2), the first two of the three
+// it passes named in that order.
+func PalOf(t *tool.Tool, args []string) bool {
+	asked := AskedOf(t, args)
+	pal := false
+	for _, flag := range args {
+		pal = pal || flag == "-pal"
+	}
+	if !pal {
+		return false
+	}
+	switch asked {
+	case sndh.AskedVBL:
+		t.Usage("-vbl and -pal name two clocks")
+	case sndh.AskedTimerC:
+		t.Usage("-tc and -pal name two clocks")
+	}
+	return true
 }
 
 // PackingOf is the packing the flags ask for.
