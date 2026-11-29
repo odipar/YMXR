@@ -484,8 +484,10 @@ A *step* is a step of the tone generator: 8 cycles of the chip's 2 MHz
 clock, 32 cycles of an 8 MHz 68000 (YMXS, SPEC.md 3.9). The order and the
 times are the same at every value of the two registers. A frame syncs the
 voices its row marks, one after another, each with the row's sync length
-of the voice (4.4.1), and a tick of a target of a sync, 25 to 27, syncs
-its voice with the sync length of 5.1 (2.1).
+of the voice (4.4.1); a tick of a target of a sync, 25 to 27, syncs its
+voice with the sync length of 5.1 (2.1); and a select that starts the
+timer of such a target syncs its voice with the row's sync length (4.3
+step 7).
 
 Note: the tone generator adds 1 to its count at each step, and where the
 count is at or above the period, a period of 0 counting as 1, the square
@@ -1101,20 +1103,22 @@ One call of the player, in order:
 
 At step 3, a player processes only the effects marked in effects used;
 a reader processes all four (7.3). Register writes follow effect
-operations.
+operations, other than the writes of a sync at a start, which are its
+effect's (4.3 step 7).
 
 **4.2.1** A tick falls between any two operations of a frame: between two
 steps of 4.2, between two steps of 4.3, between 4.3 and 4.4, and between
 two register writes of 4.4. A tick between two operations uses the updated
-effects before it and the previous values of those after it. Six
+effects before it and the previous values of those after it. Seven
 operations run whole against a tick: the two bytes of a register write
 (4.4), a row becoming current at the targets of a sync (4.4.1), the write
 of the target, the place, the loop row, in versions 10 and 11 the mapping
 and in version 11 the cut at a start (4.3 step 3), the write of the
 mapping at a remap (4.3.1), the write of the cut and the place at a recut
-(4.3.2), and the write of a select (4.3 step 5), which on a control
-register two timers share is a read, a change and a write back. A stop is
-two writes (2.3.3), and a tick latched before the stop falls between them.
+(4.3.2), the write of a select (4.3 step 5), which on a control register
+two timers share is a read, a change and a write back, and steps 5 to 7
+of an effect whose step 7 syncs a voice. A stop is two writes (2.3.3), and
+a tick latched before the stop falls between them.
 
 Note: a player that reads the row of the next frame at the end of a
 call, after step 4, leaves the writes of every frame at one offset from
@@ -1167,15 +1171,29 @@ in order:
 6. Where K is set with bit 5 at 1, and S is unset or set to 0: the place
    is the first row of the running cut, row 0 under cut 0, in the source
    last started on the timer.
+7. In versions 13 to 15, where step 5 started a stopped timer and the
+   last start on the timer is on a target of a sync (4.4.1): sync the
+   target's voice (1.12.3; YMXS, SPEC.md 3.9.5) at the voice's sync length
+   in this row (1.12.2), to the values the next tick writes: the row of
+   the source at the place, and of copy from frame the voice's frame
+   values after this row, the row's value where the row sets the column
+   and the frame value before it otherwise (3.1.7). Write 1 follows the
+   select's write by the cycles from a timeout of the timer to write 1 of
+   its tick (5.1), so the first tick syncs the voice a period after this
+   sync. The place is left as it is.
 
 A start writes the tick's target, place, loop row and, in versions 10 and
 11, mapping, and in version 11 cut, as one operation against a tick, a
 remap the tick's mapping, and a recut the running cut and the place
-(4.2.1). With T, S and K unset, N at 0, and M and X unset, the effect
-continues unchanged.
+(4.2.1); where step 7 syncs a voice, steps 5 to 7 are one such operation.
+With T, S and K unset, N at 0, and M and X unset, the effect continues
+unchanged.
 
 Note: step 4 before step 5 loads the count before the select starts a
 stopped timer (YMXS, SPEC.md 3.4.1 and 8.5).
+
+Note: without step 7 the voice keeps the period it had before the start
+until the first tick, one period later (YMXS, SPEC.md 3.9.5).
 
 **4.3.1** In versions 10 and 11, process mapping column M with source
 column S:
@@ -1336,6 +1354,10 @@ A deferred start on a stopped timer, or before the first start on it, is
 a start with bit 3 at 0 (4.3 step 3). Whether the timer runs is read
 against a tick together with the start becoming pending (4.2.1).
 
+Step 7 at a tick that performs a pending start is left to a later
+version, as a target of a sync started deferred is (rule 2(k), 8.10; YMXS,
+SPEC.md 3.9.5).
+
 ---
 
 ## 5. The tick
@@ -1394,12 +1416,12 @@ writes 1 and 2 come before step 1, step 1 writes the fine column as write
 length is the voice's current one (4.4.1), other than at the first tick
 after the row becomes current at the targets of a sync (4.4.1), whose
 sync length is the one current before that, unless the frame's row starts
-the effect or a start is pending on the timer then (4.8). A tick of copy
-from frame before that operation syncs to the frame values before the
-row, and one after it to the frame values after the row (3.1.7). From
-write 1 to write 4 the tick runs at its timer's interrupt level, which
-masks every other timer, so a tick of another timer due then is served
-after it (5.1.2).
+the effect, syncs its voice at a start (4.3 step 7), or a start is pending
+on the timer then (4.8). A tick of copy from frame before that operation
+syncs to the frame values before the row, and one after it to the frame
+values after the row (3.1.7). From write 1 to write 4 the tick runs at
+its timer's interrupt level, which masks every other timer, so a tick of
+another timer due then is served after it (5.1.2).
 
 **5.1.1** A player runs the MFP in the mode the host leaves it, bit 3 of
 `$FFFA17` at 1, and performs step 6. A player that clears bit 3 at 4.1,
@@ -1803,7 +1825,8 @@ N is a row of the structure, numbered before the padding of 6.3.
 A reader reads a tune file (3.3) and performs the frames of section 4 with
 every register write and each row's effect columns recorded in place of
 the chips (R2.4): the figures of the tune once, then each frame's entry in
-order; the ticks are outside the record. The record is lines of JSON in
+order; the ticks and the writes of a sync at a start (4.3 step 7) are
+outside the record (YMXS, SPEC.md 7.1). The record is lines of JSON in
 US-ASCII, one object a line, each line free of spaces, integers in
 decimal, the keys of each object in the order this section lists them,
 `true` and `false` as JSON defines them, and a line feed, byte 10, ending
@@ -1954,8 +1977,10 @@ tune of version 12, of `sync.ymxr`, a tune of version 13, of
 `sync-targets.ymxr`, a tune of version 13, of `sync-volume.ymxr`, a tune
 of version 13, of `sync-even.ymxr`, a tune of version 15, of
 `sync-heads.ymxr`, a tune of version 15, of `sync-copies.ymxr`, a tune of
-version 15, and the empty record of `wrong-version.ymxr` included, each
-with the sha256 and the length `MANIFEST.txt` lists.
+version 15, of `sync-starts.ymxr`, a tune of version 15, of
+`sync-start-copies.ymxr`, a tune of version 15, and the empty record of
+`wrong-version.ymxr` included, each with the sha256 and the length
+`MANIFEST.txt` lists.
 
 ---
 
@@ -1988,4 +2013,5 @@ than 65,535 rows (3.1), and a source of two or three columns of more than
 65,534 rows (3.1.3).
 
 **8.10** A target of a sync, 25 to 27, through a transformation, under a
-cut 1 to 127, or started deferred (2.1, rule 2(k)).
+cut 1 to 127, or started deferred, and step 7 of 4.3 at a tick that
+performs a pending start (2.1, 4.8, rule 2(k)).

@@ -209,6 +209,22 @@ final class ConformanceTest {
                     + " runs; rows"
                     + " that set the periods of voices A and C while copy from frame runs on"
                     + " them, and the sync lengths 1, 8 and 16"),
+            Fixture.built("sync-starts", "`SyncTest.starts`", () -> schema(SyncTest.starts()),
+                    "version 15 at 50 Hz: the sync at a start of `syncToneA` to `syncToneC`,"
+                    + " sources of three and four rows on Timers A, B and C: starts on an idle"
+                    + " timer, one after a source that plays once has run out, starts and"
+                    + " Retunes that reset a running timer, with and without its place, and a"
+                    + " Retune that leaves it running; a square on `setR8` on Timer D beside"
+                    + " Timer C; the sync lengths 1, 2, 3, 4, 8 and 16"),
+            Fixture.built("sync-start-copies", "`SyncTest.startCopies`",
+                    () -> schema(SyncTest.startCopies()),
+                    "version 15 at 50 Hz: the sync at a start of copy from frame on"
+                    + " `syncToneA` and `syncToneC`, at rows that set both registers of the"
+                    + " voice's period, one of them or neither; a source of four rows that"
+                    + " replaces copy from frame and is replaced by it with the timer's reset,"
+                    + " and one on `syncToneB` on Timer D beside Timer C; a sample through a"
+                    + " transformation and a deferred start on Timer B; the sync lengths 1,"
+                    + " 3, 8 and 16"),
             Fixture.built("wrong-version", "`ConformanceTest.wrongVersion`", () -> wrongVersion(),
                     String.format(Locale.ROOT, "chambers with the version word $%04X: a reader"
                             + " produces an empty record of it", WRONG_VERSION)));
@@ -649,21 +665,22 @@ final class ConformanceTest {
         List<Integer> layout = numbers(readme, "a (\\d+)-byte header, `R` at bytes (\\d+) to"
                 + " (\\d+), `C` at (\\d+) and (\\d+), (\\d+) for a tune of version (\\d+),"
                 + " (\\d+) for one of version (\\d+), (\\d+) or (\\d+) for one of version"
-                + " (\\d+), and (\\d+) for one of version (\\d+), `RR` at (\\d+) to (\\d+) and"
-                + " `W` = (\\d+) at (\\d+), then `R` rows of `C` bytes");
-        assertEquals(18, layout.size(), "README.md 3's rows file");
+                + " (\\d+), and (\\d+) or (\\d+) for one of version (\\d+), `RR` at (\\d+) to"
+                + " (\\d+) and `W` = (\\d+) at (\\d+), then `R` rows of `C` bytes");
+        assertEquals(19, layout.size(), "README.md 3's rows file");
         assertEquals(List.of(Columns.C, Tune.UNMAPPED, Columns.MAPPED, Tune.VERSION),
                 layout.subList(5, 9), "README.md 3's columns by version");
         assertEquals(List.of(Columns.MAPPED, Columns.ALL, Tune.CUT), layout.subList(9, 12),
                 "README.md 3's columns of version 11");
-        assertEquals(List.of(Columns.C + 3, Tune.LENGTH), layout.subList(12, 14),
+        assertEquals(List.of(Columns.C + 3, Columns.MAPPED + 3, Tune.LENGTH),
+                layout.subList(12, 15),
                 "README.md 3's columns of version 15, the kit's tunes of it");
         int header = layout.get(0);
         // a field's name, then its offset and its bytes
         Map<String, List<Integer>> fields = new TreeMap<>(Map.of(
                 "R", List.of(layout.get(1), layout.get(2) - layout.get(1) + 1),
                 "C", List.of(layout.get(3), layout.get(4) - layout.get(3) + 1),
-                "RR", List.of(layout.get(14), layout.get(15) - layout.get(14) + 1)));
+                "RR", List.of(layout.get(15), layout.get(16) - layout.get(15) + 1)));
         Map<String, List<Integer>> listed = new TreeMap<>();
         Matcher field = Pattern.compile("^\\| (\\d+) \\| (\\d+) \\| `(R|C|RR)`,",
                 Pattern.MULTILINE).matcher(text);
@@ -708,7 +725,7 @@ final class ConformanceTest {
                         one.getValue().get(0), one.getValue().get(1)), f.name() + ".rows' "
                         + one.getKey());
             }
-            assertEquals(layout.get(16), rows[layout.get(17)] & 0xFF, f.name() + ".rows' W");
+            assertEquals(layout.get(17), rows[layout.get(18)] & 0xFF, f.name() + ".rows' W");
             assertEquals(header + table.columns() * table.rows(), rows.length,
                     f.name() + ".rows' bytes");
             assertEquals(Tune.columns(version, file[Tune.EFFECTS_AT] & 0xFF), table.columns(),

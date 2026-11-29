@@ -96,6 +96,8 @@ a reader does with a file outside those is outside this task.
 | `sync-even.ymxr` | 33 |
 | `sync-heads.ymxr` | 33 |
 | `sync-copies.ymxr` | 41 |
+| `sync-starts.ymxr` | 49 |
+| `sync-start-copies.ymxr` | 49 |
 | `wrong-version.ymxr` | 0 |
 
 The count is the first line and `R` + `R` - `RR` frames for a tune that

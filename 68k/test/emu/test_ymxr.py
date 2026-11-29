@@ -959,6 +959,9 @@ class Model:
         self.started = {}
         self.point = {}
         self.point_fv = list(self.fv)
+        # each sync at a start the frame's steps make, in their order, as
+        # (effect, voice, writes) (SPEC.md 4.3 step 7)
+        self.starts = []
 
     def apply(self, writes):
         """The chip after writes."""
@@ -1004,15 +1007,22 @@ class Model:
         self.begin()
         for i in range(4):
             self.step(i)
-        writes = self.writes()
+        writes = self.started_writes() + self.writes()
         self.apply(writes)
         return writes
+
+    def started_writes(self, starts=None):
+        """The writes of the syncs at a start of the frame's steps, or of
+        starts, in their order."""
+        return [w for _, _, writes in (self.starts if starts is None else starts)
+                for w in writes]
 
     def begin(self):
         """The row this frame plays, read and the next one placed."""
         self.playing = self.tune.rows[self.row]
         self.lengths_due = True
         self.started = {}
+        self.starts = []
         self.row += 1
         if self.row == self.tune.R:
             self.row = self.tune.RR
@@ -1031,6 +1041,9 @@ class Model:
         tune = self.tune
         m = r[tune.mapping_at + i] if tune.mapping_at is not None else 0
         x = r[tune.cut_at + i] if tune.cut_at is not None else 0
+        # whether the timer is stopped before the row, which a select it
+        # writes starts on a whole period (SPEC.md 4.3 step 5)
+        fx["idle"] = not fx["running"]
         if r[t] & 0x80:
             fx["target"] = r[t] & 0x7F
         fx["restart"] = False
@@ -1177,6 +1190,37 @@ class Model:
                 fx["place"] = tune.cuts[fx["crun"] - 1][0] if fx["crun"] else 0
         elif r[t + 3]:
             fx["count"] = r[t + 3]
+        if self.starting(i, fx["idle"]):
+            self.start_at(i)
+
+    def starting(self, i, idle):
+        """Whether effect i's step writes a select that starts its timer on
+        a whole period, the timer stopped at the step's reset or idle
+        before the write, where the effect runs on a target of a sync: its
+        timer's handler is the effect's handler of a target of a sync
+        (SPEC.md 4.3 step 7; 68k/player/sync.S, ymxr_ssel)."""
+        k = self.playing[EFFECT + 4 * i + 2]
+        fx = self.fx[i]
+        return bool(k & 0x80 and k & 7 and (k & 0x40 or idle) and fx.get("synced")
+                    and fx["using"] >= SYNC_TARGET and fx["source"])
+
+    def start_at(self, i):
+        """The sync at a start of effect i's voice, after the frame's
+        reads in its step: to the values the next tick writes, the row of
+        the source at the place, or of copy from frame the frame values
+        after the row (SPEC.md 4.3 step 7). The first tick after the
+        frame's register steps syncs at the row's sync length."""
+        fx = self.fx[i]
+        v = fx["using"] - SYNC_TARGET
+        if self.copying(i):
+            sets = dict(row_writes(self.playing))
+            fine = sets.get(2 * v, self.fv[2 * v])
+            coarse = sets.get(2 * v + 1, self.fv[2 * v + 1])
+        else:
+            columns = self.tune.sources[fx["source"]][3]
+            fine, coarse = columns[0][fx["place"]], columns[1][fx["place"]]
+        fx["fresh"] = True
+        self.starts.append((i, v, self.synced(fine, coarse, 2 * v, 2 * v + 1)))
 
     def sets_select(self, i):
         """Whether effect i's step writes the timer's control register:
@@ -1358,11 +1402,11 @@ class Model:
         was = self.ticking(i)
         if was is None:
             return None
-        keep, playing = copy.deepcopy(self.fx), self.playing
+        keep, playing, starts = copy.deepcopy(self.fx), self.playing, list(self.starts)
         self.playing = self.tune.rows[self.row]
         self.step(i)
         then = self.ticking(i)
-        self.fx, self.playing = keep, playing
+        self.fx, self.playing, self.starts = keep, playing, starts
         return (was, then) if then is not None and then != was else None
 
     def counted(self, i):
@@ -2075,16 +2119,25 @@ def inside(code, symbols, bound, tune, workspace):
             model.begin()
             for j in range(step):
                 model.step(j)
+            within = kind is not None and step > i
+            if within:
+                # a boundary inside step i, after its window: the sync at a
+                # start of the step comes after the tick, and reads the
+                # place the tick leaves
+                model.starts = [one for one in model.starts if one[0] != i]
+            pre = model.started_writes()
             write, ended = model.tick(i)    # the place stepped, as a tick steps it
             assert write == (was if step <= i else then), \
                 "frame %d: the model reads effect %d at boundary %d as %s, not %s" % (
                     f, i, step, write, (was, then))
-            if kind is not None and step > i and ended == "stop" and model.fx[i]["selected"]:
+            if within and ended == "stop" and model.fx[i]["selected"]:
                 # a tick inside the step, after the start and before the
                 # rate's writes, that ends a source that plays once: the
                 # select the step writes after it starts the timer again,
                 # its place at the last row (SPEC.md 1.9.4, 5.1 step 5)
                 model.fx[i]["running"] = True
+            if within and model.starting(i, model.fx[i]["idle"] or ended == "stop"):
+                model.start_at(i)
             before = len(m.psg)
             m.fire(TIMER[i]["vector"])
             assert masked(m.psg[before:]) == masked(write), \
@@ -2095,7 +2148,7 @@ def inside(code, symbols, bound, tune, workspace):
             d0 = m.resume()
             for j in range(step, 4):
                 model.step(j)
-            want = write + model.writes()
+            want = pre + write + model.started_writes()[len(pre):] + model.writes()
         assert masked(m.psg) == masked(want), \
             "frame %d: the frame writes %s, not %s" % (f, m.psg, want)
         if d0 != 0:
@@ -2833,6 +2886,16 @@ AREA_AFTER = False
 # from ymxr_fill to the return into ymxr_prefill, over the tunes a run of
 # -cycles plays (check).
 INIT_COPIES = {}
+
+# Each call of the sync at a start's routine from an effect's select site
+# (68k/player/sync.S, ymxr_ssel), over the tunes a run of -cycles plays
+# (check), from the site's bsr.w to the instruction after it: the cycles of
+# a call that leaves the select to the site, by "other", a handler other
+# than a target of a sync's, or "counts", the timer running; of each read of
+# the voice's row (ymxr_srds), its rts aside; and of each sync at a start
+# less that read, by (the source, "rows" or "copy", the sync length, whether
+# the row resets the place, the effect, whether the core has the lookup).
+START_COSTS = {"other": set(), "counts": set(), "read": set(), "starts": {}}
 
 # Number of lookup tunes before the ordinary fixtures in
 # patched_code_follows_the_subtune.
@@ -4325,6 +4388,57 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                                   end=CODE + symbols[name])
         for at in routine_calls(code, symbols):
             m.mu.hook_add(UC_HOOK_CODE, returned, begin=CODE + at, end=CODE + at)
+    if cycles and not perf and "ymxr_ssel" in symbols:
+        # the sync at a start (START_COSTS): each effect's select site, the
+        # read of the row and its rts, and the instruction after the call
+        # at the site
+        calling = {}
+
+        def ssel(mu, address, size, data):
+            calling.clear()
+            calling.update(at=cycles.counter.cycles, k=mu.reg_read(UC_M68K_REG_D2) & 0xFF)
+
+        def read_in(mu, address, size, data):
+            calling["from"] = cycles.counter.cycles
+
+        def read_out(mu, address, size, data):
+            if "from" in calling:
+                calling["read"] = cycles.counter.cycles - calling.pop("from")
+                START_COSTS["read"].add(calling["read"])
+
+        def ssel_out(i):
+            def hook(mu, address, size, data):
+                if "at" not in calling:
+                    return
+                spent = cycles.counter.cycles - calling["at"]
+                # a call that reads the row syncs; the flags are left
+                # unread, as unicorn computes them lazily
+                if "read" not in calling:
+                    vector = struct.unpack(">I", bytes(mu.mem_read(TIMER[i]["vector"], 4)))[0]
+                    START_COSTS["other" if vector != CODE + symbols["ymxr_syn%d" % i]
+                                else "counts"].add(spent)
+                else:
+                    v = m.byte(CODE + symbols["ymxr_sv"] + i)
+                    n = m.byte(CODE + symbols["ymxr_srow"] + 10 + v) + 1
+                    entry = m.byte(CODE + symbols["ymxr_syn%d" % i] + equate("TWS_ENTRY", symbols))
+                    kind = "rows" if entry == equate("TWS_ENTRYW", symbols) else "copy"
+                    START_COSTS["starts"].setdefault(
+                        (kind, n, bool(calling["k"] & 0x20), i, "ymxr_look" in symbols),
+                        set()).add(spent - calling["read"])
+                calling.clear()
+            return hook
+        for i in range(4):
+            at = CODE + symbols["ymxr_tick%d_sel" % i]
+            m.mu.hook_add(UC_HOOK_CODE, ssel, begin=at, end=at)
+        for name, after in (("ymxr_srd0", "ymxr_srd1"), ("ymxr_srd1", "ymxr_srd2"),
+                            ("ymxr_srd2", "ymxr_ureads")):
+            m.mu.hook_add(UC_HOOK_CODE, read_in, begin=CODE + symbols[name],
+                          end=CODE + symbols[name])
+            m.mu.hook_add(UC_HOOK_CODE, read_out, begin=CODE + symbols[after] - 2,
+                          end=CODE + symbols[after] - 2)
+        for i in range(4):
+            at = CODE + symbols["ymxr_tick%d_sel" % i] + 4
+            m.mu.hook_add(UC_HOOK_CODE, ssel_out(i), begin=at, end=at)
     lookups = []
     # a start of a marked source of one column at row 0, through the
     # identity or a transformation, counted from the frame's start path
@@ -5827,6 +5941,75 @@ def synced_read(general):
     return stale
 
 
+def start_read(symbols):
+    """performance.md's section on a sync at a start against the kit's
+    starts on a target of a sync (START_COSTS), on the player as it is: the
+    table of a start of a source's rows and of copy from frame on Timer A or
+    B at the sync lengths 1, 8 and 16, the read of the voice's row aside,
+    the least over the cores; and its sentences on the wait from the
+    select's write to write 1, the read, Timers C and D, the place's reset
+    and a select the routine leaves to the site (68k/player/sync.S,
+    ymxr_ssel)."""
+    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    if "\n## A sync at a start\n" not in text:
+        return ["performance.md has no section on a sync at a start"]
+    section = text[text.index("\n## A sync at a start\n") + 1:]
+    section = section[:section.index("\n## ")] if "\n## " in section else section
+    prose = " ".join(section.split())
+    starts = START_COSTS["starts"]
+    stale = []
+
+    def least(kind, n, reset, effects, lookup=None):
+        spent = [c for (k, at, r, e, lk), cs in starts.items() for c in cs
+                 if k == kind and at == n and r == reset and e in effects
+                 and (lookup is None or lk == lookup)]
+        return min(spent) if spent else None
+    for row, kind in (("a source's rows", "rows"), ("copy from frame", "copy")):
+        want = tuple(least(kind, n, False, (0, 2)) for n in (1, 8, 16))
+        if None in want:
+            stale.append("the kit makes no sync at a start of %s on Timer A or B at a sync"
+                         " length of %s" % (kind, " or ".join(
+                             str(n) for n, w in zip((1, 8, 16), want) if w is None)))
+            continue
+        if (want[1] - want[0], want[2] - want[0]) != (7 * 32, 15 * 32):
+            stale.append("a sync at a start of %s is %s cycles at 1, 8 and 16, not a pad of"
+                         " 32 cycles a step apart" % (kind, want))
+        m = re.search(r"^\| %s \| ([\d,]+) \| ([\d,]+) \| ([\d,]+) \|$" % re.escape(row),
+                      section, re.M)
+        if not m or tuple(int(x.replace(",", "")) for x in m.groups()) != want:
+            stale.append("performance.md reads %s for a sync at a start of %s, and the rig"
+                         " counts %s" % (m and m.groups(), row, want))
+
+    def apart(effects, reset, lookup):
+        # each start's cycles less the least on Timer A or B at its source,
+        # its sync length and, for the place's reset, its core
+        out = set()
+        for (k, n, r, e, lk), cs in starts.items():
+            base = least(k, n, False, (0, 2), lk if reset else None)
+            if e in effects and r == reset and (lookup is None or lk == lookup) and base:
+                out.update(c - base for c in cs)
+        return out
+    parts = {"read": START_COSTS["read"], "C": apart((3,), False, None),
+             "D": apart((1,), False, None), "reset": apart((0, 2), True, False),
+             "reset map": apart((0, 2), True, True), "other": START_COSTS["other"],
+             "counts": START_COSTS["counts"]}
+    empty = [name for name, values in parts.items() if not values]
+    if empty:
+        return stale + ["the kit makes no sync at a start that reads %s" % ", ".join(empty)]
+    said = {name: span(sorted(values)) for name, values in parts.items()}
+    for claim in ("%d cycles later on the ST's bus" % equate("SSTART_CYCLES", symbols),
+                  "the read of the voice's row is %(read)s cycles more" % said,
+                  "Timer C adds %(C)s cycles and Timer D %(D)s" % said,
+                  "the place's reset adds %(reset)s, and %(reset map)s with the lookup in"
+                  % said,
+                  "%(other)s cycles where the timer's handler is another, and %(counts)s"
+                  " where the timer counts" % said):
+        if claim not in prose:
+            stale.append("performance.md's section on a sync at a start does not read: "
+                         + claim)
+    return stale
+
+
 def copy_read(code, symbols, cycles_of):
     """performance.md's section on copy from frame against the rig, over
     the tunes of its check (copy_cases), each on the player as it is with
@@ -7001,6 +7184,13 @@ def hatari(ym, code, symbols, perf=False):
                                         # the video cycle its instruction
                                         # starts at
     stamped_frame = []                  # the frame each write is in
+    # The bus access of each chip write and of each write of a timer's
+    # control register, in cycles from the trace's first video frame:
+    # video_cyc starts again at 0 each video frame, which a stamp more than
+    # half a frame below the one before marks.
+    stamped_at = []
+    controls = []                       # (register, value, cycle)
+    wraps, seen = 0, 0
 
     def since(video_cyc):
         """A write's MFP clocks from the frame's VBL exception. A tick the
@@ -7017,6 +7207,9 @@ def hatari(ym, code, symbols, perf=False):
         v = VIDEO_CYC.search(line)
         if v:
             last = int(v.group(1))
+            if last < seen - VIDEO_FRAME // 2:
+                wraps += 1
+            seen = last
         v = VBLA.match(line)
         if v:
             now = int(v.group(2))
@@ -7042,6 +7235,8 @@ def hatari(ym, code, symbols, perf=False):
                                 any(lo <= pc < hi for lo, hi in syns),
                                 int(cyc.group(1)) if cyc else None))
                 stamped_frame.append(len(frames))
+                stamped_at.append(wraps * VIDEO_FRAME + int(cyc.group(1)) + int(access.group(1))
+                                  if cyc and access else None)
             continue
         w = MFPW.search(line)
         if w:
@@ -7050,6 +7245,10 @@ def hatari(ym, code, symbols, perf=False):
                 # a handler's write, a timer stopping itself on the marker,
                 # comes after the frame's ticks; the frame's ticks come before
                 reg, value = 0xFF000000 | int(w.group(1), 16), int(w.group(2), 16)
+                access = ACCESS.search(line)
+                if access and any(reg == t["ctrl"] for t in TIMER):
+                    controls.append((reg, value, wraps * VIDEO_FRAME + int(w.group(3))
+                                     + int(access.group(1))))
                 at = where(pc)
                 kind = "mfp_tick" if at in (0, 1, 2, 3) else "mfp"
                 if kind == "mfp_tick" and installers \
@@ -7098,6 +7297,7 @@ def hatari(ym, code, symbols, perf=False):
         before_ticks = None
         if tune.syncs:
             before_ticks = copy.copy(model)
+            before_ticks.starts = []
             before_ticks.fx = copy.deepcopy(model.fx)
             before_ticks.fv = list(model.fv)
             before_ticks.chip = list(model.chip)
@@ -7187,7 +7387,7 @@ def hatari(ym, code, symbols, perf=False):
         def snapshot():
             return (copy.deepcopy(model.fx), list(model.fv), list(model.row_writes),
                     list(stepped), list(writes), copy.deepcopy(want), list(counted),
-                    list(model.chip))
+                    list(model.chip), list(model.starts))
 
         at = 0
         while at < len(events):
@@ -7197,10 +7397,17 @@ def hatari(ym, code, symbols, perf=False):
                 if i is not None:
                     upto(i)
             elif kind == "frame":
-                upto(3)
-                if want is None:
+                # a write of a sync at a start is its step's, made in the
+                # step before the effects after it (SPEC.md 4.3 step 7): the
+                # steps up to the one whose sync it is, and the frame's
+                # writes after the four
+                while len(writes) >= len(model.started_writes()) and not all(stepped):
+                    upto(stepped.index(False))
+                if want is None and len(writes) >= len(model.started_writes()):
+                    started = model.started_writes()
                     want = model.writes()
-                    model.apply(want)    # the chip the frame's syncs leave
+                    model.apply(started + want)  # the chip the frame's syncs leave
+                    want = started + want
                 writes.append((reg, value))
             elif kind in (0, 1, 2, 3):
                 if not stepped[kind] and not model.fx[kind]["running"]:
@@ -7272,11 +7479,11 @@ def hatari(ym, code, symbols, perf=False):
                     back = next((mark for mark in reversed(marks)
                                  if mark[1] == kind and mark[0] not in tried), None)
                     if back is not None:
-                        mat, _, (fxs, fv, rw, was, wrote_, wanted, ticks, chip) = back
+                        mat, _, (fxs, fv, rw, was, wrote_, wanted, ticks, chip, starts) = back
                         tried.add(mat)
                         del marks[marks.index(back):]
                         model.fx, model.fv, model.row_writes = copy.deepcopy(fxs), list(fv), list(rw)
-                        model.chip = list(chip)
+                        model.chip, model.starts = list(chip), list(starts)
                         stepped[:], writes[:], counted[:] = was, wrote_, ticks
                         want = copy.deepcopy(wanted)
                         upto(kind)
@@ -7293,8 +7500,10 @@ def hatari(ym, code, symbols, perf=False):
             at += 1
         upto(3)
         if want is None:
+            started = model.started_writes()
             want = model.writes()
-            model.apply(want)
+            model.apply(started + want)
+            want = started + want
         if not writes and want and tune.syncs:
             # a frame the trace has no chip write of has no place among its
             # ticks, and its step 4 may come before them: the syncs it
@@ -7302,12 +7511,14 @@ def hatari(ym, code, symbols, perf=False):
             # (SPEC.md 4.4.1)
             for j in range(4):
                 before_ticks.step(j)
-            if not before_ticks.writes():
+            if not before_ticks.started_writes() + before_ticks.writes():
                 want = []
         assert masked(writes) == masked(want), "frame %d writes %s, not %s" % (f, writes, want)
 
     row_lengths = []
     synced_at = []                      # the voices each frame syncs
+    started_at = []                     # each frame's syncs at a start, as
+                                        # (effect, voice)
     # each frame's frame values before it, and the row made current at a
     # target of a sync (Model.point), which each tick is read against below
     rows_made = []
@@ -7322,7 +7533,11 @@ def hatari(ym, code, symbols, perf=False):
         was = list(counted)
         fv_before = list(model.fv)
         replay(events, f)
-        synced_at.append(set(getattr(model, "synced_now", [])))
+        # the voices the frame syncs at step 4, and those its steps sync
+        # at a start (SPEC.md 4.3 step 7)
+        synced_at.append(set(getattr(model, "synced_now", []))
+                         | {v for _, v, _ in model.starts})
+        started_at.append([(i, v) for i, v, _ in model.starts])
         rows_made.append((fv_before, dict(model.point), list(model.point_fv),
                            dict(model.started)))
         # each voice's sync length less 1 in the row (SPEC.md 1.12.2)
@@ -7395,6 +7610,9 @@ def hatari(ym, code, symbols, perf=False):
         # cycles start again at 0
         return b - a if b >= a else b - a + VIDEO_FRAME
     past = 0                            # the write after the last sync read
+    starts_timed = []                   # each sync at a start: (frame, effect,
+                                        # the cycle of write 1)
+    tick_times = {}                     # each tick's write 1, by effect
     for k, (owner, reg, value, at, by_sync, _) in enumerate(stamped):
         if k < past or reg > 5 or reg % 2 == 0 or value != 0 or at is None:
             continue
@@ -7411,6 +7629,11 @@ def hatari(ym, code, symbols, perf=False):
             "frame %d: a sync of voice %s by %s writes %s" % (
                 f, "ABC"[v], owner, [(r, x) for _, r, x, _, _, _ in four])
         past = k + 4
+        if owner == "frame" and 0 <= f < len(started_at) \
+                and v in [w for _, w in started_at[f]]:
+            starts_timed.append((f, next(i for i, w in started_at[f] if w == v), stamped_at[k]))
+        elif by_sync:
+            tick_times.setdefault(owner, []).append(stamped_at[k])
         spans = [gap(four[j][3], four[j + 1][3]) for j in range(3)]
         across = [late_across(four[j][5], four[j + 1][5]) for j in range(3)]
         good = steps(spans)
@@ -7444,7 +7667,40 @@ def hatari(ym, code, symbols, perf=False):
     if tune.syncs:
         assert waits, "a tune that syncs a voice has no sync on Hatari"
     one_state(tick_syncs, rows_made)
-    return played, sum(counted), waits, apart
+    # Each sync at a start against the write that starts its timer and the
+    # ticks after it (SPEC.md 4.3 step 7): the cycles from that write's bus
+    # access to write 1's, and the stretch from write 1 to the first tick's
+    # write 1 less a period, so 0 where the sync is timed as a tick's at
+    # the start of the period. A period is the median of the stretches
+    # between the next PERIODS ticks, each of which a tick's latency moves.
+    timed = []
+    for f, i, at in starts_timed:
+        timer = TIMER[i]
+        control = [c for reg, value, c in controls if reg == timer["ctrl"] and c < at
+                   and (value >> timer["shift"]) & 0x0F]
+        after = [c for c in tick_times.get(i, []) if c > at][:PERIODS + 1]
+        if control and len(after) == PERIODS + 1:
+            period = sorted(b - a for a, b in zip(after, after[1:]))[PERIODS // 2]
+            timed.append((f, i, at - control[-1], after[0] - at - period))
+    # The player times write 1 SSTART_CYCLES after the select's write
+    # (68k/player/sync.S), and the first tick follows it by a period and
+    # the latency of its interrupt less that of a tick at the start of the
+    # period, which a tick of another timer or the frame's syncs at level 7
+    # lengthen: the median within 5 steps either way.
+    wait = equate("SSTART_CYCLES", symbols) if "SSTART_CYCLES" in symbols else None
+    for f, i, offset, _ in timed:
+        assert offset == wait, "frame %d: write 1 of effect %d's sync at a start is %d" \
+            " cycles after the timer's start, not %d" % (f, i, offset, wait)
+    if timed:
+        middle = sorted(one[3] for one in timed)[len(timed) // 2]
+        assert abs(middle) <= 5 * 32, "the first tick after a sync at a start is a median" \
+            " of %d cycles from a period after it" % middle
+    return played, sum(counted), waits, apart, timed
+
+
+# The ticks after a sync at a start, the stretches between which measure
+# its period.
+PERIODS = 7
 
 
 def one_state(tick_syncs, rows_made):
@@ -9016,7 +9272,8 @@ def main():
                                          "copy-from-frame.ymxr", "sync.ymxr",
                                          "sync-targets.ymxr", "sync-volume.ymxr",
                                          "sync-even.ymxr", "sync-heads.ymxr",
-                                         "sync-copies.ymxr")]
+                                         "sync-copies.ymxr", "sync-starts.ymxr",
+                                         "sync-start-copies.ymxr")]
             # and a hard sync whose period changes every four rows and
             # whose timer's rate changes with it (ym/square-sync)
             tunes.append(os.path.join(ROOT, "ym", "square-sync", "square-sync.ymxr"))
@@ -9150,16 +9407,22 @@ def main():
                 print(line)
                 continue
             if real:
-                frames, ticks, waits, apart = hatari(ym, code, symbols, perf)
+                frames, ticks, waits, apart, timed = hatari(ym, code, symbols, perf)
                 # each sync's wait is read but where its second gap is off
                 off = sum(1 for one in apart if not all(steps(one[3])))
                 syncs = len(waits) + sum(1 for one in apart if not steps(one[3])[1])
-                print("%-45s %6d frames, %6d ticks on Hatari's MFP%s%s" % (
+                print("%-45s %6d frames, %6d ticks on Hatari's MFP%s%s%s" % (
                     os.path.basename(ym), frames, ticks,
                     ", %d syncs, the shortest wait %d cycles" % (syncs, min(waits))
                     if waits else "",
                     ", %d with a gap across the end of line %d's late stamps, %d of them"
-                    " off 32, 32n and 32" % (len(apart), LATE_LINE, off) if apart else ""))
+                    " off 32, 32n and 32" % (len(apart), LATE_LINE, off) if apart else "",
+                    ", %d syncs at a start, write 1 %s cycles after the timer's start and"
+                    " the first tick's a median of %d cycles from a period after it, %d"
+                    " within 5 steps" % (
+                        len(timed), span(sorted({one[2] for one in timed})),
+                        sorted(one[3] for one in timed)[len(timed) // 2],
+                        sum(1 for one in timed if abs(one[3]) <= 5 * 32)) if timed else ""))
                 continue
             playing = (code, symbols)
             if LINKED:
@@ -9366,8 +9629,10 @@ def main():
             stale += cut_read(code, symbols, cycles_of, general)
             stale += copy_read(code, symbols, cycles_of)
     if costs and kit and not args and PCREL and not LEAN:
-        # the kit's ticks of a target of a sync against performance.md
+        # the kit's ticks of a target of a sync, and its syncs at a start,
+        # against performance.md
         stale += synced_read(general)
+        stale += start_read(symbols)
     if costs and fixtures and PCREL and not LEAN:
         # plan.md's shares, gates and parts over the eleven fixtures
         stale += plan_read(walker or FrameWalk(cycles_of, code, symbols), tunes, measured)
