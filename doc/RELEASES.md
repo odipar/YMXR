@@ -38,12 +38,17 @@ listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
 version of the tune file bound (BINARIES.md 1), and a release's number names
 the tools rather than either.
 
-## Unreleased
+## Published
 
-A select that starts the timer of a target of a sync on a whole period
-syncs the voice at once, YMXS's sync at a start (SPEC.md 4.3 step 7; YMXS,
-SPEC.md 3.9.5; #418). In 0.22.0 the voice kept the period it had before
-the start until the first tick, one timer period later.
+### 0.23.0, 2026-11-29
+
+<https://github.com/odipar/YMXR/releases/tag/v0.23.0>, built from the commit
+tagged `v0.23.0`.
+
+A select that starts the timer of a target of a sync on a whole period syncs
+the voice at once, YMXS's sync at a start (SPEC.md 4.3 step 7; YMXS, SPEC.md
+3.9.5; #418, #419). In 0.22.0 the voice kept the period it had before the
+start until the first tick, one timer period later.
 
 - **The sync at a start.** A start on an idle timer, and a start or a
   Retune that resets a running timer, on `syncToneA` to `syncToneC`: after
@@ -80,7 +85,13 @@ in against 30,778, and 17,210 with the deferred start in against 16,590;
 the SNDH core is 13,028 against 12,408 (LINKER.md). A tune converts to the
 file 0.22.0 writes.
 
-## Published
+Against 0.22.0's Go tools, the eleven dumps of `ym/test` convert to the same
+tune files and link the same SNDH files on the plain core, `-lean`, `-abs`
+and `-perf -lean -abs`. The kit's tunes check the same, and those that run
+no effect on a target of a sync link the same SNDH files; `sync-copies`,
+`sync-even`, `sync-heads`, `sync-start-copies`, `sync-starts`,
+`sync-targets` and `sync-volume`, which run one, link this release's start,
+620 bytes longer. `bin/suite`: 390 tests, 0 skipped.
 
 ### 0.22.0, 2026-11-29
 
