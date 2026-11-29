@@ -4720,6 +4720,37 @@ ACCESS = re.compile(r"instr_cycle (\d+)")
 # the cycles a write's video_cyc counts to before it starts again at 0.
 VIDEO_FRAME = 313 * 512
 
+# Hatari 2.6.1 stamps a write late on line 310 of a frame at 50 Hz
+# (src/video.c). Its HBL interrupt restarts the video counter there at
+# cycle 56, and where the interrupt comes during an MFP access, the
+# handler returns before it clears Video_GetPosition_ForceInc, the
+# cycles the access's instruction had run; every stamp includes them
+# until the end-of-line interrupt at cycle 400 clears them. An end of
+# interrupt, move.b #eoi,$fffa0f.w, writes 12 cycles in, so a write
+# whose instruction starts between the two is stamped 12 cycles late,
+# and Hatari's sound clock has it on time. A sync has no MFP access
+# between its writes, so a gap of it is wrong only across cycle 400:
+# from a write stamped on line 310 at cycles 56 to 411 to one stamped at
+# cycle 400 or later.
+LATE_LINE = 310
+LATE_FROM = 56
+LATE_TO = 400
+LATE_BY = 12
+
+
+def late_across(a, b):
+    """Whether a gap from a write whose instruction starts at video cycle a
+    to one at b crosses the end of line 310's late stamps."""
+    line = LATE_LINE * 512
+    return line + LATE_FROM <= a < line + LATE_TO + LATE_BY and b >= line + LATE_TO
+
+
+def steps(spans):
+    """Of a sync's three gaps, each whether it is as SPEC.md 1.12.3
+    defines: 32, 32n and 32 cycles, n 1 or more."""
+    return [spans[0] == 32, spans[1] >= 32 and spans[1] % 32 == 0, spans[2] == 32]
+
+
 # The ST's CPU, cycles a second: the clock a trace counts in.
 CPU_CLOCK = 8021247.0
 ROM = 0xE00000
@@ -6965,8 +6996,10 @@ def hatari(ym, code, symbols, perf=False):
     frame_cycles = 0
     stamped = []                        # every chip write, with its owner,
                                         # the video cycle of its bus
-                                        # access and whether a handler of
-                                        # a target of a sync wrote it
+                                        # access, whether a handler of a
+                                        # target of a sync wrote it and
+                                        # the video cycle its instruction
+                                        # starts at
     stamped_frame = []                  # the frame each write is in
 
     def since(video_cyc):
@@ -7006,7 +7039,8 @@ def hatari(ym, code, symbols, perf=False):
                 stamped.append((where(pc), int(w.group(1), 16), int(w.group(2), 16),
                                 int(cyc.group(1)) + int(access.group(1))
                                 if cyc and access else None,
-                                any(lo <= pc < hi for lo, hi in syns)))
+                                any(lo <= pc < hi for lo, hi in syns),
+                                int(cyc.group(1)) if cyc else None))
                 stamped_frame.append(len(frames))
             continue
         w = MFPW.search(line)
@@ -7346,8 +7380,12 @@ def hatari(ym, code, symbols, perf=False):
     # has (5.1): the unicorn run reads which tick has which off the
     # handler's first byte. A sync is the frame's where the model's frame
     # syncs the voice, and a tick's where a handler of a target of a sync
-    # writes it.
+    # writes it. A sync with a gap across the end of line 310's late stamps
+    # (LATE_LINE) is counted apart, that gap read for the count alone, and
+    # every other gap read.
     waits = []
+    apart = []                          # each sync with a gap across it:
+                                        # (frame, owner, voice, gaps, which)
     rows_of_ticks = set()               # (frame, effect) of a tick at the row's length
     tick_syncs = []                     # each tick's sync: (frame, effect, voice,
                                         # steps, fine, coarse)
@@ -7357,7 +7395,7 @@ def hatari(ym, code, symbols, perf=False):
         # cycles start again at 0
         return b - a if b >= a else b - a + VIDEO_FRAME
     past = 0                            # the write after the last sync read
-    for k, (owner, reg, value, at, by_sync) in enumerate(stamped):
+    for k, (owner, reg, value, at, by_sync, _) in enumerate(stamped):
         if k < past or reg > 5 or reg % 2 == 0 or value != 0 or at is None:
             continue
         v = reg // 2
@@ -7367,17 +7405,24 @@ def hatari(ym, code, symbols, perf=False):
         if not syncing:
             continue
         four = stamped[k:k + 4]
-        assert [(o, r) for o, r, _, _, _ in four] == [(owner, 2 * v + 1), (owner, 2 * v),
-                                                       (owner, 2 * v), (owner, 2 * v + 1)] \
+        assert [(o, r) for o, r, _, _, _, _ in four] == [(owner, 2 * v + 1), (owner, 2 * v),
+                                                          (owner, 2 * v), (owner, 2 * v + 1)] \
             and four[1][2] == 0 and None not in [w[3] for w in four], \
             "frame %d: a sync of voice %s by %s writes %s" % (
-                f, "ABC"[v], owner, [(r, x) for _, r, x, _, _ in four])
+                f, "ABC"[v], owner, [(r, x) for _, r, x, _, _, _ in four])
         past = k + 4
         spans = [gap(four[j][3], four[j + 1][3]) for j in range(3)]
-        waits.append(spans[1])
-        assert spans[0] == 32 and spans[2] == 32 and spans[1] >= 32 and spans[1] % 32 == 0, \
+        across = [late_across(four[j][5], four[j + 1][5]) for j in range(3)]
+        good = steps(spans)
+        if any(across):
+            apart.append((f, owner, v, spans, across))
+        assert all(good[j] or across[j] for j in range(3)), \
             "frame %d: a sync of voice %s by %s has gaps of %s cycles, not 32, 32n and 32" % (
                 f, "ABC"[v], owner, spans)
+        if not good[1]:
+            # the second gap crossed and is off: the sync length is unread
+            continue
+        waits.append(spans[1])
         n = spans[1] // 32
         if owner != "frame" and 0 <= f < len(rows_made):
             tick_syncs.append((f, owner, v, n, four[2][2], four[3][2]))
@@ -7399,7 +7444,7 @@ def hatari(ym, code, symbols, perf=False):
     if tune.syncs:
         assert waits, "a tune that syncs a voice has no sync on Hatari"
     one_state(tick_syncs, rows_made)
-    return played, sum(counted), waits
+    return played, sum(counted), waits, apart
 
 
 def one_state(tick_syncs, rows_made):
@@ -9105,11 +9150,16 @@ def main():
                 print(line)
                 continue
             if real:
-                frames, ticks, waits = hatari(ym, code, symbols, perf)
-                print("%-45s %6d frames, %6d ticks on Hatari's MFP%s" % (
+                frames, ticks, waits, apart = hatari(ym, code, symbols, perf)
+                # each sync's wait is read but where its second gap is off
+                off = sum(1 for one in apart if not all(steps(one[3])))
+                syncs = len(waits) + sum(1 for one in apart if not steps(one[3])[1])
+                print("%-45s %6d frames, %6d ticks on Hatari's MFP%s%s" % (
                     os.path.basename(ym), frames, ticks,
-                    ", %d syncs, the shortest wait %d cycles" % (len(waits), min(waits))
-                    if waits else ""))
+                    ", %d syncs, the shortest wait %d cycles" % (syncs, min(waits))
+                    if waits else "",
+                    ", %d with a gap across the end of line %d's late stamps, %d of them"
+                    " off 32, 32n and 32" % (len(apart), LATE_LINE, off) if apart else ""))
                 continue
             playing = (code, symbols)
             if LINKED:
