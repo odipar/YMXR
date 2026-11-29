@@ -93,8 +93,13 @@ func TimerFor(rate int) Timer {
 // the VBL, where the FLAG letters claim Timer C, since the stub then has
 // no timer to play from, or where the VBL is asked for; a file that
 // names the VBL itself is at 50 Hz, or there is no program. Clear, the
-// stub plays from Timer C.
+// stub plays from Timer C, or reads the display where FlagPAL is set.
 const FlagVBL = 2
+
+// FlagPAL is flag bit 2: play from the VBL on a colour display at 50 Hz
+// and from Timer C on another, read as the stub starts a subtune. Set
+// where -pal is passed and FlagVBL is clear; the set plays at 50 Hz.
+const FlagPAL = 4
 
 // The PRG header's bytes, and its magic.
 const (
@@ -123,8 +128,20 @@ func Program(sndh []byte, rows int64, asked Asked) ([]byte, error) {
 	return ProgramWith(nil, sndh, rows, asked)
 }
 
-// ProgramWith is the same, from the stub named.
+// ProgramPAL is the same, with pal the clock left to the display: the VBL
+// on a colour display at 50 Hz, Timer C on another, where the file leaves
+// the stub Timer C (BINARIES.md 4.3). With pal set, a subtune at a rate
+// other than 50 Hz is an error.
+func ProgramPAL(sndh []byte, rows int64, asked Asked, pal bool) ([]byte, error) {
+	return program(nil, sndh, rows, asked, pal)
+}
+
+// ProgramWith is the same as Program, from the stub named.
 func ProgramWith(stub, sndh []byte, rows int64, asked Asked) ([]byte, error) {
+	return program(stub, sndh, rows, asked, false)
+}
+
+func program(stub, sndh []byte, rows int64, asked Asked, pal bool) ([]byte, error) {
 	if stub != nil {
 		if err := CheckStub(stub); err != nil {
 			return nil, err
@@ -157,6 +174,9 @@ func ProgramWith(stub, sndh []byte, rows int64, asked Asked) ([]byte, error) {
 	}
 	if err := checkVbl(asked, tags.Subtunes, tags.Rate, mixed); err != nil {
 		return nil, err
+	}
+	if pal && (mixed || tags.Rate != 50) {
+		return nil, fmt.Errorf("-pal requires every subtune to play at 50 Hz")
 	}
 	if mixed && (tags.Clock != ClockTimerC || strings.ContainsRune(tags.Flag, 'c')) {
 		return nil, fmt.Errorf("mixed-rate subtunes need Timer C for playback")
@@ -194,6 +214,8 @@ func ProgramWith(stub, sndh []byte, rows int64, asked Asked) ([]byte, error) {
 	flags := 0
 	if vbl {
 		flags |= FlagVBL
+	} else if pal {
+		flags |= FlagPAL
 	}
 	ymxr.PutWord(prg, Header+StubFlagsAt, flags)
 	ymxr.PutWord(prg, Header+stubRateAt, tags.Rate)

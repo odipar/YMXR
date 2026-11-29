@@ -9,7 +9,10 @@
 ;   +12  flags, a word: bit 0 is zero; bit 1 plays from the VBL, which
 ;        the tool sets where the SNDH file's clock tag names the VBL,
 ;        where the set claims Timer C, or where the VBL is asked for;
-;        with it clear the program plays from Timer C at the rate
+;        bit 2, which the tool sets where -pal is passed and bit 1 is
+;        clear, plays from the VBL on a colour display at 50 Hz; with
+;        both clear, or bit 2 on another display, the program plays from
+;        Timer C at the rate
 ;   +14  the rate, a word, rows a second
 ;   +16  the rows to play, a long, 0 to play on until a key stops it
 ;   +20  the core's offset from the SNDH file's first byte, a long
@@ -547,8 +550,10 @@ ikbd:           btst    #1,$FFFFFC00.w
                 rts
 
 ; d0.w the subtune: the one playing stopped, this one started and its
-; clock armed, at level 7. The VBL where the flags word names it, and
-; Timer C where it does not.
+; clock armed, at level 7. The VBL where bit 1 of the flags word is set,
+; and where bit 2 is set and the display is colour at 50 Hz: the
+; shifter's resolution low or medium, bit 1 of $FF8260 clear, and bit 1
+; of the sync mode at $FF820A set. Timer C otherwise.
 start:
                 lea     playing(pc),a0
                 move.w  d0,(a0)
@@ -563,8 +568,14 @@ start:
                 clr.b   (a0)
                 move.l  rows(pc),rows_left-done(a0)
                 btst    #1,flags+1(pc)
+                bne.s   .vbl
+                btst    #2,flags+1(pc)
                 beq.s   .timer
-                lea     vbl_first(pc),a0
+                btst    #1,$FFFF8260.w          ; set in high resolution
+                bne.s   .timer
+                btst    #1,$FFFF820A.w          ; clear at 60 Hz
+                beq.s   .timer
+.vbl:           lea     vbl_first(pc),a0
                 move.l  a0,VBL.w
                 rts
 .timer:         lea     timer_c(pc),a0          ; Timer C at 200 Hz, and the

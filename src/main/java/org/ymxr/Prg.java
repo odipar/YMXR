@@ -50,10 +50,15 @@ final class Prg {
      *  VBL, where the `FLAG` letters claim Timer C, since the stub then
      *  has no timer to play from, or where the VBL is asked for; a file
      *  that names the VBL itself is at 50 Hz, or there is no program.
-     *  Clear, the stub reads the screen's rate, and plays from the VBL
-     *  where that equals the descriptor's rate and from Timer C where
-     *  not. */
+     *  Clear, the stub plays from Timer C, or reads the display where
+     *  {@link #FLAG_PAL} is set. */
     static final int FLAG_VBL = 2;
+
+    /** Flag bit 2: play from the VBL on a colour display at 50 Hz and from
+     *  Timer C on another, read as the stub starts a subtune. Set where
+     *  {@code -pal} is passed and {@link #FLAG_VBL} is clear; the set
+     *  plays at 50 Hz. */
+    static final int FLAG_PAL = 4;
 
     /** The timer the stub arms for a rate (BINARIES.md 4.10): the
      *  prescaler, TCDCR's nibble; the count, 1 to 256; and the ticks a
@@ -147,6 +152,24 @@ final class Prg {
     /** The same, from the stub named, a clock asked for or read. */
     static byte[] of(byte @Nullable [] stub, byte[] sndh,
                      long rows, Sndh.Asked asked) {
+        return of(stub, sndh, rows, asked, false);
+    }
+
+    /**
+     * The same, with {@code pal} the clock left to the display: the VBL
+     * on a colour display at 50 Hz, Timer C on another, where the file
+     * leaves the stub Timer C (BINARIES.md 4.3).
+     *
+     * @throws IllegalArgumentException where {@code pal} is set and a
+     *     subtune plays at a rate other than 50 Hz
+     */
+    static byte[] of(byte[] sndh, long rows, Sndh.Asked asked, boolean pal) {
+        return of(null, sndh, rows, asked, pal);
+    }
+
+    /** The same, from the stub named. */
+    static byte[] of(byte @Nullable [] stub, byte[] sndh,
+                     long rows, Sndh.Asked asked, boolean pal) {
         if (stub != null) {
             checkStub(stub);
         }
@@ -164,6 +187,9 @@ final class Prg {
             throw new IllegalArgumentException("the program stub and SNDH file use different clocks");
         }
         Sndh.checkVbl(asked, tags.subtunes(), tags.rate(), mixed);
+        if (pal && (mixed || tags.rate() != 50)) {
+            throw new IllegalArgumentException("-pal requires every subtune to play at 50 Hz");
+        }
         if (mixed && (!tags.clock().equals(Sndh.TIMER_C_CLOCK)
                 || tags.flag().indexOf('c') >= 0)) {
             throw new IllegalArgumentException("mixed-rate subtunes need Timer C for playback");
@@ -194,7 +220,7 @@ final class Prg {
         Tune.putLong(prg, 2, stub.length + sndh.length);
         System.arraycopy(stub, 0, prg, HEADER, stub.length);
         Tune.putWord(prg, HEADER + STUB_SUBTUNES_AT, tags.subtunes());
-        Tune.putWord(prg, HEADER + STUB_FLAGS_AT, vbl ? FLAG_VBL : 0);
+        Tune.putWord(prg, HEADER + STUB_FLAGS_AT, vbl ? FLAG_VBL : pal ? FLAG_PAL : 0);
         Tune.putWord(prg, HEADER + STUB_RATE_AT, tags.rate());
         Tune.putLong(prg, HEADER + STUB_ROWS_AT, (int) rows);
         Tune.putLong(prg, HEADER + STUB_CORE_AT, core);
@@ -208,8 +234,7 @@ final class Prg {
 
     /** What the program was made of: the file under it, the stub's bytes,
      *  and what the stub was patched with. */
-    private static void made(Report report, byte[] sndh, byte[] prg, long rows,
-                             Sndh.Asked asked) {
+    static void made(Report report, byte[] sndh, byte[] prg, long rows, Sndh.Asked asked) {
         if (!report.says()) {
             return;
         }
@@ -233,12 +258,16 @@ final class Prg {
     }
 
     /** The clock the program plays from, and what named it: the caller,
-     *  the file's clock tag, or its claims. */
+     *  the file's clock tag, or its claims; or the two the display
+     *  selects between. */
     private static String from(Tags tags, int flags, Sndh.Asked asked) {
         if ((flags & FLAG_VBL) == 0) {
             Timer timer = timer(tags.rate());
             String at = "Timer C, " + Report.count(timer.ticks(), "tick", "ticks")
                     + " a second and a row every " + timer.ticks() / tags.rate();
+            if ((flags & FLAG_PAL) != 0) {
+                return "the VBL on a 50 Hz colour display, otherwise " + at;
+            }
             return asked == Sndh.Asked.TIMER_C ? at + ", asked for" : at;
         }
         if (asked == Sndh.Asked.VBL) {
@@ -444,11 +473,12 @@ final class Prg {
         Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS);
         long rows = Ymxs.rows(tool, flags, 0);
         Sndh.Asked asked = Ymxs.asked(tool, flags);
+        boolean pal = Ymxs.pal(tool, flags);
         Report report = new Report(tool.reports());
         byte[] sndh = tool.bytes();
         byte[] prg;
         try {
-            prg = of(sndh, rows, asked);
+            prg = of(sndh, rows, asked, pal);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

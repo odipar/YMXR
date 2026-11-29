@@ -16,7 +16,9 @@ import org.ymxs.tool.Tool;
  * the keys 1 to 9, and releases the machine on SPACE or ESC.
  *
  * <p>{@code -rROWS} stops the run after that many rows, 0 to play on
- * until a key stops it. Every other flag is {@code ymxs-to-sndh}'s.
+ * until a key stops it, and {@code -pal} plays from the VBL on a colour
+ * display at 50 Hz and from Timer C on another. Every other flag is
+ * {@code ymxs-to-sndh}'s.
  */
 public final class YmxsToPrg {
 
@@ -26,14 +28,15 @@ public final class YmxsToPrg {
     public static void main(String[] args) {
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxs-to-prg", flags, Ymxs.PACKING);
-        Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Ymxs.ROWS, Sndh.LINKS);
+        Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Ymxs.ROWS, Sndh.LINKS, Ymxs.CLOCKS);
         Report report = new Report(tool.reports());
         long rows = Ymxs.rows(tool, flags, 0);
+        boolean pal = Ymxs.pal(tool, flags);
         Multi multi = Ymxs.read(tool);
         byte[] sndh = YmxsToSndh.of(tool, multi, flags, report);
         byte[] program;
         try {
-            program = Prg.of(sndh, rows, Ymxs.asked(tool, flags));
+            program = Prg.of(sndh, rows, Ymxs.asked(tool, flags), pal);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

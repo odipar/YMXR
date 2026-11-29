@@ -155,9 +155,10 @@ final class Ymxs {
     /** The row count {@code ymxs-to-prg} reads. */
     static final String[] ROWS = {"-r"};
 
-    /** The clocks {@code ymxr-prg} reads, each over the clock the file
-     *  names. */
-    static final String[] CLOCKS = {"-vbl", "-tc"};
+    /** The clocks the two program writers read: {@code -vbl} and
+     *  {@code -tc}, each over the clock the file names, and {@code -pal},
+     *  the VBL on a 50 Hz colour display and Timer C on another. */
+    static final String[] CLOCKS = {"-vbl", "-tc", "-pal"};
 
     /** The clock asked for, where the two flags name one; a call that
      *  names both is wrong (exit 2). */
@@ -173,6 +174,22 @@ final class Ymxs {
             }
         }
         return asked;
+    }
+
+    /** Whether {@code -pal} is passed: the stub then reads the display as
+     *  it starts a subtune (BINARIES.md 4.7). A call that passes it with
+     *  {@code -vbl} or {@code -tc}, or passes those two, is wrong (exit
+     *  2), the first two of the three it passes named in that order. */
+    static boolean pal(Tool tool, List<String> flags) {
+        Sndh.Asked asked = asked(tool, flags);
+        if (!flags.contains("-pal")) {
+            return false;
+        }
+        if (asked != Sndh.Asked.CHOSEN) {
+            throw tool.usage((asked == Sndh.Asked.VBL ? "-vbl" : "-tc")
+                    + " and -pal name two clocks");
+        }
+        return true;
     }
 
     /** Every argument checked against the flags the tool reads: a call

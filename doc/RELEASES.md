@@ -38,6 +38,46 @@ listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
 version of the tune file bound (BINARIES.md 1), and a release's number names
 the tools rather than either.
 
+## Unreleased
+
+`ymxr-prg` and `ymxs-to-prg` read `-pal`: the program plays from the VBL on
+a colour display at 50 Hz and from Timer C on another, and reads the display
+as each subtune starts (BINARIES.md 4.3, 4.7; tools.md 13.1). From Timer C a
+tune at 50 Hz is called at 50.0000 Hz, and from the VBL of the 50 Hz display
+at 50.0527 Hz, the ST's frame rate: over 768 rows a program from Timer C
+ends 16.2 ms after one from the VBL.
+
+- **The stub.** Bit 2 of the flags word. At each start, where bit 1 is clear
+  and bit 2 set, the stub reads bit 1 of the shifter's resolution at $FF8260
+  and bit 1 of the sync mode at $FF820A, and plays from the VBL in low or
+  medium resolution at 50 Hz and from Timer C otherwise. The stubs are 24
+  bytes longer, 1,808 bytes and 1,806 for the mixed-rate one; every other
+  path runs the instructions of 0.23.0, a displacement across the new
+  instructions 24 bytes longer. The descriptor is version 2, and 3 for the
+  mixed-rate stub, as before: a stub of 0.23.0 leaves bit 2 unread and plays
+  from Timer C.
+- **The tools.** `-pal` sets bit 2 where bit 1 is clear; where the clock tag
+  is `!V` or the FLAG letters have `c`, bit 1 is set and `-pal` leaves the
+  program as it is. `-pal` with `-vbl` or `-tc` is `-vbl and -pal name two
+  clocks` or `-tc and -pal name two clocks`, exit 2; on a file with a
+  subtune at a rate other than 50 Hz, a mixed-rate file included, it is
+  `-pal requires every subtune to play at 50 Hz`, exit 1. The row `it plays
+  from` of `ymxr-prg` is `the VBL on a 50 Hz colour display, otherwise Timer
+  C, 150 ticks a second and a row every 3` for a tune at 50 Hz.
+  `ymxs-to-sndh` and `ymxr-sndh` report `not a flag of the tool: -pal`, exit
+  2: an SNDH file's clock is its tag.
+- **Under Hatari** 2.6.1, the ST at 8 MHz under TOS 2.06, `Turrican - world
+  4-3` through `ymxs-to-prg -pal`, the play calls timed from the trace after
+  the tenth: on the 50 Hz colour display a call every 160,256.0 cycles,
+  50.0527 Hz, one a frame, and no Timer C tick; in high resolution
+  (`--monitor mono`, its VBL at 71.4753 Hz) and on a 60 Hz colour display
+  (the US TOS 2.06, its VBL at 60.0375 Hz) a call every 160,425.0 cycles,
+  three Timer C ticks each, 50.0000 Hz. Without the flag the program plays
+  from Timer C at 50.0000 Hz, and with `-vbl` from the VBL at 50.0527 Hz, as
+  in 0.23.0. The program of a set of two subtunes that each play once reads
+  the display at every start: each start installs the VBL handler on the 50
+  Hz display and arms Timer C in high resolution.
+
 ## Published
 
 ### 0.23.0, 2026-11-29

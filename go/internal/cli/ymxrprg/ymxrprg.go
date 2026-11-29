@@ -19,9 +19,10 @@ func Main() {
 	flags.Only(t, args, flags.Rows, flags.Clocks)
 	rows := flags.RowsOf(t, args, 0)
 	asked := flags.AskedOf(t, args)
+	pal := flags.PalOf(t, args)
 	said := report.Of(t.Reports())
 	file := t.Bytes()
-	prg, err := sndh.Program(file, rows, asked)
+	prg, err := sndh.ProgramPAL(file, rows, asked, pal)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
@@ -71,12 +72,16 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 }
 
 // from is the clock the program plays from, and what named it: the
-// caller, the file's clock tag, or its claims.
+// caller, the file's clock tag, or its claims; or the two the display
+// selects between.
 func from(tags sndh.Tagged, flags int, asked sndh.Asked) string {
 	if flags&sndh.FlagVBL == 0 {
 		timer := sndh.TimerFor(tags.Rate)
 		at := fmt.Sprintf("Timer C, %s a second and a row every %d",
 			report.Count(timer.Ticks, "tick", "ticks"), timer.Ticks/tags.Rate)
+		if flags&sndh.FlagPAL != 0 {
+			return "the VBL on a 50 Hz colour display, otherwise " + at
+		}
 		if asked == sndh.AskedTimerC {
 			return at + ", asked for"
 		}

@@ -20,7 +20,7 @@ func Main() {
 
 func invocation() (*tool.Tool, []string) {
 	t, args := tool.Of("ymxs-to-prg", os.Args[1:], flags.PackingFlags...)
-	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links)
+	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Clocks)
 	return t, args
 }
 
@@ -28,10 +28,11 @@ func invocation() (*tool.Tool, []string) {
 func Run(plain dtx.Packer) {
 	t, args := invocation()
 	rows := flags.RowsOf(t, args, 0)
+	pal := flags.PalOf(t, args)
 	said := report.Of(t.Reports())
 	multi := flags.Read(t)
 	file := flags.SndhWithPacker(t, multi, args, said, plain)
-	prg, err := sndh.Program(file, rows, flags.AskedOf(t, args))
+	prg, err := sndh.ProgramPAL(file, rows, flags.AskedOf(t, args), pal)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
@@ -50,8 +51,8 @@ func Run(plain dtx.Packer) {
 func Plan(visit func([]byte, int, int, int) error) error {
 	t, args := invocation()
 	flags.RowsOf(t, args, 0)
+	flags.PalOf(t, args)
 	multi := flags.Read(t)
-	flags.AskedOf(t, args)
 	packing := flags.PackingOf(t, args)
 	said := report.Of(false)
 	for _, tune := range multi.Tunes {
