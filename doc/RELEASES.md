@@ -63,6 +63,19 @@ in its head, and runs copy from frame on a separate path.
 - **Sizes.** The handler is 280 bytes an instance against 246, the plain
   player 11,716 bytes against 11,356, and the SNDH core 12,408 against
   12,048 (LINKER.md, BINARIES.md 2.1).
+- **The reach.** A source's reach and the page area's are measured from
+  the first byte of the handlers, the head of the first handler of a
+  target of a sync, which reads a source's row and comes before the
+  general handlers: by init, and by a tool from the field at 26 of a core
+  with the lookup in, which is that offset now (BINARIES.md 2.1, 5.5,
+  5.6). In 0.21.0 init, and a tool on a core with the lookup, measured
+  from the general handler of effect 0, so a source that ended within
+  32,767 bytes of it and past a head's reach passed both checks, and the
+  head's displacement wrapped. The page area of a core with the lookup is
+  smaller by the bytes of the handlers of a target of a sync the core
+  keeps: 1,120 in `YMXR_sndh-map.bin` as carried and 1,032 to 1,408 over
+  the sixteen, 258 to 352 for each one a linked core keeps, and none where
+  the set runs no effect on a target of a sync.
 - **The kit.** `sync-copies`, of version 15: copy from frame on two
   targets of a sync, a deferred start that replaces one, a source of rows
   that replaces the other and copy from frame that replaces that source,

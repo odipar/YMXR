@@ -292,8 +292,9 @@ def plan_of(count, entries, reach, fallback):
 
 
 def reach_of(symbols, area):
-    """The bytes past an area at area the first handler reaches."""
-    return 32767 - (area - (CODE + symbols["ymxr_tick0"]))
+    """The bytes past an area at area the first handler reaches: the
+    first byte of the handlers, ymxr_handlers (BINARIES.md 5.6)."""
+    return 32767 - (area - (CODE + symbols["ymxr_handlers"]))
 
 
 def fallback_of(symbols):
@@ -3224,7 +3225,7 @@ def refused(code, symbols, at, bound, count, entries, work):
         "init took a page area below the player"
     assert bytes(m.mu.mem_read(below, 0x400)) == was, "init wrote below the player"
     m = Machine(code, symbols, mapped_bound)
-    m.area = CODE + symbols["ymxr_tick0"] + 32768
+    m.area = CODE + symbols["ymxr_handlers"] + 32768
     assert m.call("init", a0=FILE, a1=workspace) == 0xFFFFFFFF, \
         "init took a page area past the player's reach"
     block = struct.unpack(">i", mapped_bound[24:28])[0]
@@ -3629,10 +3630,29 @@ def envelope(code, symbols):
             % (frames, ticks))
 
 
+def sources_end(bound):
+    """The offset in a bound tune of its sources' last byte: of each
+    source's DTX1 table, the rows of its last column, (C - 1) strides past
+    its first row (SPEC.md 3.1.2, BINARIES.md 1.2)."""
+    version = struct.unpack(">H", bound[4:6])[0]
+    index = 24 + 4 * max(0, version - 9)
+    last = 0
+    for s in range(bound[9]):
+        table = long_at(bound, index + 4 * s) & 0x7FFFFFFF
+        rows = long_at(bound, table + 4)
+        columns = struct.unpack(">H", bound[table + 8:table + 10])[0]
+        last = max(last, table + 16 + ((rows + 1) & ~1) * (columns - 1) + rows - 1)
+    return last
+
+
 def outofreach(code, symbols):
     """Load sources beyond signed-word reach and require init to report -1
     (BINARIES.md 5.5). Other tests place sources within reach of their
-    assembled handlers.
+    assembled handlers. The reach past the player is measured from the
+    first byte of the handlers, the head of the first handler of a target
+    of a sync, ymxr_handlers: init reports 0 for a tune whose sources end
+    within 32,767 bytes of it and -1 for one whose sources end a byte or
+    two further, within the reach of ymxr_tick0.
     """
     work = tempfile.mkdtemp()
     with open(os.path.join(ROOT, "doc", "conformance", "tunes",
@@ -3648,7 +3668,24 @@ def outofreach(code, symbols):
     m.image(far, bound)
     assert m.call("init", a0=far, a1=workspace) & 0xFFFFFFFF == 0xFFFFFFFF, \
         "init took a tune %d bytes from the handlers" % (far - CODE)
-    return "a tune %d bytes off: init reports -1" % (far - CODE)
+    first = CODE + symbols["ymxr_handlers"]
+    assert first + 32768 <= CODE + symbols["ymxr_tick0"] + 32767, \
+        "the handlers of a target of a sync are not before ymxr_tick0"
+    last = sources_end(bound)
+    said = []
+    for end, want in ((first + 32767, 0), (first + 32768, 0xFFFFFFFF)):
+        # the tune on an even address, its sources' last byte at end or
+        # the byte past it
+        at = (end - last + (1 if want else 0)) & ~1
+        m = Machine(code, symbols, bound)
+        m.mu.mem_write(at, bound)
+        m.image(at, bound)
+        got = m.call("init", a0=at, a1=workspace) & 0xFFFFFFFF
+        assert got == want, "init reports %d for sources that end %d bytes past the first" \
+            " byte of the handlers" % (got - (1 << 32) if got >> 31 else got, at + last - first)
+        said.append(at + last - first)
+    return ("a tune %d bytes off: init reports -1; sources that end %d and %d bytes past the"
+            " handlers' first byte: init reports 0 and -1" % (far - CODE, said[0], said[1]))
 
 
 # The patch of 68k/test/sizes: the second copy of the frame's steps 6 and
@@ -7742,10 +7779,11 @@ def linked_player(ym, defines):
 
 # The labels at a piece's first byte that name the first byte the link
 # keeps there (doc/LINKER.md): the frame's, before effect 0's frame code;
-# the first handler's, which the reach and the second bank are measured
-# from; the second bank's, before its first handler; and the lookup
-# instances', which marks a core with the lookup in.
-BETWEEN = ("ymxr_frame", "ymxr_tick0", "ymxr_bank1", "ymxr_look")
+# the handlers', which the reach is measured from; the first general
+# handler's, which the second bank is measured from; the second bank's,
+# before its first handler; and the lookup instances', which marks a core
+# with the lookup in.
+BETWEEN = ("ymxr_frame", "ymxr_handlers", "ymxr_tick0", "ymxr_bank1", "ymxr_look")
 
 
 def played_on(at, code, symbols):

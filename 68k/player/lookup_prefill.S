@@ -91,7 +91,7 @@ ymxr_prefill:   movem.l d1-d7/a0-a6,-(sp)
 ; The pages that fit: QT + 255 + 256 X within 32,767 bytes of the first
 ; handler, X the pages filled and the fallback pages; k the pages filled,
 ; N where every page fits, and otherwise the most below N.
-                lea     ymxr_tick0(pc),a4
+                lea     ymxr_handlers(pc),a4
                 move.l  a4,d0
                 add.l   #32767,d0
                 sub.l   a2,d0

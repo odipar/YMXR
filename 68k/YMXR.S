@@ -103,7 +103,7 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
 
 ; Handler and offset macros. Without lookups, expand both here; with
 ; lookups, expand them after the lookup routines below. This keeps
-; handlers, installers and padding together from ymxr_tick0 for reach
+; handlers, installers and padding together from ymxr_handlers for reach
 ; measurement. Offsets follow their labels because rmac requires prior
 ; definitions.
                 .include "player/handlers.S"
@@ -132,13 +132,13 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"
-                SYNCED
 ; The ticks' counted cost since the last call, with the monitor in: here,
 ; before the handlers, both the frame's read of it and the lookup
 ; instances' at the end of the player reach it.
                 .if     YMXR_PERF
 ymxr_perf_acc:  dc.w    0
                 .endif
+                SYNCED
                 HANDLERS
                 HANDLEQU
                 .include "player/lookup_checks.S"

@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
@@ -20,7 +21,17 @@ import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntUnaryOperator;
 import org.junit.jupiter.api.Test;
+import org.ymxs.Chip;
+import org.ymxs.Tunes;
+import org.ymxs.YMXS.Cut;
+import org.ymxs.YMXS.Effect;
+import org.ymxs.YMXS.Pair;
+import org.ymxs.YMXS.Register;
+import org.ymxs.YMXS.Row;
+import org.ymxs.YMXS.Timer;
+import org.ymxs.YMXS.Two;
 
 /**
  * The binaries as the build assembled them, and what the
@@ -1092,6 +1103,81 @@ final class BinariesTest {
                 "the tunes end B bytes past the core's first handler")
                 .replace("B", String.valueOf(last)).replace("F", String.valueOf(handlers)),
                 wrong.getMessage());
+    }
+
+    /**
+     * The handler of a target of a sync reads a source's row in its head,
+     * and the heads come before the general handlers (68k/player/ticks.S,
+     * TICKW). Sources that end past the reach of the first head and within
+     * that of the general handler of effect 0 are past the reach of the
+     * core's first handler: the tool writes the core that reads an address,
+     * and -pcrel reports the file (BINARIES.md 2.1, 5.5).
+     */
+    @Test
+    void aFileThatSyncsAVoiceIsMeasuredFromTheHeadOfTheFirstHandler() throws IOException {
+        Binaries.Binary binary = Binaries.binary(false, false, true, false, true);
+        byte[] core = Binaries.carried(binary.name());
+        Pieces table = Pieces.carried(binary);
+        int heads = piece(table, "synced0_1").from();
+        int general = piece(table, "effect0_2").from();
+        assertTrue(heads < general, "the heads at " + heads + ", the general handler at "
+                + general);
+        // the end of the file's sources, counted from the core's first byte
+        int handlers = Tune.getWord(core, Sndh.CORE_HANDLERS_AT);
+        IntUnaryOperator end = rows -> Sndh.tunesEnd(core,
+                Bound.of(List.of(syncedSource(rows))), new byte[0]) + handlers;
+        int base = end.applyAsInt(1000);
+        int step = end.applyAsInt(1100) - base;
+        int rows = 1000 + (heads + Sndh.PCREL_REACH + (general - heads) / 2 - base) * 100 / step;
+        int last = end.applyAsInt(rows);
+        assertTrue(last > heads + Sndh.PCREL_REACH && last <= general + Sndh.PCREL_REACH,
+                "a source of " + rows + " rows ends " + last + " bytes past the core's first"
+                        + " byte, the heads at " + heads + " and the general handler at "
+                        + general);
+        List<byte[]> files = List.of(syncedSource(rows));
+        byte[] sndh = Sndh.of(files, new Sndh.Options("Synced", null, null, false, false));
+        assertEquals(Sndh.CORE_MAP, Tune.getWord(sndh,
+                Sndh.even(tags(sndh).end()) + Sndh.CORE_FLAGS_AT),
+                "the core that reads an address");
+        IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class,
+                () -> Sndh.of(files, new Sndh.Options("Synced", null, null, false, false,
+                        Sndh.Ticks.PCREL)));
+        assertEquals("the tunes end " + (last - heads) + " bytes past the core's first"
+                + " handler, at " + heads + ", and a tick that reads a row through the"
+                + " program counter reaches " + Sndh.PCREL_REACH, wrong.getMessage());
+    }
+
+    /** The piece of that name in a table. */
+    private static Pieces.Piece piece(Pieces table, String name) {
+        return table.pieces().stream().filter(one -> one.name().equals(name)).findFirst()
+                .orElseThrow();
+    }
+
+    /** A tune that syncs voice A from a source's rows: a source of that
+     *  many rows on syncToneA on Timer A from row 0, and copy from frame on
+     *  setToneB on Timer B from row 1, which puts the tune on the core with
+     *  the lookup in (BINARIES.md 2.1). */
+    static byte[] syncedSource(int rows) {
+        List<Two> values = new ArrayList<>();
+        for (int i = 0; i < rows; i++) {
+            values.add(new Two(100 + i % 64, i % 2));
+        }
+        Pair source = new Pair("long", Tunes.repeating(values, 0));
+        List<Map<Timer, Effect>> effects = new ArrayList<>();
+        for (int r = 0; r < 4; r++) {
+            effects.add(new EnumMap<>(Timer.class));
+        }
+        effects.get(0).put(Timer.A, Tunes.starting(Tunes.target(25), source,
+                Chip.prescaler(10), 80, true, true, false, Tunes.NO_PARTS, new Cut(0, rows - 1)));
+        effects.get(1).put(Timer.B, Tunes.copying(Tunes.target(15), Chip.prescaler(10), 100,
+                true, true, false, Tunes.NO_PARTS, new Cut(0, 0)));
+        Map<Register, Integer> first = Map.of(Register.R7, 56, Register.R8, 15, Register.R9, 15);
+        List<Row> table = new ArrayList<>();
+        for (int r = 0; r < 4; r++) {
+            table.add(new Row(r == 0 ? first : Map.of(), effects.get(r), Set.of(), Map.of()));
+        }
+        return ConformanceTest.schema(new org.ymxs.YMXS.Tune("Synced", "", "BinariesTest", 50,
+                Tunes.repeating(table, 0))).file();
     }
 
     /**

@@ -26,14 +26,17 @@
                 .endm
 
 ; The handlers of a target of a sync (SPEC.md 5.1), one an effect, before
-; the first handler of bank 0, so that no byte of them is between that
-; handler and the pages of the lookup, whose reach is measured from it
-; (BINARIES.md 5.6). Each is the counted handler of two columns with the
-; sync at its head, laid out as that handler past its first byte, so every
-; offset of it is TWC_'s. A start on a target of a sync is never deferred
-; (SPEC.md rule 2(k)), so they are in bank 0 alone, and a start armed over
-; a running one goes into bank 1.
+; the general handler of effect 0. Each is the counted handler of two
+; columns with the sync at its head, laid out as that handler past its
+; first byte, so every offset of it is TWC_'s. A start on a target of a
+; sync is never deferred (SPEC.md rule 2(k)), so they are in bank 0 alone,
+; and a start armed over a running one goes into bank 1. The head of each
+; comes before its first byte and reads a source's row, so init measures
+; the reach of a source from ymxr_handlers, the first byte of the handlers
+; a link keeps, and the reach of the page area with it (BINARIES.md 2.1,
+; 5.5, 5.6).
                 .macro  SYNCED
+ymxr_handlers:
                 PIECE   synced0_1
                 TICKW   ymxr_syn0,2,1,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,$070,ymxr_inst0,1
                 ENDPIECE synced0_1
