@@ -572,7 +572,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_COUNT(a0),d1
 .cnt\~:         move.b  d1,\data.w
                 move.b  d1,\fx+FX_COUNT(a0)
-                bra.s   .sel\~
+                bra.s   \{tick}_sel
 .live\~:        tst.b   d1
                 beq.s   \{tick}_done
                 move.b  d1,\data.w            ; the count, the timer running on
@@ -581,10 +581,16 @@ q\{ct}:         bra.w   \{tick}_done
 .set\~:         tst.b   d1
                 bne.s   .put\~
                 btst    #4,d2                 ; a count of 0, marked a value
-                beq.s   .sel\~
+                beq.s   \{tick}_sel
 .put\~:         move.b  d1,\data.w
                 move.b  d1,\fx+FX_COUNT(a0)
-.sel\~:         move.b  d2,d1
+; The select, from bits 2 to 0 of the control column. In a tune that syncs
+; a voice init writes a bsr.w and a bne.s to _done over these two
+; instructions (sync.S, ymxr_ssel): where the write below starts a stopped
+; timer that runs the effect's handler of a target of a sync, the routine
+; performs steps 5 to 7, the write, the place's reset and the sync at a
+; start (SPEC.md 4.3 step 7).
+\{tick}_sel:    move.b  d2,d1
                 and.b   #7,d1
                 move.b  d1,\fx+FX_SELECT(a0)
                 .if     \shift

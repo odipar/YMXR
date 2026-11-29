@@ -38,6 +38,48 @@ listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
 version of the tune file bound (BINARIES.md 1), and a release's number names
 the tools rather than either.
 
+## Unreleased
+
+A select that starts the timer of a target of a sync on a whole period
+syncs the voice at once, YMXS's sync at a start (SPEC.md 4.3 step 7; YMXS,
+SPEC.md 3.9.5; #418). In 0.22.0 the voice kept the period it had before
+the start until the first tick, one timer period later.
+
+- **The sync at a start.** A start on an idle timer, and a start or a
+  Retune that resets a running timer, on `syncToneA` to `syncToneC`: after
+  the select's write and the place's reset, a sync of the voice at its sync
+  length in the row, to the row of the source at the place, or of copy from
+  frame to the voice's frame values after the row. Write 1 follows the
+  select's write by 168 cycles on the ST's bus, about the cycles from a
+  timeout to a tick's write 1, and the first tick after the frame's
+  register steps syncs at the row's sync length (SPEC.md 5.1). A deferred
+  start on a target of a sync is still left to a later version (rule 2(k)).
+- **Under Hatari** each sync at a start of the kit's tunes is 32, 32n and
+  32 cycles on the bus at the row's sync length, its write 1 168 cycles
+  after the select's write, 200 with the raster monitor in, and the first
+  tick's write 1 a median of 4 cycles before a period after it on
+  `sync-starts` and at it on `sync-start-copies`; a tick of another timer
+  or the frame's syncs at level 7 delay some first ticks. On a variant
+  of `ym/square-sync` whose timer stops and starts again, each start syncs
+  voice A 168 cycles after the select, the first tick 52 to 80 cycles
+  before a period after it, and every start restarts the square at the
+  level of the ticks after it.
+- **The cost.** A start pays from 1,098 cycles at a sync length of 1 to
+  1,578 at 16 on a source's rows, and from 1,072 to 1,552 on copy from
+  frame, with 132 to 160 for the read of the voice's row (performance.md).
+  Every other select of a tune that syncs a voice pays 170 or 208, and a
+  tune that syncs no voice runs the frame it ran before. A play call of
+  `sync-targets` costs 6,296 cycles on average and 8,460 at most, against
+  5,859 and 7,328 in 0.22.0.
+- **The kit.** `sync-starts` and `sync-start-copies`, of version 15 (SPEC.md
+  7.6). With the sync at a start left out of the player, the rig fails both,
+  under unicorn and under Hatari.
+
+The player is 12,336 bytes against 11,716 in 0.22.0, 31,398 with the lookup
+in against 30,778, and 17,210 with the deferred start in against 16,590;
+the SNDH core is 13,028 against 12,408 (LINKER.md). A tune converts to the
+file 0.22.0 writes.
+
 ## Published
 
 ### 0.22.0, 2026-11-29
