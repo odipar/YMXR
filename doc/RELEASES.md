@@ -38,51 +38,78 @@ listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
 version of the tune file bound (BINARIES.md 1), and a release's number names
 the tools rather than either.
 
-## Unreleased
+## Published
+
+### 0.22.0, 2026-11-29
+
+<https://github.com/odipar/YMXR/releases/tag/v0.22.0>, built from the commit
+tagged `v0.22.0`.
 
 The handler of a target of a sync uses no register, reads its second place
-in its head, and runs copy from frame on a separate path.
+in its head, and runs copy from frame on a separate path: a tick of it is 82
+cycles shorter at each sync length, and 208 on copy from frame (#415). The
+reach of a source is measured from the first byte of the handlers. A tune
+converts to the file 0.21.0 writes.
 
-- **No register.** The head writes the sync with four moves of
-  immediates: before write 1 a move copies the row's fine and one the
-  row's coarse from the two places into the immediates of writes 3 and 4,
-  and each pad between writes 2 and 3 is two `tst.l` of a long of RAM, 32
-  cycles in 8 bytes. Under Hatari each sync of the kit's tunes and of
-  `ym/square-sync`, at a frame and at a tick, is 32, 32n and 32 cycles on
-  the bus, as in 0.21.0.
-- **The second place in the head.** The coarse's move reads the second
-  place in its operand, which the start, the place's reset, the step and
-  the loop write. A tick of a source's row is 312 cycles at a sync length
-  of 1, 536 at 8 and 792 at 16, against 394, 618 and 874 in 0.21.0, and
-  one that ends a pass 298, 522 and 778, against 380, 604 and 860.
+- **No register.** The head writes the sync with four moves of immediates:
+  before write 1 a move copies the row's fine and one the row's coarse from
+  the two places into the immediates of writes 3 and 4, and each pad between
+  writes 2 and 3 is two `tst.l` of a long of RAM, 32 cycles in 8 bytes.
+  Under Hatari each sync of the kit's tunes and of `ym/square-sync`, at a
+  frame and at a tick, is 32, 32n and 32 cycles on the bus, as in 0.21.0.
+- **The second place in the head.** The coarse's move reads the second place
+  in its operand, which the start, the place's reset, the step and the loop
+  write. A tick of a source's row is 312 cycles at a sync length of 1, 536
+  at 8 and 792 at 16, against 394, 618 and 874 in 0.21.0, and one that ends
+  a pass 298, 522 and 778, against 380, 604 and 860.
 - **Copy from frame.** On copy from frame the handler runs writes 1 to 4 and
   the end of interrupt: the frame writes the row's fine and coarse into the
   immediates of writes 3 and 4 in the stretch that makes the row current at
   the targets of a sync (SPEC.md 4.4.1, 5.1). A tick is 172 cycles at a sync
-  length of 1, 396 at 8 and 652 at 16, against 380, 604 and 860.
-- **Sizes.** The handler is 280 bytes an instance against 246, the plain
-  player 11,716 bytes against 11,356, and the SNDH core 12,408 against
-  12,048 (LINKER.md, BINARIES.md 2.1).
-- **The reach.** A source's reach and the page area's are measured from
-  the first byte of the handlers, the head of the first handler of a
-  target of a sync, which reads a source's row and comes before the
-  general handlers: by init, and by a tool from the field at 26 of a core
-  with the lookup in, which is that offset now (BINARIES.md 2.1, 5.5,
-  5.6). In 0.21.0 init, and a tool on a core with the lookup, measured
-  from the general handler of effect 0, so a source that ended within
-  32,767 bytes of it and past a head's reach passed both checks, and the
-  head's displacement wrapped. The page area of a core with the lookup is
-  smaller by the bytes of the handlers of a target of a sync the core
-  keeps: 1,120 in `YMXR_sndh-map.bin` as carried and 1,032 to 1,408 over
-  the sixteen, 258 to 352 for each one a linked core keeps, and none where
-  the set runs no effect on a target of a sync.
-- **The kit.** `sync-copies`, of version 15: copy from frame on two
-  targets of a sync, a deferred start that replaces one, a source of rows
-  that replaces the other and copy from frame that replaces that source,
-  and a reset of a running source's place on the third target (SPEC.md
-  7.6).
+  length of 1, 396 at 8 and 652 at 16, against 380, 604 and 860 in 0.21.0.
+  The stretch at level 7 where one effect syncs a voice is 88 cycles in a
+  tune that copies from frame, against 64 in 0.21.0, and stays 44 in one
+  that does not.
+- **The reach.** A source's reach and the page area's are measured from the
+  first byte of the handlers, the head of the first handler of a target of a
+  sync, which reads a source's row and comes before the general handlers: by
+  init, and by a tool from the field at 26 of a core with the lookup in,
+  which is that offset now (BINARIES.md 2.1, 5.5, 5.6). In 0.21.0 init, and
+  a tool on a core with the lookup, measured from the general handler of
+  effect 0, so a source that ended within 32,767 bytes of it and past a
+  head's reach passed both checks, and the head's displacement wrapped. The
+  page area of a core with the lookup is smaller by the bytes of the
+  handlers of a target of a sync the core keeps: 1,120 in
+  `YMXR_sndh-map.bin` as carried and 1,032 to 1,408 over the sixteen, 258 to
+  352 for each one a linked core keeps, and none where the set runs no
+  effect on a target of a sync.
+- **The kit.** `sync-copies`, of version 15: copy from frame on two targets
+  of a sync, a deferred start that replaces one, a source of rows that
+  replaces the other and copy from frame that replaces that source, and a
+  reset of a running source's place on the third target (SPEC.md 7.6).
+- **The rig's** Hatari pass counts apart, and reports, a sync with a gap
+  from a write stamped at cycles 56 to 411 of line 310 to one stamped at
+  cycle 400 or later. Where the interrupt that restarts Hatari 2.6.1's video
+  counter at cycle 56 of that line comes during an MFP access, each stamp up
+  to cycle 400 is late by the cycles the access had run: on `sync-volume`
+  under `-abs` the trace read a first gap of 20 cycles where Hatari's sound
+  clock read 32 (tools.md 17.1).
 
-## Published
+The player is 11,716 bytes against 11,356 in 0.21.0, 30,778 with the lookup
+in against 30,306, and 16,590 with the deferred start in against 16,230; a
+handler of a target of a sync is 280 bytes against 246, and the SNDH core
+12,408 against 12,048 (LINKER.md, BINARIES.md 2.1). A play call of a tune
+that runs an effect on a target of a sync costs more than in 0.21.0:
+`sync-targets` 5,859 cycles on average and 7,328 at most, against 5,750 and
+7,178, past R4.5's 6,656 in both.
+
+Against 0.21.0's Go tools, the eleven dumps of `ym/test` convert to the same
+tune files and link the same SNDH files on the plain core, `-lean`, `-abs`
+and `-perf -lean -abs`. The kit's tunes check the same, and those that run
+no effect on a target of a sync link the same SNDH files; `sync-copies`,
+`sync-even`, `sync-heads`, `sync-targets` and `sync-volume`, which run one,
+link this release's handler, 256 to 580 bytes longer. `bin/suite`: 390
+tests, 0 skipped.
 
 ### 0.21.0, 2026-11-28
 
