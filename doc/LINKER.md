@@ -313,18 +313,18 @@ read on the offset in the linked player, and can pick each effect's
 reference: init and the page routines read the four out of `ymxr_refat`,
 a word an effect past `ymxr_ref`. Init links each lookup kind in a loop
 over its four instances, a piece of the kind's block: it reads each
-instance's distance from the first handler out of the kind's descriptor
-in `ymxr_kinds`, a word an effect, which the link moves, links the
-instance where the effect's bit in the kind's mask, `ymxr_k_lt` for two
-columns, is set, and computes the page byte of the instance's page 0
-from the instance's address and its effect's reference. A start and a
-remap read the instance out of the same descriptor, and a square's or a
-one-row source's out of `ymxr_at_square` and `ymxr_at_one`. In a core
-with the deferred start, each gap and each instance of the second bank
-is a twin of the first bank's, and `align_1`, the gap before the second
-bank, puts its first handler on the offset modulo 256 of the first
-bank's: BANK is a multiple of 256, and the two banks read their pages at
-one offset.
+instance's distance from `ymxr_tick0`, the general handler of effect 0,
+out of the kind's descriptor in `ymxr_kinds`, a word an effect, which
+the link moves, links the instance where the effect's bit in the kind's
+mask, `ymxr_k_lt` for two columns, is set, and computes the page byte of
+the instance's page 0 from the instance's address and its effect's
+reference. A start and a remap read the instance out of the same
+descriptor, and a square's or a one-row source's out of `ymxr_at_square`
+and `ymxr_at_one`. In a core with the deferred start, each gap and each
+instance of the second bank is a twin of the first bank's, and
+`align_1`, the gap before the second bank, puts its first handler on the
+offset modulo 256 of `ymxr_tick0`, the handler it copies: BANK is a
+multiple of 256, and the two banks read their pages at one offset.
 
 ## The library
 
@@ -355,8 +355,8 @@ linked core. For a lookup instance's gap B is the distance from the
 gap's end to the base of the instance's page read, A the offset of
 `ymxr_ref` and N its effect's reference past it, and a fifth number W is
 the offset of the word of `ymxr_refat` that is N; for `align_1` B is 0,
-A the offset of the first handler and N 0. A `field` line is a value of
-the core that moves where a piece is left out: its offset, its width in
+A the offset of `ymxr_tick0` and N 0. A `field` line is a value of the
+core that moves where a piece is left out: its offset, its width in
 bytes, a word or a byte, and for each piece whose end it refers across,
 the piece's name and the coefficient c. The value is signed, and a link
 that leaves out a piece of L bytes moves it by -c times L: a
@@ -441,9 +441,10 @@ left out is left out with it.
 
 The descriptor of BINARIES.md 2.2 is in the first 40 bytes, before every
 piece, and a linked core is read as the core it was linked from: the
-flags word is the core's, and init measures the reach from the general
-handler to the last handler kept. In a core with the lookup the word at
-26, the first handler's offset, is a field, which the link moves. The
+flags word is the core's, and init measures the reach from the first
+handler kept, the head of a handler of a target of a sync where the link
+keeps one, to the last. In a core with the lookup the word at 26, the
+offset of the first handler kept, is a field, which the link moves. The
 page area follows the linked core (BINARIES.md 3.1), and a writer
 measures it against the linked core.
 

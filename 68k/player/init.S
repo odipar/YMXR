@@ -782,9 +782,10 @@ YMXR_init:
 ; displacement from the instruction that reads it, so every row of every
 ; source is within reach of every handler. a5 the source's first row,
 ; a3 its DTX1 table: the rows run (C - 1) strides and R bytes from the
-; first (SPEC.md 3.1.2), and the handlers run from ymxr_tick0 to
-; ymxr_reach. Carry marks a source a displacement does not reach, which
-; init reports -1 for. d0, d2 and a0 clobbered.
+; first (SPEC.md 3.1.2), and the handlers run from ymxr_handlers, the
+; head of the first handler of a target of a sync, to ymxr_reach. Carry
+; marks a source a displacement does not reach, which init reports -1
+; for. d0, d2 and a0 clobbered.
                 .if     YMXR_PCREL
                 PIECE   effects_2
 ymxr_inreach:   move.l  DT_ROWS(a3),d0
@@ -797,7 +798,7 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
                 add.l   DT_ROWS(a3),d0
                 lea     -1(a5,d0.l),a0          ; the source's last byte
                 move.l  a0,d0
-                lea     ymxr_tick0(pc),a0
+                lea     ymxr_handlers(pc),a0
                 sub.l   a0,d0                   ; from the first handler
                 cmp.l   #32767,d0
                 bgt.s   .far

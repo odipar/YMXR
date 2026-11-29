@@ -259,13 +259,15 @@ reports -1 for a tune of version 10, whose effects byte sets bit 5, of
 version 11, whose effects byte sets bit 6, and of a tune whose effects
 byte sets bit 7, which copies from frame (SPEC.md 3.3);
 `YMXR_sndh-map.bin` is 19,080 bytes larger than `YMXR_sndh.bin`. The field
-at 26 of a core with the lookup in is the offset of its first handler:
-every byte from there to the core's end is a handler, an installer or
+at 26 of a core with the lookup in is the offset of the first byte of its
+handlers, the head of a handler of a target of a sync where the core has
+one: every byte from there to the core's end is a handler, an installer or
 padding. The padding puts every lookup handler's page displacement on its
-effect's offset modulo 256. With deferred starts, the second bank of
-handlers begins a multiple of 256 bytes from the first. The frame's
-routines come before the first handler. The page area and the fallbacks of
-5.6 follow the core's last byte (3.1).
+effect's offset modulo 256. With deferred starts, a second bank copies
+every handler but those of a target of a sync, and begins a multiple of
+256 bytes past the first handler it copies. The frame's routines come
+before the first handler. The page area and the fallbacks of 5.6 follow
+the core's last byte (3.1).
 
 A tool asked for a switch selects a core that has it. Where the caller
 names none of the third, the tool selects the core that reads a row
@@ -290,7 +292,7 @@ bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,136, 2,312 with the deferred start in, 2,284 with the lookup in, and 2,460 with both |
 | 22 | 2 | flags, the word of 2.3 |
 | 24 | 2 | where the core's state byte is (2.4) |
-| 26 | 2 | where the handlers begin, from which a tool measures the reach (2.1): the offset of the first handler in a core with the lookup in, and 0 in every other core |
+| 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in, and 0 in every other core |
 | 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
@@ -423,7 +425,7 @@ from H.
 | a pad | 12 + T | a zero byte where 12 + T is odd |
 | the mixed-rate clock | E | present where the subtunes have different rates (3.4) |
 | the core | H | the core (2), its field at 28 patched with U below, its field at 32 with W below, and with the lookup in its field at 36 with even(L) where A is above 0 |
-| the page area | even(L) from the core | A zero bytes: the largest area of 5.6 a subtune's list needs (1.1), its reach 32,767 less even(L) less the core's field at 26, and 0 where no list counts a page or the core is without the lookup |
+| the page area | even(L) from the core | A zero bytes: the largest area of 5.6 a subtune's list needs (1.1), its reach 32,767 less even(L) plus the core's field at 26, and 0 where no list counts a page or the core is without the lookup |
 | the subtune table | U = even(even(L) + A) from the core | the word `N`, then `N` longs, each a bound tune's offset from the core (2.5) |
 | the bound tunes | subtune 1 at U + 2 + 4`N`, subtune i + 1 at even(the end of subtune i), from the core | subtune 1 to `N`, each of 1.4, its field at 16 patched with its image's offset less its offset |
 | the shared source tables | after the bound tune headers, each on a long, from the core | present when at least two subtunes share a DTX1 table |

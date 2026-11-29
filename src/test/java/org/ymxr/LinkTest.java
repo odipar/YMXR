@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -177,6 +178,62 @@ final class LinkTest {
             assertEquals(core.length - pieces, Link.link(core, table, Set.of()).length,
                     binary.name());
         }
+    }
+
+    /** The field at 26 of a core with the lookup in is the first byte of
+     *  its handlers, the head of the handler of a target of a sync of
+     *  effect 0, and the four handlers of a target of a sync are the bytes
+     *  between it and the general handler of effect 0; in a link that
+     *  leaves the four out, the field is the general handler's offset
+     *  (BINARIES.md 2.1, 2.2). The page area is smaller by those bytes,
+     *  which RELEASES.md reads. */
+    @Test
+    void theFieldAt26IsTheFirstByteOfTheHandlersALinkKeeps() throws IOException {
+        Set<String> heads = Set.of("synced0", "synced1", "synced2", "synced3");
+        int[] four = {Integer.MAX_VALUE, 0};
+        int[] one = {Integer.MAX_VALUE, 0};
+        int carried = 0;
+        for (Binaries.Binary binary : cut()) {
+            if (!binary.name().contains("-map")) {
+                continue;
+            }
+            byte[] core = Binaries.carried(binary.name());
+            Pieces table = Pieces.carried(binary);
+            int first = -1;
+            int general = -1;
+            int lost = 0;
+            for (Pieces.Piece piece : table.pieces()) {
+                if (piece.name().equals("synced0_1")) {
+                    first = piece.from();
+                }
+                if (piece.name().equals("effect0_2")) {
+                    general = piece.from();
+                }
+                if (heads.contains(piece.block())) {
+                    lost += piece.size();
+                    one[0] = Math.min(one[0], piece.size());
+                    one[1] = Math.max(one[1], piece.size());
+                }
+            }
+            assertEquals(first, Tune.getWord(core, Sndh.CORE_HANDLERS_AT), binary.name());
+            assertEquals(general - lost, first, binary.name()
+                    + ": the bytes from the first head to the general handler");
+            Set<String> blocks = new LinkedHashSet<>(Link.BLOCKS);
+            blocks.removeAll(heads);
+            assertEquals(first, Tune.getWord(Link.link(core, table, blocks),
+                    Sndh.CORE_HANDLERS_AT), binary.name() + " linked without the heads");
+            four[0] = Math.min(four[0], lost);
+            four[1] = Math.max(four[1], lost);
+            if (binary.name().equals("YMXR_sndh-map.bin")) {
+                carried = lost;
+            }
+        }
+        String releases = String.join(" ", Files.readString(Path.of("doc/RELEASES.md"))
+                .split("\\s+"));
+        String said = String.format(Locale.ROOT, "%,d in `YMXR_sndh-map.bin` as carried and"
+                + " %,d to %,d over the sixteen, %d to %d for each one a linked core keeps",
+                carried, four[0], four[1], one[0], one[1]);
+        assertTrue(releases.contains(said), "RELEASES.md has no \"" + said + "\"");
     }
 
     /** The blocks of a tune: each effect it runs, init's and stop's work

@@ -59,7 +59,7 @@ sndh_core:
                                         ; flags: monitor, lean, PC-relative,
                                         ; deferred start, optional lookup
                 dc.w    sndh_state-sndh_core
-                dc.w    (ymxr_tick0-sndh_core)*YMXR_MAP ; where the reach is
+                dc.w    (ymxr_handlers-sndh_core)*YMXR_MAP ; where the reach is
                                         ; measured from
 sndh_table:     dc.l    0
 sndh_work:      dc.l    0
