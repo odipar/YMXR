@@ -78,10 +78,10 @@ length; in version 10 it leaves 31 to 33 unset as well, and sets column
 leaves unset while an effect runs, which effects and numbers a row sets,
 and which bits a row that starts a source sets with it. A player assumes
 the rules and writes each set column as the row has it (SPEC.md 6.1), so
-a file that breaks one plays as its columns read. Rules 1, 3 and 4
-encode rules of YMXS, SPEC.md 6, and a converter reports a breach of a
-YMXS rule in the structure as a warning (tools.md 7.2); rules 2, 5 and 6
-are this format's.
+a file that breaks one plays as its columns read. Rule 1 encodes rule 1
+of YMXS, SPEC.md 6, and a converter reports a breach of a YMXS rule in
+the structure as a warning (tools.md 7.2); rules 2 to 6 are this
+format's.
 
 ---
 

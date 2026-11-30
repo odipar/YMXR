@@ -150,7 +150,7 @@ final class ParityTest {
      *  file and one report, the check's warnings in it. */
     @Test
     void aStartOutsideRule3aConvertsTheSameInBothTrees() throws Exception {
-        byte[] structure = org.ymxs.Text.write(org.ymxs.Tunes.multi(YmxsTest.outsideRule3a()))
+        byte[] structure = org.ymxs.Text.write(Version12.multi(YmxsTest.outsideRule3a()))
                 .getBytes(StandardCharsets.UTF_8);
         assertTrue(both("ymxs-to-ymxr", structure).length > 0, "the structure converts");
     }
@@ -159,7 +159,7 @@ final class ParityTest {
      *  record of it, bit 3 of the control column as `deferred`. */
     @Test
     void aDeferredStartConvertsTheSameInBothTrees() throws Exception {
-        byte[] structure = org.ymxs.Text.write(org.ymxs.Tunes.multi(YmxsTest.deferred()))
+        byte[] structure = org.ymxs.Text.write(Version12.multi(YmxsTest.deferred()))
                 .getBytes(StandardCharsets.UTF_8);
         byte[] tune = both("ymxs-to-ymxr", structure, "-silent");
         String record = new String(both("ymxr-trace", tune), StandardCharsets.UTF_8);
@@ -176,7 +176,7 @@ final class ParityTest {
      *  and program in both trees. */
     @Test
     void aSourceOfSeveralValuesARowConvertsTheSameInBothTrees() throws Exception {
-        byte[] structure = org.ymxs.Text.write(org.ymxs.Tunes.multi(YmxsTest.several()))
+        byte[] structure = org.ymxs.Text.write(Version12.multi(YmxsTest.several()))
                 .getBytes(StandardCharsets.UTF_8);
         byte[] tune = both("ymxs-to-ymxr", structure, "-silent");
         assertTrue(tune.length > 0, "the structure converts");
@@ -186,8 +186,8 @@ final class ParityTest {
     }
 
     /** {@code tune} as JSON, the input of the tools that read a structure. */
-    private static byte[] json(org.ymxs.YMXS.Tune tune) {
-        return org.ymxs.Text.write(org.ymxs.Tunes.multi(tune)).getBytes(StandardCharsets.UTF_8);
+    private static byte[] json(Version12.Tune tune) {
+        return org.ymxs.Text.write(Version12.multi(tune)).getBytes(StandardCharsets.UTF_8);
     }
 
     /**
@@ -198,14 +198,14 @@ final class ParityTest {
      */
     @Test
     void aMappedTuneConvertsTheSameInBothTrees() throws Exception {
-        java.util.Map<org.ymxs.YMXS.Tune, Integer> tunes = new java.util.LinkedHashMap<>();
+        java.util.Map<Version12.Tune, Integer> tunes = new java.util.LinkedHashMap<>();
         tunes.put(YmxsTest.fade(), Tune.VERSION);
         tunes.put(YmxsTest.remapped(), Tune.UNMAPPED);
         tunes.put(YmxsTest.mappedAfterPadding(), Tune.VERSION);
         tunes.put(YmxsTest.sampled(), Tune.VERSION);
         tunes.put(YmxsTest.identityBeside(), Tune.VERSION);
         tunes.put(YmxsTest.outsideThrough(128, false), Tune.UNMAPPED);
-        for (java.util.Map.Entry<org.ymxs.YMXS.Tune, Integer> one : tunes.entrySet()) {
+        for (java.util.Map.Entry<Version12.Tune, Integer> one : tunes.entrySet()) {
             byte[] tune = both("ymxs-to-ymxr", json(one.getKey()));
             assertEquals((int) one.getValue(), Tune.getWord(tune, 4), "the version");
             both("ymxr-trace", tune);
@@ -300,7 +300,7 @@ final class ParityTest {
         // is row 2 of four, read again at frame 4, line 5 of the record
         assertEquals(7, record.length, String.join("\n", record));
         assertTrue(record[5].contains("\"select\":1,\"count\":100,"), record[5]);
-        for (org.ymxs.YMXS.Tune one : List.of(YmxsTest.repeatSelect(),
+        for (Version12.Tune one : List.of(YmxsTest.repeatSelect(),
                 YmxsTest.repeatCounting(), YmxsTest.repeatPending(),
                 YmxsTest.repeatDeferred(), YmxsTest.repeatAgrees())) {
             both("ymxr-trace", both("ymxs-to-ymxr", json(one)));
@@ -544,14 +544,19 @@ final class ParityTest {
 
     /**
      * Unsupported mappings report the original structure row, the same
-     * line and exit 1 in both encoders (SPEC.md 6.5).
+     * line and exit 1 in both encoders (SPEC.md 6.5). A remap of version 12
+     * on a timer no row starts reads as a row that leaves that timer as it
+     * is (YMXS, json.md 6.8), so the tune of 127 such remaps and one on
+     * Timer A maps through one transformation and converts the same in both.
      */
     @Test
     void aMappingThisFormatCannotEncodeIsTheSameErrorInBothTrees() throws Exception {
         assertWrong(YmxsTest.remappedThrough(128), "the tune maps through 128"
                 + " transformations, and a mapping column numbers 127");
-        assertWrong(YmxsTest.outsideThrough(127, true), "the tune maps through 128"
-                + " transformations, and a mapping column numbers 127");
+        Ran outside = same("ymxs-to-ymxr", org.ymxs.Text.write(
+                Version12.multi(YmxsTest.outsideThrough(127, true)))
+                .getBytes(StandardCharsets.UTF_8), "-silent");
+        assertEquals(0, outside.exit(), outside.said());
         assertWrong(YmxsTest.chordRemapped(), "row 2: the mapping maps value 0 of setVoiceB,"
                 + " and a mapping column maps its value 2 alone");
         assertWrong(YmxsTest.wrongAfterPadding(), "row 3: the mapping maps value 0 of"
@@ -578,9 +583,9 @@ final class ParityTest {
      */
     @Test
     void aTuneUnderACutReadsTheSameInBothTrees() throws Exception {
-        for (org.ymxs.YMXS.Tune tune : List.of(ConformanceTest.cut(), ConformanceTest.cuts(),
+        for (Version12.Tune tune : List.of(ConformanceTest.cut(), ConformanceTest.cuts(),
                 YmxsTest.recut(org.ymxs.YMXS.Timer.D), YmxsTest.keptCuts())) {
-            byte[] file = both("ymxs-to-ymxr", org.ymxs.Text.write(org.ymxs.Tunes.multi(tune))
+            byte[] file = both("ymxs-to-ymxr", org.ymxs.Text.write(Version12.multi(tune))
                     .getBytes(StandardCharsets.UTF_8), "-silent");
             both("ymxr-trace", file);
             both("ymxr-check", file);
@@ -615,7 +620,7 @@ final class ParityTest {
         assertWrong(YmxsTest.longCounted(), "the source tall fills its byte and has 65536 rows,"
                 + " and such a source is 65535 rows at most");
         List<Integer> columns = List.of(2, 2, 3);
-        List<org.ymxs.YMXS.Tune> wide = YmxsTest.wide(Columns.MOST_WIDE_ROWS + 1);
+        List<Version12.Tune> wide = YmxsTest.wide(Columns.MOST_WIDE_ROWS + 1);
         for (int k = 0; k < wide.size(); k++) {
             assertWrong(wide.get(k), "the source tall has " + columns.get(k) + " columns and"
                     + " 65535 rows, and such a source is 65534 rows at most");
@@ -632,7 +637,7 @@ final class ParityTest {
      */
     @Test
     void aTuneThatCopiesFromFrameReadsTheSameInBothTrees() throws Exception {
-        byte[] file = both("ymxs-to-ymxr", org.ymxs.Text.write(org.ymxs.Tunes.multi(
+        byte[] file = both("ymxs-to-ymxr", org.ymxs.Text.write(Version12.multi(
                 CopyTest.tune())).getBytes(StandardCharsets.UTF_8), "-silent");
         assertEquals(Tune.COPY, Tune.getWord(file, 4));
         both("ymxr-trace", file);
@@ -646,7 +651,7 @@ final class ParityTest {
         both("ymxr-bind", file, "-silent");
         both("ymxr-sndh", file, "-silent");
         both("ymxr-sndh", file, "-silent", "-carried");
-        byte[] mapped = both("ymxs-to-ymxr", org.ymxs.Text.write(org.ymxs.Tunes.multi(
+        byte[] mapped = both("ymxs-to-ymxr", org.ymxs.Text.write(Version12.multi(
                 CopyTest.mapped())).getBytes(StandardCharsets.UTF_8), "-silent");
         both("ymxr-trace", mapped);
         both("ymxr-bind", mapped, "-silent");
@@ -660,7 +665,7 @@ final class ParityTest {
      */
     @Test
     void aTuneOfSyncLengthsReadsTheSameInBothTrees() throws Exception {
-        byte[] file = both("ymxs-to-ymxr", org.ymxs.Text.write(org.ymxs.Tunes.multi(
+        byte[] file = both("ymxs-to-ymxr", org.ymxs.Text.write(Version12.multi(
                 SyncTest.lengths())).getBytes(StandardCharsets.UTF_8), "-silent");
         assertEquals(Tune.LENGTH, Tune.getWord(file, 4));
         both("ymxr-trace", file);
@@ -678,7 +683,7 @@ final class ParityTest {
      */
     @Test
     void aTuneThatSyncsReadsTheSameInBothTrees() throws Exception {
-        byte[] file = both("ymxs-to-ymxr", org.ymxs.Text.write(org.ymxs.Tunes.multi(
+        byte[] file = both("ymxs-to-ymxr", org.ymxs.Text.write(Version12.multi(
                 SyncTest.tune())).getBytes(StandardCharsets.UTF_8), "-silent");
         assertEquals(Tune.SYNC, Tune.getWord(file, 4));
         both("ymxr-trace", file);
@@ -691,7 +696,7 @@ final class ParityTest {
         }
         both("ymxr-bind", file, "-silent");
         both("ymxr-sndh", file, "-silent");
-        byte[] targets = both("ymxs-to-ymxr", org.ymxs.Text.write(org.ymxs.Tunes.multi(
+        byte[] targets = both("ymxs-to-ymxr", org.ymxs.Text.write(Version12.multi(
                 SyncTest.targets())).getBytes(StandardCharsets.UTF_8), "-silent");
         both("ymxr-trace", targets);
         both("ymxr-sndh", targets, "-silent");
@@ -702,15 +707,15 @@ final class ParityTest {
                 + " version leaves to a later one (SPEC.md section 8)");
         assertWrong(SyncTest.deferred(), "row 3: syncToneB starts deferred, which this"
                 + " version leaves to a later one (SPEC.md section 8)");
-        byte[] frames = both("ymxs-to-ymxr", org.ymxs.Text.write(org.ymxs.Tunes.multi(
+        byte[] frames = both("ymxs-to-ymxr", org.ymxs.Text.write(Version12.multi(
                 SyncTest.frames())).getBytes(StandardCharsets.UTF_8), "-silent");
         both("ymxr-trace", frames);
         both("ymxr-bind", frames, "-silent");
         both("ymxr-sndh", frames, "-silent");
     }
 
-    private static void assertWrong(org.ymxs.YMXS.Tune tune, String line) throws Exception {
-        byte[] structure = org.ymxs.Text.write(org.ymxs.Tunes.multi(tune))
+    private static void assertWrong(Version12.Tune tune, String line) throws Exception {
+        byte[] structure = org.ymxs.Text.write(Version12.multi(tune))
                 .getBytes(StandardCharsets.UTF_8);
         Ran java = same("ymxs-to-ymxr", structure, "-silent");
         assertEquals(1, java.exit(), java.said());
@@ -917,10 +922,10 @@ final class ParityTest {
 
     @Test
     void aMixedRateStructurePlaysAtBothRatesInBothTrees() throws Exception {
-        org.ymxs.YMXS.Tune fifty = YmxsTest.fade();
-        org.ymxs.YMXS.Tune sixty = new org.ymxs.YMXS.Tune("Sixty", fifty.composer(),
+        Version12.Tune fifty = YmxsTest.fade();
+        Version12.Tune sixty = new Version12.Tune("Sixty", fifty.composer(),
                 fifty.writer(), 60, fifty.table());
-        byte[] json = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(fifty, sixty)))
+        byte[] json = org.ymxs.Text.write(Version12.multi(fifty, sixty))
                 .getBytes(StandardCharsets.UTF_8);
         byte[] packed = both("ymxs-to-ymxr", json, "-silent");
         byte[] sndh = both("ymxr-sndh", packed, "-silent");
@@ -952,8 +957,8 @@ final class ParityTest {
                 Prg.HEADER + Prg.STUB_FLAGS_AT));
         byte[] vbl = both("ymxr-sndh", fifty, "-silent", "-vbl");
         assertArrayEquals(both("ymxr-prg", vbl, "-silent"), both("ymxr-prg", vbl, "-pal"));
-        org.ymxs.YMXS.Tune fade = YmxsTest.fade();
-        byte[] json = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(fade)))
+        Version12.Tune fade = YmxsTest.fade();
+        byte[] json = org.ymxs.Text.write(Version12.multi(fade))
                 .getBytes(StandardCharsets.UTF_8);
         assertArrayEquals(both("ymxr-prg", both("ymxs-to-sndh", json, "-silent"), "-silent",
                 "-pal"), both("ymxs-to-prg", json, "-pal"));
@@ -968,11 +973,11 @@ final class ParityTest {
                 assertEquals(tool.getKey() + ": " + clocks + " name two clocks\n", two.said());
             }
         }
-        org.ymxs.YMXS.Tune fast = new org.ymxs.YMXS.Tune("Sixty", fade.composer(),
+        Version12.Tune fast = new Version12.Tune("Sixty", fade.composer(),
                 fade.writer(), 60, fade.table());
-        byte[] mixed = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(fade, fast)))
+        byte[] mixed = org.ymxs.Text.write(Version12.multi(fade, fast))
                 .getBytes(StandardCharsets.UTF_8);
-        byte[] alone = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(fast)))
+        byte[] alone = org.ymxs.Text.write(Version12.multi(fast))
                 .getBytes(StandardCharsets.UTF_8);
         for (Ran rate : List.of(same("ymxr-prg", both("ymxr-sndh", sixty, "-silent"), "-pal"),
                 same("ymxr-prg", both("ymxs-to-sndh", mixed, "-silent"), "-pal"),
@@ -997,15 +1002,15 @@ final class ParityTest {
      */
     @Test
     void theConverterIsTheSameInBothTrees() throws Exception {
-        org.ymxs.YMXS.Tune fade = YmxsTest.fade();
+        Version12.Tune fade = YmxsTest.fade();
         assertEquals("YmxsTest", fade.writer());
-        byte[] json = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(fade)))
+        byte[] json = org.ymxs.Text.write(Version12.multi(fade))
                 .getBytes(StandardCharsets.UTF_8);
         assertEquals("YmxsTest", conv(both("ymxs-to-sndh", json, "-silent")));
         assertEquals("RhYMe 0.8", conv(both("ymxs-to-sndh", json, "-silent", "-wRhYMe 0.8")));
-        org.ymxs.YMXS.Tune blank = new org.ymxs.YMXS.Tune(fade.title(), fade.composer(), "",
+        Version12.Tune blank = new Version12.Tune(fade.title(), fade.composer(), "",
                 fade.rate(), fade.table());
-        byte[] none = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(List.of(blank)))
+        byte[] none = org.ymxs.Text.write(Version12.multi(blank))
                 .getBytes(StandardCharsets.UTF_8);
         assertEquals(Sndh.CONVERTER, conv(both("ymxs-to-sndh", none, "-silent")));
         byte[] program = both("ymxs-to-prg", json, "-silent", "-wRhYMe 0.8");

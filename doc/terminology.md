@@ -35,7 +35,7 @@ are the two I/O ports, which belong to the host.
 **1.2 Bits 7 and 6 of R7.** Bits 7 and 6 of R7 select the direction of
 the two I/O ports. A write of R7 by a player writes bits 5 to 0 from the
 tune and bits 7 and 6 as 1, the port directions an ST runs with; a reader
-reports bits 5 to 0 (SPEC.md 7). Note: YMXS, SPEC.md 8.8 leaves the two
+reports bits 5 to 0 (SPEC.md 7). Note: YMXS, SPEC.md 8.7 leaves the two
 bits to a later version; this format fixes them.
 
 **1.3 Generators.** A **signal** is a series of values at a rate: a square
@@ -136,7 +136,7 @@ effect the effects used byte marks: it stops the timer, writes its
 vector, clears its pending bit, and sets its enable bit and its mask bit.
 It **releases** it at stop, the reverse: it stops the timer and clears
 its enable bit, its mask bit and its pending bit. A player leaves a timer
-outside the tune's as it is. Note: YMXS, SPEC.md 8.5 leaves what a claim
+outside the tune's as it is. Note: YMXS, SPEC.md 8.4 leaves what a claim
 comprises to a later version; this format fixes it.
 
 ---
@@ -161,9 +161,8 @@ advance yields row 0, each advance the row after, and the advance after
 row `R` - 1 yields row `RR`, or ends the table where `RR` is `R`. Two
 clocks on one table keep two row numbers, and each moves its number
 alone. A table that repeats has a row after every row. A timer's row
-number in its source is its place (YMXS, SPEC.md 3.4.2). Note: YMXS,
-SPEC.md 8.4 leaves the place before the first start that resets it to a
-later version; this format fixes it at row 0 (SPEC.md 4.1 step 4).
+number in its source is its place, row 0 before the first frame (YMXS,
+SPEC.md 3.4.2; SPEC.md 4.1 step 4).
 
 **3.4 A procedure.** A **procedure** writes a row to the chips. A clock
 advances a table one row and calls a procedure with that row. A frame
@@ -183,9 +182,8 @@ reports -1 (SPEC.md 4).
 **4.2 A tick.** The clock of a timer is its interrupt (2.2). Its table is
 a source, its procedure a target, which writes one, two or three registers
 (SPEC.md 2.1, 5), and one advance and call is a **tick**. Note: YMXS,
-SPEC.md 8.6 leaves where a tick falls in a frame, and what a tick of a
-timer with no source connected performs, to a later version; this format
-fixes both (SPEC.md 4.2.1, 5.2.1).
+SPEC.md 8.5 leaves where a tick falls in a frame to a later version; this
+format fixes it (SPEC.md 4.2.1).
 
 **4.3 Row and frame.** A document about storing or packing values uses
 row (3.2); a document about playing uses frame (4.1).

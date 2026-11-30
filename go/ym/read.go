@@ -1,6 +1,7 @@
 package ym
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -107,7 +108,10 @@ func registers(song Song, frame int) [14]int {
 func Of(song Song, sources *ymxr.Sources, repeat int, said *report.Report) ymxs.Tune {
 	frames := song.Frames
 	var rows []ymxs.Row
-	made := map[int]ymxs.Single{}
+	made := map[int]ymxs.Source{}
+	// The sources in the order a row first starts each, which a start
+	// selects by number (YMXS, SPEC.md 1.9).
+	var started []ymxs.Source
 	var wrote [14]int
 	for i := range wrote {
 		wrote[i] = -1
@@ -178,7 +182,7 @@ func Of(song Song, sources *ymxr.Sources, repeat int, said *report.Report) ymxs.
 				slot[i] = Slot{}
 			}
 		}
-		effects := map[ymxs.Timer]ymxs.Effect{}
+		effects := map[ymxs.Timer]ymxs.Operation{}
 		owned := 0
 		for i := 0; i < 2; i++ {
 			timer := schema.Timer(i)
@@ -228,17 +232,23 @@ func Of(song Song, sources *ymxr.Sources, repeat int, said *report.Report) ymxs.
 					if err != nil {
 						panic(err)
 					}
-					prescaler, err := ymxs.PrescalerBy(ymxr.Prescaler[slot[i].Select])
-					if err != nil {
-						panic(err)
+					prescaler := prescalerOf(slot[i])
+					count := slot[i].Count
+					played := source(made, sources, number[i])
+					at := slices.IndexFunc(started, func(one ymxs.Source) bool {
+						return ymxs.SourceEqual(one, played)
+					})
+					if at < 0 {
+						at = len(started)
+						started = append(started, played)
 					}
-					effects[timer] = ymxs.WholeTable(ymxs.Start{
-						Connection: ymxs.OneConnection{Target: ymxs.Setting(register),
-							Source: source(made, sources, number[i])},
-						Timing: ymxs.Timing{Prescaler: prescaler,
-							Count:      slot[i].Count,
-							TimerReset: stopped, PlaceReset: !unmoved},
-						Mapping: ymxs.Mapping{}})
+					// the mapping and the cut left: no row of a dump maps a
+					// value, and a start without a cut runs under the whole
+					// table
+					effects[timer] = ymxs.Start{Source: at + 1,
+						Target: ymxs.Setting(register),
+						Change: ymxs.Change{Prescaler: &prescaler, Count: &count,
+							TimerReset: stopped, PlaceReset: !unmoved}}
 					running[i] = slot[i]
 					runningNumber[i] = number[i]
 					lastKind[i] = slot[i].Kind
@@ -249,12 +259,7 @@ func Of(song Song, sources *ymxr.Sources, repeat int, said *report.Report) ymxs.
 					}
 				} else if slot[i].Select != selectHeld[i] ||
 					slot[i].Count != countHeld[i] {
-					prescaler, err := ymxs.PrescalerBy(ymxr.Prescaler[slot[i].Select])
-					if err != nil {
-						panic(err)
-					}
-					effects[timer] = ymxs.Retune{Timing: ymxs.Timing{
-						Prescaler: prescaler, Count: slot[i].Count}}
+					effects[timer] = ymxs.Bend(prescalerOf(slot[i]), slot[i].Count)
 				}
 				selectHeld[i] = slot[i].Select
 				countHeld[i] = slot[i].Count
@@ -284,7 +289,7 @@ func Of(song Song, sources *ymxr.Sources, repeat int, said *report.Report) ymxs.
 		if reg[13] >= 0 {
 			values[ymxs.R13] = reg[13]
 		}
-		rows = append(rows, ymxs.Row{Registers: values, Effects: effects})
+		rows = append(rows, ymxs.Row{Registers: values, Operations: effects})
 	}
 	// The keyframe's stop is for an effect that ran up to the repeat row,
 	// or runs into the wrap, so that the wrap resumes from a known
@@ -293,9 +298,9 @@ func Of(song Song, sources *ymxr.Sources, repeat int, said *report.Report) ymxs.
 	if repeat < frames {
 		for i := 0; i < 2; i++ {
 			timer := schema.Timer(i)
-			if _, stops := rows[repeat].Effects[timer].(ymxs.Stop); stops &&
+			if _, stops := rows[repeat].Operations[timer].(ymxs.Stop); stops &&
 				!stopAtRepeat[i] && !running[i].On() {
-				delete(rows[repeat].Effects, timer)
+				delete(rows[repeat].Operations, timer)
 			}
 		}
 	}
@@ -305,13 +310,22 @@ func Of(song Song, sources *ymxr.Sources, repeat int, said *report.Report) ymxs.
 	}
 	return ymxs.Tune{Title: strings.TrimSpace(song.Name),
 		Composer: strings.TrimSpace(song.Author), Writer: "ym-to-ymxs",
-		Rate: song.PlayerHz, Table: table}
+		Rate: song.PlayerHz, Sources: started, Table: table}
+}
+
+// prescalerOf is the prescaler of a slot's select.
+func prescalerOf(slot Slot) ymxs.Prescaler {
+	prescaler, err := ymxs.PrescalerBy(ymxr.Prescaler[slot.Select])
+	if err != nil {
+		panic(err)
+	}
+	return prescaler
 }
 
 // source is the source of that number, built on first use: its rows
 // without the marker bit 7, which is this format's and not the
 // structure's (SPEC.md 3.2).
-func source(made map[int]ymxs.Single, sources *ymxr.Sources, number int) ymxs.Single {
+func source(made map[int]ymxs.Source, sources *ymxr.Sources, number int) ymxs.Source {
 	if known, met := made[number]; met {
 		return known
 	}

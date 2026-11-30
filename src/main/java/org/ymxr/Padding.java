@@ -3,9 +3,8 @@ package org.ymxr;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Map;
 import java.util.OptionalInt;
-import java.util.Set;
+import org.ymxs.Tunes;
 import org.ymxs.YMXS.Row;
 import org.ymxs.YMXS.Table;
 import org.ymxs.YMXS.Tune;
@@ -38,12 +37,10 @@ final class Padding {
      *  again keep the period the tune had, for a match a column. */
     static final int SHORT = 64;
 
-    /** A row that sets no register and leaves every timer running, with
-     *  the sync lengths of {@code before}, the row before it, so the ticks
-     *  of its frame have the lengths they had (SPEC.md 1.12.2, 6.3). */
-    static Row unset(Row before) {
-        return new Row(Map.of(), Map.of(), Set.of(), before.syncSteps());
-    }
+    /** A row that sets no register, leaves every timer running and leaves
+     *  each voice at its sync length, so the ticks of its frame have the
+     *  lengths they had (SPEC.md 1.12.2, 6.3; YMXS, SPEC.md 1.6). */
+    static final Row UNSET = Tunes.EMPTY;
 
     private Padding() {
     }
@@ -70,7 +67,7 @@ final class Padding {
         int at = repeat.isPresent() ? repeat.getAsInt() : -1;
         if (unit > 1 && at >= 0 && at % unit != 0) {
             int added = unit - at % unit;
-            rows.addAll(at, Collections.nCopies(added, unset(rows.get(at - 1))));
+            rows.addAll(at, Collections.nCopies(added, UNSET));
             frames.addAll(at, Collections.nCopies(added, -1));
             report.note(noted(added, at, true, unit));
             at += added;
@@ -90,7 +87,7 @@ final class Padding {
             } else {
                 int added = unit - rows.size() % unit;
                 report.note(noted(added, rows.size(), false, unit));
-                rows.addAll(Collections.nCopies(added, unset(rows.get(rows.size() - 1))));
+                rows.addAll(Collections.nCopies(added, UNSET));
                 frames.addAll(Collections.nCopies(added, -1));
             }
         }
@@ -101,7 +98,7 @@ final class Padding {
         Table<Row> padded = new Table<>(List.copyOf(rows),
                 at >= 0 ? OptionalInt.of(at) : OptionalInt.empty());
         return new Padded(new Tune(tune.title(), tune.composer(), tune.writer(), tune.rate(),
-                padded), of);
+                tune.sources(), tune.transformations(), padded), of);
     }
 
     /** The note for rows that set no column, which the Go tree writes

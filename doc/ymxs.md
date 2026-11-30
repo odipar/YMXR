@@ -37,18 +37,19 @@ assignments.
 |---|---|
 | a row's registers | each in its column, with the set bit, and the bit beside it where a column that fills its byte is 0 (1.1, 1.2, 1.7) |
 | a count of 0 | the count column at 0, and bit 4 of the control column beside it, which marks that 0 as the value the MFP counts 256 for (1.1, 1.9) |
-| `Start` | source; target if changed; control and count if a reset is set, the start is deferred, the rate changes or the timer may be stopped |
+| `Start` | source; target where it has one that differs from the kept target; control and count, at the prescaler and the count the timer keeps after the row (YMXS, SPEC.md 1.7), if a reset is set, the start is deferred, the rate changes or the timer may be stopped |
+| a value a `Start` leaves to its timer that differs between the first pass and the loop | its column left unset, where the player keeps the value of each pass there (SPEC.md 6, rule 2(l)) |
 | `deferred` of a `Start` | bit 3 of the control column, which the start sets (1.9, 4.8) |
-| `Retune` | control if the select changes, a reset is set or the count changes to 0; count if changed |
+| a `Change` of the rate on a running timer of the tune | control if the select changes, a reset is set or the count changes to 0; count if changed |
+| a `Change` of the rate on an idle timer | the rate columns left unset; the next `Start` writes the rate the timer keeps (SPEC.md 6, rule 4(e)) |
 | `Stop` | the source column at `$80`, the rate columns left unset (1.8) |
-| the `mapping` of a `Start` | the mapping column, the number of its last part, where it differs from the kept mapping (1.10; SPEC.md 6, rule 2(g)) |
-| `Remap` on a timer of the tune | the mapping column with the source column unset, where the effect may run through another mapping (1.10; SPEC.md 6, rule 2(g)) |
-| `Remap` on a timer outside the tune | every column left unset (SPEC.md 6, rule 2(a)) |
-| the `cut` of a `Start` | the cut column, 0 where the cut is the whole table of its source and the number of the cut otherwise, where it differs from the kept cut (1.11; SPEC.md 6, rule 2(i)) |
-| `Recut` on a timer of the tune | the cut column at the number of its cut, with the source column unset, where it differs from the running cut (1.11.2; SPEC.md 6, rule 2(i)) |
-| `Recut` on a timer outside the tune | every column left unset, as for a `Remap` there (SPEC.md 6, rule 2(a)) |
+| the mapping of a `Start` | the mapping column, the number of the part the timer keeps after the row for the last register of the target, where it differs from the kept mapping (1.10; SPEC.md 6, rule 2(g)) |
+| a `Change` of the mapping on a timer of the tune | the mapping column with the source column unset, the number of its part for the last register of the target, where the effect may run through another mapping (1.10; SPEC.md 6, rule 2(g)) |
+| the cut of a `Start` | the cut column, 0 where it has no cut or its cut is the whole table of its source and the number of the cut otherwise, where it differs from the kept cut (1.11; SPEC.md 6, rule 2(i)) |
+| a `Change` of the cut on a timer of the tune | the cut column at the number of its cut, with the source column unset, where it differs from the running cut (1.11.2; SPEC.md 6, rule 2(i)) |
+| a `Change` on a timer outside the tune | every column left unset (SPEC.md 6, rule 2(a)) |
 | the tune's cuts | numbered 1 upward in first-use order, in a tune file of version 11 where a row selects a cut 1 to 127 (3.3.5, 3.5) |
-| the tune's transformations | numbered 1 upward in the order of YMXS, SPEC.md 1.9, in a tune file of version 10 where a row sets a mapping column to one (3.3.5, 3.4) |
+| the tune's transformations | those a part selects, numbered 1 upward in the order of the tune's list (YMXS, SPEC.md 1.9), in a tune file of version 10 where a row sets a mapping column to one (3.3.5, 3.4) |
 | a source | a column a register of its target (3.1.3), repeating at its repeat row: bit 7 of the marker's column set on the last row (3.2), or, where that register reads its whole byte, rows a player counts and bit 31 of the index entry (3.1.6) |
 | a source of one column every `Start` maps through a transformation, with a key of 128 or more | rows a player counts and bit 31 of the index entry (3.1.6) |
 | a source a `Start` on `setR7` maps through a transformation | each key k as k + 192, the two port directions set (SPEC.md 6, rule 2(f)) |
@@ -58,22 +59,31 @@ assignments.
 ## Kept values
 
 The schema tracks each effect's target, select, count and mapping, and
-omits columns whose values can be reused. A retune that changes only a
+omits columns whose values can be reused. A change that sets only a
 nonzero count, with both resets clear, leaves the control column unset.
+
+A start runs with the target, the prescaler, the count and the parts the
+timer keeps after its row (YMXS, SPEC.md 1.7). Where one of them differs
+between the first pass and the loop, the schema leaves its column unset
+and reads the columns back in both passes: the player keeps the value of
+each pass there, or the conversion is an error (SPEC.md 6, rule 2(l)). A
+change on an idle timer sets the values the timer keeps and leaves the
+rate columns unset, and the next start writes them.
 
 For mappings, it tracks the kept value for later starts, the running
 value for ticks, and a pending deferred start's snapshot. After deferring
 a change, the running mapping may be unknown: the rows do not determine
-which tick reaches the source boundary. The next remap then writes its
-column even if its mapping equals the kept value (SPEC.md 6, rule 2(g)).
+which tick reaches the source boundary. The next change of the mapping
+then writes its column even if its mapping equals the kept value
+(SPEC.md 6, rule 2(g)).
 
 Kept values survive the wrap. At the repeat row the schema marks targets
 and, for each effect that uses a transformation, all three mapping values
-as unknown. The first subsequent start or remap writes the required
-mapping. For select, count and timer-running state, it compares the
-values before the repeat row with those after the last row. Equal values
-can be reused; differing values require later rate-column writes
-(SPEC.md 6, rule 4(e)).
+as unknown. The first subsequent start or change of the mapping writes
+the required mapping. For select, count and timer-running state, it
+compares the values before the repeat row with those after the last row.
+Equal values can be reused; differing values require later rate-column
+writes (SPEC.md 6, rule 4(e)).
 
 ## The place's reset
 
@@ -99,25 +109,27 @@ its row count modulo R of the source started (YMXS, SPEC.md 3.5.3,
 version 6). A structure of version 5 reads as version 6, and a tune file
 of version 8 as version 9.
 
-A deferred start captures its row's mapping. A remap while it is pending
-changes the running effect and the kept mapping; the pending start
-retains its snapshot. At the source boundary it installs that snapshot,
-leaving the kept mapping for subsequent starts (SPEC.md 1.10.3).
+A deferred start captures its row's mapping. A change of the mapping
+while it is pending changes the running effect and the kept mapping; the
+pending start retains its snapshot. At the source boundary it installs
+that snapshot, leaving the kept mapping for subsequent starts (SPEC.md
+1.10.3).
 
 ## Optional transformations
 
-An empty YMXS mapping uses identity: source values are written unchanged.
-A transformation is an optional lookup table, selected by a mapping part.
-YMXR permits it only on the target's last value; every earlier part must
-be identity. For `setVoiceA`, `[0, 0, Vn]` changes volume while preserving
-pitch. For `setR8`, `[Vn]` changes the sole value.
+A timer keeps a part for each register, the identity until a start or a
+change sets another: source values reach the register unchanged. A
+transformation is an optional lookup table, selected by a part. YMXR
+permits it only on the target's last register; the part of every earlier
+register is the identity. On `setVoiceA` a part for R8 changes the volume
+and leaves the pitch; on `setR8` it changes the sole value.
 
 Use volume tables to play a sample at different levels without copying
-its source. Successive `Remap` rows produce a fade without restarting it;
-independent timers can run the same sample at separate levels. A table
-can also convert 8-bit sample keys to YM volume values, change buzzer
-shapes, or scale a noise effect's volume. The table changes values alone;
-source timing, length and repetition remain unchanged.
+its source. Successive changes of the mapping produce a fade without
+restarting it; independent timers can run the same sample at separate
+levels. A table can also convert 8-bit sample keys to YM volume values,
+change buzzer shapes, or scale a noise effect's volume. The table changes
+values alone; source timing, length and repetition remain unchanged.
 
 In YMXS JSON, 0 denotes identity and a positive number selects a
 transformation. In YMXR columns, the set bit distinguishes an explicit
@@ -129,14 +141,15 @@ column-write algorithm.
 
 ## Cuts
 
-A `Start` under the whole table of its source runs as it does in version
-10: its cut is 0, and the schema writes its cut column only where the kept
-cut is another. A `Start` under another cut, and a `Recut` on a timer of
-the tune, select a cut of the index, numbered in first-use order, two of
-the same rows one cut. A `Recut` writes the number of its cut where the
-cut is the whole table of the running source too: after a deferred start
-the rows leave the running source open, and a numbered cut reads the same
-rows (SPEC.md 6, rule 2(i)).
+A `Start` without a cut, or under the whole table of its source, runs as
+it does in version 10: its cut is 0, and the schema writes its cut column
+only where the kept cut is another. A `Start` under another cut, and a
+`Change` of the cut on a timer of the tune, select a cut of the index,
+numbered in first-use order, two of the same rows one cut. A `Change` of
+the cut writes the number of its cut where the cut is the whole table of
+the running source too: after a deferred start the rows leave the running
+source open, and a numbered cut reads the same rows (SPEC.md 6, rule
+2(i)).
 
 The schema tracks the kept, the running and the pending cut of each effect
 as it tracks the mapping, and at the repeat row opens the three of each
@@ -153,14 +166,18 @@ row or the source and exits 1.
 | the structure | why |
 |---|---|
 | more than 127 sources | the source column numbers 1 to 127 (1.8) |
-| more than 127 transformations, and a start, or a remap on a timer of the tune, through one | the mapping column numbers 1 to 127 (1.10) |
-| more than 127 cuts, and a start, or a recut on a timer of the tune, under one | the cut column numbers 1 to 127 (1.11) |
-| a cut of more than 65,535 rows, and a start, or a recut on a timer of the tune, under it | a player counts a cut's rows in a word (section 8) |
+| more than 127 transformations a part selects, and a start, or a change of the mapping on a timer of the tune, through one | the mapping column numbers 1 to 127 (1.10) |
+| more than 127 cuts, and a start, or a change of the cut on a timer of the tune, under one | the cut column numbers 1 to 127 (1.11) |
+| a cut of more than 65,535 rows, and a start, or a change of the cut on a timer of the tune, under it | a player counts a cut's rows in a word (section 8) |
 | a counted source of more than 65,535 rows | a player counts its rows in a word (section 8) |
 | a source of two or three columns of more than 65,534 rows | a player keeps the stride of its columns, align(R), in a word (3.1.3, section 8) |
 | a count past 255 | the count column is the timer's data register, a byte (1.9) |
-| a start, or a remap on a timer of the tune, through a transformation for a value other than the last of its target | the mapping column maps the last value alone (1.10) |
-| a target past 27 | 28 to 127 are left to a later version (2.1, section 8) |
+| a start, or a change of the mapping on a timer of the tune, with a transformation for a register other than the last of its target | the mapping column maps the last value alone (1.10) |
+| a start on `syncVoiceA` to `syncVoiceC`, targets 28 to 30 | the target column numbers 0 to 27, and 28 to 127 are left to a later version (2.1, section 8) |
+| a value a start leaves to its timer that differs between the first pass and the loop, where the player keeps another there | a column is one value a row (SPEC.md 6, rule 2(l)) |
+| a sync length that differs between the first pass and the loop, on a voice a frame or a tick syncs | a sync length column is one value a row (1.12.2) |
+| a change of the mapping on an effect that may run on two targets, to parts of two numbers for their last registers | a mapping column is one number a row (1.10) |
+| a change of the rate that writes the control column where the timer runs in one pass and is idle in the other, or where the select or the count it counts at differs between the passes | a select written to an idle timer starts it, and the control column has one select (SPEC.md 6, rule 4(e)) |
 | a source on two targets whose markers are in different columns | a source has one marker column (SPEC.md 6, rule 2(d)) |
 | a source on `setR7` and on `setR0`, `setR2`, `setR4`, `setR11` or `setR12` | every row of a source on `setR7` has the two port directions, bits 7 and 6 (SPEC.md 6, rule 2(f)) |
 | a value past 127 in the marker's column of a marked source | bit 7 of that column is the marker (3.2) |

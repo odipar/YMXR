@@ -178,7 +178,7 @@ final class WasmTest {
      */
     @Test
     void aMappedTuneIsOnTheSameCoreAsTheExecutables() throws Exception {
-        byte[] structure = org.ymxs.Text.write(org.ymxs.Tunes.multi(YmxsTest.fade()))
+        byte[] structure = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
                 .getBytes(StandardCharsets.UTF_8);
         byte[] tune = both("ymxs-to-ymxr", structure, "-silent");
         both("ymxs-to-sndh", structure);
@@ -230,7 +230,7 @@ final class WasmTest {
         for (Path dump : dumps()) {
             both("ymxs-check", executable("ym-to-ymxs", Files.readAllBytes(dump), "-silent").out());
         }
-        byte[] warned = org.ymxs.Text.write(org.ymxs.Tunes.multi(YmxsTest.outsideRule3a()))
+        byte[] warned = org.ymxs.Text.write(Version12.multi(YmxsTest.outsideRule3a()))
                 .getBytes(StandardCharsets.UTF_8);
         both("ymxs-check", warned);
         assertTrue(module("ymxs-check", warned).said().contains("warning"),

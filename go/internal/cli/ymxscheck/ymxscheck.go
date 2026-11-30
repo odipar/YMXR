@@ -27,7 +27,7 @@ func Main() {
 	sources := 0
 	for _, tune := range multi.Tunes {
 		rows += len(ymxs.Rows(tune))
-		sources += len(ymxs.Sources(tune))
+		sources += len(tune.Sources)
 	}
 	t.Report(tool.Count(len(multi.Tunes), "tune", "tunes") + ", " +
 		tool.Count(rows, "row", "rows") + ", " + tool.Count(sources, "source", "sources"))

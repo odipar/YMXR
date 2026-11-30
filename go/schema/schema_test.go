@@ -18,56 +18,56 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-var square = ymxs.RepeatingSource("square 12", []int{12, 0}, 0)
+var square = RepeatingSource("square 12", []int{12, 0}, 0)
 
 // other is a second source of one column, for a start of another source.
-var other = ymxs.RepeatingSource("square 9", []int{9, 0}, 0)
+var other = RepeatingSource("square 9", []int{9, 0}, 0)
 
 // volumes is Vn of YMXS, SPEC.md 3.6.5: entry k of the sixteen keys of a
 // volume is k times n divided by 15.
-func volumes(n int) ymxs.Transformation {
+func volumes(n int) Transformation {
 	entries := make([]int, 16)
 	for k := range entries {
 		entries[k] = k * n / 15
 	}
-	return ymxs.Transformation{Name: fmt.Sprintf("V%d", n), Entries: entries}
+	return Transformation{Name: fmt.Sprintf("V%d", n), Entries: entries}
 }
 
 // whole builds a 256-entry table, entry k = floor(k / 16).
-var whole = func() ymxs.Transformation {
+var whole = func() Transformation {
 	entries := make([]int, 256)
 	for k := range entries {
 		entries[k] = k / 16
 	}
-	return ymxs.Transformation{Name: "8 bits to 4", Entries: entries}
+	return Transformation{Name: "8 bits to 4", Entries: entries}
 }()
 
 // timing is a timer from a whole period at the divisor 4 and count 100,
 // the place at row 0.
-func timing(t *testing.T) ymxs.Timing {
+func timing(t *testing.T) Timing {
 	t.Helper()
 	prescaler, err := ymxs.PrescalerBy(4)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ymxs.Timing{Prescaler: prescaler, Count: 100, TimerReset: true, PlaceReset: true}
+	return Timing{Prescaler: prescaler, Count: 100, TimerReset: true, PlaceReset: true}
 }
 
 // struck is a struck note of the source on the register, through the
 // mapping.
-func struck(t *testing.T, register ymxs.Register, source ymxs.Single,
-	mapping ymxs.Mapping) ymxs.Start {
+func struck(t *testing.T, register ymxs.Register, source Single,
+	mapping Mapping) Start {
 	t.Helper()
 	return started(t, ymxs.Setting(register), source, false, mapping)
 }
 
 // started is a start of the source on the target through the mapping,
 // deferred or at its row.
-func started(t *testing.T, target ymxs.Target, source ymxs.Source, deferred bool,
-	mapping ymxs.Mapping) ymxs.Start {
+func started(t *testing.T, target ymxs.Target, source Source, deferred bool,
+	mapping Mapping) Start {
 	t.Helper()
-	start, err := ymxs.Starting(target, source, timing(t), deferred, mapping,
-		ymxs.Whole(source))
+	start, err := Starting(target, source, timing(t), deferred, mapping,
+		Whole(source))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,37 +75,40 @@ func started(t *testing.T, target ymxs.Target, source ymxs.Source, deferred bool
 }
 
 // on is a row of one operation on the timer.
-func on(timer ymxs.Timer, effect ymxs.Effect) ymxs.Row {
-	return ymxs.Row{Effects: map[ymxs.Timer]ymxs.Effect{timer: effect}}
+func on(timer ymxs.Timer, effect Effect) Row {
+	return Row{Effects: map[ymxs.Timer]Effect{timer: effect}}
 }
 
 // remap is a remap through the mapping.
-func remap(mapping ymxs.Mapping) ymxs.Remap {
-	return ymxs.Remap{Mapping: mapping}
+func remap(mapping Mapping) Remap {
+	return Remap{Mapping: mapping}
 }
 
 // tune is the rows at 50 Hz, repeating to the row.
-func tune(rows []ymxs.Row, repeat int) ymxs.Tune {
-	return ymxs.Tune{Rate: 50, Table: ymxs.Repeating(rows, repeat)}
+func tune(rows []Row, repeat int) Tune {
+	return Tune{Rate: 50, Table: ymxs.Repeating(rows, repeat)}
 }
 
-// made is the tune mapped, and a structure YMXS's check passes.
-func made(t *testing.T, tune ymxs.Tune) schema.Made {
+// made is the tune read into version 13 and mapped, and a structure YMXS's
+// check passes.
+func made(t *testing.T, tune Tune) schema.Made {
 	t.Helper()
-	if faults := check.Tune(tune); len(faults) > 0 {
+	read := Read(tune)
+	if faults := check.Tune(read); len(faults) > 0 {
 		t.Fatalf("the structure is wrong: %v", faults)
 	}
-	out, err := schema.Of(tune)
+	out, err := schema.Of(read)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return out
 }
 
-// reported is the line the writer reports for the tune.
-func reported(t *testing.T, tune ymxs.Tune) string {
+// reported is the line the writer reports for the tune read into version
+// 13.
+func reported(t *testing.T, tune Tune) string {
 	t.Helper()
-	_, err := schema.Of(tune)
+	_, err := schema.Of(Read(tune))
 	if err == nil {
 		t.Fatal("the tune is mapped onto the columns, and it is an error of the writer")
 	}
@@ -139,10 +142,10 @@ func expect(t *testing.T, what string, got, want []byte) {
 // Explicit Identity parts and an empty Mapping produce identical start
 // columns.
 func TestAStartThroughIdentityPartsWritesTheColumnsOfNoParts(t *testing.T) {
-	parts := made(t, tune([]ymxs.Row{on(ymxs.TimerA, struck(t, ymxs.R8, square,
-		ymxs.Mapped(ymxs.Identity{})))}, 0))
-	none := made(t, tune([]ymxs.Row{on(ymxs.TimerA, struck(t, ymxs.R8, square,
-		ymxs.Mapping{}))}, 0))
+	parts := made(t, tune([]Row{on(ymxs.TimerA, struck(t, ymxs.R8, square,
+		Mapped(Identity{})))}, 0))
+	none := made(t, tune([]Row{on(ymxs.TimerA, struck(t, ymxs.R8, square,
+		Mapping{}))}, 0))
 	for c := range none.Columns.Column {
 		expect(t, fmt.Sprintf("column %d through an identity part", c),
 			parts.Columns.Column[c], none.Columns.Column[c])
@@ -156,18 +159,18 @@ func TestAStartThroughIdentityPartsWritesTheColumnsOfNoParts(t *testing.T) {
 // Identity-only rows, including remaps, produce the same version 9 file
 // as the tune without those remaps (SPEC.md 3.3.5; rule 2(g)).
 func TestAnIdentityTuneWithIdentityRemapsWritesVersion9(t *testing.T) {
-	identity := ymxs.Mapped(ymxs.Identity{})
-	remapped := made(t, tune([]ymxs.Row{
-		on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{})),
+	identity := Mapped(Identity{})
+	remapped := made(t, tune([]Row{
+		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
 		on(ymxs.TimerA, remap(identity)),
-		on(ymxs.TimerA, remap(ymxs.Mapping{})),
+		on(ymxs.TimerA, remap(Mapping{})),
 		on(ymxs.TimerA, struck(t, ymxs.R8, other, identity)),
 	}, 1))
-	plain := made(t, tune([]ymxs.Row{
-		on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{})),
+	plain := made(t, tune([]Row{
+		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
 		{},
 		{},
-		on(ymxs.TimerA, struck(t, ymxs.R8, other, ymxs.Mapping{})),
+		on(ymxs.TimerA, struck(t, ymxs.R8, other, Mapping{})),
 	}, 1))
 	if len(remapped.Columns.Column) != ymxr.C || remapped.Columns.Effects&ymxr.Maps != 0 ||
 		remapped.Columns.Transformations != nil {
@@ -185,9 +188,9 @@ func TestAnIdentityTuneWithIdentityRemapsWritesVersion9(t *testing.T) {
 // A lookup used only by a remap outside the tune does not require
 // version 10 (SPEC.md 6, rule 2(a)).
 func TestARemapOutsideTheTuneWritesVersion9(t *testing.T) {
-	one := made(t, tune([]ymxs.Row{{Effects: map[ymxs.Timer]ymxs.Effect{
-		ymxs.TimerA: struck(t, ymxs.R8, square, ymxs.Mapping{}),
-		ymxs.TimerD: remap(ymxs.Mapped(volumes(7))),
+	one := made(t, tune([]Row{{Effects: map[ymxs.Timer]Effect{
+		ymxs.TimerA: struck(t, ymxs.R8, square, Mapping{}),
+		ymxs.TimerD: remap(Mapped(volumes(7))),
 	}}}, 0))
 	if len(one.Columns.Column) != ymxr.C || one.Columns.Effects != 1 {
 		t.Fatalf("the tune is %d columns and the effects used %b", len(one.Columns.Column),
@@ -198,14 +201,14 @@ func TestARemapOutsideTheTuneWritesVersion9(t *testing.T) {
 // fade starts setVoiceA through identity on both tone values and V15 on
 // volume, then remaps volume through V10, V5 and V0. It repeats from
 // row 0 (YMXS, SPEC.md 3.6.5).
-func fade(t *testing.T) ymxs.Tune {
+func fade(t *testing.T) Tune {
 	t.Helper()
-	voice := ymxs.Triple{Name: "voice", Table: ymxs.Repeating([]ymxs.Three{
+	voice := Triple{Name: "voice", Table: ymxs.Repeating([]Three{
 		{First: 0x60, Second: 1, Third: 15}, {First: 0x60, Second: 1, Third: 12}}, 0)}
-	through := func(n int) ymxs.Mapping {
-		return ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, volumes(n))
+	through := func(n int) Mapping {
+		return Mapped(Identity{}, Identity{}, volumes(n))
 	}
-	return tune([]ymxs.Row{
+	return tune([]Row{
 		on(ymxs.TimerA, started(t, ymxs.SetVoice{Voice: ymxs.VoiceA}, voice, false,
 			through(15))),
 		on(ymxs.TimerA, remap(through(10))),
@@ -266,12 +269,12 @@ func TestTheFadeWritesVersion10(t *testing.T) {
 // matching YMXS (SPEC.md 7.4).
 func TestTheRecordOfARemapRowIsTheNumberOfItsLastPart(t *testing.T) {
 	fade := fade(t)
-	list := ymxs.Transformations(fade)
+	list := Transformations(fade)
 	lines := strings.Split(string(trace.Record(file(t, made(t, fade)), -1)), "\n")
 	kept := regexp.MustCompile(`"0":\{[^}]*"mapping":(\d+)\}`)
 	read := 0
-	for r, row := range ymxs.Rows(fade) {
-		remap, is := row.Effects[ymxs.TimerA].(ymxs.Remap)
+	for r, row := range fade.Table.Rows {
+		remap, is := row.Effects[ymxs.TimerA].(Remap)
 		if !is {
 			continue
 		}
@@ -280,13 +283,10 @@ func TestTheRecordOfARemapRowIsTheNumberOfItsLastPart(t *testing.T) {
 			t.Fatalf("row %d records %s", r, lines[r+1])
 		}
 		parts := remap.Mapping.Parts
-		numbers, err := ymxs.PartNumbers(ymxs.Mapped(parts[len(parts)-1]), list)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, _ := strconv.Atoi(found[1]); got != numbers[0] {
+		number := Number(list, parts[len(parts)-1])
+		if got, _ := strconv.Atoi(found[1]); got != number {
 			t.Fatalf("row %d records the mapping %d, and its last part is %d", r, got,
-				numbers[0])
+				number)
 		}
 		read++
 	}
@@ -298,10 +298,10 @@ func TestTheRecordOfARemapRowIsTheNumberOfItsLastPart(t *testing.T) {
 // Number transformations in YMXS first-use order: rows, then timers A
 // to D. YMXR effect order A, D, B, C does not change these numbers.
 func TestTheTransformationsAreNumberedInTimerOrder(t *testing.T) {
-	one := made(t, tune([]ymxs.Row{{Effects: map[ymxs.Timer]ymxs.Effect{
-		ymxs.TimerA: struck(t, ymxs.R8, square, ymxs.Mapped(volumes(15))),
-		ymxs.TimerB: struck(t, ymxs.R9, square, ymxs.Mapped(volumes(10))),
-		ymxs.TimerD: struck(t, ymxs.R10, square, ymxs.Mapped(volumes(5))),
+	one := made(t, tune([]Row{{Effects: map[ymxs.Timer]Effect{
+		ymxs.TimerA: struck(t, ymxs.R8, square, Mapped(volumes(15))),
+		ymxs.TimerB: struck(t, ymxs.R9, square, Mapped(volumes(10))),
+		ymxs.TimerD: struck(t, ymxs.R10, square, Mapped(volumes(5))),
 	}}}, 0))
 	// effects 0, 1 and 2 are Timers A, D and B
 	for i, number := range []byte{1, 3, 2} {
@@ -314,13 +314,13 @@ func TestTheTransformationsAreNumberedInTimerOrder(t *testing.T) {
 // it with the source unset. Stops preserve kept, so a later redundant
 // remap can also be omitted (SPEC.md 1.10.2; rule 3(c)).
 func TestAStartThroughTheKeptMappingLeavesTheColumnUnset(t *testing.T) {
-	v10 := ymxs.Mapped(volumes(10))
-	v5 := ymxs.Mapped(volumes(5))
-	one := made(t, ymxs.Tune{Rate: 50, Table: ymxs.Once([]ymxs.Row{
+	v10 := Mapped(volumes(10))
+	v5 := Mapped(volumes(5))
+	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
 		on(ymxs.TimerA, struck(t, ymxs.R8, square, v10)),
 		on(ymxs.TimerA, struck(t, ymxs.R8, other, v10)),
 		on(ymxs.TimerA, remap(v5)),
-		on(ymxs.TimerA, ymxs.Stop{}),
+		on(ymxs.TimerA, Stop{}),
 		on(ymxs.TimerA, remap(v5)),
 		on(ymxs.TimerA, struck(t, ymxs.R8, square, v5)),
 	})})
@@ -332,9 +332,9 @@ func TestAStartThroughTheKeptMappingLeavesTheColumnUnset(t *testing.T) {
 // A remap on an idle timer of the tune changes kept. A later start
 // through that mapping leaves the column unset (SPEC.md 1.10.2).
 func TestARemapOnAnIdleTimerOfTheTuneIsWritten(t *testing.T) {
-	one := made(t, ymxs.Tune{Rate: 50, Table: ymxs.Once([]ymxs.Row{
-		on(ymxs.TimerC, remap(ymxs.Mapped(volumes(5)))),
-		on(ymxs.TimerC, struck(t, ymxs.R8, square, ymxs.Mapped(volumes(5)))),
+	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
+		on(ymxs.TimerC, remap(Mapped(volumes(5)))),
+		on(ymxs.TimerC, struck(t, ymxs.R8, square, Mapped(volumes(5)))),
 	})})
 	expect(t, "column 33", mapping(one, 3), []byte{0x81, 0})
 }
@@ -343,9 +343,9 @@ func TestARemapOnAnIdleTimerOfTheTuneIsWritten(t *testing.T) {
 // kept still needs a write. Once running and pending mappings agree,
 // another identical remap can be omitted (SPEC.md 6, rule 2(g)).
 func TestARemapEqualToTheKeptMappingAfterADeferredStartIsWritten(t *testing.T) {
-	v5 := ymxs.Mapped(volumes(5))
-	one := made(t, ymxs.Tune{Rate: 50, Table: ymxs.Once([]ymxs.Row{
-		on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapped(volumes(10)))),
+	v5 := Mapped(volumes(5))
+	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
+		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapped(volumes(10)))),
 		on(ymxs.TimerA, started(t, ymxs.Setting(ymxs.R8), other, true, v5)),
 		on(ymxs.TimerA, remap(v5)),
 		on(ymxs.TimerA, remap(v5)),
@@ -358,11 +358,11 @@ func TestARemapEqualToTheKeptMappingAfterADeferredStartIsWritten(t *testing.T) {
 // including repeated remaps, because pending retains its captured
 // mapping (SPEC.md 1.10.3).
 func TestARemapWhileAStartIsPendingThroughAnotherIsWritten(t *testing.T) {
-	v10 := ymxs.Mapped(volumes(10))
-	one := made(t, ymxs.Tune{Rate: 50, Table: ymxs.Once([]ymxs.Row{
+	v10 := Mapped(volumes(10))
+	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
 		on(ymxs.TimerA, struck(t, ymxs.R8, square, v10)),
 		on(ymxs.TimerA, started(t, ymxs.Setting(ymxs.R8), other, true,
-			ymxs.Mapped(volumes(5)))),
+			Mapped(volumes(5)))),
 		on(ymxs.TimerA, remap(v10)),
 		on(ymxs.TimerA, remap(v10)),
 	})})
@@ -373,8 +373,8 @@ func TestARemapWhileAStartIsPendingThroughAnotherIsWritten(t *testing.T) {
 // change it. Deferring the same mapping preserves the known running
 // value (SPEC.md 6, rule 2(g)).
 func TestARemapToTheRunningMappingLeavesTheColumnUnset(t *testing.T) {
-	v5 := ymxs.Mapped(volumes(5))
-	one := made(t, ymxs.Tune{Rate: 50, Table: ymxs.Once([]ymxs.Row{
+	v5 := Mapped(volumes(5))
+	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
 		on(ymxs.TimerA, struck(t, ymxs.R8, square, v5)),
 		on(ymxs.TimerA, remap(v5)),
 		on(ymxs.TimerA, started(t, ymxs.Setting(ymxs.R8), other, true, v5)),
@@ -387,17 +387,17 @@ func TestARemapToTheRunningMappingLeavesTheColumnUnset(t *testing.T) {
 // or remap after the repeat row restores the required mapping (SPEC.md
 // 6, rule 2(g)).
 func TestTheRepeatRowWritesTheMappingColumn(t *testing.T) {
-	v10 := ymxs.Mapped(volumes(10))
-	one := made(t, tune([]ymxs.Row{
+	v10 := Mapped(volumes(10))
+	one := made(t, tune([]Row{
 		on(ymxs.TimerA, struck(t, ymxs.R8, square, v10)),
 		on(ymxs.TimerA, struck(t, ymxs.R8, other, v10)),
-		on(ymxs.TimerA, remap(ymxs.Mapped(volumes(5)))),
+		on(ymxs.TimerA, remap(Mapped(volumes(5)))),
 	}, 1))
 	expect(t, "column 30", mapping(one, 0), []byte{0x81, 0x81, 0x82})
-	again := made(t, tune([]ymxs.Row{
+	again := made(t, tune([]Row{
 		on(ymxs.TimerA, struck(t, ymxs.R8, square, v10)),
 		on(ymxs.TimerA, remap(v10)),
-		on(ymxs.TimerA, remap(ymxs.Mapped(volumes(5)))),
+		on(ymxs.TimerA, remap(Mapped(volumes(5)))),
 	}, 1))
 	expect(t, "column 30 after a remap at the repeat row", mapping(again, 0),
 		[]byte{0x81, 0x81, 0x82})
@@ -407,19 +407,19 @@ func TestTheRepeatRowWritesTheMappingColumn(t *testing.T) {
 // lookup effect, including starts and remaps after the repeat row
 // (SPEC.md 1.10.3).
 func TestAnIdentityEffectKeepsAConstantMappingColumn(t *testing.T) {
-	identity := ymxs.Mapped(ymxs.Identity{})
-	one := made(t, tune([]ymxs.Row{
-		{Effects: map[ymxs.Timer]ymxs.Effect{
-			ymxs.TimerA: struck(t, ymxs.R8, square, ymxs.Mapped(volumes(10))),
-			ymxs.TimerB: struck(t, ymxs.R9, square, ymxs.Mapping{}),
+	identity := Mapped(Identity{})
+	one := made(t, tune([]Row{
+		{Effects: map[ymxs.Timer]Effect{
+			ymxs.TimerA: struck(t, ymxs.R8, square, Mapped(volumes(10))),
+			ymxs.TimerB: struck(t, ymxs.R9, square, Mapping{}),
 		}},
-		{Effects: map[ymxs.Timer]ymxs.Effect{
-			ymxs.TimerA: remap(ymxs.Mapped(volumes(5))),
+		{Effects: map[ymxs.Timer]Effect{
+			ymxs.TimerA: remap(Mapped(volumes(5))),
 			ymxs.TimerB: remap(identity),
 		}},
 		on(ymxs.TimerB, struck(t, ymxs.R9, other, identity)),
-		on(ymxs.TimerB, remap(ymxs.Mapping{})),
-		on(ymxs.TimerB, started(t, ymxs.Setting(ymxs.R9), square, true, ymxs.Mapping{})),
+		on(ymxs.TimerB, remap(Mapping{})),
+		on(ymxs.TimerB, started(t, ymxs.Setting(ymxs.R9), square, true, Mapping{})),
 		on(ymxs.TimerB, remap(identity)),
 	}, 1))
 	if one.Columns.Effects&ymxr.Maps == 0 {
@@ -432,12 +432,12 @@ func TestAnIdentityEffectKeepsAConstantMappingColumn(t *testing.T) {
 
 // remappedThrough is a square started, then a remap a row through each of
 // count transformations.
-func remappedThrough(t *testing.T, count int) ymxs.Tune {
+func remappedThrough(t *testing.T, count int) Tune {
 	t.Helper()
-	rows := []ymxs.Row{on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{}))}
+	rows := []Row{on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{}))}
 	for n := 0; n < count; n++ {
-		rows = append(rows, on(ymxs.TimerA, remap(ymxs.Mapped(
-			ymxs.Transformation{Name: fmt.Sprint(n), Entries: make([]int, 16)}))))
+		rows = append(rows, on(ymxs.TimerA, remap(Mapped(
+			Transformation{Name: fmt.Sprint(n), Entries: make([]int, 16)}))))
 	}
 	return tune(rows, 0)
 }
@@ -459,23 +459,26 @@ func TestMoreThan127TransformationsIsALine(t *testing.T) {
 // outsideThrough starts a square, remaps Timer D outside the tune
 // through count tables, then optionally remaps the square through one
 // more.
-func outsideThrough(t *testing.T, count int, last bool) ymxs.Tune {
+func outsideThrough(t *testing.T, count int, last bool) Tune {
 	t.Helper()
-	rows := []ymxs.Row{on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{}))}
+	rows := []Row{on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{}))}
 	for n := 0; n < count; n++ {
-		rows = append(rows, on(ymxs.TimerD, remap(ymxs.Mapped(
-			ymxs.Transformation{Name: fmt.Sprint(n), Entries: make([]int, 16)}))))
+		rows = append(rows, on(ymxs.TimerD, remap(Mapped(
+			Transformation{Name: fmt.Sprint(n), Entries: make([]int, 16)}))))
 	}
 	if last {
-		rows = append(rows, on(ymxs.TimerA, remap(ymxs.Mapped(
-			ymxs.Transformation{Name: "last", Entries: make([]int, 16)}))))
+		rows = append(rows, on(ymxs.TimerA, remap(Mapped(
+			Transformation{Name: "last", Entries: make([]int, 16)}))))
 	}
 	return tune(rows, 0)
 }
 
-// Remaps outside the tune do not require version 10. If an encoded
-// operation uses a lookup, the full YMXS table list must fit the
-// transformation-count limit (SPEC.md 3.3.5, 6.5; rule 2(a)).
+// Remaps outside the tune are omitted and do not require version 10. A
+// remap of version 12 on a timer no row starts reads as a row that leaves
+// that timer alone (YMXS, json.md 6.8), so no part selects its
+// transformations, and another encoded operation that uses a lookup
+// numbers the transformations a part selects alone (SPEC.md 3.3.5, 6.5;
+// rule 2(a)).
 func TestTransformationsOutsideTheTuneAreLeftOut(t *testing.T) {
 	one := made(t, outsideThrough(t, ymxr.MostTransformations+1, false))
 	if len(one.Columns.Column) != ymxr.C || one.Columns.Effects&ymxr.Maps != 0 ||
@@ -483,26 +486,33 @@ func TestTransformationsOutsideTheTuneAreLeftOut(t *testing.T) {
 		t.Fatalf("the tune is %d columns, the effects used %b and %d tables",
 			len(one.Columns.Column), one.Columns.Effects, len(one.Columns.Transformations))
 	}
-	without := ymxs.Rows(outsideThrough(t, 0, false))
-	for n := 0; n <= ymxr.MostTransformations; n++ {
-		without = append(without, ymxs.Row{})
+	written := file(t, one)
+	if ymxr.GetWord(written, 4) != ymxr.Unmapped {
+		t.Fatalf("the tune file is version %d", ymxr.GetWord(written, 4))
 	}
-	expect(t, "the file", file(t, one), file(t, made(t, tune(without, 0))))
-	said := reported(t, outsideThrough(t, ymxr.MostTransformations, true))
-	want := "the tune maps through 128 transformations, and a mapping column numbers 127"
-	if said != want {
-		t.Fatalf("the tune reports %q, and the line is %q", said, want)
+	without := outsideThrough(t, 0, false).Table.Rows
+	for n := 0; n <= ymxr.MostTransformations; n++ {
+		without = append(without, Row{})
+	}
+	expect(t, "the file", written, file(t, made(t, tune(without, 0))))
+	last := made(t, outsideThrough(t, ymxr.MostTransformations, true))
+	if len(last.Columns.Transformations) != 1 {
+		t.Fatalf("the remap on Timer A maps through %d transformations",
+			len(last.Columns.Transformations))
+	}
+	if got := mapping(last, 0)[ymxr.MostTransformations+1]; got != 0x81 {
+		t.Fatalf("the remap on Timer A writes %#x, and it selects transformation 1", got)
 	}
 }
 
 // Reject transformations before the target's last value, reporting the
 // original structure row (SPEC.md 1.10.1, 6.5).
 func TestAMappingOfAnotherValueIsALine(t *testing.T) {
-	voice := ymxs.Triple{Name: "voice", Table: ymxs.Repeating([]ymxs.Three{
+	voice := Triple{Name: "voice", Table: ymxs.Repeating([]Three{
 		{First: 0x60, Second: 1, Third: 15}}, 0)}
-	said := reported(t, tune([]ymxs.Row{on(ymxs.TimerA, started(t,
+	said := reported(t, tune([]Row{on(ymxs.TimerA, started(t,
 		ymxs.SetVoice{Voice: ymxs.VoiceA}, voice, false,
-		ymxs.Mapped(ymxs.Identity{}, volumes(10), volumes(5))))}, 0))
+		Mapped(Identity{}, volumes(10), volumes(5))))}, 0))
 	want := "row 0: the mapping maps value 1 of setVoiceA, and a mapping column maps its" +
 		" value 2 alone"
 	if said != want {
@@ -514,17 +524,17 @@ func TestAMappingOfAnotherValueIsALine(t *testing.T) {
 // fine-tone lookup first, using the latest start's target in the
 // diagnostic.
 func TestARemapOfThreeValuesOnSetVoiceBIsALine(t *testing.T) {
-	chord := ymxs.Triple{Name: "chord", Table: ymxs.Repeating([]ymxs.Three{
+	chord := Triple{Name: "chord", Table: ymxs.Repeating([]Three{
 		{First: 28, Second: 1, Third: 15}, {First: 214, Second: 0, Third: 12}}, 0)}
-	half := ymxs.Transformation{Name: "half", Entries: make([]int, 256)}
+	half := Transformation{Name: "half", Entries: make([]int, 256)}
 	for k := range half.Entries {
 		half.Entries[k] = k / 2
 	}
-	said := reported(t, tune([]ymxs.Row{
+	said := reported(t, tune([]Row{
 		{},
 		on(ymxs.TimerB, started(t, ymxs.SetVoice{Voice: ymxs.VoiceB}, chord, false,
-			ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, volumes(10)))),
-		on(ymxs.TimerB, remap(ymxs.Mapped(half, ymxs.Transformation{Name: "half",
+			Mapped(Identity{}, Identity{}, volumes(10)))),
+		on(ymxs.TimerB, remap(Mapped(half, Transformation{Name: "half",
 			Entries: volumes(8).Entries}, volumes(15)))),
 	}, 1))
 	want := "row 2: the mapping maps value 0 of setVoiceB, and a mapping column maps its" +
@@ -537,16 +547,16 @@ func TestARemapOfThreeValuesOnSetVoiceBIsALine(t *testing.T) {
 // Padding before the repeat row must preserve original structure-row
 // numbers in errors for a later unsupported mapping.
 func TestTheRowOfAnErrorIsTheRowOfTheStructure(t *testing.T) {
-	tone := ymxs.Pair{Name: "tone", Table: ymxs.Repeating([]ymxs.Two{
+	tone := Pair{Name: "tone", Table: ymxs.Repeating([]Two{
 		{First: 0x60, Second: 1}}, 0)}
-	rows := []ymxs.Row{
-		on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{})),
+	rows := []Row{
+		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
 		{},
 		{},
 		on(ymxs.TimerB, started(t, ymxs.SetTone{Voice: ymxs.VoiceB}, tone, false,
-			ymxs.Mapped(volumes(10), ymxs.Identity{}))),
+			Mapped(volumes(10), Identity{}))),
 	}
-	padded, frames := ymxr.PadToUnit(tune(rows, 1), 2, report.Quiet())
+	padded, frames := ymxr.PadToUnit(Read(tune(rows, 1)), 2, report.Quiet())
 	if len(ymxs.Rows(padded)) == len(rows) {
 		t.Fatal("the tune is padded to the unit")
 	}
@@ -562,9 +572,9 @@ func TestTheRowOfAnErrorIsTheRowOfTheStructure(t *testing.T) {
 // when keys reach 128. Preserve the full key byte and set source-index
 // bit 31 (SPEC.md 3.1.6).
 func TestAKeyOf128OnSetR10ThroughATransformationIsCounted(t *testing.T) {
-	sample := ymxs.RepeatingSource("sample", []int{128, 200, 255, 56, 0}, 0)
-	one := made(t, tune([]ymxs.Row{on(ymxs.TimerC, struck(t, ymxs.R10, sample,
-		ymxs.Mapped(whole)))}, 0))
+	sample := RepeatingSource("sample", []int{128, 200, 255, 56, 0}, 0)
+	one := made(t, tune([]Row{on(ymxs.TimerC, struck(t, ymxs.R10, sample,
+		Mapped(whole)))}, 0))
 	source := one.Sources.At(1)
 	if !source.Counted {
 		t.Fatal("the source of keys of 128 or more is marked")
@@ -575,8 +585,8 @@ func TestAKeyOf128OnSetR10ThroughATransformationIsCounted(t *testing.T) {
 		t.Fatal("bit 31 of the source's index entry is clear")
 	}
 	// keys below 128 keep the marker
-	low := made(t, tune([]ymxs.Row{on(ymxs.TimerC, struck(t, ymxs.R10,
-		ymxs.RepeatingSource("low", []int{100, 50}, 0), ymxs.Mapped(whole)))}, 0))
+	low := made(t, tune([]Row{on(ymxs.TimerC, struck(t, ymxs.R10,
+		RepeatingSource("low", []int{100, 50}, 0), Mapped(whole)))}, 0))
 	if low.Sources.At(1).Counted {
 		t.Fatal("the source of keys below 128 is counted")
 	}
@@ -587,15 +597,15 @@ func TestAKeyOf128OnSetR10ThroughATransformationIsCounted(t *testing.T) {
 // rejects byte keys used through identity, including sources shared
 // between identity and lookup starts.
 func TestAKeyOf128ThroughTheIdentityIsAnErrorOfTheStructure(t *testing.T) {
-	sample := ymxs.RepeatingSource("sample", []int{128, 0}, 0)
-	for _, rows := range [][]ymxs.Row{
-		{on(ymxs.TimerC, struck(t, ymxs.R10, sample, ymxs.Mapping{}))},
+	sample := RepeatingSource("sample", []int{128, 0}, 0)
+	for _, rows := range [][]Row{
+		{on(ymxs.TimerC, struck(t, ymxs.R10, sample, Mapping{}))},
 		{
-			on(ymxs.TimerC, struck(t, ymxs.R10, sample, ymxs.Mapped(whole))),
-			on(ymxs.TimerA, struck(t, ymxs.R8, sample, ymxs.Mapping{})),
+			on(ymxs.TimerC, struck(t, ymxs.R10, sample, Mapped(whole))),
+			on(ymxs.TimerA, struck(t, ymxs.R8, sample, Mapping{})),
 		},
 	} {
-		if faults := check.Tune(tune(rows, 0)); len(faults) == 0 {
+		if faults := check.Tune(Read(tune(rows, 0))); len(faults) == 0 {
 			t.Fatal("YMXS's check passes a value of 128 through the identity")
 		}
 	}
@@ -604,21 +614,21 @@ func TestAKeyOf128ThroughTheIdentityIsAnErrorOfTheStructure(t *testing.T) {
 // Marked setToneX keys must fit below bit 7. setVoiceX volume has a
 // separate marker column and can use full-byte keys.
 func TestAKeyOf128OnAWiderTarget(t *testing.T) {
-	tone := ymxs.Pair{Name: "tone", Table: ymxs.Repeating([]ymxs.Two{
+	tone := Pair{Name: "tone", Table: ymxs.Repeating([]Two{
 		{First: 0x60, Second: 200}}, 0)}
-	said := reported(t, tune([]ymxs.Row{on(ymxs.TimerA, started(t,
+	said := reported(t, tune([]Row{on(ymxs.TimerA, started(t,
 		ymxs.SetTone{Voice: ymxs.VoiceA}, tone, false,
-		ymxs.Mapped(ymxs.Identity{}, whole)))}, 0))
+		Mapped(Identity{}, whole)))}, 0))
 	want := "the source tone has the value 200 in row 0 of column 1, and bit 7 of the" +
 		" marker's column is the marker"
 	if said != want {
 		t.Fatalf("the source reports %q, and the line is %q", said, want)
 	}
-	voice := ymxs.Triple{Name: "voice", Table: ymxs.Repeating([]ymxs.Three{
+	voice := Triple{Name: "voice", Table: ymxs.Repeating([]Three{
 		{First: 0x60, Second: 1, Third: 255}}, 0)}
-	one := made(t, tune([]ymxs.Row{on(ymxs.TimerA, started(t,
+	one := made(t, tune([]Row{on(ymxs.TimerA, started(t,
 		ymxs.SetVoice{Voice: ymxs.VoiceA}, voice, false,
-		ymxs.Mapped(ymxs.Identity{}, ymxs.Identity{}, whole)))}, 0))
+		Mapped(Identity{}, Identity{}, whole)))}, 0))
 	if one.Sources.At(1).Counted {
 		t.Fatal("the source on setVoiceA is counted")
 	}
@@ -628,23 +638,23 @@ func TestAKeyOf128OnAWiderTarget(t *testing.T) {
 // Encode setR7 key k as k + 192, preserving both port bits. Reject keys
 // above 63 (SPEC.md 6, rule 2(f)).
 func TestSetR7ThroughATransformation(t *testing.T) {
-	ports := ymxs.Transformation{Name: "ports", Entries: make([]int, 64)}
+	ports := Transformation{Name: "ports", Entries: make([]int, 64)}
 	for k := range ports.Entries {
 		ports.Entries[k] = 63 - k
 	}
-	mixer := ymxs.RepeatingSource("mixer", []int{0x38, 0, 63}, 0)
-	one := made(t, tune([]ymxs.Row{on(ymxs.TimerA, struck(t, ymxs.R7, mixer,
-		ymxs.Mapped(ports)))}, 0))
+	mixer := RepeatingSource("mixer", []int{0x38, 0, 63}, 0)
+	one := made(t, tune([]Row{on(ymxs.TimerA, struck(t, ymxs.R7, mixer,
+		Mapped(ports)))}, 0))
 	source := one.Sources.At(1)
 	if !source.Counted {
 		t.Fatal("the source on setR7 is marked")
 	}
 	expect(t, "the source's rows", source.Columns[0], []byte{0xF8, 0xC0, 0xFF})
 	expect(t, "column 30", mapping(one, 0), []byte{0x81})
-	wide := ymxs.Transformation{Name: "wide", Entries: make([]int, 256)}
-	keys := ymxs.RepeatingSource("keys", []int{0, 64}, 0)
-	said := reported(t, tune([]ymxs.Row{on(ymxs.TimerA, struck(t, ymxs.R7, keys,
-		ymxs.Mapped(wide)))}, 0))
+	wide := Transformation{Name: "wide", Entries: make([]int, 256)}
+	keys := RepeatingSource("keys", []int{0, 64}, 0)
+	said := reported(t, tune([]Row{on(ymxs.TimerA, struck(t, ymxs.R7, keys,
+		Mapped(wide)))}, 0))
 	want := "the source keys has the key 64 in row 1 on setR7, and a key on setR7 is 0 to 63"
 	if said != want {
 		t.Fatalf("the source reports %q, and the line is %q", said, want)
@@ -655,22 +665,22 @@ func TestSetR7ThroughATransformation(t *testing.T) {
 // would become R0 data. Apply the same rule to identity and lookup
 // mappings, in either start order (SPEC.md 6, rule 2(f)).
 func TestASourceOnSetR7AndOnAnotherTargetIsALine(t *testing.T) {
-	gate := ymxs.RepeatingSource("gate", []int{56, 57}, 0)
-	gated := ymxs.Transformation{Name: "gated", Entries: make([]int, 64)}
+	gate := RepeatingSource("gate", []int{56, 57}, 0)
+	gated := Transformation{Name: "gated", Entries: make([]int, 64)}
 	for k := range gated.Entries {
 		gated.Entries[k] = k
 	}
 	want := "the source gate runs on setR7 and on setR0, and every row of a source on" +
 		" setR7 has bits 7 and 6 set (SPEC.md rule 2(f))"
-	for _, mapped := range []ymxs.Mapping{ymxs.Mapped(gated), {}} {
+	for _, mapped := range []Mapping{Mapped(gated), {}} {
 		mixer := struck(t, ymxs.R7, gate, mapped)
-		tone := struck(t, ymxs.R0, gate, ymxs.Mapping{})
-		for _, rows := range [][]ymxs.Row{
+		tone := struck(t, ymxs.R0, gate, Mapping{})
+		for _, rows := range [][]Row{
 			{on(ymxs.TimerA, mixer), on(ymxs.TimerB, tone)},
 			{on(ymxs.TimerA, tone), on(ymxs.TimerB, mixer)},
 		} {
 			one := tune(rows, 0)
-			if faults := check.Tune(one); len(faults) > 0 {
+			if faults := check.Tune(Read(one)); len(faults) > 0 {
 				t.Fatalf("the structure is wrong: %v", faults)
 			}
 			if said := reported(t, one); said != want {
@@ -681,22 +691,22 @@ func TestASourceOnSetR7AndOnAnotherTargetIsALine(t *testing.T) {
 }
 
 // rate is a rate of the divisor by and count, both resets clear.
-func rate(t *testing.T, by, count int) ymxs.Timing {
+func rate(t *testing.T, by, count int) Timing {
 	t.Helper()
 	prescaler, err := ymxs.PrescalerBy(by)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return ymxs.Timing{Prescaler: prescaler, Count: count}
+	return Timing{Prescaler: prescaler, Count: count}
 }
 
 // startAt is a start of the source on the register at the timing, through
 // the identity, deferred or at its row.
-func startAt(t *testing.T, register ymxs.Register, source ymxs.Single, timing ymxs.Timing,
-	deferred bool) ymxs.Start {
+func startAt(t *testing.T, register ymxs.Register, source Single, timing Timing,
+	deferred bool) Start {
 	t.Helper()
-	start, err := ymxs.Starting(ymxs.Setting(register), source, timing, deferred,
-		ymxs.Mapping{}, ymxs.Whole(source))
+	start, err := Starting(ymxs.Setting(register), source, timing, deferred,
+		Mapping{}, Whole(source))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -706,17 +716,17 @@ func startAt(t *testing.T, register ymxs.Register, source ymxs.Single, timing ym
 // retunedAtTheRepeatRow is three rows that repeat to row 1: a start at the
 // divisor 4 and count 100, a retune to the same rate, then a retune to the
 // divisor by and count, the rate after the last row.
-func retunedAtTheRepeatRow(t *testing.T, by, count int) ymxs.Tune {
-	return tune([]ymxs.Row{
-		on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{})),
-		on(ymxs.TimerA, ymxs.Retune{Timing: rate(t, 4, 100)}),
-		on(ymxs.TimerA, ymxs.Retune{Timing: rate(t, by, count)}),
+func retunedAtTheRepeatRow(t *testing.T, by, count int) Tune {
+	return tune([]Row{
+		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
+		on(ymxs.TimerA, Retune{Timing: rate(t, 4, 100)}),
+		on(ymxs.TimerA, Retune{Timing: rate(t, by, count)}),
 	}, 1)
 }
 
 // both is a row of one operation on each of Timers A and D.
-func both(a, d ymxs.Effect) ymxs.Row {
-	return ymxs.Row{Effects: map[ymxs.Timer]ymxs.Effect{ymxs.TimerA: a, ymxs.TimerD: d}}
+func both(a, d Effect) Row {
+	return Row{Effects: map[ymxs.Timer]Effect{ymxs.TimerA: a, ymxs.TimerD: d}}
 }
 
 // ratesOfTheStructure reads the record of the tune over one pass and one
@@ -727,7 +737,7 @@ func both(a, d ymxs.Effect) ymxs.Row {
 // a start of a repeating source with bit 3 at 0 and no stop between; and
 // the first start or retune after a deferred start sets both rate columns.
 // It returns the starts and retunes of the repeat row read a second time.
-func ratesOfTheStructure(t *testing.T, one ymxs.Tune) int {
+func ratesOfTheStructure(t *testing.T, one Tune) int {
 	t.Helper()
 	tuneFile := file(t, made(t, one))
 	read, err := ymxr.Read(tuneFile)
@@ -738,9 +748,9 @@ func ratesOfTheStructure(t *testing.T, one ymxs.Tune) int {
 		"\n")
 	entry := regexp.MustCompile(`"(\d)":\{"target":\d+,"source":\d+,"select":(\d+),` +
 		`"count":(\d+)`)
-	rows := ymxs.Rows(one)
+	rows := one.Table.Rows
 	repeat, _ := one.Table.Repeat()
-	sources := ymxs.Sources(one)
+	sources := Sources(one)
 	var selects, count [4]int
 	var counting, deferred [4]bool
 	again := 0
@@ -760,7 +770,7 @@ func ratesOfTheStructure(t *testing.T, one ymxs.Tune) int {
 			if source == 0x80 {
 				counting[i] = false
 			} else if source > 0x80 {
-				_, repeats := ymxs.SourceRows(sources[source-0x81]).Repeat()
+				repeats := Repeats(sources[source-0x81])
 				if control&0x80 == 0 {
 					if !counting[i] {
 						t.Fatalf("frame %d: effect %d starts with the control column unset"+
@@ -772,14 +782,14 @@ func ratesOfTheStructure(t *testing.T, one ymxs.Tune) int {
 				}
 			}
 		}
-		for _, op := range ymxs.Effects(rows[r]) {
-			var timing ymxs.Timing
+		for _, op := range Effects(rows[r]) {
+			var timing Timing
 			starts := false
 			switch e := op.Effect.(type) {
-			case ymxs.Start:
+			case Start:
 				timing = e.Timing
 				starts = e.Deferred
-			case ymxs.Retune:
+			case Retune:
 				timing = e.Timing
 			default:
 				continue
@@ -849,10 +859,10 @@ func TestTheRepeatRowWritesASelectTheLastRowLeavesOtherwise(t *testing.T) {
 // writes starts the timer in the second pass (SPEC.md 4.3 step 5, rule
 // 4(e)).
 func TestTheRepeatRowStartsATimerTheLastRowStops(t *testing.T) {
-	one := tune([]ymxs.Row{
-		on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{})),
+	one := tune([]Row{
+		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
 		on(ymxs.TimerA, startAt(t, ymxs.R8, other, rate(t, 4, 100), false)),
-		on(ymxs.TimerA, ymxs.Stop{}),
+		on(ymxs.TimerA, Stop{}),
 	}, 1)
 	expect(t, "the rate columns of the repeat row", rateColumns(made(t, one), 0, 1),
 		[]byte{0x81, 100})
@@ -865,9 +875,9 @@ func TestTheRepeatRowStartsATimerTheLastRowStops(t *testing.T) {
 // the start at the repeat row writes both rate columns (SPEC.md rule 4(d),
 // 4(e)).
 func TestAStartPendingAcrossTheWrapOpensTheRate(t *testing.T) {
-	eight := ymxs.RepeatingSource("eight", []int{9, 8, 7, 6, 5, 4, 3, 2}, 0)
-	one := tune([]ymxs.Row{
-		on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{})),
+	eight := RepeatingSource("eight", []int{9, 8, 7, 6, 5, 4, 3, 2}, 0)
+	one := tune([]Row{
+		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
 		on(ymxs.TimerA, startAt(t, ymxs.R8, eight, rate(t, 4, 100), false)),
 		on(ymxs.TimerA, startAt(t, ymxs.R8, other, rate(t, 4, 90), true)),
 	}, 1)
@@ -884,10 +894,10 @@ func TestAStartPendingAcrossTheWrapOpensTheRate(t *testing.T) {
 // it; 9f66c42 left both columns unset there, and the timer counted at 90 in
 // the second pass until the tick that performs the start.
 func TestTheFirstRetuneAfterADeferredStartAcrossTheWrapSetsBothColumns(t *testing.T) {
-	one := tune([]ymxs.Row{
-		on(ymxs.TimerA, struck(t, ymxs.R8, square, ymxs.Mapping{})),
-		on(ymxs.TimerA, ymxs.Retune{Timing: rate(t, 4, 100)}),
-		on(ymxs.TimerA, ymxs.Retune{Timing: rate(t, 4, 90)}),
+	one := tune([]Row{
+		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
+		on(ymxs.TimerA, Retune{Timing: rate(t, 4, 100)}),
+		on(ymxs.TimerA, Retune{Timing: rate(t, 4, 90)}),
 		on(ymxs.TimerA, startAt(t, ymxs.R8, other, rate(t, 4, 100), true)),
 	}, 1)
 	expect(t, "the rate columns of the repeat row", rateColumns(made(t, one), 0, 1),
@@ -906,15 +916,15 @@ func TestARateThatAgreesAcrossTheWrapIsLeftUnset(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	one := tune([]ymxs.Row{
-		both(struck(t, ymxs.R8, square, ymxs.Mapping{}), startAt(t, ymxs.R9, other,
-			ymxs.Timing{Prescaler: first, Count: 60, TimerReset: true, PlaceReset: true},
+	one := tune([]Row{
+		both(struck(t, ymxs.R8, square, Mapping{}), startAt(t, ymxs.R9, other,
+			Timing{Prescaler: first, Count: 60, TimerReset: true, PlaceReset: true},
 			false)),
-		both(ymxs.Retune{Timing: rate(t, 4, 100)}, startAt(t, ymxs.R9, square,
+		both(Retune{Timing: rate(t, 4, 100)}, startAt(t, ymxs.R9, square,
 			rate(t, 4, 60), false)),
-		both(ymxs.Retune{Timing: rate(t, 10, 90)}, startAt(t, ymxs.R9, other,
+		both(Retune{Timing: rate(t, 10, 90)}, startAt(t, ymxs.R9, other,
 			rate(t, 4, 100), false)),
-		both(ymxs.Retune{Timing: rate(t, 4, 100)}, startAt(t, ymxs.R9, square,
+		both(Retune{Timing: rate(t, 4, 100)}, startAt(t, ymxs.R9, square,
 			rate(t, 4, 60), false)),
 	}, 1)
 	columns := made(t, one)
@@ -933,7 +943,7 @@ func TestARateThatAgreesAcrossTheWrapIsLeftUnset(t *testing.T) {
 }
 
 // triangleUnder is a start on setR8 of a triangle of 32 rows, under the cut.
-func triangleUnder(t *testing.T, cut ymxs.Cut) ymxs.Start {
+func triangleUnder(t *testing.T, cut ymxs.Cut) Start {
 	t.Helper()
 	values := make([]int, 32)
 	for n := range values {
@@ -942,9 +952,9 @@ func triangleUnder(t *testing.T, cut ymxs.Cut) ymxs.Start {
 			values[n] = 31 - n
 		}
 	}
-	triangle := ymxs.RepeatingSource("triangle", values, 0)
-	start, err := ymxs.Starting(ymxs.Setting(ymxs.R8), triangle, timing(t), false,
-		ymxs.Mapping{}, cut)
+	triangle := RepeatingSource("triangle", values, 0)
+	start, err := Starting(ymxs.Setting(ymxs.R8), triangle, timing(t), false,
+		Mapping{}, cut)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -960,15 +970,15 @@ func TestTheCutColumnIsWrittenWhereItDiffersFromWhatThePlayerKeeps(t *testing.T)
 	low := ymxs.Cut{First: 0, Last: 15}
 	high := ymxs.Cut{First: 16, Last: 31}
 	whole := ymxs.Cut{First: 0, Last: 31}
-	one := made(t, tune([]ymxs.Row{
+	one := made(t, tune([]Row{
 		on(ymxs.TimerA, triangleUnder(t, low)),
-		on(ymxs.TimerA, ymxs.Recut{Cut: low}),
-		on(ymxs.TimerA, ymxs.Recut{Cut: high}),
+		on(ymxs.TimerA, Recut{Cut: low}),
+		on(ymxs.TimerA, Recut{Cut: high}),
 		on(ymxs.TimerA, triangleUnder(t, high)),
 		on(ymxs.TimerA, triangleUnder(t, whole)),
-		on(ymxs.TimerA, ymxs.Stop{}),
-		on(ymxs.TimerA, ymxs.Recut{Cut: whole}),
-		on(ymxs.TimerA, ymxs.Recut{Cut: high}),
+		on(ymxs.TimerA, Stop{}),
+		on(ymxs.TimerA, Recut{Cut: whole}),
+		on(ymxs.TimerA, Recut{Cut: high}),
 	}, 7))
 	if one.Columns.Effects != ymxr.Cuts|1 || len(one.Columns.Column) != ymxr.Mapped {
 		t.Fatalf("effects %#x and %d columns, where bit 6 and 34 columns are",
@@ -987,8 +997,8 @@ func TestTheCutColumnIsWrittenWhereItDiffersFromWhatThePlayerKeeps(t *testing.T)
 // rule 2(a)).
 func TestARecutOutsideTheTuneIsLeftOut(t *testing.T) {
 	low := ymxs.Cut{First: 0, Last: 15}
-	with := made(t, tune([]ymxs.Row{on(ymxs.TimerA, triangleUnder(t, low)),
-		on(ymxs.TimerD, ymxs.Recut{Cut: low})}, 0))
-	without := made(t, tune([]ymxs.Row{on(ymxs.TimerA, triangleUnder(t, low)), {}}, 0))
+	with := made(t, tune([]Row{on(ymxs.TimerA, triangleUnder(t, low)),
+		on(ymxs.TimerD, Recut{Cut: low})}, 0))
+	without := made(t, tune([]Row{on(ymxs.TimerA, triangleUnder(t, low)), {}}, 0))
 	expect(t, "the tune file", file(t, with), file(t, without))
 }

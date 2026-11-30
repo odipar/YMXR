@@ -26,14 +26,13 @@ import java.util.Set;
 import java.util.function.IntUnaryOperator;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
-import org.ymxs.Tunes;
 import org.ymxs.YMXS.Cut;
-import org.ymxs.YMXS.Effect;
-import org.ymxs.YMXS.Pair;
+import org.ymxr.Version12.Effect;
+import org.ymxr.Version12.Pair;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Row;
+import org.ymxr.Version12.Row;
 import org.ymxs.YMXS.Timer;
-import org.ymxs.YMXS.Two;
+import org.ymxr.Version12.Two;
 
 /**
  * The binaries as the build assembled them, and what the
@@ -1164,22 +1163,22 @@ final class BinariesTest {
         for (int i = 0; i < rows; i++) {
             values.add(new Two(100 + i % 64, i % 2));
         }
-        Pair source = new Pair("long", Tunes.repeating(values, 0));
+        Pair source = new Pair("long", Version12.repeating(values, 0));
         List<Map<Timer, Effect>> effects = new ArrayList<>();
         for (int r = 0; r < 4; r++) {
             effects.add(new EnumMap<>(Timer.class));
         }
-        effects.get(0).put(Timer.A, Tunes.starting(Tunes.target(25), source,
-                Chip.prescaler(10), 80, true, true, false, Tunes.NO_PARTS, new Cut(0, rows - 1)));
-        effects.get(1).put(Timer.B, Tunes.copying(Tunes.target(15), Chip.prescaler(10), 100,
-                true, true, false, Tunes.NO_PARTS, new Cut(0, 0)));
+        effects.get(0).put(Timer.A, Version12.starting(Version12.target(25), source,
+                Chip.prescaler(10), 80, true, true, false, Version12.NO_PARTS, new Cut(0, rows - 1)));
+        effects.get(1).put(Timer.B, Version12.copying(Version12.target(15), Chip.prescaler(10), 100,
+                true, true, false, Version12.NO_PARTS, new Cut(0, 0)));
         Map<Register, Integer> first = Map.of(Register.R7, 56, Register.R8, 15, Register.R9, 15);
         List<Row> table = new ArrayList<>();
         for (int r = 0; r < 4; r++) {
             table.add(new Row(r == 0 ? first : Map.of(), effects.get(r), Set.of(), Map.of()));
         }
-        return ConformanceTest.schema(new org.ymxs.YMXS.Tune("Synced", "", "BinariesTest", 50,
-                Tunes.repeating(table, 0))).file();
+        return ConformanceTest.schema(new Version12.Tune("Synced", "", "BinariesTest", 50,
+                Version12.repeating(table, 0))).file();
     }
 
     /**
@@ -1187,8 +1186,8 @@ final class BinariesTest {
      * four volume tables.
      */
     static byte[] fade() {
-        org.ymxs.YMXS.Tune tune = YmxsTest.fade();
-        Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, new Report()));
+        Version12.Tune tune = YmxsTest.fade();
+        Schema.Made made = Schema.of(Padding.toUnit(Version12.read(tune), YmToYmxr.UNIT, new Report()));
         return Tune.write(made.columns(), made.sources(), made.rate(), YmToYmxr.UNIT,
                 BuiltTunes.RING, new Report(), tune.title()).file();
     }

@@ -14,15 +14,14 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
-import org.ymxs.Tunes;
 import org.ymxs.YMXS.Cut;
-import org.ymxs.YMXS.Effect;
+import org.ymxr.Version12.Effect;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
-import org.ymxs.YMXS.Row;
-import org.ymxs.YMXS.Single;
+import org.ymxr.Version12.Remap;
+import org.ymxr.Version12.Row;
+import org.ymxr.Version12.Single;
 import org.ymxs.YMXS.Timer;
-import org.ymxs.YMXS.Transformation;
+import org.ymxr.Version12.Transformation;
 
 /**
  * A tune that copies from frame, written as version 12 and read back:
@@ -37,18 +36,18 @@ class CopyTest {
     /** Copy from frame on setR13 on Timer A at row 0, on setVoiceB on Timer D
      *  at row 1, and a square on setR10 on Timer B, the tune's one table;
      *  each stopped at row 3. */
-    static org.ymxs.YMXS.Tune tune() {
-        Single square = Tunes.repeating("square 12", List.of(12, 0), 0);
+    static Version12.Tune tune() {
+        Single square = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Map<Timer, Effect>> effects = new ArrayList<>();
         for (int r = 0; r < 4; r++) {
             effects.add(new EnumMap<>(Timer.class));
         }
-        effects.get(0).put(Timer.A, copying(13, 16, 96, Tunes.NO_PARTS));
-        effects.get(0).put(Timer.B, Tunes.struck(Tunes.setting(Register.R10), square,
+        effects.get(0).put(Timer.A, copying(13, 16, 96, Version12.NO_PARTS));
+        effects.get(0).put(Timer.B, Version12.struck(Version12.setting(Register.R10), square,
                 Chip.prescaler(4), 150));
-        effects.get(1).put(Timer.D, copying(18, 4, 200, Tunes.NO_PARTS));
+        effects.get(1).put(Timer.D, copying(18, 4, 200, Version12.NO_PARTS));
         for (Timer timer : List.of(Timer.A, Timer.B, Timer.D)) {
-            effects.get(3).put(timer, Tunes.STOP);
+            effects.get(3).put(timer, Version12.STOP);
         }
         List<Map<Register, Integer>> registers = List.of(
                 Map.of(Register.R2, 100, Register.R3, 1, Register.R7, 56, Register.R9, 15,
@@ -60,14 +59,14 @@ class CopyTest {
         for (int r = 0; r < 4; r++) {
             rows.add(new Row(registers.get(r), effects.get(r), Set.of(), Map.of()));
         }
-        return new org.ymxs.YMXS.Tune("copy", "", "CopyTest", 50, Tunes.repeating(rows, 0));
+        return new Version12.Tune("copy", "", "CopyTest", 50, Version12.repeating(rows, 0));
     }
 
     /** A start of copy from frame on target {@code target} at the divisor
      *  and count, both resets set, under rows 0 to 0. */
     private static Effect copying(int target, int divisor, int count,
-                                  org.ymxs.YMXS.Mapping mapping) {
-        return Tunes.copying(Tunes.target(target), Chip.prescaler(divisor), count, true, true,
+                                  Version12.Mapping mapping) {
+        return Version12.copying(Version12.target(target), Chip.prescaler(divisor), count, true, true,
                 false, mapping, new Cut(0, 0));
     }
 
@@ -158,20 +157,20 @@ class CopyTest {
     /** The tune of {@link #tune} with copy from frame on setR13 through
      *  transformation 1, half, from row 0 and through transformation 2,
      *  third, from a remap at row 2. */
-    static org.ymxs.YMXS.Tune mapped() {
+    static Version12.Tune mapped() {
         Transformation half = new Transformation("half", List.of(0, 0, 1, 1, 2, 2, 3, 3, 4,
                 4, 5, 5, 6, 6, 7, 7));
         Transformation third = new Transformation("third", List.of(0, 0, 0, 1, 1, 1, 2, 2, 2,
                 3, 3, 3, 4, 4, 4, 5));
         List<Row> rows = new ArrayList<>(tune().table().rows());
         Map<Timer, Effect> mapped = new EnumMap<>(rows.get(0).effects());
-        mapped.put(Timer.A, copying(13, 16, 96, Tunes.mapping(half)));
+        mapped.put(Timer.A, copying(13, 16, 96, Version12.mapping(half)));
         rows.set(0, new Row(rows.get(0).registers(), mapped, Set.of(), Map.of()));
         Map<Timer, Effect> remapped = new EnumMap<>(rows.get(2).effects());
-        remapped.put(Timer.A, new Remap(Tunes.mapping(third)));
+        remapped.put(Timer.A, new Remap(Version12.mapping(third)));
         rows.set(2, new Row(rows.get(2).registers(), remapped, Set.of(), Map.of()));
-        return new org.ymxs.YMXS.Tune("copy mapped", "", "CopyTest", 50,
-                Tunes.repeating(rows, 0));
+        return new Version12.Tune("copy mapped", "", "CopyTest", 50,
+                Version12.repeating(rows, 0));
     }
 
     /** Copy from frame through a transformation, at a start and at a remap
