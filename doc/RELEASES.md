@@ -94,6 +94,17 @@ rows of one column (DTX, abi.md 4).
   against 148 at 74. Their tables are the same bytes, and their state blocks
   1,088 to 2,160 bytes smaller: 2,092 to 3,840 bytes, against 3,180 to
   6,000.
+- **The play call**, counted by the rig's `-cycles` on the same player
+  before and after. On the kit's five tunes the costliest call is 44 to 234
+  cycles cheaper, and the average call 33 cycles cheaper to 148 dearer.
+  `Synergy Credits` and `DBA 2` of `ym/test`, each with a sync length of 2
+  on voice A for 8 rows in every 64, are tables of 33 columns: they packed
+  through a ring of 132 at a period of 44, and pack through 136 at 34. Over
+  9,722 frames their costliest call goes from 6,816 cycles to 6,634 and from
+  5,884 to 5,202, since a refill unpacks 34 rows against 44. Their average
+  call goes from 3,094 cycles to 3,163 and from 2,496 to 2,553, since each
+  column is refilled every 34 rows against 44, more refills a frame. Their
+  table and state block come to 68 and 60 bytes more.
 - **`-mN`** rounds to a multiple of the period. On a table of 37 columns
   `-m100` was the error `N is a multiple of k from 2 to 32512, not 111`, and
   packs through a ring of 114.
