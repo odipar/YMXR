@@ -40,6 +40,23 @@ the tools rather than either.
 
 ## Published
 
+### 0.24.1, 2026-11-30
+
+<https://github.com/odipar/YMXR/releases/tag/v0.24.1>, built from the commit
+tagged `v0.24.1`.
+
+The tools build against YMXS 0.13.1 (#429), whose changes are the
+`ym-to-ymxs` of YMXS and its documents; this repository calls neither. Over
+the 555 dumps of `ym/test` and the corpus and 33 JSON files as version 12
+and as version 13, the 1,863 outputs of the Go tools are the same bytes as
+those of 0.24.0.
+
+Against 0.24.0's Go tools, the eleven dumps of `ym/test` convert to the same
+tune files and link the same SNDH files on the plain core, `-lean`, `-abs`
+and `-perf -lean -abs`, and the kit's tunes check the same and link the same
+SNDH files. Checks: `go test` and 177 tests of the Java tree, ParityTest
+among them; `bin/suite` ran on 0.24.0, and this release changes no code.
+
 ### 0.24.0, 2026-11-30
 
 <https://github.com/odipar/YMXR/releases/tag/v0.24.0>, built from the commit
