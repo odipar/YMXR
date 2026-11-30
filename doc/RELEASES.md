@@ -38,7 +38,12 @@ listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
 version of the tune file bound (BINARIES.md 1), and a release's number names
 the tools rather than either.
 
-## Unreleased
+## Published
+
+### 0.24.2, 2026-11-30
+
+<https://github.com/odipar/YMXR/releases/tag/v0.24.2>, built from the commit
+tagged `v0.24.2`.
 
 `ym-to-ymxs` writes each operation without the fields its timer keeps
 already, through YMXS's `Tunes.lean` (YMXS, ym.md 8.4; tools.md 6.1), as
@@ -49,7 +54,11 @@ tune file of the same record under `ymxr-trace`, frame for frame, and
 `ym-to-ymxs` then `ymxs-to-ymxr` writes the bytes of `ym-to-ymxr` from
 every dump.
 
-## Published
+Against 0.24.1's Go tools, the eleven dumps of `ym/test` convert to the same
+tune files and link the same SNDH files on the plain core, `-lean`, `-abs`
+and `-perf -lean -abs`, and the kit's tunes check the same and link the same
+SNDH files. Checks: `go test` and 188 tests of the Java tree, ParityTest
+among them, on #431; `bin/suite` ran on 0.24.0.
 
 ### 0.24.1, 2026-11-30
 
