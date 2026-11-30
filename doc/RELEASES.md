@@ -38,7 +38,12 @@ listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
 version of the tune file bound (BINARIES.md 1), and a release's number names
 the tools rather than either.
 
-## Unreleased
+## Published
+
+### 0.24.0, 2026-11-30
+
+<https://github.com/odipar/YMXR/releases/tag/v0.24.0>, built from the commit
+tagged `v0.24.0`.
 
 `ymxr-prg` and `ymxs-to-prg` read `-pal`: the program plays from the VBL on
 a colour display at 50 Hz and from Timer C on another, and reads the display
@@ -97,8 +102,8 @@ rows of one column (DTX, abi.md 4).
 - **The play call**, counted by the rig's `-cycles` on the same player
   before and after. On the kit's five tunes the costliest call is 44 to 234
   cycles cheaper, and the average call 33 cycles cheaper to 148 dearer.
-  `Synergy Credits` and `DBA 2` of `ym/test`, each with a sync length of 2
-  on voice A for 8 rows in every 64, are tables of 33 columns: they packed
+  `Synergy Credits` and `DBA 2` of `ym/test`, edited to sync voice A at a
+  length of 2 for 8 rows in every 64, are tables of 33 columns: they packed
   through a ring of 132 at a period of 44, and pack through 136 at 34. Over
   9,722 frames their costliest call goes from 6,816 cycles to 6,634 and from
   5,884 to 5,202, since a refill unpacks 34 rows against 44. Their average
@@ -153,7 +158,10 @@ tune converts to the YM2149 writes of 0.23.0.
   `ymxr-sndh` and `ymxr-prg` under Hatari, 2,000 frames each, every chip
   write as the specification reads.
 
-## Published
+Against 0.23.0's Go tools, the eleven dumps of `ym/test` convert to the same
+tune files and link the same SNDH files on the plain core, `-lean`, `-abs`
+and `-perf -lean -abs`, and the kit's tunes check the same and link the same
+SNDH files. `bin/suite`: 407 tests, 0 skipped.
 
 ### 0.23.0, 2026-11-29
 
