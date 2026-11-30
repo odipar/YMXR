@@ -247,8 +247,10 @@ final class Ym {
                     rows.get(repeat).syncs(), Map.of()));
         }
         Table<Row> table = repeat < frames ? Tunes.repeating(rows, repeat) : Tunes.once(rows);
-        return new Tune(song.name().strip(), song.author().strip(), "ym-to-ymxs",
-                song.playerHz(), started, List.of(), table);
+        // Each operation sets only the fields its timer keeps otherwise
+        // (YMXS, SPEC.md 1.7; ym.md 8.4).
+        return Tunes.lean(new Tune(song.name().strip(), song.author().strip(),
+                "ym-to-ymxs", song.playerHz(), started, List.of(), table));
     }
 
     /** The prescaler of a slot's select. */

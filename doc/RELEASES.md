@@ -38,6 +38,17 @@ listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
 version of the tune file bound (BINARIES.md 1), and a release's number names
 the tools rather than either.
 
+## Unreleased
+
+`ym-to-ymxs` writes each operation without the fields its timer keeps
+already, through YMXS's `Tunes.lean` (YMXS, ym.md 8.4; tools.md 6.1), as
+`ym-to-ymxr` reads a dump. Over the 555 dumps of `ym/test` and the corpus
+the JSON is 74,495,467 bytes against 76,328,838, 2.4% smaller.
+`ym-to-ymxr` writes the tune file of 0.24.1 from 550 dumps and from 5 a
+tune file of the same record under `ymxr-trace`, frame for frame, and
+`ym-to-ymxs` then `ymxs-to-ymxr` writes the bytes of `ym-to-ymxr` from
+every dump.
+
 ## Published
 
 ### 0.24.1, 2026-11-30

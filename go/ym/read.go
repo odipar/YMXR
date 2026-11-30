@@ -308,9 +308,11 @@ func Of(song Song, sources *ymxr.Sources, repeat int, said *report.Report) ymxs.
 	if repeat < frames {
 		table = ymxs.Repeating(rows, repeat)
 	}
-	return ymxs.Tune{Title: strings.TrimSpace(song.Name),
+	// Each operation sets only the fields its timer keeps otherwise (YMXS,
+	// SPEC.md 1.7; ym.md 8.4).
+	return ymxs.Lean(ymxs.Tune{Title: strings.TrimSpace(song.Name),
 		Composer: strings.TrimSpace(song.Author), Writer: "ym-to-ymxs",
-		Rate: song.PlayerHz, Sources: started, Table: table}
+		Rate: song.PlayerHz, Sources: started, Table: table})
 }
 
 // prescalerOf is the prescaler of a slot's select.

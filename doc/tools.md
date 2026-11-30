@@ -324,10 +324,11 @@ errors of the encoding are those of 7.1.
 **6.1** The input is a dump; the output a structure of one tune, its
 title the dump's song name, its composer the author, both stripped of
 surrounding white space, its writer `ym-to-ymxs`, its rate the dump's,
-its rows the dump's frames as ymxs.md reads them, unpadded. `-r` and
-`-rRR` are those of 5.2, with the same error, except that RR below 0 is
-written as the repeat row, which a tool reading the structure reports as
-an error (YMXS, SPEC.md 1.11).
+its rows the dump's frames as ymxs.md reads them, unpadded, each
+operation without the fields its timer keeps already (YMXS, ym.md 8.4).
+`-r` and `-rRR` are those of 5.2, with the same error, except that RR
+below 0 is written as the repeat row, which a tool reading the structure
+reports as an error (YMXS, SPEC.md 1.11).
 
 **6.2 The summary line** is `ym-to-ymxs: <format> "<name>", F rows at H
 Hz, S sources`, `<name>` the song name stripped. The counted notes of 5.6
