@@ -1,5 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="410" viewBox="0 0 800 410">
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
+<title>The tick of a target of a sync and the tone generator's steps</title>
+<desc>The tick's code under copy from frame on voice A beside the period and the square, step by step, at each sync length from 1 to 16 in turn.</desc>
 <text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">The tick of a target of a sync under copy from frame, voice A, and the tone generator's steps</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">a step is 8 cycles of the chip, 32 of the 68000; old period 5, new period 3; writes 1 to 4 are 32, 32n and 32 cycles apart</text>
 <text x="16" y="70.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">tick:  bra.s  c1                ; set by the start</text>
@@ -25,71 +27,1073 @@
 <text x="16" y="290.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#0b0b0b" xml:space="preserve">c2:    move.l #$0100cc00,$ff8800.w ; 4: R1 = coarse</text>
 <text x="16" y="312.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">rowl:  move.w #len,first+2       ; the row's n</text>
 <text x="16" y="334.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">end:   end of interrupt, rte</text>
-<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 3</text>
 <text x="405.0" y="100.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">period</text>
-<rect x="455.5" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="468.4" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="481.3" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="494.2" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="507.0" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="519.9" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="532.8" y="87.0" width="11.9" height="45.0" fill="#D85A30" rx="1.0"/>
-<rect x="545.7" y="130.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
-<rect x="558.6" y="130.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
-<rect x="571.5" y="130.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
-<rect x="584.3" y="105.0" width="11.9" height="27.0" fill="#1D9E75" rx="1.0"/>
-<rect x="597.2" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="610.1" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="623.0" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="635.9" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="648.8" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="661.7" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<text x="405.0" y="166.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">square</text>
 <text x="450.0" y="91.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">5</text>
 <text x="450.0" y="109.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">3</text>
 <text x="450.0" y="136.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">0</text>
-<text x="405.0" y="166.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">square</text>
-<polyline points="455.0,174.0 467.9,174.0 467.9,174.0 480.8,174.0 480.8,174.0 493.7,174.0 493.7,174.0 506.5,174.0 506.5,152.0 519.4,152.0 519.4,152.0 532.3,152.0 532.3,152.0 545.2,152.0 545.2,174.0 558.1,174.0 558.1,152.0 571.0,152.0 571.0,174.0 583.8,174.0 583.8,174.0 596.7,174.0 596.7,174.0 609.6,174.0 609.6,152.0 622.5,152.0 622.5,152.0 635.4,152.0 635.4,152.0 648.3,152.0 648.3,174.0 661.2,174.0 661.2,174.0 674.0,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
-<line x1="532.3" y1="82.0" x2="532.3" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
-<text x="532.3" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
-<line x1="545.2" y1="82.0" x2="545.2" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
-<text x="545.2" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
-<line x1="583.8" y1="82.0" x2="583.8" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
-<text x="583.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
-<line x1="596.7" y1="82.0" x2="596.7" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
-<text x="596.7" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
-<text x="455.0" y="212.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">3 steps at period 0, 3 flips; the square restarts at the other level</text>
-<text x="405.0" y="244.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 4</text>
-<text x="405.0" y="270.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">period</text>
-<rect x="455.5" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="468.4" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="481.3" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="494.2" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="507.0" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="519.9" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
-<rect x="532.8" y="257.0" width="11.9" height="45.0" fill="#D85A30" rx="1.0"/>
-<rect x="545.7" y="300.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
-<rect x="558.6" y="300.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
-<rect x="571.5" y="300.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
-<rect x="584.3" y="300.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
-<rect x="597.2" y="275.0" width="11.9" height="27.0" fill="#1D9E75" rx="1.0"/>
-<rect x="610.1" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="623.0" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="635.9" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="648.8" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="661.7" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<rect x="674.5" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
-<text x="450.0" y="261.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">5</text>
-<text x="450.0" y="279.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">3</text>
-<text x="450.0" y="306.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">0</text>
-<text x="405.0" y="336.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">square</text>
-<polyline points="455.0,344.0 467.9,344.0 467.9,344.0 480.8,344.0 480.8,344.0 493.7,344.0 493.7,344.0 506.5,344.0 506.5,322.0 519.4,322.0 519.4,322.0 532.3,322.0 532.3,322.0 545.2,322.0 545.2,344.0 558.1,344.0 558.1,322.0 571.0,322.0 571.0,344.0 583.8,344.0 583.8,322.0 596.7,322.0 596.7,322.0 609.6,322.0 609.6,322.0 622.5,322.0 622.5,344.0 635.4,344.0 635.4,344.0 648.3,344.0 648.3,344.0 661.2,344.0 661.2,322.0 674.0,322.0 674.0,322.0 686.9,322.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
-<line x1="532.3" y1="252.0" x2="532.3" y2="350.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
-<text x="532.3" y="364.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
-<line x1="545.2" y1="252.0" x2="545.2" y2="350.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
-<text x="545.2" y="364.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
-<line x1="596.7" y1="252.0" x2="596.7" y2="350.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
-<text x="596.7" y="364.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
-<line x1="609.6" y1="252.0" x2="609.6" y2="350.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
-<text x="609.6" y="364.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
-<text x="455.0" y="382.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">4 steps at period 0, 4 flips; the square restarts at the level it had</text>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="1;0" keyTimes="0;0.06250" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 1</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="551.2" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="563.2" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="575.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="587.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="599.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,174.0 550.7,174.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,152.0 586.6,152.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="538.8" y1="82.0" x2="538.8" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="538.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="550.7" y1="82.0" x2="550.7" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="550.7" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">1 step at period 0, 1 flip: the square restarts at the other level</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">0 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 1 = 32 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.06250;0.12500" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 2</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="563.2" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="575.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="587.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="599.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="611.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,152.0 562.7,152.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,174.0 598.6,174.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="550.7" y1="82.0" x2="550.7" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="550.7" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="562.7" y1="82.0" x2="562.7" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="562.7" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">2 steps at period 0, 2 flips: the square restarts at the level it had</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">1 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 2 = 64 cycles</text>
+</g>
+<g opacity="1"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.12500;0.18750" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 3</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="575.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="587.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="599.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="611.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="623.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,174.0 574.6,174.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,152.0 610.5,152.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="562.7" y1="82.0" x2="562.7" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="562.7" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="574.6" y1="82.0" x2="574.6" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="574.6" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">3 steps at period 0, 3 flips: the square restarts at the other level</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">2 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 3 = 96 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.18750;0.25000" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 4</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="587.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="599.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="611.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="623.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="635.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,152.0 586.6,152.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,174.0 622.5,174.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="574.6" y1="82.0" x2="574.6" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="574.6" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="586.6" y1="82.0" x2="586.6" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="586.6" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">4 steps at period 0, 4 flips: the square restarts at the level it had</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">3 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 4 = 128 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.25000;0.31250" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 5</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="599.1" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="611.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="623.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="635.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="646.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,174.0 598.6,174.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,152.0 634.5,152.0 634.5,152.0 646.4,152.0 646.4,174.0 658.4,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="586.6" y1="82.0" x2="586.6" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="586.6" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="598.6" y1="82.0" x2="598.6" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="598.6" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">5 steps at period 0, 5 flips: the square restarts at the other level</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">4 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 5 = 160 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.31250;0.37500" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 6</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="611.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="623.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="635.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="646.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="658.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,152.0 610.5,152.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,174.0 646.4,174.0 646.4,174.0 658.4,174.0 658.4,152.0 670.4,152.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="598.6" y1="82.0" x2="598.6" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="598.6" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="610.5" y1="82.0" x2="610.5" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="610.5" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">6 steps at period 0, 6 flips: the square restarts at the level it had</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">5 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 6 = 192 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.37500;0.43750" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 7</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="623.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="635.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="646.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="658.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="670.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,174.0 622.5,174.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0 646.4,152.0 658.4,152.0 658.4,152.0 670.4,152.0 670.4,174.0 682.3,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="610.5" y1="82.0" x2="610.5" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="610.5" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="622.5" y1="82.0" x2="622.5" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="622.5" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">7 steps at period 0, 7 flips: the square restarts at the other level</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">6 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 7 = 224 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.43750;0.50000" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 8</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="635.0" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="646.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="658.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="670.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="682.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,152.0 634.5,152.0 634.5,152.0 646.4,152.0 646.4,174.0 658.4,174.0 658.4,174.0 670.4,174.0 670.4,174.0 682.3,174.0 682.3,152.0 694.3,152.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="622.5" y1="82.0" x2="622.5" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="622.5" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="634.5" y1="82.0" x2="634.5" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="634.5" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">8 steps at period 0, 8 flips: the square restarts at the level it had</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">7 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 8 = 256 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.50000;0.56250" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 9</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="635.0" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="646.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="658.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="670.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="682.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="694.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,174.0 646.4,174.0 646.4,174.0 658.4,174.0 658.4,152.0 670.4,152.0 670.4,152.0 682.3,152.0 682.3,152.0 694.3,152.0 694.3,174.0 706.2,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="634.5" y1="82.0" x2="634.5" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="634.5" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="646.4" y1="82.0" x2="646.4" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="646.4" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">9 steps at period 0, 9 flips: the square restarts at the other level</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">8 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 9 = 288 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.56250;0.62500" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 10</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="635.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="646.9" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="658.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="670.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="682.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="694.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="706.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0 646.4,152.0 658.4,152.0 658.4,152.0 670.4,152.0 670.4,174.0 682.3,174.0 682.3,174.0 694.3,174.0 694.3,174.0 706.2,174.0 706.2,152.0 718.2,152.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="646.4" y1="82.0" x2="646.4" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="646.4" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="658.4" y1="82.0" x2="658.4" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="658.4" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">10 steps at period 0, 10 flips: the square restarts at the level it had</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">9 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 10 = 320 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.62500;0.68750" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 11</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="635.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="646.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="658.9" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="670.9" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="682.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="694.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="706.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="718.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0 646.4,174.0 658.4,174.0 658.4,174.0 670.4,174.0 670.4,174.0 682.3,174.0 682.3,152.0 694.3,152.0 694.3,152.0 706.2,152.0 706.2,152.0 718.2,152.0 718.2,174.0 730.2,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="658.4" y1="82.0" x2="658.4" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="658.4" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="670.4" y1="82.0" x2="670.4" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="670.4" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">11 steps at period 0, 11 flips: the square restarts at the other level</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">10 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 11 = 352 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.68750;0.75000" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 12</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="635.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="646.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="658.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="670.9" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="682.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="694.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="706.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="718.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="730.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0 646.4,174.0 658.4,174.0 658.4,152.0 670.4,152.0 670.4,152.0 682.3,152.0 682.3,152.0 694.3,152.0 694.3,174.0 706.2,174.0 706.2,174.0 718.2,174.0 718.2,174.0 730.2,174.0 730.2,152.0 742.1,152.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="670.4" y1="82.0" x2="670.4" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="670.4" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="682.3" y1="82.0" x2="682.3" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="682.3" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">12 steps at period 0, 12 flips: the square restarts at the level it had</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">11 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 12 = 384 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.75000;0.81250" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 13</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="635.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="646.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="658.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="670.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="682.8" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="694.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="706.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="718.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="730.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="742.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0 646.4,174.0 658.4,174.0 658.4,152.0 670.4,152.0 670.4,174.0 682.3,174.0 682.3,174.0 694.3,174.0 694.3,174.0 706.2,174.0 706.2,152.0 718.2,152.0 718.2,152.0 730.2,152.0 730.2,152.0 742.1,152.0 742.1,174.0 754.1,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="682.3" y1="82.0" x2="682.3" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="682.3" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="694.3" y1="82.0" x2="694.3" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="694.3" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">13 steps at period 0, 13 flips: the square restarts at the other level</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">12 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 13 = 416 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.81250;0.87500" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 14</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="635.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="646.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="658.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="670.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="682.8" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="694.8" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="706.8" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="718.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="730.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="742.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="754.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0 646.4,174.0 658.4,174.0 658.4,152.0 670.4,152.0 670.4,174.0 682.3,174.0 682.3,152.0 694.3,152.0 694.3,152.0 706.2,152.0 706.2,152.0 718.2,152.0 718.2,174.0 730.2,174.0 730.2,174.0 742.1,174.0 742.1,174.0 754.1,174.0 754.1,152.0 766.1,152.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="694.3" y1="82.0" x2="694.3" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="694.3" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="706.2" y1="82.0" x2="706.2" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="706.2" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">14 steps at period 0, 14 flips: the square restarts at the level it had</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">13 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 14 = 448 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1;0" keyTimes="0;0.87500;0.93750" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 15</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="635.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="646.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="658.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="670.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="682.8" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="694.8" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="706.8" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="718.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="730.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="742.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="754.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="766.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0 646.4,174.0 658.4,174.0 658.4,152.0 670.4,152.0 670.4,174.0 682.3,174.0 682.3,152.0 694.3,152.0 694.3,174.0 706.2,174.0 706.2,174.0 718.2,174.0 718.2,174.0 730.2,174.0 730.2,152.0 742.1,152.0 742.1,152.0 754.1,152.0 754.1,152.0 766.1,152.0 766.1,174.0 778.0,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="706.2" y1="82.0" x2="706.2" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="706.2" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="718.2" y1="82.0" x2="718.2" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="718.2" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">15 steps at period 0, 15 flips: the square restarts at the other level</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#FFFFFF" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">14 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 15 = 480 cycles</text>
+</g>
+<g opacity="0"><animate attributeName="opacity" calcMode="discrete" values="0;1" keyTimes="0;0.93750" dur="19.2s" repeatCount="indefinite"/>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 16</text>
+<rect x="455.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="467.5" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="479.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="491.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="503.4" y="87.0" width="11.0" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="515.3" y="87.0" width="11.0" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="527.3" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="539.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="551.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="563.2" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="575.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="587.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="599.1" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="611.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="623.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="635.0" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="646.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="658.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="670.9" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="682.8" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="694.8" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="706.8" y="130.0" width="11.0" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="718.7" y="105.0" width="11.0" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="730.7" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="742.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="754.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="766.6" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="778.5" y="105.0" width="11.0" height="27.0" fill="#888780" rx="1.0"/>
+<polyline points="455.0,174.0 467.0,174.0 467.0,174.0 478.9,174.0 478.9,174.0 490.9,174.0 490.9,174.0 502.9,174.0 502.9,152.0 514.8,152.0 514.8,152.0 526.8,152.0 526.8,174.0 538.8,174.0 538.8,152.0 550.7,152.0 550.7,174.0 562.7,174.0 562.7,152.0 574.6,152.0 574.6,174.0 586.6,174.0 586.6,152.0 598.6,152.0 598.6,174.0 610.5,174.0 610.5,152.0 622.5,152.0 622.5,174.0 634.5,174.0 634.5,152.0 646.4,152.0 646.4,174.0 658.4,174.0 658.4,152.0 670.4,152.0 670.4,174.0 682.3,174.0 682.3,152.0 694.3,152.0 694.3,174.0 706.2,174.0 706.2,152.0 718.2,152.0 718.2,152.0 730.2,152.0 730.2,152.0 742.1,152.0 742.1,174.0 754.1,174.0 754.1,174.0 766.1,174.0 766.1,174.0 778.0,174.0 778.0,152.0 790.0,152.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="514.8" y1="82.0" x2="514.8" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="514.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="526.8" y1="82.0" x2="526.8" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="526.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="718.2" y1="82.0" x2="718.2" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="718.2" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="730.2" y1="82.0" x2="730.2" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="730.2" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="405.0" y="220.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">16 steps at period 0, 16 flips: the square restarts at the level it had</text>
+<text x="405.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">pads run</text>
+<rect x="455.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="455.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="473.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="473.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="491.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="491.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="509.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="509.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="527.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="527.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="545.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="545.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="563.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="563.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="581.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="581.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="599.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="599.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="617.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="617.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="635.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="635.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="653.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="653.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="671.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="671.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="689.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="689.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<rect x="707.0" y="237.0" width="13.0" height="13.0" fill="#888780" rx="3.0"/>
+<rect x="707.0" y="237.0" width="13" height="13" rx="3" fill="none" stroke="#888780" stroke-width="0.6"/>
+<text x="729.0" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">15 of 15</text>
+<text x="405.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">write 2 to write 3: 32 x 16 = 512 cycles</text>
+</g>
 </svg>

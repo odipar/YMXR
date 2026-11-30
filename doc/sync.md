@@ -24,12 +24,13 @@ and the first step at the new period counts from 0.
 
 ## The four writes
 
-![Figure 1: the tick's code beside the tone generator's steps at sync lengths of 3 and 4](sync/1-tick-and-steps.svg)
+![Figure 1: the tick's code beside the tone generator's steps at each sync length from 1 to 16](sync/1-tick-and-steps.svg)
 
 Figure 1 shows the tick of a target of a sync under copy from frame on
 voice A, the path of a tune RhYMe writes, beside the tone generator's
-steps at sync lengths of 3 and 4. A start of copy from frame sets the
-handler's first branch to write 1 (sync.S, `ymxr_scopy`). In order:
+steps at each sync length from 1 to 16 in turn, 1.2 seconds each. A start
+of copy from frame sets the handler's first branch to write 1 (sync.S,
+`ymxr_scopy`). In order:
 
 1. `c1`, write 1: a `move.l` to $FF8800 writes the register number, R1,
    and its value, 0, in one instruction. For one step the period is the
@@ -119,4 +120,5 @@ whole period makes the same four writes through the frame's sync code,
 Figure 1 is drawn from the tone counter of the first section, with an old
 period of 5 and a new period of 3, and from the handler of a target of a
 sync in 68k/player/ticks.S, macro `TICKW`, as a start of copy from frame
-leaves it.
+leaves it. It shows one sync length after another by SVG animation, which
+needs no script; a viewer without the animation shows the figure at n = 3.
