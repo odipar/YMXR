@@ -1004,19 +1004,24 @@ final class ConsistencyTest {
         assertEquals(Tune.VERSION, Integer.parseInt(writes.group(2)),
                 "the version written where a row maps a value");
 
-        Matcher ring = wrapped("the bytes a live column unpacks through: a multiple of (\\w+),"
-                + " at least (\\d+), and at most ([\\d,]+) divided by the live columns less"
-                + " one; in version (\\d+) a multiple of ([\\w-]+), at least (\\d+)")
+        Matcher ring = wrapped("the bytes a live column unpacks through: a multiple of the"
+                + " period, at least two periods, and at most ([\\d,]+) divided by the live"
+                + " columns less one; at unit (\\d+) a multiple of (\\w+), at least (\\d+),"
+                + " and in version (\\d+) a multiple of ([\\w-]+), at least (\\d+)")
                 .matcher(guide);
         assertTrue(ring.find(), "writing.md has no ring");
-        assertEquals(Columns.C, count(ring.group(1)), "the ring's multiple, the period");
-        assertEquals(Tune.ringOf(0, Columns.C, Columns.C), Integer.parseInt(ring.group(2)),
+        assertEquals(Tune.REACH, number(ring.group(1)), "the reach a ring is bounded by");
+        int unit = Integer.parseInt(ring.group(2));
+        assertEquals(YmToYmxr.UNIT, unit, "the unit of the ring's figures, the default");
+        assertEquals(Tune.period(Columns.C, unit), count(ring.group(3)),
+                "the ring's multiple, the period");
+        assertEquals(Tune.ringOf(0, Columns.C, Columns.C, unit), Integer.parseInt(ring.group(4)),
                 "the least ring");
-        assertEquals(Tune.REACH, number(ring.group(3)), "the reach a ring is bounded by");
-        assertEquals(Tune.VERSION, Integer.parseInt(ring.group(4)), "the version of 34 columns");
-        assertEquals(Columns.MAPPED, count(ring.group(5)), "the period of version 10");
-        assertEquals(Tune.ringOf(0, Columns.MAPPED, Columns.MAPPED),
-                Integer.parseInt(ring.group(6)), "the least ring of version 10");
+        assertEquals(Tune.VERSION, Integer.parseInt(ring.group(5)), "the version of 34 columns");
+        assertEquals(Tune.period(Columns.MAPPED, unit), count(ring.group(6)),
+                "the period of version 10");
+        assertEquals(Tune.ringOf(0, Columns.MAPPED, Columns.MAPPED, unit),
+                Integer.parseInt(ring.group(7)), "the least ring of version 10");
 
         Path kit = Path.of("doc/conformance/tunes");
         List<Path> files;
@@ -1834,9 +1839,11 @@ final class ConsistencyTest {
         return Stream.of(list.split(",\\s+|\\s+and\\s+")).map(ConsistencyTest::number).toList();
     }
 
-    /** The rings of a table of that many columns, as numbers. */
+    /** The rings of a table of that many columns at the default unit, as
+     *  numbers. */
     private static List<Long> rings(int columns) {
-        return java.util.Arrays.stream(Tune.ringsOf(columns)).asLongStream().boxed().toList();
+        return java.util.Arrays.stream(Tune.ringsOf(columns, YmToYmxr.UNIT)).asLongStream()
+                .boxed().toList();
     }
 
     @Test
@@ -1857,6 +1864,30 @@ final class ConsistencyTest {
         assertEquals(rings(Columns.MAPPED), figures(spec.group(2)),
                 "SPEC.md 3.3.3, thirty-four columns");
         assertEquals(Columns.MAPPED, Integer.parseInt(spec.group(3)));
+        // the period of an odd column count at unit 2, version 15's
+        Matcher period = wrapped("at unit (\\d+), P is C for (\\d+), (\\d+) or (\\d+)"
+                + " columns, and (\\d+), (\\d+) or (\\d+) for the (\\d+), (\\d+) or (\\d+)"
+                + " columns of version 15").matcher(read(TOOLS));
+        assertTrue(period.find(), "tools.md 4.4 names no period");
+        int unit = Integer.parseInt(period.group(1));
+        assertEquals(YmToYmxr.UNIT, unit, "tools.md 4.4, the unit of the periods");
+        for (int i = 2; i <= 4; i++) {
+            int columns = Integer.parseInt(period.group(i));
+            assertEquals(columns, Tune.period(columns, unit), "tools.md 4.4, " + columns);
+        }
+        for (int i = 5; i <= 7; i++) {
+            int columns = Integer.parseInt(period.group(i + 3));
+            assertEquals(Tune.period(columns, unit), Integer.parseInt(period.group(i)),
+                    "tools.md 4.4, " + columns + " columns");
+        }
+        Matcher odd = wrapped("one of version 15, P (\\d+), (\\d+) or (\\d+) for its"
+                + " (\\d+), (\\d+) or (\\d+) columns").matcher(read(SPEC));
+        assertTrue(odd.find(), "SPEC.md 3.3.3 names no period of version 15");
+        for (int i = 1; i <= 3; i++) {
+            int columns = Integer.parseInt(odd.group(i + 3));
+            assertEquals(Tune.period(columns, YmToYmxr.UNIT), Integer.parseInt(odd.group(i)),
+                    "SPEC.md 3.3.3, " + columns + " columns");
+        }
         Matcher reach = wrapped("(" + figure + ") at (\\d+) live columns, the most a tune of"
                 + " version 9 has, (" + figure + ") at (\\d+) in version 10").matcher(read(TOOLS));
         assertTrue(reach.find(), "tools.md 4.2 names no reach");

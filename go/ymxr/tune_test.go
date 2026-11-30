@@ -2,10 +2,14 @@ package ymxr_test
 
 import (
 	"bytes"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/odipar/dtx/go/dtx"
+	"github.com/odipar/dtx/go/pack"
+	"github.com/odipar/dtx/go/st4"
 	"github.com/odipar/ymxr/go/internal/built"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/ymxr"
@@ -191,28 +195,81 @@ func TestAVersion10TableOf30ColumnsIsAnError(t *testing.T) {
 	}
 }
 
-func TestTheRingsFollowTheColumnCount(t *testing.T) {
+func TestTheRingsFollowThePeriod(t *testing.T) {
 	for _, one := range []struct {
-		columns int
-		rings   []int
+		columns, unit int
+		rings         []int
 	}{
-		{ymxr.C, []int{60, 120, 240, 480, 960, 1920}},
-		{ymxr.Mapped, []int{68, 136, 272, 544, 1088, 2176}},
+		{ymxr.C, 2, []int{60, 120, 240, 480, 960, 1920}},
+		{ymxr.Mapped, 2, []int{68, 136, 272, 544, 1088, 2176}},
+		// at unit 2 an odd column count packs at the even period above it
+		{33, 2, []int{68, 136, 272, 544, 1088, 2176}},
+		{37, 2, []int{76, 152, 304, 608, 1216, 2432}},
+		{41, 2, []int{84, 168, 336, 672, 1344, 2688}},
+		{37, 1, []int{74, 148, 296, 592, 1184, 2368}},
+		{ymxr.C, 4, []int{64, 128, 256, 512, 1024, 2048}},
 	} {
-		got := ymxr.Rings(one.columns)
-		for i := range got {
-			if got[i] != one.rings[i] {
-				t.Fatalf("the rings of %d columns are %v, not %v", one.columns, got,
-					one.rings)
-			}
+		if got := ymxr.Rings(one.columns, one.unit); !slices.Equal(got, one.rings) {
+			t.Errorf("the rings of %d columns at unit %d are %v, not %v", one.columns,
+				one.unit, got, one.rings)
 		}
 	}
-	if at := ymxr.RingOf(100, 2, ymxr.Mapped); at != 102 {
-		t.Fatalf("a ring of 100 at 34 columns is %d, and the multiple of 34 nearest is"+
-			" 102", at)
+	for _, one := range []struct{ ring, columns, unit, at int }{
+		{100, ymxr.Mapped, 2, 102},
+		{100, ymxr.C, 2, 90},
+		{100, 37, 2, 114},
+		{100, ymxr.C, 4, 96},
+	} {
+		if at := ymxr.RingOf(one.ring, 2, one.columns, one.unit); at != one.at {
+			t.Errorf("a ring of %d at %d columns and unit %d is %d, and the multiple of"+
+				" the period nearest is %d", one.ring, one.columns, one.unit, at, one.at)
+		}
 	}
-	if at := ymxr.RingOf(100, 2, ymxr.C); at != 90 {
-		t.Fatalf("a ring of 100 at 30 columns is %d, not 90", at)
+}
+
+// DTX's packager finds a period for each ring the writer chooses among, and
+// the period is Period: the column count rounded up to a multiple of the
+// unit, an odd count at unit 2 included.
+func TestEveryRingPacksAtThePeriod(t *testing.T) {
+	const rows = 64
+	for _, columns := range []int{ymxr.C, 33, ymxr.Mapped, 37, 38, 41} {
+		for _, unit := range []int{1, 2, 4} {
+			column := make([][]byte, columns)
+			for c := range column {
+				column[c] = make([]byte, rows)
+				for r := range column[c] {
+					column[c][r] = byte(r * (c + 1) % 7)
+				}
+			}
+			rings := ymxr.RingsOf(ymxr.Live(column), columns, unit)
+			said := report.Quiet()
+			plain, err := ymxr.Candidates(column, rows, rows, unit, rings, st4.Packer{}, said)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if notes := said.Notes(); len(notes) > 0 {
+				t.Errorf("%d columns at unit %d: %v", columns, unit, notes)
+			}
+			for _, ring := range rings {
+				table := plain[ring].Table
+				header, err := dtx.ReadHeader(table)
+				if err != nil {
+					t.Fatal(err)
+				}
+				payload, err := pack.PayloadOf(table, header)
+				if err != nil {
+					t.Fatal(err)
+				}
+				period, err := pack.Period(header, payload)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want := ymxr.Period(columns, unit); period != want {
+					t.Errorf("%d columns at unit %d through a ring of %d pack at a period"+
+						" of %d, and Period is %d", columns, unit, ring, period, want)
+				}
+			}
+		}
 	}
 }
 

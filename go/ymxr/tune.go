@@ -198,14 +198,23 @@ const (
 // 3.3.3): no ring is named.
 const Choose = 0
 
+// Period is the period of a table of that many columns packed at that
+// unit: the column count rounded up to a multiple of the unit, the least
+// period DTX's packager writes at that unit (DTX abi.md 4). At unit 2 it
+// is the column count where that is even, and one row more for the 33, 37
+// or 41 columns of version 15.
+func Period(columns, unit int) int {
+	return (columns + unit - 1) / unit * unit
+}
+
 // Rings is the rings a writer chooses among for a table of that many
-// columns: two periods of that many rows and each double of that, 60 to
-// 1,920 for C columns and 68 to 2,176 for Mapped, up to what the player
-// reaches.
-func Rings(columns int) []int {
+// columns packed at that unit: two periods and each double of that, to 64
+// periods; at unit 2, 60 to 1,920 for C columns and 68 to 2,176 for Mapped.
+// The packager finds the period for each.
+func Rings(columns, unit int) []int {
 	rings := make([]int, 6)
 	for i := range rings {
-		rings[i] = 2 * columns << i
+		rings[i] = 2 * Period(columns, unit) << i
 	}
 	return rings
 }
@@ -579,10 +588,11 @@ func Candidates(column [][]byte, frames, repeat, unit int, rings []int, packer d
 }
 
 // RingsOf is the rings the writer chooses among for a table of that many
-// columns, live of them live: each of Rings the player reaches.
-func RingsOf(live, columns int) []int {
+// columns packed at that unit, live of them live: each of Rings the player
+// reaches.
+func RingsOf(live, columns, unit int) []int {
 	var rings []int
-	for _, one := range Rings(columns) {
+	for _, one := range Rings(columns, unit) {
 		if one <= ReachOf(live) {
 			rings = append(rings, one)
 		}
@@ -681,9 +691,9 @@ func packingRings(frames, repeat, unit, ring, live, columns int, said *report.Re
 		unit = 1
 	}
 	if ring == Choose {
-		return unit, RingsOf(live, columns)
+		return unit, RingsOf(live, columns, unit)
 	}
-	at := RingOf(ring, live, columns)
+	at := RingOf(ring, live, columns, unit)
 	if at != ring {
 		said.Note("the ring is " + report.Count(at, "byte", "bytes") +
 			": a multiple of the period within the player's reach")
@@ -801,16 +811,18 @@ func packed(said *report.Report, written Written, chose string) error {
 	return nil
 }
 
-// RingOf is the ring a table of that many columns packs through: the
-// multiple of the column count nearest the one asked for, at least two
-// periods and at most what the player reaches with live live columns.
-func RingOf(ring, live, columns int) int {
-	nearest := int((float64(ring)/float64(columns))+0.5) * columns
-	if most := ReachOf(live) / columns * columns; nearest > most {
+// RingOf is the ring a table of that many columns packed at that unit
+// packs through: the multiple of the period nearest the one asked for, at
+// least two periods and at most what the player reaches with live live
+// columns.
+func RingOf(ring, live, columns, unit int) int {
+	period := Period(columns, unit)
+	nearest := int((float64(ring)/float64(period))+0.5) * period
+	if most := ReachOf(live) / period * period; nearest > most {
 		nearest = most
 	}
-	if nearest < 2*columns {
-		nearest = 2 * columns
+	if nearest < 2*period {
+		nearest = 2 * period
 	}
 	return nearest
 }

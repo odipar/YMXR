@@ -146,8 +146,10 @@ final class SetRings {
         for (byte[] file : files) {
             TuneFile one = TuneFile.read(file);
             read.add(one);
-            int live = Dtx3.payload(one.dtx3()).live();
-            packs += live * (ring == Tune.CHOOSE ? Tune.rings(live, one.table().columns()).size()
+            Dtx3.Payload payload = Dtx3.payload(one.dtx3());
+            int live = payload.live();
+            packs += live * (ring == Tune.CHOOSE
+                    ? Tune.rings(live, one.table().columns(), payload.unit()).size()
                     : packers.size());
         }
         Tune.Watched watched = new Tune.Watched(report, packs);
@@ -176,11 +178,11 @@ final class SetRings {
             byte[] packed;
             if (ring == Tune.CHOOSE) {
                 plain = Tune.candidates(column, table.rows(), table.repeat(), unit,
-                        Tune.rings(tableLive, column.length), first, report);
+                        Tune.rings(tableLive, column.length, unit), first, report);
                 // the table through the set's ring is put in its place below
                 packed = plain.values().iterator().next().table();
             } else {
-                int at = Tune.ringOf(ring, tableLive, column.length);
+                int at = Tune.ringOf(ring, tableLive, column.length, unit);
                 if (at != ring) {
                     report.note("the ring is " + Report.count(at, "byte", "bytes")
                             + ": a multiple of the period within the player's reach");

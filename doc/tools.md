@@ -165,20 +165,22 @@ the tune files it reads again, through `-mN` and `-copies[S]` (11.1).
 (DTX, SPEC.md 2.4), 2 by default.
 
 **4.2 `-mN`.** N is the ring in bytes. Without `-m` the writer chooses one:
-it packs the table through each ring the player reaches of 60, 120, 240,
-480, 960 and 1,920 bytes, or of 68, 136, 272, 544, 1,088 and 2,176 for a
-table of 34 columns, and of 76, 152, 304, 608, 1,216 and 2,432 for one of
-38, and keeps the one whose table and state block come to the least. Under
-`-copies` that pass is without copies, and the writer then packs with
-copies where they pay through the two that came to the least and keeps the
-one of the two that comes to the less. A ring the packager finds no period
-for at unit K is left out (DTX, abi.md 4), and the tool notes `a ring of A
-has no period at unit K`. With `-mN` the table packs through the multiple
-of C nearest N, C the column count, 30 or 34, at least 2C and at most the
+it packs the table through each ring the player reaches of 2P bytes and
+each double of that up to 64P, P the period (4.4), and keeps the one whose
+table and state block come to the least. At unit 2 those are each ring the
+player reaches of 60, 120, 240, 480, 960 and 1,920 bytes, or of 68, 136,
+272, 544, 1,088 and 2,176 for a table of 34 columns, and of 76, 152, 304,
+608, 1,216 and 2,432 for one of 38. Under `-copies` that pass is without
+copies, and the writer then packs with copies where they pay through the
+two that came to the least and keeps the one of the two that comes to the
+less. Each of those rings is a multiple of P, so the packager finds a
+period for it (DTX, abi.md 4); a ring it finds none for is left out, and
+the tool notes `a ring of A has no period at unit K`. With `-mN` the table
+packs through the multiple of P nearest N, at least 2P and at most the
 largest the player reaches; where that differs from N the tool notes `the
-ring is A bytes: a multiple of the period within the player's reach`, A
-the ring used. The tunes of a set have their rings chosen for the set
-instead (4.7).
+ring is A bytes: a multiple of the period within the player's reach`, A the
+ring used. The tunes of a set have their rings chosen for the set instead
+(4.7).
 
 Note: the player reaches slot L less 1's ring through a 16-bit
 displacement from slot 0's, L the live columns, so the largest ring is
@@ -212,7 +214,10 @@ K the unit, an *unset row* a row with every column unset:
    - otherwise: append K minus R modulo K unset rows. Note
      `padded: N unset rows at row R, so the table packs at unit K`.
 
-The period of the DTX3 table is C rows, its column count, 30 or 34.
+The period P of the DTX3 table is its column count C rounded up to a
+multiple of K, the least period DTX's packager writes at unit K (DTX,
+abi.md 4): at unit 2, P is C for 30, 34 or 38 columns, and 34, 38 or 42 for
+the 33, 37 or 41 columns of version 15.
 
 **4.5 The packing report.** A tool that writes a tune file reports, per
 tune: the heading `the table: C columns of R rows, B bytes, packed at unit

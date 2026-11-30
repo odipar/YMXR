@@ -472,27 +472,36 @@ final class PlayerTest {
     @Test
     void theRingIsAMultipleOfThePeriodWithinReach() {
         // the ring asked for, a multiple of 30 already
-        assertEquals(960, Tune.ringOf(960, Columns.C, Columns.C));
+        assertEquals(960, Tune.ringOf(960, Columns.C, Columns.C, 2));
         // the nearest multiple of 30
-        assertEquals(90, Tune.ringOf(100, Columns.C, Columns.C));
+        assertEquals(90, Tune.ringOf(100, Columns.C, Columns.C, 2));
         // two periods at least
-        assertEquals(60, Tune.ringOf(30, Columns.C, Columns.C));
+        assertEquals(60, Tune.ringOf(30, Columns.C, Columns.C, 2));
         // the widest ring the player reads at thirty live columns: slot 29
         // is 29 rings past slot 0, through a 16-bit displacement
-        assertEquals(1110, Tune.ringOf(4000, Columns.C, Columns.C));
+        assertEquals(1110, Tune.ringOf(4000, Columns.C, Columns.C, 2));
         // and at thirteen, slot 12 twelve rings on
-        assertEquals(2730, Tune.ringOf(4000, 13, Columns.C));
+        assertEquals(2730, Tune.ringOf(4000, 13, Columns.C, 2));
         // at one live column, DTX3's bound
-        assertEquals(32490, Tune.ringOf(40000, 1, Columns.C));
+        assertEquals(32490, Tune.ringOf(40000, 1, Columns.C, 2));
         // a table of thirty-four columns: multiples of 34, two periods at
         // least, and at thirty-four live columns slot 33 is 33 rings past
         // slot 0
-        assertEquals(952, Tune.ringOf(960, Columns.MAPPED, Columns.MAPPED));
-        assertEquals(68, Tune.ringOf(30, Columns.MAPPED, Columns.MAPPED));
-        assertEquals(986, Tune.ringOf(4000, Columns.MAPPED, Columns.MAPPED));
+        assertEquals(952, Tune.ringOf(960, Columns.MAPPED, Columns.MAPPED, 2));
+        assertEquals(68, Tune.ringOf(30, Columns.MAPPED, Columns.MAPPED, 2));
+        assertEquals(986, Tune.ringOf(4000, Columns.MAPPED, Columns.MAPPED, 2));
+        // at unit 2 an odd column count packs at the even period above it:
+        // a multiple of 38 for 37 columns, and of 32 for thirty at unit 4
+        assertEquals(114, Tune.ringOf(100, 2, 37, 2));
+        assertEquals(96, Tune.ringOf(100, 2, Columns.C, 4));
         // the rings the writer chooses among
-        assertArrayEquals(new int[] {60, 120, 240, 480, 960, 1920}, Tune.ringsOf(Columns.C));
+        assertArrayEquals(new int[] {60, 120, 240, 480, 960, 1920}, Tune.ringsOf(Columns.C, 2));
         assertArrayEquals(new int[] {68, 136, 272, 544, 1088, 2176},
-                Tune.ringsOf(Columns.MAPPED));
+                Tune.ringsOf(Columns.MAPPED, 2));
+        assertArrayEquals(new int[] {68, 136, 272, 544, 1088, 2176}, Tune.ringsOf(33, 2));
+        assertArrayEquals(new int[] {76, 152, 304, 608, 1216, 2432}, Tune.ringsOf(37, 2));
+        assertArrayEquals(new int[] {84, 168, 336, 672, 1344, 2688}, Tune.ringsOf(41, 2));
+        assertArrayEquals(new int[] {74, 148, 296, 592, 1184, 2368}, Tune.ringsOf(37, 1));
+        assertArrayEquals(new int[] {64, 128, 256, 512, 1024, 2048}, Tune.ringsOf(Columns.C, 4));
     }
 }
