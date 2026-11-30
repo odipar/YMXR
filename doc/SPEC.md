@@ -800,16 +800,19 @@ DTX's packager binds (DTX, abi.md 4).
 
 Note: a player reaches slot L less 1's ring through a 16-bit displacement
 from slot 0's, L less 1 rings on. The reference writer packs through a
-ring that is a multiple of C bytes, 2C upward: through each of 60, 120,
-240, 480, 960 and 1,920 bytes the player reaches, and of 68, 136, 272,
-544, 1,088 and 2,176 for a table of 34 columns, and of 76, 152, 304, 608,
-1,216 and 2,432 for one of 38, and of 2C to 64C the same way for one of
-version 15, keeping the one whose table and state block come to the least.
-With copies asked for, it packs with them where they pack a live column
-smaller through the two of those that came to the least, and keeps the one
-of the two that comes to the less (tools.md 4.2, 4.3). The tunes of a set
-share one workspace, sized for the largest state block among them, and the
-reference writer chooses their rings for the set (tools.md 4.7).
+ring that is a multiple of P bytes, 2P upward, P the period: C rounded up
+to a multiple of k, the least period DTX's packager writes at that k (DTX,
+abi.md 4). At k of 2 it packs through each of 60, 120, 240, 480, 960 and
+1,920 bytes the player reaches, and of 68, 136, 272, 544, 1,088 and 2,176
+for a table of 34 columns, and of 76, 152, 304, 608, 1,216 and 2,432 for
+one of 38, and of 2P to 64P the same way for one of version 15, P 34, 38
+or 42 for its 33, 37 or 41 columns, keeping the one whose table and state
+block come to the least. With copies asked for, it packs with them where
+they pack a live column smaller through the two of those that came to the
+least, and keeps the one of the two that comes to the less (tools.md 4.2,
+4.3). The tunes of a set share one workspace, sized for the largest state
+block among them, and the reference writer chooses their rings for the set
+(tools.md 4.7).
 
 **3.3.4** Errors of the file. A reader reads a file free of the conditions
 below and reports the first one present as its line, in the order of the

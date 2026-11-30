@@ -78,6 +78,31 @@ ends 16.2 ms after one from the VBL.
   the display at every start: each start installs the VBL handler on the 50
   Hz display and arms Timer C in high resolution.
 
+The writer chooses the ring of a tune of version 15 among multiples of the
+period (#423). At unit 2 a period divides by 2, and the writer's rings were
+multiples of the column count. A table of 33, 37 or 41 columns, a tune with
+a sync length above 1, packed through every ring but the first at a period
+of 44, 74 or 82 rows, and the tools left out the first, of 66, 74 or 82
+bytes, with a note such as `a ring of 66 has no period at unit 2`. The
+period is now the column count rounded up to a multiple of the unit, 34, 38
+or 42 rows, the rings are 2 to 64 periods, and a refill unpacks a period's
+rows of one column (DTX, abi.md 4).
+
+- **The kit.** `sync-even`, `sync-heads`, `sync-copies` and `sync-starts`,
+  of 33 columns, pack through a ring of 68 bytes at a period of 34 rows,
+  against 132 at 44, and `sync-start-copies`, of 37, through 76 at 38,
+  against 148 at 74. Their tables are the same bytes, and their state blocks
+  1,088 to 2,160 bytes smaller: 2,092 to 3,840 bytes, against 3,180 to
+  6,000.
+- **`-mN`** rounds to a multiple of the period. On a table of 37 columns
+  `-m100` was the error `N is a multiple of k from 2 to 32512, not 111`, and
+  packs through a ring of 114.
+- **At unit 4** a table of 30, 34 or 38 columns packs at a period of 32, 36
+  or 40 rows through every ring, from a first ring of 64, 72 or 80 bytes. It
+  packed at 32 or 40 rows, 64 or 68, and 64 or 76 by the ring, and the tools
+  left out its first ring, of 60, 68 or 76 bytes, with the note. A table at
+  unit 1, and one of 30, 34 or 38 columns at unit 2, packs as in 0.23.0.
+
 ## Published
 
 ### 0.23.0, 2026-11-29

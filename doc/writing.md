@@ -182,8 +182,8 @@ column is packed with ST4. Three of its settings reach a player:
 | setting | what it requires |
 |---|---|
 | the unit K | `R` and `RR` divide by K, DTX's `k` (DTX R8.9); rule 6 of SPEC.md 6 lengthens a tune until they do |
-| the ring | the bytes a live column unpacks through: a multiple of thirty, at least 60, and at most 32,767 divided by the live columns less one; in version 10 a multiple of thirty-four, at least 68 |
-| the period | thirty rows, the column count; thirty-four in version 10 |
+| the ring | the bytes a live column unpacks through: a multiple of the period, at least two periods, and at most 32,767 divided by the live columns less one; at unit 2 a multiple of thirty, at least 60, and in version 10 a multiple of thirty-four, at least 68 |
+| the period | the column count rounded up to a multiple of K: at unit 2 thirty rows, and thirty-four in version 10 |
 
 **6.2** The ring sets the size of the state block a host allocates, a ring a
 live column and a fixed part; a smaller ring packs to more bytes

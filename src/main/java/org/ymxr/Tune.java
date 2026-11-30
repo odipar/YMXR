@@ -200,14 +200,23 @@ final class Tune {
      *  one of {@link #ringsOf} (SPEC.md 3.3.3). */
     static final int CHOOSE = 0;
 
+    /** The period of a table of {@code columns} columns packed at
+     *  {@code unit}: the column count rounded up to a multiple of the unit,
+     *  the least period DTX's packager writes at that unit (DTX abi.md 4).
+     *  At unit 2 it is the column count where that is even, and one row
+     *  more for the 33, 37 or 41 columns of version 15. */
+    static int period(int columns, int unit) {
+        return (columns + unit - 1) / unit * unit;
+    }
+
     /** The rings a writer chooses among for a table of {@code columns}
-     *  columns: two periods of that many rows and each double of that, to
-     *  64 periods; 60 to 1,920 for thirty columns, and 68 to 2,176 for
-     *  thirty-four. */
-    static int[] ringsOf(int columns) {
+     *  columns packed at {@code unit}: two periods and each double of that,
+     *  to 64 periods; at unit 2, 60 to 1,920 for thirty columns, and 68 to
+     *  2,176 for thirty-four. The packager finds the period for each. */
+    static int[] ringsOf(int columns, int unit) {
         int[] rings = new int[6];
         for (int i = 0; i < rings.length; i++) {
-            rings[i] = 2 * columns << i;
+            rings[i] = 2 * period(columns, unit) << i;
         }
         return rings;
     }
@@ -325,9 +334,9 @@ final class Tune {
         int live = live(columns.column);
         List<Integer> rings = new ArrayList<>();
         if (ring == CHOOSE) {
-            rings = rings(live, columns.count());
+            rings = rings(live, columns.count(), unit);
         } else {
-            int at = ringOf(ring, live, columns.count());
+            int at = ringOf(ring, live, columns.count(), unit);
             if (at != ring) {
                 report.note("the ring is " + Report.count(at, "byte", "bytes")
                         + ": a multiple of the period within the player's reach");
@@ -505,11 +514,11 @@ final class Tune {
     }
 
     /** The rings the writer chooses among for a table of `columns`
-     *  columns, `live` of them live: each of {@link #ringsOf} the player
-     *  reaches. */
-    static List<Integer> rings(int live, int columns) {
+     *  columns packed at `unit`, `live` of them live: each of
+     *  {@link #ringsOf} the player reaches. */
+    static List<Integer> rings(int live, int columns, int unit) {
         List<Integer> rings = new ArrayList<>();
-        for (int one : ringsOf(columns)) {
+        for (int one : ringsOf(columns, unit)) {
             if (one <= reach(live)) {
                 rings.add(one);
             }
@@ -738,12 +747,14 @@ final class Tune {
         return name(c);
     }
 
-    /** The ring a table of `columns` columns packs through: the multiple
-     *  of `columns` nearest `ring`, at least two periods and at most what
-     *  the player reaches with `live` live columns. */
-    static int ringOf(int ring, int live, int columns) {
-        int nearest = Math.round((float) ring / columns) * columns;
-        return Math.max(2 * columns, Math.min(reach(live) / columns * columns, nearest));
+    /** The ring a table of `columns` columns packed at `unit` packs
+     *  through: the multiple of the period nearest `ring`, at least two
+     *  periods and at most what the player reaches with `live` live
+     *  columns. */
+    static int ringOf(int ring, int live, int columns, int unit) {
+        int period = period(columns, unit);
+        int nearest = Math.round((float) ring / period) * period;
+        return Math.max(2 * period, Math.min(reach(live) / period * period, nearest));
     }
 
     static int align(int at) {
