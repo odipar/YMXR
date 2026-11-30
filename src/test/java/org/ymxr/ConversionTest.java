@@ -148,7 +148,7 @@ final class ConversionTest {
         List<org.ymxs.YMXS.Row> rows = padded.tune().table().rows();
         assertEquals(184, rows.size(), "180 rows, one before the repeat, and the loop of 3 again");
         assertEquals(178, padded.tune().table().repeat().getAsInt(), "the repeat row moved past the added row");
-        assertTrue(rows.get(177).registers().isEmpty() && rows.get(177).effects().isEmpty(),
+        assertTrue(rows.get(177).registers().isEmpty() && rows.get(177).operations().isEmpty(),
                 "the added row sets no column");
         assertEquals(rows.subList(178, 181), rows.subList(181, 184), "the loop's rows, written again");
         assertEquals(List.of("padded: 1 unset row at row 177, before the repeat row, so the table packs at unit 2",

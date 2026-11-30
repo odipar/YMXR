@@ -48,7 +48,7 @@ repository encodes YMXS's structure and reads DTX's table.
 | live column | A column of a tune's table whose values change, which a DTX3 table packs with ST4 and a reader unpacks through a ring (DTX, SPEC.md 2.4). | SPEC.md 3.3.3 |
 | loop | The frames from the one that reads the repeat row to the one that reads the last row. | YMXS, SPEC.md 4.5 |
 | loop row | The row a tick places the next at after the last row L of the running cut: the repeat row where the cut includes it, and the cut's first row where it excludes it; a source that plays once ends at L. | SPEC.md 1.11.4 |
-| mapping | One identity or transformation part per target value; an empty mapping means identity throughout. YMXR permits an optional transformation on the last value alone. | YMXS, SPEC.md 3.6.3; SPEC.md 1.10 |
+| mapping | A part for each register, 0 for the identity or the number of a transformation; a timer keeps a part for each register, the identity until a start or a change sets another. YMXR permits a transformation on the last register of the target alone. | YMXS, SPEC.md 3.6.3; SPEC.md 1.10 |
 | mapping column | Column 30 + i for effect i in version 10, and in version 11 where the tune maps a value. Bit 7 marks a set value; bits 6 to 0 select identity (0) or transformation 1 to T. Unset preserves the kept mapping. | SPEC.md 1.10 |
 | marker | Bit 7 of the column SPEC.md 2.1 names for a source's target, set in the last row alone: a tick tests it after the write; where the source repeats, the next tick reads row `RR`, and otherwise the timer stops. A counted source ends on its row count instead. | SPEC.md 3.2, 5 |
 | metadata | `R`, `C`, `RR` and `W`: the four values that describe a table. | terminology.md, 3. Tables, rows and procedures |
@@ -105,7 +105,7 @@ repository encodes YMXS's structure and reads DTX's table.
 | tone generator | One of the YM2149's three counters that flip their output at the end of each period, producing a square wave. | terminology.md, 1. The sound chip |
 | tone period | A voice's 12-bit divider: R0 and R1, R2 and R3, R4 and R5. | terminology.md, 1. The sound chip |
 | tracker | A program that produces tunes; its terms map onto the schema (R3.2). | requirements.md R3.2 |
-| transformation | An optional lookup table of 1 to 256 byte entries: source key k selects entry k. Version 10 numbers tables from 1 to 127 in YMXS first-use order; names are absent from the binary. | YMXS, SPEC.md 3.6.1; SPEC.md 3.4 |
+| transformation | An optional lookup table of 1 to 256 byte entries: source key k selects entry k. Version 10 numbers those a part selects from 1 to 127 in the order of the tune's list; names are absent from the binary. | YMXS, SPEC.md 3.6.1; SPEC.md 3.4 |
 | transformation index | A word T followed by T long offsets relative to the index. The header's long at 16 points to it in version 10, and in version 11 where the tune maps a value. | SPEC.md 3.4.2 |
 | tune | A rate and a table of rows, with a title, a composer and a writer for display (YMXS, SPEC.md 1.3); a tune file encodes the rate, the table and the title, as its name (SPEC.md 3.3). | YMXS, SPEC.md 1.3; SPEC.md 3 |
 | tune file | The values fixed for a tune, its name, its DTX3 table, one DTX1 table a source, in version 10 its transformations, and in version 11 its cuts and, where it maps a value, its transformations, in one file (SPEC.md 3.3, 3.4, 3.5). A bound tune adds DTX's reader to it. | SPEC.md 3.3 |

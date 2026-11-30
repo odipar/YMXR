@@ -1144,7 +1144,7 @@ final class ConsistencyTest {
         assertTrue(volume.find(), "writing.md 5.7 has no sample-volume formula");
         int denominator = Integer.parseInt(volume.group(1));
         int lastKey = Integer.parseInt(volume.group(2));
-        for (org.ymxs.YMXS.Transformation table : org.ymxs.Tunes.transformations(YmxsTest.fade())) {
+        for (Version12.Transformation table : Version12.transformations(YmxsTest.fade())) {
             int level = Integer.parseInt(table.name().substring(1));
             assertEquals(lastKey + 1, table.entries().size(), "5.7, volume table length");
             for (int key = 0; key <= lastKey; key++) {

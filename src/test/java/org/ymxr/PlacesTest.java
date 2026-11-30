@@ -23,7 +23,7 @@ final class PlacesTest {
      * timer that has run none.
      */
     private static byte[] written() {
-        Schema.Made made = Schema.of(YmxsTest.outsideRule3a());
+        Schema.Made made = Schema.of(Version12.read(YmxsTest.outsideRule3a()));
         byte[][] column = made.columns().column;
         int a = Columns.EFFECT + 2;
         int d = Columns.EFFECT + 4 + 2;
@@ -42,7 +42,7 @@ final class PlacesTest {
 
     @Test
     void aStartPastTheFilesSourcesIsALine() {
-        Schema.Made made = Schema.of(YmxsTest.outsideRule3a());
+        Schema.Made made = Schema.of(Version12.read(YmxsTest.outsideRule3a()));
         made.columns().column[Columns.EFFECT + 1][2] = (byte) (0x80 | 9);
         byte[] file = Tune.write(made.columns(), made.sources(), made.rate(), YmToYmxr.UNIT,
                 BuiltTunes.RING, new Report()).file();
@@ -59,8 +59,8 @@ final class PlacesTest {
                 assertEquals(List.of(), Check.places(TuneFile.read(file)), dump.toString());
             }
         }
-        byte[] ours = Tune.write(Schema.of(YmxsTest.outsideRule3a()).columns(),
-                Schema.of(YmxsTest.outsideRule3a()).sources(), 50, YmToYmxr.UNIT, BuiltTunes.RING,
+        byte[] ours = Tune.write(Schema.of(Version12.read(YmxsTest.outsideRule3a())).columns(),
+                Schema.of(Version12.read(YmxsTest.outsideRule3a())).sources(), 50, YmToYmxr.UNIT, BuiltTunes.RING,
                 new Report()).file();
         assertEquals(List.of(), Check.places(TuneFile.read(ours)),
                 "the writer's bit 5 puts every start inside rule 3");

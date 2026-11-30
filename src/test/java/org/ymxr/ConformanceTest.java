@@ -29,26 +29,25 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
-import org.ymxs.Tunes;
 import org.ymxs.YMXS.Cut;
-import org.ymxs.YMXS.Effect;
-import org.ymxs.YMXS.Mapping;
-import org.ymxs.YMXS.OneConnection;
-import org.ymxs.YMXS.Pair;
-import org.ymxs.YMXS.Part;
-import org.ymxs.YMXS.Recut;
+import org.ymxr.Version12.Effect;
+import org.ymxr.Version12.Mapping;
+import org.ymxr.Version12.OneConnection;
+import org.ymxr.Version12.Pair;
+import org.ymxr.Version12.Part;
+import org.ymxr.Version12.Recut;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
-import org.ymxs.YMXS.Retune;
-import org.ymxs.YMXS.Row;
+import org.ymxr.Version12.Remap;
+import org.ymxr.Version12.Retune;
+import org.ymxr.Version12.Row;
 import org.ymxs.YMXS.SetTone;
-import org.ymxs.YMXS.Single;
-import org.ymxs.YMXS.Start;
+import org.ymxr.Version12.Single;
+import org.ymxr.Version12.Start;
 import org.ymxs.YMXS.Timer;
-import org.ymxs.YMXS.Timing;
-import org.ymxs.YMXS.Transformation;
-import org.ymxs.YMXS.Two;
-import org.ymxs.YMXS.TwoConnection;
+import org.ymxr.Version12.Timing;
+import org.ymxr.Version12.Transformation;
+import org.ymxr.Version12.Two;
+import org.ymxr.Version12.TwoConnection;
 import org.ymxs.YMXS.Voice;
 
 /**
@@ -247,6 +246,11 @@ final class ConformanceTest {
      *  writer's unit, its columns made by the schema (doc/ymxs.md), and
      *  packed through the ring the writer chooses, the tune's title its
      *  name (tools.md 7). */
+    static Tune.Written schema(Version12.Tune tune) {
+        return schema(Version12.read(tune));
+    }
+
+    /** The same of a tune of version 13. */
     static Tune.Written schema(org.ymxs.YMXS.Tune tune) {
         Report report = new Report();
         Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, report));
@@ -281,7 +285,7 @@ final class ConformanceTest {
     /** A start of {@code source} on {@code register} with both resets. */
     private static Start start(Register register, Single source, int by, int count,
                                Mapping mapping) {
-        return Tunes.start(new OneConnection(Tunes.setting(register), source),
+        return Version12.start(new OneConnection(Version12.setting(register), source),
                 new Timing(Chip.prescaler(by), count, true, true), false, mapping);
     }
 
@@ -309,29 +313,29 @@ final class ConformanceTest {
      * byte-key ramp through two volume tables. The repeat row restarts
      * A, B and C and retunes D, preserving its kept mapping.
      */
-    static org.ymxs.YMXS.Tune mapped() {
-        Single pulse = Tunes.repeating("pulse", List.of(15, 12, 9, 6), 0);
-        Single square = Tunes.repeating("square 15", List.of(15, 0), 0);
+    static Version12.Tune mapped() {
+        Single pulse = Version12.repeating("pulse", List.of(15, 12, 9, 6), 0);
+        Single square = Version12.repeating("square 15", List.of(15, 0), 0);
         List<Integer> falling = new ArrayList<>();
         List<Integer> keys = new ArrayList<>();
         for (int r = 0; r < 16; r++) {
             falling.add(15 - r);
             keys.add(r * 17);
         }
-        Single fall = Tunes.once("fall", falling);
-        Single ramp = Tunes.repeating("ramp", keys, 0);
-        Pair arpeggio = new Pair("arpeggio", Tunes.repeating(
+        Single fall = Version12.once("fall", falling);
+        Single ramp = Version12.repeating("ramp", keys, 0);
+        Pair arpeggio = new Pair("arpeggio", Version12.repeating(
                 List.of(new Two(0x00, 2), new Two(0x80, 1), new Two(0x40, 1)), 0));
         List<Integer> raised = new ArrayList<>();
         for (int k = 0; k < 16; k++) {
             raised.add(Math.min(k + 1, 15));
         }
-        Mapping up = Tunes.mapping(Tunes.IDENTITY, new Transformation("coarse up", raised));
-        Start tone = Tunes.start(new TwoConnection(new SetTone(Voice.C), arpeggio),
+        Mapping up = Version12.mapping(Version12.IDENTITY, new Transformation("coarse up", raised));
+        Start tone = Version12.start(new TwoConnection(new SetTone(Voice.C, false), arpeggio),
                 new Timing(Chip.prescaler(200), 100, true, true), false, up);
-        Start fading = start(Register.R8, pulse, 50, 100, Tunes.mapping(volume(15)));
-        Start loud = start(Register.R9, square, 50, 140, Tunes.mapping(volume(10)));
-        Start sweep = start(Register.R10, ramp, 200, 192, Tunes.mapping(steps(false)));
+        Start fading = start(Register.R8, pulse, 50, 100, Version12.mapping(volume(15)));
+        Start loud = start(Register.R9, square, 50, 140, Version12.mapping(volume(10)));
+        Start sweep = start(Register.R10, ramp, 200, 192, Version12.mapping(steps(false)));
         List<Map<Timer, Effect>> effects = new ArrayList<>();
         for (int r = 0; r < 48; r++) {
             effects.add(new EnumMap<>(Timer.class));
@@ -340,9 +344,9 @@ final class ConformanceTest {
         for (int pass : new int[] {0, 30}) {
             for (int s = 0; s < fade.length; s++) {
                 effects.get(pass + 4 + 2 * s).put(Timer.A,
-                        new Remap(Tunes.mapping(volume(fade[s]))));
+                        new Remap(Version12.mapping(volume(fade[s]))));
             }
-            effects.get(pass + 14).put(Timer.A, new Remap(Tunes.NO_PARTS));
+            effects.get(pass + 14).put(Timer.A, new Remap(Version12.NO_PARTS));
         }
         for (int r : new int[] {0, REPEAT}) {
             effects.get(r).put(Timer.A, fading);
@@ -352,23 +356,23 @@ final class ConformanceTest {
         effects.get(2).put(Timer.C, new Remap(up));
         effects.get(4).put(Timer.C, tone);
         effects.get(FALL).put(Timer.B, start(Register.R9, fall, 200, 150,
-                Tunes.mapping(volume(5))));
-        effects.get(8).put(Timer.B, Tunes.start(new OneConnection(Tunes.setting(Register.R9),
+                Version12.mapping(volume(5))));
+        effects.get(8).put(Timer.B, Version12.start(new OneConnection(Version12.setting(Register.R9),
                 square), new Timing(Chip.prescaler(50), 140, false, true), true,
-                Tunes.mapping(volume(10))));
-        effects.get(PENDING).put(Timer.B, new Remap(Tunes.mapping(volume(12))));
+                Version12.mapping(volume(10))));
+        effects.get(PENDING).put(Timer.B, new Remap(Version12.mapping(volume(12))));
         effects.get(UNSET).put(Timer.B, start(Register.R9, square, 50, 140,
-                Tunes.mapping(volume(12))));
-        effects.get(16).put(Timer.D, new Remap(Tunes.mapping(steps(true))));
-        effects.get(20).put(Timer.C, Tunes.STOP);
+                Version12.mapping(volume(12))));
+        effects.get(16).put(Timer.D, new Remap(Version12.mapping(steps(true))));
+        effects.get(20).put(Timer.C, Version12.STOP);
         effects.get(REPEAT).put(Timer.C, tone);
         effects.get(REPEAT).put(Timer.D,
                 new Retune(new Timing(Chip.prescaler(200), 160, false, false)));
-        effects.get(36).put(Timer.B, new Remap(Tunes.mapping(volume(12))));
-        effects.get(38).put(Timer.C, new Remap(Tunes.NO_PARTS));
-        effects.get(40).put(Timer.D, new Remap(Tunes.mapping(steps(false))));
-        effects.get(44).put(Timer.B, new Remap(Tunes.mapping(volume(5))));
-        effects.get(44).put(Timer.C, Tunes.STOP);
+        effects.get(36).put(Timer.B, new Remap(Version12.mapping(volume(12))));
+        effects.get(38).put(Timer.C, new Remap(Version12.NO_PARTS));
+        effects.get(40).put(Timer.D, new Remap(Version12.mapping(steps(false))));
+        effects.get(44).put(Timer.B, new Remap(Version12.mapping(volume(5))));
+        effects.get(44).put(Timer.C, Version12.STOP);
         // the tones of the three voices on, voice C's period the one the
         // arpeggio's first row writes
         Map<Register, Integer> first = Map.of(Register.R0, 0x1C, Register.R1, 1,
@@ -378,8 +382,8 @@ final class ConformanceTest {
         for (int r = 0; r < effects.size(); r++) {
             rows.add(new Row(r == 0 ? first : Map.of(), effects.get(r), Set.of(), Map.of()));
         }
-        return new org.ymxs.YMXS.Tune("mapped", "", "ConformanceTest", 50,
-                Tunes.repeating(rows, REPEAT));
+        return new Version12.Tune("mapped", "", "ConformanceTest", 50,
+                Version12.repeating(rows, REPEAT));
     }
 
     /**
@@ -388,25 +392,25 @@ final class ConformanceTest {
      * by a recut to 16 to 31, then narrowed to 16 to 23 and to 20 to 23;
      * the last row stops it (YMXS, SPEC.md 3.7.4).
      */
-    static org.ymxs.YMXS.Tune cut() {
+    static Version12.Tune cut() {
         List<Integer> values = new ArrayList<>();
         for (int n = 0; n < 32; n++) {
             values.add(n < 16 ? n : 31 - n);
         }
-        Single triangle = Tunes.repeating("triangle", values, 0);
+        Single triangle = Version12.repeating("triangle", values, 0);
         List<Row> rows = new ArrayList<>();
         rows.add(new Row(Map.of(Register.R7, 63), Map.of(Timer.A, new Start(
-                new OneConnection(Tunes.setting(Register.R8), triangle),
-                new Timing(Chip.prescaler(4), 40, true, true), false, Tunes.NO_PARTS,
+                new OneConnection(Version12.setting(Register.R8), triangle),
+                new Timing(Chip.prescaler(4), 40, true, true), false, Version12.NO_PARTS,
                 new Cut(0, 15))), Set.of(), Map.of()));
         int[][] windows = {{2, 17}, {4, 19}, {6, 21}, {8, 23}, {10, 25}, {12, 27}, {14, 29},
                            {16, 31}, {16, 23}, {20, 23}};
         for (int[] one : windows) {
             rows.add(new Row(Map.of(), Map.of(Timer.A, new Recut(new Cut(one[0], one[1]))), Set.of(), Map.of()));
         }
-        rows.add(new Row(Map.of(Register.R8, 0), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()));
-        return new org.ymxs.YMXS.Tune("cut", "", "ConformanceTest", 50,
-                Tunes.repeating(rows, 0));
+        rows.add(new Row(Map.of(Register.R8, 0), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of()));
+        return new Version12.Tune("cut", "", "ConformanceTest", 50,
+                Version12.repeating(rows, 0));
     }
 
     /**
@@ -416,32 +420,32 @@ final class ConformanceTest {
      * under the cut 1 to 2, and a recut to 0 to 1 while it is pending. Timer B
      * starts the wave under its whole table. The last row stops both.
      */
-    static org.ymxs.YMXS.Tune cuts() {
-        Single wave = Tunes.repeating("wave", List.of(0, 5, 10, 15, 10, 5), 0);
-        Single fall = Tunes.once("fall", List.of(12, 8, 4, 0));
+    static Version12.Tune cuts() {
+        Single wave = Version12.repeating("wave", List.of(0, 5, 10, 15, 10, 5), 0);
+        Single fall = Version12.once("fall", List.of(12, 8, 4, 0));
         Timing both = new Timing(Chip.prescaler(4), 100, true, true);
         List<Map<Timer, Effect>> effects = new ArrayList<>();
         for (int r = 0; r < 5; r++) {
             effects.add(new EnumMap<>(Timer.class));
         }
-        effects.get(0).put(Timer.A, new Start(new OneConnection(Tunes.setting(Register.R8),
-                wave), both, false, Tunes.NO_PARTS, new Cut(1, 3)));
+        effects.get(0).put(Timer.A, new Start(new OneConnection(Version12.setting(Register.R8),
+                wave), both, false, Version12.NO_PARTS, new Cut(1, 3)));
         effects.get(1).put(Timer.A, new Recut(new Cut(0, 3)));
-        effects.get(1).put(Timer.B, new Start(new OneConnection(Tunes.setting(Register.R9),
-                wave), both, false, Tunes.NO_PARTS, new Cut(0, 5)));
-        effects.get(2).put(Timer.A, new Start(new OneConnection(Tunes.setting(Register.R8),
-                fall), new Timing(Chip.prescaler(4), 100, false, true), true, Tunes.NO_PARTS,
+        effects.get(1).put(Timer.B, new Start(new OneConnection(Version12.setting(Register.R9),
+                wave), both, false, Version12.NO_PARTS, new Cut(0, 5)));
+        effects.get(2).put(Timer.A, new Start(new OneConnection(Version12.setting(Register.R8),
+                fall), new Timing(Chip.prescaler(4), 100, false, true), true, Version12.NO_PARTS,
                 new Cut(1, 2)));
         effects.get(3).put(Timer.A, new Recut(new Cut(0, 1)));
-        effects.get(4).put(Timer.A, Tunes.STOP);
-        effects.get(4).put(Timer.B, Tunes.STOP);
+        effects.get(4).put(Timer.A, Version12.STOP);
+        effects.get(4).put(Timer.B, Version12.STOP);
         List<Row> rows = new ArrayList<>();
         for (int r = 0; r < effects.size(); r++) {
             rows.add(new Row(r == 0 ? Map.of(Register.R7, 63)
                     : r == 4 ? Map.of(Register.R8, 0, Register.R9, 0) : Map.of(), effects.get(r), Set.of(), Map.of()));
         }
-        return new org.ymxs.YMXS.Tune("cuts", "", "ConformanceTest", 50,
-                Tunes.repeating(rows, 0));
+        return new Version12.Tune("cuts", "", "ConformanceTest", 50,
+                Version12.repeating(rows, 0));
     }
 
     /** The tune of a fixture: converted from its dump, or built. */
@@ -758,13 +762,13 @@ final class ConformanceTest {
      */
     @Test
     void theDocumentsReadTheFiguresOfTheMappedTune() throws IOException {
-        List<Row> rows = Tunes.rows(mapped());
+        List<Row> rows = Version12.rows(mapped());
         List<String> through = new ArrayList<>();
         List<Integer> fade = new ArrayList<>();
         for (Timer timer : List.of(Timer.A, Timer.B)) {
             for (int r = 0; r < REPEAT; r++) {
                 Effect e = rows.get(r).effects().get(timer);
-                Mapping mapping = e == null ? null : Tunes.mapping(e);
+                Mapping mapping = e == null ? null : Version12.mapping(e);
                 if (mapping == null) {
                     continue;
                 }
@@ -789,8 +793,8 @@ final class ConformanceTest {
                 || !(ramp.mapping().parts().get(0) instanceof Transformation steps)) {
             throw new AssertionError("row 0 starts no source on Timer D through a transformation");
         }
-        int keys = Collections.max(Tunes.values(
-                java.util.Objects.requireNonNull(Tunes.source(ramp.connection()))));
+        int keys = Collections.max(Version12.values(
+                java.util.Objects.requireNonNull(Version12.source(ramp.connection()))));
         for (Path at : List.of(KIT.resolve("README.md"), KIT.resolve("SOURCES.md"))) {
             String text = Files.readString(at);
             int start = text.indexOf("### Mapped transformations");
@@ -850,12 +854,12 @@ final class ConformanceTest {
      */
     @Test
     void theMappedTuneRemapsWhileAStartIsPending() {
-        List<Row> rows = Tunes.rows(mapped());
+        List<Row> rows = Version12.rows(mapped());
         if (!(rows.get(FALL).effects().get(Timer.B) instanceof Start fall)) {
             throw new AssertionError("row " + FALL + " starts no source on Timer B");
         }
         Timing rate = fall.timing();
-        long ticks = (long) Tunes.size(fall.connection())
+        long ticks = (long) Version12.size(fall.connection())
                 * Chip.divides(rate.prescaler()) * Chip.ticks(rate.count());
         assertTrue(rate.timerReset() && ticks * mapped().rate()
                 > (long) (PENDING - FALL) * Chip.CLOCK, "the fall ends before row " + PENDING);

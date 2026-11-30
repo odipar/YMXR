@@ -114,6 +114,45 @@ rows of one column (DTX, abi.md 4).
   left out its first ring, of 60, 68 or 76 bytes, with the note. A table at
   unit 1, and one of 30, 34 or 38 columns at unit 2, packs as in 0.23.0.
 
+YMXS 0.13.0 (odipar/YMXS#127, #128): the tools read version 13 of YMXS and
+versions 3 to 12 as before, and `ym-to-ymxs` writes version 13 (ymxs.md).
+Version 13 changes the form of the structure and keeps its meaning, so a
+tune converts to the YM2149 writes of 0.23.0.
+
+- **A start and a change.** A start runs with the target, the prescaler,
+  the count and the parts its timer keeps after its row, and a change on
+  an idle timer sets those values and leaves the rate columns unset: the
+  next start writes them (SPEC.md 6, rules 2(l) and 4(e)). A start sets
+  bit 6 of its control column where the structure sets `timerReset` (rule
+  3). YMXS's rule 4 required `timerReset` of every start on a stopped
+  timer, and there the player writes the same at either value of the bit.
+- **The errors of the writer** (SPEC.md 6.5, tools.md 7.1): a start on
+  `syncVoiceA` to `syncVoiceC`, targets 28 to 30, and a value a start
+  leaves to its timer, a sync length, or the rate or the parts a change
+  sets, that differs between the first pass and the loop where a column
+  of a row is one value. YMXS's rule 5 goes, and with it the warning on a
+  change of an idle timer, which `transformations.json` of YMXS's kit had.
+- **The output against the Go tools of 0.23.0.** The 555 dumps of
+  `ym/test` and the corpus, through `ym-to-ymxr` and through `ym-to-ymxs`
+  and `ymxs-to-ymxr`: 1,110 tune files, each the same bytes. 33 JSON
+  files, each as version 12 and as version 13 out of YMXS's `ymxs-merge`,
+  through `ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg`: 31 convert,
+  and 2 are an error in both releases. Of the 62 tune files 46 are the
+  same bytes, and 16, of 8 tunes with a sync length above 1, differ by the
+  ring above and have the same record under the `ymxr-trace` of 0.23.0,
+  frame for frame. Of the 62 SNDH files 46 are the same bytes and those 16
+  differ by the ring; the 62 programs differ by the 24 bytes of the stub
+  above. Each file that differs is the same bytes as main's before this
+  change.
+- **The player against the record.** The rig's `-kit` played 50 of those
+  tune files, the 22 of the 11 dumps of `ym/test` and 28 of version 13, a
+  tune each, every frame as the record has it. The 29th, a tune of 80,048
+  bytes that maps a value, is past the reach of a displacement in the
+  rig's link of the player with the lookup in, and its tune file and SNDH
+  file are the same bytes as 0.23.0's. `-hatari` played 28 tunes through
+  `ymxr-sndh` and `ymxr-prg` under Hatari, 2,000 frames each, every chip
+  write as the specification reads.
+
 ## Published
 
 ### 0.23.0, 2026-11-29

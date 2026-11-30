@@ -347,13 +347,20 @@ row of the structure where it arises, numbered before the padding:
 | condition | line |
 |---|---|
 | the tune starts more than 127 sources | `the tune runs N sources, and a source column numbers 127` |
-| the tune has more than 127 transformations, and a `Start`, or a `Remap` on a timer of the tune, maps through one | `the tune maps through N transformations, and a mapping column numbers 127` |
+| the tune has more than 127 transformations a part selects, and a `Start`, or a `Change` on a timer of the tune, maps through one | `the tune maps through N transformations, and a mapping column numbers 127` |
 | row N has a count outside 0 to 255 | `row N: a count of C, and the count column reaches 0 to 255` |
-| row N performs a `Start`, or a `Remap` on a timer of the tune, whose mapping has a transformation for value I, before the last value J of the target | `row N: the mapping maps value I of <target>, and a mapping column maps its value J alone` |
-| row N performs a `Start` on a target of a sync, or a `Remap` on a timer of the tune whose target is one, through a transformation | `row N: the mapping maps <target> through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
-| row N starts a target of a sync under a cut other than the whole table of its source, or recuts a timer whose last start is on one | `row N: <target> runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
+| row N performs a `Start`, or a `Change` on a timer of the tune, whose parts have a transformation for the register of value I, before the last value J of the target | `row N: the mapping maps value I of <target>, and a mapping column maps its value J alone` |
+| row N performs a `Start` on a target of a sync, or a `Change` of the mapping on a timer of the tune whose target is one, through a transformation | `row N: the mapping maps <target> through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
+| row N starts a target of a sync under a cut other than the whole table of its source, or changes the cut of a timer whose last start is on one | `row N: <target> runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
 | row N starts a target of a sync deferred | `row N: <target> starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
-| a source runs on a target past 27 | `the source <source> runs on <target>, a target this version leaves to a later one (SPEC.md section 8)` |
+| row N starts Timer X on `syncVoiceA` to `syncVoiceC`, targets 28 to 30 (SPEC.md 6, rule 2(k)) | `row N: Timer X starts on <target>, and the player has no routine for targets 28 to 30` |
+| row N starts Timer X and writes its control column, and the prescaler the timer keeps after the row has divisor D in the first pass and E in the loop (SPEC.md 6, rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
+| row N starts Timer X and leaves the column of <field> unset, `the target the timer keeps`, `the prescaler the timer keeps`, `the count the timer keeps` or `the transformation the timer keeps for Rn`, A after the row in the first pass and B in the loop, and the player keeps another value there in a pass (SPEC.md 6, rule 2(l)) | `row N: Timer X starts with <field>, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
+| voice V, which a frame or a tick syncs, has the sync length A after row N in the first pass and B in the loop (SPEC.md 1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
+| row N changes the mapping on Timer X, whose effect may run on <targets>, to parts of two numbers for their last registers, or to a part for the last register of one alone (SPEC.md 6, rule 2(g)) | `row N: Timer X changes the parts of an effect on <targets> to other parts for their last values, and a mapping column is one number a row` |
+| row N changes the rate on Timer X and writes its control column, and the timer runs in one pass and is idle in the other (SPEC.md 6, rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
+| row N changes the rate on Timer X without a prescaler and writes its control column, and the select it counts at is open (SPEC.md 6, rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
+| row N changes the rate on Timer X with `timerReset` and without a count, and the count it counts at is open (SPEC.md 6, rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
 | a source runs on two targets whose markers are in different columns | `the source <source> runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
 | a source runs on `setR7` and on `setR0`, `setR2`, `setR4`, `setR11` or `setR12` | `the source <source> runs on setR7 and on <target>, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
 | a marked source has a value past 127 in its marker's column | `the source <source> has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
@@ -1082,7 +1089,7 @@ and the others wait for, one second at a time, up to 180 seconds, after
 which a waiting process writes `run: a build has kept <lock> for three
 minutes` and exits with 2. Then it runs the class with `java -ea`. The build
 needs Java 23, Maven, rmac (`-Drmac=PATH` names another), and DTX `0.12.0`
-and YMXS `0.12.0` in the local Maven repository, `mvn install` in each
+and YMXS `0.13.0` in the local Maven repository, `mvn install` in each
 checkout. `.github/workflows/test.yml` does that on GitHub runners, in jobs
 that run at once, each with Go, rmac, unicorn and DTX's `dtx-write` on it so
 that no check skips: `bin/suite` (19.6) with `-Drig.shard=none`, every test
@@ -1100,7 +1107,7 @@ test.yml`.
 **19.3 A Go tool** is one executable, built from `go/` by `go build
 ./cmd/...`, with the 68000 binaries and DTX's forty images embedded; it runs
 by itself. The Go tree requires the modules `github.com/odipar/dtx/go
-v0.12.0` and `github.com/odipar/ymxs/go v0.12.0`, which a build fetches.
+v0.12.0` and `github.com/odipar/ymxs/go v0.13.0`, which a build fetches.
 
 **19.4 Parity.** `ParityTest` runs the two trees on one input and
 requires the same exit code, the same bytes on standard output and, with

@@ -215,7 +215,7 @@ rows set the column while copy from frame runs on the register (rule
 | 5 to 0 | the value, bits 5 to 0 of R7 (YMXS, SPEC.md 2.4) |
 
 **1.4.2** Bits 7 and 6 of R7 are the directions of the two I/O ports
-(YMXS, SPEC.md 2.4, 8.8). A player writes both as 1 on every write of R7 a
+(YMXS, SPEC.md 2.4, 8.7). A player writes both as 1 on every write of R7 a
 row makes (4.4 step 5), the directions of an Atari ST; a reader reports
 bits 5 to 0 (7.3). A tick of a counted source on `setR7` writes bits 7 and
 6 of each row as the row has them (2.1.5, 5.1), so the two bits are in the
@@ -468,8 +468,8 @@ sync length less 1, 0 to 15, and bits 7 to 4 are unassigned; the column
 has no set bit, and a player reads it on every row. In version 14 the sync
 length is 2 where bit 4 of the voice's coarse column is 1 and 1 where it
 is 0, a bit a player reads on every row (1.1.4); in version 13 every sync
-length is 1. A writer writes the row's `syncSteps` of each voice (YMXS,
-SPEC.md 1.6), and 1 for a voice the row leaves out.
+length is 1. In each row a writer writes the sync length each voice has
+after the row (YMXS, SPEC.md 1.6).
 
 **1.12.3** A *sync* of a voice with sync length n writes the two registers
 of its period, R0 and R1 for voice A, R2 and R3 for voice B, R4 and R5 for
@@ -689,8 +689,9 @@ a cut 1 to 127 the tick that reads the last row of the cut does these in
 place of the tick that reads row R - 1, and places the next at the loop
 row of the cut (1.11.4).
 
-**3.1.5** A writer numbers the sources in first-start order (YMXS,
-SPEC.md 1.9).
+**3.1.5** A writer numbers the sources a row starts from 1, in the order
+a row first starts each, row order then timer order A to D; a source no
+row starts is left out (YMXS, SPEC.md 1.9).
 
 **3.1.6** A counted source is one whose rows have no marker: each of the
 eight bits of a row is a value, where the marker of 3.2.1 requires bit 7.
@@ -952,12 +953,12 @@ bytes of the name at 16, and the DTX3 table at 40.
 **3.4.1** A version 10 tune file, and a version 11 tune file where bit 5
 of the effects used is 1, has T transformations, 1 to 127. Transformation
 n has E byte entries, 1 to 256; source key k selects entry k, with the
-output bits defined in 2.1.5. Number transformations in the order of YMXS,
-SPEC.md 1.9: first use in row order, then timer order A to D, then
-mapping-part order. Omit identity parts and repeated equal
-transformations. Equality compares names and entries, including entry
-count and order. Names are absent from the binary file. Versions 7 to 9,
-and version 11 where bit 5 is 0, have no transformation index or entries.
+output bits defined in 2.1.5. A writer numbers the transformations a part
+of a start or a change selects from 1, in the order of the tune's list
+(YMXS, SPEC.md 1.9); a transformation no part selects is left out, and
+two transformations of equal names and entries are two. Names are absent
+from the binary file. Versions 7 to 9, and version 11 where bit 5 is 0,
+have no transformation index or entries.
 
 **3.4.2** The long at 16 is O, the offset of the transformation index: a
 word T at O, then T longs, the offset of each transformation counted
@@ -1193,7 +1194,7 @@ With T, S and K unset, N at 0, and M and X unset, the effect continues
 unchanged.
 
 Note: step 4 before step 5 loads the count before the select starts a
-stopped timer (YMXS, SPEC.md 3.4.1 and 8.5).
+stopped timer (YMXS, SPEC.md 3.4.1 and 8.4).
 
 Note: without step 7 the voice keeps the period it had before the start
 until the first tick, one period later (YMXS, SPEC.md 3.9.5).
@@ -1287,7 +1288,7 @@ When RR is below R, the frame after row R - 1 reads row RR and performs it
 as any row. The wrap preserves timers, places, running cuts, pending
 starts and the kept target, source, select, count, mapping and cut of each
 effect (4.1 step 4; YMXS, SPEC.md 4.5). YMXS, SPEC.md 6 rules 1(d) and
-6(a) define the repeat row's operations on a running timer.
+3(a) define the repeat row's operations on a running timer.
 
 ### 4.6 The end
 
@@ -1507,10 +1508,10 @@ numbers the maps assign.**
 
 - 2(a) A row leaves the target, control, count, mapping and cut columns of
   an effect whose bit of the effects used (3.3) is 0 unset, and its source
-  column unset or set to 0, a stop (YMXS rule 6(a)); a player leaves the
+  column unset or set to 0, a stop (YMXS rule 3(a)); a player leaves the
   columns of such an effect unread (4.2), and a reader records the stop
-  (7.3). A writer leaves out a remap or a recut on the timer of such an
-  effect, a timer outside the tune (YMXS, SPEC.md 1.10, 4.3).
+  (7.3). A writer leaves out a `Change` on the timer of such an effect, a
+  timer outside the tune (YMXS, SPEC.md 1.10, 4.3).
 - 2(b) A source column is 0 or 1 to S, S the source count (3.3); a target
   column is a target this version encodes, 0 to 24, and 25 to 27 in
   versions 13 to 15 (2.1); a mapping column is 0 to T, T the
@@ -1521,8 +1522,9 @@ numbers the maps assign.**
   (4.5). A writer reads the rows in order with the kept target of each
   effect, a target number or *open*, which differs from every number,
   open at row 0 and at the repeat row. It sets the target column on a
-  start whose target differs from the kept target, which is then the
-  start's target.
+  start with a target that differs from the kept target, which is then
+  the start's target; a start without a target leaves the column unset
+  (2(l)).
 - 2(d) A target of two registers names one column for the marker (2.1),
   so a source of two columns runs on the tone targets, on the noise
   targets or on `setEnvelope`, and on one of the three alone.
@@ -1550,88 +1552,108 @@ numbers the maps assign.**
   are 0 and pending is *none*. A value may also be *open*, unequal to
   every mapping number; pending may be a number, open or none. The rows
   alone cannot determine when a deferred start reaches its boundary.
-  Apply these rules, writing the set bit and mapping number together:
+  The mapping of a start is the number (3.4.1) of the part the timer
+  keeps after its row for the last register of its target (YMXS, SPEC.md
+  1.7), and the mapping of a change on a timer of the tune is the number
+  of its part for the last register of the target the effect runs on,
+  where it lists one. Apply these rules, writing the set bit and mapping
+  number together:
   - a start writes it where its mapping differs from the kept mapping,
     which is then the start's mapping. A start with `deferred` clear
     makes the running mapping the start's and the pending mapping none; a
     deferred start makes the pending mapping the start's, and leaves the
     running mapping as it is where that is the start's mapping and opens
     it otherwise.
-  - a remap on a timer of the tune, idle or running, writes it with the
-    source column unset where its mapping differs from the running
-    mapping, and is left out otherwise. A remap written makes the kept
-    mapping the remap's, and the running mapping the remap's where the
-    pending mapping is none or the remap's, and open otherwise.
+  - a change of the mapping on a timer of the tune, idle or running,
+    writes it with the source column unset where its mapping differs from
+    the running mapping, and is left out otherwise. A change written makes
+    the kept mapping its mapping, and the running mapping its mapping
+    where the pending mapping is none or its mapping, and open otherwise.
   - a stop leaves it unset (rule 3(c)), makes the pending mapping none
     and the running mapping the kept mapping.
   - the repeat row opens the three values of each effect a start or a
-    remap on a timer of the tune maps through a transformation, so the
-    first start or remap at or after the repeat row writes the column.
-    Every other effect keeps 0, and its mapping column is 0 in every row.
-- 2(h) A start, and a remap on a timer of the tune, map the last value of
-  the target alone (1.10.1); a mapping with a transformation for another
-  value is an error of the writer (6.5). In the column of the last value,
-  a source an effect maps through transformation n has keys of it, 0 to
-  its last key (YMXS, SPEC.md 3.6.5), each written as 2.1.5 reads it: the
-  key in bits 6 to 0 of the marker's column of a marked source, 0 to 127;
-  k + 192 for key k on `setR7` (rule 2(f)); the key, 0 to 255, in every
-  other column. A key of 128 or more in the marker's column is an error of
-  the writer (6.5), except in a source of one column that every start maps
-  through a transformation, which a writer writes counted (3.1.6).
+    change on a timer of the tune maps through a transformation, so the
+    first start or change of the mapping at or after the repeat row
+    writes the column. Every other effect keeps 0, and its mapping column
+    is 0 in every row.
+- 2(h) A start, and a change of the mapping on a timer of the tune, map
+  the last value of the target alone (1.10.1); a part with a
+  transformation for another value is an error of the writer (6.5). In
+  the column of the last value, a source an effect maps through
+  transformation n has keys of it, 0 to its last key (YMXS, SPEC.md
+  3.6.5), each written as 2.1.5 reads it: the key in bits 6 to 0 of the
+  marker's column of a marked source, 0 to 127; k + 192 for key k on
+  `setR7` (rule 2(f)); the key, 0 to 255, in every other column. A key of
+  128 or more in the marker's column is an error of the writer (6.5),
+  except in a source of one column that every start maps through a
+  transformation, which a writer writes counted (3.1.6).
 - 2(i) Every cut 1 to 127 a start selects has its first and last rows in
-  the rows of the source started, and every cut a recut selects in the
-  rows of each source a start on its timer starts (YMXS, SPEC.md 1.11). An
-  unset cut column reuses the kept cut, including after the wrap. A writer
-  reads the rows in order with three values an effect: the *kept* cut for
-  later starts, the *running* cut for current ticks, and the *pending* cut
-  for a deferred start, kept and running 0 and pending *none* at row 0;
-  each value is a cut number or *open*, which differs from every number,
-  and pending may also be none. The value of a start is 0 where its cut is
-  the whole table of its source and the number of its cut otherwise, and
-  the value of a recut the number of its cut (3.5.1). It writes the set
-  bit and the value together:
+  the rows of the source started, and every cut a change of the cut
+  selects in the rows of each source a start on its timer starts (YMXS,
+  SPEC.md 1.11). An unset cut column reuses the kept cut, including after
+  the wrap. A writer reads the rows in order with three values an effect:
+  the *kept* cut for later starts, the *running* cut for current ticks,
+  and the *pending* cut for a deferred start, kept and running 0 and
+  pending *none* at row 0; each value is a cut number or *open*, which
+  differs from every number, and pending may also be none. The value of a
+  start is 0 where it has no cut or its cut is the whole table of its
+  source and the number of its cut otherwise, and the value of a change of
+  the cut the number of its cut (3.5.1). It writes the set bit and the
+  value together:
   - a start writes the column where its value differs from the kept cut,
     which is then the start's value. A start with `deferred` clear makes
     the running cut the start's and the pending cut none; a deferred start
     makes the pending cut the start's, and leaves the running cut as it is
     where that is the start's value and opens it otherwise.
-  - a recut on a timer of the tune, idle or running, writes the column
-    with the source column unset where its value differs from the running
-    cut, and is left out otherwise. A recut written makes the kept cut its
-    value, and the running cut its value where the pending cut is none or
-    its value, and open otherwise.
+  - a change of the cut on a timer of the tune, idle or running, writes
+    the column with the source column unset where its value differs from
+    the running cut, and is left out otherwise. A change written makes the
+    kept cut its value, and the running cut its value where the pending
+    cut is none or its value, and open otherwise.
   - a stop leaves the column unset (rule 3(c)), makes the pending cut none
     and the running cut the kept cut.
   - the repeat row opens the three values of each effect a start or a
-    recut on a timer of the tune runs under a cut 1 to 127, so the first
-    start or recut at or after the repeat row writes the column. Every
-    other effect keeps 0, and its cut column is 0 in every row.
+    change on a timer of the tune runs under a cut 1 to 127, so the first
+    start or change of the cut at or after the repeat row writes the
+    column. Every other effect keeps 0, and its cut column is 0 in every
+    row.
 - 2(j) A start of copy from frame runs under cut 0 (3.1.7). Through
-  transformation n, on a start or a remap of its timer while copy from
-  frame is the last start on the timer in row order, the key of 2.1.5 of
-  each value a row sets on the register of the target's last value, and of
-  its frame value 0, is at most E - 1 of transformation n.
+  transformation n, on a start or a change of the mapping on its timer
+  while copy from frame is the last start on the timer in row order, the
+  key of 2.1.5 of each value a row sets on the register of the target's
+  last value, and of its frame value 0, is at most E - 1 of
+  transformation n.
 - 2(k) A start on a target of a sync, 25 to 27, runs through mapping 0
-  under cut 0 and is not deferred, and while it runs no row remaps its
-  timer to a transformation or recuts it (section 8).
+  under cut 0 and is not deferred, and while it runs no row changes the
+  mapping of its timer to a transformation or changes its cut (section
+  8). A start on `syncVoiceA` to `syncVoiceC`, YMXS targets 28 to 30, is
+  an error of the writer (6.5).
+- 2(l) A start runs with the target, the prescaler, the count and the
+  parts the timer keeps after its row (YMXS, SPEC.md 1.7), and a column is
+  one value a row. Where one of them differs between the first pass and
+  the loop, the start leaves its column unset and the player reads the
+  value it keeps there; a start where that value differs from the
+  structure's in a pass is an error of the writer (6.5), and so is a start
+  that writes the control column where the prescaler differs between the
+  passes.
 
 **Rule 3: a start sets bit 5 of the control column where the structure
-sets `placeReset`, and bit 6 where the timer is stopped** (YMXS rules 3
-and 4).
+sets `placeReset`, and bit 6 where it sets `timerReset`** (YMXS, SPEC.md
+3.4).
 
 - 3(a) A start with bit 5 at 0 leaves the place at its row number modulo
   R of the source it starts (1.8.4), on any kept target; a stop between
   two starts leaves the place as it is (YMXS, SPEC.md 3.4.3).
 - 3(b) A timer is stopped before its first start, after a stop, and
-  after its source that plays once has run out (5.1 step 5). Where the
-  rows leave open whether a source has run out at the start row, bit 6
-  at either value is correct: a stopped timer starts on the select
-  either way (4.3 step 5).
+  after its source that plays once has run out (5.1 step 5). A start on
+  a stopped timer writes both rate columns (rule 4(e)), so it starts the
+  timer on the select and the count with bit 6 at either value (4.3 step
+  5; YMXS, SPEC.md 3.4.1).
 - 3(c) A stop leaves the control column, the count column, the mapping
   column and the cut column unset.
 
 **Rule 4: a row sets a rate column on the start row of its effect or
-while the effect runs** (YMXS rule 5).
+while the effect runs** (YMXS, SPEC.md 4.3).
 
 - 4(a) The first start on an effect sets the control column and the
   count column: the kept select and count are 0 until a row sets them,
@@ -1655,19 +1677,29 @@ while the effect runs** (YMXS rule 5).
   a start's `deferred`, bit 4 where the row writes a count of 0 (rule 5),
   and bits 2 to 0 the operation's select; a count column it writes is the
   operation's count.
-  - a start writes both columns where it sets `timerReset` or
-    `placeReset`, where it is deferred, where the timer is not counting,
-    or where its select differs from the kept select or its count from
-    the kept count, and leaves both unset otherwise. A start with
-    `deferred` clear then makes the kept select and count the start's,
-    and counting true where its source repeats and false where it plays
-    once; a deferred start opens the kept select and count and makes
+  - the select and the count of a start are those of the prescaler and
+    the count the timer keeps after its row, each open where it differs
+    between the passes (2(l)). A start writes both columns where it sets
+    `timerReset` or `placeReset`, where it is deferred, where the timer
+    is not counting, or where its select differs from the kept select or
+    its count from the kept count, and leaves both unset otherwise. A
+    start with `deferred` clear then makes the kept select and count the
+    start's, and counting true where its source repeats and false where it
+    plays once; a deferred start opens the kept select and count and makes
     counting false (4(d)).
-  - a retune writes the count column where its count differs from the
-    kept count, and the control column where it sets `timerReset` or
-    `placeReset`, where its select differs from the kept select, or where
-    it writes a count of 0. It then makes the kept select and count the
-    retune's, and leaves counting as it is.
+  - a change on a running timer of the tune writes the count column
+    where it has a count that differs from the kept count, and the
+    control column where it sets `timerReset` or `placeReset`, where it
+    has a prescaler whose select differs from the kept select, or where it
+    writes a count of 0, with the kept select where it has no prescaler.
+    It then makes the kept select and count those it has, and leaves
+    counting as it is. A change on an idle timer leaves both columns
+    unset and the three values as they are: the timer stays idle, and the
+    next start writes the values it keeps (YMXS, SPEC.md 4.3). A change
+    that writes the control column at a row where the timer runs in one
+    pass and is idle in the other, where the kept select is open, or,
+    with `timerReset` and no count, where the kept count is open, is an
+    error of the writer (6.5).
   - a stop leaves both columns unset (rule 3(c)) and makes counting
     false.
   - the repeat row opens the kept select where its value before the
@@ -1677,9 +1709,9 @@ while the effect runs** (YMXS rule 5).
     equal to its value after row R - 1 is left as it is: the second pass
     starts from that value, as the first does. The value after row R - 1
     is the one the last operation of rows 0 to R - 1 that sets it leaves:
-    for the kept select and count the last start or retune, for counting
-    the last start or stop; where no row sets it, it is its value at row
-    0.
+    for the kept select and count the last start or change on a running
+    timer, for counting the last start or stop; where no row sets it, it
+    is its value at row 0.
 
 **Rule 5: a row that sets a count of 0 sets bit 4 of the control column
 with it.** A row that leaves the control column unset sets a count of 1
@@ -1804,14 +1836,21 @@ N is a row of the structure, numbered before the padding of 6.3.
 | condition | reported as |
 |---|---|
 | the structure has N sources, above 127 (2.2.2) | `the tune runs N sources, and a source column numbers 127` |
-| the structure has N transformations, above 127, and a start, or a remap on a timer of the tune, maps through a transformation (1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
-| the structure has N cuts that need a number, above 127: the distinct first and last rows of the starts under a cut other than the whole table of their source and of the recuts on a timer of the tune (1.11.1, 3.5.1) | `the tune cuts through N cuts, and a cut column numbers 127` |
-| row N starts TARGET, a target of a sync, under a cut other than the whole table of its source, or recuts a timer whose last start before row N is on one (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
+| a part of a start or a change selects N transformations, above 127 (3.4.1), and a start, or a change of the mapping on a timer of the tune, maps through a transformation (1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
+| the structure has N cuts that need a number, above 127: the distinct first and last rows of the starts under a cut other than the whole table of their source and of the changes of the cut on a timer of the tune (1.11.1, 3.5.1) | `the tune cuts through N cuts, and a cut column numbers 127` |
+| row N starts TARGET, a target of a sync, under a cut other than the whole table of its source, or changes the cut of a timer whose last start before row N is on one (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
 | row N starts TARGET, a target of a sync, deferred (rule 2(k)) | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
 | row N sets a count C outside 0 to 255 (1.9.1) | `row N: a count of C, and the count column reaches 0 to 255` |
-| row N performs a start, or a remap on a timer of the tune, whose mapping has a transformation as a part before the last, part J (1.10.1); I the first such part; TARGET the start's target, and for a remap the target of the last start on its timer before row N, or of the first start on it where none comes before | `row N: the mapping maps value I of TARGET, and a mapping column maps its value J alone` |
-| row N performs a start on TARGET, a target of a sync, or a remap on a timer of the tune whose target is one, through a transformation (rule 2(k)) | `row N: the mapping maps TARGET through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
-| source NAME runs on TARGET, a target past 27 (2.1) | `the source NAME runs on TARGET, a target this version leaves to a later one (SPEC.md section 8)` |
+| row N performs a start, or a change of the mapping on a timer of the tune, with a part other than the identity for the register of value I of TARGET, I before the last value J (1.10.1); I the first such value; TARGET the target the start runs on, and for a change each target the effect may run on at row N in turn | `row N: the mapping maps value I of TARGET, and a mapping column maps its value J alone` |
+| row N performs a start on TARGET, a target of a sync, or a change of the mapping on a timer of the tune whose target is one, through a transformation (rule 2(k)) | `row N: the mapping maps TARGET through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
+| row N starts Timer X on TARGET, `syncVoiceA` to `syncVoiceC`, YMXS targets 28 to 30 (rule 2(k)) | `row N: Timer X starts on TARGET, and the player has no routine for targets 28 to 30` |
+| row N starts Timer X and writes its control column, and the prescaler the timer keeps after the row has the divisor D in the first pass and E in the loop, D other than E (rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
+| row N starts Timer X and leaves the column of FIELD unset, FIELD `the target the timer keeps`, `the prescaler the timer keeps`, `the count the timer keeps` or `the transformation the timer keeps for Rn`, Rn the last register of the target; FIELD is A after the row in the first pass and B in the loop, each a target's name, `divisor D` or a number, and the value the player keeps there differs from it in a pass (rule 2(l)) | `row N: Timer X starts with FIELD, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
+| voice V, which a frame or a tick syncs, has the sync length A after row N in the first pass and B in the loop, A other than B (1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
+| row N changes the mapping on Timer X, whose effect may run on TARGETS, the names joined by `or`, and the change lists parts of two numbers for their last registers, or a part for the last register of one and none for that of another (rule 2(g)) | `row N: Timer X changes the parts of an effect on TARGETS to other parts for their last values, and a mapping column is one number a row` |
+| row N changes the rate on Timer X and writes its control column, and the timer runs in one pass and is idle in the other (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
+| otherwise, row N changes the rate on Timer X without a prescaler and writes its control column, and the kept select is open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
+| otherwise, row N changes the rate on Timer X with `timerReset` and without a count, and the kept count is open (rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
 | source NAME runs on two targets whose markers are columns A and B, A other than B (rule 2(d)) | `the source NAME runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
 | source NAME runs on `setR7` and on TARGET, `setR0`, `setR2`, `setR4`, `setR11` or `setR12` (2.1.2, rule 2(f)) | `the source NAME runs on setR7 and on TARGET, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
 | a marked source NAME has the value V, above 127, in row R of column C, its marker's column (3.2.1) | `the source NAME has the value V in row R of column C, and bit 7 of the marker's column is the marker` |

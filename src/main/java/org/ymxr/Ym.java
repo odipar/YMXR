@@ -6,18 +6,20 @@ import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.Set;
 import org.ymxs.Chip;
 import org.ymxs.Tunes;
-import org.ymxs.YMXS.Effect;
-import org.ymxs.YMXS.OneConnection;
+import org.ymxs.YMXS.Change;
+import org.ymxs.YMXS.Operation;
+import org.ymxs.YMXS.Prescaler;
 import org.ymxs.YMXS.Register;
 import org.ymxs.YMXS.Row;
-import org.ymxs.YMXS.Single;
 import org.ymxs.YMXS.Source;
+import org.ymxs.YMXS.Start;
+import org.ymxs.YMXS.Stop;
 import org.ymxs.YMXS.Table;
-import org.ymxs.YMXS.Timing;
 import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Tune;
 
@@ -56,7 +58,10 @@ final class Ym {
     static Tune read(YmDump.Song song, Sources sources, int repeat, Report report) {
         int frames = song.frames();
         List<Row> rows = new ArrayList<>();
-        Map<Integer, Single> made = new LinkedHashMap<>();
+        Map<Integer, Source> made = new LinkedHashMap<>();
+        // The sources in the order a row first starts each, which a start
+        // selects by number (YMXS, SPEC.md 1.9).
+        List<Source> started = new ArrayList<>();
         int[] wrote = new int[14];
         Arrays.fill(wrote, -1);
         Effects.Slot[] running = {Effects.Slot.EMPTY, Effects.Slot.EMPTY};
@@ -122,7 +127,7 @@ final class Ym {
                     slot[i] = Effects.Slot.EMPTY;
                 }
             }
-            Map<Timer, Effect> effects = new EnumMap<>(Timer.class);
+            Map<Timer, Operation> effects = new EnumMap<>(Timer.class);
             int owned = 0;
             for (int i = 0; i < 2; i++) {
                 Timer timer = Schema.timer(i);
@@ -171,12 +176,18 @@ final class Ym {
                         boolean unmoved = !keyframe && slot[i].kind() == Effects.SID
                                 && lastKind[i] == Effects.SID
                                 && lastTarget[i] == slot[i].target();
-                        effects.put(timer, Tunes.start(new OneConnection(
-                                Tunes.setting(Chip.register(slot[i].target())),
-                                source(made, sources, number[i])),
-                                new Timing(Chip.prescaler(Columns.PRESCALER[slot[i].select()]),
-                                        slot[i].count(), stopped, !unmoved), false,
-                                Tunes.NO_PARTS));
+                        Source source = source(made, sources, number[i]);
+                        if (!started.contains(source)) {
+                            started.add(source);
+                        }
+                        // the mapping and the cut left: no row of a dump maps
+                        // a value, and a start without a cut runs under the
+                        // whole table
+                        effects.put(timer, new Start(started.indexOf(source) + 1,
+                                Optional.of(Tunes.setting(Chip.register(slot[i].target()))),
+                                false, new Change(Optional.of(prescaler(slot[i])),
+                                        OptionalInt.of(slot[i].count()), Map.of(),
+                                        Optional.empty(), stopped, !unmoved)));
                         running[i] = slot[i];
                         runningNumber[i] = number[i];
                         lastKind[i] = slot[i].kind();
@@ -188,9 +199,7 @@ final class Ym {
                         }
                     } else if (slot[i].select() != selectHeld[i]
                             || slot[i].count() != countHeld[i]) {
-                        effects.put(timer, new org.ymxs.YMXS.Retune(
-                                new Timing(Chip.prescaler(Columns.PRESCALER[slot[i].select()]),
-                                        slot[i].count(), false, false)));
+                        effects.put(timer, Tunes.bend(prescaler(slot[i]), slot[i].count()));
                     }
                     selectHeld[i] = slot[i].select();
                     countHeld[i] = slot[i].count();
@@ -226,10 +235,10 @@ final class Ym {
         // setting; the row leaves an effect that did neither, or that the
         // tune never runs, alone.
         if (repeat < frames) {
-            Map<Timer, Effect> keyframe = new EnumMap<>(rows.get(repeat).effects());
+            Map<Timer, Operation> keyframe = new EnumMap<>(rows.get(repeat).operations());
             for (int i = 0; i < 2; i++) {
                 Timer timer = Schema.timer(i);
-                if (keyframe.get(timer) instanceof org.ymxs.YMXS.Stop
+                if (keyframe.get(timer) instanceof Stop
                         && !stopAtRepeat[i] && !running[i].on()) {
                     keyframe.remove(timer);
                 }
@@ -239,14 +248,19 @@ final class Ym {
         }
         Table<Row> table = repeat < frames ? Tunes.repeating(rows, repeat) : Tunes.once(rows);
         return new Tune(song.name().strip(), song.author().strip(), "ym-to-ymxs",
-                song.playerHz(), table);
+                song.playerHz(), started, List.of(), table);
+    }
+
+    /** The prescaler of a slot's select. */
+    private static Prescaler prescaler(Effects.Slot slot) {
+        return Chip.prescaler(Columns.PRESCALER[slot.select()]);
     }
 
     /** The source of that number, built on first use: its rows without the
      *  marker bit 7, which is this format's and not the structure's
      *  (SPEC.md 3.2). */
-    private static Single source(Map<Integer, Single> made, Sources sources, int number) {
-        Single known = made.get(number);
+    private static Source source(Map<Integer, Source> made, Sources sources, int number) {
+        Source known = made.get(number);
         if (known != null) {
             return known;
         }
@@ -256,7 +270,7 @@ final class Ym {
             values.add(row & ~Sources.MARK & 0xFF);
         }
         String name = name(of.kind()) + " " + of.data();
-        Single source = of.repeat() < of.rows()
+        Source source = of.repeat() < of.rows()
                 ? Tunes.repeating(name, values, of.repeat()) : Tunes.once(name, values);
         made.put(number, source);
         return source;

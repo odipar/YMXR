@@ -20,22 +20,21 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
 import org.ymxs.Text;
-import org.ymxs.Tunes;
 import org.ymxs.YMXS.Cut;
-import org.ymxs.YMXS.Effect;
-import org.ymxs.YMXS.Mapping;
-import org.ymxs.YMXS.OneConnection;
-import org.ymxs.YMXS.Recut;
+import org.ymxr.Version12.Effect;
+import org.ymxr.Version12.Mapping;
+import org.ymxr.Version12.OneConnection;
+import org.ymxr.Version12.Recut;
 import org.ymxs.YMXS.Register;
-import org.ymxs.YMXS.Remap;
-import org.ymxs.YMXS.Retune;
-import org.ymxs.YMXS.Row;
-import org.ymxs.YMXS.Single;
-import org.ymxs.YMXS.Start;
+import org.ymxr.Version12.Remap;
+import org.ymxr.Version12.Retune;
+import org.ymxr.Version12.Row;
+import org.ymxr.Version12.Single;
+import org.ymxr.Version12.Start;
 import org.ymxs.YMXS.Timer;
-import org.ymxs.YMXS.Timing;
-import org.ymxs.YMXS.Transformation;
-import org.ymxs.YMXS.Tune;
+import org.ymxr.Version12.Timing;
+import org.ymxr.Version12.Transformation;
+import org.ymxr.Version12.Tune;
 
 /**
  * The structure in the middle of a conversion (doc/ymxs.md): every tune
@@ -66,8 +65,9 @@ final class YmxsTest {
     private static byte[] throughTheForm(Path dump) throws IOException {
         YmDump.Song song = YmDump.read(Files.readAllBytes(dump));
         int repeat = (int) Math.min(song.loopFrame(), song.frames());
-        Tune tune = Ym.read(song, new Sources(song), repeat, new Report());
-        Tune back = Text.read(Text.write(Tunes.multi(tune))).tunes().get(0);
+        org.ymxs.YMXS.Tune tune = Ym.read(song, new Sources(song), repeat, new Report());
+        org.ymxs.YMXS.Tune back = Text.read(Text.write(org.ymxs.Tunes.multi(tune))).tunes()
+                .get(0);
         Schema.Made made = Schema.of(Padding.toUnit(back, YmToYmxr.UNIT, new Report()).tune());
         // the tune file records the tune's name, as ymxs-to-ymxr writes it
         return org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
@@ -89,23 +89,24 @@ final class YmxsTest {
         Path dump = dumps().stream().filter(at -> at.toString().contains("Turrican - world"))
                 .findFirst().orElseThrow();
         YmDump.Song song = YmDump.read(Files.readAllBytes(dump));
-        Tune tune = Ym.read(song, new Sources(song), (int) song.loopFrame(), new Report());
-        Tune back = Text.read(Text.write(Tunes.multi(tune))).tunes().get(0);
-        assertEquals(Tunes.rows(tune).size(), Tunes.rows(back).size(), "the rows");
-        assertEquals(Tunes.sources(tune).size(), Tunes.sources(back).size(), "the sources");
+        org.ymxs.YMXS.Tune tune = Ym.read(song, new Sources(song), (int) song.loopFrame(), new Report());
+        org.ymxs.YMXS.Tune back = Text.read(Text.write(org.ymxs.Tunes.multi(tune))).tunes()
+                .get(0);
+        assertEquals(org.ymxs.Tunes.rows(tune).size(), org.ymxs.Tunes.rows(back).size(), "the rows");
+        assertEquals(tune.sources(), back.sources(), "the sources");
         assertEquals(tune.table().repeat(), back.table().repeat(), "the row it repeats to");
-        for (int r = 0; r < Tunes.rows(tune).size(); r++) {
-            assertEquals(Tunes.registers(Tunes.rows(tune).get(r)),
-                    Tunes.registers(Tunes.rows(back).get(r)), "row " + r + "'s registers");
-            assertEquals(Tunes.effects(Tunes.rows(tune).get(r)).toString(),
-                    Tunes.effects(Tunes.rows(back).get(r)).toString(),
+        for (int r = 0; r < org.ymxs.Tunes.rows(tune).size(); r++) {
+            assertEquals(org.ymxs.Tunes.registers(org.ymxs.Tunes.rows(tune).get(r)),
+                    org.ymxs.Tunes.registers(org.ymxs.Tunes.rows(back).get(r)), "row " + r + "'s registers");
+            assertEquals(org.ymxs.Tunes.operations(org.ymxs.Tunes.rows(tune).get(r)).toString(),
+                    org.ymxs.Tunes.operations(org.ymxs.Tunes.rows(back).get(r)).toString(),
                     "row " + r + "'s effects");
         }
     }
 
     /** A structure written by hand, for what a dump does not produce. */
     private static Tune built(List<Row> rows, int repeat) {
-        return new Tune("built", "", "YmxsTest", 50, Tunes.repeating(rows, repeat));
+        return new Tune("built", "", "YmxsTest", 50, Version12.repeating(rows, repeat));
     }
 
     private static Row row(Map<Register, Integer> registers, Timer timer, Effect effect) {
@@ -117,18 +118,18 @@ final class YmxsTest {
     /** A start of {@code source} on {@code register} through the identity. */
     private static Start start(Register register, Single source, Timing timing,
                                boolean deferred) {
-        return start(register, source, timing, deferred, Tunes.NO_PARTS);
+        return start(register, source, timing, deferred, Version12.NO_PARTS);
     }
 
     private static Start start(Register register, Single source, Timing timing,
                                boolean deferred, Mapping mapping) {
-        return Tunes.start(new OneConnection(Tunes.setting(register), source), timing, deferred,
+        return Version12.start(new OneConnection(Version12.setting(register), source), timing, deferred,
                 mapping);
     }
 
     @Test
     void aColumnIsWrittenWhereItDiffersFromWhatThePlayerKeeps() {
-        org.ymxs.YMXS.Single square = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Version12.Single square = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, square, new Timing(
                 Chip.prescaler(4), 100, true, true), false)));
@@ -138,7 +139,7 @@ final class YmxsTest {
         rows.add(row(Map.of(), Timer.A, new Retune(new Timing(Chip.prescaler(4), 90, false, false))));
         // the select alone
         rows.add(row(Map.of(), Timer.A, new Retune(new Timing(Chip.prescaler(10), 90, false, false))));
-        byte[][] column = Schema.of(built(rows, 0)).columns().column;
+        byte[][] column = Schema.of(Version12.read(built(rows, 0))).columns().column;
         int control = Columns.EFFECT + 2;
         int count = Columns.EFFECT + 3;
         assertEquals(0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET | 1,
@@ -155,14 +156,14 @@ final class YmxsTest {
     /** A square, then a deferred start of a fall on its timer, then a
      *  retune before the switch (SPEC.md 4.8). */
     static Tune deferred() {
-        org.ymxs.YMXS.Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
-        org.ymxs.YMXS.Single fall = Tunes.once("fall", List.of(15, 10, 5, 0));
+        Version12.Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
+        Version12.Single fall = Version12.once("fall", List.of(15, 10, 5, 0));
         Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
         Timing same = new Timing(Chip.prescaler(4), 100, false, true);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, stopped, false)));
         rows.add(row(Map.of(), Timer.A, start(Register.R8, fall, same, true)));
-        rows.add(row(Map.of(), Timer.A, new org.ymxs.YMXS.Retune(same)));
+        rows.add(row(Map.of(), Timer.A, new Version12.Retune(same)));
         rows.add(new Row(Map.of(), Map.of(), Set.of(), Map.of()));
         return built(rows, 0);
     }
@@ -174,9 +175,9 @@ final class YmxsTest {
      * timer after the wrap, where it follows the start of row 0 before.
      */
     static Tune outsideRule3a() {
-        org.ymxs.YMXS.Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
-        org.ymxs.YMXS.Single soft = Tunes.repeating("square 6", List.of(6, 0), 0);
-        org.ymxs.YMXS.Single four = Tunes.repeating("four rows", List.of(9, 10, 11, 12), 0);
+        Version12.Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
+        Version12.Single soft = Version12.repeating("square 6", List.of(6, 0), 0);
+        Version12.Single four = Version12.repeating("four rows", List.of(9, 10, 11, 12), 0);
         Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
         Timing kept = new Timing(Chip.prescaler(4), 100, false, false);
         List<Row> rows = new ArrayList<>();
@@ -210,40 +211,40 @@ final class YmxsTest {
      * then stop (YMXS, SPEC.md 3.6).
      */
     static Tune fade() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud,
                 new Timing(Chip.prescaler(4), 100, true, true), false,
-                Tunes.mapping(volume(15)))));
+                Version12.mapping(volume(15)))));
         for (int most : new int[] {10, 5, 0}) {
-            rows.add(row(Map.of(), Timer.A, new Remap(Tunes.mapping(volume(most)))));
+            rows.add(row(Map.of(), Timer.A, new Remap(Version12.mapping(volume(most)))));
         }
-        rows.add(new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()));
+        rows.add(new Row(Map.of(), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of()));
         return built(rows, 0);
     }
 
     /** A start through V15 at row 3 of five rows that repeat to row 1, the
      *  last a stop: padding to a unit of 2 adds a row before row 1. */
     static Tune mappedAfterPadding() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, stopped, false)));
         rows.add(new Row(Map.of(), Map.of(), Set.of(), Map.of()));
         rows.add(new Row(Map.of(), Map.of(), Set.of(), Map.of()));
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, stopped, false,
-                Tunes.mapping(volume(15)))));
-        rows.add(new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()));
+                Version12.mapping(volume(15)))));
+        rows.add(new Row(Map.of(), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of()));
         return built(rows, 1);
     }
 
     /** A square, then a remap of its effect to the identity. */
     static Tune remapped() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud,
                 new Timing(Chip.prescaler(4), 100, true, true), false)));
-        rows.add(row(Map.of(), Timer.A, new Remap(Tunes.NO_PARTS)));
+        rows.add(row(Map.of(), Timer.A, new Remap(Version12.NO_PARTS)));
         rows.add(new Row(Map.of(), Map.of(), Set.of(), Map.of()));
         return built(rows, 0);
     }
@@ -251,32 +252,32 @@ final class YmxsTest {
     /** A sweep of the envelope period on timer A, two values a row, and a
      *  voice on timer B, three. */
     static Tune several() {
-        org.ymxs.YMXS.Pair sweep = new org.ymxs.YMXS.Pair("period",
-                Tunes.repeating(List.of(new org.ymxs.YMXS.Two(0, 200),
-                        new org.ymxs.YMXS.Two(255, 255)), 0));
-        org.ymxs.YMXS.Triple voice = new org.ymxs.YMXS.Triple("a voice",
-                Tunes.repeating(List.of(new org.ymxs.YMXS.Three(64, 2, 15),
-                        new org.ymxs.YMXS.Three(128, 1, 12)), 0));
+        Version12.Pair sweep = new Version12.Pair("period",
+                Version12.repeating(List.of(new Version12.Two(0, 200),
+                        new Version12.Two(255, 255)), 0));
+        Version12.Triple voice = new Version12.Triple("a voice",
+                Version12.repeating(List.of(new Version12.Three(64, 2, 15),
+                        new Version12.Three(128, 1, 12)), 0));
         Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
         Map<Timer, Effect> both = new EnumMap<>(Timer.class);
-        both.put(Timer.A, Tunes.start(new org.ymxs.YMXS.TwoConnection(
-                new org.ymxs.YMXS.SetEnvelope(), sweep), stopped, false, Tunes.NO_PARTS));
-        both.put(Timer.B, Tunes.start(new org.ymxs.YMXS.ThreeConnection(
-                new org.ymxs.YMXS.SetVoice(org.ymxs.YMXS.Voice.A), voice), stopped, false,
-                Tunes.NO_PARTS));
+        both.put(Timer.A, Version12.start(new Version12.TwoConnection(
+                new org.ymxs.YMXS.SetEnvelope(), sweep), stopped, false, Version12.NO_PARTS));
+        both.put(Timer.B, Version12.start(new Version12.ThreeConnection(
+                new org.ymxs.YMXS.SetVoice(org.ymxs.YMXS.Voice.A, false), voice), stopped, false,
+                Version12.NO_PARTS));
         return built(List.of(new Row(Map.of(), both, Set.of(), Map.of()), new Row(Map.of(), Map.of(), Set.of(), Map.of())), 0);
     }
 
     /** The line the writer reports for {@code tune}. */
     private static String reported(Tune tune) {
         return String.valueOf(assertThrows(IllegalArgumentException.class,
-                () -> Schema.of(tune)).getMessage());
+                () -> Schema.of(Version12.read(tune))).getMessage());
     }
 
     /** The tune file of {@code tune}, padded and named as
      *  {@code ymxs-to-ymxr} pads and names it. */
     private static byte[] file(Tune tune) {
-        Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, new Report()));
+        Schema.Made made = Schema.of(Padding.toUnit(Version12.read(tune), YmToYmxr.UNIT, new Report()));
         return org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
                 YmToYmxr.UNIT, BuiltTunes.RING, new Report(), tune.title()).file();
     }
@@ -315,20 +316,20 @@ final class YmxsTest {
      */
     @Test
     void aTuneThroughTheIdentityWithRemapsWritesTheFileOfVersionNine() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Start start = start(Register.R8, loud, STOPPED, false);
         Tune with = built(List.of(row(Map.of(), Timer.A, start),
-                row(Timer.A, new Remap(Tunes.NO_PARTS), Timer.D,
-                        new Remap(Tunes.mapping(Tunes.IDENTITY))),
-                row(Map.of(), Timer.A, new Remap(Tunes.mapping(Tunes.IDENTITY))),
+                row(Timer.A, new Remap(Version12.NO_PARTS), Timer.D,
+                        new Remap(Version12.mapping(Version12.IDENTITY))),
+                row(Map.of(), Timer.A, new Remap(Version12.mapping(Version12.IDENTITY))),
                 row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, true)),
-                row(Map.of(), Timer.A, new Remap(Tunes.NO_PARTS))), 1);
-        Tune without = built(List.of(row(Map.of(), Timer.A, start), Tunes.EMPTY, Tunes.EMPTY,
+                row(Map.of(), Timer.A, new Remap(Version12.NO_PARTS))), 1);
+        Tune without = built(List.of(row(Map.of(), Timer.A, start), Version12.EMPTY, Version12.EMPTY,
                 row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, true)),
-                Tunes.EMPTY), 1);
+                Version12.EMPTY), 1);
         byte[] file = file(with);
         assertEquals(org.ymxr.Tune.UNMAPPED, org.ymxr.Tune.getWord(file, 4));
-        assertEquals(Columns.C, Schema.of(with).columns().count(), "thirty columns");
+        assertEquals(Columns.C, Schema.of(Version12.read(with)).columns().count(), "thirty columns");
         assertArrayEquals(file(without), file, "the file of the tune without the remaps");
     }
 
@@ -338,13 +339,13 @@ final class YmxsTest {
      * the repeat row (YMXS, SPEC.md 3.7.4).
      */
     private static Tune triangle(Cut cut, Row second) {
-        return built(List.of(row(Map.of(), Timer.A, under(cut, Tunes.NO_PARTS)), second,
-                row(Map.of(), Timer.A, Tunes.STOP)), 2);
+        return built(List.of(row(Map.of(), Timer.A, under(cut, Version12.NO_PARTS)), second,
+                row(Map.of(), Timer.A, Version12.STOP)), 2);
     }
 
     /** The triangle started under the cut of rows 0 to 15. */
     static Tune cut() {
-        return triangle(new Cut(0, 15), Tunes.EMPTY);
+        return triangle(new Cut(0, 15), Version12.EMPTY);
     }
 
     /** The triangle started under its whole table, and a recut to rows 16
@@ -355,14 +356,14 @@ final class YmxsTest {
 
     /** The triangle of {@link #triangle}, on effect 0 alone. */
     private static Single triangle() {
-        return Tunes.repeating("triangle", IntStream.range(0, 32)
+        return Version12.repeating("triangle", IntStream.range(0, 32)
                 .map(n -> n < 16 ? n : 31 - n).boxed().toList(), 0);
     }
 
     /** A start of the triangle on setR8 under {@code cut}, through {@code
      *  mapping}. */
     private static Start under(Cut cut, Mapping mapping) {
-        return new Start(new OneConnection(Tunes.setting(Register.R8), triangle()), STOPPED,
+        return new Start(new OneConnection(Version12.setting(Register.R8), triangle()), STOPPED,
                 false, mapping, cut);
     }
 
@@ -375,18 +376,18 @@ final class YmxsTest {
      */
     @Test
     void aTuneThatCutsASourceWritesVersionEleven() {
-        Columns cut = Schema.of(cut()).columns();
+        Columns cut = Schema.of(Version12.read(cut())).columns();
         assertEquals(Columns.MAPPED, cut.count(), "the cut columns at 30 to 33");
         assertEquals(Columns.CUTS | 1, cut.effects, "effect 0 and bit 6");
         assertEquals(List.of(new Cut(0, 15)), cut.cuts);
         assertEquals((byte) 0x81, cut.column[Columns.MAPPING][0], "row 0 selects cut 1");
         assertEquals(org.ymxr.Tune.CUT, org.ymxr.Tune.getWord(file(cut()), 4));
-        Columns recut = Schema.of(recut(Timer.A)).columns();
+        Columns recut = Schema.of(Version12.read(recut(Timer.A))).columns();
         assertEquals(List.of(new Cut(16, 31)), recut.cuts);
         assertEquals(0, recut.column[Columns.MAPPING][0], "the whole table, as the kept cut");
         assertEquals((byte) 0x81, recut.column[Columns.MAPPING][1], "the recut, cut 1");
         assertEquals(0, recut.column[Columns.EFFECT + 1][1], "the recut's source column");
-        assertArrayEquals(file(triangle(new Cut(0, 31), Tunes.EMPTY)), file(recut(Timer.D)),
+        assertArrayEquals(file(triangle(new Cut(0, 31), Version12.EMPTY)), file(recut(Timer.D)),
                 "the file of the tune without the recut");
         // a recut outside the tune whose cut a start inside it numbers
         assertArrayEquals(file(cut()), file(triangle(new Cut(0, 15), row(Map.of(), Timer.D,
@@ -399,8 +400,8 @@ final class YmxsTest {
     @Test
     void aTuneThatMapsAndCutsHasThirtyEightColumns() {
         Tune tune = built(List.of(row(Map.of(), Timer.A,
-                under(new Cut(0, 15), Tunes.mapping(volume(10)))), Tunes.EMPTY), 0);
-        Columns columns = Schema.of(tune).columns();
+                under(new Cut(0, 15), Version12.mapping(volume(10)))), Version12.EMPTY), 0);
+        Columns columns = Schema.of(Version12.read(tune)).columns();
         assertEquals(Columns.ALL, columns.count());
         assertEquals(Columns.MAPS | Columns.CUTS | 1, columns.effects);
         assertEquals((byte) 0x81, columns.column[Columns.MAPPING][0], "transformation 1");
@@ -417,12 +418,12 @@ final class YmxsTest {
         Cut low = new Cut(0, 15);
         Cut high = new Cut(16, 31);
         return built(List.of(
-                row(Map.of(), Timer.A, under(low, Tunes.NO_PARTS)),
+                row(Map.of(), Timer.A, under(low, Version12.NO_PARTS)),
                 row(Map.of(), Timer.A, new Recut(low)),
                 row(Map.of(), Timer.A, new Recut(high)),
-                row(Map.of(), Timer.A, under(high, Tunes.NO_PARTS)),
-                row(Map.of(), Timer.A, under(new Cut(0, 31), Tunes.NO_PARTS)),
-                row(Map.of(), Timer.A, Tunes.STOP),
+                row(Map.of(), Timer.A, under(high, Version12.NO_PARTS)),
+                row(Map.of(), Timer.A, under(new Cut(0, 31), Version12.NO_PARTS)),
+                row(Map.of(), Timer.A, Version12.STOP),
                 row(Map.of(), Timer.A, new Recut(new Cut(0, 31))),
                 row(Map.of(), Timer.A, new Recut(high))), 7);
     }
@@ -437,7 +438,7 @@ final class YmxsTest {
     void theCutColumnIsWrittenWhereItDiffersFromWhatThePlayerKeeps() {
         Cut low = new Cut(0, 15);
         Cut high = new Cut(16, 31);
-        Columns columns = Schema.of(keptCuts()).columns();
+        Columns columns = Schema.of(Version12.read(keptCuts())).columns();
         byte[] cut = columns.column[Columns.MAPPING];
         assertEquals(List.of(low, high, new Cut(0, 31)), columns.cuts, "first-use order");
         assertEquals(List.of(0x81, 0x00, 0x82, 0x00, 0x80, 0x00, 0x83, 0x82),
@@ -450,7 +451,7 @@ final class YmxsTest {
      *  (SPEC.md 6.5). */
     static Tune manyCuts() {
         List<Row> rows = new ArrayList<>();
-        rows.add(row(Map.of(), Timer.A, under(new Cut(0, 31), Tunes.NO_PARTS)));
+        rows.add(row(Map.of(), Timer.A, under(new Cut(0, 31), Version12.NO_PARTS)));
         for (int first = 0; first <= 31; first++) {
             for (int last = first; last <= 31 && rows.size() <= 128; last++) {
                 rows.add(row(Map.of(), Timer.A, new Recut(new Cut(first, last))));
@@ -462,7 +463,7 @@ final class YmxsTest {
     @Test
     void moreThan127CutsIsAnError() {
         assertEquals("the tune cuts through 128 cuts, and a cut column numbers 127",
-                assertThrows(IllegalArgumentException.class, () -> Schema.of(manyCuts()))
+                assertThrows(IllegalArgumentException.class, () -> Schema.of(Version12.read(manyCuts())))
                         .getMessage());
     }
 
@@ -472,10 +473,10 @@ final class YmxsTest {
     static Tune longCut() {
         List<Integer> values = IntStream.range(0, Columns.MOST_COUNTED_ROWS + 2)
                 .map(r -> r % 16).boxed().toList();
-        Single tall = Tunes.repeating("tall", values, 0);
-        Start start = new Start(new OneConnection(Tunes.setting(Register.R8), tall), STOPPED,
-                false, Tunes.NO_PARTS, new Cut(0, Columns.MOST_COUNTED_ROWS));
-        return built(List.of(row(Map.of(), Timer.A, start), Tunes.EMPTY), 0);
+        Single tall = Version12.repeating("tall", values, 0);
+        Start start = new Start(new OneConnection(Version12.setting(Register.R8), tall), STOPPED,
+                false, Version12.NO_PARTS, new Cut(0, Columns.MOST_COUNTED_ROWS));
+        return built(List.of(row(Map.of(), Timer.A, start), Version12.EMPTY), 0);
     }
 
     /** A source of 65,536 rows on R0, whose register fills its byte, so a
@@ -484,20 +485,20 @@ final class YmxsTest {
     static Tune longCounted() {
         List<Integer> values = IntStream.range(0, Columns.MOST_COUNTED_ROWS + 1)
                 .map(r -> r & 0xFF).boxed().toList();
-        Single tall = Tunes.repeating("tall", values, 0);
+        Single tall = Version12.repeating("tall", values, 0);
         return built(List.of(row(Map.of(), Timer.A, start(Register.R0, tall, STOPPED, false)),
-                Tunes.EMPTY), 0);
+                Version12.EMPTY), 0);
     }
 
     @Test
     void aCutOrACountedSourceOfMoreThan65535RowsIsAnError() {
         assertEquals("the tune cuts rows 0 to 65535, 65536 rows, and a cut is 65535 rows at"
                         + " most",
-                assertThrows(IllegalArgumentException.class, () -> Schema.of(longCut()))
+                assertThrows(IllegalArgumentException.class, () -> Schema.of(Version12.read(longCut())))
                         .getMessage());
         assertEquals("the source tall fills its byte and has 65536 rows, and such a source is"
                         + " 65535 rows at most",
-                assertThrows(IllegalArgumentException.class, () -> Schema.of(longCounted()))
+                assertThrows(IllegalArgumentException.class, () -> Schema.of(Version12.read(longCounted())))
                         .getMessage());
     }
 
@@ -506,24 +507,24 @@ final class YmxsTest {
      *  (SPEC.md 2.1.3); and on setVoiceA, three marked columns. */
     static List<Tune> wide(int rows) {
         Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
-        org.ymxs.YMXS.Pair pair = new org.ymxs.YMXS.Pair("tall", Tunes.repeating(
-                IntStream.range(0, rows).mapToObj(r -> new org.ymxs.YMXS.Two(r & 0xFF, r % 16))
+        Version12.Pair pair = new Version12.Pair("tall", Version12.repeating(
+                IntStream.range(0, rows).mapToObj(r -> new Version12.Two(r & 0xFF, r % 16))
                         .toList(), 0));
-        org.ymxs.YMXS.Triple triple = new org.ymxs.YMXS.Triple("tall", Tunes.repeating(
+        Version12.Triple triple = new Version12.Triple("tall", Version12.repeating(
                 IntStream.range(0, rows)
-                        .mapToObj(r -> new org.ymxs.YMXS.Three(r & 0xFF, r % 16, r % 16))
+                        .mapToObj(r -> new Version12.Three(r & 0xFF, r % 16, r % 16))
                         .toList(), 0));
         List<Effect> starts = List.of(
-                Tunes.start(new org.ymxs.YMXS.TwoConnection(
-                        new org.ymxs.YMXS.SetTone(org.ymxs.YMXS.Voice.A), pair), stopped, false,
-                        Tunes.NO_PARTS),
-                Tunes.start(new org.ymxs.YMXS.TwoConnection(
-                        new org.ymxs.YMXS.SetEnvelope(), pair), stopped, false, Tunes.NO_PARTS),
-                Tunes.start(new org.ymxs.YMXS.ThreeConnection(
-                        new org.ymxs.YMXS.SetVoice(org.ymxs.YMXS.Voice.A), triple), stopped,
-                        false, Tunes.NO_PARTS));
+                Version12.start(new Version12.TwoConnection(
+                        new org.ymxs.YMXS.SetTone(org.ymxs.YMXS.Voice.A, false), pair), stopped, false,
+                        Version12.NO_PARTS),
+                Version12.start(new Version12.TwoConnection(
+                        new org.ymxs.YMXS.SetEnvelope(), pair), stopped, false, Version12.NO_PARTS),
+                Version12.start(new Version12.ThreeConnection(
+                        new org.ymxs.YMXS.SetVoice(org.ymxs.YMXS.Voice.A, false), triple), stopped,
+                        false, Version12.NO_PARTS));
         return starts.stream()
-                .map(start -> built(List.of(row(Map.of(), Timer.A, start), Tunes.EMPTY), 0))
+                .map(start -> built(List.of(row(Map.of(), Timer.A, start), Version12.EMPTY), 0))
                 .toList();
     }
 
@@ -536,7 +537,7 @@ final class YmxsTest {
                     + " and such a source is 65534 rows at most", reported(tall.get(k)));
         }
         for (Tune tune : wide(Columns.MOST_WIDE_ROWS)) {
-            assertDoesNotThrow(() -> Schema.of(tune));
+            assertDoesNotThrow(() -> Schema.of(Version12.read(tune)));
         }
     }
 
@@ -546,10 +547,10 @@ final class YmxsTest {
      */
     @Test
     void aTransformationOnARemapOutsideTheTuneWritesVersionNine() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Tune tune = built(List.of(row(Timer.A, start(Register.R8, loud, STOPPED, false),
-                Timer.D, new Remap(Tunes.mapping(volume(5)))), Tunes.EMPTY), 0);
-        Schema.Made made = Schema.of(tune);
+                Timer.D, new Remap(Version12.mapping(volume(5)))), Version12.EMPTY), 0);
+        Schema.Made made = Schema.of(Version12.read(tune));
         assertEquals(Columns.C, made.columns().count());
         assertEquals(List.of(), made.columns().transformations);
         assertEquals(1, made.columns().effects, "effect 0 alone, and bit 5 clear");
@@ -563,7 +564,7 @@ final class YmxsTest {
      */
     @Test
     void theFadeWritesVersionTen() {
-        Schema.Made made = Schema.of(fade());
+        Schema.Made made = Schema.of(Version12.read(fade()));
         assertEquals(Columns.MAPPED, made.columns().count());
         assertArrayEquals(new byte[] {(byte) 0x81, (byte) 0x82, (byte) 0x83, (byte) 0x84, 0},
                 mapping(made, 0), "the start through V15, then a remap a row");
@@ -604,20 +605,20 @@ final class YmxsTest {
     @Test
     void theRecordOfARemapRowIsTheNumberOfItsLastPart() {
         Tune fade = fade();
-        List<Transformation> list = Tunes.transformations(fade);
+        List<Transformation> list = Version12.transformations(fade);
         String[] lines = new String(Trace.record(file(fade), -1),
                 java.nio.charset.StandardCharsets.US_ASCII).split("\n");
         java.util.regex.Pattern kept = java.util.regex.Pattern.compile(
                 "\"0\":\\{[^}]*\"mapping\":(\\d+)\\}");
         int read = 0;
-        for (int r = 0; r < Tunes.rows(fade).size(); r++) {
-            if (!(Tunes.rows(fade).get(r).effects().get(Timer.A) instanceof Remap remap)) {
+        for (int r = 0; r < Version12.rows(fade).size(); r++) {
+            if (!(Version12.rows(fade).get(r).effects().get(Timer.A) instanceof Remap remap)) {
                 continue;
             }
             java.util.regex.Matcher m = kept.matcher(lines[r + 1]);
             assertTrue(m.find(), lines[r + 1]);
-            List<org.ymxs.YMXS.Part> parts = remap.mapping().parts();
-            assertEquals(Tunes.number(list, parts.get(parts.size() - 1)),
+            List<Version12.Part> parts = remap.mapping().parts();
+            assertEquals(Version12.number(list, parts.get(parts.size() - 1)),
                     Integer.parseInt(m.group(1)), "row " + r);
             read++;
         }
@@ -630,19 +631,19 @@ final class YmxsTest {
      */
     @Test
     void aStartThatKeepsTheMappingLeavesTheColumnUnset() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
-        Single soft = Tunes.repeating("square 6", List.of(6, 0), 0);
-        Mapping v10 = Tunes.mapping(volume(10));
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
+        Single soft = Version12.repeating("square 6", List.of(6, 0), 0);
+        Mapping v10 = Version12.mapping(volume(10));
         Timing kept = new Timing(Chip.prescaler(4), 100, false, false);
         Tune tune = built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false, v10)),
                 row(Map.of(), Timer.A, start(Register.R8, soft, kept, false, v10)),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()),
+                new Row(Map.of(), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of()),
                 row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false, v10)),
                 row(Map.of(), Timer.A, start(Register.R8, soft, kept, false)),
-                Tunes.EMPTY), 5);
+                Version12.EMPTY), 5);
         assertArrayEquals(new byte[] {(byte) 0x81, 0, 0, 0, (byte) 0x80, 0},
-                mapping(Schema.of(tune), 0));
+                mapping(Schema.of(Version12.read(tune)), 0));
     }
 
     /**
@@ -653,17 +654,17 @@ final class YmxsTest {
      */
     @Test
     void aRemapSetsTheMappingColumnWithTheSourceColumnUnset() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Transformation v10 = volume(10);
         Tune tune = built(List.of(
-                row(Map.of(), Timer.A, new Remap(Tunes.mapping(v10))),
+                row(Map.of(), Timer.A, new Remap(Version12.mapping(v10))),
                 row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false,
-                        Tunes.mapping(v10))),
-                row(Map.of(), Timer.A, new Remap(Tunes.mapping(v10))),
-                row(Map.of(), Timer.A, new Remap(Tunes.mapping(volume(5)))),
-                row(Map.of(), Timer.A, new Remap(Tunes.NO_PARTS)),
-                Tunes.EMPTY), 5);
-        Schema.Made made = Schema.of(tune);
+                        Version12.mapping(v10))),
+                row(Map.of(), Timer.A, new Remap(Version12.mapping(v10))),
+                row(Map.of(), Timer.A, new Remap(Version12.mapping(volume(5)))),
+                row(Map.of(), Timer.A, new Remap(Version12.NO_PARTS)),
+                Version12.EMPTY), 5);
+        Schema.Made made = Schema.of(Version12.read(tune));
         assertArrayEquals(new byte[] {(byte) 0x81, 0, 0, (byte) 0x82, (byte) 0x80, 0},
                 mapping(made, 0), "the idle timer's remap, kept by the start; a remap"
                 + " through the running mapping left out");
@@ -681,25 +682,25 @@ final class YmxsTest {
      */
     @Test
     void aRemapEqualToTheKeptMappingAfterADeferredStartIsWritten() {
-        Single loop = Tunes.repeating("loop", List.of(15, 12, 9, 6), 0);
-        Single fall = Tunes.once("fall", List.of(15, 10, 5, 0));
+        Single loop = Version12.repeating("loop", List.of(15, 12, 9, 6), 0);
+        Single fall = Version12.once("fall", List.of(15, 10, 5, 0));
         Transformation one = volume(10);
         Transformation two = volume(5);
         Timing defer = new Timing(Chip.prescaler(4), 100, false, true);
         Timing kept = new Timing(Chip.prescaler(4), 100, false, false);
         Tune tune = built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, loop, STOPPED, false,
-                        Tunes.mapping(one))),
-                row(Map.of(), Timer.A, start(Register.R8, fall, defer, true, Tunes.mapping(two))),
-                row(Map.of(), Timer.A, new Remap(Tunes.mapping(two))),
-                row(Map.of(), Timer.A, start(Register.R8, loop, defer, true, Tunes.mapping(one))),
-                row(Map.of(), Timer.A, new Remap(Tunes.mapping(two))),
+                        Version12.mapping(one))),
+                row(Map.of(), Timer.A, start(Register.R8, fall, defer, true, Version12.mapping(two))),
+                row(Map.of(), Timer.A, new Remap(Version12.mapping(two))),
+                row(Map.of(), Timer.A, start(Register.R8, loop, defer, true, Version12.mapping(one))),
+                row(Map.of(), Timer.A, new Remap(Version12.mapping(two))),
                 row(Map.of(), Timer.A, start(Register.R8, loop, kept, false,
-                        Tunes.mapping(two))),
-                row(Map.of(), Timer.A, new Remap(Tunes.mapping(two))),
-                Tunes.EMPTY), 7);
+                        Version12.mapping(two))),
+                row(Map.of(), Timer.A, new Remap(Version12.mapping(two))),
+                Version12.EMPTY), 7);
         assertArrayEquals(new byte[] {(byte) 0x81, (byte) 0x82, (byte) 0x82, (byte) 0x81,
-                (byte) 0x82, 0, 0, 0}, mapping(Schema.of(tune), 0));
+                (byte) 0x82, 0, 0, 0}, mapping(Schema.of(Version12.read(tune)), 0));
     }
 
     /**
@@ -709,15 +710,15 @@ final class YmxsTest {
      */
     @Test
     void theRepeatRowWritesTheMappingColumn() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
-        Mapping v10 = Tunes.mapping(volume(10));
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
+        Mapping v10 = Version12.mapping(volume(10));
         Tune tune = built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false, v10)),
                 row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false, v10)),
-                row(Map.of(), Timer.A, new Remap(Tunes.mapping(volume(5)))),
-                Tunes.EMPTY), 1);
+                row(Map.of(), Timer.A, new Remap(Version12.mapping(volume(5)))),
+                Version12.EMPTY), 1);
         assertArrayEquals(new byte[] {(byte) 0x81, (byte) 0x81, (byte) 0x82, 0},
-                mapping(Schema.of(tune), 0));
+                mapping(Schema.of(Version12.read(tune)), 0));
     }
 
     /**
@@ -725,21 +726,21 @@ final class YmxsTest {
      * while effect 1 uses identity before and after the repeat row.
      */
     static Tune identityBeside() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
-        Single soft = Tunes.repeating("square 6", List.of(6, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
+        Single soft = Version12.repeating("square 6", List.of(6, 0), 0);
         Timing kept = new Timing(Chip.prescaler(4), 100, false, false);
         return built(List.of(
-                row(Timer.A, start(Register.R8, loud, STOPPED, false, Tunes.mapping(volume(10))),
+                row(Timer.A, start(Register.R8, loud, STOPPED, false, Version12.mapping(volume(10))),
                         Timer.D, start(Register.R9, soft, STOPPED, false)),
-                row(Timer.A, new Remap(Tunes.mapping(volume(5))), Timer.D,
-                        new Remap(Tunes.NO_PARTS)),
-                row(Timer.A, start(Register.R8, loud, STOPPED, false, Tunes.mapping(volume(10))),
+                row(Timer.A, new Remap(Version12.mapping(volume(5))), Timer.D,
+                        new Remap(Version12.NO_PARTS)),
+                row(Timer.A, start(Register.R8, loud, STOPPED, false, Version12.mapping(volume(10))),
                         Timer.D, start(Register.R9, loud, kept, false)),
-                row(Map.of(), Timer.D, new Remap(Tunes.mapping(Tunes.IDENTITY))),
+                row(Map.of(), Timer.D, new Remap(Version12.mapping(Version12.IDENTITY))),
                 row(Map.of(), Timer.D, start(Register.R9, soft, kept, true)),
-                row(Map.of(), Timer.D, new Remap(Tunes.NO_PARTS)),
+                row(Map.of(), Timer.D, new Remap(Version12.NO_PARTS)),
                 row(Map.of(), Timer.D, start(Register.R9, soft, STOPPED, false,
-                        Tunes.mapping(Tunes.IDENTITY)))), 2);
+                        Version12.mapping(Version12.IDENTITY)))), 2);
     }
 
     /**
@@ -750,7 +751,7 @@ final class YmxsTest {
     @Test
     void anEffectThroughTheIdentityKeepsAConstantColumn() {
         Tune tune = identityBeside();
-        Schema.Made made = Schema.of(tune);
+        Schema.Made made = Schema.of(Version12.read(tune));
         assertEquals(Columns.MAPPED, made.columns().count(), "effect 0 maps, version 10");
         assertArrayEquals(new byte[7], mapping(made, 1), "effect 1's column is 0");
         assertEquals((byte) 0x81, mapping(made, 0)[2], "effect 0's start at the repeat row");
@@ -763,11 +764,11 @@ final class YmxsTest {
     /** A square started, then a remap a row through each of {@code count}
      *  transformations. */
     static Tune remappedThrough(int count) {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false)));
         for (int n = 0; n < count; n++) {
-            rows.add(row(Map.of(), Timer.A, new Remap(Tunes.mapping(divided("t" + n, 16, 1)))));
+            rows.add(row(Map.of(), Timer.A, new Remap(Version12.mapping(divided("t" + n, 16, 1)))));
         }
         return built(rows, 0);
     }
@@ -778,7 +779,7 @@ final class YmxsTest {
     void moreTransformationsThanTheMappingColumnNumbersIsAnError() {
         assertEquals("the tune maps through 128 transformations, and a mapping column"
                 + " numbers 127", reported(remappedThrough(128)));
-        assertEquals(127, Schema.of(remappedThrough(127)).columns().transformations.size());
+        assertEquals(127, Schema.of(Version12.read(remappedThrough(127))).columns().transformations.size());
     }
 
     /**
@@ -787,48 +788,52 @@ final class YmxsTest {
      * more.
      */
     static Tune outsideThrough(int count, boolean last) {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false)));
         for (int n = 0; n < count; n++) {
-            rows.add(row(Map.of(), Timer.D, new Remap(Tunes.mapping(divided("t" + n, 16, 1)))));
+            rows.add(row(Map.of(), Timer.D, new Remap(Version12.mapping(divided("t" + n, 16, 1)))));
         }
         if (last) {
-            rows.add(row(Map.of(), Timer.A, new Remap(Tunes.mapping(divided("last", 16, 1)))));
+            rows.add(row(Map.of(), Timer.A, new Remap(Version12.mapping(divided("last", 16, 1)))));
         }
         return built(rows, 0);
     }
 
     /**
      * Remaps outside the tune are omitted and do not require version
-     * 10. If another encoded operation uses a lookup, the full YMXS
-     * list must fit the transformation-count limit (SPEC.md 3.3.5, 6.5;
-     * rule 2(a)).
+     * 10. A remap of version 12 on a timer no row starts reads as a row
+     * that leaves that timer alone (YMXS, json.md 6.8), so no part selects
+     * its transformations, and another encoded operation that uses a
+     * lookup numbers the transformations a part selects alone (SPEC.md
+     * 3.3.5, 6.5; rule 2(a)).
      */
     @Test
     void transformationsOutsideTheTuneAreLeftOut() {
-        Schema.Made made = Schema.of(outsideThrough(128, false));
+        Schema.Made made = Schema.of(Version12.read(outsideThrough(128, false)));
         assertEquals(Columns.C, made.columns().count());
         assertEquals(List.of(), made.columns().transformations);
         assertEquals(org.ymxr.Tune.UNMAPPED,
                 org.ymxr.Tune.getWord(file(outsideThrough(128, false)), 4));
-        List<Row> without = new ArrayList<>(Tunes.rows(outsideThrough(0, false)));
+        List<Row> without = new ArrayList<>(Version12.rows(outsideThrough(0, false)));
         for (int n = 0; n < 128; n++) {
-            without.add(Tunes.EMPTY);
+            without.add(Version12.EMPTY);
         }
         assertArrayEquals(file(built(without, 0)), file(outsideThrough(128, false)),
                 "the file of the tune without the remaps");
-        assertEquals("the tune maps through 128 transformations, and a mapping column"
-                + " numbers 127", reported(outsideThrough(127, true)));
+        Schema.Made last = Schema.of(Version12.read(outsideThrough(127, true)));
+        assertEquals(1, last.columns().transformations.size(), "the transformation of Timer A");
+        assertEquals((byte) 0x81, mapping(last, 0)[128],
+                "the remap on Timer A selects transformation 1");
     }
 
     /** The chord of the YMXS kit's transformations.json on `setVoiceB`. */
-    private static org.ymxs.YMXS.ThreeConnection chord() {
-        org.ymxs.YMXS.Triple chord = new org.ymxs.YMXS.Triple("chord", Tunes.repeating(
-                List.of(new org.ymxs.YMXS.Three(28, 1, 15),
-                        new org.ymxs.YMXS.Three(214, 0, 12)), 0));
-        return new org.ymxs.YMXS.ThreeConnection(
-                new org.ymxs.YMXS.SetVoice(org.ymxs.YMXS.Voice.B), chord);
+    private static Version12.ThreeConnection chord() {
+        Version12.Triple chord = new Version12.Triple("chord", Version12.repeating(
+                List.of(new Version12.Three(28, 1, 15),
+                        new Version12.Three(214, 0, 12)), 0));
+        return new Version12.ThreeConnection(
+                new org.ymxs.YMXS.SetVoice(org.ymxs.YMXS.Voice.B, false), chord);
     }
 
     /**
@@ -837,16 +842,16 @@ final class YmxsTest {
      * The repeat row stops both timers.
      */
     static Tune chordRemapped() {
-        Single loud = Tunes.repeating("square 15", List.of(15, 0), 0);
-        Mapping all = Tunes.mapping(divided("half", 256, 2), divided("half", 16, 2),
+        Single loud = Version12.repeating("square 15", List.of(15, 0), 0);
+        Mapping all = Version12.mapping(divided("half", 256, 2), divided("half", 16, 2),
                 divided("ramp", 16, 1));
         return built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false,
-                        Tunes.mapping(volume(15)))),
-                row(Map.of(), Timer.B, Tunes.start(chord(), STOPPED, false,
-                        Tunes.mapping(Tunes.IDENTITY, Tunes.IDENTITY, volume(10)))),
+                        Version12.mapping(volume(15)))),
+                row(Map.of(), Timer.B, Version12.start(chord(), STOPPED, false,
+                        Version12.mapping(Version12.IDENTITY, Version12.IDENTITY, volume(10)))),
                 row(Map.of(), Timer.B, new Remap(all)),
-                row(Timer.A, Tunes.STOP, Timer.B, Tunes.STOP)), 3);
+                row(Timer.A, Version12.STOP, Timer.B, Version12.STOP)), 3);
     }
 
     /**
@@ -859,22 +864,22 @@ final class YmxsTest {
     void aMappingOfAValueOtherThanTheLastIsAnError() {
         assertEquals("row 2: the mapping maps value 0 of setVoiceB, and a mapping column maps"
                 + " its value 2 alone", reported(chordRemapped()));
-        Tune started = built(List.of(row(Map.of(), Timer.B, Tunes.start(chord(), STOPPED, false,
-                Tunes.mapping(Tunes.IDENTITY, divided("half", 16, 2), volume(10))))), 0);
+        Tune started = built(List.of(row(Map.of(), Timer.B, Version12.start(chord(), STOPPED, false,
+                Version12.mapping(Version12.IDENTITY, divided("half", 16, 2), volume(10))))), 0);
         assertEquals("row 0: the mapping maps value 1 of setVoiceB, and a mapping column maps"
                 + " its value 2 alone", reported(started));
         // the volume alone is mapped
-        Tune fine = built(List.of(row(Map.of(), Timer.B, Tunes.start(chord(), STOPPED, false,
-                Tunes.mapping(Tunes.IDENTITY, Tunes.IDENTITY, volume(10))))), 0);
-        assertArrayEquals(new byte[] {(byte) 0x81}, mapping(Schema.of(fine), 2));
+        Tune fine = built(List.of(row(Map.of(), Timer.B, Version12.start(chord(), STOPPED, false,
+                Version12.mapping(Version12.IDENTITY, Version12.IDENTITY, volume(10))))), 0);
+        assertArrayEquals(new byte[] {(byte) 0x81}, mapping(Schema.of(Version12.read(fine)), 2));
     }
 
     /** The row of a line is the row of the structure, numbered before the
      *  padding (SPEC.md 6.5). */
     @Test
     void theRowOfAnErrorIsTheRowOfTheStructure() {
-        Padding.Padded padded = Padding.toUnit(wrongAfterPadding(), 2, new Report());
-        assertTrue(Tunes.rows(padded.tune()).size() > 5, "the tune is padded to the unit");
+        Padding.Padded padded = Padding.toUnit(Version12.read(wrongAfterPadding()), 2, new Report());
+        assertTrue(org.ymxs.Tunes.rows(padded.tune()).size() > 5, "the tune is padded to the unit");
         assertEquals("row 3: the mapping maps value 0 of setNoiseA, and a mapping column maps"
                 + " its value 1 alone", String.valueOf(assertThrows(
                 IllegalArgumentException.class, () -> Schema.of(padded)).getMessage()));
@@ -883,17 +888,17 @@ final class YmxsTest {
     /** {@link #mappedAfterPadding} with the start at row 3 on `setNoiseA`
      *  through a transformation of the noise period, its first value. */
     static Tune wrongAfterPadding() {
-        org.ymxs.YMXS.Pair hiss = new org.ymxs.YMXS.Pair("hiss", Tunes.repeating(
-                List.of(new org.ymxs.YMXS.Two(31, 12), new org.ymxs.YMXS.Two(1, 0)), 0));
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Version12.Pair hiss = new Version12.Pair("hiss", Version12.repeating(
+                List.of(new Version12.Two(31, 12), new Version12.Two(1, 0)), 0));
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, STOPPED, false)));
-        rows.add(Tunes.EMPTY);
-        rows.add(Tunes.EMPTY);
-        rows.add(row(Map.of(), Timer.A, Tunes.start(new org.ymxs.YMXS.TwoConnection(
+        rows.add(Version12.EMPTY);
+        rows.add(Version12.EMPTY);
+        rows.add(row(Map.of(), Timer.A, Version12.start(new Version12.TwoConnection(
                 new org.ymxs.YMXS.SetNoise(org.ymxs.YMXS.Voice.A), hiss), STOPPED, false,
-                Tunes.mapping(divided("half", 32, 2), Tunes.IDENTITY))));
-        rows.add(new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()));
+                Version12.mapping(divided("half", 32, 2), Version12.IDENTITY))));
+        rows.add(new Row(Map.of(), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of()));
         return built(rows, 1);
     }
 
@@ -902,18 +907,18 @@ final class YmxsTest {
      * floor(k / 16), replacing the YMXS fixture's table.
      */
     static Tune sampled() {
-        Single sample = Tunes.repeating("sample", List.of(128, 200, 255, 200, 128, 56, 0, 56),
+        Single sample = Version12.repeating("sample", List.of(128, 200, 255, 200, 128, 56, 0, 56),
                 0);
         return built(List.of(row(Map.of(), Timer.C, start(Register.R10, sample,
                 new Timing(Chip.prescaler(4), 192, true, true), false,
-                Tunes.mapping(divided("8 bits to 4", 256, 16))))), 0);
+                Version12.mapping(divided("8 bits to 4", 256, 16))))), 0);
     }
 
     /** A source on `setR7` through a transformation, with a key of 64. */
     static Tune wideMixer() {
-        Single wide = Tunes.repeating("wide", List.of(63, 64), 0);
+        Single wide = Version12.repeating("wide", List.of(63, 64), 0);
         return built(List.of(row(Map.of(), Timer.A, start(Register.R7, wide, STOPPED, false,
-                Tunes.mapping(divided("wide", 128, 2))))), 0);
+                Version12.mapping(divided("wide", 128, 2))))), 0);
     }
 
     /**
@@ -924,17 +929,17 @@ final class YmxsTest {
      */
     @Test
     void aKeyOf128OrMoreOnSetR10ThroughATransformationIsCounted() {
-        Single sample = Tunes.repeating("sample", List.of(128, 200, 255, 200, 128, 56, 0, 56),
+        Single sample = Version12.repeating("sample", List.of(128, 200, 255, 200, 128, 56, 0, 56),
                 0);
         Timing timing = new Timing(Chip.prescaler(4), 192, true, true);
-        Mapping four = Tunes.mapping(divided("8 bits to 4", 256, 16));
+        Mapping four = Version12.mapping(divided("8 bits to 4", 256, 16));
         TuneFile read = TuneFile.read(file(sampled()));
         assertEquals(org.ymxr.Tune.VERSION, read.version());
         assertTrue(read.counted().get(0), "bit 31 of the index entry");
         assertArrayEquals(new byte[] {(byte) 128, (byte) 200, (byte) 255, (byte) 200,
                 (byte) 128, 56, 0, 56}, read.sources().get(0).column(0), "the keys, no marker");
         // keys below 128 keep the marker
-        Single low = Tunes.repeating("low", List.of(100, 50), 0);
+        Single low = Version12.repeating("low", List.of(100, 50), 0);
         TuneFile marked = TuneFile.read(file(built(List.of(row(Map.of(), Timer.C,
                 start(Register.R10, low, timing, false, four))), 0)));
         assertEquals(List.of(false), marked.counted());
@@ -944,13 +949,13 @@ final class YmxsTest {
         Tune both = built(List.of(row(Map.of(), Timer.C, start(Register.R10, sample, timing,
                 false, four)), row(Map.of(), Timer.A, start(Register.R10, sample, timing,
                 false))), 0);
-        assertFalse(org.ymxs.Check.of(both).isEmpty(), "the value 128 through the identity");
-        org.ymxs.YMXS.Pair tone = new org.ymxs.YMXS.Pair("tone", Tunes.repeating(
-                List.of(new org.ymxs.YMXS.Two(0, 200), new org.ymxs.YMXS.Two(0, 1)), 0));
-        Tune toned = built(List.of(row(Map.of(), Timer.A, Tunes.start(
-                new org.ymxs.YMXS.TwoConnection(new org.ymxs.YMXS.SetTone(
-                        org.ymxs.YMXS.Voice.A), tone), timing, false,
-                Tunes.mapping(Tunes.IDENTITY, divided("high", 256, 16))))), 0);
+        assertFalse(org.ymxs.Check.of(Version12.read(both)).isEmpty(), "the value 128 through the identity");
+        Version12.Pair tone = new Version12.Pair("tone", Version12.repeating(
+                List.of(new Version12.Two(0, 200), new Version12.Two(0, 1)), 0));
+        Tune toned = built(List.of(row(Map.of(), Timer.A, Version12.start(
+                new Version12.TwoConnection(new org.ymxs.YMXS.SetTone(
+                        org.ymxs.YMXS.Voice.A, false), tone), timing, false,
+                Version12.mapping(Version12.IDENTITY, divided("high", 256, 16))))), 0);
         assertEquals("the source tone has the value 200 in row 0 of column 1, and bit 7 of"
                 + " the marker's column is the marker", reported(toned));
     }
@@ -964,9 +969,9 @@ final class YmxsTest {
      * either order. The mixer start optionally uses a lookup.
      */
     static Tune mixerAndTone(boolean mixerFirst, boolean mapped) {
-        Single gate = Tunes.repeating("gate", List.of(56, 57), 0);
+        Single gate = Version12.repeating("gate", List.of(56, 57), 0);
         Start mixer = start(Register.R7, gate, STOPPED, false,
-                mapped ? Tunes.mapping(divided("gated", 64, 1)) : Tunes.NO_PARTS);
+                mapped ? Version12.mapping(divided("gated", 64, 1)) : Version12.NO_PARTS);
         Start tone = start(Register.R0, gate, STOPPED, false);
         return built(List.of(row(Map.of(), Timer.A, mixerFirst ? mixer : tone),
                 row(Map.of(), Timer.B, mixerFirst ? tone : mixer)), 0);
@@ -984,7 +989,7 @@ final class YmxsTest {
         for (boolean mixerFirst : new boolean[] {true, false}) {
             for (boolean mapped : new boolean[] {true, false}) {
                 Tune tune = mixerAndTone(mixerFirst, mapped);
-                assertEquals(List.of(), org.ymxs.Check.of(tune), "a structure YMXS passes");
+                assertEquals(List.of(), org.ymxs.Check.of(Version12.read(tune)), "a structure YMXS passes");
                 assertEquals(line, reported(tune), "setR7 first " + mixerFirst
                         + ", through a transformation " + mapped);
             }
@@ -993,8 +998,8 @@ final class YmxsTest {
 
     @Test
     void aSourceOnTheMixerThroughATransformationKeepsThePortDirections() {
-        Single gate = Tunes.repeating("gate", List.of(56, 57), 0);
-        Mapping gated = Tunes.mapping(divided("gated", 64, 1));
+        Single gate = Version12.repeating("gate", List.of(56, 57), 0);
+        Mapping gated = Version12.mapping(divided("gated", 64, 1));
         TuneFile read = TuneFile.read(file(built(List.of(row(Map.of(), Timer.A,
                 start(Register.R7, gate, STOPPED, false, gated))), 0)));
         assertEquals(org.ymxr.Tune.VERSION, read.version());
@@ -1011,26 +1016,27 @@ final class YmxsTest {
      */
     @Test
     void aStartThroughTheIdentityInEveryPartWritesTheSameColumns() {
-        Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Timing timing = new Timing(Chip.prescaler(4), 100, true, true);
         Tune none = built(List.of(row(Map.of(), Timer.A,
                 start(Register.R8, loud, timing, false))), 0);
         Tune every = built(List.of(row(Map.of(), Timer.A,
-                start(Register.R8, loud, timing, false, Tunes.mapping(Tunes.IDENTITY)))), 0);
-        assertArrayEquals(Schema.of(none).columns().column, Schema.of(every).columns().column);
+                start(Register.R8, loud, timing, false, Version12.mapping(Version12.IDENTITY)))), 0);
+        assertArrayEquals(Schema.of(Version12.read(none)).columns().column, Schema.of(Version12.read(every)).columns().column);
     }
 
     /**
      * Bit 5 of a start is the structure's placeReset (SPEC.md 1.8.4, rule
      * 3): a start with it clear leaves the place at its number modulo R of
      * the source it starts, on another target and across row counts, so the
-     * writer sets the bit exactly where the structure sets it, and
-     * YMXS's check reports the start on a timer that has run none alone.
+     * writer sets the bit exactly where the structure sets it. Every
+     * place is row 0 before the first frame (YMXS, SPEC.md 3.4.2), so
+     * YMXS's check reports none of these starts.
      */
     @Test
     void aStartWritesBit5AsItsPlaceReset() {
         Tune tune = outsideRule3a();
-        byte[][] column = Schema.of(tune).columns().column;
+        byte[][] column = Schema.of(Version12.read(tune)).columns().column;
         int a = Columns.EFFECT + 2;
         int d = Columns.EFFECT + 4 + 2;
         assertEquals(Columns.PLACE_RESET, column[a][0] & Columns.PLACE_RESET,
@@ -1041,11 +1047,8 @@ final class YmxsTest {
             assertEquals(0, column[at[0]][at[1]] & Columns.PLACE_RESET,
                     "row " + at[1] + " leaves the place at its number modulo R");
         }
-        List<String> warned = org.ymxs.Check.writing(tune).stream()
-                .filter(line -> line.contains("without the place's reset")).toList();
-        assertEquals(List.of("row 0:"), warned.stream()
-                .map(line -> line.substring(0, line.indexOf(':') + 1)).toList(),
-                warned.toString());
+        assertEquals(List.of(), org.ymxs.Check.writing(Version12.read(tune)).stream()
+                .filter(line -> line.contains("place")).toList());
     }
 
     /**
@@ -1056,7 +1059,7 @@ final class YmxsTest {
      */
     @Test
     void aDeferredStartSetsBit3AndTheEffectsUsedBit4() {
-        Schema.Made made = Schema.of(deferred());
+        Schema.Made made = Schema.of(Version12.read(deferred()));
         byte[][] column = made.columns().column;
         int control = Columns.EFFECT + 2;
         int count = Columns.EFFECT + 3;
@@ -1072,8 +1075,8 @@ final class YmxsTest {
 
     @Test
     void aStartOnATimerAtTheRateItCountsSetsNoRateColumn() {
-        org.ymxs.YMXS.Single loud = Tunes.repeating("square 12", List.of(12, 0), 0);
-        org.ymxs.YMXS.Single soft = Tunes.repeating("square 6", List.of(6, 0), 0);
+        Version12.Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
+        Version12.Single soft = Version12.repeating("square 6", List.of(6, 0), 0);
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, new Timing(
                 Chip.prescaler(4), 100, true, true), false)));
@@ -1084,10 +1087,10 @@ final class YmxsTest {
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, new Timing(
                 Chip.prescaler(4), 90, false, false), false)));
         // the timer stopped, then started again at the rate it last ran
-        rows.add(new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of()));
+        rows.add(new Row(Map.of(), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of()));
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, new Timing(
                 Chip.prescaler(4), 90, false, false), false)));
-        byte[][] column = Schema.of(built(rows, 0)).columns().column;
+        byte[][] column = Schema.of(Version12.read(built(rows, 0))).columns().column;
         int source = Columns.EFFECT + 1;
         int control = Columns.EFFECT + 2;
         int count = Columns.EFFECT + 3;
@@ -1102,8 +1105,8 @@ final class YmxsTest {
         assertEquals(90, column[count][4] & 0xFF, "and its count");
     }
 
-    private static final Single LOUD = Tunes.repeating("square 12", List.of(12, 0), 0);
-    private static final Single SOFT = Tunes.repeating("square 6", List.of(6, 0), 0);
+    private static final Single LOUD = Version12.repeating("square 12", List.of(12, 0), 0);
+    private static final Single SOFT = Version12.repeating("square 6", List.of(6, 0), 0);
 
     /** A rate of the divisor {@code by} and {@code count}, both resets
      *  clear. */
@@ -1141,14 +1144,14 @@ final class YmxsTest {
         return built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, LOUD, STOPPED, false)),
                 row(Map.of(), Timer.A, start(Register.R8, SOFT, rate(4, 100), false)),
-                new Row(Map.of(), Map.of(Timer.A, Tunes.STOP), Set.of(), Map.of())), 1);
+                new Row(Map.of(), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of())), 1);
     }
 
     /** The same start at the repeat row, and on the last row a deferred
      *  start at count 90, pending across the wrap behind a source of
      *  eight rows: until the tick that performs it the rate is open. */
     static Tune repeatPending() {
-        Single eight = Tunes.repeating("eight", List.of(9, 8, 7, 6, 5, 4, 3, 2), 0);
+        Single eight = Version12.repeating("eight", List.of(9, 8, 7, 6, 5, 4, 3, 2), 0);
         return built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, LOUD, STOPPED, false)),
                 row(Map.of(), Timer.A, start(Register.R8, eight, rate(4, 100), false)),
@@ -1196,12 +1199,12 @@ final class YmxsTest {
      * second time.
      */
     private static int assertTheRatesOfTheStructure(Tune tune) {
-        Padding.Padded padded = Padding.toUnit(tune, YmToYmxr.UNIT, new Report());
+        Padding.Padded padded = Padding.toUnit(Version12.read(tune), YmToYmxr.UNIT, new Report());
         byte[] file = file(tune);
         String[] lines = new String(Trace.record(file, -1),
                 java.nio.charset.StandardCharsets.US_ASCII).split("\n");
         org.dtx.Table table = TuneFile.read(file).table();
-        List<org.ymxs.YMXS.Source> sources = Tunes.sources(tune);
+        List<Version12.Source> sources = Version12.sources(tune);
         java.util.regex.Pattern entry = java.util.regex.Pattern.compile(
                 "\"(\\d)\":\\{\"target\":\\d+,\"source\":\\d+,\"select\":(\\d+),\"count\":(\\d+)");
         int rows = padded.frames().length;
@@ -1225,7 +1228,7 @@ final class YmxsTest {
                 if (source == 0x80) {
                     counting[i] = false;
                 } else if (source > 0x80) {
-                    boolean repeats = Tunes.rows(sources.get(source - 0x81)).repeat()
+                    boolean repeats = Version12.rows(sources.get(source - 0x81)).repeat()
                             .isPresent();
                     if ((control & 0x80) == 0) {
                         assertTrue(counting[i], "frame " + k + ": effect " + i + " starts with"
@@ -1239,7 +1242,7 @@ final class YmxsTest {
             if (s < 0) {
                 continue;
             }
-            for (Map.Entry<Timer, Effect> one : Tunes.effects(Tunes.rows(tune).get(s))
+            for (Map.Entry<Timer, Effect> one : Version12.effects(Version12.rows(tune).get(s))
                     .entrySet()) {
                 Timing timing = one.getValue() instanceof Start start ? start.timing()
                         : one.getValue() instanceof Retune retune ? retune.timing() : null;
@@ -1287,7 +1290,7 @@ final class YmxsTest {
     @Test
     void theRepeatRowWritesACountTheLastRowLeavesOtherwise() {
         Tune tune = repeatCount();
-        byte[][] column = Schema.of(tune).columns().column;
+        byte[][] column = Schema.of(Version12.read(tune)).columns().column;
         int r = repeatRow(tune);
         assertEquals(100, column[Columns.EFFECT + 3][r] & 0xFF, "the count column");
         assertEquals(0, column[Columns.EFFECT + 2][r], "the control column");
@@ -1301,7 +1304,7 @@ final class YmxsTest {
     @Test
     void theRepeatRowWritesASelectTheLastRowLeavesOtherwise() {
         Tune tune = repeatSelect();
-        byte[][] column = Schema.of(tune).columns().column;
+        byte[][] column = Schema.of(Version12.read(tune)).columns().column;
         int r = repeatRow(tune);
         assertEquals(0x80 | 1, column[Columns.EFFECT + 2][r] & 0xFF, "the control column");
         assertEquals(0, column[Columns.EFFECT + 3][r], "the count column");
@@ -1315,7 +1318,7 @@ final class YmxsTest {
     @Test
     void theRepeatRowStartsATimerTheLastRowStops() {
         Tune tune = repeatCounting();
-        byte[][] column = Schema.of(tune).columns().column;
+        byte[][] column = Schema.of(Version12.read(tune)).columns().column;
         int r = repeatRow(tune);
         assertEquals(0x80 | 1, column[Columns.EFFECT + 2][r] & 0xFF, "the control column");
         assertEquals(100, column[Columns.EFFECT + 3][r] & 0xFF, "the count column");
@@ -1329,7 +1332,7 @@ final class YmxsTest {
     @Test
     void aStartPendingAcrossTheWrapOpensTheRate() {
         Tune tune = repeatPending();
-        byte[][] column = Schema.of(tune).columns().column;
+        byte[][] column = Schema.of(Version12.read(tune)).columns().column;
         int r = repeatRow(tune);
         assertEquals(0x80 | 1, column[Columns.EFFECT + 2][r] & 0xFF, "the control column");
         assertEquals(100, column[Columns.EFFECT + 3][r] & 0xFF, "the count column");
@@ -1347,7 +1350,7 @@ final class YmxsTest {
     @Test
     void theFirstRetuneAfterADeferredStartAcrossTheWrapSetsBothColumns() {
         Tune tune = repeatDeferred();
-        byte[][] column = Schema.of(tune).columns().column;
+        byte[][] column = Schema.of(Version12.read(tune)).columns().column;
         int r = repeatRow(tune);
         assertEquals(0x80 | 1, column[Columns.EFFECT + 2][r] & 0xFF, "the control column");
         assertEquals(100, column[Columns.EFFECT + 3][r] & 0xFF, "the count column");
@@ -1363,7 +1366,7 @@ final class YmxsTest {
     @Test
     void aRateThatAgreesAcrossTheWrapIsLeftUnset() throws Exception {
         Tune tune = repeatAgrees();
-        byte[][] column = Schema.of(tune).columns().column;
+        byte[][] column = Schema.of(Version12.read(tune)).columns().column;
         int r = repeatRow(tune);
         for (int c : new int[] {Columns.EFFECT + 2, Columns.EFFECT + 3, Columns.EFFECT + 6,
                 Columns.EFFECT + 7}) {
@@ -1379,7 +1382,7 @@ final class YmxsTest {
     void aRegisterOfZeroSetsTheBitBesideIt() {
         List<Row> rows = List.of(new Row(Map.of(Register.R0, 0, Register.R11, 0), Map.of(), Set.of(), Map.of()),
                 new Row(Map.of(Register.R0, 64), Map.of(), Set.of(), Map.of()));
-        byte[][] column = Schema.of(built(rows, 0)).columns().column;
+        byte[][] column = Schema.of(Version12.read(built(rows, 0))).columns().column;
         assertEquals(0, column[0][0] & 0xFF, "a fine byte of 0 is the column's 0");
         assertEquals(0x40, column[1][0] & 0xFF, "and bit 6 of the column beside it (1.2)");
         assertEquals(0x40, column[13][0] & 0xFF, "the envelope period's the same (1.7)");
@@ -1388,20 +1391,20 @@ final class YmxsTest {
 
     @Test
     void aStructureThisFormatCannotEncodeIsAnError() {
-        org.ymxs.YMXS.Single square = Tunes.repeating("square 12", List.of(12, 0), 0);
+        Version12.Single square = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> big = List.of(row(Map.of(), Timer.A, start(Register.R8,
                 square, new Timing( Chip.prescaler(4), Chip.MOST_COUNT + 1, true, true), false)));
         String said = String.valueOf(assertThrows(IllegalArgumentException.class,
-                () -> Schema.of(built(big, 0))).getMessage());
+                () -> Schema.of(Version12.read(built(big, 0)))).getMessage());
         assertTrue(said.contains("count of 256"), "a count of 256 is past the timer's data"
                 + " register, which the count column is: " + said);
         // A source on a register that fills its byte has no marker in it:
         // its rows are whole bytes and a player counts them (3.1), which
         // bit 31 of its index entry marks, in a file of version 7 (3.3.5).
-        org.ymxs.YMXS.Single whole = Tunes.repeating("whole", List.of(200), 0);
+        Version12.Single whole = Version12.repeating("whole", List.of(200), 0);
         List<Row> counted = List.of(row(Map.of(), Timer.A, start(Register.R0,
                 whole, new Timing(Chip.prescaler(4), 100, true, true), false)));
-        Schema.Made made = Schema.of(built(counted, 0));
+        Schema.Made made = Schema.of(Version12.read(built(counted, 0)));
         byte[] file = org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
                 YmToYmxr.UNIT, BuiltTunes.RING, new Report()).file();
         assertEquals(org.ymxr.Tune.UNMAPPED, org.ymxr.Tune.getWord(file, 4),
@@ -1419,13 +1422,13 @@ final class YmxsTest {
         // a source on it is counted: its two columns are whole bytes, it
         // reaches a period of 0 to 65,535, and the file is version 7
         // (SPEC.md 2.1.3, 3.3.5).
-        org.ymxs.YMXS.Pair sweep = new org.ymxs.YMXS.Pair("period",
-                Tunes.repeating(List.of(new org.ymxs.YMXS.Two(0, 200),
-                        new org.ymxs.YMXS.Two(255, 255)), 0));
-        List<Row> rows = List.of(row(Map.of(), Timer.A, Tunes.start(
-                new org.ymxs.YMXS.TwoConnection(new org.ymxs.YMXS.SetEnvelope(), sweep),
-                new Timing(Chip.prescaler(4), 100, true, true), false, Tunes.NO_PARTS)));
-        Schema.Made made = Schema.of(built(rows, 0));
+        Version12.Pair sweep = new Version12.Pair("period",
+                Version12.repeating(List.of(new Version12.Two(0, 200),
+                        new Version12.Two(255, 255)), 0));
+        List<Row> rows = List.of(row(Map.of(), Timer.A, Version12.start(
+                new Version12.TwoConnection(new org.ymxs.YMXS.SetEnvelope(), sweep),
+                new Timing(Chip.prescaler(4), 100, true, true), false, Version12.NO_PARTS)));
+        Schema.Made made = Schema.of(Version12.read(built(rows, 0)));
         byte[] file = org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
                 YmToYmxr.UNIT, BuiltTunes.RING, new Report()).file();
         assertEquals(org.ymxr.Tune.UNMAPPED, org.ymxr.Tune.getWord(file, 4),
@@ -1445,10 +1448,10 @@ final class YmxsTest {
         // port directions of R7 are in the source: the structure's
         // value is the mixer's six bits and the writer sets bits 7 and 6
         // (SPEC.md rule 2(f), 1.4.2).
-        org.ymxs.YMXS.Single gate = Tunes.repeating("gate", List.of(56, 57), 0);
+        Version12.Single gate = Version12.repeating("gate", List.of(56, 57), 0);
         List<Row> rows = List.of(row(Map.of(), Timer.A, start(Register.R7, gate,
                 new Timing(Chip.prescaler(4), 100, true, true), false)));
-        Schema.Made made = Schema.of(built(rows, 0));
+        Schema.Made made = Schema.of(Version12.read(built(rows, 0)));
         byte[] file = org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
                 YmToYmxr.UNIT, BuiltTunes.RING, new Report()).file();
         TuneFile read = TuneFile.read(file);
