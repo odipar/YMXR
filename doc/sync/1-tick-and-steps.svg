@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="410" viewBox="0 0 800 410">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">The tick of a target of a sync under copy from frame, voice A, and the tone generator's steps</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">a step is 8 cycles of the chip, 32 of the 68000; old period 5, new period 3; writes 1 to 4 are 32, 32n and 32 cycles apart</text>
+<text x="16" y="70.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">tick:  bra.s  c1                ; set by the start</text>
+<rect x="10.0" y="77.0" width="392.0" height="20.0" fill="#FAECE7" rx="3.0"/>
+<text x="16" y="92.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#0b0b0b" xml:space="preserve">c1:    move.l #$01000000,$ff8800.w ; 1: R1 = 0</text>
+<rect x="10.0" y="99.0" width="392.0" height="20.0" fill="#FAECE7" rx="3.0"/>
+<text x="16" y="114.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">       nop</text>
+<rect x="10.0" y="121.0" width="392.0" height="20.0" fill="#EEEDFE" rx="3.0"/>
+<text x="16" y="136.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#0b0b0b" xml:space="preserve">f1:    move.l #$00000000,$ff8800.w ; 2: R0 = 0</text>
+<rect x="10.0" y="143.0" width="392.0" height="20.0" fill="#F1EFE8" rx="3.0"/>
+<text x="16" y="158.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#0b0b0b" xml:space="preserve">first: bra.w  pads+(16-n)*8      ; n - 1 pads</text>
+<rect x="10.0" y="165.0" width="392.0" height="20.0" fill="#F1EFE8" rx="3.0"/>
+<text x="16" y="180.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#0b0b0b" xml:space="preserve">pads:  tst.l  $0008.w            ; a pad, two tst.l:</text>
+<rect x="10.0" y="187.0" width="392.0" height="20.0" fill="#F1EFE8" rx="3.0"/>
+<text x="16" y="202.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">       tst.l  $0008.w            ; 32 cycles, a step</text>
+<rect x="10.0" y="209.0" width="392.0" height="20.0" fill="#F1EFE8" rx="3.0"/>
+<text x="16" y="224.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">       ...                       ; 15 pads in all</text>
+<rect x="10.0" y="231.0" width="392.0" height="20.0" fill="#E1F5EE" rx="3.0"/>
+<text x="16" y="246.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#0b0b0b" xml:space="preserve">w3:    move.b #fine,$ff8802.w    ; 3: R0 = fine</text>
+<rect x="10.0" y="253.0" width="392.0" height="20.0" fill="#E1F5EE" rx="3.0"/>
+<text x="16" y="268.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">       nop</text>
+<rect x="10.0" y="275.0" width="392.0" height="20.0" fill="#FBEAF0" rx="3.0"/>
+<text x="16" y="290.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#0b0b0b" xml:space="preserve">c2:    move.l #$0100cc00,$ff8800.w ; 4: R1 = coarse</text>
+<text x="16" y="312.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">rowl:  move.w #len,first+2       ; the row's n</text>
+<text x="16" y="334.0" font-family="Menlo, Consolas, monospace" font-size="10.5" fill="#6b6a64" xml:space="preserve">end:   end of interrupt, rte</text>
+<text x="405.0" y="74.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 3</text>
+<text x="405.0" y="100.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">period</text>
+<rect x="455.5" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="468.4" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="481.3" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="494.2" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="507.0" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="519.9" y="87.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="532.8" y="87.0" width="11.9" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="545.7" y="130.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="558.6" y="130.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="571.5" y="130.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="584.3" y="105.0" width="11.9" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="597.2" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="610.1" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="623.0" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="635.9" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="648.8" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="661.7" y="105.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<text x="450.0" y="91.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">5</text>
+<text x="450.0" y="109.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">3</text>
+<text x="450.0" y="136.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">0</text>
+<text x="405.0" y="166.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">square</text>
+<polyline points="455.0,174.0 467.9,174.0 467.9,174.0 480.8,174.0 480.8,174.0 493.7,174.0 493.7,174.0 506.5,174.0 506.5,152.0 519.4,152.0 519.4,152.0 532.3,152.0 532.3,152.0 545.2,152.0 545.2,174.0 558.1,174.0 558.1,152.0 571.0,152.0 571.0,174.0 583.8,174.0 583.8,174.0 596.7,174.0 596.7,174.0 609.6,174.0 609.6,152.0 622.5,152.0 622.5,152.0 635.4,152.0 635.4,152.0 648.3,152.0 648.3,174.0 661.2,174.0 661.2,174.0 674.0,174.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="532.3" y1="82.0" x2="532.3" y2="180.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="532.3" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="545.2" y1="82.0" x2="545.2" y2="180.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="545.2" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="583.8" y1="82.0" x2="583.8" y2="180.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="583.8" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="596.7" y1="82.0" x2="596.7" y2="180.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="596.7" y="194.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="455.0" y="212.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">3 steps at period 0, 3 flips; the square restarts at the other level</text>
+<text x="405.0" y="244.0" font-family="Helvetica, Arial, sans-serif" font-size="11.5" fill="#0b0b0b" text-anchor="start" font-weight="bold">n = 4</text>
+<text x="405.0" y="270.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">period</text>
+<rect x="455.5" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="468.4" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="481.3" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="494.2" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="507.0" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="519.9" y="257.0" width="11.9" height="45.0" fill="#888780" rx="1.0"/>
+<rect x="532.8" y="257.0" width="11.9" height="45.0" fill="#D85A30" rx="1.0"/>
+<rect x="545.7" y="300.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="558.6" y="300.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="571.5" y="300.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="584.3" y="300.0" width="11.9" height="2.0" fill="#7F77DD" rx="1.0"/>
+<rect x="597.2" y="275.0" width="11.9" height="27.0" fill="#1D9E75" rx="1.0"/>
+<rect x="610.1" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="623.0" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="635.9" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="648.8" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="661.7" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<rect x="674.5" y="275.0" width="11.9" height="27.0" fill="#888780" rx="1.0"/>
+<text x="450.0" y="261.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">5</text>
+<text x="450.0" y="279.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">3</text>
+<text x="450.0" y="306.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">0</text>
+<text x="405.0" y="336.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">square</text>
+<polyline points="455.0,344.0 467.9,344.0 467.9,344.0 480.8,344.0 480.8,344.0 493.7,344.0 493.7,344.0 506.5,344.0 506.5,322.0 519.4,322.0 519.4,322.0 532.3,322.0 532.3,322.0 545.2,322.0 545.2,344.0 558.1,344.0 558.1,322.0 571.0,322.0 571.0,344.0 583.8,344.0 583.8,322.0 596.7,322.0 596.7,322.0 609.6,322.0 609.6,322.0 622.5,322.0 622.5,344.0 635.4,344.0 635.4,344.0 648.3,344.0 648.3,344.0 661.2,344.0 661.2,322.0 674.0,322.0 674.0,322.0 686.9,322.0" fill="none" stroke="#0b0b0b" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round"/>
+<line x1="532.3" y1="252.0" x2="532.3" y2="350.0" stroke="#D85A30" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="532.3" y="364.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D85A30" text-anchor="middle" font-weight="bold">1</text>
+<line x1="545.2" y1="252.0" x2="545.2" y2="350.0" stroke="#7F77DD" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="545.2" y="364.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#7F77DD" text-anchor="middle" font-weight="bold">2</text>
+<line x1="596.7" y1="252.0" x2="596.7" y2="350.0" stroke="#1D9E75" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="596.7" y="364.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#1D9E75" text-anchor="middle" font-weight="bold">3</text>
+<line x1="609.6" y1="252.0" x2="609.6" y2="350.0" stroke="#D4537E" stroke-width="1.0" stroke-dasharray="3,3"/>
+<text x="609.6" y="364.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#D4537E" text-anchor="middle" font-weight="bold">4</text>
+<text x="455.0" y="382.0" font-family="Helvetica, Arial, sans-serif" font-size="10.0" fill="#6b6a64" text-anchor="start" font-weight="normal">4 steps at period 0, 4 flips; the square restarts at the level it had</text>
+</svg>
