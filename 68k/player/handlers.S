@@ -1278,14 +1278,16 @@ TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
                 .error  "the handler of a target of a sync has its place apart from TWC"
                 .endif
 ; The head's registers, which a start writes (sync.S, ymxr_syncwide): the
-; fine register in the long of its 0, and the coarse in that of its 0 and
-; in the long the coarse goes into; its two words of the sync length,
-; which the frame writes (ymxr_sfirst): the displacement of the bra.w
-; into the pads and the immediate the tick writes it from; that
-; displacement's address, which the link writes into the immediate's
-; move; and the displacement of a sync length of 1, TPAD bytes a pad.
+; fine register in the long of its 2, write 1, and in the long the fine
+; goes into, write 4; the coarse in that of its 0, write 2, and in the long
+; the coarse goes into, write 5; its two words of the sync length, which
+; the frame writes (ymxr_sfirst): the displacement of the bra.w into the
+; pads and the immediate the tick writes it from; that displacement's
+; address, which the link writes into the immediate's move; and the
+; displacement of a sync length of 1, TPAD bytes a pad.
 TWS_F1          equ     ymxr_syn0_f1-ymxr_syn0+2
 TWS_C1          equ     ymxr_syn0_c1-ymxr_syn0+2
+TWS_F2          equ     ymxr_syn0_f2-ymxr_syn0+2
 TWS_C2          equ     ymxr_syn0_c2-ymxr_syn0+2
 TWS_FIRST       equ     ymxr_syn0_first-ymxr_syn0+2
 TWS_ROWL        equ     ymxr_syn0_rowl-ymxr_syn0+2
@@ -1310,8 +1312,8 @@ TWS_V1          equ     ymxr_syn0_ptr1-ymxr_syn0+4
 TWS_V2          equ     ymxr_syn0_head-ymxr_syn0+6
 TWS_V1          equ     ymxr_syn0_ptr1-ymxr_syn0+6
                 .endif
-TWS_W3          equ     ymxr_syn0_w3-ymxr_syn0+3
-TWS_W4          equ     ymxr_syn0_c2-ymxr_syn0+4
+TWS_W4          equ     ymxr_syn0_f2-ymxr_syn0+4
+TWS_W5          equ     ymxr_syn0_c2-ymxr_syn0+4
 ; The two branches and the word a start of copy from frame writes (ticks.S,
 ; TICKW): the displacement of the first select's slot's bra.s, to the
 ; fine's move or to write 1; that of the bra.w after the coarse, to the
@@ -1319,12 +1321,12 @@ TWS_W4          equ     ymxr_syn0_c2-ymxr_syn0+4
 ; of copy from frame, a bra.s past the loop's moves.
 TWS_ENTRY       equ     ymxr_syn0_sel1-ymxr_syn0+1
 TWS_ENTRYW      equ     ymxr_syn0_ptr1-ymxr_syn0_sel1-2
-TWS_ENTRYC      equ     (ymxr_syn0_c1-ymxr_syn0_sel1-2)&$FF
+TWS_ENTRYC      equ     (ymxr_syn0_f1-ymxr_syn0_sel1-2)&$FF
 TWS_END         equ     ymxr_syn0_end-ymxr_syn0+2
 TWS_ENDW        equ     ymxr_syn0_cnt-ymxr_syn0_end-2
 TWS_ENDC        equ     ymxr_syn0_last-ymxr_syn0_end-2
 TWS_COPYW       equ     $6000|(ymxr_syn0_lend-ymxr_syn0_last-2)
-                .if     (ymxr_syn0_sel1-ymxr_syn0_c1+2)>128
+                .if     (ymxr_syn0_sel1-ymxr_syn0_f1+2)>128
                 .error  "write 1 of a handler of a target of a sync is past its first slot's bra.s"
                 .endif
                 .if     ((ymxr_syn0_lend-ymxr_syn0_last-2)=0)|((ymxr_syn0_lend-ymxr_syn0_last-2)>127)

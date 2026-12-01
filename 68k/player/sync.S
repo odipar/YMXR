@@ -155,15 +155,16 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
                 btst    #\v,d4
                 beq.s   .no\~
                 move.l  d3,-(sp)
-                move.l  #(2*\v+1)<<24,d3        ; the coarse register and 0
-                move.l  #(2*\v)<<24,d2          ; the fine register and 0
-                move.l  d3,d0
-                movep.w (2*\v+1)*\stride(a3),d0 ; the coarse, bits 15 to 8
                 moveq   #PADS,d1
                 sub.b   14+\v(a4),d1            ; the pads to leave out
-                lsl.w   #2,d1                   ; 4 bytes a pad, PAD
+                lsl.w   #3,d1                   ; 8 bytes a pad, PAD
                 movea.w d1,a5
-                move.b  2*\v*\stride(a3),d1     ; the fine
+                move.l  #(2*\v+1)<<24,d3        ; the coarse register and 0
+                move.l  #(2*\v)<<24|$0200,d2    ; the fine register and 2
+                move.l  d3,d0
+                movep.w (2*\v+1)*\stride(a3),d0 ; the coarse, bits 15 to 8
+                move.l  #(2*\v)<<24,d1
+                movep.w 2*\v*\stride(a3),d1     ; the fine, bits 15 to 8
                 bsr.w   ymxr_ssync
                 move.l  (sp)+,d3
 .no\~:
@@ -252,27 +253,32 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 STONE   2,4,$0400,$0500,4,5,0
                 bra.w   ymxr_noise
 
-; The sync of a voice (1.12.3), at level 7: 0 to the coarse register, d3,
-; and a step later 0 to the fine one, d2; then a5 bytes into the frame's
-; pads (ticks.S, SPADS), the sync length's, each a step, and the fine in
-; d1 to the fine register; a step later the coarse register and its
-; value, d0. A step is 32 cycles, and SSYNC_STEP1 to SSYNC_STEP3 are the
-; nops that time the three gaps as SYNC_STEP1 to SYNC_STEP3 time a tick's
-; (ticks.S). a2 the select register; d2 clobbered.
-SSYNC_STEP1     equ     4
-SSYNC_STEP2     equ     0
-SSYNC_STEP3     equ     4
-                .if     PAD<>4
-                .error  "SYNC1 counts 4 bytes a pad"
+; The sync of a voice (1.12.3), at level 7: 2 to the fine register, d2,
+; and 16 cycles later 0 to the coarse one, d3; then a5 bytes into the
+; frame's pads (ticks.S, SPADS), the sync length's, each two steps, and 15
+; to the coarse register, which write 2 left selected, 2n steps after
+; write 1; then the fine register and its value, d1, and the coarse
+; register and its value, d0. A step is 32 cycles, and SSYNC_STEP1 to
+; SSYNC_STEP3 are the nops that time the gaps as SYNC_STEP1 to SYNC_STEP3
+; time a tick's (ticks.S): a move of a register to the chip is 16 cycles
+; on the ST's bus and the move of 15 20, so writes 1 and 2 are 16 cycles
+; apart and writes 2 and 3 64n - 16. a2 the select register; d2
+; clobbered.
+SSYNC_STEP1     equ     0
+SSYNC_STEP2     equ     3
+SSYNC_STEP3     equ     0
+                .if     PAD<>8
+                .error  "SYNC1 counts 8 bytes a pad"
                 .endif
-ymxr_ssync:     move.l  d3,(a2)                 ; the coarse register's 0
+ymxr_ssync:     move.l  d2,(a2)                 ; the fine register's 2
                 NOPS    SSYNC_STEP1
-                move.l  d2,(a2)                 ; the fine register's 0
+                move.l  d3,(a2)                 ; the coarse register's 0
                 NOPS    SSYNC_STEP2
                 jmp     .pads(pc,a5.w)
 .pads:          SPADS
-                move.b  d1,2(a2)                ; the fine
+                move.b  #15,2(a2)               ; 15 to the coarse register
                 NOPS    SSYNC_STEP3
+                move.l  d1,(a2)                 ; the fine register and value
                 move.l  d0,(a2)                 ; the coarse register and value
                 rts
 
@@ -520,6 +526,7 @@ ymxr_syncwide:  move.w  d4,d5
                 move.w  d4,TWS_ROWL(a5)
                 add.w   d5,d5                   ; the fine register
                 move.b  d5,TWS_F1(a5)
+                move.b  d5,TWS_F2(a5)
                 addq.b  #1,d5                   ; the coarse register
                 move.b  d5,TWS_C1(a5)
                 move.b  d5,TWS_C2(a5)
@@ -599,9 +606,9 @@ ymxr_scopy:     move.w  d6,d4
                 move.b  #TWS_ENTRYC,TWS_ENTRY(a5)
                 move.w  #TWS_ENDC,TWS_END(a5)
                 movea.l FX_FIRST(a3),a2
-                move.b  (a2),TWS_W3(a5)
-                movea.l FX_FIRST2(a3),a2
                 move.b  (a2),TWS_W4(a5)
+                movea.l FX_FIRST2(a3),a2
+                move.b  (a2),TWS_W5(a5)
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; an armed start (4.8)
                 bne.s   .level
@@ -762,7 +769,7 @@ ymxr_ssel:      move.b  d2,d1
                 jsr     (a5)                    ; its read of the row
                 moveq   #PADS,d0
                 sub.b   10(a4,d5.w),d0          ; the row's sync length less 1
-                lsl.w   #2,d0                   ; 4 bytes a pad, PAD
+                lsl.w   #3,d0                   ; 8 bytes a pad, PAD
                 movea.w d0,a5                   ; the pads to leave out
                 lea     ymxr_at_synced(pc),a3
                 move.w  d6,d0
@@ -789,8 +796,8 @@ ymxr_ssel:      move.b  d2,d1
                 add.w   d0,d0
                 move.b  (a4,d0.w),d1            ; the fine
                 move.b  1(a4,d0.w),d4           ; the coarse
-; ymxr_ssync's registers: the coarse register and 0, the fine register and
-; 0, the coarse register and value, and the fine value in d1.
+; ymxr_ssync's registers: the fine register and 2, the coarse register
+; and 0, the fine register and value, and the coarse register and value.
 .values:        moveq   #0,d2
                 move.b  d5,d2
                 add.b   d2,d2                   ; 2v
@@ -800,6 +807,11 @@ ymxr_ssel:      move.b  d2,d1
                 move.l  d3,d0
                 move.b  d4,d0
                 lsl.w   #8,d0                   ; the coarse register and value
+                move.b  d1,d4
+                move.l  d2,d1
+                move.b  d4,d1
+                lsl.w   #8,d1                   ; the fine register and value
+                move.w  #$0200,d2               ; the fine register and 2
                 movea.w 2(a6),a4                ; the control register
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -1015,8 +1027,8 @@ ymxr_sfirst:    movem.l d6-d7/a1/a6,-(sp)
                 move.w  d1,TWS_ROWL-TWS_FIRST(a3)
                 move.b  d2,(a5)
                 move.b  d5,FV_STRIDE(a5)
-                move.b  d2,TWS_W3-TWS_FIRST(a3)
-                move.b  d5,TWS_W4-TWS_FIRST(a3)
+                move.b  d2,TWS_W4-TWS_FIRST(a3)
+                move.b  d5,TWS_W5-TWS_FIRST(a3)
                 move.w  d6,sr
                 bra.s   .done
                 .endif
@@ -1046,16 +1058,16 @@ ymxr_sfirst:    movem.l d6-d7/a1/a6,-(sp)
                 move.w  d1,TWS_ROWL-TWS_FIRST(a3)
                 move.b  d2,(a5)
                 move.b  d5,FV_STRIDE(a5)
-                move.b  d2,TWS_W3-TWS_FIRST(a3)
-                move.b  d5,TWS_W4-TWS_FIRST(a3)
+                move.b  d2,TWS_W4-TWS_FIRST(a3)
+                move.b  d5,TWS_W5-TWS_FIRST(a3)
 .cslot:         movea.l (a1)+,a3
                 move.w  (a1)+,(a3)
                 move.w  (a1)+,TWS_ROWL-TWS_FIRST(a3)
                 movea.l (a1)+,a5
                 move.b  (a1),(a5)
-                move.b  (a1)+,TWS_W3-TWS_FIRST(a3)
-                move.b  (a1),FV_STRIDE(a5)
                 move.b  (a1)+,TWS_W4-TWS_FIRST(a3)
+                move.b  (a1),FV_STRIDE(a5)
+                move.b  (a1)+,TWS_W5-TWS_FIRST(a3)
                 cmpa.l  a6,a1
                 bne.s   .cslot
                 move.w  d6,sr
