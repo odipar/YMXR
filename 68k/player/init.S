@@ -458,9 +458,9 @@ YMXR_init:
                 move.l  a3,TWC_CNT(a5)          ; the first place, compared
                 lea     TWS_FIRST(a5),a3
                 move.l  a3,TWS_COPYA(a5)        ; the word the tick writes
-                lea     TWS_W4(a5),a3           ; each move's byte, to the
+                lea     TWS_W5(a5),a3           ; each move's byte, to the
                 move.l  a3,TWS_V2(a5)           ; immediate of its write
-                lea     TWS_W3(a5),a3
+                lea     TWS_W4(a5),a3
                 move.l  a3,TWS_V1(a5)
                 move.b  #TWS_ENTRYW,TWS_ENTRY(a5) ; the handler of a source's
                 move.w  #TWS_ENDW,TWS_END(a5)   ; rows (ticks.S, TICKW)

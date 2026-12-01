@@ -475,10 +475,11 @@ after the row (YMXS, SPEC.md 1.6).
 of its period, R0 and R1 for voice A, R2 and R3 for voice B, R4 and R5 for
 voice C, in this order and at these times:
 
-1. 0 to the coarse register, R1, R3 or R5.
-2. Exactly one step after write 1, 0 to the fine register, R0, R2 or R4.
-3. Exactly n steps after write 2, the fine value of the period.
-4. Exactly one step after write 3, the coarse value of the period.
+1. 2 to the fine register, R0, R2 or R4.
+2. Less than a step after write 1, 0 to the coarse register, R1, R3 or R5.
+3. Exactly 2n steps after write 1, 15 to the coarse register.
+4. Less than a step after write 3, the fine value of the period.
+5. Less than a step after write 4, the coarse value of the period.
 
 A *step* is a step of the tone generator: 8 cycles of the chip's 2 MHz
 clock, 32 cycles of an 8 MHz 68000 (YMXS, SPEC.md 3.9). The order and the
@@ -491,11 +492,25 @@ step 7).
 
 Note: the tone generator adds 1 to its count at each step, and where the
 count is at or above the period, a period of 0 counting as 1, the square
-flips and the count is 0 (YMXS, SPEC.md 3.9). From write 1 to write 2 the
-period is the chip's fine value, 0 to 255; from write 2 to write 3 it is
-0; and from write 3 to write 4 it is the fine value written. YMXS, SPEC.md
-3.9 defines the sync length at which a sync restarts the square at one
-level.
+flips and the count is 0 (YMXS, SPEC.md 3.9). From write 2 to write 3 the
+period is 2, and the square flips at every second step. From write 1 to
+write 2 the period is the chip's coarse value with a fine value of 2: a
+step there flips the square where the count reaches that period, and the
+2n - 1 steps from write 2 then flip it n - 1 times; where that step leaves
+the square, the count is 1 or more and those steps flip it n times; and
+where no step comes between writes 1 and 2, the 2n steps from write 2 flip
+it n times. A sync therefore flips the square n times at every count and
+phase. From write 3 to write 4 the period is 3,842, and from write 4 to
+write 5 3,840 and the fine value, above every count a step reaches before
+write 5; the square's next flip comes where the count, counted on from
+write 3, reaches the period. YMXS, SPEC.md 3.9 defines the sync length at
+which a sync restarts the square at one level.
+
+Note: an STE clocks the chip apart from its 68000, and a step there is
+32.0425 cycles of the 68000. A sync whose write 2 comes 30 cycles or less
+after write 1 flips the square n times there too, other than at a count
+of 0 at write 1, where it flips the square n - 1 times at 0.266n% of the
+phases.
 
 ---
 
@@ -514,7 +529,7 @@ under them (R3.2).
 | 20 | `setEnvelope`: R11 R12 | 2 | 1, the period's high byte | 1, the period's high byte |
 | 21 | `setBuzzer`: R11 R12 R13 | 3 | 2, the shape | 2, the shape |
 | 22, 23, 24 | `setNoiseA`, `setNoiseB`, `setNoiseC`: R6 R8, R6 R9, R6 R10 | 2 | 0, the noise period | 1, the volume |
-| 25, 26, 27 | `syncToneA`, `syncToneB`, `syncToneC`: R0 R1, R2 R3, R4 R5, as writes 3 and 4 of a sync of the voice (1.12.3, 5.1) | 2 | 1, the coarse nibble | 1, the coarse nibble |
+| 25, 26, 27 | `syncToneA`, `syncToneB`, `syncToneC`: R0 R1, R2 R3, R4 R5, as writes 4 and 5 of a sync of the voice (1.12.3, 5.1) | 2 | 1, the coarse nibble | 1, the coarse nibble |
 | 28 to 127 | unassigned; a later version assigns them (section 8) |  |  |  |
 
 **2.1.1** A tick writes a source's row to the registers of its target,
@@ -1415,15 +1430,15 @@ the source, so the place stays at row 0, and step 5 performs a start
 pending on the timer.
 
 A tick of a target of a sync, 25 to 27 (2.1), syncs its voice (1.12.3):
-writes 1 and 2 come before step 1, step 1 writes the fine column as write
-3, and step 2 the coarse nibble, the marker's column, as write 4. Its sync
+writes 1 to 3 come before step 1, step 1 writes the fine column as write
+4, and step 2 the coarse nibble, the marker's column, as write 5. Its sync
 length is the voice's current one (4.4.1), other than at the first tick
 after the row becomes current at the targets of a sync (4.4.1), whose
 sync length is the one current before that, unless the frame's row starts
 the effect, syncs its voice at a start (4.3 step 7), or a start is pending
 on the timer then (4.8). A tick of copy from frame before that operation
 syncs to the frame values before the row, and one after it to the frame
-values after the row (3.1.7). From write 1 to write 4 the tick runs at
+values after the row (3.1.7). From write 1 to write 5 the tick runs at
 its timer's interrupt level, which masks every other timer, so a tick of
 another timer due then is served after it (5.1.2).
 

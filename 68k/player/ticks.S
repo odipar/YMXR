@@ -212,20 +212,21 @@
 ; either. A tune whose sources are one column enters none of this.
 ; The sync of a tick of a target of a sync (SPEC.md 1.12.3, 5.1), timed
 ; in steps of the tone generator, 32 cycles of an 8 MHz 68000: SYNC_STEP1
-; the nops from the write of the coarse register's 0 to that of the fine
-; one's, SYNC_STEP2 those after the fine one's before the branch into the
-; pads, and SYNC_STEP3 those from the write of the fine value to that of
-; the coarse; each pad is a step. A gap runs from one write's bus access
+; the nops from write 1, the fine register's 2, to write 2, the coarse
+; register's 0; SYNC_STEP2 those after write 2 before the branch into the
+; pads; and SYNC_STEP3 those from write 3, the coarse register's 15, to
+; write 4; each pad is two steps. A gap runs from one write's bus access
 ; to the next one's. Each write is a move of an immediate, which reaches
 ; the chip at the cycles of the 68000's table, 24 into a move of a long
 ; and 16 into a move of a byte, and under Hatari a move that writes the
 ; chip is 4 cycles longer: a gap is those 4, the nops, the branch into the
 ; pads where it is, 12 cycles on the ST's bus, the pads, and the next
-; write's 24 or 16. The rig reads each gap off Hatari's trace
-; (68k/test/emu/test_ymxr.py).
-SYNC_STEP1      equ     1
-SYNC_STEP2      equ     0
-SYNC_STEP3      equ     1
+; write's 24 or 16. Writes 1 and 2 are 28 cycles apart and writes 2 and 3
+; 64n - 28, so write 3 comes 64n cycles, 2n steps, after write 1. The rig
+; reads each gap off Hatari's trace (68k/test/emu/test_ymxr.py).
+SYNC_STEP1      equ     0
+SYNC_STEP2      equ     1
+SYNC_STEP3      equ     0
                 .macro  NOPS    n
                 .if     \n>0
                 .rept   \n
@@ -234,26 +235,30 @@ SYNC_STEP3      equ     1
                 .endif
                 .endm
 
-; The pads of the frame's sync, each a step, 32 cycles in PAD bytes: the
-; shift 24 cycles and the add 8, one prefetch each. A sync length of n
-; runs n - 1 of the 15. d2 clobbered.
-PAD             equ     4
+; The pads of the frame's sync, each two steps, 64 cycles in PAD bytes:
+; two shifts of 24 cycles and two adds of 8, one prefetch each. A sync
+; length of n runs n - 1 of the 15. d2 clobbered.
+PAD             equ     8
 PADS            equ     15
                 .macro  SPADS
                 .rept   PADS
                 lsl.l   #8,d2                   ; a pad
                 addq.l  #1,d2
+                lsl.l   #8,d2
+                addq.l  #1,d2
                 .endr
                 .endm
 
-; The pads of a tick's sync, each a step, 32 cycles in TPAD bytes: two
+; The pads of a tick's sync, each two steps, 64 cycles in TPAD bytes: four
 ; tst.l of the long of RAM at TPAD_RAM, 16 cycles each, the address and
 ; two reads of the long, which set the flags alone.
-TPAD            equ     8
+TPAD            equ     16
 TPAD_RAM        equ     $0008                   ; the bus error vector
                 .macro  TPADS
                 .rept   PADS
                 tst.l   TPAD_RAM.w              ; a pad
+                tst.l   TPAD_RAM.w
+                tst.l   TPAD_RAM.w
                 tst.l   TPAD_RAM.w
                 .endr
                 .endm
@@ -265,18 +270,20 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; and the first select's slot to that; the slot keeps the register at +3,
 ; where a start writes it and the remap and the recut read it. At the
 ; timer's level, which masks every other timer, the head writes the sync
-; of SPEC.md 1.12.3 from the row at the places: 0 to the voice's coarse
-; register, 0 to its fine one a step later, n steps later the row's fine
-; and a step after it the row's coarse; it then goes on to the handler's
-; test of the last row. The branch at \{name}_first runs n - 1 pads: its
-; displacement is the sync length, a word the frame writes, and after the
-; coarse the tick writes it from the immediate at \{name}_rowl, the
-; row's, which the frame writes too (sync.S, ymxr_sfirst). The bra.w is
-; 10 cycles, as a bra.s is, and reaches the 15 pads. The registers are
-; immediates the start writes (sync.S, ymxr_syncwide).
+; of SPEC.md 1.12.3 from the row at the places: 2 to the voice's fine
+; register, 0 to its coarse one less than a step later, 15 to the coarse
+; one 2n steps after the first write, which write 2 left selected, and
+; then the row's fine and the row's coarse; it then goes on to the
+; handler's test of the last row. The branch at \{name}_first runs n - 1
+; pads: its displacement is the sync length, a word the frame writes, and
+; after the coarse the tick writes it from the immediate at
+; \{name}_rowl, the row's, which the frame writes too (sync.S,
+; ymxr_sfirst). The bra.w is 10 cycles, as a bra.s is, and reaches the 15
+; pads. The registers are immediates the start writes (sync.S,
+; ymxr_syncwide).
 ;
 ; The head uses no register. The row's fine and coarse are immediates of
-; their writes, which a move fills from each column's place before the
+; writes 4 and 5, which a move fills from each column's place before the
 ; first write: the fine's in the first read's slot, its operand at
 ; TWC_PTR1 the first place, and the coarse's in the head, its operand the
 ; second place, at TWS_P2, where the start, the place's reset, the step
@@ -292,24 +299,25 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; a pass, and the loop word there is a bra.s past the loop's moves, to
 ; the end of interrupt. The frame writes the row's fine and coarse into
 ; the immediates of their writes (sync.S, ymxr_sfirst), so the tick runs
-; writes 1 to 4 and the end of interrupt; a hook of a pending start
+; writes 1 to 5 and the end of interrupt; a hook of a pending start
 ; replaces the loop word, as it replaces the general handler's. Any other
 ; start makes it the handler of a source's rows again, as the link does.
 \{name}_pads:
                 TPADS
-\{name}_w3:     move.b  #0,YM_SELECT+2.w        ; +3: the row's fine
+\{name}_w3:     move.b  #15,YM_SELECT+2.w       ; 15 to the coarse register
                 NOPS    SYNC_STEP3
-\{name}_c2:     move.l  #$01000000,YM_SELECT.w  ; +2 the coarse register, +4
-\{name}_rowl:   move.w  #0,($12345678).l        ; the row's coarse; +2 the row's
-\{name}_end:    bra.w   \{name}_cnt             ; length, +4 the first word's
-                .if     YMXR_PCREL              ; address
+\{name}_f2:     move.l  #$00000000,YM_SELECT.w  ; +2 the fine register, +4 the
+\{name}_c2:     move.l  #$01000000,YM_SELECT.w  ; row's fine; +2 the coarse
+\{name}_rowl:   move.w  #0,($12345678).l        ; register, +4 the row's coarse;
+\{name}_end:    bra.w   \{name}_cnt             ; +2 the row's length, +4 the
+                .if     YMXR_PCREL              ; first word's address
 \{name}_head:   move.b  \{name}_head(pc),($12345678).l ; +2 the second place,
                 .else                           ; +4 the coarse's immediate
 \{name}_head:   move.b  ($12345678).l,($12345678).l ; +2 the second place,
                 .endif                          ; +6 the coarse's immediate
-\{name}_c1:     move.l  #$01000000,YM_SELECT.w  ; +2: the coarse register, its 0
+\{name}_f1:     move.l  #$00000200,YM_SELECT.w  ; +2: the fine register, its 2
                 NOPS    SYNC_STEP1
-\{name}_f1:     move.l  #$00000000,YM_SELECT.w  ; +2: the fine register, its 0
+\{name}_c1:     move.l  #$01000000,YM_SELECT.w  ; +2: the coarse register, its 0
                 NOPS    SYNC_STEP2
 \{name}_first:  bra.w   \{name}_w3              ; +2: the sync length's
 \name:

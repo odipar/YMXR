@@ -969,11 +969,11 @@ class Model:
             self.chip[register] = value
 
     def synced(self, fine, coarse, f, c):
-        """The four writes of a sync of the voice of fine register f and
-        coarse register c to the period fine, coarse: 0 to the coarse one,
-        0 to the fine one, the fine and the coarse, at every value of the
-        two (SPEC.md 1.12.3)."""
-        return [(c, 0), (f, 0), (f, fine), (c, coarse)]
+        """The five writes of a sync of the voice of fine register f and
+        coarse register c to the period fine, coarse: 2 to the fine one, 0
+        to the coarse one, 15 to the coarse one, the fine and the coarse,
+        at every value of the two (SPEC.md 1.12.3)."""
+        return [(f, 2), (c, 0), (c, 15), (f, fine), (c, coarse)]
 
     def length_of(self, r, v):
         """Voice v's sync length less 1 in row r: its sync length column
@@ -3184,7 +3184,7 @@ FALLBACK_FILLS = (("remap", 16), ("remap", 32), ("start", 16), ("start", 32))
 # remap through before the starts and remaps that fill a page at the
 # frame, the full fixture first and then the compact ones, each smaller,
 # for a core whose reach leaves less room past the tune (fallbacks).
-FALLBACK_SIZES = ((FALLBACK_FROM, 20), (16, 8), (12, 6), (8, 4))
+FALLBACK_SIZES = ((FALLBACK_FROM, 20), (16, 8), (12, 6), (8, 4), (4, 1))
 
 
 def fallback_tune(size=FALLBACK_SIZES[0]):
@@ -4860,9 +4860,13 @@ def late_across(a, b):
 
 
 def steps(spans):
-    """Of a sync's three gaps, each whether it is as SPEC.md 1.12.3
-    defines: 32, 32n and 32 cycles, n 1 or more."""
-    return [spans[0] == 32, spans[1] >= 32 and spans[1] % 32 == 0, spans[2] == 32]
+    """Of a sync's four gaps, each whether it is as SPEC.md 1.12.3
+    defines: write 2 less than a step after write 1, write 3 2n steps
+    after write 1, n 1 or more, and writes 4 and 5 each less than a step
+    after the write before, a step 32 cycles."""
+    hold = spans[0] + spans[1]
+    return [0 < spans[0] < 32, hold >= 64 and hold % 64 == 0,
+            0 < spans[2] < 32, 0 < spans[3] < 32]
 
 
 # The ST's CPU, cycles a second: the clock a trace counts in.
@@ -5906,8 +5910,8 @@ def synced_read(general):
     """performance.md's section on a tick of a target of a sync against
     the kit's ticks of that handler, on the player as it is: a row
     written, the end of a pass and copy from frame, each at the sync
-    lengths 1, 8 and 16, a pad of 32 cycles a step between them
-    (68k/player/ticks.S, TICKW)."""
+    lengths 1, 8 and 16, a pad of 64 cycles a step of the sync length
+    between them (68k/player/ticks.S, TICKW)."""
     text = open(os.path.join(ROOT, "doc", "performance.md")).read()
     if "\n## A tick of a target of a sync\n" not in text:
         return ["performance.md has no section on a tick of a target of a sync"]
@@ -5927,7 +5931,7 @@ def synced_read(general):
             stale.append("the kit runs no tick of a target of a sync as %s" % kind)
             continue
         least = min(spent)
-        want = (least, least + 7 * 32, least + 15 * 32)
+        want = (least, least + 7 * 64, least + 15 * 64)
         missing = [w for w in want[1:] if w not in spent]
         if missing:
             stale.append("the kit runs %s at %s cycles, without %s" % (
@@ -5971,9 +5975,9 @@ def start_read(symbols):
                          " length of %s" % (kind, " or ".join(
                              str(n) for n, w in zip((1, 8, 16), want) if w is None)))
             continue
-        if (want[1] - want[0], want[2] - want[0]) != (7 * 32, 15 * 32):
+        if (want[1] - want[0], want[2] - want[0]) != (7 * 64, 15 * 64):
             stale.append("a sync at a start of %s is %s cycles at 1, 8 and 16, not a pad of"
-                         " 32 cycles a step apart" % (kind, want))
+                         " 64 cycles a step of the sync length apart" % (kind, want))
         m = re.search(r"^\| %s \| ([\d,]+) \| ([\d,]+) \| ([\d,]+) \|$" % re.escape(row),
                       section, re.M)
         if not m or tuple(int(x.replace(",", "")) for x in m.groups()) != want:
@@ -7584,12 +7588,13 @@ def hatari(ym, code, symbols, perf=False):
     stopped = [(reg, value) for events, _, _, _ in frames[first + STUB_FRAMES - 1:first + STUB_FRAMES + 3]
                for kind, reg, value in events if kind == "stop"]
     assert masked(stopped) == masked(HUSHED), "the stop wrote %s" % stopped
-    # Each sync, at a frame or at a tick, the four writes of SPEC.md 1.12.3
-    # in a row, one owner's: 0 to the coarse register, 0 to the fine one 32
-    # cycles later, the fine value 32n cycles after that and the coarse
-    # value 32 after it, a step of the tone generator 32 cycles of the ST's
-    # CPU, which Hatari counts at the CPU's clock; each write is timed at
-    # its bus access (ACCESS). n is the voice's sync length in the frame's
+    # Each sync, at a frame or at a tick, the five writes of SPEC.md 1.12.3
+    # in a row, one owner's: 2 to the fine register, 0 to the coarse one
+    # less than a step later, 15 to the coarse one 2n steps after the
+    # first, the fine value and the coarse value, each less than a step
+    # after the write before, a step of the tone generator 32 cycles of the
+    # ST's CPU, which Hatari counts at the CPU's clock; each write is timed
+    # at its bus access (ACCESS). n is the voice's sync length in the frame's
     # row at a frame; at a tick it is the row's or the row before's, and
     # once one tick of an effect in a frame has the row's, every later one
     # has (5.1): the unicorn run reads which tick has which off the
@@ -7614,7 +7619,7 @@ def hatari(ym, code, symbols, perf=False):
                                         # the cycle of write 1)
     tick_times = {}                     # each tick's write 1, by effect
     for k, (owner, reg, value, at, by_sync, _) in enumerate(stamped):
-        if k < past or reg > 5 or reg % 2 == 0 or value != 0 or at is None:
+        if k < past or reg > 5 or reg % 2 == 1 or value != 2 or at is None:
             continue
         v = reg // 2
         f = stamped_frame[k] - first
@@ -7622,33 +7627,37 @@ def hatari(ym, code, symbols, perf=False):
                               and v in synced_at[f])
         if not syncing:
             continue
-        four = stamped[k:k + 4]
-        assert [(o, r) for o, r, _, _, _, _ in four] == [(owner, 2 * v + 1), (owner, 2 * v),
-                                                          (owner, 2 * v), (owner, 2 * v + 1)] \
-            and four[1][2] == 0 and None not in [w[3] for w in four], \
+        five = stamped[k:k + 5]
+        assert [(o, r) for o, r, _, _, _, _ in five] == [(owner, 2 * v), (owner, 2 * v + 1),
+                                                          (owner, 2 * v + 1), (owner, 2 * v),
+                                                          (owner, 2 * v + 1)] \
+            and five[1][2] == 0 and five[2][2] == 15 and None not in [w[3] for w in five], \
             "frame %d: a sync of voice %s by %s writes %s" % (
-                f, "ABC"[v], owner, [(r, x) for _, r, x, _, _, _ in four])
-        past = k + 4
+                f, "ABC"[v], owner, [(r, x) for _, r, x, _, _, _ in five])
+        past = k + 5
         if owner == "frame" and 0 <= f < len(started_at) \
                 and v in [w for _, w in started_at[f]]:
             starts_timed.append((f, next(i for i, w in started_at[f] if w == v), stamped_at[k]))
         elif by_sync:
             tick_times.setdefault(owner, []).append(stamped_at[k])
-        spans = [gap(four[j][3], four[j + 1][3]) for j in range(3)]
-        across = [late_across(four[j][5], four[j + 1][5]) for j in range(3)]
+        spans = [gap(five[j][3], five[j + 1][3]) for j in range(4)]
+        across = [late_across(five[j][5], five[j + 1][5]) for j in range(4)]
+        # write 3's time from write 1 crosses where either gap to it does
+        across[1] = across[0] or across[1]
         good = steps(spans)
         if any(across):
             apart.append((f, owner, v, spans, across))
-        assert all(good[j] or across[j] for j in range(3)), \
-            "frame %d: a sync of voice %s by %s has gaps of %s cycles, not 32, 32n and 32" % (
+        assert all(good[j] or across[j] for j in range(4)), \
+            "frame %d: a sync of voice %s by %s has gaps of %s cycles, not under 32," \
+            " 64n from write 1 to write 3, under 32 and under 32" % (
                 f, "ABC"[v], owner, spans)
         if not good[1]:
-            # the second gap crossed and is off: the sync length is unread
+            # the first two gaps crossed and are off: the sync length is unread
             continue
-        waits.append(spans[1])
-        n = spans[1] // 32
+        waits.append(spans[0] + spans[1])
+        n = (spans[0] + spans[1]) // 64
         if owner != "frame" and 0 <= f < len(rows_made):
-            tick_syncs.append((f, owner, v, n, four[2][2], four[3][2]))
+            tick_syncs.append((f, owner, v, n, five[3][2], five[4][2]))
         if 0 <= f < len(row_lengths):
             row = row_lengths[f][v] + 1
             if owner == "frame":
@@ -9408,7 +9417,7 @@ def main():
                 continue
             if real:
                 frames, ticks, waits, apart, timed = hatari(ym, code, symbols, perf)
-                # each sync's wait is read but where its second gap is off
+                # each sync's wait is read but where a gap to write 3 is off
                 off = sum(1 for one in apart if not all(steps(one[3])))
                 syncs = len(waits) + sum(1 for one in apart if not steps(one[3])[1])
                 print("%-45s %6d frames, %6d ticks on Hatari's MFP%s%s%s" % (
@@ -9416,7 +9425,7 @@ def main():
                     ", %d syncs, the shortest wait %d cycles" % (syncs, min(waits))
                     if waits else "",
                     ", %d with a gap across the end of line %d's late stamps, %d of them"
-                    " off 32, 32n and 32" % (len(apart), LATE_LINE, off) if apart else "",
+                    " off SPEC.md 1.12.3's gaps" % (len(apart), LATE_LINE, off) if apart else "",
                     ", %d syncs at a start, write 1 %s cycles after the timer's start and"
                     " the first tick's a median of %d cycles from a period after it, %d"
                     " within 5 steps" % (
