@@ -40,6 +40,33 @@ the tools rather than either.
 
 ## Published
 
+### 0.25.0, 2026-12-01
+
+<https://github.com/odipar/YMXR/releases/tag/v0.25.0>, built from the commit
+tagged `v0.25.0`.
+
+The player syncs a voice in five writes (#425, #433; SPEC.md 1.12.3,
+sync.md): 2 to the fine register, 0 to the coarse one 28 cycles later, 15
+to the coarse one exactly 64n cycles after the first write, and then the
+row's fine and coarse values. The steps at period 2 turn the square over n
+times at every count and phase on an ST. On an STE a sync misses a step at
+a count of 0 at write 1 alone, where the four writes of 0.24.2 missed at
+about n * 0.13% of the syncs at every count: under Hatari 2.6.1, at a count
+of 140 to 150, 0 of 20,000 syncs against 0.25% to 2.0% at sync lengths of 1
+to 15. A tick of copy from frame is 192 cycles at a sync length of 1 and 64
+more a step, 1,152 at 16, against 172 and 652, and a tick of a source's row
+332 and 1,292 against 312 and 792 (performance.md). The tune file and its
+version are those of 0.24.2, and a sync length chosen for the four writes
+may restart the square at the other level under the five: a writer chooses
+the lengths for the five writes (YMXS SPEC.md 3.9.4, odipar/YMXS#132).
+
+Against 0.24.2's Go tools, the eleven dumps of `ym/test` convert to the
+same tune files and link the same SNDH files on the plain core, `-lean`,
+`-abs` and `-perf -lean -abs`. The kit's 28 tunes and `ym/square-sync`
+check the same; the 20 that sync no voice link the same SNDH files on the
+four cores, and the 9 that sync one link the five writes. Checks:
+`bin/suite`, 407 tests, on #433.
+
 ### 0.24.2, 2026-11-30
 
 <https://github.com/odipar/YMXR/releases/tag/v0.24.2>, built from the commit
