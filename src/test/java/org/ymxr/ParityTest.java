@@ -940,6 +940,25 @@ final class ParityTest {
         both("ymxr-layout", program);
     }
 
+    /** {@code -lazy} in both trees (doc/lazy.md): ymxs-to-sndh writes the
+     *  core with lazy claims, bit 5 of its flags word set where the plain
+     *  file has it clear, and ymxs-to-prg writes the program ymxr-prg makes
+     *  of that file. */
+    @Test
+    void theLazyCoreIsTheSameInBothTrees() throws Exception {
+        byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] plain = both("ymxs-to-sndh", json, "-silent");
+        byte[] lazy = both("ymxs-to-sndh", json, "-silent", "-lazy");
+        for (byte[] sndh : List.of(plain, lazy)) {
+            int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
+            assertEquals(sndh == lazy ? Sndh.CORE_LAZY : 0,
+                    Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT) & Sndh.CORE_LAZY);
+        }
+        assertArrayEquals(both("ymxr-prg", lazy, "-silent"),
+                both("ymxs-to-prg", json, "-silent", "-lazy"));
+    }
+
     /**
      * {@code -pal} in both trees (tools.md 13.1): the program and its
      * report from a file that leaves the stub Timer C, the clock a file

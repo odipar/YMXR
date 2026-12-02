@@ -857,8 +857,7 @@ final class Sndh {
     static final String[] LINKS = {"-carried", "-link"};
 
     /** The switch of the core with lazy claims (doc/lazy.md), which the
-     *  two SNDH writers read; a program's stub stops the four timers
-     *  before the core's init, so the program writers leave it out. */
+     *  two SNDH writers and ymxs-to-prg read. */
     static final String[] LAZY = {"-lazy"};
 
     /** Two lists of flags as one. */

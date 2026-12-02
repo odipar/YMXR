@@ -24,7 +24,7 @@ settings the host had at the claim.
 | part | lazy core |
 |---|---|
 | assembly switch | `YMXR_LAZY=1` (rmac `-dYMXR_LAZY=1`); 0 by default |
-| tool flag | `-lazy`, of `ymxs-to-sndh` and `ymxr-sndh` |
+| tool flag | `-lazy`, of `ymxs-to-sndh`, `ymxr-sndh` and `ymxs-to-prg` |
 | name in the documents | lazy claims |
 | descriptor flag | bit 5 of the SNDH core's flags word (BINARIES.md 2.3) |
 | cores | one for each combination of the other switches: 32 SNDH cores become 64 |
@@ -32,8 +32,9 @@ settings the host had at the claim.
 `-lazy` combines with `-perf`, `-lean`, `-abs` and the switches a tool
 selects from the tune, as `-lean` does with the others. A program's stub
 stops all four timers itself before the core's init (BINARIES.md 4), so a
-program plays the same on either core, and the program tools leave the
-flag out.
+program plays the same on either core; `ymxs-to-prg` reads the flag to
+test the lazy core in a program under Hatari or on an ST, and `ymxr-prg`
+keeps the core of the SNDH file it reads.
 
 ## When a timer is claimed
 

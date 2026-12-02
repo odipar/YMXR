@@ -52,8 +52,7 @@ var Rows = []string{"-r"}
 var Links = []string{"-carried", "-link"}
 
 // Lazy is the switch of the core with lazy claims (doc/lazy.md), which
-// the two SNDH writers read; a program's stub stops the four timers
-// before the core's init, so the program writers leave it out.
+// the two SNDH writers and ymxs-to-prg read.
 var Lazy = []string{"-lazy"}
 
 // Clocks are the clocks the two program writers read: -vbl and -tc, each
