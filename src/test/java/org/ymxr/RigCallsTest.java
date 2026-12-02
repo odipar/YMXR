@@ -248,13 +248,13 @@ final class RigCallsTest {
         return ran.waitFor() + "\n" + said;
     }
 
-    /** The thirty-two cores a release ships, as the rig's switches select
+    /** The sixty-four cores a release ships, as the rig's switches select
      *  them: the plain core, and {@code -abs}, {@code -lean}, {@code -perf},
-     *  {@code -defer} and {@code -map} alone and together. */
+     *  {@code -defer}, {@code -map} and {@code -lazy} alone and together. */
     private static final List<List<String>> CORES = cores();
 
     private static List<List<String>> cores() {
-        List<String> switches = List.of("-perf", "-lean", "-abs", "-defer", "-map");
+        List<String> switches = List.of("-perf", "-lean", "-abs", "-defer", "-map", "-lazy");
         List<List<String>> out = new ArrayList<>();
         for (int setting = 0; setting < 1 << switches.size(); setting++) {
             List<String> core = new ArrayList<>();
@@ -268,15 +268,15 @@ final class RigCallsTest {
         return List.copyOf(out);
     }
 
-    /** The property that selects a shard of the thirty-two cores. */
+    /** The property that selects a shard of the sixty-four cores. */
     static final String SHARD = "rig.shard";
 
     /**
      * The cores of a shard. Absent or empty, the shard is every core; {@code
      * none} is no core; {@code k/n} is each core whose index in {@code all}
      * leaves k after a division by n, so the shards 0 to n - 1 of n are every
-     * core once. The workflow runs the cores in four jobs of eight, and its
-     * suite job none (.github/workflows/test.yml).
+     * core once. The workflow runs each factory of the matrix in jobs of a
+     * shard each, and its rig job none (.github/workflows/test.yml).
      */
     static List<List<String>> shard(List<List<String>> all, @Nullable String named) {
         if (named == null || named.isEmpty()) {
@@ -302,23 +302,10 @@ final class RigCallsTest {
         return List.copyOf(out);
     }
 
-    @Test
-    void theFourShardsAreEveryCoreOnce() {
-        List<List<String>> joined = new ArrayList<>();
-        for (int k = 0; k < 4; k++) {
-            List<List<String>> one = shard(CORES, k + "/4");
-            assertTrue(one.size() == 8, () -> "shard has " + one.size() + " cores, not 8");
-            joined.addAll(one);
-        }
-        assertTrue(joined.size() == CORES.size() && joined.containsAll(CORES),
-                () -> "the four shards are " + joined + ", not " + CORES);
-        assertTrue(shard(CORES, "none").isEmpty() && shard(CORES, null).equals(CORES),
-                "none is no core, and an absent shard every core");
-    }
-
-    /** The switches a linked player is linked under, the eight sets of
-     *  {@code -perf}, {@code -lean} and {@code -abs}: ymxr-sndh picks
-     *  the deferred start and the lookup by the tunes' effects. */
+    /** The switches a linked player is linked under, the sixteen sets of
+     *  {@code -perf}, {@code -lean}, {@code -abs} and {@code -lazy}:
+     *  ymxr-sndh picks the deferred start and the lookup by the tunes'
+     *  effects. */
     private static final List<List<String>> LINKED = linked();
 
     private static List<List<String>> linked() {
@@ -331,16 +318,68 @@ final class RigCallsTest {
         return List.copyOf(out);
     }
 
+    /** A job of the workflow: its lines from its name to the next job. */
+    static String job(String workflow, String name) {
+        Matcher job = Pattern.compile("^  " + name + ":\\n(.*?)(?=^  [#a-z]|\\z)",
+                Pattern.MULTILINE | Pattern.DOTALL).matcher(workflow);
+        assertTrue(job.find(), () -> "the workflow lacks the job " + name);
+        return job.group(1);
+    }
+
+    /**
+     * The jobs of the workflow that run the matrix: the job {@code cores}
+     * runs the built tunes on the sixty-four cores, {@code linked} the kit on
+     * linked players and {@code generated} the generator's tunes, each with
+     * the sixteen sets of switches. Each job's matrix of shards is 0 to n - 1,
+     * each shard runs the factory with {@code -Drig.shard=k/n} and has at
+     * least one run, and the shards are every run once. The suite job runs
+     * every test but this class, and the rig job this class with the shard
+     * none.
+     */
     @Test
-    void theFourShardsAreEverySetOfLinkedSwitchesOnce() {
-        List<List<String>> joined = new ArrayList<>();
-        for (int k = 0; k < 4; k++) {
-            List<List<String>> one = shard(LINKED, k + "/4");
-            assertTrue(one.size() == 2, () -> "shard has " + one.size() + " sets, not 2");
-            joined.addAll(one);
+    void theShardsOfTheWorkflowAreEveryRunOnce() throws IOException {
+        assertTrue(CORES.size() == 64 && LINKED.size() == 16,
+                () -> CORES.size() + " cores and " + LINKED.size() + " sets, not 64 and 16");
+        String workflow = Files.readString(Path.of(".github/workflows/test.yml"));
+        assertTrue(job(workflow, "suite").contains("bin/suite '-Dtest=!RigCallsTest'\n")
+                        && job(workflow, "rig").contains(
+                                "bin/suite -Dtest=RigCallsTest -Drig.shard=none\n"),
+                "the suite job runs another set of tests than all but RigCallsTest, or the"
+                        + " rig job another than RigCallsTest with the shard none");
+        record Matrix(String job, String factory, List<List<String>> runs) {}
+        for (Matrix matrix : List.of(
+                new Matrix("cores", "theRigPlaysTheBuiltTunesOnEveryCore", CORES),
+                new Matrix("linked", "theRigPlaysOnLinkedPlayersOfEverySetOfSwitches", LINKED),
+                new Matrix("generated",
+                        "theRigPlaysGeneratedTunesOnLinkedPlayersOfEverySetOfSwitches", LINKED))) {
+            String job = job(workflow, matrix.job());
+            Matcher shards = Pattern.compile("^ +shard: \\[([\\d, ]+)\\]$", Pattern.MULTILINE)
+                    .matcher(job);
+            Matcher run = Pattern.compile("bin/suite '-Dtest=RigCallsTest#(\\w+)'\\s+"
+                    + "-Drig\\.shard=\\$\\{\\{ matrix\\.shard \\}\\}/(\\d+)\\n").matcher(job);
+            assertTrue(shards.find() && run.find() && run.group(1).equals(matrix.factory()),
+                    () -> "the workflow's job " + matrix.job() + " runs another test than "
+                            + matrix.factory() + " by the shards of a matrix");
+            int n = Integer.parseInt(run.group(2));
+            List<Integer> named = Stream.of(shards.group(1).split(",\\s*"))
+                    .map(Integer::parseInt).toList();
+            assertTrue(named.equals(IntStream.range(0, n).boxed().toList()),
+                    () -> "the job " + matrix.job() + " runs the shards " + named + " of " + n);
+            List<List<String>> joined = new ArrayList<>();
+            for (int k = 0; k < n; k++) {
+                List<List<String>> one = shard(matrix.runs(), k + "/" + n);
+                int shard = k;
+                assertTrue(!one.isEmpty(), () -> "the job " + matrix.job() + "'s shard " + shard
+                        + " of " + n + " is empty");
+                joined.addAll(one);
+            }
+            assertTrue(joined.size() == matrix.runs().size()
+                            && joined.containsAll(matrix.runs()),
+                    () -> "the job " + matrix.job() + "'s shards are " + joined + ", not "
+                            + matrix.runs());
         }
-        assertTrue(LINKED.size() == 8 && joined.size() == 8 && joined.containsAll(LINKED),
-                () -> "the four shards are " + joined + ", not " + LINKED);
+        assertTrue(shard(CORES, "none").isEmpty() && shard(CORES, null).equals(CORES),
+                "none is no core, and an absent shard every core");
     }
 
     /** The conformance kit's tunes, the 20 of the check of deferred
@@ -349,7 +388,7 @@ final class RigCallsTest {
      *  player ymxr-sndh links for it, under each set of switches: the tool's
      *  core against the rig's link of the assembled core, and every tick
      *  against the model (doc/LINKER.md, The check). The workflow runs the
-     *  sets in the four jobs of cores. */
+     *  sets in the four jobs {@code linked}. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysOnLinkedPlayersOfEverySetOfSwitches() {
         return played(shard(LINKED, System.getProperty(SHARD)), "the plain switches", core -> {
@@ -421,8 +460,8 @@ final class RigCallsTest {
      *  core against the rig's link of the assembled core, every tick against
      *  the model and every frame against the reader's record (doc/LINKER.md,
      *  The check), and each operation of {@link #COVERED}, each shape, each
-     *  effect and each target in the run. The workflow runs the eight sets
-     *  in a separate job, and its suite job none. */
+     *  effect and each target in the run. The workflow runs the sixteen sets
+     *  in the two jobs {@code generated}, and its rig job none. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysGeneratedTunesOnLinkedPlayersOfEverySetOfSwitches() {
         return played(shard(LINKED, System.getProperty(SHARD)), "the plain switches", core -> {
@@ -496,11 +535,8 @@ final class RigCallsTest {
         assertTrue(tools.contains("`-linked " + DRAWN + "`")
                         && linker.contains("`-linked " + DRAWN + "`"),
                 () -> "tools.md or LINKER.md names another run than -linked " + DRAWN);
-        Matcher job = Pattern.compile("^  generated:\\n(.*?)(?=^  [#a-z])",
-                Pattern.MULTILINE | Pattern.DOTALL).matcher(workflow);
-        assertTrue(job.find() && job.group(1).contains("RigCallsTest" + test)
-                        && !job.group(1).contains("-Drig.shard"),
-                "the workflow's generated job runs another test, or a shard of the sets");
+        assertTrue(job(workflow, "generated").contains("RigCallsTest" + test),
+                "the workflow's generated job runs another test");
 
     }
 
@@ -538,6 +574,20 @@ final class RigCallsTest {
                         && said.contains("with a deferred start's hook in place: " + plays),
                         () -> RIG + " " + String.join(" ", argv)
                                 + " does not switch the kit's subtunes:\n" + said));
+    }
+
+    /** The cycles of lazy claims, counted with DTX's cycle counter over six
+     *  tunes of the kit on the core with lazy claims and on that core with
+     *  the lookup in, against the figures doc/lazy.md reads. The rig makes
+     *  the check where -only names it. */
+    @Test
+    void theRigCountsTheCyclesOfLazyClaims() throws Exception {
+        theRigRuns();
+        String said = rigWith(List.of("-onlylazy"));
+        assertTrue(said.startsWith("0\n")
+                        && said.contains("lazy claims over 6 tunes of the kit")
+                        && said.contains("as doc/lazy.md reads them"),
+                () -> RIG + " -onlylazy does not count the cycles of lazy claims:\n" + said);
     }
 
     /** The conformance kit's tunes, capped: the player's frames against

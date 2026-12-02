@@ -67,14 +67,14 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 | `ym-to-ymxr` | a dump | a tune file (SPEC.md 3.3) | `-kK`, `-mN`, `-copies[S]`, `-rRR`, `-r` |
 | `ym-to-ymxs` | a dump | a structure of one tune | `-rRR`, `-r` |
 | `ymxs-to-ymxr` | a structure | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-mN`, `-copies[S]` |
-| `ymxs-to-sndh` | a structure | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-carried` |
-| `ymxs-to-prg` | a structure | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS` and `-pal` |
+| `ymxs-to-sndh` | a structure | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-vbl`, `-carried` |
+| `ymxs-to-prg` | a structure | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh` but `-lazy`, `-rROWS` and `-pal` |
 | `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-mN`, `-copies[S]`, `-rRR`, `-r` |
 | `ymxr-trace` | a tune file | the record of SPEC.md 7 | `-rROWS` |
 | `ymxr-layout` | a multi file, a bound tune, an SNDH file or a program | the record of BINARIES.md 6 | - |
 | `ymxr-bind` | a tune file | a bound tune (BINARIES.md 1) | - |
 | `ymxr-multi` | the tune files named | a multi file | `-nNAME`, `-mN`, `-copies[S]` |
-| `ymxr-sndh` | a tune file or a multi file | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-carried` |
+| `ymxr-sndh` | a tune file or a multi file | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-vbl`, `-carried` |
 | `ymxr-prg` | an SNDH file | a TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal` |
 
 **2.1** Each tool is written twice, under one name, in the two trees of
@@ -398,17 +398,17 @@ the summary line is `ymxs-to-ymxr: N tunes in a multi file, B bytes`,
 and a multi of 100 tunes or more is the error of 11.2, exit 1.
 
 **7.5 `ymxs-to-sndh`.** The flags are those of 7.4 and `-tTITLE`,
-`-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-vbl`,
-`-tc` and `-carried`, which writes the full core as 12.1 defines. The
-output is the SNDH file of section 12 around the tune files of 7.3, one
-subtune a tune in the multi's order, with: the title `-tTITLE`, or the
+`-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`,
+`-vbl`, `-tc` and `-carried`, which writes the full core as 12.1 defines.
+The output is the SNDH file of section 12 around the tune files of 7.3,
+one subtune a tune in the multi's order, with: the title `-tTITLE`, or the
 first tune's title, `(untitled)` where blank; the composer `-cCOMPOSER`,
 or the first tune's where present after stripping; the converter
-`-wWRITER`, or the first tune's writer where present after stripping,
-the default of 12.1 where both are blank; the subtune names the titles,
+`-wWRITER`, or the first tune's writer where present after stripping, the
+default of 12.1 where both are blank; the subtune names the titles,
 `(untitled)` where blank, where the multi has more than one tune. The
-errors of 12.2 are exit 1. The report is that of 7.3 alone; the tool
-omits a summary line.
+errors of 12.2 are exit 1. The report is that of 7.3 alone; the tool omits
+a summary line.
 
 **7.6 `ymxs-to-prg`.** The flags are those of 7.5, `-rROWS`, ROWS the
 rows the program plays, 0 by default, and `-pal` as 13.1 defines it. The
@@ -626,47 +626,45 @@ at A for B bytes, and the file has F`, A its offset.
 
 ## 12. ymxr-sndh
 
-**12.1** The input is a tune file, one subtune, or a multi file, its
-tunes the subtunes in order, each named by the name the multi file
-records. The output is the SNDH file of BINARIES.md 3 around the core
-the switches select: `-perf` the core with the raster monitor in;
-`-lean` the core whose ticks omit the interrupt-level drop and the
-end-of-interrupt write (performance.md); `-pcrel` the core whose ticks
-read a row through the program counter and `-abs` the core whose ticks
-read an absolute address (BINARIES.md 5.5); and two or three together
-the core that is those. Where neither `-pcrel` nor `-abs` is passed the
-tool reads the file's last bound tune against the core's first byte plus
-its field at 26, where its handlers begin (BINARIES.md 2.2): within
-32,767 bytes it writes the core that reads through the program counter,
-and further off the core that reads an address. Deferred-start support
-is selected when any subtune sets effects bit 4; lookup support is
-selected when any subtune sets bit 5. Other files use the smaller cores
-without those features (BINARIES.md 2.1). The tool links the core for
-the set by default, keeping the blocks the subtunes use (LINKER.md).
-`-carried` writes the full core selected by the switches. All three
-writers accept the former `-link` flag. `-carried` selects the full
+**12.1** The input is a tune file, one subtune, or a multi file, its tunes
+the subtunes in order, each named by the name the multi file records. The
+output is the SNDH file of BINARIES.md 3 around the core the switches
+select: `-perf` the core with the raster monitor in; `-lean` the core
+whose ticks omit the interrupt-level drop and the end-of-interrupt write
+(performance.md); `-pcrel` the core whose ticks read a row through the
+program counter and `-abs` the core whose ticks read an absolute address
+(BINARIES.md 5.5); `-lazy` the core with lazy claims (BINARIES.md 2.1);
+and several together the core that is those. Where neither `-pcrel` nor
+`-abs` is passed the tool reads the file's last bound tune against the
+core's first byte plus its field at 26, where its handlers begin
+(BINARIES.md 2.2): within 32,767 bytes it writes the core that reads
+through the program counter, and further off the core that reads an
+address. Deferred-start support is selected when any subtune sets effects
+bit 4; lookup support is selected when any subtune sets bit 5. Other files
+use the smaller cores without those features (BINARIES.md 2.1). The tool
+links the core for the set by default, keeping the blocks the subtunes use
+(LINKER.md). `-carried` writes the full core selected by the switches. All
+three writers accept the former `-link` flag. `-carried` selects the full
 core when both flags are passed. On a core with the lookup the tool
-reserves the page area right after the core, the largest a subtune's
-list needs within the
-reach of the core's first handler: a table of T bytes for each effect
-and form of the list, T the transformations, 256 bytes for each page it
-fills and for each page of the fallbacks of the effects whose pages
-pass the reach, and 255 more; and patches the core's field at 36 with
-its offset (BINARIES.md 3.1, 5.6). The clock defaults to Timer C
-where the tunes leave it free. `-perf` defaults to the VBL for the
-raster monitor (performance.md). `-vbl` or `-tc` selects the clock
-explicitly. On a set of several subtunes, `-vbl` and `-perf` require
-every subtune to play at 50 Hz. A set with another rate needs Timer C
-free for playback. A mixed-rate set uses one Timer C callback rate
-and advances each subtune at its recorded rate (BINARIES.md 3.4).
-`-vbl` and `-tc` together are `-vbl and -tc name two clocks`, exit 2.
-A single tune or all-50 Hz set that claims Timer C names the VBL.
-With `-tc` it reports the error of 12.2. The title is `-tTITLE`, else the
-first name, `(untitled)` where a tune file was read or the name is
-blank; the composer `-cCOMPOSER`, or absent; the converter `-wWRITER`,
-or `YMXR (ym-to-ymxr)` where it is absent or blank. In the tags
-(BINARIES.md 3) each text is reduced to its characters $20 to $7E; the
-report of 12.4 prints the text as passed.
+reserves the page area right after the core, the largest a subtune's list
+needs within the reach of the core's first handler: a table of T bytes for
+each effect and form of the list, T the transformations, 256 bytes for
+each page it fills and for each page of the fallbacks of the effects whose
+pages pass the reach, and 255 more; and patches the core's field at 36
+with its offset (BINARIES.md 3.1, 5.6). The clock defaults to Timer C
+where the tunes leave it free. `-perf` defaults to the VBL for the raster
+monitor (performance.md). `-vbl` or `-tc` selects the clock explicitly. On
+a set of several subtunes, `-vbl` and `-perf` require every subtune to
+play at 50 Hz. A set with another rate needs Timer C free for playback. A
+mixed-rate set uses one Timer C callback rate and advances each subtune at
+its recorded rate (BINARIES.md 3.4). `-vbl` and `-tc` together are `-vbl
+and -tc name two clocks`, exit 2. A single tune or all-50 Hz set that
+claims Timer C names the VBL. With `-tc` it reports the error of 12.2. The
+title is `-tTITLE`, else the first name, `(untitled)` where a tune file
+was read or the name is blank; the composer `-cCOMPOSER`, or absent; the
+converter `-wWRITER`, or `YMXR (ym-to-ymxr)` where it is absent or blank.
+In the tags (BINARIES.md 3) each text is reduced to its characters $20 to
+$7E; the report of 12.4 prints the text as passed.
 
 **12.2 Errors**, each exit 1:
 
@@ -707,20 +705,21 @@ that read a row through an absolute address: the tunes end past the 32767
 bytes a displacement reaches` where the tool chose it (12.1), `the
 deferred start in: a subtune defers a start` where the core has it, and
 `the lookup in: a subtune maps a value, cuts a source or copies from
-frame` where the core has it, joined by `; `; the heading `the tags: TITL
-<title>`, then `, COMM <composer>` where present, `, CONV <converter>`, `,
-<clock><rate>` and `, FLAG ~<letters>`, then `, !#SN with N names` for
-several subtunes; a row a subtune, its name or `the tune`, `B bytes bound
-to B2, its table in image I`, B the tune file's bytes, B2 the bound
-tune's, I the number of its image from 1; the heading `the images: N
-images of B bytes, DTX's reader once a set of tunes that share one` with a
-row an image, `image I`, `<shape>, N tunes`, the shape `DTX3 at unit K,
-values of W`, W the width of a value in bytes, and `DTX3 at unit K, C
-columns, values of W` for a table of C columns, 34 or 38 (BINARIES.md
-1.4); the heading `the file: B bytes, the core C, the images I, the tunes
-T, the workspace and the rest W`, C, I, T and W the bytes of the core, the
-images, the bound tunes, and the remainder. The summary line is
-`ymxr-sndh: B bytes, N subtunes`.
+frame` where the core has it, and `-lazy, each timer claimed a call before
+the first row that runs its effect and restored at stop` where that was
+passed, joined by `; `; the heading `the tags: TITL <title>`, then `, COMM
+<composer>` where present, `, CONV <converter>`, `, <clock><rate>` and `,
+FLAG ~<letters>`, then `, !#SN with N names` for several subtunes; a row a
+subtune, its name or `the tune`, `B bytes bound to B2, its table in image
+I`, B the tune file's bytes, B2 the bound tune's, I the number of its
+image from 1; the heading `the images: N images of B bytes, DTX's reader
+once a set of tunes that share one` with a row an image, `image I`,
+`<shape>, N tunes`, the shape `DTX3 at unit K, values of W`, W the width
+of a value in bytes, and `DTX3 at unit K, C columns, values of W` for a
+table of C columns, 34 or 38 (BINARIES.md 1.4); the heading `the file: B
+bytes, the core C, the images I, the tunes T, the workspace and the rest
+W`, C, I, T and W the bytes of the core, the images, the bound tunes, and
+the remainder. The summary line is `ymxr-sndh: B bytes, N subtunes`.
 
 ---
 
@@ -971,7 +970,7 @@ figure are read exactly.
 | `-generated[N]` | N tunes the rig's generator draws, in place of the fixtures, the checks before the tunes left out; 20 with N absent. Tune T is drawn from a generator seeded with T, each draw made of Python's `random()` alone: a tune, or a set of subtunes, each mapping a value or not and deferring a start or not, of rows repeating to a row or playing once, written through `ymxs-to-ymxr` and following every rule of YMXS's check of the writing rules (7.2), its rows edited and its sources reformed after. Each timer of a tune runs on targets of one width, with registers no other timer of the tune writes, and its rows perform starts of each source shape at the frame and deferred, on an idle timer and a running one, at times at the running rate with both resets clear and setting the source column alone; retunes, stops, and remaps between transformations and to and from the identity; starts under a cut and recuts, drawn from a separate generator, so a tune drawn without it is the tune drawn before cuts; a row sets the target column alone at times, and the repeat row starts or stops every timer. Each subtune plays one pass and one loop at most, which `-framesN` caps, every tick against the model and every frame against the reader's record, ticks inside a frame among them, and the run prints its frames and ticks on a line. Under `-linked` each tune plays on the player `ymxr-sndh` links for it, a set linked as one, a line before its subtunes naming the core and the blocks left out. The run then prints its coverage line: the count of each operation of the rows played, of the tunes that repeat and that play once and of the sets, and the shapes, the effects and the targets started; under `-linked` a line a core, the tunes linked from it and the blocks every one of them leaves out; and last the count of the tunes and the subtunes that play as the specification reads, with the seed and the version of Python. A tune that fails is written to a new folder, its name beginning `ymxr-generated-T-`, in the folder `YMXR_GENERATED` names, or in the system's temporary folder where it is unset: each subtune's structure, its tune file and the edits and forms of its rows and sources. The run prints the folder's path, the seed, the version of Python and the tune's place in the run, and `-generated1 -seedT` plays it alone. A tune named, `-corpus`, `-kit` and `-only` with it are an error |
 | `-seedS` | with `-generated`, the tunes from tune S on: tune I of the run is tune S + I; 0 with S absent |
 | `-framesN` | each tune for N frames at most |
-| `-onlyNAMES` | the checks NAMES names alone, a comma between two, after one build of the player and with no tune played: of `cores`, `sets`, `switches`, `unplaced`, `deferred`, `cutting`, `mapped`, `fallbacks`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`, `halves`, `voices`, `widekept`, `envelope`, `wholebyte`, `outofreach` and `sizes`, in that order; another name is an error. A run makes `sizes` where `-only` names it, on the player with no switch: the eleven dumps of `ym/test` over 1,000 frames each, every call and every tick counted on the player as it is and on the player of the patch of `68k/test/sizes`, against sizes.md. It makes `switches` where `-only` names it too: the conformance kit's tunes at 50 Hz in one SNDH file, each subtune switched to each as the program stub does (BINARIES.md 4.7), at frames of its play and where a deferred start's hook is in a handler, and the subtune after each plays its first 24 frames as it plays alone, its ticks fired as its timers run |
+| `-onlyNAMES` | the checks NAMES names alone, a comma between two, after one build of the player and with no tune played: of `cores`, `sets`, `switches`, `unplaced`, `deferred`, `cutting`, `mapped`, `fallbacks`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`, `halves`, `voices`, `widekept`, `envelope`, `wholebyte`, `outofreach`, `sizes` and `lazy`, in that order; another name is an error. A run makes `sizes` where `-only` names it, on the player with no switch: the eleven dumps of `ym/test` over 1,000 frames each, every call and every tick counted on the player as it is and on the player of the patch of `68k/test/sizes`, against sizes.md. It makes `switches` where `-only` names it too: the conformance kit's tunes at 50 Hz in one SNDH file, each subtune switched to each as the program stub does (BINARIES.md 4.7), at frames of its play and where a deferred start's hook is in a handler, and the subtune after each plays its first 24 frames as it plays alone, its ticks fired as its timers run. It makes `lazy` where `-only` names it: six tunes of the kit on the player with lazy claims and on that player with the lookup in, the run's other switches kept, every end of a call, claim and write of the masks counted with DTX's cycle counter against the figures of doc/lazy.md, a read site init writes as an immediate 4 cycles less than one that reads the row |
 | `-cycles` | the play call, DTX's advance and the tick handlers counted with DTX's cycle counter under `DTX_REPO/68k/test/emu`, against performance.md's figures; the frame procedure's effect steps and register steps counted apart, frame by frame, against dense register columns: fourteen writes of a set column's form, and the effects' steps behind the test of a column's set bit on the rows whose effect columns are all clear. A run of the eleven fixtures reads what the columns cost and save a frame, the write, the test and the test the player had before, against the section on YMX; and it plays the kit's `envelope`, `envelope-counted` and `counted` tunes, counting the marked and the counted ticks, against the section on a counted tick of two columns, the columns of the build assembled, with the handlers' sizes and the player's. `-cycles -abs` reads the absolute build's tables the same way. `-cycles -map` plays the fixtures on the player with the lookup in, against the section on a remap at the frame, and the tunes that map a value, their ticks against the section on a tick through a transformation, the column of the build assembled, as it is, `-lean` or `-abs`; on the player as it is it reads the row's read, the routines of a start and a remap with the page, the copy and the switch, the starts and remaps that copy a page at the frame in a tune whose pages pass the reach, a start of another copy of a source at the running source's row on the players without the lookup, with the deferred start in and without it, and each tune's costliest call, period and unit against the sections on a remap at the frame and the cost of 34 columns. On the player as it is it plays the tunes of the check of cuts that defer no start as well, against the section on a cut: each tick under a cut, a start under a cut and a recut at the frame, and each tune's costliest call. A run of the fixtures also walks each row through the frame procedure's register steps, the player's instructions counted with the same table and equal to the rig's count on every frame, and reads plan.md against the walk over 40,000 rows a tune: the groups a row leaves unset, the three gates, and a sample's tick in parts. `-kit -cycles` with no tune named reads the kit's ticks of a target of a sync against the section on such a tick, and its syncs at a start against the section on a sync at a start: each from the select site's `bsr.w` to the instruction after it, by the source, the sync length and the timer, the read of the voice's row apart, and each select the routine leaves to the site |
 | `-refill` | `-cycles` and the advance's parts off one pass: what a refill spends outside ST4's decoder and inside it, and the operations it parses, against the figures of performance.md's play-call section that its table does not carry. A run of the eleven fixtures reads the claims over the set, and a tune that plays fewer frames than the period of its image apart; a run of other tunes reads each tune alone |
 | `-hatari` | each tune, at 50 Hz alone, through `ymxr-sndh -vbl` and `ymxr-prg` with 2,000 rows, run under Hatari, the trace of every chip write cut into frames at the VBL and read against the model; `-vbl` names the VBL as the clock the program plays from (BINARIES.md 4.3), which the frames are cut at; a run that names no tune plays the conformance kit's `voices`, `counted`, `envelope-counted`, `deferred`, `mapped`, `cut`, `cuts`, `copy-from-frame`, `sync`, `sync-targets`, `sync-volume`, `sync-even`, `sync-heads`, `sync-copies`, `sync-starts` and `sync-start-copies` after the fixtures, and `ym/square-sync` after them, since no dump converts to a target of several registers, a counted source, a deferred start, a mapped value, a cut, copy from frame or a sync. A tune whose effects byte sets bit 4 plays on the core with the deferred start in, the installer's timer writes counted from the tick that runs it, and one whose effects byte sets bit 5, 6 or 7 on the core with the lookup in. A step that leaves its timer's registers alone, as a recut and a remap do, has no place in the trace, and the replay steps it at the latest tick of its effect that the ticks after it agree with; a tune that plays once is read to its last row; in a tune that syncs a voice, each sync, at a frame or at a tick, writes 2 to the fine register, 0 to the coarse one less than 32 cycles later, 15 to the coarse one 64n cycles after the first write, and the fine value and the coarse value, each less than 32 cycles after the write before, n the sync length of SPEC.md 1.12.3: the row's at a frame, and at a tick the row's or the row before's, and once a tick of an effect in the frame has the row's, each later one of it has the row's too (5.1), and a frame the trace has no chip write of is read with its step 4 before its ticks or after them; a sync with a gap from a write stamped at cycles 56 to 411 of line 310 to one stamped at cycle 400 or later is counted apart and reported, that gap read for the count alone: Hatari 2.6.1 restarts the video counter through an interrupt at cycle 56 of that line, and where the interrupt comes during an MFP access, each stamp up to the end-of-line interrupt at cycle 400 is late by the cycles the access had run, 12 for an end of interrupt (Hatari's src/video.c); on `sync-volume` under `-abs`, with the sync of four writes of 0.24.2, Hatari's sound clock read its 163,585 syncs at 32, 32n and 32 cycles, the trace read 10 with a first gap of 20 cycles, each with write 1 stamped at cycle 384 of line 310, and the one matched across the two reached the chip 12 cycles before its stamp; each tick of a target of a sync syncs with the sync length and, copying from frame, to the frame values of one side of the operation that makes the row current at the targets of a sync (SPEC.md 4.4.1, 5.1): the row before's before it and the row's after it, the first tick after a start or after the operation at the length of its first tick and every later one at the length of the ticks after it, the operation placed among the frame's ticks at each place no tick contradicts; a sync at a start (SPEC.md 4.3 step 7) is among the frame's syncs, at the row's sync length, its writes those of its effect's step, and its write 1 `SSTART_CYCLES` after the bus access of the select's write that starts the timer, 168 cycles and 200 under `-perf`; and the first tick's write 1 after it, less a period, the median of the stretches between the seven ticks after that, is a median within 5 steps over the tune's starts; a tick between the two writes of a stop reads the source the stop ends |
@@ -984,6 +983,7 @@ figure are read exactly.
 | `-lean` | the player assembled with `YMXR_NEST=0` and `YMXR_AEOI=1`, against the model |
 | `-defer` | every tune on the player assembled with `YMXR_DEFER=1`, against the model; without it, a tune whose effects byte sets bit 4 plays on that player after the player without it reports -1 at its init, and every other tune on the player without it |
 | `-map` | every tune on the player assembled with `YMXR_MAP=1`, against the model; without it, a tune whose effects byte sets bit 5 plays on that player after the player without it reports -1 at its init, and every other tune on the player without it |
+| `-lazy` | every tune on the player assembled with `YMXR_LAZY=1` (SPEC.md 4.1.1), against the model: init claims the timers of the effects row 0 runs, each other timer keeps the host's vector until its claim, each claim comes at the end of the call before the first row that runs its effect, and stop leaves every vector, control register, enable register and mask register as the host had it before init |
 | `-kit` | the tune files named, or the conformance kit's, each frame the player produces against the reader's record from `ymxr-trace`, and the record's first line against the tune's header; `wrong-version.ymxr` is left out of the tunes played, and the rig requires `ymxr-trace` to exit other than 0 with an empty output on it and `ymxr-bind` to reject it |
 | `-linked` | each tune on the player `ymxr-sndh` links for it (LINKER.md), cut out of the SNDH file, against the model; the rig first requires the tool's core to be the rig's link of the assembled core, its patched longs aside, and the player in the core to be the player assembled alone. Of the checks the run makes before the tunes it runs the deferred starts', the tunes that map a value and the cuts alone, each of their tunes on the player linked for it. With `-corpus` the dumps of the corpus play the same way, and with `-generated` the generator's tunes |
 
@@ -1000,31 +1000,32 @@ outlives it is killed. `--keep` leaves the work directory, and `HATARI` and
 exit 2, a key that lands on another subtune exit 1.
 
 `YMXR_FLAGS` adds flags to the conversion. `RigCallsTest` runs, on every
-build, the two built tunes at `-frames24` on each of the thirty-two
-cores of 12.1, `-abs`, `-lean`, `-perf`, `-defer` and `-map` alone and
+build, the two built tunes at `-frames24` on each of the sixty-four cores
+of 12.1, `-abs`, `-lean`, `-perf`, `-defer`, `-map` and `-lazy` alone and
 together and the plain core; the conformance kit at `-frames24` under
 `-kit`; the kit and the checks of deferred starts, of tunes that map a
 value and of cuts at `-frames24` under `-linked -kit -defer -map`, with
-each of the eight sets of `-abs`, `-lean` and `-perf`; the generator's
-tunes under `-linked -generated20 -seed0`, with each of the eight sets;
-and `-refill` over `Turrican 2 - world completed 1` whole, which reads
-the tune's row of performance.md and a refill of a tune with a source.
-The workflow runs the generator's tunes in a separate job, `-refill`
-over the eleven fixtures whole as a step after the suite, which reads
-the sentences over the set, and `-cycles -abs` over them, which reads
-the absolute build's tables. The workflow then runs `-stub`, `-hatari`,
-`-clock`, `-cost` and `-xpatch` under Hatari 2.6.1, built from its tag,
-and the PAL image of EmuTOS 1.4, which boots the ST at the 50 Hz the two
-modes require; a caller runs them under TOS 2.06, which `TOS` names.
-Each mode starts Hatari with `--fast-boot on`: TOS 2.06 then skips its
-test of the memory, which with fast boot off in the emulator's
-configuration outlasts the VBLs a run allows before the program starts.
-Both floppy drives are off (`--drive-a off --drive-b off`), so TOS
-addresses no disk; Hatari quits with no confirmation (`--confirm-quit
-off`) and opens a dialog only for a fatal message (`--alert-level
-fatal`). Where `SDL_VIDEODRIVER` and `SDL_AUDIODRIVER` are unset, Hatari
-runs headless and silent, with SDL's dummy video and audio drivers. Its
-input is closed, and a time limit ends a run that waits on a dialog.
+each of the sixteen sets of `-abs`, `-lean`, `-perf` and `-lazy`; the
+generator's tunes under `-linked -generated20 -seed0`, with each of the
+sixteen sets; and `-refill` over `Turrican 2 - world completed 1` whole,
+which reads the tune's row of performance.md and a refill of a tune with a
+source. The workflow runs the matrix of cores, of linked players and of
+the generator's tunes in jobs of a shard each (19.2), `-refill` over the
+eleven fixtures whole in a separate job, which reads the sentences over
+the set, and `-cycles -abs` over them, which reads the absolute build's
+tables. The workflow then runs `-stub`, `-hatari`, `-clock`, `-cost` and
+`-xpatch` under Hatari 2.6.1, built from its tag, and the PAL image of
+EmuTOS 1.4, which boots the ST at the 50 Hz the two modes require; a
+caller runs them under TOS 2.06, which `TOS` names. Each mode starts
+Hatari with `--fast-boot on`: TOS 2.06 then skips its test of the memory,
+which with fast boot off in the emulator's configuration outlasts the VBLs
+a run allows before the program starts. Both floppy drives are off
+(`--drive-a off --drive-b off`), so TOS addresses no disk; Hatari quits
+with no confirmation (`--confirm-quit off`) and opens a dialog only for a
+fatal message (`--alert-level fatal`). Where `SDL_VIDEODRIVER` and
+`SDL_AUDIODRIVER` are unset, Hatari runs headless and silent, with SDL's
+dummy video and audio drivers. Its input is closed, and a time limit ends
+a run that waits on a dialog.
 
 ---
 
@@ -1093,17 +1094,21 @@ needs Java 23, Maven, rmac (`-Drmac=PATH` names another), and DTX `0.12.0`
 and YMXS `0.13.1` in the local Maven repository, `mvn install` in each
 checkout. `.github/workflows/test.yml` does that on GitHub runners, in jobs
 that run at once, each with Go, rmac, unicorn and DTX's `dtx-write` on it so
-that no check skips: `bin/suite` (19.6) with `-Drig.shard=none`, every test
-but the matrix of RigCallsTest and its generated tunes; that matrix of
-thirty-two cores in four jobs, `bin/suite` with `-Drig.shard=k/4` for k from
-0 to 3; the generated tunes on linked players, `bin/suite` with that test of
-RigCallsTest alone; `test_ymxr.py -refill` over the eleven fixtures whole,
-which reads performance.md's sentences over the set, `-cycles -abs`, which
-reads the absolute build's tables, and `-cycles -map`, which reads the
-lookup's and the cut's, a job each; and `-stub`, `-hatari`, `-clock`,
-`-cost` and `-xpatch` under Hatari and EmuTOS (17), in one job. No push
-starts it: a caller starts it from the Actions tab or by `gh workflow run
-test.yml`.
+that no check skips: `bin/suite` (19.6) with `-Dtest=!RigCallsTest`, every
+test but RigCallsTest; `bin/suite` with `-Dtest=RigCallsTest
+-Drig.shard=none`, every test of RigCallsTest but its matrix; and the
+matrix in jobs of a shard each, `bin/suite` with one test of RigCallsTest
+and `-Drig.shard=k/n` for k from 0 to n - 1: the built tunes on the
+sixty-four cores in eight jobs, the kit on linked players with each of the
+sixteen sets of switches in four, and the generated tunes on linked
+players with each of the sixteen sets in two; `test_ymxr.py -refill` over
+the eleven fixtures whole, which reads performance.md's sentences over the
+set, `-cycles -abs`, which reads the absolute build's tables, and `-cycles
+-map`, which reads the lookup's and the cut's, a job each; and `-stub`,
+`-hatari`, `-clock`, `-cost` and `-xpatch` under Hatari and EmuTOS (17),
+in one job. That is twenty jobs, as many as GitHub runs at once for a
+public repository. No push starts it: a caller starts it from the Actions
+tab or by `gh workflow run test.yml`.
 
 **19.3 A Go tool** is one executable, built from `go/` by `go build
 ./cmd/...`, with the 68000 binaries and DTX's forty images embedded; it runs
@@ -1149,7 +1154,7 @@ another release of DTX's packer is another set of bytes. The maven
 argument `-Drig.shard=k/n` runs RigCallsTest's matrix on the cores whose
 index leaves k after a division by n, and its linked runs on the sets of
 switches whose index does, `-Drig.shard=none` on none, and the matrix runs
-on all thirty-two cores and all eight sets without it. `-Drig.parallel=N`
+on all sixty-four cores and all sixteen sets without it. `-Drig.parallel=N`
 runs at most N of a factory's rig runs of RigCallsTest at once, and as
 many as the processors the JVM counts without it; each test of the factory
 reads the output of its run.

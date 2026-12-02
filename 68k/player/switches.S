@@ -111,3 +111,13 @@ LOOPW           equ     $33FC           ; move.w #imm,abs.l
 LOOPW           equ     $23FC           ; move.l #imm,abs.l
                 .endif
 CELL_STRIDE     equ     6+CELL_SIZE
+; Lazy claims (doc/lazy.md): a timer claimed at the end of the call before
+; the first row that runs its effect, or at init where row 0 runs it, with
+; the host's vector, control register, enable register and mask register
+; kept at the claim and restored at stop; off unless the assembly defines
+; it (rmac -dYMXR_LAZY=1). A core with it off claims the timer of every
+; effect the tune runs at init and releases each at stop.
+                .if     ^^defined YMXR_LAZY
+                .else
+YMXR_LAZY       equ     0
+                .endif

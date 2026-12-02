@@ -228,8 +228,8 @@ workspace sized by field 12 (5.2).
 ## 2. The SNDH core
 
 **2.1** The core is position-independent code: the player under three
-entries, with the procedures of 2.7 to 2.9. Thirty-two cores are
-assembled from one source, one for each setting of the player's five
+entries, with the procedures of 2.7 to 2.9. Sixty-four cores are
+assembled from one source, one for each setting of the player's six
 switches; a tool selects one by name and checks its flags word (2.3,
 2.10).
 
@@ -269,6 +269,15 @@ every handler but those of a target of a sync, and begins a multiple of
 before the first handler. The page area and the fallbacks of 5.6 follow
 the core's last byte (3.1).
 
+Each of the thirty-two has a twin with `-lazy` before `.bin`, assembled
+with lazy claims, `YMXR_LAZY=1` (SPEC.md 4.1.1). Its flags word is the
+original plus 32: `YMXR_sndh-lazy.bin` reads 36. Every other core claims
+the timer of each effect of the effects used at init. With lazy claims, a
+core claims each at the end of the call before the first row that runs the
+effect, keeps the host's settings of the timer at the claim, and restores
+them at stop (2.7, 2.8, 5.3). It is 458 bytes larger than its twin, and
+586 with the lookup in.
+
 A tool asked for a switch selects a core that has it. Where the caller
 names none of the third, the tool selects the core that reads a row
 through the program counter when the bound tunes and sources end within
@@ -289,7 +298,7 @@ bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 12 | 4 | `YMXS` |
 | 16 | 2 | the descriptor's version, 1 |
 | 18 | 2 | the highest bound tune version this core reads: 9, and 11 with the lookup in (2.1) |
-| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,136, 2,312 with the deferred start in, 2,284 with the lookup in, and 2,460 with both |
+| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,136, 2,312 with the deferred start in, 2,284 with the lookup in, and 2,460 with both; each 44 more with lazy claims (5.2) |
 | 22 | 2 | flags, the word of 2.3 |
 | 24 | 2 | where the core's state byte is (2.4) |
 | 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in, and 0 in every other core |
@@ -309,6 +318,7 @@ in. The patched offsets count from the core's first byte and are even.
 | 2 | the row read through the program counter (performance.md), which the player reads where `YMXR_PCREL` is 1, its default: a tick reads its row through a signed word displacement from the instruction that reads it, 12 cycles less a tick that writes a row | a file whose bound tunes and sources end within 32,767 bytes of the core's first byte plus its field at 26 (2.1), which the tool that writes it reads (2.10, 5.5) |
 | 3 | the deferred start (`YMXR_DEFER=1`, performance.md): the frame arms the start of SPEC.md 4.8, and the tick that reads the running source's last row performs it | this core under a tune whose effects byte sets bit 4, which init of a core with bit 3 clear reports -1 for (1.5) |
 | 4 | the lookup (`YMXR_MAP=1`, SPEC.md 1.10, 1.11, 3.1.7): the player reads bound tunes to version 11, a tick of a source through a transformation writes the transformation's entry for the source's key, a start and a recut run a source under a cut, and a start runs copy from frame | this core under a tune whose effects byte sets bit 5, 6 or 7, a tune of version 10, 11 or 12, which init of a core with bit 4 clear reports -1 for (1.5) |
+| 5 | lazy claims (`YMXR_LAZY=1`, SPEC.md 4.1.1): the player claims the timer of each effect at the end of the call before the first row that runs the effect, keeps the timer's vector, control register, enable register and mask register at the claim, and restores them at stop | each timer of the claims byte left as the player sets it from its claim to exit |
 
 **2.4 The state byte**, at the offset in the field at 24: bit 0 is
 set from init's step 8 to exit's step 1, while a tune plays; bit 1 is set
@@ -346,6 +356,12 @@ register is kept.
    there.
 8. Write 1 to the state byte.
 
+A core with lazy claims performs steps 1, 7, 3, 4, 5 and 8 in that
+order, its step 1 the steps of exit that 2.8 lists for it; where the
+player's init reports -1 at step 5, it restores the vector at $60 kept at
+step 7 and returns, the state byte 0. The player keeps each timer at its
+claim (5.3).
+
 Note: a write of the player's that clears a pending or an enable bit
 after the MFP raises an interrupt and before the 68000 acknowledges it
 leaves the 68000 an empty vector at the acknowledge, so the 68000 runs
@@ -373,6 +389,11 @@ them back. Note: a data register reads as the running count and a write
 to it is the reload value, so a count kept at init and written at exit
 sets a rate other than the host's; a host that requires a timer's rate
 back writes the count it knows.
+
+A core with lazy claims performs steps 1 to 3: the player's stop restores
+each timer it claimed (5.3), and leaves the timers it has yet to claim as
+they are. A host that requires a timer's rate back writes the timer's
+count to the workspace before exit (5.2).
 
 **2.9 Play**; every register is kept. Where the state byte has bit 0
 clear, return; otherwise:
@@ -404,6 +425,7 @@ file (3) and reports the first condition met:
 | the row read through the program counter is selected and bit 2 of the flags word F is clear | `the core's flags at 22 read F, and the row read through the program counter asked for needs bit 2 set` |
 | the effects byte of a subtune sets bit 4 and bit 3 of the flags word F is clear | `the core's flags at 22 read F, and a subtune that defers a start needs bit 3 set` |
 | the effects byte of a subtune sets bit 5, 6 or 7 and bit 4 of the flags word F is clear | `the core's flags at 22 read F, and a subtune that maps a value, cuts a source or copies from frame needs bit 4 set` |
+| lazy claims are selected and bit 5 of the flags word F is clear | `the core's flags at 22 read F, and the lazy claims asked for need bit 5 set` |
 | the row read through the program counter is selected, the core's field at 26 is 0, and the file's bound tunes and sources end B bytes past the core's first byte, B above 32,767 (5.5) | `the tunes end B bytes past the core's first byte, and a tick that reads a row through the program counter reaches 32767` |
 | the row read through the program counter is selected, the core's field at 26 is F, above 0, and the file's bound tunes and sources end B bytes past the core's first byte plus F, B above 32,767 (2.1) | `the tunes end B bytes past the core's first handler, at F, and a tick that reads a row through the program counter reaches 32767` |
 | the core has the lookup in, its field at 26 is F, and a subtune's list needs an area of 5.6 that ends past the reach with its tables and the fallback of each effect of the list alone, B bytes past the core's first byte plus F | `the page area ends B bytes past the core's first handler, at F, and a tick's page read reaches 32767` |
@@ -779,24 +801,46 @@ called in supervisor mode:
 |---|---|---|
 | init, at 0 | `a0` the bound tune (1), even; `a1` the workspace, on a long; in a player assembled with the lookup, `a2` the page area of 5.6, even and at or past the player's last byte, or 0 for a tune whose list counts no page | `d0` 0, or -1 for a bound tune of a condition of 1.5 |
 | play, at 4 | `a0` the workspace | `d0` 0, or -1 where the tune has ended (SPEC.md 4): every register of the chip and the MFP is left as it is |
-| stop, at 8 | `a0` the workspace | the timers of the claims byte released and the registers written as 5.3 lists |
+| stop, at 8 | `a0` the workspace | the timers of the claims byte released, or with lazy claims restored, and the registers written as 5.3 lists |
 
 A call clobbers `d0` to `d5` and `a0` to `a5` and keeps `d6`, `d7` and
 `a6`. Init reads row 0; each play writes the row the call before it read
 and then reads the next.
 
 **5.2 What a host provides.** The workspace: `YMXR_FIXED` bytes, 2,136 to
-2,460 by the player's switches (2.2), then the bound tune's field at 12
+2,504 by the player's switches (2.2), then the bound tune's field at 12
 bytes, on a long. Before init the host keeps, and after stop restores,
 what the player writes (5.3): of each timer in the claims byte, the
 vector, the nibble of the control register, the enable bit and the mask
-bit (Terms). While a tune plays the host has the address of an `rte` in
-the vector at $60 (2.7 Note). With the lean tick the player keeps the
-MFP's vector register at init and restores it at stop, and the host
-leaves it alone between. The host calls init with bit 3 of the MFP's
-vector register set, software end-of-interrupt mode. Note: TOS leaves it
-so. A host calls play once a frame at the tune's rate, the field at 6 of
-the bound tune, and calls stop before a second init on one workspace.
+bit (Terms). A player with lazy claims keeps and restores them itself, and
+its host leaves each timer as the player sets it from the claim to stop.
+While a tune plays the host has the address of an `rte` in the vector at
+$60 (2.7 Note). With the lean tick the player keeps the MFP's vector
+register at init and restores it at stop, and the host leaves it alone
+between. The host calls init with bit 3 of the MFP's vector register set,
+software end-of-interrupt mode. Note: TOS leaves it so. A host calls play
+once a frame at the tune's rate, the field at 6 of the bound tune, and
+calls stop before a second init on one workspace.
+
+In a player with lazy claims, the last 44 bytes of `YMXR_FIXED` are the
+lazy block, which init writes 0:
+
+| offset in the block | bytes | what it is |
+|---|---|---|
+| 10i, i the effect, 0 to 3 | 4 | the timer's vector as the claim read it |
+| 10i + 4 | 1 | the timer's control register as the claim read it |
+| 10i + 5 | 1 | the timer's enable register as the claim read it |
+| 10i + 6 | 1 | the timer's mask register as the claim read it |
+| 10i + 7 | 1 | 0 |
+| 10i + 8 | 2 | the host's count of the timer: 0, or 1 to 256, which the host writes between init and stop |
+| 40 | 1 | the claimed effects: bit i set from the claim of effect i's timer to stop |
+| 41 | 1 | the effects still to claim: bit i set from init to the claim of effect i's timer, for each effect the effects used names |
+| 42 | 2 | 0 |
+
+A host that requires a timer's rate back at stop writes the timer's
+count to the word at 10i + 8, 256 for a count of 0; stop writes it to
+the data register where it is 1 to 256 (5.3), and leaves the data
+register as it is for 0.
 
 **5.3 What the player writes outside the tune.** At init, at level 7,
 for each timer in the claims byte: the nibble of its control register
@@ -806,6 +850,19 @@ each: the nibble written 0, the enable bit and the mask bit cleared, the
 pending bit cleared; then R8, R9 and R10 written 0, R13 down to R0
 written 0, and R7 written $FF. A timer outside the claims byte is left as
 it is by both.
+
+A player with lazy claims makes the writes of init for each timer of an
+effect row 0 runs, and for each other timer of the claims byte at the
+end of the play call before the first row that runs its effect (SPEC.md
+4.1.1), after it reads the timer's vector, control register, enable
+register and mask register into the lazy block (5.2), at level 7 with
+the writes. At stop, at level 7, for each timer it claimed, in place of
+the writes above: the nibble written 0 and the pending bit cleared; the
+host's count written to the data register where the lazy block has one,
+256 as 0; the vector written as the claim read it; the enable bit and
+the mask bit set or cleared as the claim read them; and last the nibble
+written as the claim read it, the other nibble as it is. A timer it has
+yet to claim is left as it is by stop.
 
 **5.4 An SNDH host.** It loads the file on an even address, calls init
 with `d0.w` the subtune, 1 to `N`, calls play at the rate of the clock

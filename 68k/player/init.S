@@ -747,6 +747,30 @@ YMXR_init:
                 jsr     (a3)                    ; a1 the row
                 movea.l (sp)+,a6
 
+                .if     YMXR_LAZY
+; Lazy claims (doc/lazy.md): the lazy block cleared, every effect the tune
+; runs still to claim, every select mask 0, the end-of-call branch aimed
+; at the reads, and row 0 read for the claims: each timer whose effect row
+; 0 runs is claimed now, and the rest at the end of the call before the
+; first row that runs its effect (play.S). The others are left as they are.
+                PIECE   effects_10
+                movea.l a6,a0
+                lea     WS_LAZY(a0),a3
+                moveq   #LZ_SIZE/4-1,d0
+.lzclear:       clr.l   (a3)+
+                dbra    d0,.lzclear
+                moveq   #15,d0
+                and.b   WS_EFFECTS(a0),d0
+                move.b  d0,WS_LAZY+LZ_PENDING(a0)
+                bsr     ymxr_lzmasks
+                lea     ymxr_lzwhen+2(pc),a3
+                lea     ymxr_lzcall(pc),a2
+                suba.l  a3,a2
+                move.w  a2,(a3)
+                movea.l WS_STATE+IM_POINTER(a0),a1
+                bsr     ymxr_lzlook
+                ENDPIECE effects_10
+                .else
 ; The timers the tune runs, claimed, each claim a piece of its effect's
 ; block. The others are left as they are.
                 move.w  sr,-(sp)
@@ -764,6 +788,7 @@ YMXR_init:
                 CLAIM   3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,ymxr_tick3
                 ENDPIECE effect3_8
                 move.w  (sp)+,sr
+                .endif
                 .if     YMXR_MAP
                 addq.l  #4,sp
                 .endif

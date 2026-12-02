@@ -13,11 +13,11 @@ import java.util.stream.Stream;
 
 /**
  * The assembled 68000 SNDH cores and program stub (doc/BINARIES.md).
- * Five switches select thirty-two cores: raster monitor, lean ticks,
- * absolute source reads, deferred starts and transformation lookups.
- * The tools select lookup support only when a subtune requires it, and
- * deferred support only when a subtune defers a start. Source reads use
- * the program counter by default.
+ * Six switches select sixty-four cores: raster monitor, lean ticks,
+ * absolute source reads, deferred starts, transformation lookups and
+ * lazy claims (doc/lazy.md). The tools select lookup support only when a
+ * subtune requires it, and deferred support only when a subtune defers a
+ * start. Source reads use the program counter by default.
  *
  * <p>The build assembles the binaries under {@code 68k} and copies them
  * into the classes. Tools read those resources without running an
@@ -44,17 +44,19 @@ final class Binaries {
     }
 
     /**
-     * The thirty-two cores in build order, then the two program stubs and
-     * the mixed-rate clock.
+     * The sixty-four cores in build order, the thirty-two that claim at
+     * init first, then the two program stubs and the mixed-rate clock.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();
-        for (boolean map : new boolean[] {false, true}) {
-            for (boolean defer : new boolean[] {false, true}) {
-                for (boolean pcrel : new boolean[] {true, false}) {
-                    for (boolean lean : new boolean[] {false, true}) {
-                        for (boolean monitor : new boolean[] {false, true}) {
-                            all.add(binary(monitor, lean, pcrel, defer, map));
+        for (boolean lazy : new boolean[] {false, true}) {
+            for (boolean map : new boolean[] {false, true}) {
+                for (boolean defer : new boolean[] {false, true}) {
+                    for (boolean pcrel : new boolean[] {true, false}) {
+                        for (boolean lean : new boolean[] {false, true}) {
+                            for (boolean monitor : new boolean[] {false, true}) {
+                                all.add(binary(monitor, lean, pcrel, defer, map, lazy));
+                            }
                         }
                     }
                 }
@@ -85,10 +87,16 @@ final class Binaries {
         return core(monitor, lean, pcrel, defer, false);
     }
 
-    /** The core of the five switches, as carried. */
+    /** The core of the five switches that claims at init, as carried. */
     static byte[] core(boolean monitor, boolean lean, boolean pcrel, boolean defer,
                        boolean map) {
-        return carried(binary(monitor, lean, pcrel, defer, map).name());
+        return core(monitor, lean, pcrel, defer, map, false);
+    }
+
+    /** The core of the six switches, as carried. */
+    static byte[] core(boolean monitor, boolean lean, boolean pcrel, boolean defer,
+                       boolean map, boolean lazy) {
+        return carried(binary(monitor, lean, pcrel, defer, map, lazy).name());
     }
 
     /** The binary of the three switches without the deferred start. */
@@ -104,12 +112,20 @@ final class Binaries {
         return binary(monitor, lean, pcrel, defer, false);
     }
 
+    /** The binary of the five switches that claims at init. */
+    static Binary binary(boolean monitor, boolean lean, boolean pcrel, boolean defer,
+                         boolean map) {
+        return binary(monitor, lean, pcrel, defer, map, false);
+    }
+
     /**
-     * Selects the core by five switches. Suffixes occur in this order:
+     * Selects the core by six switches. Suffixes occur in this order:
      * {@code -perf} for the raster monitor; {@code -lean} for ticks
      * without interrupt nesting or an end-of-interrupt write; {@code
      * -abs} for absolute source reads; {@code -defer} for deferred
-     * starts; {@code -map} for transformation lookups.
+     * starts; {@code -map} for transformation lookups; {@code -lazy} for
+     * lazy claims, each timer claimed a call before its first row and
+     * restored at stop (doc/lazy.md).
      *
      * <p>Without {@code -abs}, ticks use program-counter displacements.
      * A subtune with effects bit 4 requires {@code -defer}; bit 5 and
@@ -117,7 +133,7 @@ final class Binaries {
      * 11; other cores read 7 to 9 (doc/BINARIES.md 2).
      */
     static Binary binary(boolean monitor, boolean lean, boolean pcrel, boolean defer,
-                         boolean map) {
+                         boolean map, boolean lazy) {
         StringBuilder name = new StringBuilder("YMXR_sndh");
         List<String> defines = new ArrayList<>();
         if (monitor) {
@@ -140,6 +156,10 @@ final class Binaries {
         if (map) {
             name.append("-map");
             defines.add("-dYMXR_MAP=1");
+        }
+        if (lazy) {
+            name.append("-lazy");
+            defines.add("-dYMXR_LAZY=1");
         }
         return new Binary(name + ".bin", "YMXR_sndh.S", List.copyOf(defines));
     }
@@ -206,7 +226,7 @@ final class Binaries {
     }
 
     /**
-     * {@code Binaries DIR... [-aRMAC] [-sSOURCES]}: the thirty-two cores
+     * {@code Binaries DIR... [-aRMAC] [-sSOURCES]}: the sixty-four cores
      * and the stubs and clock written into each directory named, one line
      * each with its bytes, and beside each core without the deferred start
      * and the lookup, the table of its pieces the build cuts from it

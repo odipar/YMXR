@@ -87,9 +87,11 @@ converts each amplitude to an index (R5.3).
 clocked at 2,457,600 a second, unrelated to the YM2149's clock. Effect 0
 runs on Timer A, effect 1 on Timer D, effect 2 on Timer B and effect 3 on
 Timer C (SPEC.md 2.3); a player claims the timers of the effects used at
-init, before the first row is written (2.5). Timer C is the operating
-system's 200 Hz clock: a player that claims it stops that clock, and the
-host calls the player from another interrupt (BINARIES.md 5).
+init, before the first row is written, or with lazy claims each at the end
+of the frame before the first row that runs its effect (2.5). Timer C is
+the operating system's 200 Hz clock: a player that claims it stops that
+clock, and the host calls the player from another interrupt (BINARIES.md
+5).
 
 **2.2 The rate.** A timer divides the clock twice: by a **prescaler**, 4,
 10, 16, 50, 64, 100 or 200, then by a **timer count**, 1 to 255, or 0,
@@ -132,12 +134,20 @@ column, stops the timer that way before the count and the select are
 written (SPEC.md 1.9).
 
 **2.5 Claim and release.** A player **claims** a timer at init, for each
-effect the effects used byte marks: it stops the timer, writes its
-vector, clears its pending bit, and sets its enable bit and its mask bit.
-It **releases** it at stop, the reverse: it stops the timer and clears
-its enable bit, its mask bit and its pending bit. A player leaves a timer
-outside the tune's as it is. Note: YMXS, SPEC.md 8.4 leaves what a claim
-comprises to a later version; this format fixes it.
+effect the effects used byte marks: it stops the timer, writes its vector,
+clears its pending bit, and sets its enable bit and its mask bit. It
+**releases** it at stop, the reverse: it stops the timer and clears its
+enable bit, its mask bit and its pending bit. A player leaves a timer
+outside the tune's as it is. A player assembled with lazy claims makes a
+**lazy claim** of each timer in place of the claim at init: at init for an
+effect row 0 runs, and otherwise at the end of the frame before the first
+row that runs the effect, each after it keeps the timer's vector, control
+register, enable register and mask register. At stop it **restores** each
+timer it claimed in place of the release: it stops the timer, writes the
+host's count where the host wrote one, and writes the kept vector, enable
+bit, mask bit and control bits back (SPEC.md 2.3.3, 4.1.1). Note: YMXS,
+SPEC.md 8.4 leaves what a claim comprises to a later version; this format
+fixes it.
 
 ---
 

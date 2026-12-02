@@ -68,16 +68,28 @@ final class PlayerTest {
 
     /**
      * Read player equates for the selected deferred and lookup
-     * switches. Follow the active YMXR_PCREL branch, whose default is
-     * 1; scan both sides of unrelated conditions (68k/YMXR.S).
+     * switches, in a core that claims at init.
      */
     static Map<String, Integer> equates(boolean defer, boolean map) throws IOException {
+        return equates(defer, map, false);
+    }
+
+    /**
+     * Read player equates for the selected deferred, lookup and lazy
+     * switches. Follow the active YMXR_PCREL branch, whose default is
+     * 1; scan both sides of unrelated conditions (68k/YMXR.S). An equate
+     * is a number, or a sum of equates read above it.
+     */
+    static Map<String, Integer> equates(boolean defer, boolean map, boolean lazy)
+            throws IOException {
         Map<String, Integer> switches = Map.of("YMXR_PCREL", 1, "YMXR_DEFER", defer ? 1 : 0,
-                "YMXR_MAP", map ? 1 : 0);
+                "YMXR_MAP", map ? 1 : 0, "YMXR_LAZY", lazy ? 1 : 0);
         Map<String, Integer> out = new HashMap<>();
         // a number alone: CELL_SIZE-2 opens with two hexadecimal digits
         // and is an expression
         Pattern equate = Pattern.compile("^(\\w+)\\s+equ\\s+(\\$[0-9A-Fa-f]+|\\d+)\\s*(;|$)");
+        Pattern sum = Pattern.compile("^(\\w+)\\s+equ\\s+"
+                + "([A-Z_][A-Z0-9_]*(?:\\+[A-Z_][A-Z0-9_]*)*)\\s*(;|$)");
         Pattern on = Pattern.compile("^\\.if\\s+(\\w+)(?:=(\\d+))?\\s*(?:;.*)?$");
         // a block a switch decides: whether the assembly reads its first
         // branch, empty for a block on another condition
@@ -115,6 +127,20 @@ final class PlayerTest {
                 out.put(m.group(1), value.startsWith("$")
                         ? (int) Long.parseLong(value.substring(1), 16)
                         : Integer.parseInt(value));
+                continue;
+            }
+            Matcher s = sum.matcher(line);
+            if (read && s.find()) {
+                int total = 0;
+                boolean known = true;
+                for (String term : s.group(2).split("\\+")) {
+                    Integer one = out.get(term);
+                    known &= one != null;
+                    total += one == null ? 0 : one;
+                }
+                if (known) {
+                    out.put(s.group(1), total);
+                }
             }
         }
         return out;
@@ -249,19 +275,21 @@ final class PlayerTest {
         assertEquals(Sndh.CORE_TABLE_AT, row(said, "the subtune table").getValue());
         assertEquals(Sndh.CORE_WORK_AT, row(said, "the workspace").getValue());
         assertEquals(Sndh.CORE_HANDLERS_AT, row(said, "where the handlers begin").getValue());
-        Map<String, Integer> bits = flags(binaries, "2. The SNDH core", 5);
+        Map<String, Integer> bits = flags(binaries, "2. The SNDH core", 6);
         assertEquals(Sndh.CORE_MONITOR, 1 << row(bits, "the player's raster monitor").getValue());
         assertEquals(Sndh.CORE_LEAN, 1 << row(bits, "the lean tick").getValue());
         assertEquals(Sndh.CORE_PCREL,
                 1 << row(bits, "the row read through the program counter").getValue());
         assertEquals(Sndh.CORE_DEFER, 1 << row(bits, "the deferred start").getValue());
         assertEquals(Sndh.CORE_MAP, 1 << row(bits, "the lookup").getValue());
+        assertEquals(Sndh.CORE_LAZY, 1 << row(bits, "lazy claims").getValue());
     }
 
     /**
      * Compare core-version and workspace figures in BINARIES.md with
-     * equates for all combinations of deferred and lookup support,
-     * including minimum and maximum workspace.
+     * equates for all combinations of deferred and lookup support, the
+     * bytes lazy claims add to each, and the minimum and maximum
+     * workspace over the three switches.
      */
     @Test
     void theCoresFiguresAreThePlayers() throws IOException {
@@ -272,12 +300,24 @@ final class PlayerTest {
                 equates(false, true).get("YMXR_VERSION")), reads, "2.2's versions");
         assertEquals(List.of(Tune.UNMAPPED, Tune.CUT), reads);
         List<Integer> fixed = new java.util.ArrayList<>();
+        java.util.Set<Integer> lazy = new java.util.TreeSet<>();
+        List<Integer> all = new java.util.ArrayList<>();
         for (boolean[] one : new boolean[][] {{false, false}, {true, false}, {false, true},
                 {true, true}}) {
-            fixed.add(equates(one[0], one[1]).get("YMXR_FIXED"));
+            int claims = Objects.requireNonNull(equates(one[0], one[1], false).get("YMXR_FIXED"));
+            int late = Objects.requireNonNull(equates(one[0], one[1], true).get("YMXR_FIXED"));
+            fixed.add(claims);
+            lazy.add(late - claims);
+            all.add(claims);
+            all.add(late);
         }
-        assertEquals(fixed, figures(row(said, "`YMXR_FIXED`").getKey()),
-                "2.2's workspace without the two switches, with each and with both");
+        assertEquals(1, lazy.size(), "lazy claims add one figure to each workspace: " + lazy);
+        List<Integer> read = new java.util.ArrayList<>(fixed);
+        read.add(lazy.iterator().next());
+        assertEquals(read, figures(row(said, "`YMXR_FIXED`").getKey()),
+                "2.2's workspace without the two switches, with each and with both, and the"
+                        + " bytes lazy claims add");
+        fixed = all;
         Matcher host = Pattern.compile("`YMXR_FIXED` bytes, ([\\d,]+) to ([\\d,]+) by the"
                 + " player's switches").matcher(binaries.replaceAll("\\s+", " "));
         assertTrue(host.find(), "BINARIES.md 5.2 has no workspace");

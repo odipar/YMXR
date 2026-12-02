@@ -37,13 +37,13 @@ flag out.
 
 ## When a timer is claimed
 
-A row *runs* effect i where it sets the effect's source, control, count,
-mapping or cut column. Each such row writes the timer's registers, or
-reads them as the player's: a start writes the select and the vector, a
-row that sets the count writes the data register, a stop and a reset
-write the select, and a remap and a recut read the select to test whether
-the timer counts. A row that sets the target column alone leaves the timer
-as it is (SPEC.md 4.3).
+A row *runs* effect i where it sets the effect's source, control, mapping
+or cut column, or its count column is other than 0 (SPEC.md 4.1.1). Each
+such row writes the timer's registers, or reads them as the player's: a
+start writes the select and the vector, a row that sets the count writes
+the data register, a stop and a reset write the select, and a remap and a
+recut read the select to test whether the timer counts. A row that sets
+the target column alone leaves the timer as it is (SPEC.md 4.3).
 
 The lazy core claims the timer of effect i, effects in order 0 to 3:
 
@@ -57,13 +57,16 @@ frame comes at the cycle at which the default core makes it. The host has
 the timer until one frame before the row that runs the effect.
 
 Until every effect of the effects used is claimed, the end of each call
-reads the five columns of each unclaimed effect: under 100 cycles an
-effect, counted from the 68000's manual, after the last write; the rig
-measures the built figure. Once every
-effect is claimed, a branch of 10 cycles passes over the reads. Init
-patches these reads as it patches the frame's read sites: a constant
-column reads as its constant, and a column the tune's version leaves out
-reads as unset.
+reads the next row again, after the last write: 100 cycles, then for each
+effect of the core 26 cycles where it is claimed or outside the effects
+used, and 82 where it is still to claim and the row leaves it alone, 106
+with the lookup in, which reads the mapping and cut columns too. Init
+writes these reads as it writes the frame's read sites: a constant column,
+and a column the tune's version leaves out, read as an immediate, 4 cycles
+less a column, so with the lookup in an effect of a tune of version 9
+still to claim costs 98. Once every effect is claimed, a branch of 10
+cycles passes over the reads. The rig counts each figure on a core with
+all four effects in (Tests); a linked core has the effects its set runs.
 
 The first pass through the rows reaches every row, so by the time a tune
 that repeats reads row RR again, every effect it runs is claimed.
@@ -107,26 +110,26 @@ level 7:
 
 1. Read the vector, the control register, the enable register and the
    mask register into data registers: 52 cycles.
-2. Claim the timer (SPEC.md 2.3.3): the six writes of the default core's
-   claim, 100 cycles.
+2. Claim the timer (SPEC.md 2.3.3): the five writes of the default core's
+   claim, 92 cycles.
 
 After the window, the player stores the four values in the workspace and
-writes the masks back. The window with the change of level is under 200
-cycles, counted. A tick of another timer due inside it waits for its end,
-once for each timer a tune claims; a sync of length 16 runs at level 7 for
-over 1,000 cycles (SPEC.md 1.12.3).
+writes the masks back. The window with the change of level is 180 cycles.
+A tick of another timer due inside it waits for its end, once for each
+timer a tune claims; a sync of length 16 runs at level 7 for over 1,000
+cycles (SPEC.md 1.12.3). The claim runs 296 cycles from its first
+instruction to the writes of the masks, 286 for effect 3's, and the
+writes of every mask 328 to 340 cycles by the timers claimed, 490 to 508
+with the lookup in. The call of the last claim spends 30 cycles more, on
+the write that aims the branch past the reads.
 
-The workspace of a lazy core has a block after the transformations' block:
-
-| bytes | meaning |
-|---|---|
-| 8 a timer, effect order | the vector, the control register, the enable register and the mask register as the claim read them, and the host's count, a word |
-| 1 | the claims: bit i set once the timer of effect i is claimed |
-| 1 | 0 |
-
-The descriptor's field at 20 is the fixed workspace of each core
-(BINARIES.md 2.2), so the tools read the larger figure of a lazy core from
-it.
+The workspace of a lazy core has a block of 44 bytes before the state
+block (BINARIES.md 5.2): for each effect in order, 10 bytes, the vector,
+the control register, the enable register and the mask register as the
+claim read them, a spare byte, and the host's count, a word; then the
+claimed effects, and the effects still to claim. The descriptor's field
+at 20 is the fixed workspace of each core (BINARIES.md 2.2), so the tools
+read the larger figure of a lazy core from it.
 
 ## The restore at stop
 
@@ -192,10 +195,11 @@ The lazy core keeps the timing of the default core in:
 
 It differs in three places:
 
-- The call ends later: under 100 cycles for each effect still unclaimed,
-  10 once every effect is claimed, all after the last write.
-- One window at level 7, under 200 cycles, for each timer a tune claims,
-  at the end of the call before the timer's first row.
+- The call ends later, all after the last write: by the reads above
+  while an effect is still to claim, by the claim in the call that claims
+  a timer, and by 10 cycles once every effect is claimed.
+- One window at level 7, 180 cycles, for each timer a tune claims, at the
+  end of the call before the timer's first row.
 - Until its claim, the host's interrupts on a timer keep running, as
   Timer C's do today under a tune that leaves effect 3 out.
 
@@ -235,41 +239,48 @@ the whole tune.
 |---|---|
 | `68k/player/switches.S` | `YMXR_LAZY`, 0 by default |
 | `68k/player/equates.S` | the workspace block of a lazy core |
-| `68k/player/init.S` | the claims of row 0's effects, a select mask of 0 for every other effect, the end-of-call reads' sites |
-| `68k/player/play.S` | the end-of-call reads and the claims |
-| `68k/player/ticks.S` | the claim with its keep, and the restore |
+| `68k/player/init.S` | the lazy block cleared, every select mask written, the end-of-call branch aimed at the reads, and the claims of row 0's effects |
+| `68k/player/play.S` | the end-of-call branch, the reads, the claims and the writes of the masks; the reads' sites |
+| `68k/player/ticks.S` | the claim with its keep, the restore, and the reads of a row |
 | `68k/player/stop.S` | the restore in place of the release |
-| `68k/player/sync.S`, `68k/player/tables.S` | the masks as patch sites |
+| `68k/player/sync.S` | the sync's select masks as patch sites |
 | `68k/YMXR_sndh.S` | the lazy core's init and exit |
-| `68k/player/pieces.S`, LINKER.md | the pieces of each effect's claim and restore |
+| LINKER.md | the pieces of each effect's reads, claim and restore |
 | the Java and Go trees | `-lazy`, the cores' names, descriptor bit 5 |
 | `go/binaries/data` | the 32 lazy cores and their pieces; the 32 default cores byte for byte |
-| SPEC.md | 2.3.3 the restore; 4.1 step 6 and 4.2 the lazy claim; 4.7 step 1 the restore |
-| BINARIES.md | 2.3 bit 5; 2.2 the workspace block and the host's counts; 2.7 to 2.8 the lazy core |
+| `68k/test/emu/test_ymxr.py` | the rig's `-lazy` mode |
+| `RigCallsTest` | `-lazy` among the switches of the cores and of the linked players |
+| the workflow | the matrix, twice the runs, in twenty jobs that run at once |
+| SPEC.md | 2.3.3 keeping and restoring; 4.1.1 the lazy claim; 4.7 step 1 the restore |
+| BINARIES.md | 2.1 the lazy cores; 2.2 and 5.2 the workspace block and the host's counts; 2.3 bit 5; 2.7 and 2.8 the lazy core; 5.3 its writes |
 | tools.md | `-lazy`, and the rig's `-lazy` mode |
 | glossary.md, terminology.md | lazy claim, restore |
-| README.md, RELEASES.md | this document; the release note |
+| README.md | this document |
 
 ## Tests
 
-The rig, `68k/test/emu/test_ymxr.py`, gains a `-lazy` mode:
+The rig, `68k/test/emu/test_ymxr.py`, has a `-lazy` mode (tools.md
+17.1), which RigCallsTest runs on the two built tunes on each lazy core
+and on the linked players of the kit and the generator's tunes:
 
-1. Every tune of the kit and the corpus writes the chip on the lazy core
-   as on the default core: the same writes at the same cycle from the
-   start of each call, and the same ticks.
-2. A host's Timer D with a separate vector, count, enable bit and mask
-   bit, its vector changed between init and the claim: every register of
-   Timer D is the host's until the call before effect 1's first row; after
-   stop, the vector, the control bits, the enable bit and the mask bit are
-   those of the claim, and the data register is the host's count where the
-   host wrote one.
-3. Timer C counting at TOS's rate under a tune whose effect 3 first runs
-   at row N: Timer C's bits of the control register are `$50` until the
-   call before row N, and the voices each frame syncs are those of the
-   default core.
-4. The cycles of the end-of-call reads and of the claim's window against
-   the figures above.
+1. Every tune plays against the model on the lazy core as on the default
+   core: every write of every frame and every tick.
+2. Init claims the timers of the effects row 0 runs, and the vector of
+   each other timer remains the host's.
+3. Each claim comes at the end of the call before the first row that
+   runs its effect.
+4. Timer C's bits of the control register remain TOS's `$50` until the
+   claim of effect 3's timer.
+5. Stop leaves every vector, control register, enable register and mask
+   register as the host had it before init, and the claims at 0.
+
+Its check `lazy` (tools.md 17.1) counts the cycles of this document with
+DTX's cycle counter over six tunes of the kit, on the core with lazy
+claims and on that core with the lookup in: every figure above against
+the counter's, and each read site init writes as an immediate 4 cycles
+less than one that reads the row.
 
 The Java and Go suites read the core's name, the flag and bit 5 of the
-descriptor. A build after the change leaves each default core in
-`go/binaries/data` byte for byte as it is.
+descriptor, and BinariesTest reads the sizes and the flags word of
+BINARIES.md 2.1 back. A build after the change leaves each default core
+in `go/binaries/data` byte for byte as it is.

@@ -66,8 +66,9 @@ SPEC.md 3.4.2). A *recording* is the frames a writer produces a tune from:
 each frame the values of R0 to R12, R13 present or absent, and a flag on
 effect 0 and on effect 1, present or absent (6.4). Section 3.2 defines the
 *marker*, 3.1 the *source index* and an *index entry*, 3.5 the *cut
-index*, 6.3 an *unset row*, and 2.3 *stopping*, *claiming* and *releasing*
-a timer.
+index*, 6.3 an *unset row*, 2.3 *stopping*, *claiming*, *releasing*,
+*keeping* and *restoring* a timer, and 4.1.1 a row that *runs* an effect
+and a *lazy claim*.
 
 ---
 
@@ -638,7 +639,7 @@ enable bit or a mask bit by a read, a change and a write back.
 Note: a read and a write back of the pending register drops a tick of
 another timer latched between the two bus cycles.
 
-**2.3.3** Three operations on a timer:
+**2.3.3** Five operations on a timer:
 
 - *Stopping* it: write 0 to its four bits of its control register, the
   select and the bit above it, the other four bits as they are; then
@@ -648,6 +649,15 @@ another timer latched between the two bus cycles.
   bit; set its enable bit; set its mask bit.
 - *Releasing* it (4.7): write 0 to its four bits of the control register;
   clear its enable bit; clear its mask bit; clear its pending bit.
+- *Keeping* it (4.1.1): read its vector, its control register, its enable
+  register and its mask register, and keep the four values.
+- *Restoring* it (4.7): write 0 to its four bits of the control register
+  and clear its pending bit; where the host's count of the timer is 1 to
+  256 (BINARIES.md 5.2), write it to the data register, 256 as 0, which
+  on a stopped timer sets the count and the reload value; write the kept
+  vector; set its enable bit and its mask bit where the kept enable and
+  mask registers have them set, and clear each otherwise; then write its
+  four bits of the control register as kept, the other four as they are.
 
 **2.3.4** A write that clears a pending bit or an enable bit between the
 MFP raising an interrupt and the 68000 acknowledging it leaves the 68000
@@ -1095,11 +1105,28 @@ frame rate (3.3). The player, in order:
 Every other timer, and every register of the YM2149, is left as it is
 until a row sets it (YMXS, SPEC.md 4.1). The host keeps, before 4.1, and
 restores, after 4.7, the vector, the control register and the enable and
-mask bits of each timer the tune claims.
+mask bits of each timer the tune claims. A player with lazy claims keeps
+and restores them itself (4.1.1, 4.7).
 
 Note: a player reads the bound tune (BINARIES.md 1), whose first four
 bytes are `YMXB`; it reports -1 at step 1 for other first four bytes, and
 for an image of a variant other than 2.
+
+**4.1.1 Lazy claims.** A player assembled with lazy claims (BINARIES.md
+2.3) claims the timer of each effect at the end of the frame before the
+first row that runs the effect. A row *runs* effect i where it sets the
+effect's source, control, mapping or cut column, or its count column is
+other than 0 (4.3). Such a player performs step 6 as follows: at interrupt
+level 7, for each effect i the effects used names, 0 to 3 in order, where
+row 0 runs it, keep its timer and then claim it (2.3.3). At the end of
+each frame whose 4.2 step 5 makes a row current, after the frame's last
+write, for each effect the effects used names whose timer the player has
+yet to claim, 0 to 3 in order, where the current row runs the effect: keep
+its timer and then claim it, at interrupt level 7. Each of these is a
+*lazy claim*. Until its lazy claim, the timer of effect i is a stopped
+timer where 4.4.1 tests whether it counts. Every write of a frame comes at
+the cycle from the start of the call at which a player that claims at step
+6 makes it.
 
 ### 4.2 A frame
 
@@ -1319,7 +1346,9 @@ The host calls the stop once, after the last frame it requires. The
 player, in order:
 
 1. At interrupt level 7, for each effect the effects used names, 0 to 3
-   in order, release its timer (2.3.3).
+   in order, release its timer (2.3.3). A player with lazy claims
+   restores the timer of each effect it claimed in place of the release
+   (2.3.3, 4.1.1), and leaves a timer it has yet to claim as it is.
 2. Write R8, R9 and R10 as 0; then R13, R12 and so on down to R0 as 0;
    then R7 as `$FF`, every channel off and both port directions 1.
 3. Where the player cleared bit 3 of the vector register at 4.1 (5.1.1),

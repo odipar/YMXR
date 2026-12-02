@@ -89,10 +89,11 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; The voices of d4 less those on a register of whose period effect i
 ; runs: its timer counts, and its running target writes the register
 ; (4.4.1). a5 ymxr_svoice.
-                .macro  SBUSY   i,fx,ctrl,mask
+                .macro  SBUSY   i,fx,ctrl,mask,p,n
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
                 move.b  \ctrl.w,d0
+\{p}\{n}        equ     *                     ; the mask: 0 before a lazy claim
                 and.b   #\mask,d0
                 beq.s   .no\~
                 moveq   #0,d0
@@ -127,15 +128,16 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 
 ; The sync of the voices of d4 an effect leaves (1.12.3), one after
 ; another in the order A, B, C at level 7: each as SYNC1 writes it, with
-; the frame values at a3, \stride bytes apart.
-                .macro  SSYNC   stride
+; the frame values at a3, \stride bytes apart. \p names the labels of the
+; four tests' masks, which a lazy core writes (ticks.S, LZBUSY).
+                .macro  SSYNC   stride,p
                 tst.b   d4
                 beq.w   .done\~
                 lea     ymxr_svoice(pc),a5
-                SBUSY   0,WS_FX,$FFFFFA19,$07
-                SBUSY   1,WS_FX+FX_SIZE,$FFFFFA1D,$07
-                SBUSY   2,WS_FX+FX_SIZE+FX_SIZE,$FFFFFA1B,$07
-                SBUSY   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$FFFFFA1D,$70
+                SBUSY   0,WS_FX,$FFFFFA19,$07,\p,_0
+                SBUSY   1,WS_FX+FX_SIZE,$FFFFFA1D,$07,\p,_1
+                SBUSY   2,WS_FX+FX_SIZE+FX_SIZE,$FFFFFA1B,$07,\p,_2
+                SBUSY   3,WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,$FFFFFA1D,$70,\p,_3
                 tst.b   d4
                 beq.w   .done\~
                 move.w  sr,-(sp)
@@ -247,7 +249,7 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 ENDPIECE synced_7
                 PIECE   sync_8
                 SLEN
-                SSYNC   1
+                SSYNC   1,ymxr_sbusy
                 STONE   0,0,$0000,$0100,0,1,0
                 STONE   1,2,$0200,$0300,2,3,0
                 STONE   2,4,$0400,$0500,4,5,0
@@ -308,7 +310,7 @@ ymxr_skregs:    lea     ymxr_sfv(pc),a3
                 ENDPIECE synced_9
                 PIECE   copysync_5
                 SLEN
-                SSYNC   1
+                SSYNC   1,ymxr_tbusy
                 SFV
                 STONE   0,0,$0000,$0100,0,1,1
                 STONE   1,2,$0200,$0300,2,3,1

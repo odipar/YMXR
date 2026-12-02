@@ -211,8 +211,7 @@ FX_CUT          equ     98              ; the kept cut
 FX_CRUN         equ     99              ; the running cut
 FX_SIZE         equ     100
 WS_TRANS        equ     2456            ; the transformations' block, a long
-YMXR_FIXED      equ     2460
-WS_STATE        equ     2460            ; the image's state block, on a long
+WS_BASE         equ     2460
                 .else
 FX_RUN          equ     20
 FX_MAP          equ     21
@@ -235,8 +234,7 @@ FX_CUT          equ     54
 FX_CRUN         equ     55
 FX_SIZE         equ     56
 WS_TRANS        equ     2280
-YMXR_FIXED      equ     2284
-WS_STATE        equ     2284
+WS_BASE         equ     2284
                 .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_TRANS
                 .error  "the transformations' long is apart from the records"
@@ -247,14 +245,36 @@ WS_STATE        equ     2284
                 .else
                 .if     YMXR_DEFER
 FX_SIZE         equ     64
-YMXR_FIXED      equ     2312
-WS_STATE        equ     2312            ; the image's state block, on a long
+WS_BASE         equ     2312
                 .else
 FX_SIZE         equ     20              ; up to FX_ROWS, which a place's
-YMXR_FIXED      equ     2136            ; reset on a counted source reads
-WS_STATE        equ     2136
+WS_BASE         equ     2136            ; reset on a counted source reads
                 .endif
                 .endif
+
+; The lazy core's block (doc/lazy.md), past the records: 10 bytes a timer
+; in effect order, the vector, the control register, the enable register
+; and the mask register as the claim read them, a spare byte, and the
+; host's count, a word of 0 or 1 to 256 that the host writes between init
+; and stop; then the claims, bit i set once the timer of effect i is
+; claimed, and the effects still to claim, bits 3 to 0 as the effects used
+; has them. Every other core has the state block at WS_BASE.
+LZ_VEC          equ     0
+LZ_CTRL         equ     4
+LZ_IER          equ     5
+LZ_IMR          equ     6
+LZ_COUNT        equ     8
+LZ_STRIDE       equ     10
+LZ_CLAIMS       equ     40
+LZ_PENDING      equ     41
+LZ_SIZE         equ     44              ; a long's multiple
+                .if     YMXR_LAZY
+WS_LAZY         equ     WS_BASE
+YMXR_FIXED      equ     WS_BASE+LZ_SIZE
+                .else
+YMXR_FIXED      equ     WS_BASE
+                .endif
+WS_STATE        equ     YMXR_FIXED      ; the image's state block, on a long
 
 ; The chip.
 YM_SELECT       equ     $FFFF8800
