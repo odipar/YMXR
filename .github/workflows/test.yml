@@ -4,8 +4,9 @@
 # linked players in four jobs of four; the generated tunes on those sets
 # in two jobs of eight; the three runs that read performance.md back, a
 # job each; and the runs under Hatari. That is twenty jobs, as many as
-# GitHub runs at once for a public repository. doc/tools.md 19.2 lists
-# them.
+# GitHub runs at once for a public repository, after the job maven, which
+# fills the cache of the local Maven repository they restore. doc/tools.md
+# 19.2 lists them.
 name: test
 
 # Off by default: no push and no pull request starts it. A caller starts
@@ -14,12 +15,40 @@ on:
   workflow_dispatch:
 
 jobs:
+  # The local Maven repository every other job restores: the plugins and
+  # libraries of this build, of DTX's and of YMXS's, kept under a key of
+  # pom.xml, which names the releases of DTX and YMXS. Where a cache has
+  # the key, the job ends after the lookup.
+  maven:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: lookup
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
+          lookup-only: true
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: ./.github/actions/setup
+      - name: the plugins and libraries of the build, the tests and bin/run
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: >-
+          mvn -B --no-transfer-progress -q test -Dtest=GlossaryTest -Dexec.skip=true
+          dependency:build-classpath -Dmdep.outputFile=target/classpath
+      - if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
+
   # A skipped test is a check that did not run, and a run that skips one
   # is green and asleep. bin/suite (doc/tools.md 19.6) requires what the
   # skipping tests need, reads gofmt -l go and runs go test beside them,
   # runs the suite and ends with 1 where the count is above 0. Here it
   # runs every test but RigCallsTest, which the jobs below run.
   suite:
+    needs: maven
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +60,7 @@ jobs:
   # cores, of linked players and of generated tunes, which the jobs below
   # run.
   rig:
+    needs: maven
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +72,7 @@ jobs:
   # RigCallsTest's theShardsOfTheWorkflowAreEveryRunOnce, in the rig job,
   # reads that the shards of each matrix below are its runs, once each.
   cores:
+    needs: maven
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -59,6 +90,7 @@ jobs:
   # of cuts and of copy from frame on linked players, with each of the
   # sixteen sets of switches, in four shards of four.
   linked:
+    needs: maven
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -78,6 +110,7 @@ jobs:
   # The rig writes a tune that fails to the folder YMXR_GENERATED names,
   # which the job keeps as an artifact.
   generated:
+    needs: maven
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -108,6 +141,7 @@ jobs:
   # absolute address; -cycles -map reads the lookup's ticks, the remaps at
   # the frame and the cost of 34 columns.
   figures:
+    needs: maven
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -126,6 +160,7 @@ jobs:
   # Atari's; EmuTOS is free, and its PAL image boots the ST at the 50 Hz
   # the two modes require.
   hatari:
+    needs: maven
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

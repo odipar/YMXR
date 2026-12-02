@@ -11,7 +11,13 @@ runs:
       with:
         distribution: temurin
         java-version: '23'
-        cache: maven
+    # The local Maven repository the job maven of test.yml fills, before
+    # every other job starts: twenty jobs that each download the plugins
+    # and libraries at once read 429 Too Many Requests from Maven Central.
+    - uses: actions/cache/restore@v4
+      with:
+        path: ~/.m2/repository
+        key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
     - uses: actions/setup-go@v5
       with:
         go-version: '1.26'

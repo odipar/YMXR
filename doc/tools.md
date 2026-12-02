@@ -68,7 +68,7 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 | `ym-to-ymxs` | a dump | a structure of one tune | `-rRR`, `-r` |
 | `ymxs-to-ymxr` | a structure | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-mN`, `-copies[S]` |
 | `ymxs-to-sndh` | a structure | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-vbl`, `-carried` |
-| `ymxs-to-prg` | a structure | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh` but `-lazy`, `-rROWS` and `-pal` |
+| `ymxs-to-prg` | a structure | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS` and `-pal` |
 | `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-mN`, `-copies[S]`, `-rRR`, `-r` |
 | `ymxr-trace` | a tune file | the record of SPEC.md 7 | `-rROWS` |
 | `ymxr-layout` | a multi file, a bound tune, an SNDH file or a program | the record of BINARIES.md 6 | - |
@@ -1107,8 +1107,10 @@ set, `-cycles -abs`, which reads the absolute build's tables, and `-cycles
 -map`, which reads the lookup's and the cut's, a job each; and `-stub`,
 `-hatari`, `-clock`, `-cost` and `-xpatch` under Hatari and EmuTOS (17),
 in one job. That is twenty jobs, as many as GitHub runs at once for a
-public repository. No push starts it: a caller starts it from the Actions
-tab or by `gh workflow run test.yml`.
+public repository. A first job downloads the plugins and libraries from
+Maven Central into a cache of the local Maven repository, and the twenty
+restore it. No push starts it: a caller starts it from the Actions tab or
+by `gh workflow run test.yml`.
 
 **19.3 A Go tool** is one executable, built from `go/` by `go build
 ./cmd/...`, with the 68000 binaries and DTX's forty images embedded; it runs
@@ -1147,17 +1149,20 @@ of them is absent; it reads `gofmt -l go` beside them and ends with 2
 where a file would be rewritten, and runs `go test ./...` in `go`, exit 1
 where a Go test fails. The maven argument `clean` runs as a separate `mvn
 clean` before the run, since it removes `target`, the folder of the run's
-log. After the run it reads the count of skipped tests from the log, exit
-1 and the lines that report it where the count is above 0. `pom.xml`
-requires one release of DTX and one of YMXS, and the messages name them:
-another release of DTX's packer is another set of bytes. The maven
-argument `-Drig.shard=k/n` runs RigCallsTest's matrix on the cores whose
-index leaves k after a division by n, and its linked runs on the sets of
-switches whose index does, `-Drig.shard=none` on none, and the matrix runs
-on all sixty-four cores and all sixteen sets without it. `-Drig.parallel=N`
-runs at most N of a factory's rig runs of RigCallsTest at once, and as
-many as the processors the JVM counts without it; each test of the factory
-reads the output of its run.
+log. It then builds as `bin/run` does (19.2), the cores,
+`target/classpath` and `.built`, so a tool a test runs finds the build
+done, and runs the suite with `-Dexec.skip=true`, which leaves out the
+assembly that build made. After the run it reads the count of skipped
+tests from the log, exit 1 and the lines that report it where the count is
+above 0. `pom.xml` requires one release of DTX and one of YMXS, and the
+messages name them: another release of DTX's packer is another set of
+bytes. The maven argument `-Drig.shard=k/n` runs RigCallsTest's matrix on
+the cores whose index leaves k after a division by n, and its linked runs
+on the sets of switches whose index does, `-Drig.shard=none` on none, and
+the matrix runs on all sixty-four cores and all sixteen sets without it.
+`-Drig.parallel=N` runs at most N of a factory's rig runs of RigCallsTest
+at once, and as many as the processors the JVM counts without it; each
+test of the factory reads the output of its run.
 
 ---
 

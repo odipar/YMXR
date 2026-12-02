@@ -97,10 +97,18 @@ for arg do
     fi
 done
 
+# The build bin/run makes, once: the cores, the classpath and the stamp.
+# A tool a test runs then finds the build done, and the run of the suite
+# skips the assembly this build made.
+mvn -B --no-transfer-progress -q "$@" process-classes dependency:build-classpath \
+    -Dmdep.outputFile=target/classpath </dev/null
+: > target/classes/.built
+
 log=target/suite.log
 status=target/suite.status
 mkdir -p target
-( set +e; mvn -B --no-transfer-progress "$@" test 2>&1; echo $? > "$status" ) | tee "$log"
+( set +e; mvn -B --no-transfer-progress "$@" -Dexec.skip=true test 2>&1
+  echo $? > "$status" ) | tee "$log"
 [ "$(cat "$status")" = 0 ] || exit "$(cat "$status")"
 
 count=$(grep -oE 'Tests run: [0-9]+, Failures: [0-9]+, Errors: [0-9]+, Skipped: [0-9]+$' \

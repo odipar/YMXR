@@ -9,7 +9,12 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 
 /**
  * The assembled 68000 SNDH cores and program stub (doc/BINARIES.md).
@@ -258,38 +263,73 @@ final class Binaries {
         for (Path at : into) {
             Files.createDirectories(at);
         }
-        for (Binary binary : all()) {
-            byte[] code;
+        // Each assembly runs rmac in a separate temporary directory, so the
+        // binaries assemble on every processor at once; the writes and the
+        // lines below follow the order of all().
+        Path assembler = rmac;
+        Path from = sources;
+        List<Binary> binaries = all();
+        ExecutorService pool = Executors.newFixedThreadPool(
+                Runtime.getRuntime().availableProcessors());
+        List<Future<Built>> built = new ArrayList<>();
+        for (Binary binary : binaries) {
+            built.add(pool.submit(() -> Built.of(assembler, from, binary)));
+        }
+        pool.shutdown();
+        for (int i = 0; i < binaries.size(); i++) {
+            Binary binary = binaries.get(i);
+            Built one;
             try {
-                code = assemble(rmac, sources, binary);
-            } catch (IllegalStateException failed) {
-                System.err.println("binaries: no " + binary.name() + " assembled from "
-                        + sources.resolve(binary.source()) + " with an assembler at " + rmac
-                        + ": " + failed.getMessage() + ". The build needs rmac, and"
-                        + " -Drmac=PATH names another.");
+                one = built.get(i).get();
+            } catch (ExecutionException failed) {
+                throw new IllegalStateException(failed.getCause());
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(stopped);
+            }
+            if (one.failed() != null) {
+                System.err.println(one.failed());
                 System.exit(1);
                 return;
             }
             for (Path at : into) {
-                Files.write(at.resolve(binary.name()), code);
+                Files.write(at.resolve(binary.name()), one.code());
             }
-            System.out.printf("%-38s %5d bytes%n", binary.name(), code.length);
-            if (Pieces.cuts(binary)) {
-                Pieces table;
-                try {
-                    table = Pieces.cut(rmac, sources, binary);
-                } catch (IllegalStateException failed) {
-                    System.err.println("binaries: no table cut from " + binary.name() + ": "
-                            + failed.getMessage());
-                    System.exit(1);
-                    return;
-                }
+            System.out.printf("%-38s %5d bytes%n", binary.name(), one.code().length);
+            Pieces table = one.table();
+            if (table != null) {
                 for (Path at : into) {
                     Files.writeString(at.resolve(Pieces.name(binary)), table.text(),
                             StandardCharsets.US_ASCII);
                 }
                 System.out.printf("%-38s %5d pieces, %d fields%n", Pieces.name(binary),
                         table.pieces().size(), table.fields().size());
+            }
+        }
+    }
+
+    /** One binary as assembled, the table of its pieces where the build
+     *  cuts one, or the message of the step that failed. */
+    private record Built(byte[] code, @Nullable Pieces table, @Nullable String failed) {
+
+        static Built of(Path rmac, Path sources, Binary binary) throws IOException {
+            byte[] code;
+            try {
+                code = assemble(rmac, sources, binary);
+            } catch (IllegalStateException failed) {
+                return new Built(new byte[0], null, "binaries: no " + binary.name()
+                        + " assembled from " + sources.resolve(binary.source())
+                        + " with an assembler at " + rmac + ": " + failed.getMessage()
+                        + ". The build needs rmac, and -Drmac=PATH names another.");
+            }
+            if (!Pieces.cuts(binary)) {
+                return new Built(code, null, null);
+            }
+            try {
+                return new Built(code, Pieces.cut(rmac, sources, binary), null);
+            } catch (IllegalStateException failed) {
+                return new Built(code, null, "binaries: no table cut from " + binary.name()
+                        + ": " + failed.getMessage());
             }
         }
     }
