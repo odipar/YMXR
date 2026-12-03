@@ -20,13 +20,13 @@ restores each at stop; to find that row it reads the next row at the end
 of every call, 82 to 106 cycles for each effect still to claim, in 32
 more SNDH cores (lazy.md).
 
-With claims and restores in the structure, the writer of a tune sets
-where each timer changes hands, as often as the tune needs: a tune that
-runs a digidrum on Timer C for a minute and then rests for two can return
-Timer C to the operating system's 200 Hz clock for those two minutes. A
-tool fills in the timers a writer leaves alone, and the player performs
-the changes from a list the tool writes, each at the end of a call, in
-place of reading ahead.
+With claims and restores in the structure, the writer of a tune sets where
+each timer changes hands, as often as the tune needs: a tune that runs a
+digidrum on Timer C for a minute and then rests for two can return Timer C
+to the operating system's 200 Hz clock for those two minutes. A tool fills
+in the timers a writer leaves alone, and spreads the changes it fills in
+over separate calls. The player performs the changes from a list the tool
+writes, each at the end of a call, in place of reading ahead.
 
 ## 2. Terms
 
@@ -193,12 +193,32 @@ the implicit timers:
 A timer explicit in the structure is the writer's: the tools leave its
 claims and restores as they are, at every flag.
 
-`ymxr-sndh` and `ymxr-prg` read tune files packed already. With `-lazy`
-or `-restore[G]` they compute the claims and restores of each implicit
-timer from the tune file's table, which the reader decodes, and write them
-into the list of the bound tune, so the flags read a tune file of any
-version, as `-lazy` does in release 0.26.0. A tune file's explicit timers
-keep the list the file has.
+A tool places each change of an implicit timer in the timer's *gap*: for a
+claim, the calls from the restore before it, or from init, to the call
+before the row that runs its effect; for a restore, the calls from its
+`Stop` to the call before the next claim, or to the last call. The timer
+is stopped at the end of each call of a gap, so the tune plays the same at
+any of them.
+
+A claim comes at the latest call of its gap and a restore at the earliest,
+so the host has the timer for the most frames. Where that call has a
+change already, the writer's or one placed before it, a claim moves one
+call earlier and a restore one call later, until it is the only change of
+its call; a claim moved before row 0 joins the claims at init, before the
+first frame. Where every call of the gap has a change, the change stays at
+its first call. The tool places the changes in row order,
+and within a row effects 0 to 3.
+
+A gap ends at the wrap: in a tune that repeats to row RR, a change stays
+within rows 0 to RR - 1 or within rows RR to the last row, so the loops
+perform the same changes.
+
+`ymxr-sndh` and `ymxr-prg` read tune files packed already. With `-lazy` or
+`-restore[G]` they compute the claims and restores of each implicit timer
+from the tune file's table, which the reader decodes, place them by the
+same rule, and write them into the list of the bound tune, so the flags
+read a tune file of any version, as `-lazy` does in release 0.26.0. A tune
+file's explicit timers keep the list the file has.
 
 ### 4.4 The cores
 
@@ -222,6 +242,11 @@ them where a tune's list is empty.
 The window at level 7 of a claim is 180 cycles (lazy.md); a tick of
 another timer due inside it waits for its end, once for each claim and
 each restore.
+
+Spread (4.3), the changes of implicit timers come one to a call where
+their gaps allow, so a call pays for one claim or one restore. Two or more
+share a call where the writer set them on one row, or where a gap has a
+change at each of its calls.
 
 ### 4.6 What stays the same
 
@@ -259,8 +284,10 @@ each restore.
   comes at the end of the call before its frame; and the cycles of 4.5
   against DTX's cycle counter.
 - **The Java and Go trees.** The list each writer computes, the same in
-  both, for the cases of the table of 4.1, the wrap included, and for
-  each flag of 4.3; the reader's record of the list (SPEC.md 7).
+  both, for the cases of the table of 4.1, the wrap included, and for each
+  flag of 4.3; the place of each change of an implicit timer in its gap,
+  beside the writer's changes, at the wrap and in a gap with a change at
+  each call; the reader's record of the list (SPEC.md 7).
 - **The conformance kit.** A tune file of version 16 with a claim, a
   restore and a claim at the repeat row.
 
@@ -288,3 +315,9 @@ each restore.
    computes from the source's rows and the timer's rate.
 4. **The record's keys.** `claims` and `restores` beside the one-letter
    keys `w`, `e` and `s`.
+5. **A report of shared calls.** The tools could report each call at which
+   two or more of the writer's changes come, with their cycles, so a
+   writer sees which one to move to another row.
+6. **The measure.** One change a call, or a budget of cycles a call, which
+   would let two restores share a call once the cost of a restore is
+   measured.
