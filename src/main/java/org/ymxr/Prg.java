@@ -1,9 +1,13 @@
 package org.ymxr;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
 
@@ -463,19 +467,53 @@ final class Prg {
     }
 
     /**
-     * {@code ymxr-prg}: an SNDH file on standard input, the program
-     * around it on standard output, playing {@code -rROWS} rows, or
-     * playing on without. The stub clears the screen before its banner.
+     * {@code ymxr-prg}: an SNDH file, or tune files and multi files, the
+     * program around the SNDH file on standard output, playing
+     * {@code -rROWS} rows, or playing on without. The stub clears the
+     * screen before its banner.
+     *
+     * <p>The input is the files named, else standard input. A file that
+     * begins {@code YMXR} or {@code YMXM}, and every file where several are
+     * named, is a tune file or a multi file, linked as {@code ymxr-sndh}
+     * links it at the flags of that tool; one file of another kind is the
+     * SNDH file, and a flag of {@code ymxr-sndh} beside it is a wrong call.
      */
     public static void main(String[] args) {
+        Help.of("ymxr-prg", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-prg", flags, Ymxs.ROWS);
-        Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS);
+        List<String> files = Ymxs.files(flags);
+        Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS, Ymxs.TAGS, Sndh.LINKS, Sndh.LAZY);
         long rows = Ymxs.rows(tool, flags, 0);
         Sndh.Asked asked = Ymxs.asked(tool, flags);
         boolean pal = Ymxs.pal(tool, flags);
+        Sndh.Call call = Sndh.call(tool, flags);
         Report report = new Report(tool.reports());
-        byte[] sndh = tool.bytes();
+        byte @Nullable [] one = null;
+        if (files.isEmpty()) {
+            one = tool.bytes();
+        } else if (files.size() == 1) {
+            try {
+                one = Files.readAllBytes(Path.of(files.get(0)));
+            } catch (IOException failed) {
+                throw tool.wrong(Tool.FAILED, "cannot read " + files.get(0) + ": "
+                        + failed.getMessage());
+            }
+        }
+        byte[] sndh;
+        if (one != null && !Sndh.tunes(one)) {
+            for (String flag : flags) {
+                if (!flag.startsWith("-r") && !Arrays.asList(Ymxs.CLOCKS).contains(flag)) {
+                    throw tool.usage(flag + " is a flag of a tune file or a multi file,"
+                            + " and the input is an SNDH file");
+                }
+            }
+            sndh = one;
+        } else {
+            Sndh.Tunes read = files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one))
+                    : Sndh.tunes(tool, files);
+            sndh = Sndh.linked(tool, call, read, report);
+        }
         byte[] prg;
         try {
             prg = of(sndh, rows, asked, pal);

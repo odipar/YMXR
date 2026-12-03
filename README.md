@@ -27,9 +27,10 @@ reaches the YM2149 or the MFP.
 
 ## Getting started
 
-The [releases](https://github.com/odipar/YMXR/releases) ship the twelve
-tools as executables for Windows, macOS and Linux, on x64 and arm64, one
-zip a platform. This call makes a program that plays a dump:
+The [releases](https://github.com/odipar/YMXR/releases) ship the sixteen
+tools, twelve of YMXR and four of YMXS, as executables for Windows, macOS
+and Linux, on x64 and arm64, one zip a platform. Each writes its calls and
+flags with `-help`. This call makes a program that plays a dump:
 
 ```bash
 ym-to-ymxs < tune.ym | ymxs-to-prg > TUNE.PRG
@@ -49,6 +50,8 @@ bin/ymxr-sndh -t"The title" < tune.ymxr > tune.sndh
 bin/ymxr-prg < tune.sndh > TUNE.PRG
 
 bin/ym-to-ymxs < tune.ym | bin/ymxs-to-prg > TUNE.PRG
+bin/ymxs-to-prg -lazy one.ymxs two.ymxs > SET.PRG
+bin/ymxr-prg one.ymxr two.ymxr > SET.PRG
 bin/ymxr-multi one.ymxr two.ymxr | bin/ymxr-sndh | bin/ymxr-prg > SET.PRG
 bin/ymxr-set one.ym two.ym > SET.PRG
 bin/ymxr-trace -r4 < tune.ymxr
@@ -68,11 +71,11 @@ non-50 Hz subtune requires Timer C and cannot use `-perf`.
 and mapping columns of a tune file alone against rule 2(b) and the mapping
 column of a stop against rule 3(c) of the specification. `ymxr-trace`
 prints the frame record the conformance kit uses. A release also has the
-twelve and YMXS's `ymxs-check` as one WebAssembly module, which a web page
-runs in a worker ([wasm/README.md](wasm/README.md)).
-A tool writes its output to standard output and its report to standard error;
-`-silent` drops the report and the summary and keeps the output and the notes
-([tools.md](doc/tools.md) 3.3).
+sixteen as one WebAssembly module, which a web page runs in a worker
+([wasm/README.md](wasm/README.md)). A tool writes its output to standard
+output and its report to standard error; `-silent` drops the report and
+the summary and keeps the output and the notes ([tools.md](doc/tools.md)
+3.3).
 
 ## Words used here
 
@@ -154,9 +157,9 @@ to write a reader, SPEC.md sections 1 to 3 and 7, then the
 
 | source | contents |
 |---|---|
-| [`src/main/java/org/ymxr/`](src/main/java/org/ymxr) | the twelve tools in Java, the reference: the converters, the check, the two records, the binder and the combiners |
-| [`go/`](go) | the same twelve in Go, the executables a release ships |
-| [`bin/`](bin) | the twelve as scripts, each writing standard output; ten read standard input, `ymxr-multi` and `ymxr-check` the files named ([tools.md](doc/tools.md) 1.1), and `ymxr-set` runs the calls of a whole set (16.6) |
+| [`src/main/java/org/ymxr/`](src/main/java/org/ymxr) | the sixteen tools in Java, the reference: the converters, the check, the two records, the binder and the combiners, and YMXS's four over YMXS's classes |
+| [`go/`](go) | the same sixteen in Go, the executables a release ships, and [`go/help/`](go/help) the text each writes for `-help` |
+| [`bin/`](bin) | the sixteen as scripts, each writing standard output and reading standard input or the files named ([tools.md](doc/tools.md) 3.9), and `ymxr-set` runs the calls of a whole set (16.6) |
 | [`68k/YMXR.S`](68k/YMXR.S) | the player; `YMXR_PERF` builds the raster monitor in |
 | [`68k/player/`](68k/player) | the parts of the player, which `YMXR.S` includes in the order rmac assembles them |
 | [`68k/YMXR_sndh.S`](68k/YMXR_sndh.S), [`68k/YMXR_prg.S`](68k/YMXR_prg.S) | the SNDH core around the player and the program stub, assembled once and combined with a tune by a tool |

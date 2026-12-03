@@ -1,0 +1,20 @@
+ymxr-multi: tune files to a multi file
+
+usage: ymxr-multi [flag ...] tune.ymxr [more.ymxr ...] > set.ymxr
+
+Reads the tune files named and writes a multi file of them, a subtune
+each in the order named, their tables packed again through rings chosen
+for the set.
+
+flags:
+  -nNAME      a tune's name, the i-th naming the i-th file; by default the
+              name the tune file records, else its file name
+  -mN         one ring for every table, the multiple of the period
+              nearest N bytes
+  -copies[S]  pack each live column with copies as well and keep the
+              smaller; S seconds of search for a better parse
+  -silent     leave out the report and the summary line
+  -help       this text; -h and --help as well
+
+doc/tools.md 11 defines the tool:
+https://github.com/odipar/YMXR/blob/main/doc/tools.md

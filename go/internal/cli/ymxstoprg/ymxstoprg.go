@@ -9,6 +9,7 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxr/go/ymxr"
@@ -18,20 +19,23 @@ func Main() {
 	Run(nil)
 }
 
-func invocation() (*tool.Tool, []string) {
+// invocation is the tool, the files named and the flags.
+func invocation() (*tool.Tool, []string, []string) {
+	help.Of("ymxs-to-prg", os.Args[1:])
 	t, args := tool.Of("ymxs-to-prg", os.Args[1:], flags.PackingFlags...)
+	files, args := flags.Files(args)
 	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Lazy,
 		flags.Clocks)
-	return t, args
+	return t, files, args
 }
 
 // Run writes the program with the supplied plain packer, or the default.
 func Run(plain dtx.Packer) {
-	t, args := invocation()
+	t, files, args := invocation()
 	rows := flags.RowsOf(t, args, 0)
 	pal := flags.PalOf(t, args)
 	said := report.Of(t.Reports())
-	multi := flags.Read(t)
+	multi := flags.Read(t, files)
 	file := flags.SndhWithPacker(t, multi, args, said, plain)
 	prg, err := sndh.ProgramPAL(file, rows, flags.AskedOf(t, args), pal)
 	if err != nil {
@@ -50,10 +54,10 @@ func Run(plain dtx.Packer) {
 
 // Plan visits the jobs for the plain packer of the same command.
 func Plan(visit func([]byte, int, int, int) error) error {
-	t, args := invocation()
+	t, files, args := invocation()
 	flags.RowsOf(t, args, 0)
 	flags.PalOf(t, args)
-	multi := flags.Read(t)
+	multi := flags.Read(t, files)
 	packing := flags.PackingOf(t, args)
 	said := report.Of(false)
 	for _, tune := range multi.Tunes {

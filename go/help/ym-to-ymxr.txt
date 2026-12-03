@@ -1,0 +1,21 @@
+ym-to-ymxr: a YM dump to a tune file
+
+usage: ym-to-ymxr [flag ...] < tune.ym > tune.ymxr
+
+Reads a YM3!, YM3b, YM5! or YM6! dump on standard input, in an LHA
+archive or not, and writes the tune file the player plays: the bytes
+ym-to-ymxs and ymxs-to-ymxr write in turn.
+
+flags:
+  -kK         the unit the table packs at, 1, 2 or 4; 2 by default
+  -mN         the ring, the multiple of the period nearest N bytes;
+              chosen by the writer by default
+  -copies[S]  pack each live column with copies as well and keep the
+              smaller; S seconds of search for a better parse
+  -rRR        repeat to row RR; the dump's loop frame by default
+  -r          play once
+  -silent     leave out the report and the summary line
+  -help       this text; -h and --help as well
+
+doc/tools.md 5 defines the tool:
+https://github.com/odipar/YMXR/blob/main/doc/tools.md

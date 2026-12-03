@@ -21,11 +21,13 @@ public final class YmxsToYmxr {
     }
 
     public static void main(String[] args) {
+        Help.of("ymxs-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxs-to-ymxr", flags, Ymxs.PACKING);
+        List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.PACKING);
         Report report = new Report(tool.reports());
-        Multi multi = Ymxs.read(tool);
+        Multi multi = Ymxs.read(tool, files);
         List<byte[]> tunes = Ymxs.tuneFiles(tool, multi, Ymxs.Packing.of(tool, flags), report);
         byte[] file;
         if (tunes.size() == 1) {

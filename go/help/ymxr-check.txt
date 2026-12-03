@@ -1,0 +1,23 @@
+ymxr-check: dumps and tune files read against the specification
+
+usage: ymxr-check [flag ...] [tune.ym | tune.ymxr | directory ...]
+
+Reads a dump or a tune file on standard input, or the files named and
+each file ending .ym or .ymxr directly under a directory named. A dump
+is converted as ym-to-ymxr converts it and its rows replayed against its
+frames; a tune file is read and each start checked. The verdicts go to
+standard output, one a file.
+
+flags:
+  -kK         the unit the table packs at, 1, 2 or 4; 2 by default
+  -mN         the ring, the multiple of the period nearest N bytes;
+              chosen by the writer by default
+  -copies[S]  pack each live column with copies as well and keep the
+              smaller; S seconds of search for a better parse
+  -rRR        repeat to row RR; the dump's loop frame by default
+  -r          play once
+  -silent     leave out the report and the summary line
+  -help       this text; -h and --help as well
+
+doc/tools.md 8 defines the tool:
+https://github.com/odipar/YMXR/blob/main/doc/tools.md

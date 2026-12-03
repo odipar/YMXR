@@ -1,5 +1,5 @@
 #!/bin/sh
-# The standalone YMXR executables: the twelve tools of doc/tools.md, one
+# The standalone YMXR executables: the sixteen tools of doc/tools.md, one
 # set per platform, each containing the 68000 binaries and
 # DTX's forty images, so a machine with neither this repository nor a
 # toolchain can convert a dump and write a program that plays it.
@@ -10,9 +10,9 @@
 #
 # They are built from go/, so there are six of them: go build
 # cross-compiles to any target from any host, with no toolchain installed
-# for that target. A seventh target, wasm, is the twelve and YMXS's
-# ymxs-check as one WebAssembly module beside the scripts a page and Node
-# run it through (doc/tools.md 20.5).
+# for that target. A seventh target, wasm, is the sixteen as one
+# WebAssembly module beside the scripts a page and Node run it through
+# (doc/tools.md 20.5).
 #
 # NO JAVA RUNS AT RELEASE TIME, but the Maven build runs first: it
 # assembles the binaries with rmac and writes them into
@@ -33,7 +33,8 @@ case $OUT in /*) ;; *) OUT=$REPO/$OUT ;; esac
 TARGETS=${TARGETS:-"win-x64 win-arm64 osx-x64 osx-arm64 linux-x64 linux-arm64 wasm"}
 TOOLS="ym-to-ymxs ymxs-to-ymxr ymxs-to-sndh ymxs-to-prg \
        ym-to-ymxr ymxr-multi ymxr-bind ymxr-sndh ymxr-prg \
-       ymxr-trace ymxr-layout ymxr-check"
+       ymxr-trace ymxr-layout ymxr-check \
+       ymxs-check ymxs-merge ymxs-json-to-csv ymxs-csv-to-json"
 
 # The version names the zips. The pom is where it is recorded, and this
 # reads the text rather than running anything.
@@ -67,7 +68,7 @@ mkdir -p "$OUT/release"
 
 for target in $TARGETS; do
     if [ "$target" = wasm ]; then
-        # One WASI module for the thirteen, its first argument the tool, and
+        # One WASI module for the sixteen, its first argument the tool, and
         # the scripts beside it; -s -w as for the executables.
         rm -rf "$OUT/wasm"
         mkdir -p "$OUT/wasm"

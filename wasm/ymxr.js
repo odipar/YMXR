@@ -1,4 +1,4 @@
-// The twelve tools of YMXR and YMXS's ymxs-check in a web page
+// The sixteen tools, twelve of YMXR and four of YMXS, in a web page
 // (doc/tools.md 20). A run is the tool's executable run once: its flags,
 // standard input in, standard output and the exit code out, and standard
 // error a line at a time while it runs. The tools run in a Web Worker, one
@@ -77,7 +77,7 @@ function call(at, tool, flags, { input, files, onReport }, signal, module) {
  * Runs a tool once.
  *
  * @param tool the tool's name: ymxs-to-sndh, ymxs-to-prg, ymxs-to-ymxr,
- *     ymxs-check or any other of the thirteen
+ *     ymxs-check or any other of the sixteen
  * @param flags the tool's arguments, as its executable reads them
  * @param input standard input: a Uint8Array, a string, an ArrayBuffer or
  *     an array of byte values

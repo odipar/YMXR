@@ -162,6 +162,7 @@ final class Multi {
      * order the files are named.
      */
     public static void main(String[] args) {
+        Help.of("ymxr-multi", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-multi", flags, "-n", "-m", "-copies");
         List<String> named = new ArrayList<>();

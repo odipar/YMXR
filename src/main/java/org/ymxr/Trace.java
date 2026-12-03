@@ -156,6 +156,7 @@ final class Trace {
      *  standard output, the first line and one line a row, {@code -rROWS}
      *  rows or one pass and the loop once without. */
     public static void main(String[] args) {
+        Help.of("ymxr-trace", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-trace", flags, Ymxs.ROWS);
         Ymxs.only(tool, flags, Ymxs.ROWS);

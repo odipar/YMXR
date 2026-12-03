@@ -13,12 +13,14 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/ym"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
+	help.Of("ym-to-ymxs", os.Args[1:])
 	t, args := tool.Of("ym-to-ymxs", os.Args[1:], "-r")
 	// The call is read before the input is, so a wrong call is an exit of
 	// 2 and standard input is left unread.

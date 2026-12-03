@@ -20,11 +20,10 @@ import org.junit.jupiter.api.io.TempDir;
 
 /**
  * The WebAssembly module against the executables (doc/tools.md 20.5): the
- * twelve tools and YMXS's ymxs-check built for WASI as ymxr.wasm, run under
- * Node through the host the module ships with ({@code wasm/ymxr-node.mjs}),
- * write the bytes, the report and the exit code the Go executables write
- * for the same call, ymxs-check those of YMXS's executable of the version
- * go.mod requires.
+ * sixteen tools built for WASI as ymxr.wasm, run under Node through the
+ * host the module ships with ({@code wasm/ymxr-node.mjs}), write the bytes,
+ * the report and the exit code the Go executables write for the same call,
+ * ymxs-check those of YMXS's executable of the version go.mod requires.
  *
  * <p>Skipped where go or node is off the path; bin/suite requires both.
  */
@@ -44,6 +43,8 @@ final class WasmTest {
         Assumptions.assumeTrue(onThePath("node", "--version"), "no node on the path");
         Path into = Files.createTempDirectory(scratch, "ymxr-wasm");
         build(into, List.of("go", "build", "-o", into + "/", "./cmd/..."), List.of());
+        // YMXS's ymxs-check replaces the copy ./cmd/... builds, so the
+        // module's check is read against YMXS's executable
         build(into, List.of("go", "build", "-o", into + "/",
                 "github.com/odipar/ymxs/go/cmd/ymxs-check"), List.of());
         build(into, List.of("go", "build", "-o", into.resolve("ymxr.wasm").toString(), "./wasm"),
@@ -155,7 +156,7 @@ final class WasmTest {
         }
     }
 
-    /** One dump through the rest of the twelve, with the report on. */
+    /** One dump through the rest of YMXR's twelve, with the report on. */
     @Test
     void theOtherToolsRunTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -240,6 +241,21 @@ final class WasmTest {
         assertEquals(1, module("ymxs-check", text).exit(), "and exits 1");
     }
 
+    /** YMXS's other three tools: two dumps' structures merged into one, the
+     *  merge as CSV, and the CSV back as JSON, and the JSON the merge was. */
+    @Test
+    void theOtherYmxsToolsWriteTheSameAsTheExecutables() throws Exception {
+        List<Path> dumps = dumps();
+        byte[] one = executable("ym-to-ymxs", Files.readAllBytes(dumps.get(0)), "-silent").out();
+        byte[] two = executable("ym-to-ymxs", Files.readAllBytes(dumps.get(1)), "-silent").out();
+        byte[] both = new byte[one.length + two.length];
+        System.arraycopy(one, 0, both, 0, one.length);
+        System.arraycopy(two, 0, both, one.length, two.length);
+        byte[] merged = both("ymxs-merge", both);
+        byte[] csv = both("ymxs-json-to-csv", merged);
+        assertArrayEquals(merged, both("ymxs-csv-to-json", csv), "the CSV reads back as the merge");
+    }
+
     /** wasm/ymxr.js as a page runs it, under Node with a thread for the Web
      *  Worker (src/test/js/ymxr.test.mjs): a run against the run in the same
      *  thread, the order of the queue, the lines of standard error, a wrong
@@ -250,8 +266,20 @@ final class WasmTest {
         assertEquals(0, tests.exit(), new String(tests.out(), StandardCharsets.UTF_8) + tests.said());
     }
 
+    /** Each tool's -help, from the module as from the executable; the
+     *  executable ymxs-check here is YMXS's, so the check is left out. */
+    @Test
+    void theHelpIsTheExecutables() throws Exception {
+        for (String tool : List.of("ym-to-ymxr", "ym-to-ymxs", "ymxr-bind", "ymxr-check",
+                "ymxr-layout", "ymxr-multi", "ymxr-prg", "ymxr-sndh", "ymxr-trace",
+                "ymxs-csv-to-json", "ymxs-json-to-csv", "ymxs-merge", "ymxs-to-prg",
+                "ymxs-to-sndh", "ymxs-to-ymxr")) {
+            assertTrue(both(tool, new byte[0], "-help").length > 0, tool + " writes its help");
+        }
+    }
+
     /** A wrong call: a flag outside the tool's is the executable's line,
-     *  and a first argument outside the thirteen names them. */
+     *  and a first argument outside the sixteen names them. */
     @Test
     void aWrongCallIsTheExecutablesLine() throws Exception {
         both("ymxs-to-sndh", new byte[0], "-z");
@@ -259,7 +287,8 @@ final class WasmTest {
         assertEquals(2, none.exit(), none.said());
         assertEquals("ymxr: the first argument names a tool: ym-to-ymxr, ym-to-ymxs,"
                 + " ymxr-bind, ymxr-check, ymxr-layout, ymxr-multi, ymxr-prg, ymxr-sndh,"
-                + " ymxr-trace, ymxs-check, ymxs-to-prg, ymxs-to-sndh, ymxs-to-ymxr\n",
+                + " ymxr-trace, ymxs-check, ymxs-csv-to-json, ymxs-json-to-csv, ymxs-merge,"
+                + " ymxs-to-prg, ymxs-to-sndh, ymxs-to-ymxr\n",
                 none.said());
     }
 }

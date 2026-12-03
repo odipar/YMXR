@@ -1242,13 +1242,132 @@ final class ParityTest {
         both("ymxs-to-sndh", structure, "-copies");
     }
 
-    /** Every tool of the twelve (tools.md 2), for a check that runs them
+    /** Every tool of the sixteen (tools.md 2), for a check that runs them
      *  all. `ymxr-check` was left out of this list while the comment over it
      *  read eleven. */
     private static final List<String> EVERY_TOOL = List.of("ym-to-ymxs",
             "ym-to-ymxr", "ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg",
             "ymxr-bind", "ymxr-check", "ymxr-multi", "ymxr-sndh", "ymxr-prg",
-            "ymxr-trace", "ymxr-layout");
+            "ymxr-trace", "ymxr-layout", "ymxs-check", "ymxs-merge",
+            "ymxs-json-to-csv", "ymxs-csv-to-json");
+
+    /** The table of tools.md 2. */
+    private static String section2() throws IOException {
+        String tools = Files.readString(Path.of("doc", "tools.md"));
+        int at = tools.indexOf("## 2. The sixteen tools");
+        assertTrue(at >= 0, "tools.md lists no tools");
+        return tools.substring(at, tools.indexOf("\n\n", tools.indexOf("|", at)));
+    }
+
+    /** The flags of the tool's row of tools.md 2, -silent and -help with
+     *  them, and the flags of a tool the row names. */
+    private static TreeSet<String> flagsOf(String table, String tool) {
+        Matcher row = Pattern.compile("^\\| `" + Pattern.quote(tool) + "` \\|.*\\| ([^|]*) \\|$",
+                Pattern.MULTILINE).matcher(table);
+        assertTrue(row.find(), "tools.md 2 has a row of " + tool);
+        TreeSet<String> flags = new TreeSet<>(List.of("-silent", "-help"));
+        Matcher named = Pattern.compile("`([^`]+)`").matcher(row.group(1));
+        while (named.find()) {
+            String one = named.group(1);
+            flags.addAll(one.startsWith("-") ? List.of(one) : flagsOf(table, one));
+        }
+        return flags;
+    }
+
+    /**
+     * Each tool's help, under each of its three names and after an
+     * unknown flag: the text in go/help, the same in both trees, an exit
+     * of 0, and a line a flag of the tool's row of tools.md 2.
+     */
+    @Test
+    void theHelpIsTheSameInBothTreesAndListsTheFlags() throws Exception {
+        String table = section2();
+        Pattern line = Pattern.compile("^  (-\\S+)", Pattern.MULTILINE);
+        for (String tool : EVERY_TOOL) {
+            byte[] text = Files.readAllBytes(Path.of("go", "help", tool + ".txt"));
+            for (List<String> flags : List.of(List.of("-help"), List.of("-h"),
+                    List.of("--help"), List.of("-zz", "-h"))) {
+                Ran ran = same(tool, new byte[0], flags.toArray(new String[0]));
+                assertEquals(0, ran.exit(), tool + " " + flags + ": " + ran.said());
+                assertArrayEquals(text, ran.out(), tool + " " + flags + " writes its help");
+            }
+            TreeSet<String> listed = new TreeSet<>();
+            Matcher flag = line.matcher(new String(text, StandardCharsets.UTF_8));
+            while (flag.find()) {
+                listed.add(flag.group(1));
+            }
+            assertEquals(flagsOf(table, tool), listed, tool + "'s help lists the flags of tools.md 2");
+        }
+    }
+
+    private static byte[] concat(byte[] first, byte[] second) {
+        byte[] both = Arrays.copyOf(first, first.length + second.length);
+        System.arraycopy(second, 0, both, first.length, second.length);
+        return both;
+    }
+
+    /**
+     * Two structures as one set, in both trees: named as files, or one
+     * after another on standard input, each of the three tools that read a
+     * structure writes the file it writes of the structure ymxs-merge
+     * writes of the two. A file that is not JSON is an exit of 1 in both
+     * trees, and the line names the file; the parser's message after it
+     * is Jackson's in Java and encoding/json's in Go.
+     */
+    @Test
+    void severalStructuresAreOneSetInBothTrees() throws Exception {
+        List<Path> dumps = dumps();
+        byte[] one = both("ym-to-ymxs", Files.readAllBytes(dumps.get(0)), "-silent");
+        byte[] two = both("ym-to-ymxs", Files.readAllBytes(dumps.get(2)), "-silent");
+        String first = Files.write(scratch.resolve("one.ymxs"), one).toString();
+        String second = Files.write(scratch.resolve("two.ymxs"), two).toString();
+        String wrong = Files.writeString(scratch.resolve("wrong.ymxs"), "not json").toString();
+        byte[] merged = both("ymxs-merge", concat(one, two), "-silent");
+        for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg")) {
+            byte[] set = both(tool, merged, "-silent");
+            assertArrayEquals(set, both(tool, concat(one, two), "-silent"),
+                    tool + " reads the structures on standard input as one set");
+            assertArrayEquals(set, both(tool, new byte[0], "-silent", first, second),
+                    tool + " reads the files named as one set");
+            for (Path tree : List.of(Path.of("bin"), built())) {
+                Ran bad = ran(tree, tool, new byte[0], "-silent", first, wrong);
+                assertEquals(1, bad.exit(), tool + " reads text outside JSON: " + bad.said());
+                assertTrue(bad.out().length == 0 && bad.said().startsWith(
+                        tool + ": " + wrong + ": this is not JSON: "),
+                        tool + " names the file: " + bad.said());
+            }
+        }
+    }
+
+    /**
+     * The tune files named, and a multi file, linked by ymxr-sndh and
+     * ymxr-prg in both trees. ymxr-prg reads ymxr-sndh's flags beside a
+     * tune file, and writes the program of the SNDH file ymxr-sndh writes
+     * with them; beside an SNDH file such a flag is a wrong call.
+     */
+    @Test
+    void theTuneFilesNamedLinkTheSameInBothTrees() throws Exception {
+        List<Path> dumps = dumps();
+        byte[] one = both("ym-to-ymxr", Files.readAllBytes(dumps.get(0)), "-silent");
+        byte[] two = both("ym-to-ymxr", Files.readAllBytes(dumps.get(2)), "-silent");
+        String first = Files.write(scratch.resolve("one.ymxr"), one).toString();
+        String second = Files.write(scratch.resolve("two.ymxr"), two).toString();
+        byte[] multi = both("ymxr-multi", new byte[0], "-silent", first, second);
+        String set = Files.write(scratch.resolve("set.ymxr"), multi).toString();
+        byte[] sndh = both("ymxr-sndh", new byte[0], "-silent", "-lazy", first, second);
+        assertArrayEquals(both("ymxr-prg", sndh, "-silent", "-r100"),
+                both("ymxr-prg", new byte[0], "-silent", "-lazy", "-r100", first, second),
+                "ymxr-prg links the tune files as ymxr-sndh does");
+        assertArrayEquals(both("ymxr-prg", both("ymxr-sndh", one, "-silent", "-perf"), "-silent"),
+                both("ymxr-prg", one, "-silent", "-perf"),
+                "ymxr-prg links a tune file on standard input as ymxr-sndh does");
+        both("ymxr-sndh", new byte[0], "-silent", set, first);
+        both("ymxr-prg", multi, "-silent", "-tA set");
+        Ran wrong = same("ymxr-prg", sndh, "-silent", "-lazy");
+        assertEquals(2, wrong.exit(), wrong.said());
+        assertTrue(wrong.said().contains("-lazy is a flag of a tune file or a multi file"),
+                wrong.said());
+    }
 
     /**
      * The tools this runs against the tools tools.md 2 lists. The list
@@ -1257,17 +1376,14 @@ final class ParityTest {
      */
     @Test
     void everyToolTheDocumentListsIsRunHere() throws Exception {
-        String tools = Files.readString(Path.of("doc", "tools.md"));
-        int at = tools.indexOf("## 2. The twelve tools");
-        assertTrue(at >= 0, "tools.md lists no tools");
-        String table = tools.substring(at, tools.indexOf("\n\n", tools.indexOf("|", at)));
+        String table = section2();
         List<String> listed = new ArrayList<>();
         Matcher row = Pattern.compile("^\\| `([a-z0-9-]+)` \\|", Pattern.MULTILINE)
                 .matcher(table);
         while (row.find()) {
             listed.add(row.group(1));
         }
-        assertEquals(12, listed.size(), "tools.md 2 lists " + listed);
+        assertEquals(16, listed.size(), "tools.md 2 lists " + listed);
         assertEquals(new TreeSet<>(listed), new TreeSet<>(EVERY_TOOL),
                 "a tool of tools.md 2 is run here, and one run here is listed there");
     }

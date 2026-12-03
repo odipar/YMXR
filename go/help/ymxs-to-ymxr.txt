@@ -1,0 +1,20 @@
+ymxs-to-ymxr: YMXS structures, as JSON, to a tune file or a multi file
+
+usage: ymxs-to-ymxr [flag ...] [tune.ymxs ...] > tune.ymxr
+
+Reads the structures of the files named, else of standard input, one
+after another, and joins their tunes in that order. One tune is a tune
+file; several are a multi file of a tune file each, their rings chosen
+for the set.
+
+flags:
+  -kK         the unit the table packs at, 1, 2 or 4; 2 by default
+  -mN         the ring, the multiple of the period nearest N bytes;
+              chosen by the writer by default
+  -copies[S]  pack each live column with copies as well and keep the
+              smaller; S seconds of search for a better parse
+  -silent     leave out the report and the summary line
+  -help       this text; -h and --help as well
+
+doc/tools.md 7 defines the tool:
+https://github.com/odipar/YMXR/blob/main/doc/tools.md

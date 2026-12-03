@@ -27,6 +27,7 @@ public final class YmToYmxs {
     }
 
     public static void main(String[] args) {
+        Help.of("ym-to-ymxs", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxs", flags, "-r");
         // The call is read before the input is, so a wrong call is an

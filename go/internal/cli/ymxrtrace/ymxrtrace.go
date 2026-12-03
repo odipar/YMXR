@@ -9,12 +9,14 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/trace"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
+	help.Of("ymxr-trace", os.Args[1:])
 	t, args := tool.Of("ymxr-trace", os.Args[1:], flags.Rows...)
 	flags.Only(t, args, flags.Rows)
 	calls := int(flags.RowsOf(t, args, -1))

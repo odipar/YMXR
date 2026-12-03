@@ -23,8 +23,11 @@ final class Layout {
     /** The tool: a file on standard input, its record on standard
      *  output. */
     public static void main(String[] args) {
+        Help.of("ymxr-layout", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-layout", flags);
+        // -silent and -help are its flags: any other argument is a wrong call
+        Tool tool = Tool.of("ymxr-layout", flags, Help.FLAGS.toArray(new String[0]));
+        Ymxs.only(tool, flags);
         byte[] file = tool.bytes();
         Report report = new Report(tool.reports());
         String record;

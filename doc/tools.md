@@ -2,7 +2,8 @@
 
 Commands, flags, reports and exit codes (1 to 13), pipes (14), player
 calls (15), scripts (16), rigs (17), measurements (18), Java and Go
-implementations (19), releases (20), and environment (21).
+implementations (19), releases (20), environment (21), and YMXS's tools
+(22).
 
 Terms follow [SPEC.md](SPEC.md) and [BINARIES.md](BINARIES.md). A
 *structure* is a YMXS multi as JSON ([ymxs.md](ymxs.md)); a *dump* is
@@ -60,22 +61,26 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 
 ---
 
-## 2. The twelve tools
+## 2. The sixteen tools
 
-| tool | reads | writes | flags other than `-silent` |
+| tool | reads | writes | flags other than `-silent` and `-help` |
 |---|---|---|---|
 | `ym-to-ymxr` | a dump | a tune file (SPEC.md 3.3) | `-kK`, `-mN`, `-copies[S]`, `-rRR`, `-r` |
 | `ym-to-ymxs` | a dump | a structure of one tune | `-rRR`, `-r` |
-| `ymxs-to-ymxr` | a structure | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-mN`, `-copies[S]` |
-| `ymxs-to-sndh` | a structure | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-vbl`, `-carried` |
-| `ymxs-to-prg` | a structure | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS` and `-pal` |
+| `ymxs-to-ymxr` | the structures of the files named, or of standard input | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-mN`, `-copies[S]` |
+| `ymxs-to-sndh` | the structures of the files named, or of standard input | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-vbl`, `-tc`, `-carried` |
+| `ymxs-to-prg` | the structures of the files named, or of standard input | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS` and `-pal` |
 | `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-mN`, `-copies[S]`, `-rRR`, `-r` |
 | `ymxr-trace` | a tune file | the record of SPEC.md 7 | `-rROWS` |
 | `ymxr-layout` | a multi file, a bound tune, an SNDH file or a program | the record of BINARIES.md 6 | - |
 | `ymxr-bind` | a tune file | a bound tune (BINARIES.md 1) | - |
 | `ymxr-multi` | the tune files named | a multi file | `-nNAME`, `-mN`, `-copies[S]` |
-| `ymxr-sndh` | a tune file or a multi file | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-vbl`, `-carried` |
-| `ymxr-prg` | an SNDH file | a TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal` |
+| `ymxr-sndh` | the tune files and multi files named, or one on standard input | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-vbl`, `-tc`, `-carried` |
+| `ymxr-prg` | an SNDH file, or the tune files and multi files named or one on standard input | a TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, and for a tune file or a multi file the flags of `ymxr-sndh` |
+| `ymxs-check` | a structure | the text read (YMXS, doc/tools.md 6) | - |
+| `ymxs-merge` | structures, one after another | a structure of their tunes (YMXS, doc/tools.md 8) | - |
+| `ymxs-json-to-csv` | a structure as JSON | the structure as CSV (YMXS, doc/tools.md 7) | - |
+| `ymxs-csv-to-json` | a structure as CSV | the structure as JSON (YMXS, doc/tools.md 7) | - |
 
 **2.1** Each tool is written twice, under one name, in the two trees of
 section 19: in Java as the script `bin/<tool>`, one line running
@@ -96,16 +101,21 @@ command directory `go/cmd/<tool>`.
 | `ymxr-multi` | `org.ymxr.Multi` |
 | `ymxr-sndh` | `org.ymxr.Sndh` |
 | `ymxr-prg` | `org.ymxr.Prg` |
+| `ymxs-check` | `org.ymxr.YmxsCheck` |
+| `ymxs-merge` | `org.ymxr.YmxsMerge` |
+| `ymxs-json-to-csv` | `org.ymxr.YmxsJsonToCsv` |
+| `ymxs-csv-to-json` | `org.ymxr.YmxsCsvToJson` |
 
 ---
 
 ## 3. An invocation
 
 **3.1 The arguments.** `-silent` is a flag of every tool and is removed
-from the arguments wherever it is. Every other argument is a flag of
-the tool, listed in section 2, or makes the call wrong (3.2); for
-`ymxr-multi` and `ymxr-check` an argument that begins with a character
-other than `-` names a file (9, 12).
+from the arguments wherever it is, and `-help` is a flag of every tool
+under three names (3.8). Every other argument is a flag of the tool,
+listed in section 2, or makes the call wrong (3.2); for `ymxr-check`,
+`ymxr-multi`, the three tools of section 7, `ymxr-sndh` and `ymxr-prg` an
+argument that begins with a character other than `-` names a file (3.9).
 
 **3.2 A wrong call** writes one line and exits with 2. A tool reads a flag
 outside its flags before standard input, `ymxr-check` excepted (8.4), and
@@ -114,12 +124,13 @@ numbers of their flags before it, standard input then unread, and
 `ymxr-multi` before it reads a file; `ymxs-to-ymxr`, `ymxs-to-sndh` and
 `ymxs-to-prg` read the numbers of `-kK`, `-mN` and `-copies[S]` after
 reading and checking the structure (7.1), so an error of the structure is
-reported first, exit 1. X is the argument.
+reported first, exit 1, and `ymxr-prg` reads a flag of `ymxr-sndh`
+against an SNDH file after reading the file (13.1). YMXS's four tools
+write YMXS's line (22). X is the argument.
 
 | tool | condition | line |
 |---|---|---|
-| `ymxr-bind` | any argument other than `-silent` | `ymxr-bind reads its input on standard input and writes it on standard output. Its one flag is -silent.` |
-| every other tool but `ymxr-check` (8.4) | X is outside the flags of the tool | `not a flag of the tool: X` |
+| every tool but `ymxr-check` (8.4) and YMXS's four (22) | X is outside the flags of the tool | `not a flag of the tool: X` |
 | `ymxr-sndh` | X begins `-copies` | `not a flag of the tool: X; a tune file is packed already` |
 | a tool with `-kK`, `-mN` or `-copies[S]` | the rest of X after `-k` or `-m` is other than a decimal integer, or after `-copies` other than a decimal number | `not a number: X` |
 | `ym-to-ymxr`, `ymxr-check` | the rest of X after `-r` is other than a decimal integer, `-r` alone excepted | `not a row count: X` |
@@ -127,6 +138,7 @@ reported first, exit 1. X is the argument.
 | `ym-to-ymxs` | the rest of X after `-r` is other than a decimal integer, `-r` alone excepted | `not a row number: X` |
 | `ymxr-multi` | X names zero files | `ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]]` |
 | `ymxr-multi` | more `-nNAME` flags than files | `N names for M tune files` |
+| `ymxr-prg` | X is a flag of `ymxr-sndh`, and the input is an SNDH file (13.1) | `X is a flag of a tune file or a multi file, and the input is an SNDH file` |
 
 **3.3 `-silent`.** With `-silent` a tool omits the report and the summary
 line, and writes each note after the output as 1.5 defines; the flag
@@ -151,6 +163,23 @@ the failure, and exits with 2.
 **3.7 The order** of the lines on standard error: the warnings (7.2),
 the report's lines in the order of the work, the summary line, the notes
 of 1.5 that remain, the counted notes.
+
+**3.8 `-help`.** Where an argument is `-help`, `-h` or `--help`, the tool
+writes its help on standard output and exits with 0, before it reads any
+other argument or standard input. The help of a tool is the file
+`go/help/<tool>.txt`: a line of what the tool reads and writes, its
+calls, a paragraph on its input, a line a flag, and the section here, or
+in YMXS's tools.md, that defines it. The Go tree embeds the files and the
+Java build copies them onto the class path, so both trees write the same
+bytes. A write that fails is `cannot write standard output`, exit 2.
+
+**3.9 Files named.** A tool that reads the files named reads them in the
+order named, and standard input where the call names none. A file that
+fails to read is `cannot read F: <message>`, exit 2, F as named and
+`<message>` the system's. Where files are named, an error that a tool of
+section 7 finds in a structure, or `ymxr-sndh` or `ymxr-prg` in a multi
+file, is written `F: ` and the line of the error; an error of a tune file
+is the line of 12.2, `subtune N: <message>`, N its place in the set.
 
 ---
 
@@ -338,10 +367,15 @@ follow it. The tool writes the structure before any check of it.
 
 ## 7. ymxs-to-ymxr, ymxs-to-sndh and ymxs-to-prg
 
-**7.1 Reading a structure.** The tool reads the input as JSON (YMXS,
-json.md) and checks the structure: an error of the form or of the
-structure (YMXS, doc/tools.md 4) is written as the lines of the check
-joined, exit 1. Each tune is then padded (4.4) and encoded (ymxs.md);
+**7.1 Reading a structure.** The input is the files named, else
+standard input (3.9). The tool reads each as JSON (YMXS, json.md), every
+structure in it one after another, as `ymxs-merge` reads them (YMXS,
+doc/tools.md 8.1), and checks each structure: an error of the form or of
+the structure (YMXS, doc/tools.md 4) is written as the lines of the check
+joined, exit 1, and a text with no structure in it is `this is not JSON:
+EOF`, exit 1. The multi read is the tunes of the structures in the order
+read, so several files, or several structures concatenated, are one set.
+Each tune is then padded (4.4) and encoded (ymxs.md);
 a structure this format leaves unencoded is an error, exit 1, with the
 row of the structure where it arises, numbered before the padding:
 
@@ -626,42 +660,46 @@ at A for B bytes, and the file has F`, A its offset.
 
 ## 12. ymxr-sndh
 
-**12.1** The input is a tune file, one subtune, or a multi file, its tunes
-the subtunes in order, each named by the name the multi file records. The
-output is the SNDH file of BINARIES.md 3 around the core the switches
-select: `-perf` the core with the raster monitor in; `-lean` the core
-whose ticks omit the interrupt-level drop and the end-of-interrupt write
-(performance.md); `-pcrel` the core whose ticks read a row through the
-program counter and `-abs` the core whose ticks read an absolute address
-(BINARIES.md 5.5); `-lazy` the core with lazy claims (BINARIES.md 2.1);
-and several together the core that is those. Where neither `-pcrel` nor
-`-abs` is passed the tool reads the file's last bound tune against the
-core's first byte plus its field at 26, where its handlers begin
-(BINARIES.md 2.2): within 32,767 bytes it writes the core that reads
-through the program counter, and further off the core that reads an
-address. Deferred-start support is selected when any subtune sets effects
-bit 4; lookup support is selected when any subtune sets bit 5. Other files
-use the smaller cores without those features (BINARIES.md 2.1). The tool
-links the core for the set by default, keeping the blocks the subtunes use
-(LINKER.md). `-carried` writes the full core selected by the switches. All
-three writers accept the former `-link` flag. `-carried` selects the full
-core when both flags are passed. On a core with the lookup the tool
-reserves the page area right after the core, the largest a subtune's list
-needs within the reach of the core's first handler: a table of T bytes for
-each effect and form of the list, T the transformations, 256 bytes for
-each page it fills and for each page of the fallbacks of the effects whose
-pages pass the reach, and 255 more; and patches the core's field at 36
-with its offset (BINARIES.md 3.1, 5.6). The clock defaults to Timer C
-where the tunes leave it free. `-perf` defaults to the VBL for the raster
-monitor (performance.md). `-vbl` or `-tc` selects the clock explicitly. On
-a set of several subtunes, `-vbl` and `-perf` require every subtune to
-play at 50 Hz. A set with another rate needs Timer C free for playback. A
-mixed-rate set uses one Timer C callback rate and advances each subtune at
-its recorded rate (BINARIES.md 3.4). `-vbl` and `-tc` together are `-vbl
-and -tc name two clocks`, exit 2. A single tune or all-50 Hz set that
-claims Timer C names the VBL. With `-tc` it reports the error of 12.2. The
-title is `-tTITLE`, else the first name, `(untitled)` where a tune file
-was read or the name is blank; the composer `-cCOMPOSER`, or absent; the
+**12.1** The input is the files named, else one file on standard input
+(3.9): a tune file, one subtune, or a multi file, its tunes the subtunes
+in order, each named by the name the multi file records. A tune file named
+is named by the name it records, else by the stem of its file name, as
+`ymxr-multi` names it (11.1), and a tune file on standard input by the
+empty name. The subtunes of several files come in the order named, each as
+its file has it. The output is the SNDH file of BINARIES.md 3 around the
+core the switches select: `-perf` the core with the raster monitor in;
+`-lean` the core whose ticks omit the interrupt-level drop and the
+end-of-interrupt write (performance.md); `-pcrel` the core whose ticks
+read a row through the program counter and `-abs` the core whose ticks
+read an absolute address (BINARIES.md 5.5); `-lazy` the core with lazy
+claims (BINARIES.md 2.1); and several together the core that is those.
+Where neither `-pcrel` nor `-abs` is passed the tool reads the file's last
+bound tune against the core's first byte plus its field at 26, where its
+handlers begin (BINARIES.md 2.2): within 32,767 bytes it writes the core
+that reads through the program counter, and further off the core that
+reads an address. Deferred-start support is selected when any subtune sets
+effects bit 4; lookup support is selected when any subtune sets bit 5.
+Other files use the smaller cores without those features (BINARIES.md
+2.1). The tool links the core for the set by default, keeping the blocks
+the subtunes use (LINKER.md). `-carried` writes the full core selected by
+the switches. All three writers accept the former `-link` flag. `-carried`
+selects the full core when both flags are passed. On a core with the
+lookup the tool reserves the page area right after the core, the largest a
+subtune's list needs within the reach of the core's first handler: a table
+of T bytes for each effect and form of the list, T the transformations,
+256 bytes for each page it fills and for each page of the fallbacks of the
+effects whose pages pass the reach, and 255 more; and patches the core's
+field at 36 with its offset (BINARIES.md 3.1, 5.6). The clock defaults to
+Timer C where the tunes leave it free. `-perf` defaults to the VBL for the
+raster monitor (performance.md). `-vbl` or `-tc` selects the clock
+explicitly. On a set of several subtunes, `-vbl` and `-perf` require every
+subtune to play at 50 Hz. A set with another rate needs Timer C free for
+playback. A mixed-rate set uses one Timer C callback rate and advances
+each subtune at its recorded rate (BINARIES.md 3.4). `-vbl` and `-tc`
+together are `-vbl and -tc name two clocks`, exit 2. A single tune or
+all-50 Hz set that claims Timer C names the VBL. With `-tc` it reports the
+error of 12.2. The title is `-tTITLE`, else the first name, `(untitled)`
+where the name is blank; the composer `-cCOMPOSER`, or absent; the
 converter `-wWRITER`, or `YMXR (ym-to-ymxr)` where it is absent or blank.
 In the tags (BINARIES.md 3) each text is reduced to its characters $20 to
 $7E; the report of 12.4 prints the text as passed.
@@ -670,7 +708,7 @@ $7E; the report of 12.4 prints the text as passed.
 
 | condition | line |
 |---|---|
-| the multi file fails to read | the line of 11.4 |
+| the multi file fails to read | the line of 11.4, after `F: ` where files are named (3.9) |
 | zero tune files | `no tune files: an SNDH file has one subtune at least` |
 | more than 99 | `N tune files: the '##' tag's two digits count at most 99 subtunes` |
 | subtune N fails to read | `subtune N: <message>` |
@@ -725,8 +763,14 @@ the remainder. The summary line is `ymxr-sndh: B bytes, N subtunes`.
 
 ## 13. ymxr-prg
 
-**13.1** The input is an SNDH file of section 12; the output the program
-of BINARIES.md 4: the stub patched with the subtune count, the rate of
+**13.1** The input is the files named, else standard input (3.9). One
+file whose first four bytes are other than `YMXR` and `YMXM` is an SNDH
+file of section 12. Tune files and multi files, and every file where
+several are named, are linked into an SNDH file as `ymxr-sndh` links
+them (12.1), at the flags of `ymxr-sndh` the call has, its report before
+this tool's; a flag of `ymxr-sndh` beside an SNDH file is a wrong call
+(3.2). The output is the program of BINARIES.md 4 around the SNDH file:
+the stub patched with the subtune count, the rate of
 the clock tag and the FLAG letters read from the tags, ROWS from
 `-rROWS`, 0 by default, and the core's offset. The program plays from
 the clock the file's tag names, Timer C or the VBL, and from the clock
@@ -746,7 +790,8 @@ single tune. A mixed-rate program runs from Timer C and counts rows
 played toward `-rROWS`. Timer C callbacks with no row leave the count as
 it is.
 
-**13.2 Errors**, each exit 1: the lines of BINARIES.md 4's tag reader
+**13.2 Errors**, each exit 1: those of 12.2 where the tool links the
+SNDH file; the lines of BINARIES.md 4's tag reader
 for a file outside the layout (`not an SNDH file: no SNDH at 12`, `the
 SNDH file's tags have no '##' subtune count`, `the SNDH file's tags have
 no TC or !V rate`, `the SNDH file's FRMS tag at A comes before the '##'
@@ -1084,7 +1129,8 @@ a version of it a tag of that directory, `go/v0.1.0` beside `v0.1.0`.
 with the class of 2.1 and the arguments. `bin/run` builds where
 `target/classes/.built` or `target/classpath` is absent, a core of
 BINARIES.md is absent from `target/classes/org/ymxr/68k`, or a file under
-`src/main/java`, `pom.xml` or a `68k/*.S` source is newer than `.built`:
+`src/main/java` or `go/help`, `pom.xml` or a `68k/*.S` source is newer than
+`.built`:
 `mvn -q process-classes dependency:build-classpath` with standard input
 closed, under the lock `target/.building`, a directory one process creates
 and the others wait for, one second at a time, up to 180 seconds, after
@@ -1168,7 +1214,7 @@ test of the factory reads the output of its run.
 
 ## 20. A release
 
-**20.1** `release/publish.sh [version]` builds the twelve tools from the Go
+**20.1** `release/publish.sh [version]` builds the sixteen tools from the Go
 tree for `win-x64`, `win-arm64`, `osx-x64`, `osx-arm64`, `linux-x64` and
 `linux-arm64`, one zip a platform in `dist/release`, named
 `ymxr-tools-<platform>-v<version>.zip`, the Windows executables with `.exe`,
@@ -1201,17 +1247,15 @@ the module at. The published release has the seven zips and the
 
 **20.4** [RELEASES.md](RELEASES.md) lists the releases.
 
-**20.5 The WebAssembly module.** `ymxr.wasm` is the twelve tools and
-YMXS's `ymxs-check` in one WASI preview 1 command module, built from
+**20.5 The WebAssembly module.** `ymxr.wasm` is the sixteen tools in one
+WASI preview 1 command module, built from
 `go/wasm` with `GOOS=wasip1 GOARCH=wasm`: its first argument names the
 tool and the arguments after it are that tool's, read as the executable
 reads them. It reads standard input, writes standard output and standard
 error, and exits with the tool's exit code. An unknown first argument is
-`ymxr: the first argument names a tool: ` and the thirteen names, exit 2.
-`ymxs-check` is the main of YMXS's command at the version
-go.mod requires, over the same packages, for a page to check a structure
-before writing a file of it; the zips of executables leave it out, and
-YMXS's releases ship it. The tools write the same bytes, report and exit
+`ymxr: the first argument names a tool: ` and the sixteen names, exit 2.
+A page runs `ymxs-check` (22) to check a structure before writing a file
+of it. The tools write the same bytes, report and exit
 code as the executables; `WasmTest` runs the calls of a page that writes
 a file, every dump's structure through `ymxs-to-ymxr`, `ymxs-to-sndh` and
 `ymxs-to-prg`, the other nine on one dump, a structure that maps a value
@@ -1266,3 +1310,20 @@ and call the tools.
 | `DTX_RING`, `DTX_COPIES`, `JOBS` | 18.1 | `ym/convert.py` |
 | `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `test_ymxr.py` |
 | `VBLS` | the frames a run plays | `ym/cost.sh` |
+
+---
+
+## 22. YMXS's tools
+
+**22.1** `ymxs-check`, `ymxs-merge`, `ymxs-json-to-csv` and
+`ymxs-csv-to-json` are YMXS's tools at the release `pom.xml` and `go.mod`
+require, built in both trees here so a release ships them beside the
+twelve: the Java class of 2.1 runs YMXS's class of the tool, and the Go
+package under `go/internal/cli` of the tool's name without its dashes,
+`ymxsmerge` for `ymxs-merge`, is the main of YMXS's command line for
+line, over the same packages. YMXS's doc/tools.md defines them: what each
+reads and writes, its report and its errors.
+
+**22.2** Each reads `-help`, `-h` and `--help` first (3.8), and every other
+argument as YMXS's tool reads it: `-silent`, and for any other the line of
+YMXS's doc/tools.md 3.2, exit 2.

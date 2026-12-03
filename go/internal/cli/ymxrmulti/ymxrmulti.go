@@ -10,11 +10,13 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
+	help.Of("ymxr-multi", os.Args[1:])
 	t, args := tool.Of("ymxr-multi", os.Args[1:], "-n", "-m", "-copies")
 	var named, files, asked []string
 	for _, flag := range args {

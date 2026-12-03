@@ -1,5 +1,6 @@
 package org.ymxr;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.ArrayList;
 import java.util.List;
 import org.ymxs.Check;
@@ -47,30 +48,86 @@ final class Ymxs {
     private Ymxs() {
     }
 
-    /** The multi on standard input, read and checked.
+    /** The files the arguments name, removed from {@code flags}: each
+     *  argument that begins with a character other than {@code -}. */
+    static List<String> files(List<String> flags) {
+        List<String> files = new ArrayList<>();
+        for (java.util.Iterator<String> at = flags.iterator(); at.hasNext(); ) {
+            String flag = at.next();
+            if (!flag.startsWith("-")) {
+                files.add(flag);
+                at.remove();
+            }
+        }
+        return files;
+    }
+
+    /** The multi of the structures the call names, read and checked: those
+     *  of the files named, one file after another, else those of standard
+     *  input.
      *
-     * <p>A structure no player plays exits 1. A structure that plays, but
-     * not as written, produces the warnings of YMXS, SPEC.md 6 on standard
-     * error and passes: every tool that reads a tune reports those, so a
-     * fault a writer left in is named where the tune is used rather than
-     * only where it is checked.
+     * <p>A text is every structure in it, one after another, as
+     * {@code ymxs-merge} reads several concatenated (YMXS, doc/tools.md
+     * 8.1), and the multi is their tunes in that order. A file that fails
+     * to read exits 2; a text that is not this form, or a structure no
+     * player plays, exits 1, the file's name before the message where
+     * files are named. A structure that plays, but not as written,
+     * produces the warnings of YMXS, SPEC.md 6 on standard error and
+     * passes: every tool that reads a tune reports those, so a fault a
+     * writer left in is named where the tune is used rather than only
+     * where it is checked.
      *
-     * @throws RuntimeException where the text is not this form, or is a
-     *     structure no player plays: the tool exits 1 and reports what
+     * @throws RuntimeException where a file fails to read, or a text is not
+     *     this form or is a structure no player plays: the tool exits and
+     *     reports what
      */
-    static Multi read(Tool tool) {
-        Multi multi;
-        try {
-            multi = Text.read(tool.text());
-        } catch (IllegalArgumentException wrong) {
-            throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
+    static Multi read(Tool tool, List<String> files) {
+        List<org.ymxs.YMXS.Tune> tunes = new ArrayList<>();
+        if (files.isEmpty()) {
+            tunes.addAll(tunes(tool, "", tool.text()));
         }
-        List<String> faults = Check.of(multi);
-        if (!faults.isEmpty()) {
-            throw tool.wrong(Tool.WRONG, String.join("\n", faults));
+        for (String name : files) {
+            byte[] read;
+            try {
+                read = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(name));
+            } catch (java.io.IOException failed) {
+                throw tool.wrong(Tool.FAILED, "cannot read " + name + ": " + failed.getMessage());
+            }
+            tunes.addAll(tunes(tool, name + ": ",
+                    new String(read, java.nio.charset.StandardCharsets.UTF_8)));
         }
+        Multi multi = new Multi(tunes);
         tool.warnings(multi);
         return multi;
+    }
+
+    /** The tunes of every structure in {@code text}, each checked, and an
+     *  exit of 1 with the message after {@code named} where one is wrong.
+     *  A text with no structure in it is not JSON. */
+    private static List<org.ymxs.YMXS.Tune> tunes(Tool tool, String named, String text) {
+        List<Multi> read;
+        try {
+            read = Text.readAll(text);
+        } catch (IllegalArgumentException wrong) {
+            // the parser's message without the location Jackson adds to
+            // it, as the reader of one structure writes it
+            String said = wrong.getCause() instanceof JsonProcessingException parse
+                    ? "this is not JSON: " + parse.getOriginalMessage()
+                    : String.valueOf(wrong.getMessage());
+            throw tool.wrong(Tool.WRONG, named + said);
+        }
+        if (read.isEmpty()) {
+            throw tool.wrong(Tool.WRONG, named + "this is not JSON: EOF");
+        }
+        List<org.ymxs.YMXS.Tune> tunes = new ArrayList<>();
+        for (Multi one : read) {
+            List<String> faults = Check.of(one);
+            if (!faults.isEmpty()) {
+                throw tool.wrong(Tool.WRONG, named + String.join("\n", faults));
+            }
+            tunes.addAll(one.tunes());
+        }
+        return tunes;
     }
 
     /** One tune file a tune, in the multi's order. A multi of several

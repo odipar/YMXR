@@ -32,11 +32,13 @@ public final class YmxsToSndh {
     }
 
     public static void main(String[] args) {
+        Help.of("ymxs-to-sndh", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxs-to-sndh", flags, Ymxs.PACKING);
+        List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Sndh.LINKS, Sndh.LAZY);
         Report report = new Report(tool.reports());
-        Multi multi = Ymxs.read(tool);
+        Multi multi = Ymxs.read(tool, files);
         Out.write(tool, of(tool, multi, flags, report));
         for (String note : report.unsaid()) {
             System.err.println("  " + note);
