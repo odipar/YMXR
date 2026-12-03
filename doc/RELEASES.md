@@ -40,6 +40,49 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.27.0, 2026-12-03
+
+<https://github.com/odipar/YMXR/releases/tag/v0.27.0>, built from the
+commit tagged `v0.27.0`.
+
+Claims and restores (#440; claims.md, SPEC.md 3.6, 4.1.1, tools.md 4.8). A
+tune file of version 16 has a claim list: the claims at init and entries,
+each a claim or a restore of an effect's timer, which the player performs
+at the end of a call after its last write, so the host has a timer from
+its restore to the next claim. `ymxs-to-ymxr`, `ymxs-to-sndh` and
+`ymxs-to-prg` write the list from the claims and restores of a structure
+of YMXS 0.14.0, version 14 of its JSON and CSV. Two flags of
+`ymxs-to-sndh`, `ymxs-to-prg`, `ymxr-sndh`, `ymxr-prg` and `ymxr-bind`
+fill in the implicit timers of a tune file of version 9 to 16: `-lazy`
+claims each at the end of the call before the first row that runs its
+effect, and `-restore[G]` restores each at a `Stop` followed by G frames
+or more, 50 where G is absent, and claims it again before the next run.
+The fill places each change at a separate call where its stretch allows.
+Every write of a frame comes at the cycle of the default core; the end of
+a call runs a branch of 10 cycles for an empty list, and a comparison of
+44 while an entry is to come (performance.md, The claim list).
+
+Every core reads the list, so the 32 lazy cores of 0.26.0 go, and `-lazy`
+writes a claim list in place of selecting a core; bit 5 of the flags word
+is 0 in every core. The workspace has a claims block of 60 bytes
+(BINARIES.md 5.2), and every core keeps the host's vector at $60 before
+the player's init claims a timer, as 0.26.0's lazy core does. The linker
+leaves the list's blocks out of a song whose tunes have every timer
+implicit (LINKER.md).
+
+Against 0.26.0's Go tools, the eleven dumps of `ym/test` convert to the
+same tune files, and to the same structures but for the version, 14 in
+place of 13. They convert to programs 60 bytes longer. The kit's 27 tunes
+that 0.26.0 links, `ym/square-sync` and the eleven dumps link SNDH files
+60 bytes longer on the plain core, `-lean`, `-abs` and `-perf -lean -abs`:
+the subtune table, the tunes and their images are 0.26.0's bytes, and the
+core differs in 79 to 139 bytes, all in a span of init of 80 to 134 bytes,
+where the keep of the vector at $60 moved, and in words that each read 60
+more or 60 less, `YMXR_FIXED` among them. With `-lazy`, the 124 links of
+the 31 tunes that run an effect write a claim list, and the 32 links of
+the other 8 are byte for byte the links without the flag. Checks:
+`bin/suite`, 473 tests, on the release branch.
+
 ### 0.26.0, 2026-12-03
 
 <https://github.com/odipar/YMXR/releases/tag/v0.26.0>, built from the commit
