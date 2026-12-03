@@ -60,7 +60,11 @@ var Blocks = func() []string {
 			all = append(all, fmt.Sprintf("%s%d", kind, i))
 		}
 	}
-	return append(all, "copy", "sync", "copysync", "align")
+	all = append(all, "copy", "sync", "copysync", "claims")
+	for i := 0; i < 4; i++ {
+		all = append(all, fmt.Sprintf("claim%d", i))
+	}
+	return append(all, "claimsync", "claimcopysync", "align")
 }()
 
 // Piece is a run of bytes of a core a player linked for one song leaves
@@ -270,18 +274,39 @@ func Kind(source *dtx.Table, counted bool) string {
 // that cuts a source, in a tune of version 11 whose row sets the effect's
 // cut column, needs its paths that read the column, cut0 for effect 0, the
 // cut's routines, its remap, and the counted kinds and several that
-// CountedOf reads in its rows. A tune of version 13, which syncs a voice,
-// needs sync, and copysync where it copies from frame.
+// CountedOf reads in its rows. A tune of versions 13 to 16, which syncs a
+// voice, needs sync, and copysync where it copies from frame. A tune with
+// a claim list needs claims and the claims block of each effect the list
+// names, and where it syncs a voice as well, claimsync, and claimcopysync
+// where it copies from frame.
 func BlocksOf(tunes []ymxr.File) []string {
 	needed := map[string]bool{"align": true}
 	for _, tune := range tunes {
 		if tune.Version == ymxr.Version || ymxr.HasMapping(tune.Effects) {
 			needed["lookup"] = true
 		}
+		claims := !tune.Claims.Empty()
 		if ymxr.HasSyncs(tune.Effects) {
 			needed["sync"] = true
 			if tune.Copies() {
 				needed["copysync"] = true
+			}
+			// the writes of the select masks in the sync's tests
+			if claims {
+				needed["claimsync"] = true
+				if tune.Copies() {
+					needed["claimcopysync"] = true
+				}
+			}
+		}
+		// the claim list, and the claim and the restore of each effect it
+		// names (doc/claims.md 4.4)
+		if claims {
+			needed["claims"] = true
+			for i := 0; i < 4; i++ {
+				if tune.Claims.Effects()&(1<<i) != 0 {
+					needed[fmt.Sprintf("claim%d", i)] = true
+				}
 			}
 		}
 		for _, lookup := range LookupsOf(tune) {

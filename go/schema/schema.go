@@ -105,7 +105,7 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		list[n] = tune.Transformations[number-1]
 	}
 	claimed := map[ymxs.Timer]bool{}
-	for _, timer := range ymxs.Claimed(tune) {
+	for _, timer := range ymxs.TimersOf(tune) {
 		claimed[timer] = true
 	}
 	// Cuts are numbered in first-use order, row order then timer order A to
@@ -169,6 +169,13 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	if err := verify(column, repeat, kept.relies); err != nil {
 		return Made{}, err
 	}
+	// The claim list: the claims and the restores of the explicit timers,
+	// and each effect it names among the effects used (SPEC.md 3.3, 3.6).
+	claims, err := claimsOf(rows, repeat)
+	if err != nil {
+		return Made{}, err
+	}
+	effects |= claims.Effects()
 	// A table has a group of four columns where the tune uses it: the
 	// mapping columns where a row selects a transformation, and the cut
 	// columns where a row selects a cut 1 to 127, after the mapping columns;
@@ -196,6 +203,10 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		columns.Column = append(columns.Column, column[ymxr.LengthColumn:ymxr.Whole]...)
 		effects |= ymxr.Lengths
 	}
+	if !claims.Empty() {
+		effects |= ymxr.ClaimList
+		columns.Claims = claims
+	}
 	columns.Effects = effects
 	marks, err := markers(rows, passes, started, sources)
 	if err != nil {
@@ -206,6 +217,46 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		return Made{}, err
 	}
 	return Made{Columns: columns, Sources: ymxr.Passed(built), Rate: tune.Rate}, nil
+}
+
+// claimsOf is the claim list of a structure's rows, repeat the repeat row
+// or the row count for a tune that plays once (doc/claims.md 4.1): a claim
+// at row 0 is a claim at init; a claim at row N, N 1 or more, an entry at
+// the end of call N - 1; a claim at the repeat row also an entry at the end
+// of the last row's call; and a restore at row N an entry at the end of
+// call N.
+func claimsOf(rows []ymxs.Row, repeat int) (ymxr.Claims, error) {
+	size := len(rows)
+	var list ymxr.Claims
+	for i := 0; i < 4 && size > 0; i++ {
+		if rows[0].Claims[timers[i]] {
+			list.Init |= 1 << i
+		}
+	}
+	for f := 0; f < size; f++ {
+		for i := 0; i < 4; i++ {
+			if rows[f].Restores[timers[i]] {
+				list.Entries = append(list.Entries, ymxr.ClaimEntry{Row: f, Effect: i,
+					Restore: true})
+			}
+		}
+		next := -1
+		if f+1 < size {
+			next = f + 1
+		} else if repeat < size {
+			next = repeat
+		}
+		for i := 0; next >= 0 && i < 4; i++ {
+			if rows[next].Claims[timers[i]] {
+				list.Entries = append(list.Entries, ymxr.ClaimEntry{Row: f, Effect: i})
+			}
+		}
+	}
+	if len(list.Entries) > ymxr.MostClaims {
+		return ymxr.Claims{}, fmt.Errorf("the tune claims and restores a timer %d times,"+
+			" and a claim list has %d entries", len(list.Entries), ymxr.MostClaims)
+	}
+	return list, nil
 }
 
 // passes is the values each timer keeps after each row, and the sync length

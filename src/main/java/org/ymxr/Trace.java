@@ -84,11 +84,13 @@ final class Trace {
         boolean cuts = tune.version() >= Tune.CUT;
         Table table = tune.table();
         Replay model = new Replay(table, tune.effects());
+        int before = -1;
         for (int call = 0; call < calls; call++) {
             if (model.row() == table.rows()) {
                 out.print("{\"result\":-1}\n");
                 return;
             }
+            int f = model.row();
             model.step();
             StringBuilder line = new StringBuilder("{\"result\":0,\"w\":{");
             boolean first = true;
@@ -109,6 +111,13 @@ final class Trace {
             if (Columns.lengths(tune.effects())) {
                 lengths(line, model.lengths);
             }
+            // SPEC.md 7.3: in version 16 the effects whose timers the list
+            // claims before the frame, at init or at the end of the call
+            // before it, and those it restores at the end of the frame's call.
+            Claims claims = tune.claims();
+            effects(line, "claims", before < 0 ? claims.init() : claims.claimed(before));
+            effects(line, "restores", claims.restored(f));
+            before = f;
             line.append(",\"e\":{");
             first = true;
             for (int i = 0; i < 4; i++) {
@@ -192,6 +201,24 @@ final class Trace {
         }
         tool.report(Report.count(rows.length, "byte", "bytes") + " of rows");
         Out.write(tool, rows);
+    }
+
+    /** The effects of {@code bits}, bit i for effect i, as {@code key}: a
+     *  list of their numbers in ascending order, and absent where it is
+     *  empty (SPEC.md 7.3). */
+    private static void effects(StringBuilder line, String key, int bits) {
+        if (bits == 0) {
+            return;
+        }
+        line.append(",\"").append(key).append("\":[");
+        boolean first = true;
+        for (int i = 0; i < 4; i++) {
+            if ((bits & 1 << i) != 0) {
+                line.append(first ? "" : ",").append(i);
+                first = false;
+            }
+        }
+        line.append(']');
     }
 
     /** The sync lengths above 1 of the three voices, as {@code lengths}

@@ -50,7 +50,7 @@ bin/ymxr-sndh -t"The title" < tune.ymxr > tune.sndh
 bin/ymxr-prg < tune.sndh > TUNE.PRG
 
 bin/ym-to-ymxs < tune.ym | bin/ymxs-to-prg > TUNE.PRG
-bin/ymxs-to-prg -lazy one.ymxs two.ymxs > SET.PRG
+bin/ymxs-to-prg -lazy -restore one.ymxs two.ymxs > SET.PRG
 bin/ymxr-prg one.ymxr two.ymxr > SET.PRG
 bin/ymxr-multi one.ymxr two.ymxr | bin/ymxr-sndh | bin/ymxr-prg > SET.PRG
 bin/ymxr-set one.ym two.ym > SET.PRG
@@ -147,7 +147,8 @@ to write a reader, SPEC.md sections 1 to 3 and 7, then the
 | [terminology.md](doc/terminology.md) | chip and format terminology |
 | [performance.md](doc/performance.md) | measured playback costs |
 | [sync.md](doc/sync.md) | the sync of a voice: the tick's code and the tone generator's steps |
-| [lazy.md](doc/lazy.md) | the lazy core's design: a timer claimed a call before its first row, kept and restored |
+| [claims.md](doc/claims.md) | the design of claims and restores: the claim list a player performs at the end of a call, and the fill of the implicit timers |
+| [lazy.md](doc/lazy.md) | the lazy core of release 0.26.0: a timer claimed a call before its first row, kept and restored |
 | [experiments.md](doc/experiments.md) | experiments and measurements |
 | [plan.md](doc/plan.md) | estimated costs and possible reductions |
 | [sizes.md](doc/sizes.md) | linked player sizes and what makes them smaller |

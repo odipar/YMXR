@@ -112,6 +112,9 @@ final class Columns {
      *  a sync length above 1, and the table has the three sync length
      *  columns, which version 15 marks (SPEC.md 1.12.2, 3.3.5). */
     static final int LENGTHS = 0x400;
+    /** A bit above the effects byte, which the file leaves out: the tune
+     *  has a claim list, which version 16 marks (SPEC.md 3.3.5, 3.6). */
+    static final int CLAIMS = 0x800;
     /** The first target of a sync, `syncToneA`; 26 and 27 are `syncToneB`
      *  and `syncToneC` (SPEC.md 2.1). */
     static final int SYNC_TARGET = 25;
@@ -184,6 +187,9 @@ final class Columns {
      *  (SPEC.md 3.5). */
     final List<Cut> cuts;
 
+    /** The claim list, {@link Claims#NONE} below version 16 (SPEC.md 3.6). */
+    final Claims claims;
+
     /**
      * Builds columns directly: {@code column[c][frame]}, repeat row or
      * frame count for a tune played once, and effects used. This
@@ -205,11 +211,20 @@ final class Columns {
      *  select: transformation n and cut n are at index n - 1. */
     Columns(byte[][] column, int repeat, int effects, List<byte[]> transformations,
             List<Cut> cuts) {
+        this(column, repeat, effects, transformations, cuts, Claims.NONE);
+    }
+
+    /** Builds columns with the lookup tables, the cuts and the claim list;
+     *  the effects carry {@link #CLAIMS} where the list has an entry or a
+     *  claim at init. */
+    Columns(byte[][] column, int repeat, int effects, List<byte[]> transformations,
+            List<Cut> cuts, Claims claims) {
         this.column = column;
         this.repeat = repeat;
-        this.effects = effects;
+        this.effects = effects | (claims.empty() ? 0 : CLAIMS);
         this.transformations = List.copyOf(transformations);
         this.cuts = List.copyOf(cuts);
+        this.claims = claims;
     }
 
     /** The column count, 30, 34 or 38, or 33, 37 or 41 in version 15, and
@@ -250,6 +265,12 @@ final class Columns {
      *  effects byte that version 15 marks (SPEC.md 1.12.2, 3.3.5). */
     static boolean lengths(int effects) {
         return (effects & LENGTHS) != 0;
+    }
+
+    /** Whether the tune has a claim list: the bit above the effects byte
+     *  that version 16 marks (SPEC.md 3.3.5, 3.6). */
+    static boolean claims(int effects) {
+        return (effects & CLAIMS) != 0;
     }
 
     /** The column count of a table of that effects byte: 30, with four

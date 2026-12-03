@@ -52,13 +52,11 @@ final class LinkTest {
             names.add(binary.name());
         }
         List<String> all = new ArrayList<>();
-        for (String lazy : List.of("", "-lazy")) {
-            for (String map : List.of("", "-map")) {
-                for (String defer : List.of("", "-defer")) {
-                    for (String core : List.of("", "-perf", "-lean", "-perf-lean", "-abs",
-                            "-perf-abs", "-lean-abs", "-perf-lean-abs")) {
-                        all.add("YMXR_sndh" + core + defer + map + lazy + ".bin");
-                    }
+        for (String map : List.of("", "-map")) {
+            for (String defer : List.of("", "-defer")) {
+                for (String core : List.of("", "-perf", "-lean", "-perf-lean", "-abs",
+                        "-perf-abs", "-lean-abs", "-perf-lean-abs")) {
+                    all.add("YMXR_sndh" + core + defer + map + ".bin");
                 }
             }
         }
@@ -118,6 +116,7 @@ final class LinkTest {
                 all.remove("cut");
                 all.remove("lookup");
                 all.remove("copysync");
+                all.remove("claimcopysync");
             }
             for (int i = 0; i < 4; i++) {
                 if (!map) {

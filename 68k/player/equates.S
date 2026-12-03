@@ -252,28 +252,33 @@ WS_BASE         equ     2136            ; reset on a counted source reads
                 .endif
                 .endif
 
-; The lazy core's block (doc/lazy.md), past the records: 10 bytes a timer
-; in effect order, the vector, the control register, the enable register
-; and the mask register as the claim read them, a spare byte, and the
-; host's count, a word of 0 or 1 to 256 that the host writes between init
-; and stop; then the claims, bit i set once the timer of effect i is
-; claimed, and the effects still to claim, bits 3 to 0 as the effects used
-; has them. Every other core has the state block at WS_BASE.
-LZ_VEC          equ     0
-LZ_CTRL         equ     4
-LZ_IER          equ     5
-LZ_IMR          equ     6
-LZ_COUNT        equ     8
-LZ_STRIDE       equ     10
-LZ_CLAIMS       equ     40
-LZ_PENDING      equ     41
-LZ_SIZE         equ     44              ; a long's multiple
-                .if     YMXR_LAZY
-WS_LAZY         equ     WS_BASE
-YMXR_FIXED      equ     WS_BASE+LZ_SIZE
-                .else
-YMXR_FIXED      equ     WS_BASE
-                .endif
+; The claims block (SPEC.md 3.6, 4.2), past the records: 10 bytes a
+; timer in effect order, the vector, the control register, the enable
+; register and the mask register as a claim read them, a spare byte, and
+; the host's count, a word of 0 or 1 to 256 that the host writes between
+; init and stop; then the claims, bit i set while the player has the
+; timer of effect i, the explicit effects, bit i where the claim list
+; names effect i, and the claims at init; then the list's place, its next
+; entry, the key of that entry, R less its row, the list's end, and the
+; entry the wrap returns to.
+CL_VEC          equ     0
+CL_CTRL         equ     4
+CL_IER          equ     5
+CL_IMR          equ     6
+CL_COUNT        equ     8
+CL_STRIDE       equ     10
+CL_CLAIMS       equ     40
+CL_EXPLICIT     equ     41
+CL_INIT         equ     42
+CL_PLACE        equ     44
+CL_KEY          equ     48
+CL_END          equ     52
+CL_WRAP         equ     56
+CL_SIZE         equ     60              ; a long's multiple
+CL_ENTRY        equ     6               ; an entry of the list: its row, a
+                                        ; long, its effect and its change
+WS_CLAIM        equ     WS_BASE
+YMXR_FIXED      equ     WS_BASE+CL_SIZE
 WS_STATE        equ     YMXR_FIXED      ; the image's state block, on a long
 
 ; The chip.

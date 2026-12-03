@@ -52,9 +52,45 @@ var Rows = []string{"-r"}
 // -link is accepted as the default for existing calls.
 var Links = []string{"-carried", "-link"}
 
-// Lazy is the switch of the core with lazy claims (doc/lazy.md), which
-// the two SNDH writers and ymxs-to-prg read.
-var Lazy = []string{"-lazy"}
+// Fills is the flags that fill in the claims of the implicit timers
+// (doc/claims.md 4.3), which ymxr-bind, the two SNDH writers and the two
+// program writers read: -lazy, and -restoreG, G a whole number of frames
+// or absent.
+var Fills = []string{"-lazy", restore}
+
+// restore is the flag of the restores, before its G.
+const restore = "-restore"
+
+// Restores is whether flag is -restoreG, which the flags that begin with
+// -r leave to FillOf.
+func Restores(flag string) bool {
+	return strings.HasPrefix(flag, restore)
+}
+
+// FillOf is the fill the flags name: -lazy, and -restoreG with its gap,
+// ymxr.Gap frames where G is absent.
+func FillOf(t *tool.Tool, args []string) ymxr.Fill {
+	fill := ymxr.NoFill
+	for _, flag := range args {
+		switch {
+		case flag == "-lazy":
+			fill.Lazy = true
+		case Restores(flag):
+			g := flag[len(restore):]
+			fill.Restores = true
+			if g == "" {
+				fill.Gap = ymxr.Gap
+				continue
+			}
+			gap, err := strconv.Atoi(g)
+			if len(g) > 9 || err != nil || strings.TrimLeft(g, "0123456789") != "" {
+				t.Usage("not a gap of frames: " + flag)
+			}
+			fill.Gap = gap
+		}
+	}
+	return fill
+}
 
 // Clocks are the clocks the two program writers read: -vbl and -tc, each
 // over the clock the file names, and -pal, the VBL on a 50 Hz colour
@@ -160,7 +196,7 @@ func Only(t *tool.Tool, args []string, reads ...[]string) {
 func Numbers(t *tool.Tool, args []string) {
 	PackingOf(t, args)
 	for _, flag := range args {
-		if strings.HasPrefix(flag, "-r") && flag != "-r" {
+		if strings.HasPrefix(flag, "-r") && flag != "-r" && !Restores(flag) {
 			RowsOf(t, []string{flag}, 0)
 		}
 	}
@@ -169,7 +205,7 @@ func Numbers(t *tool.Tool, args []string) {
 // RowsOf is the row count -rROWS names, or none where the call names none.
 func RowsOf(t *tool.Tool, args []string, none int64) int64 {
 	for _, flag := range args {
-		if strings.HasPrefix(flag, "-r") {
+		if strings.HasPrefix(flag, "-r") && !Restores(flag) {
 			at, err := strconv.ParseInt(flag[2:], 10, 64)
 			if err != nil {
 				t.Usage("not a row count: " + flag)
@@ -354,7 +390,7 @@ func SndhOf(t *tool.Tool, multi ymxs.Multi, args []string,
 // SndhWithPacker writes the same SNDH with the supplied plain packer.
 func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.Report,
 	plain dtx.Packer) []byte {
-	options := sndh.Options{Asked: AskedOf(t, args), Link: true}
+	options := sndh.Options{Asked: AskedOf(t, args), Link: true, Fill: FillOf(t, args)}
 	title, composer, writer := "", "", ""
 	for _, flag := range args {
 		switch {
@@ -362,8 +398,8 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 			options.Monitor = true
 		case flag == "-lean":
 			options.Lean = true
-		case flag == "-lazy":
-			options.Lazy = true
+		case flag == "-lazy" || Restores(flag):
+			// the claims filled in, read by FillOf below
 		case flag == "-carried":
 			options.Link = false
 		case flag == "-pcrel":

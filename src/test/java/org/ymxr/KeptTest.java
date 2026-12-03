@@ -68,7 +68,7 @@ final class KeptTest {
     }
 
     private static Row row(Timer timer, Operation operation) {
-        return new Row(Map.of(), Map.of(timer, operation), Set.of(), Map.of());
+        return new Row(Map.of(), Map.of(timer, operation), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
     /** A start of source {@code source} on setR8 at the rate, both resets
@@ -346,10 +346,12 @@ final class KeptTest {
     @Test
     void aVoiceKeepsItsSyncLengthOverTheRows() {
         List<Row> rows = List.of(
-                new Row(Map.of(Register.R0, 30), Map.of(), Set.of(), Map.of(Voice.A, 3)),
-                new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of()),
-                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.B, 2)),
-                new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(Voice.A, 1)));
+                new Row(Map.of(Register.R0, 30), Map.of(), Set.of(), Map.of(Voice.A, 3),
+                        Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.B, 2), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(Voice.A, 1),
+                        Set.of(), Set.of()));
         Columns columns = Schema.of(tune(rows, rows.size())).columns();
         assertArrayEquals(new byte[] {2, 2, 2, 0},
                 columns.column[Columns.length(columns.effects, 0)], "voice A");
@@ -364,14 +366,17 @@ final class KeptTest {
     @Test
     void aSyncLengthThatDiffersInTheLoopIsAnErrorWhereTheVoiceSyncs() {
         List<Row> rows = List.of(
-                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 3, Voice.B, 3)),
-                new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of()),
-                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 2, Voice.B, 2)));
+                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 3, Voice.B, 3),
+                        Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(), Set.of(Voice.A), Map.of(), Set.of(), Set.of()),
+                new Row(Map.of(), Map.of(), Set.of(), Map.of(Voice.A, 2, Voice.B, 2),
+                        Set.of(), Set.of()));
         assertEquals("row 1: voice A has a sync length of 3 in the first pass and of 2 in"
                 + " the loop, and a row has one sync length column a voice",
                 assertThrows(IllegalArgumentException.class,
                         () -> Schema.of(tune(rows, 1))).getMessage());
-        List<Row> quiet = List.of(rows.get(0), new Row(Map.of(), Map.of(), Set.of(), Map.of()),
+        List<Row> quiet = List.of(rows.get(0), new Row(Map.of(), Map.of(), Set.of(), Map.of(),
+                Set.of(), Set.of()),
                 rows.get(2));
         Columns columns = Schema.of(tune(quiet, 1)).columns();
         assertArrayEquals(new byte[] {2, 2, 1}, columns.column[Columns.length(columns.effects, 1)],

@@ -84,11 +84,10 @@ const coreDefer = 8
 // versions 7 to 11 (SPEC.md 1.10, 1.11, 3.3).
 const coreMap = 16
 
-// coreLazy is the core's flag bit 5: lazy claims (the player's
-// YMXR_LAZY=1, doc/lazy.md), each timer claimed a call before the first
-// row that runs its effect and the host's settings of it restored at
-// stop.
-const coreLazy = 32
+// CoreLazy is the core's flag bit 5: lazy claims, in a core of release
+// 0.26.0 (doc/lazy.md). A core of a later release has bit 5 at 0, and every
+// core reads the claim list (doc/claims.md 4.4).
+const CoreLazy = 32
 
 // pcrelReach is the bytes from the core's first byte plus its field at 26
 // a bound tune of a file built on the core above ends within, which a
@@ -150,9 +149,9 @@ const (
 
 // Options is the tag block's text: the title, the composer where there is
 // one, a name a subtune where the caller names them, and the converter,
-// Converter where it is blank; and the core the file uses, which Monitor
-// and Lean select a switch of and Ticks the third, and Lazy the core with
-// lazy claims (doc/lazy.md).
+// Converter where it is blank; the core the file uses, which Monitor and
+// Lean select a switch of and Ticks the third; and the claims Fill writes
+// for the implicit timers (doc/claims.md 4.3).
 type Options struct {
 	Title     string
 	Composer  string
@@ -165,7 +164,7 @@ type Options struct {
 	// Link links the core for the set, its blocks the subtunes need
 	// (doc/LINKER.md).
 	Link bool
-	Lazy bool
+	Fill ymxr.Fill
 }
 
 // Of builds an SNDH file from tune files in subtune order. Options
@@ -200,12 +199,17 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	defers := false
 	maps := false
 	var read []ymxr.File
+	var lists []ymxr.Claims
 	for i, file := range tuneFiles {
 		tune, err := ymxr.Read(file)
+		if err == nil {
+			tune, err = ymxr.Filled(tune, options.Fill)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("subtune %d: %w", i+1, err)
 		}
 		read = append(read, tune)
+		lists = append(lists, tune.Claims)
 		rates[i] = tune.FrameRate
 		if rates[i] == 0 {
 			return nil, fmt.Errorf("subtune %d plays at 0 Hz: an SNDH file records a rate of 1 Hz or more", i+1)
@@ -234,7 +238,7 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	// The tunes are bound as a set, so those that agree on what an image
 	// fixes once share one and the reader's code appears once for them
 	// (DTX abi.md 1, doc/BINARIES.md 2).
-	set, err := Bind(tuneFiles)
+	set, err := BindClaims(tuneFiles, lists)
 	if err != nil {
 		return nil, err
 	}
@@ -282,7 +286,7 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		}
 	}
 	if err := checkCore(core, options.Monitor, options.Lean, pcrel, defers, maps,
-		options.Lazy, Binds(tuneFiles)); err != nil {
+		Binds(tuneFiles)); err != nil {
 		return nil, err
 	}
 	if pcrel {
@@ -408,11 +412,10 @@ func Binds(tuneFiles [][]byte) int {
 // raster monitor is in and whether the ticks are the lean ones, and the
 // file the core was read from does not.
 func CheckCore(core []byte, monitor, lean bool, binds int) error {
-	return checkCore(core, monitor, lean, false, false, false, false, binds)
+	return checkCore(core, monitor, lean, false, false, false, binds)
 }
 
-func checkCore(core []byte, monitor, lean, pcrel, defers, maps, lazy bool,
-	binds int) error {
+func checkCore(core []byte, monitor, lean, pcrel, defers, maps bool, binds int) error {
 	if len(core) < coreLength ||
 		!bytes.Equal(coreMagic, core[coreMagicAt:coreMagicAt+4]) {
 		return fmt.Errorf("not an SNDH core: no YMXS at %d", coreMagicAt)
@@ -447,10 +450,6 @@ func checkCore(core []byte, monitor, lean, pcrel, defers, maps, lazy bool,
 	if maps && flags&coreMap == 0 {
 		return fmt.Errorf("the core's flags at %d read %d, and a subtune that maps a"+
 			" value, cuts a source or copies from frame needs bit 4 set", CoreFlagsAt, flags)
-	}
-	if lazy && flags&coreLazy == 0 {
-		return fmt.Errorf("the core's flags at %d read %d, and the lazy claims asked for"+
-			" need bit 5 set", CoreFlagsAt, flags)
 	}
 	return nil
 }
@@ -805,7 +804,7 @@ func Clean(said string) string {
 // chosen is the core the switches select, and with Link that core linked
 // for the blocks the set needs (doc/LINKER.md).
 func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File) ([]byte, error) {
-	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Lazy)
+	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps)
 	core, err := binaries.Read(name)
 	if err != nil || !options.Link || !Links(defers, maps) {
 		return core, err

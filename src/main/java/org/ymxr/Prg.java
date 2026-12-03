@@ -483,7 +483,7 @@ final class Prg {
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-prg", flags, Ymxs.ROWS);
         List<String> files = Ymxs.files(flags);
-        Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS, Ymxs.TAGS, Sndh.LINKS, Sndh.LAZY);
+        Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS, Ymxs.TAGS, Sndh.LINKS, Sndh.FILLS);
         long rows = Ymxs.rows(tool, flags, 0);
         Sndh.Asked asked = Ymxs.asked(tool, flags);
         boolean pal = Ymxs.pal(tool, flags);
@@ -503,7 +503,8 @@ final class Prg {
         byte[] sndh;
         if (one != null && !Sndh.tunes(one)) {
             for (String flag : flags) {
-                if (!flag.startsWith("-r") && !Arrays.asList(Ymxs.CLOCKS).contains(flag)) {
+                if ((!flag.startsWith("-r") || Sndh.restores(flag))
+                        && !Arrays.asList(Ymxs.CLOCKS).contains(flag)) {
                     throw tool.usage(flag + " is a flag of a tune file or a multi file,"
                             + " and the input is an SNDH file");
                 }

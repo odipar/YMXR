@@ -3,10 +3,11 @@
 YMXR encodes YMXS tune data (YMXS, SPEC.md 1) as DTX tables for playback
 on the Atari ST's YM2149 and MC68901, in a tune file of version 9, 10 for
 a tune that maps a value, 11 for a tune that cuts a source, 12 for a tune
-that copies from frame, 13 for a tune that syncs a voice, or 15 for a tune
-with a sync length above 1 (3.3.5). This document defines columns (1),
-target, source and timer maps (2), file layout (3), frames (4), ticks (5),
-writer rules and checks (6), reader output (7), and later versions (8).
+that copies from frame, 13 for a tune that syncs a voice, 15 for a tune
+with a sync length above 1, or 16 for a tune with a claim list (3.3.5,
+3.6). This document defines columns (1), target, source and timer maps
+(2), file layout and the claim list (3), frames (4), ticks (5), writer
+rules and checks (6), reader output (7), and later versions (8).
 
 A tune's table is a DTX table (DTX, SPEC.md 1) of one width (R1.1), a
 byte, the width of a register: 41 columns of the 128 R3.4 allows, each one
@@ -15,10 +16,12 @@ cuts a source; 38 in version 11 for a tune that maps a value; 34 in
 version 10 and in version 11 for a tune that maps none; and columns 0 to
 29, a row of 30 bytes, in versions 7 to 9. In versions 12 to 15 a row is
 30 bytes and 4 more for each of the mapping and the cut columns the tune
-uses, and in version 15 3 more, the sync length columns (3.3.5). YMXS,
-SPEC.md 2 to 6 define what each register reaches, what a target, a source
-and a rate are, what a frame and a tick do with them, and the rules of the
-structure; this document defines the encoding of each and cites the rest.
+uses, and in version 15 3 more, the sync length columns (3.3.5); a row of
+version 16 is one of version 13, or of version 15 where the header marks
+the sync length columns (3.3.5). YMXS, SPEC.md 2 to 6 define what each
+register reaches, what a target, a source and a rate are, what a frame and
+a tick do with them, and the rules of the structure; this document defines
+the encoding of each and cites the rest.
 
 **Conventions.** A clause is cited by number, 4.3 or 1.1.2, and a step
 within one as 4.3 step 2; a rule of section 6 as rule 1 and a condition
@@ -67,8 +70,8 @@ each frame the values of R0 to R12, R13 present or absent, and a flag on
 effect 0 and on effect 1, present or absent (6.4). Section 3.2 defines the
 *marker*, 3.1 the *source index* and an *index entry*, 3.5 the *cut
 index*, 6.3 an *unset row*, 2.3 *stopping*, *claiming*, *releasing*,
-*keeping* and *restoring* a timer, and 4.1.1 a row that *runs* an effect
-and a *lazy claim*.
+*keeping* and *restoring* a timer, 3.6 the *claim list* and an *explicit*
+and an *implicit* timer, and 4.1.1 a row that *runs* an effect.
 
 ---
 
@@ -649,15 +652,16 @@ another timer latched between the two bus cycles.
   bit; set its enable bit; set its mask bit.
 - *Releasing* it (4.7): write 0 to its four bits of the control register;
   clear its enable bit; clear its mask bit; clear its pending bit.
-- *Keeping* it (4.1.1): read its vector, its control register, its enable
-  register and its mask register, and keep the four values.
-- *Restoring* it (4.7): write 0 to its four bits of the control register
-  and clear its pending bit; where the host's count of the timer is 1 to
-  256 (BINARIES.md 5.2), write it to the data register, 256 as 0, which
-  on a stopped timer sets the count and the reload value; write the kept
-  vector; set its enable bit and its mask bit where the kept enable and
-  mask registers have them set, and clear each otherwise; then write its
-  four bits of the control register as kept, the other four as they are.
+- *Keeping* it (3.6, 4.1.1): read its vector, its control register, its
+  enable register and its mask register, and keep the four values.
+- *Restoring* it (3.6, 4.7): write 0 to its four bits of the control
+  register and clear its pending bit; where the host's count of the timer
+  is 1 to 256 (BINARIES.md 5.2), write it to the data register, 256 as 0,
+  which on a stopped timer sets the count and the reload value; write the
+  kept vector; set its enable bit and its mask bit where the kept enable
+  and mask registers have them set, and clear each otherwise; then write
+  its four bits of the control register as kept, the other four as they
+  are.
 
 **2.3.4** A write that clears a pending bit or an enable bit between the
 MFP raising an interrupt and the 68000 acknowledging it leaves the 68000
@@ -779,50 +783,54 @@ of the marker's column as the row has it (5.1 step 3).
 | offset | bytes | meaning |
 |---|---|---|
 | 0 | 4 | `YMXR` |
-| 4 | 2 | the version, `$0009`, `$000A` for a tune that maps a value, `$000B` for a tune that cuts a source, `$000C` for a tune that copies from frame, `$000D` for a tune that syncs a voice, or `$000F` for a tune with a sync length above 1; a reader reads `$000E`, version 14, too (3.3.5) |
+| 4 | 2 | the version, `$0009`, `$000A` for a tune that maps a value, `$000B` for a tune that cuts a source, `$000C` for a tune that copies from frame, `$000D` for a tune that syncs a voice, `$000F` for a tune with a sync length above 1, or `$0010` for a tune with a claim list (3.6); a reader reads `$000E`, version 14, too (3.3.5) |
 | 6 | 2 | the frame rate, frames a second, 1 to 65,535 |
 | 8 | 1 | the effects used: bit i, 0 to 3, is 1 where a row starts effect i; bit 4 is 1 where a row defers a start (4.8); bit 5 is 1 in version 10, 1 in versions 11 to 13 where a row maps a value, and 0 otherwise (1.10); bit 6 is 1 in version 11, 1 in versions 12 and 13 where a row cuts a source, and 0 otherwise (1.11); bit 7 is 1 in version 12, 1 in version 13 where a row starts copy from frame, and 0 otherwise (3.1.7) |
 | 9 | 1 | S, the source count, 0 to 127 |
-| 10 | 2 | the offset of the name, or 0 for a tune with an empty name |
+| 10 | 2 | the offset of the name, or 0 for a tune with an empty name; in version 16 the offset is bits 13 to 0, bit 15 is 1 where the tune syncs a voice (1.12) and bit 14 is 1 where the table has the sync length columns (1.12.2), each 0 otherwise |
 | 12 | 4 | the offset of the DTX3 table |
 | 16 | 4 | in version 10, and in versions 11 to 13 where bit 5 of the effects used is 1, O, the offset of the transformation index (3.4); 0 in versions 11 to 13 where bit 5 is 0 |
 | 20 | 4 | in version 11, and in versions 12 and 13 where bit 6 of the effects used is 1, Q, the offset of the cut index (3.5); 0 in versions 12 and 13 where bit 6 is 0 |
-| I | 4S | the source index, I 16, 20 in version 10 and 24 in versions 11 to 13: index entry 1 to S, bit 31 of each the mark of a counted source (3.1.1), and where bit 7 of the effects used is 1 entry S 0, copy from frame (3.1.7) |
+| 24 | 4 | in version 16, P, the offset of the claim list (3.6) |
+| I | 4S | the source index, I 16, 20 in version 10, 24 in versions 11 to 15 and 28 in version 16: index entry 1 to S, bit 31 of each the mark of a counted source (3.1.1), and where bit 7 of the effects used is 1 entry S 0, copy from frame (3.1.7) |
 | I + 4S | 2 to 256 | the name, where the word at 10 is other than 0: its UTF-8 bytes, 1 to 255, and a zero byte |
 | on a long | | in version 10, and in versions 11 to 13 where bit 5 is 1, the transformation index and the transformations (3.4) |
 | on a long | | in version 11, and in versions 12 and 13 where bit 6 is 1, the cut index (3.5) |
+| on a long | | in version 16, the claim list (3.6) |
 | on a long | | the DTX3 table (3.3.3) |
 | on a long each | | the DTX1 tables of sources 1 to S, in that order, and where bit 7 is 1 of sources 1 to S - 1 (3.1.2, 3.1.7) |
 
 **3.3.1** Each table begins on a long: the DTX3 table at the first offset
-on a long at or after the end of the cut index where the file has one
-(3.5), of transformation T where it has transformations and no cut index
-(3.4), and otherwise of the name, or of the index where the name is empty,
-and each DTX1 table at the first on a long at or after the end of the
-table before it. Each byte between the end of one of those and the start
-of the next is 0. The DTX3 table ends where the table of source 1 begins,
-or at the file's end where the file has no source table: S is 0, or 1
-where bit 7 of the effects used is 1 (3.1.7). A tune file is data alone; a
-tool binds it with a reader of DTX3 into the bound tune a player reads
-(BINARIES.md 1).
+on a long at or after the end of the claim list in version 16 (3.6), of
+the cut index where the file has one and no claim list (3.5), of
+transformation T where it has transformations and neither (3.4), and
+otherwise of the name, or of the index where the name is empty, and each
+DTX1 table at the first on a long at or after the end of the table before
+it. Each byte between the end of one of those and the start of the next
+is 0. The DTX3 table ends where the table of source 1 begins, or at the
+file's end where the file has no source table: S is 0, or 1 where bit 7
+of the effects used is 1 (3.1.7). A tune file is data alone; a tool binds
+it with a reader of DTX3 into the bound tune a player reads (BINARIES.md
+1).
 
 **3.3.2** The name is for display. A writer drops each character below
 space, drops leading and trailing spaces, cuts the UTF-8 at a character
 boundary to at most 255 bytes, and writes the word at 10 as 0 for a name
-left empty. A reader reads an empty name where the word at 10 is 0 or at
-or past the file's end, and otherwise the bytes from the word's offset to
-the first zero byte or the file's end.
+left empty. A reader reads an empty name where the word at 10, bits 13 to
+0 of it in version 16, is 0 or at or past the file's end, and otherwise
+the bytes from the word's offset to the first zero byte or the file's end.
 
 **3.3.3** The DTX3 table is the tune's table as a complete DTX file (DTX,
 SPEC.md 1 and 2.4), header and payload: R rows, 1 upward, C = 30, 34 in
-version 10, 34 or 38 in version 11, 30, 34 or 38 in versions 12 to 14, and
-33, 37 or 41 in version 15 (3.3.5), W = 1, RR the repeat row or R for a
-tune that plays once. A constant column is its value in the payload, and a
-reader unpacks each live column at the payload's unit k, 1, 2 or 4, with
-copies where bit 0 of the payload's flags byte is 1 (DTX, SPEC.md 2.4); R
-and RR divide by k (rule 6). The ring N is at most 32,767 divided by L
-less 1, where L is the table's live columns and is 2 or more, and one
-DTX's packager binds (DTX, abi.md 4).
+version 10, 34 or 38 in version 11, 30, 34 or 38 in versions 12 to 14, 33,
+37 or 41 in version 15, and in version 16 the C of version 13, or of
+version 15 where bit 14 of the word at 10 is 1 (3.3.5), W = 1, RR the
+repeat row or R for a tune that plays once. A constant column is its value
+in the payload, and a reader unpacks each live column at the payload's
+unit k, 1, 2 or 4, with copies where bit 0 of the payload's flags byte is
+1 (DTX, SPEC.md 2.4); R and RR divide by k (rule 6). The ring N is at most
+32,767 divided by L less 1, where L is the table's live columns and is 2
+or more, and one DTX's packager binds (DTX, abi.md 4).
 
 Note: a player reaches slot L less 1's ring through a 16-bit displacement
 from slot 0's, L less 1 rings on. The reference writer packs through a
@@ -843,30 +851,35 @@ block among them, and the reference writer chooses their rings for the set
 **3.3.4** Errors of the file. A reader reads a file free of the conditions
 below and reports the first one present as its line, in the order of the
 table and, for the conditions that read a transformation, a cut or a
-source number N, those of each N in ascending N: V the version, X a DTX
-variant, N a transformation, a cut or a source number, O where the
-transformation index is, T the word at O, E the word at the offset of
-transformation N, Q where the cut index is, U the word at Q, G and L the
-first and the last row of cut N, I where the source index is, 16, 20 in
-version 10 and 24 in versions 11 to 13, S the source count, A and B where
-a table is, F the file's bytes, C a column count, K the column count of
-the version, 30, 34 in version 10, in version 11 34 where bit 5 of the
-effects used is 0 and 38 where it is 1, in versions 12 to 14 30 and 4 more
-for each of bits 5 and 6 that is 1, and in version 15 33 and 4 more for
-each, and W a width. A reader reads the transformation index in version 10
-and in versions 11 to 13 where bit 5 is 1, and the cut index in version 11
-and in versions 12 to 15 where bit 6 is 1. The offset at 12, each offset
-of 3.4, the offset at 20 in versions 11 to 13, G and L are read as a
-number 0 to 4,294,967,295. The record of such a file is empty (7.4), and a
-reader that reports a condition reads no further field. A name offset
-other than I + 4S is a field a reader follows (3.3.2).
+source number N, those of each N in ascending N, and for those that read
+an entry J of the claim list, those of each J in ascending J: V the
+version, X a DTX variant, N a transformation, a cut or a source number, O
+where the transformation index is, T the word at O, E the word at the
+offset of transformation N, Q where the cut index is, U the word at Q, G
+and L the first and the last row of cut N, P where the claim list is, J
+the number of an entry of it, 1 upward, R the table's rows, I where the
+source index is, 16, 20 in version 10, 24 in versions 11 to 15 and 28 in
+version 16, S the source count, A and B where a table is, F the file's
+bytes, C a column count, K the column count of the version, 30, 34 in
+version 10, in version 11 34 where bit 5 of the effects used is 0 and 38
+where it is 1, in versions 12 to 14 30 and 4 more for each of bits 5 and 6
+that is 1, in version 15 33 and 4 more for each, and in version 16 that of
+version 13, or of version 15 where bit 14 of the word at 10 is 1, and W a
+width. A reader reads the transformation index in version 10 and in
+versions 11 to 13 where bit 5 is 1, and the cut index in version 11 and in
+versions 12 to 15 where bit 6 is 1. The offset at 12, each offset of 3.4,
+the offset at 20 in versions 11 to 13, G and L, and in version 16 P and
+the row of each entry are read as a number 0 to 4,294,967,295. The record
+of such a file is empty (7.4), and a reader that reports a condition reads
+no further field. A name offset other than I + 4S is a field a reader
+follows (3.3.2).
 
 | condition | reported as |
 |---|---|
 | the file's bytes 0 to 3 are `YMXM`, a multi file (BINARIES.md 0) | `this is a multi file of several tunes, and a record is of one tune` |
 | the file is shorter than 16 bytes, or its bytes 0 to 3 are other than `YMXR` | `not a YMXR file` |
-| the version is 3, 4, 5 or 6, a tune file whose table is DTX2 (3.3.5) | `version V has a DTX2 table, and this reads 7, 8, 9, 10, 11, 12, 13, 14 or 15: write the tune again with ym-to-ymxr or ymxs-to-ymxr` |
-| the version is other than 3 to 15 (3.3.5) | `version V is not 7, 8, 9, 10, 11, 12, 13, 14 or 15` |
+| the version is 3, 4, 5 or 6, a tune file whose table is DTX2 (3.3.5) | `version V has a DTX2 table, and this reads 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16: write the tune again with ym-to-ymxr or ymxs-to-ymxr` |
+| the version is other than 3 to 16 (3.3.5) | `version V is not 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16` |
 | the version is 10 and bit 5 of the effects used is 0 (3.3) | `version V with bit 5 of the effects used clear` |
 | the version is 7, 8 or 9 and bit 5 of the effects used is 1 (3.3) | `version V with bit 5 of the effects used set` |
 | the version is 11 and bit 6 of the effects used is 0 (3.3) | `version V with bit 6 of the effects used clear` |
@@ -874,7 +887,8 @@ other than I + 4S is a field a reader follows (3.3.2).
 | the version is 12 and bit 7 of the effects used is 0 (3.3) | `version V with bit 7 of the effects used clear` |
 | the version is 7 to 11 and bit 7 of the effects used is 1 (3.3) | `version V with bit 7 of the effects used set` |
 | the version is 10 and the file is shorter than 20 bytes | `not a YMXR file` |
-| the version is 11 to 15 and the file is shorter than 24 bytes | `not a YMXR file` |
+| the version is 11 to 16 and the file is shorter than 24 bytes | `not a YMXR file` |
+| the version is 16 and the file is shorter than 28 bytes | `not a YMXR file` |
 | the word T at O ends outside the file (3.4.2) | `the transformation index at O is outside the file` |
 | T is 0 or above 127 (3.4.1) | `the file has T transformations, and a version 10 file has 1 to 127` |
 | the T offsets after T end outside the file (3.4.2) | `the transformation index at O is outside the file` |
@@ -885,29 +899,40 @@ other than I + 4S is a field a reader follows (3.3.2).
 | U is 0 or above 127 (3.5.1) | `the file has U cuts, and a version 11 file has 1 to 127` |
 | the 8U bytes after U end outside the file (3.5.2) | `the cut index at Q is outside the file` |
 | the last row L of cut N is below its first row G (3.5.1) | `cut N is rows G to L, and a cut ends at or after the row it begins at` |
+| the first 4 bytes of the claim list, at P, end outside the file (3.6) | `the claim list at P is outside the file` |
+| the entries, 6 bytes for each the word at P counts, end outside the file (3.6) | `the claim list at P is outside the file` |
+| the claims at init, D, the byte at P + 2, are above 15, or the byte M at P + 3 is other than 0 (3.6) | `the claim list begins with D and M, and a claim at init is of effects 0 to 3 and the byte after it 0` |
+| the effect D of entry J is above 3, or its byte M after the effect is above 1 (3.6) | `entry J of the claim list is effect D and change M, and an entry is of effect 0 to 3, a claim 0 or a restore 1` |
+| entry J comes before entry H, H = J - 1, in the order of the list, or is equal to it (3.6) | `entry J of the claim list comes before entry H: the entries are in row order, and within a row the restores before the claims, effects 0 to 3` |
 | the source index, 4S bytes at I, ends outside the file (3.3) | `the source index at I is outside the file` |
 | bit 7 of the effects used is 1 and S is 0, or index entry S is other than 0 (3.1.7) | `version V with source S other than copy from frame` |
 | bit 7 of the effects used is 1 and index entry N, below S, is 0 (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
 | the table begins or ends outside the file | `the table is at A to B, and the file has F bytes` |
 | the table is a DTX variant other than 3 (3.3.3), its header read as DTX defines it (DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 (SPEC.md 3.3.3)` |
 | the table is other than K columns of one byte (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
+| the row Y of entry J is R or above (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
+| entry J at row Y claims the timer of effect D, and the tune has the timer after the claims at init and entries 1 to J - 1 (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
+| entry J at row Y restores the timer of effect D, and the host has the timer after the claims at init and entries 1 to J - 1 (3.6) | `entry J of the claim list restores the timer of effect D at row Y, which the host has already` |
+| RR is below R, and the tune has the timer of effect D after every entry and the host after the claims at init and the entries whose row is below RR, effects 0 to 3 in order (3.6) | `the tune has the timer of effect D after the last row, and the host at the repeat row` |
+| RR is below R, and the host has the timer of effect D after every entry and the tune after the claims at init and the entries whose row is below RR, effects 0 to 3 in order (3.6) | `the host has the timer of effect D after the last row, and the tune at the repeat row` |
 | source N begins or ends outside the file | `source N is at A to B, and the file has F bytes` |
 | source N has C other than 1, 2 or 3, or W other than 1 (3.1.3) | `source N is C columns of W bytes, and a source is one, two or three columns of one (SPEC.md 3.1)` |
 
-**3.3.5** The version. A writer writes version 15 where a row has a sync
-length above 1 (1.12.2); otherwise version 13 where a row syncs a voice
-(1.12); otherwise version 12 where a row starts copy from frame (3.1.7);
-otherwise version 11 where a row sets a cut column to a cut, 1 to 127
-(1.11); version 10 where a row sets a mapping column to a transformation,
-1 to 127 (1.10), and every cut a row selects is cut 0; and version 9
-otherwise. Version 10 is version 9 with the four mapping columns, bit 5 of
-the effects used, the long at 16, the source index at 20 and the
-transformations (3.4), and a reader of an earlier version reports it
-(3.3.4). Version 11 is version 9 with the four cut columns, bit 6 of the
-effects used, the longs at 16 and 20, the source index at 24 and the cut
-index (3.5), and where a row maps a value, the mapping columns before the
-cut columns, bit 5 and the transformations of version 10. Version 12 is
-version 9 with bit 7 of the effects used, the longs at 16 and 20, the
+**3.3.5** The version. A writer writes version 16 where the tune's claim
+list has an entry or a claim at init (3.6); otherwise version 15 where a
+row has a sync length above 1 (1.12.2); otherwise version 13 where a row
+syncs a voice (1.12); otherwise version 12 where a row starts copy from
+frame (3.1.7); otherwise version 11 where a row sets a cut column to a
+cut, 1 to 127 (1.11); version 10 where a row sets a mapping column to a
+transformation, 1 to 127 (1.10), and every cut a row selects is cut 0; and
+version 9 otherwise. Version 10 is version 9 with the four mapping
+columns, bit 5 of the effects used, the long at 16, the source index at 20
+and the transformations (3.4), and a reader of an earlier version reports
+it (3.3.4). Version 11 is version 9 with the four cut columns, bit 6 of
+the effects used, the longs at 16 and 20, the source index at 24 and the
+cut index (3.5), and where a row maps a value, the mapping columns before
+the cut columns, bit 5 and the transformations of version 10. Version 12
+is version 9 with bit 7 of the effects used, the longs at 16 and 20, the
 source index at 24 and index entry S of 0 (3.1.7); where a row maps a
 value, the mapping columns, bit 5 and the transformations of version 10,
 and the long at 16 0 otherwise; and where a row cuts a source, the cut
@@ -924,22 +949,29 @@ column read on every row, the sync length 2 or 1 (1.12.2); a clause on
 version 13 applies to version 14, and a writer of this version writes
 version 15 in its place. Version 15 is version 13 with the three sync
 length columns after the mapping and the cut columns the tune uses
-(1.12.2); a clause on version 13 applies to version 15. Version 9: its
-table is DTX3, which a player of version 6 or before reads wrongly, and
-bit 3 of a control column is a deferred start (1.9.2), which a player of
-version 7 reads as 0, whose place with bit 5 at 0 continues the count of
-the rows the running source played (4.8). A reader reads versions 7 to 15.
-A player reads 7 to 9, a player with transformation support, which reads
-cuts too, reads 10 and 11, a player with copy from frame reads 12, and a
-player with the sync reads 13 to 15 (4.1). A tune file of version 8 reads
-as version 9: version 8 placed a deferred start with bit 5 at 0 at R - 1
-of the running source, its last row, modulo R of the source started. A
-tune file of version 7 has bit 3 at 0 in every control column, and a start
-with bit 5 at 0 in it names a source of the row count of the one last
-started, where the modulo of 1.8.4 leaves the place as it is. Versions 3
-to 6 are tune files whose table is DTX2, and a reader of this version
-reports them (3.3.4); the tools write such a tune again from the dump or
-the structure it was converted from.
+(1.12.2); a clause on version 13 applies to version 15. Version 16 is
+version 13, or version 15 where bit 14 of the word at 10 is 1, with the
+claim list (3.6) on a long after the cut index, the transformations, the
+name or the index, the last of them the file has, the long at 24 its
+offset and the source index at 28, and bit 5 of each coarse column read on
+every row where bit 15 of the word at 10 is 1 and left to a later version
+otherwise (8); a clause on version 13 or 15 applies to version 16 as
+bits 15 and 14 mark it. Version 9: its table is DTX3, which a player of
+version 6 or before reads wrongly, and bit 3 of a control column is a
+deferred start (1.9.2), which a player of version 7 reads as 0, whose
+place with bit 5 at 0 continues the count of the rows the running source
+played (4.8). A reader reads versions 7 to 16. A player reads 7 to 9, a
+player with transformation support, which reads cuts too, reads 10 and 11,
+a player with copy from frame reads 12, a player with the sync reads 13 to
+15, and a player with the sync and the claim list reads 16 (4.1). A tune
+file of version 8 reads as version 9: version 8 placed a deferred start
+with bit 5 at 0 at R - 1 of the running source, its last row, modulo R of
+the source started. A tune file of version 7 has bit 3 at 0 in every
+control column, and a start with bit 5 at 0 in it names a source of the
+row count of the one last started, where the modulo of 1.8.4 leaves the
+place as it is. Versions 3 to 6 are tune files whose table is DTX2, and a
+reader of this version reports them (3.3.4); the tools write such a tune
+again from the dump or the structure it was converted from.
 
 A tune *maps a value* where a row sets a mapping column to 1 to 127, *cuts
 a source* where a row sets a cut column to 1 to 127, and *copies from
@@ -960,9 +992,11 @@ the tune uses it, the mapping columns before the cut columns:
 | copies from frame, maps a value and cuts a source | 12 | 38 | 30 to 33 | 34 to 37 |
 | syncs a voice, and copies from frame or not | 13 | 30, 34 or 38, as version 12 | as version 12 | as version 12 |
 | has a sync length above 1, and copies from frame or not | 15 | 33, 37 or 41, 3 more than version 12 | as version 12 | as version 12 |
+| has a claim list | 16 | as version 15 where bit 14 of the word at 10 is 1, and as version 12 otherwise | as version 12 | as version 12 |
 
-In version 15 the sync length columns are 30 to 32, 34 to 36 or 38 to 40,
-after the groups the table has (1.12.2).
+In version 15, and in version 16 where bit 14 of the word at 10 is 1, the
+sync length columns are 30 to 32, 34 to 36 or 38 to 40, after the groups
+the table has (1.12.2).
 
 Note: versions 3 to 6 told apart a tune's sources, from one column each to
 a counted source of several columns, so that a player of an older version
@@ -1068,6 +1102,61 @@ end of transformation T where bit 5 of the effects used is 1, and
 otherwise of the name, or of the source index where the name is empty.
 Fill alignment bytes with 0. The DTX3 table follows the index (3.3.1).
 
+### 3.6 The claim list
+
+**3.6.1** A tune file of version 16 has the *claim list*: the claims at
+init, and N entries, each a claim or a restore of the timer of an effect
+(2.3.3) at the end of the call that reads the entry's row, after the
+call's last write (4.1.1, 4.2 step 5). The timer of an effect the list
+names, among the claims at init or in an entry, is *explicit*, and the
+timer of each other effect *implicit*, as YMXS defines the two for the
+timers of a structure (YMXS, SPEC.md 1.10). The player claims each
+implicit timer among the effects used at init and releases it at the stop
+(4.1, 4.7). The long at 24 is P, the offset of the list:
+
+| offset | bytes | meaning |
+|---|---|---|
+| P | 2 | N, the count of entries, 0 to 65,535 |
+| P + 2 | 1 | the claims at init: bit i, 0 to 3, 1 where init keeps and claims the timer of effect i, and bits 7 to 4 0 |
+| P + 3 | 1 | 0 |
+| P + 4 + 6(n - 1) | 4 | the row of entry n, 0 to R - 1 |
+| P + 8 + 6(n - 1) | 1 | the effect of entry n, 0 to 3 |
+| P + 9 + 6(n - 1) | 1 | 0 where entry n is a claim, and 1 where it is a restore |
+
+The entries are in ascending row order, within a row the restores before
+the claims, and within each effects 0 to 3; two entries of one row, one
+effect and one change are an error (3.3.4). Start the list at the first
+four-byte boundary at or after the end of the cut index where bit 6 of the
+effects used is 1, of transformation T where bit 5 is 1 and bit 6 is 0,
+and otherwise of the name, or of the source index where the name is empty.
+Fill alignment bytes with 0. The DTX3 table follows the list (3.3.1).
+
+**3.6.2** The owner of each explicit timer is the host or the tune, read
+in the list's order: after init the tune has the timer of each effect of
+the claims at init, a claim makes the tune the timer's owner, and a
+restore makes the host its owner. A claim of a timer the tune has, a
+restore of a timer the host has, and an entry of row R or above are errors
+(3.3.4). In a tune that repeats, the owner of each timer after the call
+that reads row R - 1 is its owner at the frame of row RR in the first
+pass, after the entries of the rows below RR, so each loop performs the
+entries of rows RR to R - 1 from the same owners (4.5).
+
+**3.6.3** A writer computes the list from the claims and the restores of
+the structure (YMXS, SPEC.md 4.2 steps 3 and 5):
+
+| the structure | the claim list |
+|---|---|
+| a claim at row 0 | bit i of the claims at init, effect i on the timer |
+| a claim at row N, N 1 or more | a claim at the end of the call that reads row N - 1 |
+| a claim at row RR of a tune that repeats to RR | as above, and a claim at the end of the call that reads row R - 1, the call before each loop |
+| a restore at row N | a restore at the end of the call that reads row N |
+
+Note: a claim comes at the end of the call before the frame of the claim
+in the structure, after that call's last write, so every write of every
+frame comes at the cycle from the start of the call at which a player
+makes it where the list is empty. A tool can fill in claims and restores
+of implicit timers, which makes them explicit (tools.md 4.8).
+
 ---
 
 ## 4. The frame
@@ -1082,12 +1171,13 @@ The host calls the player once with the tune, then once a frame at the
 frame rate (3.3). The player, in order:
 
 1. Read the version. Accept 7 to 9, 10 and 11 with transformation support,
-   which reads cuts too, 12 with copy from frame, and 13 to 15 with the
-   sync (3.3.5; BINARIES.md 1.5). Otherwise report -1, leaving every
-   register and timer unchanged. A reader accepts 7 to 15; for another
-   version it reports the line of 3.3.4 and produces an empty record
-   (7.4).
-2. Read R and RR of the tune's table and the effects used.
+   which reads cuts too, 12 with copy from frame, 13 to 15 with the sync,
+   and 16 with the sync and the claim list (3.3.5; BINARIES.md 1.5).
+   Otherwise report -1, leaving every register and timer unchanged. A
+   reader accepts 7 to 16; for another version it reports the line of
+   3.3.4 and produces an empty record (7.4).
+2. Read R and RR of the tune's table and the effects used, and in version
+   16 the claim list (3.6).
 3. Resolve each source of the source index: its first row, and its loop
    row, row RR where it repeats and the end where it plays once (3.1.4);
    where bit 7 of the effects used is 1, index entry S as copy from frame
@@ -1099,34 +1189,34 @@ frame rate (3.3). The player, in order:
    tick before the first start on a timer writes the register of the
    target this leaves (5.2.1).
 5. Read row 0, the current row.
-6. At interrupt level 7, for each effect i the effects used names, 0 to
-   3 in order, claim its timer (2.3.3).
+6. At interrupt level 7, for each effect i the effects used names whose
+   timer is implicit (3.6), 0 to 3 in order, claim its timer (2.3.3). Then
+   for each effect of the claims at init, 0 to 3 in order, keep its timer
+   and then claim it, at interrupt level 7 (2.3.3).
 
 Every other timer, and every register of the YM2149, is left as it is
 until a row sets it (YMXS, SPEC.md 4.1). The host keeps, before 4.1, and
 restores, after 4.7, the vector, the control register and the enable and
-mask bits of each timer the tune claims. A player with lazy claims keeps
-and restores them itself (4.1.1, 4.7).
+mask bits of each implicit timer. The player keeps and restores each
+explicit timer itself (3.6, 4.1.1, 4.7).
 
 Note: a player reads the bound tune (BINARIES.md 1), whose first four
 bytes are `YMXB`; it reports -1 at step 1 for other first four bytes, and
 for an image of a variant other than 2.
 
-**4.1.1 Lazy claims.** A player assembled with lazy claims (BINARIES.md
-2.3) claims the timer of each effect at the end of the frame before the
-first row that runs the effect. A row *runs* effect i where it sets the
-effect's source, control, mapping or cut column, or its count column is
-other than 0 (4.3). Such a player performs step 6 as follows: at interrupt
-level 7, for each effect i the effects used names, 0 to 3 in order, where
-row 0 runs it, keep its timer and then claim it (2.3.3). At the end of
-each frame whose 4.2 step 5 makes a row current, after the frame's last
-write, for each effect the effects used names whose timer the player has
-yet to claim, 0 to 3 in order, where the current row runs the effect: keep
-its timer and then claim it, at interrupt level 7. Each of these is a
-*lazy claim*. Until its lazy claim, the timer of effect i is a stopped
-timer where 4.4.1 tests whether it counts. Every write of a frame comes at
-the cycle from the start of the call at which a player that claims at step
-6 makes it.
+**4.1.1 The claim list.** At the end of each call that reads a row, after
+the call's last write, the player performs each entry of the claim list
+whose row is that row, in the list's order (3.6), each at interrupt level
+7: a claim keeps the timer of its effect and then claims it, and a restore
+stops the timer, drops a start pending on it (4.8) and restores it
+(2.3.3). While the host has an explicit timer, from init or a restore to
+the next claim, the timer is a stopped timer where 4.4.1 tests whether it
+counts. Every write of a frame comes at the cycle from the start of the
+call at which a player makes it where the list is empty. A row *runs*
+effect i where it sets the effect's source, control, mapping or cut
+column, or its count column is other than 0 (4.3); a tool that fills in
+the claims of implicit timers claims each before a row that runs its
+effect (tools.md 4.8).
 
 ### 4.2 A frame
 
@@ -1142,10 +1232,12 @@ One call of the player, in order:
    five in version 10 (4.3.1), and in version 11 five or six (4.3.1,
    4.3.2).
 4. Write the register columns (4.4).
-5. Where the row is row R - 1 of a tune whose RR is R, the tune has
+5. In version 16, perform the entries of the claim list whose row is the
+   row read (4.1.1).
+6. Where the row is row R - 1 of a tune whose RR is R, the tune has
    ended (4.6); otherwise the current row is the row after it: n + 1 for
    row n below R - 1, and row RR after row R - 1 (4.5).
-6. Report 0.
+7. Report 0.
 
 At step 3, a player processes only the effects marked in effects used;
 a reader processes all four (7.3). Register writes follow effect
@@ -1330,7 +1422,10 @@ When RR is below R, the frame after row R - 1 reads row RR and performs it
 as any row. The wrap preserves timers, places, running cuts, pending
 starts and the kept target, source, select, count, mapping and cut of each
 effect (4.1 step 4; YMXS, SPEC.md 4.5). YMXS, SPEC.md 6 rules 1(d) and
-3(a) define the repeat row's operations on a running timer.
+3(a) define the repeat row's operations on a running timer. In version 16
+the call that reads row R - 1 performs its entries, and the next entry of
+the list is then the first whose row is RR or above; the loop performs the
+entries of rows RR to R - 1 again (3.6.2).
 
 ### 4.6 The end
 
@@ -1345,10 +1440,11 @@ running at the end runs on until the stop (4.7).
 The host calls the stop once, after the last frame it requires. The
 player, in order:
 
-1. At interrupt level 7, for each effect the effects used names, 0 to 3
-   in order, release its timer (2.3.3). A player with lazy claims
-   restores the timer of each effect it claimed in place of the release
-   (2.3.3, 4.1.1), and leaves a timer it has yet to claim as it is.
+1. At interrupt level 7, for each effect the effects used names whose
+   timer is implicit, 0 to 3 in order, release its timer (2.3.3); for each
+   explicit timer the tune has, effects 0 to 3 in order, restore it and
+   drop a start pending on it (2.3.3, 4.8), and leave each explicit timer
+   the host has as it is.
 2. Write R8, R9 and R10 as 0; then R13, R12 and so on down to R0 as 0;
    then R7 as `$FF`, every channel off and both port directions 1.
 3. Where the player cleared bit 3 of the vector register at 4.1 (5.1.1),
@@ -1924,7 +2020,7 @@ every line (YMXS, SPEC.md 7.2).
 `effects` the effects used E, the byte at 8 as a decimal integer, 0 to 31,
 and 32 to 63 in version 10, where bits 7 and 6 are 0, 64 to 127 in version
 11, where bit 7 is 0, 128 to 255 in version 12, and 0 to 255 in versions
-13 to 15 (3.3); `sources` the sources in index order, source 1 first, copy
+13 to 16 (3.3); `sources` the sources in index order, source 1 first, copy
 from frame left out (3.1.7), each `{"rows":[...],"repeat":RR}` with `rows`
 one list of C times R integers, 0 to 255: the C columns of row 0, then
 those of row 1, and so on, column 0 of a row first, each column read at
@@ -1938,12 +2034,12 @@ marked one alike, bit 31 of an index entry absent from the record (3.1.1).
 A row reads in the order of its columns rather than the order a tick
 writes them, which puts the marker's column last (2.1.1).
 
-In version 10, and in versions 12 to 15 where bits 5 and 6 of E are 1 and
+In version 10, and in versions 12 to 16 where bits 5 and 6 of E are 1 and
 0, the line is
 `{"rate":H,"effects":E,"sources":[...],"transformations":[...]}`, with
 `transformations` the transformations in index order, transformation 1
 first, each a list of its E entries, 0 to 255, entry 0 first (3.4). In
-version 11, and in versions 12 to 15 where bit 6 of E is 1, the line is
+version 11, and in versions 12 to 16 where bit 6 of E is 1, the line is
 `{"rate":H,"effects":E,"sources":[...],"cuts":[...]}`, with
 `"transformations":[...]` before `cuts` where bit 5 of E is 1, and `cuts`
 the cuts in index order, cut 1 first, each `{"first":F,"last":L}` (3.5).
@@ -1952,7 +2048,8 @@ the cuts in index order, cut 1 first, each `{"first":F,"last":L}` (3.5).
 
 For a frame that reads a row, `{"result":0,"w":{...},"e":{...}}`, and
 `{"result":0,"w":{...},"s":[...],"e":{...}}` where the row syncs a voice,
-`even` or `lengths` after `w` and `s` where the version has one:
+`even` or `lengths` after `w` and `s` where the version has one, and
+`claims` and `restores` after them in version 16 where the frame has one:
 
 - `w` is the registers whose column the row sets, those 4.4 writes and
   those it leaves to the ticks of copy from frame, keyed by number as
@@ -1969,18 +2066,25 @@ For a frame that reads a row, `{"result":0,"w":{...},"e":{...}}`, and
   register an effect runs on is included where the row sets its column
   (6.1). Note: rule 1(a) keeps a writer clear of such a row, and a reader
   reports the one it reads.
-- `s`, in versions 13 to 15, is the voices whose bit 5 the row sets
-  (1.12.1), in the order A, B, C, each `"A"`, `"B"` or `"C"`, and is
-  absent where the row syncs no voice. A voice whose sync the frame leaves
-  to an effect (4.4.1) is among them: the record leaves the ticks out
-  (7.1).
+- `s`, in versions 13 to 15, and in version 16 where bit 15 of the word at
+  10 is 1, is the voices whose bit 5 the row sets (1.12.1), in the order
+  A, B, C, each `"A"`, `"B"` or `"C"`, and is absent where the row syncs
+  no voice. A voice whose sync the frame leaves to an effect (4.4.1) is
+  among them: the record leaves the ticks out (7.1).
 - `even`, in version 14, after `s`, is the voices whose bit 4 the row sets
   (1.12.2), in the order A, B, C, each as in `s`, and is absent where the
   row sets none.
-- `lengths`, in version 15, after `s`, is the voices whose sync length in
-  the row is above 1 (1.12.2), in the order A, B, C, each keyed by its
-  letter as in `s` with the sync length, 2 to 16, and is absent where the
-  row has none.
+- `lengths`, in version 15, and in version 16 where bit 14 of the word at
+  10 is 1, after `s`, is the voices whose sync length in the row is above
+  1 (1.12.2), in the order A, B, C, each keyed by its letter as in `s`
+  with the sync length, 2 to 16, and is absent where the row has none.
+- `claims`, in version 16, is the effects whose timers the claim list
+  claims before the frame, at init for frame 0 and at the end of the call
+  before it for every other frame (3.6), each its number, 0 to 3, in
+  ascending order, and is absent where it is empty.
+- `restores`, in version 16, is the effects whose timers the claim list
+  restores at the end of the frame's call, each as in `claims`, and is
+  absent where it is empty.
 - `e` is the effects whose target, source, control or count column, or in
   versions 10 to 13 mapping column, or in versions 11 to 13 cut column,
   the row sets (1.1.3), regardless of the effects used byte (4.2); keyed
@@ -2064,9 +2168,9 @@ tune of version 12, of `sync.ymxr`, a tune of version 13, of
 of version 13, of `sync-even.ymxr`, a tune of version 15, of
 `sync-heads.ymxr`, a tune of version 15, of `sync-copies.ymxr`, a tune of
 version 15, of `sync-starts.ymxr`, a tune of version 15, of
-`sync-start-copies.ymxr`, a tune of version 15, and the empty record of
-`wrong-version.ymxr` included, each with the sha256 and the length
-`MANIFEST.txt` lists.
+`sync-start-copies.ymxr`, a tune of version 15, of `claims.ymxr`, a tune
+of version 16, and the empty record of `wrong-version.ymxr` included, each
+with the sha256 and the length `MANIFEST.txt` lists.
 
 ---
 
@@ -2085,11 +2189,12 @@ R.
 
 **8.5** The unassigned bits and values: select 0 of a control column
 (1.9.2), bit 4 of a coarse column in a version other than 14, and bit 5 in
-a version before 13 (1.2.2), bits 7 to 4 of a sync length column (1.12.2),
-bits 6 and 5 of columns 6, 8, 9 and 10, bit 6 of column 7, bit 4 of column
-13, bit 7 of the effects used in a version before 12 and a source column
-above S (3.3), a mapping column above T (3.4), a cut column above U (3.5),
-and a key above the last key of its transformation (2.1.5).
+a version before 13 and in version 16 where bit 15 of the word at 10 is 0
+(1.2.2), bits 7 to 4 of a sync length column (1.12.2), bits 6 and 5 of
+columns 6, 8, 9 and 10, bit 6 of column 7, bit 4 of column 13, bit 7 of
+the effects used in a version before 12 and a source column above S (3.3),
+a mapping column above T (3.4), a cut column above U (3.5), and a key
+above the last key of its transformation (2.1.5).
 
 **8.7** A mapping with a transformation for a value before the last of its
 target (1.10.1).

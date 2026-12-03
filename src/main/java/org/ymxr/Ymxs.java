@@ -204,9 +204,8 @@ final class Ymxs {
     static final String[] PACKING = {"-k", "-m", "-copies"};
 
     /** The tags {@code ymxs-to-sndh} reads, the switches that select the
-     *  core among the thirty-two that claim at init (BINARIES.md 2.1), and
-     *  the clock asked for; {@code -lazy} selects its twin with lazy
-     *  claims. */
+     *  core among the thirty-two (BINARIES.md 2.1), and the clock asked
+     *  for. */
     static final String[] TAGS = {"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs",
         "-vbl", "-tc"};
 
@@ -271,7 +270,7 @@ final class Ymxs {
     static void numbers(Tool tool, List<String> flags) {
         Packing.of(tool, flags);
         for (String flag : flags) {
-            if (flag.startsWith("-r") && !flag.equals("-r")) {
+            if (flag.startsWith("-r") && !flag.equals("-r") && !Sndh.restores(flag)) {
                 rows(tool, List.of(flag), 0);
             }
         }
@@ -281,7 +280,7 @@ final class Ymxs {
      *  names none. */
     static long rows(Tool tool, List<String> flags, long none) {
         for (String flag : flags) {
-            if (flag.startsWith("-r")) {
+            if (flag.startsWith("-r") && !Sndh.restores(flag)) {
                 try {
                     return Long.parseLong(flag.substring(2));
                 } catch (NumberFormatException no) {

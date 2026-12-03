@@ -87,6 +87,7 @@ func layoutMulti(out *bytes.Buffer, file []byte) {
 // value (BINARIES.md 6.3).
 func layoutBound(out *bytes.Buffer, file []byte) {
 	fmt.Fprintf(out, "{\"part\":\"header\"%s}\n", boundFields(file, 0))
+	layoutClaims(out, file, 0)
 	layoutCuts(out, file, 0)
 	layoutSources(out, file, 0)
 	block := 0
@@ -216,6 +217,7 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) {
 		}
 		fmt.Fprintf(out, "{\"part\":\"tune\",\"number\":%d,\"at\":%d,\"bytes\":%d%s}\n",
 			i+1, at, upto-at, boundFields(file, at))
+		layoutClaims(out, file, at)
 		layoutCuts(out, file, at)
 		layoutSources(out, file, at)
 	}
@@ -332,6 +334,19 @@ func boundFields(file []byte, at int) string {
 		fields += fmt.Sprintf(",\"cuts\":%d", at+signedLong(file, at+BoundCutsAt))
 	}
 	return fields
+}
+
+// layoutClaims reports the line of the claim list of the bound tune at at,
+// where bit 5 of byte 10 is set: where it is, after the source index, its
+// count N and its 4 + 6N bytes (BINARIES.md 1.2).
+func layoutClaims(out *bytes.Buffer, file []byte, at int) {
+	if file[at+SyncAt]&ClaimMark == 0 {
+		return
+	}
+	claims := at + BoundIndex(ymxr.GetWord(file, at+4)) + 4*int(file[at+9])
+	count := ymxr.GetWord(file, claims)
+	fmt.Fprintf(out, "{\"part\":\"claims\",\"at\":%d,\"count\":%d,\"bytes\":%d}\n",
+		claims, count, ymxr.ClaimHead+ymxr.ClaimEntryBytes*count)
 }
 
 // layoutCuts reports the line of the cut index of the bound tune at at, in

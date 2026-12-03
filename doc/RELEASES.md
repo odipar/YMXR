@@ -32,11 +32,11 @@ writes today fails the build.
 
 A player pins a version of this format: a tune file is 9, 10 where a row
 maps a value, 11 where a row cuts a source, 12 where a row starts copy from
-frame, 13 where a row syncs a voice and 15 where a row has a sync length
-above 1, and a reader reads 14, which 0.19.0 and 0.20.0 wrote where a row
-listed a voice among its even syncs (SPEC.md 3.3.5), and a bound tune the
-version of the tune file bound (BINARIES.md 1), and a release's number names
-the tools rather than either.
+frame, 13 where a row syncs a voice, 15 where a row has a sync length above
+1 and 16 where the tune has a claim list, and a reader reads 14, which
+0.19.0 and 0.20.0 wrote where a row listed a voice among its even syncs
+(SPEC.md 3.3.5), and a bound tune the version of the tune file bound
+(BINARIES.md 1), and a release's number names the tools rather than either.
 
 ## Published
 

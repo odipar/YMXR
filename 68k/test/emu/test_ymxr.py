@@ -58,13 +58,13 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
        test_ymxr.py -map [tunes]       optional lookup support, YMXR_MAP=1,
                                        checked against the same model;
                                        combines with the switches above
-       test_ymxr.py -lazy [tunes]      the player built with lazy claims,
-                                       YMXR_LAZY=1 (doc/lazy.md): each
-                                       timer the host's until the end of
-                                       the call before the first row that
-                                       runs its effect, and restored at
-                                       stop; the same model, and it joins
-                                       the switches above
+       test_ymxr.py -lazy [tunes]      each tune bound with the claims of
+       test_ymxr.py -restore[G] [tunes] its implicit timers filled in
+                                       (doc/claims.md 4.3): each timer the
+                                       host's until the list claims it,
+                                       and after each restore; the same
+                                       model, and it joins the switches
+                                       above
        test_ymxr.py -linked [tunes]    each tune on the player ymxr-sndh
                                        links for it (doc/LINKER.md),
                                        the tool's core against the rig's
@@ -198,7 +198,7 @@ STUB_CLOCKS = 600
 # row maps a value, 9, which it writes otherwise, 8, read as 9, and 7,
 # whose control columns have bit 3 at 0, each a tune whose table is DTX3,
 # which a reader reads.
-TUNE_VERSIONS = (15, 14, 13, 12, 11, 10, 9, 8, 7)
+TUNE_VERSIONS = (16, 15, 14, 13, 12, 11, 10, 9, 8, 7)
 WRITTEN = 9
 MAPPED = 10
 CUT = 11
@@ -206,6 +206,7 @@ COPY = 12
 SYNC = 13
 EVEN = 14
 LENGTH = 15
+CLAIM = 16
 # The first target of a sync, syncToneA (SPEC.md 2.1).
 SYNC_TARGET = 25
 
@@ -417,16 +418,15 @@ MAP = "-map" in sys.argv
 # Each tune played on the player ymxr-sndh links for it
 # (doc/LINKER.md), where the run's other checks are left out.
 LINKED = "-linked" in sys.argv
-# -lazy runs every tune on the player with lazy claims (YMXR_LAZY=1,
-# doc/lazy.md).
-LAZY = "-lazy" in sys.argv
+# -lazy and -restore[G] fill in the claims of the implicit timers of each
+# tune the rig binds, through ymxr-bind and ymxr-sndh (doc/claims.md 4.3).
+FILLS = [a for a in sys.argv[1:] if a == "-lazy" or a.startswith("-restore")]
 
 # Build switches and assembled variants for this run. Deferred tunes
 # require YMXR_DEFER; version 10 tunes require YMXR_MAP (check).
 DEFINES = []
 DEFER_ON = "-dYMXR_DEFER=1"
 MAP_ON = "-dYMXR_MAP=1"
-LAZY_ON = "-dYMXR_LAZY=1"
 _BUILT = {}
 
 
@@ -639,7 +639,7 @@ MOST_FRAMES = None
 # sets of subtunes, and one each of the functions below.
 CHECKS = ("cores", "sets", "switches", "unplaced", "deferred", "cutting", "copying", "mapped",
           "fallbacks", "deferred_sizes", "mapped_sizes", "absolute_sizes", "halves", "voices",
-          "widekept", "envelope", "wholebyte", "outofreach", "sizes", "lazy")
+          "widekept", "envelope", "wholebyte", "outofreach", "sizes", "claims", "tunes")
 
 
 def spread(most):
@@ -690,15 +690,16 @@ _TEXT = {}
 def bind(file, work):
     """The bound tune of a tune file, through bin/ymxr-bind; None where the
     binder rejects the file, which it reports on a separate line."""
-    if file not in _BOUND:
-        r = spawned([os.path.join(ROOT, "bin", "ymxr-bind"), "-silent"],
+    key = (file, tuple(FILLS))
+    if key not in _BOUND:
+        r = spawned([os.path.join(ROOT, "bin", "ymxr-bind"), "-silent"] + FILLS,
                            input=file, capture_output=True)
         if r.returncode == 1 and r.stderr.startswith(b"ymxr-bind: "):
-            _BOUND[file] = None
+            _BOUND[key] = None
         else:
             assert r.returncode == 0, r.stderr.decode()
-            _BOUND[file] = r.stdout
-    return _BOUND[file]
+            _BOUND[key] = r.stdout
+    return _BOUND[key]
 
 
 def trace(file, work, calls):
@@ -710,7 +711,7 @@ def trace(file, work, calls):
     return [json.loads(line) for line in r.stdout.decode().splitlines() if line]
 
 
-def entry(model, writes):
+def entry(model, writes, listed=True):
     """The reader's entry for a frame the model just stepped: the writes
     of the row, those it leaves to the ticks of copy from frame among
     them, and the effects the row set."""
@@ -750,14 +751,29 @@ def entry(model, writes):
         even = ["ABC"[v] for v in range(3) if model.playing[2 * v + 1] & 0x10]
         if even:
             out["even"] = even
-    if model.tune.written == LENGTH:
-        # in version 15 the voices whose sync length is above 1, each with
+    if model.tune.lengths:
+        # in version 15, and in version 16 where bit 14 of the word at 10
+        # marks them, the voices whose sync length is above 1, each with
         # its length, bits 3 to 0 of its column and 1 (SPEC.md 1.12.2, 7.3)
         lengths = {"ABC"[v]: (model.playing[model.tune.length_at + v] & 15) + 1
                    for v in range(3)}
         lengths = {voice: n for voice, n in lengths.items() if n > 1}
         if lengths:
             out["lengths"] = lengths
+    if listed and model.tune.claim_list is not None:
+        # in version 16 the effects whose timers the list claims before the
+        # frame, at init or at the end of the call before it, and those it
+        # restores at the end of the frame's call (SPEC.md 7.3)
+        init, entries = model.tune.claim_list
+        claims = [i for i in range(4) if init & 1 << i] if model.before is None \
+            else sorted(i for row, i, restore in entries
+                        if row == model.before and not restore)
+        restores = sorted(i for row, i, restore in entries
+                          if row == model.played and restore)
+        if claims:
+            out["claims"] = claims
+        if restores:
+            out["restores"] = restores
     out["e"] = e
     return out
 
@@ -847,6 +863,17 @@ class Tune:
         # (SPEC.md 3.1).
         entries = [long_at(file, index_at + 4 * i) for i in range(count)]
         index = [at & ~COUNTED for at in entries]
+        # The claim list after the source index where bit 5 of byte 10 is
+        # 1: a word N, the claims at init, a byte 0, then N entries, each a
+        # long row, an effect, and 0 for a claim or 1 for a restore
+        # (BINARIES.md 1.2, SPEC.md 3.6). None for a tune without one.
+        self.claim_list = None
+        if file[10] & 0x20:
+            at = index_at + 4 * count
+            n = struct.unpack(">H", file[at:at + 2])[0]
+            self.claim_list = (file[at + 2], [(long_at(file, at + 4 + 6 * k),
+                                               file[at + 8 + 6 * k], file[at + 9 + 6 * k])
+                                              for k in range(n)])
         self.counted = [False] + [bool(at & COUNTED) for at in entries]
         # The reader image follows sources and ends at the optional
         # transformation block, or at the bound file's end (BINARIES.md
@@ -928,8 +955,11 @@ class Model:
         self.tune = tune
         self.row = 0
         # the row the frame plays, read by begin and used by the steps
-        # and the writes below
+        # and the writes below; its number, and that of the frame before,
+        # None before the first
         self.playing = None
+        self.played = None
+        self.before = None
         # target is kept for later starts; using is the running target.
         # pending is an armed deferred start or None. mapping is kept
         # for later starts; run is used by current ticks. Mapping 0 is
@@ -1031,6 +1061,8 @@ class Model:
     def begin(self):
         """The row this frame plays, read and the next one placed."""
         self.playing = self.tune.rows[self.row]
+        self.before = self.played
+        self.played = self.row
         self.lengths_due = True
         self.started = {}
         self.starts = []
@@ -1833,9 +1865,9 @@ class Timers:
                                         # timer scales the time to its next
                                         # fire, as a real MFP's counter
                                         # runs on at the new prescaler
-        self.claims = None              # a core with lazy claims: the
-                                        # claims byte of its workspace as
-                                        # the machine has it (lazy_claims)
+        self.claims = None              # a tune with a claim list: the
+                                        # claims byte of the workspace as
+                                        # the machine has it (claims_of)
 
     @staticmethod
     def of_machine(m, effects, claims=None):
@@ -1849,11 +1881,11 @@ class Timers:
 
     def claimed(self, i):
         """Whether effect i's timer is the player's: every timer of the
-        tune's effects in a core that claims at init, and in a core with
-        lazy claims each from its claim on (doc/lazy.md). Until then the
-        host's timer runs as the host set it, and the model reads its
-        time to the next fire where the claim left it, as a timer the
-        default core stops at init."""
+        tune's effects in a tune without a claim list, and in a tune with
+        one each from a claim to the restore after it (SPEC.md 3.6). Between
+        a restore and a claim the host's timer runs as the host set it,
+        and the model reads its time to the next fire where the claim left
+        it, as a timer init stops."""
         return self.claims is None or bool(self.claims() & 1 << i)
 
     def apply(self, writes):
@@ -1939,23 +1971,64 @@ class Timers:
         return n
 
 
-def lazy_claims(m, workspace, symbols):
-    """The claims byte of a core with lazy claims as the machine has it,
-    read through a function at each look (doc/lazy.md): bit i set once the
-    timer of effect i is the player's. None for a core that claims at
-    init. The test reads the equate WS_LAZY, which a link keeps: a link
-    that leaves effect 0 out drops the label ymxr_lzlook with it."""
-    if "WS_LAZY" not in symbols:
+def claims_of(m, workspace, symbols, listed):
+    """The claims byte of the workspace as the machine has it, read through
+    a function at each look (SPEC.md 3.6): bit i set while the tune has
+    the timer of effect i. None for a tune without a claim list, whose
+    timers are the tune's from init to stop: a link for a set of such
+    tunes leaves the code of the list out, and the byte with it."""
+    if not listed:
         return None
-    at = workspace + equate("WS_LAZY", symbols) + equate("LZ_CLAIMS", symbols)
+    at = workspace + equate("WS_CLAIM", symbols) + equate("CL_CLAIMS", symbols)
     return lambda: m.byte(at)
+
+
+def host_kept(m, i, host, host_mfp, where):
+    """The timer of effect i with the host's settings: its vector, its
+    bits of the control register, and its enable and mask bits, as init
+    found them."""
+    t = TIMER[i]
+    assert m.long(t["vector"]) == host[i], "%s: the vector at %x, not the host's %x" % (
+        where, m.long(t["vector"]), host[i])
+    ctrl = (m.byte(t["ctrl"]) >> t["shift"]) & 0x0F
+    was = (host_mfp[t["ctrl"]] >> t["shift"]) & 0x0F
+    assert ctrl == was, "%s: the control bits at %x, not the host's %x" % (where, ctrl, was)
+    for reg in (t["ier"], t["ier"] + 12):
+        bit = 1 << t["bit"]
+        assert m.byte(reg) & bit == host_mfp[reg] & bit, \
+            "%s: bit %d of the register at %x is %d, not the host's" % (
+                where, t["bit"], reg, m.byte(reg) & bit and 1)
+
+
+def owners(tune, f):
+    """The effects whose timers the tune has after the call of frame f,
+    bit i for effect i, read off the claim list (SPEC.md 3.6): the claims
+    at init and the effects the list leaves out, then each entry of the
+    row of each call to f, in the list's order. f of -1 is after init."""
+    init, entries = tune.claim_list
+    explicit = init
+    for _, i, _ in entries:
+        explicit |= 1 << i
+    own = init | (tune.effects & 0x0F & ~explicit)
+    for call in range(f + 1):
+        r = call if call < tune.R else tune.RR + (call - tune.R) % (tune.R - tune.RR)
+        for row, i, restore in entries:
+            if row == r:
+                own = own & ~(1 << i) if restore else own | 1 << i
+    return own
+
+
+def restored(tune, f):
+    """The effects whose timers the call of frame f restores."""
+    r = f if f < tune.R else tune.RR + (f - tune.R) % (tune.R - tune.RR)
+    return {i for row, i, restore in tune.claim_list[1] if row == r and restore}
 
 
 def runs(tune, r, i):
     """Whether row r runs effect i: sets its source, control, mapping or
-    cut column, or a count, as the effect's head reads them, which a lazy
-    claim reads one call ahead (doc/lazy.md). A row that sets the target
-    column alone leaves the timer as it is."""
+    cut column, or a count, as the effect's head reads them (SPEC.md
+    4.1.1), which the fill claims each implicit timer before. A row that
+    sets the target column alone leaves the timer as it is."""
     t = EFFECT + 4 * i
     m = r[tune.mapping_at + i] if tune.mapping_at is not None else 0
     x = r[tune.cut_at + i] if tune.cut_at is not None else 0
@@ -2116,7 +2189,8 @@ def inside(code, symbols, bound, tune, workspace):
             at.append((i, 4, CODE + symbols["ymxr_tick3_done"], None))
     m = Machine(code, symbols, bound)
     model = Model(tune)
-    timers = Timers.of_machine(m, tune.effects, lazy_claims(m, workspace, symbols))
+    timers = Timers.of_machine(m, tune.effects,
+                               claims_of(m, workspace, symbols, tune.claim_list is not None))
     assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
     timers.apply(m.mfp)
     clocks = MFP_CLOCK / tune.rate
@@ -3471,7 +3545,9 @@ def mapped_sizes():
                   r" ([\d,]+) bytes of the rest, and ([\d,]+) with the deferred start in \(Copy"
                   r" from frame\)\. The blocks of the sync and of the handler of its targets,"
                   r" which a link keeps only for a song that syncs a voice, are ([\d,]+) bytes,"
-                  r" and ([\d,]+) with the deferred start in \(LINKER\.md\)\.", said)
+                  r" and ([\d,]+) with the deferred start in \(LINKER\.md\)\. The blocks of the"
+                  r" claim list, which a link keeps only for a song with a claim list, are"
+                  r" ([\d,]+) bytes, and ([\d,]+) with the deferred start in\.", said)
     assert m, "performance.md's section on a cut has no sizes of the player with the cut in"
     read = [int(x.replace(",", "")) for x in m.groups()]
 
@@ -3491,7 +3567,10 @@ def mapped_sizes():
                sum(v for name, v in pieces(True, "copy").items() if name.startswith("copy_")),
                # the pieces of sync, synced and copysync
                sum(pieces(False, "sync").values()) + sum(pieces(False, "copysync").values()),
-               sum(pieces(True, "sync").values()) + sum(pieces(True, "copysync").values())]
+               sum(pieces(True, "sync").values()) + sum(pieces(True, "copysync").values()),
+               # the pieces of claims, claim0 to claim3, claimsync and
+               # claimcopysync
+               sum(pieces(False, "claim").values()), sum(pieces(True, "claim").values())]
     assert read == counted, \
         "performance.md reads the player with the cut in as %s, and the rig counts %s" % (
             read, counted)
@@ -3871,107 +3950,123 @@ def sizes(code, symbols):
                                         min(calls), max(calls)))
 
 
-# The kit's tunes the check of lazy cycles plays: between them every
-# effect is still to claim at the end of some call, alone and with the
-# others, and each of the four timers is claimed at the end of a call.
-LAZY_TUNES = ("four-timers.ymxr", "chambers.ymxr", "counted.ymxr", "sync-starts.ymxr",
-              "deferred.ymxr", "voices.ymxr")
+# The kit's tunes the check of the claim list's cycles plays, each bound
+# with -lazy -restore2: between them each of the four timers is claimed
+# and restored at the end of a call, claimed first and claimed again after
+# a restore,
+# a call performs one entry and two, and its entries leave the place on
+# an entry of the pass, end the list of a loop with entries, and end the
+# list of turrican-2, whose loop has none.
+CLAIM_TUNES = ("four-timers.ymxr", "sync-starts.ymxr", "chambers.ymxr", "counted.ymxr",
+               "deferred.ymxr", "voices.ymxr", "turrican-2.ymxr")
 
 
-def lazy_cycles(defines):
-    """doc/lazy.md's cycles, counted with DTX's cycle counter over
-    LAZY_TUNES of the kit on the player with lazy claims and on that
-    player with the lookup in, each with all four effects: the end of a
-    call while an effect is still to claim, the cycles of each effect's
-    block of the reads by its case, the branch past the reads once every
-    effect is claimed, the claim's window at level 7, the claim and the
-    writes of the masks. The figures the document reads are those the
-    counter counts, and a read site init writes as an immediate costs 4
-    cycles less than one that reads the row."""
+def claim_cycles(defines):
+    """performance.md's cycles of the claim list, counted with DTX's cycle
+    counter over CLAIM_TUNES of the kit, each bound with -lazy -restore2,
+    on the run's player and on that player with the lookup in: the branch
+    past the comparison, the comparison where the next entry is of a later
+    row, the rest of a call that performs entries, each claim and each
+    restore, its window at level 7, and the writes of the masks. The
+    figures the document reads are those the counter counts."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
-    sites = {int(m.group(1)): m.group(2).split(",") for m in re.finditer(
-        r"LZLOOK\s+(\d),\w+,\w+,\w+,(\S+)", open(os.path.join(ROOT, "68k", "player",
-                                                              "play.S")).read())}
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
-    # the run's switches with lazy claims, which a tune that needs the
-    # deferred start or the lookup keeps on the build check switches to
-    lazy = [d for d in defines if d != LAZY_ON] + [LAZY_ON]
-    was = list(DEFINES)
-    DEFINES[:] = lazy
-    counted = LazyCycles(test_dtx, sites)
+    was, filled = list(DEFINES), list(FILLS)
+    FILLS[:] = ["-lazy", "-restore2"]
+    counted = ClaimCycles(test_dtx)
     try:
         for lookup in (False, True):
-            code, symbols = build(switched(lazy, lookup=lookup))
-            for name in LAZY_TUNES:
+            DEFINES[:] = switched(defines, lookup=lookup)
+            code, symbols = build(DEFINES)
+            for name in CLAIM_TUNES:
                 check(os.path.join(kit, name), code, symbols, counted, kit=True)
     finally:
         DEFINES[:] = was
-    said = " ".join(open(os.path.join(ROOT, "doc", "lazy.md")).read().split())
+        FILLS[:] = filled
+    said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
 
     def read(pattern, what):
         found = re.search(pattern, said)
-        assert found, "doc/lazy.md has no sentence of " + what
+        assert found, "performance.md has no sentence of " + what
         return [int(x.replace(",", "")) for x in found.groups()]
 
-    def one(values, what):
-        assert values, "the check of lazy cycles counted no " + what
-        assert len(set(values)) == 1, "%s run %s cycles" % (what, sorted(set(values)))
-        return values[0]
-    fixed, claimed, still, looked = read(
-        r"after the last write: (\d+) cycles, then for each effect of the core (\d+) cycles"
-        r" where it is claimed or outside the effects used, and (\d+) where it is still to"
-        r" claim and the row leaves it alone, (\d+) with the lookup in", "the end of a call")
-    less, nine = read(r"read as an immediate, (\d+) cycles less a column, so with the lookup"
-                      r" in an effect of a tune of version 9 still to claim costs (\d+)",
-                      "an immediate")
-    past, = read(r"a branch of (\d+) cycles passes over the reads", "the branch")
-    window, = read(r"The window with the change of level is (\d+) cycles", "the window")
-    claim, last, low, high, low_l, high_l = read(
-        r"The claim runs (\d+) cycles from its first instruction to the writes of the masks,"
-        r" (\d+) for effect 3's, and the writes of every mask (\d+) to (\d+) cycles by the"
-        r" timers claimed, (\d+) to (\d+) with the lookup in", "the claim")
-    aim, = read(r"The call of the last claim spends (\d+) cycles more", "the last claim")
-    got = {
-        "the branch past the reads": (one([c for _, c in counted.past], "branch"), past),
-        "the rest of the reads": (one([c for _, a, c in counted.fixed if not a], "rest"),
-                                  fixed),
-        "the call of the last claim": (one([c for _, a, c in counted.fixed if a],
-                                           "last claim") - fixed, aim),
-        "an effect claimed": (one([c for _, _, p, cl, _, c in counted.blocks
-                                   if not p and not cl], "claimed effect"), claimed),
-        "the window": (one([c for _, _, c in counted.windows], "window"), window),
-        "a claim of effect 0 to 2": (one([c for _, i, c in counted.claims if i < 3],
-                                         "claim"), claim),
-        "a claim of effect 3": (one([c for _, i, c in counted.claims if i == 3],
-                                    "claim of effect 3"), last)}
-    for lookup, base in ((False, still), (True, looked)):
-        # an effect still to claim: the reads' base, less for each site init
-        # wrote as an immediate
-        for _, i, _, _, k, c in [b for b in counted.blocks
-                                 if b[0] == lookup and b[2] and not b[3]]:
-            assert c == base - less * k, "effect %d still to claim%s, %d of its reads" \
-                " immediates, runs %d cycles, and doc/lazy.md reads %d less %d a read" % (
-                    i, " with the lookup in" if lookup else "", k, c, base, less)
-        masks = [c for l, c in counted.masks if l == lookup]
-        assert masks, "the check of lazy cycles counted no writes of the masks"
-        got["the masks%s" % (" with the lookup in" if lookup else "")] = (
-            (min(masks), max(masks)), (low_l, high_l) if lookup else (low, high))
-    left = [c for l, _, p, cl, k, c in counted.blocks if l and p and not cl and k == 2]
-    got["an effect of version 9 still to claim with the lookup in"] = (
-        one(left, "effect of version 9 still to claim"), nine)
-    claims = {(l, i) for l, i, _ in counted.claims}
-    assert claims == {(l, i) for l in (False, True) for i in range(4)}, \
-        "the check of lazy cycles claimed the timers of %s alone" % sorted(claims)
-    wrong = ["%s: %s, and doc/lazy.md reads %s" % (what, count, doc)
+    def values(found, what):
+        assert found, "the check of the claim list's cycles counted no " + what
+        return sorted(set(found))
+
+    past, compare = read(r"The branch past the comparison is (\d+) cycles, and the"
+                         r" comparison where the next entry is of a later row (\d+)\.",
+                         "the site")
+    pass_, wrap, branch, extra = read(
+        r"A call that performs entries spends (\d+) cycles besides the entries and the"
+        r" masks, the comparison included, where the next entry is of a later row of the"
+        r" pass, (\d+) where the call's entries end the list and the place goes back to"
+        r" the first entry of the loop, and (\d+) where the loop has no entry and the"
+        r" call writes the branch past the comparison; each entry after the first adds"
+        r" (\d+)\.", "a call with entries")
+    first, again = read(r"A claim runs (\d+) cycles, from its first instruction to its"
+                        r" return, and (\d+) where it aims the vector at the handler a"
+                        r" restore kept", "a claim")
+    low, high, deferred = read(r"a restore (\d+) or (\d+) by the enable and mask bits"
+                               r" the claim kept, with the host's count at 0\. With the"
+                               r" deferred start in, a restore tests the effect's pending"
+                               r" start as well, (\d+) cycles more", "a restore")
+    masks = read(r"The writes of the masks are (\d+) to (\d+) cycles by the timers the"
+                 r" tune has, (\d+) to (\d+) with the lookup in", "the masks")
+    window, w_low, w_high, w_deferred = read(
+        r"The window at level 7 of a claim is (\d+) cycles, and of a restore (\d+) or"
+        r" (\d+), (\d+) more with the deferred start in", "the windows")
+    base = {kind: rest for count, rest, kind in counted.runs if count == 1}
+    over = {(rest - base[kind]) // (count - 1) for count, rest, kind in counted.runs
+            if count > 1 and kind in base and (rest - base[kind]) % (count - 1) == 0}
+    unmatched = [(count, rest, kind) for count, rest, kind in counted.runs
+                 if kind not in base or count > 1 and rest - base[kind] not in
+                 [(count - 1) * x for x in over]]
+    assert not unmatched and len(over) == 1, \
+        "the calls with entries ran %s" % sorted(set(counted.runs))
+    claims = {kept: values([c for _, _, r, k, c in counted.entries if not r and k == kept],
+                           "claim") for kept in (False, True)}
+    restores = {defer: values([c for (_, d), _, r, _, c in counted.entries if r and d == defer],
+                              "restore") for defer in (False, True)}
+    windows = {what: values([c for (_, d), c, n in counted.windows
+                             if n.startswith(what[0]) and d == what[1]], what[0] + " window")
+               for what in (("claim", False), ("claim", True), ("restore", False),
+                            ("restore", True))}
+    spans = [f(values([c for (l, _), c in counted.masks if l == lookup], "masks"))
+             for lookup in (False, True) for f in (min, max)]
+    got = {"the branch past the comparison": (values(counted.past, "branch"), [past]),
+           "the comparison": (values(counted.compared, "comparison"), [compare]),
+           "the rest of a call with entries": (
+               [base.get("pass"), base.get("wrap"), base.get("branch"), min(over)],
+               [pass_, wrap, branch, extra]),
+           "a claim at the tick handler": (claims[False], [first]),
+           "a claim at a kept handler": (claims[True], [again]),
+           "a restore": (restores[False], [low, high]),
+           # a restore with the deferred start in is counted on the
+           # restores deferred.ymxr performs, each one of the two
+           "a restore with the deferred start in": (
+               restores[True], [x + deferred for x in (low, high)
+                                if x + deferred in restores[True]]),
+           "the window of a claim": (windows[("claim", False)] + windows[("claim", True)],
+                                     [window, window]),
+           "the window of a restore": (windows[("restore", False)], [w_low, w_high]),
+           "the window of a restore with the deferred start in": (
+               windows[("restore", True)], [x + w_deferred for x in (w_low, w_high)
+                                            if x + w_deferred in windows[("restore", True)]]),
+           "the masks": (spans, masks)}
+    changes = {(l, i, r) for (l, _), i, r, _, _ in counted.entries}
+    assert changes == {(l, i, r) for l in (False, True) for i in range(4)
+                       for r in (False, True)}, \
+        "the check of the claim list's cycles performed %s alone" % sorted(changes)
+    wrong = ["%s: %s, and performance.md reads %s" % (what, count, doc)
              for what, (count, doc) in got.items() if count != doc]
-    assert not wrong, "the counted cycles of lazy claims: " + "; ".join(wrong)
-    return ("lazy claims over %d tunes of the kit: the end of a call %d cycles, %d an effect"
-            " claimed and %d still to claim, %d with the lookup in, %d less a read init"
-            " writes as an immediate, %d past the reads; a claim %d with its window of %d,"
-            " as doc/lazy.md reads them" % (len(LAZY_TUNES), fixed, claimed, still, looked,
-                                           less, past, claim, window))
+    assert not wrong, "the counted cycles of the claim list: " + "; ".join(wrong)
+    return ("the claim list over %d tunes of the kit bound with -lazy -restore2: the branch past"
+            " the comparison %d cycles, the comparison %d, a call with entries %d more, a"
+            " claim %d and a restore %d to %d, as performance.md reads them"
+            % (len(CLAIM_TUNES), past, compare, pass_, first, low, high))
 
 
 def wholebyte(code, symbols):
@@ -4452,13 +4547,20 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     assert bound is not None, "the binder rejected the tune"
     tune = Tune(bound, work)
     tune.written = version
-    assert tune.version == (layout_of(tune.effects) if version in (COPY, SYNC, EVEN, LENGTH)
-                            else version), \
+    assert tune.version == (layout_of(tune.effects)
+                            if version in (COPY, SYNC, EVEN, LENGTH, CLAIM) else version), \
         "the binder wrote version %d of a tune file of %d" % (tune.version, version)
-    assert bool(bound[10] & 0x80) == (version in (SYNC, EVEN, LENGTH)), \
+    # a tune file of version 16 marks the sync and the sync length columns
+    # in bits 15 and 14 of its word at 10, and its claim list in the long
+    # at 24 (SPEC.md 3.3)
+    marks = file[10] if version == CLAIM else 0
+    assert bool(bound[10] & 0x80) == (version in (SYNC, EVEN, LENGTH) or bool(marks & 0x80)), \
         "bit 7 of byte 10 of the bound tune of a tune file of version %d" % version
-    assert bool(bound[10] & 0x40) == (version == LENGTH), \
+    assert bool(bound[10] & 0x40) == (version == LENGTH or bool(marks & 0x40)), \
         "bit 6 of byte 10 of the bound tune of a tune file of version %d" % version
+    # a fill writes the list of the implicit timers in the bound tune alone
+    assert FILLS or bool(bound[10] & 0x20) == (version == CLAIM and long_at(file, 24) != 0), \
+        "bit 5 of byte 10 of the bound tune of a tune file of version %d" % version
     defer, lookup = needs(tune.effects)
     have = ("ymxr_bank1" in symbols, "ymxr_look" in symbols)
     if (defer and not have[0]) or (lookup and not have[1]):
@@ -4650,7 +4752,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     if tune.copy:
         model.fv_at = CODE + symbols["ymxr_fv"]
         model.fv_stride = equate("FV_STRIDE")
-    timers = Timers.of_machine(m, tune.effects, lazy_claims(m, workspace, symbols))
+    timers = Timers.of_machine(m, tune.effects,
+                               claims_of(m, workspace, symbols, tune.claim_list is not None))
     host = [m.long(t["vector"]) for t in TIMER]
     # the control, enable and mask registers as the host has them
     host_mfp = {at: m.byte(at) for at in (0xFFFFFA07, 0xFFFFFA09, 0xFFFFFA13, 0xFFFFFA15,
@@ -4661,22 +4764,26 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     patched = bytes(m.mu.mem_read(CODE, len(code)))
     if "ymxr_look" in symbols:
         pairs(m, symbols)
-    # A core with lazy claims claims at init the timer of each effect row 0
-    # runs, and leaves the rest with the host until the end of the call
-    # before the first row that runs the effect (doc/lazy.md): the call each
-    # claim falls in, -1 for init's, and the first frame whose row runs each
-    # effect.
-    lazy = timers.claims is not None
-    claimed_at = {i: -1 for i in range(4) if timers.claimed(i) and tune.effects & 1 << i}
-    first_run = {}
-    if lazy:
-        assert set(claimed_at) == {i for i in range(4) if tune.effects & 1 << i
-                                   and runs(tune, tune.rows[0], i)}, \
-            "init claims the timers of effects %s, and row 0 runs %s" % (
-                sorted(claimed_at), [i for i in range(4) if tune.effects & 1 << i
-                                     and runs(tune, tune.rows[0], i)])
+    # A tune with a claim list: init claims the implicit timers of the
+    # effects used and the explicit timers of the claims at init, and leaves
+    # the rest with the host until the entry that claims each (SPEC.md 3.6,
+    # 4.1).
+    listed = tune.claim_list is not None
+    # the player's handler at each restore, which the next claim of the
+    # timer aims its vector at again (ticks.S, KEEP)
+    left = {}
+    if listed:
+        assert timers.claims() == owners(tune, -1), \
+            "init claims the timers of effects %s, and the list %s" % (
+                bin(timers.claims()), bin(owners(tune, -1)))
+        for i in range(4):
+            if "ymxr_restore%d" % i in symbols:
+                def restoring(mu, address, size, data, i=i):
+                    left[i] = m.long(TIMER[i]["vector"])
+                at = CODE + symbols["ymxr_restore%d" % i]
+                m.mu.hook_add(UC_HOOK_CODE, restoring, begin=at, end=at)
     # Timer C's nibble is the host's 200 Hz clock, kept unless effect 3 runs,
-    # and with lazy claims until its claim
+    # and with a claim list until its claim
     nibble = 0 if tune.effects & 8 and timers.claimed(3) else 0x50
     assert m.byte(MFP + 0x1D) & 0x70 == nibble, "init moved Timer C's nibble"
     timers.apply(m.mfp)
@@ -4809,13 +4916,28 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             held = [dict(model.fx[i]) for i in range(4)]
             cut_row = model.tune.rows[model.row]
         want = model.frame()
-        if lazy:
+        if listed:
+            # each entry of the row at the end of its call: the owner of each
+            # timer after the call, and each timer the call restores with
+            # the host's settings, as the claim kept them
+            assert timers.claims() == owners(tune, f), \
+                "frame %d: the tune has the timers of effects %s after the call, and the" \
+                " list %s" % (f, bin(timers.claims()), bin(owners(tune, f)))
+            # a claim aims the vector at the handler the timer's last restore
+            # replaced, and at the tick handler before its first restore
             for i in range(4):
-                if tune.effects & 1 << i and i not in first_run \
-                        and runs(tune, model.playing, i):
-                    first_run[i] = f
-                if tune.effects & 1 << i and i not in claimed_at and timers.claimed(i):
-                    claimed_at[i] = f
+                if owners(tune, f) >> i & 1 and not owners(tune, f - 1) >> i & 1:
+                    handler = left.get(i, CODE + symbols["ymxr_tick%d" % i])
+                    assert m.long(TIMER[i]["vector"]) == handler, \
+                        "frame %d: the claim of effect %d aims its vector at %x, not %x" % (
+                            f, i, m.long(TIMER[i]["vector"]), handler)
+            for i in sorted(restored(tune, f)):
+                host_kept(m, i, host, host_mfp, "frame %d: the restore of effect %d" % (f, i))
+                # the restore stops the timer and drops the start pending on
+                # it, and an effect running ends with the frame (YMXS,
+                # SPEC.md 4.7)
+                model.fx[i]["running"] = False
+                model.fx[i]["pending"] = None
         if cuts is not None and model.tune.cut_at is not None:
             cuts.extend((f,) + event for event in cut_events(model, held, cut_row))
         if looking:
@@ -4846,7 +4968,12 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             marked[0] = 0
         assert masked(m.psg) == masked(want), "frame %d writes %s, not %s" % (f, m.psg, want)
         if kit:
-            assert entries[f] == entry(model, model.row_writes), \
+            # the record of a tune file has its list, and a fill writes the
+            # list of the bound tune alone
+            if FILLS:
+                for key in ("claims", "restores"):
+                    entries[f].pop(key, None)
+            assert entries[f] == entry(model, model.row_writes, not FILLS), \
                 "frame %d: the reader reports %s, the player %s" % (
                     f, entries[f], entry(model, model.row_writes))
         restarts = list(timers.restarts)
@@ -4955,19 +5082,6 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                     "frame %d: effect %d ran out and its timer runs on" % (f, i)
             else:
                 running(m, symbols, model, i, "frame %d: after a tick " % f, ticked=True)
-    if lazy:
-        # each claim at the end of the call before the first row that runs
-        # the effect; a run cut short ends with the claim of the row after
-        # its last
-        for i in range(4):
-            if i in first_run:
-                assert claimed_at.get(i) == first_run[i] - 1, \
-                    "effect %d is claimed at call %s, and frame %d's row runs it first" % (
-                        i, claimed_at.get(i), first_run[i])
-            elif i in claimed_at:
-                assert claimed_at[i] == f and runs(tune, tune.rows[model.row], i), \
-                    "effect %d is claimed at call %d, and no row played runs it" % (
-                        i, claimed_at[i])
     boundaries = inside(code, symbols, bound, tune, workspace)
     if kinds is not None:
         kinds["counted one-row race"] += boundaries.count("window counted once")
@@ -4976,18 +5090,20 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     for i in range(4):
         if tune.effects & 1 << i:
             assert timers.mode[i] == 0 or i == 3, "stop left effect %d's timer running" % i
-    if lazy:
-        # the restore (doc/lazy.md): every register the host set as the
-        # claim read it, and the claims clear
-        nibble = 0x50
+    if listed:
+        # stop restores each explicit timer, every setting the host had as
+        # the claim kept it, and releases the implicit ones (SPEC.md 4.7)
+        init, entries = tune.claim_list
+        explicit = init
+        for _, i, _ in entries:
+            explicit |= 1 << i
         for i in range(4):
-            assert m.long(TIMER[i]["vector"]) == host[i], \
-                "stop left effect %d's vector at %x, not the host's %x" % (
-                    i, m.long(TIMER[i]["vector"]), host[i])
-        for at, was in host_mfp.items():
-            assert m.byte(at) == was, "stop left the MFP's register at %x at %02x, not the" \
-                " host's %02x" % (at, m.byte(at), was)
-        assert timers.claims() == 0, "stop left the claims at %x" % timers.claims()
+            if explicit & 1 << i:
+                host_kept(m, i, host, host_mfp, "stop, effect %d" % i)
+        if explicit & 8:
+            nibble = 0x50
+        assert timers.claims() & explicit == 0, "stop left the claims at %s" % bin(
+            timers.claims())
     assert m.byte(MFP + 0x1D) & 0x70 == nibble, "stop moved Timer C's nibble"
     return (frames, ticks, cost, tick_cost, tick_cycles,
             (costliest[0], tune.R, tune.RR, advance, steps, tune.effects, patched,
@@ -8102,8 +8218,7 @@ def asked(defines):
     program counter."""
     return ((1 if "-dYMXR_PERF=1" in defines else 0)
             | (2 if "-dYMXR_AEOI=1" in defines else 0)
-            | (0 if "-dYMXR_PCREL=0" in defines else 4)
-            | (32 if LAZY_ON in defines else 0))
+            | (0 if "-dYMXR_PCREL=0" in defines else 4))
 
 
 def flagged(flags):
@@ -8112,8 +8227,7 @@ def flagged(flags):
     return ((["-dYMXR_PERF=1"] if flags & 1 else [])
             + ([] if flags & 4 else ["-dYMXR_PCREL=0"])
             + (["-dYMXR_NEST=0", "-dYMXR_AEOI=1"] if flags & 2 else [])
-            + ([DEFER_ON] if flags & 8 else []) + ([MAP_ON] if flags & 16 else [])
-            + ([LAZY_ON] if flags & 32 else []))
+            + ([DEFER_ON] if flags & 8 else []) + ([MAP_ON] if flags & 16 else []))
 
 
 def pieces_of(name):
@@ -8241,8 +8355,7 @@ def linked_player(ym, defines):
     bits = asked(defines)
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh")]
                        + (["-perf"] if bits & 1 else []) + (["-lean"] if bits & 2 else [])
-                       + (["-pcrel"] if bits & 4 else ["-abs"])
-                       + (["-lazy"] if bits & 32 else []),
+                       + (["-pcrel"] if bits & 4 else ["-abs"]) + FILLS,
                        input=file, capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     said = re.search(r"the core: (\S+) linked for the set, (\d+) bytes? of (\d+)"
@@ -8987,10 +9100,10 @@ def generated(count, seed, code, symbols):
 def core_name(flags):
     """The name of the core whose flags word reads `flags` (BINARIES.md
     2.1)."""
-    return "YMXR_sndh%s%s%s%s%s%s.bin" % (
+    return "YMXR_sndh%s%s%s%s%s.bin" % (
         "-perf" if flags & 1 else "", "-lean" if flags & 2 else "",
         "" if flags & 4 else "-abs", "-defer" if flags & 8 else "",
-        "-map" if flags & 16 else "", "-lazy" if flags & 32 else "")
+        "-map" if flags & 16 else "")
 
 
 # The end of the line of BINARIES.md 2.10 for tunes past the reach of a
@@ -9020,8 +9133,7 @@ def sndh_of(files, defines, work):
     bits = asked(defines)
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh"), "-silent", "-carried"]
                        + (["-perf"] if bits & 1 else []) + (["-lean"] if bits & 2 else [])
-                       + (["-pcrel"] if bits & 4 else ["-abs"])
-                       + (["-lazy"] if bits & 32 else []),
+                       + (["-pcrel"] if bits & 4 else ["-abs"]) + FILLS,
                        input=file, capture_output=True)
     if r.returncode == 1 and PAST_THE_REACH in r.stderr:
         return None
@@ -9262,7 +9374,7 @@ def switches(defines):
 
         def __init__(self):
             self.m = Machine(body, symbols, b"")
-            self.timers = Timers.of_machine(self.m, 0, lazy_claims(self.m, workspace, symbols))
+            self.timers = Timers.of_machine(self.m, 0)
 
         def start(self, s):
             for name, d0 in (("core-exit", 0), ("core-init", s)):
@@ -9271,6 +9383,8 @@ def switches(defines):
             assert self.m.byte(CODE + symbols["sndh_state"]) & 1, \
                 "the core's init rejected %s" % names[s - 1]
             self.timers.effects = body[spans[s - 1][0] + 8] & 15
+            self.timers.claims = claims_of(self.m, workspace, symbols,
+                                           body[spans[s - 1][0] + 10] & 0x20)
 
         def frame(self):
             m = self.m
@@ -9508,8 +9622,6 @@ def main():
         defines += [DEFER_ON]
     if MAP:
         defines += [MAP_ON]
-    if LAZY:
-        defines += [LAZY_ON]
     DEFINES[:] = defines
     code, symbols = build(defines)
     FILE = placed(len(code))
@@ -9534,8 +9646,9 @@ def main():
         ", the lean tick" if LEAN else "",
         ", the deferred start in" if DEFER else "",
         ", the lookup in" if MAP else "", FILE))
-    if LAZY:
-        print("the player has lazy claims (doc/lazy.md)")
+    if FILLS:
+        print("the claims of the implicit timers filled in: %s (doc/claims.md 4.3)"
+              % " ".join(FILLS))
     if drawn is not None:
         print(generated(int(drawing or GENERATED_TUNES),
                         int(seeded[len("-seed"):] or GENERATED_SEED) if seeded else GENERATED_SEED,
@@ -9587,15 +9700,17 @@ def main():
                           ("wholebyte", lambda: wholebyte(code, symbols)),
                           ("outofreach", lambda: outofreach(code, symbols)),
                           ("sizes", lambda: sizes(code, symbols)),
-                          ("lazy", lambda: lazy_cycles(defines))):
+                          ("claims", lambda: claim_cycles(defines))):
             # the check of sizes counts cycles over 22 runs, the check of
             # switches plays the kit's set through every switch, and the
-            # check of lazy cycles counts six tunes on two players, so a run
-            # makes each where -only names it
+            # check of the claim list's cycles counts seven tunes on two
+            # players, so a run makes each where -only names it
             if wanted(name) and (PCREL or name != "outofreach") \
-                    and (name not in ("sizes", "switches", "lazy") or only is not None):
+                    and (name not in ("sizes", "switches", "claims") or only is not None):
                 print("    %s" % run())
-    if only is not None:
+    # -onlytunes plays the tunes after the checks -only names, and the
+    # other names end the run there
+    if only is not None and "tunes" not in only:
         print("%d %s whole: %s" % (len(only), "check runs" if len(only) == 1
                                    else "checks run", ", ".join(only)))
         return
@@ -10289,35 +10404,44 @@ class CyclesOn:
 
 
 
-class LazyCycles(CyclesOn):
-    """DTX's cycle counter over a run on the core with lazy claims, with
-    the end of each call split up (doc/lazy.md): the cycles from the
-    end-of-call branch past the reads; each effect's block of the reads,
-    with whether the effect was still to claim, whether the call claimed
-    it and how many of its read sites init wrote as an immediate; the rest
-    of the reads; each claim from its first instruction to the writes of
-    the masks, and its window from the ori to the instruction after the
-    move to the status register; and the writes of the masks. A span a
-    tick falls in is left out. Each figure is kept under whether the core
-    it was counted on has the lookup in: a tune that needs a switch plays
-    on the core with it (check)."""
+# The bytes of an entry of the claim list (SPEC.md 3.6).
+ENTRY_BYTES = 6
 
-    def __init__(self, module, sites):
+
+def mark_of(marks, at):
+    """The name of the claim or the restore a window at cycle at is in."""
+    return [n for n, c, *_ in marks if c <= at and n[:-1] in ("claim", "restore")][-1]
+
+
+class ClaimCycles(CyclesOn):
+    """DTX's cycle counter over a run, with the end of each call of a tune
+    with a claim list split up (SPEC.md 3.6): the site, a branch past the
+    comparison or the comparison; in a call that performs entries, each
+    claim and each restore from its first instruction to the instruction
+    after the call of it, its window from the ori that raises the level to
+    the instruction after the move to the status register, the writes of
+    the masks, and the rest of the call. A call a tick falls in is left
+    out. Each figure is kept under whether the core it was counted on has
+    the lookup in and the deferred start in, a claim under whether it aims
+    the vector at a handler a restore kept, and a call with entries under
+    whether its entries end the list, and where they do, whether the loop
+    has an entry."""
+
+    def __init__(self, module):
         super().__init__(module)
-        self.sites = sites              # each effect's read sites, the lookup's last
-        self.past = []                  # (lookup, cycles) of the branch past the reads
-        self.fixed = []                 # (lookup, the call aims the branch, cycles)
-        self.blocks = []                # (lookup, effect, still to claim, claimed,
-        #                                  immediates, cycles)
-        self.claims = []                # (lookup, effect, cycles to the masks)
-        self.windows = []               # (lookup, effect, cycles)
-        self.masks = []                 # (lookup, cycles)
+        self.past = []                  # the branch past the comparison
+        self.compared = []              # the comparison with no entry found
+        self.runs = []                  # the rest of a call that performs entries
+        self.entries = []               # ((lookup, defer), effect, restore, kept, cycles)
+        self.windows = []               # ((lookup, defer), cycles, claim or restore)
+        self.masks = []                 # ((lookup, defer), cycles)
 
     def attach(self, m, *args, **kwargs):
         super().attach(m, *args, **kwargs)
         symbols, rig, counter = m.symbols, self, self.counter
-        lookup = "ymxr_look" in symbols
-        sites = {i: one if lookup else one[:3] for i, one in self.sites.items()}
+        if "ymxr_clsite" not in symbols:
+            return
+        lookup = "ymxr_look" in symbols, "ymxr_bank1" in symbols
         call = {}
         fire = m.fire
 
@@ -10329,9 +10453,17 @@ class LazyCycles(CyclesOn):
         def hooked(at, hook):
             m.mu.hook_add(UC_HOOK_CODE, hook, begin=CODE + at, end=CODE + at)
 
+        block = equate("WS_CLAIM", symbols)
+
         def when(mu, address, size, data):
+            # the place, and the list's end: a call whose entries end the
+            # list returns the place to the entry the wrap reads
+            a0 = mu.reg_read(UC_M68K_REG_A0)
             call.clear()
-            call.update(when=counter.cycles, ticked=False, marks=[])
+            call.update(when=counter.cycles, ticked=False, marks=[],
+                        branch=m.word(CODE + symbols["ymxr_clsite"]) == 0x6000,
+                        place=m.long(a0 + block + equate("CL_PLACE", symbols)),
+                        end=m.long(a0 + block + equate("CL_END", symbols)))
 
         def mark(name):
             def hook(mu, address, size, data):
@@ -10339,74 +10471,62 @@ class LazyCycles(CyclesOn):
                     call["marks"].append((name, counter.cycles))
             return hook
 
+        def claiming(i):
+            # whether the claim aims the vector at a handler a restore kept
+            def hook(mu, address, size, data):
+                if "when" in call:
+                    a6 = mu.reg_read(UC_M68K_REG_A6)
+                    kept = m.long(a6 + block + i * equate("CL_STRIDE", symbols)) != 0
+                    call["marks"].append(("claim%d" % i, counter.cycles, kept))
+            return hook
+
         def past(mu, address, size, data):
             if "when" not in call:
                 return
-            now, marks = counter.cycles, call["marks"]
             if not call["ticked"]:
-                if not marks:
-                    rig.past.append((lookup, now - call["when"]))
-                else:
-                    rig.measured(lookup, call, marks, now)
+                call["branched"] = m.word(CODE + symbols["ymxr_clsite"]) == 0x6000
+                rig.measured(lookup, call, counter.cycles)
             call.clear()
 
-        def look(mu, address, size, data):
-            # a0 the workspace at the reads of the end of a call
-            if "when" in call and "pending" not in call:
-                a0 = mu.reg_read(UC_M68K_REG_A0)
-                call["pending"] = m.byte(a0 + equate("WS_LAZY", symbols)
-                                         + equate("LZ_PENDING", symbols))
-                # a site init wrote as an immediate, a constant column's
-                # move.b #, or.b # or a left-out column's ori.b #0: one
-                # that reads the row reads d16(a1), mode 5 of a1
-                call["immediates"] = [
-                    sum(1 for at in sites[i]
-                        if m.word(CODE + symbols["l" + at]) & 0x3F != 0x29)
-                    for i in range(4)]
-            mark("block0")(mu, address, size, data)
-
-        hooked(symbols["ymxr_lzwhen"], when)
-        hooked(symbols["ymxr_lzpast"], past)
-        hooked(symbols["ymxr_p_effect0_10"], look)
-        for i in range(1, 4):
-            hooked(symbols["ymxr_p_effect%d_10" % i], mark("block%d" % i))
-        hooked(symbols["ymxr_p_effects_12"], mark("rest"))
-        hooked(symbols["ymxr_lzmasks"], mark("masks"))
-        hooked(symbols["ymxr_p_effects_14"], mark("masked"))
-        code = bytes(m.mu.mem_read(CODE, symbols["ymxr_lzmasks"]))
+        hooked(symbols["ymxr_clsite"], when)
+        hooked(symbols["ymxr_clpast"], past)
+        hooked(symbols["ymxr_clback"], mark("back"))
+        hooked(symbols["ymxr_clmasks"], mark("masks"))
+        hooked(symbols["ymxr_clmasked"], mark("masked"))
+        code = bytes(m.mu.mem_read(CODE, symbols["ymxr_clmasks"]))
         for i in range(4):
-            at = symbols["ymxr_claim%d" % i]
-            hooked(at, mark("claim%d" % i))
-            # the window: from the ori that raises the level to the
-            # instruction after the move to the status register
-            ori = code.index(b"\x00\x7c\x07\x00", at)
-            back = code.index(b"\x46\xdf", ori) + 2
-            hooked(ori, mark("in"))
-            hooked(back, mark("out"))
+            for name in ("claim", "restore"):
+                at = symbols["ymxr_%s%d" % (name, i)]
+                hooked(at, claiming(i) if name == "claim" else mark("restore%d" % i))
+                ori = code.index(b"\x00\x7c\x07\x00", at)
+                back = code.index(b"\x46\xdf", ori) + 2
+                hooked(ori, mark("in"))
+                hooked(back, mark("out"))
 
-    def measured(self, lookup, call, marks, now):
-        """One end of a call through the reads, split up by its marks."""
-        at = dict()
-        order = [name for name, _ in marks]
-        for name, cycles in marks:
-            at.setdefault(name, []).append(cycles)
-        starts = [at["block%d" % i][0] for i in range(4)] + [at["rest"][0]]
-        claimed = {int(name[5]) for name in order if name.startswith("claim")}
-        for i in range(4):
-            self.blocks.append((lookup, i, bool(call["pending"] & 1 << i), i in claimed,
-                                call["immediates"][i], starts[i + 1] - starts[i]))
-        aims = not call["pending"] & ~sum(1 << i for i in claimed) & 15
-        self.fixed.append((lookup, aims, starts[0] - call["when"] + now - starts[4]))
-        for name, cycles in marks:
-            if name.startswith("claim"):
-                ends = [c for n, c in marks if n == "masks" and c > cycles]
-                self.claims.append((lookup, int(name[5]), ends[0] - cycles))
-        for (n1, c1), (n2, c2) in zip(marks, marks[1:]):
+    def measured(self, lookup, call, now):
+        """One end of a call, split up by its marks."""
+        marks = call["marks"]
+        whole = now - call["when"]
+        if not marks:
+            (self.past if call["branch"] else self.compared).append(whole)
+            return
+        entries = 0
+        count = 0
+        for (n1, c1, *kept), (n2, c2, *_) in zip(marks, marks[1:]):
+            if n1.startswith("claim") or n1.startswith("restore"):
+                back = [c for n, c, *_ in marks if n == "back" and c > c1][0]
+                self.entries.append((lookup, int(n1[-1]), n1.startswith("restore"),
+                                     bool(kept and kept[0]), back - c1))
+                entries += back - c1
+                count += 1
             if n1 == "in" and n2 == "out":
-                claim = [n for n, c in marks if n.startswith("claim") and c < c1][-1]
-                self.windows.append((lookup, int(claim[5]), c2 - c1))
+                self.windows.append((lookup, c2 - c1, mark_of(marks, c1)))
             if n1 == "masks" and n2 == "masked":
                 self.masks.append((lookup, c2 - c1))
+                entries += c2 - c1
+        ends = call["place"] + ENTRY_BYTES * count == call["end"]
+        self.runs.append((count, whole - entries,
+                          ("branch" if call["branched"] else "wrap") if ends else "pass"))
 
 
 if __name__ == "__main__":

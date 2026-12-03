@@ -52,7 +52,8 @@ player and of the player with the lookup in:
 | the register steps of a tune that syncs and copies from frame | | 882 |
 | the handlers of a target of a sync, four effects, their start, their map's rows, the frame's writes of their sync lengths and frame values, the sync at a start and init's loop | 3,066 | 3,536 |
 | the lookup instances and the gaps before them, ten kinds | | 6,182 |
-| the player | 12,928 | 32,016 |
+| the claim list's routines, each effect's claim and restore, and the writes of the select masks | 1,382 | 1,460 |
+| the player | 14,310 | 33,476 |
 
 The handlers are 2,544 bytes of the plain player. A song whose sources are
 general and square sources runs 384 of them.
@@ -157,10 +158,27 @@ A block is the code and data a player runs for one part of a song:
   that syncs a voice, their frame values, the voices' sync lengths, the
   target each effect's running handler writes, and init's work for such a
   tune, bit 7 of byte 10 of its bound tune (BINARIES.md 1.5), which a song
-  needs where a tune of it is of version 13, 14 or 15 (SPEC.md 4.4.1);
+  needs where a tune of it syncs a voice, a tune of version 13, 14 or 15,
+  or of version 16 that marks the sync (SPEC.md 3.3, 4.4.1);
 - `copysync`, in a core with the lookup, is the register steps of R0 to
   R5 of a tune that syncs a voice and copies from frame, and init's work
   for them, which a song needs where a tune of it does both;
+- `claims` is the claim list: the comparison at the end of a call and the
+  entries it performs, init's read of the list and its claims at init, the
+  writes of the select masks in the timers' table, and the SNDH core's
+  test that leaves the explicit timers out of its claims byte, which a
+  song needs where a bound tune of it has a claim list, bit 5 of byte 10
+  (BINARIES.md 1.1; SPEC.md 3.6);
+- an effect's claims block, `claim0` to `claim3`, is the claim and the
+  restore of the effect's timer, init's test that leaves the effect to the
+  list and stop's restore in place of the release, which a song needs
+  where the claim list of a tune of it names the effect;
+- `claimsync` is the writes of the select masks in the sync's tests, which
+  a song needs where a tune of it has a claim list and syncs a voice;
+- `claimcopysync`, in a core with the lookup, is the writes of the select
+  masks in the tests of the sync under copy from frame, which a song needs
+  where a tune of it has a claim list, syncs a voice and copies from
+  frame;
 - `align`, in a core with the deferred start and the lookup, is the gap
   before the second bank, which every song needs.
 
@@ -328,22 +346,25 @@ instance of the second bank is a twin of the first bank's, and
 offset modulo 256 of `ymxr_tick0`, the handler it copies: BANK is a
 multiple of 256, and the two banks read their pages at one offset.
 
-A core with lazy claims (doc/lazy.md) has, for each effect, the reads of a
-row for its lazy claim, `effect0_10` and `effect0_11` for effect 0, with
-the read of the cut column between them, `cut0_2`, in a core with the
-lookup; the claim, `effect0_12`; and the restore at stop, in the piece of
-the release, `effect0_9`. Each is a piece of the effect's block or of its
-cut block, so a link that leaves an effect out leaves its reads, its claim
-and its restore out with it. Init's part, which clears the lazy block and
-reads row 0 for the claims, is `effects_10`; the end of a call while an
-effect is still to claim `effects_11`; the write that aims the branch past
-the reads once every effect is claimed `effects_12`; and the writes of the
-select masks `effects_13`, `sync_11` and, with the lookup in,
-`copysync_6`, then the return, `effects_14`. The branch at the end of a
-call, `ymxr_lzwhen`, is outside every piece: it reaches past the reads
-as assembled, so a set whose tunes leave every effect out, whose link
-leaves the block `effects` out, branches past them, and init aims it at
-the reads.
+The claim list's pieces are the block `claims`: the site at the end of a
+call, its comparison and the call of the entries, `claims_1`; init's read
+of the list, `claims_2`; the write of the next entry's key and of the
+site, `claims_3`; the loop over a call's entries and its table of the
+claims and the restores, `claims_4`; the writes of the select masks in
+the timers' table, `claims_5`, then the return, `claims_6`; init's claims
+at init and its writes of the masks, `claims_7`; and the SNDH core's test
+that clears the explicit timers in its claims byte, `claims_8`. Between
+`claims_5` and `claims_6` come the writes of the masks in the sync's
+tests, `claimsync_1`, the block `claimsync`, and with the lookup in, in
+the tests of the sync under copy from frame, `claimcopysync_1`, the block
+`claimcopysync`. Each effect's claim, `claim0_1` for effect 0, its
+restore, `claim0_2`, stop's test that restores an explicit timer in place
+of the release, `claim0_3`, and init's test that leaves an explicit effect
+to the list, `claim0_4`, are the effect's claims block, `claim0`. A link
+that leaves `claims` out leaves the site out, and the end of a call
+reaches `ymxr_clpast` after the last write; init and stop then fall
+through each effect's test into its claim at init and its release, as the
+default core of release 0.26.0 does.
 
 ## The library
 
@@ -471,9 +492,9 @@ measures it against the linked core.
 
 The blocks of its core each tune of the conformance kit keeps, the core
 it links, and the bytes of that core linked for it: the plain core, of
-13,620 bytes, the core with the deferred start in, of 18,494 bytes, the
-core with the lookup in, of 32,726 bytes, or the core with the lookup
-and the deferred start in, of 45,652 bytes.
+15,014 bytes, the core with the deferred start in, of 19,960 bytes, the
+core with the lookup in, of 34,198 bytes, or the core with the lookup
+and the deferred start in, of 47,196 bytes.
 
 | tune | the core | the blocks kept | bytes |
 |---|---|---|---|
@@ -504,18 +525,19 @@ and the deferred start in, of 45,652 bytes.
 | `turrican-2.ymxr` | plain | effect1, effects | 2,676 |
 | `turrican.ymxr` | plain | effect1, effects | 2,676 |
 | `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 6,672 |
+| `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,346 |
 
-A tune of general sources alone, with no effect, links 1,340 bytes, 10% of
-the core: the blocks are 12,280 bytes of it. `voices.ymxr` runs all four
+A tune of general sources alone, with no effect, links 1,340 bytes, 9% of
+the core: the blocks are 13,674 bytes of it. `voices.ymxr` runs all four
 effects, keeps a handler of two or three columns on each and the start of
 several columns, and links 6,672. `mapped.ymxr` keeps 4 lookup instances
-of 3 kinds and links 15,172 bytes of 45,652: the 36 instances and the 7
+of 3 kinds and links 15,172 bytes of 47,196: the 36 instances and the 7
 loops of init it leaves out are 11,804 bytes, and the gaps it keeps are
 390 bytes shorter than in the core. `sync-volume.ymxr` keeps 2 lookup
-instances of 1 kind and links 16,190 bytes of 45,652: the 38 instances and
+instances of 1 kind and links 16,190 bytes of 47,196: the 38 instances and
 the 9 loops of init it leaves out are 12,452 bytes, and the gaps it keeps
 are 292 bytes shorter than in the core. `sync-start-copies.ymxr` keeps 1
-lookup instance of 1 kind and links 21,340 bytes of 45,652: the 39
+lookup instance of 1 kind and links 21,340 bytes of 47,196: the 39
 instances and the 9 loops of init it leaves out are 12,684 bytes, and the
 gaps it keeps are 178 bytes shorter than in the core.
 
@@ -532,7 +554,7 @@ gaps it keeps are 178 bytes shorter than in the core.
   it, cut out of the SNDH file, against the model. It first requires the
   tool's core to be the rig's link of the assembled core, its patched
   longs aside, and the player in the core to be the player assembled
-  alone. The 27 tunes of the kit play their whole length as the
+  alone. The 28 tunes of the kit play their whole length as the
   specification reads on linked players of the plain core, `-lean`, `-abs
   -perf`, `-lean -abs` and `-perf -lean`, and the 11 dumps of `ym/test` on
   the plain core. Under `-defer -map` the 20 tunes of the check of
@@ -540,13 +562,13 @@ gaps it keeps are 178 bytes shorter than in the core.
   that map a value, the 13 of the check of cuts and the 5 of the check of
   copy from frame, play every tick against the model on the players linked
   for them, with each of those switches.
-- RigCallsTest runs `-linked -kit -defer -map` at `-frames24` with each
-  of the sixteen sets of `-abs`, `-lean`, `-perf` and `-lazy`, in the
-  four jobs `linked` of the workflow: the kit, the 20 tunes of the
-  deferred starts, the 33 that map a value and the 13 that cut a source
-  on the players linked for them. A tune's effects pick the deferred
-  start and the lookup, so the sixteen sets are the 64 cores of a linked
-  player.
+- RigCallsTest runs `-linked -kit -defer -map` at `-frames24` with each of
+  the sixteen sets of `-abs`, `-lean`, `-perf` and the fill `-lazy
+  -restore2`, in the four jobs `linked` of the workflow: the kit, the 20
+  tunes of the deferred starts, the 33 that map a value and the 13 that
+  cut a source on the players linked for them. A tune's effects pick the
+  deferred start and the lookup, so the sixteen sets run the 32 cores of a
+  linked player, each with and without the fill.
 - The rig's `-generated` plays tunes its generator draws over the rows
   the specification allows, each written through `ymxs-to-ymxr` and
   following every rule of YMXS's check: starts of each source shape on

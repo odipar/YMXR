@@ -24,7 +24,7 @@ func invocation() (*tool.Tool, []string, []string) {
 	help.Of("ymxs-to-prg", os.Args[1:])
 	t, args := tool.Of("ymxs-to-prg", os.Args[1:], flags.PackingFlags...)
 	files, args := flags.Files(args)
-	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Lazy,
+	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Fills,
 		flags.Clocks)
 	return t, files, args
 }

@@ -9,7 +9,9 @@ import org.ymxs.tool.Tool;
  * {@code ymxr-bind}: a tune file on standard input, its bound tune
  * ({@link Bound}) on standard output, which is the layout the player
  * reads. A tune file this does not bind, one of another version for one,
- * is a line on standard error and an exit of 1.
+ * is a line on standard error and an exit of 1. {@code -lazy} and
+ * {@code -restoreG} fill in the claims of the implicit timers, as the
+ * SNDH writers do (doc/claims.md 4.3).
  */
 final class Bind {
 
@@ -19,9 +21,11 @@ final class Bind {
     public static void main(String[] args) {
         Help.of("ymxr-bind", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        // -silent and -help are its flags: any other argument is a wrong call
-        Tool tool = Tool.of("ymxr-bind", flags, Help.FLAGS.toArray(new String[0]));
-        Ymxs.only(tool, flags);
+        // -silent, -help and the two fills are its flags: any other
+        // argument is a wrong call
+        Tool tool = Tool.of("ymxr-bind", flags, Sndh.FILLS);
+        Ymxs.only(tool, flags, Sndh.FILLS);
+        Claims.Fill fill = Sndh.fill(tool, flags);
         Report report = new Report(tool.reports());
         byte[] tune = tool.bytes();
         if (Multi.is(tune)) {
@@ -31,7 +35,7 @@ final class Bind {
         byte[] bound;
         try {
             read(report, tune);
-            bound = Bound.of(tune);
+            bound = Bound.of(tune, fill);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
@@ -73,7 +77,8 @@ final class Bind {
         report.row("the reader's image", "at " + image + ", "
                 + Report.count(ends - image, "byte", "bytes"));
         if (sources > 0) {
-            int first = Tune.getLong(bound, Bound.indexAt(file.version())) & ~Tune.COUNTED;
+            int first = Tune.getLong(bound, Bound.indexAt(Tune.getWord(bound, 4)))
+                    & ~Tune.COUNTED;
             report.row("the source tables", sources + " of "
                     + Report.count(image - first, "byte", "bytes"));
         }
@@ -82,9 +87,27 @@ final class Bind {
                     + file.transformations().size() + " of "
                     + Report.count(bound.length - block, "byte", "bytes"));
         }
+        if ((bound[Bound.SYNC_AT] & Bound.CLAIM_MARK) != 0) {
+            int at = Bound.indexAt(Tune.getWord(bound, 4)) + 4 * sources;
+            int init = bound[at + 2];
+            report.row("the claim list", "at " + at + ", "
+                    + Report.count(Tune.getWord(bound, at), "entry", "entries")
+                    + (init == 0 ? "" : ", the claims at init of " + effects(init)));
+        }
         report.row("the state block", Report.count(state, "byte", "bytes")
                 + ", which the host finds the workspace for");
         report.row("in all", Report.count(bound.length, "byte", "bytes") + ", "
                 + (bound.length - tune.length) + " over the tune file");
+    }
+
+    /** The effects of a byte, bit i for effect i, as a list in words. */
+    private static String effects(int bits) {
+        List<String> named = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            if ((bits & 1 << i) != 0) {
+                named.add(String.valueOf(i));
+            }
+        }
+        return (named.size() == 1 ? "effect " : "effects ") + String.join(", ", named);
     }
 }

@@ -8,13 +8,12 @@
 ;   +8   play  one tune row
 ;
 ; Init saves timer vectors, control and interrupt bits, and vector $60.
-; Exit restores vector $60 and the timers claimed by this tune. Timers
-; outside the tune remain available to the host. Data registers read the
-; live count rather than the reload value, so a host restores reloads
-; separately when required. With lazy claims (YMXR_LAZY=1, doc/lazy.md)
-; the player keeps each timer at its claim and restores it at stop, so
-; init keeps vector $60 alone, before the player's init, and exit
-; restores it after the player's stop.
+; Exit restores vector $60 and the implicit timers claimed by this tune.
+; Timers outside the tune remain available to the host. Data registers
+; read the live count rather than the reload value, so a host restores
+; reloads separately when required. The player keeps each explicit timer
+; at its claim and restores it at stop (SPEC.md 3.6), before exit
+; restores vector $60.
 ;
 ; Descriptor offsets from the core's first byte:
 ;
@@ -28,7 +27,7 @@
 ;          bit 2  program-counter source reads, YMXR_PCREL=1
 ;          bit 3  deferred starts, YMXR_DEFER=1; required by effects bit 4
 ;          bit 4  optional lookups, YMXR_MAP=1; required by effects bit 5
-;          bit 5  lazy claims, YMXR_LAZY=1
+;          bit 5  0; lazy claims, YMXR_LAZY=1, in release 0.26.0
 ;   +24  state-byte offset: bit 0 while playing, bit 1 after a tune ends
 ;   +26  source-reach origin: first handler with lookup support, else 0
 ;   +28  patched subtune-table offset: word count, then one long per tune
@@ -41,15 +40,10 @@
 ; signed-word reach of the origin at +26. Init aligns workspace to four
 ; bytes; tools reserve two extra bytes for an SNDH loaded even.
 
-; The lookup switch and the lazy claims, read before the player is
-; included below.
+; The lookup switch, read before the player is included below.
                 .if     ^^defined YMXR_MAP
                 .else
 YMXR_MAP        equ     0
-                .endif
-                .if     ^^defined YMXR_LAZY
-                .else
-YMXR_LAZY       equ     0
                 .endif
 
 ; The bounds of a piece, for the pieces of this code before the player's:
@@ -64,7 +58,7 @@ sndh_core:
                 dc.w    1
                 dc.w    YMXR_VERSION
                 dc.w    YMXR_FIXED
-                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_LAZY<<5)
+                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)
                                         ; flags: monitor, lean, PC-relative,
                                         ; deferred start, optional lookup
                 dc.w    sndh_state-sndh_core
@@ -187,12 +181,16 @@ sndh_init:
                 beq.s   .fresh
                 bsr     sndh_stop               ; an init without an exit
 .fresh:
-                .if     YMXR_LAZY
-; The vector at $60 first, as below: with lazy claims the player's init
-; claims the timers of row 0's effects, and the claims at later rows come
-; from play.
-                bsr     sndh_spur
-                .else
+; The vector at $60, the 68000's spurious interrupt, before the player's
+; init claims a timer. The MFP raises an interrupt and the 68000
+; acknowledges it an instruction or more later, and a write of the
+; player's that clears the pending bit or the enable bit inside that
+; window leaves the MFP with no vector to place on the bus: the 68000
+; runs exception 24 rather than the timer's handler. The handler above
+; returns from it, since the tick it would have run is the one the write
+; cancelled. Raising the interrupt level around the write is no
+; substitute: an acknowledge the 68000 has begun runs to its end at any
+; level. The host's vector is back at exit.
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 lea     sndh_saved(pc),a5
@@ -207,8 +205,10 @@ sndh_init:
                 move.b  $FFFFFA09.w,SAV_IER+1(a5)
                 move.b  $FFFFFA13.w,SAV_IMR(a5)
                 move.b  $FFFFFA15.w,SAV_IMR+1(a5)
+                move.l  $60.w,SAV_SPUR(a5)
+                lea     sndh_spurious(pc),a1
+                move.l  a1,$60.w
                 move.w  (sp)+,sr
-                .endif
 
 ; The subtune's bound tune, and the workspace.
                 lea     sndh_core(pc),a0
@@ -234,16 +234,21 @@ sndh_init:
                 .endif
                 bsr     YMXR_init
                 tst.l   d0
-                .if     YMXR_LAZY
                 bpl.s   .playing
                 lea     sndh_saved(pc),a5       ; no tune: the host's $60
                 move.l  SAV_SPUR(a5),$60.w      ; back
-                bra.s   .done
-.playing:       move.b  #1,(a6)
-                .else
-                bmi.w   .done
+                bra.w   .done
 
-; The timers the player claimed: effects 0 to 3 run Timers A, D, B, C.
+; The implicit timers the player claimed: effects 0 to 3 run Timers A, D,
+; B, C. The player restores each explicit timer itself (SPEC.md 4.7), and
+; the test that leaves them out is a piece of the claims block.
+.playing:
+                PIECE   claims_8
+                bsr     sndh_workspace
+                move.b  WS_CLAIM+CL_EXPLICIT(a1),d0
+                not.b   d0
+                and.b   d0,d6
+                ENDPIECE claims_8
                 moveq   #0,d2
                 PIECE   effect0_6
                 CLAIMS  0,0
@@ -258,40 +263,9 @@ sndh_init:
                 CLAIMS  3,2
                 ENDPIECE effect3_6
                 move.b  d2,sndh_claims-sndh_state(a6)
-
-; The vector at $60, the 68000's spurious interrupt. The MFP raises an
-; interrupt and the 68000 acknowledges it an instruction or more later,
-; and a write of the player's that clears the pending bit or the enable
-; bit inside that window leaves the MFP with no vector to place on the
-; bus: the 68000 runs exception 24 rather than the timer's handler. The
-; handler below returns from it, since the tick it would have run is the
-; one the write cancelled. Raising the interrupt level around the write
-; is no substitute: an acknowledge the 68000 has begun runs to its end at
-; any level. The host's vector is back at exit.
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                lea     sndh_saved(pc),a5
-                move.l  $60.w,SAV_SPUR(a5)
-                lea     sndh_spurious(pc),a1
-                move.l  a1,$60.w
-                move.w  (sp)+,sr
                 move.b  #1,(a6)
-                .endif
 .done:          movem.l (sp)+,d0-d7/a0-a6
                 rts
-
-                .if     YMXR_LAZY
-; The host's vector at $60 kept, and the rte written there. a1 and a5
-; clobbered.
-sndh_spur:      move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                lea     sndh_saved(pc),a5
-                move.l  $60.w,SAV_SPUR(a5)
-                lea     sndh_spurious(pc),a1
-                move.l  a1,$60.w
-                move.w  (sp)+,sr
-                rts
-                .endif
 
 ; ------------------------------------------------------------------ stop
 
@@ -308,7 +282,6 @@ sndh_stop:
                 move.b  sndh_claims-sndh_state(a6),d2
                 lea     sndh_saved(pc),a5
                 move.l  SAV_SPUR(a5),$60.w
-                .if     YMXR_LAZY=0
                 PIECE   effect0_7
                 PUTBACK 0,$134,$FFFFFA19,$F0,0,$FFFFFA07,5,SAV_IER
                 ENDPIECE effect0_7
@@ -321,7 +294,6 @@ sndh_stop:
                 PIECE   effect1_7
                 PUTBACK 3,$110,$FFFFFA1D,$F0,2,$FFFFFA09,4,SAV_IER+1
                 ENDPIECE effect1_7
-                .endif
                 move.w  (sp)+,sr
                 rts
 
