@@ -1,0 +1,38 @@
+ymxr-prg: an SNDH file, or tune files and multi files, to an Atari ST
+program
+
+usage: ymxr-prg [flag ...] < tune.sndh > TUNE.PRG
+       ymxr-prg [flag ...] [tune.ymxr ...] > TUNE.PRG
+
+Reads an SNDH file of ymxr-sndh on standard input, or tune files and
+multi files, named or on standard input, which it links as ymxr-sndh
+does. It writes a TOS program around the SNDH file, which lists the
+subtunes and plays the one a key selects.
+
+flags:
+  -rROWS      play ROWS rows and stop; 0, the default, plays until SPACE
+              or ESC
+  -pal        play from the VBL on a 50 Hz colour display, and from
+              Timer C on another
+  -vbl        play from the VBL
+  -tc         play from Timer C
+  -silent     leave out the report and the summary line
+  -help       this text; -h and --help as well
+
+flags of a tune file or a multi file, as ymxr-sndh reads them:
+  -tTITLE     the title; the first tune's name by default
+  -cCOMPOSER  the composer
+  -wWRITER    the converter
+  -perf       the core with the raster monitor in
+  -lean       the core whose ticks omit the level drop and the end of
+              interrupt
+  -pcrel      the core whose ticks read a row through the program counter
+  -abs        the core whose ticks read a row through an address
+  -lazy       the core that claims each timer a call before the first
+              row of its effect, and writes the host's settings back at
+              stop
+  -carried    the full core the switches select, in place of the core
+              linked for the tunes
+
+doc/tools.md 13 defines the tool:
+https://github.com/odipar/YMXR/blob/main/doc/tools.md

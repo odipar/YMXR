@@ -17,8 +17,11 @@ final class Bind {
     }
 
     public static void main(String[] args) {
+        Help.of("ymxr-bind", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-bind", flags);
+        // -silent and -help are its flags: any other argument is a wrong call
+        Tool tool = Tool.of("ymxr-bind", flags, Help.FLAGS.toArray(new String[0]));
+        Ymxs.only(tool, flags);
         Report report = new Report(tool.reports());
         byte[] tune = tool.bytes();
         if (Multi.is(tune)) {

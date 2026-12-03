@@ -8,15 +8,18 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
+	help.Of("ymxs-to-ymxr", os.Args[1:])
 	t, args := tool.Of("ymxs-to-ymxr", os.Args[1:], flags.PackingFlags...)
+	files, args := flags.Files(args)
 	flags.Only(t, args, flags.PackingFlags)
 	said := report.Of(t.Reports())
-	multi := flags.Read(t)
+	multi := flags.Read(t, files)
 	tunes := flags.TuneFiles(t, multi, flags.PackingOf(t, args), said)
 	file := tunes[0]
 	if len(tunes) > 1 {

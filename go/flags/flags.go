@@ -8,6 +8,7 @@ package flags
 
 import (
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 
@@ -179,23 +180,67 @@ func RowsOf(t *tool.Tool, args []string, none int64) int64 {
 	return none
 }
 
-// Read is the multi on standard input, read and checked. A text that is
-// not this form, or a structure no player plays, exits 1.
+// Files splits the arguments: the files named, each argument that begins
+// with a character other than -, and the flags.
+func Files(args []string) (files, rest []string) {
+	for _, arg := range args {
+		if strings.HasPrefix(arg, "-") {
+			rest = append(rest, arg)
+		} else {
+			files = append(files, arg)
+		}
+	}
+	return files, rest
+}
+
+// Read is the multi of the structures the call names, read and checked:
+// those of the files named, one file after another, else those of
+// standard input. A text is every structure in it, one after another, as
+// ymxs-merge reads several concatenated (YMXS, doc/tools.md 8.1), and the
+// multi is their tunes in that order. A file that fails to read exits 2; a
+// text that is not this form, or a structure no player plays, exits 1,
+// the file's name before the message where files are named.
 //
 // A structure that plays, but not as written, produces the warnings of
 // YMXS, SPEC.md 6 on standard error and passes: every tool that reads a
 // tune reports those, so a fault a writer left in is named where the tune
 // is used rather than only where it is checked.
-func Read(t *tool.Tool) ymxs.Multi {
-	multi, err := text.Read(t.Text())
-	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+func Read(t *tool.Tool, files []string) ymxs.Multi {
+	var tunes []ymxs.Tune
+	if len(files) == 0 {
+		tunes = tunesOf(t, "", t.Text())
 	}
-	if faults := check.Multi(multi); len(faults) > 0 {
-		t.Wrong(tool.Wrong, strings.Join(faults, "\n"))
+	for _, name := range files {
+		read, err := os.ReadFile(name)
+		if err != nil {
+			t.Wrong(tool.Failed, "cannot read "+name+": "+err.Error())
+		}
+		tunes = append(tunes, tunesOf(t, name+": ", string(read))...)
 	}
+	multi := ymxs.Multi{Tunes: tunes}
 	t.Warnings(multi)
 	return multi
+}
+
+// tunesOf is the tunes of every structure in said, each checked, and an
+// exit of 1 with the message after named where one is wrong. A text with
+// no structure in it is not JSON.
+func tunesOf(t *tool.Tool, named, said string) []ymxs.Tune {
+	read, err := text.ReadAll(said)
+	if err != nil {
+		t.Wrong(tool.Wrong, named+err.Error())
+	}
+	if len(read) == 0 {
+		t.Wrong(tool.Wrong, named+"this is not JSON: EOF")
+	}
+	var tunes []ymxs.Tune
+	for _, multi := range read {
+		if faults := check.Multi(multi); len(faults) > 0 {
+			t.Wrong(tool.Wrong, named+strings.Join(faults, "\n"))
+		}
+		tunes = append(tunes, multi.Tunes...)
+	}
+	return tunes
 }
 
 // TuneFiles is one tune file a tune, in the multi's order. A multi of

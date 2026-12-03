@@ -3,6 +3,7 @@
 package ymxrsndh
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"strings"
@@ -11,15 +12,36 @@ import (
 
 	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
+	help.Of("ymxr-sndh", os.Args[1:])
 	t, args := tool.Of("ymxr-sndh", os.Args[1:], append(append(append([]string(nil),
 		flags.Tags...), flags.Links...), flags.Lazy...)...)
+	files, args := flags.Files(args)
 	flags.Only(t, args, flags.Tags, flags.Links, flags.Lazy)
+	options := OptionsOf(t, args)
+	said := report.Of(t.Reports())
+	var read Tunes
+	if len(files) == 0 {
+		read = TunesOf(t, t.Bytes())
+	} else {
+		read = TunesOfFiles(t, files)
+	}
+	out := Linked(t, options, read, said)
+	t.Report(report.Count(len(out), "byte", "bytes") + ", " +
+		report.Count(len(read.Tunes), "subtune", "subtunes"))
+	t.WriteBytes(out)
+}
+
+// OptionsOf is the SNDH options the flags of ymxr-sndh ask for, which
+// ymxr-prg reads of a tune file or a multi file, the title empty where -t
+// names none. The caller has read the flags against those of its tool.
+func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 	options := sndh.Options{Asked: flags.AskedOf(t, args), Link: true}
 	for _, flag := range args {
 		switch {
@@ -35,8 +57,9 @@ func Main() {
 			options.Ticks = sndh.Absolute
 		case flag == "-carried":
 			options.Link = false
-		case flag == "-vbl" || flag == "-tc":
-			// the clock asked for, read by AskedOf above
+		case flag == "-vbl" || flag == "-tc" || flag == "-pal" || strings.HasPrefix(flag, "-r"):
+			// the clock asked for, read by AskedOf above, and the flags of
+			// ymxr-prg, which that tool reads
 		case strings.HasPrefix(flag, "-copies"):
 			t.Usage("not a flag of the tool: " + flag + "; a tune file is packed already")
 		case strings.HasPrefix(flag, "-t"):
@@ -47,36 +70,85 @@ func Main() {
 			options.Converter = flag[2:]
 		}
 	}
-	said := report.Of(t.Reports())
-	file := t.Bytes()
-	var tunes [][]byte
-	var names []string
-	if ymxr.IsMulti(file) {
-		read, err := ymxr.ReadMulti(file)
-		if err != nil {
-			t.Wrong(tool.Wrong, err.Error())
-		}
-		tunes, names = read.Tunes, read.Names
-	} else {
-		tunes, names = [][]byte{file}, []string{""}
+	return options
+}
+
+// Tunes is the subtunes of the files read, each with its name.
+type Tunes struct {
+	Tunes [][]byte
+	Names []string
+}
+
+// IsTunes is whether a file is a tune file or a multi file, which
+// ymxr-sndh reads, by its first four bytes.
+func IsTunes(file []byte) bool {
+	return ymxr.IsMulti(file) || bytes.HasPrefix(file, []byte("YMXR"))
+}
+
+// TunesOf is the subtunes of a file on standard input: a tune file, one
+// subtune without a name, or a multi file, its tunes and the names it
+// records.
+func TunesOf(t *tool.Tool, file []byte) Tunes {
+	if !ymxr.IsMulti(file) {
+		return Tunes{Tunes: [][]byte{file}, Names: []string{""}}
 	}
-	if options.Title == "" {
-		options.Title = "(untitled)"
-		if strings.TrimSpace(names[0]) != "" {
-			options.Title = names[0]
-		}
-	}
-	if len(tunes) > 1 {
-		options.Names = names
-	}
-	out, err := sndh.Of(tunes, options)
+	read, err := ymxr.ReadMulti(file)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
-	made(said, options, names, tunes, out)
-	t.Report(report.Count(len(out), "byte", "bytes") + ", " +
-		report.Count(len(tunes), "subtune", "subtunes"))
-	t.WriteBytes(out)
+	return Tunes{Tunes: read.Tunes, Names: read.Names}
+}
+
+// TunesOfFiles is the subtunes of the files named, in order: a tune file
+// one, named by the name it records, else by the stem of its file name, as
+// ymxr-multi names it, and a multi file its tunes and the names it
+// records. A file that fails to read exits 2; a multi file the reader
+// rejects exits 1, the file's name before the message.
+func TunesOfFiles(t *tool.Tool, files []string) Tunes {
+	var out Tunes
+	for _, name := range files {
+		file, err := os.ReadFile(name)
+		if err != nil {
+			t.Wrong(tool.Failed, "cannot read "+name+": "+err.Error())
+		}
+		if ymxr.IsMulti(file) {
+			read, err := ymxr.ReadMulti(file)
+			if err != nil {
+				t.Wrong(tool.Wrong, name+": "+err.Error())
+			}
+			out.Tunes = append(out.Tunes, read.Tunes...)
+			out.Names = append(out.Names, read.Names...)
+			continue
+		}
+		recorded := ymxr.TuneName(file)
+		if recorded == "" {
+			recorded = ymxr.Stem(name)
+		}
+		out.Tunes = append(out.Tunes, file)
+		out.Names = append(out.Names, recorded)
+	}
+	return out
+}
+
+// Linked is the SNDH file of the subtunes read, as the options ask for
+// it, and its report. The title is the first subtune's name unless -t
+// names one, and the subtunes are named where there are several.
+func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report) []byte {
+	if options.Title == "" {
+		options.Title = "(untitled)"
+		if strings.TrimSpace(read.Names[0]) != "" {
+			options.Title = read.Names[0]
+		}
+	}
+	if len(read.Tunes) > 1 {
+		options.Names = read.Names
+	}
+	out, err := sndh.Of(read.Tunes, options)
+	if err != nil {
+		t.Wrong(tool.Wrong, err.Error())
+	}
+	made(said, options, read.Names, read.Tunes, out)
+	return out
 }
 
 // made says what the file was made of: the core that went under the

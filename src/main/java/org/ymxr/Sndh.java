@@ -888,9 +888,31 @@ final class Sndh {
      * settings of it at stop (doc/lazy.md).
      */
     public static void main(String[] args) {
+        Help.of("ymxr-sndh", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-sndh", flags, read(read(Ymxs.TAGS, LINKS), LAZY));
+        List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.TAGS, LINKS, LAZY);
+        Call call = call(tool, flags);
+        Report report = new Report(tool.reports());
+        Tunes read = files.isEmpty() ? tunes(tool, tool.bytes()) : tunes(tool, files);
+        byte[] sndh = linked(tool, call, read, report);
+        tool.report(Report.count(sndh.length, "byte", "bytes") + ", "
+                + Report.count(read.tunes().size(), "subtune", "subtunes"));
+        Out.write(tool, sndh);
+    }
+
+    /** The flags of {@code ymxr-sndh}, which {@code ymxr-prg} reads of a
+     *  tune file or a multi file: the tags they name, null where they name
+     *  none, the core's switches and the clock asked for. */
+    record Call(@Nullable String title, @Nullable String composer, @Nullable String writer,
+                boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
+                boolean lazy) {
+    }
+
+    /** The flags of {@code ymxr-sndh} in {@code flags}, which the caller
+     *  has read against the flags of its tool. */
+    static Call call(Tool tool, List<String> flags) {
         @Nullable String title = null;
         @Nullable String composer = null;
         @Nullable String writer = null;
@@ -916,8 +938,10 @@ final class Sndh {
             } else if (flag.startsWith("-copies")) {
                 throw tool.usage("not a flag of the tool: " + flag
                         + "; a tune file is packed already");
-            } else if (flag.equals("-vbl") || flag.equals("-tc")) {
-                // the clock asked for, read by Ymxs.asked above
+            } else if (flag.equals("-vbl") || flag.equals("-tc") || flag.equals("-pal")
+                    || flag.startsWith("-r")) {
+                // the clock asked for, read by Ymxs.asked above, and the
+                // flags of ymxr-prg, which that tool reads
                 continue;
             } else if (flag.startsWith("-t")) {
                 title = flag.substring(2);
@@ -927,29 +951,82 @@ final class Sndh {
                 writer = flag.substring(2);
             }
         }
-        Report report = new Report(tool.reports());
-        byte[] file = tool.bytes();
-        List<byte[]> tunes;
-        List<String> names;
-        if (Multi.is(file)) {
-            Multi.Read read;
-            try {
-                read = Multi.read(file);
-            } catch (IllegalArgumentException wrong) {
-                throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
-            }
-            tunes = read.tunes();
-            names = read.names();
-        } else {
-            tunes = List.of(file);
-            names = List.of("");
+        return new Call(title, composer, writer, monitor, lean, ticks, asked, link, lazy);
+    }
+
+    /** The subtunes of the files read, each with its name. */
+    record Tunes(List<byte[]> tunes, List<String> names) {
+    }
+
+    /** Whether {@code file} is a tune file or a multi file, which
+     *  {@code ymxr-sndh} reads, by its first four bytes. */
+    static boolean tunes(byte[] file) {
+        return Multi.is(file) || file.length >= 4
+                && new String(file, 0, 4, StandardCharsets.ISO_8859_1).equals("YMXR");
+    }
+
+    /** The subtunes of a file on standard input: a tune file, one subtune
+     *  without a name, or a multi file, its tunes and the names it
+     *  records. */
+    static Tunes tunes(Tool tool, byte[] file) {
+        if (!Multi.is(file)) {
+            return new Tunes(List.of(file), List.of(""));
         }
+        try {
+            Multi.Read read = Multi.read(file);
+            return new Tunes(read.tunes(), read.names());
+        } catch (IllegalArgumentException wrong) {
+            throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
+        }
+    }
+
+    /** The subtunes of the files named, in order: a tune file one, named by
+     *  the name it records, else by the stem of its file name, as
+     *  {@code ymxr-multi} names it, and a multi file its tunes and the
+     *  names it records. A file that fails to read exits 2; a multi file
+     *  the reader rejects exits 1, the file's name before the message. */
+    static Tunes tunes(Tool tool, List<String> files) {
+        List<byte[]> tunes = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        for (String name : files) {
+            byte[] file;
+            try {
+                file = java.nio.file.Files.readAllBytes(java.nio.file.Path.of(name));
+            } catch (java.io.IOException failed) {
+                throw tool.wrong(Tool.FAILED, "cannot read " + name + ": "
+                        + failed.getMessage());
+            }
+            if (Multi.is(file)) {
+                try {
+                    Multi.Read read = Multi.read(file);
+                    tunes.addAll(read.tunes());
+                    names.addAll(read.names());
+                } catch (IllegalArgumentException wrong) {
+                    throw tool.wrong(Tool.WRONG, name + ": " + wrong.getMessage());
+                }
+            } else {
+                String recorded = Tune.name(file);
+                tunes.add(file);
+                names.add(!recorded.isEmpty() ? recorded : Multi.stem(name));
+            }
+        }
+        return new Tunes(tunes, names);
+    }
+
+    /** The SNDH file of the subtunes read, as the flags of
+     *  {@code ymxr-sndh} ask for it, and its report. The title is the
+     *  first subtune's name unless {@code -t} names one, and the subtunes
+     *  are named where there are several. */
+    static byte[] linked(Tool tool, Call call, Tunes read, Report report) {
+        List<byte[]> tunes = read.tunes();
+        List<String> names = read.names();
+        String title = call.title();
         if (title == null) {
             title = names.get(0).isBlank() ? "(untitled)" : names.get(0);
         }
-        Options options = new Options(title, composer,
-                tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link, writer,
-                lazy);
+        Options options = new Options(title, call.composer(),
+                tunes.size() > 1 ? names : null, call.monitor(), call.lean(), call.ticks(),
+                call.asked(), call.link(), call.writer(), call.lazy());
         byte[] sndh;
         try {
             sndh = of(tunes, options);
@@ -957,9 +1034,7 @@ final class Sndh {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
         made(report, options, names, tunes, sndh);
-        tool.report(Report.count(sndh.length, "byte", "bytes") + ", "
-                + Report.count(tunes.size(), "subtune", "subtunes"));
-        Out.write(tool, sndh);
+        return sndh;
     }
 
     /** What the file was made of: the core that went under the tunes,

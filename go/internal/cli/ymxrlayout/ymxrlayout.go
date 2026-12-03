@@ -9,12 +9,17 @@ import (
 
 	"github.com/odipar/ymxs/go/tool"
 
+	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
 )
 
 func Main() {
-	t, _ := tool.Of("ymxr-layout", os.Args[1:])
+	help.Of("ymxr-layout", os.Args[1:])
+	// -silent and -help are its flags: any other argument is a wrong call
+	t, args := tool.Of("ymxr-layout", os.Args[1:], help.Flags...)
+	flags.Only(t, args)
 	file := t.Bytes()
 	said := report.Of(t.Reports())
 	record, err := sndh.Layout(file)

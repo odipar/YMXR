@@ -1,0 +1,16 @@
+ymxr-layout: the parts of a multi file, a bound tune, an SNDH file or a
+program
+
+usage: ymxr-layout [flag ...] < tune.sndh > layout.jsonl
+
+Reads a multi file, a bound tune, an SNDH file or a TOS program on
+standard input and writes its record of BINARIES.md 6, a line of JSON a
+part: the tags, the core's descriptor, the subtunes, each bound tune and
+its sources, the images and the workspace.
+
+flags:
+  -silent     leave out the report and the summary line
+  -help       this text; -h and --help as well
+
+doc/tools.md 9 defines the tool:
+https://github.com/odipar/YMXR/blob/main/doc/tools.md

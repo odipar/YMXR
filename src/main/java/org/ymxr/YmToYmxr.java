@@ -182,6 +182,7 @@ public final class YmToYmxr {
     }
 
     public static void main(String[] args) {
+        Help.of("ym-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxr", flags, "-k", "-m", "-copies", "-r");
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.ROWS);

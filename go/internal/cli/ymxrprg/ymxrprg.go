@@ -5,23 +5,63 @@ package ymxrprg
 import (
 	"fmt"
 	"os"
+	"slices"
+	"strings"
 
 	"github.com/odipar/ymxs/go/tool"
 
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
+	"github.com/odipar/ymxr/go/internal/cli/ymxrsndh"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
+// Main reads the files named, else standard input. A file that begins
+// YMXR or YMXM, and every file where several are named, is a tune file or
+// a multi file, linked as ymxr-sndh links it at the flags of that tool;
+// one file of another kind is the SNDH file, and a flag of ymxr-sndh
+// beside it is a wrong call.
 func Main() {
+	help.Of("ymxr-prg", os.Args[1:])
 	t, args := tool.Of("ymxr-prg", os.Args[1:], flags.Rows...)
-	flags.Only(t, args, flags.Rows, flags.Clocks)
+	files, args := flags.Files(args)
+	flags.Only(t, args, flags.Rows, flags.Clocks, flags.Tags, flags.Links, flags.Lazy)
 	rows := flags.RowsOf(t, args, 0)
 	asked := flags.AskedOf(t, args)
 	pal := flags.PalOf(t, args)
+	options := ymxrsndh.OptionsOf(t, args)
 	said := report.Of(t.Reports())
-	file := t.Bytes()
+	var one []byte
+	switch len(files) {
+	case 0:
+		one = t.Bytes()
+	case 1:
+		read, err := os.ReadFile(files[0])
+		if err != nil {
+			t.Wrong(tool.Failed, "cannot read "+files[0]+": "+err.Error())
+		}
+		one = read
+	}
+	var file []byte
+	if one != nil && !ymxrsndh.IsTunes(one) {
+		for _, flag := range args {
+			if !strings.HasPrefix(flag, "-r") && !slices.Contains(flags.Clocks, flag) {
+				t.Usage(flag + " is a flag of a tune file or a multi file," +
+					" and the input is an SNDH file")
+			}
+		}
+		file = one
+	} else {
+		var read ymxrsndh.Tunes
+		if len(files) == 0 {
+			read = ymxrsndh.TunesOf(t, one)
+		} else {
+			read = ymxrsndh.TunesOfFiles(t, files)
+		}
+		file = ymxrsndh.Linked(t, options, read, said)
+	}
 	prg, err := sndh.ProgramPAL(file, rows, asked, pal)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())

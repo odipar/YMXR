@@ -1,6 +1,6 @@
 # The YMXR tools as WebAssembly
 
-The twelve tools of YMXR and YMXS's `ymxs-check` as one WebAssembly
+The sixteen tools, twelve of YMXR and four of YMXS, as one WebAssembly
 module, `ymxr.wasm`, and the scripts that run it in a web page and under
 Node. A run is the tool's executable run once: its flags, standard input
 in, standard output and the exit code out, and standard error a line at
@@ -9,7 +9,7 @@ and its section 20.5 the module.
 
 | file | what it is |
 |---|---|
-| `ymxr.wasm` | the twelve tools and `ymxs-check`, a WASI command module: the first argument is the tool, the rest its flags |
+| `ymxr.wasm` | the sixteen tools, a WASI command module: the first argument is the tool, the rest its flags |
 | `ymxr.js` | the module's interface in a page: `run`, which runs a tool in a Web Worker |
 | `ymxr-worker.js` | the Web Worker `ymxr.js` starts |
 | `ymxr-wasi.js` | the WASI functions the module imports, for the worker and for Node |

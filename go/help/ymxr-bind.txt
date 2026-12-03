@@ -1,0 +1,14 @@
+ymxr-bind: a tune file to a bound tune
+
+usage: ymxr-bind [flag ...] < tune.ymxr > tune.ymxb
+
+Reads a tune file on standard input and writes its bound tune
+(BINARIES.md 1): DTX's reader for the table in place of the table, the
+form a player core plays.
+
+flags:
+  -silent     leave out the report and the summary line
+  -help       this text; -h and --help as well
+
+doc/tools.md 10 defines the tool:
+https://github.com/odipar/YMXR/blob/main/doc/tools.md

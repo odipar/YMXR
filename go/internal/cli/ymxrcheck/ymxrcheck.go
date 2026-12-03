@@ -14,6 +14,7 @@ import (
 
 	"github.com/odipar/ymxr/go/check"
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/ym"
 	"github.com/odipar/ymxr/go/ymxr"
@@ -37,6 +38,7 @@ type result struct {
 }
 
 func Main() {
+	help.Of("ymxr-check", os.Args[1:])
 	t, args := tool.Of("ymxr-check", os.Args[1:], "-k", "-m", "-r", "-copies")
 	var reads, named []string
 	for _, arg := range args {

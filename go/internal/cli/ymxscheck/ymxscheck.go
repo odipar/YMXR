@@ -1,10 +1,8 @@
-// Package ymxscheck is YMXS's tool ymxs-check, for the WebAssembly module
-// (wasm/), which runs it by name in a page, where YMXS's executable cannot
-// run. Main is the main of YMXS's cmd/ymxs-check at the version go.mod
-// requires, line for line and over the same packages, so the module
-// writes what that executable writes; WasmTest reads the two against one
-// another. YMXS's releases ship the executable, and YMXR's ship it in the
-// module alone.
+// Package ymxscheck is YMXS's tool ymxs-check: cmd/ymxs-check runs it as an
+// executable, and the WebAssembly module (wasm/) runs it by name. Main is
+// the main of YMXS's cmd/ymxs-check at the version go.mod requires, line for
+// line and over the same packages, with -help, -h and --help read first
+// (doc/tools.md 22).
 package ymxscheck
 
 import (
@@ -13,9 +11,12 @@ import (
 	"github.com/odipar/ymxs/go/text"
 	"github.com/odipar/ymxs/go/tool"
 	"github.com/odipar/ymxs/go/ymxs"
+
+	"github.com/odipar/ymxr/go/help"
 )
 
 func Main() {
+	help.Of("ymxs-check", os.Args[1:])
 	t, _ := tool.Of("ymxs-check", os.Args[1:])
 	said := t.Text()
 	multi, err := text.Read(said)

@@ -8,13 +8,18 @@ import (
 
 	"github.com/odipar/ymxs/go/tool"
 
+	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
 func Main() {
-	t, _ := tool.Of("ymxr-bind", os.Args[1:])
+	help.Of("ymxr-bind", os.Args[1:])
+	// -silent and -help are its flags: any other argument is a wrong call
+	t, args := tool.Of("ymxr-bind", os.Args[1:], help.Flags...)
+	flags.Only(t, args)
 	said := report.Of(t.Reports())
 	tune := t.Bytes()
 	if ymxr.IsMulti(tune) {

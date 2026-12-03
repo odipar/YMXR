@@ -351,6 +351,7 @@ final class Check {
      * for minutes.
      */
     public static void main(String[] args) {
+        Help.of("ymxr-check", args);
         List<String> args2 = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-check", args2, "-k", "-m", "-r", "-copies");
         List<String> flags = new ArrayList<>();

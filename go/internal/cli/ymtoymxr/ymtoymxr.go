@@ -11,11 +11,13 @@ import (
 
 	"github.com/odipar/ymxr/go/convert"
 	"github.com/odipar/ymxr/go/flags"
+	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/ym"
 )
 
 func Main() {
+	help.Of("ym-to-ymxr", os.Args[1:])
 	t, args := tool.Of("ym-to-ymxr", os.Args[1:], "-k", "-m", "-copies", "-r")
 	flags.Only(t, args, flags.PackingFlags, flags.Rows)
 	// The call is read before the input is, so a flag that is not a number

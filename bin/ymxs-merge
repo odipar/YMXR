@@ -1,0 +1,3 @@
+#!/bin/sh
+# YMXS's ymxs-merge, with -help read first. doc/tools.md 22.
+exec "$(dirname -- "$0")/run" org.ymxr.YmxsMerge "$@"
