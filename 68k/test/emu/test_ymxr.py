@@ -4753,8 +4753,11 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                     # the handler of a target of a sync, and its path of
                     # copy from frame (68k/player/ticks.S, TICKW)
                     kind = ("synced copy " if copy else "synced ") + then
-                elif crun:
-                    # the counted handler of a cut, by the source's shape
+                elif crun and not copy:
+                    # the counted handler of a cut, by the source's shape;
+                    # copy from frame recut to its one row runs the same
+                    # handler, and its tick keeps the kind of copy from
+                    # frame, which copy_read reads against this handler's
                     kind = "cut %s%s %s" % ("mapped " if mapping else "",
                                             cut_shape(tune, read[0]), then)
                 if bin(tune.effects & 0x0F).count("1") == 1:
