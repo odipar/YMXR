@@ -1,12 +1,12 @@
 # The Java suite and the Python rigs, run by hand, in parallel jobs: the
 # suite but RigCallsTest; RigCallsTest but its matrix; the matrix of
-# sixty-four cores in eight jobs of eight; the sixteen sets of switches of
-# linked players in four jobs of four; the generated tunes on those sets
-# in two jobs of eight; the three runs that read performance.md back, a
-# job each; and the runs under Hatari. That is twenty jobs, as many as
-# GitHub runs at once for a public repository, after the job maven, which
-# fills the cache of the local Maven repository they restore. doc/tools.md
-# 19.2 lists them.
+# sixty-four runs of the cores in eight jobs of eight; the sixteen sets of
+# switches of linked players in four jobs of four; the generated tunes on
+# those sets in two jobs of eight; the three runs that read performance.md
+# back, a job each; and the runs under Hatari. That is twenty jobs, as
+# many as GitHub runs at once for a public repository, after the job
+# maven, which fills the cache of the local Maven repository they restore.
+# doc/tools.md 19.2 lists them.
 name: test
 
 # Off by default: no push and no pull request starts it. A caller starts
@@ -68,7 +68,8 @@ jobs:
       - name: RigCallsTest but its matrix, and no skip
         run: bin/suite -Dtest=RigCallsTest -Drig.shard=none
 
-  # The built tunes on the sixty-four cores, in eight shards of eight.
+  # The built tunes in the sixty-four runs of the cores, the thirty-two
+  # each with and without the fill, in eight shards of eight.
   # RigCallsTest's theShardsOfTheWorkflowAreEveryRunOnce, in the rig job,
   # reads that the shards of each matrix below are its runs, once each.
   cores:

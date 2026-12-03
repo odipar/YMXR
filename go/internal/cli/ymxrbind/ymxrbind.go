@@ -5,6 +5,7 @@ package ymxrbind
 import (
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/odipar/ymxs/go/tool"
 
@@ -17,9 +18,11 @@ import (
 
 func Main() {
 	help.Of("ymxr-bind", os.Args[1:])
-	// -silent and -help are its flags: any other argument is a wrong call
-	t, args := tool.Of("ymxr-bind", os.Args[1:], help.Flags...)
-	flags.Only(t, args)
+	// -silent, -help and the two fills are its flags: any other argument is
+	// a wrong call
+	t, args := tool.Of("ymxr-bind", os.Args[1:], flags.Fills...)
+	flags.Only(t, args, flags.Fills)
+	fill := flags.FillOf(t, args)
 	said := report.Of(t.Reports())
 	tune := t.Bytes()
 	if ymxr.IsMulti(tune) {
@@ -27,7 +30,7 @@ func Main() {
 			" one tune: ymxr-sndh reads a multi file")
 	}
 	read(said, tune)
-	bound, err := sndh.Bound(tune)
+	bound, err := sndh.BoundFilled(tune, fill)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
@@ -81,7 +84,7 @@ func bound_(said *report.Report, tune, bound []byte) {
 	said.Row("the reader's image", fmt.Sprintf("at %d, %s", image,
 		report.Count(ends-image, "byte", "bytes")))
 	if sources > 0 {
-		first := ymxr.GetLong(bound, sndh.BoundIndex(file.Version)) &^ ymxr.Counted
+		first := ymxr.GetLong(bound, sndh.BoundIndex(ymxr.GetWord(bound, 4))) &^ ymxr.Counted
 		said.Row("the source tables", fmt.Sprintf("%d of %s", sources,
 			report.Count(image-first, "byte", "bytes")))
 	}
@@ -89,8 +92,32 @@ func bound_(said *report.Report, tune, bound []byte) {
 		said.Row("the transformations", fmt.Sprintf("at %d, %d of %s", block,
 			len(file.Transformations), report.Count(len(bound)-block, "byte", "bytes")))
 	}
+	if bound[sndh.SyncAt]&sndh.ClaimMark != 0 {
+		at := sndh.BoundIndex(ymxr.GetWord(bound, 4)) + 4*sources
+		init := int(bound[at+2])
+		claims := ""
+		if init != 0 {
+			claims = ", the claims at init of " + effects(init)
+		}
+		said.Row("the claim list", fmt.Sprintf("at %d, %s%s", at,
+			report.Count(ymxr.GetWord(bound, at), "entry", "entries"), claims))
+	}
 	said.Row("the state block", report.Count(state, "byte", "bytes")+
 		", which the host finds the workspace for")
 	said.Row("in all", fmt.Sprintf("%s, %d over the tune file",
 		report.Count(len(bound), "byte", "bytes"), len(bound)-len(tune)))
+}
+
+// effects is the effects of a byte, bit i for effect i, as a list in words.
+func effects(bits int) string {
+	var named []string
+	for i := 0; i < 4; i++ {
+		if bits&(1<<i) != 0 {
+			named = append(named, fmt.Sprint(i))
+		}
+	}
+	if len(named) == 1 {
+		return "effect " + named[0]
+	}
+	return "effects " + strings.Join(named, ", ")
 }

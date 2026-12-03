@@ -726,8 +726,8 @@ class SyncTest {
         Tune.putLong(table, Tune.indexAt(Tune.SYNC) + 8, entry(file, 1));
         out.put("version 13 with source 3 other than copy from frame", table);
         byte[] later = file.clone();
-        Tune.putWord(later, 4, Tune.LENGTH + 1);
-        out.put("version 16 is not " + Tune.READS, later);
+        Tune.putWord(later, 4, Tune.CLAIM + 1);
+        out.put("version 17 is not " + Tune.READS, later);
         byte[] eleven = CutTest.file();
         eleven[Tune.EFFECTS_AT] |= (byte) Columns.COPIES;
         out.put("version 11 with bit 7 of the effects used set", eleven);

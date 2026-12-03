@@ -16,15 +16,24 @@ import org.dtx.Table;
  * used is set, copy from frame is source S, after them, and has none
  * (3.1.7). In versions 13 to 15 the effects carry {@link Columns#SYNCS},
  * in version 14 {@link Columns#EVENS} and in version 15
- * {@link Columns#LENGTHS} (3.3.5).
+ * {@link Columns#LENGTHS} (3.3.5); in version 16 {@link Columns#CLAIMS},
+ * and the two others as bits 15 and 14 of the word at 10 mark them (3.3).
  */
 record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table table,
                 List<Table> sources, List<Boolean> counted, List<byte[]> transformations,
-                List<Cut> cuts) {
+                List<Cut> cuts, Claims claims) {
 
     /** A cut of the index: its first row and its last row, each a long the
      *  file reads as 0 to 4,294,967,295 (SPEC.md 3.5). */
     record Cut(long first, long last) {
+    }
+
+    /** The tune with {@code list} in place of its claim list, the list a
+     *  tool fills in for the implicit timers (doc/claims.md 4.3). */
+    TuneFile withClaims(Claims list) {
+        int marked = list.empty() ? effects & ~Columns.CLAIMS : effects | Columns.CLAIMS;
+        return new TuneFile(version, frameRate, marked, dtx3, table, sources, counted,
+                transformations, cuts, list);
     }
 
     /** Whether a row starts copy from frame, source S (SPEC.md 3.1.7). */
@@ -86,11 +95,13 @@ record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table tabl
             throw new IllegalArgumentException("version " + version + " with bit 7 of the"
                     + " effects used " + (copies ? "set" : "clear"));
         }
-        if (version >= Tune.CUT && file.length < Tune.CUTS_AT + 4) {
+        if (version >= Tune.CUT && file.length < Tune.CUTS_AT + 4
+                || version == Tune.CLAIM && file.length < Tune.CLAIMS_AT + 4) {
             throw new IllegalArgumentException("not a YMXR file");
         }
         List<byte[]> transformations = maps ? transformations(file) : List.of();
         List<Cut> cutList = cuts ? cuts(file) : List.of();
+        Claims claims = version == Tune.CLAIM ? claims(file) : Claims.NONE;
         int index = Tune.indexAt(version);
         int count = file[Tune.COUNT_AT] & 0xFF;
         // SPEC.md 3.3.4: each offset of the header is read against the
@@ -132,13 +143,20 @@ record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table tabl
         // payload's map is a byte a column, so a table of another C reads
         // as no payload at all (DTX, SPEC.md 2.4).
         Dtx.Header shape = Dtx.header(dtx3);
-        int columns = Tune.columns(version, effects);
+        // in version 16, bit 14 of the word at 10 marks the sync length
+        // columns (SPEC.md 3.3)
+        boolean lengths = version == Tune.CLAIM
+                && (Tune.getWord(file, Tune.NAME_AT) & Tune.LENGTH_MARK) != 0;
+        int columns = Tune.columns(version, effects | (lengths ? Columns.LENGTHS : 0));
         if (shape.columns() != columns || shape.width() != 1) {
             throw new IllegalArgumentException("the table is " + shape.columns()
                     + " columns of " + shape.width() + " bytes, and a tune's table is "
                     + columns + " of one (SPEC.md 3.3.3)");
         }
         Table table = Dtx.read(dtx3);
+        if (version == Tune.CLAIM) {
+            owners(claims, table.rows(), table.repeat(), file);
+        }
         List<Table> sources = new ArrayList<>();
         List<Boolean> counted = new ArrayList<>();
         for (int i = 0; i < tables; i++) {
@@ -170,11 +188,130 @@ record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table tabl
         // one whose bit 4 of a coarse column is a sync length and 15 one
         // with the sync length columns, which the effects carry in the bits
         // above their byte.
+        int marks = Tune.getWord(file, Tune.NAME_AT);
+        boolean claiming = version == Tune.CLAIM;
         return new TuneFile(version, Tune.getWord(file, Tune.FRAME_RATE_AT),
-                effects | (version >= Tune.SYNC ? Columns.SYNCS : 0)
+                effects | (claiming ? Columns.CLAIMS : 0)
+                        | ((claiming ? (marks & Tune.SYNC_MARK) != 0 : version >= Tune.SYNC)
+                        ? Columns.SYNCS : 0)
                         | (version == Tune.EVEN ? Columns.EVENS : 0)
-                        | (version == Tune.LENGTH ? Columns.LENGTHS : 0), dtx3, table,
-                sources, counted, transformations, cutList);
+                        | ((claiming ? (marks & Tune.LENGTH_MARK) != 0 : version == Tune.LENGTH)
+                        ? Columns.LENGTHS : 0), dtx3, table,
+                sources, counted, transformations, cutList, claims);
+    }
+
+    /**
+     * Reads the version 16 claim list in validation order: its first four
+     * bytes, the entries' bytes, the claims at init, then each entry in
+     * order, its effect, its change and its place after the entry before
+     * it (SPEC.md 3.3.4, 3.6).
+     */
+    private static Claims claims(byte[] file) {
+        long at = Tune.getLong(file, Tune.CLAIMS_AT) & 0xFFFFFFFFL;
+        if (at + Claims.HEAD > file.length) {
+            throw new IllegalArgumentException("the claim list at " + at
+                    + " is outside the file");
+        }
+        int n = Tune.getWord(file, (int) at);
+        if (at + Claims.HEAD + (long) Claims.ENTRY * n > file.length) {
+            throw new IllegalArgumentException("the claim list at " + at
+                    + " is outside the file");
+        }
+        int init = file[(int) at + 2] & 0xFF;
+        int spare = file[(int) at + 3] & 0xFF;
+        if (init > 15 || spare != 0) {
+            throw new IllegalArgumentException("the claim list begins with " + init + " and "
+                    + spare + ", and a claim at init is of effects 0 to 3 and the byte after"
+                    + " it 0");
+        }
+        List<Claims.Entry> entries = new ArrayList<>();
+        for (int k = 1; k <= n; k++) {
+            int entry = (int) at + Claims.HEAD + Claims.ENTRY * (k - 1);
+            long row = Tune.getLong(file, entry) & 0xFFFFFFFFL;
+            int effect = file[entry + 4] & 0xFF;
+            int change = file[entry + 5] & 0xFF;
+            if (effect > 3 || change > 1) {
+                throw new IllegalArgumentException("entry " + k + " of the claim list is"
+                        + " effect " + effect + " and change " + change + ", and an entry is"
+                        + " of effect 0 to 3, a claim 0 or a restore 1");
+            }
+            if (!entries.isEmpty() && !after(entries.get(entries.size() - 1), row, effect,
+                    change == 1)) {
+                throw new IllegalArgumentException("entry " + k + " of the claim list comes"
+                        + " before entry " + (k - 1) + ": the entries are in row order, and"
+                        + " within a row the restores before the claims, effects 0 to 3");
+            }
+            entries.add(new Claims.Entry((int) Math.min(row, Integer.MAX_VALUE), effect,
+                    change == 1));
+        }
+        return new Claims(init, entries);
+    }
+
+    /** Whether an entry of row {@code row} comes after {@code before} in
+     *  the list's order (SPEC.md 3.6). */
+    private static boolean after(Claims.Entry before, long row, int effect, boolean restore) {
+        if (row != before.row()) {
+            return row > before.row();
+        }
+        if (restore != before.restore()) {
+            return !restore;
+        }
+        return effect > before.effect();
+    }
+
+    /**
+     * Reads each entry of the claim list against the table: its row below
+     * R, and which of the host and the tune has the timer it claims or
+     * restores, read in the list's order from init; then, in a tune that
+     * repeats, which has each timer after the last row's call against the
+     * frame of the repeat row in the first pass (SPEC.md 3.3.4, 3.6).
+     * {@code file} is the tune file, for the row of an entry outside the
+     * table.
+     */
+    private static void owners(Claims claims, int rows, int repeat, byte[] file) {
+        int tune = claims.init();
+        List<Claims.Entry> entries = claims.entries();
+        long at = Tune.getLong(file, Tune.CLAIMS_AT) & 0xFFFFFFFFL;
+        for (int k = 1; k <= entries.size(); k++) {
+            Claims.Entry entry = entries.get(k - 1);
+            if (entry.row() >= rows) {
+                // the row from the file, since an entry clamps a row above
+                // 2,147,483,647
+                long row = Tune.getLong(file, (int) at + Claims.HEAD + Claims.ENTRY * (k - 1))
+                        & 0xFFFFFFFFL;
+                throw new IllegalArgumentException("entry " + k + " of the claim list is at"
+                        + " row " + row + ", and the table has " + rows + " rows");
+            }
+            int bit = 1 << entry.effect();
+            boolean has = (tune & bit) != 0;
+            if (has != entry.restore()) {
+                throw new IllegalArgumentException("entry " + k + " of the claim list "
+                        + (has ? "claims" : "restores") + " the timer of effect "
+                        + entry.effect() + " at row " + entry.row() + ", which the "
+                        + (has ? "tune" : "host") + " has already");
+            }
+            tune ^= bit;
+        }
+        if (repeat >= rows) {
+            return;
+        }
+        // the frame of row RR in the first pass reads the timers as the
+        // calls before it left them
+        int before = claims.init();
+        for (Claims.Entry entry : entries) {
+            if (entry.row() < repeat) {
+                before ^= 1 << entry.effect();
+            }
+        }
+        for (int i = 0; i < 4; i++) {
+            int bit = 1 << i;
+            if ((tune & bit) != (before & bit)) {
+                boolean has = (tune & bit) != 0;
+                throw new IllegalArgumentException("the " + (has ? "tune" : "host")
+                        + " has the timer of effect " + i + " after the last row, and the "
+                        + (has ? "host" : "tune") + " at the repeat row");
+            }
+        }
     }
 
     /**

@@ -50,15 +50,20 @@ final class Bound {
     static final byte[] MAGIC = {'Y', 'M', 'X', 'B'};
 
     static final int STATE_AT = 12;
-    /** The byte of the bound tune whose bit 7, SYNC_MARK, marks a tune file
-     *  of version 13, 14 or 15, a tune that syncs a voice, and bit 6,
-     *  LENGTH_MARK, one of version 15, whose table has the sync length
-     *  columns: byte 10, the high byte of the name's offset, whose bits 7
-     *  and 6 are 0 in a tune file, the name being within 16,384 bytes of the
-     *  start (BINARIES.md 1.2). */
+    /** The byte of the bound tune whose bit 7, SYNC_MARK, marks a tune that
+     *  syncs a voice, a tune file of version 13, 14 or 15, or of version 16
+     *  with bit 15 of its word at 10 set, and bit 6, LENGTH_MARK, a table
+     *  with the sync length columns, a tune file of version 15, or of
+     *  version 16 with bit 14 of that word set: byte 10, the high byte of
+     *  the name's offset, whose bit 5 is 0 in a tune file, and bits 7 and 6
+     *  in versions 7 to 15, the name being within 8,192 bytes of the start
+     *  (BINARIES.md 1.1, 1.2). */
     static final int SYNC_AT = 10;
     static final int SYNC_MARK = 0x80;
     static final int LENGTH_MARK = 0x40;
+    /** Bit 5 of byte 10: the claim list follows the source index (BINARIES.md
+     *  1.2; SPEC.md 3.6). */
+    static final int CLAIM_MARK = 0x20;
     static final int IMAGE_AT = 16;
     static final int TABLE_AT = 20;
     static final int INDEX_AT = 24;
@@ -117,12 +122,14 @@ final class Bound {
                 return tune.length;
             }
             // with the sources pooled a subtune keeps its header, its index
-            // and, in version 11, the cut index after the index (1.3)
+            // and the claim list and, in version 11, the cut index after the
+            // index (1.3)
             if (Tune.getWord(tune, 4) == Tune.CUT) {
                 int cuts = Tune.getLong(tune, CUTS_AT);
                 return cuts + 2 + 8 * Tune.getWord(tune, cuts);
             }
-            return indexAt(Tune.getWord(tune, 4)) + 4 * sources.offsets()[i].length;
+            int index = indexAt(Tune.getWord(tune, 4)) + 4 * sources.offsets()[i].length;
+            return index + claimBytes(tune, index);
         }
     }
 
@@ -170,6 +177,14 @@ final class Bound {
         return shared ? new SourcePool(tables, offsets, bytes) : SourcePool.EMPTY;
     }
 
+    /** The bytes of the claim list of a bound tune at {@code at}, the end
+     *  of its source index, and 0 where bit 5 of byte 10 is clear
+     *  (BINARIES.md 1.2). */
+    static int claimBytes(byte[] bound, int at) {
+        return (bound[SYNC_AT] & CLAIM_MARK) == 0 ? 0
+                : Claims.HEAD + Claims.ENTRY * Tune.getWord(bound, at);
+    }
+
     /** The tune file read, as every binder reads it. */
     static TuneFile readable(byte[] tuneFile) {
         return TuneFile.read(tuneFile);
@@ -195,6 +210,17 @@ final class Bound {
 
     /** The set of tunes bound with as few images as the figures allow. */
     static Set of(List<byte[]> tuneFiles) {
+        List<Claims> lists = new ArrayList<>();
+        for (byte[] tuneFile : tuneFiles) {
+            lists.add(readable(tuneFile).claims());
+        }
+        return of(tuneFiles, lists);
+    }
+
+    /** The set of tunes bound with as few images as the figures allow, each
+     *  tune with the claim list of {@code lists} at its place, the list a
+     *  tool fills in (doc/claims.md 4.3). */
+    static Set of(List<byte[]> tuneFiles, List<Claims> lists) {
         // A tune joins the first group whose image would carry its table:
         // the packager reads a table that does not fit, so the key names what
         // it reads it against.
@@ -228,8 +254,9 @@ final class Bound {
         List<byte[]> tunes = new ArrayList<>();
         List<byte[]> blocks = new ArrayList<>();
         for (int i = 0; i < tuneFiles.size(); i++) {
-            tunes.add(head(tuneFiles.get(i), table[i],
-                    Tune.getLong(images.get(image[i]), FORMAT_AT + FORMAT_STATE_AT)));
+            tunes.add(build(tuneFiles.get(i), null, table[i],
+                    Tune.getLong(images.get(image[i]), FORMAT_AT + FORMAT_STATE_AT),
+                    lists.get(i)));
             blocks.add(block(tuneFiles.get(i)));
         }
         return new Set(images, keys, tunes, image, table, blocks, poolSources(tunes));
@@ -252,24 +279,22 @@ final class Bound {
     }
 
     /**
-     * Builds a bound header, source index and DTX1 tables without an
-     * image or transformation block. The caller places the shared image
-     * and optional block and patches their offsets.
-     */
-    private static byte[] head(byte[] tuneFile, int table, int state) {
-        return build(tuneFile, null, table, state);
-    }
-
-    /**
      * Binds a tune file: header, recomputed source index, unchanged
      * DTX1 tables, packaged DTX3 image and, in version 10,
      * transformation block (doc/BINARIES.md 1).
      */
     static byte[] of(byte[] tuneFile) {
-        byte[] image = Packager.image(readable(tuneFile).dtx3());
+        return of(tuneFile, Claims.Fill.NONE);
+    }
+
+    /** The bound tune of a tune file, with the claim list {@code fill}
+     *  writes for its implicit timers (doc/claims.md 4.3). */
+    static byte[] of(byte[] tuneFile, Claims.Fill fill) {
+        TuneFile tune = Sndh.filled(readable(tuneFile), fill);
+        byte[] image = Packager.image(tune.dtx3());
         return build(tuneFile, image,
                 Tune.getLong(image, FORMAT_AT + FORMAT_TABLE_AT),
-                Tune.getLong(image, FORMAT_AT + FORMAT_STATE_AT));
+                Tune.getLong(image, FORMAT_AT + FORMAT_STATE_AT), tune.claims());
     }
 
     /**
@@ -490,9 +515,10 @@ final class Bound {
      * @param image the image to append, or null for a shared image
      * placed by the caller, which patches {@code IMAGE_AT} and version
      * 10 {@code TRANSFORMATIONS_AT}
+     * @param list the claim list the bound tune has
      */
     private static byte[] build(byte[] tuneFile, byte @Nullable [] image, int table,
-                                int state) {
+                                int state, Claims list) {
         TuneFile tune = TuneFile.read(tuneFile);
         int version = layout(tune);
         int from = Tune.indexAt(tune.version());
@@ -514,6 +540,10 @@ final class Bound {
         // source index, where a subtune whose sources an SNDH file pools
         // keeps it (BINARIES.md 1.3).
         int here = Tune.align(index + 4 * count);
+        // The claim list follows the source index, on a long, as the cut
+        // index does where a subtune's sources are pooled (BINARIES.md 1.2).
+        byte[] claims = list.empty() ? new byte[0] : list.bytes();
+        here = Tune.align(here + claims.length);
         byte[] cuts = new byte[0];
         int cutsAt = 0;
         if (version == Tune.CUT) {
@@ -538,11 +568,15 @@ final class Bound {
         System.arraycopy(tuneFile, 0, bound, 0, Tune.TABLE_AT);
         System.arraycopy(MAGIC, 0, bound, 0, 4);
         Tune.putWord(bound, 4, version);
-        if (tune.version() >= Tune.SYNC) {
+        if (Columns.syncs(tune.effects())) {
             bound[SYNC_AT] |= (byte) SYNC_MARK;
         }
-        if (tune.version() == Tune.LENGTH) {
+        if (Columns.lengths(tune.effects())) {
             bound[SYNC_AT] |= (byte) LENGTH_MARK;
+        }
+        if (claims.length > 0) {
+            bound[SYNC_AT] |= (byte) CLAIM_MARK;
+            System.arraycopy(claims, 0, bound, index + 4 * count, claims.length);
         }
         bound[Tune.COUNT_AT] = (byte) count;
         Tune.putLong(bound, STATE_AT, state);

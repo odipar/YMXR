@@ -83,11 +83,13 @@ func Trace(tune ymxr.File, calls int) []byte {
 	out.WriteString(Header(tune))
 	table := tune.Table
 	model := Of(table, tune.Effects)
+	before := -1
 	for call := 0; call < calls; call++ {
 		if model.Row() == table.Rows() {
 			out.WriteString("{\"result\":-1}\n")
 			return out.Bytes()
 		}
+		f := model.Row()
 		model.Step()
 		out.WriteString("{\"result\":0,\"w\":{")
 		first := true
@@ -110,6 +112,16 @@ func Trace(tune ymxr.File, calls int) []byte {
 		if ymxr.HasLengths(tune.Effects) {
 			lengths(&out, model.Lengths)
 		}
+		// SPEC.md 7.3: in version 16 the effects whose timers the list
+		// claims before the frame, at init or at the end of the call before
+		// it, and those it restores at the end of the frame's call.
+		claimed := tune.Claims.Init
+		if before >= 0 {
+			claimed = tune.Claims.Claimed(before)
+		}
+		effects(&out, "claims", claimed)
+		effects(&out, "restores", tune.Claims.Restored(f))
+		before = f
 		out.WriteString(",\"e\":{")
 		first = true
 		for i := 0; i < 4; i++ {
@@ -148,6 +160,27 @@ func Record(file []byte, calls int) []byte {
 		calls = Calls(tune.Table)
 	}
 	return Trace(tune, calls)
+}
+
+// effects writes the effects of bits, bit i for effect i, as key: a list
+// of their numbers in ascending order, and absent where it is empty
+// (SPEC.md 7.3).
+func effects(out *bytes.Buffer, key string, bits int) {
+	if bits == 0 {
+		return
+	}
+	fmt.Fprintf(out, ",\"%s\":[", key)
+	first := true
+	for i := 0; i < 4; i++ {
+		if bits&(1<<i) != 0 {
+			if !first {
+				out.WriteByte(',')
+			}
+			fmt.Fprintf(out, "%d", i)
+			first = false
+		}
+	}
+	out.WriteByte(']')
 }
 
 // lengths writes the sync lengths above 1 of the three voices, as lengths

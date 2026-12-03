@@ -1,44 +1,59 @@
-; stop.S - YMXR_stop: the claimed timers released, or restored in a core
-; with lazy claims, and the chip silenced.
+; stop.S - YMXR_stop: the implicit timers released, the explicit timers
+; the player has restored, and the chip silenced.
 
 YMXR_stop:
                 move.l  a6,-(sp)
                 movea.l a0,a6
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
-; Each release, with the write-back of its hook, is a piece of its
-; effect's block.
+; Each release of an implicit timer, with the write-back of its hook, is
+; a piece of its effect's block; each restore of an explicit timer, a
+; piece of the effect's claims block, where the player has the timer, and
+; it leaves an explicit timer the host has as it is (play.S,
+; ymxr_restore0; SPEC.md 4.7).
+                PIECE   claim0_3
+                btst    #0,WS_CLAIM+CL_EXPLICIT(a6)
+                beq.w   .release0
+                bsr.w   ymxr_restore0
+                bra.w   .done0
+                ENDPIECE claim0_3
                 PIECE   effect0_9
-                .if     YMXR_LAZY
-                LZRESTORE 0,$FFFFFA19,$F0,$134,$FFFFFA07,5,$FFFFFA1F
-                .else
-                RELEASE 0,$FFFFFA19,$F0,$FFFFFA07,5
-                .endif
+.release0:      RELEASE 0,$FFFFFA19,$F0,$FFFFFA07,5
                 UNHOOK  0
+.done0:
                 ENDPIECE effect0_9
+                PIECE   claim1_3
+                btst    #1,WS_CLAIM+CL_EXPLICIT(a6)
+                beq.w   .release1
+                bsr.w   ymxr_restore1
+                bra.w   .done1
+                ENDPIECE claim1_3
                 PIECE   effect1_9
-                .if     YMXR_LAZY
-                LZRESTORE 1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,$FFFFFA25
-                .else
-                RELEASE 1,$FFFFFA1D,$F0,$FFFFFA09,4
-                .endif
+.release1:      RELEASE 1,$FFFFFA1D,$F0,$FFFFFA09,4
                 UNHOOK  1
+.done1:
                 ENDPIECE effect1_9
+                PIECE   claim2_3
+                btst    #2,WS_CLAIM+CL_EXPLICIT(a6)
+                beq.w   .release2
+                bsr.w   ymxr_restore2
+                bra.w   .done2
+                ENDPIECE claim2_3
                 PIECE   effect2_9
-                .if     YMXR_LAZY
-                LZRESTORE 2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,$FFFFFA21
-                .else
-                RELEASE 2,$FFFFFA1B,$F0,$FFFFFA07,0
-                .endif
+.release2:      RELEASE 2,$FFFFFA1B,$F0,$FFFFFA07,0
                 UNHOOK  2
+.done2:
                 ENDPIECE effect2_9
+                PIECE   claim3_3
+                btst    #3,WS_CLAIM+CL_EXPLICIT(a6)
+                beq.w   .release3
+                bsr.w   ymxr_restore3
+                bra.w   .done3
+                ENDPIECE claim3_3
                 PIECE   effect3_9
-                .if     YMXR_LAZY
-                LZRESTORE 3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,$FFFFFA23
-                .else
-                RELEASE 3,$FFFFFA1D,$0F,$FFFFFA09,5
-                .endif
+.release3:      RELEASE 3,$FFFFFA1D,$0F,$FFFFFA09,5
                 UNHOOK  3
+.done3:
                 ENDPIECE effect3_9
                 move.w  (sp)+,sr
 ; The chip left as the next tune finds it. A row sets the registers it

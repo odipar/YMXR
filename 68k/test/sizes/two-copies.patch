@@ -90,9 +90,9 @@
 +                move.w  #$0700,d0
 +                move.b  d1,d0
 +                movep.w d0,(a2)
- ; The row is written: the next one is read now, after every write this
+ ; The row is written: the claim list's entries of the row are performed
+ ; now (SPEC.md 3.6, 4.2), and the next row is read, after every write this
  ; call makes, so no part of the advance's cost is between a host's clock
- ; and the chip.
 @@ -373,6 +388,9 @@
                  dc.w    q_24-ymxr_frame+2,24,q_25-ymxr_frame+2,25
                  dc.w    q_26-ymxr_frame+2,26,q_27-ymxr_frame+2,27

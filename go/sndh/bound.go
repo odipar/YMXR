@@ -57,16 +57,31 @@ const (
 )
 
 // SyncAt is the byte of the bound tune whose bit 7, SyncMark, marks a tune
-// file of version 13, 14 or 15, a tune that syncs a voice, and bit 6,
-// LengthMark, one of version 15, whose table has the sync length columns:
-// byte 10, the high byte of the name's offset, whose bits 7 and 6 are 0 in
-// a tune file, the name being within 16,384 bytes of the start (BINARIES.md
-// 1.2).
+// that syncs a voice, a tune file of version 13, 14 or 15, or of version 16
+// with bit 15 of its word at 10 set, and bit 6, LengthMark, a table with
+// the sync length columns, a tune file of version 15, or of version 16 with
+// bit 14 of that word set: byte 10, the high byte of the name's offset,
+// whose bit 5 is 0 in a tune file, and bits 7 and 6 in versions 7 to 15,
+// the name being within 8,192 bytes of the start (BINARIES.md 1.1, 1.2).
 const (
 	SyncAt     = 10
 	SyncMark   = 0x80
 	LengthMark = 0x40
 )
+
+// ClaimMark is bit 5 of byte 10: the claim list follows the source index
+// (BINARIES.md 1.2; SPEC.md 3.6).
+const ClaimMark = 0x20
+
+// claimBytes is the bytes of the claim list of a bound tune at at, the end
+// of its source index, and 0 where bit 5 of byte 10 is clear (BINARIES.md
+// 1.2).
+func claimBytes(bound []byte, at int) int {
+	if bound[SyncAt]&ClaimMark == 0 {
+		return 0
+	}
+	return ymxr.ClaimHead + ymxr.ClaimEntryBytes*ymxr.GetWord(bound, at)
+}
 
 // BoundIndex returns the source-index offset: 24 in versions 7 to 9; 28
 // in version 10, after the transformation-block pointer; 32 in version 11,
@@ -124,13 +139,15 @@ func (set Set) TuneBytes(i int) int {
 	if set.sources.bytes == 0 {
 		return len(tune)
 	}
-	// with the sources pooled a subtune keeps its header, its index and,
-	// in version 11, the cut index after the index (BINARIES.md 1.3)
+	// with the sources pooled a subtune keeps its header, its index and the
+	// claim list and, in version 11, the cut index after the index
+	// (BINARIES.md 1.3)
 	if ymxr.GetWord(tune, 4) == ymxr.VersionCut {
 		cuts := ymxr.GetLong(tune, BoundCutsAt)
 		return cuts + 2 + 8*ymxr.GetWord(tune, cuts)
 	}
-	return BoundIndex(ymxr.GetWord(tune, 4)) + 4*len(set.sources.offsets[i])
+	index := BoundIndex(ymxr.GetWord(tune, 4)) + 4*len(set.sources.offsets[i])
+	return index + claimBytes(tune, index)
 }
 
 // SharedSourceBytes is the size of the shared source tables, including
@@ -206,6 +223,21 @@ func BoundVersion(tune ymxr.File) int {
 
 // Bind is the set of tunes bound with as few images as the figures allow.
 func Bind(tuneFiles [][]byte) (Set, error) {
+	lists := make([]ymxr.Claims, len(tuneFiles))
+	for i, file := range tuneFiles {
+		read, err := readable(file)
+		if err != nil {
+			return Set{}, err
+		}
+		lists[i] = read.Claims
+	}
+	return BindClaims(tuneFiles, lists)
+}
+
+// BindClaims is the set of tunes bound with as few images as the figures
+// allow, each tune with the claim list of lists at its place, the list a
+// tool fills in (doc/claims.md 4.3).
+func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
 	// A tune joins the first group whose image would carry its table: the
 	// packager reads a table that does not fit, so the key names what it
 	// reads it against.
@@ -260,7 +292,7 @@ func Bind(tuneFiles [][]byte) (Set, error) {
 	blocks := make([][]byte, len(tuneFiles))
 	for i, file := range tuneFiles {
 		built, err := build(file, nil, table[i],
-			ymxr.GetLong(images[image[i]], FormatAt+FormatStateAt))
+			ymxr.GetLong(images[image[i]], FormatAt+FormatStateAt), lists[i])
 		if err != nil {
 			return Set{}, err
 		}
@@ -296,16 +328,26 @@ func shape(dtx3 []byte) (string, error) {
 // DTX1 tables, packaged DTX3 image and, in version 10, transformation
 // block (doc/BINARIES.md 1).
 func Bound(tuneFile []byte) ([]byte, error) {
+	return BoundFilled(tuneFile, ymxr.NoFill)
+}
+
+// BoundFilled is the bound tune of a tune file, with the claim list fill
+// writes for its implicit timers (doc/claims.md 4.3).
+func BoundFilled(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	read, err := readable(tuneFile)
 	if err != nil {
 		return nil, err
 	}
-	image, err := pack.Image(read.Dtx3)
+	tune, err := ymxr.Filled(read, fill)
+	if err != nil {
+		return nil, err
+	}
+	image, err := pack.Image(tune.Dtx3)
 	if err != nil {
 		return nil, err
 	}
 	return build(tuneFile, image, ymxr.GetLong(image, FormatAt+FormatTableAt),
-		ymxr.GetLong(image, FormatAt+FormatStateAt))
+		ymxr.GetLong(image, FormatAt+FormatStateAt), tune.Claims)
 }
 
 // Block is the bound tune's transformation block of a version 10 tune
@@ -432,11 +474,11 @@ func Transformations(blocks [][]byte) ([]byte, []int) {
 	return out, at
 }
 
-// build writes the bound header, source index and DTX1 tables. If image
-// is supplied, append it and the version 10 transformation block. With
-// nil image, the caller places the shared image and block and patches
-// ImageAt and BoundTransformationsAt.
-func build(tuneFile, image []byte, table, state int) ([]byte, error) {
+// build writes the bound header, source index, the claim list and DTX1
+// tables. If image is supplied, append it and the version 10
+// transformation block. With nil image, the caller places the shared image
+// and block and patches ImageAt and BoundTransformationsAt.
+func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, error) {
 	read, err := ymxr.Read(tuneFile)
 	if err != nil {
 		return nil, err
@@ -461,6 +503,13 @@ func build(tuneFile, image []byte, table, state int) ([]byte, error) {
 	// pages. The cut index follows the source index, where a subtune whose
 	// sources an SNDH file pools keeps it (BINARIES.md 1.3).
 	here := ymxr.Align(index + 4*count)
+	// The claim list follows the source index, on a long, as the cut index
+	// does where a subtune's sources are pooled (BINARIES.md 1.2).
+	var claims []byte
+	if !list.Empty() {
+		claims = list.Bytes()
+	}
+	here = ymxr.Align(here + len(claims))
 	var cuts []byte
 	cutsAt := 0
 	if version == ymxr.VersionCut {
@@ -489,11 +538,15 @@ func build(tuneFile, image []byte, table, state int) ([]byte, error) {
 	copy(bound, tuneFile[:ymxr.TableAt])
 	copy(bound, BoundMagic)
 	ymxr.PutWord(bound, 4, version)
-	if read.Version >= ymxr.VersionSync {
+	if ymxr.HasSyncs(read.Effects) {
 		bound[SyncAt] |= SyncMark
 	}
-	if read.Version == ymxr.VersionLength {
+	if ymxr.HasLengths(read.Effects) {
 		bound[SyncAt] |= LengthMark
+	}
+	if len(claims) > 0 {
+		bound[SyncAt] |= ClaimMark
+		copy(bound[index+4*count:], claims)
 	}
 	bound[ymxr.CountAt] = byte(count)
 	ymxr.PutLong(bound, StateAt, state)

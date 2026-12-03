@@ -27,7 +27,7 @@ func Main() {
 	help.Of("ymxr-prg", os.Args[1:])
 	t, args := tool.Of("ymxr-prg", os.Args[1:], flags.Rows...)
 	files, args := flags.Files(args)
-	flags.Only(t, args, flags.Rows, flags.Clocks, flags.Tags, flags.Links, flags.Lazy)
+	flags.Only(t, args, flags.Rows, flags.Clocks, flags.Tags, flags.Links, flags.Fills)
 	rows := flags.RowsOf(t, args, 0)
 	asked := flags.AskedOf(t, args)
 	pal := flags.PalOf(t, args)
@@ -47,7 +47,8 @@ func Main() {
 	var file []byte
 	if one != nil && !ymxrsndh.IsTunes(one) {
 		for _, flag := range args {
-			if !strings.HasPrefix(flag, "-r") && !slices.Contains(flags.Clocks, flag) {
+			if (!strings.HasPrefix(flag, "-r") || flags.Restores(flag)) &&
+				!slices.Contains(flags.Clocks, flag) {
 				t.Usage(flag + " is a flag of a tune file or a multi file," +
 					" and the input is an SNDH file")
 			}

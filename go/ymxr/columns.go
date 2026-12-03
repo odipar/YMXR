@@ -49,6 +49,10 @@ const Even = 0x10
 // columns, which version 15 marks (SPEC.md 1.12.2, 3.3.5).
 const Lengths = 0x400
 
+// ClaimList is a bit above the effects byte, which the file leaves out: the
+// tune has a claim list, which version 16 marks (SPEC.md 3.3.5, 3.6).
+const ClaimList = 0x800
+
 // SyncTarget is the first target of a sync, syncToneA; 26 and 27 are
 // syncToneB and syncToneC (SPEC.md 2.1).
 const SyncTarget = 25
@@ -124,6 +128,12 @@ func HasEvens(effects int) bool {
 // above the effects byte that version 15 marks (SPEC.md 1.12.2, 3.3.5).
 func HasLengths(effects int) bool {
 	return effects&Lengths != 0
+}
+
+// HasClaims is whether the tune has a claim list: the bit above the
+// effects byte that version 16 marks (SPEC.md 3.3.5, 3.6).
+func HasClaims(effects int) bool {
+	return effects&ClaimList != 0
 }
 
 // ColumnCount is the column count of a table of that effects byte: 30,
@@ -271,6 +281,11 @@ type Columns struct {
 	// Cuts is the cut index: cut n is at index n - 1, and empty below
 	// version 11 (SPEC.md 3.5).
 	Cuts []Cut
+
+	// Claims is the claim list, empty below version 16 (SPEC.md 3.6).
+	// Effects has ClaimList set where the list has an entry or a claim at
+	// init.
+	Claims Claims
 }
 
 // Duration is the frames a source of that many rows runs for at a rate,

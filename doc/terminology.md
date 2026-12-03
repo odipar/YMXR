@@ -87,8 +87,8 @@ converts each amplitude to an index (R5.3).
 clocked at 2,457,600 a second, unrelated to the YM2149's clock. Effect 0
 runs on Timer A, effect 1 on Timer D, effect 2 on Timer B and effect 3 on
 Timer C (SPEC.md 2.3); a player claims the timers of the effects used at
-init, before the first row is written, or with lazy claims each at the end
-of the frame before the first row that runs its effect (2.5). Timer C is
+init, before the first row is written, and in version 16 an explicit timer
+at init or at the end of a call, as the claim list sets (2.5). Timer C is
 the operating system's 200 Hz clock: a player that claims it stops that
 clock, and the host calls the player from another interrupt (BINARIES.md
 5).
@@ -133,19 +133,28 @@ while the stop runs is dropped; the timer's reset, bit 6 of the control
 column, stops the timer that way before the count and the select are
 written (SPEC.md 1.9).
 
-**2.5 Claim and release.** A player **claims** a timer at init, for each
-effect the effects used byte marks: it stops the timer, writes its vector,
-clears its pending bit, and sets its enable bit and its mask bit. It
-**releases** it at stop, the reverse: it stops the timer and clears its
-enable bit, its mask bit and its pending bit. A player leaves a timer
-outside the tune's as it is. A player assembled with lazy claims makes a
-**lazy claim** of each timer in place of the claim at init: at init for an
-effect row 0 runs, and otherwise at the end of the frame before the first
-row that runs the effect, each after it keeps the timer's vector, control
-register, enable register and mask register. At stop it **restores** each
-timer it claimed in place of the release: it stops the timer, writes the
-host's count where the host wrote one, and writes the kept vector, enable
-bit, mask bit and control bits back (SPEC.md 2.3.3, 4.1.1). Note: YMXS,
+**2.5 Claim and release.** A player **claims** a timer: it stops the
+timer, writes its vector, clears its pending bit, and sets its enable bit
+and its mask bit. It **releases** it, the reverse: it stops the timer and
+clears its enable bit, its mask bit and its pending bit. It **keeps** a
+timer, reading its vector, control register, enable register and mask
+register, and **restores** it: it stops the timer, writes the host's count
+where the host wrote one, and writes the kept vector, enable bit, mask bit
+and control bits back (SPEC.md 2.3.3). A player leaves a timer outside the
+tune's as it is.
+
+A tune file of version 16 has a **claim list** (SPEC.md 3.6): the claims
+at init, and entries, each a claim or a restore of a timer at the end of
+the call that reads a row. The timer of an effect in the list is an
+**explicit timer**: the player keeps it before each claim, and restores it
+at each restore and at stop where the tune has it. Each other timer of the
+effects used is an **implicit timer**: the player claims it at init and
+releases it at stop, and the host keeps and restores it. A tool's **fill**
+writes entries for the implicit timers, which makes them explicit: `-lazy`
+a **lazy claim** at the end of a call before the first row that runs the
+effect, and `-restoreG` a restore at a Stop followed by G frames or more
+before the effect runs again (tools.md 4.8). Release 0.26.0 had cores that
+made the lazy claim of every timer in the player (lazy.md). Note: YMXS,
 SPEC.md 8.4 leaves what a claim comprises to a later version; this format
 fixes it.
 

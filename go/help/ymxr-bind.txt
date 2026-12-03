@@ -7,6 +7,11 @@ Reads a tune file on standard input and writes its bound tune
 form a player core plays.
 
 flags:
+  -lazy       claim each implicit timer at the end of the call before the
+              first row that runs its effect, an entry of the claim list
+  -restore[G] restore each implicit timer at a Stop followed by G frames
+              or more before its effect runs again, and claim it again
+              before the next run; G is 50 where absent
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

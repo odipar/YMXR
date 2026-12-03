@@ -16,7 +16,7 @@ func Main() {
 	help.Of("ymxs-to-sndh", os.Args[1:])
 	t, args := tool.Of("ymxs-to-sndh", os.Args[1:], flags.PackingFlags...)
 	files, args := flags.Files(args)
-	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Links, flags.Lazy)
+	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Links, flags.Fills)
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
 	t.WriteBytes(flags.SndhOf(t, multi, args, said))

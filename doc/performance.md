@@ -723,9 +723,9 @@ value, a period 32,768 more than the row's, which the kit's `envelope`
 tune does on its first source's last two rows, 800 and then 33,696, its
 928 with the marker.
 
-The player is 12,928 bytes, 1,224 of them the counted shapes' twelve
+The player is 14,310 bytes, 1,224 of them the counted shapes' twelve
 instances, four each of one, two and three columns. Where a tick reads an
-absolute address, 12,586 bytes and 1,320, instances of 110 bytes against
+absolute address, 13,968 bytes and 1,320, instances of 110 bytes against
 the marked shape's 102 for two columns.
 
 ## A tick of a target of a sync
@@ -854,7 +854,7 @@ reports -1 for one further off (BINARIES.md 1.5), and the layouts put a
 tune's DTX1 tables before its image and a set's subtunes before the
 images, so the rows of the tune a host loads are beside the player at any
 length of image. A host that places them further off assembles this build,
-which is 12,586 bytes against 12,928. Two figures move against each other:
+which is 13,968 bytes against 14,310. Two figures move against each other:
 a place is a word where it was a long, which shortens a timer's handlers
 by 48 bytes, and a start does the arithmetic that turns a row's address
 into a displacement, 38 bytes more of the timer's frame code. The init and
@@ -936,15 +936,15 @@ target, source or control column through a test of the pending start,
 about 50 cycles a start and 22 a stop or a retune.
 
 The second bank, the installers, the stubs and the stop's write-back make
-the player 17,802 bytes against 12,928, and 17,640 against 12,586 where a
+the player 19,256 bytes against 14,310, and 19,094 against 13,968 where a
 tick reads an absolute address. Each handler gains a stub: an instance of
 the wide handler is 106 bytes against 102, and of the marked shape of two
 columns 98 against 94.
 
-The lookup in, `YMXR_MAP=1`, makes the player 32,016 bytes against 12,928,
-and 31,464 against 12,586 where a tick reads an absolute address. With the
-deferred start in as well, 44,942 against 17,802, and 44,380 against
-17,640.
+The lookup in, `YMXR_MAP=1`, makes the player 33,476 bytes against 14,310,
+and 32,924 against 13,968 where a tick reads an absolute address. With the
+deferred start in as well, 46,474 against 19,256, and 45,912 against
+19,094.
 
 ## A cut
 
@@ -1043,19 +1043,21 @@ which starts four sources: 9,772 cycles, four through a transformation,
 two of them under a cut, and 9,562, four of two and three columns under a
 cut.
 
-The player with the lookup in is 32,016 bytes against 21,966 in release
-0.15.0, before the cut, and 31,464 against 23,256 where a tick reads an
-absolute address; with the deferred start in as well, 44,942 against
-35,908, and 44,380 against 37,954. Of the 10,050 bytes it is longer than in
+The player with the lookup in is 33,476 bytes against 21,966 in release
+0.15.0, before the cut, and 32,924 against 23,256 where a tick reads an
+absolute address; with the deferred start in as well, 46,474 against
+35,908, and 45,912 against 37,954. Of the 11,510 bytes it is longer than in
 that release, 3,264 are the cut's blocks, which a link leaves out of the
 player of a song that cuts no source (LINKER.md): 2,744 of routines and
 130 of each effect's frame code. With the deferred start in, the blocks
-are 3,740 of the 9,034. The blocks of copy from frame, which a link keeps
+are 3,740 of the 10,566. The blocks of copy from frame, which a link keeps
 only for a song that copies from frame, are 2,816 bytes of the rest, and
 2,926 with the deferred start in (Copy from frame). The blocks of the sync
 and of the handler of its targets, which a link keeps only for a song that
 syncs a voice, are 5,506 bytes, and 5,804 with the deferred start in
-(LINKER.md).
+(LINKER.md). The blocks of the claim list, which a link keeps only for a
+song with a claim list, are 1,460 bytes, and 1,532 with the deferred start
+in.
 
 ## Copy from frame
 
@@ -1165,3 +1167,46 @@ cut). Each tune's costliest call, whole and as R4.5 counts it:
 Every call of the five is within R4.5's 6,656 as it counts them, the
 costliest at 6,504. Counted whole, four pass it, each at its first row,
 which starts copy from frame on three or four effects.
+
+## The claim list
+
+A tune file of version 16 has a claim list (SPEC.md 3.6): entries in row
+order, each a row, an effect, and a claim or a restore. The end of each
+play call, after the call's last write, performs the entries of the
+call's row. The rig counts the figures below with DTX's cycle counter on
+seven tunes of the conformance kit, each bound with `-lazy -restore2`,
+which between them claim and restore each of the four timers, on the
+player as it is and with the lookup in (tools.md 17.1).
+
+The site after the call's last write is the comparison while an entry is
+to come, and a branch past the comparison otherwise: for an empty list,
+and after the last entry where every entry comes before row RR. The
+branch past the comparison is 10 cycles, and the comparison where the
+next entry is of a later row 44. Against the default core of release
+0.26.0, a tune whose list is empty runs 10 cycles a call more on the
+player as it is and on a core written with `-carried`. A player linked
+for a set whose lists are all empty leaves the site out (LINKER.md), and
+ends a call as the default core of release 0.26.0 does.
+
+A call that performs entries spends 498 cycles besides the entries and the
+masks, the comparison included, where the next entry is of a later row of
+the pass, 458 where the call's entries end the list and the place goes
+back to the first entry of the loop, and 442 where the loop has no entry
+and the call writes the branch past the comparison; each entry after the
+first adds 176. A claim runs 310 cycles, from its first instruction to its
+return, and 304 where it aims the vector at the handler a restore kept; a
+restore 364 or 380 by the enable and mask bits the claim kept, with the
+host's count at 0. With the deferred start in, a restore tests the
+effect's pending start as well, 22 cycles more. The writes of the masks
+are 340 to 356 cycles by the timers the tune has, 500 to 524 with the
+lookup in, which writes the sync's masks under copy from frame as well.
+
+The window at level 7 of a claim is 180 cycles, and of a restore 334 or
+350, 22 more with the deferred start in. A tick of another timer due
+inside a window waits for its end.
+
+The lazy core of release 0.26.0 read the next row again at the end of
+each call until it had claimed every effect: 100 cycles, and 26 to 106 an
+effect (lazy.md). With `-lazy`, a call while a claim is to come runs the
+comparison, 44 cycles, and the call of a claim the 498 or 458 above
+besides the claim and the masks.

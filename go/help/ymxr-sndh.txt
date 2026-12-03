@@ -16,9 +16,11 @@ flags:
   -pcrel      the core whose ticks read a row through the program counter
   -abs        the core whose ticks read a row through an address; by
               default the tool picks by the distance to the tunes
-  -lazy       the core that claims each timer a call before the first
-              row of its effect, and writes the host's settings back at
-              stop
+  -lazy       claim each implicit timer at the end of the call before the
+              first row that runs its effect, an entry of the claim list
+  -restore[G] restore each implicit timer at a Stop followed by G frames
+              or more before its effect runs again, and claim it again
+              before the next run; G is 50 where absent
   -vbl        play from the VBL
   -tc         play from Timer C, the default where the tunes leave it
               free

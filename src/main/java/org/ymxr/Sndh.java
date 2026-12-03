@@ -99,9 +99,9 @@ final class Sndh {
      */
     static final int CORE_MAP = 16;
 
-    /** The core's flag bit 5: lazy claims (the player's YMXR_LAZY=1,
-     *  doc/lazy.md), each timer claimed a call before the first row that
-     *  runs its effect and the host's settings of it restored at stop. */
+    /** The core's flag bit 5: lazy claims, in a core of release 0.26.0
+     *  (doc/lazy.md). A core of a later release has bit 5 at 0, and every
+     *  core reads the claim list (doc/claims.md 4.4). */
     static final int CORE_LAZY = 32;
 
     /** What a displacement reaches, the bytes from the core's first byte
@@ -154,16 +154,18 @@ final class Sndh {
      *  of and {@code ticks} the third; and with {@code link}, the core
      *  linked for the set, its blocks the subtunes need (doc/LINKER.md);
      *  the converter, {@link #CONVERTER} where it is null or blank; and
-     *  with {@code lazy}, the core with lazy claims (doc/lazy.md). */
+     *  the claims {@code fill} writes for the implicit timers
+     *  (doc/claims.md 4.3). */
     record Options(String title, @Nullable String composer, @Nullable List<String> names,
             boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
-            @Nullable String converter, boolean lazy) {
+            @Nullable String converter, Claims.Fill fill) {
 
-        /** The core that claims at init. */
+        /** Each implicit timer claimed at init. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
                 @Nullable String converter) {
-            this(title, composer, names, monitor, lean, ticks, asked, link, converter, false);
+            this(title, composer, names, monitor, lean, ticks, asked, link, converter,
+                    Claims.Fill.NONE);
         }
 
         /** The CONV tag's text, {@link #CONVERTER} by default. */
@@ -243,14 +245,16 @@ final class Sndh {
         boolean defers = false;
         boolean maps = false;
         List<TuneFile> read = new ArrayList<>();
+        List<Claims> lists = new ArrayList<>();
         for (int i = 0; i < n; i++) {
             TuneFile tune;
             try {
-                tune = TuneFile.read(tuneFiles.get(i));
+                tune = filled(TuneFile.read(tuneFiles.get(i)), options.fill());
             } catch (IllegalArgumentException wrong) {
                 throw new IllegalArgumentException("subtune " + (i + 1) + ": "
                         + wrong.getMessage(), wrong);
             }
+            lists.add(tune.claims());
             rates[i] = tune.frameRate();
             if (rates[i] == 0) {
                 throw new IllegalArgumentException("subtune " + (i + 1) + " plays at 0"
@@ -279,7 +283,7 @@ final class Sndh {
         // The tunes are bound as a set, so those that agree on what an
         // image fixes once share one and the reader's code appears once for
         // them (DTX abi.md 1, doc/BINARIES.md 2).
-        Bound.Set set = Bound.of(tuneFiles);
+        Bound.Set set = Bound.of(tuneFiles, lists);
         int state = 0;
         for (byte[] b : set.tunes()) {
             state = Math.max(state, Tune.getLong(b, Bound.STATE_AT));
@@ -306,7 +310,7 @@ final class Sndh {
             }
         }
         checkCore(core, options.monitor(), options.lean(), pcrel, defers, maps,
-                options.lazy(), binds(tuneFiles));
+                binds(tuneFiles));
         if (pcrel) {
             // A tick of this core reads its row through a displacement
             // from the instruction that reads it, which reaches
@@ -391,7 +395,7 @@ final class Sndh {
     private static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
                                  List<TuneFile> tunes) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
-                defers, maps, options.lazy());
+                defers, maps);
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
             core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes));
@@ -506,11 +510,6 @@ final class Sndh {
 
     static void checkCore(byte[] core, boolean monitor, boolean lean, boolean pcrel,
                           boolean defers, boolean maps, int binds) {
-        checkCore(core, monitor, lean, pcrel, defers, maps, false, binds);
-    }
-
-    static void checkCore(byte[] core, boolean monitor, boolean lean, boolean pcrel,
-                          boolean defers, boolean maps, boolean lazy, int binds) {
         if (core.length < CORE_DESCRIPTOR || !Arrays.equals(CORE_MAGIC,
                 Arrays.copyOfRange(core, CORE_MAGIC_AT, CORE_MAGIC_AT + 4))) {
             throw new IllegalArgumentException("not an SNDH core: no YMXS at " + CORE_MAGIC_AT);
@@ -547,10 +546,6 @@ final class Sndh {
             throw new IllegalArgumentException("the core's flags at " + CORE_FLAGS_AT + " read "
                     + flags + ", and a subtune that maps a value, cuts a source or copies"
                     + " from frame needs bit 4 set");
-        }
-        if (lazy && (flags & CORE_LAZY) == 0) {
-            throw new IllegalArgumentException("the core's flags at " + CORE_FLAGS_AT + " read "
-                    + flags + ", and the lazy claims asked for need bit 5 set");
         }
     }
 
@@ -856,9 +851,49 @@ final class Sndh {
      *  {@code -link} is accepted as the default for existing calls. */
     static final String[] LINKS = {"-carried", "-link"};
 
-    /** The switch of the core with lazy claims (doc/lazy.md), which the
-     *  two SNDH writers and ymxs-to-prg read. */
-    static final String[] LAZY = {"-lazy"};
+    /** The flags that fill in the claims of the implicit timers
+     *  (doc/claims.md 4.3), which the two SNDH writers and the two program
+     *  writers read: {@code -lazy}, and {@code -restoreG}, G a whole number
+     *  of frames or absent. */
+    static final String[] FILLS = {"-lazy", "-restore"};
+
+    /** The flag of the restores, before its G. */
+    private static final String RESTORE = "-restore";
+
+    /** Whether {@code flag} is {@code -restoreG}, which the flags that
+     *  begin with {@code -r} leave to this class. */
+    static boolean restores(String flag) {
+        return flag.startsWith(RESTORE);
+    }
+
+    /** The fill the flags name: {@code -lazy}, and {@code -restoreG} with
+     *  its gap, {@link Claims.Fill#GAP} frames where G is absent. */
+    static Claims.Fill fill(Tool tool, List<String> flags) {
+        boolean lazy = false;
+        int gap = -1;
+        for (String flag : flags) {
+            if (flag.equals("-lazy")) {
+                lazy = true;
+            } else if (restores(flag)) {
+                String g = flag.substring(RESTORE.length());
+                if (g.isEmpty()) {
+                    gap = Claims.Fill.GAP;
+                } else if (g.length() <= 9 && g.chars().allMatch(c -> c >= '0' && c <= '9')) {
+                    gap = Integer.parseInt(g);
+                } else {
+                    throw tool.usage("not a gap of frames: " + flag);
+                }
+            }
+        }
+        return new Claims.Fill(lazy, gap);
+    }
+
+    /** The tune with the claim list {@code fill} writes for its implicit
+     *  timers (doc/claims.md 4.3). */
+    static TuneFile filled(TuneFile tune, Claims.Fill fill) {
+        return fill.any() ? tune.withClaims(Claims.fill(tune.claims(), tune.table(),
+                tune.effects(), fill)) : tune;
+    }
 
     /** Two lists of flags as one. */
     private static String[] read(String[] some, String[] more) {
@@ -882,17 +917,19 @@ final class Sndh {
      * and any two together select the core that is both, so
      * {@code -perf -lean} reads what a lean run costs. The core is linked
      * for the subtunes by default (doc/LINKER.md). {@code -carried} writes
-     * the full core selected by the switches. {@code -lazy} puts the core
-     * with lazy claims under the tunes, which claims each timer a call
-     * before the first row that runs its effect and restores the host's
-     * settings of it at stop (doc/lazy.md).
+     * the full core selected by the switches. {@code -lazy} claims each
+     * implicit timer at the first row that runs its effect, and
+     * {@code -restoreG} restores it at each Stop followed by G frames or
+     * more before its effect runs again, 50 where G is absent; the player
+     * restores the host's settings of each such timer at stop
+     * (doc/claims.md 4.3).
      */
     public static void main(String[] args) {
         Help.of("ymxr-sndh", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-sndh", flags, read(read(Ymxs.TAGS, LINKS), LAZY));
+        Tool tool = Tool.of("ymxr-sndh", flags, read(read(Ymxs.TAGS, LINKS), FILLS));
         List<String> files = Ymxs.files(flags);
-        Ymxs.only(tool, flags, Ymxs.TAGS, LINKS, LAZY);
+        Ymxs.only(tool, flags, Ymxs.TAGS, LINKS, FILLS);
         Call call = call(tool, flags);
         Report report = new Report(tool.reports());
         Tunes read = files.isEmpty() ? tunes(tool, tool.bytes()) : tunes(tool, files);
@@ -904,10 +941,11 @@ final class Sndh {
 
     /** The flags of {@code ymxr-sndh}, which {@code ymxr-prg} reads of a
      *  tune file or a multi file: the tags they name, null where they name
-     *  none, the core's switches and the clock asked for. */
+     *  none, the core's switches, the clock asked for and the claims filled
+     *  in. */
     record Call(@Nullable String title, @Nullable String composer, @Nullable String writer,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
-                boolean lazy) {
+                Claims.Fill fill) {
     }
 
     /** The flags of {@code ymxr-sndh} in {@code flags}, which the caller
@@ -919,7 +957,7 @@ final class Sndh {
         boolean monitor = false;
         boolean lean = false;
         boolean link = true;
-        boolean lazy = false;
+        Claims.Fill fill = fill(tool, flags);
         Asked asked = Ymxs.asked(tool, flags);
         Ticks ticks = Ticks.CHOSEN;
         for (String flag : flags) {
@@ -927,8 +965,9 @@ final class Sndh {
                 monitor = true;
             } else if (flag.equals("-lean")) {
                 lean = true;
-            } else if (flag.equals("-lazy")) {
-                lazy = true;
+            } else if (flag.equals("-lazy") || restores(flag)) {
+                // the claims filled in, read by fill above
+                continue;
             } else if (flag.equals("-pcrel")) {
                 ticks = Ticks.PCREL;
             } else if (flag.equals("-abs")) {
@@ -951,7 +990,7 @@ final class Sndh {
                 writer = flag.substring(2);
             }
         }
-        return new Call(title, composer, writer, monitor, lean, ticks, asked, link, lazy);
+        return new Call(title, composer, writer, monitor, lean, ticks, asked, link, fill);
     }
 
     /** The subtunes of the files read, each with its name. */
@@ -1026,7 +1065,7 @@ final class Sndh {
         }
         Options options = new Options(title, call.composer(),
                 tunes.size() > 1 ? names : null, call.monitor(), call.lean(), call.ticks(),
-                call.asked(), call.link(), call.writer(), call.lazy());
+                call.asked(), call.link(), call.writer(), call.fill());
         byte[] sndh;
         try {
             sndh = of(tunes, options);
@@ -1052,15 +1091,16 @@ final class Sndh {
         boolean pcrel = (flags & CORE_PCREL) != 0;
         boolean defer = (flags & CORE_DEFER) != 0;
         boolean map = (flags & CORE_MAP) != 0;
-        boolean lazy = (flags & CORE_LAZY) != 0;
-        Binaries.Binary binary = Binaries.binary(monitor, lean, pcrel, defer, map, lazy);
-        int carried = Binaries.core(monitor, lean, pcrel, defer, map, lazy).length;
+        Binaries.Binary binary = Binaries.binary(monitor, lean, pcrel, defer, map);
+        int carried = Binaries.core(monitor, lean, pcrel, defer, map).length;
         int core = carried;
+        List<TuneFile> read = new ArrayList<>();
+        List<Claims> lists = new ArrayList<>();
+        for (byte[] tune : tunes) {
+            read.add(filled(TuneFile.read(tune), options.fill()));
+            lists.add(read.get(read.size() - 1).claims());
+        }
         if (options.link() && Link.links(defer, map)) {
-            List<TuneFile> read = new ArrayList<>();
-            for (byte[] tune : tunes) {
-                read.add(TuneFile.read(tune));
-            }
             Pieces table = Pieces.carried(binary);
             core = Link.link(Binaries.carried(binary.name()), table, Link.blocks(read)).length;
             List<String> out = Link.leftOut(table, Link.blocks(read));
@@ -1095,9 +1135,14 @@ final class Sndh {
             switches.add("the lookup in: a subtune maps a value, cuts a source or copies"
                     + " from frame");
         }
-        if (lazy) {
-            switches.add("-lazy, each timer claimed a call before the first row that runs"
-                    + " its effect and restored at stop");
+        if (options.fill().lazy()) {
+            switches.add("-lazy, each implicit timer claimed at the first row that runs its"
+                    + " effect");
+        }
+        if (options.fill().gap() >= 0) {
+            switches.add("-restore" + options.fill().gap() + ", each implicit timer restored"
+                    + " at a Stop followed by " + Report.count(options.fill().gap(), "frame",
+                    "frames") + " or more before its effect runs again");
         }
         report.row("the switches", switches.isEmpty() ? "none, the plain core"
                 : String.join("; ", switches));
@@ -1107,7 +1152,7 @@ final class Sndh {
                 + ", CONV " + options.conv() + ", " + tags.clock() + tags.rate() + ", FLAG ~" + tags.flag()
                 + (options.names() == null ? ""
                 : ", !#SN with " + Report.count(options.names().size(), "name", "names")));
-        Bound.Set set = Bound.of(tunes);
+        Bound.Set set = Bound.of(tunes, lists);
         int bound = set.sources().bytes();
         int images = 0;
         for (byte[] image : set.images()) {

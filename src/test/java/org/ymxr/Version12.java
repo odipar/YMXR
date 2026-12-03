@@ -369,7 +369,7 @@ final class Version12 {
                 }
             }
             rows.add(new org.ymxs.YMXS.Row(row.registers(), operations, row.syncs(),
-                    lengths(all, at, tune.table().repeat())));
+                    lengths(all, at, tune.table().repeat()), Set.of(), Set.of()));
         }
         List<org.ymxs.YMXS.Source> listed = new ArrayList<>();
         for (Source source : sources) {

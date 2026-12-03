@@ -74,10 +74,26 @@ const VersionSync = 0x000D
 // version 15 (SPEC.md 1.12.2, 3.3.5).
 const VersionEven = 0x000E
 
-// VersionLength is the highest supported version, written where a row has
-// a sync length above 1: version 13 with the three sync length columns
-// after the mapping and the cut columns (SPEC.md 1.12.2, 3.3.5).
+// VersionLength is the version written where a row has a sync length
+// above 1: version 13 with the three sync length columns after the mapping
+// and the cut columns (SPEC.md 1.12.2, 3.3.5).
 const VersionLength = 0x000F
+
+// VersionClaim is the highest supported version, written where a row
+// claims or restores a timer: version 15 with the claim list at the
+// header's long at 24 and the source index at 28, bit 15 of the word at 10
+// where a row syncs a voice and bit 14 where the table has the sync length
+// columns (SPEC.md 3.3.5, 3.6).
+const VersionClaim = 0x0010
+
+// In version 16, the bits of the word at 10 that mark a tune that syncs a
+// voice and a table with the sync length columns, and the bits of the
+// name's offset (SPEC.md 3.3).
+const (
+	SyncMark   = 0x8000
+	LengthMark = 0x4000
+	NameBits   = 0x3FFF
+)
 
 // Unmapped is the writer version for identity-only tunes. It uses
 // thirty DTX3 columns without a transformation index. Deferred starts
@@ -93,21 +109,24 @@ const VersionDeferred = 0x0008
 const Oldest = 0x0007
 
 // Reads is the versions a reader reads, as its report names them.
-var Reads = fmt.Sprintf("%d, %d, %d, %d, %d, %d, %d, %d or %d", Oldest, VersionDeferred,
-	Unmapped, Version, VersionCut, VersionCopy, VersionSync, VersionEven, VersionLength)
+var Reads = fmt.Sprintf("%d, %d, %d, %d, %d, %d, %d, %d, %d or %d", Oldest,
+	VersionDeferred, Unmapped, Version, VersionCut, VersionCopy, VersionSync, VersionEven,
+	VersionLength, VersionClaim)
 
 // ReadsVersion is whether a reader reads a file of that version.
 func ReadsVersion(version int) bool {
-	return version >= Oldest && version <= VersionLength
+	return version >= Oldest && version <= VersionClaim
 }
 
-// VersionOf is the version of a table of those effects: 15 where a row has a
-// sync length above 1, 13 where a row syncs a voice, 12 where it copies from
-// frame, 11 where it cuts a source, 10 where it maps a value and cuts none,
-// and 9 otherwise (SPEC.md 3.3.5); and 14 for the columns of a file of
-// version 14 read back.
+// VersionOf is the version of a table of those effects: 16 where the tune
+// has a claim list, 15 where a row has a sync length above 1, 13 where a
+// row syncs a voice, 12 where it copies from frame, 11 where it cuts a
+// source, 10 where it maps a value and cuts none, and 9 otherwise (SPEC.md
+// 3.3.5); and 14 for the columns of a file of version 14 read back.
 func VersionOf(effects int) int {
 	switch {
+	case HasClaims(effects):
+		return VersionClaim
 	case HasLengths(effects):
 		return VersionLength
 	case HasEvens(effects):
@@ -126,13 +145,14 @@ func VersionOf(effects int) int {
 
 // ColumnsOf is the column count of a table of that version and effects
 // byte: 34 in version 10, 34 or 38 in version 11 by bit 5, 30, 34 or 38 in
-// versions 12 to 14 by bits 5 and 6, 33, 37 or 41 in version 15, and 30 in 7
-// to 9 (SPEC.md 3.3.3).
+// versions 12 to 14 by bits 5 and 6, 33, 37 or 41 in version 15, the count
+// of version 14 or 15 in version 16 by the mark of the sync length columns,
+// the bit Lengths of the effects, and 30 in 7 to 9 (SPEC.md 3.3.3).
 func ColumnsOf(version, effects int) int {
 	switch version {
 	case VersionLength:
 		return ColumnCount(effects | Lengths)
-	case VersionCut, VersionCopy, VersionSync, VersionEven:
+	case VersionCut, VersionCopy, VersionSync, VersionEven, VersionClaim:
 		return ColumnCount(effects)
 	case Version:
 		return Mapped
@@ -154,9 +174,12 @@ const Counted = 1 << 31
 
 // IndexAt returns the source-index offset: 16 in versions 7 to 9; 20 in
 // version 10, after the transformation-index pointer; 24 in versions 11 to
-// 13, after the cut-index pointer (SPEC.md 3.3).
+// 15, after the cut-index pointer; 28 in version 16, after the claim list's
+// pointer (SPEC.md 3.3).
 func IndexAt(version int) int {
 	switch version {
+	case VersionClaim:
+		return ClaimsAt + 4
 	case VersionCut, VersionCopy, VersionSync, VersionEven, VersionLength:
 		return CutsAt + 4
 	case Version:
@@ -192,6 +215,10 @@ const (
 	// CutsAt is the header offset of the version 11 cut-index pointer
 	// (SPEC.md 3.3, 3.5.2).
 	CutsAt = 20
+
+	// ClaimsAt is the header offset of the version 16 claim list's pointer
+	// (SPEC.md 3.3, 3.6).
+	ClaimsAt = 24
 )
 
 // Choose, as a writer's ring, has the writer choose one of Rings (SPEC.md
@@ -339,7 +366,11 @@ func TuneName(file []byte) string {
 	if len(file) < HeaderLength {
 		return ""
 	}
+	// in version 16 bits 15 and 14 of the word mark the sync (3.3)
 	at := GetWord(file, NameAt)
+	if GetWord(file, 4) == VersionClaim {
+		at &= NameBits
+	}
 	if at == 0 || at >= len(file) {
 		return ""
 	}
@@ -486,6 +517,12 @@ func Pack(columns Columns, sources *Sources, frameRate, unit, ring int,
 		cuts = CutIndex(columns.Cuts)
 		here = Align(here + len(cuts))
 	}
+	claimsAt := here
+	var claims []byte
+	if version == VersionClaim {
+		claims = columns.Claims.Bytes()
+		here = Align(here + len(claims))
+	}
 	tableAt := here
 	here = Align(here + len(table))
 	sourceAt := make([]int, len(tables))
@@ -499,8 +536,21 @@ func Pack(columns Columns, sources *Sources, frameRate, unit, ring int,
 	PutWord(file, FrameRateAt, frameRate)
 	file[EffectsAt] = byte(columns.Effects)
 	file[CountAt] = byte(entries)
-	PutWord(file, NameAt, nameAt)
+	// In version 16 the word at 10 marks the sync beside the name's offset,
+	// as the bound tune does (SPEC.md 3.3).
+	marks := 0
+	if version == VersionClaim && HasSyncs(columns.Effects) {
+		marks |= SyncMark
+	}
+	if version == VersionClaim && HasLengths(columns.Effects) {
+		marks |= LengthMark
+	}
+	PutWord(file, NameAt, nameAt|marks)
 	PutLong(file, TableAt, tableAt)
+	if version == VersionClaim {
+		PutLong(file, ClaimsAt, claimsAt)
+		copy(file[claimsAt:], claims)
+	}
 	if maps {
 		PutLong(file, TransformationsAt, transformationsAt)
 		copy(file[transformationsAt:], block)
@@ -869,6 +919,19 @@ type File struct {
 	Counted         []bool
 	Transformations [][]byte
 	Cuts            []Cut
+	Claims          Claims
+}
+
+// WithClaims is the tune with list in place of its claim list, the list a
+// tool fills in for the implicit timers (doc/claims.md 4.3).
+func (f File) WithClaims(list Claims) File {
+	f.Claims = list
+	if list.Empty() {
+		f.Effects &^= ClaimList
+	} else {
+		f.Effects |= ClaimList
+	}
+	return f
 }
 
 // Copies is whether a row starts copy from frame, source S (SPEC.md 3.1.7).
@@ -933,7 +996,8 @@ func Read(file []byte) (File, error) {
 		return File{}, fmt.Errorf("version %d with bit 7 of the effects used %s", version,
 			setOrClear(copies))
 	}
-	if version >= VersionCut && len(file) < CutsAt+4 {
+	if version >= VersionCut && len(file) < CutsAt+4 ||
+		version == VersionClaim && len(file) < ClaimsAt+4 {
 		return File{}, errors.New("not a YMXR file")
 	}
 	var transformations [][]byte
@@ -951,6 +1015,20 @@ func Read(file []byte) (File, error) {
 			return File{}, err
 		}
 		cuts = read
+	}
+	var claims Claims
+	if version == VersionClaim {
+		read, err := readClaims(file)
+		if err != nil {
+			return File{}, err
+		}
+		claims = read
+	}
+	// In version 16 bits 15 and 14 of the word at 10 mark a tune that syncs
+	// a voice and a table with the sync length columns (SPEC.md 3.3).
+	marks := 0
+	if version == VersionClaim {
+		marks = GetWord(file, NameAt)
 	}
 	index := IndexAt(version)
 	count := int(file[CountAt])
@@ -1000,7 +1078,11 @@ func Read(file []byte) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	columns := ColumnsOf(version, effects)
+	lengths := 0
+	if marks&LengthMark != 0 {
+		lengths = Lengths
+	}
+	columns := ColumnsOf(version, effects|lengths)
 	if shape.Columns != columns || shape.Width != 1 {
 		return File{}, fmt.Errorf("the table is %d columns of %d bytes, and a tune's"+
 			" table is %d of one (SPEC.md 3.3.3)", shape.Columns, shape.Width, columns)
@@ -1008,6 +1090,11 @@ func Read(file []byte) (File, error) {
 	table, err := dtx.Read(dtx3)
 	if err != nil {
 		return File{}, err
+	}
+	if version == VersionClaim {
+		if err := owners(claims, table.Rows(), table.Repeat()); err != nil {
+			return File{}, err
+		}
 	}
 	var sources []*dtx.Table
 	var counted []bool
@@ -1042,19 +1129,119 @@ func Read(file []byte) (File, error) {
 	// SPEC.md 3.3.5: versions 13 to 15 are tunes that sync a voice, 14 one
 	// whose bit 4 of a coarse column is a sync length and 15 one with the
 	// sync length columns, which the effects carry in the bits above their
-	// byte.
-	if version >= VersionSync {
-		effects |= Syncs
-	}
-	if version == VersionEven {
-		effects |= Evens
-	}
-	if version == VersionLength {
-		effects |= Lengths
+	// byte; version 16 a tune with a claim list, and the two others as bits
+	// 15 and 14 of the word at 10 mark them.
+	if version == VersionClaim {
+		effects |= ClaimList | lengths
+		if marks&SyncMark != 0 {
+			effects |= Syncs
+		}
+	} else {
+		if version >= VersionSync {
+			effects |= Syncs
+		}
+		if version == VersionEven {
+			effects |= Evens
+		}
+		if version == VersionLength {
+			effects |= Lengths
+		}
 	}
 	return File{Version: version, FrameRate: GetWord(file, FrameRateAt),
 		Effects: effects, Dtx3: dtx3, Table: table, Sources: sources,
-		Counted: counted, Transformations: transformations, Cuts: cuts}, nil
+		Counted: counted, Transformations: transformations, Cuts: cuts,
+		Claims: claims}, nil
+}
+
+// readClaims reads the version 16 claim list in validation order: its
+// first four bytes, the entries' bytes, the claims at init, then each
+// entry in order, its effect, its change and its place after the entry
+// before it (SPEC.md 3.3.4, 3.6).
+func readClaims(file []byte) (Claims, error) {
+	at := GetLong(file, ClaimsAt)
+	if at+ClaimHead > len(file) {
+		return Claims{}, fmt.Errorf("the claim list at %d is outside the file", at)
+	}
+	n := GetWord(file, at)
+	if at+ClaimHead+ClaimEntryBytes*n > len(file) {
+		return Claims{}, fmt.Errorf("the claim list at %d is outside the file", at)
+	}
+	init := int(file[at+2])
+	spare := int(file[at+3])
+	if init > 15 || spare != 0 {
+		return Claims{}, fmt.Errorf("the claim list begins with %d and %d, and a claim at"+
+			" init is of effects 0 to 3 and the byte after it 0", init, spare)
+	}
+	entries := make([]ClaimEntry, 0, n)
+	for k := 1; k <= n; k++ {
+		entry := at + ClaimHead + ClaimEntryBytes*(k-1)
+		row := GetLong(file, entry)
+		effect := int(file[entry+4])
+		change := int(file[entry+5])
+		if effect > 3 || change > 1 {
+			return Claims{}, fmt.Errorf("entry %d of the claim list is effect %d and"+
+				" change %d, and an entry is of effect 0 to 3, a claim 0 or a restore 1",
+				k, effect, change)
+		}
+		next := ClaimEntry{Row: row, Effect: effect, Restore: change == 1}
+		if len(entries) > 0 && compareEntries(entries[len(entries)-1], next) >= 0 {
+			return Claims{}, fmt.Errorf("entry %d of the claim list comes before entry %d:"+
+				" the entries are in row order, and within a row the restores before the"+
+				" claims, effects 0 to 3", k, k-1)
+		}
+		entries = append(entries, next)
+	}
+	return Claims{Init: init, Entries: entries}, nil
+}
+
+// owners reads each entry of the claim list against the table: its row
+// below R, and which of the host and the tune has the timer it claims or
+// restores, read in the list's order from init; then, in a tune that
+// repeats, which has each timer after the last row's call against the
+// frame of the repeat row in the first pass (SPEC.md 3.3.4, 3.6).
+func owners(claims Claims, rows, repeat int) error {
+	tune := claims.Init
+	for k, entry := range claims.Entries {
+		if entry.Row >= rows {
+			return fmt.Errorf("entry %d of the claim list is at row %d, and the table"+
+				" has %d rows", k+1, entry.Row, rows)
+		}
+		bit := 1 << entry.Effect
+		has := tune&bit != 0
+		if has != entry.Restore {
+			verb, who := "restores", "host"
+			if has {
+				verb, who = "claims", "tune"
+			}
+			return fmt.Errorf("entry %d of the claim list %s the timer of effect %d at"+
+				" row %d, which the %s has already", k+1, verb, entry.Effect, entry.Row,
+				who)
+		}
+		tune ^= bit
+	}
+	if repeat >= rows {
+		return nil
+	}
+	// the frame of row RR in the first pass reads the timers as the calls
+	// before it left them
+	before := claims.Init
+	for _, entry := range claims.Entries {
+		if entry.Row < repeat {
+			before ^= 1 << entry.Effect
+		}
+	}
+	for i := 0; i < 4; i++ {
+		bit := 1 << i
+		if tune&bit != before&bit {
+			after, at := "host", "tune"
+			if tune&bit != 0 {
+				after, at = "tune", "host"
+			}
+			return fmt.Errorf("the %s has the timer of effect %d after the last row, and"+
+				" the %s at the repeat row", after, i, at)
+		}
+	}
+	return nil
 }
 
 func setOrClear(set bool) string {

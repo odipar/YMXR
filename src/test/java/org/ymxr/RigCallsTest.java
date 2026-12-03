@@ -248,19 +248,27 @@ final class RigCallsTest {
         return ran.waitFor() + "\n" + said;
     }
 
-    /** The sixty-four cores a release ships, as the rig's switches select
-     *  them: the plain core, and {@code -abs}, {@code -lean}, {@code -perf},
-     *  {@code -defer}, {@code -map} and {@code -lazy} alone and together. */
+    /** The fill of the runs of the matrix: each implicit timer claimed at
+     *  the first row that runs its effect, and restored at a Stop followed
+     *  by two frames or more (tools.md 4.8). */
+    private static final List<String> FILL = List.of("-lazy", "-restore2");
+
+    /** The thirty-two cores a release ships, as the rig's switches select
+     *  them, each with and without the fill {@code -lazy -restore2}
+     *  (tools.md 4.8): the plain core, and {@code -abs}, {@code -lean},
+     *  {@code -perf}, {@code -defer}, {@code -map} and the fill alone and
+     *  together, sixty-four runs. */
     private static final List<List<String>> CORES = cores();
 
     private static List<List<String>> cores() {
-        List<String> switches = List.of("-perf", "-lean", "-abs", "-defer", "-map", "-lazy");
+        List<List<String>> switches = List.of(List.of("-perf"), List.of("-lean"),
+                List.of("-abs"), List.of("-defer"), List.of("-map"), FILL);
         List<List<String>> out = new ArrayList<>();
         for (int setting = 0; setting < 1 << switches.size(); setting++) {
             List<String> core = new ArrayList<>();
             for (int i = 0; i < switches.size(); i++) {
                 if ((setting & 1 << i) != 0) {
-                    core.add(switches.get(i));
+                    core.addAll(switches.get(i));
                 }
             }
             out.add(List.copyOf(core));
@@ -268,7 +276,7 @@ final class RigCallsTest {
         return List.copyOf(out);
     }
 
-    /** The property that selects a shard of the sixty-four cores. */
+    /** The property that selects a shard of the sixty-four runs. */
     static final String SHARD = "rig.shard";
 
     /**
@@ -303,9 +311,9 @@ final class RigCallsTest {
     }
 
     /** The switches a linked player is linked under, the sixteen sets of
-     *  {@code -perf}, {@code -lean}, {@code -abs} and {@code -lazy}:
-     *  ymxr-sndh picks the deferred start and the lookup by the tunes'
-     *  effects. */
+     *  {@code -perf}, {@code -lean}, {@code -abs} and the fill: ymxr-sndh
+     *  picks the deferred start and the lookup by the tunes' effects, and
+     *  links the claims blocks where the fill writes a claim list. */
     private static final List<List<String>> LINKED = linked();
 
     private static List<List<String>> linked() {
@@ -327,14 +335,14 @@ final class RigCallsTest {
     }
 
     /**
-     * The jobs of the workflow that run the matrix: the job {@code cores}
-     * runs the built tunes on the sixty-four cores, {@code linked} the kit on
-     * linked players and {@code generated} the generator's tunes, each with
-     * the sixteen sets of switches. Each job's matrix of shards is 0 to n - 1,
-     * each shard runs the factory with {@code -Drig.shard=k/n} and has at
-     * least one run, and the shards are every run once. The suite job runs
-     * every test but this class, and the rig job this class with the shard
-     * none.
+     * The jobs of the workflow that run the matrix: the job {@code cores} runs
+     * the built tunes in the sixty-four runs of the cores, {@code linked} the
+     * kit on linked players and {@code generated} the generator's tunes, each
+     * with the sixteen sets of switches. Each job's matrix of shards is 0
+     * to n - 1, each shard runs the factory with {@code -Drig.shard=k/n} and
+     * has at least one run, and the shards are every run once. The suite job
+     * runs every test but this class, and the rig job this class with the
+     * shard none.
      */
     @Test
     void theShardsOfTheWorkflowAreEveryRunOnce() throws IOException {
@@ -397,7 +405,7 @@ final class RigCallsTest {
             argv.addAll(core);
             return argv;
         }, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains("27 tunes play as the specification reads")
+                        && said.contains("28 tunes play as the specification reads")
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
                         && said.contains("cuts: 13 tunes")
@@ -570,24 +578,27 @@ final class RigCallsTest {
                     argv.add("-onlyswitches");
                     return argv;
                 }, (argv, said) -> assertTrue(said.startsWith("0\n")
-                        && said.contains("switches: the kit's 26 tunes at 50 Hz")
+                        && said.contains("switches: the kit's 27 tunes at 50 Hz")
                         && said.contains("with a deferred start's hook in place: " + plays),
                         () -> RIG + " " + String.join(" ", argv)
                                 + " does not switch the kit's subtunes:\n" + said));
     }
 
-    /** The cycles of lazy claims, counted with DTX's cycle counter over six
-     *  tunes of the kit on the core with lazy claims and on that core with
-     *  the lookup in, against the figures doc/lazy.md reads. The rig makes
-     *  the check where -only names it. */
+    /** The cycles of the claim list, counted with DTX's cycle counter over
+     *  seven tunes of the kit bound with {@code -lazy -restore2}, on the
+     *  plain player and on that player with the lookup in, against the
+     *  figures performance.md reads. The rig makes the check where -only
+     *  names it. */
     @Test
-    void theRigCountsTheCyclesOfLazyClaims() throws Exception {
+    void theRigCountsTheCyclesOfTheClaimList() throws Exception {
         theRigRuns();
-        String said = rigWith(List.of("-onlylazy"));
+        String said = rigWith(List.of("-onlyclaims"));
         assertTrue(said.startsWith("0\n")
-                        && said.contains("lazy claims over 6 tunes of the kit")
-                        && said.contains("as doc/lazy.md reads them"),
-                () -> RIG + " -onlylazy does not count the cycles of lazy claims:\n" + said);
+                        && said.contains("the claim list over 7 tunes of the kit bound with"
+                                + " -lazy -restore2")
+                        && said.contains("as performance.md reads them"),
+                () -> RIG + " -onlyclaims does not count the cycles of the claim list:\n"
+                        + said);
     }
 
     /** The conformance kit's tunes, capped: the player's frames against

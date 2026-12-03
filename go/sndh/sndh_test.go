@@ -128,7 +128,7 @@ func TestASetOf30And34ColumnsBindsIntoTwoImages(t *testing.T) {
 // mappingCore returns a lookup core supporting bound versions 10 and 11.
 func mappingCore(t *testing.T) []byte {
 	t.Helper()
-	core, err := binaries.Read(binaries.Named(false, false, true, false, true, false))
+	core, err := binaries.Read(binaries.Named(false, false, true, false, true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,33 +278,31 @@ func TestTheReachCountsFromTheFirstHandler(t *testing.T) {
 	}
 }
 
-func TestTheCoresAreNamedByTheSixSwitches(t *testing.T) {
+func TestTheCoresAreNamedByTheFiveSwitches(t *testing.T) {
 	all := binaries.All()
-	if len(all) != 67 || all[64] != binaries.Stub || all[65] != binaries.MixedStub || all[66] != binaries.Clock {
+	if len(all) != 35 || all[32] != binaries.Stub || all[33] != binaries.MixedStub || all[34] != binaries.Clock {
 		t.Fatalf("the binaries are %d, the last %s", len(all), all[len(all)-1])
 	}
 	i := 0
-	for _, lazy := range []bool{false, true} {
-		for _, mapped := range []bool{false, true} {
-			for _, deferred := range []bool{false, true} {
-				for _, pcrel := range []bool{true, false} {
-					for _, lean := range []bool{false, true} {
-						for _, monitor := range []bool{false, true} {
-							if name := binaries.Named(monitor, lean, pcrel, deferred,
-								mapped, lazy); name != all[i] {
-								t.Fatalf("binary %d is %s, and the switches name %s", i,
-									all[i], name)
-							}
-							i++
+	for _, mapped := range []bool{false, true} {
+		for _, deferred := range []bool{false, true} {
+			for _, pcrel := range []bool{true, false} {
+				for _, lean := range []bool{false, true} {
+					for _, monitor := range []bool{false, true} {
+						if name := binaries.Named(monitor, lean, pcrel, deferred,
+							mapped); name != all[i] {
+							t.Fatalf("binary %d is %s, and the switches name %s", i,
+								all[i], name)
 						}
+						i++
 					}
 				}
 			}
 		}
 	}
-	name := binaries.Named(true, true, false, true, true, true)
-	if name != "YMXR_sndh-perf-lean-abs-defer-map-lazy.bin" {
-		t.Fatalf("the six switches name %s", name)
+	name := binaries.Named(true, true, false, true, true)
+	if name != "YMXR_sndh-perf-lean-abs-defer-map.bin" {
+		t.Fatalf("the five switches name %s", name)
 	}
 }
 

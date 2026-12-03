@@ -173,6 +173,11 @@ final class Schema {
             }
         }
         verify(column, repeat, kept.relies);
+        // The claim list: the claims and the restores of the explicit
+        // timers, and each effect it names among the effects used (SPEC.md
+        // 3.3, 3.6).
+        Claims claims = Claims.of(rows, repeat);
+        effects |= claims.effects();
         // A table has a group of four columns where the tune uses it: the
         // mapping columns where a row selects a transformation, and the cut
         // columns where a row selects a cut 1 to 127, after the mapping
@@ -195,7 +200,7 @@ final class Schema {
                 effects | (maps ? Columns.MAPS : 0) | (cutting ? Columns.CUTS : 0)
                         | (any(synced) || lengths ? Columns.SYNCS : 0)
                         | (lengths ? Columns.LENGTHS : 0),
-                maps ? tables(list) : List.of(), cutting ? cuts : List.of());
+                maps ? tables(list) : List.of(), cutting ? cuts : List.of(), claims);
         return new Made(columns, new Sources(sources(sources,
                 markers(rows, passes, started, sources))), tune.rate());
     }

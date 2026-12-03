@@ -21,9 +21,9 @@ import (
 func Main() {
 	help.Of("ymxr-sndh", os.Args[1:])
 	t, args := tool.Of("ymxr-sndh", os.Args[1:], append(append(append([]string(nil),
-		flags.Tags...), flags.Links...), flags.Lazy...)...)
+		flags.Tags...), flags.Links...), flags.Fills...)...)
 	files, args := flags.Files(args)
-	flags.Only(t, args, flags.Tags, flags.Links, flags.Lazy)
+	flags.Only(t, args, flags.Tags, flags.Links, flags.Fills)
 	options := OptionsOf(t, args)
 	said := report.Of(t.Reports())
 	var read Tunes
@@ -42,15 +42,16 @@ func Main() {
 // ymxr-prg reads of a tune file or a multi file, the title empty where -t
 // names none. The caller has read the flags against those of its tool.
 func OptionsOf(t *tool.Tool, args []string) sndh.Options {
-	options := sndh.Options{Asked: flags.AskedOf(t, args), Link: true}
+	options := sndh.Options{Asked: flags.AskedOf(t, args), Link: true,
+		Fill: flags.FillOf(t, args)}
 	for _, flag := range args {
 		switch {
 		case flag == "-perf":
 			options.Monitor = true
 		case flag == "-lean":
 			options.Lean = true
-		case flag == "-lazy":
-			options.Lazy = true
+		case flag == "-lazy" || flags.Restores(flag):
+			// the claims filled in, read by FillOf above
 		case flag == "-pcrel":
 			options.Ticks = sndh.Pcrel
 		case flag == "-abs":
@@ -163,22 +164,27 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	flags := ymxr.GetWord(file, at+sndh.CoreFlagsAt)
 	monitor, lean := flags&1 != 0, flags&2 != 0
 	pcrel, deferred := flags&4 != 0, flags&8 != 0
-	mapped, lazy := flags&16 != 0, flags&32 != 0
-	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped, lazy)
+	mapped := flags&16 != 0
+	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped)
 	whole, err := binaries.Read(carried)
 	if err != nil {
 		return
 	}
 	core := len(whole)
-	if options.Link && sndh.Links(deferred, mapped) {
-		var read []ymxr.File
-		for _, tune := range tunes {
-			one, err := ymxr.Read(tune)
-			if err != nil {
-				return
-			}
-			read = append(read, one)
+	var read []ymxr.File
+	var lists []ymxr.Claims
+	for _, tune := range tunes {
+		one, err := ymxr.Read(tune)
+		if err == nil {
+			one, err = ymxr.Filled(one, options.Fill)
 		}
+		if err != nil {
+			return
+		}
+		read = append(read, one)
+		lists = append(lists, one.Claims)
+	}
+	if options.Link && sndh.Links(deferred, mapped) {
 		table, err := sndh.CarriedPieces(carried)
 		if err != nil {
 			return
@@ -222,9 +228,14 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 		switches = append(switches, "the lookup in: a subtune maps a value, cuts a"+
 			" source or copies from frame")
 	}
-	if lazy {
-		switches = append(switches, "-lazy, each timer claimed a call before the first"+
-			" row that runs its effect and restored at stop")
+	if options.Fill.Lazy {
+		switches = append(switches, "-lazy, each implicit timer claimed at the first row"+
+			" that runs its effect")
+	}
+	if options.Fill.Restores {
+		switches = append(switches, fmt.Sprintf("-restore%d, each implicit timer restored"+
+			" at a Stop followed by %s or more before its effect runs again",
+			options.Fill.Gap, report.Count(options.Fill.Gap, "frame", "frames")))
 	}
 	if len(switches) == 0 {
 		said.Row("the switches", "none, the plain core")
@@ -245,7 +256,7 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	}
 	said.Say(fmt.Sprintf("the tags: TITL %s%s, CONV %s, %s%d, FLAG ~%s%s", options.Title,
 		composer, sndh.Conv(options), tags.Clock, tags.Rate, tags.Flag, named))
-	set, err := sndh.Bind(tunes)
+	set, err := sndh.BindClaims(tunes, lists)
 	if err != nil {
 		return
 	}

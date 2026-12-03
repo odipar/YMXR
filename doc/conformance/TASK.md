@@ -28,9 +28,9 @@ frame reporting -1 is one line, and the record ends with it. `<lines>`
 counts the lines, the first line among them, so the program reads at most
 `<lines>` - 1 frames, and fewer where the record ends first; it is not the
 F of `SPEC.md` 7.4, which counts frames alone. For a file whose version
-word is other than $0007, $0008, $0009, $000A, $000B, $000C, $000D, $000E
-and $000F (`SPEC.md` 3.3.5), the record is empty and the program's output
-is empty.
+word is other than $0007, $0008, $0009, $000A, $000B, $000C, $000D, $000E,
+$000F and $0010 (`SPEC.md` 3.3.5), the record is empty and the program's
+output is empty.
 
 The output is compared with the reference byte for byte: each line free
 of spaces, integers in decimal, names in the order `SPEC.md` 7 defines,
@@ -43,7 +43,9 @@ then row 0 to `R` - 1, each its `C` columns in order, one byte a column,
 the rows adjoining: 30 columns in a tune file of versions 7 to 9, and 34
 in one of version 10 (`SPEC.md` 1), 34 or 38 in one of version 11 by bit 5
 of the effects used, 30, 34 or 38 in one of versions 12 to 14 by bits 5
-and 6, and 33, 37 or 41 in one of version 15 (`SPEC.md` 3.3.5).
+and 6, 33, 37 or 41 in one of version 15, and in one of version 16 those
+of version 13, or of version 15 where bit 14 of the word at 10 is 1
+(`SPEC.md` 3.3.5).
 
 | offset | bytes | what it is |
 |---|---|---|
@@ -54,10 +56,10 @@ and 6, and 33, 37 or 41 in one of version 15 (`SPEC.md` 3.3.5).
 
 Read the table from it. The frame rate, the effects used, the source
 index, the sources' tables and, in version 10, the transformations, and in
-version 11 the cuts and, where bit 5 is set, the transformations, are in
-the tune file as `SPEC.md` 3 lays it out. The DTX3 table in the tune file
-packs the same rows in a form another format defines; the rows file
-replaces it.
+version 11 the cuts and, where bit 5 is set, the transformations, and in
+version 16 the claim list, are in the tune file as `SPEC.md` 3 lays it
+out. The DTX3 table in the tune file packs the same rows in a form another
+format defines; the rows file replaces it.
 
 **4. The tunes.** Each is a `.ymxr` beside its `.rows`; the tunes differ
 in what they reach. Every tune names the targets `SPEC.md` 2.1 assigns, 0
@@ -98,6 +100,7 @@ a reader does with a file outside those is outside this task.
 | `sync-copies.ymxr` | 41 |
 | `sync-starts.ymxr` | 49 |
 | `sync-start-copies.ymxr` | 49 |
+| `claims.ymxr` | 11 |
 | `wrong-version.ymxr` | 0 |
 
 The count is the first line and `R` + `R` - `RR` frames for a tune that

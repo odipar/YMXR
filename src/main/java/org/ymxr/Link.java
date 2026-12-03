@@ -67,6 +67,12 @@ final class Link {
         all.add("copy");
         all.add("sync");
         all.add("copysync");
+        all.add("claims");
+        for (int i = 0; i < 4; i++) {
+            all.add("claim" + i);
+        }
+        all.add("claimsync");
+        all.add("claimcopysync");
         all.add("align");
         return List.copyOf(all);
     }
@@ -97,8 +103,11 @@ final class Link {
      * sets the effect's cut column, needs its paths that read the column,
      * {@code cut0} for effect 0, the cut's routines, its remap, and the
      * counted kinds and {@code several} that {@link #counted} reads in its
-     * rows. A tune of versions 13 to 15, which syncs a voice, needs
-     * {@code sync}, and {@code copysync} where it copies from frame.
+     * rows. A tune of versions 13 to 16, which syncs a voice, needs
+     * {@code sync}, and {@code copysync} where it copies from frame. A tune
+     * with a claim list needs {@code claims} and the claims block of each
+     * effect the list names, and where it syncs a voice as well, {@code
+     * claimsync}, and {@code claimcopysync} where it copies from frame.
      */
     static Set<String> blocks(List<TuneFile> tunes) {
         Set<String> needed = new LinkedHashSet<>();
@@ -107,10 +116,28 @@ final class Link {
             if (tune.version() == Tune.VERSION || Columns.maps(tune.effects())) {
                 needed.add("lookup");
             }
+            boolean claims = !tune.claims().empty();
             if (Columns.syncs(tune.effects())) {
                 needed.add("sync");
                 if (tune.copies()) {
                     needed.add("copysync");
+                }
+                // the writes of the select masks in the sync's tests
+                if (claims) {
+                    needed.add("claimsync");
+                    if (tune.copies()) {
+                        needed.add("claimcopysync");
+                    }
+                }
+            }
+            // the claim list, and the claim and the restore of each effect
+            // it names (doc/claims.md 4.4)
+            if (claims) {
+                needed.add("claims");
+                for (int i = 0; i < 4; i++) {
+                    if ((tune.claims().effects() & 1 << i) != 0) {
+                        needed.add("claim" + i);
+                    }
                 }
             }
             for (String lookup : lookups(tune)) {

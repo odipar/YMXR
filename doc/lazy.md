@@ -1,13 +1,12 @@
 # Lazy claims
 
-This document is the design of the lazy core: a player assembled with
-`YMXR_LAZY=1`, which claims a timer one call before the first row that
-runs the timer's effect, keeps the host's settings of that timer at the
-claim, and restores them at stop. It is informative: once the lazy core is
-built, [SPEC.md](SPEC.md), [BINARIES.md](BINARIES.md) and
-[tools.md](tools.md) define it, and where this document and those differ,
-they are the rule. A player assembled with `YMXR_LAZY=0`, the default, is
-the player of release 0.25.0 byte for byte.
+This document is the design of the lazy core of release 0.26.0: a player
+assembled with `YMXR_LAZY=1`, which claims a timer one call before the
+first row that runs the timer's effect, keeps the host's settings of that
+timer at the claim, and restores them at stop. It is the record of that
+release: the claim list of [claims.md](claims.md) replaced the lazy core,
+and `-lazy` fills in claims of the claim list (tools.md 4.8). The sections
+of SPEC.md, BINARIES.md and tools.md it cites are those of release 0.26.0.
 
 ## Why
 

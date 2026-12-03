@@ -111,6 +111,7 @@ final class Layout {
      */
     private static void bound(StringBuilder out, byte[] file) {
         out.append("{\"part\":\"header\"").append(fields(file, 0)).append("}\n");
+        claims(out, file, 0);
         cuts(out, file, 0);
         sources(out, file, 0);
         int block = word(file, 4) >= Tune.VERSION ? Tune.getLong(file, 24) : 0;
@@ -227,6 +228,7 @@ final class Layout {
                     .append(",\"at\":").append(at)
                     .append(",\"bytes\":").append(upto - at)
                     .append(fields(file, at)).append("}\n");
+            claims(out, file, at);
             cuts(out, file, at);
             sources(out, file, at);
         }
@@ -308,6 +310,20 @@ final class Layout {
                 at = to + 1;
             }
         }
+    }
+
+    /** The line of the claim list of the bound tune at {@code at}, where
+     *  bit 5 of byte 10 is set: where it is, after the source index, its
+     *  count N and its 4 + 6N bytes (BINARIES.md 1.2). */
+    private static void claims(StringBuilder out, byte[] file, int at) {
+        if ((file[at + Bound.SYNC_AT] & Bound.CLAIM_MARK) == 0) {
+            return;
+        }
+        int claims = at + Bound.indexAt(word(file, at + 4)) + 4 * (file[at + 9] & 0xFF);
+        int count = word(file, claims);
+        out.append("{\"part\":\"claims\",\"at\":").append(claims).append(",\"count\":")
+                .append(count).append(",\"bytes\":").append(Claims.HEAD + Claims.ENTRY * count)
+                .append("}\n");
     }
 
     /** The line of the cut index of the bound tune at {@code at}, in

@@ -9,11 +9,11 @@
 //
 // -perf selects the core with the raster monitor in and -lean the core
 // whose ticks neither drop the interrupt level nor write an end of
-// interrupt (doc/performance.md); -lazy the core that claims each timer a
-// call before the first row that runs its effect and restores the host's
-// settings of it at stop (doc/lazy.md); -vbl names the VBL as the clock a host
-// plays from, and -perf names it too (BINARIES.md 3.2); the packer's
-// flags are ymxs-to-ymxr's.
+// interrupt (doc/performance.md); -lazy claims each implicit timer at the
+// first row that runs its effect, and -restoreG restores it at each Stop
+// followed by G frames or more before its effect runs again (doc/claims.md
+// 4.3); -vbl names the VBL as the clock a host plays from, and -perf names
+// it too (BINARIES.md 3.2); the packer's flags are ymxs-to-ymxr's.
 package main
 
 import "github.com/odipar/ymxr/go/internal/cli/ymxstosndh"

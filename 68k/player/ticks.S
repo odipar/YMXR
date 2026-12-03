@@ -28,15 +28,19 @@
 .no\~:
                 .endm
 
-                .if     YMXR_LAZY
-; A lazy claim (doc/lazy.md), a0 the workspace: in one window at level 7,
-; the timer's vector, control register, enable register and mask register
-; read, then the writes of CLAIM; past the window, the four stored in the
-; timer's slot of the lazy block, its bit of the claims set and its bit of
-; the effects still to claim cleared. d0 to d3 and a3 clobbered.
-                .macro  LZCLAIM i,ctrl,keep,vector,ier,bit,tick
+; A claim of a timer the claim list names (SPEC.md 3.6, 4.2), a6 the
+; workspace: in one window at level 7, the timer's vector, control
+; register, enable register and mask register read, then the writes of
+; CLAIM, the vector aimed at the handler the last restore of the timer
+; replaced, or at the tick handler before the timer's first restore;
+; past the window, the four stored in the timer's slot of the claims block
+; and its bit of the claims set. d0 to d3 and a3 clobbered.
+                .macro  KEEP    i,ctrl,keep,vector,ier,bit,tick
+                movea.l \i*CL_STRIDE+WS_CLAIM(a6),a3
+                move.l  a3,d0
+                bne.s   .kept\~
                 lea     \tick(pc),a3
-                move.w  sr,-(sp)
+.kept\~:        move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.l  \vector.w,d0
                 move.b  \ctrl.w,d1
@@ -48,94 +52,57 @@
                 bset    #\bit,\ier.w
                 bset    #\bit,(\ier+12).w
                 move.w  (sp)+,sr
-                lea     \i*LZ_STRIDE+WS_LAZY(a0),a3
+                lea     \i*CL_STRIDE+WS_CLAIM(a6),a3
                 move.l  d0,(a3)+
                 move.b  d1,(a3)+
                 move.b  d2,(a3)+
                 move.b  d3,(a3)
-                bset    #\i,WS_LAZY+LZ_CLAIMS(a0)
-                bclr    #\i,WS_LAZY+LZ_PENDING(a0)
+                bset    #\i,WS_CLAIM+CL_CLAIMS(a6)
                 .endm
 
-; The restore at stop (doc/lazy.md), a6 the workspace, where the timer of
-; effect i is claimed: the timer stopped and its pending bit cleared; the
-; host's count written to the stopped timer's data register where the
-; host wrote one, which sets the count and the reload value, 256 as 0; the
-; kept vector; the enable bit and the mask bit as the kept registers have
-; them; and last the timer's bits of the control register as kept, the
-; other timer's as they are, which starts the host's timer counting again.
-; d0 and a1 clobbered.
-                .macro  LZRESTORE i,ctrl,keep,vector,ier,bit,data
-                btst    #\i,WS_LAZY+LZ_CLAIMS(a6)
+; A restore (SPEC.md 3.6, 4.2, 4.7), a6 the workspace, at level 7, where
+; the player has the timer of effect i: the timer stopped and its pending
+; bit cleared; the host's count written to the stopped timer's data
+; register where the host wrote one, which sets the count and the reload
+; value, 256 as 0; the kept vector, and the player's handler kept in its
+; place for the next claim (KEEP); the enable bit and the mask bit as the
+; kept registers have them; and last the timer's bits of the control
+; register as kept, the other timer's as they are, which starts the host's
+; timer counting again. d0 and a3 clobbered.
+                .macro  RESTORE i,ctrl,keep,vector,ier,bit,data
+                btst    #\i,WS_CLAIM+CL_CLAIMS(a6)
                 beq.s   .no\~
                 andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
-                lea     \i*LZ_STRIDE+WS_LAZY(a6),a1
-                move.w  LZ_COUNT(a1),d0
+                lea     \i*CL_STRIDE+WS_CLAIM(a6),a3
+                move.w  CL_COUNT(a3),d0
                 beq.s   .vec\~
                 move.b  d0,\data.w
-.vec\~:         move.l  (a1),\vector.w
-                btst    #\bit,LZ_IER(a1)
+.vec\~:         move.l  \vector.w,d0
+                move.l  (a3),\vector.w
+                move.l  d0,(a3)
+                btst    #\bit,CL_IER(a3)
                 bne.s   .ion\~
                 bclr    #\bit,\ier.w
                 bra.s   .imr\~
 .ion\~:         bset    #\bit,\ier.w
-.imr\~:         btst    #\bit,LZ_IMR(a1)
+.imr\~:         btst    #\bit,CL_IMR(a3)
                 bne.s   .mon\~
                 bclr    #\bit,(\ier+12).w
                 bra.s   .ctrl\~
 .mon\~:         bset    #\bit,(\ier+12).w
-.ctrl\~:        move.b  LZ_CTRL(a1),d0
+.ctrl\~:        move.b  CL_CTRL(a3),d0
                 and.b   #255-\keep,d0
                 or.b    \ctrl.w,d0
                 move.b  d0,\ctrl.w
-                bclr    #\i,WS_LAZY+LZ_CLAIMS(a6)
+                bclr    #\i,WS_CLAIM+CL_CLAIMS(a6)
 .no\~:
-                .endm
-
-; The reads of a row for effect i's lazy claim (doc/lazy.md), a0 the
-; workspace and a1 the row, where the effect is still to claim: the row
-; runs the effect where its source or control column, with the lookup in
-; its mapping or cut column, has bit 7 set, or its count column is other
-; than 0, as the effect's head reads them (effect.S). Each read is at a
-; site init writes as the frame's (play.S, ymxr_sites), and the cut's is a
-; piece of the effect's cut block, as the frame's read of that column is.
-; \eff and \cut name the effect's blocks, \claim its claim. d0 to d3, a2
-; and a3 clobbered.
-                .macro  LZLOOK  i,eff,cut,claim,cs,cc,cn,cm,cx
-                PIECE   \{eff}_10
-                btst    #\i,WS_LAZY+LZ_PENDING(a0)
-                beq.w   .no\~                  ; .w: a piece's end between
-l\{cs}          equ     *
-                move.b  $7FFF(a1),d1
-l\{cc}          equ     *
-                or.b    $7FFF(a1),d1
-                .if     YMXR_MAP
-l\{cm}          equ     *
-                or.b    $7FFF(a1),d1
-                ENDPIECE \{eff}_10
-                PIECE   \{cut}_2
-l\{cx}          equ     *
-                or.b    $7FFF(a1),d1
-                ENDPIECE \{cut}_2
-                PIECE   \{eff}_11
-                .else
-                ENDPIECE \{eff}_10
-                PIECE   \{eff}_11
-                .endif
-                bmi.s   .claim\~
-l\{cn}          equ     *
-                move.b  $7FFF(a1),d1
-                beq.s   .no\~
-.claim\~:       bsr     \claim
-.no\~:
-                ENDPIECE \{eff}_11
                 .endm
 
 ; One select mask of the timers' table (tables.S) as the claims in d0 set
-; it: the timer's where its effect is claimed, 0 otherwise. a3 the table's
+; it: the timer's where the player has it, 0 otherwise. a3 the table's
 ; first mask. d1 clobbered.
-                .macro  LZMASK  i,mask,at
+                .macro  SELMASK i,mask,at
                 moveq   #0,d1
                 btst    #\i,d0
                 beq.s   .z\~
@@ -145,7 +112,7 @@ l\{cn}          equ     *
 
 ; The same for the immediate of a sync's test of the voices a counting
 ; timer writes (sync.S, SBUSY), at \site. a3 and d1 clobbered.
-                .macro  LZBUSY  i,mask,site
+                .macro  SELBUSY i,mask,site
                 moveq   #0,d1
                 btst    #\i,d0
                 beq.s   .z\~
@@ -153,18 +120,17 @@ l\{cn}          equ     *
 .z\~:           lea     \site+3(pc),a3
                 move.b  d1,(a3)
                 .endm
-                .endif
 
 ; A start pending at the stop has its hook in the running handler, and
 ; the next init of the same loaded player runs that handler: the hooked
 ; word is written back and the start dropped, as a row that drops it
-; does (deferred.S, ymxr_pend). a1 clobbered.
+; does (deferred.S, ymxr_pend). a3 clobbered.
                 .macro  UNHOOK  i
                 .if     YMXR_DEFER
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 beq.s   .no\~
-                movea.l \i*FX_SIZE+WS_FX+FX_HOOK(a6),a1
-                move.w  \i*FX_SIZE+WS_FX+FX_HOOKW(a6),(a1)
+                movea.l \i*FX_SIZE+WS_FX+FX_HOOK(a6),a3
+                move.w  \i*FX_SIZE+WS_FX+FX_HOOKW(a6),(a3)
                 clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
 .no\~:
                 .endif

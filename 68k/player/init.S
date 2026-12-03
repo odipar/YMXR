@@ -747,48 +747,122 @@ YMXR_init:
                 jsr     (a3)                    ; a1 the row
                 movea.l (sp)+,a6
 
-                .if     YMXR_LAZY
-; Lazy claims (doc/lazy.md): the lazy block cleared, every effect the tune
-; runs still to claim, every select mask 0, the end-of-call branch aimed
-; at the reads, and row 0 read for the claims: each timer whose effect row
-; 0 runs is claimed now, and the rest at the end of the call before the
-; first row that runs its effect (play.S). The others are left as they are.
-                PIECE   effects_10
+; The claim list (SPEC.md 3.6, 4.1 step 6; BINARIES.md 1.2): the claims
+; block cleared; then, where bit 5 of byte 10 marks a list after the
+; source index, the claims at init, the list's end, the entry the wrap
+; returns to, the first whose row is RR or later, and the explicit
+; effects, those the list names; and the list's place at its first entry,
+; which aims the end-of-call site (play.S, ymxr_clkey).
+                PIECE   claims_2
                 movea.l a6,a0
-                lea     WS_LAZY(a0),a3
-                moveq   #LZ_SIZE/4-1,d0
-.lzclear:       clr.l   (a3)+
-                dbra    d0,.lzclear
-                moveq   #15,d0
-                and.b   WS_EFFECTS(a0),d0
-                move.b  d0,WS_LAZY+LZ_PENDING(a0)
-                bsr     ymxr_lzmasks
-                lea     ymxr_lzwhen+2(pc),a3
-                lea     ymxr_lzcall(pc),a2
-                suba.l  a3,a2
-                move.w  a2,(a3)
-                movea.l WS_STATE+IM_POINTER(a0),a1
-                bsr     ymxr_lzlook
-                ENDPIECE effects_10
-                .else
-; The timers the tune runs, claimed, each claim a piece of its effect's
-; block. The others are left as they are.
+                lea     WS_CLAIM(a0),a3
+                moveq   #CL_SIZE/4-1,d0
+.clclear:       clr.l   (a3)+
+                dbra    d0,.clclear
+                movea.l WS_TUNE(a0),a2
+                suba.l  a1,a1                   ; no list: its place and end
+                btst    #5,TF_SYNC(a2)          ; at 0
+                beq.s   .clkey
+                moveq   #0,d0
+                move.b  TF_SOURCES(a2),d0
+                lsl.w   #2,d0
+                .if     YMXR_MAP
+                move.w  TF_VERSION(a2),d1       ; the index at 28 in version
+                sub.w   #9,d1                   ; 10, and at 32 in 11
+                ble.s   .clat
+                lsl.w   #2,d1
+                add.w   d1,d0
+.clat:
+                .endif
+                lea     TF_INDEX(a2,d0.w),a1    ; N, the claims at init, 0
+                move.w  (a1)+,d0
+                move.b  (a1)+,d1
+                addq.l  #1,a1                   ; the first entry
+                move.b  d1,WS_CLAIM+CL_INIT(a0)
+                mulu    #CL_ENTRY,d0
+                lea     (a1,d0.l),a3
+                move.l  a3,WS_CLAIM+CL_END(a0)
+                movea.l a3,a4                   ; the wrap: the end until an
+                move.l  WS_RR(a0),d2            ; entry's row is RR or later
+                movea.l a1,a2
+.clscan:        cmpa.l  a3,a2
+                beq.s   .clscanned
+                move.b  4(a2),d0
+                bset    d0,d1                   ; the explicit effects
+                cmpa.l  a3,a4
+                bne.s   .clnext
+                cmp.l   (a2),d2
+                bhi.s   .clnext
+                movea.l a2,a4
+.clnext:        addq.l  #CL_ENTRY,a2
+                bra.s   .clscan
+.clscanned:     move.l  a4,WS_CLAIM+CL_WRAP(a0)
+                move.b  d1,WS_CLAIM+CL_EXPLICIT(a0)
+.clkey:         bsr.w   ymxr_clkey
+                ENDPIECE claims_2
+; The implicit timers the tune runs, claimed, each claim a piece of its
+; effect's block, and the test that leaves an explicit effect to the list
+; a piece of the effect's claims block. The others are left as they are.
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
+                PIECE   claim0_4
+                btst    #0,WS_CLAIM+CL_EXPLICIT(a6)
+                bne.w   .implicit0
+                ENDPIECE claim0_4
                 PIECE   effect0_8
                 CLAIM   0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
+.implicit0:
                 ENDPIECE effect0_8
+                PIECE   claim1_4
+                btst    #1,WS_CLAIM+CL_EXPLICIT(a6)
+                bne.w   .implicit1
+                ENDPIECE claim1_4
                 PIECE   effect1_8
                 CLAIM   1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,ymxr_tick1
+.implicit1:
                 ENDPIECE effect1_8
+                PIECE   claim2_4
+                btst    #2,WS_CLAIM+CL_EXPLICIT(a6)
+                bne.w   .implicit2
+                ENDPIECE claim2_4
                 PIECE   effect2_8
                 CLAIM   2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,ymxr_tick2
+.implicit2:
                 ENDPIECE effect2_8
+                PIECE   claim3_4
+                btst    #3,WS_CLAIM+CL_EXPLICIT(a6)
+                bne.w   .implicit3
+                ENDPIECE claim3_4
                 PIECE   effect3_8
                 CLAIM   3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,ymxr_tick3
+.implicit3:
                 ENDPIECE effect3_8
                 move.w  (sp)+,sr
-                .endif
+; The claims at init: each effect of the byte kept and claimed, effects 0
+; to 3 (play.S, ymxr_claim0); then the implicit effects the tune runs,
+; claimed above, among the claims, and every select mask as the claims
+; set it.
+                PIECE   claims_7
+                moveq   #0,d4
+.clinit:        btst    d4,WS_CLAIM+CL_INIT(a6)
+                beq.s   .clnone
+                move.w  d4,d1
+                add.w   d1,d1
+                lea     ymxr_clto(pc),a2
+                move.w  (a2,d1.w),d1
+                jsr     (a2,d1.w)
+.clnone:        addq.w  #1,d4
+                cmp.w   #4,d4
+                bne.s   .clinit
+                moveq   #15,d0
+                and.b   WS_EFFECTS(a6),d0
+                move.b  WS_CLAIM+CL_EXPLICIT(a6),d1
+                not.b   d1
+                and.b   d1,d0
+                or.b    d0,WS_CLAIM+CL_CLAIMS(a6)
+                movea.l a6,a0
+                bsr.w   ymxr_clmasks
+                ENDPIECE claims_7
                 .if     YMXR_MAP
                 addq.l  #4,sp
                 .endif

@@ -98,10 +98,24 @@ final class Tune {
      *  version 15 (SPEC.md 1.12.2, 3.3.5). */
     static final int EVEN = 0x000E;
 
-    /** The highest supported version, written where a row has a sync
-     *  length above 1: version 13 with the three sync length columns after
-     *  the mapping and the cut columns (SPEC.md 1.12.2, 3.3.5). */
+    /** The version written where a row has a sync length above 1:
+     *  version 13 with the three sync length columns after the mapping and
+     *  the cut columns (SPEC.md 1.12.2, 3.3.5). */
     static final int LENGTH = 0x000F;
+
+    /** The highest supported version, written where a row claims or
+     *  restores a timer: version 15 with the claim list at the header's
+     *  long at 24 and the source index at 28, bit 15 of the word at 10 where
+     *  a row syncs a voice and bit 14 where the table has the sync length
+     *  columns (SPEC.md 3.3.5, 3.6). */
+    static final int CLAIM = 0x0010;
+
+    /** In version 16, the bits of the word at 10 that mark a tune that
+     *  syncs a voice and a table with the sync length columns, and the
+     *  bits of the name's offset (SPEC.md 3.3). */
+    static final int SYNC_MARK = 0x8000;
+    static final int LENGTH_MARK = 0x4000;
+    static final int NAME_BITS = 0x3FFF;
 
     /** Writer version for identity-only tunes: thirty DTX3 columns without
      *  a transformation index. Deferred starts remain available (SPEC.md
@@ -118,20 +132,22 @@ final class Tune {
 
     /** The versions a reader reads, as its report names them. */
     static final String READS = OLDEST + ", " + DEFERRED + ", " + UNMAPPED + ", " + VERSION
-            + ", " + CUT + ", " + COPY + ", " + SYNC + ", " + EVEN + " or " + LENGTH;
+            + ", " + CUT + ", " + COPY + ", " + SYNC + ", " + EVEN + ", " + LENGTH + " or "
+            + CLAIM;
 
     /** Whether a reader reads a file of that version. */
     static boolean reads(int version) {
-        return version >= OLDEST && version <= LENGTH;
+        return version >= OLDEST && version <= CLAIM;
     }
 
-    /** The version of a table of those effects: 15 where a row has a sync
+    /** The version of a table of those effects: 16 where the tune has a
+     *  claim list, 15 where a row has a sync
      *  length above 1, 13 where a row syncs a voice, 12 where it copies from
      *  frame, 11 where it cuts a source, 10 where it maps a value and cuts
      *  none, and 9 otherwise (SPEC.md 3.3.5); and 14 for the columns of a
      *  file of version 14 read back. */
     static int version(int effects) {
-        return Columns.lengths(effects) ? LENGTH : Columns.evens(effects) ? EVEN
+        return Columns.claims(effects) ? CLAIM : Columns.lengths(effects) ? LENGTH : Columns.evens(effects) ? EVEN
                 : Columns.syncs(effects) ? SYNC
                 : Columns.copies(effects) ? COPY
                 : Columns.cuts(effects) ? CUT : Columns.maps(effects) ? VERSION : UNMAPPED;
@@ -149,11 +165,12 @@ final class Tune {
 
     /**
      * Source-index offset: 16 in versions 7 to 9; 20 in version 10, after
-     * the transformation-index pointer; 24 in versions 11 to 13, after the
-     * cut-index pointer (SPEC.md 3.3).
+     * the transformation-index pointer; 24 in versions 11 to 15, after the
+     * cut-index pointer; 28 in version 16, after the claim list's pointer
+     * (SPEC.md 3.3).
      */
     static int indexAt(int version) {
-        return version >= CUT ? CUTS_AT + 4
+        return version == CLAIM ? CLAIMS_AT + 4 : version >= CUT ? CUTS_AT + 4
                 : version == VERSION ? TRANSFORMATIONS_AT + 4 : INDEX_AT;
     }
 
@@ -190,6 +207,9 @@ final class Tune {
 
     /** Offset of the version 11 cut-index pointer (SPEC.md 3.3, 3.5.2). */
     static final int CUTS_AT = 20;
+
+    /** Offset of the version 16 claim list's pointer (SPEC.md 3.3, 3.6). */
+    static final int CLAIMS_AT = 24;
 
     /** The most bytes a name reaches, its zero aside. A longer one is cut
      *  to this: the player reads a name onto a screen of forty columns and
@@ -418,6 +438,9 @@ final class Tune {
         byte[] cuts = Columns.cuts(columns.effects) ? cutIndex(columns.cuts) : new byte[0];
         int cutsAt = here;
         here = align(here + cuts.length);
+        byte[] claims = version == CLAIM ? columns.claims.bytes() : new byte[0];
+        int claimsAt = here;
+        here = align(here + claims.length);
         int tableAt = here;
         here = align(here + table.length);
         int[] sourceAt = new int[tables.length];
@@ -431,8 +454,16 @@ final class Tune {
         putWord(file, FRAME_RATE_AT, frameRate);
         file[EFFECTS_AT] = (byte) columns.effects;
         file[COUNT_AT] = (byte) count;
-        putWord(file, NAME_AT, nameAt);
+        // In version 16 the word at 10 marks the sync beside the name's
+        // offset, as the bound tune does (SPEC.md 3.3).
+        putWord(file, NAME_AT, nameAt | (version == CLAIM && Columns.syncs(columns.effects)
+                ? SYNC_MARK : 0) | (version == CLAIM && Columns.lengths(columns.effects)
+                ? LENGTH_MARK : 0));
         putLong(file, TABLE_AT, tableAt);
+        if (version == CLAIM) {
+            putLong(file, CLAIMS_AT, claimsAt);
+            System.arraycopy(claims, 0, file, claimsAt, claims.length);
+        }
         if (maps) {
             putLong(file, TRANSFORMATIONS_AT, blockAt);
             System.arraycopy(block, 0, file, blockAt, block.length);
@@ -589,7 +620,8 @@ final class Tune {
         if (file.length < INDEX_AT) {
             return "";
         }
-        int at = getWord(file, NAME_AT);
+        // in version 16 bits 15 and 14 of the word mark the sync (3.3)
+        int at = getWord(file, NAME_AT) & (getWord(file, 4) == CLAIM ? NAME_BITS : 0xFFFF);
         if (at == 0 || at >= file.length) {
             return "";
         }
