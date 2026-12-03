@@ -40,6 +40,34 @@ the tools rather than either.
 
 ## Published
 
+### 0.26.0, 2026-12-03
+
+<https://github.com/odipar/YMXR/releases/tag/v0.26.0>, built from the commit
+tagged `v0.26.0`.
+
+`-lazy`, a flag of `ymxs-to-sndh`, `ymxr-sndh` and `ymxs-to-prg`, links the
+lazy core (#435; lazy.md, SPEC.md 4.1.1, BINARIES.md 2.3). It claims each
+timer at the end of the call before the first row that runs its effect, or
+at init where row 0 runs it, reads the host's vector, control, enable and
+mask registers of that timer at the claim, and writes them back at stop. A
+tune that first runs an effect minutes in leaves Timer C, the operating
+system's 200 Hz clock, with the host until then. Every tick, every write of
+a frame and every sync of a voice come at the cycles of the default core.
+The call ends later, after its last write: until every effect is claimed it
+reads the next row, 100 cycles and for each effect 26 where it is claimed
+and 82 where it is still to claim, 106 with the lookup in, and 10 cycles
+after that. Each claim opens a window of 180 cycles at level 7. Bit 5 of
+the SNDH core's flags word marks the lazy core. Without the flag every core
+is 0.25.0's byte for byte, and the tune file and its version are those of
+0.25.0.
+
+Against 0.25.0's Go tools, the eleven dumps of `ym/test` convert to the
+same structures and tune files and link the same SNDH files on the plain
+core, `-lean`, `-abs` and `-perf -lean -abs`, and the same programs. The
+kit's 27 tunes that link and `ym/square-sync` link the same SNDH files on
+the four cores. With `-lazy`, each of those 156 links writes the lazy core.
+Checks: `bin/suite`, 456 tests, on the release branch.
+
 ### 0.25.0, 2026-12-01
 
 <https://github.com/odipar/YMXR/releases/tag/v0.25.0>, built from the commit
