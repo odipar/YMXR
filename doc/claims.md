@@ -90,41 +90,56 @@ timer changes hands, and a player how.
 ### 3.3 Errors of the structure
 
 A check follows which of the two has each explicit timer at each row, in
-row order; before row 0 the host has every explicit timer. Six conditions
-join YMXS's SPEC.md 1.11, each reported under the row's `Timer X: `
-prefix (1.12):
+row order; before row 0 the host has every explicit timer. Seven
+conditions join YMXS's SPEC.md 1.11:
 
 | condition | reported as |
 |---|---|
+| a claim of a timer the tune has at its row | `a claim of a timer the tune has already` |
 | a `Start` on a timer the host has at its row | `a start on a timer the host has` |
 | a `Change` on a timer the host has at its row | `a change on a timer the host has` |
 | a `Stop` on a timer the host has at its row | `a stop on a timer the host has` |
-| a claim of a timer the tune has at its row | `a claim of a timer the tune has already` |
 | a restore of a timer the host has at its row | `a restore of a timer the host has already` |
-| in a tune that repeats to row RR, a timer the tune has after the last row and the host has before row RR, or the reverse | `the tune has Timer X after the last row, and the host before row RR`, or with the two swapped |
+| in a tune whose repeat row RR is one of its rows, a timer the tune has after the last row and the host has before row RR | `the tune has Timer X after the last row, and the host before the repeat row` |
+| in a tune whose repeat row RR is one of its rows, a timer the host has after the last row and the tune has before row RR | `the host has Timer X after the last row, and the tune before the repeat row` |
 
-The last condition makes the pass and every loop read alike, so a check
-reads one pass.
+The first five are errors of a row, reported under the row's `Timer X: `
+prefix after the sync lengths of the row, a timer at a time, A to D: its
+claim, then its operation, then its restore. The last two are errors of
+the tune, reported after the rows (YMXS, SPEC.md 1.12). They make the pass
+and every loop read alike, so a check reads one pass.
 
-### 3.4 Forms and records
+### 3.4 The rules
+
+A restore ends an effect as a `Stop` does, one step later: an effect
+running at a restore runs at step 4 of the frame, the register writes of
+its row, and ends after it, and the restore discards the `Start` pending
+on the timer (YMXS, SPEC.md 6.2, 6.3). A `Stop` after a restore, before
+the next `Start` on the timer, breaks rule 3, as a second `Stop` does
+(rule 3(c)).
+
+### 3.5 Forms and records
 
 - **JSON** (YMXS, json.md 6.1): each timer object has two more columns,
-  `claim` and `restore`, 1 at a row that claims or restores the timer and
-  -1 at every other row.
-- **CSV** (YMXS, csv.md 3): each timer block has two more columns,
-  `claim` and `restore`, a cell of `1` or empty.
+  `claim` and `restore` after `stop`, 1 at a row that claims or restores
+  the timer and -1 at every other row; an emitter writes each where some
+  row sets it.
+- **CSV** (YMXS, csv.md 3): the block of an explicit timer has two more
+  columns, `claim` and `restore` after `stop`, a cell of `1` or empty; the
+  block of an implicit timer is as before.
 - **The record** (YMXS, SPEC.md 7.4): a frame's line has `"claims":[...]`
   and `"restores":[...]` after `lengths`, each the timers of the row by
   letter, where the row has one.
-- **The version** is 14. A reader of version 14 reads a file of version
-  13 or before with every row's two sets empty, so every timer of such a
-  tune is implicit.
+- **The version** is 14. A reader of version 14 reads a file of version 13
+  or before with every row's two sets empty, so every timer of such a tune
+  is implicit; a `claim` or a `restore` column in such a file is an error
+  of the form.
 
-### 3.5 What building it changes in YMXS
+### 3.6 What building it changes in YMXS
 
 | part | change |
 |---|---|
-| SPEC.md | 1.1 the two fields; 1.6 and 1.10; 3.3.6 and 4.1 the claim and the restore; 4.2 the two places in a frame; 1.11 and 1.12 the six conditions; 7.4 the record; 8.4 |
+| SPEC.md | 1.1 the two fields; 1.6 and 1.10; 3.3.6 and 4.1 the claim and the restore; 4.2 the two places in a frame; 1.11 and 1.12 the seven conditions; 4.7 a claim and a restore; 6.2, 6.3 and rule 3(c); 7.4 the record; 8.4 |
 | json.md, csv.md | the two columns, version 14 |
 | the check, the readers, the emitters, the recorder | Java and Go |
 | the conformance tunes | a tune that claims and restores a timer, in the pass and across the wrap, and the record of it |
@@ -274,9 +289,9 @@ change at each of its calls.
 
 ## 5. Tests
 
-- **YMXS.** The six conditions, each in the check of both trees; the two
-  columns read back from JSON and CSV; the record of the conformance
-  tune; a file of version 13 read with every timer implicit.
+- **YMXS.** The seven conditions and rule 3(c), each in the check of both
+  trees; the two columns read back from JSON and CSV; the record of the
+  conformance tune; a file of version 13 read with every timer implicit.
 - **The rig.** Each tune with explicit timers plays against the model
   tick by tick, with the owner of each timer at each frame; after each
   restore, the vector, the control register, the enable register and the
