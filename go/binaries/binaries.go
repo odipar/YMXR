@@ -1,9 +1,10 @@
 // Package binaries contains the assembled 68000 SNDH cores and program
-// stub (doc/BINARIES.md). Five switches select thirty-two cores: raster
-// monitor, lean ticks, absolute source reads, deferred starts and
-// transformation lookups. Tools select lookup support only when a
-// subtune requires it, and deferred support only when a subtune defers
-// a start. Source reads use the program counter by default.
+// stub (doc/BINARIES.md). Six switches select sixty-four cores: raster
+// monitor, lean ticks, absolute source reads, deferred starts,
+// transformation lookups and lazy claims (doc/lazy.md). Tools select
+// lookup support only when a subtune requires it, and deferred support
+// only when a subtune defers a start. Source reads use the program
+// counter by default.
 //
 // The Maven build copies these files into data/ for go:embed. Read
 // returns nil for absent resources; callers then use the directory
@@ -50,25 +51,44 @@ var all = []string{
 	"YMXR_sndh-lean-defer-map.bin", "YMXR_sndh-perf-lean-defer-map.bin",
 	"YMXR_sndh-abs-defer-map.bin", "YMXR_sndh-perf-abs-defer-map.bin",
 	"YMXR_sndh-lean-abs-defer-map.bin", "YMXR_sndh-perf-lean-abs-defer-map.bin",
+	"YMXR_sndh-lazy.bin", "YMXR_sndh-perf-lazy.bin", "YMXR_sndh-lean-lazy.bin",
+	"YMXR_sndh-perf-lean-lazy.bin", "YMXR_sndh-abs-lazy.bin",
+	"YMXR_sndh-perf-abs-lazy.bin", "YMXR_sndh-lean-abs-lazy.bin",
+	"YMXR_sndh-perf-lean-abs-lazy.bin", "YMXR_sndh-defer-lazy.bin",
+	"YMXR_sndh-perf-defer-lazy.bin", "YMXR_sndh-lean-defer-lazy.bin",
+	"YMXR_sndh-perf-lean-defer-lazy.bin", "YMXR_sndh-abs-defer-lazy.bin",
+	"YMXR_sndh-perf-abs-defer-lazy.bin", "YMXR_sndh-lean-abs-defer-lazy.bin",
+	"YMXR_sndh-perf-lean-abs-defer-lazy.bin", "YMXR_sndh-map-lazy.bin",
+	"YMXR_sndh-perf-map-lazy.bin", "YMXR_sndh-lean-map-lazy.bin",
+	"YMXR_sndh-perf-lean-map-lazy.bin", "YMXR_sndh-abs-map-lazy.bin",
+	"YMXR_sndh-perf-abs-map-lazy.bin", "YMXR_sndh-lean-abs-map-lazy.bin",
+	"YMXR_sndh-perf-lean-abs-map-lazy.bin", "YMXR_sndh-defer-map-lazy.bin",
+	"YMXR_sndh-perf-defer-map-lazy.bin", "YMXR_sndh-lean-defer-map-lazy.bin",
+	"YMXR_sndh-perf-lean-defer-map-lazy.bin", "YMXR_sndh-abs-defer-map-lazy.bin",
+	"YMXR_sndh-perf-abs-defer-map-lazy.bin", "YMXR_sndh-lean-abs-defer-map-lazy.bin",
+	"YMXR_sndh-perf-lean-abs-defer-map-lazy.bin",
 	Stub, MixedStub, Clock,
 }
 
-// All returns the thirty-two cores in build order, then the two
-// program stubs and the mixed-rate clock.
+// All returns the sixty-four cores in build order, the thirty-two that
+// claim at init first, then the two program stubs and the mixed-rate
+// clock.
 func All() []string {
 	return append([]string(nil), all...)
 }
 
-// Named selects a core by five switches. Suffixes occur in this order:
+// Named selects a core by six switches. Suffixes occur in this order:
 // -perf for the raster monitor; -lean for ticks without interrupt
 // nesting or an end-of-interrupt write; -abs when pcrel is false;
-// -defer for deferred starts; -map for transformation lookups.
+// -defer for deferred starts; -map for transformation lookups; -lazy for
+// lazy claims, each timer claimed a call before its first row and
+// restored at stop (doc/lazy.md).
 //
 // Without -abs, ticks use program-counter displacements. A subtune with
 // effects bit 4 requires -defer; bit 5 and bit 6 require -map. Lookup
 // cores read bound versions 7 to 11; other cores read 7 to 9
 // (doc/BINARIES.md 2).
-func Named(monitor, lean, pcrel, deferred, mapped bool) string {
+func Named(monitor, lean, pcrel, deferred, mapped, lazy bool) string {
 	name := "YMXR_sndh"
 	if monitor {
 		name += "-perf"
@@ -84,6 +104,9 @@ func Named(monitor, lean, pcrel, deferred, mapped bool) string {
 	}
 	if mapped {
 		name += "-map"
+	}
+	if lazy {
+		name += "-lazy"
 	}
 	return name + ".bin"
 }

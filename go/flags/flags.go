@@ -51,6 +51,10 @@ var Rows = []string{"-r"}
 // -link is accepted as the default for existing calls.
 var Links = []string{"-carried", "-link"}
 
+// Lazy is the switch of the core with lazy claims (doc/lazy.md), which
+// the two SNDH writers and ymxs-to-prg read.
+var Lazy = []string{"-lazy"}
+
 // Clocks are the clocks the two program writers read: -vbl and -tc, each
 // over the clock the file names, and -pal, the VBL on a 50 Hz colour
 // display and Timer C on another.
@@ -313,6 +317,8 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 			options.Monitor = true
 		case flag == "-lean":
 			options.Lean = true
+		case flag == "-lazy":
+			options.Lazy = true
 		case flag == "-carried":
 			options.Link = false
 		case flag == "-pcrel":

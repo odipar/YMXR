@@ -12,14 +12,16 @@ lock=$root/target/.building
 
 # Whether a build is owed: no build yet, no classpath written, a core not
 # assembled, or a source newer than the last build. A tool is asked for any
-# of the thirty-two cores, the two stubs and the mixed-rate clock.
+# of the sixty-four cores, the two stubs and the mixed-rate clock.
 owed() {
     for core in "" -perf -lean -perf-lean -abs -perf-abs -lean-abs \
                 -perf-lean-abs; do
         for defer in "" -defer; do
             for map in "" -map; do
-                [ -f "$classes/org/ymxr/68k/YMXR_sndh$core$defer$map.bin" ] \
-                    || return 0
+                for lazy in "" -lazy; do
+                    [ -f "$classes/org/ymxr/68k/YMXR_sndh$core$defer$map$lazy.bin" ] \
+                        || return 0
+                done
             done
         done
     done

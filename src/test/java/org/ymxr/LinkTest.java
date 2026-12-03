@@ -52,11 +52,13 @@ final class LinkTest {
             names.add(binary.name());
         }
         List<String> all = new ArrayList<>();
-        for (String map : List.of("", "-map")) {
-            for (String defer : List.of("", "-defer")) {
-                for (String core : List.of("", "-perf", "-lean", "-perf-lean", "-abs",
-                        "-perf-abs", "-lean-abs", "-perf-lean-abs")) {
-                    all.add("YMXR_sndh" + core + defer + map + ".bin");
+        for (String lazy : List.of("", "-lazy")) {
+            for (String map : List.of("", "-map")) {
+                for (String defer : List.of("", "-defer")) {
+                    for (String core : List.of("", "-perf", "-lean", "-perf-lean", "-abs",
+                            "-perf-abs", "-lean-abs", "-perf-lean-abs")) {
+                        all.add("YMXR_sndh" + core + defer + map + lazy + ".bin");
+                    }
                 }
             }
         }

@@ -9,8 +9,11 @@
 // and -pcrel the core whose ticks read a row through the program counter
 // (BINARIES.md 5.5). The three are one switch each, and any two together
 // select the core that is both, so -perf -lean reads what a lean run
-// costs. The clock tag names Timer C, or the VBL where -vbl or -perf is
-// passed, and a host plays from the clock it names (BINARIES.md 3.2).
+// costs. -lazy puts the core with lazy claims under the tunes, which claims
+// each timer a call before the first row that runs its effect and
+// restores the host's settings of it at stop (doc/lazy.md). The clock tag
+// names Timer C, or the VBL where -vbl or -perf is passed, and a host
+// plays from the clock it names (BINARIES.md 3.2).
 package main
 
 import "github.com/odipar/ymxr/go/internal/cli/ymxrsndh"

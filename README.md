@@ -144,6 +144,7 @@ to write a reader, SPEC.md sections 1 to 3 and 7, then the
 | [terminology.md](doc/terminology.md) | chip and format terminology |
 | [performance.md](doc/performance.md) | measured playback costs |
 | [sync.md](doc/sync.md) | the sync of a voice: the tick's code and the tone generator's steps |
+| [lazy.md](doc/lazy.md) | the lazy core's design: a timer claimed a call before its first row, kept and restored |
 | [experiments.md](doc/experiments.md) | experiments and measurements |
 | [plan.md](doc/plan.md) | estimated costs and possible reductions |
 | [sizes.md](doc/sizes.md) | linked player sizes and what makes them smaller |

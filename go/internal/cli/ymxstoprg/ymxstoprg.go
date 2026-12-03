@@ -20,7 +20,8 @@ func Main() {
 
 func invocation() (*tool.Tool, []string) {
 	t, args := tool.Of("ymxs-to-prg", os.Args[1:], flags.PackingFlags...)
-	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Clocks)
+	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Lazy,
+		flags.Clocks)
 	return t, args
 }
 

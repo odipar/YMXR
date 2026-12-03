@@ -328,6 +328,23 @@ instance of the second bank is a twin of the first bank's, and
 offset modulo 256 of `ymxr_tick0`, the handler it copies: BANK is a
 multiple of 256, and the two banks read their pages at one offset.
 
+A core with lazy claims (doc/lazy.md) has, for each effect, the reads of a
+row for its lazy claim, `effect0_10` and `effect0_11` for effect 0, with
+the read of the cut column between them, `cut0_2`, in a core with the
+lookup; the claim, `effect0_12`; and the restore at stop, in the piece of
+the release, `effect0_9`. Each is a piece of the effect's block or of its
+cut block, so a link that leaves an effect out leaves its reads, its claim
+and its restore out with it. Init's part, which clears the lazy block and
+reads row 0 for the claims, is `effects_10`; the end of a call while an
+effect is still to claim `effects_11`; the write that aims the branch past
+the reads once every effect is claimed `effects_12`; and the writes of the
+select masks `effects_13`, `sync_11` and, with the lookup in,
+`copysync_6`, then the return, `effects_14`. The branch at the end of a
+call, `ymxr_lzwhen`, is outside every piece: it reaches past the reads
+as assembled, so a set whose tunes leave every effect out, whose link
+leaves the block `effects` out, branches past them, and init aims it at
+the reads.
+
 ## The library
 
 The library of a core is the core as carried and a table of its pieces
@@ -524,11 +541,12 @@ gaps it keeps are 178 bytes shorter than in the core.
   copy from frame, play every tick against the model on the players linked
   for them, with each of those switches.
 - RigCallsTest runs `-linked -kit -defer -map` at `-frames24` with each
-  of the eight sets of `-abs`, `-lean` and `-perf`, in the four jobs of
-  cores of the workflow: the kit, the 20 tunes of the deferred starts,
-  the 33 that map a value and the 13 that cut a source on the players
-  linked for them. A tune's effects pick the deferred start and the
-  lookup, so the eight sets are the 32 cores of a linked player.
+  of the sixteen sets of `-abs`, `-lean`, `-perf` and `-lazy`, in the
+  four jobs `linked` of the workflow: the kit, the 20 tunes of the
+  deferred starts, the 33 that map a value and the 13 that cut a source
+  on the players linked for them. A tune's effects pick the deferred
+  start and the lookup, so the sixteen sets are the 64 cores of a linked
+  player.
 - The rig's `-generated` plays tunes its generator draws over the rows
   the specification allows, each written through `ymxs-to-ymxr` and
   following every rule of YMXS's check: starts of each source shape on
@@ -538,11 +556,11 @@ gaps it keeps are 178 bytes shorter than in the core.
   starts under a cut and recuts, rows that set the target column alone,
   repeat rows, and sets of several subtunes, each mapping a value or not
   and deferring a start or not, which `-linked` links as one.
-  RigCallsTest runs `-linked -generated20 -seed0` with each of the eight
-  sets, in a separate job of the workflow, every tick against the model
-  and every frame against the reader's record, and requires each of
-  those operations, each shape, each effect and each target in the
-  coverage line of the run.
+  RigCallsTest runs `-linked -generated20 -seed0` with each of the
+  sixteen sets, in the two jobs `generated` of the workflow, every tick
+  against the model and every frame against the reader's record, and
+  requires each of those operations, each shape, each effect and each
+  target in the coverage line of the run.
 - `-linked -corpus` plays a spread of the dumps of `YM_CORPUS` on the
   players linked for them.
 

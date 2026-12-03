@@ -17,9 +17,9 @@ import (
 )
 
 func Main() {
-	t, args := tool.Of("ymxr-sndh", os.Args[1:], append(append([]string(nil), flags.Tags...),
-		flags.Links...)...)
-	flags.Only(t, args, flags.Tags, flags.Links)
+	t, args := tool.Of("ymxr-sndh", os.Args[1:], append(append(append([]string(nil),
+		flags.Tags...), flags.Links...), flags.Lazy...)...)
+	flags.Only(t, args, flags.Tags, flags.Links, flags.Lazy)
 	options := sndh.Options{Asked: flags.AskedOf(t, args), Link: true}
 	for _, flag := range args {
 		switch {
@@ -27,6 +27,8 @@ func Main() {
 			options.Monitor = true
 		case flag == "-lean":
 			options.Lean = true
+		case flag == "-lazy":
+			options.Lazy = true
 		case flag == "-pcrel":
 			options.Ticks = sndh.Pcrel
 		case flag == "-abs":
@@ -89,8 +91,8 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	flags := ymxr.GetWord(file, at+sndh.CoreFlagsAt)
 	monitor, lean := flags&1 != 0, flags&2 != 0
 	pcrel, deferred := flags&4 != 0, flags&8 != 0
-	mapped := flags&16 != 0
-	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped)
+	mapped, lazy := flags&16 != 0, flags&32 != 0
+	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped, lazy)
 	whole, err := binaries.Read(carried)
 	if err != nil {
 		return
@@ -147,6 +149,10 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	if mapped {
 		switches = append(switches, "the lookup in: a subtune maps a value, cuts a"+
 			" source or copies from frame")
+	}
+	if lazy {
+		switches = append(switches, "-lazy, each timer claimed a call before the first"+
+			" row that runs its effect and restored at stop")
 	}
 	if len(switches) == 0 {
 		said.Row("the switches", "none, the plain core")

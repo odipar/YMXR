@@ -19,10 +19,12 @@ import org.ymxs.tool.Tool;
  *
  * <p>{@code -perf} selects the core with the raster monitor in and
  * {@code -lean} the core whose ticks neither drop the interrupt level nor
- * write an end of interrupt (doc/performance.md). The core is linked
- * for the subtunes by default, and {@code -carried} writes the full
- * core selected by the switches (doc/LINKER.md). The packer's flags
- * are {@code ymxs-to-ymxr}'s.
+ * write an end of interrupt (doc/performance.md), and {@code -lazy} the
+ * core that claims each timer a call before the first row that runs its
+ * effect and restores the host's settings of it at stop (doc/lazy.md).
+ * The core is linked for the subtunes by default, and {@code -carried}
+ * writes the full core selected by the switches (doc/LINKER.md). The
+ * packer's flags are {@code ymxs-to-ymxr}'s.
  */
 public final class YmxsToSndh {
 
@@ -32,7 +34,7 @@ public final class YmxsToSndh {
     public static void main(String[] args) {
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxs-to-sndh", flags, Ymxs.PACKING);
-        Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Sndh.LINKS);
+        Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Sndh.LINKS, Sndh.LAZY);
         Report report = new Report(tool.reports());
         Multi multi = Ymxs.read(tool);
         Out.write(tool, of(tool, multi, flags, report));
@@ -49,6 +51,7 @@ public final class YmxsToSndh {
         boolean monitor = false;
         boolean lean = false;
         boolean link = true;
+        boolean lazy = false;
         Sndh.Asked asked = Ymxs.asked(tool, flags);
         Sndh.Ticks ticks = Sndh.Ticks.CHOSEN;
         for (String flag : flags) {
@@ -67,6 +70,8 @@ public final class YmxsToSndh {
                 monitor = true;
             } else if (flag.equals("-lean")) {
                 lean = true;
+            } else if (flag.equals("-lazy")) {
+                lazy = true;
             } else if (flag.equals("-pcrel")) {
                 ticks = Sndh.Ticks.PCREL;
             } else if (flag.equals("-abs")) {
@@ -91,7 +96,7 @@ public final class YmxsToSndh {
         try {
             return Sndh.of(tunes, new Sndh.Options(title, composer,
                     tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link,
-                    writer));
+                    writer, lazy));
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

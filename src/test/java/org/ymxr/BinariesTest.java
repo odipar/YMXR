@@ -36,7 +36,7 @@ import org.ymxr.Version12.Two;
 
 /**
  * The binaries as the build assembled them, and what the
- * tools make of them: each of the thirty-two cores' descriptors and the
+ * tools make of them: each of the sixty-four cores' descriptors and the
  * stub's as BINARIES.md defines them, an SNDH file from the kit's tunes
  * read back tag by tag and part by part, and a program around it.
  */
@@ -71,6 +71,7 @@ final class BinariesTest {
     private static void assertCore(byte[] core, int flags) throws IOException {
         boolean defer = (flags & Sndh.CORE_DEFER) != 0;
         boolean map = (flags & Sndh.CORE_MAP) != 0;
+        boolean lazy = (flags & Sndh.CORE_LAZY) != 0;
         assertEquals(0, core.length & 1, "the core is even-sized");
         assertArrayEquals(Sndh.CORE_MAGIC, Arrays.copyOfRange(core, 12, 16));
         assertEquals(1, Tune.getWord(core, 16));
@@ -80,7 +81,7 @@ final class BinariesTest {
                 "the bound tune version the core reads");
         assertEquals(PlayerTest.equates(defer, map).get("YMXR_VERSION"), Tune.getWord(core, 18),
                 "the version the player reads");
-        assertEquals(PlayerTest.equates(defer, map).get("YMXR_FIXED"),
+        assertEquals(PlayerTest.equates(defer, map, lazy).get("YMXR_FIXED"),
                 Tune.getWord(core, 20),
                 "the workspace's fixed bytes are the player's");
         assertEquals(flags, Tune.getWord(core, 22), "the flags word");
@@ -128,24 +129,34 @@ final class BinariesTest {
     }
 
     @Test
-    void eachOfTheFiveSwitchesThirtyTwoSettingsIsACoreWhoseFlagsReadItBack()
+    void eachOfTheSixSwitchesSixtyFourSettingsIsACoreWhoseFlagsReadItBack()
             throws IOException {
         // The tool selects a core by the switches passed and checks it against
-        // the flags word (Sndh.checkCore), so each of the thirty-two settings
+        // the flags word (Sndh.checkCore), so each of the sixty-four settings
         // needs a separate core whose word reads the setting back.
         Set<String> named = new LinkedHashSet<>();
-        for (int setting = 0; setting < 32; setting++) {
+        for (int setting = 0; setting < 64; setting++) {
             boolean monitor = (setting & Sndh.CORE_MONITOR) != 0;
             boolean lean = (setting & Sndh.CORE_LEAN) != 0;
             boolean pcrel = (setting & Sndh.CORE_PCREL) != 0;
             boolean defer = (setting & Sndh.CORE_DEFER) != 0;
             boolean map = (setting & Sndh.CORE_MAP) != 0;
-            byte[] core = Binaries.core(monitor, lean, pcrel, defer, map);
+            boolean lazy = (setting & Sndh.CORE_LAZY) != 0;
+            byte[] core = Binaries.core(monitor, lean, pcrel, defer, map, lazy);
             assertCore(core, setting);
-            Sndh.checkCore(core, monitor, lean, pcrel, defer, map,
+            Sndh.checkCore(core, monitor, lean, pcrel, defer, map, lazy,
                     map ? Tune.VERSION : Sndh.binds(List.of()));
-            named.add(Binaries.binary(monitor, lean, pcrel, defer, map).name());
-            if (!map) {
+            named.add(Binaries.binary(monitor, lean, pcrel, defer, map, lazy).name());
+            if (lazy) {
+                byte[] claims = Binaries.core(monitor, lean, pcrel, defer, map);
+                assertEquals(Tune.getWord(claims, 20) + 44, Tune.getWord(core, 20),
+                        "the lazy block is 44 bytes before the state block");
+                IllegalArgumentException eager = assertThrows(IllegalArgumentException.class,
+                        () -> Sndh.checkCore(claims, false, false, false, false, false, true,
+                                Sndh.binds(List.of())));
+                assertEquals("the core's flags at 22 read " + (setting & ~Sndh.CORE_LAZY)
+                        + ", and the lazy claims asked for need bit 5 set", eager.getMessage());
+            } else if (!map) {
                 assertArrayEquals(core, Binaries.core(monitor, lean, pcrel, defer),
                         "the four switches name the core without the lookup");
                 // Without lookup support, report the unsupported bound
@@ -157,23 +168,51 @@ final class BinariesTest {
                         old.getMessage());
             }
         }
-        assertEquals(32, named.size(), "the thirty-two settings are thirty-two binaries: "
+        assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
-        assertEquals(35, Binaries.all().size(), "the thirty-two cores, the stubs and the clock");
+        assertEquals(67, Binaries.all().size(), "the sixty-four cores, the stubs and the clock");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
             order.add(binary.name());
         }
-        assertEquals(named, new LinkedHashSet<>(order.subList(0, 32)), "the cores");
-        for (int i = 0; i < 32; i++) {
-            assertEquals(i >= 16, order.get(i).endsWith("-map.bin"),
-                    "the sixteen without the lookup first, then the sixteen with it: " + order);
+        assertEquals(named, new LinkedHashSet<>(order.subList(0, 64)), "the cores");
+        for (int i = 0; i < 64; i++) {
+            assertEquals(i >= 32, order.get(i).endsWith("-lazy.bin"),
+                    "the thirty-two that claim at init first, then the lazy ones: " + order);
+            assertEquals(i % 32 >= 16, order.get(i).replace("-lazy", "").endsWith("-map.bin"),
+                    "of each thirty-two, the sixteen without the lookup first: " + order);
         }
         assertEquals(List.of("-dYMXR_PERF=1", "-dYMXR_NEST=0", "-dYMXR_AEOI=1",
                 "-dYMXR_PCREL=0", "-dYMXR_DEFER=1", "-dYMXR_MAP=1"),
                 Binaries.binary(true, true, false, true, true).defines());
         assertEquals("YMXR_sndh-perf-lean-abs-defer-map.bin",
                 Binaries.binary(true, true, false, true, true).name());
+        assertEquals(List.of("-dYMXR_PERF=1", "-dYMXR_NEST=0", "-dYMXR_AEOI=1",
+                "-dYMXR_PCREL=0", "-dYMXR_DEFER=1", "-dYMXR_MAP=1", "-dYMXR_LAZY=1"),
+                Binaries.binary(true, true, false, true, true, true).defines());
+        assertEquals("YMXR_sndh-perf-lean-abs-defer-map-lazy.bin",
+                Binaries.binary(true, true, false, true, true, true).name());
+        // BINARIES.md 2.1: the flags word of the plain core's twin, and the
+        // bytes lazy claims add to each core, without the lookup and with it
+        String binaries = String.join(" ", Files.readString(Path.of("doc/BINARIES.md"))
+                .split("\\s+"));
+        Matcher word = Pattern.compile("`YMXR_sndh-lazy\\.bin` reads (\\d+)").matcher(binaries);
+        assertTrue(word.find(), "BINARIES.md 2.1 has no flags word of lazy claims");
+        assertEquals(Integer.parseInt(word.group(1)), Tune.getWord(
+                Binaries.core(false, false, true, false, false, true), Sndh.CORE_FLAGS_AT));
+        Matcher larger = Pattern.compile("It is ([\\d,]+) bytes larger than its twin, and"
+                + " ([\\d,]+) with the lookup in").matcher(binaries);
+        assertTrue(larger.find(), "BINARIES.md 2.1 has no size of lazy claims");
+        for (int setting = 0; setting < 32; setting++) {
+            boolean map = (setting & Sndh.CORE_MAP) != 0;
+            boolean[] on = {(setting & Sndh.CORE_MONITOR) != 0, (setting & Sndh.CORE_LEAN) != 0,
+                    (setting & Sndh.CORE_PCREL) != 0, (setting & Sndh.CORE_DEFER) != 0};
+            assertEquals(Integer.parseInt(larger.group(map ? 2 : 1).replace(",", "")),
+                    Binaries.core(on[0], on[1], on[2], on[3], map, true).length
+                            - Binaries.core(on[0], on[1], on[2], on[3], map).length,
+                    "the bytes lazy claims add to the core of setting " + setting
+                            + ", as BINARIES.md 2.1 reads them");
+        }
     }
 
     /**

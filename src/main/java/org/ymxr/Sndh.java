@@ -29,7 +29,7 @@ import org.ymxs.tool.Tool;
  *  16      2      the descriptor's version, 1
  *  18      2      the bound tune's version the core reads
  *  20      2      YMXR_FIXED, the workspace's bytes before the state block
- *  22      2      flags: bits 0 to 4, the five switches below
+ *  22      2      flags: bits 0 to 5, the six switches below
  *  24      2      where the core's state byte is
  *  26      2      where the handlers begin, the reach measured from there
  *  28      4      the subtune table's offset, patched here
@@ -99,6 +99,11 @@ final class Sndh {
      */
     static final int CORE_MAP = 16;
 
+    /** The core's flag bit 5: lazy claims (the player's YMXR_LAZY=1,
+     *  doc/lazy.md), each timer claimed a call before the first row that
+     *  runs its effect and the host's settings of it restored at stop. */
+    static final int CORE_LAZY = 32;
+
     /** What a displacement reaches, the bytes from the core's first byte
      *  plus its field at 26 a bound tune of a file built on the core above
      *  ends within. */
@@ -148,10 +153,18 @@ final class Sndh {
      *  file uses, which {@code monitor} and {@code lean} select a switch
      *  of and {@code ticks} the third; and with {@code link}, the core
      *  linked for the set, its blocks the subtunes need (doc/LINKER.md);
-     *  and the converter, {@link #CONVERTER} where it is null or blank. */
+     *  the converter, {@link #CONVERTER} where it is null or blank; and
+     *  with {@code lazy}, the core with lazy claims (doc/lazy.md). */
     record Options(String title, @Nullable String composer, @Nullable List<String> names,
             boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
-            @Nullable String converter) {
+            @Nullable String converter, boolean lazy) {
+
+        /** The core that claims at init. */
+        Options(String title, @Nullable String composer, @Nullable List<String> names,
+                boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
+                @Nullable String converter) {
+            this(title, composer, names, monitor, lean, ticks, asked, link, converter, false);
+        }
 
         /** The CONV tag's text, {@link #CONVERTER} by default. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
@@ -293,7 +306,7 @@ final class Sndh {
             }
         }
         checkCore(core, options.monitor(), options.lean(), pcrel, defers, maps,
-                binds(tuneFiles));
+                options.lazy(), binds(tuneFiles));
         if (pcrel) {
             // A tick of this core reads its row through a displacement
             // from the instruction that reads it, which reaches
@@ -378,7 +391,7 @@ final class Sndh {
     private static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
                                  List<TuneFile> tunes) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
-                defers, maps);
+                defers, maps, options.lazy());
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
             core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes));
@@ -493,6 +506,11 @@ final class Sndh {
 
     static void checkCore(byte[] core, boolean monitor, boolean lean, boolean pcrel,
                           boolean defers, boolean maps, int binds) {
+        checkCore(core, monitor, lean, pcrel, defers, maps, false, binds);
+    }
+
+    static void checkCore(byte[] core, boolean monitor, boolean lean, boolean pcrel,
+                          boolean defers, boolean maps, boolean lazy, int binds) {
         if (core.length < CORE_DESCRIPTOR || !Arrays.equals(CORE_MAGIC,
                 Arrays.copyOfRange(core, CORE_MAGIC_AT, CORE_MAGIC_AT + 4))) {
             throw new IllegalArgumentException("not an SNDH core: no YMXS at " + CORE_MAGIC_AT);
@@ -529,6 +547,10 @@ final class Sndh {
             throw new IllegalArgumentException("the core's flags at " + CORE_FLAGS_AT + " read "
                     + flags + ", and a subtune that maps a value, cuts a source or copies"
                     + " from frame needs bit 4 set");
+        }
+        if (lazy && (flags & CORE_LAZY) == 0) {
+            throw new IllegalArgumentException("the core's flags at " + CORE_FLAGS_AT + " read "
+                    + flags + ", and the lazy claims asked for need bit 5 set");
         }
     }
 
@@ -834,6 +856,10 @@ final class Sndh {
      *  {@code -link} is accepted as the default for existing calls. */
     static final String[] LINKS = {"-carried", "-link"};
 
+    /** The switch of the core with lazy claims (doc/lazy.md), which the
+     *  two SNDH writers and ymxs-to-prg read. */
+    static final String[] LAZY = {"-lazy"};
+
     /** Two lists of flags as one. */
     private static String[] read(String[] some, String[] more) {
         String[] all = Arrays.copyOf(some, some.length + more.length);
@@ -856,18 +882,22 @@ final class Sndh {
      * and any two together select the core that is both, so
      * {@code -perf -lean} reads what a lean run costs. The core is linked
      * for the subtunes by default (doc/LINKER.md). {@code -carried} writes
-     * the full core selected by the switches.
+     * the full core selected by the switches. {@code -lazy} puts the core
+     * with lazy claims under the tunes, which claims each timer a call
+     * before the first row that runs its effect and restores the host's
+     * settings of it at stop (doc/lazy.md).
      */
     public static void main(String[] args) {
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-sndh", flags, read(Ymxs.TAGS, LINKS));
-        Ymxs.only(tool, flags, Ymxs.TAGS, LINKS);
+        Tool tool = Tool.of("ymxr-sndh", flags, read(read(Ymxs.TAGS, LINKS), LAZY));
+        Ymxs.only(tool, flags, Ymxs.TAGS, LINKS, LAZY);
         @Nullable String title = null;
         @Nullable String composer = null;
         @Nullable String writer = null;
         boolean monitor = false;
         boolean lean = false;
         boolean link = true;
+        boolean lazy = false;
         Asked asked = Ymxs.asked(tool, flags);
         Ticks ticks = Ticks.CHOSEN;
         for (String flag : flags) {
@@ -875,6 +905,8 @@ final class Sndh {
                 monitor = true;
             } else if (flag.equals("-lean")) {
                 lean = true;
+            } else if (flag.equals("-lazy")) {
+                lazy = true;
             } else if (flag.equals("-pcrel")) {
                 ticks = Ticks.PCREL;
             } else if (flag.equals("-abs")) {
@@ -916,7 +948,8 @@ final class Sndh {
             title = names.get(0).isBlank() ? "(untitled)" : names.get(0);
         }
         Options options = new Options(title, composer,
-                tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link, writer);
+                tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link, writer,
+                lazy);
         byte[] sndh;
         try {
             sndh = of(tunes, options);
@@ -944,8 +977,9 @@ final class Sndh {
         boolean pcrel = (flags & CORE_PCREL) != 0;
         boolean defer = (flags & CORE_DEFER) != 0;
         boolean map = (flags & CORE_MAP) != 0;
-        Binaries.Binary binary = Binaries.binary(monitor, lean, pcrel, defer, map);
-        int carried = Binaries.core(monitor, lean, pcrel, defer, map).length;
+        boolean lazy = (flags & CORE_LAZY) != 0;
+        Binaries.Binary binary = Binaries.binary(monitor, lean, pcrel, defer, map, lazy);
+        int carried = Binaries.core(monitor, lean, pcrel, defer, map, lazy).length;
         int core = carried;
         if (options.link() && Link.links(defer, map)) {
             List<TuneFile> read = new ArrayList<>();
@@ -985,6 +1019,10 @@ final class Sndh {
         if (map) {
             switches.add("the lookup in: a subtune maps a value, cuts a source or copies"
                     + " from frame");
+        }
+        if (lazy) {
+            switches.add("-lazy, each timer claimed a call before the first row that runs"
+                    + " its effect and restored at stop");
         }
         report.row("the switches", switches.isEmpty() ? "none, the plain core"
                 : String.join("; ", switches));

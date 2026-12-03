@@ -87,6 +87,15 @@ ymxr_next:      move.l  a6,-(sp)
                 lea     WS_STATE(a0),a6
 ymxr_call:      jsr     ($12345678).l           ; the advance's address,
                                                 ; resolved at init
+                .if     YMXR_LAZY
+; Lazy claims (doc/lazy.md): the row the advance has read, read again for
+; each effect still to claim, after every write this call makes. The
+; branch is assembled past the reads, and a set whose tunes leave every
+; effect out links it so; init aims it at the reads, and the last claim
+; aims it past them again.
+ymxr_lzwhen:    bra.w   ymxr_lzpast
+ymxr_lzpast:
+                .endif
                 movea.l (sp)+,a6
 ymxr_return:
                 .if     YMXR_PERF
@@ -101,6 +110,87 @@ ymxr_return:
                 rts
 ymxr_over:      moveq   #-1,d0
                 rts
+
+                .if     YMXR_LAZY
+; The end of a call while an effect is still to claim (doc/lazy.md): a0
+; the workspace and a1 the row the advance has read.
+                PIECE   effects_11
+ymxr_lzcall:    lea     -WS_STATE(a6),a0
+                movea.l IM_POINTER(a6),a1
+                bsr.w   ymxr_lzlook
+                bra.w   ymxr_lzpast
+                ENDPIECE effects_11
+
+; The reads of a row for lazy claims (doc/lazy.md), a0 the workspace and
+; a1 the row: each effect still to claim, in order 0 to 3, claimed where
+; the row runs it (ticks.S, LZLOOK); then, where every effect the tune
+; runs is claimed, the end-of-call branch aimed past the reads. d0 to d3,
+; a2 and a3 clobbered.
+ymxr_lzlook:
+                LZLOOK  0,effect0,cut0,ymxr_claim0,_15,_16,_17,_30,_34
+                LZLOOK  1,effect1,cut1,ymxr_claim1,_19,_20,_21,_31,_35
+                LZLOOK  2,effect2,cut2,ymxr_claim2,_23,_24,_25,_32,_36
+                LZLOOK  3,effect3,cut3,ymxr_claim3,_27,_28,_29,_33,_37
+                PIECE   effects_12
+                tst.b   WS_LAZY+LZ_PENDING(a0)
+                bne.s   .wait
+                lea     ymxr_lzwhen+2(pc),a3
+                lea     ymxr_lzpast(pc),a2
+                suba.l  a3,a2
+                move.w  a2,(a3)
+.wait:          rts
+                ENDPIECE effects_12
+
+; Each effect's lazy claim (ticks.S, LZCLAIM), then every select mask as
+; the claims set it. a0 the workspace; d0 to d3 and a3 clobbered.
+                PIECE   effect0_12
+ymxr_claim0:    LZCLAIM 0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
+                bra.w   ymxr_lzmasks
+                ENDPIECE effect0_12
+                PIECE   effect1_12
+ymxr_claim1:    LZCLAIM 1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,ymxr_tick1
+                bra.w   ymxr_lzmasks
+                ENDPIECE effect1_12
+                PIECE   effect2_12
+ymxr_claim2:    LZCLAIM 2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,ymxr_tick2
+                bra.w   ymxr_lzmasks
+                ENDPIECE effect2_12
+                PIECE   effect3_12
+ymxr_claim3:    LZCLAIM 3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,ymxr_tick3
+                ENDPIECE effect3_12
+
+; Every select mask a frame reads of a timer it leaves alone as the claims
+; set it: the timer's where its effect is claimed, and 0 before, which
+; reads a counting timer of the host's as stopped at the cycles of the
+; mask (doc/lazy.md). The masks in the timers' table, in the sync's tests
+; and, with the lookup in, in the tests of the sync under copy from frame,
+; each a piece of its block. a0 the workspace; d0, d1 and a3 clobbered.
+                PIECE   effects_13
+ymxr_lzmasks:   move.b  WS_LAZY+LZ_CLAIMS(a0),d0
+                lea     ymxr_timers+6(pc),a3
+                LZMASK  0,$07,0
+                LZMASK  1,$07,8
+                LZMASK  2,$07,16
+                LZMASK  3,$70,24
+                ENDPIECE effects_13
+                PIECE   sync_11
+                LZBUSY  0,$07,ymxr_sbusy_0
+                LZBUSY  1,$07,ymxr_sbusy_1
+                LZBUSY  2,$07,ymxr_sbusy_2
+                LZBUSY  3,$70,ymxr_sbusy_3
+                ENDPIECE sync_11
+                .if     YMXR_MAP
+                PIECE   copysync_6
+                LZBUSY  0,$07,ymxr_tbusy_0
+                LZBUSY  1,$07,ymxr_tbusy_1
+                LZBUSY  2,$07,ymxr_tbusy_2
+                LZBUSY  3,$70,ymxr_tbusy_3
+                ENDPIECE copysync_6
+                .endif
+                PIECE   effects_14
+                rts
+                ENDPIECE effects_14
+                .endif
 
                 .if     YMXR_MAP
                 PIECE   copy_3
@@ -403,6 +493,22 @@ ymxr_sites:
                 dc.w    d_32-ymxr_frame+2,SITE_DEFER+32,d_33-ymxr_frame+2,SITE_DEFER+33
                 dc.w    d_34-ymxr_frame+2,SITE_CUT+34,d_35-ymxr_frame+2,SITE_CUT+35
                 dc.w    d_36-ymxr_frame+2,SITE_CUT+36,d_37-ymxr_frame+2,SITE_CUT+37
+                .endif
+                .endif
+                .if     YMXR_LAZY
+; The reads of a lazy claim (ymxr_lzlook): each effect's source, control
+; and count columns, and with the lookup in its mapping and cut columns.
+                dc.w    l_15-ymxr_frame+2,15,l_16-ymxr_frame+2,16
+                dc.w    l_17-ymxr_frame+2,17,l_19-ymxr_frame+2,19
+                dc.w    l_20-ymxr_frame+2,20,l_21-ymxr_frame+2,21
+                dc.w    l_23-ymxr_frame+2,23,l_24-ymxr_frame+2,24
+                dc.w    l_25-ymxr_frame+2,25,l_27-ymxr_frame+2,27
+                dc.w    l_28-ymxr_frame+2,28,l_29-ymxr_frame+2,29
+                .if     YMXR_MAP
+                dc.w    l_30-ymxr_frame+2,30,l_31-ymxr_frame+2,31
+                dc.w    l_32-ymxr_frame+2,32,l_33-ymxr_frame+2,33
+                dc.w    l_34-ymxr_frame+2,SITE_CUT+34,l_35-ymxr_frame+2,SITE_CUT+35
+                dc.w    l_36-ymxr_frame+2,SITE_CUT+36,l_37-ymxr_frame+2,SITE_CUT+37
                 .endif
                 .endif
 ymxr_sites_end:

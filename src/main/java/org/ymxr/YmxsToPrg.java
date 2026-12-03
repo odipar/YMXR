@@ -28,7 +28,8 @@ public final class YmxsToPrg {
     public static void main(String[] args) {
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxs-to-prg", flags, Ymxs.PACKING);
-        Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Ymxs.ROWS, Sndh.LINKS, Ymxs.CLOCKS);
+        Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Ymxs.ROWS, Sndh.LINKS, Sndh.LAZY,
+                Ymxs.CLOCKS);
         Report report = new Report(tool.reports());
         long rows = Ymxs.rows(tool, flags, 0);
         boolean pal = Ymxs.pal(tool, flags);

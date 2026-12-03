@@ -1,4 +1,5 @@
-; stop.S - YMXR_stop: the claimed timers released and the chip silenced.
+; stop.S - YMXR_stop: the claimed timers released, or restored in a core
+; with lazy claims, and the chip silenced.
 
 YMXR_stop:
                 move.l  a6,-(sp)
@@ -8,19 +9,35 @@ YMXR_stop:
 ; Each release, with the write-back of its hook, is a piece of its
 ; effect's block.
                 PIECE   effect0_9
+                .if     YMXR_LAZY
+                LZRESTORE 0,$FFFFFA19,$F0,$134,$FFFFFA07,5,$FFFFFA1F
+                .else
                 RELEASE 0,$FFFFFA19,$F0,$FFFFFA07,5
+                .endif
                 UNHOOK  0
                 ENDPIECE effect0_9
                 PIECE   effect1_9
+                .if     YMXR_LAZY
+                LZRESTORE 1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,$FFFFFA25
+                .else
                 RELEASE 1,$FFFFFA1D,$F0,$FFFFFA09,4
+                .endif
                 UNHOOK  1
                 ENDPIECE effect1_9
                 PIECE   effect2_9
+                .if     YMXR_LAZY
+                LZRESTORE 2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,$FFFFFA21
+                .else
                 RELEASE 2,$FFFFFA1B,$F0,$FFFFFA07,0
+                .endif
                 UNHOOK  2
                 ENDPIECE effect2_9
                 PIECE   effect3_9
+                .if     YMXR_LAZY
+                LZRESTORE 3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,$FFFFFA23
+                .else
                 RELEASE 3,$FFFFFA1D,$0F,$FFFFFA09,5
+                .endif
                 UNHOOK  3
                 ENDPIECE effect3_9
                 move.w  (sp)+,sr
