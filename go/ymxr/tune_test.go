@@ -186,7 +186,7 @@ func TestAVersion10TableOf30ColumnsIsAnError(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := ymxr.WithTable(written(t, built.Mapped(), "fade"), nine.Dtx3)
+	file := ymxr.WithTable(written(t, built.Mapped(), "fade"), nine.Packed)
 	line := "the table is 30 columns of 1 bytes, and a tune's table is 34 of one" +
 		" (SPEC.md 3.3.3)"
 	if got := reads(file); got != line {
@@ -288,7 +288,7 @@ func TestWithTableKeepsTheTransformations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	longer := append(append([]byte(nil), read.Dtx3...), 0, 0, 0, 0, 0, 0, 0, 0)
+	longer := append(append([]byte(nil), read.Packed...), 0, 0, 0, 0, 0, 0, 0, 0)
 	moved := ymxr.WithTable(file, longer)
 	if got, want := ymxr.GetLong(moved, ymxr.IndexAt(10)),
 		ymxr.GetLong(file, ymxr.IndexAt(10))+8; got != want {
@@ -341,6 +341,76 @@ func TestThePackingReportReadsTheColumnCount(t *testing.T) {
 		"effect 0 mapping", "effect 3 mapping", "packed 204 bytes into"} {
 		if !strings.Contains(said, line) {
 			t.Errorf("the report has no %q:\n%s", line, said)
+		}
+	}
+}
+
+// -dtx3, the default, packs the table as DTX3; -dtx4 packs it as DTX4,
+// every live column a MAAT stream, ignores -copies, and sets the cap T of
+// -capT in the payload under -dtx4 (tools.md 4.9). Either table unpacks to the same
+// rows (SPEC.md 3.3.3).
+func TestTheVariantPacksTheTableAsDtx3OrDtx4(t *testing.T) {
+	pack := func(packers []dtx.Packer) ymxr.File {
+		t.Helper()
+		out, err := ymxr.Pack(built.Unmapped(), built.Sources(), 50, 1, ymxr.Choose, packers,
+			report.Quiet(), "fade")
+		if err != nil {
+			t.Fatal(err)
+		}
+		read, err := ymxr.Read(out.File)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return read
+	}
+	three := pack(ymxr.PackersOf(ymxr.DTX3, false, 0))
+	four := pack(ymxr.PackersOf(0, false, 0))
+	copies := pack(ymxr.PackersOf(0, true, 0))
+	capped := pack(ymxr.PackersOf(40, false, 0))
+	if three.Packed[3] != dtx.DTX3 || four.Packed[3] != dtx.DTX4 {
+		t.Fatalf("the tables are DTX%d and DTX%d, not DTX3 and DTX4", three.Packed[3],
+			four.Packed[3])
+	}
+	if !bytes.Equal(four.Packed, copies.Packed) {
+		t.Fatal("-copies is read under -dtx4, where it is ignored")
+	}
+	for _, one := range []struct {
+		file ymxr.File
+		cap  int
+	}{{four, 0}, {capped, 40}} {
+		payload, err := ymxr.PayloadOf(one.file.Packed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if payload.Cap != one.cap {
+			t.Fatalf("the cap is %d, not %d", payload.Cap, one.cap)
+		}
+	}
+	for c := 0; c < three.Table.Columns(); c++ {
+		if !bytes.Equal(three.Table.Column(c), four.Table.Column(c)) {
+			t.Fatalf("column %d unpacks to other rows under DTX4", c)
+		}
+	}
+}
+
+func TestAVariantFlagOtherThanTheTwoIsAnError(t *testing.T) {
+	for _, flag := range []string{"-dtx2", "-dtx3x", "-dtx440", "-cap", "-capx", "-cap65536",
+		"-cap-1"} {
+		if _, err := ymxr.CapOf([]string{"-dtx4", flag}); err == nil {
+			t.Fatalf("%s reads as a variant or a cap", flag)
+		}
+	}
+	for _, one := range []struct {
+		args []string
+		want int
+	}{
+		{nil, ymxr.DTX3},
+		{[]string{"-dtx4", "-cap9", "-dtx3"}, ymxr.DTX3},
+		{[]string{"-dtx4"}, 0},
+		{[]string{"-cap65535", "-dtx4"}, 65535},
+	} {
+		if got, err := ymxr.CapOf(one.args); err != nil || got != one.want {
+			t.Fatalf("%v reads as %d, %v, not %d", one.args, got, err, one.want)
 		}
 	}
 }

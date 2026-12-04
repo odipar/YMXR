@@ -18,15 +18,21 @@ import org.ymxs.tool.Tool;
  */
 final class Ymxs {
 
-    /** What the packer reads: the unit, the ring, and the search for a
-     *  better parse. */
-    record Packing(int unit, int ring, boolean copies, double seconds) {
+    /** What the packer reads: the unit, the ring, the search for a better
+     *  parse, and the cap of DTX4 or {@link Tune#DTX3}. */
+    record Packing(int unit, int ring, boolean copies, double seconds, int cap) {
 
         static Packing of(Tool tool, List<String> flags) {
             int unit = YmToYmxr.UNIT;
             int ring = Tune.CHOOSE;
             boolean copies = false;
             double seconds = 0;
+            int cap;
+            try {
+                cap = cap(flags);
+            } catch (IllegalArgumentException no) {
+                throw tool.usage(String.valueOf(no.getMessage()));
+            }
             for (String flag : flags) {
                 if (flag.startsWith("-copies")) {
                     copies = true;
@@ -37,11 +43,38 @@ final class Ymxs {
                     ring = number(tool, flag.substring(2), flag);
                 }
             }
-            return new Packing(unit, ring, copies, seconds);
+            return new Packing(unit, ring, copies, seconds, cap);
+        }
+
+        /** The cap the flags name: {@link Tune#DTX3} where the last of
+         *  {@code -dtx3} and {@code -dtx4} is {@code -dtx3} or neither is
+         *  named, and under {@code -dtx4} the T of {@code -capT}, 0 where
+         *  {@code -cap} is absent. {@code -capT} is ignored under
+         *  {@code -dtx3}. */
+        static int cap(List<String> flags) {
+            boolean dtx4 = false;
+            int cap = 0;
+            for (String flag : flags) {
+                if (flag.equals("-dtx3") || flag.equals("-dtx4")) {
+                    dtx4 = flag.equals("-dtx4");
+                } else if (flag.startsWith("-dtx")) {
+                    throw new IllegalArgumentException("not a flag of the tool: " + flag);
+                } else if (flag.startsWith("-cap")) {
+                    try {
+                        cap = Integer.parseInt(flag.substring(4));
+                    } catch (NumberFormatException no) {
+                        throw new IllegalArgumentException("not a number: " + flag);
+                    }
+                    if (cap < 0 || cap > 65535) {
+                        throw new IllegalArgumentException("the cap is 0 to 65535, not " + cap);
+                    }
+                }
+            }
+            return dtx4 ? cap : Tune.DTX3;
         }
 
         java.util.List<org.dtx.Packer> packers() {
-            return copies ? Tune.packers(seconds) : Tune.packers();
+            return Tune.packers(cap, copies, seconds);
         }
     }
 
@@ -201,7 +234,7 @@ final class Ymxs {
 
     /** The flags a tool reads beyond {@code -silent}, so that
      *  {@link Tool#of} leaves them for the tool. */
-    static final String[] PACKING = {"-k", "-m", "-copies"};
+    static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-cap"};
 
     /** The tags {@code ymxs-to-sndh} reads, the switches that select the
      *  core among the thirty-two (BINARIES.md 2.1), and the clock asked

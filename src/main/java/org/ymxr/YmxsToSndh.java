@@ -65,7 +65,8 @@ public final class YmxsToSndh {
                 title = flag.substring(2);
             } else if (flag.equals("-carried")) {
                 link = false;
-            } else if (flag.startsWith("-c") && !flag.startsWith("-copies")) {
+            } else if (flag.startsWith("-c") && !flag.startsWith("-copies")
+                    && !flag.startsWith("-cap")) {
                 composer = flag.substring(2);
             } else if (flag.startsWith("-w")) {
                 writer = flag.substring(2);

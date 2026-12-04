@@ -16,7 +16,8 @@ import org.ymxs.tool.Tool;
  * passes tune files between tools, so that a tool reads one input and
  * writes one output.
  *
- * <p>{@code ymxr-multi tune.ymxr more.ymxr [-nNAME]... [-mN] [-copies[S]]}
+ * <p>{@code ymxr-multi tune.ymxr more.ymxr [-nNAME]... [-mN] [-copies[S]]
+ * [-dtx3|-dtx4] [-capT]}
  * writes one on standard output, each table packed again through the ring
  * chosen for the set (tools.md 4.7), and {@code ymxs-to-ymxr} writes one
  * where the structure it reads has several tunes.
@@ -164,14 +165,16 @@ final class Multi {
     public static void main(String[] args) {
         Help.of("ymxr-multi", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-multi", flags, "-n", "-m", "-copies");
+        Tool tool = Tool.of("ymxr-multi", flags, "-n", "-m", "-copies", "-dtx3", "-dtx4",
+                "-cap");
         List<String> named = new ArrayList<>();
         List<String> files = new ArrayList<>();
         List<String> packing = new ArrayList<>();
         for (String flag : flags) {
             if (flag.startsWith("-n")) {
                 named.add(flag.substring(2));
-            } else if (flag.startsWith("-m") || flag.startsWith("-copies")) {
+            } else if (flag.startsWith("-m") || flag.startsWith("-copies")
+                    || flag.startsWith("-dtx") || flag.startsWith("-cap")) {
                 packing.add(flag);
             } else if (flag.startsWith("-")) {
                 throw tool.usage("not a flag of the tool: " + flag);
@@ -184,7 +187,7 @@ final class Multi {
         Ymxs.Packing packed = Ymxs.Packing.of(tool, packing);
         if (files.isEmpty()) {
             throw tool.usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN]"
-                    + " [-copies[S]]");
+                    + " [-copies[S]] [-dtx3|-dtx4] [-capT]");
         }
         if (named.size() > files.size()) {
             throw tool.usage(named.size() + " names for " + files.size() + " tune files");

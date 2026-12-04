@@ -7,19 +7,19 @@ import org.dtx.Dtx;
 import org.dtx.Table;
 
 /**
- * A decoded tune file: metadata, packed and unpacked DTX3 table,
- * sources, optional transformation entries and cuts. Transformation n
- * and cut n are at index n - 1; source key k selects entry k. A file
- * without mapping columns has an empty transformation list, and one without
- * cut columns an empty cut list (SPEC.md 3.3, 3.4, 3.5). The sources are
- * the tables; in version 12, and in version 13 where bit 7 of the effects
- * used is set, copy from frame is source S, after them, and has none
- * (3.1.7). In versions 13 to 15 the effects carry {@link Columns#SYNCS},
- * in version 14 {@link Columns#EVENS} and in version 15
- * {@link Columns#LENGTHS} (3.3.5); in version 16 {@link Columns#CLAIMS},
+ * A decoded tune file: metadata, packed DTX3 or DTX4 table and the table it
+ * unpacks to, sources, optional transformation entries and cuts.
+ * Transformation n and cut n are at index n - 1; source key k selects entry
+ * k. A file without mapping columns has an empty transformation list, and
+ * one without cut columns an empty cut list (SPEC.md 3.3, 3.4, 3.5). The
+ * sources are the tables; in version 12, and in version 13 where bit 7 of
+ * the effects used is set, copy from frame is source S, after them, and has
+ * none (3.1.7). In versions 13 to 15 the effects carry
+ * {@link Columns#SYNCS}, in version 14 {@link Columns#EVENS} and in version
+ * 15 {@link Columns#LENGTHS} (3.3.5); in version 16 {@link Columns#CLAIMS},
  * and the two others as bits 15 and 14 of the word at 10 mark them (3.3).
  */
-record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table table,
+record TuneFile(int version, int frameRate, int effects, byte[] packed, Table table,
                 List<Table> sources, List<Boolean> counted, List<byte[]> transformations,
                 List<Cut> cuts, Claims claims) {
 
@@ -32,7 +32,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table tabl
      *  tool fills in for the implicit timers (doc/claims.md 4.3). */
     TuneFile withClaims(Claims list) {
         int marked = list.empty() ? effects & ~Columns.CLAIMS : effects | Columns.CLAIMS;
-        return new TuneFile(version, frameRate, marked, dtx3, table, sources, counted,
+        return new TuneFile(version, frameRate, marked, packed, table, sources, counted,
                 transformations, cuts, list);
     }
 
@@ -133,16 +133,16 @@ record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table tabl
             throw new IllegalArgumentException("the table is at " + tableAt + " to "
                     + end + ", and the file has " + file.length + " bytes");
         }
-        byte[] dtx3 = Arrays.copyOfRange(file, (int) tableAt, end);
-        int variant = dtx3.length > 3 ? dtx3[3] & 0xFF : 0;
-        if (variant != Dtx.DTX3) {
+        byte[] packed = Arrays.copyOfRange(file, (int) tableAt, end);
+        int variant = packed.length > 3 ? packed[3] & 0xFF : 0;
+        if (variant != Dtx.DTX3 && variant != Dtx.DTX4) {
             throw new IllegalArgumentException("the table is DTX" + variant
-                    + ", and a tune's table is DTX3 (SPEC.md 3.3.3)");
+                    + ", and a tune's table is DTX3 or DTX4 (SPEC.md 3.3.3)");
         }
-        // The shape is read off the header before the payload: a DTX3
-        // payload's map is a byte a column, so a table of another C reads
-        // as no payload at all (DTX, SPEC.md 2.4).
-        Dtx.Header shape = Dtx.header(dtx3);
+        // The shape is read off the header before the payload: a DTX3 or
+        // DTX4 payload's map is a byte a column, so a table of another C
+        // reads as no payload at all (DTX, SPEC.md 2.4 and 2.5).
+        Dtx.Header shape = Dtx.header(packed);
         // in version 16, bit 14 of the word at 10 marks the sync length
         // columns (SPEC.md 3.3)
         boolean lengths = version == Tune.CLAIM
@@ -153,7 +153,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table tabl
                     + " columns of " + shape.width() + " bytes, and a tune's table is "
                     + columns + " of one (SPEC.md 3.3.3)");
         }
-        Table table = Dtx.read(dtx3);
+        Table table = Dtx.read(packed);
         if (version == Tune.CLAIM) {
             owners(claims, table.rows(), table.repeat(), file);
         }
@@ -196,7 +196,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] dtx3, Table tabl
                         ? Columns.SYNCS : 0)
                         | (version == Tune.EVEN ? Columns.EVENS : 0)
                         | ((claiming ? (marks & Tune.LENGTH_MARK) != 0 : version == Tune.LENGTH)
-                        ? Columns.LENGTHS : 0), dtx3, table,
+                        ? Columns.LENGTHS : 0), packed, table,
                 sources, counted, transformations, cutList, claims);
     }
 

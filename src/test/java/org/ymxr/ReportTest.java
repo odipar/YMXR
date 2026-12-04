@@ -184,7 +184,7 @@ final class ReportTest {
         // The account has a row a column; the file has each live column's
         // streams at a separate offset and each constant column's value,
         // so the two are compared (DTX, SPEC.md 2.4).
-        byte[] table = TuneFile.read(file).dtx3();
+        byte[] table = TuneFile.read(file).packed();
         org.dtx.Dtx3.Payload payload = org.dtx.Dtx3.payload(table);
         String said = c.said();
         for (int i = 0; i < Columns.C; i++) {

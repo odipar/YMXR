@@ -788,7 +788,7 @@ of the marker's column as the row has it (5.1 step 3).
 | 8 | 1 | the effects used: bit i, 0 to 3, is 1 where a row starts effect i; bit 4 is 1 where a row defers a start (4.8); bit 5 is 1 in version 10, 1 in versions 11 to 13 where a row maps a value, and 0 otherwise (1.10); bit 6 is 1 in version 11, 1 in versions 12 and 13 where a row cuts a source, and 0 otherwise (1.11); bit 7 is 1 in version 12, 1 in version 13 where a row starts copy from frame, and 0 otherwise (3.1.7) |
 | 9 | 1 | S, the source count, 0 to 127 |
 | 10 | 2 | the offset of the name, or 0 for a tune with an empty name; in version 16 the offset is bits 13 to 0, bit 15 is 1 where the tune syncs a voice (1.12) and bit 14 is 1 where the table has the sync length columns (1.12.2), each 0 otherwise |
-| 12 | 4 | the offset of the DTX3 table |
+| 12 | 4 | the offset of the table, DTX3 or DTX4 (3.3.3) |
 | 16 | 4 | in version 10, and in versions 11 to 13 where bit 5 of the effects used is 1, O, the offset of the transformation index (3.4); 0 in versions 11 to 13 where bit 5 is 0 |
 | 20 | 4 | in version 11, and in versions 12 and 13 where bit 6 of the effects used is 1, Q, the offset of the cut index (3.5); 0 in versions 12 and 13 where bit 6 is 0 |
 | 24 | 4 | in version 16, P, the offset of the claim list (3.6) |
@@ -797,21 +797,21 @@ of the marker's column as the row has it (5.1 step 3).
 | on a long | | in version 10, and in versions 11 to 13 where bit 5 is 1, the transformation index and the transformations (3.4) |
 | on a long | | in version 11, and in versions 12 and 13 where bit 6 is 1, the cut index (3.5) |
 | on a long | | in version 16, the claim list (3.6) |
-| on a long | | the DTX3 table (3.3.3) |
+| on a long | | the table, DTX3 or DTX4 (3.3.3) |
 | on a long each | | the DTX1 tables of sources 1 to S, in that order, and where bit 7 is 1 of sources 1 to S - 1 (3.1.2, 3.1.7) |
 
-**3.3.1** Each table begins on a long: the DTX3 table at the first offset
-on a long at or after the end of the claim list in version 16 (3.6), of
-the cut index where the file has one and no claim list (3.5), of
+**3.3.1** Each table begins on a long: the tune's table at the first
+offset on a long at or after the end of the claim list in version 16
+(3.6), of the cut index where the file has one and no claim list (3.5), of
 transformation T where it has transformations and neither (3.4), and
 otherwise of the name, or of the index where the name is empty, and each
 DTX1 table at the first on a long at or after the end of the table before
-it. Each byte between the end of one of those and the start of the next
-is 0. The DTX3 table ends where the table of source 1 begins, or at the
-file's end where the file has no source table: S is 0, or 1 where bit 7
-of the effects used is 1 (3.1.7). A tune file is data alone; a tool binds
-it with a reader of DTX3 into the bound tune a player reads (BINARIES.md
-1).
+it. Each byte between the end of one of those and the start of the next is
+0. The tune's table ends where the table of source 1 begins, or at the
+file's end where the file has no source table: S is 0, or 1 where bit 7 of
+the effects used is 1 (3.1.7). A tune file is data alone; a tool binds it
+with a reader of its variant into the bound tune a player reads
+(BINARIES.md 1).
 
 **3.3.2** The name is for display. A writer drops each character below
 space, drops leading and trailing spaces, cuts the UTF-8 at a character
@@ -820,17 +820,19 @@ left empty. A reader reads an empty name where the word at 10, bits 13 to
 0 of it in version 16, is 0 or at or past the file's end, and otherwise
 the bytes from the word's offset to the first zero byte or the file's end.
 
-**3.3.3** The DTX3 table is the tune's table as a complete DTX file (DTX,
-SPEC.md 1 and 2.4), header and payload: R rows, 1 upward, C = 30, 34 in
-version 10, 34 or 38 in version 11, 30, 34 or 38 in versions 12 to 14, 33,
-37 or 41 in version 15, and in version 16 the C of version 13, or of
+**3.3.3** The tune's table is a complete DTX file of DTX3 or DTX4 (DTX,
+SPEC.md 1, 2.4 and 2.5), header and payload: R rows, 1 upward, C = 30, 34
+in version 10, 34 or 38 in version 11, 30, 34 or 38 in versions 12 to 14,
+33, 37 or 41 in version 15, and in version 16 the C of version 13, or of
 version 15 where bit 14 of the word at 10 is 1 (3.3.5), W = 1, RR the
 repeat row or R for a tune that plays once. A constant column is its value
 in the payload, and a reader unpacks each live column at the payload's
-unit k, 1, 2 or 4, with copies where bit 0 of the payload's flags byte is
-1 (DTX, SPEC.md 2.4); R and RR divide by k (rule 6). The ring N is at most
-32,767 divided by L less 1, where L is the table's live columns and is 2
-or more, and one DTX's packager binds (DTX, abi.md 4).
+unit k, 1, 2 or 4: under DTX3 an ST4 stream, with copies where bit 0 of
+the payload's flags byte is 1 (DTX, SPEC.md 2.4), and under DTX4 a MAAT
+stream, its refills bound by the payload's cap of tokens where the cap is
+above 0 (DTX, SPEC.md 2.5); R and RR divide by k (rule 6). The ring N is
+at most 32,767 divided by L less 1, where L is the table's live columns
+and is 2 or more, and one DTX's packager binds (DTX, abi.md 4).
 
 Note: a player reaches slot L less 1's ring through a 16-bit displacement
 from slot 0's, L less 1 rings on. The reference writer packs through a
@@ -908,7 +910,7 @@ follows (3.3.2).
 | bit 7 of the effects used is 1 and S is 0, or index entry S is other than 0 (3.1.7) | `version V with source S other than copy from frame` |
 | bit 7 of the effects used is 1 and index entry N, below S, is 0 (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
 | the table begins or ends outside the file | `the table is at A to B, and the file has F bytes` |
-| the table is a DTX variant other than 3 (3.3.3), its header read as DTX defines it (DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 (SPEC.md 3.3.3)` |
+| the table is a DTX variant other than 3 and 4 (3.3.3), its header read as DTX defines it (DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 or DTX4 (SPEC.md 3.3.3)` |
 | the table is other than K columns of one byte (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
 | the row Y of entry J is R or above (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
 | entry J at row Y claims the timer of effect D, and the tune has the timer after the claims at init and entries 1 to J - 1 (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
@@ -1034,9 +1036,9 @@ from O. Transformation n is a word E at P, O plus its offset, 0 to
 **3.4.3** Start the index and each transformation at the first four-byte
 boundary at or after the preceding block's end. The index follows the
 name, or the source index if the name is empty; transformations follow the
-index in number order. Fill alignment bytes with 0. The DTX3 table follows
-transformation T in version 10, and the cut index follows it in version 11
-(3.3.1, 3.5.3).
+index in number order. Fill alignment bytes with 0. The tune's table
+follows transformation T in version 10, and the cut index follows it in
+version 11 (3.3.1, 3.5.3).
 
 Note: all transformation offsets are relative to O, so the index and
 entries form one movable block. Moving it changes only the header's long
@@ -1100,7 +1102,7 @@ then U entries of 8 bytes, entry n the rows of cut n:
 **3.5.3** Start the index at the first four-byte boundary at or after the
 end of transformation T where bit 5 of the effects used is 1, and
 otherwise of the name, or of the source index where the name is empty.
-Fill alignment bytes with 0. The DTX3 table follows the index (3.3.1).
+Fill alignment bytes with 0. The tune's table follows the index (3.3.1).
 
 ### 3.6 The claim list
 
@@ -1129,7 +1131,7 @@ effect and one change are an error (3.3.4). Start the list at the first
 four-byte boundary at or after the end of the cut index where bit 6 of the
 effects used is 1, of transformation T where bit 5 is 1 and bit 6 is 0,
 and otherwise of the name, or of the source index where the name is empty.
-Fill alignment bytes with 0. The DTX3 table follows the list (3.3.1).
+Fill alignment bytes with 0. The tune's table follows the list (3.3.1).
 
 **3.6.2** The owner of each explicit timer is the host or the tune, read
 in the list's order: after init the tune has the timer of each effect of

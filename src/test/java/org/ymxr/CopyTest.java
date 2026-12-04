@@ -149,7 +149,7 @@ class CopyTest {
     void aTableRewrittenKeepsCopyFromFrameAtZero() {
         byte[] file = file();
         TuneFile read = TuneFile.read(file);
-        byte[] past = Tune.withTable(file, read.dtx3());
+        byte[] past = Tune.withTable(file, read.packed());
         assertEquals(0, entry(past, 2), "a table rewritten keeps copy from frame at 0");
         assertEquals(entry(file, 1), entry(past, 1));
     }

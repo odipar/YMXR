@@ -100,7 +100,7 @@ final class SetRings {
         int live = 0;
         if (packers.size() > 1) {
             for (int i = 0; i < tunes.size(); i++) {
-                live += Dtx3.payload(plain(tunes.get(i), rings[i]).table()).live();
+                live += Tune.payload(plain(tunes.get(i), rings[i]).table()).live();
             }
         }
         Tune.Watched watched = new Tune.Watched(report, live * packers.size());
@@ -146,7 +146,7 @@ final class SetRings {
         for (byte[] file : files) {
             TuneFile one = TuneFile.read(file);
             read.add(one);
-            Dtx3.Payload payload = Dtx3.payload(one.dtx3());
+            Tune.Payload payload = Tune.payload(one.packed());
             int live = payload.live();
             packs += live * (ring == Tune.CHOOSE
                     ? Tune.rings(live, one.table().columns(), payload.unit()).size()
@@ -162,7 +162,7 @@ final class SetRings {
         for (int i = 0; i < files.size(); i++) {
             TuneFile one = read.get(i);
             Table table = one.table();
-            int unit = Dtx3.payload(one.dtx3()).unit();
+            int unit = Tune.payload(one.packed()).unit();
             byte[][] column = new byte[table.columns()][];
             for (int c = 0; c < column.length; c++) {
                 column[c] = table.column(c);

@@ -24,14 +24,14 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Packing is the packer's three settings: the unit, the ring, and the
-// search for
-// a better parse.
+// Packing is the packer's settings: the unit, the ring, the search for a
+// better parse, and the cap of DTX4 or ymxr.DTX3.
 type Packing struct {
 	Unit    int
 	Ring    int
 	Copies  bool
 	Seconds float64
+	Cap     int
 	plain   dtx.Packer
 }
 
@@ -39,7 +39,7 @@ type Packing struct {
 const Unit = 2
 
 // PackingFlags is the packer's flags.
-var PackingFlags = []string{"-k", "-m", "-copies"}
+var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-cap"}
 
 // Tags is the tags ymxs-to-sndh reads, the two cores it selects between,
 // and the clock asked for.
@@ -142,6 +142,11 @@ func PalOf(t *tool.Tool, args []string) bool {
 // PackingOf is the packing the flags ask for.
 func PackingOf(t *tool.Tool, args []string) Packing {
 	out := Packing{Unit: Unit, Ring: ymxr.Choose}
+	cap, err := ymxr.CapOf(args)
+	if err != nil {
+		t.Usage(err.Error())
+	}
+	out.Cap = cap
 	for _, flag := range args {
 		switch {
 		case strings.HasPrefix(flag, "-copies"):
@@ -159,15 +164,11 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 }
 
 // Packers packs a live column under this packing: without copies, or under
-// -copies with copies and without, the smaller kept.
+// -copies with copies and without, the smaller kept, and under -dtx4 the
+// table as DTX4, where -copies is ignored.
 func (p Packing) Packers() []dtx.Packer {
-	var packers []dtx.Packer
-	if !p.Copies {
-		packers = ymxr.Plain()
-	} else {
-		packers = ymxr.Packers(p.Seconds)
-	}
-	if p.plain != nil {
+	packers := ymxr.PackersOf(p.Cap, p.Copies, p.Seconds)
+	if p.plain != nil && p.Cap == ymxr.DTX3 {
 		packers[0] = p.plain
 	}
 	return packers
@@ -408,7 +409,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 			options.Ticks = sndh.Absolute
 		case flag == "-vbl" || flag == "-tc":
 			// the clock asked for, read by AskedOf below
-		case strings.HasPrefix(flag, "-copies"):
+		case strings.HasPrefix(flag, "-copies") || strings.HasPrefix(flag, "-cap"):
 		case strings.HasPrefix(flag, "-t"):
 			title = flag[2:]
 		case strings.HasPrefix(flag, "-c"):

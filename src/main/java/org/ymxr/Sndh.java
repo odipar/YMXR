@@ -974,7 +974,7 @@ final class Sndh {
                 ticks = Ticks.ABSOLUTE;
             } else if (flag.equals("-carried")) {
                 link = false;
-            } else if (flag.startsWith("-copies")) {
+            } else if (flag.startsWith("-copies") || flag.startsWith("-cap")) {
                 throw tool.usage("not a flag of the tool: " + flag
                         + "; a tune file is packed already");
             } else if (flag.equals("-vbl") || flag.equals("-tc") || flag.equals("-pal")

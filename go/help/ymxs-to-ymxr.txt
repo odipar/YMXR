@@ -13,6 +13,12 @@ flags:
               chosen by the writer by default
   -copies[S]  pack each live column with copies as well and keep the
               smaller; S seconds of search for a better parse
+  -dtx3       pack the table as DTX3, each live column an ST4 stream; the
+              default
+  -dtx4       pack the table as DTX4, each live column a MAAT stream;
+              -copies is ignored
+  -capT       under -dtx4, T tokens at most a refill of P rows reads; no
+              cap by default, and ignored under -dtx3
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

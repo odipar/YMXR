@@ -229,7 +229,7 @@ final class Bound {
         int[] image = new int[tuneFiles.size()];
         int[] table = new int[tuneFiles.size()];
         for (int i = 0; i < tuneFiles.size(); i++) {
-            String key = shape(readable(tuneFiles.get(i)).dtx3());
+            String key = shape(readable(tuneFiles.get(i)).packed());
             int at = keys.indexOf(key);
             if (at < 0) {
                 at = keys.size();
@@ -243,7 +243,7 @@ final class Bound {
         for (List<Integer> group : groups) {
             List<byte[]> tables = new ArrayList<>();
             for (int i : group) {
-                tables.add(TuneFile.read(tuneFiles.get(i)).dtx3());
+                tables.add(TuneFile.read(tuneFiles.get(i)).packed());
             }
             Packager.Packaged made = Packager.packaged(tables);
             images.add(made.image());
@@ -265,22 +265,22 @@ final class Bound {
     /** What an image fixes once, as a key two tables are grouped by and as
      *  a reader of the report sees it: the variant, the width, the unit,
      *  and the column count of a table of 34 or 38 (DTX abi.md 1). Under
-     *  DTX3 each table defines its ring, and the image has the copy code
-     *  where a table of it has copies, so neither separates two tables. The
-     *  period follows C at the writer's unit, so tables of 30, 34 and 38
-     *  columns go into separate images, and the key of a table of 30 is
-     *  the key of version 9. */
-    private static String shape(byte[] dtx3) {
-        Dtx.Header header = Dtx.header(dtx3);
+     *  DTX3 and DTX4 each table defines its ring, and the image has the
+     *  copy code where a table of it has copies, so neither separates two
+     *  tables. The period follows C at the writer's unit, so tables of 30,
+     *  34 and 38 columns go into separate images, and the key of a table of
+     *  30 is the key of version 9. */
+    private static String shape(byte[] packed) {
+        Dtx.Header header = Dtx.header(packed);
         int payload = header.length();
-        return "DTX" + header.variant() + " at unit " + (dtx3[payload + 2] & 0xFF)
+        return "DTX" + header.variant() + " at unit " + (packed[payload + 2] & 0xFF)
                 + (header.columns() != Columns.C ? ", " + header.columns() + " columns" : "")
                 + ", values of " + header.width();
     }
 
     /**
      * Binds a tune file: header, recomputed source index, unchanged
-     * DTX1 tables, packaged DTX3 image and, in version 10,
+     * DTX1 tables, packaged DTX3 or DTX4 image and, in version 10,
      * transformation block (doc/BINARIES.md 1).
      */
     static byte[] of(byte[] tuneFile) {
@@ -291,7 +291,7 @@ final class Bound {
      *  writes for its implicit timers (doc/claims.md 4.3). */
     static byte[] of(byte[] tuneFile, Claims.Fill fill) {
         TuneFile tune = Sndh.filled(readable(tuneFile), fill);
-        byte[] image = Packager.image(tune.dtx3());
+        byte[] image = Packager.image(tune.packed());
         return build(tuneFile, image,
                 Tune.getLong(image, FORMAT_AT + FORMAT_TABLE_AT),
                 Tune.getLong(image, FORMAT_AT + FORMAT_STATE_AT), tune.claims());

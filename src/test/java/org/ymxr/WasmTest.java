@@ -172,6 +172,21 @@ final class WasmTest {
         both("ymxr-check", dump);
     }
 
+    /** A dump packed as DTX4 through the tools that write a tune, with
+     *  the report on and a cap, and through the program a page writes,
+     *  which packs a DTX4 table in one run (tools.md 4.9, 20.6). */
+    @Test
+    void aDtx4TableIsTheSameAsTheExecutables() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
+        byte[] structure = both("ym-to-ymxs", dump, "-silent");
+        byte[] tune = both("ym-to-ymxr", dump, "-dtx4");
+        assertEquals(org.dtx.Dtx.DTX4, TuneFile.read(tune).packed()[3], "the table is DTX4");
+        both("ym-to-ymxr", dump, "-dtx4", "-cap40", "-copies");
+        both("ymxs-to-ymxr", structure, "-dtx4", "-silent");
+        both("ymxs-to-prg", structure, "-dtx4", "-silent");
+        both("ymxr-sndh", tune, "-silent");
+    }
+
     /**
      * Mapped YMXS through the WebAssembly tools. Embedded cores must
      * include lookup support and, for the mixed deferred set, both

@@ -17,13 +17,15 @@ import (
 
 func Main() {
 	help.Of("ymxr-multi", os.Args[1:])
-	t, args := tool.Of("ymxr-multi", os.Args[1:], "-n", "-m", "-copies")
+	t, args := tool.Of("ymxr-multi", os.Args[1:], "-n", "-m", "-copies", "-dtx3",
+		"-dtx4", "-cap")
 	var named, files, asked []string
 	for _, flag := range args {
 		switch {
 		case strings.HasPrefix(flag, "-n"):
 			named = append(named, flag[2:])
-		case strings.HasPrefix(flag, "-m") || strings.HasPrefix(flag, "-copies"):
+		case strings.HasPrefix(flag, "-m") || strings.HasPrefix(flag, "-copies") ||
+			strings.HasPrefix(flag, "-dtx") || strings.HasPrefix(flag, "-cap"):
 			asked = append(asked, flag)
 		case strings.HasPrefix(flag, "-"):
 			t.Usage("not a flag of the tool: " + flag)
@@ -35,7 +37,8 @@ func Main() {
 	// is an exit of 2 and every file is left unread.
 	packing := flags.PackingOf(t, asked)
 	if len(files) == 0 {
-		t.Usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]]")
+		t.Usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]]" +
+			" [-dtx3|-dtx4] [-capT]")
 	}
 	if len(named) > len(files) {
 		t.Usage(fmt.Sprintf("%d names for %d tune files", len(named), len(files)))

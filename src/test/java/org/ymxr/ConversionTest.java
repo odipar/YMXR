@@ -129,7 +129,7 @@ final class ConversionTest {
         assertEquals(32, tune.table().rows(), "the frames and one row that sets no column");
         assertEquals(32, tune.table().repeat(), "a tune that plays once repeats at its row count");
         // the payload's byte 2 is k, the unit (DTX, SPEC.md 2.3)
-        assertEquals(2, tune.dtx3()[Dtx.HEADER + 2] & 0xFF, "the table's unit");
+        assertEquals(2, tune.packed()[Dtx.HEADER + 2] & 0xFF, "the table's unit");
         assertEquals(List.of("padded: 1 unset row at row 31, so the table packs at unit 2"),
                 report.notes().stream().filter(n -> n.startsWith("padded")).toList(),
                 "the tool says what it added: " + report.notes());
@@ -290,7 +290,7 @@ final class ConversionTest {
                 "a source past the file's end is read against its length");
         byte[] variant = file.clone();
         variant[tableAt + 3] = 1;
-        assertEquals("the table is DTX1, and a tune's table is DTX3 (SPEC.md 3.3.3)",
+        assertEquals("the table is DTX1, and a tune's table is DTX3 or DTX4 (SPEC.md 3.3.3)",
                 assertThrows(IllegalArgumentException.class,
                         () -> TuneFile.read(variant)).getMessage(),
                 "a table of another variant is read as none");
@@ -315,12 +315,58 @@ final class ConversionTest {
         byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
         byte[] copies = YmToYmxr.convert(dump, List.of("-copies"), new Report())
                 .written().file();
-        assertEquals(0, TuneFile.read(plain).dtx3()[Dtx.HEADER + 3] & 1,
+        assertEquals(0, TuneFile.read(plain).packed()[Dtx.HEADER + 3] & 1,
                 "the default packs no copies");
-        assertEquals(1, TuneFile.read(copies).dtx3()[Dtx.HEADER + 3] & 1,
+        assertEquals(1, TuneFile.read(copies).packed()[Dtx.HEADER + 3] & 1,
                 "-copies records them in the table");
         assertTrue(copies.length < plain.length, () -> "DBA 5 packs to " + copies.length
                 + " bytes with copies and " + plain.length + " without");
+    }
+
+    @Test
+    void theVariantFlagsPackTheTableAsDtx3OrDtx4() throws IOException {
+        // -dtx3 is the default and packs the table as DTX3; -dtx4 packs it
+        // as DTX4, every live column a MAAT stream, and ignores -copies;
+        // -capT sets the cap T in the payload under -dtx4 (tools.md 4.9). Either table
+        // unpacks to the same rows (SPEC.md 3.3.3).
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
+        byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
+        byte[] dtx3 = YmToYmxr.convert(dump, List.of("-dtx4", "-dtx3"), new Report())
+                .written().file();
+        byte[] dtx4 = YmToYmxr.convert(dump, List.of("-dtx4"), new Report()).written().file();
+        byte[] copies = YmToYmxr.convert(dump, List.of("-dtx4", "-copies"), new Report())
+                .written().file();
+        byte[] capped = YmToYmxr.convert(dump, List.of("-dtx4", "-cap40"), new Report())
+                .written().file();
+        byte[] ignored = YmToYmxr.convert(dump, List.of("-cap40"), new Report())
+                .written().file();
+        assertArrayEquals(plain, dtx3, "-dtx3 is the default, the last flag named applies");
+        assertArrayEquals(plain, ignored, "-cap is ignored under -dtx3");
+        TuneFile three = TuneFile.read(plain);
+        TuneFile four = TuneFile.read(dtx4);
+        assertEquals(Dtx.DTX3, three.packed()[3]);
+        assertEquals(Dtx.DTX4, four.packed()[3]);
+        assertEquals(0, Tune.payload(four.packed()).cap(), "-dtx4 alone sets no cap");
+        assertEquals(40, Tune.payload(TuneFile.read(capped).packed()).cap(),
+                "-dtx4 -cap40 sets a cap of 40");
+        assertArrayEquals(dtx4, copies, "-copies is ignored under -dtx4");
+        for (int c = 0; c < three.table().columns(); c++) {
+            assertArrayEquals(three.table().column(c), four.table().column(c),
+                    "column " + c + " under DTX4");
+        }
+    }
+
+    @Test
+    void aVariantFlagOtherThanTheTwoIsAWrongCall() {
+        for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-cap", "-capx", "-cap65536",
+                "-cap-1")) {
+            assertThrows(IllegalArgumentException.class,
+                    () -> Ymxs.Packing.cap(List.of("-dtx4", flag)), flag);
+        }
+        assertEquals(Tune.DTX3, Ymxs.Packing.cap(List.of()));
+        assertEquals(Tune.DTX3, Ymxs.Packing.cap(List.of("-dtx4", "-cap9", "-dtx3")));
+        assertEquals(0, Ymxs.Packing.cap(List.of("-dtx4")));
+        assertEquals(65535, Ymxs.Packing.cap(List.of("-cap65535", "-dtx4")));
     }
 
     @Test
