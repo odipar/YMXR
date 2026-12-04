@@ -96,7 +96,7 @@ func ForSet(tunes []Written, packers []dtx.Packer, said *report.Report) ([]Writt
 	live := 0
 	if len(packers) > 1 {
 		for i, tune := range tunes {
-			payload, err := payloadOf(tune.Plain[rings[i]].Table)
+			payload, err := PayloadOf(tune.Plain[rings[i]].Table)
 			if err != nil {
 				return nil, err
 			}
@@ -106,7 +106,7 @@ func ForSet(tunes []Written, packers []dtx.Packer, said *report.Report) ([]Writt
 	count := &watched{said: said, total: live * len(packers)}
 	every := make([]dtx.Packer, len(packers))
 	for i, packer := range packers {
-		every[i] = counted{inner: packer, count: count}
+		every[i] = around(packer, count)
 	}
 	out := make([]Written, len(tunes))
 	for i, tune := range tunes {
@@ -130,15 +130,6 @@ func ForSet(tunes []Written, packers []dtx.Packer, said *report.Report) ([]Writt
 	return out, nil
 }
 
-// payloadOf is the payload of a DTX3 table.
-func payloadOf(table []byte) (dtx.Payload3, error) {
-	header, err := dtx.ReadHeader(table)
-	if err != nil {
-		return dtx.Payload3{}, err
-	}
-	return dtx.ReadPayload3(table, header)
-}
-
 // OfFiles is the tune files of a set, read back and each table packed
 // again: through the rings chosen for the set where ring is Choose, and
 // otherwise each through the multiple of the period nearest ring within its
@@ -147,14 +138,14 @@ func payloadOf(table []byte) (dtx.Payload3, error) {
 func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 	said *report.Report) ([]Written, error) {
 	read := make([]File, len(files))
-	payloads := make([]dtx.Payload3, len(files))
+	payloads := make([]Payload, len(files))
 	packs := 0
 	for i, file := range files {
 		one, err := Read(file)
 		if err != nil {
 			return nil, err
 		}
-		payload, err := payloadOf(one.Dtx3)
+		payload, err := PayloadOf(one.Packed)
 		if err != nil {
 			return nil, err
 		}
@@ -167,10 +158,10 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 		}
 	}
 	count := &watched{said: said, total: packs}
-	first := counted{inner: packers[0], count: count}
+	first := around(packers[0], count)
 	every := make([]dtx.Packer, len(packers))
 	for i, packer := range packers {
-		every[i] = counted{inner: packer, count: count}
+		every[i] = around(packer, count)
 	}
 	tunes := make([]Written, len(files))
 	for i, one := range read {

@@ -250,7 +250,7 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
 		if err != nil {
 			return Set{}, err
 		}
-		key, err := shape(read.Dtx3)
+		key, err := shape(read.Packed)
 		if err != nil {
 			return Set{}, err
 		}
@@ -277,7 +277,7 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
 			if err != nil {
 				return Set{}, err
 			}
-			tables = append(tables, read.Dtx3)
+			tables = append(tables, read.Packed)
 		}
 		made, at, err := pack.Images(tables)
 		if err != nil {
@@ -306,12 +306,13 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
 // shape is the values an image fixes once, as a key two tables are
 // grouped by and as a reader of the report sees it: the variant, the width,
 // the unit, and the column count of a table of 34 (DTX abi.md 1). Under
-// DTX3 each table defines its ring, and the image has the copy code where a
-// table of it has copies, so neither separates two tables. The period
-// follows C at the writer's unit, so tables of 30, 34 and 38 columns go into
-// separate images, and the key of a table of 30 is the key of version 9.
-func shape(dtx3 []byte) (string, error) {
-	header, err := dtx.ReadHeader(dtx3)
+// DTX3 and DTX4 each table defines its ring, and the image has the copy
+// code where a table of it has copies, so neither separates two tables.
+// The period follows C at the writer's unit, so tables of 30, 34 and 38
+// columns go into separate images, and the key of a table of 30 is the key
+// of version 9.
+func shape(packed []byte) (string, error) {
+	header, err := dtx.ReadHeader(packed)
 	if err != nil {
 		return "", err
 	}
@@ -321,7 +322,7 @@ func shape(dtx3 []byte) (string, error) {
 		columns = fmt.Sprintf(", %d columns", header.Columns)
 	}
 	return fmt.Sprintf("DTX%d at unit %d%s, values of %d", header.Variant,
-		int(dtx3[payload+2]), columns, header.Width), nil
+		int(packed[payload+2]), columns, header.Width), nil
 }
 
 // Bound binds a tune file: header, recomputed source index, unchanged
@@ -342,7 +343,7 @@ func BoundFilled(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	image, err := pack.Image(tune.Dtx3)
+	image, err := pack.Image(tune.Packed)
 	if err != nil {
 		return nil, err
 	}

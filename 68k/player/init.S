@@ -82,8 +82,8 @@ YMXR_init:
                 beq     .bad6
 .cut:
                 .endif
-                cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 image: its rows come
-                bne     .bad6                   ; round by themselves
+                cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 or DTX4 image, 3 or
+                bcs     .bad6                   ; more: its rows come round
 ; The table to read, which the image may carry beside others: subtunes
 ; that agree on what an image fixes once share one, so the code in it
 ; appears once for them and every bound tune names its table (DTX abi.md

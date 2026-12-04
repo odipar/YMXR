@@ -24,13 +24,13 @@ lists; the stub (4) is an SNDH host of the core (5.4).
 
 **Terms.** A *subtune* is one tune of an SNDH file, numbered from 1 in the
 order of the subtune table (2.5); a *set* is the tunes of one SNDH file.
-An *image* is the output of DTX's packager for one DTX3 table or several:
-the reader's code, then the table for each (DTX, abi.md 1); its *format
-block* is the 28 bytes at its offset 16, and a *state block* is the bytes
-DTX's reader requires of a host for one table, counted in the format
-block's field at +4. The *claims* of a tune are the timers its effects
-run: effects 0 to 3 run Timers A, D, B and C (SPEC.md 2.3), and the
-*claims byte* has bit 0 for A, 1 for B, 2 for C and 3 for D. The four
+An *image* is the output of DTX's packager for one DTX3 or DTX4 table or
+several: the reader's code, then the table for each (DTX, abi.md 1); its
+*format block* is the 28 bytes at its offset 16, and a *state block* is
+the bytes DTX's reader requires of a host for one table, counted in the
+format block's field at +4. The *claims* of a tune are the timers its
+effects run: effects 0 to 3 run Timers A, D, B and C (SPEC.md 2.3), and
+the *claims byte* has bit 0 for A, 1 for B, 2 for C and 3 for D. The four
 timers on the MC68901:
 
 | timer | vector | control register, its nibble | data register | enable, pending, in-service, mask registers | bit |
@@ -98,37 +98,37 @@ condition met of the table below; then reads each tune file as SPEC.md
 ## 1. The bound tune
 
 **1.1** A bound tune combines tune metadata, a source index and DTX1
-tables with an image in place of the tune file's DTX3 table. The packager
-builds that image using the table's unit and copies flag (DTX, SPEC.md
-2.4; abi.md 1). Every unpacked row matches the tune file byte for byte. A
-bound tune of version 10, and of version 11 where bit 5 of the effects
-used is 1, also copies the *transformation block* unchanged: the index and
-entries, bytes O to M - 1 of the tune file. O is the header's long at 16;
-M is the highest of O + 2 + 4T and each P + 2 + E (SPEC.md 3.4.2). Index
-offsets are relative to the block, so moving it requires only the bound
-header's pointer to change. The *list* follows the block's byte M - O: the
-tag `YP`, a byte N, the pages, 0 to 255, then for each page its effect, 0
-to 3, its form, 0 to 2, and its transformation, 1 to T, a byte each, the
-pages of SPEC.md 3.4.4 in that order, the first 255 where the rules list
-more. A reader that reads the block through its index reads past the list,
-and a block without the tag after byte M - O has no list. A bound tune of
-version 11 also copies the *cut index* unchanged: bytes Q to Q + 8U + 1 of
-the tune file, Q the header's long at 20 and U the word at Q (SPEC.md
-3.5.2). A tune file of version 12, 13, 14, 15 or 16 binds at the layout of
-version 11 where bit 6 of its effects used is 1, of version 10 where bit 5
-is 1 and bit 6 is 0, and of version 9 otherwise, its effects byte as the
-tune file has it. Where bit 7 is 1 its source index lists the tables,
-entries 1 to S - 1 of the tune file, and copy from frame is source `S` + 1
-(SPEC.md 3.1.7). Bit 7 of byte 10 marks a tune that syncs a voice, a tune
-file of version 13, 14 or 15, or of version 16 with bit 15 of its word at
-10 set (SPEC.md 1.12, 3.3), and bit 6 a table with the sync length
-columns, a tune file of version 15, or of version 16 with bit 14 of that
-word set (SPEC.md 1.12.2). Bit 5 of byte 10 marks a bound tune with a
-claim list (SPEC.md 3.6), which follows the source index byte for byte:
-the list of a tune file of version 16, or the list a tool fills in for the
-implicit timers of a tune file of any version (tools.md 4.8). A tool
-leaves bit 5 clear for an empty list, whose claims at init and count of
-entries are 0.
+tables with an image in place of the tune file's table. The packager
+builds that image using the table's unit and, under DTX3, its copies flag
+(DTX, SPEC.md 2.4 and 2.5; abi.md 1). Every unpacked row matches the tune
+file byte for byte. A bound tune of version 10, and of version 11 where
+bit 5 of the effects used is 1, also copies the *transformation block*
+unchanged: the index and entries, bytes O to M - 1 of the tune file. O is
+the header's long at 16; M is the highest of O + 2 + 4T and each P + 2 + E
+(SPEC.md 3.4.2). Index offsets are relative to the block, so moving it
+requires only the bound header's pointer to change. The *list* follows the
+block's byte M - O: the tag `YP`, a byte N, the pages, 0 to 255, then for
+each page its effect, 0 to 3, its form, 0 to 2, and its transformation, 1
+to T, a byte each, the pages of SPEC.md 3.4.4 in that order, the first 255
+where the rules list more. A reader that reads the block through its index
+reads past the list, and a block without the tag after byte M - O has no
+list. A bound tune of version 11 also copies the *cut index* unchanged:
+bytes Q to Q + 8U + 1 of the tune file, Q the header's long at 20 and U
+the word at Q (SPEC.md 3.5.2). A tune file of version 12, 13, 14, 15 or 16
+binds at the layout of version 11 where bit 6 of its effects used is 1, of
+version 10 where bit 5 is 1 and bit 6 is 0, and of version 9 otherwise,
+its effects byte as the tune file has it. Where bit 7 is 1 its source
+index lists the tables, entries 1 to S - 1 of the tune file, and copy from
+frame is source `S` + 1 (SPEC.md 3.1.7). Bit 7 of byte 10 marks a tune
+that syncs a voice, a tune file of version 13, 14 or 15, or of version 16
+with bit 15 of its word at 10 set (SPEC.md 1.12, 3.3), and bit 6 a table
+with the sync length columns, a tune file of version 15, or of version 16
+with bit 14 of that word set (SPEC.md 1.12.2). Bit 5 of byte 10 marks a
+bound tune with a claim list (SPEC.md 3.6), which follows the source index
+byte for byte: the list of a tune file of version 16, or the list a tool
+fills in for the implicit timers of a tune file of any version (tools.md
+4.8). A tool leaves bit 5 clear for an empty list, whose claims at init
+and count of entries are 0.
 
 **1.2 Layout.**
 
@@ -167,7 +167,7 @@ of a call.
 
 **1.3 A bound tune written alone.** A tool writes it from one tune file:
 bytes 6 to 11 are the tune file's; the field at 12 is the field at +4 of
-the format block of the image the packager makes of the tune's DTX3 table
+the format block of the image the packager makes of the tune's table
 alone; the field at 20 is that format block's field at +8; the claim list,
 where the bound tune has one, is at I + 4`S`, I 24 in versions 7 to 9, 28
 in version 10 and 32 in version 11; in version 11 the cut index is at
@@ -181,7 +181,7 @@ version 10, and in version 11 where bit 5 is 1, the field at 24 is
 align(the image's end), where the transformation block is, and the bound
 tune ends at align(the block's end).
 
-**1.4 A set.** A set shares images. The *shape* of a DTX3 table is its
+**1.4 A set.** A set shares images. The *shape* of a tune's table is its
 variant, its unit `k`, its width `W` and its column count `C` (DTX,
 SPEC.md 1, 2.4): each table of an image defines its ring, and an image has
 the copy code where a table of it has copies (DTX, abi.md 5). A tool

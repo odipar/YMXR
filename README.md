@@ -82,7 +82,7 @@ the summary and keeps the output and the notes ([tools.md](doc/tools.md)
 | word | definition |
 |---|---|
 | YM dump | a YM5 or YM6 file: the registers of the YM2149, recorded one frame at a time |
-| tune file | the values fixed for a tune, its name, its DTX3 table, one DTX1 table a source and, in version 10, its transformations, in one file |
+| tune file | the values fixed for a tune, its name, its DTX3 or DTX4 table, one DTX1 table a source and, in version 10, its transformations, in one file |
 | SNDH file | tunes with DTX's reader and the player added, in SNDH, the Atari ST scene's shared music container |
 | TOS program | an SNDH file behind a program stub, which runs on an Atari ST |
 | player | the program that reads the tune's table one row a frame, writes the columns that row sets to the YM2149 and the MFP, and at each tick of a timer writes one row of its source |

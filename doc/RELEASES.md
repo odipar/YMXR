@@ -11,9 +11,9 @@ below it.
 - one zip a platform, over six: Windows, macOS and Linux, each on x64 and
   arm64. A zip contains the sixteen tools as executables, twelve of YMXR
   and four of YMXS (tools.md 22), and each of the twelve contains the
-  68000 binaries of BINARIES.md and DTX's forty images, so one converts a
-  dump and writes a program on a machine where neither this repository nor
-  a toolchain is installed
+  68000 binaries of BINARIES.md and DTX's forty-nine images, so one
+  converts a dump and writes a program on a machine where neither this
+  repository nor a toolchain is installed
 - one zip of the sixteen tools as one WebAssembly module, beside the
   scripts that run it in a web page and under Node (tools.md 20.5 to 20.7)
 - `MANIFEST.txt`: every zip's size and sha256, what it contains, and the

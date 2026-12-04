@@ -146,6 +146,27 @@ final class ParityTest {
         }
     }
 
+    /** Every dump packed as DTX4 in both trees, the one call and the two
+     *  stages one file; one with its report, a cap, -copies ignored and
+     *  -cap ignored under -dtx3; and the variant's wrong calls (tools.md
+     *  3.2, 4.9). */
+    @Test
+    void aDtx4TableIsTheSameInBothTrees() throws Exception {
+        for (Path dump : dumps()) {
+            byte[] bytes = Files.readAllBytes(dump);
+            byte[] structure = both("ym-to-ymxs", bytes, "-silent");
+            byte[] tune = both("ym-to-ymxr", bytes, "-dtx4", "-silent");
+            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-dtx4", "-silent"),
+                    dump + ": the one call and the two stages write one DTX4 file");
+        }
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        both("ym-to-ymxr", dump, "-dtx4", "-cap20", "-copies");
+        both("ym-to-ymxr", dump, "-cap20");
+        for (String wrong : List.of("-dtx5", "-dtx4x", "-capx", "-cap70000")) {
+            assertEquals(2, same("ym-to-ymxr", dump, "-dtx4", wrong).exit(), wrong);
+        }
+    }
+
     /** The starts outside rule 3(a) that the writer sets the place's reset
      *  on (SPEC.md 6), the one only the wrap makes a breach among them: one
      *  file and one report, the check's warnings in it. */

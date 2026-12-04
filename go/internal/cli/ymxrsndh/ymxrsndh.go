@@ -61,7 +61,7 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 		case flag == "-vbl" || flag == "-tc" || flag == "-pal" || strings.HasPrefix(flag, "-r"):
 			// the clock asked for, read by AskedOf above, and the flags of
 			// ymxr-prg, which that tool reads
-		case strings.HasPrefix(flag, "-copies"):
+		case strings.HasPrefix(flag, "-copies") || strings.HasPrefix(flag, "-cap"):
 			t.Usage("not a flag of the tool: " + flag + "; a tune file is packed already")
 		case strings.HasPrefix(flag, "-t"):
 			options.Title = flag[2:]
