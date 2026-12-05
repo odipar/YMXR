@@ -40,6 +40,24 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.28.2, 2026-12-05
+
+<https://github.com/odipar/YMXR/releases/tag/v0.28.2>, built from the
+commit tagged `v0.28.2`.
+
+DTX 0.13.2 and MAAT 0.1.3: the DTX4 reader's MAAT decoder keeps the
+ring's bytes in `d0` and the offset alone in `d2`, loads a one-byte offset
+with no move after, branches once on a far match, and reaches its ladder
+with a short branch. On the rig, the first 3,000 frames of `DBA 5`,
+`Synergy Credits` and `Turrican - world 4-3` under `-dtx4` play as the
+specification reads, the play call 1,580, 1,930 and 1,490 cycles on the
+mean against 1,588, 1,939 and 1,498 under 0.28.1, and 3,816, 4,564 and
+3,588 at most against 3,872, 4,612 and 3,624. The DTX4 images are 4 to 8
+bytes shorter; a tune file is 0.28.1's bytes. Checks: ConsistencyTest,
+HouseStyleTest, ConversionTest, BinariesConformanceTest, the DTX4 cases
+of ParityTest and WasmTest, `go test ./...`, and the three tunes on the
+rig; the full suite did not run.
+
 ### 0.28.1, 2026-12-05
 
 <https://github.com/odipar/YMXR/releases/tag/v0.28.1>, built from the
