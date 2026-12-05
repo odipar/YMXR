@@ -1211,7 +1211,7 @@ closed, under the lock `target/.building`, a directory one process creates
 and the others wait for, one second at a time, up to 180 seconds, after
 which a waiting process writes `run: a build has kept <lock> for three
 minutes` and exits with 2. Then it runs the class with `java -ea`. The build
-needs Java 23, Maven, rmac (`-Drmac=PATH` names another), and DTX `0.13.0`
+needs Java 23, Maven, rmac (`-Drmac=PATH` names another), and DTX `0.13.1`
 and YMXS `0.14.0` in the local Maven repository, `mvn install` in each
 checkout. `.github/workflows/test.yml` does that on GitHub runners, in jobs
 that run at once, each with Go, rmac, unicorn and DTX's `dtx-write` on it so
@@ -1236,7 +1236,7 @@ by `gh workflow run test.yml`.
 **19.3 A Go tool** is one executable, built from `go/` by `go build
 ./cmd/...`, with the 68000 binaries and DTX's forty-nine images embedded;
 it runs by itself. The Go tree requires the modules
-`github.com/odipar/dtx/go v0.13.0` and `github.com/odipar/ymxs/go
+`github.com/odipar/dtx/go v0.13.1` and `github.com/odipar/ymxs/go
 v0.14.0`, which a build fetches.
 
 **19.4 Parity.** `ParityTest` runs the two trees on one input and
