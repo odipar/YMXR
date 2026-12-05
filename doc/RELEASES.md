@@ -40,6 +40,24 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.28.1, 2026-12-05
+
+<https://github.com/odipar/YMXR/releases/tag/v0.28.1>, built from the
+commit tagged `v0.28.1`.
+
+DTX 0.13.1 and MAAT 0.1.2: under `-dtx4 -capT`, MAAT parses without the
+cap first and writes that stream where every refill keeps the cap, and
+runs the program under the cap, whose work grows with T, only where a
+refill reads more. In `ymxr.wasm` under Node, `ym-to-ymxr -dtx4 -cap40`
+runs 2.7 seconds on `DBA 5` against 26.3 for 0.28.0, 1.1 on `Synergy
+Credits` against 13.5, and 0.5 on `Turrican - world 4-3` against 4.1:
+the time of `-dtx4` alone. Where the cap binds, as `-cap2` does, the two
+parses both run: 5.3 seconds on `DBA 5` against 3.1. On the three tunes
+the tune files under `-dtx4`, `-cap40` and `-cap2` are 0.28.0's bytes,
+and the executables and the module write the same bytes. Checks:
+ConsistencyTest, HouseStyleTest, ConversionTest, the DTX4 case of
+ParityTest and `go test ./...`; the full suite and the rig did not run.
+
 ### 0.28.0, 2026-12-05
 
 <https://github.com/odipar/YMXR/releases/tag/v0.28.0>, built from the
