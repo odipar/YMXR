@@ -40,6 +40,37 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.28.0, 2026-12-05
+
+<https://github.com/odipar/YMXR/releases/tag/v0.28.0>, built from the
+commit tagged `v0.28.0`.
+
+DTX4 beside DTX3 (#442; tools.md 4.9, SPEC.md 3.3.3). The tools that write
+a tune file pack its table as DTX3 under `-dtx3`, the default, and as DTX4
+of DTX 0.13.0 under `-dtx4`: every live column a MAAT stream in place of
+an ST4 one, and a constant column its value as under DTX3. `-capT` sets
+the payload's cap under `-dtx4`, the most tokens a refill of P rows
+reads, and is ignored under `-dtx3`; `-copies[S]` is ignored under
+`-dtx4`. The flags are those of `ym-to-ymxr`, `ymxs-to-ymxr`,
+`ymxs-to-sndh`, `ymxs-to-prg`, `ymxr-check` and `ymxr-multi`, in the Java
+tree, the Go tree and the WebAssembly module. A reader reads a tune's
+table of DTX3 or DTX4, and the player's init reads an image of variant 3
+or more: the branch of its variant check is `bcs` in place of `bne`, the
+same size. Under `-dtx4` the progress line advances by a table's live
+columns, once a ring.
+
+Against 0.27.0's Go tools, the eleven dumps of `ym/test` convert to the
+same tune files, and through `ymxr-sndh` to SNDH files that differ in one
+byte, the branch of init. Under `-dtx4` the eleven tune files are 47,776
+bytes against 54,252, 11.9 per cent less, and their state blocks 28,564
+bytes against 32,644; `DBA 5` packs to 14,928 bytes against 17,900. On
+the rig the play call of `DBA 5`, `Synergy Credits` and `Turrican - world
+4-3` costs 1,607, 2,005 and 1,497 cycles on the mean under `-dtx4`
+against 1,600, 2,031 and 1,546, and 4,050, 4,612 and 3,624 at most
+against 3,834, 5,084 and 4,412. `ymxr.wasm` is 18,558,386 bytes, 162,436
+more, with MAAT's packer and decoder. Checks: `bin/suite`, 477 tests, on
+the release branch.
+
 ### 0.27.0, 2026-12-03
 
 <https://github.com/odipar/YMXR/releases/tag/v0.27.0>, built from the
