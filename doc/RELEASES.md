@@ -67,7 +67,7 @@ bytes against 32,644; `DBA 5` packs to 14,928 bytes against 17,900. On
 the rig the play call of `DBA 5`, `Synergy Credits` and `Turrican - world
 4-3` costs 1,607, 2,005 and 1,497 cycles on the mean under `-dtx4`
 against 1,600, 2,031 and 1,546, and 4,050, 4,612 and 3,624 at most
-against 3,834, 5,084 and 4,412. `ymxr.wasm` is 18,558,386 bytes, 162,436
+against 3,834, 5,084 and 4,412. `ymxr.wasm` is 18,560,837 bytes, 166,268
 more, with MAAT's packer and decoder. Checks: `bin/suite`, 477 tests, on
 the release branch.
 
