@@ -1,0 +1,193 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="330" viewBox="0 0 820 330">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<title>Multi files of four tunes at unit 2, by ring</title>
+<desc>Three line charts, one a multi file, of its bytes under five variants at rings 64 to 4,096, unit 2.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Multi files of four tunes at unit 2, by ring</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">file bytes of each multi file; rings 1k, 2k and 4k are 1,024, 2,048 and 4,096 bytes; Effects has Eeyore, left out under -copies</text>
+<line x1="12" x2="30" y1="54" y2="54" stroke="#257de0" stroke-width="2.5"/>
+<circle cx="21" cy="54" r="3" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"/>
+<text x="36.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX3</text>
+<line x1="80.8" x2="98.8" y1="54" y2="54" stroke="#f47230" stroke-width="2.5"/>
+<circle cx="89.8" cy="54" r="3" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"/>
+<text x="104.8" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX4</text>
+<line x1="149.6" x2="167.6" y1="54" y2="54" stroke="#00b894" stroke-width="2.5"/>
+<circle cx="158.6" cy="54" r="3" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"/>
+<text x="173.6" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX3 -copies</text>
+<line x1="264.0" x2="282.0" y1="54" y2="54" stroke="#f2a600" stroke-width="2.5"/>
+<circle cx="273.0" cy="54" r="3" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"/>
+<text x="288.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX4 -cap4</text>
+<line x1="367.0" x2="385.0" y1="54" y2="54" stroke="#ee7fac" stroke-width="2.5"/>
+<circle cx="376.0" cy="54" r="3" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"/>
+<text x="391.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX4 -cap2</text>
+<text x="60.0" y="80.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="bold">Effects</text>
+<line x1="60.0" x2="268.0" y1="298.0" y2="298.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="54.0" y="301.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">200,000</text>
+<line x1="60.0" x2="268.0" y1="228.0" y2="228.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="54.0" y="231.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">250,000</text>
+<line x1="60.0" x2="268.0" y1="158.0" y2="158.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="54.0" y="161.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">300,000</text>
+<line x1="60.0" x2="268.0" y1="88.0" y2="88.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="54.0" y="91.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">350,000</text>
+<line x1="60.0" x2="268.0" y1="298.0" y2="298.0" stroke="#bdbcb6" stroke-width="1"/>
+<text x="70.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">64</text>
+<text x="101.3" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">128</text>
+<text x="132.7" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">256</text>
+<text x="164.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">512</text>
+<text x="195.3" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">1k</text>
+<text x="226.7" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">2k</text>
+<text x="258.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">4k</text>
+<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" points="70.0,95.6 101.3,178.0 132.7,226.2 164.0,271.9 195.3,295.3 226.7,296.6 258.0,296.6"/>
+<circle cx="70.0" cy="95.6" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 64: 344,540</title></circle>
+<circle cx="101.3" cy="178.0" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 128: 285,724</title></circle>
+<circle cx="132.7" cy="226.2" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 256: 251,260</title></circle>
+<circle cx="164.0" cy="271.9" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 512: 218,652</title></circle>
+<circle cx="195.3" cy="295.3" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 1k: 201,932</title></circle>
+<circle cx="226.7" cy="296.6" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 2k: 201,032</title></circle>
+<circle cx="258.0" cy="296.6" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 4k: 201,032</title></circle>
+<polyline fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" points="70.0,197.5 101.3,239.5 132.7,260.7 164.0,283.9 195.3,286.4 226.7,286.4 258.0,286.4"/>
+<circle cx="70.0" cy="197.5" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 64: 271,784</title></circle>
+<circle cx="101.3" cy="239.5" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 128: 241,820</title></circle>
+<circle cx="132.7" cy="260.7" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 256: 226,652</title></circle>
+<circle cx="164.0" cy="283.9" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 512: 210,044</title></circle>
+<circle cx="195.3" cy="286.4" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 1k: 208,268</title></circle>
+<circle cx="226.7" cy="286.4" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 2k: 208,292</title></circle>
+<circle cx="258.0" cy="286.4" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 4k: 208,292</title></circle>
+<polyline fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" points="70.0,176.5 101.3,225.6 132.7,251.1 164.0,277.1 195.3,280.9 226.7,280.9 258.0,280.9"/>
+<circle cx="70.0" cy="176.5" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 64: 286,804</title></circle>
+<circle cx="101.3" cy="225.6" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 128: 251,732</title></circle>
+<circle cx="132.7" cy="251.1" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 256: 233,496</title></circle>
+<circle cx="164.0" cy="277.1" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 512: 214,928</title></circle>
+<circle cx="195.3" cy="280.9" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 1k: 212,236</title></circle>
+<circle cx="226.7" cy="280.9" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 2k: 212,180</title></circle>
+<circle cx="258.0" cy="280.9" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 4k: 212,180</title></circle>
+<polyline fill="none" stroke="#ee7fac" stroke-width="2" stroke-linejoin="round" points="70.0,101.9 101.3,163.2 132.7,199.6 164.0,238.7 195.3,248.2 226.7,249.1 258.0,249.1"/>
+<circle cx="70.0" cy="101.9" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 64: 340,036</title></circle>
+<circle cx="101.3" cy="163.2" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 128: 296,268</title></circle>
+<circle cx="132.7" cy="199.6" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 256: 270,288</title></circle>
+<circle cx="164.0" cy="238.7" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 512: 242,344</title></circle>
+<circle cx="195.3" cy="248.2" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 1k: 235,576</title></circle>
+<circle cx="226.7" cy="249.1" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 2k: 234,960</title></circle>
+<circle cx="258.0" cy="249.1" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 4k: 234,960</title></circle>
+<text x="330.0" y="80.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="bold">SID and buzzer</text>
+<line x1="330.0" x2="538.0" y1="298.0" y2="298.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="324.0" y="301.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">140,000</text>
+<line x1="330.0" x2="538.0" y1="256.0" y2="256.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="324.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">160,000</text>
+<line x1="330.0" x2="538.0" y1="214.0" y2="214.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="324.0" y="217.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">180,000</text>
+<line x1="330.0" x2="538.0" y1="172.0" y2="172.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="324.0" y="175.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">200,000</text>
+<line x1="330.0" x2="538.0" y1="130.0" y2="130.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="324.0" y="133.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">220,000</text>
+<line x1="330.0" x2="538.0" y1="88.0" y2="88.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="324.0" y="91.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">240,000</text>
+<line x1="330.0" x2="538.0" y1="298.0" y2="298.0" stroke="#bdbcb6" stroke-width="1"/>
+<text x="340.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">64</text>
+<text x="371.3" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">128</text>
+<text x="402.7" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">256</text>
+<text x="434.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">512</text>
+<text x="465.3" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">1k</text>
+<text x="496.7" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">2k</text>
+<text x="528.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">4k</text>
+<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" points="340.0,120.8 371.3,188.5 402.7,229.0 434.0,252.4 465.3,284.0 496.7,287.4 528.0,287.4"/>
+<circle cx="340.0" cy="120.8" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 64: 224,376</title></circle>
+<circle cx="371.3" cy="188.5" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 128: 192,152</title></circle>
+<circle cx="402.7" cy="229.0" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 256: 172,856</title></circle>
+<circle cx="434.0" cy="252.4" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 512: 161,692</title></circle>
+<circle cx="465.3" cy="284.0" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 1k: 146,660</title></circle>
+<circle cx="496.7" cy="287.4" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 2k: 145,064</title></circle>
+<circle cx="528.0" cy="287.4" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 4k: 145,064</title></circle>
+<polyline fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" points="340.0,199.5 371.3,235.1 402.7,254.4 434.0,265.5 465.3,273.9 496.7,275.9 528.0,275.9"/>
+<circle cx="340.0" cy="199.5" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 64: 186,900</title></circle>
+<circle cx="371.3" cy="235.1" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 128: 169,948</title></circle>
+<circle cx="402.7" cy="254.4" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 256: 160,756</title></circle>
+<circle cx="434.0" cy="265.5" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 512: 155,480</title></circle>
+<circle cx="465.3" cy="273.9" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 1k: 151,472</title></circle>
+<circle cx="496.7" cy="275.9" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 2k: 150,532</title></circle>
+<circle cx="528.0" cy="275.9" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 4k: 150,532</title></circle>
+<polyline fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" points="340.0,173.4 371.3,224.3 402.7,251.1 434.0,266.3 465.3,288.1 496.7,290.8 528.0,290.8"/>
+<circle cx="340.0" cy="173.4" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 64: 199,312</title></circle>
+<circle cx="371.3" cy="224.3" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 128: 175,080</title></circle>
+<circle cx="402.7" cy="251.1" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 256: 162,328</title></circle>
+<circle cx="434.0" cy="266.3" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 512: 155,104</title></circle>
+<circle cx="465.3" cy="288.1" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 1k: 144,712</title></circle>
+<circle cx="496.7" cy="290.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 2k: 143,424</title></circle>
+<circle cx="528.0" cy="290.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 4k: 143,424</title></circle>
+<polyline fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" points="340.0,183.1 371.3,222.8 402.7,248.0 434.0,261.2 465.3,271.8 496.7,273.9 528.0,273.9"/>
+<circle cx="340.0" cy="183.1" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 64: 194,692</title></circle>
+<circle cx="371.3" cy="222.8" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 128: 175,812</title></circle>
+<circle cx="402.7" cy="248.0" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 256: 163,788</title></circle>
+<circle cx="434.0" cy="261.2" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 512: 157,536</title></circle>
+<circle cx="465.3" cy="271.8" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 1k: 152,496</title></circle>
+<circle cx="496.7" cy="273.9" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 2k: 151,488</title></circle>
+<circle cx="528.0" cy="273.9" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 4k: 151,488</title></circle>
+<polyline fill="none" stroke="#ee7fac" stroke-width="2" stroke-linejoin="round" points="340.0,137.6 371.3,183.7 402.7,215.9 434.0,236.1 465.3,256.1 496.7,259.1 528.0,259.1"/>
+<circle cx="340.0" cy="137.6" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 64: 216,404</title></circle>
+<circle cx="371.3" cy="183.7" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 128: 194,420</title></circle>
+<circle cx="402.7" cy="215.9" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 256: 179,084</title></circle>
+<circle cx="434.0" cy="236.1" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 512: 169,460</title></circle>
+<circle cx="465.3" cy="256.1" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 1k: 159,960</title></circle>
+<circle cx="496.7" cy="259.1" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 2k: 158,536</title></circle>
+<circle cx="528.0" cy="259.1" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 4k: 158,536</title></circle>
+<text x="600.0" y="80.0" font-family="Helvetica, Arial, sans-serif" font-size="11" fill="#0b0b0b" text-anchor="start" font-weight="bold">Mixed</text>
+<line x1="600.0" x2="808.0" y1="298.0" y2="298.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="594.0" y="301.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">20,000</text>
+<line x1="600.0" x2="808.0" y1="256.0" y2="256.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="594.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">40,000</text>
+<line x1="600.0" x2="808.0" y1="214.0" y2="214.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="594.0" y="217.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">60,000</text>
+<line x1="600.0" x2="808.0" y1="172.0" y2="172.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="594.0" y="175.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">80,000</text>
+<line x1="600.0" x2="808.0" y1="130.0" y2="130.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="594.0" y="133.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">100,000</text>
+<line x1="600.0" x2="808.0" y1="88.0" y2="88.0" stroke="#e8e7e2" stroke-width="1"/>
+<text x="594.0" y="91.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="end" font-weight="normal">120,000</text>
+<line x1="600.0" x2="808.0" y1="298.0" y2="298.0" stroke="#bdbcb6" stroke-width="1"/>
+<text x="610.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">64</text>
+<text x="641.3" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">128</text>
+<text x="672.7" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">256</text>
+<text x="704.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">512</text>
+<text x="735.3" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">1k</text>
+<text x="766.7" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">2k</text>
+<text x="798.0" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#6b6a64" text-anchor="middle" font-weight="normal">4k</text>
+<polyline fill="none" stroke="#257de0" stroke-width="2" stroke-linejoin="round" points="610.0,92.4 641.3,148.6 672.7,206.8 704.0,228.5 735.3,260.0 766.7,264.4 798.0,264.4"/>
+<circle cx="610.0" cy="92.4" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 64: 117,924</title></circle>
+<circle cx="641.3" cy="148.6" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 128: 91,124</title></circle>
+<circle cx="672.7" cy="206.8" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 256: 63,452</title></circle>
+<circle cx="704.0" cy="228.5" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 512: 53,112</title></circle>
+<circle cx="735.3" cy="260.0" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 1k: 38,096</title></circle>
+<circle cx="766.7" cy="264.4" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 2k: 35,984</title></circle>
+<circle cx="798.0" cy="264.4" r="3.2" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3, ring 4k: 35,984</title></circle>
+<polyline fill="none" stroke="#f47230" stroke-width="2" stroke-linejoin="round" points="610.0,182.6 641.3,209.1 672.7,233.3 704.0,240.6 735.3,249.8 766.7,251.2 798.0,251.2"/>
+<circle cx="610.0" cy="182.6" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 64: 74,964</title></circle>
+<circle cx="641.3" cy="209.1" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 128: 62,340</title></circle>
+<circle cx="672.7" cy="233.3" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 256: 50,792</title></circle>
+<circle cx="704.0" cy="240.6" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 512: 47,332</title></circle>
+<circle cx="735.3" cy="249.8" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 1k: 42,976</title></circle>
+<circle cx="766.7" cy="251.2" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 2k: 42,268</title></circle>
+<circle cx="798.0" cy="251.2" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 4k: 42,268</title></circle>
+<polyline fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" points="610.0,153.3 641.3,187.8 672.7,223.4 704.0,237.7 735.3,262.4 766.7,266.0 798.0,266.0"/>
+<circle cx="610.0" cy="153.3" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 64: 88,892</title></circle>
+<circle cx="641.3" cy="187.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 128: 72,488</title></circle>
+<circle cx="672.7" cy="223.4" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 256: 55,516</title></circle>
+<circle cx="704.0" cy="237.7" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 512: 48,724</title></circle>
+<circle cx="735.3" cy="262.4" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 1k: 36,948</title></circle>
+<circle cx="766.7" cy="266.0" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 2k: 35,224</title></circle>
+<circle cx="798.0" cy="266.0" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX3 -copies, ring 4k: 35,224</title></circle>
+<polyline fill="none" stroke="#f2a600" stroke-width="2" stroke-linejoin="round" points="610.0,166.8 641.3,197.5 672.7,227.3 704.0,235.9 735.3,247.6 766.7,249.4 798.0,249.4"/>
+<circle cx="610.0" cy="166.8" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 64: 82,488</title></circle>
+<circle cx="641.3" cy="197.5" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 128: 67,864</title></circle>
+<circle cx="672.7" cy="227.3" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 256: 53,652</title></circle>
+<circle cx="704.0" cy="235.9" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 512: 49,548</title></circle>
+<circle cx="735.3" cy="247.6" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 1k: 44,016</title></circle>
+<circle cx="766.7" cy="249.4" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 2k: 43,144</title></circle>
+<circle cx="798.0" cy="249.4" r="3.2" fill="#f2a600" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap4, ring 4k: 43,144</title></circle>
+<polyline fill="none" stroke="#ee7fac" stroke-width="2" stroke-linejoin="round" points="610.0,128.5 641.3,159.2 672.7,197.9 704.0,213.0 735.3,234.2 766.7,237.6 798.0,237.6"/>
+<circle cx="610.0" cy="128.5" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 64: 100,732</title></circle>
+<circle cx="641.3" cy="159.2" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 128: 86,112</title></circle>
+<circle cx="672.7" cy="197.9" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 256: 67,660</title></circle>
+<circle cx="704.0" cy="213.0" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 512: 60,484</title></circle>
+<circle cx="735.3" cy="234.2" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 1k: 50,372</title></circle>
+<circle cx="766.7" cy="237.6" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 2k: 48,780</title></circle>
+<circle cx="798.0" cy="237.6" r="3.2" fill="#ee7fac" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4 -cap2, ring 4k: 48,780</title></circle>
+</svg>
