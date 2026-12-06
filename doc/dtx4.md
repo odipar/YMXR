@@ -61,7 +61,11 @@ first byte, beyond the row read through the program counter (BINARIES.md
 those two with `-abs`, the build with `YMXR_PCREL=0`, and the other eight
 on the default build; the per-tune table below names the build. The
 ticks cost the same under both variants at every setting measured, so
-the figures are the play call alone.
+the figures are the play call alone. The rig reports a tune's mean and
+costliest call; the p99 comes from the cost of every frame, which the rig
+records, through a copy of `test_ymxr.py` with one line added to its
+report. A second run of all sixteen settings repeated every mean, most
+and advance of the first.
 
 ## The size of the ten tunes
 
@@ -120,43 +124,52 @@ its file under either variant.
 
 ## The play call over the ten tunes
 
-The mean is the average of the ten tunes' mean play calls, and the most
-is the costliest frame of any of the ten:
+The p99 of a tune is the cost that at most 1% of its frames exceed: of
+its n frames sorted by cost, the one at rank 0.99 n rounded up. The mean
+and the p99 below are the averages of the ten tunes' figures, and the
+most is the costliest frame of any of the ten:
 
-| unit | ring | DTX3 mean | DTX4 mean | change | DTX3 most | DTX4 most | change |
-|---|---|---|---|---|---|---|---|
-| 1 | the writer's | 2,207 | 2,204 | -0.1% | 8,998 | 8,658 | -3.8% |
-| 2 | the writer's | 1,981 | 1,971 | -0.5% | 9,222 | 8,824 | -4.3% |
-| 4 | the writer's | 1,870 | 1,901 | +1.7% | 8,874 | 8,910 | +0.4% |
-| 2 | 64 | 2,130 | 2,081 | -2.3% | 9,222 | 8,824 | -4.3% |
-| 2 | 128 | 2,036 | 1,990 | -2.3% | 9,176 | 8,808 | -4.0% |
-| 2 | 256 | 1,969 | 1,934 | -1.8% | 9,206 | 8,808 | -4.3% |
-| 2 | 512 | 1,936 | 1,905 | -1.6% | 9,206 | 8,808 | -4.3% |
-| 2 | 1,024 | 1,902 | 1,878 | -1.3% | 9,168 | 8,770 | -4.3% |
+| unit | ring | DTX3 mean | DTX4 mean | change | DTX3 p99 | DTX4 p99 | change | DTX3 most | DTX4 most | change |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | the writer's | 2,207 | 2,204 | -0.1% | 4,482 | 4,013 | -10.5% | 8,998 | 8,658 | -3.8% |
+| 2 | the writer's | 1,981 | 1,971 | -0.5% | 3,753 | 3,435 | -8.5% | 9,222 | 8,824 | -4.3% |
+| 4 | the writer's | 1,870 | 1,901 | +1.7% | 3,292 | 3,356 | +1.9% | 8,874 | 8,910 | +0.4% |
+| 2 | 64 | 2,130 | 2,081 | -2.3% | 4,018 | 3,702 | -7.9% | 9,222 | 8,824 | -4.3% |
+| 2 | 128 | 2,036 | 1,990 | -2.3% | 3,886 | 3,464 | -10.9% | 9,176 | 8,808 | -4.0% |
+| 2 | 256 | 1,969 | 1,934 | -1.8% | 3,707 | 3,358 | -9.4% | 9,206 | 8,808 | -4.3% |
+| 2 | 512 | 1,936 | 1,905 | -1.6% | 3,636 | 3,287 | -9.6% | 9,206 | 8,808 | -4.3% |
+| 2 | 1,024 | 1,902 | 1,878 | -1.3% | 3,483 | 3,162 | -9.2% | 9,168 | 8,770 | -4.3% |
 
 At one ring a DTX4 play call costs 1.3% to 2.3% less on the mean than a
-DTX3 one at unit 2. On the writer's ring the two are within 2% at every
-unit, since a smaller ring refills more often. The costliest frame at
-unit 2 is square-sync's first under both variants.
+DTX3 one at unit 2, and its p99 7.9% to 10.9% less. On the writer's ring
+the means are within 2% at every unit: the writer chooses smaller rings
+under DTX4, and a smaller ring costs more a call under either variant,
+2,081 cycles on the mean at 64 bytes against 1,878 at 1,024 for DTX4. At
+unit 4 the p99 of DTX4 is 1.9% higher. square-sync weighs on the p99:
+without it the change at unit 2 is -4.4% on the writer's ring and -4.0%
+to -7.6% at one ring. The costliest frame at unit 2 is square-sync's
+first under both variants.
 
 ## The play call of each tune
 
 At unit 2 on the writer's ring. The advance is the part of the call in
 DTX's advance, the reader's turn a row:
 
-| tune | build | DTX3 mean | DTX4 mean | change | DTX3 most | DTX4 most | DTX3 advance | DTX4 advance |
-|---|---|---|---|---|---|---|---|---|
-| Dopaminehufter | absolute | 2,025 | 2,049 | +1.2% | 4,560 | 4,420 | 941 | 965 |
-| Eeyore | pc-relative | 2,061 | 2,045 | -0.8% | 4,980 | 4,902 | 830 | 814 |
-| Imperium | pc-relative | 1,625 | 1,655 | +1.8% | 4,180 | 3,432 | 770 | 799 |
-| Deeper - DDrums | pc-relative | 2,159 | 2,183 | +1.1% | 4,882 | 5,186 | 899 | 923 |
-| En Route - The players | absolute | 2,042 | 2,003 | -1.9% | 4,876 | 4,510 | 941 | 902 |
-| Low Signals | pc-relative | 2,254 | 2,204 | -2.2% | 4,954 | 4,764 | 970 | 920 |
-| Jazz Type Thing | pc-relative | 1,616 | 1,587 | -1.8% | 3,692 | 3,546 | 815 | 787 |
-| A New Sound | pc-relative | 1,848 | 1,884 | +1.9% | 4,444 | 4,484 | 876 | 911 |
-| Hiscore | pc-relative | 1,172 | 1,192 | +1.7% | 2,954 | 2,860 | 544 | 564 |
-| square-sync | pc-relative | 3,005 | 2,908 | -3.2% | 9,222 | 8,824 | 656 | 558 |
+| tune | build | DTX3 mean | DTX4 mean | change | DTX3 p99 | DTX4 p99 | change | DTX3 most | DTX4 most | DTX3 advance | DTX4 advance |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Dopaminehufter | absolute | 2,025 | 2,049 | +1.2% | 3,770 | 3,652 | -3.1% | 4,560 | 4,420 | 941 | 965 |
+| Eeyore | pc-relative | 2,061 | 2,045 | -0.8% | 3,698 | 3,432 | -7.2% | 4,980 | 4,902 | 830 | 814 |
+| Imperium | pc-relative | 1,625 | 1,655 | +1.8% | 2,844 | 2,734 | -3.9% | 4,180 | 3,432 | 770 | 799 |
+| Deeper - DDrums | pc-relative | 2,159 | 2,183 | +1.1% | 4,002 | 3,866 | -3.4% | 4,882 | 5,186 | 899 | 923 |
+| En Route - The players | absolute | 2,042 | 2,003 | -1.9% | 3,752 | 3,550 | -5.4% | 4,876 | 4,510 | 941 | 902 |
+| Low Signals | pc-relative | 2,254 | 2,204 | -2.2% | 4,150 | 3,892 | -6.2% | 4,954 | 4,764 | 970 | 920 |
+| Jazz Type Thing | pc-relative | 1,616 | 1,587 | -1.8% | 3,132 | 2,844 | -9.2% | 3,692 | 3,546 | 815 | 787 |
+| A New Sound | pc-relative | 1,848 | 1,884 | +1.9% | 3,304 | 3,330 | +0.8% | 4,444 | 4,484 | 876 | 911 |
+| Hiscore | pc-relative | 1,172 | 1,192 | +1.7% | 2,564 | 2,544 | -0.8% | 2,954 | 2,860 | 544 | 564 |
+| square-sync | pc-relative | 3,005 | 2,908 | -3.2% | 6,314 | 4,504 | -28.7% | 9,222 | 8,824 | 656 | 558 |
 
-The five tunes whose DTX4 call costs more are the five on a DTX4 ring of
-half the DTX3 ring, and Deeper's costliest frame rises with it. Where
-the writer keeps one ring under both, DTX4's call costs less.
+The five tunes whose DTX4 call costs more on the mean are the five on a
+DTX4 ring of half the DTX3 ring, and Deeper's costliest frame rises with
+it. Where the writer keeps one ring under both, DTX4's call costs less.
+The p99 of DTX4 is lower for nine of the ten tunes, A New Sound the
+exception, and at each of the five settings of one ring for all ten.
