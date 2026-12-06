@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="820" height="410" viewBox="0 0 820 410">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<title>The change in file and state block bytes to DTX5, each tune, unit 2, the writer&#39;s ring</title>
+<desc>A bar chart, two bars a tune, of the percent change in the bytes of the file and the state block from DTX3 to DTX5 and from DTX4 to DTX5 at unit 2 on the writer&#39;s ring.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">The change in file and state block bytes to DTX5, each tune, unit 2, the writer&#39;s ring</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">file and state block bytes, below zero DTX5 is smaller; the writer chooses each ring for each variant</text>
+<rect x="12" y="49" width="12" height="10" rx="2" fill="#257de0"/>
+<text x="29.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">from DTX3</text>
+<rect x="102.30000000000001" y="49" width="12" height="10" rx="2" fill="#f47230"/>
+<text x="119.3" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">from DTX4</text>
+<line x1="475.0" x2="475.0" y1="66" y2="390.0" stroke="#bdbcb6" stroke-width="1"/>
+<text x="12.0" y="86.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Dopaminehufter</text>
+<rect x="443.1" y="72" width="31.9" height="11" rx="3" fill="#257de0"><title>Dopaminehufter: DTX3 97,076, DTX5 92,916 bytes, -4.3%</title></rect>
+<text x="438.1" y="81.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-4.3%</text>
+<rect x="454.3" y="85" width="20.7" height="11" rx="3" fill="#f47230"><title>Dopaminehufter: DTX4 95,572, DTX5 92,916 bytes, -2.8%</title></rect>
+<text x="449.3" y="94.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-2.8%</text>
+<text x="12.0" y="118.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Eeyore</text>
+<rect x="328.8" y="104" width="146.2" height="11" rx="3" fill="#257de0"><title>Eeyore: DTX3 112,036, DTX5 90,040 bytes, -19.6%</title></rect>
+<text x="323.8" y="113.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-19.6%</text>
+<rect x="376.4" y="117" width="98.6" height="11" rx="3" fill="#f47230"><title>Eeyore: DTX4 103,788, DTX5 90,040 bytes, -13.2%</title></rect>
+<text x="371.4" y="126.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-13.2%</text>
+<text x="12.0" y="150.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Imperium</text>
+<rect x="322.4" y="136" width="152.6" height="11" rx="3" fill="#257de0"><title>Imperium: DTX3 40,388, DTX5 32,108 bytes, -20.5%</title></rect>
+<text x="317.4" y="145.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-20.5%</text>
+<rect x="413.8" y="149" width="61.2" height="11" rx="3" fill="#f47230"><title>Imperium: DTX4 34,984, DTX5 32,108 bytes, -8.2%</title></rect>
+<text x="408.8" y="158.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-8.2%</text>
+<text x="12.0" y="182.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Deeper - DDrums</text>
+<rect x="359.8" y="168" width="115.2" height="11" rx="3" fill="#257de0"><title>Deeper - DDrums: DTX3 28,024, DTX5 23,688 bytes, -15.5%</title></rect>
+<text x="354.8" y="177.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-15.5%</text>
+<rect x="461.2" y="181" width="13.8" height="11" rx="3" fill="#f47230"><title>Deeper - DDrums: DTX4 24,136, DTX5 23,688 bytes, -1.9%</title></rect>
+<text x="456.2" y="190.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-1.9%</text>
+<text x="12.0" y="214.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">En Route - The players</text>
+<rect x="433.0" y="200" width="42.0" height="11" rx="3" fill="#257de0"><title>En Route - The players: DTX3 131,844, DTX5 124,404 bytes, -5.6%</title></rect>
+<text x="428.0" y="209.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-5.6%</text>
+<rect x="471.3" y="213" width="3.7" height="11" rx="3" fill="#f47230"><title>En Route - The players: DTX4 125,028, DTX5 124,404 bytes, -0.5%</title></rect>
+<text x="466.3" y="222.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-0.5%</text>
+<text x="12.0" y="246.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Low Signals</text>
+<rect x="352.8" y="232" width="122.2" height="11" rx="3" fill="#257de0"><title>Low Signals: DTX3 24,004, DTX5 20,064 bytes, -16.4%</title></rect>
+<text x="347.8" y="241.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-16.4%</text>
+<rect x="451.3" y="245" width="23.7" height="11" rx="3" fill="#f47230"><title>Low Signals: DTX4 20,724, DTX5 20,064 bytes, -3.2%</title></rect>
+<text x="446.3" y="254.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-3.2%</text>
+<text x="12.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Jazz Type Thing</text>
+<rect x="258.0" y="264" width="217.0" height="11" rx="3" fill="#257de0"><title>Jazz Type Thing: DTX3 33,488, DTX5 23,728 bytes, -29.1%</title></rect>
+<text x="253.0" y="273.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-29.1%</text>
+<rect x="384.2" y="277" width="90.8" height="11" rx="3" fill="#f47230"><title>Jazz Type Thing: DTX4 27,024, DTX5 23,728 bytes, -12.2%</title></rect>
+<text x="379.2" y="286.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-12.2%</text>
+<text x="12.0" y="310.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">A New Sound</text>
+<rect x="439.6" y="296" width="35.4" height="11" rx="3" fill="#257de0"><title>A New Sound: DTX3 14,476, DTX5 13,788 bytes, -4.8%</title></rect>
+<text x="434.6" y="305.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-4.8%</text>
+<rect x="475.0" y="309" width="29.6" height="11" rx="3" fill="#f47230"><title>A New Sound: DTX4 13,260, DTX5 13,788 bytes, +4.0%</title></rect>
+<text x="509.6" y="318.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">+4.0%</text>
+<text x="12.0" y="342.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Hiscore</text>
+<rect x="190.0" y="328" width="285.0" height="11" rx="3" fill="#257de0"><title>Hiscore: DTX3 10,680, DTX5 6,592 bytes, -38.3%</title></rect>
+<text x="185.0" y="337.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-38.3%</text>
+<rect x="347.3" y="341" width="127.7" height="11" rx="3" fill="#f47230"><title>Hiscore: DTX4 7,956, DTX5 6,592 bytes, -17.1%</title></rect>
+<text x="342.3" y="350.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">-17.1%</text>
+<text x="12.0" y="374.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">square-sync</text>
+<rect x="475.0" y="360" width="87.7" height="11" rx="3" fill="#257de0"><title>square-sync: DTX3 3,632, DTX5 4,060 bytes, +11.8%</title></rect>
+<text x="567.7" y="369.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">+11.8%</text>
+<rect x="475.0" y="373" width="47.6" height="11" rx="3" fill="#f47230"><title>square-sync: DTX4 3,816, DTX5 4,060 bytes, +6.4%</title></rect>
+<text x="527.6" y="382.5" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">+6.4%</text>
+</svg>
