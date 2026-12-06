@@ -1,7 +1,7 @@
 #!/bin/sh
 # The standalone YMXR executables: the sixteen tools of doc/tools.md, one
 # set per platform, each containing the 68000 binaries and
-# DTX's forty-nine images, so a machine with neither this repository nor a
+# DTX's fifty-eight images, so a machine with neither this repository nor a
 # toolchain can convert a dump and write a program that plays it.
 #
 #   release/publish.sh [version]      # the six platforms below

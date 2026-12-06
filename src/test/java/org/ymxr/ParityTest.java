@@ -162,8 +162,30 @@ final class ParityTest {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
         both("ym-to-ymxr", dump, "-dtx4", "-cap20", "-copies");
         both("ym-to-ymxr", dump, "-cap20");
-        for (String wrong : List.of("-dtx5", "-dtx4x", "-capx", "-cap70000")) {
+        for (String wrong : List.of("-dtx6", "-dtx4x", "-capx", "-cap70000")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx4", wrong).exit(), wrong);
+        }
+    }
+
+    /** Every dump packed as DTX5 in both trees, the one call and the two
+     *  stages one file; one with its report, a cap and -copies ignored,
+     *  and its SNDH file; and the variant's wrong calls (tools.md 3.2,
+     *  4.9). */
+    @Test
+    void aDtx5TableIsTheSameInBothTrees() throws Exception {
+        for (Path dump : dumps()) {
+            byte[] bytes = Files.readAllBytes(dump);
+            byte[] structure = both("ym-to-ymxs", bytes, "-silent");
+            byte[] tune = both("ym-to-ymxr", bytes, "-dtx5", "-silent");
+            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-dtx5", "-silent"),
+                    dump + ": the one call and the two stages write one DTX5 file");
+        }
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        byte[] tune = both("ym-to-ymxr", dump, "-dtx5", "-cap20", "-copies");
+        assertEquals(org.dtx.Dtx.DTX5, TuneFile.read(tune).packed()[3], "the table is DTX5");
+        both("ymxr-sndh", tune, "-silent");
+        for (String wrong : List.of("-dtx6", "-dtx5x")) {
+            assertEquals(2, same("ym-to-ymxr", dump, "-dtx5", wrong).exit(), wrong);
         }
     }
 

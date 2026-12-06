@@ -18,7 +18,7 @@ import (
 func Main() {
 	help.Of("ymxr-multi", os.Args[1:])
 	t, args := tool.Of("ymxr-multi", os.Args[1:], "-n", "-m", "-copies", "-dtx3",
-		"-dtx4", "-cap")
+		"-dtx4", "-dtx5", "-cap")
 	var named, files, asked []string
 	for _, flag := range args {
 		switch {
@@ -38,7 +38,7 @@ func Main() {
 	packing := flags.PackingOf(t, asked)
 	if len(files) == 0 {
 		t.Usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]]" +
-			" [-dtx3|-dtx4] [-capT]")
+			" [-dtx3|-dtx4|-dtx5] [-capT]")
 	}
 	if len(named) > len(files) {
 		t.Usage(fmt.Sprintf("%d names for %d tune files", len(named), len(files)))

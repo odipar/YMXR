@@ -82,7 +82,7 @@ YMXR_init:
                 beq     .bad6
 .cut:
                 .endif
-                cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 or DTX4 image, 3 or
+                cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 to DTX5 image, 3 or
                 bcs     .bad6                   ; more: its rows come round
 ; The table to read, which the image may carry beside others: subtunes
 ; that agree on what an image fixes once share one, so the code in it
@@ -915,8 +915,9 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
                 .endif
 
 ; One read site written whole, of column d0, out of the payload in a0 and
-; N in d3 (DTX, SPEC.md 2.4): the word at (a4,d4.w) is its operand and
-; the word before it its opcode. A live column is read at its
+; N in d3 (DTX, SPEC.md 2.4 to 2.6): the word at (a4,d4.w) is its operand
+; and the word before it its opcode. The column map is at +8 of the
+; payload, and at +10 under DTX5, behind D. A live column is read at its
 ; displacement, its slot times N, and a constant column's read is the
 ; same instruction with its value as an immediate, which costs 8 cycles
 ; to the displacement's 12 and sets the flags as the read sets them. The
@@ -941,22 +942,27 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 .endif
 ; A sync length column's site enters here, a5 its operand (sync.S).
 ymxr_colsync    equ     *
-                moveq   #0,d4
-                move.b  8(a0,d0.w),d4           ; the column's byte of the map
+                lea     8(a0),a1                ; the map
+                cmp.b   #5,DT_VARIANT-DT_PAYLOAD(a0)
+                bne.s   .map
+                addq.l  #2,a1                   ; DTX5's, behind D
+.map:           moveq   #0,d4
+                move.b  (a1,d0.w),d4            ; the column's byte of the map
                 cmp.b   #$FF,d4
                 beq.s   .value
                 mulu.w  d3,d4                   ; its slot times N
                 move.w  d4,d0
                 bra.s   .put
-.value:         lea     8(a0),a1                ; the values, behind the map
-                adda.w  DT_COLUMNS-DT_PAYLOAD(a0),a1    ; of C columns
-                subq.w  #1,d0
+.value:         moveq   #0,d4                   ; the constant columns before
+                subq.w  #1,d0                   ; it
                 bmi.s   .at
-.before:        cmp.b   #$FF,8(a0,d0.w)
+.before:        cmp.b   #$FF,(a1,d0.w)
                 bne.s   .slot
-                addq.l  #1,a1
+                addq.w  #1,d4
 .slot:          dbra    d0,.before
-.at:            moveq   #0,d0
+.at:            adda.w  d4,a1                   ; the values, behind the map
+                adda.w  DT_COLUMNS-DT_PAYLOAD(a0),a1    ; of C columns
+                moveq   #0,d0
                 move.b  (a1),d0
                 bset    #15,d0
 .put:           move.w  #$7000,d4

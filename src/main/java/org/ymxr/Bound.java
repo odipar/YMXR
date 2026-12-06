@@ -265,11 +265,11 @@ final class Bound {
     /** What an image fixes once, as a key two tables are grouped by and as
      *  a reader of the report sees it: the variant, the width, the unit,
      *  and the column count of a table of 34 or 38 (DTX abi.md 1). Under
-     *  DTX3 and DTX4 each table defines its ring, and the image has the
-     *  copy code where a table of it has copies, so neither separates two
-     *  tables. The period follows C at the writer's unit, so tables of 30,
-     *  34 and 38 columns go into separate images, and the key of a table of
-     *  30 is the key of version 9. */
+     *  DTX3 to DTX5 each table defines its ring, under DTX5 its D, and the
+     *  image has the copy code where a table of it has copies, so none of
+     *  the three separates two tables. The period follows C at the writer's
+     *  unit, so tables of 30, 34 and 38 columns go into separate images,
+     *  and the key of a table of 30 is the key of version 9. */
     private static String shape(byte[] packed) {
         Dtx.Header header = Dtx.header(packed);
         int payload = header.length();
@@ -280,7 +280,7 @@ final class Bound {
 
     /**
      * Binds a tune file: header, recomputed source index, unchanged
-     * DTX1 tables, packaged DTX3 or DTX4 image and, in version 10,
+     * DTX1 tables, packaged DTX3, DTX4 or DTX5 image and, in version 10,
      * transformation block (doc/BINARIES.md 1).
      */
     static byte[] of(byte[] tuneFile) {

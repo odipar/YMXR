@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
 	"github.com/odipar/ymxr/go/ym"
@@ -37,7 +38,7 @@ type Converted struct {
 }
 
 // Of is the dump converted with the tool's flags, -kK, -mN, -rRR or -r,
-// -copies[S], -dtx3 or -dtx4, -capT, as the tool does it.
+// -copies[S], -dtx3, -dtx4 or -dtx5, -capT, as the tool does it.
 func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 	unit := Unit
 	ring := ymxr.Choose
@@ -45,9 +46,9 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 	once := false
 	copies := false
 	seconds := 0.0
-	// the variant of the table: DTX3, the default, or DTX4 under a cap of T
-	// tokens a refill, 0 for no cap
-	cap, err := ymxr.CapOf(args)
+	// the variant of the table: DTX3, the default, or DTX4 or DTX5 under a
+	// cap of T tokens a refill, 0 for no cap
+	variant, err := ymxr.VariantOf(args)
 	if err != nil {
 		return Converted{}, err
 	}
@@ -95,7 +96,7 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 				" tune plays once", song.LoopFrame))
 		}
 	}
-	flagsRead(said, args, unit, ring, repeat, once, copies, seconds, cap)
+	flagsRead(said, args, unit, ring, repeat, once, copies, seconds, variant)
 	sources := ymxr.Drums(song.Drums, song.Attributes&ym.Drums4Bit != 0)
 	padded, frames := ymxr.PadToUnit(ym.Of(song, sources, repeat, said), unit, said)
 	made, err := schema.Padded(padded, frames)
@@ -103,7 +104,7 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 		return Converted{}, err
 	}
 	found(said, sources, made.Columns.Effects)
-	packers := ymxr.PackersOf(cap, copies, seconds)
+	packers := ymxr.PackersOf(variant, copies, seconds)
 	written, err := ymxr.WriteNamed(made.Columns, made.Sources, song.PlayerHz, unit, ring,
 		packers, said, song.Name)
 	if err != nil {
@@ -123,7 +124,7 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 
 // flagsRead says which flags the tool read and what each came to.
 func flagsRead(said *report.Report, args []string, unit, ring, repeat int,
-	once, copies bool, seconds float64, cap int) {
+	once, copies bool, seconds float64, variant ymxr.Variant) {
 	if !said.Says() {
 		return
 	}
@@ -153,22 +154,27 @@ func flagsRead(said *report.Report, args []string, unit, ring, repeat int,
 		}
 		said.Row("-r, the repeat row", fmt.Sprintf("%d%s", repeat, named))
 	}
-	if cap != ymxr.DTX3 {
+	if variant.MAAT() {
 		capped := "without a cap"
-		if cap > 0 {
-			capped = fmt.Sprintf("under a cap of %d tokens a refill", cap)
+		if variant.Cap > 0 {
+			capped = fmt.Sprintf("under a cap of %d tokens a refill", variant.Cap)
 		}
-		said.Row("-dtx4, the variant", "DTX4, asked for, "+capped)
+		if variant.DTX == dtx.DTX5 {
+			capped += fmt.Sprintf(", at most %d calls open at once", dtx.DepthDtx5)
+		}
+		said.Row(fmt.Sprintf("-dtx%d, the variant", variant.DTX),
+			fmt.Sprintf("DTX%d, asked for, %s", variant.DTX, capped))
 		ignored := "no"
 		if copies {
 			ignored = "ignored"
 		}
-		said.Row("-copies", ignored+": DTX4 packs a live column with MAAT")
+		said.Row("-copies", fmt.Sprintf("%s: DTX%d packs a live column with MAAT", ignored,
+			variant.DTX))
 		return
 	}
 	for _, flag := range args {
 		if strings.HasPrefix(flag, "-cap") {
-			said.Row("-cap", "ignored: the cap is DTX4's, and the table is DTX3")
+			said.Row("-cap", "ignored: the cap is DTX4's and DTX5's, and the table is DTX3")
 			break
 		}
 	}

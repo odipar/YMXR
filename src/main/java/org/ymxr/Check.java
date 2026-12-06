@@ -354,7 +354,7 @@ final class Check {
         Help.of("ymxr-check", args);
         List<String> args2 = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-check", args2, "-k", "-m", "-r", "-copies", "-dtx3",
-                "-dtx4", "-cap");
+                "-dtx4", "-dtx5", "-cap");
         List<String> flags = new ArrayList<>();
         List<String> named = new ArrayList<>();
         for (String arg : args2) {

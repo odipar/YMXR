@@ -4,14 +4,16 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import org.dtx.Dtx;
+import org.dtx.Dtx4;
 import org.ymxs.tool.Tool;
 
 /**
  * A YM5!/YM6! dump into a tune file.
  *
  * <pre>
- * ym-to-ymxr in.ym out.ymxr [-kK] [-mN] [-rRR] [-copies[S]] [-dtx3|-dtx4]
- * [-capT] [-silent]
+ * ym-to-ymxr in.ym out.ymxr [-kK] [-mN] [-rRR] [-copies[S]]
+ * [-dtx3|-dtx4|-dtx5] [-capT] [-silent]
  * </pre>
  *
  * {@code -k} is the unit the table packs at, 1 by default; {@code -m} the
@@ -20,9 +22,10 @@ import org.ymxs.tool.Tool;
  * {@code -copiesS} searches the copies S seconds; {@code -dtx4} packs
  * the table as DTX4, every live column a MAAT stream, under a cap of T
  * tokens a refill where {@code -capT} names T, and ignores
- * {@code -copies}; {@code -dtx3}, the default, packs it as DTX3; {@code -r} the
- * row the tune repeats to, the dump's loop frame by default, and {@code -r}
- * alone a tune that plays once.
+ * {@code -copies}; {@code -dtx5} packs it as DTX5 as {@code -dtx4} packs
+ * DTX4, with at most six calls open at once; {@code -dtx3}, the default,
+ * packs it as DTX3; {@code -r} the row the tune repeats to, the dump's loop
+ * frame by default, and {@code -r} alone a tune that plays once.
  * The tool reports what it read, the flags it took, the sources it found
  * and what each column packed to; {@code -silent} leaves the summary
  * line and the notes.
@@ -51,8 +54,9 @@ public final class YmToYmxr {
     }
 
     /** The dump converted with the tool's flags, {@code -kK}, {@code -mN},
-     *  {@code -rRR} or {@code -r}, {@code -copies[S]}, {@code -dtx3} or
-     *  {@code -dtx4}, {@code -capT}, as the tool does it. */
+     *  {@code -rRR} or {@code -r}, {@code -copies[S]}, {@code -dtx3},
+     *  {@code -dtx4} or {@code -dtx5}, {@code -capT}, as the tool does
+     *  it. */
     static Converted convert(byte[] dump, List<String> flags, Report report) {
         return convert(YmDump.read(dump), flags, report);
     }
@@ -64,9 +68,9 @@ public final class YmToYmxr {
         boolean once = false;
         boolean copies = false;
         double seconds = 0;
-        // the variant of the table: DTX3, the default, or DTX4 under a cap
-        // of T tokens a refill, 0 for no cap
-        int cap = Ymxs.Packing.cap(flags);
+        // the variant of the table: DTX3, the default, or DTX4 or DTX5 under
+        // a cap of T tokens a refill, 0 for no cap
+        Tune.Variant variant = Ymxs.Packing.variant(flags);
         for (String flag : flags) {
             if (flag.startsWith("-dtx") || flag.startsWith("-cap")) {
                 continue;
@@ -102,7 +106,7 @@ public final class YmToYmxr {
             }
         }
         read(report, song);
-        flagsRead(report, flags, unit, ring, repeat, once, copies, seconds, cap);
+        flagsRead(report, flags, unit, ring, repeat, once, copies, seconds, variant);
         Sources sources = new Sources(song);
         Padding.Padded padded = Padding.toUnit(Ym.read(song, sources, repeat, report), unit,
                 report);
@@ -110,7 +114,7 @@ public final class YmToYmxr {
         Columns columns = made.columns();
         found(report, sources, columns);
         Tune.Written written = Tune.write(columns, made.sources(), song.playerHz(), unit, ring,
-                Tune.packers(cap, copies, seconds), report, song.name());
+                Tune.packers(variant, copies, seconds), report, song.name());
         String said = Report.count(song.frames(), "frame", "frames") + " at "
                 + song.playerHz() + " Hz, " + Report.count(sources.count(), "source", "sources")
                 + ", effects " + Integer.toBinaryString(columns.effects) + ", repeats at "
@@ -142,7 +146,8 @@ public final class YmToYmxr {
 
     /** The flags the tool read and what each came to. */
     private static void flagsRead(Report report, List<String> flags, int unit, int ring, int repeat,
-                              boolean once, boolean copies, double seconds, int cap) {
+                              boolean once, boolean copies, double seconds,
+                              Tune.Variant variant) {
         report.say("the flags: " + (flags.isEmpty() ? "none, so the defaults below"
                 : String.join(" ", flags)));
         report.row("-k, the unit", unit + (unit == UNIT ? ", the default" : ", asked for"));
@@ -152,15 +157,19 @@ public final class YmToYmxr {
         report.row("-r, the repeat row", once ? "none, the tune plays once"
                 : repeat + (flags.stream().anyMatch(f -> f.startsWith("-r")) ? ", asked for"
                 : ", the dump's loop frame"));
-        if (cap != Tune.DTX3) {
-            report.row("-dtx4, the variant", "DTX4, asked for, "
-                    + (cap == 0 ? "without a cap" : "under a cap of " + cap + " tokens a refill"));
-            report.row("-copies", (copies ? "ignored" : "no") + ": DTX4 packs a live column"
-                    + " with MAAT");
+        if (variant.maat()) {
+            int cap = variant.cap();
+            report.row("-dtx" + variant.dtx() + ", the variant", "DTX" + variant.dtx()
+                    + ", asked for, "
+                    + (cap == 0 ? "without a cap" : "under a cap of " + cap + " tokens a refill")
+                    + (variant.dtx() == Dtx.DTX5
+                    ? ", at most " + Dtx4.DEPTH + " calls open at once" : ""));
+            report.row("-copies", (copies ? "ignored" : "no") + ": DTX" + variant.dtx()
+                    + " packs a live column with MAAT");
             return;
         }
         if (flags.stream().anyMatch(f -> f.startsWith("-cap"))) {
-            report.row("-cap", "ignored: the cap is DTX4's, and the table is DTX3");
+            report.row("-cap", "ignored: the cap is DTX4's and DTX5's, and the table is DTX3");
         }
         report.row("-copies", !copies ? "no, the default: a live column packs without copies"
                 : (seconds == 0 ? "yes, the opening passes alone"
@@ -204,7 +213,7 @@ public final class YmToYmxr {
         Help.of("ym-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxr", flags, "-k", "-m", "-copies", "-r", "-dtx3", "-dtx4",
-                "-cap");
+                "-dtx5", "-cap");
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.ROWS);
         // The call is read before the input is, so a flag that is not a
         // number is an exit of 2 and standard input is left unread.

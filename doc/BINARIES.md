@@ -24,11 +24,12 @@ lists; the stub (4) is an SNDH host of the core (5.4).
 
 **Terms.** A *subtune* is one tune of an SNDH file, numbered from 1 in the
 order of the subtune table (2.5); a *set* is the tunes of one SNDH file.
-An *image* is the output of DTX's packager for one DTX3 or DTX4 table or
-several: the reader's code, then the table for each (DTX, abi.md 1); its
-*format block* is the 28 bytes at its offset 16, and a *state block* is
-the bytes DTX's reader requires of a host for one table, counted in the
-format block's field at +4. The *claims* of a tune are the timers its
+An *image* is the output of DTX's packager for one DTX3, DTX4 or DTX5
+table or several: the reader's code, then the table for each (DTX, abi.md
+1); its *format block* is the 28 bytes at its offset 16, and a *state
+block* is the bytes DTX's reader requires of a host for one table, counted
+in the format block's field at +4, under DTX5 with a stack of open calls a
+live column (DTX, abi.md 3). The *claims* of a tune are the timers its
 effects run: effects 0 to 3 run Timers A, D, B and C (SPEC.md 2.3), and
 the *claims byte* has bit 0 for A, 1 for B, 2 for C and 3 for D. The four
 timers on the MC68901:
@@ -100,7 +101,7 @@ condition met of the table below; then reads each tune file as SPEC.md
 **1.1** A bound tune combines tune metadata, a source index and DTX1
 tables with an image in place of the tune file's table. The packager
 builds that image using the table's unit and, under DTX3, its copies flag
-(DTX, SPEC.md 2.4 and 2.5; abi.md 1). Every unpacked row matches the tune
+(DTX, SPEC.md 2.4 to 2.6; abi.md 1). Every unpacked row matches the tune
 file byte for byte. A bound tune of version 10, and of version 11 where
 bit 5 of the effects used is 1, also copies the *transformation block*
 unchanged: the index and entries, bytes O to M - 1 of the tune file. O is

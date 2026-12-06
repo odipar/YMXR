@@ -18,8 +18,10 @@ flags:
               default
   -dtx4       pack the table as DTX4, each live column a MAAT stream;
               -copies is ignored
-  -capT       under -dtx4, T tokens at most a refill of P rows reads; no
-              cap by default, and ignored under -dtx3
+  -dtx5       pack the table as DTX5, each live column a MAAT stream with
+              at most 6 calls open at once; -copies is ignored
+  -capT       under -dtx4 and -dtx5, T tokens at most a refill of P rows
+              reads; no cap by default, and ignored under -dtx3
   -rRR        repeat to row RR; the dump's loop frame by default
   -r          play once
   -silent     leave out the report and the summary line
