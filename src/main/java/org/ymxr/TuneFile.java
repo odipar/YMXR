@@ -7,8 +7,8 @@ import org.dtx.Dtx;
 import org.dtx.Table;
 
 /**
- * A decoded tune file: metadata, packed DTX3 or DTX4 table and the table it
- * unpacks to, sources, optional transformation entries and cuts.
+ * A decoded tune file: metadata, packed DTX3, DTX4 or DTX5 table and the
+ * table it unpacks to, sources, optional transformation entries and cuts.
  * Transformation n and cut n are at index n - 1; source key k selects entry
  * k. A file without mapping columns has an empty transformation list, and
  * one without cut columns an empty cut list (SPEC.md 3.3, 3.4, 3.5). The
@@ -135,13 +135,13 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         }
         byte[] packed = Arrays.copyOfRange(file, (int) tableAt, end);
         int variant = packed.length > 3 ? packed[3] & 0xFF : 0;
-        if (variant != Dtx.DTX3 && variant != Dtx.DTX4) {
+        if (variant != Dtx.DTX3 && variant != Dtx.DTX4 && variant != Dtx.DTX5) {
             throw new IllegalArgumentException("the table is DTX" + variant
-                    + ", and a tune's table is DTX3 or DTX4 (SPEC.md 3.3.3)");
+                    + ", and a tune's table is DTX3, DTX4 or DTX5 (SPEC.md 3.3.3)");
         }
-        // The shape is read off the header before the payload: a DTX3 or
-        // DTX4 payload's map is a byte a column, so a table of another C
-        // reads as no payload at all (DTX, SPEC.md 2.4 and 2.5).
+        // The shape is read off the header before the payload: a DTX3,
+        // DTX4 or DTX5 payload's map is a byte a column, so a table of
+        // another C reads as no payload at all (DTX, SPEC.md 2.4 to 2.6).
         Dtx.Header shape = Dtx.header(packed);
         // in version 16, bit 14 of the word at 10 marks the sync length
         // columns (SPEC.md 3.3)

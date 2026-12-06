@@ -290,7 +290,8 @@ final class ConversionTest {
                 "a source past the file's end is read against its length");
         byte[] variant = file.clone();
         variant[tableAt + 3] = 1;
-        assertEquals("the table is DTX1, and a tune's table is DTX3 or DTX4 (SPEC.md 3.3.3)",
+        assertEquals("the table is DTX1, and a tune's table is DTX3, DTX4 or DTX5 (SPEC.md"
+                        + " 3.3.3)",
                 assertThrows(IllegalArgumentException.class,
                         () -> TuneFile.read(variant)).getMessage(),
                 "a table of another variant is read as none");
@@ -324,11 +325,12 @@ final class ConversionTest {
     }
 
     @Test
-    void theVariantFlagsPackTheTableAsDtx3OrDtx4() throws IOException {
+    void theVariantFlagsPackTheTableAsDtx3Dtx4OrDtx5() throws IOException {
         // -dtx3 is the default and packs the table as DTX3; -dtx4 packs it
-        // as DTX4, every live column a MAAT stream, and ignores -copies;
-        // -capT sets the cap T in the payload under -dtx4 (tools.md 4.9). Either table
-        // unpacks to the same rows (SPEC.md 3.3.3).
+        // as DTX4 and -dtx5 as DTX5, every live column a MAAT stream, and
+        // each ignores -copies; -capT sets the cap T in the payload under
+        // -dtx4 and -dtx5 (tools.md 4.9). Each table unpacks to the same
+        // rows (SPEC.md 3.3.3).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
         byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
         byte[] dtx3 = YmToYmxr.convert(dump, List.of("-dtx4", "-dtx3"), new Report())
@@ -350,23 +352,43 @@ final class ConversionTest {
         assertEquals(40, Tune.payload(TuneFile.read(capped).packed()).cap(),
                 "-dtx4 -cap40 sets a cap of 40");
         assertArrayEquals(dtx4, copies, "-copies is ignored under -dtx4");
+        byte[] dtx5 = YmToYmxr.convert(dump, List.of("-dtx5"), new Report()).written().file();
+        TuneFile five = TuneFile.read(dtx5);
+        assertEquals(Dtx.DTX5, five.packed()[3]);
+        Tune.Payload payload = Tune.payload(five.packed());
+        assertEquals(0, payload.cap(), "-dtx5 alone sets no cap");
+        assertTrue(payload.depth() >= 1 && payload.depth() <= org.dtx.Dtx4.DEPTH,
+                () -> "D is " + payload.depth() + ", not 1 to " + org.dtx.Dtx4.DEPTH);
+        assertEquals(40, Tune.payload(TuneFile.read(YmToYmxr.convert(dump,
+                List.of("-dtx5", "-cap40"), new Report()).written().file()).packed()).cap(),
+                "-dtx5 -cap40 sets a cap of 40");
+        assertArrayEquals(dtx5, YmToYmxr.convert(dump, List.of("-dtx5", "-copies"),
+                new Report()).written().file(), "-copies is ignored under -dtx5");
         for (int c = 0; c < three.table().columns(); c++) {
             assertArrayEquals(three.table().column(c), four.table().column(c),
                     "column " + c + " under DTX4");
+            assertArrayEquals(three.table().column(c), five.table().column(c),
+                    "column " + c + " under DTX5");
         }
     }
 
     @Test
-    void aVariantFlagOtherThanTheTwoIsAWrongCall() {
-        for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-cap", "-capx", "-cap65536",
-                "-cap-1")) {
+    void aVariantFlagOtherThanTheThreeIsAWrongCall() {
+        for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx6", "-dtx5x", "-cap",
+                "-capx", "-cap65536", "-cap-1")) {
             assertThrows(IllegalArgumentException.class,
-                    () -> Ymxs.Packing.cap(List.of("-dtx4", flag)), flag);
+                    () -> Ymxs.Packing.variant(List.of("-dtx4", flag)), flag);
         }
-        assertEquals(Tune.DTX3, Ymxs.Packing.cap(List.of()));
-        assertEquals(Tune.DTX3, Ymxs.Packing.cap(List.of("-dtx4", "-cap9", "-dtx3")));
-        assertEquals(0, Ymxs.Packing.cap(List.of("-dtx4")));
-        assertEquals(65535, Ymxs.Packing.cap(List.of("-cap65535", "-dtx4")));
+        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of()));
+        assertEquals(Tune.DTX3, Ymxs.Packing.variant(List.of("-dtx4", "-cap9", "-dtx3")));
+        assertEquals(new Tune.Variant(Dtx.DTX4, 0), Ymxs.Packing.variant(List.of("-dtx4")));
+        assertEquals(new Tune.Variant(Dtx.DTX4, 65535),
+                Ymxs.Packing.variant(List.of("-cap65535", "-dtx4")));
+        assertEquals(new Tune.Variant(Dtx.DTX5, 0), Ymxs.Packing.variant(List.of("-dtx5")));
+        assertEquals(new Tune.Variant(Dtx.DTX5, 9),
+                Ymxs.Packing.variant(List.of("-dtx5", "-cap9")));
+        assertEquals(new Tune.Variant(Dtx.DTX4, 0),
+                Ymxs.Packing.variant(List.of("-dtx5", "-dtx4")));
     }
 
     @Test

@@ -77,6 +77,7 @@ IM_POINTER      equ     8               ; the state block's row pointer, which
                                         ; an advance leaves at column 0's value
 
 ; A DTX1 table's header, and where a source's rows begin (DTX, SPEC.md 1).
+DT_VARIANT      equ     3
 DT_ROWS         equ     4
 DT_COLUMNS      equ     8
 DT_REPEAT       equ     10

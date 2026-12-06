@@ -15,7 +15,7 @@ import org.dtx.St4;
 import org.dtx.Table;
 
 /**
- * A tune file: metadata, DTX3 or DTX4 tune table and DTX1 sources
+ * A tune file: metadata, DTX3, DTX4 or DTX5 tune table and DTX1 sources
  * (SPEC.md 3.3).
  * Version 10 adds optional transformation tables, and version 11 a cut
  * index; identity-only tunes under the whole table use version 9. Files
@@ -35,7 +35,7 @@ import org.dtx.Table;
  *                 bit 7 copy from frame
  *  9       1      S, the source count, 0 to 127
  *  10      2      where the name begins, or zero where the tune has none
- *  12      4      where the DTX3 or DTX4 table begins
+ *  12      4      where the DTX3, DTX4 or DTX5 table begins
  *  16      4      versions 10 to 13: where the transformation index
  *                 begins, 0 in versions 11 to 13 where bit 5 is clear
  *  20      4      versions 11 to 13: where the cut index begins, 0 in
@@ -51,7 +51,7 @@ import org.dtx.Table;
  *                 transformations, each on a long, a word E and E entries
  *          ..     where bit 6 is set: the cut index, on a long, a word U and U
  *                 cuts, each a long first row and a long last row
- *          ..     the DTX3 or DTX4 table, on a long
+ *          ..     the DTX3, DTX4 or DTX5 table, on a long
  *          ..     the DTX1 tables, each on a long
  * </pre>
  *
@@ -288,47 +288,62 @@ final class Tune {
         return List.of(new St4(), new St4(true, seconds));
     }
 
-    /** The cap that marks a table packed as DTX3: {@code -dtx3}, the
-     *  default. {@code -dtx4} with {@code -capT} is a cap of T, and
-     *  without {@code -cap} 0, no cap. */
-    static final int DTX3 = -1;
+    /** The variant of a tune's table the flags name, and its cap:
+     *  {@link Dtx#DTX3} under {@code -dtx3}, the default, {@link Dtx#DTX4}
+     *  under {@code -dtx4} and {@link Dtx#DTX5} under {@code -dtx5}, and
+     *  under {@code -dtx4} and {@code -dtx5} the T of {@code -capT}, 0 for
+     *  no cap. The cap is 0 under DTX3. */
+    record Variant(int dtx, int cap) {
 
-    /** What the packing flags name: under {@code -dtx4}, a cap of 0 or
-     *  more, the mark of DTX4 with its cap, where {@code -copies} is
+        /** Whether the variant packs a live column with MAAT: DTX4 and
+         *  DTX5. */
+        boolean maat() {
+            return dtx != Dtx.DTX3;
+        }
+    }
+
+    /** The variant of {@code -dtx3}, the default. */
+    static final Variant DTX3 = new Variant(Dtx.DTX3, 0);
+
+    /** What the packing flags name: under {@code -dtx4} and {@code -dtx5}
+     *  the mark of the variant with its cap, where {@code -copies} is
      *  ignored, and under {@code -dtx3} ST4 as {@link #packers()} and
      *  {@link #packers(double)} pack. */
-    static List<Packer> packers(int cap, boolean copies, double seconds) {
-        if (cap != DTX3) {
-            return List.of(new Maat(cap));
+    static List<Packer> packers(Variant variant, boolean copies, double seconds) {
+        if (variant.maat()) {
+            return List.of(new Maat(variant));
         }
         return copies ? packers(seconds) : packers();
     }
 
-    /** The mark of DTX4 among the packers: the table is written as DTX4,
-     *  every live column a MAAT stream and at most {@code cap} tokens a
-     *  refill of P rows reads, 0 for no cap (DTX SPEC.md 2.5). DTX4 packs
-     *  the live columns of a table in one call, so {@link #table} writes
-     *  the table where the first packer is this one, and the call of
-     *  {@link #pack} is an error. {@code packing} reads the live columns
-     *  of a table before it is written, so the progress of {@link
-     *  Watched} advances by a table where ST4 advances it by a column. */
-    record Maat(int cap, java.util.function.IntConsumer packing) implements Packer {
+    /** The mark of DTX4 or DTX5 among the packers: the table is written as
+     *  the variant, every live column a MAAT stream and at most the cap's
+     *  tokens a refill of P rows reads, 0 for no cap (DTX SPEC.md 2.5), and
+     *  under DTX5 at most {@link Dtx4#DEPTH} calls open at once (DTX
+     *  SPEC.md 2.6). DTX4 and DTX5 pack the live columns of a table in one
+     *  call, so {@link #table} writes the table where the first packer is
+     *  this one, and the call of {@link #pack} is an error.
+     *  {@code packing} reads the live columns of a table before it is
+     *  written, so the progress of {@link Watched} advances by a table
+     *  where ST4 advances it by a column. */
+    record Maat(Variant variant, java.util.function.IntConsumer packing) implements Packer {
 
-        Maat(int cap) {
-            this(cap, live -> { });
+        Maat(Variant variant) {
+            this(variant, live -> { });
         }
 
         @Override
         public byte[] pack(byte[] column, int unit, int ring, int loop) {
-            throw new UnsupportedOperationException("DTX4 packs the live columns of a"
-                    + " table in one call");
+            throw new UnsupportedOperationException("DTX" + variant.dtx() + " packs the live"
+                    + " columns of a table in one call");
         }
     }
 
 
     /** The file: its table packed at `unit` through a ring of `ring` bytes,
      *  or the ring the writer chooses where `ring` is {@link #CHOOSE}, as a
-     *  DTX3 file, or as a DTX4 file where the first packer is {@link Maat}.
+     *  DTX3 file, or as a DTX4 or DTX5 file where the first packer is
+     *  {@link Maat}.
      *
      *  <p>The table is the tune's rows, the row it repeats to the tune's,
      *  and this adds no row. A column's bytes and its loop begin on a
@@ -672,24 +687,29 @@ final class Tune {
         return new String(file, at, end - at, java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    /** The columns as a DTX3 file, packed, or as a DTX4 file where the
-     *  first packer is {@link Maat}. */
+    /** The columns as a DTX3 file, packed, or as a DTX4 or DTX5 file where
+     *  the first packer is {@link Maat}. */
     static byte[] table(byte[][] column, int frames, int repeat, int unit, int ring,
                         List<Packer> packers) {
         int rr = repeat < frames ? repeat : frames;
         Table table = Table.of(frames, rr, 1, column);
         if (packers.get(0) instanceof Maat maat) {
             maat.packing().accept(live(column));
-            return Dtx4.write(table, unit, ring, maat.cap());
+            Variant variant = maat.variant();
+            return variant.dtx() == Dtx.DTX5
+                    ? Dtx4.write5(table, unit, ring, variant.cap(), Dtx4.DEPTH)
+                    : Dtx4.write(table, unit, ring, variant.cap());
         }
         return Dtx3.write(table, packers, unit, ring);
     }
 
-    /** What the payload of a tune's table defines, under DTX3 or DTX4 (DTX
-     *  SPEC.md 2.4 and 2.5): the variant, the ring, the unit, the cap of
-     *  DTX4 or 0, a constant column's value in its column, and a live
-     *  column's stream bytes in its column, -1 in a constant column's. */
-    record Payload(int variant, int ring, int unit, int cap, long[] constants, int[] bytes) {
+    /** What the payload of a tune's table defines, under DTX3, DTX4 or
+     *  DTX5 (DTX SPEC.md 2.4 to 2.6): the variant, the ring, the unit, the
+     *  cap of DTX4 and DTX5 or 0, D of DTX5 or 0, a constant column's value
+     *  in its column, and a live column's stream bytes in its column, -1
+     *  in a constant column's. */
+    record Payload(int variant, int ring, int unit, int cap, int depth, long[] constants,
+                   int[] bytes) {
 
         /** The live columns. */
         int live() {
@@ -706,23 +726,26 @@ final class Tune {
         }
     }
 
-    /** What the payload of the DTX3 or DTX4 table {@code table} defines. */
+    /** What the payload of the DTX3, DTX4 or DTX5 table {@code table}
+     *  defines. */
     static Payload payload(byte[] table) {
         int size = table.length - Dtx.HEADER;
-        if (Dtx.header(table).variant() == Dtx.DTX4) {
+        int variant = Dtx.header(table).variant();
+        if (variant == Dtx.DTX4 || variant == Dtx.DTX5) {
             Dtx4.Payload p = Dtx4.payload(table);
             int[] bytes = new int[p.map().length];
             for (int c = 0; c < bytes.length; c++) {
                 bytes[c] = p.live(c) ? p.bytes(p.map()[c], size) : -1;
             }
-            return new Payload(Dtx.DTX4, p.ring(), p.unit(), p.cap(), p.constants(), bytes);
+            return new Payload(variant, p.ring(), p.unit(), p.cap(),
+                    variant == Dtx.DTX5 ? p.depth() : 0, p.constants(), bytes);
         }
         Dtx3.Payload p = Dtx3.payload(table);
         int[] bytes = new int[p.map().length];
         for (int c = 0; c < bytes.length; c++) {
             bytes[c] = p.live(c) ? p.bytes(p.map()[c], size) : -1;
         }
-        return new Payload(Dtx.DTX3, p.ring(), p.unit(), 0, p.constants(), bytes);
+        return new Payload(Dtx.DTX3, p.ring(), p.unit(), 0, 0, p.constants(), bytes);
     }
 
     /** The state block a reader of this table needs, in bytes, as the
@@ -731,8 +754,8 @@ final class Tune {
         return getLong(Packager.image(table), Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
     }
 
-    /** The columns whose values change, which DTX3 and DTX4 pack: every
-     *  other is constant and is its value. */
+    /** The columns whose values change, which DTX3, DTX4 and DTX5 pack:
+     *  every other is constant and is its value. */
     static int live(byte[][] column) {
         int live = 0;
         for (byte[] c : column) {
@@ -748,9 +771,9 @@ final class Tune {
 
     /** The widest ring the player reaches with `live` live columns: the
      *  last slot is that many less one rings past the first, through a
-     *  16-bit displacement, and DTX3 bounds a ring at 32,512. DTX4 bounds
-     *  it at 32,768, and a DTX4 table is bound at DTX3's ring as well, so
-     *  the rings of a writer are the same under either. */
+     *  16-bit displacement, and DTX3 bounds a ring at 32,512. DTX4 and
+     *  DTX5 bound it at 32,768, and a DTX4 or DTX5 table is bound at DTX3's
+     *  ring as well, so the rings of a writer are the same under each. */
     static int reach(int live) {
         return Math.min(Dtx3.MAX_RING, live < 2 ? Dtx3.MAX_RING : REACH / (live - 1));
     }
@@ -775,7 +798,7 @@ final class Tune {
 
         Packer around(Packer inner) {
             if (inner instanceof Maat maat) {
-                return new Maat(maat.cap(), live -> report.progress("packing the columns",
+                return new Maat(maat.variant(), live -> report.progress("packing the columns",
                         done.getAndAdd(live), total));
             }
             return new Packer() {
@@ -808,8 +831,9 @@ final class Tune {
                 + Report.count((long) columns * frames, "byte", "bytes") + ", packed at unit "
                 + written.unit() + " through a ring of " + payload.ring() + chose
                 + ", " + Report.count(payload.live(), "live column", "live columns")
-                + (payload.variant() == Dtx.DTX4 ? ", as DTX4"
-                + (payload.cap() > 0 ? " under a cap of " + payload.cap() : "") : ""));
+                + (payload.variant() == Dtx.DTX3 ? "" : ", as DTX" + payload.variant()
+                + (payload.cap() > 0 ? " under a cap of " + payload.cap() : "")
+                + (payload.variant() == Dtx.DTX5 ? ", D of " + payload.depth() : "")));
         for (int c = 0; c < columns; c++) {
             if (!payload.live(c)) {
                 report.row(name(c, effects), String.format(Locale.ROOT, "%7d -> constant %d",

@@ -15,8 +15,8 @@ import (
 	"github.com/odipar/ymxr/go/report"
 )
 
-// A tune file: metadata, DTX3 or DTX4 tune table and DTX1 sources (SPEC.md
-// 3.3).
+// A tune file: metadata, DTX3, DTX4 or DTX5 tune table and DTX1 sources
+// (SPEC.md 3.3).
 // Version 10 adds optional transformation tables; identity-only tunes use
 // version 9. Files contain data alone; binding adds DTX's reader for
 // playback (doc/BINARIES.md).
@@ -29,7 +29,7 @@ import (
 //	               deferred start, bit 5 the mapping columns
 //	9       1      S, the source count, 0 to 127
 //	10      2      where the name begins, or zero where the tune has none
-//	12      4      where the DTX3 or DTX4 table begins
+//	12      4      where the DTX3, DTX4 or DTX5 table begins
 //	16      4S     versions 7 to 9: the source index, where source 1 to
 //	               S's DTX1 table begins
 //	16      4      version 10: where the transformation index begins
@@ -40,7 +40,7 @@ import (
 //	               begins from the index's first byte
 //	        ..     version 10: transformation 1 to T, each on a long: E,
 //	               a word, then E bytes, entry k the value of key k
-//	        ..     the DTX3 or DTX4 table, on a long
+//	        ..     the DTX3, DTX4 or DTX5 table, on a long
 //	        ..     the DTX1 tables, each on a long
 //
 // Every other offset counts from the file's first byte.
@@ -265,16 +265,29 @@ func Packers(seconds float64) []dtx.Packer {
 	return []dtx.Packer{st4.Packer{}, st4.Packer{CopiesFlag: true, Seconds: seconds}}
 }
 
-// DTX3 is the cap that marks a table packed as DTX3: -dtx3, the default.
-// -dtx4 with -capT is a cap of T, and without -cap 0, no cap.
-const DTX3 = -1
+// Variant is the variant of a tune's table the flags name, and its cap:
+// DTX3 under -dtx3, the default, DTX4 under -dtx4 and DTX5 under -dtx5,
+// and under -dtx4 and -dtx5 the T of -capT, 0 for no cap.
+type Variant struct {
+	DTX int // dtx.DTX3, dtx.DTX4 or dtx.DTX5
+	Cap int // 0 under DTX3
+}
 
-// PackersOf returns the packers the flags name: under -dtx4, a cap of 0 or
-// more, the mark of DTX4 with its cap, where -copies is ignored, and under
+// DTX3 is the variant of -dtx3, the default.
+var DTX3 = Variant{DTX: dtx.DTX3}
+
+// MAAT reports whether the variant packs a live column with MAAT: DTX4 and
+// DTX5.
+func (v Variant) MAAT() bool {
+	return v.DTX != dtx.DTX3
+}
+
+// PackersOf returns the packers the flags name: under -dtx4 and -dtx5 the
+// mark of the variant with its cap, where -copies is ignored, and under
 // -dtx3 ST4 as Plain and Packers pack.
-func PackersOf(cap int, copies bool, seconds float64) []dtx.Packer {
-	if cap != DTX3 {
-		return []dtx.Packer{Maat{Cap: cap}}
+func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
+	if variant.MAAT() {
+		return []dtx.Packer{Maat{Variant: variant}}
 	}
 	if copies {
 		return Packers(seconds)
@@ -282,48 +295,55 @@ func PackersOf(cap int, copies bool, seconds float64) []dtx.Packer {
 	return Plain()
 }
 
-// CapOf returns the cap the flags name: DTX3 where the last of -dtx3 and
-// -dtx4 is -dtx3 or neither is named, and under -dtx4 the T of -capT, 0
-// where -cap is absent. -capT is ignored under -dtx3.
-func CapOf(args []string) (int, error) {
-	dtx4, cap := false, 0
+// VariantOf returns the variant the flags name: the last of -dtx3, -dtx4
+// and -dtx5, DTX3 where none is named, and under -dtx4 and -dtx5 the T of
+// -capT, 0 where -cap is absent. -capT is ignored under -dtx3.
+func VariantOf(args []string) (Variant, error) {
+	variant, cap := dtx.DTX3, 0
 	for _, flag := range args {
 		switch {
-		case flag == "-dtx3" || flag == "-dtx4":
-			dtx4 = flag == "-dtx4"
+		case flag == "-dtx3":
+			variant = dtx.DTX3
+		case flag == "-dtx4":
+			variant = dtx.DTX4
+		case flag == "-dtx5":
+			variant = dtx.DTX5
 		case strings.HasPrefix(flag, "-dtx"):
-			return 0, fmt.Errorf("not a flag of the tool: %s", flag)
+			return Variant{}, fmt.Errorf("not a flag of the tool: %s", flag)
 		case strings.HasPrefix(flag, "-cap"):
 			var err error
 			if cap, err = strconv.Atoi(flag[4:]); err != nil {
-				return 0, fmt.Errorf("not a number: %s", flag)
+				return Variant{}, fmt.Errorf("not a number: %s", flag)
 			}
 			if cap < 0 || cap > 65535 {
-				return 0, fmt.Errorf("the cap is 0 to 65535, not %d", cap)
+				return Variant{}, fmt.Errorf("the cap is 0 to 65535, not %d", cap)
 			}
 		}
 	}
-	if !dtx4 {
+	if variant == dtx.DTX3 {
 		return DTX3, nil
 	}
-	return cap, nil
+	return Variant{DTX: variant, Cap: cap}, nil
 }
 
-// Maat is the mark of DTX4 among the packers: the table is written as
-// DTX4, every live column a MAAT stream and at most Cap tokens a refill of
-// P rows reads, 0 for no cap (DTX SPEC.md 2.5). DTX4 packs the live
-// columns of a table in one call, so packTable writes the table where the
-// first packer is a Maat, and the call of Pack is an error. count, where
-// it is set, advances by the live columns of a table before it is written,
-// so the progress advances by a table where ST4 advances it by a column.
+// Maat is the mark of DTX4 or DTX5 among the packers: the table is written
+// as the variant, every live column a MAAT stream and at most Cap tokens a
+// refill of P rows reads, 0 for no cap (DTX SPEC.md 2.5), and under DTX5
+// at most dtx.DepthDtx5 calls open at once (DTX SPEC.md 2.6). DTX4 and
+// DTX5 pack the live columns of a table in one call, so packTable writes
+// the table where the first packer is a Maat, and the call of Pack is an
+// error. count, where it is set, advances by the live columns of a table
+// before it is written, so the progress advances by a table where ST4
+// advances it by a column.
 type Maat struct {
-	Cap   int
+	Variant
 	count *watched
 }
 
-// Pack is an error: DTX4 packs the live columns of a table in one call.
-func (Maat) Pack(column []byte, unit, ring, loop int) ([]byte, error) {
-	return nil, fmt.Errorf("DTX4 packs the live columns of a table in one call")
+// Pack is an error: DTX4 and DTX5 pack the live columns of a table in one
+// call.
+func (m Maat) Pack(column []byte, unit, ring, loop int) ([]byte, error) {
+	return nil, fmt.Errorf("DTX%d packs the live columns of a table in one call", m.DTX)
 }
 
 // Copies reports false: a MAAT stream copies within the ring.
@@ -366,7 +386,7 @@ type Written struct {
 
 // Write is the file: its table packed at unit through a ring of that many
 // bytes, or the ring the writer chooses where ring is Choose, as a DTX3
-// file, or as a DTX4 file where the first packer is a Maat.
+// file, or as a DTX4 or DTX5 file where the first packer is a Maat.
 //
 // The table is the tune's rows, the row it repeats to the tune's, and
 // this adds no row. A column's bytes and its loop begin on a unit (DTX's
@@ -755,8 +775,8 @@ func WithTable(file, table []byte) []byte {
 	return out
 }
 
-// packTable is the columns as a DTX3 file, packed, or as a DTX4 file where
-// the first packer is a Maat.
+// packTable is the columns as a DTX3 file, packed, or as a DTX4 or DTX5
+// file where the first packer is a Maat.
 func packTable(column [][]byte, frames, repeat, unit, ring int,
 	packers []dtx.Packer) ([]byte, error) {
 	table, err := dtx.NewTable(frames, min(repeat, frames), 1, column)
@@ -769,20 +789,24 @@ func packTable(column [][]byte, frames, repeat, unit, ring int,
 			maat.count.said.Progress("packing the columns",
 				int(maat.count.done.Add(live)-live), maat.count.total)
 		}
+		if maat.DTX == dtx.DTX5 {
+			return dtx.WriteDtx5(table, unit, ring, maat.Cap, dtx.DepthDtx5)
+		}
 		return dtx.WriteDtx4(table, unit, ring, maat.Cap)
 	}
 	return dtx.WriteDtx3(table, packers, unit, ring)
 }
 
-// Payload is the payload of a tune's table, under DTX3 or DTX4 (DTX
-// SPEC.md 2.4 and 2.5): the variant, the ring, the unit, the cap of DTX4
-// or 0, a constant column's value in its column, and a live column's
-// stream bytes in its column, -1 in a constant column's.
+// Payload is the payload of a tune's table, under DTX3, DTX4 or DTX5 (DTX
+// SPEC.md 2.4 to 2.6): the variant, the ring, the unit, the cap of DTX4 and
+// DTX5 or 0, D of DTX5 or 0, a constant column's value in its column, and a
+// live column's stream bytes in its column, -1 in a constant column's.
 type Payload struct {
 	Variant   int
 	Ring      int
 	Unit      int
 	Cap       int
+	Depth     int
 	Constants []uint32
 	Bytes     []int
 }
@@ -803,14 +827,14 @@ func (p Payload) IsLive(c int) bool {
 	return p.Bytes[c] >= 0
 }
 
-// PayloadOf returns the Payload of the DTX3 or DTX4 table table.
+// PayloadOf returns the Payload of the DTX3, DTX4 or DTX5 table table.
 func PayloadOf(table []byte) (Payload, error) {
 	header, err := dtx.ReadHeader(table)
 	if err != nil {
 		return Payload{}, err
 	}
 	size := len(table) - dtx.HeaderLength
-	if header.Variant == dtx.DTX4 {
+	if header.Variant == dtx.DTX4 || header.Variant == dtx.DTX5 {
 		p, err := dtx.ReadPayload4(table, header)
 		if err != nil {
 			return Payload{}, err
@@ -822,7 +846,11 @@ func PayloadOf(table []byte) (Payload, error) {
 				bytes[c] = p.Bytes(p.Map[c], size)
 			}
 		}
-		return Payload{dtx.DTX4, p.Ring, p.Unit, p.Cap, p.Constants, bytes}, nil
+		depth := 0
+		if header.Variant == dtx.DTX5 {
+			depth = p.Depth
+		}
+		return Payload{header.Variant, p.Ring, p.Unit, p.Cap, depth, p.Constants, bytes}, nil
 	}
 	p, err := dtx.ReadPayload3(table, header)
 	if err != nil {
@@ -835,7 +863,7 @@ func PayloadOf(table []byte) (Payload, error) {
 			bytes[c] = p.Bytes(p.Map[c], size)
 		}
 	}
-	return Payload{dtx.DTX3, p.Ring, p.Unit, 0, p.Constants, bytes}, nil
+	return Payload{dtx.DTX3, p.Ring, p.Unit, 0, 0, p.Constants, bytes}, nil
 }
 
 // State is the state block a reader of this table needs, in bytes, as
@@ -848,8 +876,8 @@ func State(table []byte) (int, error) {
 	return pack.AnyStateBytes(table, header)
 }
 
-// Live is the columns whose values change, which DTX3 and DTX4 pack: every
-// other is constant and is its value.
+// Live is the columns whose values change, which DTX3, DTX4 and DTX5 pack:
+// every other is constant and is its value.
 func Live(column [][]byte) int {
 	live := 0
 	for _, c := range column {
@@ -923,9 +951,9 @@ func PlainJobs(columns Columns, unit, ring int, visit func([]byte, int, int, int
 
 // ReachOf is the widest ring the player reaches with live live columns: the
 // last slot is that many less one rings past the first, through a 16-bit
-// displacement, and DTX3 bounds a ring at 32,512. DTX4 bounds it at
-// 32,768, and a DTX4 table is bound at DTX3's ring as well, so the rings of
-// a writer are the same under either.
+// displacement, and DTX3 bounds a ring at 32,512. DTX4 and DTX5 bound it
+// at 32,768, and a DTX4 or DTX5 table is bound at DTX3's ring as well, so
+// the rings of a writer are the same under each.
 func ReachOf(live int) int {
 	if live < 2 || Reach/(live-1) > dtx.MaxRingDtx3 {
 		return dtx.MaxRingDtx3
@@ -958,7 +986,7 @@ func (c counted) Copies() bool {
 }
 
 // around is packer reporting through count: a Maat advances it by a
-// table, since DTX4 packs the live columns in one call.
+// table, since DTX4 and DTX5 pack the live columns in one call.
 func around(packer dtx.Packer, count *watched) dtx.Packer {
 	if maat, ok := packer.(Maat); ok {
 		maat.count = count
@@ -990,7 +1018,7 @@ func packed(said *report.Report, written Written, chose string) error {
 	said.Say(fmt.Sprintf("the table: %s of %s, %s, packed at unit %d through a ring of %d%s, %s",
 		report.Count(columns, "column", "columns"), report.Count(frames, "row", "rows"),
 		report.Count(columns*frames, "byte", "bytes"), written.Unit, payload.Ring, chose,
-		report.Count(payload.Live(), "live column", "live columns")) + dtx4Of(payload))
+		report.Count(payload.Live(), "live column", "live columns")) + variantOf(payload))
 	for c := 0; c < columns; c++ {
 		if !payload.IsLive(c) {
 			said.Row(NameIn(c, effects), fmt.Sprintf("%7d -> constant %d", frames,
@@ -1014,16 +1042,20 @@ func packed(said *report.Report, written Written, chose string) error {
 	return nil
 }
 
-// dtx4Of returns the text the table report adds for a DTX4 table: the
-// variant, and the cap where the payload sets one.
-func dtx4Of(payload Payload) string {
-	if payload.Variant != dtx.DTX4 {
+// variantOf returns the text the table report adds for a DTX4 or DTX5
+// table: the variant, the cap where the payload sets one, and D of DTX5.
+func variantOf(payload Payload) string {
+	if payload.Variant == dtx.DTX3 {
 		return ""
 	}
+	out := fmt.Sprintf(", as DTX%d", payload.Variant)
 	if payload.Cap > 0 {
-		return fmt.Sprintf(", as DTX4 under a cap of %d", payload.Cap)
+		out += fmt.Sprintf(" under a cap of %d", payload.Cap)
 	}
-	return ", as DTX4"
+	if payload.Variant == dtx.DTX5 {
+		out += fmt.Sprintf(", D of %d", payload.Depth)
+	}
+	return out
 }
 
 // RingOf is the ring a table of that many columns packed at that unit
@@ -1069,7 +1101,7 @@ func GetLong(b []byte, at int) int {
 	return GetWord(b, at)<<16 | GetWord(b, at+2)
 }
 
-// File contains decoded metadata, packed DTX3 or DTX4 table and the
+// File contains decoded metadata, packed DTX3, DTX4 or DTX5 table and the
 // table it unpacks to, sources and optional transformation entries.
 // Versions below 10 have an empty transformation list (SPEC.md 3.3, 3.4).
 // The sources are the tables; in version 12 copy from frame is source S,
@@ -1232,13 +1264,13 @@ func Read(file []byte) (File, error) {
 	if len(packed) > 3 {
 		variant = int(packed[3])
 	}
-	if variant != dtx.DTX3 && variant != dtx.DTX4 {
-		return File{}, fmt.Errorf("the table is DTX%d, and a tune's table is DTX3 or DTX4"+
-			" (SPEC.md 3.3.3)", variant)
+	if variant != dtx.DTX3 && variant != dtx.DTX4 && variant != dtx.DTX5 {
+		return File{}, fmt.Errorf("the table is DTX%d, and a tune's table is DTX3, DTX4"+
+			" or DTX5 (SPEC.md 3.3.3)", variant)
 	}
-	// The shape is read off the header before the payload: a DTX3 or DTX4
-	// payload's map is a byte a column, so a table of another C reads as no
-	// payload at all (DTX, SPEC.md 2.4 and 2.5).
+	// The shape is read off the header before the payload: a DTX3, DTX4 or
+	// DTX5 payload's map is a byte a column, so a table of another C reads
+	// as no payload at all (DTX, SPEC.md 2.4 to 2.6).
 	shape, err := dtx.ReadHeader(packed)
 	if err != nil {
 		return File{}, err

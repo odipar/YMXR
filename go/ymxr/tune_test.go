@@ -345,11 +345,12 @@ func TestThePackingReportReadsTheColumnCount(t *testing.T) {
 	}
 }
 
-// -dtx3, the default, packs the table as DTX3; -dtx4 packs it as DTX4,
-// every live column a MAAT stream, ignores -copies, and sets the cap T of
-// -capT in the payload under -dtx4 (tools.md 4.9). Either table unpacks to the same
-// rows (SPEC.md 3.3.3).
-func TestTheVariantPacksTheTableAsDtx3OrDtx4(t *testing.T) {
+// -dtx3, the default, packs the table as DTX3; -dtx4 packs it as DTX4 and
+// -dtx5 as DTX5, every live column a MAAT stream, ignore -copies, and set
+// the cap T of -capT in the payload (tools.md 4.9). Under -dtx5 the payload
+// has a D of 1 to the writer's 6. Each table unpacks to the same rows
+// (SPEC.md 3.3.3).
+func TestTheVariantPacksTheTableAsDtx3Dtx4OrDtx5(t *testing.T) {
 	pack := func(packers []dtx.Packer) ymxr.File {
 		t.Helper()
 		out, err := ymxr.Pack(built.Unmapped(), built.Sources(), 50, 1, ymxr.Choose, packers,
@@ -363,21 +364,31 @@ func TestTheVariantPacksTheTableAsDtx3OrDtx4(t *testing.T) {
 		}
 		return read
 	}
+	dtx4 := ymxr.Variant{DTX: dtx.DTX4}
+	dtx5 := ymxr.Variant{DTX: dtx.DTX5}
 	three := pack(ymxr.PackersOf(ymxr.DTX3, false, 0))
-	four := pack(ymxr.PackersOf(0, false, 0))
-	copies := pack(ymxr.PackersOf(0, true, 0))
-	capped := pack(ymxr.PackersOf(40, false, 0))
-	if three.Packed[3] != dtx.DTX3 || four.Packed[3] != dtx.DTX4 {
-		t.Fatalf("the tables are DTX%d and DTX%d, not DTX3 and DTX4", three.Packed[3],
-			four.Packed[3])
+	four := pack(ymxr.PackersOf(dtx4, false, 0))
+	five := pack(ymxr.PackersOf(dtx5, false, 0))
+	for _, one := range []struct {
+		file, copies ymxr.File
+		variant      int
+	}{{four, pack(ymxr.PackersOf(dtx4, true, 0)), dtx.DTX4},
+		{five, pack(ymxr.PackersOf(dtx5, true, 0)), dtx.DTX5}} {
+		if int(one.file.Packed[3]) != one.variant {
+			t.Fatalf("the table is DTX%d, not DTX%d", one.file.Packed[3], one.variant)
+		}
+		if !bytes.Equal(one.file.Packed, one.copies.Packed) {
+			t.Fatalf("-copies is read under -dtx%d, where it is ignored", one.variant)
+		}
 	}
-	if !bytes.Equal(four.Packed, copies.Packed) {
-		t.Fatal("-copies is read under -dtx4, where it is ignored")
+	if three.Packed[3] != dtx.DTX3 {
+		t.Fatalf("the table is DTX%d, not DTX3", three.Packed[3])
 	}
 	for _, one := range []struct {
 		file ymxr.File
 		cap  int
-	}{{four, 0}, {capped, 40}} {
+	}{{four, 0}, {pack(ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX4, Cap: 40}, false, 0)), 40},
+		{five, 0}, {pack(ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX5, Cap: 40}, false, 0)), 40}} {
 		payload, err := ymxr.PayloadOf(one.file.Packed)
 		if err != nil {
 			t.Fatal(err)
@@ -386,31 +397,42 @@ func TestTheVariantPacksTheTableAsDtx3OrDtx4(t *testing.T) {
 			t.Fatalf("the cap is %d, not %d", payload.Cap, one.cap)
 		}
 	}
+	payload, err := ymxr.PayloadOf(five.Packed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if payload.Depth < 1 || payload.Depth > dtx.DepthDtx5 {
+		t.Fatalf("D is %d, not 1 to %d", payload.Depth, dtx.DepthDtx5)
+	}
 	for c := 0; c < three.Table.Columns(); c++ {
-		if !bytes.Equal(three.Table.Column(c), four.Table.Column(c)) {
-			t.Fatalf("column %d unpacks to other rows under DTX4", c)
+		if !bytes.Equal(three.Table.Column(c), four.Table.Column(c)) ||
+			!bytes.Equal(three.Table.Column(c), five.Table.Column(c)) {
+			t.Fatalf("column %d unpacks to other rows under DTX4 or DTX5", c)
 		}
 	}
 }
 
-func TestAVariantFlagOtherThanTheTwoIsAnError(t *testing.T) {
-	for _, flag := range []string{"-dtx2", "-dtx3x", "-dtx440", "-cap", "-capx", "-cap65536",
-		"-cap-1"} {
-		if _, err := ymxr.CapOf([]string{"-dtx4", flag}); err == nil {
+func TestAVariantFlagOtherThanTheThreeIsAnError(t *testing.T) {
+	for _, flag := range []string{"-dtx2", "-dtx3x", "-dtx440", "-dtx6", "-dtx5x", "-cap",
+		"-capx", "-cap65536", "-cap-1"} {
+		if _, err := ymxr.VariantOf([]string{"-dtx4", flag}); err == nil {
 			t.Fatalf("%s reads as a variant or a cap", flag)
 		}
 	}
 	for _, one := range []struct {
 		args []string
-		want int
+		want ymxr.Variant
 	}{
 		{nil, ymxr.DTX3},
 		{[]string{"-dtx4", "-cap9", "-dtx3"}, ymxr.DTX3},
-		{[]string{"-dtx4"}, 0},
-		{[]string{"-cap65535", "-dtx4"}, 65535},
+		{[]string{"-dtx4"}, ymxr.Variant{DTX: dtx.DTX4}},
+		{[]string{"-cap65535", "-dtx4"}, ymxr.Variant{DTX: dtx.DTX4, Cap: 65535}},
+		{[]string{"-dtx5"}, ymxr.Variant{DTX: dtx.DTX5}},
+		{[]string{"-dtx5", "-cap9"}, ymxr.Variant{DTX: dtx.DTX5, Cap: 9}},
+		{[]string{"-dtx5", "-dtx4"}, ymxr.Variant{DTX: dtx.DTX4}},
 	} {
-		if got, err := ymxr.CapOf(one.args); err != nil || got != one.want {
-			t.Fatalf("%v reads as %d, %v, not %d", one.args, got, err, one.want)
+		if got, err := ymxr.VariantOf(one.args); err != nil || got != one.want {
+			t.Fatalf("%v reads as %v, %v, not %v", one.args, got, err, one.want)
 		}
 	}
 }

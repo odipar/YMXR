@@ -8,15 +8,15 @@ a few cycles more a call.
 ## The corpus
 
 The player of each of the 544 dumps links from the plain core. The
-floor, 1,340 bytes, is 86% of the 843,860 bytes of the 544 players. The
+floor, 1,354 bytes, is 87% of the 851,476 bytes of the 544 players. The
 link keeps one of four sets of blocks:
 
 | blocks kept | dumps | bytes |
 |---|---|---|
-| none | 461 | 1,340 |
-| effect1, effects | 69 | 2,676 |
-| square, square0, effect0, effects | 12 | 2,846 |
-| square, square0, square1, effect0, effect1, effects | 2 | 3,662 |
+| none | 461 | 1,354 |
+| effect1, effects | 69 | 2,690 |
+| square, square0, effect0, effects | 12 | 2,860 |
+| square, square0, square1, effect0, effect1, effects | 2 | 3,676 |
 
 Before the block of the effects (LINKER.md, plan item 14) and one copy
 of steps 6 and 7, the floor was 2,752 bytes and the 544 players were
@@ -96,22 +96,22 @@ the second copy of steps 6 and 7:
 
 | dump | blocks kept | bytes | with the second copy |
 |---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | none | 1,340 | 1,470 |
-| Chambers of Shaolin 5 - you blew it! | none | 1,340 | 1,470 |
-| Circus Attractions  2 | none | 1,340 | 1,470 |
-| DBA 2 | square, square0, effect0, effects | 2,846 | 2,976 |
-| DBA 5 | square, square0, effect0, effects | 2,846 | 2,976 |
-| Digidrum preempt, built | square, square0, effect0, effect1, effects | 3,510 | 3,640 |
-| Retrigger retune, built | one, one0, effect0, effects | 2,750 | 2,880 |
-| Synergy Credits | square, square0, square1, effect0, effect1, effects | 3,662 | 3,792 |
-| Turrican - world 4-3 | effect1, effects | 2,676 | 2,806 |
-| Turrican 2 - world completed 1 | effect1, effects | 2,676 | 2,806 |
-| capture | none | 1,340 | 1,470 |
+| Big - Samantha Fox Strip Poker 6 | none | 1,354 | 1,484 |
+| Chambers of Shaolin 5 - you blew it! | none | 1,354 | 1,484 |
+| Circus Attractions  2 | none | 1,354 | 1,484 |
+| DBA 2 | square, square0, effect0, effects | 2,860 | 2,990 |
+| DBA 5 | square, square0, effect0, effects | 2,860 | 2,990 |
+| Digidrum preempt, built | square, square0, effect0, effect1, effects | 3,524 | 3,654 |
+| Retrigger retune, built | one, one0, effect0, effects | 2,764 | 2,894 |
+| Synergy Credits | square, square0, square1, effect0, effect1, effects | 3,676 | 3,806 |
+| Turrican - world 4-3 | effect1, effects | 2,690 | 2,820 |
+| Turrican 2 - world completed 1 | effect1, effects | 2,690 | 2,820 |
+| capture | none | 1,354 | 1,484 |
 
-The floor of the plain core is 1,340 bytes, and 1,470 with the second
+The floor of the plain core is 1,354 bytes, and 1,484 with the second
 copy of steps 6 and 7. The floor of the core with the deferred start in
-is 2,146 bytes, of the core with the lookup in 2,484, and of the core
-with the lookup and the deferred start in 3,754.
+is 2,160 bytes, of the core with the lookup in 2,498, and of the core
+with the lookup and the deferred start in 3,768.
 
 ## The cores with the lookup
 
@@ -122,7 +122,7 @@ value: the start through a transformation, the remap, the page routines,
 init's fill of the pages and the routines of the lookup kinds' loops.
 The block is 2,710 bytes of the core with the lookup in and 3,034 of the
 core with the deferred start in as well, and a song that cuts a source
-alone leaves it out: `cut.ymxr` links 7,276 bytes, against 9,986 with
+alone leaves it out: `cut.ymxr` links 7,290 bytes, against 10,000 with
 the block. The table of the kinds' descriptors, `ymxr_kindof` and
 `ymxr_runrow` stay in the floor, as a start and a recut under a cut read
 them.

@@ -723,9 +723,9 @@ value, a period 32,768 more than the row's, which the kit's `envelope`
 tune does on its first source's last two rows, 800 and then 33,696, its
 928 with the marker.
 
-The player is 14,310 bytes, 1,224 of them the counted shapes' twelve
+The player is 14,324 bytes, 1,224 of them the counted shapes' twelve
 instances, four each of one, two and three columns. Where a tick reads an
-absolute address, 13,968 bytes and 1,320, instances of 110 bytes against
+absolute address, 13,982 bytes and 1,320, instances of 110 bytes against
 the marked shape's 102 for two columns.
 
 ## A tick of a target of a sync
@@ -854,7 +854,7 @@ reports -1 for one further off (BINARIES.md 1.5), and the layouts put a
 tune's DTX1 tables before its image and a set's subtunes before the
 images, so the rows of the tune a host loads are beside the player at any
 length of image. A host that places them further off assembles this build,
-which is 13,968 bytes against 14,310. Two figures move against each other:
+which is 13,982 bytes against 14,324. Two figures move against each other:
 a place is a word where it was a long, which shortens a timer's handlers
 by 48 bytes, and a start does the arithmetic that turns a row's address
 into a displacement, 38 bytes more of the timer's frame code. The init and
@@ -936,15 +936,15 @@ target, source or control column through a test of the pending start,
 about 50 cycles a start and 22 a stop or a retune.
 
 The second bank, the installers, the stubs and the stop's write-back make
-the player 19,256 bytes against 14,310, and 19,094 against 13,968 where a
+the player 19,270 bytes against 14,324, and 19,108 against 13,982 where a
 tick reads an absolute address. Each handler gains a stub: an instance of
 the wide handler is 106 bytes against 102, and of the marked shape of two
 columns 98 against 94.
 
-The lookup in, `YMXR_MAP=1`, makes the player 33,476 bytes against 14,310,
-and 32,924 against 13,968 where a tick reads an absolute address. With the
-deferred start in as well, 46,474 against 19,256, and 45,912 against
-19,094.
+The lookup in, `YMXR_MAP=1`, makes the player 33,490 bytes against 14,324,
+and 32,938 against 13,982 where a tick reads an absolute address. With the
+deferred start in as well, 46,488 against 19,270, and 45,926 against
+19,108.
 
 ## A cut
 
@@ -1043,14 +1043,14 @@ which starts four sources: 9,772 cycles, four through a transformation,
 two of them under a cut, and 9,562, four of two and three columns under a
 cut.
 
-The player with the lookup in is 33,476 bytes against 21,966 in release
-0.15.0, before the cut, and 32,924 against 23,256 where a tick reads an
-absolute address; with the deferred start in as well, 46,474 against
-35,908, and 45,912 against 37,954. Of the 11,510 bytes it is longer than in
+The player with the lookup in is 33,490 bytes against 21,966 in release
+0.15.0, before the cut, and 32,938 against 23,256 where a tick reads an
+absolute address; with the deferred start in as well, 46,488 against
+35,908, and 45,926 against 37,954. Of the 11,524 bytes it is longer than in
 that release, 3,264 are the cut's blocks, which a link leaves out of the
 player of a song that cuts no source (LINKER.md): 2,744 of routines and
 130 of each effect's frame code. With the deferred start in, the blocks
-are 3,740 of the 10,566. The blocks of copy from frame, which a link keeps
+are 3,740 of the 10,580. The blocks of copy from frame, which a link keeps
 only for a song that copies from frame, are 2,816 bytes of the rest, and
 2,926 with the deferred start in (Copy from frame). The blocks of the sync
 and of the handler of its targets, which a link keeps only for a song that

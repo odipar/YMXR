@@ -25,13 +25,13 @@ import (
 )
 
 // Packing is the packer's settings: the unit, the ring, the search for a
-// better parse, and the cap of DTX4 or ymxr.DTX3.
+// better parse, and the variant of the table with its cap.
 type Packing struct {
 	Unit    int
 	Ring    int
 	Copies  bool
 	Seconds float64
-	Cap     int
+	Variant ymxr.Variant
 	plain   dtx.Packer
 }
 
@@ -39,7 +39,7 @@ type Packing struct {
 const Unit = 2
 
 // PackingFlags is the packer's flags.
-var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-cap"}
+var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-cap"}
 
 // Tags is the tags ymxs-to-sndh reads, the two cores it selects between,
 // and the clock asked for.
@@ -142,11 +142,11 @@ func PalOf(t *tool.Tool, args []string) bool {
 // PackingOf is the packing the flags ask for.
 func PackingOf(t *tool.Tool, args []string) Packing {
 	out := Packing{Unit: Unit, Ring: ymxr.Choose}
-	cap, err := ymxr.CapOf(args)
+	variant, err := ymxr.VariantOf(args)
 	if err != nil {
 		t.Usage(err.Error())
 	}
-	out.Cap = cap
+	out.Variant = variant
 	for _, flag := range args {
 		switch {
 		case strings.HasPrefix(flag, "-copies"):
@@ -164,11 +164,11 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 }
 
 // Packers packs a live column under this packing: without copies, or under
-// -copies with copies and without, the smaller kept, and under -dtx4 the
-// table as DTX4, where -copies is ignored.
+// -copies with copies and without, the smaller kept, and under -dtx4 and
+// -dtx5 the table as DTX4 or DTX5, where -copies is ignored.
 func (p Packing) Packers() []dtx.Packer {
-	packers := ymxr.PackersOf(p.Cap, p.Copies, p.Seconds)
-	if p.plain != nil && p.Cap == ymxr.DTX3 {
+	packers := ymxr.PackersOf(p.Variant, p.Copies, p.Seconds)
+	if p.plain != nil && !p.Variant.MAAT() {
 		packers[0] = p.plain
 	}
 	return packers

@@ -306,11 +306,11 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
 // shape is the values an image fixes once, as a key two tables are
 // grouped by and as a reader of the report sees it: the variant, the width,
 // the unit, and the column count of a table of 34 (DTX abi.md 1). Under
-// DTX3 and DTX4 each table defines its ring, and the image has the copy
-// code where a table of it has copies, so neither separates two tables.
-// The period follows C at the writer's unit, so tables of 30, 34 and 38
-// columns go into separate images, and the key of a table of 30 is the key
-// of version 9.
+// DTX3 to DTX5 each table defines its ring, under DTX5 its D, and the image
+// has the copy code where a table of it has copies, so none of the three
+// separates two tables. The period follows C at the writer's unit, so
+// tables of 30, 34 and 38 columns go into separate images, and the key of a
+// table of 30 is the key of version 9.
 func shape(packed []byte) (string, error) {
 	header, err := dtx.ReadHeader(packed)
 	if err != nil {

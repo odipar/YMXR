@@ -17,7 +17,7 @@ import org.ymxs.tool.Tool;
  * writes one output.
  *
  * <p>{@code ymxr-multi tune.ymxr more.ymxr [-nNAME]... [-mN] [-copies[S]]
- * [-dtx3|-dtx4] [-capT]}
+ * [-dtx3|-dtx4|-dtx5] [-capT]}
  * writes one on standard output, each table packed again through the ring
  * chosen for the set (tools.md 4.7), and {@code ymxs-to-ymxr} writes one
  * where the structure it reads has several tunes.
@@ -166,7 +166,7 @@ final class Multi {
         Help.of("ymxr-multi", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-multi", flags, "-n", "-m", "-copies", "-dtx3", "-dtx4",
-                "-cap");
+                "-dtx5", "-cap");
         List<String> named = new ArrayList<>();
         List<String> files = new ArrayList<>();
         List<String> packing = new ArrayList<>();
@@ -187,7 +187,7 @@ final class Multi {
         Ymxs.Packing packed = Ymxs.Packing.of(tool, packing);
         if (files.isEmpty()) {
             throw tool.usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN]"
-                    + " [-copies[S]] [-dtx3|-dtx4] [-capT]");
+                    + " [-copies[S]] [-dtx3|-dtx4|-dtx5] [-capT]");
         }
         if (named.size() > files.size()) {
             throw tool.usage(named.size() + " names for " + files.size() + " tune files");

@@ -11,7 +11,7 @@ below it.
 - one zip a platform, over six: Windows, macOS and Linux, each on x64 and
   arm64. A zip contains the sixteen tools as executables, twelve of YMXR
   and four of YMXS (tools.md 22), and each of the twelve contains the
-  68000 binaries of BINARIES.md and DTX's forty-nine images, so one
+  68000 binaries of BINARIES.md and DTX's fifty-eight images, so one
   converts a dump and writes a program on a machine where neither this
   repository nor a toolchain is installed
 - one zip of the sixteen tools as one WebAssembly module, beside the
@@ -39,6 +39,35 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 (BINARIES.md 1), and a release's number names the tools rather than either.
 
 ## Published
+
+### 0.29.0, 2026-12-06
+
+<https://github.com/odipar/YMXR/releases/tag/v0.29.0>, built from the
+commit tagged `v0.29.0`.
+
+DTX5 beside DTX3 and DTX4 (tools.md 4.9, SPEC.md 3.3.3). The tools that
+write a tune file pack its table as DTX5 of DTX 0.14.0 under `-dtx5`:
+DTX4's layout with every live column a MAAT stream of format version 2,
+whose calls may contain calls, at most 6 open at once. `-capT` sets the
+cap under `-dtx4` and `-dtx5`, and `-copies[S]` is ignored under both.
+The flags are those of `ym-to-ymxr`, `ymxs-to-ymxr`, `ymxs-to-sndh`,
+`ymxs-to-prg`, `ymxr-check` and `ymxr-multi`, in the Java tree, the Go
+tree and the WebAssembly module. A reader reads a tune's table of DTX3,
+DTX4 or DTX5. A DTX5 payload has its column map at +10, behind D, and the
+player's init reads the map there: the player is 14 bytes longer, 14,324
+bytes, and so is each core. The
+state block of a DTX5 table is DTX4's plus 8 D bytes a live column, its
+stacks of open calls.
+
+Against 0.28.2's Go tools, the eleven dumps of `ym/test` convert to the
+same tune files under `-dtx3` and `-dtx4`. Under `-dtx5` the eleven are
+44,316 bytes against 47,776 under `-dtx4`, 7.2 per cent less, and their
+state blocks 20,808 bytes against 18,640; `DBA 5` packs to 13,016 bytes
+against 14,928. On the rig the play call of `DBA 5`, `Synergy Credits`
+and `Turrican - world 4-3` costs 1,582, 2,018 and 1,498 cycles on the
+mean under `-dtx5` against 1,580, 1,930 and 1,490 under `-dtx4`, and
+3,816, 4,610 and 3,594 at most against 3,816, 4,564 and 3,588. Checks:
+`bin/suite`, 479 tests, on the release branch.
 
 ### 0.28.2, 2026-12-05
 

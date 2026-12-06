@@ -19,17 +19,17 @@ import org.ymxs.tool.Tool;
 final class Ymxs {
 
     /** What the packer reads: the unit, the ring, the search for a better
-     *  parse, and the cap of DTX4 or {@link Tune#DTX3}. */
-    record Packing(int unit, int ring, boolean copies, double seconds, int cap) {
+     *  parse, and the variant of the table with its cap. */
+    record Packing(int unit, int ring, boolean copies, double seconds, Tune.Variant variant) {
 
         static Packing of(Tool tool, List<String> flags) {
             int unit = YmToYmxr.UNIT;
             int ring = Tune.CHOOSE;
             boolean copies = false;
             double seconds = 0;
-            int cap;
+            Tune.Variant variant;
             try {
-                cap = cap(flags);
+                variant = variant(flags);
             } catch (IllegalArgumentException no) {
                 throw tool.usage(String.valueOf(no.getMessage()));
             }
@@ -43,20 +43,24 @@ final class Ymxs {
                     ring = number(tool, flag.substring(2), flag);
                 }
             }
-            return new Packing(unit, ring, copies, seconds, cap);
+            return new Packing(unit, ring, copies, seconds, variant);
         }
 
-        /** The cap the flags name: {@link Tune#DTX3} where the last of
-         *  {@code -dtx3} and {@code -dtx4} is {@code -dtx3} or neither is
-         *  named, and under {@code -dtx4} the T of {@code -capT}, 0 where
-         *  {@code -cap} is absent. {@code -capT} is ignored under
-         *  {@code -dtx3}. */
-        static int cap(List<String> flags) {
-            boolean dtx4 = false;
+        /** The variant the flags name: the last of {@code -dtx3},
+         *  {@code -dtx4} and {@code -dtx5}, {@link Tune#DTX3} where none is
+         *  named, and under {@code -dtx4} and {@code -dtx5} the T of
+         *  {@code -capT}, 0 where {@code -cap} is absent. {@code -capT} is
+         *  ignored under {@code -dtx3}. */
+        static Tune.Variant variant(List<String> flags) {
+            int variant = org.dtx.Dtx.DTX3;
             int cap = 0;
             for (String flag : flags) {
-                if (flag.equals("-dtx3") || flag.equals("-dtx4")) {
-                    dtx4 = flag.equals("-dtx4");
+                if (flag.equals("-dtx3")) {
+                    variant = org.dtx.Dtx.DTX3;
+                } else if (flag.equals("-dtx4")) {
+                    variant = org.dtx.Dtx.DTX4;
+                } else if (flag.equals("-dtx5")) {
+                    variant = org.dtx.Dtx.DTX5;
                 } else if (flag.startsWith("-dtx")) {
                     throw new IllegalArgumentException("not a flag of the tool: " + flag);
                 } else if (flag.startsWith("-cap")) {
@@ -70,11 +74,11 @@ final class Ymxs {
                     }
                 }
             }
-            return dtx4 ? cap : Tune.DTX3;
+            return variant == org.dtx.Dtx.DTX3 ? Tune.DTX3 : new Tune.Variant(variant, cap);
         }
 
         java.util.List<org.dtx.Packer> packers() {
-            return Tune.packers(cap, copies, seconds);
+            return Tune.packers(variant, copies, seconds);
         }
     }
 
@@ -234,7 +238,8 @@ final class Ymxs {
 
     /** The flags a tool reads beyond {@code -silent}, so that
      *  {@link Tool#of} leaves them for the tool. */
-    static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-cap"};
+    static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
+        "-cap"};
 
     /** The tags {@code ymxs-to-sndh} reads, the switches that select the
      *  core among the thirty-two (BINARIES.md 2.1), and the clock asked
