@@ -152,6 +152,7 @@ to write a reader, SPEC.md sections 1 to 3 and 7, then the
 | [experiments.md](doc/experiments.md) | experiments and measurements |
 | [plan.md](doc/plan.md) | estimated costs and possible reductions |
 | [sizes.md](doc/sizes.md) | linked player sizes and what makes them smaller |
+| [dtx4.md](doc/dtx4.md) | ten tunes as DTX3 and DTX4: file, state block and play call |
 | [RELEASES.md](doc/RELEASES.md) | release history |
 
 ## What is here
