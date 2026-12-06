@@ -153,6 +153,7 @@ to write a reader, SPEC.md sections 1 to 3 and 7, then the
 | [plan.md](doc/plan.md) | estimated costs and possible reductions |
 | [sizes.md](doc/sizes.md) | linked player sizes and what makes them smaller |
 | [dtx4.md](doc/dtx4.md) | ten tunes and three multi files as DTX3 and DTX4, with copies and a cap: file, state block and play call |
+| [dtx5.md](doc/dtx5.md) | ten tunes as DTX3, DTX4 and DTX5: file, state block and play call |
 | [RELEASES.md](doc/RELEASES.md) | release history |
 
 ## What is here
