@@ -100,8 +100,18 @@ const CoreCallbacks = 64
 const CoreBuffered = 128
 
 // CoreFrameAt is where a buffered core records its largest frame in
-// bytes, a word.
+// bytes, a word, in a core without the lookup; past the page area's
+// offset, at 40, in a core with it.
 const CoreFrameAt = 36
+
+// FrameAt is where a buffered core of the flags word records its largest
+// frame.
+func FrameAt(flags int) int {
+	if flags&16 != 0 {
+		return CoreFrameAt + 4
+	}
+	return CoreFrameAt
+}
 
 // pcrelReach is the bytes from the core's first byte plus its field at 26
 // a bound tune of a file built on the core above ends within, which a
@@ -241,23 +251,11 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		defers = defers || tune.Effects&ymxr.Defers != 0
 		// the core with the lookup reads cuts and copy from frame too
 		maps = maps || tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
-		if options.Buffered && ymxr.HasSyncs(tune.Effects) {
-			return nil, fmt.Errorf("subtune %d syncs a voice, which a buffered core does"+
-				" not play", i+1)
-		}
 	}
 	if options.Buffered {
 		if options.Lean {
 			return nil, errors.New("-buffered is built without the lean ticks: -lean" +
 				" names another core")
-		}
-		if defers {
-			return nil, errors.New("a subtune defers a start, which a buffered core does" +
-				" not play")
-		}
-		if maps {
-			return nil, errors.New("a subtune maps a value, cuts a source or copies from" +
-				" frame, which a buffered core does not play")
 		}
 		if !options.Link && given == nil {
 			return nil, errors.New("-buffered writes a core linked for the set, and" +

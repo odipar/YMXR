@@ -301,7 +301,7 @@ final class Prg {
             throw new IllegalArgumentException("-fill needs an SNDH file on a buffered core,"
                     + " and the core's flags read " + flags + ": -buffered writes one");
         }
-        int least = Tune.getWord(prg, core + Sndh.CORE_FRAME_AT) + 2;
+        int least = Tune.getWord(prg, core + Sndh.frameAt(flags)) + 2;
         if (bytes < least || bytes > MOST_RING) {
             throw new IllegalArgumentException("-fill" + bytes + ": the ring is " + least
                     + " to " + MOST_RING + " bytes, a frame and a wrap at least");

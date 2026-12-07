@@ -240,7 +240,7 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	}
 	if buffered {
 		switches = append(switches, "-buffered, the ring of frame commands the advance"+
-			" fills ahead of play, "+report.Count(ymxr.GetWord(file, at+sndh.CoreFrameAt),
+			" fills ahead of play, "+report.Count(ymxr.GetWord(file, at+sndh.FrameAt(flags)),
 			"byte", "bytes")+" a frame at most")
 	}
 	if options.Fill.Lazy {

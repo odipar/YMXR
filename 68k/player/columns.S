@@ -127,7 +127,7 @@ k\{col}:
                 bra.s   .no\~
 .ch\~:          move.w  #\select,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMPUT   d0
 .no\~:
                 .endm
                 .macro  KRESERVED col,bit,select,rn
@@ -142,7 +142,7 @@ k\{col}:
                 bra.s   .no\~
 .ch\~:          move.w  #\select,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMPUT   d0
 .no\~:
                 .endm
                 .macro  KTONE   fine,coarse,fsel,csel,fn,cn
@@ -160,7 +160,7 @@ k\{col}:
                 bra.s   .nf\~
 .cf\~:          move.w  #\fsel,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMPUT   d0
 .nf\~:          tst.b   d2
                 bpl.s   .nc\~
                 move.b  d2,d0
@@ -172,6 +172,6 @@ k\{col}:
                 bra.s   .nc\~
 .cc\~:          move.w  #\csel,d1
                 move.b  d2,d1
-                movep.w d1,(a2)
+                YMPUT   d1
 .nc\~:
                 .endm

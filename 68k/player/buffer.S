@@ -9,6 +9,24 @@
 ymxr_rw:        dc.l    0
 ymxr_live:      dc.w    0
 
+; A frame the play call runs (ymxr_inline) is direct: a byte set while it
+; runs, and each command executed as the frame appends it, from the
+; frame's first byte in the ring, with the workspace and the row the last
+; C_ROW read, so the frame makes each write where a player without the
+; ring makes it.
+ymxr_direct:    dc.w    0
+ymxr_dbase:     dc.l    0
+ymxr_dws:       dc.l    0
+ymxr_drow:      dc.l    0
+
+; A command just appended, a1 at ymxr_rw: executed now in a direct frame.
+                .macro  DEXEC
+                tst.b   ymxr_direct-ymxr_rw(a1)
+                beq.s   .d\~
+                bsr.w   ymxr_dexec
+.d\~:
+                .endm
+
 ; Each kind's table of handlers, by shape: 2 the handler of two columns,
 ; 3 of three, 4 the counted handler, 5 the counted handler of two
 ; columns, 6 of three. A reset reads the running handler here, at the
@@ -27,6 +45,8 @@ ymxr_shapes:    dc.w    ymxr_at_two-ymxr_shapes,ymxr_at_three-ymxr_shapes
 ; heads branch on the cell's store (LOOPHD).
 ymxr_putb:      movem.l a0-a1,-(sp)
                 lea     ymxr_rw(pc),a1
+                tst.b   ymxr_direct-ymxr_rw(a1)
+                bne.s   .direct
                 movea.l (a1),a0
                 move.w  #C_STB,(a0)+
                 move.l  12(sp),(a0)+
@@ -35,9 +55,16 @@ ymxr_putb:      movem.l a0-a1,-(sp)
                 movem.l (sp)+,a0-a1
                 tst.b   8(sp)
                 rts
+.direct:        movea.l 12(sp),a0
+                move.b  16(sp),(a0)
+                movem.l (sp)+,a0-a1
+                tst.b   8(sp)
+                rts
 
 ymxr_putw:      movem.l a0-a1,-(sp)
                 lea     ymxr_rw(pc),a1
+                tst.b   ymxr_direct-ymxr_rw(a1)
+                bne.s   .direct
                 movea.l (a1),a0
                 move.w  #C_STW,(a0)+
                 move.l  12(sp),(a0)+
@@ -46,14 +73,26 @@ ymxr_putw:      movem.l a0-a1,-(sp)
                 movem.l (sp)+,a0-a1
                 tst.w   8(sp)
                 rts
+.direct:        movea.l 12(sp),a0
+                move.w  16(sp),(a0)
+                movem.l (sp)+,a0-a1
+                tst.w   8(sp)
+                rts
 
 ymxr_putl:      movem.l a0-a1,-(sp)
                 lea     ymxr_rw(pc),a1
+                tst.b   ymxr_direct-ymxr_rw(a1)
+                bne.s   .direct
                 movea.l (a1),a0
                 move.w  #C_STL,(a0)+
                 move.l  12(sp),(a0)+
                 move.l  16(sp),(a0)+
                 move.l  a0,(a1)
+                movem.l (sp)+,a0-a1
+                tst.l   8(sp)
+                rts
+.direct:        movea.l 12(sp),a0
+                move.l  16(sp),(a0)
                 movem.l (sp)+,a0-a1
                 tst.l   8(sp)
                 rts
@@ -70,6 +109,7 @@ ymxr_putpw:     movem.l a0-a1,-(sp)
 .store:         move.l  12(sp),(a0)+
                 move.w  16(sp),(a0)+
                 move.l  a0,(a1)
+                DEXEC
                 movem.l (sp)+,a0-a1
                 tst.w   8(sp)
                 rts
@@ -84,6 +124,7 @@ ymxr_putpl:     movem.l a0-a1,-(sp)
 .store:         move.l  12(sp),(a0)+
                 move.l  16(sp),(a0)+
                 move.l  a0,(a1)
+                DEXEC
                 movem.l (sp)+,a0-a1
                 tst.l   8(sp)
                 rts
@@ -96,6 +137,7 @@ ymxr_putmod:    movem.l a0-a1,-(sp)
                 move.l  12(sp),(a0)+
                 move.w  16(sp),(a0)+
                 move.l  a0,(a1)
+                DEXEC
                 movem.l (sp)+,a0-a1
                 rts
 
@@ -111,6 +153,7 @@ ymxr_putrow:    movem.l a0-a1,-(sp)
                 move.l  12(sp),(a0)+
                 move.l  a0,(a1)
                 st      ymxr_live-ymxr_rw(a1)
+                DEXEC
                 movem.l (sp)+,a0-a1
                 rts
 
@@ -124,6 +167,7 @@ ymxr_putpick:   movem.l a0-a1,-(sp)
                 move.w  16(sp),(a0)+
                 move.w  18(sp),(a0)+
                 move.l  a0,(a1)
+                DEXEC
                 movem.l (sp)+,a0-a1
                 rts
 
@@ -133,24 +177,74 @@ ymxr_emitl:     movem.l a0-a1,-(sp)
                 movea.l (a1),a0
                 move.l  12(sp),(a0)+
                 move.l  a0,(a1)
+                DEXEC
                 movem.l (sp)+,a0-a1
                 rts
 
+; A window: C_LOCK and C_UNLOCK, and in a direct frame the level itself,
+; kept in the word LOCK reserves at 4(sp).
 ymxr_lock:      movem.l a0-a1,-(sp)
                 lea     ymxr_rw(pc),a1
+                tst.b   ymxr_direct-ymxr_rw(a1)
+                bne.s   .direct
                 movea.l (a1),a0
                 move.w  #C_LOCK,(a0)+
                 move.l  a0,(a1)
                 movem.l (sp)+,a0-a1
                 rts
+.direct:        movem.l (sp)+,a0-a1
+                move.w  sr,4(sp)
+                ori.w   #$0700,sr
+                rts
 
 ymxr_unlock:    movem.l a0-a1,-(sp)
                 lea     ymxr_rw(pc),a1
+                clr.w   ymxr_live-ymxr_rw(a1)
+                tst.b   ymxr_direct-ymxr_rw(a1)
+                bne.s   .direct
                 movea.l (a1),a0
                 move.w  #C_UNLOCK,(a0)+
                 move.l  a0,(a1)
-                clr.w   ymxr_live-ymxr_rw(a1)
                 movem.l (sp)+,a0-a1
+                rts
+.direct:        movem.l (sp)+,a0-a1
+                move.w  4(sp),sr
+                rts
+
+; In a direct frame the commands from ymxr_dbase to ymxr_rw executed now,
+; and ymxr_rw back at ymxr_dbase. Every register kept.
+ymxr_dexec:     movem.l d0-d7/a0-a6,-(sp)
+                lea     ymxr_rw(pc),a0
+                movea.l (a0),a1
+                move.w  #C_END,(a1)
+                movea.l ymxr_dbase-ymxr_rw(a0),a1
+                move.l  a1,(a0)
+                movea.l ymxr_dws-ymxr_rw(a0),a6
+                movea.l WS_RING(a6),a5
+                lea     YM_SELECT.w,a2
+                move.l  ymxr_drow-ymxr_rw(a0),d7
+                bsr     ymxr_exec
+                lea     ymxr_drow(pc),a0
+                move.l  d7,(a0)
+                movem.l (sp)+,d0-d7/a0-a6
+                rts
+
+; The frame's register block closed, a2 past its last word: its count
+; written and ymxr_rw moved past it, and in a direct frame the block
+; executed. d0 clobbered.
+ymxr_bclose:    movem.l a2-a3,-(sp)
+                lea     ymxr_rw(pc),a3
+                move.l  a2,d0
+                movea.l (a3),a2                 ; the block's C_REGS
+                move.l  d0,(a3)
+                sub.l   a2,d0
+                subq.l  #4,d0
+                lsr.w   #1,d0
+                move.w  d0,2(a2)
+                tst.b   ymxr_direct-ymxr_rw(a3)
+                beq.s   .out
+                bsr.s   ymxr_dexec
+.out:           movem.l (sp)+,a2-a3
                 rts
 
 ; ------------------------------------------------------------- the ring
@@ -230,14 +324,22 @@ ymxr_room:      move.l  RG_READ(a5),d0          ; the read index, then the
 ; The advance (BINARIES.md 2.12), a0 the workspace and d0.w the most
 ; frames, 0 for as many as the ring has room for: each frame of the tune
 ; run into the ring and its write index moved past it, until the ring is
-; full or the tune has played its last row, which is C_ENDED in the ring.
-; d0.l the frames added. Every other register kept.
+; full, the next frame is left to the play call (WS_LEFT), or the tune has
+; played its last row, which is C_ENDED in the ring. d0.l the frames
+; added. Every other register kept. Where the next frame runs in the play
+; call the advance returns before it sets the busy byte, and it reads the
+; byte again once the busy byte is set: a play call between the two runs
+; that frame.
 YMXR_advance:   movem.l d1-d7/a0-a6,-(sp)
                 movea.l WS_RING(a0),a5
+                moveq   #0,d7
+                tst.b   WS_LEFT(a0)
+                bne.s   .out
                 st      RG_BUSY(a5)
                 move.w  d0,d6
-                moveq   #0,d7
-.frame:         tst.b   WS_BEND(a0)
+.frame:         tst.b   WS_LEFT(a0)
+                bne.s   .done
+                tst.b   WS_BEND(a0)
                 bne.s   .done
                 tst.w   d6
                 beq.s   .room
@@ -246,23 +348,36 @@ YMXR_advance:   movem.l d1-d7/a0-a6,-(sp)
 .room:          bsr     ymxr_room
                 tst.l   d0
                 bmi.s   .done
-                movem.l d6-d7/a0/a5,-(sp)
+                bsr.s   ymxr_one
+                bmi.s   .done
+                addq.w  #1,d7
+                bra.s   .frame
+.done:          sf      RG_BUSY(a5)
+.out:           moveq   #0,d0
+                move.w  d7,d0
+                movem.l (sp)+,d1-d7/a0-a6
+                rts
+
+; One frame into the ring at ymxr_rw, a0 the workspace and a5 the ring
+; header: the frame and C_END, or C_ENDED where the tune has played its
+; last row; the write index moved past it, and WS_LEFT set for the frame
+; after it. d0 0, or -1 for C_ENDED, and the condition codes from it.
+; d1 to d5, a1 to a4 and a6 clobbered.
+ymxr_one:       movem.l d6-d7/a0/a5,-(sp)
                 bsr     ymxr_frames
                 movem.l (sp)+,d6-d7/a0/a5
                 movea.l ymxr_rw(pc),a1
                 tst.l   d0
                 bmi.s   .ended
                 move.w  #C_END,(a1)+
-                addq.w  #1,d7
                 bsr.s   .publish
-                bra.s   .frame
+                bsr.s   ymxr_needs
+                moveq   #0,d0
+                rts
 .ended:         move.w  #C_ENDED,(a1)+
                 st      WS_BEND(a0)
                 bsr.s   .publish
-.done:          sf      RG_BUSY(a5)
-                moveq   #0,d0
-                move.w  d7,d0
-                movem.l (sp)+,d1-d7/a0-a6
+                moveq   #-1,d0
                 rts
 ; The write index past the frame, a1 its end, in one word write.
 .publish:       move.l  a1,d0
@@ -270,13 +385,109 @@ YMXR_advance:   movem.l d1-d7/a0-a6,-(sp)
                 move.w  d0,RG_WRITE(a5)
                 rts
 
+; WS_LEFT for the next frame, a0 the workspace: set where the play call
+; runs it, by WS_MODE: 0, none; 1, a frame with a start pending or whose
+; row sets a target, a source, a control, a mapping or a cut column of an
+; effect the tune runs (ymxr_probe); 2, every frame. d0, d1 and a1
+; clobbered.
+ymxr_needs:     move.b  WS_MODE(a0),d0
+                beq.s   .set
+                subq.b  #1,d0
+                bne.s   .yes
+                .if     YMXR_DEFER
+                move.b  WS_FX+FX_PENDING(a0),d0
+                or.b    WS_FX+FX_SIZE+FX_PENDING(a0),d0
+                or.b    WS_FX+FX_SIZE+FX_SIZE+FX_PENDING(a0),d0
+                or.b    WS_FX+FX_SIZE+FX_SIZE+FX_SIZE+FX_PENDING(a0),d0
+                bne.s   .yes
+                .endif
+                .if     YMXR_DEFER|YMXR_MAP
+                movea.l WS_STATE+IM_POINTER(a0),a1
+                bsr.s   ymxr_probe
+                tst.b   d1
+                bmi.s   .yes
+                .endif
+                moveq   #0,d0
+                bra.s   .set
+.yes:           st      d0
+.set:           move.b  d0,WS_LEFT(a0)
+                rts
+
+                .if     YMXR_DEFER|YMXR_MAP
+; The columns of the row at a1 that send a frame to the play call, or'ed
+; into d1, whose bit 7 is then set where the row sets one: each a read
+; site init writes as it writes the frame's (play.S, ymxr_sites).
+                .macro  PROBE   col
+p\{col}:
+                or.b    $7FFF(a1),d1
+                .endm
+; An effect's columns, where the tune runs it; the sites' labels end the
+; scope of a local one, so the branch past them is to ymxr_pn and the
+; effect.
+                .macro  PROBEFX eff,ct,cs,cc,cm,cx
+                btst    #\eff,WS_EFFECTS(a0)
+                beq.s   ymxr_pn\eff
+                PROBE   \ct
+                PROBE   \cs
+                PROBE   \cc
+                .if     YMXR_MAP
+                PROBE   \cm
+                PROBE   \cx
+                .endif
+ymxr_pn\eff:
+                .endm
+ymxr_probe:     moveq   #0,d1
+                PROBEFX 0,_14,_15,_16,_30,_34
+                PROBEFX 1,_18,_19,_20,_31,_35
+                PROBEFX 2,_22,_23,_24,_32,_36
+                PROBEFX 3,_26,_27,_28,_33,_37
+                rts
+                .endif
+
+; WS_MODE and WS_LEFT at init, a6 the workspace: 2 for a tune that copies
+; from frame or syncs a voice; 1 for any other in a player with the
+; deferred start or the lookup, whose frame reads the vector to find the
+; running handler and writes a square's level as the frame runs; 0 for
+; any other. Every register kept.
+ymxr_modes:     movem.l d0-d1/a0-a1,-(sp)
+                movea.l a6,a0
+                movea.l WS_TUNE(a0),a1
+                moveq   #2,d0
+                tst.b   WS_EFFECTS(a0)          ; bit 7: copy from frame
+                bmi.s   .mode
+                tst.b   TF_SYNC(a1)             ; bit 7: a sync
+                bmi.s   .mode
+                moveq   #YMXR_DEFER|YMXR_MAP,d0
+.mode:          move.b  d0,WS_MODE(a0)
+                bsr.w   ymxr_needs
+                movem.l (sp)+,d0-d1/a0-a1
+                rts
+
+; One frame run in the play call, a0 the workspace, into the empty ring:
+; a direct frame (ymxr_direct), whose writes are made as it runs, so the
+; ring has its C_END or C_ENDED alone. Every register kept.
+ymxr_inline:    movem.l d0-d7/a0-a6,-(sp)
+                movea.l WS_RING(a0),a5
+                bsr     ymxr_room
+                lea     ymxr_rw(pc),a1
+                move.l  (a1),ymxr_dbase-ymxr_rw(a1)
+                move.l  a0,ymxr_dws-ymxr_rw(a1)
+                clr.l   ymxr_drow-ymxr_rw(a1)
+                st      ymxr_direct-ymxr_rw(a1)
+                bsr     ymxr_one
+                lea     ymxr_rw(pc),a1
+                sf      ymxr_direct-ymxr_rw(a1)
+                movem.l (sp)+,d0-d7/a0-a6
+                rts
+
 ; ------------------------------------------------------------- the play
 
 ; The play call of a buffered player (YMXR_play), a0 the workspace: one
 ; frame of the ring executed and the read index moved past it. An empty
-; ring runs the advance for one frame first, unless an advance is running,
-; which the play call leaves to finish: the chip and the timers are then
-; left as they are. d0 0, or -1 where the tune has played its last row.
+; ring runs the next frame in the play call first (ymxr_inline), unless
+; an advance is running, which the play call leaves to finish: the chip
+; and the timers are then left as they are. d0 0, or -1 where the tune
+; has played its last row.
 ymxr_bplay:     movem.l d6-d7/a6,-(sp)
                 .if     YMXR_PERF
                 move.w  PERF_COLOUR.w,-(sp)     ; as the frame's call marks
@@ -296,8 +507,10 @@ ymxr_bplay:     movem.l d6-d7/a6,-(sp)
                 moveq   #0,d2
                 tst.b   RG_BUSY(a5)
                 bne.s   .out
-                moveq   #1,d0
-                bsr     YMXR_advance
+                tst.b   WS_BEND(a6)
+                bne.s   .out
+                movea.l a6,a0
+                bsr     ymxr_inline
                 move.l  RG_READ(a5),d0
                 move.w  d0,d1
                 swap    d0

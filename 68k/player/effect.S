@@ -123,7 +123,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; run: a tick between the target register and the place writes the old
 ; source's row to the new target, and one between the place and the loop
 ; cell reads the new place against the cell the old source left
-\{tick}_aim:    lea     \tick(pc),a5
+\{tick}_aim:    HLEA    \tick,a5
 ; The three behind level 7, so a tick reads none of them half made, and
 ; the vector's write with them, so a tick due in the window runs the new
 ; handler. With the window three writes wide, the ticks of a tune running
@@ -149,10 +149,10 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_SHAPE(a0),d3
                 cmp.b   #1,d3
                 beq.w   \{tick}_put
-                lea     \tick(pc),a3            ; the running handler, as
+                HLEA    \tick,a3                ; the running handler, as
                 tst.b   d3                      ; the path below reads it
                 beq.s   .h\~
-                lea     \sq(pc),a3
+                HLEA    \sq,a3
                 bmi.s   .h\~
                 movea.w #\vector,a3
 .h\~:           ROWQ    a3,d3,\fx+FX_FIRST(a0),DT_ROWS-DT_PAYLOAD(a4)
@@ -164,7 +164,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_DEFER              ; square in bit 7 of its
                 movea.l \vector.w,a3            ; immediate, and a source of
                 .else                           ; one row is at row 0. With
-                lea     \sq(pc),a3              ; two banks the running one
+                HLEA    \sq,a3                  ; two banks the running one
                 .endif                          ; is the one the vector
                 tst.b   SQ_VAL(a3)              ; names
                 bpl.s   \{tick}_put
@@ -178,7 +178,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_DEFER|YMXR_MAP
                 movea.l \vector.w,a3
                 .else
-                lea     \tick(pc),a3
+                HLEA    \tick,a3
                 .endif
 \{tick}_same:
                 .if     YMXR_PCREL
@@ -242,7 +242,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; immediate is at is the place, and a start that moves no place leaves
 ; the half it is in, which bit 7 marks.
                 EPIECE  square,_3,\fx
-\{tick}_square: lea     \sq(pc),a5
+\{tick}_square: HLEA    \sq,a5
                 move.b  (a4),d3                 ; the first row
                 move.b  1(a4),d4                ; the marker
                 move.b  d3,d5
@@ -259,7 +259,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_SHAPE(a0),d0
                 cmp.b   #1,d0
                 beq.w   .first\~
-                lea     \tick(pc),a3
+                HLEA    \tick,a3
                 tst.b   d0
                 beq.s   .h\~
                 movea.l a5,a3                   ; this square
@@ -292,7 +292,7 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.s   .fromrow\~
 .tick\~:
                 .if     (YMXR_DEFER|YMXR_MAP)=0
-                lea     \tick(pc),a3
+                HLEA    \tick,a3
                 .endif
 .fromrow\~:
                 .if     YMXR_PCREL
@@ -323,7 +323,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; A source of one row: the row into the handler's immediate. The
 ; handler moves no place, so a start resets none.
                 EPIECE  one,_3,\fx
-\{tick}_one:    lea     \one(pc),a5
+\{tick}_one:    HLEA    \one,a5
                 LOCK
                 PUTB    \fx+FX_TARGET(a0),ONE_SEL(a5)
                 PUTB    (a4),ONE_VAL(a5)
@@ -422,7 +422,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d3,d1
                 bra.w   \{tick}_start
 \{tick}_look:   lea     \fx(a0),a3              ; the record, the effect's
-                lea     \lk(pc),a5              ; instance of the general
+                HLEA    \lk,a5                  ; instance of the general
                 move.b  ymxr_htab+(LOOK_KINDS*((\fx-WS_FX)/FX_SIZE))(pc),d5 ; lookup kind, the page byte
                 move.w  #\vector,d1             ; of its page 0 and the vector
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4

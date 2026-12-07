@@ -113,8 +113,15 @@ final class Sndh {
      *  init returns (BINARIES.md 2.12). */
     static final int CORE_BUFFERED = 128;
 
-    /** Where a buffered core records its largest frame in bytes, a word. */
+    /** Where a buffered core records its largest frame in bytes, a word,
+     *  in a core without the lookup; past the page area's offset, at 40,
+     *  in a core with it. */
     static final int CORE_FRAME_AT = 36;
+
+    /** Where a buffered core of the flags word records its largest frame. */
+    static int frameAt(int flags) {
+        return (flags & CORE_MAP) != 0 ? CORE_FRAME_AT + 4 : CORE_FRAME_AT;
+    }
 
     /** What a displacement reaches, the bytes from the core's first byte
      *  plus its field at 26 a bound tune of a file built on the core above
@@ -299,23 +306,11 @@ final class Sndh {
             defers |= (tune.effects() & Columns.DEFERS) != 0;
             // the core with the lookup reads cuts and copy from frame too
             maps |= (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
-            if (options.buffered() && Columns.syncs(tune.effects())) {
-                throw new IllegalArgumentException("subtune " + (i + 1) + " syncs a voice,"
-                        + " which a buffered core does not play");
-            }
         }
         if (options.buffered()) {
             if (options.lean()) {
                 throw new IllegalArgumentException("-buffered is built without the lean"
                         + " ticks: -lean names another core");
-            }
-            if (defers) {
-                throw new IllegalArgumentException("a subtune defers a start, which a buffered"
-                        + " core does not play");
-            }
-            if (maps) {
-                throw new IllegalArgumentException("a subtune maps a value, cuts a source or"
-                        + " copies from frame, which a buffered core does not play");
             }
             if (!options.link() && given == null) {
                 throw new IllegalArgumentException("-buffered writes a core linked for the"
@@ -1216,7 +1211,7 @@ final class Sndh {
         }
         if (buffered) {
             switches.add("-buffered, the ring of frame commands the advance fills ahead of"
-                    + " play, " + Report.count(Tune.getWord(sndh, at + CORE_FRAME_AT), "byte",
+                    + " play, " + Report.count(Tune.getWord(sndh, at + frameAt(flags)), "byte",
                     "bytes") + " a frame at most");
         }
         if (options.fill().lazy()) {

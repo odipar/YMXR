@@ -42,7 +42,12 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        player without the ring in the
                                        emulated 68000, frame by frame,
                                        and its largest frame against
-                                       FRAME_MAX
+                                       FRAME_MAX; with -defer and -map
+                                       the players with those switches
+       test_ymxr.py -split [tunes]     the cycles of the buffered core's
+                                       play call and advance against the
+                                       play call without the ring,
+                                       against performance.md
        test_ymxr.py -clock             the stub's Timer C handler under
                                        Hatari's profiler, one tune at 50 Hz
                                        and at 60 Hz, against performance.md
@@ -7301,11 +7306,13 @@ RING_ROWS = 500
 RING_VBLS = RING_ROWS + 400
 
 
-# The labels after the handlers in the core without the lookup, in order:
-# the start code's, the tables', the ring code's and the end of the
-# player. A link that leaves the handlers out leaves out the start code's.
+# Labels that can come after the handlers: the start code's, the tables'
+# and the end of the player. The handlers end at the first of them past
+# ymxr_handlers: in the core without the lookup the start code follows the
+# handlers, and in the core with it the handlers end the player. A link
+# that leaves the handlers out leaves out the start code's.
 RING_PAST = ("ymxr_widereset", "ymxr_widestart", "ymxr_rem", "ymxr_k_effect",
-             "ymxr_rw", "ymxr_bplay", "ymxr_end")
+             "ymxr_end")
 
 
 def ring_runs(names):
@@ -7350,9 +7357,10 @@ def ring_runs(names):
         for buffered in (False, True):
             player, symbols = linked_player(tune, defines + ([BUF_ON] if buffered else []))[:2]
             # the handlers and their installers run up to the first label
-            # of RING_PAST the link keeps
+            # of RING_PAST past them the link keeps
             spans[buffered] = (player, symbols["ymxr_handlers"],
-                               min(symbols[k] for k in RING_PAST if k in symbols))
+                               min(symbols[k] for k in RING_PAST if k in symbols
+                                   and symbols[k] > symbols["ymxr_handlers"]))
         played = {}
         for kind, flags in (("plain", []), ("one frame", ["-buffered"]),
                             ("-fill", ["-fill"]), ("least", None)):
@@ -7435,9 +7443,11 @@ def advance_runs(names):
     and the MFP as it is; each play call of the buffered player writes the
     chip and the MFP as the call of the other does, and reports what it
     reports; and each frame's commands are at most FRAME_MAX bytes. A tune whose init
-    reports -1 under the buffered player, as stage 1 plays it, is left
-    out. -abs runs the players that read an absolute address."""
-    defines = [] if PCREL else ["-dYMXR_PCREL=0"]
+    reports -1 under the player without the ring is left out. -abs runs
+    the players that read an absolute address, and -defer and -map the
+    players with the deferred start and the lookup."""
+    defines = (([] if PCREL else ["-dYMXR_PCREL=0"]) + ([DEFER_ON] if DEFER else [])
+               + ([MAP_ON] if MAP else []))
     plain_code, plain_symbols = build(defines)
     code, symbols = build(defines + [BUF_ON])
     most = symbols["FRAME_MAX"]
@@ -7465,8 +7475,8 @@ def advance_runs(names):
         ringed = Machine(code, symbols, bound)
         ringed.mu.mem_write(ADVANCE_HEAD, struct.pack(">IIHHI", ADVANCE_RING, ADVANCE_BYTES,
                                                       0, 0, 0))
-        if ringed.call("init", a0=FILE, a1=workspace, a3=ADVANCE_HEAD) != 0:
-            continue
+        assert ringed.call("init", a0=FILE, a1=workspace, a3=ADVANCE_HEAD) == 0, \
+            "%s: init of the buffered player reports -1" % name
         played += 1
         wrote = None
         for frame in range(ADVANCE_FRAMES):
@@ -7498,6 +7508,102 @@ def advance_runs(names):
     return ("%d tunes: the buffered player writes each frame as the player without the"
             " ring, its largest frame %d bytes of %d, in %s" % (played, largest[0], most,
                                                                largest[1]))
+
+
+# The frames -split counts a tune for, and the kit's tunes it plays on the
+# players with the deferred start and the lookup where it names no tune.
+SPLIT_FRAMES = 3000
+SPLIT_KIT = ("deferred.ymxr", "mapped.ymxr", "cut.ymxr", "cuts.ymxr",
+             "copy-from-frame.ymxr", "sync.ymxr", "sync-copies.ymxr")
+
+
+def split_runs(names):
+    """The cycles of a buffered core's two parts against the play call
+    without the ring (-split), in the emulated 68000 with no tick fired:
+    each tune, the eleven dumps of ym/test or under -defer -map the kit's
+    tunes of SPLIT_KIT where none is named, for up to SPLIT_FRAMES frames,
+    with init of both players, a ring of ADVANCE_BYTES, and each frame the
+    advance for one frame and play on both. A frame the advance leaves to
+    the play call (BINARIES.md 2.12) is counted as left to play. Each line
+    reads the play call without the ring, the buffered play call and the
+    advance, each on average and at most, and the frames left to play;
+    performance.md's table of the buffered core reads each line of a tune
+    it has within CYCLES_WITHIN, the frames exactly."""
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    defines = (([] if PCREL else ["-dYMXR_PCREL=0"]) + ([DEFER_ON] if DEFER else [])
+               + ([MAP_ON] if MAP else []))
+    core = " ".join((["-abs"] if not PCREL else []) + (["-defer"] if DEFER else [])
+                    + (["-map"] if MAP else [])) or "plain"
+    plain_code, plain_symbols = build(defines)
+    code, symbols = build(defines + [BUF_ON])
+    if not names:
+        if DEFER or MAP:
+            names = [os.path.join(ROOT, "doc", "conformance", "tunes", n) for n in SPLIT_KIT]
+        else:
+            names = sorted(os.path.join(ROOT, "ym", "test", f)
+                           for f in os.listdir(os.path.join(ROOT, "ym", "test"))
+                           if f.endswith(".ym"))
+    said = {}
+    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    section = text[text.index("## A buffered core"):]
+    for row in re.findall(r"^\| ([^|]+) \| ([^|]+) \|((?: [\d,]+ \|){8})$", section, re.M):
+        figures = [int(f.replace(",", "")) for f in row[2].split("|") if f.strip()]
+        said[(row[0], row[1])] = figures
+    work = tempfile.mkdtemp(prefix="ymxr-split")
+    workspace = WORK + 0x100
+    lines, failed = [], []
+    for tune in names:
+        name = os.path.splitext(os.path.basename(tune))[0]
+        file, _ = convert(tune, work)
+        bound = bind(file, work)
+        plain = Machine(plain_code, plain_symbols, bound)
+        assert plain.call("init", a0=FILE, a1=workspace) == 0, "%s: init reports -1" % name
+        ringed = Machine(code, symbols, bound)
+        ringed.mu.mem_write(ADVANCE_HEAD, struct.pack(">IIHHI", ADVANCE_RING, ADVANCE_BYTES,
+                                                      0, 0, 0))
+        assert ringed.call("init", a0=FILE, a1=workspace, a3=ADVANCE_HEAD) == 0, \
+            "%s: init of the buffered player reports -1" % name
+        counters = []
+        for m in (plain, ringed):
+            counter = CyclesOn(test_dtx)
+            counter.attach(m)
+            counters.append(counter)
+
+        def spent(counter, m, *call, **registers):
+            counter._settle(None)
+            before = counter.cycles
+            d0 = m.call(*call, **registers)
+            counter._settle(None)
+            return d0, counter.cycles - before
+        alone, played, advanced, left = [], [], [], 0
+        for frame in range(SPLIT_FRAMES):
+            added, cost = spent(counters[1], ringed, "advance", a0=workspace, d0=1)
+            advanced.append(cost)
+            one, cost = spent(counters[0], plain, "play", a0=workspace)
+            alone.append(cost)
+            other, cost = spent(counters[1], ringed, "play", a0=workspace)
+            played.append(cost)
+            assert (one, plain.psg, plain.mfp) == (other, ringed.psg, ringed.mfp), \
+                "%s, frame %d: the buffered player writes another frame" % (name, frame)
+            if one == 0xFFFFFFFF:
+                break
+            left += added == 0
+        counted = [len(alone)] + [f(v) for v in (alone, played, advanced)
+                                  for f in (lambda v: round(sum(v) / len(v)), max)] + [left]
+        line = "| %s | %s | %s |" % (name, core, " | ".join("{:,}".format(c) for c in counted))
+        lines.append(line)
+        doc = said.get((name, core))
+        if doc is not None and not (doc[0] == counted[0] and doc[7] == counted[7]
+                                    and near(doc[1:7], counted[1:7])):
+            failed.append(name)
+            print("performance.md reads %s as %s, and the run counts %s" % (name, doc, counted))
+    shutil.rmtree(work, ignore_errors=True)
+    print("\n".join(lines))
+    if failed:
+        raise SystemExit("-split: %s differ from performance.md" % ", ".join(failed))
+    return "%d tunes: the buffered core's play call and advance counted" % len(lines)
 
 
 def xpatch():
@@ -9864,6 +9970,9 @@ def main():
         return
     if "-advance" in sys.argv:
         print(advance_runs([a for a in sys.argv[1:] if not a.startswith("-")]))
+        return
+    if "-split" in sys.argv:
+        print(split_runs([a for a in sys.argv[1:] if not a.startswith("-")]))
         return
     # the count of -corpus and -generated and the seed of -seed, after the
     # flag or the next argument

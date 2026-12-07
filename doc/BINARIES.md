@@ -244,10 +244,10 @@ the workspace sized by field 12 (5.2).
 ## 2. The SNDH core
 
 **2.1** The core is position-independent code: the player under three
-entries, with the procedures of 2.7 to 2.9. Seventy-two cores are
+entries, with the procedures of 2.7 to 2.9. Ninety-six cores are
 assembled from one source: sixty-four, one for each setting of the
-player's six switches, and eight with the ring of frame commands; a tool
-selects one by name and checks its flags word (2.3, 2.10).
+player's six switches, and thirty-two with the ring of frame commands; a
+tool selects one by name and checks its flags word (2.3, 2.10).
 
 | core | switches | flags word |
 |---|---|---|
@@ -296,14 +296,14 @@ of a core with the lookup in, so its twin leaves less reach past its last
 byte to the sources and the page area: 512 bytes less in
 `YMXR_sndh-map-cb.bin`.
 
-Eight of the sixty-four, those without the lean tick, the deferred start
-and the lookup, have a twin with `-buf` before `.bin`, assembled with the
-ring of frame commands, `YMXR_BUFFERED=1` (2.12). Its flags word is the
-original plus 128: `YMXR_sndh-buf.bin` reads 132, and
-`YMXR_sndh-perf-abs-cb-buf.bin` 193. `YMXR_sndh-buf.bin` is 3,396 bytes
-larger than `YMXR_sndh.bin`, and `YMXR_sndh-abs-buf.bin` 3,364 bytes
-larger than `YMXR_sndh-abs.bin`. A tool writes a buffered core linked for
-the set alone (LINKER.md).
+Thirty-two of the sixty-four, those without the lean tick, have a twin
+with `-buf` before `.bin`, assembled with the ring of frame commands,
+`YMXR_BUFFERED=1` (2.12). Its flags word is the original plus 128:
+`YMXR_sndh-buf.bin` reads 132, and
+`YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217. `YMXR_sndh-buf.bin` is
+3,802 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
+3,762 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
+buffered core linked for the set alone (LINKER.md).
 
 Every core reads the claim list of a bound tune (1.5 step 7) and performs
 its entries (SPEC.md 4.1.1): it claims each implicit timer at init and
@@ -341,11 +341,13 @@ bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
-| 36 | 2 | in a buffered core, `FRAME_MAX`: the most bytes of one frame's commands (2.12), 768 |
+| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`: the most bytes of one frame's commands (2.12), 768 |
+| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`, 768 |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
-and 12 to 37 in a buffered core. The patched offsets count from the core's
-first byte and are even.
+12 to 37 in a buffered core, and 12 to 41 in a buffered core with the
+lookup in. The patched offsets count from the core's first byte and are
+even.
 
 **2.3 The flags word:**
 
@@ -508,6 +510,22 @@ vectors and the handlers' operands are commands, and the advance leaves
 every register of the chip and the MFP as it is. Init executes the claims
 of init (5.3) itself, and leaves the ring empty.
 
+A frame that reads the timers or the vectors as it runs is *left to
+play*: the play call runs it, and the advance runs none past it. Such a
+frame is:
+
+- each frame of a tune whose effects byte sets bit 7, which copies from
+  frame, or which syncs a voice (SPEC.md 3.3), whose frame reads which
+  timers count;
+- in a core with the deferred start or the lookup, a frame with a start
+  pending (SPEC.md 4.8), or whose row sets the target, source, control,
+  mapping or cut column of an effect the tune runs: the frame reads the
+  vector of the effect's timer to find the handler it writes, and a
+  deferred start, a remap and a recut read the timer's control register.
+
+Init records whether the first frame is left to play, and each frame
+whether the next one is.
+
 A *ring* is a header of 16 bytes on an even address and the ring's bytes,
 which the host provides and keeps from init to exit:
 
@@ -529,9 +547,12 @@ bytes in the workspace, of one frame.
 
 The advance is entered with `d0.w` the most frames, 0 for as many as the
 ring has room for, and returns `d0.l`, the frames it appended; every
-other register is kept. Where the state byte has bit 0 clear it returns 0.
-It writes busy, then for each frame:
+other register is kept. Where the state byte has bit 0 clear, or the next
+frame is left to play, it returns 0. It writes busy, then for each frame:
 
+0. Where the frame is left to play: stop. A play call between the test
+   above and the write of busy runs the frame, so the advance tests
+   again.
 1. Where the write index is at or past the read index: where `FRAME_MAX`
    + 2 bytes or more are left from the write index to the ring's end, the
    frame goes at the write index; otherwise, where the read index is above
@@ -549,11 +570,14 @@ once, whose last command is the command of the end of the tune, and
 clears busy at its return.
 
 Play executes one frame: where the ring is empty and busy is clear, it
-runs the advance for one frame first, and where the ring is empty and
-busy is set, it returns with the chip and the timers as they are. It
-executes the commands to the end of the frame and writes the read index
-past it; at the end of the tune it reports -1 (2.9). Exit empties the
-ring and restores the timers play has claimed (5.3).
+runs the next frame first, and where the ring is empty and busy is set,
+it returns with the chip and the timers as they are. A frame play runs
+executes each command as the frame procedure appends it, except the
+register writes of steps 4 to 8, which it executes at the end of step 8;
+the ring then has the command of the end of the frame alone. It executes
+the commands to the end of the frame and writes the read index past it;
+at the end of the tune it reports -1 (2.9). Exit empties the ring and
+restores the timers play has claimed (5.3).
 
 A command is a word, its code, then its operands:
 
@@ -577,16 +601,13 @@ A command is a word, its code, then its operands:
 | 60 | | the end of the tune: play reports -1 |
 
 `FRAME_MAX` is the most bytes of one frame's commands, the end of the
-frame among them, at 36 of the descriptor (2.2). Init of a buffered core
-reports -1 for a tune whose effects byte sets bit 4, 5, 6 or 7, or which
-syncs a voice (SPEC.md 3.3).
+frame among them, at 36 of the descriptor, at 40 with the lookup in (2.2).
 
-Note: play writes a frame's operands and timers earlier in the frame
-than the core without the ring, since the frame procedure has run in the
-advance. A tick that comes between the two points reads the row after a
-start under one core and the row before it under the other, so a frame's
-chip writes are the same and a tick's can land in the frame before or
-after.
+Note: play writes the operands and timers of a frame the advance ran
+earlier in the frame than the core without the ring. A tick that comes
+between the two points reads the row after a start under one core and the
+row before it under the other, so a frame's chip writes are the same and a
+tick's can land in the frame before or after.
 
 ---
 

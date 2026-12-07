@@ -48,16 +48,15 @@ ymxr_frame:
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,_26,_27,_28,_29,_33,$FFFFFA1D,$FFFFFA23,$FFFFFA09,5,$0F,4,1,ymxr_tick3,ymxr_sq3,ymxr_one3,effect3,$114,ymxr_lk3,_37
                 ENDPIECE effect3_5
 ; In a buffered player the register writes of steps 4 to 8 are the
-; frame's register block: C_REGS, its count, and a word a write, at a2,
-; whose count's word a3 keeps until the steps end. The branch over the
-; effects the tune does not run lands at ymxr_block, the block's head
-; (init.S), which is ymxr_regs without the ring.
+; frame's register block: C_REGS at ymxr_rw, its count, and a word a
+; write, at a2, which ymxr_bclose (buffer.S) closes once the steps end.
+; The branch over the effects the tune does not run lands at ymxr_block,
+; the block's head (init.S), which is ymxr_regs without the ring.
 ymxr_block:
                 .if     YMXR_BUFFERED
                 movea.l ymxr_rw(pc),a2
-                move.w  #C_REGS,(a2)+
-                movea.l a2,a3
-                addq.l  #2,a2
+                move.w  #C_REGS,(a2)
+                addq.l  #4,a2
                 .endif
 ; 4: the tone periods. Steps 4 to 8 are between this label and
 ; ymxr_played, where the rig counts what the register columns cost.
@@ -88,10 +87,17 @@ ymxr_noise:     WRITE   _6,$0600
 ; 8: the shape, read above into d2: a row that leaves the column 0
 ; leaves its set bit clear.
                 tst.b   d2
+                .if     YMXR_BUFFERED
+                bpl.s   ymxr_shut
+                .else
                 bpl.s   ymxr_played
+                .endif
                 move.w  #$0D00,d1
                 move.b  d2,d1
                 YMPUT   d1
+                .if     YMXR_BUFFERED
+ymxr_shut:      bsr.w   ymxr_bclose
+                .endif
 
 ; The row is written: the claim list's entries of the row are performed
 ; now (SPEC.md 3.6, 4.2), and the next row is read, after every write this
@@ -101,15 +107,6 @@ ymxr_noise:     WRITE   _6,$0600
 ; the rows to the last, where it has one: R less the row of this call,
 ; which an entry's key is for the call of its row (ymxr_clkey).
 ymxr_played:
-                .if     YMXR_BUFFERED
-                move.l  a2,d0                   ; the block's writes, counted
-                sub.l   a3,d0
-                subq.l  #2,d0
-                lsr.w   #1,d0
-                move.w  d0,(a3)
-                lea     ymxr_rw(pc),a3
-                move.l  a2,(a3)
-                .endif
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
                 cmp.l   WS_CLAIM+CL_KEY(a0),d0
@@ -454,7 +451,7 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 bra.s   .no7
 .ch7:           move.w  #$0700,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMPUT   d0
 .no7:           tst.b   d2
                 bpl.s   .played
                 move.b  d2,d0
@@ -466,8 +463,12 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 bra.s   .played
 .ch13:          move.w  #$0D00,d1
                 move.b  d2,d1
-                movep.w d1,(a2)
-.played:        bsr.w   ymxr_cxon               ; the handlers of copy from
+                YMPUT   d1
+.played:
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_bclose             ; before cxon moves a2
+                .endif
+                bsr.w   ymxr_cxon               ; the handlers of copy from
                 bra.w   ymxr_played             ; frame, after the frame values
 
 ; The read sites of ymxr_cregs, as the frame's are written (ymxr_col), and
@@ -639,6 +640,21 @@ ymxr_sites:
                 dc.w    d_32-ymxr_frame+2,SITE_DEFER+32,d_33-ymxr_frame+2,SITE_DEFER+33
                 dc.w    d_34-ymxr_frame+2,SITE_CUT+34,d_35-ymxr_frame+2,SITE_CUT+35
                 dc.w    d_36-ymxr_frame+2,SITE_CUT+36,d_37-ymxr_frame+2,SITE_CUT+37
+                .endif
+                .endif
+                .if     YMXR_BUFFERED&(YMXR_DEFER|YMXR_MAP)
+; The probe's sites (buffer.S, ymxr_probe), as the heads' columns.
+                dc.w    p_14-ymxr_frame+2,14,p_15-ymxr_frame+2,15
+                dc.w    p_16-ymxr_frame+2,16,p_18-ymxr_frame+2,18
+                dc.w    p_19-ymxr_frame+2,19,p_20-ymxr_frame+2,20
+                dc.w    p_22-ymxr_frame+2,22,p_23-ymxr_frame+2,23
+                dc.w    p_24-ymxr_frame+2,24,p_26-ymxr_frame+2,26
+                dc.w    p_27-ymxr_frame+2,27,p_28-ymxr_frame+2,28
+                .if     YMXR_MAP
+                dc.w    p_30-ymxr_frame+2,30,p_31-ymxr_frame+2,31
+                dc.w    p_32-ymxr_frame+2,32,p_33-ymxr_frame+2,33
+                dc.w    p_34-ymxr_frame+2,34,p_35-ymxr_frame+2,35
+                dc.w    p_36-ymxr_frame+2,36,p_37-ymxr_frame+2,37
                 .endif
                 .endif
 ymxr_sites_end:

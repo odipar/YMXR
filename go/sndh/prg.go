@@ -135,7 +135,7 @@ func Filled(prg, file []byte, bytes int) ([]byte, error) {
 		return nil, fmt.Errorf("-fill needs an SNDH file on a buffered core, and the"+
 			" core's flags read %d: -buffered writes one", flags)
 	}
-	least := ymxr.GetWord(prg, core+CoreFrameAt) + 2
+	least := ymxr.GetWord(prg, core+FrameAt(flags)) + 2
 	if bytes < least || bytes > MostRing {
 		return nil, fmt.Errorf("-fill%d: the ring is %d to %d bytes, a frame and a wrap"+
 			" at least", bytes, least, MostRing)

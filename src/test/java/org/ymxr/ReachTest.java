@@ -1,0 +1,129 @@
+package org.ymxr;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * The reach of a displacement of a word. rmac truncates a PC-relative
+ * operand whose label is more than 32,767 bytes away while the assembly
+ * succeeds, so each core past 32 KB is assembled with a listing here, and
+ * each operand of the form {@code label(pc)} and each word branch to a
+ * label is measured against the label's address in the listing's symbol
+ * table.
+ */
+class ReachTest {
+
+    private static final Path RMAC = Path.of("rmac");
+
+    /** The most bytes a displacement of a word reaches either way. */
+    private static final int REACH = 32767;
+
+    /** A listing line of code: its address, its bytes, its source. */
+    private static final Pattern LINE = Pattern.compile(
+            "^\\s*(?:\\d+\\s+)?([0-9A-F]{8})\\s+[0-9A-Fx]+\\s+[@-]?\\s*(.*)$");
+
+    /** A symbol table entry: the name, its value in 16 hex digits, a type. */
+    private static final Pattern SYMBOL = Pattern.compile(
+            "\\b([A-Za-z_]\\w*) ([0-9A-F]{16})\\s+[a-z]");
+
+    /** A PC-relative operand of a label, an offset of digits beside it. */
+    private static final Pattern PCREL = Pattern.compile("([A-Za-z_]\\w*)(?:[+-]\\d+)?\\(pc");
+
+    /** A word branch to a label. */
+    private static final Pattern BRANCH = Pattern.compile(
+            "^(?:[A-Za-z_.][\\w.]*:)?\\s*(?:b\\w+|db\\w+)\\.w\\s+(?:d\\d,)?([A-Za-z_]\\w*)\\s*$");
+
+    @Test
+    void everyDisplacementOfAWordReachesItsLabel() throws IOException {
+        int measured = 0;
+        List<String> past = new ArrayList<>();
+        for (Binaries.Binary binary : Binaries.all()) {
+            if (Binaries.carried(binary.name()).length <= REACH) {
+                continue;
+            }
+            String listing = listing(binary);
+            Map<String, Long> symbols = new HashMap<>();
+            Matcher symbol = SYMBOL.matcher(listing);
+            while (symbol.find()) {
+                symbols.put(symbol.group(1), (long) (int) Long.parseUnsignedLong(symbol.group(2), 16));
+            }
+            for (String line : listing.split("\n")) {
+                Matcher code = LINE.matcher(line);
+                if (!code.matches()) {
+                    continue;
+                }
+                long at = Long.parseLong(code.group(1), 16) + 2;
+                String source = code.group(2);
+                int comment = source.indexOf(';');
+                if (comment >= 0) {
+                    source = source.substring(0, comment);
+                }
+                List<String> labels = new ArrayList<>();
+                Matcher pcrel = PCREL.matcher(source);
+                while (pcrel.find()) {
+                    labels.add(pcrel.group(1));
+                }
+                Matcher branch = BRANCH.matcher(source.strip());
+                if (branch.matches()) {
+                    labels.add(branch.group(1));
+                }
+                for (String label : labels) {
+                    Long to = symbols.get(label);
+                    if (to == null) {
+                        continue;
+                    }
+                    measured++;
+                    if (Math.abs(to - at) > REACH) {
+                        past.add(binary.name() + ": " + source.strip() + ", " + (to - at));
+                    }
+                }
+            }
+        }
+        assertTrue(measured > 0, "no core past 32 KB has a displacement");
+        assertEquals(List.of(), past, "a displacement past " + REACH + " bytes");
+    }
+
+    /** The listing of a core, assembled as the build assembles it. */
+    private static String listing(Binaries.Binary binary) throws IOException {
+        Path work = Files.createTempDirectory("ymxrreach");
+        try {
+            Path list = work.resolve("core.lst");
+            List<String> command = new ArrayList<>(List.of(RMAC.toString(), "-m68000", "-fr",
+                    "-i68k"));
+            command.addAll(binary.defines());
+            command.add("-l" + list);
+            command.add("-o");
+            command.add(work.resolve("core.bin").toString());
+            command.add(Path.of("68k").resolve(binary.source()).toString());
+            Process run = new ProcessBuilder(command).redirectErrorStream(true).start();
+            String said = new String(run.getInputStream().readAllBytes(),
+                    StandardCharsets.UTF_8);
+            assertEquals(0, run.waitFor(), binary.name() + ": " + said);
+            assertTrue(Files.exists(list), binary.name() + ": no listing");
+            return Files.readString(list, StandardCharsets.ISO_8859_1);
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(stopped);
+        } finally {
+            try (Stream<Path> tree = Files.walk(work)) {
+                for (Path path : tree.sorted(Comparator.reverseOrder()).toList()) {
+                    Files.deleteIfExists(path);
+                }
+            }
+        }
+    }
+}

@@ -305,6 +305,10 @@ WS_RING         equ     WS_BASE+CL_SIZE
 WS_BTMP         equ     WS_RING+4
 WS_BEND         equ     WS_RING+8       ; a byte: C_ENDED is in the ring
 WS_PLAYED       equ     WS_RING+9       ; the claims the play call made
+WS_MODE         equ     WS_RING+10      ; a byte: the frames the play call
+                                        ; runs (buffer.S, ymxr_modes)
+WS_LEFT         equ     WS_RING+11      ; a byte: set where the next frame
+                                        ; runs in the play call
 WS_RHEAD        equ     WS_RING+12
 WS_RBODY        equ     WS_RHEAD+RG_HEAD
 YMXR_FIXED      equ     WS_RBODY+FRAME_MAX+4

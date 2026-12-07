@@ -280,7 +280,7 @@ func TestTheReachCountsFromTheFirstHandler(t *testing.T) {
 
 func TestTheCoresAreNamedByTheSevenSwitches(t *testing.T) {
 	all := binaries.All()
-	if len(all) != 75 || all[72] != binaries.Stub || all[73] != binaries.MixedStub || all[74] != binaries.Clock {
+	if len(all) != 99 || all[96] != binaries.Stub || all[97] != binaries.MixedStub || all[98] != binaries.Clock {
 		t.Fatalf("the binaries are %d, the last %s", len(all), all[len(all)-1])
 	}
 	i := 0
@@ -302,16 +302,20 @@ func TestTheCoresAreNamedByTheSevenSwitches(t *testing.T) {
 			}
 		}
 	}
-	// the buffered cores follow, without the lean tick, the deferred
-	// start and the lookup
+	// the buffered cores follow in the same order, without the lean tick
 	for _, callbacks := range []bool{false, true} {
-		for _, pcrel := range []bool{true, false} {
-			for _, monitor := range []bool{false, true} {
-				if name := binaries.Named(monitor, false, pcrel, false, false, callbacks,
-					true); name != all[i] {
-					t.Fatalf("binary %d is %s, and the switches name %s", i, all[i], name)
+		for _, mapped := range []bool{false, true} {
+			for _, deferred := range []bool{false, true} {
+				for _, pcrel := range []bool{true, false} {
+					for _, monitor := range []bool{false, true} {
+						if name := binaries.Named(monitor, false, pcrel, deferred, mapped,
+							callbacks, true); name != all[i] {
+							t.Fatalf("binary %d is %s, and the switches name %s", i,
+								all[i], name)
+						}
+						i++
+					}
 				}
-				i++
 			}
 		}
 	}

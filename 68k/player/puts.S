@@ -34,6 +34,32 @@ C_ENDED         equ     60              ; the tune has played its last row
                 .endif
                 .endm
 
+; The reach of a displacement of a word from a site to a label: an error
+; where the label is more than 32,767 bytes from the site either way, which
+; rmac itself leaves unreported (YMXR.S, at its end).
+; The test is unsigned, as rmac compares: a distance of -32,768 to 32,767
+; is 0 to 65,535 once 32,768 is added, and any other is above.
+                .macro  BREACH  site,to
+                .if     ((\to)-(\site)+32768)>65535
+                .error  "a displacement of the ring's routines reaches past 32767 bytes"
+                .endif
+                .endm
+
+; A handler's address to an address register. In a buffered core with
+; the lookup in the code before the handlers is past the reach of a word
+; from its first bytes to the handlers, so the address is that of
+; ymxr_played, the end of the frame's register steps, plus the distance
+; from there: a field the link moves as any other. Each use is at init,
+; in the advance or in a command of a claim.
+                .macro  HLEA    to,an
+                .if     YMXR_BUFFERED&YMXR_MAP
+                lea     ymxr_played(pc),\an
+                adda.w  #\to-ymxr_played,\an
+                .else
+                lea     \to(pc),\an
+                .endif
+                .endm
+
 ; A byte, a word or a long to the destination.
                 .macro  PUTB    src,dst
                 .if     YMXR_BUFFERED

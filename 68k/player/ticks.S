@@ -9,7 +9,7 @@
                 btst    #\i,WS_EFFECTS(a6)
                 beq.s   .no\~
                 andi.b  #\keep,\ctrl.w
-                lea     \tick(pc),a3
+                HLEA    \tick,a3
                 move.l  a3,\vector.w
                 move.b  #255-(1<<\bit),(\ier+4).w
                 bset    #\bit,\ier.w
@@ -39,7 +39,7 @@
                 movea.l \i*CL_STRIDE+WS_CLAIM(a6),a3
                 move.l  a3,d0
                 bne.s   .kept\~
-                lea     \tick(pc),a3
+                HLEA    \tick,a3
 .kept\~:        move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.l  \vector.w,d0

@@ -46,7 +46,7 @@
                  .macro  WRITE   col,select
 --- a/68k/player/play.S
 +++ b/68k/player/play.S
-@@ -43,11 +43,11 @@
+@@ -65,11 +65,11 @@
                  TONE    _2,_3,$0200,$0300
                  TONE    _4,_5,$0400,$0500
  ; 5: the noise period, and the envelope period beside the shape's bits:
@@ -61,7 +61,7 @@
                  RESERVED _11,6,$0B00
                  RESERVED _12,5,$0C00
  ; 6: the volumes.
-@@ -62,14 +62,29 @@
+@@ -84,8 +84,8 @@
                  move.b  d1,d0
                  YMPUT   d0
  .no7:
@@ -70,10 +70,12 @@
 +; 8: the shape, read above into d2. Step 5 found the column set, so the
 +; test here is of its set bit alone.
                  tst.b   d2
-                 bpl.s   ymxr_played
-                 move.w  #$0D00,d1
-                 move.b  d2,d1
-                 YMPUT   d1
+                 .if     YMXR_BUFFERED
+                 bpl.s   ymxr_shut
+@@ -98,7 +98,22 @@
+                 .if     YMXR_BUFFERED
+ ymxr_shut:      bsr.w   ymxr_bclose
+                 .endif
 +                bra.s   ymxr_played
  
 +; Steps 6 and 7 again, for the row whose envelope column step 5 found 0:
@@ -93,7 +95,7 @@
  ; The row is written: the claim list's entries of the row are performed
  ; now (SPEC.md 3.6, 4.2), and the next row is read, after every write this
  ; call makes, so no part of the advance's cost is between a host's clock
-@@ -373,6 +388,9 @@
+@@ -616,6 +631,9 @@
                  dc.w    q_24-ymxr_frame+2,24,q_25-ymxr_frame+2,25
                  dc.w    q_26-ymxr_frame+2,26,q_27-ymxr_frame+2,27
                  dc.w    q_28-ymxr_frame+2,28,q_29-ymxr_frame+2,29
