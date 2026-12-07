@@ -40,6 +40,24 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.32.0, 2026-12-07
+
+<https://github.com/odipar/YMXR/releases/tag/v0.32.0>, built from the
+commit tagged `v0.32.0`.
+
+Callbacks (#452), behind the player's switch `YMXR_CALLBACKS`, off by
+default. With it, each path of a timer handler ends in an `rte` and four
+bytes after it. Where `d1.l` and `d2.l` are both `YMXR` at the SNDH init,
+`a0` to `a3` are the callbacks of Timers A to D, and init writes a `jmp
+(xxx).l` over the `rte` of every handler of a timer the bound tune runs,
+for each address of 0 or above; an init without them writes the `rte`
+back (BINARIES.md 2.11). Each of the thirty-two cores has a twin with
+`-cb` before `.bin`, sixty-four in all, whose flags word sets bit 6, and
+`-callbacks` selects it in the SNDH and program writers. A twin is 638
+bytes larger on the plain core and 924 with the lookup, where it leaves
+512 bytes less page reach (BINARIES.md 2.1). The thirty-two cores without
+callbacks are 0.31.0's, byte for byte.
+
 ### 0.31.0, 2026-12-07
 
 <https://github.com/odipar/YMXR/releases/tag/v0.31.0>, built from the
