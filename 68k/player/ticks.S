@@ -161,6 +161,16 @@
                 .endif
                 .endm
 
+; The end of a handler's path: an rte, and with callbacks four bytes after
+; it, the room a jmp (xxx).l needs where init writes one over the rte to a
+; host's callback (init.S, ymxr_ends). The label \at is the rte's.
+                .macro  RETURN  at
+\at:            rte
+                .if     YMXR_CALLBACKS
+                dc.w    0,0
+                .endif
+                .endm
+
 ; A tick (SPEC.md 5): the place's row to the target, the place advanced;
 ; on the marker, the place to row RR, or the timer stopped. No register
 ; is used: the place is the write's operand, stepped in place. The
@@ -194,7 +204,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
 \{name}_last:
 \{name}_mark:
                 .if     YMXR_PCREL
@@ -206,7 +216,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x2
 \{name}_halt:   andi.b  #\keep,\ctrl.w
 ; The timer may have counted to zero again while this handler ran, which
 ; latches a tick the stop above does not withdraw: at a rate whose
@@ -218,7 +228,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x3
                 .if     YMXR_DEFER
 ; A start pending on the timer writes one word at the head of the last
 ; row's path, a bra.s here, so the source ends at its last row and the
@@ -268,7 +278,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
 ; The last row leaves the place where it is, so a select after this tick
 ; reads the last row again and stops the timer again.
 \{name}_last:
@@ -282,14 +292,14 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x2
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
                 COUNT   PERF_STOP,0
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x3
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
@@ -484,7 +494,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_AEOI=0
 \{name}_eoi:    move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
 ; The head of the path that ends a pass, as the general handler has it: a
 ; column's loop cell, the move's immediate, to its place, the loop word
 ; where the source repeats and a bra.s to the halt where it plays once.
@@ -506,14 +516,14 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x2
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
                 COUNT   PERF_STOP,0
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x3
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
@@ -543,7 +553,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
                 .if     YMXR_DEFER
 ; A start pending on the timer writes a bra.s here over the eori's first
 ; word: the row written last ends the source where it is the marker, row
@@ -578,7 +588,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
                 .if     YMXR_DEFER
 ; A start pending on the timer writes a bra.s here over the first word
 ; after the row's write: the one row is the last (SPEC.md 4.8).
@@ -629,6 +639,9 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_DEFER
 \{p}_HOOK       equ     \{name}_hook-\name
                 .endif
+\{p}_X1         equ     \{name}_x1-\name     ; the three ends
+\{p}_X2         equ     \{name}_x2-\name
+\{p}_X3         equ     \{name}_x3-\name
                 .endm
 
 ; An effect's installer, which the hook of 4.8 branches to at the tick
@@ -662,5 +675,5 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
                 .endm

@@ -244,9 +244,10 @@ the workspace sized by field 12 (5.2).
 ## 2. The SNDH core
 
 **2.1** The core is position-independent code: the player under three
-entries, with the procedures of 2.7 to 2.9. Thirty-two cores are assembled
-from one source, one for each setting of the player's five switches; a
-tool selects one by name and checks its flags word (2.3, 2.10).
+entries, with the procedures of 2.7 to 2.9. Sixty-four cores are
+assembled from one source, one for each setting of the player's six
+switches; a tool selects one by name and checks its flags word (2.3,
+2.10).
 
 | core | switches | flags word |
 |---|---|---|
@@ -283,6 +284,17 @@ every handler but those of a target of a sync, and begins a multiple of
 256 bytes past the first handler it copies. The frame's routines come
 before the first handler. The page area and the fallbacks of 5.6 follow
 the core's last byte (3.1).
+
+Each of the thirty-two has a twin with `-cb` before `.bin`, assembled with
+callbacks, `YMXR_CALLBACKS=1` (2.11). Its flags word is the original plus
+64: `YMXR_sndh-cb.bin` reads 68, and `YMXR_sndh-map-cb.bin` 84. Init of a
+core without them leaves every handler ending in `rte` and does not read
+`d1.l` or `d2.l`. `YMXR_sndh-cb.bin` is 638 bytes larger than
+`YMXR_sndh.bin`, and `YMXR_sndh-map-cb.bin` 924 bytes larger than
+`YMXR_sndh-map.bin`. The four bytes after each end are among the handlers
+of a core with the lookup in, so its twin leaves less reach past its last
+byte to the sources and the page area: 512 bytes less in
+`YMXR_sndh-map-cb.bin`.
 
 Every core reads the claim list of a bound tune (1.5 step 7) and performs
 its entries (SPEC.md 4.1.1): it claims each implicit timer at init and
@@ -334,6 +346,7 @@ in. The patched offsets count from the core's first byte and are even.
 | 3 | the deferred start (`YMXR_DEFER=1`, performance.md): the frame arms the start of SPEC.md 4.8, and the tick that reads the running source's last row performs it | this core under a tune whose effects byte sets bit 4, which init of a core with bit 3 clear reports -1 for (1.5) |
 | 4 | the lookup (`YMXR_MAP=1`, SPEC.md 1.10, 1.11, 3.1.7): the player reads bound tunes to version 11, a tick of a source through a transformation writes the transformation's entry for the source's key, a start and a recut run a source under a cut, and a start runs copy from frame | this core under a tune whose effects byte sets bit 5, 6 or 7, a tune of version 10, 11 or 12, which init of a core with bit 4 clear reports -1 for (1.5) |
 | 5 | 0 in every core of this release; set in a core of release 0.26.0 assembled with lazy claims (`YMXR_LAZY=1`, lazy.md), which claims the timer of each effect at the end of the call before the first row that runs the effect, keeps the timer's vector, control register, enable register and mask register at the claim, and restores them at stop | under a core of release 0.26.0, each timer of the claims byte left as the player sets it from its claim to exit |
+| 6 | callbacks (`YMXR_CALLBACKS=1`, 2.11): each path of a timer handler ends in an `rte` and four bytes after it, and init reads the callbacks of 2.7 | a callback that ends in `rte` and keeps every register it writes, where init is called with the callbacks |
 
 **2.4 The state byte**, at the offset in the field at 24: bit 0 is
 set from init's step 8 to exit's step 1, while a tune plays; bit 1 is set
@@ -354,7 +367,9 @@ loads on an even address, and the two bytes cover the rounding of 2.7
 step 4.
 
 **2.7 Init**, entered with `d0.w` the subtune `s`, 1 to `N`; every
-register is kept.
+register is kept. In a core with callbacks, where `d1.l` and `d2.l` are
+both `YMXR`, $594D5852, `a0`, `a1`, `a2` and `a3` are the addresses of
+the callbacks of Timers A, B, C and D (2.11).
 
 1. Where the state byte has bit 0 set, perform steps 1 to 4 of exit
    (2.8).
@@ -364,13 +379,21 @@ register is kept.
 3. Where `s` is outside 1 to `N`, `s` is 1. The bound tune is the core's
    address plus entry `s` of the subtune table.
 4. The workspace is at align(the core's address + the field at 32).
-5. Call the player's init with `a0` the bound tune and `a1` the workspace
-   (5.1). Where it reports -1, restore the vector at $60 kept at step 2
-   and return: the state byte is 0.
-6. Compute the claims byte (Terms) from the field at 8 of the bound tune,
+5. In a core with callbacks, write the callback of each effect: where
+   `d1.l` and `d2.l` are both `YMXR` and the field at 8 of the bound tune
+   sets the effect's bit, 0 to 3, the address of its timer's callback,
+   effects 0 to 3 on Timers A, D, B and C; -1 otherwise.
+6. Call the player's init with `a0` the bound tune and `a1` the workspace
+   (5.1). In a core with callbacks, it ends each path of every handler of
+   an effect in a `jmp (xxx).l` to the effect's callback where the
+   callback is 0 or above, and in an `rte` where it is negative (2.11).
+   Where it reports
+   -1, restore the vector at $60 kept at step 2 and return: the state
+   byte is 0.
+7. Compute the claims byte (Terms) from the field at 8 of the bound tune,
    clear the bit of each explicit timer, a timer the claim list names
    (1.1; SPEC.md 3.6), and keep it.
-7. Write 1 to the state byte.
+8. Write 1 to the state byte.
 
 The player keeps each explicit timer at its claim (5.3).
 
@@ -437,9 +460,28 @@ file (3) and reports the first condition met:
 | the row read through the program counter is selected and bit 2 of the flags word F is clear | `the core's flags at 22 read F, and the row read through the program counter asked for needs bit 2 set` |
 | the effects byte of a subtune sets bit 4 and bit 3 of the flags word F is clear | `the core's flags at 22 read F, and a subtune that defers a start needs bit 3 set` |
 | the effects byte of a subtune sets bit 5, 6 or 7 and bit 4 of the flags word F is clear | `the core's flags at 22 read F, and a subtune that maps a value, cuts a source or copies from frame needs bit 4 set` |
+| callbacks are selected and bit 6 of the flags word F is clear | `the core's flags at 22 read F, and the callbacks asked for need bit 6 set` |
 | the row read through the program counter is selected, the core's field at 26 is 0, and the file's bound tunes and sources end B bytes past the core's first byte, B above 32,767 (5.5) | `the tunes end B bytes past the core's first byte, and a tick that reads a row through the program counter reaches 32767` |
 | the row read through the program counter is selected, the core's field at 26 is F, above 0, and the file's bound tunes and sources end B bytes past the core's first byte plus F, B above 32,767 (2.1) | `the tunes end B bytes past the core's first handler, at F, and a tick that reads a row through the program counter reaches 32767` |
 | the core has the lookup in, its field at 26 is F, and a subtune's list needs an area of 5.6 that ends past the reach with its tables and the fallback of each effect of the list alone, B bytes past the core's first byte plus F | `the page area ends B bytes past the core's first handler, at F, and a tick's page read reaches 32767` |
+
+**2.11 Callbacks.** In a core with callbacks, whose flags word sets bit 6
+(2.3), each path of a timer handler ends in an `rte` and four bytes after
+it, the room a `jmp (xxx).l` needs. An init with callbacks (2.7) writes
+the `jmp` over the `rte` at every end of the handlers of a timer the bound
+tune runs an effect on, where the timer's address is 0 or above. A
+negative address leaves that timer's handlers ending in `rte`; a host
+passes -1. A timer the tune does not run is the host's (2.8), and its
+handlers keep the `rte`. An init without `YMXR` in both `d1.l` and `d2.l`
+writes the `rte` back at every end.
+
+A callback runs as the end of a tick: after the handler's end of
+interrupt, at the interrupt level the handler leaves, with every data and
+address register as the tick entered it. It ends in `rte` and keeps every
+register it writes. The `jmp` is 12 cycles, so a tick with a callback
+costs 12 cycles more than one without, and the callback's cycles. Note:
+a handler with the level drop (performance.md) ends at level 5, where a
+tick of any timer can nest inside the callback.
 
 ---
 
@@ -734,7 +776,7 @@ at 16.
    register; write bits 7 to 4 of TCDCR as the field at 24, bits 3 to 0
    as they are; clear bit 5 of IPRB; set bit 5 of IERB and of IMRB.
 
-Where init reports -1 (2.7 step 5), the clock is armed as above, each
+Where init reports -1 (2.7 step 6), the clock is armed as above, each
 tick's play returns at once (2.9), and the program runs until a key or
 `rows`.
 

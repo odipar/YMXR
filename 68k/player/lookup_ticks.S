@@ -56,7 +56,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
 \{name}_last:
 \{name}_mark:
                 .if     YMXR_PCREL
@@ -68,7 +68,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x2
 \{name}_halt:   bra.w   \halt                   ; a source that plays once
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst
@@ -127,7 +127,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
 \{name}_last:
                 .if     YMXR_PCREL
 \{name}_loop1:  move.w  #0,($12345678).l
@@ -146,7 +146,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x2
 \{name}_halt:   bra.w   \halt
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst
@@ -173,7 +173,7 @@
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
                 .endm
 
 ; Link the instances of a lookup kind the player has at init, in bank d6,
@@ -182,7 +182,8 @@
 ; compare and key addresses patched, and the page byte of page 0
 ; computed from the instance's address and its effect's reference and
 ; written into the instance and into the page-byte table at \kind(a4),
-; LOOK_KINDS bytes an effect. d0 to d2, a1 to a3 and a5 clobbered.
+; LOOK_KINDS bytes an effect; and with callbacks the instance's ends
+; written (ymxr_ends). d0 to d2, a1 to a3 and a5 clobbered.
                 .macro  LINKKEY p
                 lea     \{p}_KEY(a5),a3
                 move.l  a3,\{p}_KEYA(a5)
@@ -214,6 +215,10 @@
                 .if     \drop&YMXR_NEST
                 move.l  d3,\{p}_SR(a5)
                 .endif
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends
+                dc.w    \{p}_X1,\{p}_X2,0
+                .endif
                 LINKKEY \p
 .n\~:           lea     LOOK_KINDS(a2),a2
                 addq.w  #1,d2
@@ -241,6 +246,10 @@
                 .if     \counted
                 lea     \{p}_PTR1+PLACE_LO(a5),a3
                 move.l  a3,\{p}_CNT(a5)        ; the first place, compared
+                .endif
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends
+                dc.w    \{p}_X1,\{p}_X2,0
                 .endif
                 LINKKEY \p
 .n\~:           lea     LOOK_KINDS(a2),a2
@@ -323,6 +332,8 @@ KD_SIZE         equ     32
 \{p}_KEYA       equ     \{name}_key-\name-4     ; the key write's destination
 \{p}_PAGE       equ     \{name}_key-\name+2
 \{p}_SIZE       equ     \{name}_end-\name
+\{p}_X1         equ     \{name}_x1-\name     ; the two ends
+\{p}_X2         equ     \{name}_x2-\name
                 .if     YMXR_NEST
 \{p}_SR         equ     \{name}_sr-\name
                 .endif
@@ -387,7 +398,7 @@ LOOK_KINDS      equ     10
 ; e's pages. A step of 128 puts two effects on one residue, so such an
 ; instance has two bytes after its last instruction where its code is
 ; 128 bytes (TICKWL).
-LOOK_CODE       equ     96+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(42*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)
+LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(42*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2
                 .else

@@ -30,6 +30,15 @@ YMXR_AEOI       equ     0
                 .if     YMXR_AEOI&YMXR_NEST
                 .error  "YMXR_AEOI=1 requires YMXR_NEST=0"
                 .endif
+; Callbacks (BINARIES.md 2.11): each path of a timer handler ends in an
+; rte and four bytes after it, the room for a jmp (xxx).l init writes over
+; the rte to a host's callback, off unless the assembly defines it (rmac
+; -dYMXR_CALLBACKS=1). A player without them ends each path in an rte
+; alone, and its init leaves every end as it was.
+                .if     ^^defined YMXR_CALLBACKS
+                .else
+YMXR_CALLBACKS  equ     0
+                .endif
 ; Deferred starts (SPEC.md 4.8): a second bank of handlers, an installer
 ; an effect, and the frame's paths that arm, settle and drop a pending
 ; start, off unless the assembly defines it (rmac -dYMXR_DEFER=1). A core

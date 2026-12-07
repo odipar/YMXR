@@ -41,9 +41,10 @@ const Unit = 2
 // PackingFlags is the packer's flags.
 var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-cap"}
 
-// Tags is the tags ymxs-to-sndh reads, the two cores it selects between,
+// Tags is the tags ymxs-to-sndh reads, the switches that select the core,
 // and the clock asked for.
-var Tags = []string{"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs", "-vbl", "-tc"}
+var Tags = []string{"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs", "-callbacks", "-vbl",
+	"-tc"}
 
 // Rows is the row count a program stops after.
 var Rows = []string{"-r"}
@@ -403,6 +404,8 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 			// the claims filled in, read by FillOf below
 		case flag == "-carried":
 			options.Link = false
+		case flag == "-callbacks":
+			options.Callbacks = true
 		case flag == "-pcrel":
 			options.Ticks = sndh.Pcrel
 		case flag == "-abs":

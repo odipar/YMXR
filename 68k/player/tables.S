@@ -77,6 +77,13 @@ ymxr_timers:    TIMERAT $134,$FA19,ymxr_inst0,$07,$00
                 TIMERAT $110,$FA1D,ymxr_inst1,$07,$80
                 TIMERAT $120,$FA1B,ymxr_inst2,$07,$00
                 TIMERAT $114,$FA1D,ymxr_inst3,$70,$84
+; Each effect's callback, a long an effect: init ends every handler of
+; the effect in a jmp (xxx).l to it where it is 0 or above, and in an rte
+; where it is negative (init.S, ymxr_ends). The SNDH core's init writes
+; the four before the player's (BINARIES.md 2.7).
+                .if     YMXR_CALLBACKS
+ymxr_jumps:     dc.l    -1,-1,-1,-1
+                .endif
                 ENDPIECE effects_9
 
                 PIECE   several_2

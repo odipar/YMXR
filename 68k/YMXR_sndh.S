@@ -7,6 +7,13 @@
 ;   +4   exit
 ;   +8   play  one tune row
 ;
+; With callbacks (YMXR_CALLBACKS=1), init also installs them where d1.l
+; and d2.l are both 'YMXR': a0, a1, a2 and a3 are addresses for Timers A,
+; B, C and D, and init writes a jmp to each address of 0 or above over the
+; rte of every handler of that timer where the bound tune runs an effect
+; on it. A negative address leaves the timer's handlers ending in rte. A
+; callback ends in rte. An init without the magic writes the rte back.
+;
 ; Init saves timer vectors, control and interrupt bits, and vector $60.
 ; Exit restores vector $60 and the implicit timers claimed by this tune.
 ; Timers outside the tune remain available to the host. Data registers
@@ -28,6 +35,7 @@
 ;          bit 3  deferred starts, YMXR_DEFER=1; required by effects bit 4
 ;          bit 4  optional lookups, YMXR_MAP=1; required by effects bit 5
 ;          bit 5  0; lazy claims, YMXR_LAZY=1, in release 0.26.0
+;          bit 6  callbacks, YMXR_CALLBACKS=1
 ;   +24  state-byte offset: bit 0 while playing, bit 1 after a tune ends
 ;   +26  source-reach origin: first handler with lookup support, else 0
 ;   +28  patched subtune-table offset: word count, then one long per tune
@@ -40,10 +48,15 @@
 ; signed-word reach of the origin at +26. Init aligns workspace to four
 ; bytes; tools reserve two extra bytes for an SNDH loaded even.
 
-; The lookup switch, read before the player is included below.
+; The lookup and callback switches, read before the player is included
+; below.
                 .if     ^^defined YMXR_MAP
                 .else
 YMXR_MAP        equ     0
+                .endif
+                .if     ^^defined YMXR_CALLBACKS
+                .else
+YMXR_CALLBACKS  equ     0
                 .endif
 
 ; The bounds of a piece, for the pieces of this code before the player's:
@@ -58,9 +71,10 @@ sndh_core:
                 dc.w    1
                 dc.w    YMXR_VERSION
                 dc.w    YMXR_FIXED
-                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)
+                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)
                                         ; flags: monitor, lean, PC-relative,
-                                        ; deferred start, optional lookup
+                                        ; deferred start, optional lookup,
+                                        ; callbacks
                 dc.w    sndh_state-sndh_core
                 dc.w    (ymxr_handlers-sndh_core)*YMXR_MAP ; where the reach is
                                         ; measured from
@@ -100,6 +114,18 @@ SAV_SIZE        equ     28
 .ier\~:         btst    #\bit,\kept+2(a5)
                 beq.s   .no\~
                 bset    #\bit,(\ier+12).w
+.no\~:
+                .endm
+
+; 'YMXR', the magic init reads in d1.l and d2.l before it reads callbacks.
+MAGIC_YMXR      equ     $594D5852
+
+; The callback of the bound tune's effect i, where the tune runs it: the
+; address in the register at slot bytes into init's saved registers.
+                .macro  JUMP    i,slot
+                btst    #\i,d6
+                beq.s   .no\~
+                move.l  \slot(sp),\i*4(a3)
 .no\~:
                 .endm
 
@@ -224,6 +250,32 @@ sndh_init:
                 bsr     sndh_workspace
                 moveq   #0,d6
                 move.b  TF_EFFECTS(a0),d6       ; kept through the call
+
+; The callbacks, a long an effect (tables.S, ymxr_jumps), which the
+; player's init writes over the end of each handler: where d1.l and d2.l
+; were both MAGIC_YMXR at the call, a0 to a3 were the addresses for Timers
+; A to D, and each effect the bound tune runs has its timer's address.
+; Every other entry is -1, an rte, so an init without the magic writes
+; the rte back where an earlier one wrote a jmp.
+                .if     YMXR_CALLBACKS
+                PIECE   effects_11
+                lea     ymxr_jumps(pc),a3
+                moveq   #-1,d0
+                move.l  d0,(a3)
+                move.l  d0,4(a3)
+                move.l  d0,8(a3)
+                move.l  d0,12(a3)
+                cmpi.l  #MAGIC_YMXR,4(sp)       ; d1
+                bne.s   .plain
+                cmpi.l  #MAGIC_YMXR,8(sp)       ; d2
+                bne.s   .plain
+                JUMP    0,32                    ; effect 0, Timer A, a0
+                JUMP    1,44                    ; effect 1, Timer D, a3
+                JUMP    2,36                    ; effect 2, Timer B, a1
+                JUMP    3,40                    ; effect 3, Timer C, a2
+.plain:
+                ENDPIECE effects_11
+                .endif
                 .if     YMXR_MAP
                 suba.l  a2,a2                   ; the page area, or 0 where
                 move.l  sndh_pages(pc),d0       ; the tool reserved none

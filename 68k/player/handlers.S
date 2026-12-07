@@ -621,6 +621,8 @@ ymxr_w_lg1_1 equ     ymxr_refat+2
                 LHALT   ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4
                 LHALT   ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0
                 LHALT   ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5
+LHALT_X1        equ     ymxr_lhalt0_x1-ymxr_lhalt0    ; the end
+LHALT_SIZE      equ     ymxr_lhalt1-ymxr_lhalt0
                 .endif
 
                 .if     YMXR_DEFER
@@ -1209,6 +1211,9 @@ TICK_ONCEW      equ     $6000|(ymxr_tick0_halt-ymxr_tick0_mark-2)
 TICK_SR         equ     ymxr_tick0_sr-ymxr_tick0      ; the level it drops
                 .endif
 TICK_SIZE       equ     ymxr_e_effect0_2-ymxr_tick0
+TICK_X1         equ     ymxr_tick0_x1-ymxr_tick0      ; the three ends (RETURN)
+TICK_X2         equ     ymxr_tick0_x2-ymxr_tick0
+TICK_X3         equ     ymxr_tick0_x3-ymxr_tick0
 
 ; The counted handler, the same way: the register it selects, the place,
 ; the address of the place, the last row's place and the address of the
@@ -1224,6 +1229,9 @@ TICKC_CELL      equ     ymxr_cnt0_mark-ymxr_cnt0+2
 TICKC_LAST      equ     ymxr_cnt0_mark-ymxr_cnt0
 TICKC_ONCEW     equ     $6000|(ymxr_cnt0_halt-ymxr_cnt0_mark-2)
 TICKC_SIZE      equ     ymxr_e_counted0_1-ymxr_cnt0
+TICKC_X1        equ     ymxr_cnt0_x1-ymxr_cnt0
+TICKC_X2        equ     ymxr_cnt0_x2-ymxr_cnt0
+TICKC_X3        equ     ymxr_cnt0_x3-ymxr_cnt0
 
 ; A square's handler, the same way: the register it selects, the row it
 ; is at, the two rows' difference, and the address of the row it
@@ -1234,6 +1242,7 @@ SQ_MASK         equ     ymxr_sq0_tog-ymxr_sq0+3
 SQ_PTR          equ     ymxr_sq0_tog-ymxr_sq0+4
 SQ_SR           equ     ymxr_sq0_sel-ymxr_sq0+8
 SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
+SQ_X1           equ     ymxr_sq0_x1-ymxr_sq0          ; the end
 
 ; A one-row source's handler: the register it selects and the row it
 ; writes, both immediates a start puts there, those two fields alone.
@@ -1241,6 +1250,7 @@ ONE_SEL         equ     ymxr_one0_sel-ymxr_one0+2
 ONE_VAL         equ     ymxr_one0_sel-ymxr_one0+4
 ONE_SR          equ     ymxr_one0_sel-ymxr_one0+8
 ONE_SIZE        equ     ymxr_e_one0_1-ymxr_one0
+ONE_X1          equ     ymxr_one0_x1-ymxr_one0
 
                 TWAT    TW2,ymxr_two0
                 TWAT    TW3,ymxr_three0
@@ -1276,6 +1286,9 @@ TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
                 .endif
                 .if     (ymxr_syn0_ptr1-ymxr_syn0)<>(ymxr_env0_ptr1-ymxr_env0)
                 .error  "the handler of a target of a sync has its place apart from TWC"
+                .endif
+                .if     (ymxr_syn0_x1-ymxr_syn0)<>TWC_X1
+                .error  "the handler of a target of a sync has its ends apart from TWC"
                 .endif
 ; The head's registers, which a start writes (sync.S, ymxr_syncwide): the
 ; fine register in the long of its 2, write 1, and in the long the fine
@@ -1361,6 +1374,8 @@ INST_CNT        equ     ymxr_inst0_cnt-ymxr_inst0+3
 INST_VEC        equ     ymxr_inst0_vec-ymxr_inst0+2
 INST_SEL        equ     ymxr_inst0_sel-ymxr_inst0+3   ; a control register for one timer
 INSTS_SEL       equ     ymxr_inst1_sel-ymxr_inst1+3   ; one that two timers share
+INST_X1         equ     ymxr_inst0_x1-ymxr_inst0      ; the end, of each of the
+INSTS_X1        equ     ymxr_inst1_x1-ymxr_inst1      ; two layouts
                 .endif
 
 ; Every handler that steps a place keeps it at one offset, which a start

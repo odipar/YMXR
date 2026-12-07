@@ -68,14 +68,14 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 | `ym-to-ymxr` | a dump | a tune file (SPEC.md 3.3) | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | a dump | a structure of one tune | `-rRR`, `-r` |
 | `ymxs-to-ymxr` | the structures of the files named, or of standard input | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
-| `ymxs-to-sndh` | the structures of the files named, or of standard input | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
+| `ymxs-to-sndh` | the structures of the files named, or of standard input | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
 | `ymxs-to-prg` | the structures of the files named, or of standard input | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS` and `-pal` |
 | `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
 | `ymxr-trace` | a tune file | the record of SPEC.md 7 | `-rROWS` |
 | `ymxr-layout` | a multi file, a bound tune, an SNDH file or a program | the record of BINARIES.md 6 | - |
 | `ymxr-bind` | a tune file | a bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
 | `ymxr-multi` | the tune files named | a multi file | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
-| `ymxr-sndh` | the tune files and multi files named, or one on standard input | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
+| `ymxr-sndh` | the tune files and multi files named, or one on standard input | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
 | `ymxr-prg` | an SNDH file, or the tune files and multi files named or one on standard input | a TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, and for a tune file or a multi file the flags of `ymxr-sndh` |
 | `ymxs-check` | a structure | the text read (YMXS, doc/tools.md 6) | - |
 | `ymxs-merge` | structures, one after another | a structure of their tunes (YMXS, doc/tools.md 8) | - |
@@ -508,17 +508,17 @@ the summary line is `ymxs-to-ymxr: N tunes in a multi file, B bytes`,
 and a multi of 100 tunes or more is the error of 11.2, exit 1.
 
 **7.5 `ymxs-to-sndh`.** The flags are those of 7.4 and `-tTITLE`,
-`-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-lazy` and
-`-restore[G]` (4.8), `-vbl`, `-tc` and `-carried`, which writes the full
-core as 12.1 defines. The output is the SNDH file of section 12 around the
-tune files of 7.3, one subtune a tune in the multi's order, with: the
-title `-tTITLE`, or the first tune's title, `(untitled)` where blank; the
-composer `-cCOMPOSER`, or the first tune's where present after stripping;
-the converter `-wWRITER`, or the first tune's writer where present after
-stripping, the default of 12.1 where both are blank; the subtune names the
-titles, `(untitled)` where blank, where the multi has more than one tune.
-The errors of 12.2 are exit 1. The report is that of 7.3 alone; the tool
-omits a summary line.
+`-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`,
+`-callbacks`, `-lazy` and `-restore[G]` (4.8), `-vbl`, `-tc` and
+`-carried`, which writes the full core as 12.1 defines. The output is the
+SNDH file of section 12 around the tune files of 7.3, one subtune a tune
+in the multi's order, with: the title `-tTITLE`, or the first tune's
+title, `(untitled)` where blank; the composer `-cCOMPOSER`, or the first
+tune's where present after stripping; the converter `-wWRITER`, or the
+first tune's writer where present after stripping, the default of 12.1
+where both are blank; the subtune names the titles, `(untitled)` where
+blank, where the multi has more than one tune. The errors of 12.2 are exit
+1. The report is that of 7.3 alone; the tool omits a summary line.
 
 **7.6 `ymxs-to-prg`.** The flags are those of 7.5, `-rROWS`, ROWS the
 rows the program plays, 0 by default, and `-pal` as 13.1 defines it. The
@@ -751,30 +751,31 @@ core the switches select: `-perf` the core with the raster monitor in;
 `-lean` the core whose ticks omit the interrupt-level drop and the
 end-of-interrupt write (performance.md); `-pcrel` the core whose ticks
 read a row through the program counter and `-abs` the core whose ticks
-read an absolute address (BINARIES.md 5.5); and several together the core
-that is those. `-lazy` and `-restore[G]` fill in the claims and restores
-of the implicit timers of each subtune (4.8). Where neither `-pcrel` nor
-`-abs` is passed the tool reads the file's last bound tune against the
-core's first byte plus its field at 26, where its handlers begin
-(BINARIES.md 2.2): within 32,767 bytes it writes the core that reads
-through the program counter, and further off the core that reads an
-address. Deferred-start support is selected when any subtune sets effects
-bit 4; lookup support is selected when any subtune sets bit 5. Other files
-use the smaller cores without those features (BINARIES.md 2.1). The tool
-links the core for the set by default, keeping the blocks the subtunes use
-(LINKER.md). `-carried` writes the full core selected by the switches. All
-three writers accept the former `-link` flag. `-carried` selects the full
-core when both flags are passed. On a core with the lookup the tool
-reserves the page area right after the core, the largest a subtune's list
-needs within the reach of the core's first handler: a table of T bytes for
-each effect and form of the list, T the transformations, 256 bytes for
-each page it fills and for each page of the fallbacks of the effects whose
-pages pass the reach, and 255 more; and patches the core's field at 36
-with its offset (BINARIES.md 3.1, 5.6). The clock defaults to Timer C
-where the tunes leave it free. `-perf` defaults to the VBL for the raster
-monitor (performance.md). `-vbl` or `-tc` selects the clock explicitly. On
-a set of several subtunes, `-vbl` and `-perf` require every subtune to
-play at 50 Hz. A set with another rate needs Timer C free for playback. A
+read an absolute address (BINARIES.md 5.5); `-callbacks` the twin with
+callbacks (BINARIES.md 2.11); and several together the core that is those.
+`-lazy` and `-restore[G]` fill in the claims and restores of the implicit
+timers of each subtune (4.8). Where neither `-pcrel` nor `-abs` is passed
+the tool reads the file's last bound tune against the core's first byte
+plus its field at 26, where its handlers begin (BINARIES.md 2.2): within
+32,767 bytes it writes the core that reads through the program counter,
+and further off the core that reads an address. Deferred-start support is
+selected when any subtune sets effects bit 4; lookup support is selected
+when any subtune sets bit 5. Other files use the smaller cores without
+those features (BINARIES.md 2.1). The tool links the core for the set by
+default, keeping the blocks the subtunes use (LINKER.md). `-carried`
+writes the full core selected by the switches. All three writers accept
+the former `-link` flag. `-carried` selects the full core when both flags
+are passed. On a core with the lookup the tool reserves the page area
+right after the core, the largest a subtune's list needs within the reach
+of the core's first handler: a table of T bytes for each effect and form
+of the list, T the transformations, 256 bytes for each page it fills and
+for each page of the fallbacks of the effects whose pages pass the reach,
+and 255 more; and patches the core's field at 36 with its offset
+(BINARIES.md 3.1, 5.6). The clock defaults to Timer C where the tunes
+leave it free. `-perf` defaults to the VBL for the raster monitor
+(performance.md). `-vbl` or `-tc` selects the clock explicitly. On a set
+of several subtunes, `-vbl` and `-perf` require every subtune to play at
+50 Hz. A set with another rate needs Timer C free for playback. A
 mixed-rate set uses one Timer C callback rate and advances each subtune at
 its recorded rate (BINARIES.md 3.4). `-vbl` and `-tc` together are `-vbl
 and -tc name two clocks`, exit 2. A single tune or all-50 Hz set that
@@ -809,8 +810,9 @@ and this binds at W`, W the version the tune binds at; `the core's flags
 at 22 read F, and the raster monitor asked for needs bit 0 set`; `... the
 lean tick asked for needs bit 1 set`, `... the row read through the
 program counter asked for needs bit 2 set`, `... a subtune that defers a
-start needs bit 3 set`, or `... a subtune that maps a value, cuts a source
-or copies from frame needs bit 4 set`.
+start needs bit 3 set`, `... a subtune that maps a value, cuts a source or
+copies from frame needs bit 4 set`, or `... the callbacks asked for need
+bit 6 set`.
 
 **12.4 The report:** the heading `the core: <file>, B bytes` under
 `-carried`, and `the core: <file> linked for the set, B bytes of C` and
@@ -824,23 +826,25 @@ that read a row through an absolute address: the tunes end past the 32767
 bytes a displacement reaches` where the tool chose it (12.1), `the
 deferred start in: a subtune defers a start` where the core has it, and
 `the lookup in: a subtune maps a value, cuts a source or copies from
-frame` where the core has it, `-lazy, each implicit timer claimed at the
-first row that runs its effect` where that was passed, and `-restoreG,
-each implicit timer restored at a Stop followed by G frames or more before
-its effect runs again` where `-restore[G]` was passed, G its gap, `1
-frame` for G 1, joined by `; `; the heading `the tags: TITL <title>`, then
-`, COMM <composer>` where present, `, CONV <converter>`, `, <clock><rate>`
-and `, FLAG ~<letters>`, then `, !#SN with N names` for several subtunes;
-a row a subtune, its name or `the tune`, `B bytes bound to B2, its table
-in image I`, B the tune file's bytes, B2 the bound tune's, I the number of
-its image from 1; the heading `the images: N images of B bytes, DTX's
-reader once a set of tunes that share one` with a row an image, `image I`,
-`<shape>, N tunes`, the shape `DTX3 at unit K, values of W`, W the width
-of a value in bytes, and `DTX3 at unit K, C columns, values of W` for a
-table of C columns, 34 or 38 (BINARIES.md 1.4); the heading `the file: B
-bytes, the core C, the images I, the tunes T, the workspace and the rest
-W`, C, I, T and W the bytes of the core, the images, the bound tunes, and
-the remainder. The summary line is `ymxr-sndh: B bytes, N subtunes`.
+frame` where the core has it, `-callbacks, the room after each handler's
+rte for a jmp to a host's callback` where the core has it, `-lazy, each
+implicit timer claimed at the first row that runs its effect` where that
+was passed, and `-restoreG, each implicit timer restored at a Stop
+followed by G frames or more before its effect runs again` where
+`-restore[G]` was passed, G its gap, `1 frame` for G 1, joined by `; `;
+the heading `the tags: TITL <title>`, then `, COMM <composer>` where
+present, `, CONV <converter>`, `, <clock><rate>` and `, FLAG ~<letters>`,
+then `, !#SN with N names` for several subtunes; a row a subtune, its name
+or `the tune`, `B bytes bound to B2, its table in image I`, B the tune
+file's bytes, B2 the bound tune's, I the number of its image from 1; the
+heading `the images: N images of B bytes, DTX's reader once a set of tunes
+that share one` with a row an image, `image I`, `<shape>, N tunes`, the
+shape `DTX3 at unit K, values of W`, W the width of a value in bytes, and
+`DTX3 at unit K, C columns, values of W` for a table of C columns, 34 or
+38 (BINARIES.md 1.4); the heading `the file: B bytes, the core C, the
+images I, the tunes T, the workspace and the rest W`, C, I, T and W the
+bytes of the core, the images, the bound tunes, and the remainder. The
+summary line is `ymxr-sndh: B bytes, N subtunes`.
 
 ---
 
