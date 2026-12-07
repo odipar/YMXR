@@ -40,6 +40,25 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.30.0, 2026-12-07
+
+<https://github.com/odipar/YMXR/releases/tag/v0.30.0>, built from the
+commit tagged `v0.30.0`.
+
+DTX 0.15.0 and MAAT 0.2.1. A DTX5 payload has a byte for each live column
+after its stream records, the column's depth: the most calls its stream
+has open at once. D is the deepest of them, or 1 where each is 0. The
+state block of a DTX5 table is DTX4's plus a stack of 4 bytes for each
+call of a column's depth, against 8 D bytes a live column under 0.29.0.
+Over the ten tunes of dtx5.md at unit 2 on the writer's ring the stacks
+are 3,612 bytes against 10,576, and file and state block together 6,704
+bytes less. A call costs 14 or 16 cycles more to open and 4 more to
+close, and the p99 of the play call summed over the ten tunes is 0.1% to
+0.6% higher. dtx5.md has the figures of this release's DTX5. A reader
+rejects a DTX5 table that 0.29.0 wrote, with `D is X, the deepest of the
+slots' depths or 1, not Y`, and the tune converts again from its YMXS or
+its dump. The 68000 player is 0.29.0's.
+
 ### 0.29.0, 2026-12-06
 
 <https://github.com/odipar/YMXR/releases/tag/v0.29.0>, built from the
