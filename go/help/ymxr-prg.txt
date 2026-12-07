@@ -16,6 +16,8 @@ flags:
               Timer C on another
   -vbl        play from the VBL
   -tc         play from Timer C
+  -fill[N]    the buffered core, and a key loop that fills a ring of N
+              bytes through its advance; N is 8192 where absent
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 
@@ -30,6 +32,8 @@ flags of a tune file or a multi file, as ymxr-sndh reads them:
   -abs        the core whose ticks read a row through an address
   -callbacks  the core with the room after each handler's rte for a
               jmp to a host's callback (BINARIES.md 2.11)
+  -buffered   the core with the ring of frame commands, which an
+              advance fills ahead of play (BINARIES.md 2.12)
   -lazy       claim each implicit timer at the end of the call before the
               first row that runs its effect, an entry of the claim list
   -restore[G] restore each implicit timer at a Stop followed by G frames

@@ -242,10 +242,10 @@ final class Ymxs {
         "-cap"};
 
     /** The tags {@code ymxs-to-sndh} reads, the switches that select the
-     *  core among the sixty-four (BINARIES.md 2.1), and the clock asked
+     *  core among the seventy-two (BINARIES.md 2.1), and the clock asked
      *  for. */
     static final String[] TAGS = {"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs",
-        "-callbacks", "-vbl", "-tc"};
+        "-callbacks", "-buffered", "-vbl", "-tc"};
 
     /** The row count {@code ymxs-to-prg} reads. */
     static final String[] ROWS = {"-r"};

@@ -43,8 +43,37 @@ var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-
 
 // Tags is the tags ymxs-to-sndh reads, the switches that select the core,
 // and the clock asked for.
-var Tags = []string{"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs", "-callbacks", "-vbl",
-	"-tc"}
+var Tags = []string{"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs", "-callbacks",
+	"-buffered", "-vbl", "-tc"}
+
+// Fill is the flag that asks a program for the ring: -fill, or -fillN
+// for a ring of N bytes.
+var Fill = []string{"-fill"}
+
+// FillOfRing is the ring's bytes a -fill flag sets, 0 where the call has no
+// such flag; a call with a number that is not one is wrong (exit 2).
+func FillOfRing(t *tool.Tool, args []string) int {
+	bytes := 0
+	for _, flag := range args {
+		if !strings.HasPrefix(flag, Fill[0]) {
+			continue
+		}
+		n := flag[len(Fill[0]):]
+		if n == "" {
+			bytes = sndh.FillBytes
+			continue
+		}
+		at, err := strconv.Atoi(n)
+		if err != nil {
+			t.Usage("-fill reads a number of bytes: " + flag)
+		}
+		if at < 1 {
+			t.Usage("-fill reads a number of bytes, 1 or more: " + flag)
+		}
+		bytes = at
+	}
+	return bytes
+}
 
 // Rows is the row count a program stops after.
 var Rows = []string{"-r"}
@@ -406,6 +435,9 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 			options.Link = false
 		case flag == "-callbacks":
 			options.Callbacks = true
+		case flag == "-buffered" || strings.HasPrefix(flag, "-fill"):
+			// -fill, a flag of ymxs-to-prg, fills a ring of a buffered core
+			options.Buffered = true
 		case flag == "-pcrel":
 			options.Ticks = sndh.Pcrel
 		case flag == "-abs":

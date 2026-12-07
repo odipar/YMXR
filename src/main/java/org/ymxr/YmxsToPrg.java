@@ -28,18 +28,22 @@ public final class YmxsToPrg {
     public static void main(String[] args) {
         Help.of("ymxs-to-prg", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxs-to-prg", flags, Ymxs.PACKING);
+        Tool tool = Tool.of("ymxs-to-prg", flags, Sndh.read(Ymxs.PACKING, Prg.FILL));
         List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Ymxs.ROWS, Sndh.LINKS, Sndh.FILLS,
-                Ymxs.CLOCKS);
+                Ymxs.CLOCKS, Prg.FILL);
         Report report = new Report(tool.reports());
         long rows = Ymxs.rows(tool, flags, 0);
+        int ring = Prg.fill(tool, flags);
         boolean pal = Ymxs.pal(tool, flags);
         Multi multi = Ymxs.read(tool, files);
         byte[] sndh = YmxsToSndh.of(tool, multi, flags, report);
         byte[] program;
         try {
             program = Prg.of(sndh, rows, Ymxs.asked(tool, flags), pal);
+            if (ring > 0) {
+                program = Prg.filled(program, sndh, ring);
+            }
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

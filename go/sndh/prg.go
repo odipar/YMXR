@@ -24,6 +24,10 @@ import (
 //	14      2      the rate, rows a second, patched here from the clock tag
 //	16      4      the rows to play, patched here; 0 plays on until a key stops it
 //	20      4      the core's offset from the SNDH file's first byte, patched here
+//	24      2      the prescaler, TCDCR's nibble, patched here
+//	26      2      the timer's count, 1 to 255 or 0 for 256, patched here
+//	28      2      the timer's rate, the ticks a row is counted against
+//	30      4      the ring's bytes where flag bit 3 is set, patched here
 
 var stubMagic = []byte{'Y', 'M', 'X', 'T'}
 
@@ -40,7 +44,8 @@ const (
 	stubPrescalerAt  = 24
 	stubCountAt      = 26
 	stubTicksAt      = 28
-	stubLength       = 30
+	StubRingAt       = 30
+	stubLength       = 34
 )
 
 // Timer is the timer the stub arms for a rate (BINARIES.md 4.10): the
@@ -100,6 +105,47 @@ const FlagVBL = 2
 // and from Timer C on another, read as the stub starts a subtune. Set
 // where -pal is passed and FlagVBL is clear; the set plays at 50 Hz.
 const FlagPAL = 4
+
+// FlagFill is flag bit 3: the program's key loop fills a ring of frame
+// commands through the advance of a buffered core (BINARIES.md 2.12,
+// 4.11), of the bytes at StubRingAt. Set where -fill is passed.
+const FlagFill = 8
+
+// FillBytes is the ring's bytes where -fill names none, and MostRing the
+// most a ring has, since its indices are words.
+const (
+	FillBytes = 8192
+	MostRing  = 65536
+)
+
+// PrgBssAt is where the PRG header records the BSS's bytes, which the
+// program stub's ring is, two bytes more so that it begins on an even
+// address.
+const PrgBssAt = 10
+
+// Filled is the program around file with its key loop filling a ring of
+// bytes bytes through the advance of the file's buffered core
+// (BINARIES.md 4.11). It is an error where the core under the file is not
+// buffered, or the ring is under a frame and a wrap or over MostRing
+// bytes.
+func Filled(prg, file []byte, bytes int) ([]byte, error) {
+	core := len(prg) - 4 - len(file) + ymxr.GetLong(prg, Header+stubCoreAt)
+	flags := ymxr.GetWord(prg, core+CoreFlagsAt)
+	if flags&CoreBuffered == 0 {
+		return nil, fmt.Errorf("-fill needs an SNDH file on a buffered core, and the"+
+			" core's flags read %d: -buffered writes one", flags)
+	}
+	least := ymxr.GetWord(prg, core+CoreFrameAt) + 2
+	if bytes < least || bytes > MostRing {
+		return nil, fmt.Errorf("-fill%d: the ring is %d to %d bytes, a frame and a wrap"+
+			" at least", bytes, least, MostRing)
+	}
+	out := append([]byte(nil), prg...)
+	ymxr.PutWord(out, Header+StubFlagsAt, ymxr.GetWord(out, Header+StubFlagsAt)|FlagFill)
+	ymxr.PutLong(out, Header+StubRingAt, bytes)
+	ymxr.PutLong(out, PrgBssAt, bytes+2)
+	return out, nil
+}
 
 // The PRG header's bytes, and its magic.
 const (

@@ -31,6 +31,7 @@ import org.ymxs.tool.Tool;
  *  24      2      the prescaler, TCDCR's nibble, patched here
  *  26      2      the timer's count, 1 to 255 or 0 for 256, patched here
  *  28      2      the timer's rate, the ticks a row is counted against
+ *  30      4      the ring's bytes where flag bit 3 is set, patched here
  * </pre>
  */
 final class Prg {
@@ -48,7 +49,8 @@ final class Prg {
     static final int STUB_PRESCALER_AT = 24;
     static final int STUB_COUNT_AT = 26;
     static final int STUB_TICKS_AT = 28;
-    static final int STUB_DESCRIPTOR = 30;
+    static final int STUB_RING_AT = 30;
+    static final int STUB_DESCRIPTOR = 34;
 
     /** Flag bit 1: play from the VBL. Set where the clock tag names the
      *  VBL, where the `FLAG` letters claim Timer C, since the stub then
@@ -63,6 +65,22 @@ final class Prg {
      *  {@code -pal} is passed and {@link #FLAG_VBL} is clear; the set
      *  plays at 50 Hz. */
     static final int FLAG_PAL = 4;
+
+    /** Flag bit 3: the program's key loop fills a ring of frame commands
+     *  through the advance of a buffered core (BINARIES.md 2.12, 4.11),
+     *  of the bytes at {@link #STUB_RING_AT}. Set where {@code -fill} is
+     *  passed. */
+    static final int FLAG_FILL = 8;
+
+    /** The flag of the ring: {@code -fill}, or {@code -fillN}
+     *  for a ring of N bytes. */
+    static final String[] FILL = {"-fill"};
+
+    /** The ring's bytes where {@code -fill} names none. */
+    static final int FILL_BYTES = 8192;
+
+    /** The most bytes a ring has: its indices are words. */
+    static final int MOST_RING = 65536;
 
     /** The timer the stub arms for a rate (BINARIES.md 4.10): the
      *  prescaler, TCDCR's nibble; the count, 1 to 256; and the ticks a
@@ -111,6 +129,11 @@ final class Prg {
     /** The PRG header's bytes, and its magic. */
     static final int HEADER = 28;
     static final int PRG_MAGIC = 0x601A;
+
+    /** Where the PRG header records the BSS's bytes, which the program
+     *  stub's ring is, two bytes more so that it begins on an even
+     *  address. */
+    static final int PRG_BSS_AT = 10;
 
     /** Where the tag block begins in an SNDH file, past the entry triple:
      *  its SNDH, then the tags. */
@@ -236,6 +259,61 @@ final class Prg {
         return prg;
     }
 
+    /** The ring's bytes a {@code -fill} flag sets, 0 where the call has no
+     *  such flag; a call with a number that is not one is wrong (exit
+     *  2). */
+    static int fill(Tool tool, List<String> flags) {
+        int bytes = 0;
+        for (String flag : flags) {
+            if (!flag.startsWith(FILL[0])) {
+                continue;
+            }
+            String n = flag.substring(FILL[0].length());
+            if (n.isEmpty()) {
+                bytes = FILL_BYTES;
+                continue;
+            }
+            try {
+                bytes = Integer.parseInt(n);
+            } catch (NumberFormatException wrong) {
+                throw tool.usage("-fill reads a number of bytes: " + flag);
+            }
+            if (bytes < 1) {
+                throw tool.usage("-fill reads a number of bytes, 1 or more: " + flag);
+            }
+        }
+        return bytes;
+    }
+
+    /**
+     * The program around {@code sndh} with its key loop filling a ring of
+     * {@code bytes} bytes through the advance of the file's buffered core
+     * (BINARIES.md 4.11).
+     *
+     * @throws IllegalArgumentException where the core under the file is
+     *     not buffered, or the ring is under a frame and a wrap or over
+     *     {@link #MOST_RING} bytes
+     */
+    static byte[] filled(byte[] prg, byte[] sndh, int bytes) {
+        int core = prg.length - 4 - sndh.length + Tune.getLong(prg, HEADER + STUB_CORE_AT);
+        int flags = Tune.getWord(prg, core + Sndh.CORE_FLAGS_AT);
+        if ((flags & Sndh.CORE_BUFFERED) == 0) {
+            throw new IllegalArgumentException("-fill needs an SNDH file on a buffered core,"
+                    + " and the core's flags read " + flags + ": -buffered writes one");
+        }
+        int least = Tune.getWord(prg, core + Sndh.CORE_FRAME_AT) + 2;
+        if (bytes < least || bytes > MOST_RING) {
+            throw new IllegalArgumentException("-fill" + bytes + ": the ring is " + least
+                    + " to " + MOST_RING + " bytes, a frame and a wrap at least");
+        }
+        byte[] out = prg.clone();
+        Tune.putWord(out, HEADER + STUB_FLAGS_AT,
+                Tune.getWord(out, HEADER + STUB_FLAGS_AT) | FLAG_FILL);
+        Tune.putLong(out, HEADER + STUB_RING_AT, bytes);
+        Tune.putLong(out, PRG_BSS_AT, bytes + 2);
+        return out;
+    }
+
     /** What the program was made of: the file under it, the stub's bytes,
      *  and what the stub was patched with. */
     static void made(Report report, byte[] sndh, byte[] prg, long rows, Sndh.Asked asked) {
@@ -257,6 +335,11 @@ final class Prg {
                 : String.valueOf(rows));
         report.row("it plays from", mixed ? "Timer C at the subtunes\047 rates"
                 : from(tags, flags, asked));
+        if ((flags & FLAG_FILL) != 0) {
+            report.row("the key loop", "fills a ring of "
+                    + Report.count(Tune.getLong(prg, HEADER + STUB_RING_AT), "byte", "bytes")
+                    + " through the advance of the buffered core");
+        }
         report.row("the screen", "cleared before the banner");
         report.say("the program: " + Report.count(prg.length, "byte", "bytes"));
     }
@@ -481,10 +564,12 @@ final class Prg {
     public static void main(String[] args) {
         Help.of("ymxr-prg", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-prg", flags, Ymxs.ROWS);
+        Tool tool = Tool.of("ymxr-prg", flags, Sndh.read(Ymxs.ROWS, FILL));
         List<String> files = Ymxs.files(flags);
-        Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS, Ymxs.TAGS, Sndh.LINKS, Sndh.FILLS);
+        Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS, Ymxs.TAGS, Sndh.LINKS, Sndh.FILLS,
+                FILL);
         long rows = Ymxs.rows(tool, flags, 0);
+        int ring = fill(tool, flags);
         Sndh.Asked asked = Ymxs.asked(tool, flags);
         boolean pal = Ymxs.pal(tool, flags);
         Sndh.Call call = Sndh.call(tool, flags);
@@ -504,7 +589,8 @@ final class Prg {
         if (one != null && !Sndh.tunes(one)) {
             for (String flag : flags) {
                 if ((!flag.startsWith("-r") || Sndh.restores(flag))
-                        && !Arrays.asList(Ymxs.CLOCKS).contains(flag)) {
+                        && !Arrays.asList(Ymxs.CLOCKS).contains(flag)
+                        && !flag.startsWith(FILL[0])) {
                     throw tool.usage(flag + " is a flag of a tune file or a multi file,"
                             + " and the input is an SNDH file");
                 }
@@ -518,6 +604,9 @@ final class Prg {
         byte[] prg;
         try {
             prg = of(sndh, rows, asked, pal);
+            if (ring > 0) {
+                prg = filled(prg, sndh, ring);
+            }
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

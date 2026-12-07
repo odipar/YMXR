@@ -47,6 +47,17 @@ YMXR_init:
                 bmi     .bad6
                 ENDPIECE copy_5
                 .endif
+                .if     YMXR_BUFFERED
+; A buffered player reads a tune that syncs no voice (BINARIES.md 2.12),
+; and the ring a3 names, or the workspace's.
+                btst    #7,TF_SYNC(a0)
+                bne     .bad6
+                movem.l a0-a1,-(sp)
+                bsr     ymxr_ring
+                movem.l (sp)+,a0-a1
+                tst.l   d0
+                bmi     .bad6
+                .endif
 ; The first reads of the register steps put back before the read sites
 ; are written, for the block sync, which a link keeps for a song a tune of
 ; which syncs a voice (sync.S, doc/LINKER.md).
@@ -680,7 +691,7 @@ YMXR_init:
                 lea     ymxr_frame(pc),a4
                 lea     ymxr_overs(pc),a3
                 lea     ymxr_resets(pc),a2
-                lea     ymxr_regs(pc),a5        ; past effect 3's frame code
+                lea     ymxr_block(pc),a5       ; past effect 3's frame code
                 moveq   #3,d2
 .over:          move.w  (a3)+,d4
                 btst    d2,ymxr_k_effect+1(pc)  ; an effect the link left
@@ -957,6 +968,9 @@ YMXR_init:
                 movea.l a6,a0
                 bsr.w   ymxr_clmasks
                 ENDPIECE claims_7
+                .if     YMXR_BUFFERED
+                bsr     ymxr_initrun            ; the claims at init, now
+                .endif
                 .if     YMXR_MAP
                 addq.l  #4,sp
                 .endif

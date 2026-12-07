@@ -31,6 +31,18 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        one stream either way, and the same
                                        tune at 60 Hz, whose rows land on
                                        the period the timer is armed at
+       test_ymxr.py -ring [tunes]      the buffered core under Hatari, on
+                                       a ring of one frame, of the bytes
+                                       -fill writes and of the least,
+                                       against the core without the ring:
+                                       the same frame writes in each
+                                       frame; with -abs, -cb and -perf
+                                       the other buffered cores
+       test_ymxr.py -advance [tunes]   the buffered player against the
+                                       player without the ring in the
+                                       emulated 68000, frame by frame,
+                                       and its largest frame against
+                                       FRAME_MAX
        test_ymxr.py -clock             the stub's Timer C handler under
                                        Hatari's profiler, one tune at 50 Hz
                                        and at 60 Hz, against performance.md
@@ -422,6 +434,8 @@ MAP = "-map" in sys.argv
 # its SNDH twins (BINARIES.md 2.11).
 CB = "-cb" in sys.argv
 CB_ON = "-dYMXR_CALLBACKS=1"
+# The define of the buffered player (BINARIES.md 2.12), which -ring links.
+BUF_ON = "-dYMXR_BUFFERED=1"
 # Each tune played on the player ymxr-sndh links for it
 # (doc/LINKER.md), where the run's other checks are left out.
 LINKED = "-linked" in sys.argv
@@ -1724,7 +1738,7 @@ class Machine:
         core init's callbacks (BINARIES.md 2.7); a2 is otherwise the page
         area of the player's init, and 0 for the core's."""
         mu = self.mu
-        slot = {"init": 0, "play": 4, "stop": 8,
+        slot = {"init": 0, "play": 4, "stop": 8, "advance": 12,
                 "core-init": 0, "core-exit": 4, "core-play": 8}[name]
         mu.reg_write(UC_M68K_REG_D0, d0)
         mu.reg_write(UC_M68K_REG_D1, d1)
@@ -7274,6 +7288,218 @@ def xpatch_table():
     return text, iterations, table
 
 
+# The tunes of -ring: the kit's tunes at 50 Hz that run an effect, a
+# claim list, a counted source and an envelope source, beside two dumps.
+RING_TUNES = [os.path.join(ROOT, "doc", "conformance", "tunes", one)
+              for one in ("chambers.ymxr", "claims.ymxr", "counted.ymxr",
+                          "envelope.ymxr", "envelope-counted.ymxr", "preempt.ymxr",
+                          "plays-once.ymxr")] + \
+             [os.path.join(ROOT, "ym", "test", one)
+              for one in ("Turrican - world 4-3.ym", "Synergy Credits.ym")]
+# The rows a program of -ring plays, and the VBLs a run allows it.
+RING_ROWS = 500
+RING_VBLS = RING_ROWS + 400
+
+
+# The labels after the handlers in the core without the lookup, in order:
+# the start code's, the tables', the ring code's and the end of the
+# player. A link that leaves the handlers out leaves out the start code's.
+RING_PAST = ("ymxr_widereset", "ymxr_widestart", "ymxr_rem", "ymxr_k_effect",
+             "ymxr_rw", "ymxr_bplay", "ymxr_end")
+
+
+def ring_runs(names):
+    """The buffered core under Hatari against the core without the ring
+    (-ring): each tune in a program that plays from the VBL, once on the
+    linked core without the ring and three times on the buffered core: on
+    the workspace's ring of one frame, which the play call fills itself
+    every frame; with -fill, the key loop filling a ring of the bytes
+    -fill writes by default; and with a ring of a frame and a wrap, the
+    least, which wraps at every frame. The runs trace the chip and the MFP.
+    A write from the tick handlers is a tick write, and every other write
+    a frame write; frames count from the program's first write. Each buffered run writes the frame writes of
+    the run without the ring: the same registers and values in the same
+    order, each in the same frame. A tune that differs is named with its
+    first frame write that differs, and the rest are read.
+
+    The tick writes are counted and not required to match: the buffered
+    play call writes the handlers' operands and the timers earlier in the
+    frame than the frame procedure does, so a tick that comes between the
+    two points reads the row after the start in one run and the row
+    before it in the other. The line of a tune reports the tick writes
+    each run makes and the frames whose tick writes differ."""
+    work = tempfile.mkdtemp(prefix="ymxr-ring")
+    failed = []
+    least = None
+    # -perf, -abs and -cb select the core, of the eight buffered cores
+    defines = ((["-dYMXR_PERF=1"] if PERF else []) + ([] if PCREL else ["-dYMXR_PCREL=0"])
+               + ([CB_ON] if CB else []))
+    switches = ((["-perf"] if PERF else []) + ([] if PCREL else ["-abs"])
+                + (["-callbacks"] if CB else []))
+    stub = len(open(os.path.join(ROOT, "go", "binaries", "data", "YMXR_prg.bin"),
+                    "rb").read())
+    for tune in names or RING_TUNES:
+        name = os.path.basename(tune)
+        file, _ = convert(tune, work)
+        rate = file[6] << 8 | file[7]
+        if rate != 50:
+            print("%-40s left out: it plays at %d Hz, and -ring plays from the VBL"
+                  % (name, rate))
+            continue
+        spans = {}
+        for buffered in (False, True):
+            player, symbols = linked_player(tune, defines + ([BUF_ON] if buffered else []))[:2]
+            # the handlers and their installers run up to the first label
+            # of RING_PAST the link keeps
+            spans[buffered] = (player, symbols["ymxr_handlers"],
+                               min(symbols[k] for k in RING_PAST if k in symbols))
+        played = {}
+        for kind, flags in (("plain", []), ("one frame", ["-buffered"]),
+                            ("-fill", ["-fill"]), ("least", None)):
+            if flags is None:
+                flags = ["-fill%d" % least]
+            r = spawned([os.path.join(ROOT, "bin", "ymxr-prg"), "-silent", "-vbl",
+                         "-r%d" % RING_ROWS, *switches, *flags], input=file,
+                        capture_output=True)
+            assert r.returncode == 0, "%s, %s: %s" % (name, kind, r.stderr.decode())
+            prg = r.stdout
+            # the SNDH file follows the stub, and the stub's long at 20
+            # places the core in it
+            sndh = 28 + stub
+            if least is None and "-fill" in flags:
+                # a frame and a wrap: the core's largest frame is a word
+                # at 36 past the core
+                core = sndh + struct.unpack(">I", prg[28 + 20:28 + 24])[0]
+                least = struct.unpack(">H", prg[core + 36:core + 38])[0] + 2
+            player, first, last = spans[kind != "plain"]
+            found = prg.find(player)
+            assert found > sndh, "%s, %s: the linked player is not in the program" % (
+                name, kind)
+            first += found - sndh
+            last += found - sndh
+            program = "R%d.PRG" % len(played)
+            with open(os.path.join(work, program), "wb") as f:
+                f.write(prg)
+            writes, at = under_hatari(work, program, RING_VBLS,
+                                      "psg_write,video_vbl,mfp_write")
+            assert writes, "%s, %s: the run wrote no register" % (name, kind)
+            zero = writes[0][0]
+            frame, tick = [], []
+            for f, reg, value, pc, _ in writes:
+                (tick if first <= pc - at < last else frame).append((f - zero, reg, value))
+            played[kind] = frame, tick
+        base, ticks = played["plain"]
+        said = ["%d frame writes, %d tick writes" % (len(base), len(ticks))]
+        for kind in ("one frame", "-fill", "least"):
+            got, tick = played[kind]
+            if got != base:
+                n = next((i for i, (a, b) in enumerate(zip(base, got)) if a != b),
+                         min(len(base), len(got)))
+                one = base[n] if n < len(base) else None
+                other = got[n] if n < len(got) else None
+                said.append("%s: frame write %d of %d and %d differs, %s against %s"
+                            % (kind, n, len(base), len(got), one, other))
+                failed.append(name)
+                continue
+            if tick == ticks:
+                said.append("%s same" % kind)
+                continue
+            frames = set(f for f, _, _ in ticks) | set(f for f, _, _ in tick)
+            moved = sum(1 for f in frames if [w for w in ticks if w[0] == f]
+                        != [w for w in tick if w[0] == f])
+            said.append("%s: frame writes same, %d tick writes, %d frames of ticks differ"
+                        % (kind, len(tick), moved))
+        print("%-32s %s" % (name, "; ".join(said)))
+    if failed:
+        raise SystemExit("-ring: %s differ, the files in %s" % (", ".join(sorted(set(failed))),
+                                                                  work))
+    shutil.rmtree(work, ignore_errors=True)
+    return "the buffered core writes the frame writes of the core without the ring"
+
+
+# The frames -advance plays of each tune at most.
+ADVANCE_FRAMES = 3000
+
+# Where -advance places the ring's header and its bytes, in the machine's
+# memory past the workspace.
+ADVANCE_HEAD, ADVANCE_RING, ADVANCE_BYTES = 0x70000, 0x70100, 0x8000
+
+
+def advance_runs(names):
+    """The buffered player against the player without the ring in the
+    emulated 68000 (-advance), each tune of the conformance kit and the
+    corpus, or the tunes named: init of both, with a ring of
+    ADVANCE_BYTES for the buffered one, then each frame the advance for
+    one frame and play on both. No tick fires, so each play call writes
+    the frame writes alone. The advance leaves every register of the chip
+    and the MFP as it is; each play call of the buffered player writes the
+    chip and the MFP as the call of the other does, and reports what it
+    reports; and each frame's commands are at most FRAME_MAX bytes. A tune whose init
+    reports -1 under the buffered player, as stage 1 plays it, is left
+    out. -abs runs the players that read an absolute address."""
+    defines = [] if PCREL else ["-dYMXR_PCREL=0"]
+    plain_code, plain_symbols = build(defines)
+    code, symbols = build(defines + [BUF_ON])
+    most = symbols["FRAME_MAX"]
+    work = tempfile.mkdtemp(prefix="ymxr-advance")
+    if not names:
+        kit = os.path.join(ROOT, "doc", "conformance", "tunes")
+        names = sorted(os.path.join(kit, n) for n in os.listdir(kit) if n.endswith(".ymxr"))
+        if os.path.isdir(CORPUS):
+            names += sorted(os.path.join(CORPUS, n) for n in os.listdir(CORPUS)
+                            if os.path.isfile(os.path.join(CORPUS, n)))
+    workspace = WORK + 0x100
+    largest, played, failed = (0, None), 0, []
+    for tune in names:
+        name = os.path.basename(tune)
+        try:
+            file, _ = convert(tune, work)
+        except AnotherFormat:
+            continue
+        bound = bind(file, work)
+        if bound is None:
+            continue
+        plain = Machine(plain_code, plain_symbols, bound)
+        if plain.call("init", a0=FILE, a1=workspace) != 0:
+            continue
+        ringed = Machine(code, symbols, bound)
+        ringed.mu.mem_write(ADVANCE_HEAD, struct.pack(">IIHHI", ADVANCE_RING, ADVANCE_BYTES,
+                                                      0, 0, 0))
+        if ringed.call("init", a0=FILE, a1=workspace, a3=ADVANCE_HEAD) != 0:
+            continue
+        played += 1
+        wrote = None
+        for frame in range(ADVANCE_FRAMES):
+            before = struct.unpack(">H", bytes(ringed.mu.mem_read(ADVANCE_HEAD + 10, 2)))[0]
+            ringed.call("advance", a0=workspace, d0=1)
+            assert not ringed.psg and not ringed.mfp, \
+                "%s, frame %d: the advance wrote a register" % (name, frame)
+            after = struct.unpack(">H", bytes(ringed.mu.mem_read(ADVANCE_HEAD + 10, 2)))[0]
+            # a frame past a wrap begins at the ring's first byte
+            size = after - before if after >= before else after
+            assert size <= most, "%s, frame %d: %d bytes of commands, and FRAME_MAX is %d" % (
+                name, frame, size, most)
+            if size > largest[0]:
+                largest = (size, name)
+            one = plain.call("play", a0=workspace)
+            other = ringed.call("play", a0=workspace)
+            if (one, plain.psg, plain.mfp) != (other, ringed.psg, ringed.mfp):
+                wrote = (frame, (one, plain.psg[:6], plain.mfp[:6]),
+                         (other, ringed.psg[:6], ringed.mfp[:6]))
+                break
+            if one == 0xFFFFFFFF:
+                break
+        if wrote:
+            failed.append(name)
+            print("%-40s frame %d differs: %r against %r" % ((name,) + wrote))
+    shutil.rmtree(work, ignore_errors=True)
+    if failed:
+        raise SystemExit("-advance: %s differ" % ", ".join(failed))
+    return ("%d tunes: the buffered player writes each frame as the player without the"
+            " ring, its largest frame %d bytes of %d, in %s" % (played, largest[0], most,
+                                                               largest[1]))
+
+
 def xpatch():
     """The real-ST program of 68k/test/st under Hatari (-xpatch): built by
     its builder, run twice in one folder cycle-exact on an ST at 8 MHz
@@ -8240,11 +8466,12 @@ def opening(defines):
 def asked(defines):
     """The bits of the flags word (BINARIES.md 2.3) the run's switches set:
     0 the raster monitor, 1 the lean tick, 2 the row read through the
-    program counter, 6 callbacks."""
+    program counter, 6 callbacks, 7 the ring of frame commands."""
     return ((1 if "-dYMXR_PERF=1" in defines else 0)
             | (2 if "-dYMXR_AEOI=1" in defines else 0)
             | (0 if "-dYMXR_PCREL=0" in defines else 4)
-            | (64 if CB_ON in defines else 0))
+            | (64 if CB_ON in defines else 0)
+            | (128 if BUF_ON in defines else 0))
 
 
 def flagged(flags):
@@ -8254,7 +8481,7 @@ def flagged(flags):
             + ([] if flags & 4 else ["-dYMXR_PCREL=0"])
             + (["-dYMXR_NEST=0", "-dYMXR_AEOI=1"] if flags & 2 else [])
             + ([DEFER_ON] if flags & 8 else []) + ([MAP_ON] if flags & 16 else [])
-            + ([CB_ON] if flags & 64 else []))
+            + ([CB_ON] if flags & 64 else []) + ([BUF_ON] if flags & 128 else []))
 
 
 def pieces_of(name):
@@ -8383,7 +8610,8 @@ def linked_player(ym, defines):
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh")]
                        + (["-perf"] if bits & 1 else []) + (["-lean"] if bits & 2 else [])
                        + (["-pcrel"] if bits & 4 else ["-abs"])
-                       + (["-callbacks"] if bits & 64 else []) + FILLS,
+                       + (["-callbacks"] if bits & 64 else [])
+                       + (["-buffered"] if bits & 128 else []) + FILLS,
                        input=file, capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     said = re.search(r"the core: (\S+) linked for the set, (\d+) bytes? of (\d+)"
@@ -9128,10 +9356,11 @@ def generated(count, seed, code, symbols):
 def core_name(flags):
     """The name of the core whose flags word reads `flags` (BINARIES.md
     2.1)."""
-    return "YMXR_sndh%s%s%s%s%s%s.bin" % (
+    return "YMXR_sndh%s%s%s%s%s%s%s.bin" % (
         "-perf" if flags & 1 else "", "-lean" if flags & 2 else "",
         "" if flags & 4 else "-abs", "-defer" if flags & 8 else "",
-        "-map" if flags & 16 else "", "-cb" if flags & 64 else "")
+        "-map" if flags & 16 else "", "-cb" if flags & 64 else "",
+        "-buf" if flags & 128 else "")
 
 
 # The end of the line of BINARIES.md 2.10 for tunes past the reach of a
@@ -9629,6 +9858,12 @@ def main():
         return
     if "-xpatch" in sys.argv:
         print(xpatch())
+        return
+    if "-ring" in sys.argv:
+        print(ring_runs([a for a in sys.argv[1:] if not a.startswith("-")]))
+        return
+    if "-advance" in sys.argv:
+        print(advance_runs([a for a in sys.argv[1:] if not a.startswith("-")]))
         return
     # the count of -corpus and -generated and the seed of -seed, after the
     # flag or the next argument

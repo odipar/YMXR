@@ -270,7 +270,7 @@ final class PlayerTest {
         assertEquals(Sndh.CORE_TABLE_AT, row(said, "the subtune table").getValue());
         assertEquals(Sndh.CORE_WORK_AT, row(said, "the workspace").getValue());
         assertEquals(Sndh.CORE_HANDLERS_AT, row(said, "where the handlers begin").getValue());
-        Map<String, Integer> bits = flags(binaries, "2. The SNDH core", 7);
+        Map<String, Integer> bits = flags(binaries, "2. The SNDH core", 8);
         assertEquals(Sndh.CORE_MONITOR, 1 << row(bits, "the player's raster monitor").getValue());
         assertEquals(Sndh.CORE_LEAN, 1 << row(bits, "the lean tick").getValue());
         assertEquals(Sndh.CORE_PCREL,
@@ -280,6 +280,8 @@ final class PlayerTest {
         assertEquals(Sndh.CORE_LAZY,
                 1 << row(bits, "0 in every core of this release").getValue());
         assertEquals(Sndh.CORE_CALLBACKS, 1 << row(bits, "callbacks").getValue());
+        assertEquals(Sndh.CORE_BUFFERED,
+                1 << row(bits, "the ring of frame commands").getValue());
     }
 
     /**
@@ -348,9 +350,11 @@ final class PlayerTest {
         assertEquals(Prg.STUB_PRESCALER_AT, row(said, "the prescaler").getValue());
         assertEquals(Prg.STUB_COUNT_AT, row(said, "the timer's count").getValue());
         assertEquals(Prg.STUB_TICKS_AT, row(said, "the timer's rate").getValue());
-        Map<String, Integer> bits = flags(binaries, "4. The program stub", 3);
+        assertEquals(Prg.STUB_RING_AT, row(said, "the ring's bytes").getValue());
+        Map<String, Integer> bits = flags(binaries, "4. The program stub", 4);
         assertEquals(Prg.FLAG_VBL, 1 << row(bits, "the clock tag is `!V`").getValue());
         assertEquals(Prg.FLAG_PAL, 1 << row(bits, "`-pal` is passed").getValue());
+        assertEquals(Prg.FLAG_FILL, 1 << row(bits, "`-fill` is passed").getValue());
     }
 
     @Test

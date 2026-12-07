@@ -94,6 +94,15 @@ const CoreLazy = 32
 // (BINARIES.md 2.11).
 const CoreCallbacks = 64
 
+// CoreBuffered is the core's flag bit 7: the ring of frame commands (the
+// player's YMXR_BUFFERED=1), filled ahead of play by the advance whose
+// address init returns (BINARIES.md 2.12).
+const CoreBuffered = 128
+
+// CoreFrameAt is where a buffered core records its largest frame in
+// bytes, a word.
+const CoreFrameAt = 36
+
 // pcrelReach is the bytes from the core's first byte plus its field at 26
 // a bound tune of a file built on the core above ends within, which a
 // displacement reaches.
@@ -172,6 +181,9 @@ type Options struct {
 	Fill ymxr.Fill
 	// Callbacks selects the core with callbacks (BINARIES.md 2.11).
 	Callbacks bool
+	// Buffered selects the core with the ring of frame commands
+	// (BINARIES.md 2.12).
+	Buffered bool
 }
 
 // Of builds an SNDH file from tune files in subtune order. Options
@@ -229,6 +241,28 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		defers = defers || tune.Effects&ymxr.Defers != 0
 		// the core with the lookup reads cuts and copy from frame too
 		maps = maps || tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
+		if options.Buffered && ymxr.HasSyncs(tune.Effects) {
+			return nil, fmt.Errorf("subtune %d syncs a voice, which a buffered core does"+
+				" not play", i+1)
+		}
+	}
+	if options.Buffered {
+		if options.Lean {
+			return nil, errors.New("-buffered is built without the lean ticks: -lean" +
+				" names another core")
+		}
+		if defers {
+			return nil, errors.New("a subtune defers a start, which a buffered core does" +
+				" not play")
+		}
+		if maps {
+			return nil, errors.New("a subtune maps a value, cuts a source or copies from" +
+				" frame, which a buffered core does not play")
+		}
+		if !options.Link && given == nil {
+			return nil, errors.New("-buffered writes a core linked for the set, and" +
+				" -carried selects the whole core")
+		}
 	}
 	if err := checkVbl(options.Asked, n, rates[0], mixed); err != nil {
 		return nil, err
@@ -299,6 +333,10 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	if flags := ymxr.GetWord(core, CoreFlagsAt); options.Callbacks && flags&CoreCallbacks == 0 {
 		return nil, fmt.Errorf("the core's flags at %d read %d, and the callbacks asked for"+
 			" need bit 6 set", CoreFlagsAt, flags)
+	}
+	if flags := ymxr.GetWord(core, CoreFlagsAt); options.Buffered && flags&CoreBuffered == 0 {
+		return nil, fmt.Errorf("the core's flags at %d read %d, and the ring asked for needs"+
+			" bit 7 set", CoreFlagsAt, flags)
 	}
 	if pcrel {
 		// A tick of this core reads its row through a displacement from
@@ -815,7 +853,8 @@ func Clean(said string) string {
 // chosen is the core the switches select, and with Link that core linked
 // for the blocks the set needs (doc/LINKER.md).
 func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File) ([]byte, error) {
-	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Callbacks)
+	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Callbacks,
+		options.Buffered)
 	core, err := binaries.Read(name)
 	if err != nil || !options.Link || !Links(defers, maps) {
 		return core, err

@@ -54,7 +54,7 @@ q\{col}:
                 bpl.s   .no\~
                 move.w  #\select,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMPUT   d0
 .no\~:
                 .endm
 
@@ -67,7 +67,7 @@ q\{col}:
                 beq.s   .no\~
 .go\~:          move.w  #\select,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMPUT   d0
 .no\~:
                 .endm
 
@@ -83,12 +83,12 @@ q\{col}:
                 beq.s   .nf\~
 .go\~:          move.w  #\fsel,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMPUT   d0
 .nf\~:          tst.b   d2
                 bpl.s   .nc\~
                 move.w  #\csel,d1
                 move.b  d2,d1
-                movep.w d1,(a2)
+                YMPUT   d1
 .nc\~:
                 .endm
 

@@ -108,6 +108,14 @@ final class Sndh {
      *  the room for a jmp after each handler's rte (BINARIES.md 2.11). */
     static final int CORE_CALLBACKS = 64;
 
+    /** The core's flag bit 7: the ring of frame commands (the player's
+     *  YMXR_BUFFERED=1), filled ahead of play by the advance whose address
+     *  init returns (BINARIES.md 2.12). */
+    static final int CORE_BUFFERED = 128;
+
+    /** Where a buffered core records its largest frame in bytes, a word. */
+    static final int CORE_FRAME_AT = 36;
+
     /** What a displacement reaches, the bytes from the core's first byte
      *  plus its field at 26 a bound tune of a file built on the core above
      *  ends within. */
@@ -160,10 +168,20 @@ final class Sndh {
      *  the converter, {@link #CONVERTER} where it is null or blank; and
      *  the claims {@code fill} writes for the implicit timers
      *  (doc/claims.md 4.3); and with {@code callbacks}, the core with
-     *  callbacks (BINARIES.md 2.11). */
+     *  callbacks (BINARIES.md 2.11); and with {@code buffered}, the core
+     *  with the ring of frame commands (BINARIES.md 2.12). */
     record Options(String title, @Nullable String composer, @Nullable List<String> names,
             boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
-            @Nullable String converter, Claims.Fill fill, boolean callbacks) {
+            @Nullable String converter, Claims.Fill fill, boolean callbacks,
+            boolean buffered) {
+
+        /** The core without the ring. */
+        Options(String title, @Nullable String composer, @Nullable List<String> names,
+                boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
+                @Nullable String converter, Claims.Fill fill, boolean callbacks) {
+            this(title, composer, names, monitor, lean, ticks, asked, link, converter, fill,
+                    callbacks, false);
+        }
 
         /** The core without callbacks. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
@@ -281,6 +299,28 @@ final class Sndh {
             defers |= (tune.effects() & Columns.DEFERS) != 0;
             // the core with the lookup reads cuts and copy from frame too
             maps |= (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
+            if (options.buffered() && Columns.syncs(tune.effects())) {
+                throw new IllegalArgumentException("subtune " + (i + 1) + " syncs a voice,"
+                        + " which a buffered core does not play");
+            }
+        }
+        if (options.buffered()) {
+            if (options.lean()) {
+                throw new IllegalArgumentException("-buffered is built without the lean"
+                        + " ticks: -lean names another core");
+            }
+            if (defers) {
+                throw new IllegalArgumentException("a subtune defers a start, which a buffered"
+                        + " core does not play");
+            }
+            if (maps) {
+                throw new IllegalArgumentException("a subtune maps a value, cuts a source or"
+                        + " copies from frame, which a buffered core does not play");
+            }
+            if (!options.link() && given == null) {
+                throw new IllegalArgumentException("-buffered writes a core linked for the"
+                        + " set, and -carried selects the whole core");
+            }
         }
         checkVbl(options.asked(), n, rates[0], mixed);
         if (n > 1 && (mixed || rates[0] != 50)) {
@@ -328,6 +368,11 @@ final class Sndh {
             throw new IllegalArgumentException("the core's flags at " + CORE_FLAGS_AT + " read "
                     + Tune.getWord(core, CORE_FLAGS_AT) + ", and the callbacks asked for need"
                     + " bit 6 set");
+        }
+        if (options.buffered() && (Tune.getWord(core, CORE_FLAGS_AT) & CORE_BUFFERED) == 0) {
+            throw new IllegalArgumentException("the core's flags at " + CORE_FLAGS_AT + " read "
+                    + Tune.getWord(core, CORE_FLAGS_AT) + ", and the ring asked for needs"
+                    + " bit 7 set");
         }
         if (pcrel) {
             // A tick of this core reads its row through a displacement
@@ -413,7 +458,7 @@ final class Sndh {
     private static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
                                  List<TuneFile> tunes) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
-                defers, maps, options.callbacks());
+                defers, maps, options.callbacks(), options.buffered());
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
             core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes));
@@ -914,7 +959,7 @@ final class Sndh {
     }
 
     /** Two lists of flags as one. */
-    private static String[] read(String[] some, String[] more) {
+    static String[] read(String[] some, String[] more) {
         String[] all = Arrays.copyOf(some, some.length + more.length);
         System.arraycopy(more, 0, all, some.length, more.length);
         return all;
@@ -960,10 +1005,10 @@ final class Sndh {
     /** The flags of {@code ymxr-sndh}, which {@code ymxr-prg} reads of a
      *  tune file or a multi file: the tags they name, null where they name
      *  none, the core's switches, the clock asked for, the claims filled
-     *  in and the core with callbacks. */
+     *  in, the core with callbacks and the core with the ring. */
     record Call(@Nullable String title, @Nullable String composer, @Nullable String writer,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
-                Claims.Fill fill, boolean callbacks) {
+                Claims.Fill fill, boolean callbacks, boolean buffered) {
     }
 
     /** The flags of {@code ymxr-sndh} in {@code flags}, which the caller
@@ -975,6 +1020,7 @@ final class Sndh {
         boolean monitor = false;
         boolean lean = false;
         boolean callbacks = false;
+        boolean buffered = false;
         boolean link = true;
         Claims.Fill fill = fill(tool, flags);
         Asked asked = Ymxs.asked(tool, flags);
@@ -995,6 +1041,9 @@ final class Sndh {
                 link = false;
             } else if (flag.equals("-callbacks")) {
                 callbacks = true;
+            } else if (flag.equals("-buffered") || flag.startsWith("-fill")) {
+                // -fill, a flag of ymxr-prg, fills a ring of a buffered core
+                buffered = true;
             } else if (flag.startsWith("-copies") || flag.startsWith("-cap")) {
                 throw tool.usage("not a flag of the tool: " + flag
                         + "; a tune file is packed already");
@@ -1012,7 +1061,7 @@ final class Sndh {
             }
         }
         return new Call(title, composer, writer, monitor, lean, ticks, asked, link, fill,
-                callbacks);
+                callbacks, buffered);
     }
 
     /** The subtunes of the files read, each with its name. */
@@ -1087,7 +1136,8 @@ final class Sndh {
         }
         Options options = new Options(title, call.composer(),
                 tunes.size() > 1 ? names : null, call.monitor(), call.lean(), call.ticks(),
-                call.asked(), call.link(), call.writer(), call.fill(), call.callbacks());
+                call.asked(), call.link(), call.writer(), call.fill(), call.callbacks(),
+                call.buffered());
         byte[] sndh;
         try {
             sndh = of(tunes, options);
@@ -1114,8 +1164,10 @@ final class Sndh {
         boolean defer = (flags & CORE_DEFER) != 0;
         boolean map = (flags & CORE_MAP) != 0;
         boolean callbacks = (flags & CORE_CALLBACKS) != 0;
-        Binaries.Binary binary = Binaries.binary(monitor, lean, pcrel, defer, map, callbacks);
-        int carried = Binaries.core(monitor, lean, pcrel, defer, map, callbacks).length;
+        boolean buffered = (flags & CORE_BUFFERED) != 0;
+        Binaries.Binary binary = Binaries.binary(monitor, lean, pcrel, defer, map, callbacks,
+                buffered);
+        int carried = Binaries.core(monitor, lean, pcrel, defer, map, callbacks, buffered).length;
         int core = carried;
         List<TuneFile> read = new ArrayList<>();
         List<Claims> lists = new ArrayList<>();
@@ -1161,6 +1213,11 @@ final class Sndh {
         if (callbacks) {
             switches.add("-callbacks, the room after each handler's rte for a jmp to a"
                     + " host's callback");
+        }
+        if (buffered) {
+            switches.add("-buffered, the ring of frame commands the advance fills ahead of"
+                    + " play, " + Report.count(Tune.getWord(sndh, at + CORE_FRAME_AT), "byte",
+                    "bytes") + " a frame at most");
         }
         if (options.fill().lazy()) {
             switches.add("-lazy, each implicit timer claimed at the first row that runs its"

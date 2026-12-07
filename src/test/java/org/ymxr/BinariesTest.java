@@ -128,7 +128,7 @@ final class BinariesTest {
     }
 
     @Test
-    void eachOfTheSixSwitchesSixtyFourSettingsIsACoreWhoseFlagsReadItBack()
+    void eachOfTheSeventyTwoCoresHasFlagsThatReadItsSwitchesBack()
             throws IOException {
         // The tool selects a core by the switches passed and checks it against
         // the flags word (Sndh.checkCore), so each of the sixty-four settings
@@ -167,7 +167,7 @@ final class BinariesTest {
         }
         assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
-        assertEquals(67, Binaries.all().size(), "the sixty-four cores, the stubs and the clock");
+        assertEquals(75, Binaries.all().size(), "the seventy-two cores, the stubs and the clock");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
             order.add(binary.name());
@@ -178,6 +178,29 @@ final class BinariesTest {
                     "the thirty-two without callbacks first: " + order);
             assertEquals(i % 32 >= 16, order.get(i).replace("-cb", "").endsWith("-map.bin"),
                     "the sixteen without the lookup first: " + order);
+        }
+        // The eight buffered cores follow, without the lean tick, the
+        // deferred start and the lookup, each flags word the setting and
+        // bit 7, and each with one FRAME_MAX at 36 (BINARIES.md 2.2).
+        int at = 64;
+        int frameMax = -1;
+        for (boolean callbacks : new boolean[] {false, true}) {
+            for (boolean pcrel : new boolean[] {true, false}) {
+                for (boolean monitor : new boolean[] {false, true}) {
+                    Binaries.Binary binary = Binaries.binary(monitor, false, pcrel, false, false,
+                            callbacks, true);
+                    assertEquals(binary.name(), order.get(at++), "the buffered cores: " + order);
+                    byte[] core = Binaries.core(monitor, false, pcrel, false, false, callbacks,
+                            true);
+                    assertArrayEquals(Sndh.CORE_MAGIC, Arrays.copyOfRange(core, 12, 16));
+                    assertEquals((monitor ? Sndh.CORE_MONITOR : 0) | (pcrel ? Sndh.CORE_PCREL : 0)
+                            | (callbacks ? Sndh.CORE_CALLBACKS : 0) | Sndh.CORE_BUFFERED,
+                            Tune.getWord(core, Sndh.CORE_FLAGS_AT), binary.name());
+                    int frame = Tune.getWord(core, Sndh.CORE_FRAME_AT);
+                    assertEquals(frameMax < 0 ? frame : frameMax, frame, binary.name());
+                    frameMax = frame;
+                }
+            }
         }
         assertEquals(List.of("-dYMXR_PERF=1", "-dYMXR_NEST=0", "-dYMXR_AEOI=1",
                 "-dYMXR_PCREL=0", "-dYMXR_DEFER=1", "-dYMXR_MAP=1"),

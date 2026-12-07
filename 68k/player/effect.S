@@ -80,7 +80,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_count:
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
-                move.b  d1,\data.w              ; the count, the timer running on
+                PUTB    d1,\data.w              ; the count, the timer running on
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.w   \{tick}_done
                 .if     YMXR_MAP
@@ -96,8 +96,8 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   \{tick}_kept            ; timer before the source is
 \{tick}_rs:     btst    #6,d2                   ; switched, so no tick of the
                 beq.s   \{tick}_kept            ; old rate reads the new
-\{tick}_rstop:  andi.b  #\keep,\ctrl.w          ; source, and the tick latched
-                move.b  #255-(1<<\bit),(\ier+4).w ; before the stop is dropped
+\{tick}_rstop:  STOPB   \keep,\ctrl.w           ; source, and the tick latched
+                PUTB    #255-(1<<\bit),(\ier+4).w ; before the stop is dropped
 \{tick}_kept:
                 READ    \ct
                 bpl.s   .t\~
@@ -133,12 +133,31 @@ q\{ct}:         bra.w   \{tick}_done
 ; window too, since a tick between the read and the write steps it (1.9).
 ; Under YMXR_PCREL the arithmetic that turns a row's address into a
 ; displacement is in the window as well, a dozen instructions more.
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                move.b  \fx+FX_TARGET(a0),TICK_SEL(a5)
+                LOCK
+                PUTB    \fx+FX_TARGET(a0),TICK_SEL(a5)
                 move.l  a4,d1                   ; the place: the first row,
                 btst    #5,d2                   ; or the row the running
+                .if     YMXR_BUFFERED
+                bne.w   \{tick}_put
+                .else
                 bne.s   \{tick}_put             ; handler is at, modulo R of
+                .endif
+                .if     YMXR_BUFFERED
+; In a buffered player the advance knows the running handler by its
+; shape, and the play call reads its place (C_ROW): the advance aims at
+; row 0, and the place's command adds the row the play call read.
+                move.b  \fx+FX_SHAPE(a0),d3
+                cmp.b   #1,d3
+                beq.w   \{tick}_put
+                lea     \tick(pc),a3            ; the running handler, as
+                tst.b   d3                      ; the path below reads it
+                beq.s   .h\~
+                lea     \sq(pc),a3
+                bmi.s   .h\~
+                movea.w #\vector,a3
+.h\~:           ROWQ    a3,d3,\fx+FX_FIRST(a0),DT_ROWS-DT_PAYLOAD(a4)
+                bra.w   \{tick}_put
+                .endif
                 move.b  \fx+FX_SHAPE(a0),d3     ; this source (1.8.4): every
                 beq.s   \{tick}_tickat          ; handler that steps a place
                 bpl.s   \{tick}_other           ; keeps it at one offset, a
@@ -180,18 +199,18 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_PCREL
                 lea     TICK_PTR(a5),a3
                 sub.l   a3,d1
-                move.w  d1,TICK_PTR(a5)
+                PUTPW   d1,TICK_PTR(a5)
                 move.l  d0,d3                   ; the loop cell, 0 where the
                 beq.s   .once\~                 ; source plays once
                 sub.l   a3,d3
-.once\~:        move.w  d3,TICK_CELL(a5)
+.once\~:        PUTW    d3,TICK_CELL(a5)
                 .else
-                move.l  d1,TICK_PTR(a5)
-                move.l  d0,TICK_CELL(a5)
+                PUTPL   d1,TICK_PTR(a5)
+                PUTL    d0,TICK_CELL(a5)
                 .endif
                 LOOPHD  TICK_CELL,TICK_ONCEW
-                move.l  a5,\vector.w            ; a tick due in the window
-                move.w  (sp)+,sr                ; runs the new handler
+                PUTL    a5,\vector.w            ; a tick due in the window
+                UNLOCK                          ; runs the new handler
                 move.l  a4,\fx+FX_FIRST(a0)
                 clr.b   \fx+FX_SHAPE(a0)
 ; the start placed the source, so the row's place reset is made: a tick
@@ -228,12 +247,30 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  1(a4),d4                ; the marker
                 move.b  d3,d5
                 eor.b   d4,d5
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                move.b  \fx+FX_TARGET(a0),SQ_SEL(a5)
-                move.b  d5,SQ_MASK(a5)
+                LOCK
+                PUTB    \fx+FX_TARGET(a0),SQ_SEL(a5)
+                PUTB    d5,SQ_MASK(a5)
                 btst    #5,d2
+                .if     YMXR_BUFFERED
+; In a buffered player the play call reads the half or the place the
+; running handler is at (C_ROW) and writes the row of its parity
+; (C_PICK).
+                bne.w   .first\~
+                move.b  \fx+FX_SHAPE(a0),d0
+                cmp.b   #1,d0
+                beq.w   .first\~
+                lea     \tick(pc),a3
+                tst.b   d0
+                beq.s   .h\~
+                movea.l a5,a3                   ; this square
+                bmi.s   .h\~
+                movea.w #\vector,a3
+.h\~:           ROWQ    a3,d0,\fx+FX_FIRST(a0),#0
+                PICKQ   d3,d4,SQ_VAL(a5)
+                bra.w   .aimed\~
+                .else
                 bne.s   .first\~
+                .endif
                 .if     YMXR_DEFER|YMXR_MAP
                 movea.l \vector.w,a3            ; the running handler: a
                 .endif                          ; square at the row of its
@@ -269,11 +306,11 @@ q\{ct}:         bra.w   \{tick}_done
                 sub.l   \fx+FX_FIRST(a0),d0
                 btst    #0,d0
                 bne.s   .marked\~
-.first\~:       move.b  d3,SQ_VAL(a5)
+.first\~:       PUTB    d3,SQ_VAL(a5)
                 bra.s   .aimed\~
-.marked\~:      move.b  d4,SQ_VAL(a5)
-.aimed\~:       move.l  a5,\vector.w
-                move.w  (sp)+,sr
+.marked\~:      PUTB    d4,SQ_VAL(a5)
+.aimed\~:       PUTL    a5,\vector.w
+                UNLOCK
                 move.l  a4,\fx+FX_FIRST(a0)
                 st      \fx+FX_SHAPE(a0)
                 .if     YMXR_MAP
@@ -287,12 +324,11 @@ q\{ct}:         bra.w   \{tick}_done
 ; handler moves no place, so a start resets none.
                 EPIECE  one,_3,\fx
 \{tick}_one:    lea     \one(pc),a5
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                move.b  \fx+FX_TARGET(a0),ONE_SEL(a5)
-                move.b  (a4),ONE_VAL(a5)
-                move.l  a5,\vector.w
-                move.w  (sp)+,sr
+                LOCK
+                PUTB    \fx+FX_TARGET(a0),ONE_SEL(a5)
+                PUTB    (a4),ONE_VAL(a5)
+                PUTL    a5,\vector.w
+                UNLOCK
                 move.l  a4,\fx+FX_FIRST(a0)
                 move.b  #1,\fx+FX_SHAPE(a0)
                 bclr    #5,d2
@@ -555,8 +591,8 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
 
                 PIECE   \{eff}_5
-\{tick}_stop:   andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
-                move.b  #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
+\{tick}_stop:   STOPB   \keep,\ctrl.w           ; select 0: the timer stops
+                PUTB    #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
 \{tick}_rate:   READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
@@ -570,19 +606,23 @@ q\{ct}:         bra.w   \{tick}_done
                 btst    #4,d2
                 bne.s   .cnt\~
                 move.b  \fx+FX_COUNT(a0),d1
-.cnt\~:         move.b  d1,\data.w
+.cnt\~:         PUTB    d1,\data.w
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.s   \{tick}_sel
 .live\~:        tst.b   d1
+                .if     YMXR_BUFFERED
+                beq.w   \{tick}_done
+                .else
                 beq.s   \{tick}_done
-                move.b  d1,\data.w            ; the count, the timer running on
+                .endif
+                PUTB    d1,\data.w            ; the count, the timer running on
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.s   \{tick}_done
 .set\~:         tst.b   d1
                 bne.s   .put\~
                 btst    #4,d2                 ; a count of 0, marked a value
                 beq.s   \{tick}_sel
-.put\~:         move.b  d1,\data.w
+.put\~:         PUTB    d1,\data.w
                 move.b  d1,\fx+FX_COUNT(a0)
 ; The select, from bits 2 to 0 of the control column. In a tune that syncs
 ; a voice init writes a bsr.w and a bne.s to _done over these two
@@ -604,6 +644,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; inside an instruction; Timers C and D share theirs, and only there
 ; does the read, the mask and the or run at level 7.
                 .if     \shared
+                .if     YMXR_BUFFERED
+                SELQ    \keep,d1,\ctrl.w        ; the read, the mask and the or
+                .else                           ; at play, at level 7
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  \ctrl.w,d0
@@ -611,8 +654,9 @@ q\{ct}:         bra.w   \{tick}_done
                 or.b    d1,d0
                 move.b  d0,\ctrl.w
                 move.w  (sp)+,sr
+                .endif
                 .else
-                move.b  d1,\ctrl.w
+                PUTB    d1,\ctrl.w
                 .endif
                 btst    #5,d2                 ; the place's reset, on the
                 beq.s   \{tick}_done                ; handler the effect runs
@@ -628,7 +672,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_LEVEL(a0),SQ_VAL(a5) ; row 0's level, one
                 .else                           ; write, which no tick splits
                 movea.l \fx+FX_FIRST(a0),a3
-                move.b  (a3),SQ_VAL(a5)
+                PUTB    (a3),SQ_VAL(a5)
                 .endif
                 bra.s   \{tick}_done
 ; The place's reset on a handler of several columns, in the routine every
@@ -656,9 +700,9 @@ q\{ct}:         bra.w   \{tick}_done
                 move.l  \fx+FX_FIRST(a0),d1
                 lea     TICK_PTR(a5),a3
                 sub.l   a3,d1
-                move.w  d1,TICK_PTR(a5)
+                PUTW    d1,TICK_PTR(a5)
                 .else
-                move.l  \fx+FX_FIRST(a0),TICK_PTR(a5)
+                PUTL    \fx+FX_FIRST(a0),TICK_PTR(a5)
                 .endif
 \{tick}_done:
                 .endm

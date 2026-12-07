@@ -1,7 +1,9 @@
 // Package binaries contains the assembled 68000 SNDH cores and program
-// stub (doc/BINARIES.md). Five switches select thirty-two cores: raster
-// monitor, lean ticks, absolute source reads, deferred starts and
-// transformation lookups. Each core performs a tune's claim list (SPEC.md
+// stub (doc/BINARIES.md). Seven switches select seventy-two cores: raster
+// monitor, lean ticks, absolute source reads, deferred starts,
+// transformation lookups, callbacks and the ring of frame commands. The
+// ring is in eight cores, with the raster monitor, absolute source reads
+// and callbacks or without each, and in none with another switch. Each core performs a tune's claim list (SPEC.md
 // 3.6). Tools select lookup support only when a subtune requires it, and
 // deferred support only when a subtune defers a start. Source reads use
 // the program counter by default.
@@ -66,26 +68,31 @@ var all = []string{
 	"YMXR_sndh-perf-lean-defer-map-cb.bin", "YMXR_sndh-abs-defer-map-cb.bin",
 	"YMXR_sndh-perf-abs-defer-map-cb.bin", "YMXR_sndh-lean-abs-defer-map-cb.bin",
 	"YMXR_sndh-perf-lean-abs-defer-map-cb.bin",
+	"YMXR_sndh-buf.bin", "YMXR_sndh-perf-buf.bin", "YMXR_sndh-abs-buf.bin",
+	"YMXR_sndh-perf-abs-buf.bin", "YMXR_sndh-cb-buf.bin", "YMXR_sndh-perf-cb-buf.bin",
+	"YMXR_sndh-abs-cb-buf.bin", "YMXR_sndh-perf-abs-cb-buf.bin",
 	Stub, MixedStub, Clock,
 }
 
-// All returns the sixty-four cores in build order, the thirty-two without
-// callbacks first, then the two program stubs and the mixed-rate clock.
+// All returns the seventy-two cores in build order, the thirty-two
+// without callbacks first, then the thirty-two with them, then the eight
+// buffered cores, then the two program stubs and the mixed-rate clock.
 func All() []string {
 	return append([]string(nil), all...)
 }
 
-// Named selects a core by six switches. Suffixes occur in this order:
+// Named selects a core by seven switches. Suffixes occur in this order:
 // -perf for the raster monitor; -lean for ticks without interrupt
 // nesting or an end-of-interrupt write; -abs when pcrel is false;
 // -defer for deferred starts; -map for transformation lookups; -cb for
-// callbacks.
+// callbacks; -buf for the ring of frame commands (BINARIES.md 2.12), in a
+// core without the lean ticks, the deferred start and the lookup.
 //
 // Without -abs, ticks use program-counter displacements. A subtune with
 // effects bit 4 requires -defer; bit 5 and bit 6 require -map. Lookup
 // cores read bound versions 7 to 11; other cores read 7 to 9
 // (doc/BINARIES.md 2).
-func Named(monitor, lean, pcrel, deferred, mapped, callbacks bool) string {
+func Named(monitor, lean, pcrel, deferred, mapped, callbacks, buffered bool) string {
 	name := "YMXR_sndh"
 	if monitor {
 		name += "-perf"
@@ -104,6 +111,9 @@ func Named(monitor, lean, pcrel, deferred, mapped, callbacks bool) string {
 	}
 	if callbacks {
 		name += "-cb"
+	}
+	if buffered {
+		name += "-buf"
 	}
 	return name + ".bin"
 }

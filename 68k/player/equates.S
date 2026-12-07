@@ -279,7 +279,38 @@ CL_SIZE         equ     60              ; a long's multiple
 CL_ENTRY        equ     6               ; an entry of the list: its row, a
                                         ; long, its effect and its change
 WS_CLAIM        equ     WS_BASE
+                .if     YMXR_BUFFERED
+; The buffered player's block, past the claims (BINARIES.md 2.12): the
+; ring header the play call and the advance use, the host's or the
+; workspace's; a start's first place, which a counted start of several
+; columns reads where its handler is not yet written; and the
+; workspace's ring header and ring, of one frame, for a host that names
+; no ring.
+;
+; A ring header: the ring's first byte, its length in bytes, the read
+; and the write index, each a word of bytes from the first, and the busy
+; byte, set while an advance runs. A frame is at most FRAME_MAX bytes,
+; and an advance writes one where FRAME_MAX bytes and the two of a wrap
+; are free at the write index, or at the ring's first byte past a wrap.
+; The workspace's ring is FRAME_MAX and 4 bytes, a long's multiple.
+RG_BASE         equ     0
+RG_BYTES        equ     4
+RG_READ         equ     8
+RG_WRITE        equ     10
+RG_BUSY         equ     12
+RG_HEAD         equ     16
+FRAME_MAX       equ     768
+RING_LEAST      equ     FRAME_MAX+2     ; the least ring: a frame and a wrap
+WS_RING         equ     WS_BASE+CL_SIZE
+WS_BTMP         equ     WS_RING+4
+WS_BEND         equ     WS_RING+8       ; a byte: C_ENDED is in the ring
+WS_PLAYED       equ     WS_RING+9       ; the claims the play call made
+WS_RHEAD        equ     WS_RING+12
+WS_RBODY        equ     WS_RHEAD+RG_HEAD
+YMXR_FIXED      equ     WS_RBODY+FRAME_MAX+4
+                .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
+                .endif
 WS_STATE        equ     YMXR_FIXED      ; the image's state block, on a long
 
 ; The chip.

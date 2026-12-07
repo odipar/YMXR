@@ -86,6 +86,7 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
                 .else
                 .include "player/pieces.S"
                 .endif
+                .include "player/puts.S"
                 .include "player/columns.S"
                 .include "player/effect.S"
                 .include "player/ticks.S"
@@ -96,6 +97,9 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
                 bra.w   YMXR_init
                 bra.w   YMXR_play
                 bra.w   YMXR_stop
+                .if     YMXR_BUFFERED
+                bra.w   YMXR_advance
+                .endif
 
                 .include "player/init.S"
                 .include "player/stop.S"
@@ -122,6 +126,9 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
 
                 .include "player/tables.S"
                 .include "player/sync.S"
+                .if     YMXR_BUFFERED
+                .include "player/buffer.S"
+                .endif
 
                 .if     YMXR_MAP
                 .include "player/lookup_start.S"

@@ -2,9 +2,20 @@
 ; init reads to patch the frame's read sites.
 
 YMXR_play:
+                .if     YMXR_BUFFERED
+                bra.w   ymxr_bplay
+; In a buffered player the frame below runs in the advance, whose ring
+; pointer is ymxr_rw: it appends the frame's commands and reads the next
+; row (buffer.S, ymxr_record). d0 is 0, or -1 where the tune has played
+; its last row.
+ymxr_frames:
                 tst.l   WS_ROWS(a0)
                 beq     ymxr_over
-                .if     YMXR_PERF
+                .else
+                tst.l   WS_ROWS(a0)
+                beq     ymxr_over
+                .endif
+                .if     YMXR_PERF&(1-YMXR_BUFFERED)
                 move.w  PERF_COLOUR.w,-(sp)     ; the background, kept
                 move.b  PERF_BEAM.w,d0          ; before a tick can paint
                 move.w  #PERF_SYNC,d1           ; over it; then the wait for
@@ -36,6 +47,18 @@ ymxr_frame:
                 PIECE   effect3_1
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,_26,_27,_28,_29,_33,$FFFFFA1D,$FFFFFA23,$FFFFFA09,5,$0F,4,1,ymxr_tick3,ymxr_sq3,ymxr_one3,effect3,$114,ymxr_lk3,_37
                 ENDPIECE effect3_5
+; In a buffered player the register writes of steps 4 to 8 are the
+; frame's register block: C_REGS, its count, and a word a write, at a2,
+; whose count's word a3 keeps until the steps end. The branch over the
+; effects the tune does not run lands at ymxr_block, the block's head
+; (init.S), which is ymxr_regs without the ring.
+ymxr_block:
+                .if     YMXR_BUFFERED
+                movea.l ymxr_rw(pc),a2
+                move.w  #C_REGS,(a2)+
+                movea.l a2,a3
+                addq.l  #2,a2
+                .endif
 ; 4: the tone periods. Steps 4 to 8 are between this label and
 ; ymxr_played, where the rig counts what the register columns cost.
 ymxr_regs:
@@ -60,7 +83,7 @@ ymxr_noise:     WRITE   _6,$0600
                 or.b    #YM_PORTS,d1
                 move.w  #$0700,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMPUT   d0
 .no7:
 ; 8: the shape, read above into d2: a row that leaves the column 0
 ; leaves its set bit clear.
@@ -68,7 +91,7 @@ ymxr_noise:     WRITE   _6,$0600
                 bpl.s   ymxr_played
                 move.w  #$0D00,d1
                 move.b  d2,d1
-                movep.w d1,(a2)
+                YMPUT   d1
 
 ; The row is written: the claim list's entries of the row are performed
 ; now (SPEC.md 3.6, 4.2), and the next row is read, after every write this
@@ -78,6 +101,15 @@ ymxr_noise:     WRITE   _6,$0600
 ; the rows to the last, where it has one: R less the row of this call,
 ; which an entry's key is for the call of its row (ymxr_clkey).
 ymxr_played:
+                .if     YMXR_BUFFERED
+                move.l  a2,d0                   ; the block's writes, counted
+                sub.l   a3,d0
+                subq.l  #2,d0
+                lsr.w   #1,d0
+                move.w  d0,(a3)
+                lea     ymxr_rw(pc),a3
+                move.l  a2,(a3)
+                .endif
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
                 cmp.l   WS_CLAIM+CL_KEY(a0),d0
@@ -99,7 +131,7 @@ ymxr_call:      jsr     ($12345678).l           ; the advance's address,
                                                 ; resolved at init
                 movea.l (sp)+,a6
 ymxr_return:
-                .if     YMXR_PERF
+                .if     YMXR_PERF&(1-YMXR_BUFFERED)
                 move.w  #PERF_BAR,PERF_COLOUR.w ; the timers' bar, burnt
                 lea     ymxr_perf_acc(pc),a0    ; after the writes this call
                 move.w  (a0),d0                 ; makes, so none of them
@@ -182,51 +214,91 @@ ymxr_clkey:     cmpa.l  WS_CLAIM+CL_END(a0),a1
 ; a pending start, as the stop does (SPEC.md 4.8). d0 to d3 and a3
 ; clobbered.
                 PIECE   claim0_1
-ymxr_claim0:    KEEP    0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
+ymxr_claim0:
+                .if     YMXR_BUFFERED
+                QKEEP   0
+                .else
+                KEEP    0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
+                .endif
                 rts
                 ENDPIECE claim0_1
                 PIECE   claim1_1
-ymxr_claim1:    KEEP    1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,ymxr_tick1
+ymxr_claim1:
+                .if     YMXR_BUFFERED
+                QKEEP   1
+                .else
+                KEEP    1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,ymxr_tick1
+                .endif
                 rts
                 ENDPIECE claim1_1
                 PIECE   claim2_1
-ymxr_claim2:    KEEP    2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,ymxr_tick2
+ymxr_claim2:
+                .if     YMXR_BUFFERED
+                QKEEP   2
+                .else
+                KEEP    2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,ymxr_tick2
+                .endif
                 rts
                 ENDPIECE claim2_1
                 PIECE   claim3_1
-ymxr_claim3:    KEEP    3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,ymxr_tick3
+ymxr_claim3:
+                .if     YMXR_BUFFERED
+                QKEEP   3
+                .else
+                KEEP    3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,ymxr_tick3
+                .endif
                 rts
                 ENDPIECE claim3_1
                 PIECE   claim0_2
-ymxr_restore0:  move.w  sr,-(sp)
+ymxr_restore0:
+                .if     YMXR_BUFFERED
+                QRESTORE 0
+                .else
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 0,$FFFFFA19,$F0,$134,$FFFFFA07,5,$FFFFFA1F
                 UNHOOK  0
                 move.w  (sp)+,sr
+                .endif
                 rts
                 ENDPIECE claim0_2
                 PIECE   claim1_2
-ymxr_restore1:  move.w  sr,-(sp)
+ymxr_restore1:
+                .if     YMXR_BUFFERED
+                QRESTORE 1
+                .else
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,$FFFFFA25
                 UNHOOK  1
                 move.w  (sp)+,sr
+                .endif
                 rts
                 ENDPIECE claim1_2
                 PIECE   claim2_2
-ymxr_restore2:  move.w  sr,-(sp)
+ymxr_restore2:
+                .if     YMXR_BUFFERED
+                QRESTORE 2
+                .else
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,$FFFFFA21
                 UNHOOK  2
                 move.w  (sp)+,sr
+                .endif
                 rts
                 ENDPIECE claim2_2
                 PIECE   claim3_2
-ymxr_restore3:  move.w  sr,-(sp)
+ymxr_restore3:
+                .if     YMXR_BUFFERED
+                QRESTORE 3
+                .else
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,$FFFFFA23
                 UNHOOK  3
                 move.w  (sp)+,sr
+                .endif
                 rts
                 ENDPIECE claim3_2
 

@@ -62,6 +62,12 @@ final class LinkTest {
                 }
             }
         }
+        // the eight buffered cores, after the sixty-four
+        for (String callbacks : List.of("", "-cb")) {
+            for (String core : List.of("", "-perf", "-abs", "-perf-abs")) {
+                all.add("YMXR_sndh" + core + callbacks + "-buf.bin");
+            }
+        }
         assertEquals(all, names);
     }
 

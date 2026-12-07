@@ -63,7 +63,7 @@
  ; 6: the volumes.
 @@ -62,14 +62,29 @@
                  move.b  d1,d0
-                 movep.w d0,(a2)
+                 YMPUT   d0
  .no7:
 -; 8: the shape, read above into d2: a row that leaves the column 0
 -; leaves its set bit clear.
@@ -73,7 +73,7 @@
                  bpl.s   ymxr_played
                  move.w  #$0D00,d1
                  move.b  d2,d1
-                 movep.w d1,(a2)
+                 YMPUT   d1
 +                bra.s   ymxr_played
  
 +; Steps 6 and 7 again, for the row whose envelope column step 5 found 0:

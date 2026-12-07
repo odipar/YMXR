@@ -168,7 +168,7 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 moveq   #0,d5
                 move.b  \at+1(a2),d5            ; the column this slot writes
                 mulu    d1,d5                   ; where it is from column 0
-                move.b  \at(a2),\sel(a5)        ; the register it selects
+                PUTB    \at(a2),\sel(a5)        ; the register it selects
                 move.l  d0,d4                   ; the column's loop cell, or
                 beq.s   .none\~                 ; none where the source plays
                 add.l   d5,d4                   ; once
@@ -178,9 +178,9 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 .endif                          ; column
 .none\~:
                 .if     YMXR_PCREL
-                move.w  d4,\cell(a5)
+                PUTW    d4,\cell(a5)
                 .else
-                move.l  d4,\cell(a5)
+                PUTL    d4,\cell(a5)
                 .endif
                 add.l   a4,d5                   ; the place at row 0, kept for
                 move.l  d5,\first(a3)           ; the place's reset
@@ -188,10 +188,13 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 .if     YMXR_PCREL
                 sub.l   a5,d5
                 sub.l   #\ptr,d5
-                move.w  d5,\ptr(a5)
+                PUTPW   d5,\ptr(a5)
                 .else
-                move.l  d5,\ptr(a5)
+                PUTPL   d5,\ptr(a5)
                 .endif
+                .if     YMXR_BUFFERED&(\at=0)
+                move.l  d5,WS_BTMP(a0)          ; the first slot's place, which
+                .endif                          ; a counted start reads (WLASTQ)
                 .endm
 
 ; The place's reset on a handler of several columns (SPEC.md 1.9): a
@@ -208,9 +211,9 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 move.l  \first(a3),d0
                 sub.l   a5,d0
                 sub.l   #\ptr,d0
-                move.w  d0,\ptr(a5)
+                PUTW    d0,\ptr(a5)
                 .else
-                move.l  \first(a3),\ptr(a5)
+                PUTL    \first(a3),\ptr(a5)
                 .endif
                 .endm
 
@@ -218,7 +221,15 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
 ; first place, at TICK_PTR in every kind: the place's word and R - 1, in
 ; d0. a3 the effect's record, a5 the handler.
                 .macro  WLAST
+                .if     YMXR_BUFFERED
+                move.l  FX_FIRST(a3),d0         ; in a buffered player the
+                .if     YMXR_PCREL              ; place the reset writes, as
+                sub.l   a5,d0                   ; the handler is written at
+                sub.l   #TICK_PTR,d0            ; play
+                .endif
+                .else
                 move.w  TICK_PTR+PLACE_LO(a5),d0
+                .endif
                 add.w   FX_ROWS+2(a3),d0
                 subq.w  #1,d0
                 .endm
@@ -279,42 +290,52 @@ ymxr_widereset:
                 adda.w  d4,a3                   ; the effect's record
                 cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
                 beq.w   .moves                  ; row 0 and moves no place
+                .if     YMXR_BUFFERED
+                moveq   #0,d0                   ; the running handler by its
+                move.b  FX_SHAPE(a3),d0         ; shape, since the vector is
+                add.w   d0,d0                   ; written at play
+                lea     ymxr_shapes(pc),a5
+                adda.w  -4(a5,d0.w),a5          ; the kind's table
+                add.w   d3,d3
+                adda.w  (a5,d3.w),a5            ; and the effect's handler
+                .else
                 lea     ymxr_timers(pc),a5
                 lsl.w   #3,d3
                 movea.w (a5,d3.w),a5
                 movea.l (a5),a5                 ; the running handler
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                .endif
+                LOCK
                 cmp.b   #2,FX_SHAPE(a3)
                 beq.w   .two
                 cmp.b   #3,FX_SHAPE(a3)
                 beq.w   .three
                 cmp.b   #4,FX_SHAPE(a3)
-                beq.s   .counted
+                BRS     eq,.counted
                 cmp.b   #6,FX_SHAPE(a3)
-                beq.s   .countedthree
+                BRS     eq,.countedthree
                 WPLACE  FX_FIRST2,TWC_PTR2      ; a counted source of two
                 WPLACE  FX_FIRST,TWC_PTR1       ; columns: both places, and
                 WLAST                           ; the last row's, R - 1
-                move.w  d0,TWC_LASTP(a5)
+                PUTW    d0,TWC_LASTP(a5)
                 bra.w   .reset
 .countedthree:  WPLACE  FX_FIRST3,TWCT_PTR3
                 WPLACE  FX_FIRST2,TWCT_PTR2
                 WPLACE  FX_FIRST,TWCT_PTR1
                 WLAST
-                move.w  d0,TWCT_LASTP(a5)
-                bra.s   .reset
+                PUTW    d0,TWCT_LASTP(a5)
+                BRS     ra,.reset
 .counted:       WPLACE  FX_FIRST,TICKC_PTR      ; the counted handler: the
                 WLAST                           ; place and the last row's
-                move.w  d0,TICKC_LASTP(a5)
-                bra.s   .reset
+                PUTW    d0,TICKC_LASTP(a5)
+                BRS     ra,.reset
 .three:         WPLACE  FX_FIRST3,TW3_PTR3
                 WPLACE  FX_FIRST2,TW3_PTR2
                 WPLACE  FX_FIRST,TW3_PTR1
-                bra.s   .reset
+                BRS     ra,.reset
 .two:           WPLACE  FX_FIRST2,TW2_PTR2
                 WPLACE  FX_FIRST,TW2_PTR1
-.reset:         move.w  (sp)+,sr
+.reset:
+                UNLOCK
 .moves:         rts
                 .endif
 
@@ -369,8 +390,7 @@ ymxr_wstart_handler equ *
 ; R, which a pending start and a place's reset read; then level 7 from the
 ; place's read to the vector's write.
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
+                LOCK
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; a deferred start: the bank and
                 beq.s   .running                ; the row the arming chose (4.8)
@@ -385,6 +405,19 @@ ymxr_wstart_handler equ *
 .running:       moveq   #0,d3
                 btst    #5,d2
                 bne.w   .at
+                .if     YMXR_BUFFERED
+; In a buffered player the play call reads the row (C_ROW), and the
+; places below add it: the advance writes them at row 0.
+                cmp.b   #1,FX_SHAPE(a3)
+                beq.w   .at
+                lea     ymxr_timers(pc),a2
+                move.w  d6,d3
+                lsl.w   #3,d3
+                movea.w (a2,d3.w),a2            ; the timer's vector
+                ROWQ    a2,FX_SHAPE(a3),FX_FIRST(a3),DT_ROWS-DT_PAYLOAD(a4)
+                moveq   #0,d3
+                bra.w   .at
+                .endif
                 lea     ymxr_timers(pc),a2
                 move.w  d6,d5
                 lsl.w   #3,d5
@@ -452,8 +485,9 @@ ymxr_waimed     equ     *
                 lea     ymxr_timers(pc),a2
                 lsl.w   #3,d6                   ; the effect's, eight bytes a
                 movea.w (a2,d6.w),a2            ; timer
-                move.l  a5,(a2)
-.level:         move.w  (sp)+,sr
+                PUTL    a5,(a2)
+.level:
+                UNLOCK
                 lea     YM_SELECT.w,a2          ; the chip's select register,
                 move.l  (sp)+,d6                ; which the frame reads it in
                 moveq   #1,d0                   ; a source of several columns:
@@ -487,25 +521,25 @@ ymxr_waimed     equ     *
                 sub.w   d3,d4                   ; the rows from the place on
                 move.l  a4,d1
                 add.l   d3,d1                   ; the row the place is at
-                move.b  FX_TARGET(a3),TICKC_SEL(a5)
+                PUTB    FX_TARGET(a3),TICKC_SEL(a5)
                 .if     YMXR_PCREL
                 sub.l   a5,d1                   ; the displacement from the
                 sub.l   #TICKC_PTR,d1           ; instruction that reads the row
-                move.w  d1,TICKC_PTR(a5)
+                PUTPW   d1,TICKC_PTR(a5)
                 .else
-                move.l  d1,TICKC_PTR(a5)
+                PUTPL   d1,TICKC_PTR(a5)
                 .endif
                 add.w   d1,d4                   ; the last row's place
                 subq.w  #1,d4
-                move.w  d4,TICKC_LASTP(a5)
+                PUTW    d4,TICKC_LASTP(a5)
                 .if     YMXR_PCREL
                 tst.l   d0                      ; 0: the source plays once
                 beq.s   .celled
                 sub.l   a5,d0
                 sub.l   #TICKC_PTR,d0
-.celled:        move.w  d0,TICKC_CELL(a5)
+.celled:        PUTW    d0,TICKC_CELL(a5)
                 .else
-                move.l  d0,TICKC_CELL(a5)
+                PUTL    d0,TICKC_CELL(a5)
                 .endif
                 LOOPHD  TICKC_CELL,TICKC_ONCEW
                 move.b  #4,FX_SHAPE(a3)
@@ -530,8 +564,12 @@ ymxr_waimed     equ     *
                 move.w  2(sp),d4                ; R, under the level pushed
                 sub.w   d3,d4                   ; the rows from the place on,
                 subq.w  #1,d4                   ; past the place: the last
+                .if     YMXR_BUFFERED
+                add.w   WS_BTMP+2(a0),d4        ; row's place
+                .else
                 add.w   TWC_PTR1+PLACE_LO(a5),d4 ; row's place
-                move.w  d4,TWC_LASTP(a5)
+                .endif
+                PUTW    d4,TWC_LASTP(a5)
                 move.b  #5,FX_SHAPE(a3)
                 move.w  (sp)+,(sp)              ; the level pushed, over R
 ; The branch to the vector's write, which init aims at ymxr_syncenv for a
@@ -552,8 +590,12 @@ ymxr_wenv       equ     *
                 move.w  2(sp),d4                ; R, under the level pushed
                 sub.w   d3,d4                   ; the rows from the place on,
                 subq.w  #1,d4                   ; past the place: the last
+                .if     YMXR_BUFFERED
+                add.w   WS_BTMP+2(a0),d4        ; row's place
+                .else
                 add.w   TWCT_PTR1+PLACE_LO(a5),d4 ; row's place
-                move.w  d4,TWCT_LASTP(a5)
+                .endif
+                PUTW    d4,TWCT_LASTP(a5)
                 move.b  #6,FX_SHAPE(a3)
                 move.w  (sp)+,(sp)              ; the level pushed, over R
                 bra.w   .aimed

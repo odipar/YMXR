@@ -39,6 +39,15 @@ YMXR_AEOI       equ     0
                 .else
 YMXR_CALLBACKS  equ     0
                 .endif
+; The buffered player (BINARIES.md 2.12): the advance interprets rows
+; ahead of play into a ring of frame commands, and the play call executes
+; one frame of them, off unless the assembly defines it (rmac
+; -dYMXR_BUFFERED=1). A buffered core reads a tune that syncs no voice
+; and defers no start, and is built without the lookup.
+                .if     ^^defined YMXR_BUFFERED
+                .else
+YMXR_BUFFERED   equ     0
+                .endif
 ; Deferred starts (SPEC.md 4.8): a second bank of handlers, an installer
 ; an effect, and the frame's paths that arm, settle and drop a pending
 ; start, off unless the assembly defines it (rmac -dYMXR_DEFER=1). A core
@@ -120,3 +129,7 @@ LOOPW           equ     $33FC           ; move.w #imm,abs.l
 LOOPW           equ     $23FC           ; move.l #imm,abs.l
                 .endif
 CELL_STRIDE     equ     6+CELL_SIZE
+; A buffered player is built without the deferred start and the lookup.
+                .if     YMXR_BUFFERED&(YMXR_DEFER|YMXR_MAP)
+                .error  "YMXR_BUFFERED=1 requires YMXR_DEFER=0 and YMXR_MAP=0"
+                .endif

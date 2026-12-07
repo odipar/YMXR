@@ -22,10 +22,11 @@ func Main() {
 // invocation is the tool, the files named and the flags.
 func invocation() (*tool.Tool, []string, []string) {
 	help.Of("ymxs-to-prg", os.Args[1:])
-	t, args := tool.Of("ymxs-to-prg", os.Args[1:], flags.PackingFlags...)
+	t, args := tool.Of("ymxs-to-prg", os.Args[1:], append(append([]string(nil),
+		flags.PackingFlags...), flags.Fill...)...)
 	files, args := flags.Files(args)
 	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Fills,
-		flags.Clocks)
+		flags.Clocks, flags.Fill)
 	return t, files, args
 }
 
@@ -38,6 +39,9 @@ func Run(plain dtx.Packer) {
 	multi := flags.Read(t, files)
 	file := flags.SndhWithPacker(t, multi, args, said, plain)
 	prg, err := sndh.ProgramPAL(file, rows, flags.AskedOf(t, args), pal)
+	if ring := flags.FillOfRing(t, args); err == nil && ring > 0 {
+		prg, err = sndh.Filled(prg, file, ring)
+	}
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}

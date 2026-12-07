@@ -25,10 +25,13 @@ import (
 // beside it is a wrong call.
 func Main() {
 	help.Of("ymxr-prg", os.Args[1:])
-	t, args := tool.Of("ymxr-prg", os.Args[1:], flags.Rows...)
+	t, args := tool.Of("ymxr-prg", os.Args[1:], append(slices.Clone(flags.Rows),
+		flags.Fill...)...)
 	files, args := flags.Files(args)
-	flags.Only(t, args, flags.Rows, flags.Clocks, flags.Tags, flags.Links, flags.Fills)
+	flags.Only(t, args, flags.Rows, flags.Clocks, flags.Tags, flags.Links, flags.Fills,
+		flags.Fill)
 	rows := flags.RowsOf(t, args, 0)
+	ring := flags.FillOfRing(t, args)
 	asked := flags.AskedOf(t, args)
 	pal := flags.PalOf(t, args)
 	options := ymxrsndh.OptionsOf(t, args)
@@ -48,7 +51,7 @@ func Main() {
 	if one != nil && !ymxrsndh.IsTunes(one) {
 		for _, flag := range args {
 			if (!strings.HasPrefix(flag, "-r") || flags.Restores(flag)) &&
-				!slices.Contains(flags.Clocks, flag) {
+				!slices.Contains(flags.Clocks, flag) && !strings.HasPrefix(flag, "-fill") {
 				t.Usage(flag + " is a flag of a tune file or a multi file," +
 					" and the input is an SNDH file")
 			}
@@ -64,6 +67,9 @@ func Main() {
 		file = ymxrsndh.Linked(t, options, read, said)
 	}
 	prg, err := sndh.ProgramPAL(file, rows, asked, pal)
+	if err == nil && ring > 0 {
+		prg, err = sndh.Filled(prg, file, ring)
+	}
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
@@ -107,6 +113,11 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 		said.Row("it plays from", "Timer C at the subtunes' rates")
 	} else {
 		said.Row("it plays from", from(tags, flags, asked))
+	}
+	if flags&sndh.FlagFill != 0 {
+		said.Row("the key loop", "fills a ring of "+report.Count(ymxr.GetLong(prg,
+			sndh.Header+sndh.StubRingAt), "byte", "bytes")+" through the advance of the"+
+			" buffered core")
 	}
 	said.Row("the screen", "cleared before the banner")
 	said.Say("the program: " + report.Count(len(prg), "byte", "bytes"))
