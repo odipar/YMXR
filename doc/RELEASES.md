@@ -40,6 +40,23 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.31.0, 2026-12-07
+
+<https://github.com/odipar/YMXR/releases/tag/v0.31.0>, built from the
+commit tagged `v0.31.0`.
+
+DTX 0.16.0 and MAAT 0.3.0. Every live column of a DTX5 table is a MAAT
+stream of format version 3, where a call that is the last token of a
+span goes on in the frame of the call around it, and a column's depth is
+the most frames its stream has open at once. The writer packs the
+streams and chooses the rings of 0.30.0, and the depths are smaller: over
+the ten tunes of dtx5.md at unit 2 on the writer's ring the stacks are
+2,460 bytes against 3,612, and at each setting file and state block
+together 500 to 1,364 bytes less. The p99 of the play call summed over
+the ten tunes moves by -0.24% to +0.01%. dtx5.md has the figures of this
+release's DTX5. A reader reads a DTX5 table that 0.30.0 wrote. The 68000
+player is 0.30.0's.
+
 ### 0.30.0, 2026-12-07
 
 <https://github.com/odipar/YMXR/releases/tag/v0.30.0>, built from the
