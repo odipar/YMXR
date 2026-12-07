@@ -434,7 +434,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
-                rte
+                RETURN  \{name}_x1
                 .endm
 ymxr_cx0:       CXH     ymxr_cx0,$DF,$FFFFFA0F,$070
 ymxr_cx1:       CXH     ymxr_cx1,$EF,$FFFFFA11,$007
@@ -442,6 +442,7 @@ ymxr_cx2:       CXH     ymxr_cx2,$FE,$FFFFFA0F,$707
 ymxr_cx3:       CXH     ymxr_cx3,$DF,$FFFFFA11,$077
 CX_SIZE         equ     ymxr_cx1-ymxr_cx0
 CX_W3           equ     ymxr_cx0_w3-ymxr_cx0
+CX_X1           equ     ymxr_cx0_x1-ymxr_cx0          ; the end
                 .if     YMXR_PERF
 CX_E3           equ     ymxr_cx0_e3-ymxr_cx0
 CX_ESTEP        equ     ymxr_cx0_e2-ymxr_cx0_e3

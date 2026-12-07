@@ -53,6 +53,7 @@ public final class YmxsToSndh {
         @Nullable String writer = null;
         boolean monitor = false;
         boolean lean = false;
+        boolean callbacks = false;
         boolean link = true;
         Claims.Fill fill = Sndh.fill(tool, flags);
         Sndh.Asked asked = Ymxs.asked(tool, flags);
@@ -65,6 +66,8 @@ public final class YmxsToSndh {
                 title = flag.substring(2);
             } else if (flag.equals("-carried")) {
                 link = false;
+            } else if (flag.equals("-callbacks")) {
+                callbacks = true;
             } else if (flag.startsWith("-c") && !flag.startsWith("-copies")
                     && !flag.startsWith("-cap")) {
                 composer = flag.substring(2);
@@ -98,7 +101,7 @@ public final class YmxsToSndh {
         try {
             return Sndh.of(tunes, new Sndh.Options(title, composer,
                     tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link,
-                    writer, fill));
+                    writer, fill, callbacks));
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

@@ -561,6 +561,29 @@ final class RigCallsTest {
                         + " does not play the built tunes:\n" + said));
     }
 
+    /** Four of the thirty-two twins with callbacks (BINARIES.md 2.11): the
+     *  plain core's, the lookup's, the lookup and the deferred start's, and
+     *  that with the row read through an absolute address, whose padding is
+     *  the largest. A run inits each subtune of its SNDH cores with and
+     *  without callbacks and plays the built tunes. The fast tests read the
+     *  table and the size of every twin. */
+    static final List<List<String>> TWINS = List.of(List.of("-cb"), List.of("-cb", "-map"),
+            List.of("-cb", "-defer", "-map"), List.of("-cb", "-abs", "-defer", "-map"));
+
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysTheBuiltTunesOnFourTwinsWithCallbacks() {
+        return played(TWINS, "the plain core", core -> {
+            List<String> argv = new ArrayList<>(core);
+            argv.add(FRAMES);
+            argv.addAll(TUNES);
+            return argv;
+        }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains("2 tunes play as the specification reads")
+                        && said.contains("-cb.bin"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play the built tunes on the twins:\n" + said));
+    }
+
     /** The conformance kit's tunes at 50 Hz in one SNDH file, each subtune
      *  switched to each as the program stub does, at frames of its play
      *  and where a deferred start's hook is in a handler: the subtune after

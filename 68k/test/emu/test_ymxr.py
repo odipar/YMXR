@@ -58,6 +58,9 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
        test_ymxr.py -map [tunes]       optional lookup support, YMXR_MAP=1,
                                        checked against the same model;
                                        combines with the switches above
+       test_ymxr.py -cb [tunes]        callbacks, YMXR_CALLBACKS=1, and the
+                                       SNDH twins with -cb; combines with
+                                       the switches above
        test_ymxr.py -lazy [tunes]      each tune bound with the claims of
        test_ymxr.py -restore[G] [tunes] its implicit timers filled in
                                        (doc/claims.md 4.3): each timer the
@@ -415,6 +418,10 @@ DEFINED = {"YMXR_PERF": 1 if PERF else 0,
 # -map enables YMXR_MAP=1 for every tune. Otherwise check enables it
 # only for tunes with effects bit 5 set.
 MAP = "-map" in sys.argv
+# -cb runs every tune on the player with callbacks (YMXR_CALLBACKS=1) and
+# its SNDH twins (BINARIES.md 2.11).
+CB = "-cb" in sys.argv
+CB_ON = "-dYMXR_CALLBACKS=1"
 # Each tune played on the player ymxr-sndh links for it
 # (doc/LINKER.md), where the run's other checks are left out.
 LINKED = "-linked" in sys.argv
@@ -1704,7 +1711,7 @@ class Machine:
         elif not (WORK <= address < WORK + 0x40000 or STACK <= address < STACK + 0x10000):
             self.stray.append((address, size, value))
 
-    def call(self, name, a0=0, a1=0, d0=0, at=None, until=None):
+    def call(self, name, a0=0, a1=0, d0=0, at=None, until=None, d1=0, d2=0, a2=None, a3=0):
         """One call through the jump table, back at the sentinel. The
         core's three entries are in another order than the player's
         (BINARIES.md 2), so each set has a name a slot.
@@ -1713,18 +1720,24 @@ class Machine:
         a tick fired between the two falls there (SPEC.md 4.2.1), and the
         call's chip writes keep the order the tick fell in. With until as
         well, it stops there where until(mu) is true, so a routine every
-        effect calls stops for one effect."""
+        effect calls stops for one effect. d1, d2, a2 and a3 select the
+        core init's callbacks (BINARIES.md 2.7); a2 is otherwise the page
+        area of the player's init, and 0 for the core's."""
         mu = self.mu
         slot = {"init": 0, "play": 4, "stop": 8,
                 "core-init": 0, "core-exit": 4, "core-play": 8}[name]
         mu.reg_write(UC_M68K_REG_D0, d0)
+        mu.reg_write(UC_M68K_REG_D1, d1)
+        mu.reg_write(UC_M68K_REG_D2, d2)
+        mu.reg_write(UC_M68K_REG_A3, a3)
         mu.reg_write(UC_M68K_REG_D6, 0x6D6D6D6D)
         mu.reg_write(UC_M68K_REG_D7, 0x7D7D7D7D)
         mu.reg_write(UC_M68K_REG_A6, 0x00046000)
         mu.reg_write(UC_M68K_REG_A0, a0)
         mu.reg_write(UC_M68K_REG_A1, a1)
         # the page area init fills, 0 where the tune needs none (5.1)
-        mu.reg_write(UC_M68K_REG_A2, self.area if name == "init" else 0)
+        mu.reg_write(UC_M68K_REG_A2, a2 if a2 is not None else
+                     self.area if name == "init" else 0)
         self.filling = name == "init"
         mu.reg_write(UC_M68K_REG_SR, 0x2000)
         sp = STACK + 0x8000
@@ -1809,7 +1822,7 @@ class Machine:
         except UcError as bad:
             raise AssertionError("a tick stopped: %s at pc %x" % (bad, mu.reg_read(UC_M68K_REG_PC)))
         assert self.rte_at, "the tick did not reach its rte"
-        self.rte_at = None
+        self.returned_at, self.rte_at = self.rte_at, None
         mu.reg_write(UC_M68K_REG_A7, sp)
         mu.reg_write(UC_M68K_REG_SR, sr)
         mu.reg_write(UC_M68K_REG_PC, pc)
@@ -3353,8 +3366,9 @@ def fallbacks(code, symbols):
     reports -1 for a tune that maps a value with a2 at 0, with an area
     below the player, past its reach and without a list. It leaves the
     area below as it was and reports 0 for a list of no page with a2
-    at 0 (5.1)."""
-    global AREA_AFTER
+    at 0 (5.1). Where the smallest fixture leaves too little reach past
+    it on a PC-relative core, the check runs on the absolute twin."""
+    global AREA_AFTER, PCREL
     if "ymxr_look" not in symbols:
         code, symbols = build(switched(DEFINES, lookup=True))
     work = tempfile.mkdtemp()
@@ -3373,6 +3387,17 @@ def fallbacks(code, symbols):
         plan = plan_of(count, entries, reach_of(symbols, after), fallback_of(symbols))
         if plan is not None and {e for e, _, _ in entries[plan[0]:]} == {0, 1}:
             break
+    else:
+        # The player with perf, the deferred start and the lookup in leaves
+        # about 2,000 bytes of reach past the smallest fixture, and both
+        # effects falling back need 8 pages and the tables. The absolute
+        # twin, whose area is anywhere past the player, runs the check.
+        twin = build(switched(DEFINES + ["-dYMXR_PCREL=0"], lookup=True))
+        PCREL = False
+        try:
+            return fallbacks(*twin) + ", on the absolute twin"
+        finally:
+            PCREL = True
     count, entries = list_of(bound)
     # Play every frame under -frames too, so both effects use a fallback.
     global MOST_FRAMES
@@ -8215,10 +8240,11 @@ def opening(defines):
 def asked(defines):
     """The bits of the flags word (BINARIES.md 2.3) the run's switches set:
     0 the raster monitor, 1 the lean tick, 2 the row read through the
-    program counter."""
+    program counter, 6 callbacks."""
     return ((1 if "-dYMXR_PERF=1" in defines else 0)
             | (2 if "-dYMXR_AEOI=1" in defines else 0)
-            | (0 if "-dYMXR_PCREL=0" in defines else 4))
+            | (0 if "-dYMXR_PCREL=0" in defines else 4)
+            | (64 if CB_ON in defines else 0))
 
 
 def flagged(flags):
@@ -8227,7 +8253,8 @@ def flagged(flags):
     return ((["-dYMXR_PERF=1"] if flags & 1 else [])
             + ([] if flags & 4 else ["-dYMXR_PCREL=0"])
             + (["-dYMXR_NEST=0", "-dYMXR_AEOI=1"] if flags & 2 else [])
-            + ([DEFER_ON] if flags & 8 else []) + ([MAP_ON] if flags & 16 else []))
+            + ([DEFER_ON] if flags & 8 else []) + ([MAP_ON] if flags & 16 else [])
+            + ([CB_ON] if flags & 64 else []))
 
 
 def pieces_of(name):
@@ -8355,7 +8382,8 @@ def linked_player(ym, defines):
     bits = asked(defines)
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh")]
                        + (["-perf"] if bits & 1 else []) + (["-lean"] if bits & 2 else [])
-                       + (["-pcrel"] if bits & 4 else ["-abs"]) + FILLS,
+                       + (["-pcrel"] if bits & 4 else ["-abs"])
+                       + (["-callbacks"] if bits & 64 else []) + FILLS,
                        input=file, capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     said = re.search(r"the core: (\S+) linked for the set, (\d+) bytes? of (\d+)"
@@ -9100,10 +9128,10 @@ def generated(count, seed, code, symbols):
 def core_name(flags):
     """The name of the core whose flags word reads `flags` (BINARIES.md
     2.1)."""
-    return "YMXR_sndh%s%s%s%s%s.bin" % (
+    return "YMXR_sndh%s%s%s%s%s%s.bin" % (
         "-perf" if flags & 1 else "", "-lean" if flags & 2 else "",
         "" if flags & 4 else "-abs", "-defer" if flags & 8 else "",
-        "-map" if flags & 16 else "")
+        "-map" if flags & 16 else "", "-cb" if flags & 64 else "")
 
 
 # The end of the line of BINARIES.md 2.10 for tunes past the reach of a
@@ -9133,7 +9161,8 @@ def sndh_of(files, defines, work):
     bits = asked(defines)
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh"), "-silent", "-carried"]
                        + (["-perf"] if bits & 1 else []) + (["-lean"] if bits & 2 else [])
-                       + (["-pcrel"] if bits & 4 else ["-abs"]) + FILLS,
+                       + (["-pcrel"] if bits & 4 else ["-abs"])
+                       + (["-callbacks"] if bits & 64 else []) + FILLS,
                        input=file, capture_output=True)
     if r.returncode == 1 and PAST_THE_REACH in r.stderr:
         return None
@@ -9448,6 +9477,87 @@ def switches(defines):
                "" if left == 0 else "; %d past the displacement's reach left out" % left))
 
 
+# The callbacks of the check below, an address an MFP timer, each of an
+# rte in the stack's memory, below the stack of a call; the magic init
+# reads in d1.l and d2.l; and the timer and the vector of each effect,
+# effects 0 to 3 on Timers A, D, B and C.
+CALLED = {"A": STACK + 0x100, "B": STACK + 0x104, "C": STACK + 0x108, "D": STACK + 0x10C}
+MAGIC_YMXR = 0x594D5852
+EFFECT_TIMERS = "ADBC"
+EFFECT_VECTORS = (0x134, 0x110, 0x120, 0x114)
+# an end of a handler (ticks.S, RETURN), and its instance's effect
+HANDLER_END = re.compile(r"ymxr_[a-z]+(\d)b?_x\d$")
+
+
+def four_timers():
+    """A tune that runs all four effects, a source of four rows that
+    repeats on each, for the check of callbacks below."""
+    rows = [0, 5, 10, 15]
+    start = ("start", 1, 8, 64, 50, 1, 1, 0)
+    tune = effects_tune("four timers", 8, [("ramp", rows, 0)],
+                        {letter: {0: start[:2] + (target,) + start[3:]}
+                         for letter, target in zip("ABCD", (8, 9, 10, 6))})
+    at, _ = built("four-timers", tune)
+    with open(at, "rb") as f:
+        return f.read()
+
+
+def callbacks(body, symbols, effects, number):
+    """Init the core's subtune `number` three times with callbacks and once
+    without (BINARIES.md 2.7), and read the end of every handler after each:
+    in a core with callbacks, a jmp (xxx).l to its timer's callback where
+    d1.l and d2.l are both 'YMXR', the bound tune runs an effect on the
+    timer and the address is 0 or above, and an rte otherwise; in a core
+    without them, an rte at every end (2.1). The first init passes a negative
+    address for Timer C and the second for Timers A and D, so each timer is
+    read with a callback and without; the third has the magic in d1.l
+    alone. A tick of each timer the tune runs whose vector init aims at a
+    handler, after each init, returns through its callback's rte where it
+    has one, and through an rte of the core otherwise: under lazy claims
+    init leaves the vector as it is (claims.md). Returns the count of ends
+    and of the jmps read."""
+    m = Machine(body, symbols, b"")
+    for at in CALLED.values():
+        m.mu.mem_write(at, b"\x4e\x73")
+    ends = sorted((at, int(HANDLER_END.match(name).group(1)))
+                  for name, at in symbols.items() if HANDLER_END.match(name))
+    both = (MAGIC_YMXR, MAGIC_YMXR)
+    room = "ymxr_jumps" in symbols
+    jumps = 0
+    for magic, minus in ((both, "C"), (both, "AD"), ((MAGIC_YMXR, 0), ""), ((0, 0), "")):
+        given = {t: (-1 if t in minus else CALLED[t]) & 0xFFFFFFFF for t in CALLED}
+        m.call("core-init", d0=number, d1=magic[0], d2=magic[1], a0=given["A"],
+               a1=given["B"], a2=given["C"], a3=given["D"])
+        assert m.byte(CODE + symbols["sndh_state"]) & 1, "the core's init rejected the tune"
+        # init wrote the ends after a tick ran them: they run as written
+        m.mu.ctl_remove_cache(CODE, CODE + len(body))
+        for at, e in ends:
+            to = given[EFFECT_TIMERS[e]]
+            want = struct.pack(">HI", 0x4EF9, to) if room and magic == both \
+                and effects >> e & 1 and to < 0x80000000 else b"\x4e\x73"
+            got = bytes(m.mu.mem_read(CODE + at, len(want)))
+            jumps += want != b"\x4e\x73"
+            assert got == want, "the end at %04X of effect %d is %s and not %s, d1 %08X d2" \
+                " %08X, Timers A to D at %s" % (at, e, got.hex(), want.hex(), magic[0],
+                                                magic[1], given)
+        for e in range(4):
+            if effects >> e & 1 and \
+                    CODE <= m.long(EFFECT_VECTORS[e]) < CODE + len(body):
+                m.interrupt(EFFECT_VECTORS[e])
+                to = given[EFFECT_TIMERS[e]]
+                if room and magic == both and to < 0x80000000:
+                    assert m.returned_at == to, \
+                        "a tick of Timer %s returned at %X and not through its callback" \
+                        % (EFFECT_TIMERS[e], m.returned_at)
+                else:
+                    assert CODE <= m.returned_at < CODE + len(body), \
+                        "a tick of Timer %s returned at %X, outside the core" \
+                        % (EFFECT_TIMERS[e], m.returned_at)
+    assert jumps or not room or not effects & 0x0F, \
+        "no end of a handler of the tune's effects %s became a jmp" % format(effects, "04b")
+    return len(ends), jumps
+
+
 def core(defines, ym):
     """Check the SNDH core's vector $60: init saves the host vector and
     installs rte; exit restores it. Clearing an MFP pending/enable bit
@@ -9460,7 +9570,7 @@ def core(defines, ym):
     name, size and instance count.
     """
     work = tempfile.mkdtemp()
-    files = [convert(one, work)[0] for one in opening(defines) if one != ym]
+    files = [four_timers()] + [convert(one, work)[0] for one in opening(defines) if one != ym]
     files.append(convert(ym, work)[0])
     made = sndh_of(files, defines, work)
     assert made is not None, \
@@ -9491,13 +9601,20 @@ def core(defines, ym):
             [["%04X %04X" % one for one in sites] for sites in mapping_sites(m, symbols)],
             version)
     instances = pairs(m, symbols) if "ymxr_look" in symbols else 0
+    # each subtune of the set, the first of which runs every effect
+    ends, jumps = 0, 0
+    for number, (at, _) in enumerate(spans, 1):
+        some, more = callbacks(body, symbols, body[at + 8], number)
+        ends, jumps = some, jumps + more
     m.call("core-exit")
     assert not m.byte(CODE + symbols["sndh_state"]) & 1, "the core's exit left the tune playing"
     assert masked(m.psg) == masked(HUSHED), \
         "exit wrote %s, not the chip state a tune starts from" % masked(m.psg)
     assert m.long(SPURIOUS) == host, "exit left $60 at %08x, not the host's %08x" % (
         m.long(SPURIOUS), host)
-    return core_name(flags), len(code), instances
+    said = ("%d jmps to a callback over four inits a subtune" % jumps if "ymxr_jumps" in symbols
+            else "each an rte after four inits a subtune, two with the magic")
+    return core_name(flags), len(code), instances, ends, said
 
 
 def main():
@@ -9622,6 +9739,8 @@ def main():
         defines += [DEFER_ON]
     if MAP:
         defines += [MAP_ON]
+    if CB:
+        defines += [CB_ON]
     DEFINES[:] = defines
     code, symbols = build(defines)
     FILE = placed(len(code))
@@ -9671,11 +9790,13 @@ def main():
             return (only is None or name in only) and (not LINKED or name in LINKABLE)
         lookup = mapped_tunes() if wanted("cores") or wanted("sets") else None
         if wanted("cores"):
-            print("the SNDH core of ymxr-sndh, %s: %d bytes, $60 kept and put back"
-                  % core(defines, first)[:2])
+            name, size, _, ends, jumps = core(defines, first)
+            print("the SNDH core of ymxr-sndh, %s: %d bytes, $60 kept and put back, %d"
+                  " handler ends, %s" % (name, size, ends, jumps))
             print("the SNDH core with the lookup in, %s: %d bytes, $60 kept and put back, the"
                   " mapping sites as the table has them, %d lookup instances each with its"
-                  " key's write before its page read" % core(defines, lookup[0][1]))
+                  " key's write before its page read, %d handler ends, %s"
+                  % core(defines, lookup[0][1]))
         if wanted("sets"):
             print("    %s" % patched_code_follows_the_subtune(defines, tunes))
             # the fixtures after a mapped tune of each lookup kind and a

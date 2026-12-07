@@ -128,26 +128,31 @@ final class BinariesTest {
     }
 
     @Test
-    void eachOfTheFiveSwitchesThirtyTwoSettingsIsACoreWhoseFlagsReadItBack()
+    void eachOfTheSixSwitchesSixtyFourSettingsIsACoreWhoseFlagsReadItBack()
             throws IOException {
         // The tool selects a core by the switches passed and checks it against
-        // the flags word (Sndh.checkCore), so each of the thirty-two settings
+        // the flags word (Sndh.checkCore), so each of the sixty-four settings
         // needs a separate core whose word reads the setting back. Bit 5, the
         // lazy claims of release 0.26.0, is 0 in each (BINARIES.md 2.3).
         Set<String> named = new LinkedHashSet<>();
-        for (int setting = 0; setting < 32; setting++) {
+        for (int at = 0; at < 64; at++) {
+            int setting = at & 31 | (at & 32) << 1;
             boolean monitor = (setting & Sndh.CORE_MONITOR) != 0;
             boolean lean = (setting & Sndh.CORE_LEAN) != 0;
             boolean pcrel = (setting & Sndh.CORE_PCREL) != 0;
             boolean defer = (setting & Sndh.CORE_DEFER) != 0;
             boolean map = (setting & Sndh.CORE_MAP) != 0;
-            byte[] core = Binaries.core(monitor, lean, pcrel, defer, map);
+            boolean callbacks = (setting & Sndh.CORE_CALLBACKS) != 0;
+            byte[] core = Binaries.core(monitor, lean, pcrel, defer, map, callbacks);
             assertCore(core, setting);
             assertEquals(0, Tune.getWord(core, Sndh.CORE_FLAGS_AT) & Sndh.CORE_LAZY,
                     "bit 5 of the flags word");
             Sndh.checkCore(core, monitor, lean, pcrel, defer, map,
                     map ? Tune.VERSION : Sndh.binds(List.of()));
-            named.add(Binaries.binary(monitor, lean, pcrel, defer, map).name());
+            named.add(Binaries.binary(monitor, lean, pcrel, defer, map, callbacks).name());
+            if (callbacks) {
+                continue;
+            }
             if (!map) {
                 assertArrayEquals(core, Binaries.core(monitor, lean, pcrel, defer),
                         "the four switches name the core without the lookup");
@@ -160,16 +165,18 @@ final class BinariesTest {
                         old.getMessage());
             }
         }
-        assertEquals(32, named.size(), "the thirty-two settings are thirty-two binaries: "
+        assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
-        assertEquals(35, Binaries.all().size(), "the thirty-two cores, the stubs and the clock");
+        assertEquals(67, Binaries.all().size(), "the sixty-four cores, the stubs and the clock");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
             order.add(binary.name());
         }
-        assertEquals(named, new LinkedHashSet<>(order.subList(0, 32)), "the cores");
-        for (int i = 0; i < 32; i++) {
-            assertEquals(i >= 16, order.get(i).endsWith("-map.bin"),
+        assertEquals(named, new LinkedHashSet<>(order.subList(0, 64)), "the cores");
+        for (int i = 0; i < 64; i++) {
+            assertEquals(i >= 32, order.get(i).endsWith("-cb.bin"),
+                    "the thirty-two without callbacks first: " + order);
+            assertEquals(i % 32 >= 16, order.get(i).replace("-cb", "").endsWith("-map.bin"),
                     "the sixteen without the lookup first: " + order);
         }
         assertEquals(List.of("-dYMXR_PERF=1", "-dYMXR_NEST=0", "-dYMXR_AEOI=1",
@@ -1058,6 +1065,50 @@ final class BinariesTest {
                 Binaries.core(false, false, true, false, true), Sndh.CORE_FLAGS_AT));
         assertEquals(Integer.parseInt(words.group(2)), Tune.getWord(
                 Binaries.core(false, false, true, true, true), Sndh.CORE_FLAGS_AT));
+    }
+
+    /**
+     * A twin with callbacks: the sizes and the reach BINARIES.md 2.1
+     * reads, the core -callbacks selects, and the error for a core handed
+     * over without bit 6 (2.10).
+     */
+    @Test
+    void aTwinWithCallbacksIsTheSizeTheDocumentReads() throws IOException {
+        String binaries = String.join(" ", Files.readString(Path.of("doc/BINARIES.md"))
+                .split("\\s+"));
+        Matcher sizes = Pattern.compile("`YMXR_sndh-cb\\.bin` is ([\\d,]+) bytes larger than"
+                + " `YMXR_sndh\\.bin`, and `YMXR_sndh-map-cb\\.bin` ([\\d,]+) bytes larger than"
+                + " `YMXR_sndh-map\\.bin`.*? ([\\d,]+) bytes less in `YMXR_sndh-map-cb\\.bin`")
+                .matcher(binaries);
+        assertTrue(sizes.find(), "BINARIES.md 2.1 has no size of the callbacks");
+        byte[] plain = Binaries.core(false, false, true, false, false);
+        byte[] twin = Binaries.core(false, false, true, false, false, true);
+        byte[] map = Binaries.core(false, false, true, false, true);
+        byte[] mapTwin = Binaries.core(false, false, true, false, true, true);
+        assertEquals(Integer.parseInt(sizes.group(1).replace(",", "")),
+                twin.length - plain.length, "the bytes the callbacks add to the plain core");
+        assertEquals(Integer.parseInt(sizes.group(2).replace(",", "")),
+                mapTwin.length - map.length, "the bytes the callbacks add to the lookup core");
+        assertEquals(Integer.parseInt(sizes.group(3).replace(",", "")),
+                (mapTwin.length - Tune.getWord(mapTwin, Sndh.CORE_HANDLERS_AT))
+                        - (map.length - Tune.getWord(map, Sndh.CORE_HANDLERS_AT)),
+                "the reach the lookup core loses to the callbacks");
+        assertEquals("YMXR_sndh-perf-lean-abs-defer-map-cb.bin",
+                Binaries.binary(true, true, false, true, true, true).name());
+        assertTrue(Binaries.binary(false, false, true, false, false, true).defines()
+                .contains("-dYMXR_CALLBACKS=1"));
+        byte[] fade = fade();
+        byte[] with = Sndh.of(List.of(fade), new Sndh.Options("t", null, null, false, false,
+                Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, false, null, Claims.Fill.NONE, true));
+        int at = Sndh.coreAt(with, Sndh.even(Tune.getWord(with, 2) + 2));
+        assertEquals(Sndh.CORE_CALLBACKS, Tune.getWord(with, at + Sndh.CORE_FLAGS_AT)
+                & Sndh.CORE_CALLBACKS, "-callbacks selects the twin");
+        IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class,
+                () -> Sndh.of(map, List.of(fade), new Sndh.Options("t", null, null, false,
+                        false, Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, false, null,
+                        Claims.Fill.NONE, true)));
+        assertEquals("the core's flags at 22 read 20, and the callbacks asked for need bit 6"
+                + " set", wrong.getMessage());
     }
 
     /**

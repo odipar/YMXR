@@ -104,6 +104,10 @@ final class Sndh {
      *  core reads the claim list (doc/claims.md 4.4). */
     static final int CORE_LAZY = 32;
 
+    /** The core's flag bit 6: callbacks (the player's YMXR_CALLBACKS=1),
+     *  the room for a jmp after each handler's rte (BINARIES.md 2.11). */
+    static final int CORE_CALLBACKS = 64;
+
     /** What a displacement reaches, the bytes from the core's first byte
      *  plus its field at 26 a bound tune of a file built on the core above
      *  ends within. */
@@ -155,10 +159,19 @@ final class Sndh {
      *  linked for the set, its blocks the subtunes need (doc/LINKER.md);
      *  the converter, {@link #CONVERTER} where it is null or blank; and
      *  the claims {@code fill} writes for the implicit timers
-     *  (doc/claims.md 4.3). */
+     *  (doc/claims.md 4.3); and with {@code callbacks}, the core with
+     *  callbacks (BINARIES.md 2.11). */
     record Options(String title, @Nullable String composer, @Nullable List<String> names,
             boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
-            @Nullable String converter, Claims.Fill fill) {
+            @Nullable String converter, Claims.Fill fill, boolean callbacks) {
+
+        /** The core without callbacks. */
+        Options(String title, @Nullable String composer, @Nullable List<String> names,
+                boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
+                @Nullable String converter, Claims.Fill fill) {
+            this(title, composer, names, monitor, lean, ticks, asked, link, converter, fill,
+                    false);
+        }
 
         /** Each implicit timer claimed at init. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
@@ -311,6 +324,11 @@ final class Sndh {
         }
         checkCore(core, options.monitor(), options.lean(), pcrel, defers, maps,
                 binds(tuneFiles));
+        if (options.callbacks() && (Tune.getWord(core, CORE_FLAGS_AT) & CORE_CALLBACKS) == 0) {
+            throw new IllegalArgumentException("the core's flags at " + CORE_FLAGS_AT + " read "
+                    + Tune.getWord(core, CORE_FLAGS_AT) + ", and the callbacks asked for need"
+                    + " bit 6 set");
+        }
         if (pcrel) {
             // A tick of this core reads its row through a displacement
             // from the instruction that reads it, which reaches
@@ -395,7 +413,7 @@ final class Sndh {
     private static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
                                  List<TuneFile> tunes) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
-                defers, maps);
+                defers, maps, options.callbacks());
         byte[] core = Binaries.carried(binary.name());
         if (options.link() && Link.links(defers, maps)) {
             core = Link.link(core, Pieces.carried(binary), Link.blocks(tunes));
@@ -941,11 +959,11 @@ final class Sndh {
 
     /** The flags of {@code ymxr-sndh}, which {@code ymxr-prg} reads of a
      *  tune file or a multi file: the tags they name, null where they name
-     *  none, the core's switches, the clock asked for and the claims filled
-     *  in. */
+     *  none, the core's switches, the clock asked for, the claims filled
+     *  in and the core with callbacks. */
     record Call(@Nullable String title, @Nullable String composer, @Nullable String writer,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
-                Claims.Fill fill) {
+                Claims.Fill fill, boolean callbacks) {
     }
 
     /** The flags of {@code ymxr-sndh} in {@code flags}, which the caller
@@ -956,6 +974,7 @@ final class Sndh {
         @Nullable String writer = null;
         boolean monitor = false;
         boolean lean = false;
+        boolean callbacks = false;
         boolean link = true;
         Claims.Fill fill = fill(tool, flags);
         Asked asked = Ymxs.asked(tool, flags);
@@ -974,6 +993,8 @@ final class Sndh {
                 ticks = Ticks.ABSOLUTE;
             } else if (flag.equals("-carried")) {
                 link = false;
+            } else if (flag.equals("-callbacks")) {
+                callbacks = true;
             } else if (flag.startsWith("-copies") || flag.startsWith("-cap")) {
                 throw tool.usage("not a flag of the tool: " + flag
                         + "; a tune file is packed already");
@@ -990,7 +1011,8 @@ final class Sndh {
                 writer = flag.substring(2);
             }
         }
-        return new Call(title, composer, writer, monitor, lean, ticks, asked, link, fill);
+        return new Call(title, composer, writer, monitor, lean, ticks, asked, link, fill,
+                callbacks);
     }
 
     /** The subtunes of the files read, each with its name. */
@@ -1065,7 +1087,7 @@ final class Sndh {
         }
         Options options = new Options(title, call.composer(),
                 tunes.size() > 1 ? names : null, call.monitor(), call.lean(), call.ticks(),
-                call.asked(), call.link(), call.writer(), call.fill());
+                call.asked(), call.link(), call.writer(), call.fill(), call.callbacks());
         byte[] sndh;
         try {
             sndh = of(tunes, options);
@@ -1091,8 +1113,9 @@ final class Sndh {
         boolean pcrel = (flags & CORE_PCREL) != 0;
         boolean defer = (flags & CORE_DEFER) != 0;
         boolean map = (flags & CORE_MAP) != 0;
-        Binaries.Binary binary = Binaries.binary(monitor, lean, pcrel, defer, map);
-        int carried = Binaries.core(monitor, lean, pcrel, defer, map).length;
+        boolean callbacks = (flags & CORE_CALLBACKS) != 0;
+        Binaries.Binary binary = Binaries.binary(monitor, lean, pcrel, defer, map, callbacks);
+        int carried = Binaries.core(monitor, lean, pcrel, defer, map, callbacks).length;
         int core = carried;
         List<TuneFile> read = new ArrayList<>();
         List<Claims> lists = new ArrayList<>();
@@ -1134,6 +1157,10 @@ final class Sndh {
         if (map) {
             switches.add("the lookup in: a subtune maps a value, cuts a source or copies"
                     + " from frame");
+        }
+        if (callbacks) {
+            switches.add("-callbacks, the room after each handler's rte for a jmp to a"
+                    + " host's callback");
         }
         if (options.fill().lazy()) {
             switches.add("-lazy, each implicit timer claimed at the first row that runs its"

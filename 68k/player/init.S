@@ -306,6 +306,10 @@ YMXR_init:
                 .if     YMXR_NEST
                 move.l  d3,TICK_SR(a5)
                 .endif
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    TICK_X1,TICK_X2,TICK_X3,0
+                .endif
                 lea     TICK_SIZE(a5),a5
 .nolink:        dbra    d2,.link
                 ENDPIECE effects_3
@@ -317,11 +321,15 @@ YMXR_init:
 .linkc:         lsr.b   #1,d4
                 bcc.s   .nolinkc
                 bsr     ymxr_linkc
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    TICKC_X1,TICKC_X2,TICKC_X3,0
+                .endif
                 lea     TICKC_SIZE(a5),a5
 .nolinkc:       dbra    d2,.linkc
                 ENDPIECE counted_1
 
-                .if     YMXR_NEST
+                .if     YMXR_NEST|YMXR_CALLBACKS
                 PIECE   one_1
                 lea     ymxr_one0(pc),a5
                 adda.w  d6,a5
@@ -329,7 +337,13 @@ YMXR_init:
                 moveq   #3,d2
 .one:           lsr.b   #1,d4
                 bcc.s   .noone
+                .if     YMXR_NEST
                 move.l  d3,ONE_SR(a5)
+                .endif
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    ONE_X1,0
+                .endif
                 lea     ONE_SIZE(a5),a5
 .noone:         dbra    d2,.one
                 ENDPIECE one_1
@@ -353,6 +367,10 @@ YMXR_init:
                 .if     YMXR_DEFER
                 move.l  a3,SQ_HPTR(a5)
                 .endif
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    SQ_X1,0
+                .endif
                 lea     SQ_SIZE(a5),a5
 .nosq:          dbra    d2,.sq
                 ENDPIECE square_1
@@ -375,6 +393,10 @@ YMXR_init:
                 lea     TW2_PTR2(a5),a3
                 move.l  a3,TW2_STEP2(a5)
                 move.l  a3,TW2_LOOP2W(a5)
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    TW2_X1,TW2_X2,TW2_X3,0
+                .endif
                 lea     TW2_SIZE(a5),a5
 .nolinktwo:     dbra    d2,.linktwo
                 ENDPIECE two_1
@@ -394,6 +416,10 @@ YMXR_init:
                 lea     TW3_PTR3(a5),a3
                 move.l  a3,TW3_STEP3(a5)
                 move.l  a3,TW3_LOOP3W(a5)
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    TW3_X1,TW3_X2,TW3_X3,0
+                .endif
                 lea     TW3_SIZE(a5),a5
 .nolinkthree:   dbra    d2,.linkthree
                 ENDPIECE three_1
@@ -412,6 +438,10 @@ YMXR_init:
                 move.l  a3,TWC_LOOP2W(a5)
                 lea     TWC_PTR1+PLACE_LO(a5),a3
                 move.l  a3,TWC_CNT(a5)          ; the first place, compared
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    TWC_X1,TWC_X2,TWC_X3,0
+                .endif
                 lea     TWC_SIZE(a5),a5
 .nolinkenv:     dbra    d2,.linkenv
                 ENDPIECE envelope_1
@@ -433,6 +463,10 @@ YMXR_init:
                 move.l  a3,TWCT_LOOP3W(a5)
                 lea     TWCT_PTR1+PLACE_LO(a5),a3
                 move.l  a3,TWCT_CNT(a5)         ; the first place, compared
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    TWCT_X1,TWCT_X2,TWCT_X3,0
+                .endif
                 lea     TWCT_SIZE(a5),a5
 .nolinkcwide:     dbra    d2,.linkcwide
                 ENDPIECE countedthree_1
@@ -464,6 +498,10 @@ YMXR_init:
                 move.l  a3,TWS_V1(a5)
                 move.b  #TWS_ENTRYW,TWS_ENTRY(a5) ; the handler of a source's
                 move.w  #TWS_ENDW,TWS_END(a5)   ; rows (ticks.S, TICKW)
+                .if     YMXR_CALLBACKS
+                bsr     ymxr_ends3
+                dc.w    TWC_X1,TWC_X2,TWC_X3,0
+                .endif
                 lea     TWS_SIZE(a5),a5
 .nolinksyn:     dbra    d2,.linksyn
 .linkedsyn:
@@ -538,6 +576,62 @@ YMXR_init:
                 sf      WS_ARMING(a6)
                 .endif
                 ENDPIECE effects_4
+
+; With callbacks, the ends of the handlers outside the loops above, in
+; bank 0 alone
+; (ymxr_ends): each installer the player keeps, an effect's where it
+; keeps its deferred start, laid out for a control register of one timer
+; on effects 0 and 2 and for a shared one on effects 1 and 3 (ticks.S,
+; INSTALL); the monitor's halts of the lookup instances; and the four
+; handlers of copy from frame.
+                .if     YMXR_CALLBACKS&(YMXR_DEFER|(YMXR_MAP&YMXR_PERF))
+                PIECE   effects_10
+                .endif
+                .if     YMXR_CALLBACKS&YMXR_DEFER
+                moveq   #0,d2
+.xinst:         btst    d2,ymxr_k_defer+1(pc)
+                beq.s   .xnoinst
+                move.w  d2,d0
+                lsl.w   #3,d0
+                lea     ymxr_timers(pc),a5
+                adda.w  4(a5,d0.w),a5           ; the effect's installer
+                btst    #0,d2
+                bne.s   .xshared
+                bsr     ymxr_ends
+                dc.w    INST_X1,0
+                bra.s   .xnoinst
+.xshared:       bsr     ymxr_ends
+                dc.w    INSTS_X1,0
+.xnoinst:       addq.w  #1,d2
+                cmp.w   #4,d2
+                bne.s   .xinst
+                .endif
+                .if     YMXR_CALLBACKS&YMXR_MAP&YMXR_PERF
+                lea     ymxr_tick0(pc),a5       ; the halts are past the
+                adda.w  #ymxr_lhalt0-ymxr_tick0,a5 ; reach of a displacement
+                moveq   #0,d2
+.xhalt:         bsr     ymxr_ends
+                dc.w    LHALT_X1,0
+                lea     LHALT_SIZE(a5),a5
+                addq.w  #1,d2
+                cmp.w   #4,d2
+                bne.s   .xhalt
+                .endif
+                .if     YMXR_CALLBACKS&(YMXR_DEFER|(YMXR_MAP&YMXR_PERF))
+                ENDPIECE effects_10
+                .endif
+                .if     YMXR_CALLBACKS&YMXR_MAP
+                PIECE   copy_6
+                lea     ymxr_cx0(pc),a5
+                moveq   #0,d2
+.xcopy:         bsr     ymxr_ends
+                dc.w    CX_X1,0
+                lea     CX_SIZE(a5),a5
+                addq.w  #1,d2
+                cmp.w   #4,d2
+                bne.s   .xcopy
+                ENDPIECE copy_6
+                .endif
                 .if     YMXR_MAP
                 movea.l (sp),a2                 ; the page area
                 bsr     ymxr_prefill
@@ -1066,6 +1160,38 @@ ymxr_link:
                 .endif
                 clr.b   TICK_SEL(a5)            ; R0, the register of the kept
                 rts                             ; target init leaves (SPEC.md 5.2.1)
+
+; The ends of the handler at a5 (ticks.S, RETURN), an offset a word in the
+; list after the call and a 0 after the last: an rte at each where the
+; effect's entry in ymxr_jumps is negative, and a jmp (xxx).l to the entry
+; where it is 0 or above, its address in the four bytes after the rte.
+; ymxr_ends writes the ends of effect d2, and ymxr_ends3 those of effect
+; 3 - d2, as a loop that counts d2 down from 3 has it. The call returns
+; after the list, and every register is as it was.
+                .if     YMXR_CALLBACKS
+ymxr_ends3:     movem.l d0-d2/a3-a4,-(sp)
+                neg.w   d2
+                addq.w  #3,d2
+                bra.s   ymxr_endsat
+ymxr_ends:      movem.l d0-d2/a3-a4,-(sp)
+ymxr_endsat:    movea.l 20(sp),a4               ; the list
+                add.w   d2,d2
+                add.w   d2,d2
+                lea     ymxr_jumps(pc),a3
+                move.l  (a3,d2.w),d0            ; the callback
+                move.w  #$4E73,d2               ; rte
+                tst.l   d0
+                bmi.s   .next
+                move.w  #$4EF9,d2               ; jmp (xxx).l
+                bra.s   .next
+.end:           move.w  d2,(a5,d1.w)
+                move.l  d0,2(a5,d1.w)
+.next:          move.w  (a4)+,d1
+                bne.s   .end
+                move.l  a4,20(sp)               ; the return, after the list
+                movem.l (sp)+,d0-d2/a3-a4
+                rts
+                .endif
                 ENDPIECE effects_6
 
                 PIECE   counted_2

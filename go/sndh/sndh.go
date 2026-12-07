@@ -89,6 +89,11 @@ const coreMap = 16
 // core reads the claim list (doc/claims.md 4.4).
 const CoreLazy = 32
 
+// CoreCallbacks is the core's flag bit 6: callbacks (the player's
+// YMXR_CALLBACKS=1), the room for a jmp after each handler's rte
+// (BINARIES.md 2.11).
+const CoreCallbacks = 64
+
 // pcrelReach is the bytes from the core's first byte plus its field at 26
 // a bound tune of a file built on the core above ends within, which a
 // displacement reaches.
@@ -165,6 +170,8 @@ type Options struct {
 	// (doc/LINKER.md).
 	Link bool
 	Fill ymxr.Fill
+	// Callbacks selects the core with callbacks (BINARIES.md 2.11).
+	Callbacks bool
 }
 
 // Of builds an SNDH file from tune files in subtune order. Options
@@ -288,6 +295,10 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	if err := checkCore(core, options.Monitor, options.Lean, pcrel, defers, maps,
 		Binds(tuneFiles)); err != nil {
 		return nil, err
+	}
+	if flags := ymxr.GetWord(core, CoreFlagsAt); options.Callbacks && flags&CoreCallbacks == 0 {
+		return nil, fmt.Errorf("the core's flags at %d read %d, and the callbacks asked for"+
+			" need bit 6 set", CoreFlagsAt, flags)
 	}
 	if pcrel {
 		// A tick of this core reads its row through a displacement from
@@ -804,7 +815,7 @@ func Clean(said string) string {
 // chosen is the core the switches select, and with Link that core linked
 // for the blocks the set needs (doc/LINKER.md).
 func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File) ([]byte, error) {
-	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps)
+	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Callbacks)
 	core, err := binaries.Read(name)
 	if err != nil || !options.Link || !Links(defers, maps) {
 		return core, err

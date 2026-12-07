@@ -51,25 +51,41 @@ var all = []string{
 	"YMXR_sndh-lean-defer-map.bin", "YMXR_sndh-perf-lean-defer-map.bin",
 	"YMXR_sndh-abs-defer-map.bin", "YMXR_sndh-perf-abs-defer-map.bin",
 	"YMXR_sndh-lean-abs-defer-map.bin", "YMXR_sndh-perf-lean-abs-defer-map.bin",
+	"YMXR_sndh-cb.bin", "YMXR_sndh-perf-cb.bin", "YMXR_sndh-lean-cb.bin",
+	"YMXR_sndh-perf-lean-cb.bin", "YMXR_sndh-abs-cb.bin", "YMXR_sndh-perf-abs-cb.bin",
+	"YMXR_sndh-lean-abs-cb.bin", "YMXR_sndh-perf-lean-abs-cb.bin", "YMXR_sndh-defer-cb.bin",
+	"YMXR_sndh-perf-defer-cb.bin", "YMXR_sndh-lean-defer-cb.bin",
+	"YMXR_sndh-perf-lean-defer-cb.bin", "YMXR_sndh-abs-defer-cb.bin",
+	"YMXR_sndh-perf-abs-defer-cb.bin", "YMXR_sndh-lean-abs-defer-cb.bin",
+	"YMXR_sndh-perf-lean-abs-defer-cb.bin", "YMXR_sndh-map-cb.bin",
+	"YMXR_sndh-perf-map-cb.bin", "YMXR_sndh-lean-map-cb.bin",
+	"YMXR_sndh-perf-lean-map-cb.bin", "YMXR_sndh-abs-map-cb.bin",
+	"YMXR_sndh-perf-abs-map-cb.bin", "YMXR_sndh-lean-abs-map-cb.bin",
+	"YMXR_sndh-perf-lean-abs-map-cb.bin", "YMXR_sndh-defer-map-cb.bin",
+	"YMXR_sndh-perf-defer-map-cb.bin", "YMXR_sndh-lean-defer-map-cb.bin",
+	"YMXR_sndh-perf-lean-defer-map-cb.bin", "YMXR_sndh-abs-defer-map-cb.bin",
+	"YMXR_sndh-perf-abs-defer-map-cb.bin", "YMXR_sndh-lean-abs-defer-map-cb.bin",
+	"YMXR_sndh-perf-lean-abs-defer-map-cb.bin",
 	Stub, MixedStub, Clock,
 }
 
-// All returns the thirty-two cores in build order, then the two program
-// stubs and the mixed-rate clock.
+// All returns the sixty-four cores in build order, the thirty-two without
+// callbacks first, then the two program stubs and the mixed-rate clock.
 func All() []string {
 	return append([]string(nil), all...)
 }
 
-// Named selects a core by five switches. Suffixes occur in this order:
+// Named selects a core by six switches. Suffixes occur in this order:
 // -perf for the raster monitor; -lean for ticks without interrupt
 // nesting or an end-of-interrupt write; -abs when pcrel is false;
-// -defer for deferred starts; -map for transformation lookups.
+// -defer for deferred starts; -map for transformation lookups; -cb for
+// callbacks.
 //
 // Without -abs, ticks use program-counter displacements. A subtune with
 // effects bit 4 requires -defer; bit 5 and bit 6 require -map. Lookup
 // cores read bound versions 7 to 11; other cores read 7 to 9
 // (doc/BINARIES.md 2).
-func Named(monitor, lean, pcrel, deferred, mapped bool) string {
+func Named(monitor, lean, pcrel, deferred, mapped, callbacks bool) string {
 	name := "YMXR_sndh"
 	if monitor {
 		name += "-perf"
@@ -85,6 +101,9 @@ func Named(monitor, lean, pcrel, deferred, mapped bool) string {
 	}
 	if mapped {
 		name += "-map"
+	}
+	if callbacks {
+		name += "-cb"
 	}
 	return name + ".bin"
 }

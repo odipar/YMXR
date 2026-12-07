@@ -52,11 +52,13 @@ final class LinkTest {
             names.add(binary.name());
         }
         List<String> all = new ArrayList<>();
-        for (String map : List.of("", "-map")) {
-            for (String defer : List.of("", "-defer")) {
-                for (String core : List.of("", "-perf", "-lean", "-perf-lean", "-abs",
-                        "-perf-abs", "-lean-abs", "-perf-lean-abs")) {
-                    all.add("YMXR_sndh" + core + defer + map + ".bin");
+        for (String callbacks : List.of("", "-cb")) {
+            for (String map : List.of("", "-map")) {
+                for (String defer : List.of("", "-defer")) {
+                    for (String core : List.of("", "-perf", "-lean", "-perf-lean", "-abs",
+                            "-perf-abs", "-lean-abs", "-perf-lean-abs")) {
+                        all.add("YMXR_sndh" + core + defer + map + callbacks + ".bin");
+                    }
                 }
             }
         }
@@ -87,12 +89,13 @@ final class LinkTest {
                 blocks.add(piece.block());
                 after = piece.to();
             }
-            // a lean core leaves the level drop out, and the loop over the
-            // one-row handlers that writes it; a core without the lookup has
+            // a lean core leaves the level drop out, and without callbacks
+            // the loop over the one-row handlers that writes it; a core without the lookup has
             // no lookup instances, and the gap before the second bank is in
             // a core with the deferred start and the lookup
             Set<String> all = new LinkedHashSet<>(Link.BLOCKS);
-            if (binary.defines().contains("-dYMXR_NEST=0")) {
+            if (binary.defines().contains("-dYMXR_NEST=0")
+                    && !binary.defines().contains("-dYMXR_CALLBACKS=1")) {
                 all.remove("one");
             }
             boolean map = binary.name().contains("-map");
@@ -194,7 +197,9 @@ final class LinkTest {
         int[] one = {Integer.MAX_VALUE, 0};
         int carried = 0;
         for (Binaries.Binary binary : cut()) {
-            if (!binary.name().contains("-map")) {
+            // the sixteen with the lookup in and without callbacks, whose
+            // figures RELEASES.md records
+            if (!binary.name().contains("-map") || binary.name().endsWith("-cb.bin")) {
                 continue;
             }
             byte[] core = Binaries.carried(binary.name());

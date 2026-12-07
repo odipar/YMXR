@@ -58,6 +58,8 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 			options.Ticks = sndh.Absolute
 		case flag == "-carried":
 			options.Link = false
+		case flag == "-callbacks":
+			options.Callbacks = true
 		case flag == "-vbl" || flag == "-tc" || flag == "-pal" || strings.HasPrefix(flag, "-r"):
 			// the clock asked for, read by AskedOf above, and the flags of
 			// ymxr-prg, which that tool reads
@@ -164,8 +166,8 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	flags := ymxr.GetWord(file, at+sndh.CoreFlagsAt)
 	monitor, lean := flags&1 != 0, flags&2 != 0
 	pcrel, deferred := flags&4 != 0, flags&8 != 0
-	mapped := flags&16 != 0
-	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped)
+	mapped, callbacks := flags&16 != 0, flags&64 != 0
+	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped, callbacks)
 	whole, err := binaries.Read(carried)
 	if err != nil {
 		return
@@ -227,6 +229,10 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	if mapped {
 		switches = append(switches, "the lookup in: a subtune maps a value, cuts a"+
 			" source or copies from frame")
+	}
+	if callbacks {
+		switches = append(switches, "-callbacks, the room after each handler's rte for a"+
+			" jmp to a host's callback")
 	}
 	if options.Fill.Lazy {
 		switches = append(switches, "-lazy, each implicit timer claimed at the first row"+

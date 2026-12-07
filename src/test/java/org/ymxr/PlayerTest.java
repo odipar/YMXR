@@ -270,7 +270,7 @@ final class PlayerTest {
         assertEquals(Sndh.CORE_TABLE_AT, row(said, "the subtune table").getValue());
         assertEquals(Sndh.CORE_WORK_AT, row(said, "the workspace").getValue());
         assertEquals(Sndh.CORE_HANDLERS_AT, row(said, "where the handlers begin").getValue());
-        Map<String, Integer> bits = flags(binaries, "2. The SNDH core", 6);
+        Map<String, Integer> bits = flags(binaries, "2. The SNDH core", 7);
         assertEquals(Sndh.CORE_MONITOR, 1 << row(bits, "the player's raster monitor").getValue());
         assertEquals(Sndh.CORE_LEAN, 1 << row(bits, "the lean tick").getValue());
         assertEquals(Sndh.CORE_PCREL,
@@ -279,6 +279,7 @@ final class PlayerTest {
         assertEquals(Sndh.CORE_MAP, 1 << row(bits, "the lookup").getValue());
         assertEquals(Sndh.CORE_LAZY,
                 1 << row(bits, "0 in every core of this release").getValue());
+        assertEquals(Sndh.CORE_CALLBACKS, 1 << row(bits, "callbacks").getValue());
     }
 
     /**
