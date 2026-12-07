@@ -831,7 +831,7 @@ payload's unit k, 1, 2 or 4: under DTX3 an ST4 stream, with copies where
 bit 0 of the payload's flags byte is 1 (DTX, SPEC.md 2.4), under DTX4 a
 MAAT stream, its refills bound by the payload's cap of tokens where the
 cap is above 0 (DTX, SPEC.md 2.5), and under DTX5 a MAAT stream of format
-version 2 as under DTX4, at most the payload's D calls open at once (DTX,
+version 3 as under DTX4, at most the payload's D frames open at once (DTX,
 SPEC.md 2.6); R and RR divide by k (rule 6). The ring N is at most 32,767
 divided by L less 1, where L is the table's live columns and is 2 or more,
 and one DTX's packager binds (DTX, abi.md 4).

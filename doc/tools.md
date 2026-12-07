@@ -343,9 +343,9 @@ table (SPEC.md 3.3.3). Under `-dtx3`, the default, the table is DTX3: each
 live column an ST4 stream (DTX, SPEC.md 2.4). Under `-dtx4` it is DTX4:
 each live column a MAAT stream (DTX, SPEC.md 2.5), and `-copies[S]` is
 ignored. Under `-dtx5` it is DTX5: each live column a MAAT stream of
-format version 2, packed with at most 6 calls open at once, DTX's default,
-and the payload's D the most any live column opens, 1 to 6 (DTX, SPEC.md
-2.6); `-copies[S]` is ignored. Of the three flags the last one named
+format version 3, packed with at most 6 calls open at once, DTX's default,
+and the payload's D the most frames any live column opens, 1 to 6 (DTX,
+SPEC.md 2.6); `-copies[S]` is ignored. Of the three flags the last one named
 applies. T of `-capT`, a decimal integer 0 to 65,535, is the payload's cap
 under `-dtx4` and `-dtx5`: a refill of P rows of the first pass reads at
 most T tokens, a refill of a replayed pass at most twice T, and the refill
@@ -353,7 +353,7 @@ the end of a pass falls inside at most three times T; 0 or `-cap` absent
 sets no cap, and under `-dtx3` `-capT` is ignored. The writer chooses
 among the rings of 4.2 and 4.7 under each variant, each bound at DTX3's
 32,512, by the table and the state block its image defines, which under
-DTX5 has a stack a live column more, 4 bytes for each call of its
+DTX5 has a stack a live column more, 4 bytes for each frame of its
 depth (DTX, abi.md 3). Under `-dtx4` and `-dtx5` the flags report of
 `ym-to-ymxr` (5.3) has the row `-dtxV, the variant`, V 4 or 5, `DTXV,
 asked for, without a cap` or `DTXV, asked for, under a cap of T tokens a
@@ -1220,7 +1220,7 @@ closed, under the lock `target/.building`, a directory one process creates
 and the others wait for, one second at a time, up to 180 seconds, after
 which a waiting process writes `run: a build has kept <lock> for three
 minutes` and exits with 2. Then it runs the class with `java -ea`. The build
-needs Java 23, Maven, rmac (`-Drmac=PATH` names another), and DTX `0.15.0`
+needs Java 23, Maven, rmac (`-Drmac=PATH` names another), and DTX `0.16.0`
 and YMXS `0.14.0` in the local Maven repository, `mvn install` in each
 checkout. `.github/workflows/test.yml` does that on GitHub runners, in jobs
 that run at once, each with Go, rmac, unicorn and DTX's `dtx-write` on it so
@@ -1245,7 +1245,7 @@ by `gh workflow run test.yml`.
 **19.3 A Go tool** is one executable, built from `go/` by `go build
 ./cmd/...`, with the 68000 binaries and DTX's fifty-eight images embedded;
 it runs by itself. The Go tree requires the modules
-`github.com/odipar/dtx/go v0.15.0` and `github.com/odipar/ymxs/go
+`github.com/odipar/dtx/go v0.16.0` and `github.com/odipar/ymxs/go
 v0.14.0`, which a build fetches.
 
 **19.4 Parity.** `ParityTest` runs the two trees on one input and

@@ -42,9 +42,9 @@
 <circle cx="224.0" cy="207.7" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 256: 1,934</title></circle>
 <circle cx="307.0" cy="220.8" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 512: 1,905</title></circle>
 <circle cx="390.0" cy="232.9" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 1,024: 1,878</title></circle>
-<polyline fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" points="58.0,133.9 141.0,178.9 224.0,205.9 307.0,219.8 390.0,232.0"/>
-<circle cx="58.0" cy="133.9" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 64: 2,098</title></circle>
-<circle cx="141.0" cy="178.9" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 128: 1,998</title></circle>
+<polyline fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" points="58.0,134.8 141.0,179.3 224.0,205.9 307.0,219.8 390.0,232.0"/>
+<circle cx="58.0" cy="134.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 64: 2,096</title></circle>
+<circle cx="141.0" cy="179.3" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 128: 1,997</title></circle>
 <circle cx="224.0" cy="205.9" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 256: 1,938</title></circle>
 <circle cx="307.0" cy="219.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 512: 1,907</title></circle>
 <circle cx="390.0" cy="232.0" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 1,024: 1,880</title></circle>
@@ -81,11 +81,11 @@
 <circle cx="608.0" cy="214.3" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 256: 3,358</title></circle>
 <circle cx="680.5" cy="224.9" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 512: 3,287</title></circle>
 <circle cx="753.0" cy="243.7" r="3.2" fill="#f47230" stroke="#fcfcfb" stroke-width="1.5"><title>DTX4, ring 1,024: 3,162</title></circle>
-<polyline fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" points="463.0,145.8 535.5,190.8 608.0,210.8 680.5,222.1 753.0,242.8"/>
-<circle cx="463.0" cy="145.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 64: 3,815</title></circle>
-<circle cx="535.5" cy="190.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 128: 3,515</title></circle>
-<circle cx="608.0" cy="210.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 256: 3,381</title></circle>
-<circle cx="680.5" cy="222.1" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 512: 3,306</title></circle>
+<polyline fill="none" stroke="#00b894" stroke-width="2" stroke-linejoin="round" points="463.0,146.4 535.5,191.9 608.0,211.4 680.5,222.2 753.0,242.8"/>
+<circle cx="463.0" cy="146.4" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 64: 3,811</title></circle>
+<circle cx="535.5" cy="191.9" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 128: 3,507</title></circle>
+<circle cx="608.0" cy="211.4" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 256: 3,377</title></circle>
+<circle cx="680.5" cy="222.2" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 512: 3,305</title></circle>
 <circle cx="753.0" cy="242.8" r="3.2" fill="#00b894" stroke="#fcfcfb" stroke-width="1.5"><title>DTX5, ring 1,024: 3,168</title></circle>
 <rect x="769.0" y="191.6" width="6" height="6" rx="1" fill="#257de0"/>
 <text x="778.0" y="197.6" font-family="Helvetica, Arial, sans-serif" font-size="9.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX3</text>
