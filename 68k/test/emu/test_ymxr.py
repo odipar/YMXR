@@ -2896,8 +2896,9 @@ def tune_file(file):
 def edited(file, edits):
     """A tune file with columns of its rows set by hand: `edits` maps a row
     and a column to the byte of the column there. The DTX3 table is read
-    out and packed again through dtx-write at its unit, its ring and its
-    copies (DTX3 header fields at 16, 18 and 19), and the sources follow it,
+    out and packed again through dtx-write at its unit, its ring, its
+    copies and its period multiple (DTX3 header fields at 16, 18 and 19,
+    the multiple's log2 in bits 2 and 3 of 19), and the sources follow it,
     each on a long and their index entries moved, every other byte as it
     was (SPEC.md 3.3.1). Copy from frame, index entry S of version 12, has
     no table, and its entry stays 0 (3.1.7)."""
@@ -2914,7 +2915,8 @@ def edited(file, edits):
     text = "\n".join([line for line in lines if not line or not line[0].isdigit()]
                      + [",".join(row) for row in rows]) + "\n"
     ring = struct.unpack(">H", table[16:18])[0]
-    r = spawned([DTX_WRITE, "-v3", "-k%d" % table[18], "-m%d" % ring]
+    r = spawned([DTX_WRITE, "-v3", "-k%d" % table[18], "-m%d" % ring,
+                        "-period%d" % (1 << (table[19] >> 2 & 3))]
                        + (["-copies"] if table[19] & 1 else []),
                        input=text.encode(), capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
@@ -5261,6 +5263,27 @@ WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
          27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine",
          30: "thirty", 31: "thirty-one", 32: "thirty-two", 33: "thirty-three",
          34: "thirty-four"}
+
+
+def period_read(stem, multiple, counted, footprint):
+    """performance.md's row of a fixture at a period multiple, in the
+    section on the multiple: the frames, the play call on average and at
+    most, the advance on average and in the costliest frame, within
+    CYCLES_WITHIN, and the bound tune and its state block in bytes."""
+    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    section = text[text.find("## A period multiple"):]
+    section = section[:section.find("\n## ", 1)]
+    row = re.search(r"^\| %s \| %d \|((?: [\d,]+ \|){7})$" % (re.escape(stem), multiple),
+                    section, re.M)
+    if not row:
+        return ["performance.md has no row of %s at a period multiple of %d, and the rig"
+                " counts %s" % (stem, multiple, counted + tuple(footprint))]
+    said = tuple(int(x.replace(",", "")) for x in row.group(1).split("|") if x.strip())
+    if said[0] != counted[0] or not near(said[1:5], counted[1:]) \
+            or said[5:] != tuple(footprint):
+        return ["performance.md says %s for %s at a period multiple of %d, and the rig counts"
+                " %s" % (said, stem, multiple, counted + tuple(footprint))]
+    return []
 
 
 def footprint_read(footprints):
@@ -10223,8 +10246,14 @@ def main():
     # A run of the eleven fixtures under ym/test, the tunes of the tables
     # of performance.md and plan.md, reads its figures against those
     # documents; a run of the kit, the corpus or named tunes prints its
-    # figures alone.
-    fixtures = not args and wide is None and not kit
+    # figures alone. A run at a period multiple, the Q of -periodQ in
+    # YMXR_FLAGS, reads the play call against the section of performance.md
+    # on the period multiple alone, at every Q, since every other table is
+    # of a Q of 1.
+    named = re.search(r"(?:^| )-period(\d+)(?: |$)", os.environ.get("YMXR_FLAGS", ""))
+    multiple = int(named.group(1)) if named else 1
+    periodic = not args and wide is None and not kit
+    fixtures = periodic and multiple == 1
     stale = []
     wrong = []
     measured = {}                       # the refill parts by tune, with -refill
@@ -10337,6 +10366,9 @@ def main():
                 # frame (plays).
                 if PCREL and MAP and not DEFER and not LEAN and said:
                     plays[stem] = (said, counted, where[6], where[5], where[9])
+                if periodic and PCREL and not DEFER and not MAP and not LEAN \
+                        and not where[5] & 0x20:
+                    stale += period_read(stem, multiple, counted, where[7])
                 if fixtures and PCREL and not DEFER and not MAP and not where[5] & 0x20 \
                         and (not said or said[0] != counted[0] or not near(said[1:], counted[1:])):
                     stale.append("performance.md says %s for %s, and the rig counts %s" % (
@@ -10361,7 +10393,8 @@ def main():
                 # the lean core reads its ticks and not these. Every effect
                 # of this tune is a square, whose tick costs the same under
                 # both builds, so the three figures are under -abs too.
-                if stem == "Synergy Credits" and not LEAN and PCREL and DEFER and not MAP:
+                if stem == "Synergy Credits" and not LEAN and PCREL and DEFER and not MAP \
+                        and multiple == 1:
                     # the play call of the build with the deferred start,
                     # against the build without it (A deferred start)
                     perf_said = " ".join(open(os.path.join(ROOT, "doc", "performance.md"))
@@ -10376,7 +10409,8 @@ def main():
                                      " with the deferred start in as %s, and the rig counts"
                                      " %d and %d" % (with_it and with_it.groups(), average,
                                                     max(cost)))
-                if stem == "Synergy Credits" and not LEAN and PCREL and not DEFER and not MAP:
+                if stem == "Synergy Credits" and not LEAN and PCREL and not DEFER and not MAP \
+                        and multiple == 1:
                     # the costliest frame, counted from the first as 1,
                     # which the section against YMX places past its run
                     perf_said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())

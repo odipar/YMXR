@@ -220,7 +220,7 @@ func TestTheRingsFollowThePeriod(t *testing.T) {
 		{100, 37, 2, 114},
 		{100, ymxr.C, 4, 96},
 	} {
-		if at := ymxr.RingOf(one.ring, 2, one.columns, one.unit); at != one.at {
+		if at := ymxr.RingOf(one.ring, 2, one.columns, one.unit, 1); at != one.at {
 			t.Errorf("a ring of %d at %d columns and unit %d is %d, and the multiple of"+
 				" the period nearest is %d", one.ring, one.columns, one.unit, at, one.at)
 		}
@@ -241,9 +241,9 @@ func TestEveryRingPacksAtThePeriod(t *testing.T) {
 					column[c][r] = byte(r * (c + 1) % 7)
 				}
 			}
-			rings := ymxr.RingsOf(ymxr.Live(column), columns, unit)
+			rings := ymxr.RingsOf(ymxr.Live(column), columns, unit, 1)
 			said := report.Quiet()
-			plain, err := ymxr.Candidates(column, rows, rows, unit, rings, st4.Packer{}, said)
+			plain, err := ymxr.Candidates(column, rows, rows, unit, 1, rings, st4.Packer{}, said)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -408,6 +408,59 @@ func TestTheVariantPacksTheTableAsDtx3Dtx4OrDtx5(t *testing.T) {
 		if !bytes.Equal(three.Table.Column(c), four.Table.Column(c)) ||
 			!bytes.Equal(three.Table.Column(c), five.Table.Column(c)) {
 			t.Fatalf("column %d unpacks to other rows under DTX4 or DTX5", c)
+		}
+	}
+}
+
+// PackPeriod records the period multiple Q in the payload under each
+// variant, through a ring of two periods of Q C rows or more, and a set
+// packs a file again at its payload's multiple; every table unpacks to
+// the same rows (tools.md 4.10).
+func TestThePeriodMultipleIsInThePayload(t *testing.T) {
+	for _, variant := range []ymxr.Variant{ymxr.DTX3, {DTX: dtx.DTX4}, {DTX: dtx.DTX5}} {
+		var first ymxr.File
+		for _, multiple := range ymxr.Multiples {
+			out, err := ymxr.PackPeriod(built.Unmapped(), built.Sources(), 50, 1, multiple,
+				ymxr.Choose, ymxr.PackersOf(variant, false, 0), report.Quiet(), "fade")
+			if err != nil {
+				t.Fatal(err)
+			}
+			read, err := ymxr.Read(out.File)
+			if err != nil {
+				t.Fatal(err)
+			}
+			payload, err := ymxr.PayloadOf(read.Packed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			period := ymxr.PeriodAt(ymxr.C, 1, multiple)
+			if payload.Multiple != multiple || payload.Ring%period != 0 ||
+				payload.Ring < 2*period {
+				t.Fatalf("DTX%d -period%d: the multiple %d and the ring %d", variant.DTX,
+					multiple, payload.Multiple, payload.Ring)
+			}
+			if multiple == 1 {
+				first = read
+			}
+			for c := 0; c < first.Table.Columns(); c++ {
+				if !bytes.Equal(first.Table.Column(c), read.Table.Column(c)) {
+					t.Fatalf("DTX%d -period%d: column %d unpacks to other rows",
+						variant.DTX, multiple, c)
+				}
+			}
+			set, err := ymxr.OfFiles([][]byte{out.File}, ymxr.PackersOf(variant, false, 0),
+				ymxr.Choose, report.Quiet())
+			if err != nil {
+				t.Fatal(err)
+			}
+			again, err := ymxr.PayloadOf(set[0].Table)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if again.Multiple != multiple {
+				t.Fatalf("DTX%d: a set packs -period%d again at %d", variant.DTX, multiple,
+					again.Multiple)
+			}
 		}
 	}
 }

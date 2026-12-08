@@ -113,11 +113,12 @@ final class SetRings {
             Tune.Written tune = tunes.get(i);
             byte[] table = plain(tune, rings[i]).table();
             if (packers.size() > 1) {
-                table = Dtx3.write(Dtx3.read(table), every, tune.unit(), rings[i]);
+                table = Dtx3.write(Dtx3.read(table), every, tune.unit(), rings[i],
+                        tune.multiple());
             }
             out.add(new Tune.Written(Tune.withTable(tune.file(), table), tune.repeat(), table,
-                    tune.frames(), tune.unit(), tune.sources(), tune.sourceRows(),
-                    tune.sourceBytes(), tune.plain()));
+                    tune.frames(), tune.unit(), tune.multiple(), tune.sources(),
+                    tune.sourceRows(), tune.sourceBytes(), tune.plain()));
         }
         return out;
     }
@@ -134,7 +135,8 @@ final class SetRings {
      * The tune files of a set, read back and each table packed again:
      * through the rings chosen for the set where {@code ring} is
      * {@link Tune#CHOOSE}, and otherwise each through the multiple of the
-     * period nearest {@code ring} within its reach, with every packer.
+     * period nearest {@code ring} within its reach, with every packer. A
+     * table packs again at the unit and period multiple its payload records.
      *
      * @throws IllegalArgumentException where a file is not a tune file of
      *     this version, with the reader's line (writing.md 7)
@@ -149,7 +151,8 @@ final class SetRings {
             Tune.Payload payload = Tune.payload(one.packed());
             int live = payload.live();
             packs += live * (ring == Tune.CHOOSE
-                    ? Tune.rings(live, one.table().columns(), payload.unit()).size()
+                    ? Tune.rings(live, one.table().columns(), payload.unit(),
+                            payload.multiple()).size()
                     : packers.size());
         }
         Tune.Watched watched = new Tune.Watched(report, packs);
@@ -162,7 +165,9 @@ final class SetRings {
         for (int i = 0; i < files.size(); i++) {
             TuneFile one = read.get(i);
             Table table = one.table();
-            int unit = Tune.payload(one.packed()).unit();
+            Tune.Payload payload = Tune.payload(one.packed());
+            int unit = payload.unit();
+            int multiple = payload.multiple();
             byte[][] column = new byte[table.columns()][];
             for (int c = 0; c < column.length; c++) {
                 column[c] = table.column(c);
@@ -177,21 +182,22 @@ final class SetRings {
             SortedMap<Integer, Tune.Packed> plain = new java.util.TreeMap<>();
             byte[] packed;
             if (ring == Tune.CHOOSE) {
-                plain = Tune.candidates(column, table.rows(), table.repeat(), unit,
-                        Tune.rings(tableLive, column.length, unit), first, report);
+                plain = Tune.candidates(column, table.rows(), table.repeat(), unit, multiple,
+                        Tune.rings(tableLive, column.length, unit, multiple), first, report);
                 // the table through the set's ring is put in its place below
                 packed = plain.values().iterator().next().table();
             } else {
-                int at = Tune.ringOf(ring, tableLive, column.length, unit);
+                int at = Tune.ringOf(ring, tableLive, column.length, unit, multiple);
                 if (at != ring) {
                     report.note("the ring is " + Report.count(at, "byte", "bytes")
                             + ": a multiple of the period within the player's reach");
                 }
-                packed = Tune.table(column, table.rows(), table.repeat(), unit, at, every);
+                packed = Tune.table(column, table.rows(), table.repeat(), unit, multiple, at,
+                        every);
             }
             tunes.add(new Tune.Written(Tune.withTable(files.get(i), packed), table.repeat(),
-                    packed, table.rows(), unit, one.sources().size(), sourceRows, sourceBytes,
-                    plain));
+                    packed, table.rows(), unit, multiple, one.sources().size(), sourceRows,
+                    sourceBytes, plain));
         }
         return ring == Tune.CHOOSE ? forSet(tunes, packers, report) : tunes;
     }

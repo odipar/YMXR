@@ -2,6 +2,7 @@ package org.ymxr;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.ymxs.Check;
 import org.ymxs.Text;
@@ -18,12 +19,18 @@ import org.ymxs.tool.Tool;
  */
 final class Ymxs {
 
-    /** What the packer reads: the unit, the ring, the search for a better
-     *  parse, and the variant of the table with its cap. */
-    record Packing(int unit, int ring, boolean copies, double seconds, Tune.Variant variant) {
+    /** What the packer reads: the unit, the period multiple, the ring, the
+     *  search for a better parse, and the variant of the table with its
+     *  cap. */
+    record Packing(int unit, int multiple, int ring, boolean copies, double seconds,
+                   Tune.Variant variant) {
+
+        /** The flag of the period multiple, {@code -periodQ}. */
+        static final String PERIOD = "-period";
 
         static Packing of(Tool tool, List<String> flags) {
             int unit = YmToYmxr.UNIT;
+            int multiple = 1;
             int ring = Tune.CHOOSE;
             boolean copies = false;
             double seconds = 0;
@@ -41,9 +48,21 @@ final class Ymxs {
                     unit = number(tool, flag.substring(2), flag);
                 } else if (flag.startsWith("-m")) {
                     ring = number(tool, flag.substring(2), flag);
+                } else if (flag.startsWith(PERIOD)) {
+                    multiple = multiple(tool, flag);
                 }
             }
-            return new Packing(unit, ring, copies, seconds, variant);
+            return new Packing(unit, multiple, ring, copies, seconds, variant);
+        }
+
+        /** The multiple {@code -periodQ} names: 1, 2 or 4, and otherwise
+         *  a usage error. */
+        static int multiple(Tool tool, String flag) {
+            int multiple = number(tool, flag.substring(PERIOD.length()), flag);
+            if (Arrays.stream(Tune.MULTIPLES).noneMatch(one -> one == multiple)) {
+                throw tool.usage("the period multiple is 1, 2 or 4, not " + multiple);
+            }
+            return multiple;
         }
 
         /** The variant the flags name: the last of {@code -dtx3},
@@ -188,7 +207,8 @@ final class Ymxs {
                 // without copies: the set's choice packs with them through
                 // the ring it chooses
                 written.add(Tune.pack(one.columns(), one.sources(), one.rate(), packing.unit(),
-                        Tune.CHOOSE, List.of(packing.packers().get(0)), report, tune.title()));
+                        packing.multiple(), Tune.CHOOSE, List.of(packing.packers().get(0)),
+                        report, tune.title()));
             }
             set = SetRings.forSet(written, packing.packers(), report);
         } catch (IllegalArgumentException wrong) {
@@ -214,7 +234,8 @@ final class Ymxs {
             // schema's are: a structure the columns or the header cannot
             // carry is the tune's, and the tool names it and exits 1.
             written = Tune.write(made.columns(), made.sources(), made.rate(),
-                    packing.unit(), packing.ring(), packing.packers(), report, tune.title());
+                    packing.unit(), packing.multiple(), packing.ring(), packing.packers(),
+                    report, tune.title());
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
@@ -239,7 +260,7 @@ final class Ymxs {
     /** The flags a tool reads beyond {@code -silent}, so that
      *  {@link Tool#of} leaves them for the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
-        "-cap"};
+        "-cap", Packing.PERIOD};
 
     /** The tags {@code ymxs-to-sndh} reads, the switches that select the
      *  core among the ninety-six (BINARIES.md 2.1), and the clock asked

@@ -3,6 +3,7 @@ package ymxr
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -233,7 +234,26 @@ const Choose = 0
 // is the column count where that is even, and one row more for the 33, 37
 // or 41 columns of version 15.
 func Period(columns, unit int) int {
-	return (columns + unit - 1) / unit * unit
+	return PeriodAt(columns, unit, 1)
+}
+
+// Multiples is the period multiples a payload records: 1, 2 and 4 (DTX
+// SPEC.md 2.4 to 2.6).
+var Multiples = []int{1, 2, 4}
+
+// PeriodFlag is the flag of the period multiple, -periodQ.
+const PeriodFlag = "-period"
+
+// IsMultiple reports whether a payload records multiple: 1, 2 or 4.
+func IsMultiple(multiple int) bool {
+	return slices.Contains(Multiples, multiple)
+}
+
+// PeriodAt is the period of the same table at a period multiple of
+// multiple: the multiple of the column count rounded up to a multiple of
+// the unit.
+func PeriodAt(columns, unit, multiple int) int {
+	return (multiple*columns + unit - 1) / unit * unit
 }
 
 // Rings is the rings a writer chooses among for a table of that many
@@ -241,9 +261,14 @@ func Period(columns, unit int) int {
 // periods; at unit 2, 60 to 1,920 for C columns and 68 to 2,176 for Mapped.
 // The packager finds the period for each.
 func Rings(columns, unit int) []int {
+	return RingsAt(columns, unit, 1)
+}
+
+// RingsAt is the same at a period multiple of multiple.
+func RingsAt(columns, unit, multiple int) []int {
 	rings := make([]int, 6)
 	for i := range rings {
-		rings[i] = 2 * Period(columns, unit) << i
+		rings[i] = 2 * PeriodAt(columns, unit, multiple) << i
 	}
 	return rings
 }
@@ -378,6 +403,7 @@ type Written struct {
 	Table       []byte
 	Frames      int
 	Unit        int
+	Multiple    int
 	Sources     int
 	SourceRows  int
 	SourceBytes int
@@ -472,7 +498,15 @@ func TuneName(file []byte) string {
 // WriteNamed is the same, with the tune named.
 func WriteNamed(columns Columns, sources *Sources, frameRate, unit, ring int,
 	packers []dtx.Packer, said *report.Report, name string) (Written, error) {
-	written, err := Pack(columns, sources, frameRate, unit, ring, packers, said, name)
+	return WritePeriod(columns, sources, frameRate, unit, 1, ring, packers, said, name)
+}
+
+// WritePeriod is the same at a period multiple of multiple: the table packs
+// at the least period of multiple times its column count's rows or more.
+func WritePeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ring int,
+	packers []dtx.Packer, said *report.Report, name string) (Written, error) {
+	written, err := PackPeriod(columns, sources, frameRate, unit, multiple, ring, packers,
+		said, name)
 	if err != nil {
 		return Written{}, err
 	}
@@ -490,6 +524,12 @@ func WriteNamed(columns Columns, sources *Sources, frameRate, unit, ring int,
 // set reports its tunes once their rings are chosen for it.
 func Pack(columns Columns, sources *Sources, frameRate, unit, ring int,
 	packers []dtx.Packer, said *report.Report, name string) (Written, error) {
+	return PackPeriod(columns, sources, frameRate, unit, 1, ring, packers, said, name)
+}
+
+// PackPeriod is the same at a period multiple of multiple.
+func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ring int,
+	packers []dtx.Packer, said *report.Report, name string) (Written, error) {
 	if frameRate < 1 || frameRate > MostRate {
 		return Written{}, fmt.Errorf("a frame rate of %d, and the frame rate is a"+
 			" word, 1 to %d", frameRate, MostRate)
@@ -498,7 +538,7 @@ func Pack(columns Columns, sources *Sources, frameRate, unit, ring int,
 	repeat := columns.Repeat
 	live := Live(columns.Column)
 	columnCount := len(columns.Column)
-	unit, rings := packingRings(frames, repeat, unit, ring, live, columnCount, said)
+	unit, rings := packingRings(frames, repeat, unit, multiple, ring, live, columnCount, said)
 	// The copies search is the most of a packing's time, so every ring is
 	// tried with the first packer alone, and the two that come to the least
 	// with every packer, where there is a second.
@@ -525,7 +565,8 @@ func Pack(columns Columns, sources *Sources, frameRate, unit, ring int,
 	plain := map[int]Packed{}
 	if len(rings) > 1 {
 		var err error
-		plain, err = Candidates(columns.Column, frames, repeat, unit, rings, first[0], said)
+		plain, err = Candidates(columns.Column, frames, repeat, unit, multiple, rings, first[0],
+			said)
 		if err != nil {
 			return Written{}, err
 		}
@@ -549,7 +590,7 @@ func Pack(columns Columns, sources *Sources, frameRate, unit, ring int,
 		}
 	}
 	for _, one := range rings {
-		made, err := packTable(columns.Column, frames, repeat, unit, one, every)
+		made, err := packTable(columns.Column, frames, repeat, unit, multiple, one, every)
 		if err != nil {
 			return Written{}, err
 		}
@@ -663,8 +704,8 @@ func Pack(columns Columns, sources *Sources, frameRate, unit, ring int,
 		repeat = frames
 	}
 	return Written{File: file, Repeat: repeat, Table: table, Frames: frames, Unit: unit,
-		Sources: len(tables), SourceRows: sourceRows, SourceBytes: sourceBytes,
-		Plain: plain}, nil
+		Multiple: multiple, Sources: len(tables), SourceRows: sourceRows,
+		SourceBytes: sourceBytes, Plain: plain}, nil
 }
 
 // transformationBlock encodes from offset 0: word T, then T long
@@ -700,18 +741,19 @@ func CutIndex(cuts []Cut) []byte {
 }
 
 // Candidates is the table packed with packer through each of rings, by
-// ring. A ring the packager finds no period for at this unit is left out,
-// with a note (DTX abi.md 4): at a unit of 4 a period divides by 4. Where
-// no ring has a period it is an error.
-func Candidates(column [][]byte, frames, repeat, unit int, rings []int, packer dtx.Packer,
-	said *report.Report) (map[int]Packed, error) {
+// ring. A ring with no period at this unit and period multiple is left
+// out, with a note (DTX abi.md 4): at a unit of 4 a period divides by 4.
+// Where no ring has a period it is an error.
+func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int,
+	packer dtx.Packer, said *report.Report) (map[int]Packed, error) {
 	plain := map[int]Packed{}
 	for _, one := range rings {
-		made, err := packTable(column, frames, repeat, unit, one, []dtx.Packer{packer})
-		if err != nil {
-			return nil, err
+		made, err := packTable(column, frames, repeat, unit, multiple, one,
+			[]dtx.Packer{packer})
+		state := 0
+		if err == nil {
+			state, err = State(made)
 		}
-		state, err := State(made)
 		if err != nil {
 			said.Note(fmt.Sprintf("a ring of %d has no period at unit %d", one, unit))
 			continue
@@ -726,11 +768,11 @@ func Candidates(column [][]byte, frames, repeat, unit int, rings []int, packer d
 }
 
 // RingsOf is the rings the writer chooses among for a table of that many
-// columns packed at that unit, live of them live: each of Rings the player
-// reaches.
-func RingsOf(live, columns, unit int) []int {
+// columns packed at that unit and period multiple, live of them live: each
+// of RingsAt the player reaches.
+func RingsOf(live, columns, unit, multiple int) []int {
 	var rings []int
-	for _, one := range Rings(columns, unit) {
+	for _, one := range RingsAt(columns, unit, multiple) {
 		if one <= ReachOf(live) {
 			rings = append(rings, one)
 		}
@@ -777,7 +819,7 @@ func WithTable(file, table []byte) []byte {
 
 // packTable is the columns as a DTX3 file, packed, or as a DTX4 or DTX5
 // file where the first packer is a Maat.
-func packTable(column [][]byte, frames, repeat, unit, ring int,
+func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 	packers []dtx.Packer) ([]byte, error) {
 	table, err := dtx.NewTable(frames, min(repeat, frames), 1, column)
 	if err != nil {
@@ -790,21 +832,23 @@ func packTable(column [][]byte, frames, repeat, unit, ring int,
 				int(maat.count.done.Add(live)-live), maat.count.total)
 		}
 		if maat.DTX == dtx.DTX5 {
-			return dtx.WriteDtx5(table, unit, ring, maat.Cap, dtx.DepthDtx5)
+			return dtx.WriteDtx5Period(table, unit, ring, maat.Cap, dtx.DepthDtx5, multiple)
 		}
-		return dtx.WriteDtx4(table, unit, ring, maat.Cap)
+		return dtx.WriteDtx4Period(table, unit, ring, maat.Cap, multiple)
 	}
-	return dtx.WriteDtx3(table, packers, unit, ring)
+	return dtx.WriteDtx3Period(table, packers, unit, ring, multiple)
 }
 
 // Payload is the payload of a tune's table, under DTX3, DTX4 or DTX5 (DTX
-// SPEC.md 2.4 to 2.6): the variant, the ring, the unit, the cap of DTX4 and
-// DTX5 or 0, D of DTX5 or 0, a constant column's value in its column, and a
-// live column's stream bytes in its column, -1 in a constant column's.
+// SPEC.md 2.4 to 2.6): the variant, the ring, the unit, the period
+// multiple, the cap of DTX4 and DTX5 or 0, D of DTX5 or 0, a constant
+// column's value in its column, and a live column's stream bytes in its
+// column, -1 in a constant column's.
 type Payload struct {
 	Variant   int
 	Ring      int
 	Unit      int
+	Multiple  int
 	Cap       int
 	Depth     int
 	Constants []uint32
@@ -850,7 +894,8 @@ func PayloadOf(table []byte) (Payload, error) {
 		if header.Variant == dtx.DTX5 {
 			depth = p.Depth
 		}
-		return Payload{header.Variant, p.Ring, p.Unit, p.Cap, depth, p.Constants, bytes}, nil
+		return Payload{header.Variant, p.Ring, p.Unit, p.Multiple, p.Cap, depth, p.Constants,
+			bytes}, nil
 	}
 	p, err := dtx.ReadPayload3(table, header)
 	if err != nil {
@@ -863,7 +908,7 @@ func PayloadOf(table []byte) (Payload, error) {
 			bytes[c] = p.Bytes(p.Map[c], size)
 		}
 	}
-	return Payload{dtx.DTX3, p.Ring, p.Unit, 0, 0, p.Constants, bytes}, nil
+	return Payload{dtx.DTX3, p.Ring, p.Unit, p.Multiple, 0, 0, p.Constants, bytes}, nil
 }
 
 // State is the state block a reader of this table needs, in bytes, as
@@ -898,7 +943,8 @@ func liveColumn(column []byte) bool {
 }
 
 // packingRings selects the unit and the rings for a tune.
-func packingRings(frames, repeat, unit, ring, live, columns int, said *report.Report) (int, []int) {
+func packingRings(frames, repeat, unit, multiple, ring, live, columns int,
+	said *report.Report) (int, []int) {
 	// The tools pad before this step (SPEC.md 6, rule 6). A table that
 	// does not divide packs at unit 1.
 	if unit > 1 && (frames%unit != 0 || (repeat < frames && repeat%unit != 0)) {
@@ -910,9 +956,9 @@ func packingRings(frames, repeat, unit, ring, live, columns int, said *report.Re
 		unit = 1
 	}
 	if ring == Choose {
-		return unit, RingsOf(live, columns, unit)
+		return unit, RingsOf(live, columns, unit, multiple)
 	}
-	at := RingOf(ring, live, columns, unit)
+	at := RingOf(ring, live, columns, unit, multiple)
 	if at != ring {
 		said.Note("the ring is " + report.Count(at, "byte", "bytes") +
 			": a multiple of the period within the player's reach")
@@ -920,11 +966,13 @@ func packingRings(frames, repeat, unit, ring, live, columns int, said *report.Re
 	return unit, []int{at}
 }
 
-// PlainJobs visits the live columns at the rings the tune writer tries.
-// The callback receives the same arguments as a DTX packer.
-func PlainJobs(columns Columns, unit, ring int, visit func([]byte, int, int, int) error) error {
+// PlainJobs visits the live columns at the rings the tune writer tries at
+// that period multiple. The callback receives the same arguments as a DTX
+// packer.
+func PlainJobs(columns Columns, unit, multiple, ring int,
+	visit func([]byte, int, int, int) error) error {
 	frames := len(columns.Column[0])
-	unit, rings := packingRings(frames, columns.Repeat, unit, ring,
+	unit, rings := packingRings(frames, columns.Repeat, unit, multiple, ring,
 		Live(columns.Column), len(columns.Column), report.Of(false))
 	if unit != 1 && unit != 2 && unit != 4 {
 		return fmt.Errorf("unsupported packing unit %d", unit)
@@ -1015,9 +1063,14 @@ func packed(said *report.Report, written Written, chose string) error {
 	if err != nil {
 		return err
 	}
-	said.Say(fmt.Sprintf("the table: %s of %s, %s, packed at unit %d through a ring of %d%s, %s",
+	multiple := ""
+	if payload.Multiple > 1 {
+		multiple = fmt.Sprintf(" and period multiple %d", payload.Multiple)
+	}
+	said.Say(fmt.Sprintf("the table: %s of %s, %s, packed at unit %d%s through a ring of %d%s, %s",
 		report.Count(columns, "column", "columns"), report.Count(frames, "row", "rows"),
-		report.Count(columns*frames, "byte", "bytes"), written.Unit, payload.Ring, chose,
+		report.Count(columns*frames, "byte", "bytes"), written.Unit, multiple, payload.Ring,
+		chose,
 		report.Count(payload.Live(), "live column", "live columns")) + variantOf(payload))
 	for c := 0; c < columns; c++ {
 		if !payload.IsLive(c) {
@@ -1058,12 +1111,12 @@ func variantOf(payload Payload) string {
 	return out
 }
 
-// RingOf is the ring a table of that many columns packed at that unit
-// packs through: the multiple of the period nearest the one asked for, at
-// least two periods and at most what the player reaches with live live
-// columns.
-func RingOf(ring, live, columns, unit int) int {
-	period := Period(columns, unit)
+// RingOf is the ring a table of that many columns packed at that unit and
+// period multiple packs through: the multiple of the period nearest the one
+// asked for, at least two periods and at most what the player reaches with
+// live live columns.
+func RingOf(ring, live, columns, unit, multiple int) int {
+	period := PeriodAt(columns, unit, multiple)
 	nearest := int((float64(ring)/float64(period))+0.5) * period
 	if most := ReachOf(live) / period * period; nearest > most {
 		nearest = most

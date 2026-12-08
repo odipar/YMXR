@@ -1280,3 +1280,68 @@ timer and no vector, and the play call runs the rest: on average the
 play call is under the call without the ring on `mapped` and over it on
 `deferred`, and at most it is over it on both. A buffered core lowers the
 play call on a tune whose frames the advance runs.
+
+## A period multiple
+
+A table packed under `-periodQ` (tools.md 4.10) has a period of Q times
+its column count, rounded up to the unit: a refill decodes Q times the
+rows of one column, and of a period's turns one a live column refills and
+the rest are idle. The rig counts the play call of `YMXR_sndh.bin` as The
+play call counts it, on the eleven tunes under `ym/test` at a unit of 2,
+each packed with `YMXR_FLAGS=-periodQ` (`-cycles`, tools.md 17.1), and
+the bound tune and its state block in bytes as the binder writes them:
+
+| tune | Q | frames | on average | at most | the advance on average | in the costliest frame | the bound tune | the state block |
+|---|---|---|---|---|---|---|---|---|
+| Big - Samantha Fox Strip Poker 6 | 1 | 432 | 1,098 | 2,804 | 547 | 2,270 | 2,004 | 1,800 |
+| Big - Samantha Fox Strip Poker 6 | 2 | 432 | 1,013 | 3,918 | 462 | 3,384 | 2,000 | 2,520 |
+| Big - Samantha Fox Strip Poker 6 | 4 | 432 | 846 | 2,544 | 295 | 1,652 | 2,048 | 3,576 |
+| Chambers of Shaolin 5 - you blew it! | 1 | 1,000 | 1,181 | 3,830 | 575 | 3,128 | 2,564 | 1,800 |
+| Chambers of Shaolin 5 - you blew it! | 2 | 1,000 | 1,069 | 5,308 | 463 | 4,744 | 2,536 | 2,520 |
+| Chambers of Shaolin 5 - you blew it! | 4 | 1,000 | 1,026 | 6,384 | 420 | 5,760 | 2,500 | 3,960 |
+| Circus Attractions 2 | 1 | 8 | 1,495 | 1,658 | 766 | 766 | 1,892 | 1,416 |
+| Circus Attractions 2 | 2 | 8 | 1,737 | 1,900 | 1,008 | 1,008 | 1,892 | 2,136 |
+| Circus Attractions 2 | 4 | 8 | 2,133 | 2,296 | 1,404 | 1,404 | 1,892 | 3,576 |
+| DBA 2 | 1 | 19,444 | 1,506 | 4,116 | 664 | 3,386 | 12,548 | 5,560 |
+| DBA 2 | 2 | 19,444 | 1,382 | 6,652 | 540 | 5,922 | 12,548 | 5,560 |
+| DBA 2 | 4 | 19,444 | 1,312 | 8,446 | 471 | 7,842 | 12,548 | 5,560 |
+| DBA 5 | 1 | 22,264 | 1,600 | 3,834 | 740 | 2,734 | 19,340 | 5,560 |
+| DBA 5 | 2 | 22,264 | 1,474 | 5,130 | 614 | 4,030 | 19,340 | 5,560 |
+| DBA 5 | 4 | 22,264 | 1,406 | 7,878 | 546 | 6,576 | 19,340 | 5,560 |
+| Digidrum preempt, built | 1 | 800 | 1,660 | 4,066 | 777 | 2,424 | 3,344 | 3,060 |
+| Digidrum preempt, built | 2 | 800 | 1,472 | 4,152 | 589 | 2,560 | 2,988 | 4,320 |
+| Digidrum preempt, built | 4 | 800 | 1,364 | 4,782 | 481 | 3,986 | 2,992 | 6,840 |
+| Retrigger retune, built | 1 | 1,200 | 1,412 | 2,830 | 668 | 2,096 | 3,584 | 2,640 |
+| Retrigger retune, built | 2 | 1,200 | 1,243 | 3,222 | 498 | 2,488 | 3,008 | 3,720 |
+| Retrigger retune, built | 4 | 1,200 | 1,152 | 4,248 | 407 | 3,514 | 2,980 | 5,880 |
+| Synergy Credits | 1 | 10,756 | 2,031 | 5,084 | 903 | 2,924 | 12,956 | 4,520 |
+| Synergy Credits | 2 | 10,756 | 1,871 | 6,282 | 744 | 4,208 | 12,956 | 4,520 |
+| Synergy Credits | 4 | 10,756 | 1,724 | 8,026 | 596 | 7,260 | 11,088 | 7,160 |
+| Turrican - world 4-3 | 1 | 3,680 | 1,546 | 4,412 | 779 | 3,716 | 5,772 | 2,500 |
+| Turrican - world 4-3 | 2 | 3,680 | 1,365 | 7,676 | 599 | 6,950 | 5,112 | 3,520 |
+| Turrican - world 4-3 | 4 | 3,680 | 1,218 | 11,234 | 451 | 10,534 | 4,236 | 5,560 |
+| Turrican 2 - world completed 1 | 1 | 182 | 1,412 | 4,122 | 697 | 3,456 | 2,792 | 1,848 |
+| Turrican 2 - world completed 1 | 2 | 182 | 1,237 | 4,970 | 522 | 3,492 | 2,792 | 2,808 |
+| Turrican 2 - world completed 1 | 4 | 182 | 1,150 | 6,012 | 435 | 4,534 | 2,792 | 4,728 |
+| capture | 1 | 1,844 | 1,296 | 3,586 | 663 | 3,048 | 3,368 | 1,940 |
+| capture | 2 | 1,844 | 1,139 | 5,042 | 506 | 4,348 | 3,136 | 2,720 |
+| capture | 4 | 1,844 | 1,068 | 6,282 | 436 | 5,644 | 2,980 | 4,280 |
+
+On ten of the eleven, a Q of 2 or 4 lowers the call on average: a turn
+past the last slot costs the advance 144 cycles where a refill costs 454
+outside the decoder, and at a Q of 4 a period has 120 turns, 12 to 22 of
+them a refill. The costliest frame rises on ten of them, since its
+refill decodes Q periods' rows at once: on Turrican - world 4-3, 4,412
+cycles at a Q of 1 are 11,234 at a Q of 4. On Circus Attractions 2 the
+call rises on average as well: each of its eight frames is a slot's
+first refill. The state block grows with the rings, except on DBA 2 and
+DBA 5 at each Q and on Synergy Credits at a Q of 2, which pack through
+the ring of a Q of 1; a longer ring reaches further back, so at a Q of 4
+the bound tune is as large or smaller on ten of the eleven.
+
+A buffered core (above) runs DTX's advance in the advance, from the
+host's main loop, so a frame's refill reaches the play call only in a
+frame left to play. Under `-split` at a Q of 4, on the eleven tunes, the
+buffered play call counts the cycles of a Q of 1 on average and at most,
+the advance runs every frame, and it is lower on average and higher at
+most than at a Q of 1.

@@ -120,7 +120,8 @@ func ForSet(tunes []Written, packers []dtx.Packer, said *report.Report) ([]Writt
 			if err != nil {
 				return nil, err
 			}
-			if table, err = dtx.WriteDtx3(read, every, tune.Unit, rings[i]); err != nil {
+			if table, err = dtx.WriteDtx3Period(read, every, tune.Unit, rings[i],
+				tune.Multiple); err != nil {
 				return nil, err
 			}
 		}
@@ -152,7 +153,7 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 		read[i], payloads[i] = one, payload
 		if ring == Choose {
 			packs += payload.Live() * len(RingsOf(payload.Live(), one.Table.Columns(),
-				payload.Unit))
+				payload.Unit, payload.Multiple))
 		} else {
 			packs += payload.Live() * len(packers)
 		}
@@ -175,33 +176,34 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 			sourceRows += source.Rows()
 			sourceBytes += len(dtx.WriteDtx1(source))
 		}
-		unit, live := payloads[i].Unit, Live(column)
+		unit, multiple, live := payloads[i].Unit, payloads[i].Multiple, Live(column)
 		plain := map[int]Packed{}
 		var packed []byte
 		if ring == Choose {
 			var err error
-			plain, err = Candidates(column, table.Rows(), table.Repeat(), unit,
-				RingsOf(live, len(column), unit), first, said)
+			plain, err = Candidates(column, table.Rows(), table.Repeat(), unit, multiple,
+				RingsOf(live, len(column), unit, multiple), first, said)
 			if err != nil {
 				return nil, err
 			}
 			// the table through the set's ring is put in its place below
 			packed = plain[sortedRings(plain)[0]].Table
 		} else {
-			at := RingOf(ring, live, len(column), unit)
+			at := RingOf(ring, live, len(column), unit, multiple)
 			if at != ring {
 				said.Note("the ring is " + report.Count(at, "byte", "bytes") +
 					": a multiple of the period within the player's reach")
 			}
 			var err error
-			if packed, err = packTable(column, table.Rows(), table.Repeat(), unit, at,
-				every); err != nil {
+			if packed, err = packTable(column, table.Rows(), table.Repeat(), unit, multiple,
+				at, every); err != nil {
 				return nil, err
 			}
 		}
 		tunes[i] = Written{File: WithTable(files[i], packed), Repeat: table.Repeat(),
-			Table: packed, Frames: table.Rows(), Unit: unit, Sources: len(one.Sources),
-			SourceRows: sourceRows, SourceBytes: sourceBytes, Plain: plain}
+			Table: packed, Frames: table.Rows(), Unit: unit, Multiple: multiple,
+			Sources: len(one.Sources), SourceRows: sourceRows, SourceBytes: sourceBytes,
+			Plain: plain}
 	}
 	if ring == Choose {
 		return ForSet(tunes, packers, said)

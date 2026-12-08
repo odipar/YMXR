@@ -264,7 +264,8 @@ final class Bound {
 
     /** What an image fixes once, as a key two tables are grouped by and as
      *  a reader of the report sees it: the variant, the width, the unit,
-     *  and the column count of a table of 34 or 38 (DTX abi.md 1). Under
+     *  the column count of a table of 34 or 38, and a period multiple of 2
+     *  or 4 (DTX abi.md 1). Under
      *  DTX3 to DTX5 each table defines its ring, under DTX5 its D, and the
      *  image has the copy code where a table of it has copies, so none of
      *  the three separates two tables. The period follows C at the writer's
@@ -273,8 +274,10 @@ final class Bound {
     private static String shape(byte[] packed) {
         Dtx.Header header = Dtx.header(packed);
         int payload = header.length();
+        int multiple = 1 << ((packed[payload + 3] & org.dtx.Dtx3.MULTIPLE) >> 2);
         return "DTX" + header.variant() + " at unit " + (packed[payload + 2] & 0xFF)
                 + (header.columns() != Columns.C ? ", " + header.columns() + " columns" : "")
+                + (multiple > 1 ? ", period multiple " + multiple : "")
                 + ", values of " + header.width();
     }
 

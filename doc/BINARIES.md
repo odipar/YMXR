@@ -183,8 +183,9 @@ align(the image's end), where the transformation block is, and the bound
 tune ends at align(the block's end).
 
 **1.4 A set.** A set shares images. The *shape* of a tune's table is its
-variant, its unit `k`, its width `W` and its column count `C` (DTX,
-SPEC.md 1, 2.4): each table of an image defines its ring, and an image has
+variant, its unit `k`, its width `W`, its column count `C` and its period
+multiple (DTX, SPEC.md 1, 2.4), which fix the period an image shares
+(DTX, abi.md 4): each table of an image defines its ring, and an image has
 the copy code where a table of it has copies (DTX, abi.md 5). A tool
 groups the tunes by shape in tune order, the first tune of a shape opening
 its group, and packages the tables of each group, in tune order, into one
