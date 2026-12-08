@@ -62,6 +62,16 @@ final class LinkTest {
                 }
             }
         }
+        // the thirty-two buffered cores, after the sixty-four
+        for (String callbacks : List.of("", "-cb")) {
+            for (String map : List.of("", "-map")) {
+                for (String defer : List.of("", "-defer")) {
+                    for (String core : List.of("", "-perf", "-abs", "-perf-abs")) {
+                        all.add("YMXR_sndh" + core + defer + map + callbacks + "-buf.bin");
+                    }
+                }
+            }
+        }
         assertEquals(all, names);
     }
 
@@ -197,9 +207,10 @@ final class LinkTest {
         int[] one = {Integer.MAX_VALUE, 0};
         int carried = 0;
         for (Binaries.Binary binary : cut()) {
-            // the sixteen with the lookup in and without callbacks, whose
-            // figures RELEASES.md records
-            if (!binary.name().contains("-map") || binary.name().endsWith("-cb.bin")) {
+            // the sixteen with the lookup in, without callbacks and without
+            // the ring, whose figures RELEASES.md records
+            if (!binary.name().contains("-map") || binary.name().endsWith("-cb.bin")
+                    || binary.name().contains("-buf")) {
                 continue;
             }
             byte[] core = Binaries.carried(binary.name());

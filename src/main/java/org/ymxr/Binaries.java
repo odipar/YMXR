@@ -18,9 +18,10 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * The assembled 68000 SNDH cores and program stub (doc/BINARIES.md).
- * Six switches select sixty-four cores: raster monitor, lean ticks,
- * absolute source reads, deferred starts, transformation lookups and
- * callbacks.
+ * Seven switches select ninety-six cores: raster monitor, lean ticks,
+ * absolute source reads, deferred starts, transformation lookups,
+ * callbacks and the ring of frame commands. The ring is in thirty-two
+ * cores, with each switch but the lean ticks or without it.
  * Each core performs a tune's claim list (SPEC.md 3.6). The tools select
  * lookup support only when a subtune requires it, and deferred support
  * only when a subtune defers a start. Source reads use the program
@@ -51,8 +52,10 @@ final class Binaries {
     }
 
     /**
-     * The sixty-four cores in build order, the thirty-two without callbacks
-     * first, then the two program stubs and the mixed-rate clock.
+     * The ninety-six cores in build order, the thirty-two without
+     * callbacks first, then the thirty-two with them, then the
+     * thirty-two buffered cores in the same order, then the two program
+     * stubs and the mixed-rate clock.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();
@@ -64,6 +67,17 @@ final class Binaries {
                         for (boolean monitor : new boolean[] {false, true}) {
                             all.add(binary(monitor, lean, pcrel, defer, map, callbacks));
                         }
+                    }
+                }
+            }
+        }
+        }
+        for (boolean callbacks : new boolean[] {false, true}) {
+        for (boolean map : new boolean[] {false, true}) {
+            for (boolean defer : new boolean[] {false, true}) {
+                for (boolean pcrel : new boolean[] {true, false}) {
+                    for (boolean monitor : new boolean[] {false, true}) {
+                        all.add(binary(monitor, false, pcrel, defer, map, callbacks, true));
                     }
                 }
             }
@@ -106,6 +120,12 @@ final class Binaries {
         return carried(binary(monitor, lean, pcrel, defer, map, callbacks).name());
     }
 
+    /** The core of the seven switches, as carried. */
+    static byte[] core(boolean monitor, boolean lean, boolean pcrel, boolean defer,
+                       boolean map, boolean callbacks, boolean buffered) {
+        return carried(binary(monitor, lean, pcrel, defer, map, callbacks, buffered).name());
+    }
+
     /** The binary of the three switches without the deferred start. */
     static Binary binary(boolean monitor, boolean lean, boolean pcrel) {
         return binary(monitor, lean, pcrel, false);
@@ -127,13 +147,20 @@ final class Binaries {
         return binary(monitor, lean, pcrel, defer, map, false);
     }
 
+    /** The binary of the six switches, without the ring. */
+    static Binary binary(boolean monitor, boolean lean, boolean pcrel, boolean defer,
+                         boolean map, boolean callbacks) {
+        return binary(monitor, lean, pcrel, defer, map, callbacks, false);
+    }
+
     /**
-     * Selects the core by six switches. Suffixes occur in this order:
+     * Selects the core by seven switches. Suffixes occur in this order:
      * {@code -perf} for the raster monitor; {@code -lean} for ticks
      * without interrupt nesting or an end-of-interrupt write; {@code
      * -abs} for absolute source reads; {@code -defer} for deferred
      * starts; {@code -map} for transformation lookups; {@code -cb} for
-     * callbacks.
+     * callbacks; {@code -buf} for the ring of frame commands (BINARIES.md
+     * 2.12), in a core without the lean ticks.
      *
      * <p>Without {@code -abs}, ticks use program-counter displacements.
      * A subtune with effects bit 4 requires {@code -defer}; bit 5 and
@@ -141,7 +168,10 @@ final class Binaries {
      * 11; other cores read 7 to 9 (doc/BINARIES.md 2).
      */
     static Binary binary(boolean monitor, boolean lean, boolean pcrel, boolean defer,
-                         boolean map, boolean callbacks) {
+                         boolean map, boolean callbacks, boolean buffered) {
+        if (buffered && lean) {
+            throw new IllegalArgumentException("a buffered core has none of the lean ticks");
+        }
         StringBuilder name = new StringBuilder("YMXR_sndh");
         List<String> defines = new ArrayList<>();
         if (monitor) {
@@ -168,6 +198,10 @@ final class Binaries {
         if (callbacks) {
             name.append("-cb");
             defines.add("-dYMXR_CALLBACKS=1");
+        }
+        if (buffered) {
+            name.append("-buf");
+            defines.add("-dYMXR_BUFFERED=1");
         }
         return new Binary(name + ".bin", "YMXR_sndh.S", List.copyOf(defines));
     }
@@ -234,7 +268,7 @@ final class Binaries {
     }
 
     /**
-     * {@code Binaries DIR... [-aRMAC] [-sSOURCES]}: the thirty-two cores
+     * {@code Binaries DIR... [-aRMAC] [-sSOURCES]}: the ninety-six cores
      * and the stubs and clock written into each directory named, one line
      * each with its bytes, and beside each core without the deferred start
      * and the lookup, the table of its pieces the build cuts from it

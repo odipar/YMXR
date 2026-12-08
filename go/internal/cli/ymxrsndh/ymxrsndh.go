@@ -60,6 +60,9 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 			options.Link = false
 		case flag == "-callbacks":
 			options.Callbacks = true
+		case flag == "-buffered" || strings.HasPrefix(flag, "-fill"):
+			// -fill, a flag of ymxr-prg, fills a ring of a buffered core
+			options.Buffered = true
 		case flag == "-vbl" || flag == "-tc" || flag == "-pal" || strings.HasPrefix(flag, "-r"):
 			// the clock asked for, read by AskedOf above, and the flags of
 			// ymxr-prg, which that tool reads
@@ -167,7 +170,8 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	monitor, lean := flags&1 != 0, flags&2 != 0
 	pcrel, deferred := flags&4 != 0, flags&8 != 0
 	mapped, callbacks := flags&16 != 0, flags&64 != 0
-	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped, callbacks)
+	buffered := flags&sndh.CoreBuffered != 0
+	carried := binaries.Named(monitor, lean, pcrel, deferred, mapped, callbacks, buffered)
 	whole, err := binaries.Read(carried)
 	if err != nil {
 		return
@@ -233,6 +237,11 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	if callbacks {
 		switches = append(switches, "-callbacks, the room after each handler's rte for a"+
 			" jmp to a host's callback")
+	}
+	if buffered {
+		switches = append(switches, "-buffered, the ring of frame commands the advance"+
+			" fills ahead of play, "+report.Count(ymxr.GetWord(file, at+sndh.FrameAt(flags)),
+			"byte", "bytes")+" a frame at most")
 	}
 	if options.Fill.Lazy {
 		switches = append(switches, "-lazy, each implicit timer claimed at the first row"+

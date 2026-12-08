@@ -60,7 +60,7 @@ ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                                                 ; the effect, below 256
                 movea.l FX_LMAP(a3),a2
                 move.b  0(a2,d4.w),d4           ; its page in the table, or
-                beq.s   .lfall                  ; 0 for the fallback
+                BRS     eq,.lfall               ; 0 for the fallback
 .lpage:         add.b   d4,d5                   ; the page byte
                 move.b  d5,FX_LCUR(a3)
                 .if     YMXR_PCREL              ; the loop cell, 0 where the

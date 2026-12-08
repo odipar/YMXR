@@ -128,7 +128,7 @@ final class BinariesTest {
     }
 
     @Test
-    void eachOfTheSixSwitchesSixtyFourSettingsIsACoreWhoseFlagsReadItBack()
+    void eachOfTheNinetySixCoresHasFlagsThatReadItsSwitchesBack()
             throws IOException {
         // The tool selects a core by the switches passed and checks it against
         // the flags word (Sndh.checkCore), so each of the sixty-four settings
@@ -167,7 +167,7 @@ final class BinariesTest {
         }
         assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
-        assertEquals(67, Binaries.all().size(), "the sixty-four cores, the stubs and the clock");
+        assertEquals(99, Binaries.all().size(), "the ninety-six cores, the stubs and the clock");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
             order.add(binary.name());
@@ -178,6 +178,38 @@ final class BinariesTest {
                     "the thirty-two without callbacks first: " + order);
             assertEquals(i % 32 >= 16, order.get(i).replace("-cb", "").endsWith("-map.bin"),
                     "the sixteen without the lookup first: " + order);
+        }
+        // The thirty-two buffered cores follow in the same order, without
+        // the lean tick, each flags word the setting and bit 7, and each
+        // with one FRAME_MAX, at 36 or past the page area's offset at 40
+        // (BINARIES.md 2.2).
+        int at = 64;
+        int frameMax = -1;
+        for (boolean callbacks : new boolean[] {false, true}) {
+        for (boolean map : new boolean[] {false, true}) {
+            for (boolean defer : new boolean[] {false, true}) {
+                for (boolean pcrel : new boolean[] {true, false}) {
+                    for (boolean monitor : new boolean[] {false, true}) {
+                        Binaries.Binary binary = Binaries.binary(monitor, false, pcrel, defer,
+                                map, callbacks, true);
+                        assertEquals(binary.name(), order.get(at++),
+                                "the buffered cores: " + order);
+                        byte[] core = Binaries.core(monitor, false, pcrel, defer, map,
+                                callbacks, true);
+                        assertArrayEquals(Sndh.CORE_MAGIC, Arrays.copyOfRange(core, 12, 16));
+                        assertEquals((monitor ? Sndh.CORE_MONITOR : 0)
+                                | (pcrel ? Sndh.CORE_PCREL : 0)
+                                | (defer ? Sndh.CORE_DEFER : 0) | (map ? Sndh.CORE_MAP : 0)
+                                | (callbacks ? Sndh.CORE_CALLBACKS : 0) | Sndh.CORE_BUFFERED,
+                                Tune.getWord(core, Sndh.CORE_FLAGS_AT), binary.name());
+                        int frame = Tune.getWord(core,
+                                Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT)));
+                        assertEquals(frameMax < 0 ? frame : frameMax, frame, binary.name());
+                        frameMax = frame;
+                    }
+                }
+            }
+        }
         }
         assertEquals(List.of("-dYMXR_PERF=1", "-dYMXR_NEST=0", "-dYMXR_AEOI=1",
                 "-dYMXR_PCREL=0", "-dYMXR_DEFER=1", "-dYMXR_MAP=1"),
@@ -1065,6 +1097,32 @@ final class BinariesTest {
                 Binaries.core(false, false, true, false, true), Sndh.CORE_FLAGS_AT));
         assertEquals(Integer.parseInt(words.group(2)), Tune.getWord(
                 Binaries.core(false, false, true, true, true), Sndh.CORE_FLAGS_AT));
+    }
+
+    /** A buffered twin: the sizes and flags words BINARIES.md 2.1 reads. */
+    @Test
+    void aBufferedTwinIsTheSizeTheDocumentReads() throws IOException {
+        String binaries = String.join(" ", Files.readString(Path.of("doc/BINARIES.md"))
+                .split("\\s+"));
+        Matcher flags = Pattern.compile("`YMXR_sndh-buf\\.bin` reads (\\d+), and"
+                + " `YMXR_sndh-perf-abs-defer-map-cb-buf\\.bin` (\\d+)\\.").matcher(binaries);
+        assertTrue(flags.find(), "BINARIES.md 2.1 has no flags word of a buffered core");
+        Matcher sizes = Pattern.compile("`YMXR_sndh-buf\\.bin` is ([\\d,]+) bytes larger than"
+                + " `YMXR_sndh\\.bin`, and `YMXR_sndh-defer-map-buf\\.bin` ([\\d,]+) bytes"
+                + " larger than `YMXR_sndh-defer-map\\.bin`").matcher(binaries);
+        assertTrue(sizes.find(), "BINARIES.md 2.1 has no size of a buffered core");
+        byte[] plain = Binaries.core(false, false, true, false, false, false, false);
+        byte[] twin = Binaries.core(false, false, true, false, false, false, true);
+        byte[] both = Binaries.core(false, false, true, true, true, false, false);
+        byte[] bothTwin = Binaries.core(false, false, true, true, true, false, true);
+        byte[] all = Binaries.core(true, false, false, true, true, true, true);
+        assertEquals(Integer.parseInt(flags.group(1)), Tune.getWord(twin, Sndh.CORE_FLAGS_AT));
+        assertEquals(Integer.parseInt(flags.group(2)), Tune.getWord(all, Sndh.CORE_FLAGS_AT));
+        assertEquals(Integer.parseInt(sizes.group(1).replace(",", "")),
+                twin.length - plain.length, "the bytes the ring adds to the plain core");
+        assertEquals(Integer.parseInt(sizes.group(2).replace(",", "")),
+                bothTwin.length - both.length,
+                "the bytes the ring adds to the core with the deferred start and the lookup");
     }
 
     /**

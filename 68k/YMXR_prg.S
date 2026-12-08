@@ -20,6 +20,14 @@
 ;   +26  the timer's count, a word: 1 to 255, or 0 for the 256 the MFP
 ;        counts
 ;   +28  the timer's rate, a word: the ticks a row is counted against
+;   +30  the ring's bytes, a long, where bit 3 of the flags is set
+;
+; With bit 3 of the flags set, the SNDH file's core is buffered
+; (BINARIES.md 2.12): the ring of the bytes at +30 is the program's BSS,
+; which the tool sizes to the ring and two bytes more, so the ring begins
+; on an even address; the program passes its header to init with the
+; magic, and its key loop calls the advance init returns, which fills the
+; ring ahead of play.
 ;
 ; The machine is claimed under Supexec: the VBL vector, the four
 ; timers' vectors and the enable, mask and control registers kept, every
@@ -54,6 +62,7 @@ Getrez          equ     4
 Cconws          equ     9
 Pterm0          equ     0
 Supexec         equ     38
+P_BBASE         equ     24                      ; the basepage's BSS address
 VBL             equ     $70
 SPACE           equ     $39
 ESC             equ     $01
@@ -103,8 +112,16 @@ prescaler:      dc.w    5                       ; TCDCR's nibble, the divisor 64
 counted:        dc.w    192                     ; the count, 0 for 256
 ticked:         dc.w    200                     ; the timer's rate, a row a
                                                 ; count of it
+ring:           dc.l    0                       ; the ring's bytes, flag bit 3
 
-main:           move.w  #Getrez,-(sp)           ; forty columns in low
+main:           movea.l 4(sp),a0                ; the basepage's BSS: the
+                move.l  P_BBASE(a0),d0          ; ring, on an even address
+                addq.l  #1,d0
+                and.b   #$FE,d0
+                lea     ring_head(pc),a0
+                move.l  d0,(a0)+
+                move.l  ring(pc),(a0)
+                move.w  #Getrez,-(sp)           ; forty columns in low
                 trap    #XBIOS                  ; resolution, eighty in the
                 addq.l  #2,sp                   ; other two
                 moveq   #80,d1
@@ -238,7 +255,8 @@ play:
                 move.w  #$2300,sr
                 bsr     saying
                 clr.w   d1                      ; the report's bytes to skip
-.wait:          btst    #0,$FFFFFC00.w
+.wait:          bsr     fill
+                btst    #0,$FFFFFC00.w
                 beq.w   .read
                 moveq   #0,d0
                 move.b  $FFFFFC02.w,d0
@@ -563,7 +581,27 @@ start:
                 clr.b   (a0)
                 lea     sndh(pc),a0
                 jsr     4(a0)                   ; exit: skipped where none plays
+                btst    #3,flags+1(pc)
+                bne.s   .ring
                 jsr     (a0)                    ; init
+                bra.s   .inited
+; The ring's header in a4 with the magic in d1 and d2, a0 to a3 -1 for no
+; callbacks, and the advance's address kept from a0, or -1 where init
+; reads no tune.
+.ring:          movem.l d1-d2/a0-a5,-(sp)
+                movea.l a0,a5
+                move.l  #$594D5852,d1           ; 'YMXR'
+                move.l  d1,d2
+                movea.w #-1,a0
+                movea.w #-1,a1
+                movea.w #-1,a2
+                movea.w #-1,a3
+                lea     ring_head(pc),a4
+                jsr     (a5)                    ; init
+                lea     advance(pc),a1
+                move.l  a0,(a1)
+                movem.l (sp)+,d1-d2/a0-a5
+.inited:
                 lea     done(pc),a0
                 clr.b   (a0)
                 move.l  rows(pc),rows_left-done(a0)
@@ -591,6 +629,19 @@ start:
                 bset    #5,$FFFFFA09.w
                 bset    #5,$FFFFFA15.w
                 rts
+
+; The main loop's share of a buffered core: the advance called for as
+; many frames as the ring has room for. Every register kept.
+fill:           btst    #3,flags+1(pc)
+                beq.s   .none
+                movem.l d0/a0,-(sp)
+                move.l  advance(pc),d0
+                bmi.s   .kept
+                movea.l d0,a0
+                moveq   #0,d0
+                jsr     (a0)
+.kept:          movem.l (sp)+,d0/a0
+.none:          rts
 
 ; The first VBL after a start: the vector aimed at vbl, and a return. The
 ; 68000 acknowledges a VBL that comes while a start runs at level 7 as
@@ -722,6 +773,10 @@ digits:         dc.b    "0123456789ABCDEF"
 reports:        dc.b    7,5,2,2,2,2,6,2,1,1     ; the bytes after $F6 to $FF
                 .even
 saved:          dcb.b   28,0
+ring_head:      dc.l    0,0                     ; the ring's first byte and
+                dc.w    0,0                     ; bytes, the read and write
+                dc.w    0,0                     ; indices, the busy byte
+advance:        dc.l    -1                      ; the advance init returned
 rows_left:      dc.l    0
 accumulated:    dc.w    0
 playing:        dc.w    1

@@ -234,8 +234,15 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; The register steps of R0 to R5 of a frame of a tune that syncs a voice
 ; (4.4, 4.4.1): init writes a branch here over the first read of
 ; ymxr_regs for such a tune alone. a0 the workspace, a1 the row, a2 the
-; select register; d0 to d5 and a3 to a5 clobbered.
-ymxr_sregs:     lea     ymxr_sfv(pc),a3
+; select register; d0 to d5 and a3 to a5 clobbered. In a buffered player,
+; whose play call runs each frame of such a tune (buffer.S, ymxr_modes),
+; the steps of R0 to R5 write the chip as the frame runs, and a2 is the
+; register block's again before the steps after them.
+ymxr_sregs:
+                .if     YMXR_BUFFERED
+                lea     YM_SELECT.w,a2
+                .endif
+                lea     ymxr_sfv(pc),a3
                 lea     ymxr_srow(pc),a4
                 moveq   #0,d4                   ; the voices the row syncs
                 SVOICE  s,_0,_1,_l0,0,0,0
@@ -253,6 +260,10 @@ ymxr_sregs:     lea     ymxr_sfv(pc),a3
                 STONE   0,0,$0000,$0100,0,1,0
                 STONE   1,2,$0200,$0300,2,3,0
                 STONE   2,4,$0400,$0500,4,5,0
+                .if     YMXR_BUFFERED
+ymxr_sblock:    movea.l ymxr_rw(pc),a2
+                addq.l  #4,a2
+                .endif
                 bra.w   ymxr_noise
 
 ; The sync of a voice (1.12.3), at level 7: 2 to the fine register, d2,
@@ -296,7 +307,11 @@ ymxr_ssync:     move.l  d2,(a2)                 ; the fine register's 2
 ; of a handler of a target of a sync become the row's with its first
 ; words (ymxr_sfirst), and the rest at step 1 (SPEC.md 4.4, 4.4.1).
                 PIECE   copysync_1
-ymxr_skregs:    lea     ymxr_sfv(pc),a3
+ymxr_skregs:
+                .if     YMXR_BUFFERED
+                lea     YM_SELECT.w,a2
+                .endif
+                lea     ymxr_sfv(pc),a3
                 lea     ymxr_srow(pc),a4
                 moveq   #0,d4
                 SVOICE  t,_0,_1,_l0,0,0,1
@@ -316,6 +331,10 @@ ymxr_skregs:    lea     ymxr_sfv(pc),a3
                 STONE   1,2,$0200,$0300,2,3,1
                 STONE   2,4,$0400,$0500,4,5,1
                 lea     ymxr_fv(pc),a3
+                .if     YMXR_BUFFERED
+ymxr_tblock:    movea.l ymxr_rw(pc),a2
+                addq.l  #4,a2
+                .endif
                 bra.w   ymxr_cnoise
 ; Its read sites, columns 0 to 5, as ymxr_kreads has those of the steps
 ; of copy from frame, and its sites of the sync lengths and their masks.

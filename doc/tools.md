@@ -68,15 +68,15 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 | `ym-to-ymxr` | a dump | a tune file (SPEC.md 3.3) | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | a dump | a structure of one tune | `-rRR`, `-r` |
 | `ymxs-to-ymxr` | the structures of the files named, or of standard input | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
-| `ymxs-to-sndh` | the structures of the files named, or of standard input | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
-| `ymxs-to-prg` | the structures of the files named, or of standard input | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS` and `-pal` |
+| `ymxs-to-sndh` | the structures of the files named, or of standard input | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
+| `ymxs-to-prg` | the structures of the files named, or of standard input | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS`, `-pal` and `-fill[N]` |
 | `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
 | `ymxr-trace` | a tune file | the record of SPEC.md 7 | `-rROWS` |
 | `ymxr-layout` | a multi file, a bound tune, an SNDH file or a program | the record of BINARIES.md 6 | - |
 | `ymxr-bind` | a tune file | a bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
 | `ymxr-multi` | the tune files named | a multi file | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
-| `ymxr-sndh` | the tune files and multi files named, or one on standard input | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
-| `ymxr-prg` | an SNDH file, or the tune files and multi files named or one on standard input | a TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, and for a tune file or a multi file the flags of `ymxr-sndh` |
+| `ymxr-sndh` | the tune files and multi files named, or one on standard input | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
+| `ymxr-prg` | an SNDH file, or the tune files and multi files named or one on standard input | a TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, and for a tune file or a multi file the flags of `ymxr-sndh` |
 | `ymxs-check` | a structure | the text read (YMXS, doc/tools.md 6) | - |
 | `ymxs-merge` | structures, one after another | a structure of their tunes (YMXS, doc/tools.md 8) | - |
 | `ymxs-json-to-csv` | a structure as JSON | the structure as CSV (YMXS, doc/tools.md 7) | - |
@@ -509,10 +509,10 @@ and a multi of 100 tunes or more is the error of 11.2, exit 1.
 
 **7.5 `ymxs-to-sndh`.** The flags are those of 7.4 and `-tTITLE`,
 `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`,
-`-callbacks`, `-lazy` and `-restore[G]` (4.8), `-vbl`, `-tc` and
-`-carried`, which writes the full core as 12.1 defines. The output is the
-SNDH file of section 12 around the tune files of 7.3, one subtune a tune
-in the multi's order, with: the title `-tTITLE`, or the first tune's
+`-callbacks`, `-buffered`, `-lazy` and `-restore[G]` (4.8), `-vbl`, `-tc`
+and `-carried`, which writes the full core as 12.1 defines. The output is
+the SNDH file of section 12 around the tune files of 7.3, one subtune a
+tune in the multi's order, with: the title `-tTITLE`, or the first tune's
 title, `(untitled)` where blank; the composer `-cCOMPOSER`, or the first
 tune's where present after stripping; the converter `-wWRITER`, or the
 first tune's writer where present after stripping, the default of 12.1
@@ -521,7 +521,8 @@ blank, where the multi has more than one tune. The errors of 12.2 are exit
 1. The report is that of 7.3 alone; the tool omits a summary line.
 
 **7.6 `ymxs-to-prg`.** The flags are those of 7.5, `-rROWS`, ROWS the
-rows the program plays, 0 by default, and `-pal` as 13.1 defines it. The
+rows the program plays, 0 by default, and `-pal` and `-fill[N]` as 13.1
+defines them. The
 output is the program of section 13 around the SNDH file of 7.5; the
 errors of 13.2 are exit 1. The report is that of 7.3 and the row `the
 program`, `B bytes, until a key stops it` for ROWS 0 and `B bytes, ROWS
@@ -752,7 +753,12 @@ core the switches select: `-perf` the core with the raster monitor in;
 end-of-interrupt write (performance.md); `-pcrel` the core whose ticks
 read a row through the program counter and `-abs` the core whose ticks
 read an absolute address (BINARIES.md 5.5); `-callbacks` the twin with
-callbacks (BINARIES.md 2.11); and several together the core that is those.
+callbacks (BINARIES.md 2.11); `-buffered` the twin with the ring of frame
+commands (BINARIES.md 2.12), which the tool links for the set; and
+several together the core that is those. On the buffered core a subtune
+that syncs a voice or copies from frame plays each frame in the play
+call (BINARIES.md 2.12), at more cycles than the core without the ring
+(performance.md).
 `-lazy` and `-restore[G]` fill in the claims and restores of the implicit
 timers of each subtune (4.8). Where neither `-pcrel` nor `-abs` is passed
 the tool reads the file's last bound tune against the core's first byte
@@ -802,6 +808,8 @@ prints the text as passed.
 | `-pcrel` was passed, the core's field at 26 is 0, and the last bound tune ends B bytes past the core's first byte, B above 32,767; the tool that was passed neither switch writes the other core instead (12.1) | `the tunes end B bytes past the core's first byte, and a tick that reads a row through the program counter reaches 32767` |
 | `-pcrel` was passed, the core's field at 26 is F, above 0, and the last bound tune ends B bytes past the core's first byte plus F, B above 32,767; the tool that was passed neither switch writes the other core instead (12.1) | `the tunes end B bytes past the core's first handler, at F, and a tick that reads a row through the program counter reaches 32767` |
 | the core has the lookup in, its field at 26 is F, and a subtune's list needs a page area whose tables and fallbacks alone end B bytes past the core's first byte plus F, past the reach (BINARIES.md 5.6) | `the page area ends B bytes past the core's first handler, at F, and a tick's page read reaches 32767` |
+| `-buffered` and `-lean` were passed | `-buffered is built without the lean ticks: -lean names another core` |
+| `-buffered` and `-carried` were passed | `-buffered writes a core linked for the set, and -carried selects the whole core` |
 
 **12.3 The core's descriptor** (BINARIES.md 2) is checked before the
 combine: `not an SNDH core: no YMXS at 12`; `the core's descriptor is
@@ -811,8 +819,8 @@ at 22 read F, and the raster monitor asked for needs bit 0 set`; `... the
 lean tick asked for needs bit 1 set`, `... the row read through the
 program counter asked for needs bit 2 set`, `... a subtune that defers a
 start needs bit 3 set`, `... a subtune that maps a value, cuts a source or
-copies from frame needs bit 4 set`, or `... the callbacks asked for need
-bit 6 set`.
+copies from frame needs bit 4 set`, `... the callbacks asked for need
+bit 6 set`, or `... the ring asked for needs bit 7 set`.
 
 **12.4 The report:** the heading `the core: <file>, B bytes` under
 `-carried`, and `the core: <file> linked for the set, B bytes of C` and
@@ -827,7 +835,9 @@ bytes a displacement reaches` where the tool chose it (12.1), `the
 deferred start in: a subtune defers a start` where the core has it, and
 `the lookup in: a subtune maps a value, cuts a source or copies from
 frame` where the core has it, `-callbacks, the room after each handler's
-rte for a jmp to a host's callback` where the core has it, `-lazy, each
+rte for a jmp to a host's callback` where the core has it, `-buffered, the
+ring of frame commands the advance fills ahead of play, B bytes a frame at
+most`, B the core's `FRAME_MAX`, where the core has it, `-lazy, each
 implicit timer claimed at the first row that runs its effect` where that
 was passed, and `-restoreG, each implicit timer restored at a Stop
 followed by G frames or more before its effect runs again` where
@@ -875,7 +885,14 @@ that plays once has ended. The `-vbl` override requires every subtune in
 a set to play at 50 Hz; `-pal` requires the same of a set and of a
 single tune. A mixed-rate program runs from Timer C and counts rows
 played toward `-rROWS`. Timer C callbacks with no row leave the count as
-it is.
+it is. `-fill[N]` sets bit 3 of the flags word and the stub's field at
+30 to N, 8,192 where N is absent, and the program's BSS to N + 2 bytes:
+the program's key loop then fills a ring of N bytes through the advance
+of the file's buffered core (BINARIES.md 4.11). On tune files and multi
+files it selects the buffered core as `-buffered` does; an SNDH file
+needs one. `-fill` with a number that is not one, or below 1, is exit 2:
+`-fill reads a number of bytes: F` and `-fill reads a number of bytes, 1
+or more: F`, F the flag.
 
 **13.2 Errors**, each exit 1: those of 12.2 where the tool links the
 SNDH file; the lines of BINARIES.md 4's tag reader
@@ -898,20 +915,21 @@ file with a subtune at a rate other than 50 Hz, a mixed-rate file
 included, `-pal requires every subtune to play at 50 Hz`. The tool
 reports `the set claims Timer C and the clock asked for is Timer C: the
 player's handler has that timer` where `-tc` is passed and the FLAG
-letters have `c`.
+letters have `c`; and the two lines of BINARIES.md 4.11 for `-fill[N]`.
 
-**13.3 The report:** the heading `the SNDH file: B bytes, N subtunes at
-H Hz, FLAG <letters>`; the heading `the stub: B bytes, patched` with the
+**13.3 The report:** the heading `the SNDH file: B bytes, N subtunes at H
+Hz, FLAG <letters>`; the heading `the stub: B bytes, patched` with the
 rows `the subtunes`, N; `the rows to play`, `0, until a key stops it` or
 ROWS; `it plays from`, one of `Timer C, T ticks a second and a row every
 K`, T the stub's field at 28 and K T divided by the rate (BINARIES.md
 4.10), the same with `, asked for` after it where `-tc` named the clock,
 the same after `the VBL on a 50 Hz colour display, otherwise ` where
 `-pal` set bit 2, `the VBL, asked for`, `the VBL, the file's clock tag`
-and `the VBL, the set claims Timer C`; `the screen`, `cleared before the
-banner`; the heading `the program: B bytes`. The summary line is
-`ymxr-prg: B bytes, until a key stops it` or `ymxr-prg: B bytes, ROWS
-rows`.
+and `the VBL, the set claims Timer C`; `the key loop`, `fills a ring of B
+bytes through the advance of the buffered core` where `-fill[N]` set bit
+3; `the screen`, `cleared before the banner`; the heading `the program: B
+bytes`. The summary line is `ymxr-prg: B bytes, until a key stops it` or
+`ymxr-prg: B bytes, ROWS rows`.
 
 ---
 
@@ -1107,6 +1125,9 @@ figure are read exactly.
 | `-refill` | `-cycles` and the advance's parts off one pass: what a refill spends outside ST4's decoder and inside it, and the operations it parses, against the figures of performance.md's play-call section that its table does not carry. A run of the eleven fixtures reads the claims over the set, and a tune that plays fewer frames than the period of its image apart; a run of other tunes reads each tune alone |
 | `-hatari` | each tune, at 50 Hz alone, through `ymxr-sndh -vbl` and `ymxr-prg` with 2,000 rows, run under Hatari, the trace of every chip write cut into frames at the VBL and read against the model; `-vbl` names the VBL as the clock the program plays from (BINARIES.md 4.3), which the frames are cut at; a run that names no tune plays the conformance kit's `voices`, `counted`, `envelope-counted`, `deferred`, `mapped`, `cut`, `cuts`, `copy-from-frame`, `sync`, `sync-targets`, `sync-volume`, `sync-even`, `sync-heads`, `sync-copies`, `sync-starts` and `sync-start-copies` after the fixtures, and `ym/square-sync` after them, since no dump converts to a target of several registers, a counted source, a deferred start, a mapped value, a cut, copy from frame or a sync. A tune whose effects byte sets bit 4 plays on the core with the deferred start in, the installer's timer writes counted from the tick that runs it, and one whose effects byte sets bit 5, 6 or 7 on the core with the lookup in. A step that leaves its timer's registers alone, as a recut and a remap do, has no place in the trace, and the replay steps it at the latest tick of its effect that the ticks after it agree with; a tune that plays once is read to its last row; in a tune that syncs a voice, each sync, at a frame or at a tick, writes 2 to the fine register, 0 to the coarse one less than 32 cycles later, 15 to the coarse one 64n cycles after the first write, and the fine value and the coarse value, each less than 32 cycles after the write before, n the sync length of SPEC.md 1.12.3: the row's at a frame, and at a tick the row's or the row before's, and once a tick of an effect in the frame has the row's, each later one of it has the row's too (5.1), and a frame the trace has no chip write of is read with its step 4 before its ticks or after them; a sync with a gap from a write stamped at cycles 56 to 411 of line 310 to one stamped at cycle 400 or later is counted apart and reported, that gap read for the count alone: Hatari 2.6.1 restarts the video counter through an interrupt at cycle 56 of that line, and where the interrupt comes during an MFP access, each stamp up to the end-of-line interrupt at cycle 400 is late by the cycles the access had run, 12 for an end of interrupt (Hatari's src/video.c); on `sync-volume` under `-abs`, with the sync of four writes of 0.24.2, Hatari's sound clock read its 163,585 syncs at 32, 32n and 32 cycles, the trace read 10 with a first gap of 20 cycles, each with write 1 stamped at cycle 384 of line 310, and the one matched across the two reached the chip 12 cycles before its stamp; each tick of a target of a sync syncs with the sync length and, copying from frame, to the frame values of one side of the operation that makes the row current at the targets of a sync (SPEC.md 4.4.1, 5.1): the row before's before it and the row's after it, the first tick after a start or after the operation at the length of its first tick and every later one at the length of the ticks after it, the operation placed among the frame's ticks at each place no tick contradicts; a sync at a start (SPEC.md 4.3 step 7) is among the frame's syncs, at the row's sync length, its writes those of its effect's step, and its write 1 `SSTART_CYCLES` after the bus access of the select's write that starts the timer, 168 cycles and 200 under `-perf`; and the first tick's write 1 after it, less a period, the median of the stretches between the seven ticks after that, is a median within 5 steps over the tune's starts; a tick between the two writes of a stop reads the source the stop ends |
 | `-stub` | each tune, at 50 Hz alone, through `ymxr-sndh` and then `ymxr-prg` twice, 600 rows each: one program playing from Timer C, which the file's clock tag names, and one from the VBL, which `-vbl` names. Both run under Hatari, and the writes the frame procedure makes are one stream in one order under either clock, over the same frames but for the phase of the first row and the last. A tick's writes are counted apart: an effect's handler writes the chip from its timer, which the two clocks interleave among the rows differently. Then the same tune at 60 Hz, a rate no multiple of the operating system's clock: the tool arms 240 ticks a second (BINARIES.md 4.10), and the gaps between the in-service bit the stub's handler clears read that period on Hatari's MFP, 4.167 ms, against the 5 ms of the 200 Hz clock |
+| `-ring` | the buffered core against the core without the ring (BINARIES.md 2.12): each tune, at 50 Hz, through `ymxr-prg -vbl` with 500 rows, run under Hatari for 900 VBLs four times: on the linked core without the ring; on the buffered core with `-buffered`, the workspace's ring of one frame, which each play call fills; with `-fill`, a ring of 8,192 bytes the key loop fills; and with `-fillL`, L the core's `FRAME_MAX` plus 2, a ring that wraps at each frame. The trace has the chip and the MFP. A write from the handlers of the linked core, from `ymxr_handlers` to the start code or to the core's end, is a tick write, and every other write a frame write; frames count from the program's first write. Each buffered run writes the frame writes of the run without the ring, the same registers and values in the same order and frame, and the tick writes are counted: play writes a start's operands and timers earlier in the frame than the core without the ring, so a tick between the two points reads the other row. A run that names no tune plays the kit's `chambers`, `claims`, `counted`, `envelope`, `envelope-counted`, `preempt` and `plays-once`, and the dumps `Turrican - world 4-3` and `Synergy Credits`; `-abs`, `-cb` and `-perf` select the other buffered cores, and a tune's effects the deferred start and the lookup |
+| `-advance` | the buffered player against the player without the ring in the emulated 68000: the conformance kit's tunes and the corpus, or the tunes named, each with init of both, a ring of 32,768 bytes for the buffered one, then for up to 3,000 frames the advance for one frame and play on both. No tick fires. The advance leaves every register of the chip and the MFP as it is; each play call of the buffered player writes the chip and the MFP as the other's call does and reports what it reports; and each frame's commands are `FRAME_MAX` bytes or fewer. A tune whose init reports -1 on the player without the ring is left out; `-abs`, `-defer` and `-map` select the players. The run prints the tunes played and the largest frame |
+| `-split` | the cycles of the buffered core's two parts in the emulated 68000, with no tick fired: each tune, the eleven dumps of `ym/test`, or under `-defer -map` the kit's `deferred`, `mapped`, `cut`, `cuts`, `copy-from-frame`, `sync` and `sync-copies`, or the tunes named, for up to 3,000 frames, each frame the advance for one frame and play on the buffered player and play on the player without the ring. A line reads the play call without the ring, the buffered play call and the advance, each on average and at most, and the frames left to the play call (BINARIES.md 2.12); performance.md's table of a buffered core reads each line it has, the frames exactly and the cycles within 5% |
 | `-mixed-clock` | a 50/60 Hz set on the SNDH play entries at 300 callbacks a second and in a program under Hatari. The rig checks each rate, the change of subtune and the row limit |
 | `-clock` | the stub's Timer C handler under Hatari's profiler: `Circus Attractions 2` in a program at 50 Hz and at 60 Hz, a row every third tick and every fourth, 1,000 VBLs each; each run measures the handler's cycles a tick and the routine around the play call's a row, which performance.md's section on the program's clock reads within a cycle, and the two runs together solve for a tick without a row, which it reads as one of two figures |
 | `-cost` | the raster monitor's runs of performance.md, as `ym/cost.sh` builds them, run with both floppy drives off: `Synergy Credits` and `Turrican - world 4-3` on the monitor's core over the VBLs the section against YMX names, the first calls, as many as the section counts, on average, at the 99th in a hundred and at most against the table's YMXR rows, and `Synergy Credits` packed at unit 1 over the same run against its figure at most, an average within 2 cycles and a single call within 64: a tick's entry and `rte` fall inside a call or outside it by where the tick lands, which moves with the operating system `TOS` names; then `DBA 2` on the plain core, played from the VBL, the least cycles from the VBL to the frame procedure's first chip write over the frames the raster monitor's paragraph names, which that paragraph reads within one of the shifter's bus slots, 4 cycles: the least moves with the phase the VBL lands at |
