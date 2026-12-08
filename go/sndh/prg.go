@@ -123,19 +123,30 @@ const (
 // address.
 const PrgBssAt = 10
 
-// Filled is the program around file with its key loop filling a ring of
-// bytes bytes through the advance of the file's buffered core
-// (BINARIES.md 4.11). It is an error where the core under the file is not
-// buffered, or the ring is under a frame and a wrap or over MostRing
+// Filled is the program around file with its key loop filling a ring
+// through the advance of the file's buffered core (BINARIES.md 4.11): of
+// ring bytes, or where ring is -N of N frames, N times the core's
+// FRAME_MAX and 2 bytes. It is an error where the core under the file is
+// not buffered, or the ring is under a frame and a wrap or over MostRing
 // bytes.
-func Filled(prg, file []byte, bytes int) ([]byte, error) {
+func Filled(prg, file []byte, ring int) ([]byte, error) {
 	core := len(prg) - 4 - len(file) + ymxr.GetLong(prg, Header+stubCoreAt)
 	flags := ymxr.GetWord(prg, core+CoreFlagsAt)
 	if flags&CoreBuffered == 0 {
 		return nil, fmt.Errorf("-fill needs an SNDH file on a buffered core, and the"+
 			" core's flags read %d: -buffered writes one", flags)
 	}
-	least := ymxr.GetWord(prg, core+FrameAt(flags)) + 2
+	most := ymxr.GetWord(prg, core+FrameAt(flags))
+	least := most + 2
+	bytes := ring
+	if ring < 0 {
+		bytes = -ring*most + 2
+		if bytes > MostRing {
+			return nil, fmt.Errorf("-fill%df: %d frames of %d bytes and a wrap are %d"+
+				" bytes, and a ring is %d at most: %d frames", -ring, -ring, most, bytes,
+				MostRing, (MostRing-2)/most)
+		}
+	}
 	if bytes < least || bytes > MostRing {
 		return nil, fmt.Errorf("-fill%d: the ring is %d to %d bytes, a frame and a wrap"+
 			" at least", bytes, least, MostRing)

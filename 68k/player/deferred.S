@@ -261,7 +261,9 @@ ymxr_arm_look2  equ     *
                 move.l  d3,TICK_PTR(a5)
                 move.l  d0,TICK_CELL(a5)
                 .endif
+YMXR_DSITE      set     1               ; a frame the play call runs
                 LOOPHD  TICK_CELL,TICK_ONCEW
+YMXR_DSITE      set     0
                 clr.b   FX_SHAPE+ARMOFF(a3)
                 .if     YMXR_MAP
                 bra.w   .single

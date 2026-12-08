@@ -4,9 +4,9 @@
 YMXR_play:
                 .if     YMXR_BUFFERED
                 bra.w   ymxr_bplay
-; In a buffered player the frame below runs in the advance, whose ring
-; pointer is ymxr_rw: it appends the frame's commands and reads the next
-; row (buffer.S, ymxr_record). d0 is 0, or -1 where the tune has played
+; In a buffered player the frame below runs in the advance, with a6 the
+; ring's write pointer: it appends the frame's commands and reads the next
+; row (buffer.S, YMXR_advance). d0 is 0, or -1 where the tune has played
 ; its last row.
 ymxr_frames:
                 tst.l   WS_ROWS(a0)
@@ -48,15 +48,21 @@ ymxr_frame:
                 EFFECT  WS_FX+FX_SIZE+FX_SIZE+FX_SIZE,_26,_27,_28,_29,_33,$FFFFFA1D,$FFFFFA23,$FFFFFA09,5,$0F,4,1,ymxr_tick3,ymxr_sq3,ymxr_one3,effect3,$114,ymxr_lk3,_37
                 ENDPIECE effect3_5
 ; In a buffered player the register writes of steps 4 to 8 are the
-; frame's register block: C_REGS at ymxr_rw, its count, and a word a
-; write, at a2, which ymxr_bclose (buffer.S) closes once the steps end.
+; frame's register block: C_REGS at a6, -6 times its words, and a word a
+; write, at a2, which ymxr_shut closes once the steps end. In a frame the
+; play call runs, the block is at ymxr_rw, and ymxr_bclose (buffer.S)
+; writes it to the chip.
 ; The branch over the effects the tune does not run lands at ymxr_block,
 ; the block's head (init.S), which is ymxr_regs without the ring.
 ymxr_block:
                 .if     YMXR_BUFFERED
+                btst    #0,ymxr_direct(pc)
+                beq.s   .advance
                 movea.l ymxr_rw(pc),a2
-                move.w  #C_REGS,(a2)
                 addq.l  #4,a2
+                bra.s   ymxr_regs
+.advance:       move.w  #C_REGS,(a6)
+                lea     4(a6),a2
                 .endif
 ; 4: the tone periods. Steps 4 to 8 are between this label and
 ; ymxr_played, where the rig counts what the register columns cost.
@@ -96,7 +102,18 @@ ymxr_noise:     WRITE   _6,$0600
                 move.b  d2,d1
                 YMPUT   d1
                 .if     YMXR_BUFFERED
-ymxr_shut:      bsr.w   ymxr_bclose
+ymxr_shut:      btst    #0,ymxr_direct(pc)      ; the block closed: in the
+                beq.s   .advance                ; advance its operand at a6
+                bsr.w   ymxr_bclose             ; plus 2, and a6 past it
+                bra.s   ymxr_played
+.advance:       move.w  a6,d0                   ; -6 a word
+                addq.w  #4,d0
+                sub.w   a2,d0
+                move.w  d0,d1
+                add.w   d0,d0
+                add.w   d1,d0
+                move.w  d0,2(a6)
+                movea.l a2,a6
                 .endif
 
 ; The row is written: the claim list's entries of the row are performed
@@ -146,7 +163,13 @@ ymxr_over:      moveq   #-1,d0
 ; the next entry read (ymxr_clkey); then every select mask as the claims
 ; set it. d0 to d3 and a1 to a3 clobbered.
                 PIECE   claims_4
-ymxr_clrun:     move.l  a6,-(sp)
+ymxr_clrun:
+                .if     YMXR_BUFFERED
+                lea     ymxr_rw(pc),a1          ; the ring pointer, where
+                move.l  a6,(a1)                 ; the claims append
+                .else
+                move.l  a6,-(sp)
+                .endif
                 movea.l a0,a6
                 movea.l WS_CLAIM+CL_PLACE(a6),a1
 ymxr_clentry:   moveq   #0,d1
@@ -168,7 +191,12 @@ ymxr_clback:    addq.l  #CL_ENTRY,a1
 .key:           movea.l a6,a0
                 bsr.w   ymxr_clkey
                 bsr.w   ymxr_clmasks
-ymxr_clmasked:  movea.l (sp)+,a6
+ymxr_clmasked:
+                .if     YMXR_BUFFERED
+                movea.l ymxr_rw(pc),a6
+                .else
+                movea.l (sp)+,a6
+                .endif
                 rts
 ; Each effect's claim, then each effect's restore, from the table.
 ymxr_clto:      dc.w    ymxr_claim0-ymxr_clto,ymxr_claim1-ymxr_clto

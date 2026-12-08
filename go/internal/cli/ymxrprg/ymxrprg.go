@@ -67,7 +67,7 @@ func Main() {
 		file = ymxrsndh.Linked(t, options, read, said)
 	}
 	prg, err := sndh.ProgramPAL(file, rows, asked, pal)
-	if err == nil && ring > 0 {
+	if err == nil && ring != 0 {
 		prg, err = sndh.Filled(prg, file, ring)
 	}
 	if err != nil {

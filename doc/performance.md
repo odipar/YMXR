@@ -1231,25 +1231,26 @@ The eleven tunes under `ym/test`, on `YMXR_sndh-buf.bin` and
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most | frames left to play |
 |---|---|---|---|---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 425 | 848 | 2,366 | 4,282 | 0 |
-| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 489 | 882 | 2,436 | 5,066 | 0 |
-| Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 627 | 848 | 2,396 | 3,004 | 0 |
-| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 763 | 1,648 | 3,503 | 6,658 | 0 |
-| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 750 | 1,614 | 3,514 | 6,984 | 0 |
-| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 708 | 1,850 | 3,197 | 7,962 | 0 |
-| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 588 | 1,336 | 2,686 | 5,146 | 0 |
-| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 989 | 2,600 | 4,428 | 9,724 | 0 |
-| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 604 | 1,738 | 2,967 | 7,086 | 0 |
-| Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 829 | 1,772 | 2,708 | 6,032 | 0 |
-| capture | plain | 3,000 | 1,290 | 3,698 | 521 | 848 | 2,547 | 4,910 | 0 |
+| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 282 | 580 | 1,586 | 3,502 | 0 |
+| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 327 | 604 | 1,656 | 4,286 | 0 |
+| Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 424 | 580 | 1,616 | 2,284 | 0 |
+| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 482 | 1,140 | 2,015 | 4,658 | 0 |
+| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 480 | 1,116 | 2,111 | 4,396 | 0 |
+| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 487 | 1,310 | 2,155 | 4,840 | 0 |
+| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 396 | 910 | 1,879 | 3,294 | 0 |
+| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 645 | 1,748 | 2,539 | 5,300 | 0 |
+| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 411 | 1,210 | 2,039 | 4,892 | 0 |
+| Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 567 | 1,234 | 1,924 | 4,610 | 0 |
+| capture | plain | 3,000 | 1,290 | 3,698 | 349 | 580 | 1,768 | 4,130 | 0 |
 
 On each of the eleven, the buffered play call is under the call without
 the ring, on average and at most: it executes stores and the register
 block, and the frame procedure and DTX's advance run in the advance. The
-advance is about twice the call without the ring, since each write of the
-frame procedure is a call that appends a command, where the core without
-the ring writes with one instruction. On the eleven the advance runs
-every frame.
+advance is over the call without the ring, on average and at most: it
+appends each write of the frame procedure as a command where the core
+without the ring writes with one instruction, and adds the register
+block's head and the write index to each frame. On the eleven the
+advance runs every frame.
 
 Seven tunes of the conformance kit, which between them defer a start, map
 a value, cut a source, copy from frame and sync a voice, on
@@ -1257,21 +1258,25 @@ a value, cut a source, copy from frame and sync a voice, on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most | frames left to play |
 |---|---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 3,679 | 13,390 | 419 | 3,286 | 2,874 |
-| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 3,199 | 14,094 | 1,969 | 4,242 | 1,316 |
-| cut | -defer -map | 3,000 | 1,980 | 2,772 | 4,828 | 6,848 | 320 | 320 | 3,000 |
-| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 7,201 | 9,672 | 320 | 320 | 3,000 |
-| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 8,692 | 12,620 | 320 | 320 | 3,000 |
-| sync | -defer -map | 3,000 | 4,248 | 6,842 | 7,128 | 12,640 | 320 | 320 | 3,000 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 9,889 | 15,828 | 320 | 320 | 3,000 |
+| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 1,740 | 4,872 | 447 | 3,304 | 2,874 |
+| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 1,820 | 7,378 | 1,741 | 3,722 | 1,316 |
+| cut | -defer -map | 3,000 | 1,980 | 2,772 | 2,458 | 3,382 | 604 | 604 | 3,000 |
+| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 3,935 | 5,858 | 543 | 654 | 3,000 |
+| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 4,021 | 5,754 | 320 | 320 | 3,000 |
+| sync | -defer -map | 3,000 | 4,248 | 6,842 | 4,786 | 7,448 | 320 | 320 | 3,000 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 7,133 | 10,646 | 320 | 320 | 3,000 |
 
 A frame left to play (BINARIES.md 2.12) runs in the play call, which
-appends each write and executes it at once, and costs more than the same
-frame on the core without the ring. On `cut`, `cuts`, `copy-from-frame`,
-`sync` and `sync-copies` the advance leaves every frame to play, so the
-advance is its first test alone and the buffered play call is over the
-call without the ring on average and at most. On `deferred` and `mapped`
-the advance runs the frames that read no timer and no vector, and the
-play call runs the rest: on average it is over the call without the ring,
-and its costliest frame is one left to play. A buffered core lowers the
+makes each write as the frame procedure reaches it, and costs more than
+the same frame on the core without the ring: the play call adds its test
+of the ring, and the register block, which goes to the ring's first bytes
+and to the chip at the end of step 8. On `copy-from-frame`, `sync` and
+`sync-copies` the advance leaves every frame to play and returns at its
+first test. On `cut` and `cuts` it leaves every frame to play as well,
+after a test of the next frame's row, which costs more. On these five the
+buffered play call is over the call without the ring on average and at
+most. On `deferred` and `mapped` the advance runs the frames that read no
+timer and no vector, and the play call runs the rest: on average the
+play call is under the call without the ring on `mapped` and over it on
+`deferred`, and at most it is over it on both. A buffered core lowers the
 play call on a tune whose frames the advance runs.

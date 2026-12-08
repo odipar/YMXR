@@ -215,7 +215,9 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
                 .else
                 move.l  d1,TICKC_CELL(a5)
                 .endif
+YMXR_DSITE      set     1               ; a frame the play call runs
                 LOOPHD  TICKC_CELL,TICKC_ONCEW
+YMXR_DSITE      set     0
                 .endm
 
 ; The rows F and L of the running cut of the record a3 in d0 and d1, out

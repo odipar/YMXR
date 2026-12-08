@@ -49,6 +49,7 @@ flags:
               Timer C on another
   -fill[N]    the buffered core, and a key loop that fills a ring of N
               bytes through its advance; N is 8192 where absent
+  -fillNf     the same, with a ring of N frames of the core's FRAME_MAX
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

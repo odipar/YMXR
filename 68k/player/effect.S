@@ -80,7 +80,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_count:
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
-                PUTB    d1,\data.w              ; the count, the timer running on
+                PUTBA   d1,\data              ; the count, the timer running on
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.w   \{tick}_done
                 .if     YMXR_MAP
@@ -96,8 +96,8 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   \{tick}_kept            ; timer before the source is
 \{tick}_rs:     btst    #6,d2                   ; switched, so no tick of the
                 beq.s   \{tick}_kept            ; old rate reads the new
-\{tick}_rstop:  STOPB   \keep,\ctrl.w           ; source, and the tick latched
-                PUTB    #255-(1<<\bit),(\ier+4).w ; before the stop is dropped
+\{tick}_rstop:  STOPB   \keep,\ctrl            ; source, and the tick latched
+                PUTBA   #255-(1<<\bit),(\ier+4) ; before the stop is dropped
 \{tick}_kept:
                 READ    \ct
                 bpl.s   .t\~
@@ -133,6 +133,11 @@ q\{ct}:         bra.w   \{tick}_done
 ; window too, since a tick between the read and the write steps it (1.9).
 ; Under YMXR_PCREL the arithmetic that turns a row's address into a
 ; displacement is in the window as well, a dozen instructions more.
+                .if     YMXR_BUFFERED
+                btst    #0,ymxr_direct(pc)      ; the advance: one command
+                beq.w   \{tick}_aimq
+YMXR_DSITE      set     1                       ; a frame the play call runs
+                .endif
                 LOCK
                 PUTB    \fx+FX_TARGET(a0),TICK_SEL(a5)
                 move.l  a4,d1                   ; the place: the first row,
@@ -211,12 +216,64 @@ q\{ct}:         bra.w   \{tick}_done
                 LOOPHD  TICK_CELL,TICK_ONCEW
                 PUTL    a5,\vector.w            ; a tick due in the window
                 UNLOCK                          ; runs the new handler
-                move.l  a4,\fx+FX_FIRST(a0)
+                .if     YMXR_BUFFERED
+YMXR_DSITE      set     0
+                .endif
+\{tick}_placed: move.l  a4,\fx+FX_FIRST(a0)
                 clr.b   \fx+FX_SHAPE(a0)
 ; the start placed the source, so the row's place reset is made: a tick
 ; before the select steps the place on, and the reset below would undo it
                 bclr    #5,d2
                 bra.w   \{tick}_rate
+                .if     YMXR_BUFFERED
+; In the advance the start is one command, which the play call executes
+; behind level 7 (C_TICK): the handler, the vector, the target register;
+; the running handler as C_ROW reads it, its shape, the place at row 0 of
+; its source and R, or 0 for row 0; the place and the loop cell of row 0;
+; and the loop word.
+\{tick}_aimq:   move.w  #C_TICK,(a6)+
+                move.l  a5,(a6)+
+                move.w  #\vector,(a6)+
+                move.b  \fx+FX_TARGET(a0),(a6)
+                addq.l  #2,a6
+                btst    #5,d2
+                bne.s   .q0\~
+                move.b  \fx+FX_SHAPE(a0),d3
+                cmp.b   #1,d3
+                beq.s   .q0\~
+                HLEA    \tick,a3
+                tst.b   d3
+                beq.s   .qh\~
+                HLEA    \sq,a3
+                bmi.s   .qh\~
+                movea.w #\vector,a3
+.qh\~:          move.l  a3,(a6)+
+                move.b  d3,(a6)
+                addq.l  #2,a6
+                move.l  \fx+FX_FIRST(a0),(a6)+
+                move.l  DT_ROWS-DT_PAYLOAD(a4),(a6)+
+                bra.s   .qp\~
+.q0\~:          clr.l   (a6)+                   ; row 0
+                lea     10(a6),a6
+.qp\~:          move.l  a4,d1
+                .if     YMXR_PCREL
+                lea     TICK_PTR(a5),a3
+                sub.l   a3,d1
+                move.w  d1,(a6)+
+                move.l  d0,d3
+                beq.s   .qo\~
+                sub.l   a3,d3
+.qo\~:          move.w  d3,(a6)+
+                .else
+                move.l  d1,(a6)+
+                move.l  d0,(a6)+
+                .endif
+                bne.s   .ql\~                   ; 0: the source plays once
+                move.w  #TICK_ONCEW,(a6)+
+                bra.w   \{tick}_placed
+.ql\~:          move.w  #LOOPW,(a6)+
+                bra.w   \{tick}_placed
+                .endif
 
 ; A start of a source of several columns (SPEC.md 3.1.3), in the routine
 ; every effect shares: the effect alone is here, since the branch
@@ -247,6 +304,11 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  1(a4),d4                ; the marker
                 move.b  d3,d5
                 eor.b   d4,d5
+                .if     YMXR_BUFFERED
+                btst    #0,ymxr_direct(pc)      ; the advance: one command
+                beq.w   \{tick}_sqq
+YMXR_DSITE      set     1                       ; a frame the play call runs
+                .endif
                 LOCK
                 PUTB    \fx+FX_TARGET(a0),SQ_SEL(a5)
                 PUTB    d5,SQ_MASK(a5)
@@ -311,24 +373,74 @@ q\{ct}:         bra.w   \{tick}_done
 .marked\~:      PUTB    d4,SQ_VAL(a5)
 .aimed\~:       PUTL    a5,\vector.w
                 UNLOCK
-                move.l  a4,\fx+FX_FIRST(a0)
+                .if     YMXR_BUFFERED
+YMXR_DSITE      set     0
+                .endif
+\{tick}_sqset:  move.l  a4,\fx+FX_FIRST(a0)
                 st      \fx+FX_SHAPE(a0)
                 .if     YMXR_MAP
                 move.b  d3,\fx+FX_LEVEL(a0)     ; row 0's level, for the reset
                 .endif
                 bclr    #5,d2
                 bra.w   \{tick}_rate
+                .if     YMXR_BUFFERED
+; In the advance the start is one command (C_SQUARE): the square, the
+; vector, the target register, the mask, the two rows; the running
+; handler as C_ROW reads it, its shape and the place at row 0 of its
+; source, or 0 for the first row.
+\{tick}_sqq:    move.w  #C_SQUARE,(a6)+
+                move.l  a5,(a6)+
+                move.w  #\vector,(a6)+
+                move.b  \fx+FX_TARGET(a0),(a6)+
+                move.b  d5,(a6)+
+                move.b  d3,(a6)+
+                move.b  d4,(a6)+
+                btst    #5,d2
+                bne.s   .s0\~
+                move.b  \fx+FX_SHAPE(a0),d0
+                cmp.b   #1,d0
+                beq.s   .s0\~
+                HLEA    \tick,a3
+                tst.b   d0
+                beq.s   .sh\~
+                movea.l a5,a3                   ; this square
+                bmi.s   .sh\~
+                movea.w #\vector,a3
+.sh\~:          move.l  a3,(a6)+
+                move.b  d0,(a6)
+                addq.l  #2,a6
+                move.l  \fx+FX_FIRST(a0),(a6)+
+                bra.w   \{tick}_sqset
+.s0\~:          clr.l   (a6)+                   ; the first row
+                addq.l  #6,a6
+                bra.w   \{tick}_sqset
+                .endif
                 EENDPIECE square,_3,\fx
 
 ; A source of one row: the row into the handler's immediate. The
 ; handler moves no place, so a start resets none.
                 EPIECE  one,_3,\fx
 \{tick}_one:    HLEA    \one,a5
+                .if     YMXR_BUFFERED
+                btst    #0,ymxr_direct(pc)      ; the advance: one command
+                beq.s   .oq\~                   ; (C_ONE)
+YMXR_DSITE      set     1                       ; a frame the play call runs
+                .endif
                 LOCK
                 PUTB    \fx+FX_TARGET(a0),ONE_SEL(a5)
                 PUTB    (a4),ONE_VAL(a5)
                 PUTL    a5,\vector.w
                 UNLOCK
+                .if     YMXR_BUFFERED
+YMXR_DSITE      set     0
+                bra.s   .os\~
+.oq\~:          move.w  #C_ONE,(a6)+
+                move.l  a5,(a6)+
+                move.w  #\vector,(a6)+
+                move.b  \fx+FX_TARGET(a0),(a6)+
+                move.b  (a4),(a6)+
+.os\~:
+                .endif
                 move.l  a4,\fx+FX_FIRST(a0)
                 move.b  #1,\fx+FX_SHAPE(a0)
                 bclr    #5,d2
@@ -591,8 +703,8 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
 
                 PIECE   \{eff}_5
-\{tick}_stop:   STOPB   \keep,\ctrl.w           ; select 0: the timer stops
-                PUTB    #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
+\{tick}_stop:   STOPB   \keep,\ctrl            ; select 0: the timer stops
+                PUTBA   #255-(1<<\bit),(\ier+4) ; and drops its latched tick
 \{tick}_rate:   READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
@@ -606,7 +718,7 @@ q\{ct}:         bra.w   \{tick}_done
                 btst    #4,d2
                 bne.s   .cnt\~
                 move.b  \fx+FX_COUNT(a0),d1
-.cnt\~:         PUTB    d1,\data.w
+.cnt\~:         PUTBA   d1,\data
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.s   \{tick}_sel
 .live\~:        tst.b   d1
@@ -615,14 +727,14 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 beq.s   \{tick}_done
                 .endif
-                PUTB    d1,\data.w            ; the count, the timer running on
+                PUTBA   d1,\data            ; the count, the timer running on
                 move.b  d1,\fx+FX_COUNT(a0)
-                bra.s   \{tick}_done
+                BRS     ra,\{tick}_done
 .set\~:         tst.b   d1
                 bne.s   .put\~
                 btst    #4,d2                 ; a count of 0, marked a value
                 beq.s   \{tick}_sel
-.put\~:         PUTB    d1,\data.w
+.put\~:         PUTBA   d1,\data
                 move.b  d1,\fx+FX_COUNT(a0)
 ; The select, from bits 2 to 0 of the control column. In a tune that syncs
 ; a voice init writes a bsr.w and a bne.s to _done over these two
@@ -656,7 +768,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  (sp)+,sr
                 .endif
                 .else
-                PUTB    d1,\ctrl.w
+                PUTBA   d1,\ctrl
                 .endif
                 btst    #5,d2                 ; the place's reset, on the
                 beq.s   \{tick}_done                ; handler the effect runs
@@ -674,7 +786,7 @@ q\{ct}:         bra.w   \{tick}_done
                 movea.l \fx+FX_FIRST(a0),a3
                 PUTB    (a3),SQ_VAL(a5)
                 .endif
-                bra.s   \{tick}_done
+\{tick}_near:   bra.s   \{tick}_done
 ; The place's reset on a handler of several columns, in the routine every
 ; effect shares: the effect alone is here, since the branch that
 ; reaches it has a byte's displacement and the routine is further off.

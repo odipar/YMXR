@@ -1640,6 +1640,11 @@ class Machine:
         # the coarse register's value (68k/player/ticks.S, sync.S)
         self.regs = [0] * 16
         self.stray = []
+        # the address ranges whose writes are recorded in early, and the
+        # writes: -advance records the vectors and the handlers through
+        # each advance, which writes neither (BINARIES.md 2.12)
+        self.watching = None
+        self.early = []
         self.palette = []
         # The image of a bound tune: DTX's init writes the ring's size into
         # the decoder's code where the table has copies (DTX, abi.md 2), so
@@ -1699,6 +1704,8 @@ class Machine:
             self.ending = "next"
 
     def _write(self, mu, access, address, size, value, data):
+        if self.watching and any(lo <= address < hi for lo, hi in self.watching):
+            self.early.append((address, size, value))
         if PSG <= address < PSG + 4:
             for lane in range(size):
                 byte = (value >> (8 * (size - 1 - lane))) & 0xFF
@@ -7442,15 +7449,29 @@ def advance_runs(names):
     the frame writes alone. The advance leaves every register of the chip
     and the MFP as it is; each play call of the buffered player writes the
     chip and the MFP as the call of the other does, and reports what it
-    reports; and each frame's commands are at most FRAME_MAX bytes. A tune whose init
-    reports -1 under the player without the ring is left out. -abs runs
-    the players that read an absolute address, and -defer and -map the
-    players with the deferred start and the lookup."""
+    reports; and each frame's commands are at most FRAME_MAX bytes. The
+    advance leaves the vectors and the handlers' bytes, from ymxr_handlers
+    to ymxr_reach, as they are: a handler's operand the advance wrote
+    would change what a tick reads before the play call of its frame. A
+    tune whose init reports -1 under the player without the ring is left
+    out. -abs runs the players that read an absolute address, and -defer
+    and -map the players with the deferred start and the lookup."""
     defines = (([] if PCREL else ["-dYMXR_PCREL=0"]) + ([DEFER_ON] if DEFER else [])
                + ([MAP_ON] if MAP else []))
     plain_code, plain_symbols = build(defines)
     code, symbols = build(defines + [BUF_ON])
     most = symbols["FRAME_MAX"]
+    watched = ((0, 0x400), (CODE + symbols["ymxr_handlers"], CODE + symbols["ymxr_reach"]))
+    labels = sorted((v, k) for k, v in symbols.items()
+                    if isinstance(v, int) and k.startswith("ymxr_") and "." not in k
+                    and watched[1][0] <= CODE + v < watched[1][1])
+
+    def where(address):
+        """A written address as a vector or a handler's label and offset."""
+        if address < 0x400:
+            return "the vector at $%X" % address
+        at, name = max((v, k) for v, k in labels if CODE + v <= address)
+        return "%s+%d" % (name, address - CODE - at)
     work = tempfile.mkdtemp(prefix="ymxr-advance")
     if not names:
         kit = os.path.join(ROOT, "doc", "conformance", "tunes")
@@ -7481,9 +7502,16 @@ def advance_runs(names):
         wrote = None
         for frame in range(ADVANCE_FRAMES):
             before = struct.unpack(">H", bytes(ringed.mu.mem_read(ADVANCE_HEAD + 10, 2)))[0]
+            ringed.watching, ringed.early = watched, []
             ringed.call("advance", a0=workspace, d0=1)
+            ringed.watching = None
             assert not ringed.psg and not ringed.mfp, \
                 "%s, frame %d: the advance wrote a register" % (name, frame)
+            assert not ringed.early, \
+                "%s, frame %d: the advance wrote ahead of play, %d writes: %s" % (
+                    name, frame, len(ringed.early),
+                    ", ".join("%s, %d bytes of $%X" % (where(a), n, v)
+                              for a, n, v in ringed.early[:16]))
             after = struct.unpack(">H", bytes(ringed.mu.mem_read(ADVANCE_HEAD + 10, 2)))[0]
             # a frame past a wrap begins at the ring's first byte
             size = after - before if after >= before else after

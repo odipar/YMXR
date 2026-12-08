@@ -984,6 +984,39 @@ final class ParityTest {
         both("ymxr-layout", program);
     }
 
+    /** A ring of frames, {@code -fillNf}, in both trees (tools.md 13.1):
+     *  four frames are four times the core's FRAME_MAX and 2 bytes in the
+     *  stub and the BSS, the most frames a ring of 65,536 bytes has fit and
+     *  one more is exit 1, and a wrong number is exit 2. */
+    @Test
+    void aRingOfFramesIsTheSameInBothTrees() throws Exception {
+        byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
+                .getBytes(StandardCharsets.UTF_8);
+        byte[] sndh = both("ymxs-to-sndh", json, "-silent", "-buffered");
+        int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
+        int most = Tune.getWord(sndh, core
+                + Sndh.frameAt(Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT)));
+        byte[] program = both("ymxr-prg", sndh, "-silent", "-fill4f");
+        assertEquals(4 * most + 2, Tune.getLong(program, Prg.HEADER + Prg.STUB_RING_AT));
+        assertEquals(4 * most + 4, Tune.getLong(program, Prg.PRG_BSS_AT));
+        assertArrayEquals(program, both("ymxr-prg", sndh, "-silent", "-fill" + (4 * most + 2)),
+                "four frames are the ring of their bytes");
+        assertArrayEquals(program, both("ymxs-to-prg", json, "-silent", "-buffered", "-fill4f"));
+        int fit = (Prg.MOST_RING - 2) / most;
+        both("ymxr-prg", sndh, "-silent", "-fill" + fit + "f");
+        Ran over = same("ymxr-prg", sndh, "-silent", "-fill" + (fit + 1) + "f");
+        assertEquals(1, over.exit());
+        assertTrue(over.said().contains("-fill" + (fit + 1) + "f: " + (fit + 1) + " frames of "
+                + most + " bytes and a wrap are " + ((fit + 1) * most + 2)
+                + " bytes, and a ring is " + Prg.MOST_RING + " at most: " + fit + " frames"),
+                over.said());
+        for (String wrong : List.of("-fill0f", "-fillxf", "-fillf")) {
+            Ran ran = same("ymxr-prg", sndh, "-silent", wrong);
+            assertEquals(2, ran.exit(), wrong);
+            assertTrue(ran.said().contains("-fill reads a number of frames"), ran.said());
+        }
+    }
+
     /** The fill {@code -lazy -restore2} in both trees (tools.md 4.8):
      *  ymxs-to-sndh writes a file other than the plain one, with bit 5 of
      *  the core's flags word clear in each, and ymxs-to-prg writes the
