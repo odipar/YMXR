@@ -40,6 +40,27 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.35.0, 2026-12-08
+
+<https://github.com/odipar/YMXR/releases/tag/v0.35.0>, built from the
+commit tagged `v0.35.0`.
+
+A period multiple (#461), on DTX 0.17.0. `-periodQ`, with Q 1, 2 or 4,
+packs each table at the least period of Q times its column count or
+more, and the payload records Q; the candidate rings are multiples of
+that period (tools.md 4.10). `ym-to-ymxr`, `ymxs-to-ymxr`,
+`ymxs-to-sndh`, `ymxs-to-prg` and `ymxr-check` read the flag, a set
+packs each file again at the Q of its payload, and `ymxr-sndh` reports
+an error for it. A Q of 1, the default, writes the bytes of 0.34.0, and
+the cores are those of 0.34.0. An image shares one period, so a set
+places tables of two values of Q in two images (BINARIES.md 1.4).
+
+On the eleven tunes of performance.md, a Q of 4 lowers the average play
+call on ten of them and raises its costliest frame on ten, since a
+refill decodes Q periods of rows. Under `-buffered` the play call is
+the same as at a Q of 1 and the advance runs the refills
+(performance.md, A period multiple).
+
 ### 0.34.0, 2026-12-08
 
 <https://github.com/odipar/YMXR/releases/tag/v0.34.0>, built from the
