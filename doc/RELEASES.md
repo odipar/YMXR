@@ -40,6 +40,33 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.34.0, 2026-12-08
+
+<https://github.com/odipar/YMXR/releases/tag/v0.34.0>, built from the
+commit tagged `v0.34.0`.
+
+A cheaper buffered core (#459). The advance appends each write of the
+frame procedure as a command inline, keeps the ring's write pointer and
+a limit between calls, so it reads the read index only past the limit,
+and appends a start as one command, executed behind level 7 at play. A
+frame left to play runs inline in the play call, which makes each write
+as the frame reaches it and writes the register block to the chip at its
+end; the advance then tests the next frame. Play jumps from each command
+to the next and writes the register block as an unrolled run of up to 14
+writes, whose operand is -6 times its words (BINARIES.md 2.12).
+`-fillNf` in the program writers puts a ring of N frames of `FRAME_MAX`
+in the program's BSS. `YMXR_sndh-buf.bin` is 6,362 bytes larger than
+`YMXR_sndh.bin`, and the tools read the field at 26, where the handlers
+begin, as unsigned: in a buffered core with the lookup it is past
+32,767. The sixty-four cores without the ring are 0.33.0's, byte for
+byte.
+
+On the eleven tunes of performance.md the buffered play call is under
+the play call without the ring, on average and at most, and the advance
+is over that call. On a tune whose frames are left to play the buffered
+play call is over the call without the ring (performance.md, A buffered
+core).
+
 ### 0.33.0, 2026-12-08
 
 <https://github.com/odipar/YMXR/releases/tag/v0.33.0>, built from the
