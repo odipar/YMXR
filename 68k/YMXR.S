@@ -95,7 +95,11 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
 ; ---------------------------------------------------------------- calls
 
                 bra.w   YMXR_init
+                .if     YMXR_BUFFERED
+                bra.w   ymxr_bplay              ; past YMXR_play's branch
+                .else
                 bra.w   YMXR_play
+                .endif
                 bra.w   YMXR_stop
                 .if     YMXR_BUFFERED
                 bra.w   YMXR_advance
@@ -160,12 +164,21 @@ ymxr_end:
 ; of a word, which rmac truncates past 32,767 bytes while the assembly
 ; succeeds: each reach is checked here, where every label is defined.
                 .if     YMXR_BUFFERED
+                .if     YMXR_MAP
+                BREACH  ymxr_xkeep3,ymxr_played ; HLEA
+                BREACH  ymxr_played,ymxr_tick3
+                .else
                 BREACH  ymxr_xkeep3,ymxr_tick3
+                .endif
                 BREACH  ymxr_shapes,ymxr_at_countedthree
                 BREACH  ymxr_shapes,ymxr_at_two
                 BREACH  ymxr_block,ymxr_rw
                 BREACH  ymxr_sblock,ymxr_rw
-                .if     YMXR_PERF
+                .if     YMXR_PERF&YMXR_MAP
+                BREACH  ymxr_bplay,ymxr_played  ; HLEA
+                BREACH  ymxr_played,ymxr_perf_acc
+                .endif
+                .if     YMXR_PERF&(1-YMXR_MAP)
                 BREACH  ymxr_bplay,ymxr_perf_acc
                 .endif
                 .if     YMXR_DEFER|YMXR_MAP

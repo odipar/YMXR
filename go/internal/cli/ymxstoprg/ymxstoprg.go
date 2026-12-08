@@ -39,7 +39,7 @@ func Run(plain dtx.Packer) {
 	multi := flags.Read(t, files)
 	file := flags.SndhWithPacker(t, multi, args, said, plain)
 	prg, err := sndh.ProgramPAL(file, rows, flags.AskedOf(t, args), pal)
-	if ring := flags.FillOfRing(t, args); err == nil && ring > 0 {
+	if ring := flags.FillOfRing(t, args); err == nil && ring != 0 {
 		prg, err = sndh.Filled(prg, file, ring)
 	}
 	if err != nil {

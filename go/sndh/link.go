@@ -1046,8 +1046,15 @@ func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 			}
 			moved[f.At] = byte(value)
 		} else {
+			// the field at 26 is an offset from the core's first byte,
+			// and every other word field a displacement
 			value := int(int16(ymxr.GetWord(core, f.At))) - by
-			if value < -32768 || value > 32767 {
+			least, most := -32768, 32767
+			if f.At == coreHandlers {
+				value = int(ymxr.GetWord(core, f.At)) - by
+				least, most = 0, 0xFFFF
+			}
+			if value < least || value > most {
 				return nil, fmt.Errorf("the word field at %d is %d linked", f.At, value)
 			}
 			ymxr.PutWord(moved, f.At, value)

@@ -96,7 +96,9 @@ ymxr_lkwindow   equ     *                       ; inside the window: the rig's
                 move.l  a4,LK_PTR(a5)
                 move.l  d0,LK_CELL(a5)
                 .endif
+YMXR_DSITE      set     1               ; a frame the play call runs
                 LOOPHD  LK_CELL,LK_ONCEW
+YMXR_DSITE      set     0
                 move.b  d5,LK_PAGE(a5)          ; the page byte
                 movea.w d1,a4
                 move.l  a5,(a4)                 ; the vector

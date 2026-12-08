@@ -732,7 +732,11 @@ final class Link {
             if (by == 0) {
                 continue;
             }
-            int value = Pieces.value(core, field.at(), field.width()) - by;
+            // the field at 26 is an offset from the core's first byte, and
+            // every other word field a displacement
+            int value = (field.at() == Sndh.CORE_HANDLERS_AT
+                    ? Tune.getWord(core, field.at())
+                    : Pieces.value(core, field.at(), field.width())) - by;
             if (field.width() == 1) {
                 // a short branch of 0 is a word branch on the 68000
                 if (value < Byte.MIN_VALUE || value > Byte.MAX_VALUE || value == 0) {
@@ -741,7 +745,9 @@ final class Link {
                 }
                 moved[field.at()] = (byte) value;
             } else {
-                if (value < Short.MIN_VALUE || value > Short.MAX_VALUE) {
+                int least = field.at() == Sndh.CORE_HANDLERS_AT ? 0 : Short.MIN_VALUE;
+                int most = field.at() == Sndh.CORE_HANDLERS_AT ? 0xFFFF : Short.MAX_VALUE;
+                if (value < least || value > most) {
                     throw new IllegalArgumentException("the word field at " + field.at()
                             + " is " + value + " linked");
                 }

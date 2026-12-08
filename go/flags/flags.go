@@ -46,33 +46,47 @@ var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-
 var Tags = []string{"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs", "-callbacks",
 	"-buffered", "-vbl", "-tc"}
 
-// Fill is the flag that asks a program for the ring: -fill, or -fillN
-// for a ring of N bytes.
+// Fill is the flag that asks a program for the ring: -fill, -fillN for a
+// ring of N bytes, or -fillNf for a ring of N frames, each of the core's
+// FRAME_MAX bytes, and the two of a wrap.
 var Fill = []string{"-fill"}
 
-// FillOfRing is the ring's bytes a -fill flag sets, 0 where the call has no
-// such flag; a call with a number that is not one is wrong (exit 2).
+// FillFrames is the suffix of -fillNf, a ring of N frames.
+const FillFrames = "f"
+
+// FillOfRing is the ring a -fill flag sets: its bytes, or for -fillNf N
+// frames as -N, and 0 where the call has no such flag; a call with a
+// number that is not one is wrong (exit 2).
 func FillOfRing(t *tool.Tool, args []string) int {
-	bytes := 0
+	ring := 0
 	for _, flag := range args {
 		if !strings.HasPrefix(flag, Fill[0]) {
 			continue
 		}
 		n := flag[len(Fill[0]):]
 		if n == "" {
-			bytes = sndh.FillBytes
+			ring = sndh.FillBytes
 			continue
+		}
+		frames := strings.HasSuffix(n, FillFrames)
+		unit := "bytes"
+		if frames {
+			n = strings.TrimSuffix(n, FillFrames)
+			unit = "frames"
 		}
 		at, err := strconv.Atoi(n)
 		if err != nil {
-			t.Usage("-fill reads a number of bytes: " + flag)
+			t.Usage("-fill reads a number of " + unit + ": " + flag)
 		}
 		if at < 1 {
-			t.Usage("-fill reads a number of bytes, 1 or more: " + flag)
+			t.Usage("-fill reads a number of " + unit + ", 1 or more: " + flag)
 		}
-		bytes = at
+		ring = at
+		if frames {
+			ring = -at
+		}
 	}
-	return bytes
+	return ring
 }
 
 // Rows is the row count a program stops after.

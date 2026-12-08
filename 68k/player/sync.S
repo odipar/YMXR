@@ -619,8 +619,10 @@ ymxr_scopy:     move.w  d6,d4
                 adda.w  (a5,d4.w),a5            ; the effect's handler
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
+YMXR_DSITE      set     1               ; a frame the play call runs
                 WSLOT   TWC_SEL1,TWC_PTR1,TWC_CELLS,FX_FIRST,0
                 WSLOT   TWC_SEL2,TWS_P2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
+YMXR_DSITE      set     0
                 move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
                 move.w  #TWS_COPYW,TWC_LAST(a5) ; repeating
                 move.b  #5,FX_SHAPE(a3)
@@ -880,12 +882,20 @@ ymxr_ureads:    dc.w    u_0-ymxr_frame+2,u_1-ymxr_frame+2,u_2-ymxr_frame+2
                 .endif
 ; Each effect's select site, where init writes a call of its entry: the
 ; bytes from its site of the place's reset in ymxr_resets, past the
-; reset's opcode byte, back to it; and the bne.s to _done after the call.
+; reset's opcode byte, back to it; and the bne.s to _done after the call,
+; or under YMXR_BUFFERED to _near, a bra.s to _done.
                 .macro  SSITE   tick
                 dc.w    \{tick}_reset+1-\{tick}_sel
+                .if     YMXR_BUFFERED
+                dc.w    $6600|(\{tick}_near-\{tick}_sel-6)
+                .if     (\{tick}_near-\{tick}_sel-6)>127
+                .error  "an effect's _near is past a bne.s from its select site"
+                .endif
+                .else
                 dc.w    $6600|(\{tick}_done-\{tick}_sel-6)
                 .if     (\{tick}_done-\{tick}_sel-6)>127
                 .error  "an effect's _done is past a bne.s from its select site"
+                .endif
                 .endif
                 .endm
 ymxr_ssites:    SSITE   ymxr_tick0

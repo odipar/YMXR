@@ -41,7 +41,7 @@ public final class YmxsToPrg {
         byte[] program;
         try {
             program = Prg.of(sndh, rows, Ymxs.asked(tool, flags), pal);
-            if (ring > 0) {
+            if (ring != 0) {
                 program = Prg.filled(program, sndh, ring);
             }
         } catch (IllegalArgumentException wrong) {

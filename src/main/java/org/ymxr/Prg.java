@@ -72,9 +72,13 @@ final class Prg {
      *  passed. */
     static final int FLAG_FILL = 8;
 
-    /** The flag of the ring: {@code -fill}, or {@code -fillN}
-     *  for a ring of N bytes. */
+    /** The flag of the ring: {@code -fill}, {@code -fillN} for a ring of
+     *  N bytes, or {@code -fillNf} for a ring of N frames, each of the
+     *  core's {@code FRAME_MAX} bytes, and the two of a wrap. */
     static final String[] FILL = {"-fill"};
+
+    /** The suffix of {@code -fillNf}, a ring of N frames. */
+    static final String FRAMES = "f";
 
     /** The ring's bytes where {@code -fill} names none. */
     static final int FILL_BYTES = 8192;
@@ -259,49 +263,67 @@ final class Prg {
         return prg;
     }
 
-    /** The ring's bytes a {@code -fill} flag sets, 0 where the call has no
-     *  such flag; a call with a number that is not one is wrong (exit
-     *  2). */
+    /** The ring a {@code -fill} flag sets: its bytes, or for
+     *  {@code -fillNf} N frames as -N, and 0 where the call has no such
+     *  flag; a call with a number that is not one is wrong (exit 2). */
     static int fill(Tool tool, List<String> flags) {
-        int bytes = 0;
+        int ring = 0;
         for (String flag : flags) {
             if (!flag.startsWith(FILL[0])) {
                 continue;
             }
             String n = flag.substring(FILL[0].length());
             if (n.isEmpty()) {
-                bytes = FILL_BYTES;
+                ring = FILL_BYTES;
                 continue;
             }
-            try {
-                bytes = Integer.parseInt(n);
-            } catch (NumberFormatException wrong) {
-                throw tool.usage("-fill reads a number of bytes: " + flag);
+            boolean frames = n.endsWith(FRAMES);
+            if (frames) {
+                n = n.substring(0, n.length() - FRAMES.length());
             }
-            if (bytes < 1) {
-                throw tool.usage("-fill reads a number of bytes, 1 or more: " + flag);
+            try {
+                ring = Integer.parseInt(n);
+            } catch (NumberFormatException wrong) {
+                throw tool.usage(frames ? "-fill reads a number of frames: " + flag
+                        : "-fill reads a number of bytes: " + flag);
+            }
+            if (ring < 1) {
+                throw tool.usage(frames ? "-fill reads a number of frames, 1 or more: " + flag
+                        : "-fill reads a number of bytes, 1 or more: " + flag);
+            }
+            if (frames) {
+                ring = -ring;
             }
         }
-        return bytes;
+        return ring;
     }
 
     /**
-     * The program around {@code sndh} with its key loop filling a ring of
-     * {@code bytes} bytes through the advance of the file's buffered core
-     * (BINARIES.md 4.11).
+     * The program around {@code sndh} with its key loop filling a ring
+     * through the advance of the file's buffered core (BINARIES.md 4.11):
+     * of {@code ring} bytes, or where {@code ring} is -N of N frames, N
+     * times the core's {@code FRAME_MAX} and 2 bytes.
      *
      * @throws IllegalArgumentException where the core under the file is
      *     not buffered, or the ring is under a frame and a wrap or over
      *     {@link #MOST_RING} bytes
      */
-    static byte[] filled(byte[] prg, byte[] sndh, int bytes) {
+    static byte[] filled(byte[] prg, byte[] sndh, int ring) {
         int core = prg.length - 4 - sndh.length + Tune.getLong(prg, HEADER + STUB_CORE_AT);
         int flags = Tune.getWord(prg, core + Sndh.CORE_FLAGS_AT);
         if ((flags & Sndh.CORE_BUFFERED) == 0) {
             throw new IllegalArgumentException("-fill needs an SNDH file on a buffered core,"
                     + " and the core's flags read " + flags + ": -buffered writes one");
         }
-        int least = Tune.getWord(prg, core + Sndh.frameAt(flags)) + 2;
+        int most = Tune.getWord(prg, core + Sndh.frameAt(flags));
+        int least = most + 2;
+        long bytes = ring < 0 ? (long) -ring * most + 2 : ring;
+        if (ring < 0 && bytes > MOST_RING) {
+            throw new IllegalArgumentException("-fill" + -ring + FRAMES + ": " + -ring
+                    + " frames of " + most + " bytes and a wrap are " + bytes
+                    + " bytes, and a ring is " + MOST_RING + " at most: "
+                    + (MOST_RING - 2) / most + " frames");
+        }
         if (bytes < least || bytes > MOST_RING) {
             throw new IllegalArgumentException("-fill" + bytes + ": the ring is " + least
                     + " to " + MOST_RING + " bytes, a frame and a wrap at least");
@@ -309,8 +331,8 @@ final class Prg {
         byte[] out = prg.clone();
         Tune.putWord(out, HEADER + STUB_FLAGS_AT,
                 Tune.getWord(out, HEADER + STUB_FLAGS_AT) | FLAG_FILL);
-        Tune.putLong(out, HEADER + STUB_RING_AT, bytes);
-        Tune.putLong(out, PRG_BSS_AT, bytes + 2);
+        Tune.putLong(out, HEADER + STUB_RING_AT, (int) bytes);
+        Tune.putLong(out, PRG_BSS_AT, (int) bytes + 2);
         return out;
     }
 
@@ -604,7 +626,7 @@ final class Prg {
         byte[] prg;
         try {
             prg = of(sndh, rows, asked, pal);
-            if (ring > 0) {
+            if (ring != 0) {
                 prg = filled(prg, sndh, ring);
             }
         } catch (IllegalArgumentException wrong) {

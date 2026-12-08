@@ -202,9 +202,11 @@ ymxr_copystart:
                 bsr.w   .instance
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
+YMXR_DSITE      set     1               ; a frame the play call runs
                 WSLOT   TWCT_SEL1,TWCT_PTR1,TWCT_CELLS,FX_FIRST,0
                 WSLOT   TWCT_SEL2,TWCT_PTR2,TWCT_CELLS+CELL_STRIDE,FX_FIRST2,2
                 WSLOT   TWCT_SEL3,TWCT_PTR3,2*CELL_STRIDE+TWCT_CELLS,FX_FIRST3,4
+YMXR_DSITE      set     0
                 move.w  TWCT_PTR1+PLACE_LO(a5),TWCT_LASTP(a5) ; one row,
                 move.w  #LOOPW,TWCT_LAST(a5)    ; repeating
                 move.b  #6,FX_SHAPE(a3)
@@ -217,8 +219,10 @@ ymxr_copy_twoat equ *
                 bsr.w   .instance               ; setEnvelope
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
+YMXR_DSITE      set     1               ; a frame the play call runs
                 WSLOT   TWC_SEL1,TWC_PTR1,TWC_CELLS,FX_FIRST,0
                 WSLOT   TWC_SEL2,TWC_PTR2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
+YMXR_DSITE      set     0
                 move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
                 move.w  #LOOPW,TWC_LAST(a5)     ; repeating
                 move.b  #5,FX_SHAPE(a3)

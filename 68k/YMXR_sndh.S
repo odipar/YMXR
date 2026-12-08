@@ -199,7 +199,11 @@ sndh_play:
                 move.b  #$DF,$FFFFFA11.w
                 bsr     sndh_workspace
                 movea.l a1,a0
+                .if     YMXR_BUFFERED
+                bsr     ymxr_bplay              ; past YMXR_play's branch
+                .else
                 bsr     YMXR_play
+                .endif
                 tst.l   d0
                 bpl.s   .done
                 bset    #1,(a6)                 ; the last row has played
