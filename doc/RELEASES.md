@@ -40,6 +40,36 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.33.0, 2026-12-08
+
+<https://github.com/odipar/YMXR/releases/tag/v0.33.0>, built from the
+commit tagged `v0.33.0`.
+
+The ring of frame commands (#456), behind the player's switch
+`YMXR_BUFFERED`, off by default. In a buffered core an advance, which a
+host calls from its main loop, runs the frame procedure ahead of play
+and appends each frame's writes to a ring as commands, and play executes
+one frame of them. Where `d1.l` and `d2.l` are both `YMXR` at the SNDH
+init, `a4` is the ring's header; init returns the advance's address in
+`a0`, and a core without a ring from the host uses a ring of one frame
+in the workspace. A frame that reads the timers or the vectors as it runs
+is left to play: the play call runs it, as each frame of a tune that
+copies from frame or syncs a voice (BINARIES.md 2.12). Thirty-two of the
+sixty-four cores, those without the lean tick, have a twin with `-buf`
+before `.bin`, whose flags word sets bit 7, and `-buffered` selects it in
+the SNDH writers. `-fill` in the program writers puts a ring in the
+program's BSS, which the key loop fills through the advance (BINARIES.md
+4.11). `FRAME_MAX`, the most bytes of one frame's commands, is at 36 of
+the descriptor, or at 40 in a core with the lookup. `YMXR_sndh-buf.bin`
+is 3,802 bytes larger than `YMXR_sndh.bin`. The sixty-four cores without
+the ring are 0.32.0's, byte for byte.
+
+On the eleven tunes of performance.md the buffered play call is under
+the play call without the ring, on average and at most, and the advance
+is about twice that call. On a tune whose frames are left to play the
+buffered play call is over the call without the ring (performance.md, A
+buffered core).
+
 ### 0.32.0, 2026-12-07
 
 <https://github.com/odipar/YMXR/releases/tag/v0.32.0>, built from the
