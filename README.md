@@ -130,15 +130,18 @@ core with lookup support when required.
 
 To write a player, start with [requirements.md](doc/requirements.md),
 [SPEC.md](doc/SPEC.md) sections 1 to 5 and [BINARIES.md](doc/BINARIES.md);
-to write a reader, SPEC.md sections 1 to 3 and 7, then the
-[conformance kit](doc/conformance). Read SPEC.md beside
-[YMXS's specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md).
+to write a reader, SPEC.md sections 1 to 3 and 7, then the [conformance
+kit](doc/conformance). Read SPEC.md beside [YMXS's
+specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md). To
+run the frame procedure in a host's main loop and keep the play call
+short, see [buffered.md](doc/buffered.md).
 
 | document | contents |
 |---|---|
 | [requirements.md](doc/requirements.md) | format and repository requirements |
 | [SPEC.md](doc/SPEC.md) | columns, frames, ticks, writer rules and reader output |
 | [BINARIES.md](doc/BINARIES.md) | binary layouts, assembly and host calls |
+| [buffered.md](doc/buffered.md) | the buffered core: the advance, the ring of frame commands, the host's side, and the play call against the core without the ring in figures |
 | [doc/conformance/](doc/conformance) | independent reader tests |
 | [writing.md](doc/writing.md) | producing tune files from a tracker or converter |
 | [tools.md](doc/tools.md) | commands, flags, reports and exit codes |
