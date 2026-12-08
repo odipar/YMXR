@@ -50,18 +50,13 @@ ymxr_frame:
 ; In a buffered player the register writes of steps 4 to 8 are the
 ; frame's register block: C_REGS at a6, -6 times its words, and a word a
 ; write, at a2, which ymxr_shut closes once the steps end. In a frame the
-; play call runs, the block is at ymxr_rw, and ymxr_bclose (buffer.S)
-; writes it to the chip.
+; play call runs, a6 is ymxr_rw, the ring's first byte, and ymxr_dshut
+; writes the block to the chip (buffer.S, ymxr_bplay).
 ; The branch over the effects the tune does not run lands at ymxr_block,
 ; the block's head (init.S), which is ymxr_regs without the ring.
 ymxr_block:
                 .if     YMXR_BUFFERED
-                btst    #0,ymxr_direct(pc)
-                beq.s   .advance
-                movea.l ymxr_rw(pc),a2
-                addq.l  #4,a2
-                bra.s   ymxr_regs
-.advance:       move.w  #C_REGS,(a6)
+                move.w  #C_REGS,(a6)
                 lea     4(a6),a2
                 .endif
 ; 4: the tone periods. Steps 4 to 8 are between this label and
@@ -102,17 +97,13 @@ ymxr_noise:     WRITE   _6,$0600
                 move.b  d2,d1
                 YMPUT   d1
                 .if     YMXR_BUFFERED
-ymxr_shut:      btst    #0,ymxr_direct(pc)      ; the block closed: in the
-                beq.s   .advance                ; advance its operand at a6
-                bsr.w   ymxr_bclose             ; plus 2, and a6 past it
-                bra.s   ymxr_played
-.advance:       move.w  a6,d0                   ; -6 a word
-                addq.w  #4,d0
+ymxr_shut:      move.w  a6,d0                   ; the block closed: its
+                addq.w  #4,d0                   ; operand at a6 plus 2, -6
                 sub.w   a2,d0
                 move.w  d0,d1
                 add.w   d0,d0
                 add.w   d1,d0
-                move.w  d0,2(a6)
+                move.w  d0,2(a6)                ; a word, and a6 past it
                 movea.l a2,a6
                 .endif
 
@@ -157,6 +148,13 @@ ymxr_return:
                 rts
 ymxr_over:      moveq   #-1,d0
                 rts
+                .if     YMXR_BUFFERED
+; The block closed in a frame the play call runs, where the frame's first
+; long of ymxr_shut is a branch here (buffer.S, ymxr_bplay): written to
+; the chip.
+ymxr_dshut:     bsr.w   ymxr_bclose
+                bra.w   ymxr_played
+                .endif
 
 ; The entries of this call's row (SPEC.md 3.6, 4.2), a0 the workspace:
 ; each performed in the list's order through ymxr_clto, then the key of
