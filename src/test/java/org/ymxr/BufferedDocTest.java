@@ -129,4 +129,127 @@ final class BufferedDocTest {
                 + " is under the call without the ring");
         assertEquals(sync[0], sync[ADVANCE_AVG + 2], "sync leaves every frame to play");
     }
+
+    /** The rows of the table whose header line is marker, as cells, the header left out. */
+    private static List<String[]> table(String text, String marker) {
+        int at = text.indexOf("\n" + marker + "\n") + 1;
+        assertTrue(at > 0, "the document has a table headed " + marker);
+        List<String[]> rows = new ArrayList<>();
+        for (String line : text.substring(at).split("\n")) {
+            if (!line.startsWith("|")) {
+                break;
+            }
+            if (line.startsWith("|---")) {
+                continue;
+            }
+            String[] cells = line.substring(1, line.length() - 1).split("\\|", -1);
+            for (int i = 0; i < cells.length; i++) {
+                cells[i] = cells[i].trim();
+            }
+            rows.add(cells);
+        }
+        return rows.subList(1, rows.size());
+    }
+
+    private static final Pattern OPERAND = Pattern.compile("a (long|word|byte)");
+
+    /** The bytes of the operands listed, a long 4, a word 2 and a byte 1. */
+    private static int bytes(String operands) {
+        Matcher m = OPERAND.matcher(operands);
+        int n = 0;
+        while (m.find()) {
+            n += switch (m.group(1)) {
+                case "long" -> 4;
+                case "word" -> 2;
+                default -> 1;
+            };
+        }
+        return n;
+    }
+
+    @Test
+    void eachCommandIsTheSizeOfItsOperands() throws IOException {
+        String buffered = Files.readString(BUFFERED);
+        String binaries = Files.readString(Path.of("doc/BINARIES.md"));
+        Map<Integer, Integer> defined = new LinkedHashMap<>();
+        for (String[] row : table(binaries, "| code | operands | executed at play |")) {
+            String operands = row[1];
+            int code = Integer.parseInt(row[0]);
+            int size;
+            if (code == 56) {
+                size = -1;
+            } else if (code == 68) {
+                // place and loop cell are a word each through the program counter
+                size = 2 + bytes(operands.replace("each a word with `YMXR_PCREL`, a long without", ""))
+                        + 4;
+            } else {
+                size = 2 + bytes(operands);
+            }
+            defined.put(code, size);
+        }
+        Map<Integer, Integer> described = new LinkedHashMap<>();
+        Pattern at = Pattern.compile("(\\d+) [^;]+?, a (long|word|byte)");
+        for (String[] row : table(buffered, "| code | bytes | operands, at their offsets | at play |")) {
+            int code = Integer.parseInt(row[0]);
+            if (code == 56) {
+                assertEquals("4 + 2n", row[1], "the register block is 4 bytes and a word a write");
+                described.put(code, -1);
+                continue;
+            }
+            int size = Integer.parseInt(row[1]);
+            if (row[2].startsWith("as 30 bytes")) {
+                assertEquals(68, code, "the second row of a code is the absolute core's start");
+                assertEquals(30 + 4 + 4 - 2 - 2, size, "a place and a loop cell of a long each");
+                continue;
+            }
+            int offset = 2;
+            Matcher m = at.matcher(row[2]);
+            while (m.find()) {
+                assertEquals(offset, Integer.parseInt(m.group(1)),
+                        "command " + code + ": an operand at the offset past the one before it");
+                offset += bytes("a " + m.group(2));
+            }
+            assertEquals(offset, size, "command " + code + ": its operands end at its size");
+            described.put(code, size);
+        }
+        assertEquals(defined.keySet(), described.keySet(),
+                "buffered.md describes the commands BINARIES.md 2.12 defines");
+        assertEquals(defined, described, "each command of buffered.md is the size its operands"
+                + " in BINARIES.md 2.12 make it");
+    }
+
+    @Test
+    void theExampleFramesAreTheirCommands() throws IOException {
+        String buffered = Files.readString(BUFFERED);
+        Map<Integer, Integer> sizes = new LinkedHashMap<>();
+        for (String[] row : table(buffered, "| code | bytes | operands, at their offsets | at play |")) {
+            if (!row[1].contains("n")) {
+                sizes.putIfAbsent(Integer.parseInt(row[0]), Integer.parseInt(row[1]));
+            }
+        }
+        int[][] frames = {{0, 84}, {84, 24}};
+        String[] markers = {"| offset | bytes | command | what it does at play |", "| offset | bytes | command |"};
+        for (int f = 0; f < frames.length; f++) {
+            int offset = frames[f][0];
+            for (String[] row : table(buffered, markers[f])) {
+                assertEquals(offset, Integer.parseInt(row[0]), "frame " + f + ": a command after the one before it");
+                String hex = row[1].replace("`", "").replace(" ", "");
+                int length = hex.length() / 2;
+                int code = Integer.parseInt(hex.substring(0, 4), 16);
+                assertTrue(row[2].startsWith(code + ""), "frame " + f + " at " + offset
+                        + ": the command's code is its first word, " + code);
+                if (code == 56) {
+                    int n = -(short) Integer.parseInt(hex.substring(4, 8), 16) / 6;
+                    assertEquals(4 + 2 * n, length, "frame " + f + " at " + offset + ": a register block of " + n);
+                } else {
+                    assertEquals(sizes.get(code), length, "frame " + f + " at " + offset + ": command " + code);
+                }
+                offset += length;
+            }
+            assertEquals(frames[f][0] + frames[f][1], offset, "frame " + f + " is " + frames[f][1] + " bytes");
+        }
+        String prose = buffered.replaceAll("\\s+", " ");
+        assertTrue(prose.contains("`YMXR_sndh-buf.bin` is 84 bytes"));
+        assertTrue(prose.contains("five registers, 24 bytes"));
+    }
 }

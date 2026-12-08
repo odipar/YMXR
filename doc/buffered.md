@@ -124,6 +124,85 @@ frames is N times `FRAME_MAX` and 2 bytes (`-fillNf`, tools.md 13.1).
 Without a ring, init uses one in the workspace of `FRAME_MAX` + 4 bytes,
 room for one frame.
 
+## The commands
+
+A command is a word, its code, then its operands, each a byte, a word or
+a long. Every command is a whole number of words, so each one begins on
+an even offset of the ring, and a frame is its commands one after the
+other with no padding. The code is the offset of the command's entry in
+a table of branches, one `bra.w` of 4 bytes each, so every code is a
+multiple of 4: play executes a command with `move.w (a1)+,d0` and `jmp
+(a2,d0.w)`, and the entry reads the operands after the code.
+
+Offsets in the table count from the command's first byte, the code at 0.
+BINARIES.md 2.12 defines what play does with each operand.
+
+| code | bytes | operands, at their offsets | at play |
+|---|---|---|---|
+| 0 | 2 | none | the end of a frame |
+| 4 | 2 | none | the wrap: the next command is at the ring's first byte |
+| 8 | 8 | 2 address, a long; 6 value, a word | the value's high byte stored at the address |
+| 12 | 8 | 2 address, a long; 6 value, a word | the value stored at the address |
+| 16 | 10 | 2 address, a long; 6 value, a long | the value stored at the address |
+| 20 | 8 | 2 address, a long; 6 or, a byte; 7 and, a byte | at level 7, the byte at the address read, its bits and the and, or the or, written back |
+| 24 | 2 | none | level 7 to the next command 28 |
+| 28 | 2 | none | the level back as it was, and the row 0 |
+| 32 | 16 | 2 where, a long; 6 shape, a word; 8 first, a long; 12 R, a long | the row of a running handler read, for the commands 36 to 44 after it |
+| 36 | 8 | 2 address, a long; 6 value, a word | the value plus the row stored at the address |
+| 40 | 10 | 2 address, a long; 6 value, a long | the value plus the row stored at the address |
+| 44 | 10 | 2 address, a long; 6 even, a word; 8 odd, a word | the high byte of even or of odd, by the row, stored at the address |
+| 48 | 4 | 2 effect, a word | the effect's timer claimed |
+| 52 | 4 | 2 effect, a word | the effect's timer restored |
+| 56 | 4 + 2n | 2 -6 times n, a word; 4 n words | n chip writes, each word's high byte the register and its low byte the value |
+| 60 | 2 | none | the end of the tune |
+| 64 | 22 | 2 square, a long; 6 vector, a word; 8 target, a byte; 9 mask, a byte; 10 first, a byte; 11 second, a byte; 12 where, a long; 16 shape, a word; 18 place, a long | a square's start at level 7 |
+| 68 | 30 | 2 handler, a long; 6 vector, a word; 8 target, a word; 10 where, a long; 14 shape, a word; 16 first, a long; 20 R, a long; 24 place, a word; 26 loop cell, a word; 28 loop word, a word | a general handler's start at level 7, in a core that reads a row through the program counter |
+| 68 | 34 | as 30 bytes, with 24 place, a long; 28 loop cell, a long; 32 loop word, a word | the same, in a core that reads a row through an absolute address |
+| 72 | 10 | 2 handler, a long; 6 vector, a word; 8 target, a byte; 9 row, a byte | a start of a source of one row at level 7 |
+
+A command 56 is the frame's register block, and its n is 0 to 14. Its
+first operand is the offset of the n-th write before the end of an
+unrolled run of fourteen writes, each `move.w (a1)+,d0` and `movep.w
+d0,0(a3)`, 6 bytes: play jumps to that offset and writes the n words to
+the chip. A frame whose row sets no register has a command 56 with n 0.
+
+The row of the commands 36 to 44 is that of the last command 32 after the
+last command 28, or 0. A command 64 or 68 whose where is 0 starts at
+row 0: play skips the operands that read the row, the shape and the long
+after it in a command 64, and the shape, first and R in a command 68.
+
+## A frame of commands
+
+A frame's commands come in the order of the frame procedure (SPEC.md
+4.2): the writes of each effect in turn, a start's window at level 7
+among them, then the command 56 of the register block (step 4), then a
+command 48 or 52 for each entry of the claim list at the row (step 5),
+then the command 0. The frame after it begins at the next byte, or at
+the ring's first byte past a command 4.
+
+Frame 0 of the kit's `preempt.ymxr` on `YMXR_sndh-buf.bin` is 84 bytes,
+as the advance appends it in the rig's emulated 68000. It starts a square
+on Timer A:
+
+| offset | bytes | command | what it does at play |
+|---|---|---|---|
+| 0 | `0014 ffff fa19 00f0` | 20, TACR, or $00, and $F0 | stops Timer A |
+| 8 | `0008 ffff fa0b df00` | 8, IPRA, $DF | clears Timer A's pending bit |
+| 16 | `0040 0000 412a 0134 088d 0d80 0000 0000 0000 0000 0000` | 64, the square handler, at $412A in the rig, the vector $134, target $08, mask $8D, first $0D, second $80, where 0 | starts the square at row 0, its value $0D, and writes its address to Timer A's vector |
+| 38 | `0008 ffff fa1f 3c00` | 8, TADR, $3C | sets Timer A's count |
+| 46 | `0008 ffff fa19 0400` | 8, TACR, $04 | starts Timer A |
+| 54 | `0038 ffb8 0040 0181 0230 0382 0420 0583 0680 0b00 0c00 098c 0a8b 07f8` | 56, n 12 | writes R0, R1, R2, R3, R4, R5, R6, R11, R12, R9, R10 and R7 |
+| 82 | `0000` | 0 | ends the frame |
+
+Frame 1, at offset 84, sets Timer A's count and five registers, 24
+bytes:
+
+| offset | bytes | command |
+|---|---|---|
+| 84 | `0008 ffff fa1f 3d00` | 8, TADR, $3D |
+| 92 | `0038 ffe2 0041 0231 0421 0681 0b03` | 56, n 5: R0, R2, R4, R6 and R11 |
+| 106 | `0000` | 0 |
+
 ## The host's side
 
 A host drives a buffered SNDH file as any SNDH file (BINARIES.md 5.4),
