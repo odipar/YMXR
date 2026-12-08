@@ -24,22 +24,25 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Packing is the packer's settings: the unit, the ring, the search for a
-// better parse, and the variant of the table with its cap.
+// Packing is the packer's settings: the unit, the period multiple, the
+// ring, the search for a better parse, and the variant of the table with its
+// cap.
 type Packing struct {
-	Unit    int
-	Ring    int
-	Copies  bool
-	Seconds float64
-	Variant ymxr.Variant
-	plain   dtx.Packer
+	Unit     int
+	Multiple int
+	Ring     int
+	Copies   bool
+	Seconds  float64
+	Variant  ymxr.Variant
+	plain    dtx.Packer
 }
 
 // Unit is the unit the table packs at by default.
 const Unit = 2
 
 // PackingFlags is the packer's flags.
-var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-cap"}
+var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-cap",
+	ymxr.PeriodFlag}
 
 // Tags is the tags ymxs-to-sndh reads, the switches that select the core,
 // and the clock asked for.
@@ -185,7 +188,7 @@ func PalOf(t *tool.Tool, args []string) bool {
 
 // PackingOf is the packing the flags ask for.
 func PackingOf(t *tool.Tool, args []string) Packing {
-	out := Packing{Unit: Unit, Ring: ymxr.Choose}
+	out := Packing{Unit: Unit, Multiple: 1, Ring: ymxr.Choose}
 	variant, err := ymxr.VariantOf(args)
 	if err != nil {
 		t.Usage(err.Error())
@@ -202,6 +205,11 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 			out.Unit = number(t, flag[2:], flag)
 		case strings.HasPrefix(flag, "-m"):
 			out.Ring = number(t, flag[2:], flag)
+		case strings.HasPrefix(flag, ymxr.PeriodFlag):
+			out.Multiple = number(t, flag[len(ymxr.PeriodFlag):], flag)
+			if !ymxr.IsMultiple(out.Multiple) {
+				t.Usage(fmt.Sprintf("the period multiple is 1, 2 or 4, not %d", out.Multiple))
+			}
 		}
 	}
 	return out
@@ -342,8 +350,8 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 		one := PreparedTune(t, tune, packing.Unit, said)
 		// without copies: the set's choice packs with them through the
 		// ring it chooses
-		packed, err := ymxr.Pack(one.Columns, one.Sources, one.Rate, packing.Unit,
-			ymxr.Choose, packing.Packers()[:1], said, tune.Title)
+		packed, err := ymxr.PackPeriod(one.Columns, one.Sources, one.Rate, packing.Unit,
+			packing.Multiple, ymxr.Choose, packing.Packers()[:1], said, tune.Title)
 		if err != nil {
 			t.Wrong(tool.Wrong, err.Error())
 		}
@@ -371,8 +379,8 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 func TuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing,
 	said *report.Report) []byte {
 	made := PreparedTune(t, tune, packing.Unit, said)
-	written, err := ymxr.WriteNamed(made.Columns, made.Sources, made.Rate,
-		packing.Unit, packing.Ring, packing.Packers(), said, tune.Title)
+	written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate,
+		packing.Unit, packing.Multiple, packing.Ring, packing.Packers(), said, tune.Title)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
@@ -458,7 +466,8 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 			options.Ticks = sndh.Absolute
 		case flag == "-vbl" || flag == "-tc":
 			// the clock asked for, read by AskedOf below
-		case strings.HasPrefix(flag, "-copies") || strings.HasPrefix(flag, "-cap"):
+		case strings.HasPrefix(flag, "-copies") || strings.HasPrefix(flag, "-cap") ||
+			strings.HasPrefix(flag, ymxr.PeriodFlag):
 		case strings.HasPrefix(flag, "-t"):
 			title = flag[2:]
 		case strings.HasPrefix(flag, "-c"):

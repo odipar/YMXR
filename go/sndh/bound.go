@@ -321,6 +321,9 @@ func shape(packed []byte) (string, error) {
 	if header.Columns != ymxr.C {
 		columns = fmt.Sprintf(", %d columns", header.Columns)
 	}
+	if multiple := 1 << (int(packed[payload+3]) & dtx.MultipleBits >> 2); multiple > 1 {
+		columns += fmt.Sprintf(", period multiple %d", multiple)
+	}
 	return fmt.Sprintf("DTX%d at unit %d%s, values of %d", header.Variant,
 		int(packed[payload+2]), columns, header.Width), nil
 }

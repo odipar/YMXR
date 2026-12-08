@@ -65,12 +65,12 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 
 | tool | reads | writes | flags other than `-silent` and `-help` |
 |---|---|---|---|
-| `ym-to-ymxr` | a dump | a tune file (SPEC.md 3.3) | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
+| `ym-to-ymxr` | a dump | a tune file (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | a dump | a structure of one tune | `-rRR`, `-r` |
-| `ymxs-to-ymxr` | the structures of the files named, or of standard input | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
-| `ymxs-to-sndh` | the structures of the files named, or of standard input | an SNDH file (BINARIES.md 3) | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
+| `ymxs-to-ymxr` | the structures of the files named, or of standard input | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
+| `ymxs-to-sndh` | the structures of the files named, or of standard input | an SNDH file (BINARIES.md 3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
 | `ymxs-to-prg` | the structures of the files named, or of standard input | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]` and `-fillNf` |
-| `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
+| `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
 | `ymxr-trace` | a tune file | the record of SPEC.md 7 | `-rROWS` |
 | `ymxr-layout` | a multi file, a bound tune, an SNDH file or a program | the record of BINARIES.md 6 | - |
 | `ymxr-bind` | a tune file | a bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
@@ -122,20 +122,22 @@ outside its flags before standard input, `ymxr-check` excepted (8.4), and
 `ym-to-ymxr`, `ymxr-check`, `ymxr-trace`, `ymxr-prg` and `ymxs-to-prg` the
 numbers of their flags before it, standard input then unread, and
 `ymxr-multi` before it reads a file; `ymxs-to-ymxr`, `ymxs-to-sndh` and
-`ymxs-to-prg` read the numbers of `-kK`, `-mN` and `-copies[S]` after
-reading and checking the structure (7.1), so an error of the structure is
-reported first, exit 1, and `ymxr-prg` reads a flag of `ymxr-sndh`
-against an SNDH file after reading the file (13.1). YMXS's four tools
-write YMXS's line (22). X is the argument.
+`ymxs-to-prg` read the numbers of `-kK`, `-periodQ`, `-mN` and
+`-copies[S]` after reading and checking the structure (7.1), so an error
+of the structure is reported first, exit 1, and `ymxr-prg` reads a flag
+of `ymxr-sndh` against an SNDH file after reading the file (13.1). YMXS's
+four tools write YMXS's line (22). X is the argument.
 
 | tool | condition | line |
 |---|---|---|
 | every tool but `ymxr-check` (8.4) and YMXS's four (22) | X is outside the flags of the tool | `not a flag of the tool: X` |
-| `ymxr-sndh` | X begins `-copies` or `-cap` | `not a flag of the tool: X; a tune file is packed already` |
+| `ymxr-sndh` | X begins `-copies`, `-cap` or `-period` | `not a flag of the tool: X; a tune file is packed already` |
 | a tool with `-kK`, `-mN` or `-copies[S]` | the rest of X after `-k` or `-m` is other than a decimal integer, or after `-copies` other than a decimal number | `not a number: X` |
 | a tool with `-dtx3`, `-dtx4` and `-dtx5` | X begins `-dtx` and is other than `-dtx3`, `-dtx4` and `-dtx5` | `not a flag of the tool: X` |
 | a tool with `-capT` | the rest of X after `-cap` is other than a decimal integer | `not a number: X` |
 | a tool with `-capT` | T is below 0 or above 65,535 | `the cap is 0 to 65535, not T` |
+| a tool with `-periodQ` | the rest of X after `-period` is other than a decimal integer | `not a number: X` |
+| a tool with `-periodQ` | Q is other than 1, 2 and 4 | `the period multiple is 1, 2 or 4, not Q` |
 | `ym-to-ymxr`, `ymxr-check` | the rest of X after `-r` is other than a decimal integer, `-r` alone excepted | `not a row count: X` |
 | `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg` | the rest of X after `-r` is other than a decimal integer, `-r` alone included | `not a row count: X` |
 | `ym-to-ymxs` | the rest of X after `-r` is other than a decimal integer, `-r` alone excepted | `not a row number: X` |
@@ -192,7 +194,8 @@ The tools that write a tune file share the packer's flags and the padding:
 `ym-to-ymxr`, `ymxs-to-ymxr`, `ymxs-to-sndh`, `ymxs-to-prg`, and
 `ymxr-check` for the conversion it checks. `ymxr-multi` packs the tables
 of the tune files it reads again, through `-mN`, `-copies[S]`, `-dtx3`,
-`-dtx4` or `-dtx5`, and `-capT` (11.1). The tools that bind a tune read
+`-dtx4` or `-dtx5`, and `-capT` (11.1), at the unit and the period
+multiple each table's payload records. The tools that bind a tune read
 the flags of the fill (4.8): `ymxs-to-sndh`, `ymxs-to-prg`, `ymxr-bind`,
 `ymxr-sndh`, and `ymxr-prg` for the tune files it links.
 
@@ -252,25 +255,28 @@ K the unit, an *unset row* a row with every column unset:
 The period P of the DTX3 table is its column count C rounded up to a
 multiple of K, the least period DTX's packager writes at unit K (DTX,
 abi.md 4): at unit 2, P is C for 30, 34 or 38 columns, and 34, 38 or 42 for
-the 33, 37 or 41 columns of version 15.
+the 33, 37 or 41 columns of version 15. Under `-periodQ` it is Q C rounded
+up to a multiple of K (4.10).
 
 **4.5 The packing report.** A tool that writes a tune file reports, per
 tune: the heading `the table: C columns of R rows, B bytes, packed at unit
-K through a ring of A`, C 30, 34 in version 10, and 34 or 38 in version
-11, B = C R, then `, the one the writer chose` where `-m` is absent, or `,
-the one the writer chose for the set` where 4.7 chose it, then `, L live
-columns`, and for a DTX4 or DTX5 table `, as DTXV`, V the variant, then `
-under a cap of T` where the payload sets a cap, and for a DTX5 table `, D
-of N`, N the payload's D (4.9); a row a column, named `R0` to `R13` and
-`effect i target`, `effect i source`, `effect i timer control`, `effect i
-timer count` for i 0 to 3, `effect i mapping` where the tune maps a value,
-and `effect i cut` in version 11, the value `%7d -> constant V` for a
-constant column, V its value, and `%7d -> %6d bytes  (%5.1f%%)` for a live
-one, two spaces before the parenthesis, of the rows in, the bytes of its
-slot's streams and their ratio; the heading `the sources: N tables of R
-rows, B bytes`; and the heading `packed X bytes into Y (Z%), the state
-block S bytes, the file F bytes`, X = C R, Y the table, S the state block
-its reader needs (DTX, abi.md 3), F the tune file.
+K through a ring of A`, with ` and period multiple Q` after `unit K` where
+the payload's period multiple Q is 2 or 4 (4.10), C 30, 34 in version 10,
+and 34 or 38 in version 11, B = C R, then `, the one the writer chose`
+where `-m` is absent, or `, the one the writer chose for the set` where
+4.7 chose it, then `, L live columns`, and for a DTX4 or DTX5 table `, as
+DTXV`, V the variant, then ` under a cap of T` where the payload sets a
+cap, and for a DTX5 table `, D of N`, N the payload's D (4.9); a row a
+column, named `R0` to `R13` and `effect i target`, `effect i source`,
+`effect i timer control`, `effect i timer count` for i 0 to 3, `effect i
+mapping` where the tune maps a value, and `effect i cut` in version 11,
+the value `%7d -> constant V` for a constant column, V its value, and
+`%7d -> %6d bytes  (%5.1f%%)` for a live one, two spaces before the
+parenthesis, of the rows in, the bytes of its slot's streams and their
+ratio; the heading `the sources: N tables of R rows, B bytes`; and the
+heading `packed X bytes into Y (Z%), the state block S bytes, the file F
+bytes`, X = C R, Y the table, S the state block its reader needs (DTX,
+abi.md 3), F the tune file.
 
 **4.6 The name** of a tune file (SPEC.md 3.3) is the text the tool's
 section names, its characters below space dropped, stripped of
@@ -363,6 +369,16 @@ the row `-copies` is `no: DTXV packs a live column with MAAT`, or
 Under `-dtx3` with `-capT` named it has the row `-cap`, `ignored: the cap
 is DTX4's and DTX5's, and the table is DTX3`, before the row `-copies`.
 
+**4.10 `-periodQ`.** Q is the payload's period multiple, 1, 2 or 4, 1 by
+default (DTX, SPEC.md 2.4 to 2.6), under each variant. The table packs at
+the least period of Q C rows or more that DTX's packager writes at unit
+K: Q C rounded up to a multiple of K (DTX, abi.md 4). The rings of 4.2
+and 4.7 are two of those periods and each double of that, to 64 periods,
+and a ring `-mN` names is the multiple of that period nearest N. A refill
+decodes a period's rows of one column, and a period has a turn for each
+of its rows: at Q of 2 or 4 the turns past the live columns are idle,
+through a ring Q times as long (performance.md).
+
 ---
 
 ## 5. ym-to-ymxr
@@ -389,7 +405,8 @@ dump's loop frame L is past its last frame: the tune plays once`.
    `digidrums`, `N of B bytes in all`, where the dump has any.
 2. The heading `the flags: <flags>`, the arguments as passed, or `none, so
    the defaults below`. Rows: `-k, the unit`, `K, the default` or `K,
-   asked for`; `-m, the ring`, `the one the writer chooses, the default`
+   asked for`; `-period, the multiple`, `Q, the default` or `Q, asked
+   for`; `-m, the ring`, `the one the writer chooses, the default`
    or `N bytes, asked for`;
    `-r, the repeat row`, `none, the tune plays once`, `RR, asked for` or
    `RR, the dump's loop frame`; `-copies`, `no, the default: a live column
@@ -851,10 +868,11 @@ heading `the images: N images of B bytes, DTX's reader once a set of tunes
 that share one` with a row an image, `image I`, `<shape>, N tunes`, the
 shape `DTX3 at unit K, values of W`, W the width of a value in bytes, and
 `DTX3 at unit K, C columns, values of W` for a table of C columns, 34 or
-38 (BINARIES.md 1.4); the heading `the file: B bytes, the core C, the
-images I, the tunes T, the workspace and the rest W`, C, I, T and W the
-bytes of the core, the images, the bound tunes, and the remainder. The
-summary line is `ymxr-sndh: B bytes, N subtunes`.
+38, with `, period multiple Q` before `, values` for a table of a period
+multiple Q of 2 or 4 (BINARIES.md 1.4); the heading `the file: B bytes,
+the core C, the images I, the tunes T, the workspace and the rest W`, C,
+I, T and W the bytes of the core, the images, the bound tunes, and the
+remainder. The summary line is `ymxr-sndh: B bytes, N subtunes`.
 
 ---
 
@@ -1250,7 +1268,7 @@ closed, under the lock `target/.building`, a directory one process creates
 and the others wait for, one second at a time, up to 180 seconds, after
 which a waiting process writes `run: a build has kept <lock> for three
 minutes` and exits with 2. Then it runs the class with `java -ea`. The build
-needs Java 23, Maven, rmac (`-Drmac=PATH` names another), and DTX `0.16.0`
+needs Java 23, Maven, rmac (`-Drmac=PATH` names another), and DTX `0.17.0`
 and YMXS `0.14.0` in the local Maven repository, `mvn install` in each
 checkout. `.github/workflows/test.yml` does that on GitHub runners, in jobs
 that run at once, each with Go, rmac, unicorn and DTX's `dtx-write` on it so
@@ -1275,7 +1293,7 @@ by `gh workflow run test.yml`.
 **19.3 A Go tool** is one executable, built from `go/` by `go build
 ./cmd/...`, with the 68000 binaries and DTX's fifty-eight images embedded;
 it runs by itself. The Go tree requires the modules
-`github.com/odipar/dtx/go v0.16.0` and `github.com/odipar/ymxs/go
+`github.com/odipar/dtx/go v0.17.0` and `github.com/odipar/ymxs/go
 v0.14.0`, which a build fetches.
 
 **19.4 Parity.** `ParityTest` runs the two trees on one input and

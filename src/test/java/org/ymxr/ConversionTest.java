@@ -373,6 +373,55 @@ final class ConversionTest {
     }
 
     @Test
+    void thePeriodFlagSetsThePayloadsMultipleAndItsPeriod() throws IOException {
+        // -periodQ records Q in the payload under each variant, and the
+        // table packs at the least period of Q C rows or more, which the
+        // image's format block records, through a ring of two periods or
+        // more; -period1 is the default, and every table unpacks to the
+        // same rows (tools.md 4.10).
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
+        for (List<String> variant : List.of(List.<String>of(), List.of("-dtx4"),
+                List.of("-dtx5"))) {
+            byte[] plain = YmToYmxr.convert(dump, variant, new Report()).written().file();
+            TuneFile first = TuneFile.read(plain);
+            int columns = first.table().columns();
+            for (int multiple : Tune.MULTIPLES) {
+                List<String> flags = new ArrayList<>(variant);
+                flags.add("-period" + multiple);
+                byte[] file = YmToYmxr.convert(dump, flags, new Report()).written().file();
+                if (multiple == 1) {
+                    assertArrayEquals(plain, file, variant + ": -period1 is the default");
+                }
+                TuneFile read = TuneFile.read(file);
+                Tune.Payload payload = Tune.payload(read.packed());
+                int period = Tune.period(columns, YmToYmxr.UNIT, multiple);
+                String at = variant + " -period" + multiple;
+                assertEquals(multiple, payload.multiple(), at + ": the payload's multiple");
+                assertEquals(period, Tune.getWord(org.dtx.Packager.image(read.packed()),
+                        Bound.FORMAT_AT + 14), at + ": the format block's period");
+                assertEquals(0, payload.ring() % period, at + ": the ring " + payload.ring());
+                assertTrue(payload.ring() >= 2 * period, at + ": the ring " + payload.ring());
+                for (int c = 0; c < columns; c++) {
+                    assertArrayEquals(first.table().column(c), read.table().column(c),
+                            at + ": column " + c);
+                }
+                List<Tune.Written> set = SetRings.ofFiles(List.of(file), Tune.packers(
+                        Ymxs.Packing.variant(variant), false, 0), Tune.CHOOSE, new Report());
+                assertEquals(multiple, Tune.payload(set.get(0).table()).multiple(),
+                        at + ": a set packs again at the payload's multiple");
+                if (multiple > 1) {
+                    // the period is an image's, so a set of two multiples
+                    // has two images (BINARIES.md 1.4)
+                    Bound.Set two = Bound.of(List.of(plain, file));
+                    assertEquals(2, two.images().size(), at + ": " + two.shapes());
+                    assertTrue(two.shapes().get(1).contains(", period multiple " + multiple),
+                            at + ": " + two.shapes());
+                }
+            }
+        }
+    }
+
+    @Test
     void aVariantFlagOtherThanTheThreeIsAWrongCall() {
         for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx6", "-dtx5x", "-cap",
                 "-capx", "-cap65536", "-cap-1")) {

@@ -1039,7 +1039,8 @@ final class Sndh {
             } else if (flag.equals("-buffered") || flag.startsWith("-fill")) {
                 // -fill, a flag of ymxr-prg, fills a ring of a buffered core
                 buffered = true;
-            } else if (flag.startsWith("-copies") || flag.startsWith("-cap")) {
+            } else if (flag.startsWith("-copies") || flag.startsWith("-cap")
+                    || flag.startsWith(Ymxs.Packing.PERIOD)) {
                 throw tool.usage("not a flag of the tool: " + flag
                         + "; a tune file is packed already");
             } else if (flag.equals("-vbl") || flag.equals("-tc") || flag.equals("-pal")

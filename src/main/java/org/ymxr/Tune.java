@@ -222,13 +222,24 @@ final class Tune {
      *  one of {@link #ringsOf} (SPEC.md 3.3.3). */
     static final int CHOOSE = 0;
 
+    /** The period multiples a payload records: 1, 2 and 4 (DTX SPEC.md
+     *  2.4 to 2.6). */
+    static final int[] MULTIPLES = {1, 2, 4};
+
     /** The period of a table of {@code columns} columns packed at
      *  {@code unit}: the column count rounded up to a multiple of the unit,
      *  the least period DTX's packager writes at that unit (DTX abi.md 4).
      *  At unit 2 it is the column count where that is even, and one row
      *  more for the 33, 37 or 41 columns of version 15. */
     static int period(int columns, int unit) {
-        return (columns + unit - 1) / unit * unit;
+        return period(columns, unit, 1);
+    }
+
+    /** The period of the same table at a period multiple of
+     *  {@code multiple}: the multiple of the column count rounded up to a
+     *  multiple of the unit. */
+    static int period(int columns, int unit, int multiple) {
+        return (multiple * columns + unit - 1) / unit * unit;
     }
 
     /** The rings a writer chooses among for a table of {@code columns}
@@ -236,9 +247,14 @@ final class Tune {
      *  to 64 periods; at unit 2, 60 to 1,920 for thirty columns, and 68 to
      *  2,176 for thirty-four. The packager finds the period for each. */
     static int[] ringsOf(int columns, int unit) {
+        return ringsOf(columns, unit, 1);
+    }
+
+    /** The same at a period multiple of {@code multiple}. */
+    static int[] ringsOf(int columns, int unit, int multiple) {
         int[] rings = new int[6];
         for (int i = 0; i < rings.length; i++) {
-            rings[i] = 2 * period(columns, unit) << i;
+            rings[i] = 2 * period(columns, unit, multiple) << i;
         }
         return rings;
     }
@@ -262,13 +278,14 @@ final class Tune {
      *  4.5). `plain` is the table packed without copies through each ring
      *  the writer chose among, by ring, and empty where a ring was named:
      *  a set's rings are chosen among these (tools.md 4.7). */
-    record Written(byte[] file, int repeat, byte[] table, int frames, int unit, int sources,
-                   int sourceRows, int sourceBytes, SortedMap<Integer, Packed> plain) {
+    record Written(byte[] file, int repeat, byte[] table, int frames, int unit, int multiple,
+                   int sources, int sourceRows, int sourceBytes,
+                   SortedMap<Integer, Packed> plain) {
 
         /** The same tune in another file, its table as it is. */
         Written withFile(byte[] other) {
-            return new Written(other, repeat, table, frames, unit, sources, sourceRows,
-                    sourceBytes, plain);
+            return new Written(other, repeat, table, frames, unit, multiple, sources,
+                    sourceRows, sourceBytes, plain);
         }
     }
 
@@ -383,7 +400,16 @@ final class Tune {
     /** The same, with the tune named. */
     static Written write(Columns columns, Sources sources, int frameRate, int unit, int ring,
                          List<Packer> packers, Report report, String name) {
-        Written written = pack(columns, sources, frameRate, unit, ring, packers, report, name);
+        return write(columns, sources, frameRate, unit, 1, ring, packers, report, name);
+    }
+
+    /** The same, at a period multiple of {@code multiple}: the table packs
+     *  at the least period of {@code multiple} times `C` rows or more. */
+    static Written write(Columns columns, Sources sources, int frameRate, int unit,
+                         int multiple, int ring, List<Packer> packers, Report report,
+                         String name) {
+        Written written = pack(columns, sources, frameRate, unit, multiple, ring, packers,
+                report, name);
         packed(report, written, ring == CHOOSE ? CHOSE : "");
         return written;
     }
@@ -392,6 +418,13 @@ final class Tune {
      *  set reports its tunes once their rings are chosen for it. */
     static Written pack(Columns columns, Sources sources, int frameRate, int unit, int ring,
                         List<Packer> packers, Report report, String name) {
+        return pack(columns, sources, frameRate, unit, 1, ring, packers, report, name);
+    }
+
+    /** The same, at a period multiple of {@code multiple}. */
+    static Written pack(Columns columns, Sources sources, int frameRate, int unit,
+                        int multiple, int ring, List<Packer> packers, Report report,
+                        String name) {
         if (frameRate < 1 || frameRate > MOST_RATE) {
             throw new IllegalArgumentException("a frame rate of " + frameRate
                     + ", and the frame rate is a word, 1 to " + MOST_RATE);
@@ -409,9 +442,9 @@ final class Tune {
         int live = live(columns.column);
         List<Integer> rings = new ArrayList<>();
         if (ring == CHOOSE) {
-            rings = rings(live, columns.count(), unit);
+            rings = rings(live, columns.count(), unit, multiple);
         } else {
-            int at = ringOf(ring, live, columns.count(), unit);
+            int at = ringOf(ring, live, columns.count(), unit, multiple);
             if (at != ring) {
                 report.note("the ring is " + Report.count(at, "byte", "bytes")
                         + ": a multiple of the period within the player's reach");
@@ -435,7 +468,8 @@ final class Tune {
         long least = Long.MAX_VALUE;
         SortedMap<Integer, Packed> plain = new TreeMap<>();
         if (rings.size() > 1) {
-            plain = candidates(columns.column, frames, repeat, unit, rings, first.get(0), report);
+            plain = candidates(columns.column, frames, repeat, unit, multiple, rings,
+                    first.get(0), report);
             // in ring order, and the sort is stable: of two that come to the
             // same, the smaller ring is first
             List<java.util.Map.Entry<Integer, Packed>> cheapest =
@@ -457,7 +491,7 @@ final class Tune {
             }
         }
         for (int one : kept) {
-            byte[] made = table(columns.column, frames, repeat, unit, one, every);
+            byte[] made = table(columns.column, frames, repeat, unit, multiple, one, every);
             long cost = made.length + state(made);
             if (cost < least || cost == least && one < at) {
                 least = cost;
@@ -537,7 +571,7 @@ final class Tune {
             System.arraycopy(tables[i], 0, file, sourceAt[i], tables[i].length);
         }
         return new Written(file, repeat < frames ? repeat : frames, table, frames, unit,
-                tables.length, sourceRows, sourceBytes, plain);
+                multiple, tables.length, sourceRows, sourceBytes, plain);
     }
 
     /**
@@ -576,17 +610,18 @@ final class Tune {
     }
 
     /** The table packed with `packer` through each of `rings`, by ring. A
-     *  ring the packager finds no period for at this unit is left out, with
-     *  a note (DTX abi.md 4): at a unit of 4 a period divides by 4.
+     *  ring with no period at this unit and period multiple is left out,
+     *  with a note (DTX abi.md 4): at a unit of 4 a period divides by 4.
      *
      *  @throws IllegalArgumentException where no ring has a period */
     static SortedMap<Integer, Packed> candidates(byte[][] column, int frames, int repeat,
-                                                 int unit, List<Integer> rings, Packer packer,
-                                                 Report report) {
+                                                 int unit, int multiple, List<Integer> rings,
+                                                 Packer packer, Report report) {
         SortedMap<Integer, Packed> plain = new TreeMap<>();
         for (int one : rings) {
-            byte[] made = table(column, frames, repeat, unit, one, List.of(packer));
             try {
+                byte[] made = table(column, frames, repeat, unit, multiple, one,
+                        List.of(packer));
                 plain.put(one, new Packed(made, state(made)));
             } catch (IllegalArgumentException unbound) {
                 report.note("a ring of " + one + " has no period at unit " + unit);
@@ -601,10 +636,11 @@ final class Tune {
 
     /** The rings the writer chooses among for a table of `columns`
      *  columns packed at `unit`, `live` of them live: each of
-     *  {@link #ringsOf} the player reaches. */
-    static List<Integer> rings(int live, int columns, int unit) {
+     *  {@link #ringsOf} the player reaches, at a period multiple of
+     *  `multiple`. */
+    static List<Integer> rings(int live, int columns, int unit, int multiple) {
         List<Integer> rings = new ArrayList<>();
-        for (int one : ringsOf(columns, unit)) {
+        for (int one : ringsOf(columns, unit, multiple)) {
             if (one <= reach(live)) {
                 rings.add(one);
             }
@@ -689,27 +725,27 @@ final class Tune {
 
     /** The columns as a DTX3 file, packed, or as a DTX4 or DTX5 file where
      *  the first packer is {@link Maat}. */
-    static byte[] table(byte[][] column, int frames, int repeat, int unit, int ring,
-                        List<Packer> packers) {
+    static byte[] table(byte[][] column, int frames, int repeat, int unit, int multiple,
+                        int ring, List<Packer> packers) {
         int rr = repeat < frames ? repeat : frames;
         Table table = Table.of(frames, rr, 1, column);
         if (packers.get(0) instanceof Maat maat) {
             maat.packing().accept(live(column));
             Variant variant = maat.variant();
             return variant.dtx() == Dtx.DTX5
-                    ? Dtx4.write5(table, unit, ring, variant.cap(), Dtx4.DEPTH)
-                    : Dtx4.write(table, unit, ring, variant.cap());
+                    ? Dtx4.write5(table, unit, ring, variant.cap(), Dtx4.DEPTH, multiple)
+                    : Dtx4.write(table, unit, ring, variant.cap(), multiple);
         }
-        return Dtx3.write(table, packers, unit, ring);
+        return Dtx3.write(table, packers, unit, ring, multiple);
     }
 
     /** What the payload of a tune's table defines, under DTX3, DTX4 or
      *  DTX5 (DTX SPEC.md 2.4 to 2.6): the variant, the ring, the unit, the
-     *  cap of DTX4 and DTX5 or 0, D of DTX5 or 0, a constant column's value
-     *  in its column, and a live column's stream bytes in its column, -1
-     *  in a constant column's. */
-    record Payload(int variant, int ring, int unit, int cap, int depth, long[] constants,
-                   int[] bytes) {
+     *  period multiple, the cap of DTX4 and DTX5 or 0, D of DTX5 or 0, a
+     *  constant column's value in its column, and a live column's stream
+     *  bytes in its column, -1 in a constant column's. */
+    record Payload(int variant, int ring, int unit, int multiple, int cap, int depth,
+                   long[] constants, int[] bytes) {
 
         /** The live columns. */
         int live() {
@@ -737,7 +773,7 @@ final class Tune {
             for (int c = 0; c < bytes.length; c++) {
                 bytes[c] = p.live(c) ? p.bytes(p.map()[c], size) : -1;
             }
-            return new Payload(variant, p.ring(), p.unit(), p.cap(),
+            return new Payload(variant, p.ring(), p.unit(), p.multiple(), p.cap(),
                     variant == Dtx.DTX5 ? p.depth() : 0, p.constants(), bytes);
         }
         Dtx3.Payload p = Dtx3.payload(table);
@@ -745,7 +781,8 @@ final class Tune {
         for (int c = 0; c < bytes.length; c++) {
             bytes[c] = p.live(c) ? p.bytes(p.map()[c], size) : -1;
         }
-        return new Payload(Dtx.DTX3, p.ring(), p.unit(), 0, 0, p.constants(), bytes);
+        return new Payload(Dtx.DTX3, p.ring(), p.unit(), p.multiple(), 0, 0, p.constants(),
+                bytes);
     }
 
     /** The state block a reader of this table needs, in bytes, as the
@@ -829,7 +866,8 @@ final class Tune {
         report.say("the table: " + Report.count(columns, "column", "columns") + " of "
                 + Report.count(frames, "row", "rows") + ", "
                 + Report.count((long) columns * frames, "byte", "bytes") + ", packed at unit "
-                + written.unit() + " through a ring of " + payload.ring() + chose
+                + written.unit() + (payload.multiple() > 1 ? " and period multiple "
+                + payload.multiple() : "") + " through a ring of " + payload.ring() + chose
                 + ", " + Report.count(payload.live(), "live column", "live columns")
                 + (payload.variant() == Dtx.DTX3 ? "" : ", as DTX" + payload.variant()
                 + (payload.cap() > 0 ? " under a cap of " + payload.cap() : "")
@@ -902,7 +940,12 @@ final class Tune {
      *  periods and at most what the player reaches with `live` live
      *  columns. */
     static int ringOf(int ring, int live, int columns, int unit) {
-        int period = period(columns, unit);
+        return ringOf(ring, live, columns, unit, 1);
+    }
+
+    /** The same at a period multiple of `multiple`. */
+    static int ringOf(int ring, int live, int columns, int unit, int multiple) {
+        int period = period(columns, unit, multiple);
         int nearest = Math.round((float) ring / period) * period;
         return Math.max(2 * period, Math.min(reach(live) / period * period, nearest));
     }

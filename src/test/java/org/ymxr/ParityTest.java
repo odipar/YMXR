@@ -189,6 +189,30 @@ final class ParityTest {
         }
     }
 
+    /** A dump packed at each period multiple in both trees, with its
+     *  report, under each variant; the one call and the two stages one
+     *  file; and the multiple's wrong calls (tools.md 3.2, 4.10). */
+    @Test
+    void aPeriodMultipleIsTheSameInBothTrees() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        byte[] structure = both("ym-to-ymxs", dump, "-silent");
+        for (String variant : List.of("-dtx3", "-dtx4", "-dtx5")) {
+            for (String multiple : List.of("-period2", "-period4")) {
+                byte[] tune = both("ym-to-ymxr", dump, variant, multiple);
+                assertArrayEquals(tune, both("ymxs-to-ymxr", structure, variant, multiple,
+                        "-silent"), variant + " " + multiple
+                        + ": the one call and the two stages write one file");
+            }
+        }
+        byte[] tune = both("ym-to-ymxr", dump, "-period2", "-silent");
+        assertEquals(2, same("ymxr-sndh", tune, "-period2").exit(),
+                "a tune file is packed already");
+        for (String wrong : List.of("-period", "-periodx", "-period3", "-period8")) {
+            assertEquals(2, same("ym-to-ymxr", dump, wrong).exit(), wrong);
+            assertEquals(2, same("ymxs-to-ymxr", structure, wrong).exit(), wrong);
+        }
+    }
+
     /** The starts outside rule 3(a) that the writer sets the place's reset
      *  on (SPEC.md 6), the one only the wrap makes a breach among them: one
      *  file and one report, the check's warnings in it. */

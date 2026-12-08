@@ -37,10 +37,11 @@ type Converted struct {
 	Frames []int
 }
 
-// Of is the dump converted with the tool's flags, -kK, -mN, -rRR or -r,
-// -copies[S], -dtx3, -dtx4 or -dtx5, -capT, as the tool does it.
+// Of is the dump converted with the tool's flags, -kK, -periodQ, -mN, -rRR
+// or -r, -copies[S], -dtx3, -dtx4 or -dtx5, -capT, as the tool does it.
 func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 	unit := Unit
+	multiple := 1
 	ring := ymxr.Choose
 	repeat := -1
 	once := false
@@ -60,6 +61,12 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 			unit, err = strconv.Atoi(flag[2:])
 		case strings.HasPrefix(flag, "-m"):
 			ring, err = strconv.Atoi(flag[2:])
+		case strings.HasPrefix(flag, ymxr.PeriodFlag):
+			multiple, err = strconv.Atoi(flag[len(ymxr.PeriodFlag):])
+			if err == nil && !ymxr.IsMultiple(multiple) {
+				return Converted{}, fmt.Errorf("the period multiple is 1, 2 or 4, not %d",
+					multiple)
+			}
 		case strings.HasPrefix(flag, "-copies"):
 			// the packer's, spelled as DTX's dtx-write spells it: a live
 			// column is packed with copies from its literal stream and
@@ -96,7 +103,7 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 				" tune plays once", song.LoopFrame))
 		}
 	}
-	flagsRead(said, args, unit, ring, repeat, once, copies, seconds, variant)
+	flagsRead(said, args, unit, multiple, ring, repeat, once, copies, seconds, variant)
 	sources := ymxr.Drums(song.Drums, song.Attributes&ym.Drums4Bit != 0)
 	padded, frames := ymxr.PadToUnit(ym.Of(song, sources, repeat, said), unit, said)
 	made, err := schema.Padded(padded, frames)
@@ -105,8 +112,8 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 	}
 	found(said, sources, made.Columns.Effects)
 	packers := ymxr.PackersOf(variant, copies, seconds)
-	written, err := ymxr.WriteNamed(made.Columns, made.Sources, song.PlayerHz, unit, ring,
-		packers, said, song.Name)
+	written, err := ymxr.WritePeriod(made.Columns, made.Sources, song.PlayerHz, unit,
+		multiple, ring, packers, said, song.Name)
 	if err != nil {
 		return Converted{}, err
 	}
@@ -123,7 +130,7 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 }
 
 // flagsRead says which flags the tool read and what each came to.
-func flagsRead(said *report.Report, args []string, unit, ring, repeat int,
+func flagsRead(said *report.Report, args []string, unit, multiple, ring, repeat int,
 	once, copies bool, seconds float64, variant ymxr.Variant) {
 	if !said.Says() {
 		return
@@ -138,6 +145,13 @@ func flagsRead(said *report.Report, args []string, unit, ring, repeat int,
 		asked = ", the default"
 	}
 	said.Row("-k, the unit", fmt.Sprintf("%d%s", unit, asked))
+	asked = ", the default"
+	for _, flag := range args {
+		if strings.HasPrefix(flag, ymxr.PeriodFlag) {
+			asked = ", asked for"
+		}
+	}
+	said.Row("-period, the multiple", fmt.Sprintf("%d%s", multiple, asked))
 	if ring == ymxr.Choose {
 		said.Row("-m, the ring", "the one the writer chooses, the default")
 	} else {

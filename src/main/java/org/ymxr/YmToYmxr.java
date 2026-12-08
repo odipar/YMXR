@@ -63,6 +63,7 @@ public final class YmToYmxr {
 
     static Converted convert(YmDump.Song song, List<String> flags, Report report) {
         int unit = UNIT;
+        int multiple = 1;
         int ring = Tune.CHOOSE;
         int repeat = -1;
         boolean once = false;
@@ -78,6 +79,13 @@ public final class YmToYmxr {
                 unit = Integer.parseInt(flag.substring(2));
             } else if (flag.startsWith("-m")) {
                 ring = Integer.parseInt(flag.substring(2));
+            } else if (flag.startsWith(Ymxs.Packing.PERIOD)) {
+                multiple = Integer.parseInt(flag.substring(Ymxs.Packing.PERIOD.length()));
+                int asked = multiple;
+                if (java.util.Arrays.stream(Tune.MULTIPLES).noneMatch(one -> one == asked)) {
+                    throw new IllegalArgumentException("the period multiple is 1, 2 or 4, not "
+                            + multiple);
+                }
             } else if (flag.startsWith("-copies")) {
                 // the packer's, spelled as DTX's dtx-write spells it: a
                 // live column is packed with copies from its literal stream
@@ -106,15 +114,15 @@ public final class YmToYmxr {
             }
         }
         read(report, song);
-        flagsRead(report, flags, unit, ring, repeat, once, copies, seconds, variant);
+        flagsRead(report, flags, unit, multiple, ring, repeat, once, copies, seconds, variant);
         Sources sources = new Sources(song);
         Padding.Padded padded = Padding.toUnit(Ym.read(song, sources, repeat, report), unit,
                 report);
         Schema.Made made = Schema.of(padded);
         Columns columns = made.columns();
         found(report, sources, columns);
-        Tune.Written written = Tune.write(columns, made.sources(), song.playerHz(), unit, ring,
-                Tune.packers(variant, copies, seconds), report, song.name());
+        Tune.Written written = Tune.write(columns, made.sources(), song.playerHz(), unit,
+                multiple, ring, Tune.packers(variant, copies, seconds), report, song.name());
         String said = Report.count(song.frames(), "frame", "frames") + " at "
                 + song.playerHz() + " Hz, " + Report.count(sources.count(), "source", "sources")
                 + ", effects " + Integer.toBinaryString(columns.effects) + ", repeats at "
@@ -145,12 +153,14 @@ public final class YmToYmxr {
     }
 
     /** The flags the tool read and what each came to. */
-    private static void flagsRead(Report report, List<String> flags, int unit, int ring, int repeat,
-                              boolean once, boolean copies, double seconds,
-                              Tune.Variant variant) {
+    private static void flagsRead(Report report, List<String> flags, int unit, int multiple,
+                                  int ring, int repeat, boolean once, boolean copies,
+                                  double seconds, Tune.Variant variant) {
         report.say("the flags: " + (flags.isEmpty() ? "none, so the defaults below"
                 : String.join(" ", flags)));
         report.row("-k, the unit", unit + (unit == UNIT ? ", the default" : ", asked for"));
+        report.row("-period, the multiple", multiple + (flags.stream().anyMatch(
+                f -> f.startsWith(Ymxs.Packing.PERIOD)) ? ", asked for" : ", the default"));
         report.row("-m, the ring", ring == Tune.CHOOSE
                 ? "the one the writer chooses, the default"
                 : Report.count(ring, "byte", "bytes") + ", asked for");
@@ -213,7 +223,7 @@ public final class YmToYmxr {
         Help.of("ym-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxr", flags, "-k", "-m", "-copies", "-r", "-dtx3", "-dtx4",
-                "-dtx5", "-cap");
+                "-dtx5", "-cap", Ymxs.Packing.PERIOD);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.ROWS);
         // The call is read before the input is, so a flag that is not a
         // number is an exit of 2 and standard input is left unread.

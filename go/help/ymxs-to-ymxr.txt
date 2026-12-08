@@ -9,6 +9,8 @@ for the set.
 
 flags:
   -kK         the unit the table packs at, 1, 2 or 4; 2 by default
+  -periodQ    a period of Q times the column count's rows, Q 1, 2 or 4;
+              1 by default
   -mN         the ring, the multiple of the period nearest N bytes;
               chosen by the writer by default
   -copies[S]  pack each live column with copies as well and keep the

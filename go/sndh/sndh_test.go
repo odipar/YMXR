@@ -9,6 +9,7 @@ import (
 
 	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/internal/built"
+	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/sndh"
 	"github.com/odipar/ymxr/go/ymxr"
 )
@@ -422,5 +423,26 @@ func TestTransformations(t *testing.T) {
 	}
 	if alone, _ := sndh.Transformations([][]byte{one}); !bytes.Equal(alone, one) {
 		t.Fatalf("one block is laid out as %x, not as %x", alone, one)
+	}
+}
+
+// A table of a period multiple of 2 goes into an image apart from one of 1:
+// the period is an image's (BINARIES.md 1.4).
+func TestTwoPeriodMultiplesBindToTwoImages(t *testing.T) {
+	one, err := built.File(built.Unmapped(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	packed, err := ymxr.PackPeriod(built.Unmapped(), built.Sources(), 50, 1, 2, ymxr.Choose,
+		ymxr.Plain(), report.Quiet(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	set, err := sndh.Bind([][]byte{one, packed.File})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(set.Images) != 2 || !strings.Contains(set.Shapes[1], ", period multiple 2") {
+		t.Fatalf("%d images, shapes %q", len(set.Images), set.Shapes)
 	}
 }
