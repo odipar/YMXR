@@ -528,8 +528,9 @@ Init records whether the first frame is left to play, and each frame
 the advance runs whether the next one is; after a frame play runs, the
 advance tests the next frame before it runs one.
 
-A *ring* is a header of 16 bytes on an even address and the ring's bytes,
-which the host provides and keeps from init to exit:
+A *ring*, the ring of frame commands, is a header of 16 bytes on an even
+address and the ring's bytes, which the host provides and keeps from init
+to exit:
 
 | offset | bytes | what it is |
 |---|---|---|
@@ -1096,17 +1097,19 @@ Stop leaves each explicit timer the host has as it is.
 
 **5.4 An SNDH host.** It loads the file on an even address, calls init
 with `d0.w` the subtune, 1 to `N`, calls play at the rate of the clock
-tag, and calls exit at the end; it reads the end of a tune that plays
-once in the state byte (2.4). The clock tag names the clock an SNDH host
-under TOS calls play from: `TC` Timer C, and `!V` the VBL, written where
-the set claims Timer C or the VBL is selected (3.2, 3.3 step 5). The
-`FLAG` letters list the timers the set claims. A host that ticks from a
-timer selects one outside those claims. Under `TC` the program of 4
-installs a Timer C handler where its flags and the display select Timer
-C (4.3, 4.7), and arms the timer at the `ticks` of 4.10. It adds the
-rate to an accumulator on each tick and calls play for each `ticks` the
-accumulator reaches (4.7, 4.8). It restores the vector at exit (4.6 step
-6). Under `!V` it calls play from the VBL (4.3).
+tag, and calls exit at the end; it reads the end of a tune that plays once
+in the state byte (2.4). The clock tag names the clock an SNDH host under
+TOS calls play from: `TC` Timer C, and `!V` the VBL, written where the set
+claims Timer C or the VBL is selected (3.2, 3.3 step 5). The `FLAG`
+letters list the timers the set claims. A host that ticks from a timer
+selects one outside those claims. Under `TC` the program of 4 installs a
+Timer C handler where its flags and the display select Timer C (4.3, 4.7),
+and arms the timer at the `ticks` of 4.10. It adds the rate to an
+accumulator on each tick and calls play for each `ticks` the accumulator
+reaches (4.7, 4.8). It restores the vector at exit (4.6 step 6). Under
+`!V` it calls play from the VBL (4.3). A host of a buffered core (2.12)
+also passes a ring's header to init in `a4`, and calls the advance init
+returns in `a0` from its main loop; buffered.md describes the host's side.
 
 **5.5 A player that reads a row through a displacement.** A tick reads
 its row through a signed word displacement from the instruction that
