@@ -122,12 +122,13 @@ type Pieces struct {
 	Fields []Field
 }
 
-var move = regexp.MustCompile(`^([a-z][a-z0-9]*_[0-9]+)([+-][0-9]+)$`)
+var move = regexp.MustCompile(`^([a-z][a-z0-9]*_[0-9]+)(?:\.\.([a-z][a-z0-9]*_[0-9]+))?([+-][0-9]+)$`)
 
 // ReadPieces is the table in that text: a line a piece, a mask, a twin,
 // an align and a field.
 func ReadPieces(text string) (Pieces, error) {
 	var table Pieces
+	index := map[string]int{}
 	for _, line := range strings.Split(text, "\n") {
 		word := strings.Split(line, " ")
 		switch {
@@ -164,14 +165,28 @@ func ReadPieces(text string) (Pieces, error) {
 			if err1 != nil || err2 != nil {
 				return Pieces{}, fmt.Errorf("a line of a table reads %s", line)
 			}
+			for k := len(index); k < len(table.Pieces); k++ {
+				index[table.Pieces[k].Name] = k
+			}
 			moves := map[string]int{}
 			for _, one := range word[3:] {
 				m := move.FindStringSubmatch(one)
-				if m == nil {
+				from, ok1 := 0, false
+				to, ok2 := 0, false
+				if m != nil {
+					from, ok1 = index[m[1]]
+					to, ok2 = from, ok1
+					if m[2] != "" {
+						to, ok2 = index[m[2]]
+					}
+				}
+				if !ok1 || !ok2 || to < from {
 					return Pieces{}, fmt.Errorf("a field's move reads %s", one)
 				}
-				c, _ := strconv.Atoi(m[2])
-				moves[m[1]] = c
+				c, _ := strconv.Atoi(m[3])
+				for k := from; k <= to; k++ {
+					moves[table.Pieces[k].Name] = c
+				}
 			}
 			table.Fields = append(table.Fields, Field{at, width, moves})
 		case line != "":
@@ -202,13 +217,29 @@ func (t Pieces) Text() string {
 	}
 	for _, f := range t.Fields {
 		fmt.Fprintf(&out, "field %d %d", f.At, f.Width)
-		names := make([]string, 0, len(f.Moves))
-		for name := range f.Moves {
-			names = append(names, name)
-		}
-		sort.Strings(names)
-		for _, name := range names {
-			fmt.Fprintf(&out, " %s%+d", name, f.Moves[name])
+		// A run of pieces in the table's order with one coefficient is
+		// one word, first..last+c.
+		first, last, c := -1, -1, 0
+		for i := 0; i <= len(t.Pieces); i++ {
+			move, ok := 0, false
+			if i < len(t.Pieces) {
+				move, ok = f.Moves[t.Pieces[i].Name]
+			}
+			if ok && first >= 0 && i == last+1 && move == c {
+				last = i
+				continue
+			}
+			if first >= 0 {
+				fmt.Fprintf(&out, " %s", t.Pieces[first].Name)
+				if last > first {
+					fmt.Fprintf(&out, "..%s", t.Pieces[last].Name)
+				}
+				fmt.Fprintf(&out, "%+d", c)
+			}
+			first, last, c = -1, i, 0
+			if ok {
+				first, c = i, move
+			}
 		}
 		out.WriteString("\n")
 	}

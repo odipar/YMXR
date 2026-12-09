@@ -1,0 +1,55 @@
+package sndh_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/odipar/ymxr/go/binaries"
+	"github.com/odipar/ymxr/go/sndh"
+)
+
+// Each carried table reads and writes back as the same text, its fields'
+// runs of pieces included, and a run reads as a move a piece.
+func TestPiecesReadBack(t *testing.T) {
+	runs := 0
+	for _, core := range binaries.All() {
+		if !strings.HasPrefix(core, "YMXR_sndh") {
+			continue
+		}
+		text, err := binaries.Read(strings.TrimSuffix(core, ".bin") + ".pieces")
+		if err != nil || text == nil {
+			t.Fatalf("%s: no table: %v", core, err)
+		}
+		table, err := sndh.ReadPieces(string(text))
+		if err != nil {
+			t.Fatalf("%s: %v", core, err)
+		}
+		if table.Text() != string(text) {
+			t.Errorf("%s: the table writes back as other text", core)
+		}
+		runs += strings.Count(string(text), "..")
+	}
+	if runs == 0 {
+		t.Errorf("no table has a run of pieces")
+	}
+}
+
+func TestPiecesRun(t *testing.T) {
+	text := "piece a_1 0 2\npiece b_1 2 4\npiece c_1 4 6\nfield 8 2 a_1..b_1+1 c_1-2\n"
+	table, err := sndh.ReadPieces(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	moves := table.Fields[0].Moves
+	if len(moves) != 3 || moves["a_1"] != 1 || moves["b_1"] != 1 || moves["c_1"] != -2 {
+		t.Errorf("the moves read %v", moves)
+	}
+	if table.Text() != text {
+		t.Errorf("the table writes back as %q", table.Text())
+	}
+	for _, bad := range []string{"b_1..a_1+1", "a_1..d_1+1", "d_1+1"} {
+		if _, err := sndh.ReadPieces("piece a_1 0 2\npiece b_1 2 4\nfield 8 2 " + bad + "\n"); err == nil {
+			t.Errorf("%s reads", bad)
+		}
+	}
+}

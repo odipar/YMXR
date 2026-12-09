@@ -380,7 +380,7 @@ piece square0_1 5626 5654
 mask 8776 square
 twin square0_2 square0_1
 align lt0_1 28 13850 0
-field 5194 2 effect0_1+1 effect1_1+1 effect2_1+1
+field 52 2 claims_8..effect3_6+1
 ```
 
 A `piece` line is the piece's name, its first byte and the byte past its
@@ -398,10 +398,12 @@ the offset of the word of `ymxr_refat` that is N; for `align_1` B is 0,
 A the offset of `ymxr_tick0` and N 0. A `field` line is a value of the
 core that moves where a piece is left out: its offset, its width in
 bytes, a word or a byte, and for each piece whose end it refers across,
-the piece's name and the coefficient c. The value is signed, and a link
-that leaves out a piece of L bytes moves it by -c times L: a
-displacement through the program counter, a branch, or a difference of
-two labels in a table.
+the piece's name and the coefficient c. A run of pieces that follow one
+another in the table's `piece` lines with one coefficient is one word:
+the first piece's name, `..`, the last piece's name and c. The value is
+signed, and a link that leaves out a piece of L bytes moves it by -c
+times L: a displacement through the program counter, a branch, or a
+difference of two labels in a table.
 
 The build cuts the table with pads. It assembles the core once with the
 pieces marked, reads each piece's labels from rmac's listing, and then
