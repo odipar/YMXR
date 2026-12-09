@@ -493,10 +493,9 @@ ymxr_wat        equ     ymxr_owat+2
 ymxr_lim        equ     ymxr_olim+2
 
 ; WS_LEFT for the next frame, a0 the workspace: set where the play call
-; runs it, by WS_MODE: 0, none; 1, a frame with a start pending or whose
-; row sets a target, a source, a control, a mapping or a cut column of an
-; effect the tune runs (ymxr_probe); 2, every frame. The condition codes
-; from WS_LEFT; d0, d1 and a1 clobbered.
+; runs it, by WS_MODE: 0, none; 1, a frame whose row reaches a path that
+; writes a handler or a timer directly (ymxr_probe); 2, every frame. The
+; condition codes from WS_LEFT; d0, d1 and a1 clobbered.
 ymxr_needs:     move.b  WS_MODE(a0),d0
                 beq.s   .set
                 subq.b  #1,d0
@@ -523,7 +522,10 @@ ymxr_needs:     move.b  WS_MODE(a0),d0
                 .if     YMXR_DEFER|YMXR_MAP
 ; The columns of the row at a1 that send a frame to the play call, or'ed
 ; into d1, whose bit 7 is then set where the row sets one: each a read
-; site init writes as it writes the frame's (play.S, ymxr_sites).
+; site init writes as it writes the frame's (play.S, ymxr_sites). With
+; the deferred start, and in a tune that cuts a source, a frame is left to
+; play where the row sets the target, the source, the control, the
+; mapping or the cut column of an effect the tune runs.
                 .macro  PROBE   col
 p\{col}:
                 or.b    $7FFF(a1),d1
@@ -543,7 +545,53 @@ p\{col}:
                 .endif
 ymxr_pn\eff:
                 .endm
-ymxr_probe:     moveq   #0,d1
+                .if     YMXR_DEFER=0
+; With the lookup alone, the paths without commands are the remap and the
+; place's reset of a source of several columns through a mapping, whose
+; handler the reset reads through the vector. A frame is left to play
+; where the row of an effect the tune runs sets its mapping column with
+; the source column unset, or sets bit 5 of its control column and starts
+; no source while such a source runs. d1 is -1 for such a frame, and 0 or
+; more otherwise.
+                .macro  PROBEM  eff,cs,cc,cm
+                btst    #\eff,WS_EFFECTS(a0)
+                beq.s   ymxr_pm\eff
+ps\{cs}:
+                move.b  $7FFF(a1),d1            ; the source column
+                cmp.b   #$80,d1
+                bhi.s   ymxr_pm\eff             ; a start
+                tst.b   d1
+                bmi.s   ymxr_pk\eff             ; a stop
+pm\{cm}:
+                move.b  $7FFF(a1),d1            ; the mapping column: a remap
+                bmi.w   ymxr_pleft
+ymxr_pk\eff:
+pv\{cc}:
+                move.b  $7FFF(a1),d1            ; the control column: the
+                and.b   #$A0,d1                 ; set bit and bit 5
+                cmp.b   #$A0,d1
+                bne.s   ymxr_pm\eff
+                cmp.b   #2,WS_FX+(\eff*FX_SIZE)+FX_SHAPE(a0)
+                blt.s   ymxr_pm\eff             ; one column, or a square
+                tst.b   WS_FX+(\eff*FX_SIZE)+FX_RUN(a0)
+                bne.w   ymxr_pleft              ; through a mapping
+ymxr_pm\eff:
+                .endm
+ymxr_probe:     btst    #6,WS_EFFECTS(a0)       ; a tune that cuts a source
+                bne.w   ymxr_pall
+                PROBEM  0,_15,_16,_30
+                PROBEM  1,_19,_20,_31
+                PROBEM  2,_23,_24,_32
+                PROBEM  3,_27,_28,_33
+                moveq   #0,d1
+                rts
+ymxr_pleft:     moveq   #-1,d1
+                rts
+ymxr_pall:
+                .else
+ymxr_probe:
+                .endif
+                moveq   #0,d1
                 PROBEFX 0,_14,_15,_16,_30,_34
                 PROBEFX 1,_18,_19,_20,_31,_35
                 PROBEFX 2,_22,_23,_24,_32,_36
@@ -553,9 +601,8 @@ ymxr_probe:     moveq   #0,d1
 
 ; WS_MODE and WS_LEFT at init, a6 the workspace: 2 for a tune that copies
 ; from frame or syncs a voice; 1 for any other in a player with the
-; deferred start or the lookup, whose frame reads the vector to find the
-; running handler and writes a square's level as the frame runs; 0 for
-; any other. ymxr_omode and ymxr_amode the instructions at ymxr_oone and
+; deferred start or the lookup, some of whose paths write a handler or a
+; timer directly (ymxr_probe); 0 for any other. ymxr_omode and ymxr_amode the instructions at ymxr_oone and
 ; ymxr_aleft where WS_MODE is 0, and short branches to ymxr_oneeds and
 ; ymxr_aneeds where it is not. Every register kept.
 ymxr_modes:     movem.l d0-d1/a0-a1,-(sp)
@@ -709,6 +756,9 @@ ymxr_xat:       bra.w   ymxr_bend               ; C_END
                 bra.w   .square
                 bra.w   .tick
                 bra.w   .one
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+                bra.w   .fill
+                .endif
 .ended:         subq.l  #2,a1
                 moveq   #-1,d0
                 rts
@@ -854,6 +904,21 @@ ymxr_xat:       bra.w   ymxr_bend               ; C_END
                 move.w  (sp)+,sr
                 suba.l  a4,a4
                 NEXT
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+; A fallback page filled through a transformation (C_FILL), with
+; interrupts on: the page, the transformation and the fill kind
+; (lookup_pages.S, ymxr_lfill).
+.fill:          movea.l (a1)+,a4
+                moveq   #0,d0
+                move.b  (a1)+,d0
+                move.b  (a1)+,d5
+                movem.l a1-a2,-(sp)
+                bsr     ymxr_tab
+                bsr     ymxr_fill
+                movem.l (sp)+,a1-a2
+                suba.l  a4,a4
+                NEXT
+                .endif
 ; The register block (C_REGS), and the exit at C_END, which follows it
 ; in most frames.
 .more:          jmp     (a2,d0.w)

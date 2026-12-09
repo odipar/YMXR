@@ -27,6 +27,7 @@ C_ENDED         equ     60              ; the tune has played its last row
 C_SQUARE        equ     64              ; a square's start, 22 bytes
 C_TICK          equ     68              ; a general handler's start, 30 or 34
 C_ONE           equ     72              ; a start of one row, 10 bytes
+C_FILL          equ     76              ; page.l, transformation.b, kind.b
 
 ; 1 around the writes of code that runs in a frame the play call runs
 ; alone, a start of the deferred player or the lookup, copy from frame and

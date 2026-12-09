@@ -9,6 +9,11 @@
 ; instance's page byte, at FX_LBYTE, plus its high byte times 256: FX_LHIGH,
 ; and 2 more a bank and 1 more for the bank's page 1. Preserves every
 ; register.
+;
+; In the advance of a buffered player a frame in the ring may still run
+; the instance on the page, so the page is filled at once only where the
+; ring has no frame; otherwise the advance appends C_FILL, and the play
+; call fills the page when it executes the frame (buffer.S).
                 PIECE   lookup_3
 ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
                 tst.b   FX_LFB(a3)              ; an effect without one: no
@@ -22,6 +27,20 @@ ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
                 adda.w  d3,a4                   ; word, the page past it
                 move.w  d5,d0
                 lsr.w   #8,d0                   ; the transformation
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                btst    #0,ymxr_direct(pc)      ; the advance, and the ring
+                bne.s   .now                    ; has a frame
+                movea.l ymxr_phead+2(pc),a2
+                move.w  RG_READ(a2),d1
+                cmp.w   RG_WRITE(a2),d1
+                beq.s   .now
+                move.w  #C_FILL,(a6)+
+                move.l  a4,(a6)+
+                move.b  d0,(a6)+
+                move.b  d5,(a6)+
+                bra.s   .none
+.now:
+                .endif
                 bsr     ymxr_tab
                 bsr     ymxr_fill
 .none:          movem.l (sp)+,d0-d1/d3/a2/a4

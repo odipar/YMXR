@@ -44,6 +44,9 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        and its largest frame against
                                        FRAME_MAX; with -defer and -map
                                        the players with those switches
+       test_ymxr.py -ticked [tunes]    the same with the ticks fired
+                                       between play calls and eight
+                                       frames in the ring ahead of play
        test_ymxr.py -split [tunes]     the cycles of the buffered core's
                                        play call and advance against the
                                        play call without the ring,
@@ -7582,6 +7585,99 @@ def advance_runs(names):
                                                                largest[1]))
 
 
+# The frames -ticked keeps in the ring ahead of play.
+TICKED_AHEAD = 8
+
+
+def ticked_runs(names):
+    """The buffered player against the player without the ring with the
+    ticks fired (-ticked), each tune of the conformance kit and the
+    corpus, or the tunes named: init of both, with a ring of
+    ADVANCE_BYTES for the buffered one, the advance for TICKED_AHEAD
+    frames, then each frame the advance for one frame, play on both and
+    each tick due in the frame on both, in the order of the timers the
+    player without the ring programs. Each play call and each tick of the
+    buffered player writes the chip and the MFP as the other's does, so a
+    frame the advance ran ahead reads at play the place and the half a
+    tick left. A line names each tune whose advance added no frame in
+    some frame, with the count. A tune whose init reports -1 under the
+    player without the ring is left out. -abs runs the players that read
+    an absolute address, and -defer and -map the players with the
+    deferred start and the lookup."""
+    defines = (([] if PCREL else ["-dYMXR_PCREL=0"]) + ([DEFER_ON] if DEFER else [])
+               + ([MAP_ON] if MAP else []))
+    plain_code, plain_symbols = build(defines)
+    code, symbols = build(defines + [BUF_ON])
+    work = tempfile.mkdtemp(prefix="ymxr-ticked")
+    if not names:
+        kit = os.path.join(ROOT, "doc", "conformance", "tunes")
+        names = sorted(os.path.join(kit, n) for n in os.listdir(kit) if n.endswith(".ymxr"))
+        if os.path.isdir(CORPUS):
+            names += sorted(os.path.join(CORPUS, n) for n in os.listdir(CORPUS)
+                            if os.path.isfile(os.path.join(CORPUS, n)))
+    workspace = WORK + 0x100
+    played, ticks, failed = 0, 0, []
+    for path in names:
+        name = os.path.basename(path)
+        try:
+            file, _ = convert(path, work)
+        except AnotherFormat:
+            continue
+        bound = bind(file, work)
+        if bound is None:
+            continue
+        tune = Tune(bound, work)
+        plain = Machine(plain_code, plain_symbols, bound)
+        if plain.call("init", a0=FILE, a1=workspace) != 0:
+            continue
+        ringed = Machine(code, symbols, bound)
+        ringed.mu.mem_write(ADVANCE_HEAD, struct.pack(">IIHHI", ADVANCE_RING, ADVANCE_BYTES,
+                                                      0, 0, 0))
+        assert ringed.call("init", a0=FILE, a1=workspace, a3=ADVANCE_HEAD) == 0, \
+            "%s: init of the buffered player reports -1" % name
+        played += 1
+        timers = Timers.of_machine(plain, tune.effects, claims_of(
+            plain, workspace, plain_symbols, tune.claim_list is not None))
+        timers.apply(plain.mfp)
+        clocks = MFP_CLOCK / tune.rate
+        ringed.call("advance", a0=workspace, d0=TICKED_AHEAD)
+        none, wrote = 0, None
+        for frame in range(ADVANCE_FRAMES):
+            if ringed.call("advance", a0=workspace, d0=1) == 0:
+                none += 1
+            one = plain.call("play", a0=workspace)
+            other = ringed.call("play", a0=workspace)
+            if (one, plain.psg, plain.mfp) != (other, ringed.psg, ringed.mfp):
+                wrote = "frame %d differs: %r against %r" % (
+                    frame, (one, plain.psg[:6], plain.mfp[:6]),
+                    (other, ringed.psg[:6], ringed.mfp[:6]))
+                break
+            if one == 0xFFFFFFFF:
+                break
+            timers.apply(plain.mfp)
+            for i in timers.due(clocks):
+                plain.interrupt(TIMER[i]["vector"])
+                ringed.interrupt(TIMER[i]["vector"])
+                ticks += 1
+                if (plain.psg, plain.mfp) != (ringed.psg, ringed.mfp):
+                    wrote = "frame %d, a tick of effect %d differs: %r against %r" % (
+                        frame, i, (plain.psg, plain.mfp), (ringed.psg, ringed.mfp))
+                    break
+                timers.apply(plain.mfp)
+            if wrote:
+                break
+        if wrote:
+            failed.append(name)
+            print("%-40s %s" % (name, wrote))
+        elif none:
+            print("%-40s %d frames with no frame added" % (name, none))
+    shutil.rmtree(work, ignore_errors=True)
+    if failed:
+        raise SystemExit("-ticked: %s differ" % ", ".join(failed))
+    return ("%d tunes, %d ticks: the buffered player writes each frame and each tick as the"
+            " player without the ring" % (played, ticks))
+
+
 # The frames -split counts a tune for, and the kit's tunes it plays on the
 # players with the deferred start and the lookup where it names no tune.
 SPLIT_FRAMES = 3000
@@ -10042,6 +10138,9 @@ def main():
         return
     if "-advance" in sys.argv:
         print(advance_runs([a for a in sys.argv[1:] if not a.startswith("-")]))
+        return
+    if "-ticked" in sys.argv:
+        print(ticked_runs([a for a in sys.argv[1:] if not a.startswith("-")]))
         return
     if "-split" in sys.argv:
         print(split_runs([a for a in sys.argv[1:] if not a.startswith("-")]))

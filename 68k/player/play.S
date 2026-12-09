@@ -684,6 +684,14 @@ ymxr_sites:
                 dc.w    p_32-ymxr_frame+2,32,p_33-ymxr_frame+2,33
                 dc.w    p_34-ymxr_frame+2,34,p_35-ymxr_frame+2,35
                 dc.w    p_36-ymxr_frame+2,36,p_37-ymxr_frame+2,37
+                .if     YMXR_DEFER=0
+                dc.w    ps_15-ymxr_frame+2,15,ps_19-ymxr_frame+2,19
+                dc.w    ps_23-ymxr_frame+2,23,ps_27-ymxr_frame+2,27
+                dc.w    pv_16-ymxr_frame+2,16,pv_20-ymxr_frame+2,20
+                dc.w    pv_24-ymxr_frame+2,24,pv_28-ymxr_frame+2,28
+                dc.w    pm_30-ymxr_frame+2,30,pm_31-ymxr_frame+2,31
+                dc.w    pm_32-ymxr_frame+2,32,pm_33-ymxr_frame+2,33
+                .endif
                 .endif
                 .endif
 ymxr_sites_end:

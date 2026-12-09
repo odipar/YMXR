@@ -245,13 +245,30 @@ ymxr_widereset:
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; the effect's record
                 cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
-                beq.s   .moves                  ; row 0 and moves no place
+                BRS     eq,.moves               ; row 0 and moves no place
                 movem.l a1-a2,-(sp)
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+; In a buffered player the advance reads the identity's handler by its
+; shape, since the vector is written at play: the frame of a source that
+; runs through a mapping is left to play (buffer.S, ymxr_probe), and reads
+; the vector.
+                btst    #0,ymxr_direct(pc)
+                bne.s   .vec
+                moveq   #0,d0
+                move.b  FX_SHAPE(a3),d0
+                add.w   d0,d0
+                lea     ymxr_shapes(pc),a5
+                adda.w  -4(a5,d0.w),a5          ; the kind's table
+                add.w   d3,d3
+                adda.w  (a5,d3.w),a5            ; and the effect's handler
+                bra.s   .handler
+.vec:
+                .endif
                 lea     ymxr_timers(pc),a5
                 lsl.w   #3,d3
                 movea.w (a5,d3.w),a5
                 movea.l (a5),a5                 ; the running handler
-                bsr     ymxr_kindof             ; d0 the lookup kind, d1 the
+.handler:       bsr     ymxr_kindof             ; d0 the lookup kind, d1 the
                 tst.b   FX_RUN(a3)              ; identity's
                 bne.s   .kind
                 move.w  d1,d0
@@ -261,6 +278,30 @@ ymxr_widereset:
                 move.w  KD_LASTP(a2),d5
                 move.w  KD_COLS(a2),d4
                 lea     FX_FIRST(a3),a1         ; a column's place at row 0
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                move.l  a4,-(sp)                ; a4 the address a command
+                LOCK                            ; writes
+.col:           moveq   #0,d1
+                move.w  KD_PTR(a2),d1
+                move.l  (a1)+,d0
+                lea     (a5,d1.w),a4
+                .if     YMXR_PCREL
+                sub.l   a5,d0
+                sub.l   d1,d0
+                PUTW    d0,(a4)
+                .else
+                PUTL    d0,(a4)
+                .endif
+                addq.l  #4,a2
+                dbra    d4,.col
+                tst.w   d5                      ; counted: the last row's
+                beq.s   .reset                  ; place, row R - 1
+                WLAST
+                lea     (a5,d5.w),a4
+                PUTW    d0,(a4)
+.reset:         UNLOCK
+                movea.l (sp)+,a4
+                .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
 .col:           moveq   #0,d1
@@ -280,6 +321,7 @@ ymxr_widereset:
                 WLAST
                 move.w  d0,(a5,d5.w)
 .reset:         move.w  (sp)+,sr
+                .endif
                 movem.l (sp)+,a1-a2
 .moves:         rts
                 .else
