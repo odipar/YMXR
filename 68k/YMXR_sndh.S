@@ -51,8 +51,8 @@
 ;   +28  patched subtune-table offset: word count, then one long per tune
 ;   +32  patched workspace offset
 ;   +36  with lookup support, the patched page area's offset, or 0 where
-;        the file reserves no area; in a buffered core, the largest frame
-;        in bytes, a word, FRAME_MAX
+;        the file reserves no area; in a buffered core, the most bytes of
+;        a frame and the long after it, a word, FRAME_MAX
 ;
 ; Lean ticks require host MFP handlers without nesting and player control
 ; of the vector register. Program-counter reads require sources within
@@ -99,7 +99,7 @@ sndh_work:      dc.l    0
 sndh_pages:     dc.l    0               ; the page area (BINARIES.md 3.1)
                 .endif
                 .if     YMXR_BUFFERED
-                dc.w    FRAME_MAX       ; the largest frame, in bytes
+                dc.w    FRAME_MAX       ; a frame and a long, in bytes
                 .endif
 
 ; The kept state of the timers, in timer order A, B, C, D.

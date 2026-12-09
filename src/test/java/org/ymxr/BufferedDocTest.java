@@ -227,11 +227,20 @@ final class BufferedDocTest {
                 sizes.putIfAbsent(Integer.parseInt(row[0]), Integer.parseInt(row[1]));
             }
         }
-        int[][] frames = {{0, 84}, {84, 24}};
+        int[][] frames = {{0, 88}, {88, 28}};
         String[] markers = {"| offset | bytes | command | what it does at play |", "| offset | bytes | command |"};
+        Matcher ring = Pattern.compile("with the ring at \\$([0-9A-F]+)").matcher(buffered.replaceAll("\\s+", " "));
+        assertTrue(ring.find(), "buffered.md has the ring's address in the rig");
+        long base = Long.parseLong(ring.group(1), 16);
         for (int f = 0; f < frames.length; f++) {
-            int offset = frames[f][0];
-            for (String[] row : table(buffered, markers[f])) {
+            List<String[]> rows = table(buffered, markers[f]);
+            String[] first = rows.get(0);
+            assertEquals(frames[f][0], Integer.parseInt(first[0]), "frame " + f + ": its long first");
+            long block = Long.parseLong(first[1].replace("`", "").replace(" ", ""), 16);
+            assertTrue(first[2].startsWith("the long"), "frame " + f + ": its long first");
+            int offset = frames[f][0] + 4;
+            int regs = -1;
+            for (String[] row : rows.subList(1, rows.size())) {
                 assertEquals(offset, Integer.parseInt(row[0]), "frame " + f + ": a command after the one before it");
                 String hex = row[1].replace("`", "").replace(" ", "");
                 int length = hex.length() / 2;
@@ -241,15 +250,17 @@ final class BufferedDocTest {
                 if (code == 56) {
                     int n = -(short) Integer.parseInt(hex.substring(4, 8), 16) / 6;
                     assertEquals(4 + 2 * n, length, "frame " + f + " at " + offset + ": a register block of " + n);
+                    regs = offset;
                 } else {
                     assertEquals(sizes.get(code), length, "frame " + f + " at " + offset + ": command " + code);
                 }
                 offset += length;
             }
             assertEquals(frames[f][0] + frames[f][1], offset, "frame " + f + " is " + frames[f][1] + " bytes");
+            assertEquals(base + regs, block, "frame " + f + ": its long is the address of its command 56");
         }
         String prose = buffered.replaceAll("\\s+", " ");
-        assertTrue(prose.contains("`YMXR_sndh-buf.bin` is 84 bytes"));
-        assertTrue(prose.contains("five registers, 24 bytes"));
+        assertTrue(prose.contains("`YMXR_sndh-buf.bin` is 88 bytes"));
+        assertTrue(prose.contains("five registers, 28 bytes"));
     }
 }

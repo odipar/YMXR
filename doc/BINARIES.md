@@ -302,8 +302,8 @@ with `-buf` before `.bin`, assembled with the ring of frame commands,
 `YMXR_BUFFERED=1` (2.12). Its flags word is the original plus 128:
 `YMXR_sndh-buf.bin` reads 132, and
 `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217. `YMXR_sndh-buf.bin` is
-6,672 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
-6,568 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
+6,734 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
+6,630 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
 buffered core linked for the set alone (LINKER.md).
 
 Every core reads the claim list of a bound tune (1.5 step 7) and performs
@@ -342,7 +342,7 @@ bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
-| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`: the most bytes of one frame's commands (2.12), 768 |
+| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`: the most bytes of a frame and the long after it (2.12), 768 |
 | 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`, 768 |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
@@ -536,7 +536,7 @@ to exit:
 |---|---|---|
 | 0 | 4 | the address of the ring's first byte, even |
 | 4 | 4 | the ring's bytes, `FRAME_MAX` + 2 to 65,536 |
-| 8 | 2 | the read index: the offset of the next command play executes |
+| 8 | 2 | the read index: the offset of the next frame play executes |
 | 10 | 2 | the write index: the offset past the last frame the advance appended |
 | 12 | 1 | busy: -1 while an advance runs frames, 1 while it tests the next frame, 2 where play runs a frame during that test, 0 otherwise |
 | 13 | 3 | 0 |
@@ -566,37 +566,40 @@ busy, then for each frame:
 0. Where the frame is left to play: stop. A play call between the test
    above and the write of busy runs the frame, so the advance tests
    again.
-1. Where the write index is at or below the limit, the frame goes at
-   the write index. Otherwise read the read index, and where the ring is
-   empty write 0 to both indices. Where the write index is then at or
-   past the read index: where `FRAME_MAX` + 2 bytes or more are left from
-   the write index to the ring's end, the frame goes at the write index,
-   and the limit is the ring's bytes less `FRAME_MAX` + 2; otherwise,
-   where the read index is above `FRAME_MAX`, write the command of the
-   wrap at the write index, the frame goes at the ring's first byte, and
-   the limit is the read index less `FRAME_MAX` + 1. Where the write
-   index is below the read index and the read index less the write index
-   is above `FRAME_MAX`, the frame goes at the write index, and the limit
-   is the read index less `FRAME_MAX` + 1. Otherwise the ring is full:
-   stop.
+1. Where the write index is at or below the limit, the frame goes at the
+   write index. Otherwise read the read index, and where the ring is empty
+   write 0 to both indices. Where the write index is then at or past the
+   read index: where `FRAME_MAX` + 2 bytes or more are left from the write
+   index to the ring's end, the frame goes at the write index, and the
+   limit is the ring's bytes less `FRAME_MAX` + 2; otherwise, where the
+   read index is above `FRAME_MAX`, the frame's long goes at the write
+   index and the command of the wrap after it, the frame's commands go at
+   the ring's first byte, and the limit is the read index less
+   `FRAME_MAX` + 1. Where the write index is below the read index and the
+   read index less the write index is above `FRAME_MAX`, the frame goes at
+   the write index, and the limit is the read index less `FRAME_MAX` + 1.
+   Otherwise the ring is full: stop.
 2. Run the frame procedure for the next row, its writes appended as
-   commands, then the command of the end of a frame.
+   commands after the frame's long, with the address of its command 56
+   written to the long, then the command of the end of a frame.
 3. Write the write index past the frame.
 
 The advance stops after a frame of the last row of a tune that plays
 once, whose last command is the command of the end of the tune, and
-clears busy at its return; each advance after it returns 0.
+clears busy at its return; each advance after it returns 0. The long of
+a frame of the end of the tune alone is 0.
 
 Play executes one frame: where the ring is empty and busy is -1, it
 returns with the chip and the timers as they are, and where the ring is
 empty otherwise, it runs the next frame. A frame play runs appends no
 command: each write is made as the frame procedure reaches it, except
-the register writes of steps 4 to 8, which go to the ring's first bytes
-and to the chip at the end of step 8. Play then writes 2 to a busy of 1,
-and the ring is left empty; after the last row of a tune that plays once,
-the ring has the command of the end of the tune at its first byte, the
-read index 0 and the write index 2, written in one long write. Otherwise
-play executes the commands to the end of the frame and writes the read
+the register writes of steps 4 to 8, which go to the ring's bytes past
+its first long and to the chip at the end of step 8. Play then writes 2
+to a busy of 1, and the ring is left empty; after the last row of a tune
+that plays once, the ring has a long of 0 at its first byte and the
+command of the end of the tune after it, the read index 0 and the write
+index 6, written in one long write. Otherwise play executes the frame's
+commands from past its long to the end of the frame and writes the read
 index past it; at the end of the tune it reports -1 (2.9). Exit empties
 the ring and restores the timers play has claimed (5.3).
 
@@ -624,8 +627,18 @@ A command is a word, its code, then its operands:
 | 68 | handler, a long; vector, a word; target, a word, its high byte; where, a long; shape, a word; first, a long; R, a long; place and loop cell, each a word with `YMXR_PCREL`, a long without; loop word, a word | a general handler's start, at level 7: the target written to the handler at the address; the place plus the row command 32 reads from where, shape, first and R, or plus 0 where where is 0; the loop cell, and the loop word before it; then the handler's address to the vector |
 | 72 | handler, a long; vector, a word; target, a byte; row, a byte | a start of a source of one row, at level 7: the target and the row written to the handler at the address, then the handler's address to the vector |
 
-`FRAME_MAX` is the most bytes of one frame's commands, the end of the
-frame among them, at 36 of the descriptor, at 40 with the lookup in (2.2).
+A frame is a long, then its commands. The long is the address of the
+frame's command 56, the register block, or 0 in a frame of the end of
+the tune alone; the advance writes it before it writes the write index
+past the frame. Where the read index and the write index differ, the
+long at the ring's first byte plus the read index is the address of the
+register block of the next frame play executes. A host that writes a
+value byte of that block before the play call makes play write that
+value to the chip.
+
+`FRAME_MAX` is the most bytes of a frame and the long after it, the end
+of the frame among them, at 36 of the descriptor, at 40 with the lookup
+in (2.2).
 
 Note: play writes the operands and timers of a frame the advance ran
 earlier in the frame than the core without the ring. A tick that comes
