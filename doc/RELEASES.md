@@ -40,6 +40,22 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.37.0, 2026-12-09
+
+<https://github.com/odipar/YMXR/releases/tag/v0.37.0>, built from the
+commit tagged `v0.37.0`.
+
+Smaller tools (#468). A `field` line of a core's table writes a run of
+pieces that follow one another in the table's `piece` lines with one
+coefficient as one word, `first..last+c` (LINKER.md, The library). The
+ninety-six tables are 4,168,392 bytes against 39,152,410, and each reads
+to the moves of 0.36.0. `ymxr-sndh`, `ymxr-prg`, `ymxs-to-sndh` and
+`ymxs-to-prg` embed every table: on macOS arm64 each is 9.9 to 10.9 MB
+against 45.2 to 46.1 MB, and the sixteen tools 70 MB against 211 MB.
+The cores are those of 0.36.0, byte for byte.
+
+68k-optimizations.md lists optimizations of the 68000 player (#467).
+
 ### 0.36.0, 2026-12-09
 
 <https://github.com/odipar/YMXR/releases/tag/v0.36.0>, built from the
