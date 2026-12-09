@@ -80,14 +80,14 @@ no tick fired, and the tables there list every value.
 
 An interrupt that calls play leaves room for the costliest play call. On
 each of the eleven tunes of `ym/test` the buffered play call at most is
-under two fifths of the call without the ring: 1,748 cycles against 4,586
+under two fifths of the call without the ring: 1,696 cycles against 4,586
 on Synergy Credits.
 
 ![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
 
 The buffered core moves the work out of the play call; it does not
 remove it. A frame on average costs more in all, the buffered play call
-and the advance together, than the call without the ring: 645 and 2,539
+and the advance together, than the call without the ring: 593 and 2,331
 cycles against 1,959 on Synergy Credits. The advance appends each write
 as a command where the core without the ring writes with one
 instruction, and play then executes the command.
@@ -95,7 +95,7 @@ instruction, and play then executes the command.
 ![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-left-to-play.svg)
 
 On a tune whose frames are left to play, the buffered play call runs the
-frames itself and costs more than the call without the ring: 4,786
+frames itself and costs more than the call without the ring: 4,836
 cycles against 4,248 on average on `sync`, where every frame is left to
 play. On `mapped` the advance runs part of the frames, and the play call
 on average is under the call without the ring.
@@ -259,8 +259,8 @@ frame.
 `-periodQ` with Q 2 or 4 packs the tables at a period of Q times the
 column count, so a column refills every Q periods (tools.md 4.10). Under
 `-buffered` the refills run in the advance, and the play call is the
-same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 2,248
-cycles on average against 2,539, and 8,668 at most against 5,300
+same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 2,040
+cycles on average against 2,331, and 8,460 at most against 5,092
 (performance.md, A period multiple).
 
 ## Tests

@@ -10,12 +10,17 @@
 ymxr_rw:        dc.l    0
 ymxr_live:      dc.w    0
 
-; The ring's write pointer between advances, and the last address a frame
-; starts at with room for it (ymxr_room), 0 where the room is to be read
-; again: a play call only moves the read index on, which leaves the room
-; at least as large.
-ymxr_wat:       dc.l    0
-ymxr_lim:       dc.l    0
+; The ring's write pointer between advances and the last address a
+; frame starts at with room for it (ymxr_room), 0 where the room is to be
+; read again, are immediates of the advance (ymxr_wat, ymxr_lim): a play
+; call only moves the read index on, which leaves the room at least as
+; large. The workspace's ring header, its address fields and its base are
+; immediates of the advance and the play call as well, which init writes
+; (ymxr_ring); and ymxr_dpatch the branch to ymxr_dshut (play.S) that a
+; frame the play call runs writes over the first long of ymxr_shut, and
+; ymxr_dorig that long as init reads it, which the frame writes back.
+ymxr_dpatch:    dc.l    0
+ymxr_dorig:     dc.l    0
 
 ; A frame the play call runs (ymxr_bplay) is direct: a byte set while it
 ; runs, and each write is made as the frame reaches it (puts.S), with the
@@ -206,9 +211,11 @@ ymxr_bclose:    movea.l ymxr_rw(pc),a3
 
 ; The ring at init, a6 the workspace: a3 the host's ring header, or 0 for
 ; the workspace's ring of one frame. The ring emptied, and ymxr_rw at its
-; first byte, where init appends its claims. d0 0, or -1 where the host's
-; ring is under RING_LEAST bytes or over 65,536, which the word indices do
-; not reach.
+; first byte, where init appends its claims; the immediates of the
+; advance and the play call written from the header, and ymxr_dpatch from
+; the distance to ymxr_dshut. d0 0, or -1 where the host's ring is under
+; RING_LEAST bytes or over 65,536, which the word indices do not reach. a1
+; clobbered.
 ymxr_ring:      move.l  a3,d0
                 bne.s   .host
                 lea     WS_RHEAD(a6),a3
@@ -217,19 +224,61 @@ ymxr_ring:      move.l  a3,d0
                 move.l  #FRAME_MAX+4,RG_BYTES(a3)
 .host:          move.l  RG_BYTES(a3),d0
                 cmp.l   #RING_LEAST,d0
-                bcs.s   .bad
+                bcs.w   .bad
                 cmp.l   #$10000,d0
-                bhi.s   .bad
+                bhi.w   .bad
                 move.l  a3,WS_RING(a6)
                 clr.l   RG_READ(a3)
                 clr.b   RG_BUSY(a3)
                 clr.b   WS_PLAYED(a6)
                 lea     ymxr_rw(pc),a1
                 move.l  RG_BASE(a3),(a1)
-                move.l  RG_BASE(a3),ymxr_wat-ymxr_rw(a1)
-                clr.l   ymxr_lim-ymxr_rw(a1)
                 clr.w   ymxr_live-ymxr_rw(a1)
                 move.l  a6,ymxr_dws-ymxr_rw(a1)
+                move.l  RG_BASE(a3),d0
+                lea     ymxr_wat(pc),a1
+                move.l  d0,(a1)
+                lea     ymxr_pbase+2(pc),a1
+                move.l  d0,(a1)
+                lea     ymxr_obase+2(pc),a1
+                move.w  d0,(a1)
+                lea     ymxr_abase+2(pc),a1
+                move.w  d0,(a1)
+                lea     ymxr_pread+2(pc),a1
+                move.w  d0,(a1)
+                lea     ymxr_lim(pc),a1
+                clr.l   (a1)
+                lea     ymxr_alim+2(pc),a1
+                clr.l   (a1)
+                lea     ymxr_aws+2(pc),a1
+                move.l  a6,(a1)
+                lea     ymxr_phead+2(pc),a1
+                move.l  a3,(a1)
+                moveq   #RG_WRITE,d0
+                add.l   a3,d0
+                lea     ymxr_owrite+2(pc),a1
+                move.l  d0,(a1)
+                lea     ymxr_awrite+2(pc),a1
+                move.l  d0,(a1)
+                addq.l  #RG_BUSY-RG_WRITE,d0
+                lea     ymxr_obusy+2(pc),a1
+                move.l  d0,(a1)
+                lea     ymxr_abusy+2(pc),a1
+                move.l  d0,(a1)
+                lea     ymxr_oidle+2(pc),a1
+                move.l  d0,(a1)
+                lea     ymxr_aidle+2(pc),a1
+                move.l  d0,(a1)
+                lea     ymxr_dshut(pc),a1       ; bra.w ymxr_dshut, at
+                move.l  a1,d0                   ; ymxr_shut
+                lea     ymxr_shut+2(pc),a1
+                sub.l   a1,d0
+                swap    d0
+                move.w  #$6000,d0
+                swap    d0
+                lea     ymxr_dpatch(pc),a1
+                move.l  d0,(a1)
+                move.l  ymxr_shut(pc),4(a1)     ; ymxr_dorig
                 moveq   #0,d0
                 rts
 .bad:           moveq   #-1,d0
@@ -277,9 +326,13 @@ ymxr_room:      move.l  RG_READ(a5),d0          ; the read index, then the
 .room:          add.l   a1,d2
                 lea     ymxr_lim(pc),a1
                 move.l  d2,(a1)
+                lea     ymxr_alim+2(pc),a1
+                move.l  d2,(a1)
                 moveq   #0,d0
                 rts
 .full:          lea     ymxr_lim(pc),a1
+                clr.l   (a1)
+                lea     ymxr_alim+2(pc),a1
                 clr.l   (a1)
                 moveq   #-1,d0
                 rts
@@ -288,6 +341,22 @@ ymxr_room:      move.l  RG_READ(a5),d0          ; the read index, then the
 
 ; The advance's return where it runs no frame: d0 0.
 ymxr_none:      moveq   #0,d0
+                rts
+; WS_LEFT not 0: -1 at the end, or 1 for the next frame tested first.
+ymxr_atest:     bmi.s   ymxr_none
+                move.w  d0,-(sp)
+                movea.l WS_RING(a0),a5
+.test:          move.b  #1,RG_BUSY(a5)
+                bsr     ymxr_needs
+                cmpi.b  #1,RG_BUSY(a5)
+                beq.s   .tested
+                move.b  #1,WS_LEFT(a0)          ; a frame played meanwhile
+                bra.s   .test
+.tested:        clr.b   RG_BUSY(a5)
+                move.w  (sp)+,d0
+                tst.b   WS_LEFT(a0)
+                beq.s   ymxr_aknown
+                moveq   #0,d0
                 rts
 
 ; The advance (BINARIES.md 2.12), a0 the workspace and d0.w the most
@@ -306,63 +375,104 @@ ymxr_none:      moveq   #0,d0
 ; tests again. Where the next frame runs in the play call the advance
 ; returns before it sets the busy byte to -1, and it reads WS_LEFT again
 ; once the byte is set: a play call between the two runs that frame.
+;
+; The advance of one frame and the advance of more each read immediates
+; of the header's fields, the base, the workspace and the limit, which
+; init writes (ymxr_ring) and ymxr_room writes the limit of; the write
+; pointer is the immediate at ymxr_wat, which the advance writes as it
+; returns; and ymxr_omode and ymxr_amode are by WS_MODE (ymxr_modes).
 YMXR_advance:   move.b  WS_LEFT(a0),d1          ; -1 as well at the end
-                bmi.s   ymxr_none
-                movem.l d7/a6,-(sp)
-                move.w  d0,-(sp)                ; the most frames, 0 for as
-                move.w  d0,d7                   ; many as fit, d7 counting
-                movea.l WS_RING(a0),a5          ; down
-                tst.b   d1
-                beq.s   .known
-.test:          move.b  #1,RG_BUSY(a5)
-                bsr     ymxr_needs
-                cmpi.b  #1,RG_BUSY(a5)
-                beq.s   .tested
-                move.b  #1,WS_LEFT(a0)          ; a frame played meanwhile
-                bra.s   .test
-.tested:        clr.b   RG_BUSY(a5)
-                tst.b   WS_LEFT(a0)
-                bne.s   .out
-.known:         st      RG_BUSY(a5)
-                movea.l ymxr_wat(pc),a6
-.next:          cmpa.l  ymxr_lim(pc),a6
-                bls.s   .room
-                bsr     ymxr_room
-                bmi.s   .done
-.room:          bsr     ymxr_frames             ; d7 kept (start.S)
-                movea.l ymxr_dws(pc),a0
-                movea.l WS_RING(a0),a5
-                tst.l   d0
-                bmi.s   .ended
+                bne.s   ymxr_atest
+ymxr_aknown:    move.l  a6,-(sp)
+                subq.w  #1,d0
+                bne.s   ymxr_amany
+; One frame, the most often: d7 is left as it is.
+ymxr_obusy:     st      ($12345678).l           ; RG_BUSY
+ymxr_owat:      movea.l #$12345678,a6           ; the write pointer
+ymxr_olim:      cmpa.l  #$12345678,a6
+                bhi.s   ymxr_oroom
+ymxr_oframe:    bsr     ymxr_frames             ; the condition codes from
+                bmi.s   ymxr_oended             ; d0
                 move.w  #C_END,(a6)+
-                move.l  a6,d0                   ; the write index past the
-                sub.l   RG_BASE(a5),d0          ; frame, in one word write
-                move.w  d0,RG_WRITE(a5)
-                tst.b   WS_MODE(a0)             ; the next frame tested
-                bne.s   .needs                  ; before the count ends
-                subq.w  #1,d7
-                bne.s   .next                   ; WS_LEFT stays 0
-                bra.s   .done
-.needs:         bsr     ymxr_needs              ; Z where WS_LEFT is 0
-                bne.s   .left
-                subq.w  #1,d7
-                bne.s   .next
-                bra.s   .done
-.left:          subq.w  #1,d7
-                bra.s   .done
-.ended:         move.w  #C_ENDED,(a6)+
-                st      WS_LEFT(a0)
-                move.l  a6,d0
-                sub.l   RG_BASE(a5),d0
-                move.w  d0,RG_WRITE(a5)
-.done:          sf      RG_BUSY(a5)
+                move.w  a6,d0                   ; the write index past the
+ymxr_obase:     sub.w   #$1234,d0               ; frame, in one word write;
+ymxr_owrite:    move.w  d0,($12345678).l        ; RG_WRITE
+ymxr_omode:     moveq   #1,d0                   ; the frames added
+ymxr_odone:
+ymxr_oidle:     sf      ($12345678).l           ; RG_BUSY
                 lea     ymxr_wat(pc),a1
                 move.l  a6,(a1)
-.out:           moveq   #0,d0                   ; the frames added
+                movea.l (sp)+,a6
+                rts
+ymxr_oroom:     movea.l ymxr_phead+2(pc),a5
+                bsr     ymxr_room
+                bpl.s   ymxr_oframe
+                moveq   #0,d0
+                bra.s   ymxr_odone
+ymxr_oended:    bsr.s   ymxr_aend
+                moveq   #0,d0
+                bra.s   ymxr_odone
+; The next frame tested, where WS_MODE is not 0.
+ymxr_oneeds:    movea.l ymxr_aws+2(pc),a0
+                bsr     ymxr_needs
+ymxr_oone:      moveq   #1,d0
+                bra.s   ymxr_odone
+; C_ENDED appended and the write index moved past it.
+ymxr_aend:      move.w  #C_ENDED,(a6)+
+                movea.l ymxr_aws+2(pc),a0
+                st      WS_LEFT(a0)
+                move.w  a6,d0
+                sub.w   ymxr_obase+2(pc),d0
+                movea.l ymxr_owrite+2(pc),a1
+                move.w  d0,(a1)
+                rts
+; More than one frame, or as many as the ring has room for: d7 counts
+; them down from the most.
+ymxr_amany:     move.l  d7,-(sp)
+                addq.w  #1,d0
+                move.w  d0,-(sp)
+                move.w  d0,d7
+ymxr_abusy:     st      ($12345678).l           ; RG_BUSY
+                movea.l ymxr_wat(pc),a6
+ymxr_anext:
+ymxr_aws:       movea.l #$12345678,a0           ; the workspace
+ymxr_alim:      cmpa.l  #$12345678,a6
+                bhi.s   ymxr_aroom
+ymxr_aframe:    bsr     ymxr_frames
+                bmi.s   ymxr_aended
+                move.w  #C_END,(a6)+
+                move.w  a6,d0
+ymxr_abase:     sub.w   #$1234,d0
+ymxr_awrite:    move.w  d0,($12345678).l
+ymxr_amode:     subq.w  #1,d7
+                bne.s   ymxr_anext              ; WS_LEFT stays 0
+ymxr_adone:
+ymxr_aidle:     sf      ($12345678).l           ; RG_BUSY
+                lea     ymxr_wat(pc),a1
+                move.l  a6,(a1)
+                moveq   #0,d0                   ; the frames added
                 move.w  (sp)+,d0
                 sub.w   d7,d0
-                movem.l (sp)+,d7/a6
+                move.l  (sp)+,d7
+                movea.l (sp)+,a6
                 rts
+ymxr_aroom:     movea.l ymxr_phead+2(pc),a5
+                bsr     ymxr_room
+                bpl.s   ymxr_aframe
+                bra.s   ymxr_adone
+ymxr_aended:    bsr.s   ymxr_aend
+                bra.s   ymxr_adone
+; The next frame tested before the count ends, where WS_MODE is not 0.
+ymxr_aneeds:    movea.l ymxr_aws+2(pc),a0
+                bsr     ymxr_needs              ; Z where WS_LEFT is 0
+                bne.s   ymxr_aleft
+                subq.w  #1,d7
+                bne.s   ymxr_anext
+                bra.s   ymxr_adone
+ymxr_aleft:     subq.w  #1,d7
+                bra.s   ymxr_adone
+ymxr_wat        equ     ymxr_owat+2
+ymxr_lim        equ     ymxr_olim+2
 
 ; WS_LEFT for the next frame, a0 the workspace: set where the play call
 ; runs it, by WS_MODE: 0, none; 1, a frame with a start pending or whose
@@ -427,7 +537,9 @@ ymxr_probe:     moveq   #0,d1
 ; from frame or syncs a voice; 1 for any other in a player with the
 ; deferred start or the lookup, whose frame reads the vector to find the
 ; running handler and writes a square's level as the frame runs; 0 for
-; any other. Every register kept.
+; any other. ymxr_omode and ymxr_amode the instructions at ymxr_oone and
+; ymxr_aleft where WS_MODE is 0, and short branches to ymxr_oneeds and
+; ymxr_aneeds where it is not. Every register kept.
 ymxr_modes:     movem.l d0-d1/a0-a1,-(sp)
                 movea.l a6,a0
                 movea.l WS_TUNE(a0),a1
@@ -438,11 +550,33 @@ ymxr_modes:     movem.l d0-d1/a0-a1,-(sp)
                 bmi.s   .mode
                 moveq   #YMXR_DEFER|YMXR_MAP,d0
 .mode:          move.b  d0,WS_MODE(a0)
+                lea     ymxr_amode(pc),a1
+                move.w  ymxr_aleft(pc),(a1)
+                lea     ymxr_omode(pc),a1
+                move.w  ymxr_oone(pc),(a1)
+                tst.b   d0
+                beq.s   .count
+                move.w  #$6000|((ymxr_oneeds-ymxr_omode-2)&$FF),(a1)
+                lea     ymxr_amode(pc),a1
+                move.w  #$6000|((ymxr_aneeds-ymxr_amode-2)&$FF),(a1)
+                .if     (ymxr_aneeds-ymxr_amode-2)>127
+                .error  "ymxr_aneeds is past the reach of a short branch"
+                .endif
+                .if     (ymxr_oneeds-ymxr_omode-2)>127
+                .error  "ymxr_oneeds is past the reach of a short branch"
+                .endif
+.count:
                 bsr.w   ymxr_needs
                 movem.l (sp)+,d0-d1/a0-a1
                 rts
 
 ; ------------------------------------------------------------- the play
+
+; The jump to the next command (ymxr_exec).
+                .macro  NEXT
+                move.w  (a1)+,d0
+                jmp     (a2,d0.w)
+                .endm
 
 ; The play call of a buffered player (YMXR_play), a0 the workspace: one
 ; frame of the ring executed and the read index moved past it. On an empty
@@ -459,19 +593,21 @@ ymxr_bplay:
                 dbne    d1,.beam
                 move.w  #PERF_FRAME,PERF_COLOUR.w
                 .endif
-                movea.l WS_RING(a0),a5
+ymxr_phead      equ     *
+                movea.l #$12345678,a5           ; the ring header
                 moveq   #0,d1                   ; the read index
                 move.w  RG_READ(a5),d1
                 cmp.w   RG_WRITE(a5),d1
                 beq.s   .empty
-                movea.l RG_BASE(a5),a1
+ymxr_pbase      equ     *
+                movea.l #$12345678,a1           ; RG_BASE
                 adda.l  d1,a1
                 lea     ymxr_xat(pc),a2
                 suba.l  a4,a4
-                bsr.w   ymxr_exec               ; the condition codes from d0
-                bmi.s   .out                    ; C_ENDED, left in the ring
-                suba.l  RG_BASE(a5),a1
-                move.w  a1,RG_READ(a5)
+                .if     YMXR_PERF
+                pea     .out(pc)                ; the return of C_END and
+                .endif                          ; C_ENDED
+                NEXT
 .out:
                 .if     YMXR_PERF
                 move.l  d0,d2
@@ -488,15 +624,24 @@ ymxr_bplay:
                 tst.b   RG_BUSY(a5)
                 bmi.s   .out
 ; A direct frame (ymxr_direct), whose writes are made as it runs, with its
-; register block at the ring's first byte; the frame keeps d6, d7 and a6,
-; as without the ring. WS_LEFT is then 1, for the advance to test the next
-; frame, and a busy byte of 1 is 2. The ring is left empty; where the tune
-; has played its last row, it is C_ENDED at the ring's first byte, with
-; the read index at it and the write index past it in one write.
+; register block at the ring's first byte, a6 while the frame runs, and
+; ymxr_dpatch over the first long of ymxr_shut, which writes the block to
+; the chip as it closes; the frame keeps d6, d7 and a6, as without the
+; ring. WS_LEFT is then 1, for the advance to test the next frame, and a
+; busy byte of 1 is 2. The ring is left empty; where the tune has played
+; its last row, it is C_ENDED at the ring's first byte, with the read
+; index at it and the write index past it in one write.
+                move.l  a6,-(sp)
+                movea.l RG_BASE(a5),a6
                 lea     ymxr_rw(pc),a1
-                move.l  RG_BASE(a5),(a1)
+                move.l  a6,(a1)
                 st      ymxr_direct-ymxr_rw(a1)
+                lea     ymxr_shut(pc),a1
+                move.l  ymxr_dpatch(pc),(a1)
                 bsr     ymxr_frames
+                lea     ymxr_shut(pc),a1
+                move.l  ymxr_dorig(pc),(a1)
+                movea.l (sp)+,a6
                 lea     ymxr_rw(pc),a1
                 sf      ymxr_direct-ymxr_rw(a1)
                 movea.l ymxr_dws-ymxr_rw(a1),a0
@@ -513,19 +658,15 @@ ymxr_bplay:
                 st      WS_LEFT(a0)
                 moveq   #2,d1
                 move.l  d1,RG_READ(a5)
-                bra.s   .out
+                bra.w   .out
 
 ; One frame's commands from a1, past its C_END: a0 the workspace, a2 the
 ; table of the commands (ymxr_xat), a5 the ring header, a4 the row the
 ; last C_ROW read. Each command ends with the jump to the next (NEXT).
-; d0 0, or -1 at C_ENDED, with a1 at it. d0 to d5 and a3 clobbered.
-                .macro  NEXT
-                move.w  (a1)+,d0
-                jmp     (a2,d0.w)
-                .endm
+; C_END writes the read index past it and returns with d0 0; C_ENDED
+; returns with d0 -1 and a1 at it. d0 to d5 and a3 clobbered.
 ymxr_exec:      NEXT
-ymxr_xat:       rts                             ; C_END, d0 0
-                nop
+ymxr_xat:       bra.w   ymxr_bend               ; C_END
                 bra.w   .wrap
                 bra.w   .stb
                 bra.w   .stw
@@ -623,14 +764,6 @@ ymxr_xat:       rts                             ; C_END, d0 0
                 move.w  (sp)+,sr
                 movea.l (sp)+,a6
                 NEXT
-.regs:          move.w  (a1)+,d1                ; -6 a word
-                lea     YM_SELECT.w,a3
-                jmp     .written(pc,d1.w)
-                YMWRITES a1,a3
-.written:       move.w  (a1)+,d0                ; C_END, d0 0, most often
-                bne.s   .more
-                rts
-.more:          jmp     (a2,d0.w)
 ; A start (C_SQUARE, C_TICK, C_ONE) behind level 7, as the window of the
 ; frame procedure: the handler's operands, in their order there, then the
 ; vector aimed at the handler.
@@ -697,6 +830,20 @@ ymxr_xat:       rts                             ; C_END, d0 0
                 move.w  (sp)+,sr
                 suba.l  a4,a4
                 NEXT
+; The register block (C_REGS), and the exit at C_END, which follows it
+; in most frames.
+.more:          jmp     (a2,d0.w)
+.regs:          move.w  (a1)+,d1                ; -6 a word
+                lea     YM_SELECT.w,a3
+                jmp     .written(pc,d1.w)
+                YMWRITES a1,a3
+.written:       move.w  (a1)+,d0                ; C_END, most often
+                bne.s   .more
+ymxr_bend:                                      ; C_END
+ymxr_pread:     suba.w  #$1234,a1               ; RG_BASE's low word
+                move.w  a1,RG_READ(a5)
+                moveq   #0,d0
+                rts
 
 ; The commands init appends, the claims at init, executed at init: the
 ; ring is left empty and ymxr_rw at its first byte. a6 the workspace;
@@ -712,6 +859,7 @@ ymxr_initrun:   movem.l d0-d7/a0-a6,-(sp)
                 suba.l  a4,a4
                 movea.l a6,a0
                 bsr     ymxr_exec
+                clr.l   RG_READ(a5)             ; as C_END moved it
                 movem.l (sp)+,d0-d7/a0-a6
                 rts
 
@@ -723,6 +871,8 @@ ymxr_unring:    move.l  WS_RING(a6),d0
                 movea.l d0,a1
                 clr.l   RG_READ(a1)
                 lea     ymxr_lim(pc),a1
+                clr.l   (a1)
+                lea     ymxr_alim+2(pc),a1
                 clr.l   (a1)
                 movea.l (sp)+,a1
 .none:          rts
