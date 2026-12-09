@@ -70,6 +70,37 @@ ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 sub.w   #LK_PTR,d0
 .lonce:
                 .endif
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+; In a buffered player each write is a command (puts.S) and the play call
+; reads the row the running handler is at (C_ROW): the advance writes the
+; place at row 0, and the place's command adds the row.
+                LOCK
+ymxr_lkwindow   equ     *                       ; inside the window: the rig's
+                                                ; boundary (inside)
+                btst    #5,d2                   ; row 0, or the row the
+                bne.s   .lfirst                 ; running handler is at
+                cmp.b   #1,FX_SHAPE(a3)         ; modulo R of this source; a
+                beq.s   .lfirst                 ; source of one row is at row 0
+                movea.w d1,a2
+                ROWQ    a2,FX_SHAPE(a3),FX_FIRST(a3),DT_ROWS-DT_PAYLOAD(a4)
+.lfirst:        PUTB    FX_TARGET(a3),LK_SEL(a5)
+                move.l  a4,FX_FIRST(a3)         ; the place at row 0
+                .if     YMXR_PCREL
+                move.w  a4,d4
+                sub.w   a5,d4
+                sub.w   #LK_PTR,d4
+                PUTPW   d4,LK_PTR(a5)
+                PUTW    d0,LK_CELL(a5)
+                .else
+                PUTPL   a4,LK_PTR(a5)
+                PUTL    d0,LK_CELL(a5)
+                .endif
+                LOOPHD  LK_CELL,LK_ONCEW
+                PUTB    d5,LK_PAGE(a5)          ; the page byte
+                movea.w d1,a4
+                PUTL    a5,(a4)                 ; the vector
+                UNLOCK
+                .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
 ymxr_lkwindow   equ     *                       ; inside the window: the rig's
@@ -103,6 +134,7 @@ YMXR_DSITE      set     0
                 movea.w d1,a4
                 move.l  a5,(a4)                 ; the vector
                 move.w  (sp)+,sr
+                .endif
                 clr.b   FX_SHAPE(a3)
                 st      FX_LOK(a3)
                 lea     YM_SELECT.w,a2          ; past the table's read
@@ -245,8 +277,13 @@ ymxr_lkind      equ     *
                 sub.w   #TICK_PTR,d0
                 .endif
                 bra.s   .level
-.wide:          movem.l d2/d6-d7/a1/a6,-(sp)
+.wide:
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                movem.l d0/d2/d6-d7/a1,-(sp)    ; the loop cell at (sp), since
+                .else                           ; a6 is the ring's pointer
+                movem.l d2/d6-d7/a1/a6,-(sp)
                 movea.l d0,a6
+                .endif
                 moveq   #0,d6
                 move.b  FX_TARGET(a3),d6
                 lsl.w   #3,d6
@@ -254,7 +291,138 @@ ymxr_lwmap      equ     *                       ; ymxr_copylook's map instead
                 lea     ymxr_wide-(14*8)(pc),a1
                 adda.w  d6,a1
                 move.w  KD_CELLS(a2),d7
-.level:         move.w  sr,-(sp)
+.level:
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+; In a buffered player each write is a command (puts.S), and the play
+; call reads the row the running handler is at (C_ROW): the places are
+; written at row 0, and each place's command adds the row.
+                LOCK
+ymxr_lwindow    equ     *                       ; inside the window: the rig's
+                                                ; boundary (inside)
+                btst    #5,d2                   ; row 0, or the row the
+                bne.s   .first                  ; running handler is at
+                cmp.b   #1,FX_SHAPE(a3)         ; modulo R of this source; a
+                beq.s   .first                  ; source of one row is at row 0
+                move.l  a2,-(sp)
+                movea.w d1,a2
+                ROWQ    a2,FX_SHAPE(a3),FX_FIRST(a3),DT_ROWS-DT_PAYLOAD(a4)
+                movea.l (sp)+,a2
+.first:         move.l  a0,-(sp)                ; a0 the address a command
+                move.w  KD_PAGE(a2),d4          ; writes, since a macro's
+                lea     (a5,d4.w),a0            ; operand has no comma
+                PUTB    d5,(a0)                 ; the page byte
+                move.w  KD_COLS(a2),d4
+                bne.w   .cols
+; One column: the target's register at TICK_SEL and the place at
+; TICK_PTR, as every lookup kind has them, the loop cell and, counted,
+; the last row's place, R - 1 past the place at row 0.
+                PUTB    FX_TARGET(a3),TICK_SEL(a5)
+                .if     YMXR_PCREL
+                move.w  a4,d3
+                sub.w   a5,d3
+                sub.w   #TICK_PTR,d3
+                PUTPW   d3,TICK_PTR(a5)
+                move.w  KD_CELLS(a2),d4
+                lea     (a5,d4.w),a0
+                PUTW    d0,(a0)
+                .else
+                move.l  a4,d3
+                PUTPL   d3,TICK_PTR(a5)
+                move.w  KD_CELLS(a2),d4
+                lea     (a5,d4.w),a0
+                PUTL    d0,(a0)
+                .endif
+                bne.s   .oloop                  ; the loop word, before the
+                PUTW    KD_ONCEW(a2),-2(a0)     ; loop cell
+                bra.s   .ohead
+.oloop:         PUTW    #LOOPW,-2(a0)
+.ohead:         move.w  KD_LASTP(a2),d4
+                beq.s   .one1
+                move.w  FX_ROWS+2(a3),d5
+                subq.w  #1,d5
+                add.w   d3,d5
+                lea     (a5,d4.w),a0
+                PUTW    d5,(a0)                 ; the last row's place
+.one1:          move.l  a4,FX_FIRST(a3)         ; the place at row 0
+                move.b  KD_SHAPE(a2),FX_SHAPE(a3)
+                movea.w d1,a4
+                PUTL    a5,(a4)                 ; the vector
+                movea.l (sp)+,a0
+                UNLOCK
+                st      FX_LOK(a3)
+                lea     YM_SELECT.w,a2
+                rts
+; Several: a register, a place and a loop cell a column, as a start
+; through the identity writes them; the loop cell at 6(sp), past a0 and
+; the window's word.
+.cols:          lea     (a5,d7.w),a0
+                tst.l   6(sp)                   ; the loop word, before the
+                bne.s   .wloop                  ; first loop cell
+                PUTW    KD_ONCEW(a2),-2(a0)
+                bra.s   .whead
+.wloop:         PUTW    #LOOPW,-2(a0)
+.whead:         swap    d1                      ; the stride
+                moveq   #0,d6                   ; four bytes a column
+.col:           move.w  KD_SEL(a2,d6.w),d2
+                lea     (a5,d2.w),a0
+                PUTB    (a1)+,(a0)              ; the register
+                moveq   #0,d5
+                move.b  (a1)+,d5
+                mulu    d1,d5                   ; the column it writes
+                add.l   a4,d5                   ; at row 0, kept for the
+                move.l  d5,FX_FIRST(a3,d6.w)    ; place's reset
+                move.w  KD_PTR(a2,d6.w),d0      ; the column's read
+                .if     YMXR_PCREL
+                sub.w   a5,d5                   ; row 0 as a displacement
+                sub.w   d0,d5                   ; from the read
+                move.l  6(sp),d2                ; the column's loop cell, or
+                beq.s   .none                   ; 0 where the source plays once
+                sub.w   a4,d2
+                add.w   d5,d2
+.none:          lea     (a5,d7.w),a0
+                PUTW    d2,(a0)
+                lea     (a5,d0.w),a0
+                PUTPW   d5,(a0)                 ; the place, at the row
+                cmp.w   #TICK_PTR,d0            ; the place the last row's
+                bne.s   .notat                  ; place is R - 1 past
+                move.w  d5,d3
+.notat:
+                .else
+                move.l  6(sp),d2                ; the column's loop cell, or
+                beq.s   .none                   ; 0 where the source plays once
+                sub.l   a4,d2
+                add.l   d5,d2
+.none:          lea     (a5,d7.w),a0
+                PUTL    d2,(a0)
+                lea     (a5,d0.w),a0
+                PUTPL   d5,(a0)                 ; the place, at the row
+                cmp.w   #TICK_PTR,d0            ; the place the last row's
+                bne.s   .notat                  ; place is R - 1 past
+                move.w  d5,d3
+.notat:
+                .endif
+                addq.w  #4,d6                   ; the next column
+                add.w   #CELL_STRIDE,d7
+                dbra    d4,.col
+                swap    d1
+                move.w  KD_LASTP(a2),d4         ; counted: the last row's
+                beq.s   .aim                    ; place, R - 1 past the place
+                move.w  FX_ROWS+2(a3),d0        ; at TICK_PTR at row 0
+                subq.w  #1,d0
+                add.w   d3,d0
+                lea     (a5,d4.w),a0
+                PUTW    d0,(a0)
+.aim:           movea.w d1,a4
+                PUTL    a5,(a4)                 ; the vector
+                movea.l (sp)+,a0
+                UNLOCK
+                st      FX_LOK(a3)
+                move.b  KD_SHAPE(a2),FX_SHAPE(a3)
+                movem.l (sp)+,d0/d2/d6-d7/a1
+.started:       lea     YM_SELECT.w,a2
+                rts
+                .else
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
 ymxr_lwindow    equ     *                       ; inside the window: the rig's
                                                 ; boundary (inside)
@@ -388,6 +556,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 movem.l (sp)+,d2/d6-d7/a1/a6
 .started:       lea     YM_SELECT.w,a2
                 rts
+                .endif
 ; Outside the table: the fallback page of the bank in use, then the
 ; other, filled where neither has the transformation in the fill kind.
 .kfall:         move.b  d5,FX_LKEY(a3)
@@ -442,6 +611,25 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.b  d4,FX_LEVEL(a3)
                 move.b  d4,d3
                 eor.b   d0,d3                   ; the difference of the two
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+; In a buffered player the play call reads the row the running handler is
+; at (C_ROW) and writes the level of its parity (C_PICK).
+                LOCK
+                PUTB    FX_TARGET(a3),SQ_SEL(a5)
+                PUTB    d3,SQ_MASK(a5)
+                btst    #5,d2
+                bne.s   .row0
+                cmp.b   #1,FX_SHAPE(a3)
+                beq.s   .row0
+                movea.w d1,a2
+                ROWQ    a2,FX_SHAPE(a3),FX_FIRST(a3),#0
+                PICKQ   d4,d0,SQ_VAL(a5)
+                bra.s   .sqaim
+.row0:          PUTB    d4,SQ_VAL(a5)
+.sqaim:         movea.w d1,a2
+                PUTL    a5,(a2)
+                UNLOCK
+                .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  FX_TARGET(a3),SQ_SEL(a5)
@@ -457,6 +645,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 movea.w d1,a2
                 move.l  a5,(a2)
                 move.w  (sp)+,sr
+                .endif
                 move.l  a4,FX_FIRST(a3)
                 st      FX_SHAPE(a3)
                 sf      FX_LOK(a3)
@@ -473,12 +662,20 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 lea     ymxr_at_one(pc),a5      ; row, out of the kind's table
                 adda.w  (a5,d4.w),a5
                 movea.w d1,a2
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                LOCK
+                PUTB    FX_TARGET(a3),ONE_SEL(a5)
+                PUTB    d0,ONE_VAL(a5)
+                PUTL    a5,(a2)
+                UNLOCK
+                .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  FX_TARGET(a3),ONE_SEL(a5)
                 move.b  d0,ONE_VAL(a5)
                 move.l  a5,(a2)
                 move.w  (sp)+,sr
+                .endif
                 move.l  a4,FX_FIRST(a3)
                 move.b  #1,FX_SHAPE(a3)
                 sf      FX_LOK(a3)

@@ -61,9 +61,13 @@ play*: the play call runs it, and the advance stops before it. BINARIES.md
 
 - every frame of a tune whose effects byte sets bit 7, which copies from
   frame, or which syncs a voice;
-- in a core with the deferred start or the lookup, a frame with a start
-  pending, or whose row sets the target, source, control, mapping or cut
-  column of an effect the tune runs.
+- in a core with the deferred start, and in a core with the lookup on a
+  tune that cuts a source, a frame with a start pending, or whose row
+  sets the target, source, control, mapping or cut column of an effect
+  the tune runs;
+- in a core with the lookup alone, on any other tune, a frame whose row
+  remaps an effect's source, or resets the place without a start while
+  the effect runs a source of several columns through a mapping.
 
 A frame left to play costs more on a buffered core than on the core
 without the ring: the play call tests the ring, makes each write as the

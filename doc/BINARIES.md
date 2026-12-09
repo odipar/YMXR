@@ -303,7 +303,7 @@ with `-buf` before `.bin`, assembled with the ring of frame commands,
 `YMXR_sndh-buf.bin` reads 132, and
 `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217. `YMXR_sndh-buf.bin` is
 6,734 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
-6,630 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
+6,328 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
 buffered core linked for the set alone (LINKER.md).
 
 Every core reads the claim list of a bound tune (1.5 step 7) and performs
@@ -518,11 +518,18 @@ frame is:
 - each frame of a tune whose effects byte sets bit 7, which copies from
   frame, or which syncs a voice (SPEC.md 3.3), whose frame reads which
   timers count;
-- in a core with the deferred start or the lookup, a frame with a start
-  pending (SPEC.md 4.8), or whose row sets the target, source, control,
-  mapping or cut column of an effect the tune runs: the frame reads the
-  vector of the effect's timer to find the handler it writes, and a
-  deferred start, a remap and a recut read the timer's control register.
+- in a core with the deferred start, and in a core with the lookup on a
+  tune that cuts a source, a frame with a start pending (SPEC.md 4.8), or
+  whose row sets the target, source, control, mapping or cut column of an
+  effect the tune runs: the frame reads the vector of the effect's timer
+  to find the handler it writes, and a deferred start, a remap and a
+  recut read the timer's control register;
+- in a core with the lookup and without the deferred start, on any other
+  tune, a frame whose row, for an effect the tune runs, sets the mapping
+  column with the source column unset, or sets bit 5 of the control
+  column and starts no source while the effect runs a source of several
+  columns through a mapping: the remap writes the handlers directly, and
+  that place's reset reads the handler through the vector.
 
 Init records whether the first frame is left to play, and each frame
 the advance runs whether the next one is; after a frame play runs, the

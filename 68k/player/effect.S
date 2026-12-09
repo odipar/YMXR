@@ -154,12 +154,16 @@ YMXR_DSITE      set     1                       ; a frame the play call runs
                 move.b  \fx+FX_SHAPE(a0),d3
                 cmp.b   #1,d3
                 beq.w   \{tick}_put
-                HLEA    \tick,a3                ; the running handler, as
-                tst.b   d3                      ; the path below reads it
+                .if     YMXR_DEFER|YMXR_MAP
+                movea.w #\vector,a3             ; the running handler, as
+                .else                           ; the path below reads it
+                HLEA    \tick,a3
+                tst.b   d3
                 beq.s   .h\~
                 HLEA    \sq,a3
                 bmi.s   .h\~
                 movea.w #\vector,a3
+                .endif
 .h\~:           ROWQ    a3,d3,\fx+FX_FIRST(a0),DT_ROWS-DT_PAYLOAD(a4)
                 bra.w   \{tick}_put
                 .endif
@@ -241,12 +245,16 @@ YMXR_DSITE      set     0
                 move.b  \fx+FX_SHAPE(a0),d3
                 cmp.b   #1,d3
                 beq.s   .q0\~
+                .if     YMXR_DEFER|YMXR_MAP
+                movea.w #\vector,a3             ; the handler the vector names
+                .else                           ; at play
                 HLEA    \tick,a3
                 tst.b   d3
                 beq.s   .qh\~
                 HLEA    \sq,a3
                 bmi.s   .qh\~
                 movea.w #\vector,a3
+                .endif
 .qh\~:          move.l  a3,(a6)+
                 move.b  d3,(a6)
                 addq.l  #2,a6
@@ -321,12 +329,16 @@ YMXR_DSITE      set     1                       ; a frame the play call runs
                 move.b  \fx+FX_SHAPE(a0),d0
                 cmp.b   #1,d0
                 beq.w   .first\~
+                .if     YMXR_DEFER|YMXR_MAP
+                movea.w #\vector,a3
+                .else
                 HLEA    \tick,a3
                 tst.b   d0
                 beq.s   .h\~
                 movea.l a5,a3                   ; this square
                 bmi.s   .h\~
                 movea.w #\vector,a3
+                .endif
 .h\~:           ROWQ    a3,d0,\fx+FX_FIRST(a0),#0
                 PICKQ   d3,d4,SQ_VAL(a5)
                 bra.w   .aimed\~
@@ -400,12 +412,16 @@ YMXR_DSITE      set     0
                 move.b  \fx+FX_SHAPE(a0),d0
                 cmp.b   #1,d0
                 beq.s   .s0\~
+                .if     YMXR_DEFER|YMXR_MAP
+                movea.w #\vector,a3
+                .else
                 HLEA    \tick,a3
                 tst.b   d0
                 beq.s   .sh\~
                 movea.l a5,a3                   ; this square
                 bmi.s   .sh\~
                 movea.w #\vector,a3
+                .endif
 .sh\~:          move.l  a3,(a6)+
                 move.b  d0,(a6)
                 addq.l  #2,a6
@@ -781,8 +797,12 @@ YMXR_DSITE      set     0
                 lea     \sq(pc),a5              ; names
                 .endif
                 .if     YMXR_MAP
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                PUTB    \fx+FX_LEVEL(a0),SQ_VAL(a5) ; row 0's level
+                .else
                 move.b  \fx+FX_LEVEL(a0),SQ_VAL(a5) ; row 0's level, one
-                .else                           ; write, which no tick splits
+                .endif                          ; write, which no tick splits
+                .else
                 movea.l \fx+FX_FIRST(a0),a3
                 PUTB    (a3),SQ_VAL(a5)
                 .endif
@@ -803,10 +823,21 @@ YMXR_DSITE      set     0
                 .endif
 
 \{tick}_place:
+                .if     YMXR_MAP&YMXR_BUFFERED&(1-YMXR_DEFER)
+; In a buffered player the running handler is the identity's, or the
+; general lookup instance where the source runs through a mapping: the
+; vector is written at play.
+                HLEA    \tick,a5
+                tst.b   \fx+FX_RUN(a0)
+                beq.s   .pl\~
+                HLEA    \lk,a5
+.pl\~:
+                .else
                 .if     YMXR_DEFER|YMXR_MAP
                 movea.l \vector.w,a5
                 .else
                 lea     \tick(pc),a5
+                .endif
                 .endif
                 .if     YMXR_PCREL
                 move.l  \fx+FX_FIRST(a0),d1
