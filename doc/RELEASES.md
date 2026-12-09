@@ -40,6 +40,31 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.36.0, 2026-12-09
+
+<https://github.com/odipar/YMXR/releases/tag/v0.36.0>, built from the
+commit tagged `v0.36.0`.
+
+The buffered core with its fixed costs cut (#464), and the address of
+each frame's register block in the ring (#465). Init writes the ring's
+base, the header's fields and the workspace into immediates of the
+advance, and the advance keeps its write pointer and limit there. The
+play call jumps to the first command, and `C_END` writes the read index
+and returns. Each frame in the ring begins with a long, the address of
+its command 56, or 0 in a frame of the end of the tune alone, so a host
+finds the register block of the next frame in one read and changes its
+values before the play call (#451, buffered.md, The register block of
+the next frame). `FRAME_MAX`, 768, is the most bytes of a frame and the
+long after it, so the ring's sizes are those of 0.35.0. The play call
+returns `d0` 0 as a long (BINARIES.md 5). `YMXR_sndh-buf.bin` is 6,734
+bytes larger than `YMXR_sndh.bin`. The sixty-four cores without the ring
+are 0.35.0's, byte for byte.
+
+On Synergy Credits the buffered play call is 593 cycles on average
+against 645 in 0.35.0, and the advance of one frame 2,379 against
+2,539; the two are 1,013 cycles a frame over the play call without the
+ring, against 1,225 (performance.md, A buffered core).
+
 ### 0.35.0, 2026-12-08
 
 <https://github.com/odipar/YMXR/releases/tag/v0.35.0>, built from the
