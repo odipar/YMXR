@@ -49,13 +49,16 @@ ymxr_frame:
                 ENDPIECE effect3_5
 ; In a buffered player the register writes of steps 4 to 8 are the
 ; frame's register block: C_REGS at a6, -6 times its words, and a word a
-; write, at a2, which ymxr_shut closes once the steps end. In a frame the
-; play call runs, a6 is ymxr_rw, the ring's first byte, and ymxr_dshut
-; writes the block to the chip (buffer.S, ymxr_bplay).
+; write, at a2, which ymxr_shut closes once the steps end. The block's
+; address goes to the long at the frame's start, whose address the advance
+; writes into ymxr_fat. In a frame the play call runs, a6 is ymxr_rw, 4
+; past the ring's first byte, and ymxr_dshut writes the block to the chip
+; (buffer.S, ymxr_bplay).
 ; The branch over the effects the tune does not run lands at ymxr_block,
 ; the block's head (init.S), which is ymxr_regs without the ring.
 ymxr_block:
                 .if     YMXR_BUFFERED
+ymxr_fat:       move.l  a6,($12345678).l        ; the frame's long
                 move.w  #C_REGS,(a6)
                 lea     4(a6),a2
                 .endif

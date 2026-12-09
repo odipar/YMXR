@@ -1231,26 +1231,26 @@ The eleven tunes under `ym/test`, on `YMXR_sndh-buf.bin` and
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most | frames left to play |
 |---|---|---|---|---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 230 | 528 | 1,378 | 3,294 | 0 |
-| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 275 | 552 | 1,448 | 4,078 | 0 |
-| Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 372 | 528 | 1,408 | 2,118 | 0 |
-| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 430 | 1,088 | 1,807 | 4,450 | 0 |
-| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 428 | 1,064 | 1,903 | 4,188 | 0 |
-| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 435 | 1,258 | 1,947 | 4,632 | 0 |
-| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 344 | 858 | 1,671 | 3,086 | 0 |
-| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 593 | 1,696 | 2,331 | 5,092 | 0 |
-| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 359 | 1,158 | 1,831 | 4,684 | 0 |
-| Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 515 | 1,182 | 1,716 | 4,402 | 0 |
-| capture | plain | 3,000 | 1,290 | 3,698 | 297 | 528 | 1,560 | 3,922 | 0 |
+| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 230 | 528 | 1,426 | 3,342 | 0 |
+| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 275 | 552 | 1,496 | 4,126 | 0 |
+| Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 372 | 528 | 1,456 | 2,166 | 0 |
+| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 430 | 1,088 | 1,855 | 4,498 | 0 |
+| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 428 | 1,064 | 1,951 | 4,236 | 0 |
+| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 435 | 1,258 | 1,995 | 4,680 | 0 |
+| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 344 | 858 | 1,719 | 3,134 | 0 |
+| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 593 | 1,696 | 2,379 | 5,140 | 0 |
+| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 359 | 1,158 | 1,879 | 4,732 | 0 |
+| Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 515 | 1,182 | 1,764 | 4,450 | 0 |
+| capture | plain | 3,000 | 1,290 | 3,698 | 297 | 528 | 1,608 | 3,970 | 0 |
 
 On each of the eleven, the buffered play call is under the call without
 the ring, on average and at most: it executes stores and the register
 block, and the frame procedure and DTX's advance run in the advance. The
 advance is over the call without the ring, on average and at most: it
 appends each write of the frame procedure as a command where the core
-without the ring writes with one instruction, and adds the register
-block's head and the write index to each frame. On the eleven the
-advance runs every frame.
+without the ring writes with one instruction, and adds the frame's long,
+the register block's head and the write index to each frame. On the
+eleven the advance runs every frame.
 
 Seven tunes of the conformance kit, which between them defer a start, map
 a value, cut a source, copy from frame and sync a voice, on
@@ -1258,13 +1258,13 @@ a value, cut a source, copy from frame and sync a voice, on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most | frames left to play |
 |---|---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 1,772 | 4,908 | 381 | 3,210 | 2,874 |
-| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 1,806 | 7,414 | 1,665 | 3,634 | 1,316 |
-| cut | -defer -map | 3,000 | 1,980 | 2,772 | 2,494 | 3,418 | 540 | 540 | 3,000 |
-| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 3,971 | 5,894 | 479 | 590 | 3,000 |
-| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 4,071 | 5,804 | 256 | 256 | 3,000 |
-| sync | -defer -map | 3,000 | 4,248 | 6,842 | 4,836 | 7,498 | 256 | 256 | 3,000 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 7,183 | 10,696 | 256 | 256 | 3,000 |
+| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 1,818 | 4,956 | 383 | 3,258 | 2,874 |
+| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 1,827 | 7,462 | 1,692 | 3,682 | 1,316 |
+| cut | -defer -map | 3,000 | 1,980 | 2,772 | 2,542 | 3,466 | 540 | 540 | 3,000 |
+| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 4,019 | 5,942 | 479 | 590 | 3,000 |
+| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 4,119 | 5,852 | 256 | 256 | 3,000 |
+| sync | -defer -map | 3,000 | 4,248 | 6,842 | 4,884 | 7,546 | 256 | 256 | 3,000 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 7,231 | 10,744 | 256 | 256 | 3,000 |
 
 A frame left to play (BINARIES.md 2.12) runs in the play call, which
 makes each write as the frame procedure reaches it, and costs more than

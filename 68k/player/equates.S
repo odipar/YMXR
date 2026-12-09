@@ -289,10 +289,12 @@ WS_CLAIM        equ     WS_BASE
 ;
 ; A ring header: the ring's first byte, its length in bytes, the read
 ; and the write index, each a word of bytes from the first, and the busy
-; byte, set while an advance runs. A frame is at most FRAME_MAX bytes,
-; and an advance writes one where FRAME_MAX bytes and the two of a wrap
-; are free at the write index, or at the ring's first byte past a wrap.
-; The workspace's ring is FRAME_MAX and 4 bytes, a long's multiple.
+; byte, set while an advance runs. A frame is a long, the address of its
+; register block, then its commands; a frame and the long after it are at
+; most FRAME_MAX bytes, and an advance writes one where FRAME_MAX bytes
+; and the two of a wrap are free at the write index, or its long there, a
+; wrap after it, and its commands at the ring's first byte. The
+; workspace's ring is FRAME_MAX and 4 bytes, a long's multiple.
 RG_BASE         equ     0
 RG_BYTES        equ     4
 RG_READ         equ     8

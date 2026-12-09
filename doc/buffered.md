@@ -29,8 +29,8 @@ has the time (Against the core without the ring, below).
 | linking | a tool writes a buffered core linked for the set; `-carried` with `-buffered` is an error (tools.md 12.2) |
 
 BINARIES.md 2.1 lists the size of each twin against its core. The
-descriptor records `FRAME_MAX`, the most bytes of one frame's commands
-(BINARIES.md 2.2).
+descriptor records `FRAME_MAX`, the most bytes of a frame and the long
+after it (BINARIES.md 2.2).
 
 ## A frame in two calls
 
@@ -87,7 +87,7 @@ on Synergy Credits.
 
 The buffered core moves the work out of the play call; it does not
 remove it. A frame on average costs more in all, the buffered play call
-and the advance together, than the call without the ring: 593 and 2,331
+and the advance together, than the call without the ring: 593 and 2,379
 cycles against 1,959 on Synergy Credits. The advance appends each write
 as a command where the core without the ring writes with one
 instruction, and play then executes the command.
@@ -95,7 +95,7 @@ instruction, and play then executes the command.
 ![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-left-to-play.svg)
 
 On a tune whose frames are left to play, the buffered play call runs the
-frames itself and costs more than the call without the ring: 4,836
+frames itself and costs more than the call without the ring: 4,884
 cycles against 4,248 on average on `sync`, where every frame is left to
 play. On `mapped` the advance runs part of the frames, and the play call
 on average is under the call without the ring.
@@ -117,22 +117,23 @@ bytes, `FRAME_MAX` + 2 to 65,536, and keeps both from init to exit:
 The host writes 0 to bytes 8 to 15 before init. Each side writes one
 index as one word, after the data, so the 68000 needs no lock between
 the advance and play. A frame does not cross the ring's end: where the
-room to the end is under `FRAME_MAX` + 2, the advance writes the command
-of the wrap and puts the frame at the ring's first byte. A ring of N
-frames is N times `FRAME_MAX` and 2 bytes (`-fillNf`, tools.md 13.1).
+room to the end is under `FRAME_MAX` + 2, the advance writes the frame's
+long and the command of the wrap after it, and puts the frame's commands
+at the ring's first byte. A ring of N frames is N times `FRAME_MAX` and
+2 bytes (`-fillNf`, tools.md 13.1).
 
 Without a ring, init uses one in the workspace of `FRAME_MAX` + 4 bytes,
 room for one frame.
 
 ## The commands
 
-A command is a word, its code, then its operands, each a byte, a word or
-a long. Every command is a whole number of words, so each one begins on
-an even offset of the ring, and a frame is its commands one after the
-other with no padding. The code is the offset of the command's entry in
-a table of branches, one `bra.w` of 4 bytes each, so every code is a
-multiple of 4: play executes a command with `move.w (a1)+,d0` and `jmp
-(a2,d0.w)`, and the entry reads the operands after the code.
+A command is a word, its code, then its operands, each a byte, a word or a
+long. Every command is a whole number of words, so each one begins on an
+even offset of the ring, and a frame is a long, then its commands one
+after the other with no padding. The code is the offset of the command's
+entry in a table of branches, one `bra.w` of 4 bytes each, so every code
+is a multiple of 4: play executes a command with `move.w (a1)+,d0` and
+`jmp (a2,d0.w)`, and the entry reads the operands after the code.
 
 Offsets in the table count from the command's first byte, the code at 0.
 BINARIES.md 2.12 defines what play does with each operand.
@@ -173,35 +174,40 @@ after it in a command 64, and the shape, first and R in a command 68.
 
 ## A frame of commands
 
-A frame's commands come in the order of the frame procedure (SPEC.md
-4.2): the writes of each effect in turn, a start's window at level 7
-among them, then the command 56 of the register block (step 4), then a
-command 48 or 52 for each entry of the claim list at the row (step 5),
-then the command 0. The frame after it begins at the next byte, or at
-the ring's first byte past a command 4.
+A frame is a long, the address of its command 56, then its commands in
+the order of the frame procedure (SPEC.md 4.2): the writes of each effect
+in turn, a start's window at level 7 among them, then the command 56 of
+the register block (step 4), then a command 48 or 52 for each entry of
+the claim list at the row (step 5), then the command 0. The frame after
+it begins at the next byte. Past a wrap, the frame's long is at the write
+index with the command 4 after it, and its commands begin at the ring's
+first byte. The long of a frame of the end of the tune alone, a command
+60, is 0.
 
-Frame 0 of the kit's `preempt.ymxr` on `YMXR_sndh-buf.bin` is 84 bytes,
-as the advance appends it in the rig's emulated 68000. It starts a square
-on Timer A:
+Frame 0 of the kit's `preempt.ymxr` on `YMXR_sndh-buf.bin` is 88 bytes,
+as the advance appends it in the rig's emulated 68000, with the ring at
+$70100. It starts a square on Timer A:
 
 | offset | bytes | command | what it does at play |
 |---|---|---|---|
-| 0 | `0014 ffff fa19 00f0` | 20, TACR, or $00, and $F0 | stops Timer A |
-| 8 | `0008 ffff fa0b df00` | 8, IPRA, $DF | clears Timer A's pending bit |
-| 16 | `0040 0000 412a 0134 088d 0d80 0000 0000 0000 0000 0000` | 64, the square handler, at $412A in the rig, the vector $134, target $08, mask $8D, first $0D, second $80, where 0 | starts the square at row 0, its value $0D, and writes its address to Timer A's vector |
-| 38 | `0008 ffff fa1f 3c00` | 8, TADR, $3C | sets Timer A's count |
-| 46 | `0008 ffff fa19 0400` | 8, TACR, $04 | starts Timer A |
-| 54 | `0038 ffb8 0040 0181 0230 0382 0420 0583 0680 0b00 0c00 098c 0a8b 07f8` | 56, n 12 | writes R0, R1, R2, R3, R4, R5, R6, R11, R12, R9, R10 and R7 |
-| 82 | `0000` | 0 | ends the frame |
+| 0 | `0007 013a` | the long, $7013A: the command 56 at offset 58 | none |
+| 4 | `0014 ffff fa19 00f0` | 20, TACR, or $00, and $F0 | stops Timer A |
+| 12 | `0008 ffff fa0b df00` | 8, IPRA, $DF | clears Timer A's pending bit |
+| 20 | `0040 0000 429e 0134 088d 0d80 0000 0000 0000 0000 0000` | 64, the square handler, at $429E in the rig, the vector $134, target $08, mask $8D, first $0D, second $80, where 0 | starts the square at row 0, its value $0D, and writes its address to Timer A's vector |
+| 42 | `0008 ffff fa1f 3c00` | 8, TADR, $3C | sets Timer A's count |
+| 50 | `0008 ffff fa19 0400` | 8, TACR, $04 | starts Timer A |
+| 58 | `0038 ffb8 0040 0181 0230 0382 0420 0583 0680 0b00 0c00 098c 0a8b 07f8` | 56, n 12 | writes R0, R1, R2, R3, R4, R5, R6, R11, R12, R9, R10 and R7 |
+| 86 | `0000` | 0 | ends the frame |
 
-Frame 1, at offset 84, sets Timer A's count and five registers, 24
+Frame 1, at offset 88, sets Timer A's count and five registers, 28
 bytes:
 
 | offset | bytes | command |
 |---|---|---|
-| 84 | `0008 ffff fa1f 3d00` | 8, TADR, $3D |
-| 92 | `0038 ffe2 0041 0231 0421 0681 0b03` | 56, n 5: R0, R2, R4, R6 and R11 |
-| 106 | `0000` | 0 |
+| 88 | `0007 0164` | the long, $70164: the command 56 at offset 100 |
+| 92 | `0008 ffff fa1f 3d00` | 8, TADR, $3D |
+| 100 | `0038 ffe2 0041 0231 0421 0681 0b03` | 56, n 5: R0, R2, R4, R6 and R11 |
+| 114 | `0000` | 0 |
 
 ## The host's side
 
@@ -235,6 +241,36 @@ full; a host with a slack frame now and then can call it less often with
 a larger ring. The ring's frames are the frames of latency between the
 advance and the chip, and a subtune change or exit discards them.
 
+## The register block of the next frame
+
+A host that writes a voice of the chip itself, a sound effect on one
+voice among them, changes the player's writes of that voice before they
+reach the chip. Where the read index and the write index differ, the
+long at the ring's first byte plus the read index is the address of the
+register block of the frame the next play call executes: the command
+56, the word -6 times n, then n words, each a register in its high byte
+and a value in its low byte (BINARIES.md 2.12). In the interrupt that
+calls play, before the call:
+
+1. Read the read index and the write index; where they are equal, the
+   next play call runs a frame itself, and its writes reach the chip as
+   it makes them.
+2. Read the long at the ring's first byte plus the read index; where it
+   is 0, the frame is the end of the tune.
+3. For each word of the block whose register is one of the voice's,
+   write the host's value to its low byte: for voice A, R0 and R1, the
+   period, and R8, the volume. In a word of R7, write the voice's bits of
+   the mixer.
+4. Call play, which writes the block as changed.
+
+A register the row does not set has no word in the block, and the chip
+keeps the value the host wrote last. The host writes the voice's
+registers the row does not set at any point of the frame, R7 among them
+with the mixer bits of the other voices as the player wrote them last.
+The noise period and the envelope, R6 and R11 to R13, are shared by the
+three voices, and an effect's timer writes the chip from its tick: a
+voice the host writes uses neither.
+
 ## A program
 
 `ymxr-prg -fill[N]` puts a ring of N bytes, 8,192 by default, in the
@@ -259,8 +295,8 @@ frame.
 `-periodQ` with Q 2 or 4 packs the tables at a period of Q times the
 column count, so a column refills every Q periods (tools.md 4.10). Under
 `-buffered` the refills run in the advance, and the play call is the
-same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 2,040
-cycles on average against 2,331, and 8,460 at most against 5,092
+same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 2,088
+cycles on average against 2,379, and 8,508 at most against 5,140
 (performance.md, A period multiple).
 
 ## Tests

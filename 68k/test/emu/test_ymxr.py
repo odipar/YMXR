@@ -7472,8 +7472,9 @@ def advance_runs(names):
     the frame writes alone. The advance leaves every register of the chip
     and the MFP as it is; each play call of the buffered player writes the
     chip and the MFP as the call of the other does, and reports what it
-    reports; and each frame's commands are at most FRAME_MAX bytes. The
-    advance leaves the vectors and the handlers' bytes, from ymxr_handlers
+    reports; each frame and the long after it are at most FRAME_MAX bytes,
+    and the long at a frame's start is the address of its register block,
+    or 0 in the frame of C_ENDED. The advance leaves the vectors and the handlers' bytes, from ymxr_handlers
     to ymxr_reach, as they are: a handler's operand the advance wrote
     would change what a tick reads before the play call of its frame. A
     tune whose init reports -1 under the player without the ring is left
@@ -7536,10 +7537,30 @@ def advance_runs(names):
                     ", ".join("%s, %d bytes of $%X" % (where(a), n, v)
                               for a, n, v in ringed.early[:16]))
             after = struct.unpack(">H", bytes(ringed.mu.mem_read(ADVANCE_HEAD + 10, 2)))[0]
-            # a frame past a wrap begins at the ring's first byte
-            size = after - before if after >= before else after
-            assert size <= most, "%s, frame %d: %d bytes of commands, and FRAME_MAX is %d" % (
-                name, frame, size, most)
+            read = struct.unpack(">H", bytes(ringed.mu.mem_read(ADVANCE_HEAD + 8, 2)))[0]
+            # a frame is its long, then its commands: at the write index; at the
+            # ring's first byte where the advance moved an empty ring there; or
+            # past a wrap, its long at the write index and its commands at the
+            # ring's first byte
+            moved = after < before and read == 0
+            wrapped = after < before and not moved
+            at = 0 if moved else before
+            size = after + 4 if wrapped else after - at
+            assert size + 4 <= most, ("%s, frame %d: %d bytes and the long after them, and"
+                                      " FRAME_MAX is %d" % (name, frame, size + 4, most))
+            if after != before:
+                block = struct.unpack(">I", bytes(ringed.mu.mem_read(ADVANCE_RING + at, 4)))[0]
+                first = ADVANCE_RING + (0 if wrapped else at + 4)
+                end = ADVANCE_RING + after
+                if block:
+                    word = struct.unpack(">H", bytes(ringed.mu.mem_read(block, 2)))[0]
+                    assert first <= block < end and word == 56, (
+                        "%s, frame %d: the frame's long is $%X, and its commands are from $%X"
+                        " to $%X" % (name, frame, block, first, end))
+                else:
+                    word = struct.unpack(">H", bytes(ringed.mu.mem_read(first, 2)))[0]
+                    assert word == 60, "%s, frame %d: a long of 0, and the frame is not C_ENDED" % (
+                        name, frame)
             if size > largest[0]:
                 largest = (size, name)
             one = plain.call("play", a0=workspace)

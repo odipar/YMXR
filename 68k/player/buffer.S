@@ -25,8 +25,8 @@ ymxr_dorig:     dc.l    0
 ; A frame the play call runs (ymxr_bplay) is direct: a byte set while it
 ; runs, and each write is made as the frame reaches it (puts.S), with the
 ; workspace and the row the last C_ROW read, where a player without the
-; ring makes it. The frame's register block goes at the ring's first byte
-; and is written to the chip as it closes (ymxr_bclose).
+; ring makes it. The frame's register block goes 4 past the ring's first
+; byte and is written to the chip as it closes (ymxr_bclose).
 ymxr_direct:    dc.w    0
 ymxr_dws:       dc.l    0
 ymxr_drow:      dc.l    0
@@ -240,6 +240,7 @@ ymxr_ring:      move.l  a3,d0
                 move.l  d0,(a1)
                 lea     ymxr_pbase+2(pc),a1
                 move.l  d0,(a1)
+                addq.l  #4,(a1)                 ; past the frame's long
                 lea     ymxr_obase+2(pc),a1
                 move.w  d0,(a1)
                 lea     ymxr_abase+2(pc),a1
@@ -285,12 +286,14 @@ ymxr_ring:      move.l  a3,d0
                 rts
 
 ; The room for the next frame, a5 the ring header and a6 the write
-; pointer, where a6 is past ymxr_lim: a6 where the frame goes and
-; ymxr_lim the last address a frame starts at with room for it, and d0 0;
-; or ymxr_lim 0 and d0 -1 where the ring has no room; the condition codes
-; from d0. A frame goes at the write index where FRAME_MAX bytes and the
-; two of a later C_WRAP are free up to the ring's end and the write index
-; is at or past the read index; otherwise past a C_WRAP at the ring's
+; pointer, where a6 is past ymxr_lim: ymxr_fat the address of the frame's
+; long, a6 where its commands go, ymxr_lim the last address a frame starts
+; at with room for it, and d0 0; or ymxr_lim 0 and d0 -1 where the ring
+; has no room; the condition codes from d0. A frame and the long after it
+; are at most FRAME_MAX bytes. A frame goes at the write index where
+; FRAME_MAX bytes and the two of a later C_WRAP are free up to the ring's
+; end and the write index is at or past the read index; otherwise its long
+; goes at the write index, then a C_WRAP, and its commands at the ring's
 ; first byte, where the read index is past FRAME_MAX; and behind the read
 ; index where more than FRAME_MAX bytes are free up to it. An empty ring
 ; is moved to its first byte in one write of both indices, which a play
@@ -315,16 +318,23 @@ ymxr_room:      move.l  RG_READ(a5),d0          ; the read index, then the
                 move.l  d0,d2                   ; the last start behind the
                 subi.l  #FRAME_MAX+1,d2         ; read index, from the
                 bcs.s   .full                   ; first byte
-                move.w  #C_WRAP,(a6)
-                movea.l a1,a6
-                bra.s   .room
+                move.w  #C_WRAP,4(a6)           ; past the frame's long
+                add.l   a1,d2
+                move.l  a1,d1
+                lea     ymxr_fat+2(pc),a1
+                move.l  a6,(a1)
+                movea.l d1,a6                   ; the commands
+                bra.s   .limit
 .behind:        move.l  d0,d2
                 subi.l  #FRAME_MAX+1,d2
                 bcs.s   .full
                 cmp.l   d1,d2
                 bcs.s   .full
 .room:          add.l   a1,d2
-                lea     ymxr_lim(pc),a1
+                lea     ymxr_fat+2(pc),a1
+                move.l  a6,(a1)                 ; the frame's long, then its
+                addq.l  #4,a6                   ; commands
+.limit:         lea     ymxr_lim(pc),a1
                 move.l  d2,(a1)
                 lea     ymxr_alim+2(pc),a1
                 move.l  d2,(a1)
@@ -391,6 +401,9 @@ ymxr_obusy:     st      ($12345678).l           ; RG_BUSY
 ymxr_owat:      movea.l #$12345678,a6           ; the write pointer
 ymxr_olim:      cmpa.l  #$12345678,a6
                 bhi.s   ymxr_oroom
+                lea     ymxr_fat+2(pc),a1       ; the frame's long, then its
+                move.l  a6,(a1)                 ; commands
+                addq.l  #4,a6
 ymxr_oframe:    bsr     ymxr_frames             ; the condition codes from
                 bmi.s   ymxr_oended             ; d0
                 move.w  #C_END,(a6)+
@@ -409,7 +422,7 @@ ymxr_oroom:     movea.l ymxr_phead+2(pc),a5
                 bpl.s   ymxr_oframe
                 moveq   #0,d0
                 bra.s   ymxr_odone
-ymxr_oended:    bsr.s   ymxr_aend
+ymxr_oended:    bsr.w   ymxr_aend
                 moveq   #0,d0
                 bra.s   ymxr_odone
 ; The next frame tested, where WS_MODE is not 0.
@@ -417,15 +430,6 @@ ymxr_oneeds:    movea.l ymxr_aws+2(pc),a0
                 bsr     ymxr_needs
 ymxr_oone:      moveq   #1,d0
                 bra.s   ymxr_odone
-; C_ENDED appended and the write index moved past it.
-ymxr_aend:      move.w  #C_ENDED,(a6)+
-                movea.l ymxr_aws+2(pc),a0
-                st      WS_LEFT(a0)
-                move.w  a6,d0
-                sub.w   ymxr_obase+2(pc),d0
-                movea.l ymxr_owrite+2(pc),a1
-                move.w  d0,(a1)
-                rts
 ; More than one frame, or as many as the ring has room for: d7 counts
 ; them down from the most.
 ymxr_amany:     move.l  d7,-(sp)
@@ -438,6 +442,9 @@ ymxr_anext:
 ymxr_aws:       movea.l #$12345678,a0           ; the workspace
 ymxr_alim:      cmpa.l  #$12345678,a6
                 bhi.s   ymxr_aroom
+                lea     ymxr_fat+2(pc),a1
+                move.l  a6,(a1)
+                addq.l  #4,a6
 ymxr_aframe:    bsr     ymxr_frames
                 bmi.s   ymxr_aended
                 move.w  #C_END,(a6)+
@@ -471,6 +478,17 @@ ymxr_aneeds:    movea.l ymxr_aws+2(pc),a0
                 bra.s   ymxr_adone
 ymxr_aleft:     subq.w  #1,d7
                 bra.s   ymxr_adone
+; C_ENDED appended, its frame's long 0, and the write index moved past it.
+ymxr_aend:      move.w  #C_ENDED,(a6)+
+                movea.l ymxr_fat+2(pc),a1
+                clr.l   (a1)
+                movea.l ymxr_aws+2(pc),a0
+                st      WS_LEFT(a0)
+                move.w  a6,d0
+                sub.w   ymxr_obase+2(pc),d0
+                movea.l ymxr_owrite+2(pc),a1
+                move.w  d0,(a1)
+                rts
 ymxr_wat        equ     ymxr_owat+2
 ymxr_lim        equ     ymxr_olim+2
 
@@ -600,7 +618,7 @@ ymxr_phead      equ     *
                 cmp.w   RG_WRITE(a5),d1
                 beq.s   .empty
 ymxr_pbase      equ     *
-                movea.l #$12345678,a1           ; RG_BASE
+                movea.l #$12345678,a1           ; RG_BASE, and 4: the long
                 adda.l  d1,a1
                 lea     ymxr_xat(pc),a2
                 suba.l  a4,a4
@@ -624,15 +642,20 @@ ymxr_pbase      equ     *
                 tst.b   RG_BUSY(a5)
                 bmi.s   .out
 ; A direct frame (ymxr_direct), whose writes are made as it runs, with its
-; register block at the ring's first byte, a6 while the frame runs, and
+; long at the ring's first byte and its register block past it, a6 while
+; the frame runs, and
 ; ymxr_dpatch over the first long of ymxr_shut, which writes the block to
 ; the chip as it closes; the frame keeps d6, d7 and a6, as without the
 ; ring. WS_LEFT is then 1, for the advance to test the next frame, and a
 ; busy byte of 1 is 2. The ring is left empty; where the tune has played
-; its last row, it is C_ENDED at the ring's first byte, with the read
-; index at it and the write index past it in one write.
+; its last row, it is a long of 0 and C_ENDED at the ring's first byte,
+; with the read index at the long and the write index past C_ENDED in one
+; write.
                 move.l  a6,-(sp)
                 movea.l RG_BASE(a5),a6
+                lea     ymxr_fat+2(pc),a1
+                move.l  a6,(a1)                 ; the frame's long, then its
+                addq.l  #4,a6                   ; block
                 lea     ymxr_rw(pc),a1
                 move.l  a6,(a1)
                 st      ymxr_direct-ymxr_rw(a1)
@@ -654,9 +677,10 @@ ymxr_pbase      equ     *
                 move.b  #2,RG_BUSY(a5)
                 bra.s   .out
 .ended:         movea.l RG_BASE(a5),a1
+                clr.l   (a1)+                   ; the frame's long
                 move.w  #C_ENDED,(a1)
                 st      WS_LEFT(a0)
-                moveq   #2,d1
+                moveq   #6,d1
                 move.l  d1,RG_READ(a5)
                 bra.w   .out
 

@@ -43,7 +43,7 @@ repository encodes YMXS's structure and reads DTX's table.
 | fill | The entries a tool writes into the claim list for the implicit timers of a tune, which makes them explicit: with `-lazy` a claim before the first row that runs the effect, and with `-restoreG` a restore at a Stop followed by G frames or more before the effect runs again. `-fill[N]` of `ymxr-prg` is a separate flag, a ring of frame commands. | tools.md 4.8 |
 | frame | One call of the player: one row of the tune's table read, and the columns it sets written to the two chips. After the end of a tune that plays once, a call leaves every register as it is and reports -1 (SPEC.md 4). | terminology.md, 4. Frames and ticks |
 | frame rate | The frames a second at which the host calls the player, recorded once in the tune file. | SPEC.md 3.3 |
-| `FRAME_MAX` | The most bytes of one frame's commands in a buffered core, the end of the frame among them: the word at 36 of the descriptor, at 40 with the lookup in. | BINARIES.md 2.2, 2.12 |
+| `FRAME_MAX` | The most bytes of a frame and the long after it in a buffered core, the end of the frame among them: the word at 36 of the descriptor, at 40 with the lookup in. | BINARIES.md 2.2, 2.12 |
 | generator | One of the YM2149's five: three tone, one noise, one envelope. | terminology.md, 1. The sound chip |
 | host | The program that calls the player once a frame, provides the workspace, and runs every timer outside the tune's. | BINARIES.md 5 |
 | identity | A mapping part that writes its source value unchanged, without a lookup. Mapping number 0 uses identity for every value; an identity-valued transformation remains a separate bounded lookup. | YMXS, SPEC.md 3.6.2; SPEC.md 1.10 |
