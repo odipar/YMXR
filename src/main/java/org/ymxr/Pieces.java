@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -150,16 +151,41 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
         }
         for (Field field : fields) {
             out.append("field ").append(field.at()).append(' ').append(field.width());
-            for (Map.Entry<String, Integer> move : field.moves().entrySet()) {
-                out.append(' ').append(move.getKey()).append(move.getValue() < 0 ? "" : "+")
-                        .append(move.getValue());
+            // A run of pieces in the table's order with one coefficient is
+            // one word, first..last+c.
+            int first = -1;
+            int last = -1;
+            int c = 0;
+            int written = 0;
+            for (int i = 0; i <= pieces.size(); i++) {
+                Integer move = i < pieces.size() ? field.moves().get(pieces.get(i).name()) : null;
+                written += move == null ? 0 : 1;
+                if (move != null && first >= 0 && i == last + 1 && move == c) {
+                    last = i;
+                    continue;
+                }
+                if (first >= 0) {
+                    out.append(' ').append(pieces.get(first).name());
+                    if (last > first) {
+                        out.append("..").append(pieces.get(last).name());
+                    }
+                    out.append(c < 0 ? "" : "+").append(c);
+                }
+                first = move == null ? -1 : i;
+                last = i;
+                c = move == null ? 0 : move;
+            }
+            if (written != field.moves().size()) {
+                throw new IllegalStateException("the field at " + field.at()
+                        + " moves past a piece the table does not list");
             }
             out.append('\n');
         }
         return out.toString();
     }
 
-    private static final Pattern MOVE = Pattern.compile("([a-z][a-z0-9]*_[0-9]+)([+-][0-9]+)");
+    private static final Pattern MOVE = Pattern.compile(
+            "([a-z][a-z0-9]*_[0-9]+)(?:\\.\\.([a-z][a-z0-9]*_[0-9]+))?([+-][0-9]+)");
 
     /**
      * A table out of its text.
@@ -172,6 +198,7 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
         List<Twin> twins = new ArrayList<>();
         List<Align> aligns = new ArrayList<>();
         List<Field> fields = new ArrayList<>();
+        Map<String, Integer> index = new HashMap<>();
         for (String line : text.split("\n")) {
             String[] word = line.split(" ");
             if (word[0].equals("piece") && word.length == 4) {
@@ -186,13 +213,21 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
                         Integer.parseInt(word[3]), Integer.parseInt(word[4]),
                         word.length == 6 ? Integer.parseInt(word[5]) : -1));
             } else if (word[0].equals("field") && word.length >= 4) {
+                for (int k = index.size(); k < pieces.size(); k++) {
+                    index.put(pieces.get(k).name(), k);
+                }
                 Map<String, Integer> moves = new TreeMap<>();
                 for (int i = 3; i < word.length; i++) {
                     Matcher move = MOVE.matcher(word[i]);
-                    if (!move.matches()) {
+                    int from = move.matches() ? index.getOrDefault(move.group(1), -1) : -1;
+                    String end = move.matches() ? move.group(2) : null;
+                    int to = end == null ? from : index.getOrDefault(end, -1);
+                    if (from < 0 || to < from) {
                         throw new IllegalArgumentException("a field's move reads " + word[i]);
                     }
-                    moves.put(move.group(1), Integer.parseInt(move.group(2)));
+                    for (int k = from; k <= to; k++) {
+                        moves.put(pieces.get(k).name(), Integer.parseInt(move.group(3)));
+                    }
                 }
                 fields.add(new Field(Integer.parseInt(word[1]), Integer.parseInt(word[2]), moves));
             } else if (!line.isEmpty()) {
