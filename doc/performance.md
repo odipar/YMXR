@@ -1231,17 +1231,17 @@ The eleven tunes under `ym/test`, on `YMXR_sndh-buf.bin` and
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most | frames left to play |
 |---|---|---|---|---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 282 | 580 | 1,586 | 3,502 | 0 |
-| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 327 | 604 | 1,656 | 4,286 | 0 |
-| Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 424 | 580 | 1,616 | 2,284 | 0 |
-| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 482 | 1,140 | 2,015 | 4,658 | 0 |
-| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 480 | 1,116 | 2,111 | 4,396 | 0 |
-| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 487 | 1,310 | 2,155 | 4,840 | 0 |
-| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 396 | 910 | 1,879 | 3,294 | 0 |
-| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 645 | 1,748 | 2,539 | 5,300 | 0 |
-| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 411 | 1,210 | 2,039 | 4,892 | 0 |
-| Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 567 | 1,234 | 1,924 | 4,610 | 0 |
-| capture | plain | 3,000 | 1,290 | 3,698 | 349 | 580 | 1,768 | 4,130 | 0 |
+| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 230 | 528 | 1,378 | 3,294 | 0 |
+| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 275 | 552 | 1,448 | 4,078 | 0 |
+| Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 372 | 528 | 1,408 | 2,118 | 0 |
+| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 430 | 1,088 | 1,807 | 4,450 | 0 |
+| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 428 | 1,064 | 1,903 | 4,188 | 0 |
+| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 435 | 1,258 | 1,947 | 4,632 | 0 |
+| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 344 | 858 | 1,671 | 3,086 | 0 |
+| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 593 | 1,696 | 2,331 | 5,092 | 0 |
+| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 359 | 1,158 | 1,831 | 4,684 | 0 |
+| Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 515 | 1,182 | 1,716 | 4,402 | 0 |
+| capture | plain | 3,000 | 1,290 | 3,698 | 297 | 528 | 1,560 | 3,922 | 0 |
 
 On each of the eleven, the buffered play call is under the call without
 the ring, on average and at most: it executes stores and the register
@@ -1258,13 +1258,13 @@ a value, cut a source, copy from frame and sync a voice, on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most | frames left to play |
 |---|---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 1,740 | 4,872 | 447 | 3,304 | 2,874 |
-| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 1,820 | 7,378 | 1,741 | 3,722 | 1,316 |
-| cut | -defer -map | 3,000 | 1,980 | 2,772 | 2,458 | 3,382 | 604 | 604 | 3,000 |
-| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 3,935 | 5,858 | 543 | 654 | 3,000 |
-| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 4,021 | 5,754 | 320 | 320 | 3,000 |
-| sync | -defer -map | 3,000 | 4,248 | 6,842 | 4,786 | 7,448 | 320 | 320 | 3,000 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 7,133 | 10,646 | 320 | 320 | 3,000 |
+| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 1,772 | 4,908 | 381 | 3,210 | 2,874 |
+| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 1,806 | 7,414 | 1,665 | 3,634 | 1,316 |
+| cut | -defer -map | 3,000 | 1,980 | 2,772 | 2,494 | 3,418 | 540 | 540 | 3,000 |
+| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 3,971 | 5,894 | 479 | 590 | 3,000 |
+| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 4,071 | 5,804 | 256 | 256 | 3,000 |
+| sync | -defer -map | 3,000 | 4,248 | 6,842 | 4,836 | 7,498 | 256 | 256 | 3,000 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 7,183 | 10,696 | 256 | 256 | 3,000 |
 
 A frame left to play (BINARIES.md 2.12) runs in the play call, which
 makes each write as the frame procedure reaches it, and costs more than

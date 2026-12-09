@@ -302,8 +302,8 @@ with `-buf` before `.bin`, assembled with the ring of frame commands,
 `YMXR_BUFFERED=1` (2.12). Its flags word is the original plus 128:
 `YMXR_sndh-buf.bin` reads 132, and
 `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217. `YMXR_sndh-buf.bin` is
-6,362 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
-6,258 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
+6,672 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
+6,568 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
 buffered core linked for the set alone (LINKER.md).
 
 Every core reads the claim list of a bound tune (1.5 step 7) and performs
