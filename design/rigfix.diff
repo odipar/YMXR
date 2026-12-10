@@ -1,0 +1,58 @@
+--- pristine/68k/test/emu/test_ymxr.py	2026-12-10 18:35:53
++++ tree/68k/test/emu/test_ymxr.py	2026-12-10 18:48:36
+@@ -373,8 +373,11 @@
+ MFP = 0xFFFFFA00
+ 
+ MFP_CLOCK = 2457600
++# The ST's CPU, cycles a second: the clock a trace counts in, Hatari's ST
++# at its PAL master clock of 32,084,988 Hz over 4 (src/clocks_timings.c).
++CPU_CLOCK = 8021247.0
+ # The MFP's clock against the 68000's.
+-MFP_PER_CPU = MFP_CLOCK / 8000000.0
++MFP_PER_CPU = MFP_CLOCK / CPU_CLOCK
+ PRESCALER = [0, 4, 10, 16, 50, 64, 100, 200]
+ # The timers by effect (SPEC.md 2.3): control register, its shift in a
+ # shared one, data register, enable register and bit, vector.
+@@ -2917,14 +2920,16 @@
+ 
+ def tune_file(file):
+     """Tune-file header fields: version, source count, DTX3 offset,
+-    optional transformation-index offset of versions 10 to 13, and
+-    source-index offset: 16, 20 in version 10, and 24 in versions 11 to
+-    13 after the cut index's (SPEC.md 3.3).
++    optional transformation-index offset of versions 10 to 16, and
++    source-index offset: 16, 20 in version 10, 24 in versions 11 to 15
++    after the cut index's, and 28 in version 16 after the claim list's
++    (SPEC.md 3.3).
+     """
+     version = struct.unpack(">H", file[4:6])[0]
+     return (version, file[9], long_at(file, 12),
+             long_at(file, 16) if version >= MAPPED else None,
+-            {MAPPED: 20, CUT: 24, COPY: 24, SYNC: 24}.get(version, 16))
++            {MAPPED: 20, CUT: 24, COPY: 24, SYNC: 24, EVEN: 24, LENGTH: 24,
++             CLAIM: 28}.get(version, 16))
+ 
+ 
+ def edited(file, edits):
+@@ -5065,6 +5070,12 @@
+         restarts = list(timers.restarts)
+         stopped = [mode == 0 for mode in timers.mode]
+         timers.apply(m.mfp)
++        # A restore, after the call's last write, stops the timer and writes
++        # the host's select: a select other than 0 starts the host's timer,
++        # not the effect's (SPEC.md 2.3.3, 4.1.1).
++        for i in restored(tune, f) if listed else ():
++            t = TIMER[i]
++            restarts[i] += (host_mfp[t["ctrl"]] >> t["shift"]) & 0x0F != 0
+         for i in range(4):
+             fx = model.fx[i]
+             # A restart is due where the row sets bit 6, and where the timer
+@@ -5280,8 +5291,6 @@
+             0 < spans[2] < 32, 0 < spans[3] < 32]
+ 
+ 
+-# The ST's CPU, cycles a second: the clock a trace counts in.
+-CPU_CLOCK = 8021247.0
+ ROM = 0xE00000
+ 
+ 
