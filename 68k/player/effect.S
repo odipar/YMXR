@@ -102,8 +102,7 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_kept            ; old rate reads the new
 \{tick}_rstop:
                 .if     YMXR_BUFFERED
-                EANDI   \keep,\ctrl
-                EMBI    255-(1<<\bit),\ier+4
+                ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
                 .else
                 andi.b  #\keep,\ctrl.w          ; source, and the tick latched
                 move.b  #255-(1<<\bit),(\ier+4).w ; before the stop is dropped
@@ -636,8 +635,7 @@ q\{ct}:         bra.w   \{tick}_done
                 PIECE   \{eff}_5
 \{tick}_stop:
                 .if     YMXR_BUFFERED
-                EANDI   \keep,\ctrl
-                EMBI    255-(1<<\bit),\ier+4
+                ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
 ; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
 ; reset sets it at _sel, after its stop at _rstop.
                 clr.b   \fx+FX_SELECT(a0)

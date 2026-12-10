@@ -27,16 +27,12 @@
                 move.w  #(\addr)&$FFFF,(a6)+
                 .endm
 
-; The same of a constant byte.
-                .macro  EMBI    imm,addr
-                move.l  #$11FC0000|((\imm)&$FF),(a6)+
-                move.w  #(\addr)&$FFFF,(a6)+
-                .endm
-
-; andi.b #imm,addr.w.
-                .macro  EANDI   imm,addr
-                move.l  #$02380000|((\imm)&$FF),(a6)+
-                move.w  #(\addr)&$FFFF,(a6)+
+; A timer's stop, andi.b #keep,ctrl.w, then move.b #drop,ipr.w, which
+; drops the tick the timer latched: 12 bytes, three moves of a long.
+                .macro  ESTOP   keep,ctrl,drop,ipr
+                move.l  #$02380000|((\keep)&$FF),(a6)+
+                move.l  #(((\ctrl)&$FFFF)<<16)|$11FC,(a6)+
+                move.l  #(((\drop)&$FF)<<16)|((\ipr)&$FFFF),(a6)+
                 .endm
 
 ; lea (handler).l,a1, the handler's address in address register \areg.
@@ -105,10 +101,15 @@
                 .endm
 
 ; The loop word of a start's values: LOOPW where d0, the loop cell, is a
-; row, and \once where the source plays once.
+; row, and \once where the source plays once, whose start the model
+; reads in the next advance (buffer.S, ymxr_model): the row's control
+; byte d2 at FX_MARK of the record a3, and the effect d6 over the high
+; byte of WS_LEFT.
                 .macro  EWLOOP  once
                 tst.l   d0
                 bne.s   .l\~
+                move.b  d2,FX_MARK(a3)
+                move.b  d6,WS_LEFT(a0)
                 move.w  #\once,(a6)+
                 bra.s   .d\~
 .l\~:           move.w  #LOOPW,(a6)+

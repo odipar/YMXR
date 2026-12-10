@@ -2,6 +2,11 @@
 ; init reads to patch the frame's read sites.
 
                 .if     YMXR_BUFFERED
+; The model's pass (buffer.S, ymxr_model), where the advance's count in
+; WS_LEFT reaches 0 or more.
+ymxr_bmodel:    bsr.w   ymxr_model
+                bra.s   ymxr_bmodeled
+
 ; The advance (BINARIES.md 2.12): the frame procedure for the next row,
 ; into the slot at the write index, a0 the workspace. d0.l 1 where it
 ; wrote a frame, 0 where the ring is full or the frame of the end of the
@@ -19,7 +24,9 @@ ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
                 move.w  BS_NEXT(a3),d0          ; the ring is full where the
 ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
                 beq     ymxr_bfull              ; slot play reads next
-                move.l  a6,-(sp)
+                addq.l  #1,WS_LEFT(a0)          ; the frame, counted for the
+                bpl.s   ymxr_bmodel             ; model of the ticks
+ymxr_bmodeled:  move.l  a6,-(sp)
                 movea.l a3,a2                   ; the slot, which the effects
                 lea     BS_CODE(a3),a6          ; keep, and its code
                 movea.l WS_STATE+IM_POINTER(a0),a1  ; the row

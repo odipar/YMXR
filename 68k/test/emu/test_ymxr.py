@@ -1663,12 +1663,24 @@ class Machine:
         # moved would run the wait to its ceiling
         mu.hook_add(UC_HOOK_MEM_READ, self._beam, begin=VIDEO, end=VIDEO + 1)
         mu.hook_add(UC_HOOK_MEM_READ, self._register, begin=PSG, end=PSG + 1)
+        # the timers a read of a data register reads the count of (Timers),
+        # where a run fires the ticks
+        self.timers = None
+        mu.hook_add(UC_HOOK_MEM_READ, self._count, begin=0xFFFFFA1E, end=0xFFFFFA25)
 
     def _register(self, mu, access, address, size, value, data):
         """A read of the select register: the value of the register it
         selects."""
         if self.select is not None:
             mu.mem_write(PSG, bytes([self.regs[self.select & 0x0F]]))
+
+    def _count(self, mu, access, address, size, value, data):
+        """A read of a timer's data register: its main counter
+        (Timers.counter), 0 for a count of 256."""
+        if self.timers is not None:
+            for i, t in enumerate(TIMER):
+                if address <= t["data"] < address + size:
+                    mu.mem_write(t["data"], bytes([self.timers.counter(i) & 0xFF]))
 
     def image(self, at, tune_bytes):
         """Reader image in the bound tune at at, ending at the optional
@@ -1902,18 +1914,14 @@ class Timers:
         self.mode = list(mode)          # the control field, 0 stopped
         self.count = list(count)
         self.pending = [None] * 4
-        self.loaded = [False] * 4       # the data register written while
-                                        # the control register is 0
         self.phase = [float(PRESCALER[self.mode[i] & 7] * self.count[i]) for i in range(4)]
         self.restarts = [0, 0, 0, 0]
         self.now = 0.0                  # where the writes fall: 0 at a
                                         # frame, a tick's time inside one
         self.ier = dict(ier)            # by register address
         self.imr = dict(imr)
-        self.scaled = False             # a select written to a running
-                                        # timer scales the time to its next
-                                        # fire, as a real MFP's counter
-                                        # runs on at the new prescaler
+        self.left = [None] * 4          # the main counter a stop leaves,
+                                        # which a select resumes from
         self.claims = None              # a tune with a claim list: the
                                         # claims byte of the workspace as
                                         # the machine has it (claims_of)
@@ -1940,11 +1948,13 @@ class Timers:
     def apply(self, writes):
         """The MFP writes of a call, in order.
 
-        The main counter runs on through a stop: a control register of 0
-        leaves it where it is and a select written back resumes from
-        there, so a select alone moves the prescaler and no more. The
+        A control register of 0 stops the main counter at its count, and
+        a select written to the stopped timer starts it: the counter
+        counts on from there, one prescaler's period a count, so a
+        timer a tick halted counts a whole period from the select. The
         data register written while the control register is 0 loads the
-        counter, and the select after that is the start this counts."""
+        counter, and a select written to a running timer keeps its count
+        (SPEC.md 1.9)."""
         for reg, value in writes:
             if reg in self.ier:
                 self.ier[reg] = value
@@ -1953,22 +1963,35 @@ class Timers:
             for i, t in enumerate(TIMER):
                 if reg == t["ctrl"]:
                     mode = (value >> t["shift"]) & 0x0F
-                    started = mode and self.mode[i] == 0 and self.loaded[i]
-                    if self.scaled and mode and self.mode[i] and mode != self.mode[i]:
+                    was = self.mode[i]
+                    if was and not mode:
+                        self.left[i] = self.counter(i)
+                    if mode and was and mode != was:
                         self.phase[i] = self.now + (self.phase[i] - self.now) \
-                            * PRESCALER[mode & 7] / PRESCALER[self.mode[i] & 7]
+                            * PRESCALER[mode & 7] / PRESCALER[was & 7]
                     self.mode[i] = mode
-                    if started:
+                    if mode and not was:
                         self.restarts[i] += 1
-                        self.phase[i] = self.now + self.period(i)
-                        self.loaded[i] = False
+                        left = self.left[i] if self.left[i] is not None else self.count[i]
+                        self.phase[i] = self.now + PRESCALER[mode & 7] * left
+                        self.left[i] = None
                 elif reg == t["data"]:
                     if self.mode[i] == 0:
                         self.count[i] = value or 256
                         self.pending[i] = None
-                        self.loaded[i] = True
+                        self.left[i] = None
                     else:
                         self.pending[i] = value or 256
+
+    def counter(self, i):
+        """The data register of effect i's timer as a read finds it: the
+        main counter, which for a running timer is the time to its next
+        fire in periods of the prescaler, rounded up, and for a stopped
+        one the count the stop left or the data register loaded."""
+        if self.mode[i]:
+            prescaler = PRESCALER[self.mode[i] & 7]
+            return max(1, int(-(-(self.phase[i] - self.now) // prescaler)))
+        return self.left[i] if self.left[i] is not None else self.count[i]
 
     def period(self, i):
         return PRESCALER[self.mode[i] & 7] * self.count[i]
@@ -2240,6 +2263,7 @@ def inside(code, symbols, bound, tune, workspace):
     model = Model(tune)
     timers = Timers.of_machine(m, tune.effects,
                                claims_of(m, workspace, symbols, tune.claim_list is not None))
+    m.timers = timers
     assert m.call("init", a0=FILE, a1=workspace) == 0, "init rejected the tune"
     timers.apply(m.mfp)
     clocks = MFP_CLOCK / tune.rate
@@ -4815,6 +4839,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         model.fv_stride = equate("FV_STRIDE")
     timers = Timers.of_machine(m, tune.effects,
                                claims_of(m, workspace, symbols, tune.claim_list is not None))
+    m.timers = timers
     host = [m.long(t["vector"]) for t in TIMER]
     # the control, enable and mask registers as the host has them
     host_mfp = {at: m.byte(at) for at in (0xFFFFFA07, 0xFFFFFA09, 0xFFFFFA13, 0xFFFFFA15,
@@ -7657,7 +7682,6 @@ def hatari(ym, code, symbols, perf=False):
     model = Model(tune)
     timers = Timers(tune.effects, [0, 0, 0, 0], [256] * 4,
                     {0xFFFFFA07: 0, 0xFFFFFA09: 0}, {0xFFFFFA13: 0, 0xFFFFFA15: 0})
-    timers.scaled = True
     for events, _, _, _ in frames[:first]:
         timers.apply([(reg, value) for kind, reg, value in events if kind in ("mfp", "mfp_tick")])
     played = 0
@@ -9440,6 +9464,7 @@ def switches(defines):
         def __init__(self):
             self.m = Machine(body, symbols, b"")
             self.timers = Timers.of_machine(self.m, 0)
+            self.m.timers = self.timers
 
         def start(self, s):
             for name, d0 in (("core-exit", 0), ("core-init", s)):
@@ -9879,6 +9904,7 @@ def advance_runs(names):
     plain, buffered = buffered_builds()
     work = tempfile.mkdtemp(prefix="ymxr-advance")
     played, largest, left = 0, 0, 0
+    models = []
     most = buffered_frames()
     for path in names:
         name = os.path.basename(path)
@@ -9887,29 +9913,40 @@ def advance_runs(names):
             print("%-40s left out: %s" % (name[:40], pair))
             left += 1
             continue
-        largest = max(largest, advance_tune(name, path, work, plain, buffered, pair, most))
+        largest = max(largest, advance_tune(name, path, work, plain, buffered, pair, most,
+                                            models))
         played += 1
     shutil.rmtree(work, ignore_errors=True)
     return ("%d tunes, %d left out: no advance reads or writes the chip, the MFP or a timer's"
             " vector, the ring's indices and busy byte as 0.33.0 has them, and the largest"
-            " slot is %d bytes of FRAME_MAX's %d"
-            % (played, left, largest, buffered[1]["FRAME_MAX"]))
+            " slot is %d bytes of FRAME_MAX's %d; %s"
+            % (played, left, largest, buffered[1]["FRAME_MAX"],
+               TickModel.summary(models, ticked=False)))
 
 
-def advance_tune(name, path, work, plain, buffered, pair, most):
+def advance_tune(name, path, work, plain, buffered, pair, most, models):
     """advance_runs of one tune, the pair buffered_pair returns, most
-    frames at most: the largest slot."""
+    frames at most: the largest slot. Each run's model of the ticks
+    (TickModel) goes into models, its starts checked without ticks."""
     largest = 0
-    _, one, other = pair
+    tune, one, other = pair
     watch = Advances(other, buffered[1])
+    model = TickModel(other, buffered[1], tune)
+    models.append(model)
     mu = other.mu
 
     def frame(at):
+        said = []
+        model.rows(at, said)
+        for line in said:
+            print("%-40s %s" % (name[:40], line))
         first = one.call("play", a0=BUFFERED_WS)
         then = other.call("play", a0=BUFFERED_WS)
         assert (first, one.psg, one.mfp) == (then, other.psg, other.mfp), \
             "%s frame %d: %r against %r" % (name, at, (first, one.psg[:6], one.mfp[:6]),
                                             (then, other.psg[:6], other.mfp[:6]))
+        wrote = model.follow()
+        assert wrote is None, "%s %s" % (name, wrote)
         return first == 0xFFFFFFFF
 
     filled = 0
@@ -9943,8 +9980,10 @@ def advance_tune(name, path, work, plain, buffered, pair, most):
         assert bytes(mu.mem_read(BUFFERED_RING + read, 4)) == bytes(4), \
             "%s: the first long of the frame of the end of the tune" % name
     largest = max(largest, watch.largest)
-    _, one, other = buffered_pair(path, work, plain, buffered, 0)
+    tune, one, other = buffered_pair(path, work, plain, buffered, 0)
     watch = Advances(other, buffered[1])
+    model = TickModel(other, buffered[1], tune)
+    models.append(model)
     for at in range(most):
         if frame(at):
             break
@@ -9982,6 +10021,191 @@ def sync_gaps(m, start):
     return found
 
 
+class TickModel:
+    """The buffered core's model of the timers' ticks (#473 stage 3;
+    buffer.S, ymxr_model), read at the head of each advance past the
+    model's pass (ymxr_bmodeled), the serial of the frame the advance
+    prepares its key: each effect's select, and where the model follows a
+    source that plays once, its period T, its first tick and the tick that
+    reads its last row and stops the timer, in MFP cycles from frame 0's
+    play call and 1/256 of a cycle. Each following is as its start sets
+    it, and with the ticks fired (-ticked) the select before each play call
+    is 0 where the rig's timer is stopped and there alone, each followed
+    effect ticks in each frame where the model's ticks fall in it, and its
+    timer stops at the model's last tick. Rows the model leaves to pass 3b
+    are reported, and the effect's checks pause until a row starts a
+    source on it: a start of a source that plays once with bit 6 or bit 5
+    of the control column clear, the gap, and a row that changes the timer
+    of such a source without a start."""
+
+    FIELDS = ("FX_SELECT", "FX_MARK", "FX_TF", "FX_T", "FX_TICK", "FX_END", "FX_FROM",
+              "FX_FIRST")
+    LONGS = ("FX_TICK", "FX_END", "FX_FROM", "FX_FIRST")
+
+    def __init__(self, m, symbols, tune):
+        self.m, self.tune = m, tune
+        self.at = {f: equate(f, symbols) for f in self.FIELDS + ("FX_SIZE", "WS_FX", "WS_L",
+                                                                 "WS_LF")}
+        self.heads = []                 # by the serial of the frame prepared
+        self.timers = None              # the rig's, where the ticks are fired
+        self.halts = [[] for _ in range(4)]     # the times of the frame's halts
+        self.follows = [None] * 4       # R, T and the first and last tick
+        self.loose = [False] * 4        # the checks paused, left to pass 3b
+        self.once = [False] * 4         # the last start's source plays once
+        self.pending = []               # the starts the model follows, by frame
+        self.last = [None] * 4          # the frame of the last start
+        self.followed = self.counted = self.halted = self.selects = 0
+        self.gaps = self.later = 0
+        m.mu.hook_add(UC_HOOK_CODE, self._head, begin=CODE + symbols["ymxr_bmodeled"],
+                      end=CODE + symbols["ymxr_bmodeled"])
+        # each handler's halt, the andi.b that stops the timer: a lookup
+        # kind's halt is a bra.w to the identity's (lookup_ticks.S)
+        halts = {CODE + at: int(halt.group(1)) for halt, at in (
+            (re.match(r"ymxr_[a-z]+([0-3])_halt$", label), at) for label, at in symbols.items())
+            if halt and bytes(m.mu.mem_read(CODE + at, 2)) == b"\x02\x38"}
+        for at, e in halts.items():
+            m.mu.hook_add(UC_HOOK_CODE, self._halt, user_data=e, begin=at, end=at)
+
+    def _head(self, mu, address, size, data):
+        m, at = self.m, self.at
+        records = []
+        for e in range(4):
+            r = BUFFERED_WS + at["WS_FX"] + e * at["FX_SIZE"]
+            records.append({f: (m.long if f in self.LONGS else m.word if f == "FX_T"
+                                else m.byte)(r + at[f]) for f in self.FIELDS})
+        self.heads.append(records)
+        self.L = m.long(BUFFERED_WS + at["WS_L"]) * 256 + m.byte(BUFFERED_WS + at["WS_LF"])
+
+    def _halt(self, mu, address, size, e):
+        if self.timers is not None:
+            self.halts[e].append(self.timers.now)
+
+    def rows(self, f, said):
+        """Frame f's row for each effect: the starts the model follows,
+        the gap and the rows of pass 3b, the first three of the last two
+        a tune has reported in said."""
+        tune = self.tune
+        if f >= tune.R == tune.RR:
+            return                      # past the end of the tune
+        row = tune.rows[f if f < tune.R else tune.RR + (f - tune.R) % (tune.R - tune.RR)]
+        for e in range(4):
+            if not tune.effects & 1 << e:
+                continue
+            c = EFFECT + 4 * e
+            src, ctl, count = row[c + 1], row[c + 2], row[c + 3]
+            cut = tune.cut_at is not None and row[tune.cut_at + e] & 0x80
+            if src & 0x80:
+                n = src & 0x7F
+                self.last[e] = f
+                source = tune.sources[n] if 0 < n < len(tune.sources) else None
+                self.once[e] = source is not None and source[2] == source[1]
+                self.follows[e] = None
+                self.loose[e] = False
+                if self.once[e] and ctl & 0xE0 == 0xE0:
+                    self.pending.append((f, e, source[1]))
+                elif self.once[e]:
+                    self.gaps += 1
+                    self.loose[e] = True
+                    if self.gaps + self.later <= 3:
+                        said.append("frame %d, effect %d: a start of source %d, which plays"
+                                    " once, with control byte %02X, the gap, left to pass 3b" % (
+                                        f, e, n, ctl))
+            elif self.once[e] and (ctl & 0x80 or count or cut) and not self.loose[e]:
+                self.later += 1
+                self.loose[e] = True
+                self.follows[e] = None
+                if self.gaps + self.later <= 3:
+                    said.append("frame %d, effect %d: a row that changes the timer of a source"
+                                " that plays once without a start, control byte %02X and count"
+                                " %d, left to pass 3b" % (f, e, ctl, count))
+
+    def before(self, f, timers):
+        """Before frame f's play call: each select of the model against the
+        rig's timer, stopped or counting. A failure's text, or None."""
+        head = self.heads[f]
+        for e in range(4):
+            if not self.tune.effects & 1 << e or not timers.claimed(e) or self.loose[e]:
+                continue
+            self.selects += 1
+            if bool(head[e]["FX_SELECT"] & 7) != bool(timers.mode[e]):
+                return "frame %d, effect %d: the model's select %d, and the timer's %d" % (
+                    f, e, head[e]["FX_SELECT"], timers.mode[e])
+        return None
+
+    def follow(self, period=None):
+        """The starts the model follows whose next frame is prepared, out of
+        the head of its advance: the period, the first tick and the last as
+        the start sets them, and period, where the rig fires the ticks, the
+        timer's after the start's writes. A failure's text, or None."""
+        while self.pending and self.pending[0][0] + 1 < len(self.heads):
+            f, e, R = self.pending.pop(0)
+            record = self.heads[f + 1][e]
+            T = record["FX_T"]
+            first = record["FX_TICK"] * 256 + record["FX_TF"]
+            last = record["FX_END"] * 256 + record["FX_TF"]
+            # a source whose last tick is in its first frame halts before
+            # the next advance, which clears the mark and the select
+            if record["FX_MARK"] != 1 and record["FX_SELECT"] & 7:
+                return "frame %d, effect %d: a start the model does not follow, the mark" \
+                       " %02X" % (f, e, record["FX_MARK"])
+            if period is not None and T != period[e]:
+                return "frame %d, effect %d: the model's period %d, and the timer's %d" % (
+                    f, e, T, period[e])
+            # the last tick a whole number of periods past the first, the
+            # row of the source's first marker or R - 1, which the halt's
+            # check reads against the timer
+            rows = (last - first) // (T * 256) if T else -1
+            if first != (f * self.L + T * 256) % (1 << 40) or not 0 <= rows < R \
+                    or last != first + rows * T * 256 or record["FX_FROM"] != record["FX_FIRST"]:
+                return "frame %d, effect %d: the model's first tick %r and last %r for R %d" \
+                       " and T %d from %r" % (f, e, first / 256.0, last / 256.0, R, T,
+                                              f * self.L / 256.0)
+            if self.last[e] == f:
+                self.follows[e] = (rows + 1, T * 256, first, last)
+            self.followed += 1
+        return None
+
+    def check(self, f, fired):
+        """Frame f played and its ticks fired, fired the count by effect:
+        each followed effect's ticks in the frame and its halt against the
+        model's. A failure's text, or None."""
+        begin, end = f * self.L, (f + 1) * self.L
+        for e in range(4):
+            halts, self.halts[e] = self.halts[e], []
+            if self.loose[e]:
+                continue
+            if self.follows[e] is None:
+                if halts:
+                    return "frame %d, effect %d: a halt the model does not follow" % (f, e)
+                continue
+            R, T, first, last = self.follows[e]
+            due = sum(1 for k in range(R) if begin <= first + k * T < end)
+            self.counted += fired[e]
+            if due != fired[e]:
+                return "frame %d, effect %d: %d ticks, and the model's %d" % (
+                    f, e, fired[e], due)
+            stops = [begin + int(round(now * 256)) for now in halts]
+            if stops != ([last] if begin <= last < end else []):
+                return "frame %d, effect %d: the timer stopped at %r, and the model's last" \
+                       " tick is %r" % (f, e, [x / 256.0 for x in stops], last / 256.0)
+            self.halted += len(stops)
+        return None
+
+    @staticmethod
+    def summary(models, ticked=True):
+        """The counts of the runs' models, for a run's summary line."""
+        n = [sum(getattr(one, k) for one in models)
+             for k in ("followed", "counted", "halted", "selects", "gaps", "later")]
+        if not ticked:
+            return ("the model of the ticks follows %d starts of a source that plays once as"
+                    " the starts set it, and %d starts of the gap and %d rows that change"
+                    " such a timer without a start are left to pass 3b" % (n[0], n[4], n[5]))
+        return ("the model of the ticks follows %d starts of a source that plays once, %d of"
+                " their ticks and %d halts as the timers fire them, %d selects against the"
+                " timers, and %d starts of the gap and %d rows that change such a timer"
+                " without a start are left to pass 3b" % tuple(n))
+
+
 def ticked_runs(names):
     """The buffered player against the plain player with the ticks fired
     (-ticked), checks 1, 2 and 4 of #473. For each tune, two runs on a ring
@@ -10003,6 +10227,7 @@ def ticked_runs(names):
     plain, buffered = buffered_builds()
     work = tempfile.mkdtemp(prefix="ymxr-ticked")
     played, ticks, patched, failed, left, synced, started = 0, 0, 0, [], 0, 0, 0
+    models = []
     most = buffered_frames()
     # each player's write of the select at a start, then write 1
     # SSTART_CYCLES later (sync.S, ymxr_ssel and ymxr_pss)
@@ -10026,8 +10251,11 @@ def ticked_runs(names):
                 for m in (one, other):
                     CyclesOn(test_dtx).attach(m)
             watch = Advances(other, buffered[1])
+            model = TickModel(other, buffered[1], tune)
+            models.append(model)
             timers = Timers.of_machine(one, tune.effects, claims_of(
                 one, BUFFERED_WS, plain[1], tune.claim_list is not None))
+            one.timers = other.timers = model.timers = timers
             timers.apply(one.mfp)
             clocks = MFP_CLOCK / tune.rate
             while watch.advance(name):
@@ -10038,6 +10266,13 @@ def ticked_runs(names):
                     for _ in range(every):
                         watch.advance(name)
                 flipped = watch.patch(name) if frame % 8 == 7 else None
+                wrote = model.before(frame, timers)
+                if wrote:
+                    break
+                said = []
+                model.rows(frame, said)
+                for line in said if every == 1 else []:
+                    print("%-40s %s" % (name[:40], line))
                 first = one.call("play", a0=BUFFERED_WS)
                 then = other.call("play", a0=BUFFERED_WS)
                 expected = list(one.psg)
@@ -10063,10 +10298,15 @@ def ticked_runs(names):
                 if first == 0xFFFFFFFF:
                     break
                 timers.apply(one.mfp)
+                wrote = model.follow([timers.period(e) for e in range(4)])
+                if wrote:
+                    break
+                fired = [0, 0, 0, 0]
                 for i in timers.due(clocks):
                     one.interrupt(TIMER[i]["vector"])
                     other.interrupt(TIMER[i]["vector"])
                     ticks += 1
+                    fired[i] += 1
                     if (one.psg, one.mfp) != (other.psg, other.mfp):
                         wrote = "frame %d, a tick of effect %d: %r against %r" % (
                             frame, i, (one.psg, one.mfp), (other.psg, other.mfp))
@@ -10079,6 +10319,7 @@ def ticked_runs(names):
                             break
                         synced += len(gaps)
                     timers.apply(one.mfp)
+                wrote = wrote or model.check(frame, fired)
                 if wrote:
                     break
             if not wrote and watch.empty:
@@ -10094,8 +10335,8 @@ def ticked_runs(names):
             " other frame: each frame, each tick and %d values written into a register block"
             " play as the plain player, %d syncs with the plain player's gaps, %d of them at"
             " a start, no advance reads or writes the chip, the MFP or a timer's vector, and"
-            " no play call finds the ring empty" % (played, left, ticks, patched, synced,
-                                                    started))
+            " no play call finds the ring empty; %s" % (
+                played, left, ticks, patched, synced, started, TickModel.summary(models)))
 
 
 # The tune of -split's F where the tunes a run checks have no frame

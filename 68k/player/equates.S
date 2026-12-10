@@ -243,13 +243,14 @@ FX_CRUN         equ     55
 ; which init writes (buffer.S, ymxr_bring) for the routines of a start
 ; through a transformation, which keep the effect in no register. Init's
 ; clear of a record covers a long at a time, so the record is a long's
-; multiple.
+; multiple. The model of the timer's ticks follows (FX_MODEL).
 FX_BSEL         equ     56
 FX_BLOOK        equ     57
 FX_BFX          equ     58
-FX_SIZE         equ     60
-WS_TRANS        equ     2296
-WS_BASE         equ     2300
+FX_MODEL        equ     60
+FX_SIZE         equ     76
+WS_TRANS        equ     2360
+WS_BASE         equ     2364
                 .else
 FX_SIZE         equ     56
 WS_TRANS        equ     2280
@@ -258,6 +259,9 @@ WS_BASE         equ     2284
                 .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_TRANS
                 .error  "the transformations' long is apart from the records"
+                .endif
+                .if     (WS_TRANS+4)<>WS_BASE
+                .error  "the claims block is apart from the transformations' long"
                 .endif
                 .if     (FX_SIZE&3)<>0
                 .error  "an effect's record is off a long's multiple"
@@ -275,8 +279,45 @@ WS_BASE         equ     2284
 FX_SIZE         equ     64
 WS_BASE         equ     2312
                 .else
+                .if     YMXR_BUFFERED
+FX_MODEL        equ     20              ; past FX_ROWS, the model of the
+FX_SIZE         equ     36              ; timer's ticks
+WS_BASE         equ     2200
+                .else
 FX_SIZE         equ     20              ; up to FX_ROWS, which a place's
 WS_BASE         equ     2136            ; reset on a counted source reads
+                .endif
+                .endif
+                .if     (WS_FX+(4*FX_SIZE))<>WS_BASE
+                .error  "the claims block is apart from the records"
+                .endif
+                .endif
+
+                .if     YMXR_BUFFERED
+; The buffered player's model of the timer's ticks (#473; buffer.S,
+; ymxr_model), 16 bytes of the record: the control byte of a start of a
+; source that plays once, which the advance writes in the frame of the
+; start, then 1 while the model follows the source and 0 otherwise; the
+; fraction of the start's time in 1/256 of a cycle; T, the prescaler
+; times the count, in MFP cycles; the time of the first tick; the time
+; of the tick that reads the row that stops the timer; and the source's
+; first row as the start left it in FX_FIRST.
+FX_MARK         equ     FX_MODEL
+FX_TF           equ     FX_MODEL+1
+FX_T            equ     FX_MODEL+2
+FX_TICK         equ     FX_MODEL+4
+FX_END          equ     FX_MODEL+8
+FX_FROM         equ     FX_MODEL+12
+                .if     (FX_MODEL+16)<>FX_SIZE
+                .error  "the model of the timer's ticks is apart from the record's end"
+                .endif
+                .if     FX_MODEL<(FX_ROWS+4)
+                .error  "the model of the timer's ticks overlaps FX_ROWS"
+                .endif
+                .if     YMXR_MAP
+                .if     FX_MODEL<=FX_BFX
+                .error  "the model of the timer's ticks overlaps the model of the handler"
+                .endif
                 .endif
                 .endif
 
@@ -358,14 +399,30 @@ FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2
 ; header of 16 bytes, which init writes where the host passes none; the
 ; claims as the frames the advance wrote leave them, which the select
 ; masks read; a byte set once the advance wrote the frame of the end of
-; the tune; and the ring of two slots behind the header of the
-; workspace.
+; the tune; the model's times (buffer.S, ymxr_model): the fractions in
+; 1/256 of a cycle of a frame's length and of the time of the next pass,
+; a frame's length in MFP cycles, the time of the play call of the frame
+; of the next pass, and minus the frames to that frame in the low 24
+; bits; a byte set where a source that plays once has a marker before its
+; last row; and the ring of two slots behind the header of the workspace.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     16
 BF_ENDED        equ     17
-BF_RING         equ     20
+BF_LF           equ     18
+BF_NF           equ     19
+BF_L            equ     20
+BF_NEXT         equ     24
+BF_LEFT         equ     28
+BF_EARLY        equ     32
+BF_RING         equ     36
 BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
+WS_LF           equ     WS_BUF+BF_LF
+WS_NF           equ     WS_BUF+BF_NF
+WS_L            equ     WS_BUF+BF_L
+WS_NEXT         equ     WS_BUF+BF_NEXT
+WS_LEFT         equ     WS_BUF+BF_LEFT
+WS_EARLY        equ     WS_BUF+BF_EARLY
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
@@ -388,7 +445,10 @@ YM_PORTS        equ     $C0             ; R7's port directions, the ST's
 ; written back. bclr's read and its write are two bus cycles, and the MFP
 ; latches a tick of another timer between them where one comes: the
 ; write-back would carry the 0 that read had and drop it. The enable and
-; the mask are written by software alone, so bclr is used there.
+; the mask are written by software alone, so bclr is used there. The
+; timers count the MFP's clock, MFP_CLOCK cycles a second, through the
+; prescaler a select picks.
+MFP_CLOCK       equ     2457600
 
 ; A tick handler's operands, patched at a start, are at fixed offsets
 ; into it; the equates are below the handlers, since the raster monitor's
