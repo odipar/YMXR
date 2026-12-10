@@ -1025,16 +1025,18 @@ ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_base,12
 ; ---------------------------------------------------------------- the model
 
 ; The model of the timers' ticks (#473), the pass the advance runs at its
-; head where its count in WS_LEFT reaches 0 or more (play.S): in the frame
-; of the next event, and in the frame after a start of a source that plays
-; once, whose emitter writes the row's control byte at FX_MARK and a byte
-; of 0 to 127 over the high byte of WS_LEFT. Times are longs of MFP
-; cycles, each with a byte of 1/256 of a cycle: frame 0's play call at 0,
-; and a frame WS_L long. WS_NEXT is the time of the play call of the
-; frame of the next event, and WS_LEFT minus the frames from the frame
-; being prepared to that one, in its low 24 bits. The pass moves WS_NEXT
-; to the play call of the frame being prepared, and the next event moves
-; it on.
+; head where its count in WS_LEFT reaches 0 or more (play.S): in the
+; frame of the next event, and in the frame after a start of a source
+; that plays once, whose emitter writes the row's control byte at FX_MARK
+; and a byte of 0 to 127 over the high byte of WS_LEFT. In a tune that
+; tracks an effect from row to row, every effect that starts such a
+; source is tracked, and the pass of that frame writes $FF over the high
+; byte and returns. Times are longs of MFP cycles, each with a byte of
+; 1/256 of a cycle: frame 0's play call at 0, and a frame WS_L long.
+; WS_NEXT is the time of the play call of the frame of the next event,
+; and WS_LEFT minus the frames from the frame being prepared to that one,
+; in its low 24 bits. The pass moves WS_NEXT to the play call of the
+; frame being prepared, and the next event moves it on.
 ;
 ; A start whose row resets the timer and the place (bits 7, 6 and 5) is
 ; followed from it: FX_T is T, the prescaler times the count; FX_TICK the
@@ -1049,14 +1051,18 @@ ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_base,12
 ; and a2 clobbered, registers the advance sets after it.
 ;
 ; An effect init marks in FX_TRK (ymxr_mscan) is tracked from row to row
-; in place of the above: each row on it, which the frame code writes into
-; the record (ymxr_msome, ymxr_mcount), is read in the next pass against
-; the timer as the model has it at that row's play call (ymxr_mrow), and
-; a counting source that plays once halts at FX_END.
+; in place of the above: the frame code reads each row on it into the
+; record as it reads the row (ymxr_msome, ymxr_mcount). A counting source
+; that plays once halts in the frame whose play call comes after FX_END:
+; in the next row on the effect that reads the record (ymxr_mhalt) where
+; WS_SKIP is set, and otherwise in the pass of that frame.
 ymxr_model:     move.l  WS_LEFT(a0),d0          ; r, the frames to the frame
                 neg.l   d0                      ; of WS_NEXT
                 and.l   #$FFFFFF,d0
                 beq.s   .now
+; A mark alone, where a tune tracks an effect: a bra.w to ymxr_mcheap
+; (ymxr_mscan).
+ymxr_mrel       equ     *
                 bsr.w   ymxr_mtimes             ; this frame's play call, r
                 sub.b   d2,WS_NF(a0)            ; frames before it
                 move.l  WS_NEXT(a0),d0
@@ -1126,21 +1132,27 @@ ymxr_mfx        equ     *
 .next:          lea     FX_SIZE(a2),a2
                 dbra    d5,.fx
                 bra.w   ymxr_marm
+ymxr_mcheap     equ     *
+                st      WS_LEFT(a0)             ; the count kept
+                rts
 ; The head of each effect in a tune with an effect init tracks.
 ymxr_mtfx       equ     *
                 tst.b   FX_TRK(a2)
                 bne.s   .track
                 move.b  FX_MARK(a2),d0
                 bra.w   .marked
-; A tracked effect: the row of the frame before this one, then the halt of
-; a counting source that plays once where FX_END is before this frame's
-; play call, at the row that stops it, which a select reads again.
+; A tracked effect: the row that stops the source a row of the frame before
+; started (FX_RP, ymxr_mend0), then the halt of a counting source that
+; plays once where FX_END is before this frame's play call, at the row
+; that stops it, which a select reads again.
 .track:         sf      FX_MARK(a2)             ; a start's mark: the row
                 tst.b   FX_RP(a2)               ; has the start too
                 beq.s   .counts
-                sf      FX_RP(a2)
-                bsr.w   ymxr_mrow
-.counts:        cmp.b   #1,FX_ST(a2)
+                sf      FX_RP(a2)               ; S out of the start's handler
+                bsr.w   ymxr_mend0
+.counts:        tst.b   WS_SKIP(a0)             ; the halt left to the next
+                bne.w   .next                   ; row on the effect
+                cmp.b   #1,FX_ST(a2)
                 bne.s   .next
                 move.w  FX_R(a2),d0             ; 0 before the first start
                 cmp.w   FX_RR(a2),d0
@@ -1377,7 +1389,15 @@ ymxr_minit:     movem.l d3-d4,-(sp)
                 lsl.l   #8,d2
                 divu    d1,d2
                 move.b  d2,WS_LF(a0)
-                clr.l   WS_NEXT(a0)             ; frame 0's play call
+                clr.w   WS_LW(a0)               ; L, a whole number of cycles
+                tst.b   d2                      ; below 65,536, or 0
+                bne.s   .lw
+                swap    d3
+                tst.w   d3
+                bne.s   .lw
+                swap    d3
+                move.w  d3,WS_LW(a0)
+.lw:            clr.l   WS_NEXT(a0)             ; frame 0's play call
                 clr.b   WS_NF(a0)
                 moveq   #-1,d4
                 bsr.w   ymxr_marm
@@ -1387,181 +1407,406 @@ ymxr_minit:     movem.l d3-d4,-(sp)
 
 ; ---------------------------------------------------------------- the rows
 
-; The row of the frame before this one on the effect a2 tracks, a0 the
-; workspace: its writes to the timer in the order the frame code makes
-; them, read against the timer as the model has it at the row's play
-; call, a frame before WS_NEXT. A counting timer is first moved on to its
-; first tick at or past that call (ymxr_mnow). Then the reset stops the
-; timer; a stop stops it; a start places the source at row 0 where the
-; row resets the place, and otherwise at the row the timer is at modulo
-; R of the source (SPEC.md 1.8.4), R and RR out of its table's header; a
-; count written loads a stopped timer and is the period of a counting
-; one from its next tick on (1.9); and the select starts a stopped timer
-; FX_LEFT or the count's periods of the prescaler past the call, rescales
-; a counting timer's time to its next tick where the prescaler changes,
-; in 1/256 of a cycle, and stops it where it is 0. Last the place's reset,
-; and the halt of a counting source that plays once (ymxr_mend). d0 to d3
-; and a1 clobbered.
-ymxr_mrow:      movem.l d4-d7,-(sp)
-                move.l  WS_NEXT(a0),d6          ; the row's play call: d6 its
-                sub.l   WS_L(a0),d6             ; cycles and d7 its fraction
-                move.b  WS_NF(a0),d7
-                sub.b   WS_LF(a0),d7
-                bcc.s   .at
-                subq.l  #1,d6
-.at:            moveq   #0,d4                   ; set by a start
-                cmp.b   #1,FX_ST(a2)
-                bne.s   .writes
-                bsr.w   ymxr_mnow
-.writes:        move.b  FX_RC(a2),d5            ; the control byte
-                bpl.s   .source
-                btst    #6,d5
-                beq.s   .source
-                bsr.w   ymxr_mstop              ; the timer's reset, and the
-                clr.w   FX_LEFT(a2)             ; count it writes after
-.source:        move.b  FX_RS(a2),d0
+; A row of an effect the model tracks (FX_TRK, ymxr_mscan), read in the
+; frame code of its frame at the read of the control column
+; (ymxr_msome<e>) or at the store of a count the row sets alone
+; (ymxr_mcount<e>): its writes to the timer in the order the frame code
+; makes them, against the timer as the model has it at the frame's play
+; call c (MNOW). A counting timer whose source plays once first halts
+; where FX_END is before c (ymxr_mhalt), in a row that sets a column of
+; the timer or the mapping column. A counting timer is then moved on to
+; its first tick at or past c (ymxr_mrb), except in a row that resets the
+; timer and the place, which sets every field it reads. Then the reset stops
+; the timer; a stop stops it (ymxr_mstop); a start places the source at
+; row 0 where the row resets the place, and otherwise at the row the
+; timer is at modulo R of the source (SPEC.md 1.8.4), R and RR out of its
+; table's header; a count written loads a stopped timer and is the period
+; of a counting one from its next tick on (1.9); and the select starts a
+; stopped timer FX_LEFT or the count's periods of the prescaler past c,
+; rescales a counting timer's time to its next tick where the prescaler
+; changes (ymxr_mscale), and stops it where it is 0. Last the place's
+; reset, and the halt of a counting source that plays once (ymxr_mend).
+;
+; ymxr_msome<e> makes the frame code's read of the control column into
+; d2, then reads the count column into d1 and the source column into d0;
+; init copies the three reads from the frame code's read sites
+; (ymxr_mscan). ymxr_mcount<e> makes the store of the count d1 it is
+; called in place of. d2, d6, d7, a0 to a2 and a6 kept; the frame code
+; sets every other register before it reads it.
+
+; c, the play call of the frame the advance prepares: a4 its cycles and
+; d5.b its fraction, WS_NEXT less r frames, r the frames the low 24 bits
+; of WS_LEFT count to it. WS_LW is L where a frame is a whole number of
+; cycles below 65,536, and 0 otherwise (ymxr_mc). d3 and d4 clobbered.
+                .macro  MNOW
+                moveq   #0,d4
+                sub.w   WS_LEFT+2(a0),d4        ; r, 65,535 at most
+                move.w  WS_LW(a0),d3
+                beq.s   .mc\~
+                mulu    d3,d4
+                move.l  WS_NEXT(a0),d3
+                sub.l   d4,d3
+                movea.l d3,a4
+                move.b  WS_NF(a0),d5
+                bra.s   .now\~
+.mc\~:          bsr.w   ymxr_mc
+.now\~:
+                .endm
+
+ymxr_msome0:    lea     WS_FX(a0),a3
+ymxr_ms0c:      move.b  $7FFF(a1),d2            ; the control column
+ymxr_ms0n:      move.b  $7FFF(a1),d1            ; the count column
+ymxr_ms0s:      move.b  $7FFF(a1),d0            ; the source column
+                bra.s   ymxr_msome
+ymxr_msome1:    lea     WS_FX+FX_SIZE(a0),a3
+ymxr_ms1c:      move.b  $7FFF(a1),d2
+ymxr_ms1n:      move.b  $7FFF(a1),d1
+ymxr_ms1s:      move.b  $7FFF(a1),d0
+                bra.s   ymxr_msome
+ymxr_msome2:    lea     WS_FX+FX_SIZE+FX_SIZE(a0),a3
+ymxr_ms2c:      move.b  $7FFF(a1),d2
+ymxr_ms2n:      move.b  $7FFF(a1),d1
+ymxr_ms2s:      move.b  $7FFF(a1),d0
+                bra.s   ymxr_msome
+ymxr_msome3:    lea     WS_FX+FX_SIZE+FX_SIZE+FX_SIZE(a0),a3
+ymxr_ms3c:      move.b  $7FFF(a1),d2
+ymxr_ms3n:      move.b  $7FFF(a1),d1
+ymxr_ms3s:      move.b  $7FFF(a1),d0
+ymxr_msome:     move.b  d2,d3                   ; the source or the control
+                or.b    d0,d3                   ; column set, or a count
+                bmi.s   .some
+                tst.b   d1
+                bne.s   .some
+                cmp.b   #1,FX_ST(a3)            ; the mapping column alone:
+                beq.s   .some                   ; the halt of a counting timer
+                rts
+.some:          MNOW
+                cmp.b   #1,FX_ST(a3)
+                bne.s   .rows
+                move.w  FX_R(a3),d3
+                cmp.w   FX_RR(a3),d3
+                bne.s   .rows
+                bsr.w   ymxr_mhalt
+.rows:          tst.b   d2
+                bmi.s   .control
+                tst.b   d0
+                bmi.w   ymxr_mrow               ; the source column alone
+                tst.b   d1
+                bne.w   ymxr_mcnt               ; a count beside the mapping
+                rts                             ; column
+.control:       moveq   #$60,d3                 ; a row that resets the timer
+                and.b   d2,d3                   ; and the place
+                cmp.b   #$60,d3
+                bne.w   ymxr_mrow
+; The timer's reset and the place's reset: the timer stopped, the place at
+; row 0, the source's R and RR where the row starts one, the count the
+; reset writes, and the select a start of the timer T past c.
+                tst.b   d0
                 bpl.s   .count
                 and.w   #$7F,d0
+                beq.s   .count                  ; a stop
+                lsl.w   #3,d0
+                movea.l WS_SOURCES-8(a0,d0.w),a5    ; its first row
+                move.w  DT_ROWS-DT_PAYLOAD+2(a5),FX_R(a3)
+                move.w  DT_REPEAT-DT_PAYLOAD+2(a5),FX_RR(a3)
+.count:         tst.b   d1                      ; the column, its 0 marked a
+                bne.s   .put                    ; value by bit 4, or the kept
+                btst    #4,d2                   ; count
+                bne.s   .put
+                move.b  FX_COUNT(a3),d1
+.put:           move.b  d1,FX_MC(a3)
+                clr.w   FX_LEFT(a3)
+                clr.w   FX_P(a3)
+                sf      FX_PEND(a3)
+                moveq   #7,d3
+                and.b   d2,d3
+                bne.s   .select
+                tst.b   FX_ST(a3)               ; select 0: the timer stopped,
+                beq.s   .idle                   ; and at 0 before its first
+                move.b  #3,FX_ST(a3)            ; row
+.idle:          rts
+.select:        move.b  d3,FX_PS(a3)
+                add.w   d3,d3
+                lea     ymxr_mpre-2(pc),a5
+                move.w  (a5,d3.w),d3            ; the prescaler
+                moveq   #0,d4
+                move.b  d1,d4
+                bne.s   .t
+                move.w  #256,d4
+.t:             mulu    d3,d4                   ; T
+                move.w  d4,FX_T(a3)
+                add.l   a4,d4                   ; the first tick
+                move.l  d4,FX_TICK(a3)
+                move.b  d5,FX_TF(a3)
+                move.b  #1,FX_ST(a3)
+                bra.w   ymxr_mend
+
+ymxr_mcount0:   lea     WS_FX(a0),a3
+                bra.s   ymxr_mcount
+ymxr_mcount1:   lea     WS_FX+FX_SIZE(a0),a3
+                bra.s   ymxr_mcount
+ymxr_mcount2:   lea     WS_FX+FX_SIZE+FX_SIZE(a0),a3
+                bra.s   ymxr_mcount
+ymxr_mcount3:   lea     WS_FX+FX_SIZE+FX_SIZE+FX_SIZE(a0),a3
+ymxr_mcount:    move.b  d1,FX_COUNT(a3)
+                cmp.b   #1,FX_ST(a3)
+                bne.s   ymxr_mcnt
+                MNOW
+                move.w  FX_R(a3),d3
+                cmp.w   FX_RR(a3),d3
+                bne.s   ymxr_mcnt
+                bsr.s   ymxr_mhalt
+; A count of d1, not 0, without the control and the source column: it
+; loads a stopped timer, and is the period of a counting one from its
+; next tick on. c in a4 and d5.b where the timer counts.
+ymxr_mcnt:      move.b  d1,FX_MC(a3)
+                cmp.b   #1,FX_ST(a3)
+                beq.s   .counting
+                clr.w   FX_LEFT(a3)
+                rts
+.counting:      bsr.w   ymxr_mrb
+                bsr.w   ymxr_mperiod
+                bra.w   ymxr_mend
+
+; The halt of the counting timer of the record a3 at c (a4, d5.b), its
+; source one that plays once, where FX_END is before c: the state 2, FX_P
+; the row that stops it, and the select 0, as the pass writes them where
+; WS_SKIP is clear. d3 clobbered.
+ymxr_mhalt:     move.l  FX_END(a3),d3
+                sub.l   a4,d3
+                bmi.s   .halt
+                bne.s   .on
+                cmp.b   FX_TF(a3),d5
+                bls.s   .on
+.halt:          move.b  #2,FX_ST(a3)
+                move.w  FX_LEFT(a3),FX_P(a3)
+                clr.w   FX_LEFT(a3)
+                clr.b   FX_SELECT(a3)
+.on:            rts
+
+; c where a frame is not a whole number of cycles below 65,536 (MNOW): a4
+; its cycles and d5.b its fraction, WS_NEXT less r frames, d4 r. d3
+; clobbered.
+ymxr_mc:        movem.l d0-d2,-(sp)
+                move.l  d4,d0
+                bsr.w   ymxr_mtimes             ; d1 the cycles, d2 the
+                move.l  WS_NEXT(a0),d3          ; fraction
+                move.b  WS_NF(a0),d5
+                sub.b   d2,d5
+                subx.l  d1,d3
+                movea.l d3,a4
+                movem.l (sp)+,d0-d2
+                rts
+
+; The general row: d0 the source column, d1 the count column and d2 the
+; control column; d6 and d7 kept on the stack.
+ymxr_mrow:      movem.l d6-d7,-(sp)
+                move.b  d0,d6                   ; the source column
+                move.b  d1,d7                   ; the count column
+                cmp.b   #1,FX_ST(a3)
+                bne.s   .writes
+                tst.b   d2                      ; a reset or a stop stops the
+                bpl.s   .run                    ; timer first, which leaves
+                btst    #6,d2                   ; the timer at c to the row
+                bne.s   .writes                 ; that reads it (ymxr_mstop)
+.run:           cmp.b   #$80,d6
+                beq.s   .writes
+                bsr.w   ymxr_mrb                ; the timer at c
+.writes:        tst.b   d2
+                bpl.s   .source
+                btst    #6,d2
+                beq.s   .source
+                bsr.w   ymxr_mstop              ; the timer's reset stops it,
+                clr.w   FX_LEFT(a3)             ; and the count it writes
+.source:        tst.b   d6                      ; after loads it
+                bpl.s   .count
+                moveq   #$7F,d0
+                and.b   d6,d0
                 bne.s   .start
                 bsr.w   ymxr_mstop              ; a stop
                 bra.s   .count
-.start:         moveq   #1,d4
-                lsl.w   #3,d0
-                movea.l WS_SOURCES-8(a0,d0.w),a1    ; its first row
-                move.l  DT_ROWS-DT_PAYLOAD(a1),d1
-                move.l  DT_REPEAT-DT_PAYLOAD(a1),d2
-                moveq   #0,d0
-                tst.b   d5
-                bpl.s   .kept
-                btst    #5,d5
+.start:         tst.b   FX_PEND(a3)             ; a stop's place, of the
+                beq.s   .src                    ; source before
+                bsr.w   ymxr_mres
+.src:           lsl.w   #3,d0
+                movea.l WS_SOURCES-8(a0,d0.w),a5    ; its first row
+                move.w  DT_ROWS-DT_PAYLOAD+2(a5),d1 ; R
+                move.w  DT_REPEAT-DT_PAYLOAD+2(a5),FX_RR(a3)
+                moveq   #0,d0                   ; row 0 where the row resets
+                tst.b   d2                      ; the place, and before the
+                bpl.s   .kept                   ; first start
+                btst    #5,d2
                 bne.s   .placed
-.kept:          tst.b   FX_ST(a2)               ; row 0 before the first start
-                beq.w   .placed
-                move.w  FX_P(a2),d0
+.kept:          tst.b   FX_ST(a3)
+                beq.s   .placed
+                move.w  FX_P(a3),d0             ; the row the timer is at,
+                cmp.w   d1,d0                   ; modulo R
+                bcs.s   .placed
                 divu    d1,d0
-                clr.w   d0
                 swap    d0
-.placed:        move.w  d0,FX_P(a2)
-                move.w  d1,FX_R(a2)
-                move.w  d2,FX_RR(a2)
-.count:         tst.b   FX_RN(a2)               ; a count written: the column
+.placed:        move.w  d0,FX_P(a3)
+                move.w  d1,FX_R(a3)
+.count:         tst.b   d7                      ; a count written: the column
                 bne.s   .counted                ; set, its 0 marked a value by
-                tst.b   d5                      ; bit 4, or the kept count a
+                tst.b   d2                      ; bit 4, or the kept count a
                 bpl.s   .select                 ; reset writes
-                move.b  d5,d0
-                and.b   #$50,d0
+                btst    #4,d2
+                bne.s   .counted
+                btst    #6,d2
                 beq.s   .select
-.counted:       move.b  FX_COUNT(a2),FX_MC(a2)
-                cmp.b   #1,FX_ST(a2)
+                move.b  FX_COUNT(a3),d7
+.counted:       move.b  d7,FX_MC(a3)
+                cmp.b   #1,FX_ST(a3)
                 beq.s   .pending
-                clr.w   FX_LEFT(a2)
+                clr.w   FX_LEFT(a3)
                 bra.s   .select
 .pending:       bsr.w   ymxr_mperiod
-.select:        tst.b   d5
-                bpl.w   .place
+.select:        tst.b   d2
+                bpl.s   .place
                 moveq   #7,d0
-                and.b   d5,d0
+                and.b   d2,d0
                 bne.s   .sel
                 bsr.w   ymxr_mstop
-                bra.w   .place
-.sel:           move.b  FX_PS(a2),d3            ; the select before
-                move.b  d0,FX_PS(a2)
-                cmp.b   #1,FX_ST(a2)
+                bra.s   .place
+.sel:           move.b  FX_PS(a3),d1            ; the select before
+                cmp.b   #1,FX_ST(a3)
                 beq.s   .running
-                bsr.w   ymxr_mperiod            ; d1 the prescaler
-                move.w  FX_LEFT(a2),d0
+                tst.b   FX_PEND(a3)             ; the periods left at a stop,
+                beq.s   .new                    ; of the select of the stop
+                bsr.w   ymxr_mres
+.new:           move.b  d0,FX_PS(a3)
+                bsr.w   ymxr_mperiod            ; d3 the prescaler
+                move.w  FX_LEFT(a3),d4
                 bne.s   .first
-                moveq   #0,d0
-                move.b  FX_MC(a2),d0
+                move.b  FX_MC(a3),d4
                 bne.s   .first
-                move.w  #256,d0
-.first:         mulu    d1,d0
-                add.l   d6,d0
-                move.l  d0,FX_TICK(a2)
-                move.b  d7,FX_TF(a2)
-                move.b  #1,FX_ST(a2)
-                bra.w   .place
-.running:       cmp.b   d0,d3
-                beq.w   .place
-                ext.w   d3
-                add.w   d3,d3
-                lea     ymxr_mpre-2(pc),a1
-                move.w  (a1,d3.w),-(sp)         ; the prescaler before
-                bsr.w   ymxr_mperiod            ; d1 the prescaler after
-                move.l  FX_TICK(a2),d0          ; the time to the next tick
-                sub.l   d6,d0                   ; in 1/256 of a cycle
-                lsl.l   #8,d0
-                move.b  FX_TF(a2),d0
-                moveq   #0,d2
-                move.b  d7,d2
-                sub.l   d2,d0
-                bsr.w   ymxr_mmul               ; times the prescaler after,
-                moveq   #0,d1                   ; over the one before,
-                move.w  (sp)+,d1                ; rounded to the nearest
-                move.l  d1,d0
-                lsr.w   #1,d0
-                add.l   d2,d0
-                bsr.w   ymxr_mdiv
-                moveq   #0,d1
-                move.b  d7,d1
-                add.l   d1,d0                   ; past the call's whole cycle
-                move.b  d0,FX_TF(a2)
-                lsr.l   #8,d0
-                add.l   d6,d0
-                move.l  d0,FX_TICK(a2)
-.place:         tst.b   d4
+                move.w  #256,d4
+.first:         mulu    d3,d4
+                add.l   a4,d4
+                move.l  d4,FX_TICK(a3)
+                move.b  d5,FX_TF(a3)
+                move.b  #1,FX_ST(a3)
+                bra.s   .place
+.running:       move.b  d0,FX_PS(a3)
+                cmp.b   d0,d1
+                beq.s   .place
+                bsr.w   ymxr_mscale
+.place:         tst.b   d6                      ; a start placed the source
+                bpl.s   .reset5
+                moveq   #$7F,d0
+                and.b   d6,d0
                 bne.s   .end
-                tst.b   d5
+.reset5:        tst.b   d2
                 bpl.s   .end
-                btst    #5,d5
+                btst    #5,d2
                 beq.s   .end
-                clr.w   FX_P(a2)
-.end:           cmp.b   #1,FX_ST(a2)
-                bne.s   .done
-                bsr.w   ymxr_mend
-.done:          movem.l (sp)+,d4-d7
+                tst.b   FX_PEND(a3)             ; the stop's periods left
+                beq.s   .zero
+                bsr.w   ymxr_mres
+.zero:          clr.w   FX_P(a3)
+.end:           movem.l (sp)+,d6-d7
+                cmp.b   #1,FX_ST(a3)
+                beq.w   ymxr_mend
                 rts
 
-; T of the effect a2, the prescaler of FX_PS times the count FX_MC, into
-; FX_T, and d1.w the prescaler. d0 and a1 clobbered.
-ymxr_mperiod:   moveq   #7,d0
-                and.b   FX_PS(a2),d0
-                add.w   d0,d0
-                lea     ymxr_mpre-2(pc),a1
-                move.w  (a1,d0.w),d1
-                moveq   #0,d0
-                move.b  FX_MC(a2),d0
+; T of the record a3, the prescaler of FX_PS times the count FX_MC, into
+; FX_T, and d3.w the prescaler. d4 and a5 clobbered.
+ymxr_mperiod:   moveq   #7,d3
+                and.b   FX_PS(a3),d3
+                add.w   d3,d3
+                lea     ymxr_mpre-2(pc),a5
+                move.w  (a5,d3.w),d3
+                moveq   #0,d4
+                move.b  FX_MC(a3),d4
                 bne.s   .count
-                move.w  #256,d0
-.count:         mulu    d1,d0
-                move.w  d0,FX_T(a2)
+                move.w  #256,d4
+.count:         mulu    d3,d4
+                move.w  d4,FX_T(a3)
                 rts
 
-; A counting timer of the effect a2 moved on to its first tick at or past
-; the play call d6, d7 its fraction: FX_TICK that tick and FX_P the row
-; it reads, n periods on, n the ticks before the call. d0 to d3
-; clobbered.
-ymxr_mnow:      move.l  d6,d0                   ; the time from FX_TICK to the
-                sub.l   FX_TICK(a2),d0          ; call, less a cycle where the
-                cmp.b   FX_TF(a2),d7            ; fractions leave it whole
+; The counting timer of the record a3 moved on to its first tick at or
+; past c (a4, d5.b): FX_TICK that tick, n periods on, n the ticks before
+; c, and FX_P the row it reads, n rows on: below R, and past it RR plus
+; the rest modulo R - RR where the source repeats and R - 1 where it
+; plays once. d0, d1, d3 and d4 clobbered.
+;
+; With X the time from FX_TICK to c, less a cycle where the fractions
+; leave it whole, X = (n - 1)T + m, and the tick is X - m + T past
+; FX_TICK: c, or c less the cycle, less m plus T. Up to n of 3, T is
+; subtracted from X, and past it X is divided.
+ymxr_mrb:       move.l  a4,d4                   ; c, less the cycle
+                cmp.b   FX_TF(a3),d5
                 bhi.s   .frac
-                subq.l  #1,d0
-.frac:          tst.l   d0
-                bmi.s   .done                   ; FX_TICK is at or past it
+                subq.l  #1,d4
+.frac:          move.l  d4,d3
+                sub.l   FX_TICK(a3),d3          ; X
+                bmi.s   .done                   ; FX_TICK is at or past c
                 moveq   #0,d1
-                move.w  FX_T(a2),d1
-                bsr.s   ymxr_mdiv
-                addq.l  #1,d0                   ; n
-                move.l  d0,-(sp)
-                bsr.s   ymxr_mmul
-                add.l   d2,FX_TICK(a2)
-                move.l  (sp)+,d0
-                moveq   #0,d1
-                move.w  FX_P(a2),d1
-                add.l   d1,d0
-                bsr.s   ymxr_mwrap
-                move.w  d0,FX_P(a2)
+                move.w  FX_T(a3),d1
+                moveq   #1,d0                   ; n
+                cmp.l   d1,d3
+                bcs.s   .tick
+                sub.l   d1,d3
+                moveq   #2,d0
+                cmp.l   d1,d3
+                bcs.s   .tick
+                sub.l   d1,d3
+                moveq   #3,d0
+                cmp.l   d1,d3
+                bcs.s   .tick
+                divu    d1,d3                   ; the rest's periods, and m
+                bvs.s   .long                   ; above them
+                add.w   d3,d0
+                bcc.s   .m
+                add.l   #$10000,d0
+.m:             swap    d3
+                and.l   #$FFFF,d3
+.tick:          add.l   d1,d4
+                sub.l   d3,d4
+                move.l  d4,FX_TICK(a3)
+                move.l  d0,d3                   ; n
+                moveq   #0,d4
+                move.w  FX_P(a3),d4
+                add.l   d4,d3                   ; the row n on
+                move.w  FX_R(a3),d1
+                cmp.l   d1,d3
+                bcs.s   .put                    ; below R
+                sub.l   d1,d3                   ; past it: the rest from R
+                sub.w   FX_RR(a3),d1            ; the loop's rows
+                beq.s   .last
+                cmp.w   #1,d1
+                beq.s   .one
+                cmp.l   d1,d3
+                bcs.s   .in
+                divu    d1,d3                   ; below 2^17 over 2 or more
+                clr.w   d3
+                swap    d3
+.in:            add.w   FX_RR(a3),d3
+.put:           move.w  d3,FX_P(a3)
 .done:          rts
+.one:           moveq   #0,d3
+                bra.s   .in
+.last:          move.w  FX_R(a3),d3
+                beq.s   .put                    ; no source: row 0
+                subq.w  #1,d3
+                bra.s   .put
+; Past 65,535 periods: the long division, d2 kept. A divu that overflows
+; leaves the rest in d3.
+.long:          move.l  d2,-(sp)
+                move.l  d0,-(sp)                ; 3
+                move.l  d3,d0
+                bsr.w   ymxr_mdiv               ; d0 the rest's periods, d2 m
+                add.l   d1,d4
+                sub.l   d2,d4
+                move.l  d4,FX_TICK(a3)
+                add.l   (sp)+,d0                ; n
+                moveq   #0,d1
+                move.w  FX_P(a3),d1
+                add.l   d1,d0
+                bsr.w   ymxr_mwrap
+                move.w  d0,FX_P(a3)
+                move.l  (sp)+,d2
+                rts
 
 ; d0.l divided by d1.w, both unsigned and d1 above 0: d0.l the quotient
 ; and d2.l the remainder. d3 clobbered.
@@ -1604,61 +1849,160 @@ ymxr_mmul:      move.l  d0,d2
                 add.l   d3,d2
                 rts
 
-; The row q, d0.l, of the source of the effect a2 that a step on from row
+; The row q, d0.l, of the source of the record a3 that a step on from row
 ; 0 reaches: q below R; past it, RR plus q - R modulo R - RR where the
 ; source repeats, and R - 1 where it plays once. d0.w the row; d1 to d3
 ; clobbered.
 ymxr_mwrap:     moveq   #0,d1
-                move.w  FX_R(a2),d1
+                move.w  FX_R(a3),d1
                 beq.s   .zero                   ; no source
                 cmp.l   d1,d0
                 bcs.s   .in
                 sub.l   d1,d0
-                sub.w   FX_RR(a2),d1            ; the loop's rows
+                sub.w   FX_RR(a3),d1            ; the loop's rows
                 beq.s   .last
                 bsr.s   ymxr_mdiv
-                move.w  FX_RR(a2),d0
+                move.w  FX_RR(a3),d0
                 add.w   d2,d0
 .in:            rts
-.last:          move.w  FX_R(a2),d0
+.last:          move.w  FX_R(a3),d0
                 subq.w  #1,d0
                 rts
 .zero:          moveq   #0,d0
                 rts
 
-; The stop of the timer of the effect a2 at the play call d6: a counting
-; timer keeps its periods of the prescaler to its next tick, rounded up
-; and 1 at least, in FX_LEFT, which a select restarts it from where no
-; count is written before (SPEC.md 1.9). The state 3 for a stopped timer,
-; and a timer before its first row remains at 0. d0, d1 and a1 clobbered.
-ymxr_mstop:     move.b  FX_ST(a2),d0
+; The stop of the timer of the record a3 at c (a4, d5.b): a counting
+; timer keeps the stop's time in FX_END and FX_SF, and $FFFF in FX_LEFT,
+; and the row that reads its place or the periods left at the stop moves
+; it on to the stop (FX_PEND, ymxr_mres). The state 3 for a stopped
+; timer, and a timer before its first row remains at 0. d3 clobbered.
+ymxr_mstop:     move.b  FX_ST(a3),d3
                 beq.s   .idle
-                subq.b  #1,d0
+                subq.b  #1,d3
                 bne.s   .stopped
-                moveq   #7,d0
-                and.b   FX_PS(a2),d0
-                add.w   d0,d0
-                lea     ymxr_mpre-2(pc),a1
-                move.w  (a1,d0.w),d1
-                move.l  FX_TICK(a2),d0          ; the time to it, a cycle
-                sub.l   d6,d0                   ; more where its fraction is
-                cmp.b   FX_TF(a2),d7            ; past the call's
-                bcc.s   .whole
-                addq.l  #1,d0
-.whole:         add.l   d1,d0
-                subq.l  #1,d0
-                divu    d1,d0
-                bne.s   .left
-                moveq   #1,d0
-.left:          move.w  d0,FX_LEFT(a2)
-.stopped:       move.b  #3,FX_ST(a2)
+                move.l  a4,FX_END(a3)
+                move.b  d5,FX_SF(a3)
+                st      FX_PEND(a3)
+                move.w  #-1,FX_LEFT(a3)
+.stopped:       move.b  #3,FX_ST(a3)
 .idle:          rts
 
-; The halt of a counting source that plays once, or of the parked place
-; before the first start: the row that stops it, S, in FX_LEFT, and in
-; FX_END the tick that reads it, S - p periods past FX_TICK, p in FX_P.
-; d0 to d3 and a1 clobbered.
-ymxr_mend:      move.w  FX_R(a2),d0
+; The stop the record a3 leaves to a later row (ymxr_mstop): FX_TICK and
+; FX_P moved on to the stop, then, where FX_LEFT is $FFFF, the periods of
+; the prescaler of FX_PS from the stop to the next tick in FX_LEFT, a
+; cycle more where its fraction is past the stop's, rounded up and 1 at
+; least (SPEC.md 1.9). d3, d4 and a5 clobbered.
+ymxr_mres:      sf      FX_PEND(a3)
+                movem.l d0-d1/d5/a4,-(sp)
+                movea.l FX_END(a3),a4
+                move.b  FX_SF(a3),d5
+                bsr.w   ymxr_mrb
+                cmp.w   #-1,FX_LEFT(a3)
+                bne.s   .kept
+                moveq   #7,d3
+                and.b   FX_PS(a3),d3
+                add.w   d3,d3
+                lea     ymxr_mpre-2(pc),a5
+                move.w  (a5,d3.w),d3
+                move.l  FX_TICK(a3),d4
+                sub.l   a4,d4
+                cmp.b   FX_TF(a3),d5
+                bcc.s   .whole
+                addq.l  #1,d4
+.whole:         add.l   d3,d4
+                subq.l  #1,d4
+                divu    d3,d4
+                bne.s   .left
+                moveq   #1,d4
+.left:          move.w  d4,FX_LEFT(a3)
+.kept:          movem.l (sp)+,d0-d1/d5/a4
+                rts
+
+; The select d0.b written to the counting timer of the record a3 over the
+; select d1.b, at c (a4, d5.b): T of the new prescaler, and the time to
+; the next tick times the prescaler after over the one before, in 1/256
+; of a cycle rounded to the nearest. d0, d1, d3, d4 and a5 clobbered.
+ymxr_mscale:    move.l  d2,-(sp)
+                and.w   #7,d1
+                add.w   d1,d1
+                lea     ymxr_mpre-2(pc),a5
+                move.w  (a5,d1.w),-(sp)         ; the prescaler before
+                bsr.w   ymxr_mperiod            ; d3 the prescaler after
+                move.l  FX_TICK(a3),d0          ; the time to the next tick
+                sub.l   a4,d0                   ; in 1/256 of a cycle
+                lsl.l   #8,d0
+                move.b  FX_TF(a3),d0
+                moveq   #0,d4
+                move.b  d5,d4
+                sub.l   d4,d0
+                move.w  d3,d1
+                bsr.w   ymxr_mmul               ; times the prescaler after,
+                moveq   #0,d1                   ; over the one before,
+                move.w  (sp)+,d1                ; rounded to the nearest
+                move.l  d1,d0
+                lsr.w   #1,d0
+                add.l   d2,d0
+                bsr.w   ymxr_mdiv
+                moveq   #0,d1
+                move.b  d5,d1
+                add.l   d1,d0                   ; past c's whole cycle
+                move.b  d0,FX_TF(a3)
+                lsr.l   #8,d0
+                add.l   a4,d0
+                move.l  d0,FX_TICK(a3)
+                move.l  (sp)+,d2
+                rts
+
+; The halt of the counting source of the record a3 where it plays once,
+; or of the parked place before the first start: the row that stops it,
+; S, in FX_LEFT, and in FX_END the tick that reads it, S - p periods past
+; FX_TICK, p in FX_P. Where the pass halts a tracked timer (WS_SKIP
+; clear) and FX_END is before WS_NEXT, the next event the frame
+; after c's (ymxr_mnext), whose pass sets the event again. With a marker
+; before a source's last row (WS_EARLY), the record has the start's
+; handler from the frame code's start on, after this read: the pass of
+; the next frame finds S (FX_RP set, ymxr_mend0). d3 and d4 clobbered.
+ymxr_mend:      move.w  FX_R(a3),d3
+                cmp.w   FX_RR(a3),d3
+                bne.s   .none
+                tst.b   WS_EARLY(a0)
+                bne.s   .early
+                subq.w  #1,d3                   ; R - 1
+                bcc.s   .last
+                moveq   #0,d3                   ; the parked place, row 0
+.last:          move.w  d3,FX_LEFT(a3)
+                sub.w   FX_P(a3),d3
+                mulu    FX_T(a3),d3
+                add.l   FX_TICK(a3),d3
+                move.l  d3,FX_END(a3)
+                tst.b   WS_SKIP(a0)             ; the halt left to the next
+                bne.s   .none                   ; row on the effect
+                cmp.l   WS_NEXT(a0),d3
+                bcs.s   ymxr_mnext
+.none:          rts
+.early:         st      FX_RP(a3)
+; The next event the frame after c's where WS_NEXT is past it: WS_NEXT
+; c + L and the low 24 bits of WS_LEFT -1, its high byte kept. d3 and d4
+; clobbered.
+ymxr_mnext:     move.l  a4,d3
+                add.l   WS_L(a0),d3
+                move.b  d5,d4
+                add.b   WS_LF(a0),d4
+                bcc.s   .whole
+                addq.l  #1,d3
+.whole:         cmp.l   WS_NEXT(a0),d3
+                bcc.s   .later
+                move.l  d3,WS_NEXT(a0)
+                move.b  d4,WS_NF(a0)
+                move.w  #-1,WS_LEFT+2(a0)
+                st      WS_LEFT+1(a0)
+.later:         rts
+
+; The halt of the counting source of the record a2 that plays once, in
+; the pass: as ymxr_mend, S out of the markers of the column the handler
+; writes last where WS_EARLY is set (SPEC.md 3.2.2), the first marker at
+; row p or past it. d0, d1, d3 and a1 clobbered.
+ymxr_mend0:     move.w  FX_R(a2),d0
                 beq.s   .last                   ; the parked place, row 0
                 cmp.w   FX_RR(a2),d0
                 bne.s   .none
@@ -1691,76 +2035,14 @@ ymxr_mend:      move.w  FX_R(a2),d0
                 move.l  d0,FX_END(a2)
 .none:          rts
 
-; The frame code's writes of a row into the record of an effect the model
-; tracks, and the pass in the next advance, over the high byte of
-; WS_LEFT, where the row sets the source column, the control column or
-; the count. Init writes a call of ymxr_msome<e> over the read of the
-; control column at _some (effect.S), and copies the reads of the three
-; columns into it (ymxr_mscan): it makes the read, d2 the control byte
-; and a1 the row, and writes the three into the record. ymxr_mcount<e>
-; is called in place of the count's store of a row that sets the count
-; alone, d1 the count: it makes the store and writes the count with the
-; two other columns at 0. d1 and a3 clobbered.
-ymxr_msome0:    lea     WS_FX(a0),a3
-ymxr_ms0c:      move.b  $7FFF(a1),d2            ; the control column
-ymxr_ms0n:      move.b  $7FFF(a1),d1            ; the count column
-                move.b  d1,FX_RN(a3)
-ymxr_ms0s:      move.b  $7FFF(a1),d1            ; the source column
-                bra.s   ymxr_msome
-ymxr_msome1:    lea     WS_FX+FX_SIZE(a0),a3
-ymxr_ms1c:      move.b  $7FFF(a1),d2
-ymxr_ms1n:      move.b  $7FFF(a1),d1
-                move.b  d1,FX_RN(a3)
-ymxr_ms1s:      move.b  $7FFF(a1),d1
-                bra.s   ymxr_msome
-ymxr_msome2:    lea     WS_FX+FX_SIZE+FX_SIZE(a0),a3
-ymxr_ms2c:      move.b  $7FFF(a1),d2
-ymxr_ms2n:      move.b  $7FFF(a1),d1
-                move.b  d1,FX_RN(a3)
-ymxr_ms2s:      move.b  $7FFF(a1),d1
-                bra.s   ymxr_msome
-ymxr_msome3:    lea     WS_FX+FX_SIZE+FX_SIZE+FX_SIZE(a0),a3
-ymxr_ms3c:      move.b  $7FFF(a1),d2
-ymxr_ms3n:      move.b  $7FFF(a1),d1
-                move.b  d1,FX_RN(a3)
-ymxr_ms3s:      move.b  $7FFF(a1),d1
-ymxr_msome:     move.b  d1,FX_RS(a3)
-                move.b  d2,FX_RC(a3)
-                or.b    d2,d1                   ; bit 7: the source or the
-                bmi.s   .row                    ; control column set
-                tst.b   FX_RN(a3)
-                beq.s   .none
-.row:           st      FX_RP(a3)
-                move.b  #1,WS_LEFT(a0)
-.none:          rts
-
-ymxr_mcount0:   lea     WS_FX(a0),a3
-                bra.s   ymxr_mcount
-ymxr_mcount1:   lea     WS_FX+FX_SIZE(a0),a3
-                bra.s   ymxr_mcount
-ymxr_mcount2:   lea     WS_FX+FX_SIZE+FX_SIZE(a0),a3
-                bra.s   ymxr_mcount
-ymxr_mcount3:   lea     WS_FX+FX_SIZE+FX_SIZE+FX_SIZE(a0),a3
-ymxr_mcount:    move.b  d1,FX_COUNT(a3)
-                move.b  d1,FX_RN(a3)
-                clr.w   FX_RC(a3)               ; and FX_RS
-                st      FX_RP(a3)
-                move.b  #1,WS_LEFT(a0)
-                rts
-                .if     FX_RS-FX_RC-1
-                .error  "FX_RC and FX_RS are apart from a word"
-                .endif
-                .if     FX_RC&1
-                .error  "FX_RC and FX_RS are apart from a word"
-                .endif
-
 ; The effects the model tracks from row to row (ymxr_mrow), out of every
 ; row of the tune, read at init (ymxr_minit), a6 the workspace: an effect
 ; where a row starts a source that plays once with the control column
 ; unset or bit 6 or bit 5 of it at 0, the timer's phase or place at the
 ; start the one before it; or where a row sets the control column or a
 ; count without a start while the source the effect last started plays
-; once. Each column is read as its read site defines it
+; once; and in a tune with such an effect, each effect a row starts a
+; source that plays once on. Each column is read as its read site defines it
 ; (init.S, ymxr_col). The rows are read from row 0 to R - 1, then from RR
 ; on for an effect whose last source at R - 1 plays once, up to a start
 ; on it; a tune without a source that plays once is not read, and a tune
@@ -1791,7 +2073,8 @@ ymxr_mscan:     movem.l d3-d7/a0/a5,-(sp)
                 bne.w   .patch
 ; Each effect's source, control and count columns as a word: the
 ; displacement into the row, or $8000 and a constant's value; and past
-; them the effects the tune runs.
+; them the effects the tune runs in the low byte, and in the high byte
+; the effects a row starts a source that plays once on.
                 move.w  d7,-(sp)
                 lea     -24(sp),sp
                 lea     ymxr_mcols(pc),a2
@@ -1845,6 +2128,10 @@ ymxr_mscan:     movem.l d3-d7/a0/a5,-(sp)
                 movea.l ymxr_call+2(pc),a0
                 jsr     (a0)
                 lea     -WS_STATE(a6),a6
+                moveq   #0,d0                   ; bits 24 + e: the effects
+                move.b  24(sp),d0               ; that start a source that
+                ror.l   #8,d0                   ; plays once
+                or.l    d0,d6
                 lea     26(sp),sp
                 bra.w   .patch
 ; One row: its columns of each effect the tune runs into d6: bit e the
@@ -1888,6 +2175,7 @@ ymxr_mscan:     movem.l d3-d7/a0/a5,-(sp)
                 bclr    d3,d6
                 bra.s   .fxnext
 .plays:         bset    d3,d6
+                bset    d5,4+24(sp)             ; the effect starts one
                 and.b   #$E0,d1
                 cmp.b   #$E0,d1
                 beq.s   .fxnext
@@ -1908,9 +2196,20 @@ ymxr_mscan:     movem.l d3-d7/a0/a5,-(sp)
 ; assembler wrote (init writes the read of the control column).
 .patch:         lea     ymxr_mfx(pc),a0
                 move.l  #$102A0000|FX_MARK,(a0) ; move.b FX_MARK(a2),d0
+                move.l  #$61000000|(ymxr_mtimes-ymxr_mrel-2),ymxr_mrel-ymxr_mfx(a0)
+                sf      WS_SKIP(a6)
                 tst.b   d6
                 beq.s   .heads
                 move.l  #$60000000|(ymxr_mtfx-ymxr_mfx-2),(a0)  ; bra.w
+                move.l  #$60000000|(ymxr_mcheap-ymxr_mrel-2),ymxr_mrel-ymxr_mfx(a0)
+                move.l  d6,d0                   ; each effect that starts a
+                rol.l   #8,d0                   ; source that plays once is
+                and.b   #$0F,d0                 ; tracked too, and the pass
+                or.b    d0,d6                   ; of a mark alone returns;
+                movea.l WS_TUNE(a6),a2          ; WS_SKIP set in a tune that
+                tst.b   TF_SYNC(a2)             ; syncs no voice, where the
+                bmi.s   .heads                  ; frame code reads a select
+                st      WS_SKIP(a6)             ; after the row on its effect
 .heads:         lea     WS_FX(a6),a1
                 lea     ymxr_msites(pc),a2
                 lea     ymxr_mcols(pc),a3
@@ -1935,6 +2234,8 @@ ymxr_mscan:     movem.l d3-d7/a0/a5,-(sp)
                 move.w  4(a3),d4
                 move.l  d0,(a4,d4.w)
                 dbra    d1,.copy
+                move.w  (a3),d0                 ; the source's read into d0
+                and.w   #$F1FF,(a4,d0.w)
                 subq.l  #6,a3
                 move.w  (a2),d0
                 lea     (a4,d0.w),a0            ; the read of the control
@@ -1954,7 +2255,7 @@ ymxr_mscan:     movem.l d3-d7/a0/a5,-(sp)
                 lea     12(a3),a3
                 addq.w  #1,d2
                 cmp.w   #4,d2
-                bne.s   .fxsite
+                bne.w   .fxsite
                 movem.l (sp)+,d3-d7/a0/a5
                 rts
 

@@ -10064,6 +10064,8 @@ class TickModel:
         self.tgaps = self.trows = self.tcounted = self.thalted = 0
         self.track = [bool(m.byte(BUFFERED_WS + self.at["WS_FX"] + e * self.at["FX_SIZE"]
                                   + self.at["FX_TRK"])) for e in range(4)]
+        # set where the next row on a tracked effect halts its timer
+        self.lazy = bool(m.byte(BUFFERED_WS + equate("WS_SKIP", symbols)))
         self.tracks = sum(self.track)
         m.mu.hook_add(UC_HOOK_CODE, self._head, begin=CODE + symbols["ymxr_bmodeled"],
                       end=CODE + symbols["ymxr_bmodeled"])
@@ -10140,15 +10142,23 @@ class TickModel:
 
     def before(self, f, timers):
         """Before frame f's play call: each select of the model against the
-        rig's timer, stopped or counting. A failure's text, or None."""
+        rig's timer, stopped or counting. A failure's text, or None. Where
+        the next row on a tracked effect halts its timer (WS_SKIP), the
+        select is 0 from the play call past FX_END of a counting source
+        that plays once."""
         head = self.heads[f]
         for e in range(4):
             if not self.tune.effects & 1 << e or not timers.claimed(e) or self.loose[e]:
                 continue
             self.selects += 1
-            if bool(head[e]["FX_SELECT"] & 7) != bool(timers.mode[e]):
+            select, record = head[e]["FX_SELECT"] & 7, head[e]
+            if self.lazy and self.track[e] and record["FX_ST"] == 1 \
+                    and record["FX_R"] == record["FX_RR"] \
+                    and record["FX_END"] * 256 + record["FX_TF"] < f * self.L:
+                select = 0
+            if bool(select) != bool(timers.mode[e]):
                 return "frame %d, effect %d: the model's select %d, and the timer's %d" % (
-                    f, e, head[e]["FX_SELECT"], timers.mode[e])
+                    f, e, select, timers.mode[e])
         return None
 
     def follow(self, period=None):
