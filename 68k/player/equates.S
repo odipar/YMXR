@@ -239,10 +239,14 @@ FX_CRUN         equ     55
 ; ymxr_brun; lookup_kinds.S, ymxr_kindof): the first register as the
 ; start wrote it at TICK_SEL, and $FF where the handler is the lookup
 ; instance of the running source's kind, 0 where it is the handler of
-; FX_SHAPE through the identity. Init's clear of a record covers a long
-; at a time, so the record is a long's multiple.
+; FX_SHAPE through the identity. FX_BFX is the effect's number, 0 to 3,
+; which init writes (buffer.S, ymxr_bring) for the routines of a start
+; through a transformation, which keep the effect in no register. Init's
+; clear of a record covers a long at a time, so the record is a long's
+; multiple.
 FX_BSEL         equ     56
 FX_BLOOK        equ     57
+FX_BFX          equ     58
 FX_SIZE         equ     60
 WS_TRANS        equ     2296
 WS_BASE         equ     2300
@@ -259,7 +263,7 @@ WS_BASE         equ     2284
                 .error  "an effect's record is off a long's multiple"
                 .endif
                 .if     YMXR_BUFFERED
-                .if     FX_BLOOK>=FX_SIZE
+                .if     FX_BFX>=FX_SIZE
                 .error  "the model of the running handler is past an effect's record"
                 .endif
                 .endif

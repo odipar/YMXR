@@ -646,14 +646,12 @@ ymxr_brun:      add.w   d5,d5                   ; two bytes an effect
 ; The values ymxr_prow reads after the call of a writer of a start
 ; through a transformation at the running handler's row (lookup_start.S):
 ; ymxr_erow's, out of the model before the start writes it, R out of the
-; source a4 and the effect out of the record a3, since the routines of
-; that start keep the effect in no register. Every register kept.
+; source a4 and the effect out of the record a3 (FX_BFX). Every register
+; kept.
 ymxr_elrow:     movem.l d1/d3/d5,-(sp)
                 move.l  DT_ROWS-DT_PAYLOAD(a4),d1   ; R
-                move.l  a3,d5
-                sub.l   a0,d5
-                sub.l   #WS_FX,d5
-                divu    #FX_SIZE,d5             ; the effect
+                moveq   #0,d5
+                move.b  FX_BFX(a3),d5           ; the effect
                 bsr.w   ymxr_erow
                 movem.l (sp)+,d1/d3/d5
                 rts
@@ -764,9 +762,14 @@ ymxr_lwmap      equ     *
 .col:           moveq   #0,d3
                 move.b  (a1)+,d3
                 move.w  d3,(a6)+                ; the register
-                move.b  (a1)+,d3
-                mulu    d1,d3                   ; the column, from column 0
-                move.l  d7,d2                   ; its loop cell, or 0 where
+                moveq   #0,d3                   ; the column, 0 to 2, from
+                move.b  (a1)+,d2                ; column 0: a stride a column
+                beq.s   .first
+                move.w  d1,d3
+                subq.b  #1,d2
+                beq.s   .first
+                add.l   d3,d3
+.first:         move.l  d7,d2                   ; its loop cell, or 0 where
                 beq.s   .once                   ; the source plays once
                 add.l   d3,d2
 .once:          add.l   a4,d3                   ; its place at row 0, kept for
@@ -927,10 +930,11 @@ ymxr_widereset: move.w  d3,d4
 ; The ring at init, a3 the host's header, or 0 for the ring of two slots
 ; in the workspace, a6 the workspace: the indices and busy 0; in each
 ; slot its register block's address, the word 56, a count of 0 and the
-; index of the slot after it; the claims the frames leave as init leaves them; and the
-; addresses of the header and the ring written into the immediates of
-; the play call and the advance. d0 -1 for a ring of fewer than two
-; slots, and 0 otherwise. d0 to d2 and a1 to a4 clobbered.
+; index of the slot after it; the claims the frames leave as init leaves
+; them; with the lookup each record's effect (FX_BFX); and the addresses
+; of the header and the ring written into the immediates of the play call
+; and the advance. d0 -1 for a ring of fewer than two slots, and 0
+; otherwise. d0 to d2 and a1 to a4 clobbered.
 ymxr_bring:     move.l  a3,d0
                 bne.s   .host
                 lea     WS_BUF+BF_HEAD(a6),a3
@@ -963,6 +967,15 @@ ymxr_bring:     move.l  a3,d0
                 bne.s   .slot
                 move.b  WS_CLAIM+CL_CLAIMS(a6),WS_BUF+BF_CLAIMS(a6)
                 clr.b   WS_BUF+BF_ENDED(a6)
+                .if     YMXR_MAP
+                lea     WS_FX+FX_BFX(a6),a1     ; each record's effect
+                moveq   #0,d0
+.fx:            move.b  d0,(a1)
+                lea     FX_SIZE(a1),a1
+                addq.b  #1,d0
+                cmp.b   #4,d0
+                bne.s   .fx
+                .endif
                 lea     ymxr_bsites(pc),a2
                 lea     ymxr_base(pc),a4
 .site:          move.w  (a2)+,d0                ; the immediate, from the

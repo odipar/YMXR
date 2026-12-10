@@ -9748,7 +9748,11 @@ def buffered_pair(path, work, plain, buffered, frames):
     the reason: the buffered player leaves out a tune with bits 4 to 7 of
     its effects (BUFFERED_LATER), bit 5 alone with -map, and the rig a file
     of another format and a tune the binder or the plain core's init
-    rejects."""
+    rejects. On a PC-relative core the page area of fallback_tune's tune is
+    past the tune, as fallbacks places it: with the area before the tune,
+    the last rows of its sources are past the reach of the buffered core's
+    first handler."""
+    global AREA_AFTER
     try:
         file, _ = convert(path, work)
     except AnotherFormat:
@@ -9761,10 +9765,14 @@ def buffered_pair(path, work, plain, buffered, frames):
              if tune.effects >> b & 1 and not (b == 5 and MAP)]
     if later:
         return ", ".join(later)
-    one = Machine(plain[0], plain[1], bound)
-    if one.call("init", a0=FILE, a1=BUFFERED_WS) != 0:
-        return "the plain core's init reports -1"
-    other = Machine(buffered[0], buffered[1], bound)
+    AREA_AFTER = PCREL and path in _FALLBACK.values()
+    try:
+        one = Machine(plain[0], plain[1], bound)
+        if one.call("init", a0=FILE, a1=BUFFERED_WS) != 0:
+            return "the plain core's init reports -1"
+        other = Machine(buffered[0], buffered[1], bound)
+    finally:
+        AREA_AFTER = False
     head = 0
     if frames:
         head = BUFFERED_HEAD
