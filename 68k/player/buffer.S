@@ -558,7 +558,7 @@ ymxr_etick:     btst    #5,d2
                 tst.l   d0
                 bne.s   .loop
 ; A source that plays once: its start for the model in the next advance
-; (ymxr_model), the row's control byte and the vector's low byte.
+; (ymxr_mfol), the row's control byte and the vector's low byte.
                 move.b  d2,FX_MARK(a3)
                 move.b  d4,WS_LEFT(a0)
                 move.w  #TICK_ONCEW,(a6)+
@@ -1026,66 +1026,60 @@ ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_base,12
 
 ; ---------------------------------------------------------------- the model
 
-; The model of the timers' ticks (#473), the pass the advance runs at its
-; head where its count in WS_LEFT reaches 0 or more (play.S): in the
-; frame of the next event, and in the frame after a start of a source
-; that plays once, whose emitter writes the row's control byte at FX_MARK
-; and a byte of 0 to 127 over the high byte of WS_LEFT. In a tune that
-; tracks an effect from row to row, every effect that starts such a
-; source is tracked, and the pass of that frame writes $FF over the high
-; byte and returns. Times are longs of MFP cycles, each with a word of
-; 1/65,536 of a cycle: frame 0's play call at 0, and a frame WS_L long.
-; WS_NEXT is the time of the play call of the frame of the next event,
-; and WS_LEFT minus the frames from the frame being prepared to that one,
-; in its low 24 bits. The pass moves WS_NEXT to the play call of the
-; frame being prepared, and the next event moves it on.
+; The model of the timers' ticks (#473), a pass at the head of the advance
+; where its count in WS_LEFT reaches 0 or more (play.S): in the frame of
+; the next event, and in the frame after a start of a source that plays
+; once, whose emitter writes the row's control byte at FX_MARK and a byte
+; of 0 to 127 over the high byte of WS_LEFT. The low 24 bits of WS_LEFT
+; are minus the frames from the frame being prepared to the frame of the
+; next event. Init writes the call of the pass (ymxr_mpatch): following
+; (ymxr_mfol) where it tracks no effect, and tracking's pass (ymxr_model)
+; otherwise. a0 the workspace; d0 to d5, a1 and a2 clobbered, registers
+; the advance sets after the pass.
 ;
-; A start whose row resets the timer and the place (bits 7, 6 and 5) is
-; followed from it: FX_T is T, the prescaler times the count; FX_TICK the
-; first tick, T past the play call of the start's frame; FX_END the tick
-; that reads the row that stops the timer (ymxr_mrows), as many periods
-; past the first; FX_FROM the source's first row. A start with bit 6 or
-; bit 5 clear is left to a later pass. The select in the record is 0 from
-; the frame whose play call comes after FX_END, as the timer is stopped
-; there. A start of another source, which writes FX_FIRST, ends the
-; following. Then the next event: the frame of the earliest halt of a
-; followed source, or 65,535 frames on. a0 the workspace; d0 to d5, a1
-; and a2 clobbered, registers the advance sets after it.
-;
-; An effect init marks in FX_TRK (ymxr_mscan) is tracked from row to row
-; in place of the above: the frame code reads each row on it into the
-; record as it reads the row (ymxr_msome, ymxr_mcount). A counting source
-; that plays once halts in the frame whose play call comes after FX_END:
-; in the next row on the effect that reads the record (ymxr_mhalt) where
-; WS_SKIP is set, and otherwise in the pass of that frame.
-ymxr_model:     move.l  WS_LEFT(a0),d0          ; r, the frames to the frame
-                neg.l   d0                      ; of WS_NEXT
+; Following counts frames: frame 0 is the subtune's first, n the frame
+; being prepared, and WS_NEXT the frame of the next event, n where the
+; count is 0. A start in frame n - 1 whose row resets the timer and the
+; place (bits 7, 6 and 5) is followed from it: FX_T is T, the prescaler
+; times the count; FX_FSTOP the row that stops the timer (ymxr_mrows),
+; whose tick is D = (FX_FSTOP + 1) T past the start's play call; FX_FHALT
+; the first frame whose play call comes after that tick, n + q with q D
+; over L rounded down (ymxr_mfq); FX_FROM the source's first row. A start
+; with bit 6 or bit 5 clear is left to a later pass. The select in the
+; record is 0 from frame FX_FHALT on. A start of another source, which
+; writes FX_FIRST, ends the following. Then the next event: the earliest
+; FX_FHALT, 65,535 frames on at most. D is a long: the pass assumes a
+; halt within 2^32 MFP cycles of the start, 1,747 seconds. The pass
+; returns to the advance.
+ymxr_mfol:      move.l  WS_LEFT(a0),d0          ; n, r frames before the
+                neg.l   d0                      ; frame of the next event
                 and.l   #$FFFFFF,d0
-                beq.s   .now
-; A mark alone, where a tune tracks an effect: a bra.w to ymxr_mcheap
-; (ymxr_mscan).
-ymxr_mrel       equ     *
-                bsr.w   ymxr_mtimes             ; this frame's play call, r
-                sub.w   d2,WS_NF(a0)            ; frames before it
-                move.l  WS_NEXT(a0),d0
-                subx.l  d1,d0
-                move.l  d0,WS_NEXT(a0)
-.now:           moveq   #-1,d4                  ; the earliest halt: none yet
+                move.l  WS_NEXT(a0),d2
+                sub.l   d0,d2
+                moveq   #-1,d4                  ; the earliest halt: none yet
                 lea     WS_FX(a0),a2
                 moveq   #3,d5
-; In a tune with an effect init tracks, a bra.w to ymxr_mtfx (ymxr_mscan).
-ymxr_mfx        equ     *
 .fx:            move.b  FX_MARK(a2),d0
-.marked:        beq.w   .next                   ; not followed
+                beq.w   .next                   ; not followed
                 bpl.w   .on                     ; followed
-                clr.b   FX_MARK(a2)             ; a start in the frame before
-                not.b   d0                      ; this one, followed where it
-                and.b   #$60,d0                 ; sets bits 6 and 5
+                clr.b   FX_MARK(a2)             ; a start in frame n - 1,
+                not.b   d0                      ; followed where it sets bits
+                and.b   #$60,d0                 ; 6 and 5
                 bne.w   .next
                 moveq   #7,d0
                 and.b   FX_SELECT(a2),d0
                 beq.w   .next                   ; the timer stopped
-                bsr.w   ymxr_mrows              ; d3 the row that stops it
+                movea.l FX_FIRST(a2),a1         ; the row that stops it:
+                tst.b   FX_SHAPE(a2)            ; R - 1, R in the header of
+                bne.s   .rows                   ; the general handler's
+                move.l  DT_ROWS-DT_PAYLOAD(a1),d3   ; source
+                bra.s   .last
+.rows:          move.l  FX_ROWS(a2),d3
+.last:          subq.l  #1,d3
+                tst.b   WS_EARLY(a0)
+                beq.s   .stop
+                bsr.w   ymxr_mrows              ; or a marker before it
+.stop:          move.l  d3,FX_FSTOP(a2)
                 add.w   d0,d0
                 lea     ymxr_mpre-2(pc),a1
                 move.w  (a1,d0.w),d1            ; the prescaler
@@ -1095,36 +1089,50 @@ ymxr_mfx        equ     *
                 move.w  #256,d0
 .count:         mulu    d0,d1                   ; T
                 move.w  d1,FX_T(a2)
-                move.l  d3,d0                   ; that row's periods past
-                swap    d3                      ; the first tick
-                mulu    d1,d3
-                swap    d3
-                clr.w   d3
+                addq.l  #1,d3                   ; D = (FX_FSTOP + 1) T, the
+                move.l  d3,d0                   ; tick of that row from the
+                swap    d0                      ; start's play call
+                tst.w   d0
+                beq.s   .word
                 mulu    d1,d0
+                swap    d0
+                clr.w   d0
+                mulu    d1,d3
                 add.l   d0,d3
-                move.l  WS_NEXT(a0),d0          ; the start's play call, a
-                sub.l   WS_L(a0),d0             ; frame before this one
-                move.w  WS_NF(a0),d2
-                sub.w   WS_LF(a0),d2
-                bcc.s   .tf
-                subq.l  #1,d0
-.tf:            move.w  d2,FX_TF(a2)
-                add.l   d1,d0                   ; the first tick
-                move.l  d0,FX_TICK(a2)
-                add.l   d0,d3
-                move.l  d3,FX_END(a2)
-                move.l  FX_FIRST(a2),FX_FROM(a2)
+                bra.s   .tq
+.word:          mulu    d1,d3
+.tq:            moveq   #0,d0                   ; q, D over L rounded down: a
+                move.w  WS_LW(a0),d0            ; whole L below 65,536
+                beq.s   .slow                   ; divides D
+                cmp.l   d0,d3
+                bcs.s   .now                    ; D below L
+                move.l  d3,d1
+                divu    d0,d1
+                bvs.s   .mfq
+                moveq   #0,d3
+                move.w  d1,d3
+                bra.s   .later
+.slow:          cmp.l   WS_L(a0),d3
+                bcs.s   .now                    ; D below L
+.mfq:           bsr.w   ymxr_mfq                ; and otherwise ymxr_mfq
+                tst.l   d3
+                beq.s   .now
+.later:         move.l  FX_FIRST(a2),FX_FROM(a2)
+                move.l  d3,d0
+                add.l   d2,d3
+                move.l  d3,FX_FHALT(a2)
                 move.b  #1,FX_MARK(a2)
+                bra.s   .least
+.now:           move.l  FX_FIRST(a2),FX_FROM(a2)    ; the halt in frame n
+                move.l  d2,FX_FHALT(a2)
+                clr.b   FX_SELECT(a2)
+                bra.s   .next
 .on:            move.l  FX_FIRST(a2),d0
                 cmp.l   FX_FROM(a2),d0
                 bne.s   .off                    ; another source's start
-                move.l  FX_END(a2),d0           ; the halt, from this
-                sub.l   WS_NEXT(a0),d0          ; frame's play call
-                bmi.s   .halt
-                bne.s   .least
-                move.w  WS_NF(a0),d1
-                cmp.w   FX_TF(a2),d1
-                bhi.s   .halt
+                move.l  FX_FHALT(a2),d0         ; the frames to the halt
+                sub.l   d2,d0
+                ble.s   .halt
 .least:         cmp.l   d4,d0                   ; the earliest
                 bcc.s   .next
                 move.l  d0,d4
@@ -1133,16 +1141,97 @@ ymxr_mfx        equ     *
 .off:           clr.b   FX_MARK(a2)
 .next:          lea     FX_SIZE(a2),a2
                 dbra    d5,.fx
-                bra.w   ymxr_marm
-ymxr_mcheap     equ     *
-                st      WS_LEFT(a0)             ; the count kept
+                cmp.l   #65535,d4               ; the next event, 65,535
+                bls.s   .arm                    ; frames on at most
+                move.l  #65535,d4
+.arm:           add.l   d4,d2
+                move.l  d2,WS_NEXT(a0)
+                neg.l   d4
+                move.l  d4,WS_LEFT(a0)
+                bra.w   ymxr_bmodeled
+
+; q, d3.l in D and out q, for D of L or more (ymxr_mfol): D over L rounded
+; down, the frames from frame n's play call to the first play call after
+; a tick D cycles past frame n - 1's. A whole L below 65,536, d0.l,
+; divides in two steps, D's high word and then the remainder and D's low
+; word. Otherwise, d0.l 0, q0, D over L + 1 rounded down, D and the
+; divisor halved until the divisor is a word and the divisor rounded up,
+; is at most q, and q is the last m from q0 up whose m L, in 1/65,536 of
+; a cycle, is at most D. There a D of 2^31 or more or a q0 of 65,535 or
+; more, a halt 873 seconds or 65,535 frames past the start at the least,
+; is $7FFF0000 frames, and the select keeps its value. d0, d1 and a1
+; clobbered.
+ymxr_mfq:       tst.w   d0
+                beq.s   .slow
+                move.l  d3,d1                   ; D's high word over L, then
+                clr.w   d1                      ; the remainder and D's low
+                swap    d1                      ; word
+                divu    d0,d1
+                movea.w d1,a1
+                move.w  d3,d1
+                divu    d0,d1
+                move.w  a1,d3
+                swap    d3
+                move.w  d1,d3
                 rts
-; The head of each effect in a tune with an effect init tracks.
-ymxr_mtfx       equ     *
-                tst.b   FX_TRK(a2)
-                bne.s   .track
-                move.b  FX_MARK(a2),d0
-                bra.w   .marked
+.slow:          tst.l   d3
+                bmi.s   .far
+                movea.l d3,a1                   ; D
+                move.l  WS_L(a0),d0
+                addq.l  #1,d0
+                move.l  d3,d1
+.half:          cmp.l   #$FFFF,d0
+                bls.s   .div
+                lsr.l   #1,d1
+                addq.l  #1,d0
+                lsr.l   #1,d0
+                bra.s   .half
+.div:           divu    d0,d1                   ; q0
+                bvs.s   .far
+                addq.w  #1,d1                   ; m, q0 + 1
+                bcs.s   .far
+                moveq   #0,d0
+                move.w  d1,d0
+                move.l  d2,-(sp)                ; m L: d1 its cycles and d3.w
+                bsr.w   ymxr_mtimes             ; its fraction
+                move.w  d2,d3
+                move.l  (sp)+,d2
+.up:            cmp.l   a1,d1                   ; m L at most D: m one more
+                bhi.s   .last
+                bcs.s   .next
+                tst.w   d3
+                bne.s   .last
+.next:          addq.l  #1,d0
+                add.w   WS_LF(a0),d3
+                bcc.s   .whole
+                addq.l  #1,d1
+.whole:         add.l   WS_L(a0),d1
+                bra.s   .up
+.last:          subq.l  #1,d0
+                move.l  d0,d3
+                rts
+.far:           move.l  #$7FFF0000,d3
+                rts
+
+; The pass of tracking, in a subtune where init tracks an effect from row
+; to row (FX_TRK, ymxr_mscan): every effect that starts a source that
+; plays once is tracked, and the pass of a mark alone returns with the
+; count kept. Times are longs of MFP cycles, each with a word of 1/65,536
+; of a cycle: frame 0's play call at 0, and a frame WS_L long. WS_NEXT is
+; the time of the play call of the frame of the next event. The frame
+; code reads each row on a tracked effect into the record as it reads the
+; row (ymxr_msome, ymxr_mcount). A counting source that plays once halts
+; in the frame whose play call comes after FX_END: in the next row on the
+; effect that reads the record (ymxr_mhalt) where WS_SKIP is set, and
+; otherwise in the pass of that frame. Then the next event (ymxr_marm).
+ymxr_model:     move.l  WS_LEFT(a0),d0          ; the frames to the frame of
+                and.l   #$FFFFFF,d0             ; WS_NEXT, 0 there
+                bne.s   ymxr_mcheap             ; a mark alone
+                moveq   #-1,d4                  ; the earliest halt: none yet
+                lea     WS_FX(a0),a2
+                moveq   #3,d5
+.fx:            tst.b   FX_TRK(a2)
+                beq.s   .next                   ; not tracked
 ; A tracked effect: the row that stops the source a row of the frame before
 ; started (FX_RP, ymxr_mend0), then the halt of a counting source that
 ; plays once where FX_END is before this frame's play call, at the row
@@ -1171,26 +1260,26 @@ ymxr_mtfx       equ     *
                 clr.w   FX_LEFT(a2)
                 clr.b   FX_SELECT(a2)
                 bra.s   .next
+.least:         cmp.l   d4,d0                   ; the earliest
+                bcc.s   .next
+                move.l  d0,d4
+.next:          lea     FX_SIZE(a2),a2
+                dbra    d5,.fx
+                bra.w   ymxr_marm
+ymxr_mcheap:    st      WS_LEFT(a0)             ; the count kept
+                rts
 
 ; The prescaler of each select, 1 to 7.
 ymxr_mpre:      dc.w    4,10,16,50,64,100,200
 
 ; The row whose tick stops the timer of the source the record a2 starts
-; at row 0, in d3.l: R - 1, where every source that plays once has its
-; markers in its last row (ymxr_minit) and for a counted source; and
+; at row 0, where WS_EARLY is set (ymxr_mfol), d3.l R - 1 on entry, a1
+; FX_FIRST, and on return the row: R - 1 for a counted source; and
 ; otherwise the first row whose marker is set, in the column the handler
-; writes last, as the following before has it where that is of this
-; source (SPEC.md 3.2.2). d0.w kept; d1 and a1 clobbered.
+; writes last, FX_FSTOP where the following before is of this source
+; (SPEC.md 3.2.2). d0.w kept; d1 and a1 clobbered.
 ymxr_mrows:     moveq   #0,d1
                 move.b  FX_SHAPE(a2),d1
-                movea.l FX_FIRST(a2),a1
-                bne.s   .rows                   ; R of the general handler's
-                move.l  DT_ROWS-DT_PAYLOAD(a1),d3   ; source, in its header
-                bra.s   .last
-.rows:          move.l  FX_ROWS(a2),d3
-.last:          subq.l  #1,d3
-                tst.b   WS_EARLY(a0)
-                beq.s   .done
                 cmp.b   #3,d1
                 bhi.s   .done                   ; counted
                 tst.b   d1
@@ -1200,15 +1289,9 @@ ymxr_mrows:     moveq   #0,d1
 .marked:        move.l  FX_FIRST(a2),d1
                 cmp.l   FX_FROM(a2),d1
                 bne.s   .scan
-                move.w  FX_T(a2),d1
+                tst.w   FX_T(a2)
                 beq.s   .scan                   ; no following before
-                move.l  FX_END(a2),d3
-                sub.l   FX_TICK(a2),d3
-                divu    d1,d3
-                bvs.s   .scan
-                swap    d3
-                clr.w   d3
-                swap    d3
+                move.l  FX_FSTOP(a2),d3
 .done:          rts
 .scan:          move.l  a1,-(sp)                ; row 0
                 move.l  a1,d1
@@ -1404,17 +1487,22 @@ ymxr_minit:     movem.l d3-d4,-(sp)
                 tst.w   WS_L(a0)
                 bne.s   .lw
                 move.w  WS_L+2(a0),WS_LW(a0)
-.lw:            clr.l   WS_NEXT(a0)             ; frame 0's play call
+.lw:            tst.b   WS_FOLLOW(a0)
+                beq.s   .times
+                move.l  #65535,WS_NEXT(a0)      ; following: frame 65,535
+                move.l  #-65536,WS_LEFT(a0)
+                bra.s   .armed
+.times:         clr.l   WS_NEXT(a0)             ; frame 0's play call
                 clr.w   WS_NF(a0)
                 moveq   #-1,d4
                 bsr.w   ymxr_marm
                 subq.l  #1,WS_LEFT(a0)
-                movem.l (sp)+,d3-d4
+.armed:         movem.l (sp)+,d3-d4
                 rts
 
 ; The path of the timers' halts (#473), out of the bound tune's schedule
 ; block, which bit 4 of byte 10 marks, 8 bytes past the source index:
-; without a block, following (ymxr_model), every site written as in a
+; without a block, following (ymxr_mfol), every site written as in a
 ; tune without tracking (ymxr_mnone); with one, the timer schedule
 ; (ymxr_bsch) in place of following, its byte 0 the scheduled effects
 ; (FX_TRK $80), where bit 0 of its byte 1 is clear (the loop's halts are
@@ -2306,19 +2394,22 @@ ymxr_mscan:     movem.l d3-d7/a0/a5,-(sp)
 ; the timer schedule (ymxr_mpath); then as ymxr_mscan.
 ymxr_mnone:     movem.l d3-d7/a0/a5,-(sp)
                 moveq   #0,d6
-; The head of the model's pass; each effect's mark, and its frame code's
-; sites: where it is tracked, the reads of its three columns copied into
-; ymxr_msome<e> and the calls, and otherwise those reads and the count's
-; store as the assembler wrote them (init writes the read of the control
-; column).
-ymxr_mpatch:    lea     ymxr_mfx(pc),a0
-                move.l  #$102A0000|FX_MARK,(a0) ; move.b FX_MARK(a2),d0
-                move.l  #$61000000|(ymxr_mtimes-ymxr_mrel-2),ymxr_mrel-ymxr_mfx(a0)
+; The call of the model's pass, following's (ymxr_mfol) as play.S
+; assembles it with WS_FOLLOW set, or tracking's (ymxr_model) where an
+; effect is tracked; each effect's frame code's sites: where it is
+; tracked, the reads of its three columns copied into ymxr_msome<e> and
+; the calls, and otherwise those reads and the count's store as the
+; assembler wrote them (init writes the read of the control column).
+ymxr_mpatch:    lea     ymxr_bmodel(pc),a0      ; following's pass, a bra.w
+                move.w  #$6000,(a0)+            ; as assembled
+                move.w  #ymxr_mfol-ymxr_bmodel-2,(a0)
                 sf      WS_SKIP(a6)
+                st      WS_FOLLOW(a6)
                 tst.b   d6
                 beq.s   .heads
-                move.l  #$60000000|(ymxr_mtfx-ymxr_mfx-2),(a0)  ; bra.w
-                move.l  #$60000000|(ymxr_mcheap-ymxr_mrel-2),ymxr_mrel-ymxr_mfx(a0)
+                move.w  #$6100,-2(a0)           ; or tracking's, a bsr.w
+                move.w  #ymxr_model-ymxr_bmodel-2,(a0)
+                sf      WS_FOLLOW(a6)
                 move.l  d6,d0                   ; each effect that starts a
                 rol.l   #8,d0                   ; source that plays once is
                 and.b   #$0F,d0                 ; tracked too, and the pass

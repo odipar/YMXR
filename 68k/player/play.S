@@ -2,9 +2,11 @@
 ; init reads to patch the frame's read sites.
 
                 .if     YMXR_BUFFERED
-; The model's pass (buffer.S, ymxr_model), where the advance's count in
-; WS_LEFT reaches 0 or more.
-ymxr_bmodel:    bsr.w   ymxr_model
+; The model's pass, where the advance's count in WS_LEFT reaches 0 or
+; more: following's (buffer.S, ymxr_mfol), which returns to
+; ymxr_bmodeled, or a bsr.w to tracking's (ymxr_model) in its place where
+; init tracks an effect (ymxr_mpatch).
+ymxr_bmodel:    bra.w   ymxr_mfol
                 bra.s   ymxr_bmodeled
 
 ; The advance (BINARIES.md 2.12): the frame procedure for the next row,

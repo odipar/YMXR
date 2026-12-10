@@ -10333,32 +10333,34 @@ def sync_gaps(m, start):
 
 class TickModel:
     """The buffered core's model of the timers' ticks (#473 stage 3;
-    buffer.S, ymxr_model), read at the head of each advance past the
-    model's pass (ymxr_bmodeled), the serial of the frame the advance
-    prepares its key: each effect's select, and where the model follows a
-    source that plays once, its period T, its first tick and the tick that
-    reads its last row and stops the timer, in MFP cycles from frame 0's
-    play call and 1/65,536 of a cycle. Each following is as its start sets
-    it, and with the ticks fired (-ticked) the select before each play call
-    is 0 where the rig's timer is stopped and there alone, each followed
-    effect ticks in each frame where the model's ticks fall in it, and its
-    timer stops at the model's last tick. An effect init tracks from row
-    to row (FX_TRK, ymxr_mscan) is checked from its record at the head of
-    the advance after each frame: the ticks of its timer in the frame, from
-    its next tick at the period T, and where its source plays once the
-    halt at its last tick. In an effect init does not track, the rows the
-    model leaves to pass 3b are reported, and the effect's checks pause
-    until a row starts a source on it: a start of a source that plays once
-    with bit 6 or bit 5 of the control column clear, the gap, and a row
-    that changes the timer of such a source without a start. A scheduled
-    effect (FX_TRK $80, the timer schedule of #473 3e) is checked at every
-    frame by its select alone. And each read of a select by the frame code
-    before the frame writes it finds the timer's state, 0 where it is
-    stopped, in every effect whose checks run."""
+    buffer.S, ymxr_mfol and ymxr_model), read at the head of each advance
+    past the model's pass (ymxr_bmodeled), the serial of the frame the
+    advance prepares its key: each effect's select, and where the model
+    follows a source that plays once, its period T, the row that stops the
+    timer and the frame of the halt, from which the rig computes the first
+    tick and the tick that reads that row and stops the timer, in MFP
+    cycles from frame 0's play call and 1/65,536 of a cycle. Each following
+    is as its start sets it, and with the ticks fired (-ticked) the select
+    before each play call is 0 where the rig's timer is stopped and there
+    alone, each followed effect ticks in each frame where the model's ticks
+    fall in it, and its timer stops at the model's last tick. An effect
+    init tracks from row to row (FX_TRK, ymxr_mscan) is checked from its
+    record at the head of the advance after each frame: the ticks of its
+    timer in the frame, from its next tick at the period T, and where its
+    source plays once the halt at its last tick. In an effect init does not
+    track, the rows the model leaves to pass 3b are reported, and the
+    effect's checks pause until a row starts a source on it: a start of a
+    source that plays once with bit 6 or bit 5 of the control column clear,
+    the gap, and a row that changes the timer of such a source without a
+    start. A scheduled effect (FX_TRK $80, the timer schedule of #473 3e)
+    is checked at every frame by its select alone. And each read of a
+    select by the frame code before the frame writes it finds the timer's
+    state, 0 where it is stopped, in every effect whose checks run."""
 
     FIELDS = ("FX_SELECT", "FX_MARK", "FX_TF", "FX_T", "FX_TICK", "FX_END", "FX_FROM",
-              "FX_FIRST", "FX_TRK", "FX_ST", "FX_P", "FX_R", "FX_RR")
-    LONGS = ("FX_TICK", "FX_END", "FX_FROM", "FX_FIRST")
+              "FX_FIRST", "FX_TRK", "FX_ST", "FX_P", "FX_R", "FX_RR", "FX_FSTOP",
+              "FX_FHALT")
+    LONGS = ("FX_TICK", "FX_END", "FX_FROM", "FX_FIRST", "FX_FSTOP", "FX_FHALT")
     WORDS = ("FX_T", "FX_P", "FX_R", "FX_RR", "FX_TF")
 
     def __init__(self, m, symbols, tune):
@@ -10507,15 +10509,14 @@ class TickModel:
 
     def follow(self, period=None):
         """The starts the model follows whose next frame is prepared, out of
-        the head of its advance: the period, the first tick and the last as
-        the start sets them, and period, where the rig fires the ticks, the
-        timer's after the start's writes. A failure's text, or None."""
+        the head of its advance: the period, the row that stops the timer
+        and the frame of the halt as the start sets them, and period, where
+        the rig fires the ticks, the timer's after the start's writes. A
+        failure's text, or None."""
         while self.pending and self.pending[0][0] + 1 < len(self.heads):
             f, e, R = self.pending.pop(0)
             record = self.heads[f + 1][e]
             T = record["FX_T"]
-            first = record["FX_TICK"] * 65536 + record["FX_TF"]
-            last = record["FX_END"] * 65536 + record["FX_TF"]
             # a source whose last tick is in its first frame halts before
             # the next advance, which clears the mark and the select
             if record["FX_MARK"] != 1 and record["FX_SELECT"] & 7:
@@ -10524,15 +10525,20 @@ class TickModel:
             if period is not None and T != period[e]:
                 return "frame %d, effect %d: the model's period %d, and the timer's %d" % (
                     f, e, T, period[e])
-            # the last tick a whole number of periods past the first, the
-            # row of the source's first marker or R - 1, which the halt's
-            # check reads against the timer
-            rows = (last - first) // (T * 65536) if T else -1
-            if first != (f * self.L + T * 65536) % (1 << 48) or not 0 <= rows < R \
-                    or last != first + rows * T * 65536 or record["FX_FROM"] != record["FX_FIRST"]:
-                return "frame %d, effect %d: the model's first tick %r and last %r for R %d" \
-                       " and T %d from %r" % (f, e, first / 65536.0, last / 65536.0, R, T,
-                                              f * self.L / 65536.0)
+            # following counts frames (buffer.S, ymxr_mfol): the first tick T
+            # past the start's play call, the row of the source's first
+            # marker or R - 1 a whole number of periods past it, which the
+            # halt's check reads against the timer, and the halt in the
+            # first frame whose play call comes after that row's tick
+            rows = record["FX_FSTOP"]
+            first = f * self.L + T * 65536
+            last = first + rows * T * 65536
+            halt = last // self.L + 1
+            if not 0 <= rows < R or record["FX_FHALT"] != halt \
+                    or record["FX_FROM"] != record["FX_FIRST"]:
+                return "frame %d, effect %d: the model's row %d and halt in frame %d" \
+                       " for R %d and T %d, and the halt in frame %d" % (
+                           f, e, rows, record["FX_FHALT"], R, T, halt)
             if self.last[e] == f:
                 self.follows[e] = (rows + 1, T * 65536, first, last)
             self.followed += 1

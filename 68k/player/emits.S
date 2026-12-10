@@ -102,7 +102,7 @@
 
 ; The loop word of a start's values: LOOPW where d0, the loop cell, is a
 ; row, and \once where the source plays once, whose start the model
-; reads in the next advance (buffer.S, ymxr_model): the row's control
+; reads in the next advance (buffer.S, ymxr_mfol): the row's control
 ; byte d2 at FX_MARK of the record a3, and the effect d6 over the high
 ; byte of WS_LEFT.
                 .macro  EWLOOP  once
