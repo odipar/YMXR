@@ -136,6 +136,16 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/lookup_pages.S"
                 .include "player/lookup_prefill.S"
                 .include "player/lookup_kinds.S"
+; Every page of the lookup is within 32,767 bytes of ymxr_handlers, and
+; so is every row of a source on a core whose ticks read a row through
+; the program counter. The page area begins at ymxr_end, so the bytes
+; from ymxr_handlers to ymxr_end come off the reach a tune has past the
+; core. The lookup instances are padded to their pages' offsets modulo
+; 256 from ymxr_ref, so the bytes from ymxr_ref to the handlers change
+; that padding. The buffered player's code goes before ymxr_ref, where
+; it moves the handlers and ymxr_end by the same bytes, and a run of the
+; rig with -map fails where the buffered core's bytes from ymxr_handlers
+; to its end are more than the plain core's (buffered_builds).
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"
