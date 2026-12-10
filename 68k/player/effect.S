@@ -82,6 +82,9 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.w   \{tick}_done
                 .if     YMXR_BUFFERED
                 EMB     d1,\data
+; The count's store, which init writes a call over in an effect the model
+; tracks from row to row (buffer.S, ymxr_mscan).
+\{tick}_cnt:
                 .else
                 move.b  d1,\data.w              ; the count, the timer running on
                 .endif
@@ -94,6 +97,9 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_xhead:  QOR     \cx
                 bpl.s   \{tick}_count
                 .endif
+; In an effect the buffered player's model tracks from row to row, init
+; writes a call of ymxr_msome over the read of the control column below
+; (buffer.S, ymxr_mscan).
 \{tick}_some:
                 READ2   \cc
                 tst.b   d2                      ; the timer's reset stops the

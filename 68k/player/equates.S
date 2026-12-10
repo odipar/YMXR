@@ -248,9 +248,9 @@ FX_BSEL         equ     56
 FX_BLOOK        equ     57
 FX_BFX          equ     58
 FX_MODEL        equ     60
-FX_SIZE         equ     76
-WS_TRANS        equ     2360
-WS_BASE         equ     2364
+FX_SIZE         equ     92
+WS_TRANS        equ     2424
+WS_BASE         equ     2428
                 .else
 FX_SIZE         equ     56
 WS_TRANS        equ     2280
@@ -281,8 +281,8 @@ WS_BASE         equ     2312
                 .else
                 .if     YMXR_BUFFERED
 FX_MODEL        equ     20              ; past FX_ROWS, the model of the
-FX_SIZE         equ     36              ; timer's ticks
-WS_BASE         equ     2200
+FX_SIZE         equ     52              ; timer's ticks
+WS_BASE         equ     2264
                 .else
 FX_SIZE         equ     20              ; up to FX_ROWS, which a place's
 WS_BASE         equ     2136            ; reset on a counted source reads
@@ -295,20 +295,45 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 
                 .if     YMXR_BUFFERED
 ; The buffered player's model of the timer's ticks (#473; buffer.S,
-; ymxr_model), 16 bytes of the record: the control byte of a start of a
+; ymxr_model), 32 bytes of the record: the control byte of a start of a
 ; source that plays once, which the advance writes in the frame of the
 ; start, then 1 while the model follows the source and 0 otherwise; the
-; fraction of the start's time in 1/256 of a cycle; T, the prescaler
-; times the count, in MFP cycles; the time of the first tick; the time
-; of the tick that reads the row that stops the timer; and the source's
-; first row as the start left it in FX_FIRST.
+; fraction of the start's time in 1/256 of a cycle, or of FX_TICK's where
+; the model tracks the timer from row to row; T, the prescaler
+; times the count, in MFP cycles; the time of a tick, the first of the
+; source where the model follows it from its start; the time of the tick
+; that reads the row that stops the timer; and the source's first row as
+; the start left it in FX_FIRST.
+;
+; Then the timer the model tracks from row to row (ymxr_mrow), in an
+; effect init marks (ymxr_mscan): 1 in FX_TRK; the state, 0 before the
+; first row, 1 counting, 2 stopped by a halt at FX_END and 3 stopped by
+; a row; the select and the count T is from; the row the tick at FX_TICK
+; reads, or the place of a stopped timer; R and RR of the source the
+; handler runs; and the count a select restarts a timer a row stopped
+; from, 0 where it is the count the timer has. Last, the row the model
+; reads in the next advance, which the frame code writes (ymxr_msome,
+; ymxr_mcount): its control byte, its source column and its count
+; column, and $FF where a row is pending.
 FX_MARK         equ     FX_MODEL
 FX_TF           equ     FX_MODEL+1
 FX_T            equ     FX_MODEL+2
 FX_TICK         equ     FX_MODEL+4
 FX_END          equ     FX_MODEL+8
 FX_FROM         equ     FX_MODEL+12
-                .if     (FX_MODEL+16)<>FX_SIZE
+FX_TRK          equ     FX_MODEL+16
+FX_ST           equ     FX_MODEL+17
+FX_PS           equ     FX_MODEL+18
+FX_MC           equ     FX_MODEL+19
+FX_P            equ     FX_MODEL+20
+FX_R            equ     FX_MODEL+22
+FX_RR           equ     FX_MODEL+24
+FX_LEFT         equ     FX_MODEL+26
+FX_RC           equ     FX_MODEL+28
+FX_RS           equ     FX_MODEL+29
+FX_RN           equ     FX_MODEL+30
+FX_RP           equ     FX_MODEL+31
+                .if     (FX_MODEL+32)<>FX_SIZE
                 .error  "the model of the timer's ticks is apart from the record's end"
                 .endif
                 .if     FX_MODEL<(FX_ROWS+4)

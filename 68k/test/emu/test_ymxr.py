@@ -10032,15 +10032,20 @@ class TickModel:
     it, and with the ticks fired (-ticked) the select before each play call
     is 0 where the rig's timer is stopped and there alone, each followed
     effect ticks in each frame where the model's ticks fall in it, and its
-    timer stops at the model's last tick. Rows the model leaves to pass 3b
-    are reported, and the effect's checks pause until a row starts a
-    source on it: a start of a source that plays once with bit 6 or bit 5
-    of the control column clear, the gap, and a row that changes the timer
-    of such a source without a start."""
+    timer stops at the model's last tick. An effect init tracks from row
+    to row (FX_TRK, ymxr_mscan) is checked from its record at the head of
+    the advance after each frame: the ticks of its timer in the frame, from
+    its next tick at the period T, and where its source plays once the
+    halt at its last tick. In an effect init does not track, the rows the
+    model leaves to pass 3b are reported, and the effect's checks pause
+    until a row starts a source on it: a start of a source that plays once
+    with bit 6 or bit 5 of the control column clear, the gap, and a row
+    that changes the timer of such a source without a start."""
 
     FIELDS = ("FX_SELECT", "FX_MARK", "FX_TF", "FX_T", "FX_TICK", "FX_END", "FX_FROM",
-              "FX_FIRST")
+              "FX_FIRST", "FX_TRK", "FX_ST", "FX_P", "FX_R", "FX_RR")
     LONGS = ("FX_TICK", "FX_END", "FX_FROM", "FX_FIRST")
+    WORDS = ("FX_T", "FX_P", "FX_R", "FX_RR")
 
     def __init__(self, m, symbols, tune):
         self.m, self.tune = m, tune
@@ -10056,6 +10061,10 @@ class TickModel:
         self.last = [None] * 4          # the frame of the last start
         self.followed = self.counted = self.halted = self.selects = 0
         self.gaps = self.later = 0
+        self.tgaps = self.trows = self.tcounted = self.thalted = 0
+        self.track = [bool(m.byte(BUFFERED_WS + self.at["WS_FX"] + e * self.at["FX_SIZE"]
+                                  + self.at["FX_TRK"])) for e in range(4)]
+        self.tracks = sum(self.track)
         m.mu.hook_add(UC_HOOK_CODE, self._head, begin=CODE + symbols["ymxr_bmodeled"],
                       end=CODE + symbols["ymxr_bmodeled"])
         # each handler's halt, the andi.b that stops the timer: a lookup
@@ -10071,7 +10080,7 @@ class TickModel:
         records = []
         for e in range(4):
             r = BUFFERED_WS + at["WS_FX"] + e * at["FX_SIZE"]
-            records.append({f: (m.long if f in self.LONGS else m.word if f == "FX_T"
+            records.append({f: (m.long if f in self.LONGS else m.word if f in self.WORDS
                                 else m.byte)(r + at[f]) for f in self.FIELDS})
         self.heads.append(records)
         self.L = m.long(BUFFERED_WS + at["WS_L"]) * 256 + m.byte(BUFFERED_WS + at["WS_LF"])
@@ -10083,7 +10092,8 @@ class TickModel:
     def rows(self, f, said):
         """Frame f's row for each effect: the starts the model follows,
         the gap and the rows of pass 3b, the first three of the last two
-        a tune has reported in said."""
+        a tune has reported in said; in an effect init tracks, the count
+        of each."""
         tune = self.tune
         if f >= tune.R == tune.RR:
             return                      # past the end of the tune
@@ -10094,6 +10104,15 @@ class TickModel:
             c = EFFECT + 4 * e
             src, ctl, count = row[c + 1], row[c + 2], row[c + 3]
             cut = tune.cut_at is not None and row[tune.cut_at + e] & 0x80
+            if self.track[e]:
+                n = src & 0x7F
+                source = tune.sources[n] if 0 < n < len(tune.sources) else None
+                if src & 0x80 and source is not None and source[2] == source[1] \
+                        and ctl & 0xE0 != 0xE0:
+                    self.tgaps += 1
+                elif not src & 0x80 and (ctl & 0x80 or count):
+                    self.trows += 1
+                continue
             if src & 0x80:
                 n = src & 0x7F
                 self.last[e] = f
@@ -10168,10 +10187,32 @@ class TickModel:
     def check(self, f, fired):
         """Frame f played and its ticks fired, fired the count by effect:
         each followed effect's ticks in the frame and its halt against the
-        model's. A failure's text, or None."""
+        model's. A failure's text, or None. A frame of a length with a
+        remainder past 1/256 of a cycle is L in 1/256 of a cycle rounded
+        down (ymxr_minit), so a halt the model times from a play call
+        frames before is that many remainders before the timer's."""
         begin, end = f * self.L, (f + 1) * self.L
+        exact = MFP_CLOCK * 256.0 / self.tune.rate
+        slack = 0 if exact == self.L else int(-(-f * (exact - self.L) // 1)) + 1
+
+        def same(stops, lasts):
+            return len(stops) == len(lasts) and all(
+                abs(stop - last) <= slack for stop, last in zip(stops, lasts))
         for e in range(4):
             halts, self.halts[e] = self.halts[e], []
+            if self.tune.effects & 1 << e and self.track[e]:
+                due, last = self.ticks(self.heads[f + 1][e], begin, end)
+                self.tcounted += fired[e]
+                if due != fired[e]:
+                    return "frame %d, effect %d: %d ticks, and the model's %d from row to" \
+                           " row" % (f, e, fired[e], due)
+                stops = [begin + int(round(now * 256)) for now in halts]
+                if not same(stops, last):
+                    return "frame %d, effect %d: the timer stopped at %r, and the model's" \
+                           " halt from row to row at %r" % (
+                               f, e, [x / 256.0 for x in stops], [x / 256.0 for x in last])
+                self.thalted += len(stops)
+                continue
             if self.loose[e]:
                 continue
             if self.follows[e] is None:
@@ -10185,25 +10226,49 @@ class TickModel:
                 return "frame %d, effect %d: %d ticks, and the model's %d" % (
                     f, e, fired[e], due)
             stops = [begin + int(round(now * 256)) for now in halts]
-            if stops != ([last] if begin <= last < end else []):
+            if not same(stops, [last] if begin <= last < end else []):
                 return "frame %d, effect %d: the timer stopped at %r, and the model's last" \
                        " tick is %r" % (f, e, [x / 256.0 for x in stops], last / 256.0)
             self.halted += len(stops)
         return None
 
     @staticmethod
+    def ticks(record, begin, end):
+        """The ticks of a tracked effect's record in [begin, end), in 1/256
+        of a cycle, and its halt there as a list: none where the timer
+        is stopped (FX_ST 0 or 3); otherwise from FX_TICK each period T
+        on, to FX_END where the source plays once."""
+        if record["FX_ST"] in (0, 3):
+            return 0, []
+        T = record["FX_T"] * 256
+        first = record["FX_TICK"] * 256 + record["FX_TF"]
+        last = None
+        if record["FX_R"] == record["FX_RR"]:
+            last = record["FX_END"] * 256 + record["FX_TF"]
+        top = end if last is None else min(end, last + 1)
+        if first >= top:
+            return 0, []
+        due = -(-(top - first) // T) - max(0, -(-(begin - first) // T))
+        return max(0, due), [last] if last is not None and begin <= last < end else []
+
+    @staticmethod
     def summary(models, ticked=True):
         """The counts of the runs' models, for a run's summary line."""
         n = [sum(getattr(one, k) for one in models)
              for k in ("followed", "counted", "halted", "selects", "gaps", "later")]
+        t = [sum(getattr(one, k) for one in models)
+             for k in ("tracks", "tgaps", "trows", "tcounted", "thalted")]
         if not ticked:
             return ("the model of the ticks follows %d starts of a source that plays once as"
-                    " the starts set it, and %d starts of the gap and %d rows that change"
-                    " such a timer without a start are left to pass 3b" % (n[0], n[4], n[5]))
+                    " the starts set it, tracks %d effects from row to row, and %d starts of"
+                    " the gap and %d rows that change such a timer without a start are left"
+                    " to pass 3b" % (n[0], t[0], n[4], n[5]))
         return ("the model of the ticks follows %d starts of a source that plays once, %d of"
                 " their ticks and %d halts as the timers fire them, %d selects against the"
-                " timers, and %d starts of the gap and %d rows that change such a timer"
-                " without a start are left to pass 3b" % tuple(n))
+                " timers; tracks %d effects from row to row, through %d starts of the gap"
+                " and %d rows that change the timer without a start, %d of their ticks and"
+                " %d halts; and %d starts of the gap and %d rows that change such a timer"
+                " without a start are left to pass 3b" % tuple(n[:4] + t + n[4:]))
 
 
 def ticked_runs(names):
