@@ -1,0 +1,61 @@
+diff -ru -x target -x __pycache__ pristine/68k/YMXR.S tree/68k/YMXR.S
+--- pristine/68k/YMXR.S	2026-12-10 15:26:44
++++ tree/68k/YMXR.S	2026-12-10 17:50:37
+@@ -136,6 +136,16 @@
+                 .include "player/lookup_pages.S"
+                 .include "player/lookup_prefill.S"
+                 .include "player/lookup_kinds.S"
++; Every page of the lookup is within 32,767 bytes of ymxr_handlers, and
++; so is every row of a source on a core whose ticks read a row through
++; the program counter. The page area begins at ymxr_end, so the bytes
++; from ymxr_handlers to ymxr_end come off the reach a tune has past the
++; core. The lookup instances are padded to their pages' offsets modulo
++; 256 from ymxr_ref, so the bytes from ymxr_ref to the handlers change
++; that padding. The buffered player's code goes before ymxr_ref, where
++; it moves the handlers and ymxr_end by the same bytes, and a run of the
++; rig with -map fails where the buffered core's bytes from ymxr_handlers
++; to its end are more than the plain core's (buffered_builds).
+                 .include "player/lookup_ref.S"
+                 .include "player/cut.S"
+                 .include "player/copy.S"
+diff -ru -x target -x __pycache__ pristine/68k/test/emu/test_ymxr.py tree/68k/test/emu/test_ymxr.py
+--- pristine/68k/test/emu/test_ymxr.py	2026-12-10 15:26:44
++++ tree/68k/test/emu/test_ymxr.py	2026-12-10 17:50:48
+@@ -9749,9 +9749,11 @@
+     its effects (BUFFERED_LATER), bit 5 alone with -map, and the rig a file
+     of another format and a tune the binder or the plain core's init
+     rejects. On a PC-relative core the page area of fallback_tune's tune is
+-    past the tune, as fallbacks places it: with the area before the tune,
+-    the last rows of its sources are past the reach of the buffered core's
+-    first handler."""
++    past the tune, as fallbacks places it: an area before the tune fills
++    the reach of the first handler, and placed puts the tune on the next
++    256-byte boundary past the area, so on a core whose length leaves that
++    boundary further past the area the last rows of its sources are past
++    the reach."""
+     global AREA_AFTER
+     try:
+         file, _ = convert(path, work)
+@@ -9856,11 +9858,20 @@
+ 
+ def buffered_builds():
+     """The plain core and the buffered core of the switches the run names,
+-    the lookup in with -map."""
++    the lookup in with -map. With the lookup in, the buffered core's bytes
++    from ymxr_handlers to its end are at most the plain core's: those bytes
++    come off the reach of a page and of a source past the core (reach_of,
++    BINARIES.md 5.5 and 5.6)."""
+     if DEFER or LEAN:
+         raise SystemExit("the buffered cores are without the lean tick and the deferred"
+                          " start")
+-    return build(DEFINES), build(DEFINES + [BUF_ON])
++    plain, buffered = build(DEFINES), build(DEFINES + [BUF_ON])
++    if MAP:
++        tails = [len(code) - symbols["ymxr_handlers"] for code, symbols in (plain, buffered)]
++        assert tails[1] <= tails[0], (
++            "the buffered core is %d bytes from ymxr_handlers to its end, and the plain core %d"
++            % (tails[1], tails[0]))
++    return plain, buffered
+ 
+ 
+ def advance_runs(names):
