@@ -165,8 +165,9 @@ ymxr_end:
 ; succeeds: each reach is checked here, where every label is defined.
                 .if     YMXR_BUFFERED
                 .if     YMXR_MAP
-                BREACH  ymxr_xkeep3,ymxr_played ; HLEA
-                BREACH  ymxr_played,ymxr_tick3
+                BREACH  ymxr_xkeep3,ymxr_direct ; HLEA
+                BREACH  ymxr_direct,ymxr_frame
+                BREACH  ymxr_direct,ymxr_lk3    ; the last handler
                 .else
                 BREACH  ymxr_xkeep3,ymxr_tick3
                 .endif
@@ -175,16 +176,22 @@ ymxr_end:
                 BREACH  ymxr_block,ymxr_rw
                 BREACH  ymxr_sblock,ymxr_rw
                 .if     YMXR_PERF&YMXR_MAP
-                BREACH  ymxr_bplay,ymxr_played  ; HLEA
-                BREACH  ymxr_played,ymxr_perf_acc
+                BREACH  ymxr_bplay,ymxr_direct  ; HLEA
+                BREACH  ymxr_direct,ymxr_perf_acc
                 .endif
                 .if     YMXR_PERF&(1-YMXR_MAP)
                 BREACH  ymxr_bplay,ymxr_perf_acc
                 .endif
-                .if     YMXR_DEFER|YMXR_MAP
+                .if     YMXR_DEFER
                 BREACH  ymxr_frame,p_14
                 .endif
                 .if     YMXR_MAP
                 BREACH  ymxr_tblock,ymxr_rw
+                .endif
+                .if     1-YMXR_DEFER
+                BREACH  ymxr_xat,ymxr_xsync
+                BREACH  ymxr_xat,ymxr_xssync
+                BREACH  ymxr_xat,ymxr_xsfirsts
+                BREACH  ymxr_areopen,ymxr_fat
                 .endif
                 .endif

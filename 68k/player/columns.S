@@ -112,8 +112,20 @@ k\{col}:
 ; (copy.S, ymxr_cptr): the value of the move.l of the handler of copy from
 ; frame that writes the register, or ymxr_cspare. a5 clobbered.
                 .macro  CPUT    rn,dn
+                .if     YMXR_BUFFERED
+                btst    #0,ymxr_direct(pc)
+                beq.s   .c\~                    ; the advance: after the block
+                .endif                          ; (play.S, ymxr_afvs)
                 movea.l \rn*4+ymxr_cptr(pc),a5
                 move.b  \dn,(a5)
+.c\~:
+                .endm
+; In a buffered player the register's bit set in d5, the frame values the
+; frame wrote.
+                .macro  FVBIT   rn
+                .if     YMXR_BUFFERED
+                bset    #\rn,d5
+                .endif
                 .endm
                 .macro  KWRITE  col,select,rn,mask
                 KREAD   \col
@@ -121,6 +133,7 @@ k\{col}:
                 move.b  d1,d0
                 and.b   #\mask,d0
                 move.b  d0,\rn*FV_STRIDE(a3)
+                FVBIT   \rn
                 btst    #\rn,d3
                 beq.s   .ch\~
                 CPUT    \rn,d0
@@ -136,6 +149,7 @@ k\{col}:
                 btst    #\bit,d2
                 beq.s   .no\~
 .go\~:          move.b  d1,\rn*FV_STRIDE(a3)
+                FVBIT   \rn
                 btst    #\rn,d3
                 beq.s   .ch\~
                 CPUT    \rn,d1
@@ -154,6 +168,7 @@ k\{col}:
                 btst    #6,d2
                 beq.s   .nf\~
 .go\~:          move.b  d1,\fn*FV_STRIDE(a3)
+                FVBIT   \fn
                 btst    #\fn,d3
                 beq.s   .cf\~
                 CPUT    \fn,d1
@@ -166,6 +181,7 @@ k\{col}:
                 move.b  d2,d0
                 and.b   #$0F,d0
                 move.b  d0,\cn*FV_STRIDE(a3)
+                FVBIT   \cn
                 btst    #\cn,d3
                 beq.s   .cc\~
                 CPUT    \cn,d0

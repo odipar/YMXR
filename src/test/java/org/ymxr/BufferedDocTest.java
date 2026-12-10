@@ -167,6 +167,22 @@ final class BufferedDocTest {
         return n;
     }
 
+    /** Groups of operands that repeat, as "three groups, one a voice: ". */
+    private static final Pattern GROUPS = Pattern.compile("(two|three|four) [^:]*: (.*)");
+
+    /** The bytes of operands listed in parts apart by "; then ", a part
+     *  of repeated groups the bytes of one group times their count. */
+    private static int repeated(String operands) {
+        int n = 0;
+        for (String part : operands.split("; then ")) {
+            Matcher m = GROUPS.matcher(part);
+            n += m.matches()
+                    ? (List.of("two", "three", "four").indexOf(m.group(1)) + 2) * bytes(m.group(2))
+                    : bytes(part);
+        }
+        return n;
+    }
+
     @Test
     void eachCommandIsTheSizeOfItsOperands() throws IOException {
         String buffered = Files.readString(BUFFERED);
@@ -176,23 +192,47 @@ final class BufferedDocTest {
             String operands = row[1];
             int code = Integer.parseInt(row[0]);
             int size;
-            if (code == 56) {
+            if (code == 56 || operands.contains("; then n ") || operands.startsWith("as ")) {
+                // n words, or n entries
                 size = -1;
             } else if (code == 68) {
                 // place and loop cell are a word each through the program counter
                 size = 2 + bytes(operands.replace("each a word with `YMXR_PCREL`, a long without", ""))
                         + 4;
             } else {
-                size = 2 + bytes(operands);
+                size = 2 + repeated(operands);
             }
             defined.put(code, size);
         }
         Map<Integer, Integer> described = new LinkedHashMap<>();
-        Pattern at = Pattern.compile("(\\d+) [^;]+?, a (long|word|byte)");
+        Pattern at = Pattern.compile("(\\d+) [^;]+?, (?:a (long|word|byte)|(\\d+) bytes)");
+        Pattern entries = Pattern.compile("4 \\+ (\\d+)n");
+        Map<Integer, Integer> entry = new LinkedHashMap<>();
         for (String[] row : table(buffered, "| code | bytes | operands, at their offsets | at play |")) {
             int code = Integer.parseInt(row[0]);
             if (code == 56) {
                 assertEquals("4 + 2n", row[1], "the register block is 4 bytes and a word a write");
+                described.put(code, -1);
+                continue;
+            }
+            Matcher n = entries.matcher(row[1]);
+            if (n.matches()) {
+                // n less 1, then n entries of the bytes their operands make,
+                // or of another command's entries and the operands after
+                // "as"
+                String count = "2 n less 1, a word; 4 n ";
+                Matcher as = Pattern.compile("as (\\d+), (.*)").matcher(row[2]);
+                int bytes;
+                if (as.matches()) {
+                    bytes = Objects.requireNonNull(entry.get(Integer.parseInt(as.group(1))),
+                            "command " + code + ": an entry of the command it is as") + bytes(as.group(2));
+                } else {
+                    assertTrue(row[2].startsWith(count), "command " + code + ": n less 1, then n entries");
+                    bytes = bytes(row[2].substring(count.length()));
+                }
+                assertEquals(Integer.parseInt(n.group(1)), bytes,
+                        "command " + code + ": an entry is the bytes its operands make");
+                entry.put(code, bytes);
                 described.put(code, -1);
                 continue;
             }
@@ -207,7 +247,7 @@ final class BufferedDocTest {
             while (m.find()) {
                 assertEquals(offset, Integer.parseInt(m.group(1)),
                         "command " + code + ": an operand at the offset past the one before it");
-                offset += bytes("a " + m.group(2));
+                offset += m.group(2) != null ? bytes("a " + m.group(2)) : Integer.parseInt(m.group(3));
             }
             assertEquals(offset, size, "command " + code + ": its operands end at its size");
             described.put(code, size);

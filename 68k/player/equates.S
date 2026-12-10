@@ -301,16 +301,52 @@ RG_READ         equ     8
 RG_WRITE        equ     10
 RG_BUSY         equ     12
 RG_HEAD         equ     16
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+; With the lookup and without the deferred start, a frame appends for
+; each effect a recut and a remap of three columns, each behind a guard
+; with a fill, the place's reset, the rate, the timer's reset and a
+; claim.
+FRAME_MAX       equ     2048
+                .else
 FRAME_MAX       equ     768
+                .endif
 RING_LEAST      equ     FRAME_MAX+2     ; the least ring: a frame and a wrap
 WS_RING         equ     WS_BASE+CL_SIZE
 WS_BTMP         equ     WS_RING+4
+WS_SYNCED       equ     WS_RING+8       ; a byte: bit i where effect i runs its
+                                        ; handler of a target of a sync, bit
+                                        ; 4 + i where copy from frame runs it
 WS_PLAYED       equ     WS_RING+9       ; the claims the play call made
 WS_MODE         equ     WS_RING+10      ; a byte: the frames the play call
                                         ; runs (buffer.S, ymxr_modes)
 WS_LEFT         equ     WS_RING+11      ; a byte: set where the next frame
                                         ; runs in the play call
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+WS_RUNS         equ     WS_RING+12      ; a byte an effect: the select bits
+                                        ; the frames wrote to its timer
+WS_RTGT         equ     WS_RING+16      ; a byte an effect: the target of
+                                        ; its last start
+WS_GUARD        equ     WS_RING+20      ; the span word of the open guard,
+                                        ; or 0 (tables.S, ymxr_gopen)
+WS_GWAIT        equ     WS_RING+24      ; a bit an effect: a guard the
+                                        ; advance waits on
+WS_GDONE        equ     WS_RING+25      ; a bit an effect: the guard the
+                                        ; play call ran
+WS_GSKIP        equ     WS_RING+26      ; a bit an effect: the guard
+                                        ; skipped its span
+WS_TWIN         equ     WS_RING+27      ; bit 7 while the place's reset of
+                                        ; effect bits 1 and 0 runs for each
+                                        ; outcome of its guard, bit 6 in the
+                                        ; second
+WS_SNAP         equ     WS_RING+28      ; FX_SIZE bytes an effect: its
+                                        ; record before its guard
+WS_FVST         equ     WS_SNAP+(4*FX_SIZE) ; FV_STRIDE bytes a register: the
+                                        ; frame values the advance's register
+                                        ; steps wrote (play.S, ymxr_afvs)
+WS_RHEAD        equ     WS_FVST+(14*FV_STRIDE)
+                .else
 WS_RHEAD        equ     WS_RING+12
+                .endif
 WS_RBODY        equ     WS_RHEAD+RG_HEAD
 YMXR_FIXED      equ     WS_RBODY+FRAME_MAX+4
                 .else

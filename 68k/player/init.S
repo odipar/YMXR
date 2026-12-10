@@ -202,7 +202,11 @@ YMXR_init:
 ; A tune that copies from frame: copy from frame as source S, and the
 ; start of several columns aimed at ymxr_copywide (copy.S).
                 PIECE   copy_1
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_cinit              ; past a word from here
+                .else
                 bsr     ymxr_copyinit
+                .endif
                 ENDPIECE copy_1
                 .endif
 
@@ -615,7 +619,7 @@ YMXR_init:
                 bne.s   .xinst
                 .endif
                 .if     YMXR_CALLBACKS&YMXR_MAP&YMXR_PERF
-                lea     ymxr_tick0(pc),a5       ; the halts are past the
+                HLEA    ymxr_tick0,a5           ; the halts are past the
                 adda.w  #ymxr_lhalt0-ymxr_tick0,a5 ; reach of a displacement
                 moveq   #0,d2
 .xhalt:         bsr     ymxr_ends
@@ -630,7 +634,7 @@ YMXR_init:
                 .endif
                 .if     YMXR_CALLBACKS&YMXR_MAP
                 PIECE   copy_6
-                lea     ymxr_cx0(pc),a5
+                HLEA    ymxr_cx0,a5
                 moveq   #0,d2
 .xcopy:         bsr     ymxr_ends
                 dc.w    CX_X1,0
@@ -1003,11 +1007,11 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
                 add.l   DT_ROWS(a3),d0
                 lea     -1(a5,d0.l),a0          ; the source's last byte
                 move.l  a0,d0
-                lea     ymxr_handlers(pc),a0
+                HLEA    ymxr_handlers,a0
                 sub.l   a0,d0                   ; from the first handler
                 cmp.l   #32767,d0
                 bgt.s   .far
-                lea     ymxr_tick0(pc),a0
+                HLEA    ymxr_tick0,a0
                 adda.w  #ymxr_reach-ymxr_tick0,a0
                 move.l  a0,d0
                 sub.l   a5,d0                   ; to the source's first byte

@@ -53,6 +53,10 @@ ymxr_rmove      equ     *
                 lsl.w   #3,d4
                 lea     ymxr_timers(pc),a6
                 movea.w (a6,d4.w),a6            ; the vector
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                btst    #0,ymxr_direct(pc)
+                beq.w   ymxr_rahead             ; the advance
+                .endif
                 .if     YMXR_DEFER
                 bra.s   .vec
 ; A start pending: the record follows a switch the tick has made, then
@@ -338,6 +342,163 @@ ymxr_move:      move.w  KD_COLS(a2),d4
 .aim:           move.l  a4,(a6)
                 move.w  (sp)+,sr
                 rts
+
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+; The remap of a running source in the advance (ymxr_rmove), a6 the
+; vector and the ring past the registers ymxr_rmove saved. The running
+; handler is the one the frames in the ring aim the vector at: the
+; square's or the source of one row's instance of the effect, and
+; otherwise the instance of the running kind (ymxr_akind) and the running
+; mapping. The
+; record and the pages follow at once, a page the frames in the ring may
+; read filled at play (ymxr_page); the page byte, a square's mask and
+; level, a source of one row's value and the move to another handler are
+; appended, the move from the handler the vector names at play (C_MOVE).
+ymxr_rahead:    move.l  a6,-(sp)                ; the vector
+                movea.l 20(sp),a6               ; the ring
+                move.b  FX_SHAPE(a3),d0
+                bmi.w   .square
+                cmp.b   #1,d0
+                beq.w   .one
+                move.w  d6,d0
+                bsr     ymxr_akind              ; d5 the register
+                move.b  d5,d4
+                move.w  d0,d2                   ; the lookup kind
+                move.w  d1,d3                   ; the identity's
+                move.w  d3,d0                   ; the running kind: the
+                tst.b   d7                      ; identity's, or the lookup
+                beq.s   .old                    ; kind through a mapping
+                move.w  d2,d0
+.old:           mulu    #KD_SIZE,d0
+                lea     ymxr_kinds(pc),a2
+                adda.w  d0,a2
+                bsr     ymxr_at
+                movea.l a4,a5                   ; the running handler
+                tst.b   FX_RUN(a3)
+                beq.w   .toid
+                move.w  d2,d0
+                mulu    #KD_SIZE,d0
+                lea     ymxr_kinds(pc),a2
+                adda.w  d0,a2
+                move.b  KD_FILL(a2),d5
+                cmp.b   #7,FX_SHAPE(a3)
+                bcs.s   .counted
+                moveq   #0,d0                   ; a marked source on a
+                move.b  FX_SHAPE(a3),d0         ; counted kind, under a cut
+                bsr     ymxr_xfill
+                bra.s   .kind
+.counted:       cmp.w   #1,d2                   ; a counted source on setR7
+                bne.s   .kind
+                cmp.b   #7,d4
+                bne.s   .kind
+                moveq   #2,d5
+.kind:          moveq   #0,d4                   ; bank 0
+                bsr     ymxr_page               ; d0 the page
+                moveq   #0,d1                   ; the cache
+                move.b  d5,d1
+                add.w   d1,d1
+                add.w   d1,d1
+                move.l  FX_LMAPS(a3,d1.w),FX_LMAP(a3)
+                move.b  d5,FX_LKEY+1(a3)
+                st      FX_LOK(a3)
+                move.w  d6,d1
+                mulu    #LOOK_KINDS,d1
+                add.w   d2,d1
+                lea     ymxr_htab(pc),a4
+                move.b  (a4,d1.w),d5            ; the first fallback page's
+                move.b  d5,FX_LHIGH(a3)         ; page byte
+                add.b   d5,d0
+                move.w  KD_PAGE(a2),d1
+                tst.b   d7
+                beq.s   .tolook
+                lea     0(a5,d1.w),a4           ; the page byte, cached
+                move.l  a4,FX_LBYTE(a3)
+                APB     d0,(a4)
+                bra.w   .done
+.tolook:        bsr     ymxr_at                 ; the instance and its page
+                lea     0(a4,d1.w),a1           ; byte, cached
+                move.l  a1,FX_LBYTE(a3)
+                APB     d0,(a1)
+                movea.l a2,a1                   ; from the identity's handler
+                move.w  d3,d0
+                bra.s   .move
+.toid:          sf      FX_LOK(a3)              ; the identity's handler
+                move.w  d3,d0
+                mulu    #KD_SIZE,d0
+                lea     ymxr_kinds(pc),a2
+                adda.w  d0,a2
+                bsr     ymxr_at
+                movea.l a2,a1                   ; from the lookup instance
+                move.w  d2,d0
+.move:          mulu    #KD_SIZE,d0
+                lea     ymxr_kinds(pc),a2
+                adda.w  d0,a2
+                move.w  #C_MOVE,(a6)+
+                move.w  2(sp),(a6)+             ; the vector
+                move.l  a4,(a6)+
+                move.l  a2,(a6)+
+                move.l  a1,(a6)+
+                bra.w   .done
+; A square: both levels through the mapping, the mask, and the level its
+; immediate is at by bit 7 at play (C_ROW, C_PICK).
+.square:        movea.l FX_FIRST(a3),a4
+                move.b  (a4),d1
+                move.b  1(a4),d3
+                moveq   #0,d0
+                move.b  FX_RUN(a3),d0
+                beq.s   .levels
+                bsr     ymxr_tab
+                move.b  d1,d0
+                bsr     ymxr_entry
+                move.b  d0,d1                   ; row 0's level
+                move.b  d3,d0
+                bsr     ymxr_entry
+                move.b  d0,d3                   ; row 1's
+.levels:        move.b  d1,FX_LEVEL(a3)
+                move.b  d1,d4
+                eor.b   d3,d4
+                lea     ymxr_at_square(pc),a5
+                move.w  d6,d0
+                add.w   d0,d0
+                adda.w  (a5,d0.w),a5            ; the effect's square
+                move.w  #C_LOCK,(a6)+
+                APB     d4,SQ_MASK(a5)
+                move.w  #C_ROW,(a6)+
+                move.l  (sp),(a6)+              ; the vector
+                move.b  FX_SHAPE(a3),(a6)
+                addq.l  #2,a6
+                move.l  FX_FIRST(a3),(a6)+
+                clr.l   (a6)+
+                move.w  #C_PICK,(a6)+
+                pea     SQ_VAL(a5)
+                move.l  (sp)+,(a6)+
+                move.b  d1,(a6)
+                addq.l  #2,a6
+                move.b  d3,(a6)
+                addq.l  #2,a6
+                move.w  #C_UNLOCK,(a6)+
+                bra.s   .done
+; A source of one row: its entry, one write.
+.one:           movea.l FX_FIRST(a3),a4
+                move.b  (a4),d1
+                moveq   #0,d0
+                move.b  FX_RUN(a3),d0
+                beq.s   .put
+                bsr     ymxr_tab
+                move.b  d1,d0
+                bsr     ymxr_entry
+                move.b  d0,d1
+.put:           lea     ymxr_at_one(pc),a5
+                move.w  d6,d0
+                add.w   d0,d0
+                adda.w  (a5,d0.w),a5            ; the effect's source of
+                APB     d1,ONE_VAL(a5)          ; one row
+.done:          addq.l  #4,sp
+                move.l  a6,16(sp)               ; the ring, as the movem
+                movem.l (sp)+,d2/d6-d7/a1/a6    ; restores it
+                lea     YM_SELECT.w,a2
+                rts
+                .endif
                 ENDPIECE lookup_2
 
                 .if     YMXR_DEFER

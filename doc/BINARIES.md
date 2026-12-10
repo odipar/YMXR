@@ -302,8 +302,8 @@ with `-buf` before `.bin`, assembled with the ring of frame commands,
 `YMXR_BUFFERED=1` (2.12). Its flags word is the original plus 128:
 `YMXR_sndh-buf.bin` reads 132, and
 `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217. `YMXR_sndh-buf.bin` is
-6,734 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
-6,328 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
+8,554 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
+6,422 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
 buffered core linked for the set alone (LINKER.md).
 
 Every core reads the claim list of a bound tune (1.5 step 7) and performs
@@ -343,7 +343,7 @@ bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
 | 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`: the most bytes of a frame and the long after it (2.12), 768 |
-| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`, 768 |
+| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 2,048, and 768 with the deferred start in |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
 12 to 37 in a buffered core, and 12 to 41 in a buffered core with the
@@ -512,24 +512,33 @@ every register of the chip and the MFP as it is. Init executes the claims
 of init (5.3) itself, and leaves the ring empty.
 
 A frame that reads the timers or the vectors as it runs is *left to
-play*: the play call runs it, and the advance runs none past it. Such a
-frame is:
+play*: the play call runs it, and the advance runs none past it. In a
+core with the deferred start, such a frame is:
 
 - each frame of a tune whose effects byte sets bit 7, which copies from
   frame, or which syncs a voice (SPEC.md 3.3), whose frame reads which
   timers count;
-- in a core with the deferred start, and in a core with the lookup on a
-  tune that cuts a source, a frame with a start pending (SPEC.md 4.8), or
-  whose row sets the target, source, control, mapping or cut column of an
-  effect the tune runs: the frame reads the vector of the effect's timer
-  to find the handler it writes, and a deferred start, a remap and a
-  recut read the timer's control register;
-- in a core with the lookup and without the deferred start, on any other
-  tune, a frame whose row, for an effect the tune runs, sets the mapping
-  column with the source column unset, or sets bit 5 of the control
-  column and starts no source while the effect runs a source of several
-  columns through a mapping: the remap writes the handlers directly, and
-  that place's reset reads the handler through the vector.
+- a frame with a start pending (SPEC.md 4.8), or whose row sets the
+  target, source, control, mapping or cut column of an effect the tune
+  runs: the frame reads the vector of the effect's timer to find the
+  handler it writes, and a deferred start, a remap and a recut read the
+  timer's control register.
+
+In a core without the deferred start the advance runs every frame. Of a
+tune that copies from frame, the advance keeps the select bits each
+frame writes to a timer, and finds from them the registers the ticks of
+copy from frame write. Of a tune that syncs a voice, it keeps the handler
+each start aims a vector at, and the commands 116 to 132 read at play
+whether a timer counts and whether a start has synced a voice since the
+frame before.
+
+A recut or a remap of a source that plays once tests the timer (SPEC.md
+1.10.2, 4.3.2), which the tick that reads the source's last row stops
+(5.1) at a time between the advance and play. The advance appends the
+commands of such a recut or remap after a command 92, which runs them
+where the timer counts. The frames after it depend on whether the timer
+counted, and the advance runs the next frame once the play call has run
+the frame of the command 92.
 
 Init records whether the first frame is left to play, and each frame
 the advance runs whether the next one is; after a frame play runs, the
@@ -633,6 +642,21 @@ A command is a word, its code, then its operands:
 | 64 | square, a long; vector, a word; target, a byte; mask, a byte; first, a byte; second, a byte; where, a long; shape, a word; place, a long | a square's start, at level 7: the target and the mask written to the square handler at the address; then the first row where the row is even and the second where it is odd, to the square's row, the row read as command 32 reads it with R 0 from where, shape and place, or 0 where where is 0; then the square's address to the vector |
 | 68 | handler, a long; vector, a word; target, a word, its high byte; where, a long; shape, a word; first, a long; R, a long; place and loop cell, each a word with `YMXR_PCREL`, a long without; loop word, a word | a general handler's start, at level 7: the target written to the handler at the address; the place plus the row command 32 reads from where, shape, first and R, or plus 0 where where is 0; the loop cell, and the loop word before it; then the handler's address to the vector |
 | 72 | handler, a long; vector, a word; target, a byte; row, a byte | a start of a source of one row, at level 7: the target and the row written to the handler at the address, then the handler's address to the vector |
+| 76 | page, a long; transformation, a byte; fill kind, a byte | with interrupts on, the page of 256 bytes at the address filled from the transformation for the fill kind (SPEC.md 2.1.5); the row of commands 36 to 44 is then 0 |
+| 80 | where, a long; shape, a word; first, a long; R, a long; F, a long; L, a long | the row command 32 reads from where, shape, first and R, or F where that row is below F or above L, which commands 36 to 44 read as the row of a command 32 |
+| 84 | vector, a word; offset, a word; address, a long | the byte at the offset into the handler whose address the long at the vector has, written to the address |
+| 88 | vector, a word; handler, a long; running kind, a long; kind, a long | each kind the address of the core's table of the operand offsets of a kind of handler: a running source moved from the handler whose address the long at the vector has, of the running kind, to the handler at the address, of the kind: each column's target and loop cell; then at level 7 each column's place, the last row's place, and the handler's address to the vector, so the next tick reads the row the last one left. With `YMXR_PCREL` a place and a loop cell are displacements from the column's read, moved by the distance between the two reads |
+| 92 | control, a word; mask, a byte; before, a byte; span, a word | where the byte of the control register at $FFFF0000 plus control, or where before is other than 0 the byte the last command 96 read, has a bit of the mask set, the commands of the span bytes after it run; otherwise play goes on past them |
+| 96 | control, a word | the byte of the control register at $FFFF0000 plus control read, for the commands 92 of the row's recut or remap, before the row's reset writes the register |
+| 100 | n less 1, a word; then n pairs: offset, a byte; value, a byte | each value written to the frame values of copy from frame (SPEC.md 3.1.7), at the offset from the first |
+| 104 | from, a long; to, a long | the byte at from written to the address to |
+| 108 | from, a long; to, a long | the long at from written to the address to |
+| 112 | from, a long; to, a long; add, a word | the word at from plus add written to the address to |
+| 116 | n less 1, a word; then n entries: first, a long; effect, a word; current, a word; row, a word | at level 7, for each entry: where the effect's mark of a start is set, the mark cleared and row written to the word at first, the first word of the effect's handler of a target of a sync, and current written there otherwise; then row to the handler's word of the row's sync length. A command 132 and a store of a sync's start set the mark, a byte an effect |
+| 120 | as 116, each entry with value, a long; fine, a byte; coarse, a byte after row | as 116, and for each entry the fine written to the byte at value and the coarse to the byte 14 bytes on, the voice's frame values, and both to the handler's writes of the fine and the coarse register |
+| 124 | voices, a byte; writes, a byte; then four pairs, one an effect: mask, a byte; voices, a byte; then three groups, one a voice from A to C: skip, a word; fine, a long; coarse, a long; fine write, a word; coarse write, a word | voices, the voices the row syncs, less the voices of each pair whose effect's timer counts: a bit of its mask set in the effect's control register; then at level 7 each voice left synced (SPEC.md 2.1), one after another, skip the bytes of the waits its sync length leaves out, and fine and coarse each the register in its first byte and the frame value in its third; then of each other voice v, the fine write where bit 2v of writes is set and the coarse write where bit 2v + 1 is, to the chip as in command 56 |
+| 128 | effect, a byte; mask, a byte; select, a byte; keep, a byte; control, a word | where the control register at $FFFF0000 plus control has each bit of the mask clear, the effect's start byte set; otherwise its start byte cleared and the select written to the register, with the register's bits of keep kept at level 7 where keep is not 0 |
+| 132 | handler, a long; skip, a word; control, a word; effect, a byte; voice, a byte; fine, a byte; coarse, a byte; select, a byte; keep, a byte; copy, a byte; 0, a byte | where the effect's start byte is set, the byte cleared and the mark of a start set; then at level 7 the select written as command 128 writes it, and the voice synced as SPEC.md 4.3 step 7 defines, skip as in command 124, with fine and coarse where copy is not 0, and otherwise with the bytes at the first and the second place of the handler at the address |
 
 A frame is a long, then its commands. The long is the address of the
 frame's command 56, the register block, or 0 in a frame of the end of
