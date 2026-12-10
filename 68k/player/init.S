@@ -28,6 +28,9 @@ YMXR_init:
                 .if     YMXR_MAP
                 move.l  a2,-(sp)                ; the page area (5.1)
                 .endif
+                .if     YMXR_BUFFERED
+                move.l  a3,-(sp)                ; the ring's header, or 0
+                .endif
                 movea.l a1,a6
                 move.l  a0,WS_TUNE(a6)
                 movea.l a0,a2
@@ -633,7 +636,11 @@ YMXR_init:
                 ENDPIECE copy_6
                 .endif
                 .if     YMXR_MAP
+                .if     YMXR_BUFFERED
+                movea.l 4(sp),a2                ; the page area, past the
+                .else                           ; ring's header
                 movea.l (sp),a2                 ; the page area
+                .endif
                 bsr     ymxr_prefill
                 tst.l   d0
                 bmi     .bad6
@@ -955,15 +962,34 @@ YMXR_init:
                 and.b   d1,d0
                 or.b    d0,WS_CLAIM+CL_CLAIMS(a6)
                 movea.l a6,a0
+                .if     YMXR_BUFFERED
+                move.b  WS_CLAIM+CL_CLAIMS(a6),WS_BUF+BF_CLAIMS(a6)
+                .endif
                 bsr.w   ymxr_clmasks
                 ENDPIECE claims_7
+                .if     YMXR_BUFFERED
+                movea.l (sp)+,a3
+                bsr.w   ymxr_bring
+                bne.s   .ringless
+                .endif
                 .if     YMXR_MAP
                 addq.l  #4,sp
                 .endif
                 movea.l (sp)+,a6
                 moveq   #0,d0
                 rts
+                .if     YMXR_BUFFERED
+.ringless:
+                .if     YMXR_MAP
+                addq.l  #4,sp
+                .endif
+                movea.l (sp)+,a6
+                rts
+                .endif
 .bad6:
+                .if     YMXR_BUFFERED
+                addq.l  #4,sp
+                .endif
                 .if     YMXR_MAP
                 addq.l  #4,sp
                 .endif

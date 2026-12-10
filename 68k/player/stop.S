@@ -4,6 +4,10 @@
 YMXR_stop:
                 move.l  a6,-(sp)
                 movea.l a0,a6
+                .if     YMXR_BUFFERED
+                movea.l ymxr_bri3+2(pc),a3      ; the ring emptied: both
+                clr.l   (a3)                    ; indices 0
+                .endif
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
 ; Each release of an implicit timer, with the write-back of its hook, is

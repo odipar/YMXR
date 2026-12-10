@@ -47,6 +47,18 @@ q\{col}:
                 or.b    $7FFF(a1),d1
                 .endm
 
+; A register's select and value, the word in d0 or d1, to the chip at
+; a2 by one movep; in the buffered player, to the frame's register block
+; at a3, and 6 off d3, the block's count.
+                .macro  YMW     word
+                .if     YMXR_BUFFERED
+                move.w  \word,(a3)+
+                subq.w  #6,d3
+                .else
+                movep.w \word,(a2)
+                .endif
+                .endm
+
 ; A column with a set bit, to its register: the column read, and where
 ; it is set the select put above it and one movep for the pair.
                 .macro  WRITE   col,select
@@ -54,7 +66,7 @@ q\{col}:
                 bpl.s   .no\~
                 move.w  #\select,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMW     d0
 .no\~:
                 .endm
 
@@ -67,7 +79,7 @@ q\{col}:
                 beq.s   .no\~
 .go\~:          move.w  #\select,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMW     d0
 .no\~:
                 .endm
 
@@ -83,12 +95,12 @@ q\{col}:
                 beq.s   .nf\~
 .go\~:          move.w  #\fsel,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMW     d0
 .nf\~:          tst.b   d2
                 bpl.s   .nc\~
                 move.w  #\csel,d1
                 move.b  d2,d1
-                movep.w d1,(a2)
+                YMW     d1
 .nc\~:
                 .endm
 

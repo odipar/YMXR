@@ -53,7 +53,14 @@ ymxr_xhead:     movea.l FX_FIRST(a3),a4
                 bls.s   .one
                 movea.l FX_FIRST3(a3),a4
 .one:           rts
+                .if     YMXR_BUFFERED
+.cols:          dc.b    0,0,1,2,0,1,2,0,1,2,1   ; by FX_SHAPE, 0 to 10, 10
+                                                ; the buffered player's
+                                                ; target of a sync
+                .even
+                .else
 .cols:          dc.b    0,0,1,2,0,1,2,0,1,2     ; by FX_SHAPE, 0 to 9
+                .endif
 
 ; The loop of the cut F to L, d0 and d1, of the source whose first row is
 ; a4 (SPEC.md 1.11.4): in d3 the loop row, row RR where F to L includes it

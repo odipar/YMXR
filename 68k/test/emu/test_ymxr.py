@@ -58,6 +58,22 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
        test_ymxr.py -map [tunes]       optional lookup support, YMXR_MAP=1,
                                        checked against the same model;
                                        combines with the switches above
+       test_ymxr.py -advance [tunes]   the buffered player, YMXR_BUFFERED=1
+                                       (#473): the advance and the play
+                                       call on the ring of a header and on
+                                       the ring in the workspace, against
+                                       the plain player; the kit's tunes,
+                                       the fixtures, ym/square-sync and
+                                       ym/rhyme, and -corpus adds a spread
+                                       of the corpus; each tune left out
+                                       is named with its reason
+       test_ymxr.py -ticked [tunes]    the buffered player against the
+                                       plain player with the ticks fired,
+                                       the advance once a frame and two
+                                       frames every other frame
+       test_ymxr.py -split [tunes]     the cycles of the buffered player's
+                                       advance and play call against the
+                                       plain play call, on the same tunes
        test_ymxr.py -cb [tunes]        callbacks, YMXR_CALLBACKS=1, and the
                                        SNDH twins with -cb; combines with
                                        the switches above
@@ -673,9 +689,15 @@ class AnotherFormat(Exception):
 
 def convert(ym, work):
     """A tune file out of a YM dump, through the converter; a tune file
+    out of YMXS structures as JSON, through bin/ymxs-to-ymxr; a tune file
     named as it is."""
     if ym.endswith(".ymxr"):
         return open(ym, "rb").read(), ""
+    if ym.endswith(".ymxs"):
+        r = spawned([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent", ym],
+                    capture_output=True)
+        assert r.returncode == 0, r.stderr.decode()
+        return r.stdout, ""
     flags = os.environ.get("YMXR_FLAGS", "").split()
     r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")] + flags,
                        stdin=open(ym, "rb"), capture_output=True)
@@ -1615,6 +1637,10 @@ class Machine:
         self.mu = mu
         self.psg = []
         self.mfp = []
+        # with a counter, each write of the chip and the MFP in order: the
+        # cycles before its instruction, the instruction's address, and the
+        # write, ("psg", register, value) or ("mfp", address, value)
+        self.timed = []
         self.select = None
         # each register's value as the writes leave it, which a read of the
         # select register reads where it selects the register: a sync reads
@@ -1688,12 +1714,20 @@ class Machine:
                     self.select = byte
                 elif at == PSG + 2:
                     self.psg.append((self.select, byte))
+                    if self.counter is not None:
+                        self.timed.append((self.counter.cycles, self.counter.pending
+                                           and self.counter.pending[0],
+                                           ("psg", self.select, byte)))
                     if self.select is not None:
                         self.regs[self.select & 0x0F] = byte
         elif MFP <= address < MFP + 0x40:
             for lane in range(size):
                 byte = (value >> (8 * (size - 1 - lane))) & 0xFF
                 self.mfp.append((address + lane, byte))
+                if self.counter is not None:
+                    self.timed.append((self.counter.cycles, self.counter.pending
+                                       and self.counter.pending[0],
+                                       ("mfp", address + lane, byte)))
         elif PERF and PALETTE <= address < PALETTE + 2:
             # a mark of the raster monitor: the colour, and how many chip
             # writes of the call are before it
@@ -1724,7 +1758,7 @@ class Machine:
         core init's callbacks (BINARIES.md 2.7); a2 is otherwise the page
         area of the player's init, and 0 for the core's."""
         mu = self.mu
-        slot = {"init": 0, "play": 4, "stop": 8,
+        slot = {"init": 0, "play": 4, "stop": 8, "advance": 12,
                 "core-init": 0, "core-exit": 4, "core-play": 8}[name]
         mu.reg_write(UC_M68K_REG_D0, d0)
         mu.reg_write(UC_M68K_REG_D1, d1)
@@ -1744,6 +1778,7 @@ class Machine:
         mu.mem_write(sp - 4, struct.pack(">I", DONE))
         mu.reg_write(UC_M68K_REG_A7, sp - 4)
         self.psg, self.mfp, self.stray, self.palette = [], [], [], []
+        self.timed = []
         self.stopped, self.until = at, until
         self._run(CODE + slot, name)
         if at is not None:
@@ -1835,6 +1870,7 @@ class Machine:
         mu.reg_write(UC_M68K_REG_SR, 0x2000)
         mu.reg_write(UC_M68K_REG_PC, DONE)
         self.psg, self.mfp, self.stray = [], [], []
+        self.timed = []
         self.fire(vector)
 
     def byte(self, at):
@@ -9617,6 +9653,568 @@ def core(defines, ym):
     return core_name(flags), len(code), instances, ends, said
 
 
+# The buffered player (#473): the switch that assembles it, the frames a
+# check plays of a tune at most, the workspace, and where a check places
+# the ring's header and its bytes, in the workspace's span past its
+# state. A ring of BUFFERED_AHEAD frames has a slot more: the slot after
+# the last frame written is the slot play reads next.
+BUF_ON = "-dYMXR_BUFFERED=1"
+BUFFERED_FRAMES = 3000
+BUFFERED_WS = WORK + 0x100
+BUFFERED_HEAD, BUFFERED_RING = 0x70000, 0x70100
+BUFFERED_AHEAD = 4
+
+
+def buffered_frames():
+    """The frames a check of the buffered player plays of a tune at most:
+    BUFFERED_FRAMES, or fewer with -frames."""
+    return min(BUFFERED_FRAMES, MOST_FRAMES or BUFFERED_FRAMES)
+
+
+# The kit's tunes that defer a start, of which -map checks a twin without
+# the deferred start (undeferred).
+UNDEFERRED = ("mapped.ymxr", "sync-volume.ymxr")
+
+
+def undeferred(path, work):
+    """The tune at path with each deferred start made at its row: bit 3 of
+    each control column cleared where bit 7 is set, and bit 4 of the
+    effects byte cleared (SPEC.md 4.8), as a file in work named after the
+    tune with -nodefer."""
+    with open(path, "rb") as f:
+        file = f.read()
+    _, count, table_at, _, index_at = tune_file(file)
+    entries = [long_at(file, index_at + 4 * n) for n in range(count)]
+    starts = [entry & ~COUNTED for entry in entries if entry]
+    table = file[table_at:starts[0] if starts else len(file)]
+    r = spawned([DTX_WRITE, "-text"], input=table, capture_output=True)
+    assert r.returncode == 0, r.stderr.decode()
+    rows = [list(map(int, line.split(","))) for line in r.stdout.decode().splitlines()
+            if line and line[0].isdigit()]
+    edits = {(n, c): row[c] & ~0x08 for n, row in enumerate(rows) for c in (16, 20, 24, 28)
+             if row[c] & 0x88 == 0x88}
+    out = bytearray(edited(file, edits))
+    out[8] &= ~0x10
+    at = os.path.join(work, os.path.basename(path)[:-len(".ymxr")] + "-nodefer.ymxr")
+    with open(at, "wb") as f:
+        f.write(bytes(out))
+    return at
+
+
+def buffered_names(args, wide):
+    """The tunes of a check of the buffered player: the tunes named, or the
+    conformance kit's, the fixtures under ym/test, the hard sync of
+    ym/square-sync and the songs of ym/rhyme, and with -corpus a spread of
+    the corpus after them. With -map, the fixtures of mapped_tunes, the
+    twins of UNDEFERRED and the tune of fallback_tune after them, and a
+    name that is not a path selects the one of them of that file name, with
+    or without .ymxr."""
+    made = []
+    if MAP:
+        work = tempfile.mkdtemp(prefix="ymxr-undeferred")
+        kit = os.path.join(ROOT, "doc", "conformance", "tunes")
+        made = [at for _, at, _ in mapped_tunes()]
+        made += [undeferred(os.path.join(kit, one), work) for one in UNDEFERRED]
+        made.append(fallback_tune())
+    if args:
+        by_name = {os.path.basename(at): at for at in made}
+        by_name.update({name[:-len(".ymxr")]: at for name, at in list(by_name.items())})
+        return [a if os.path.exists(a) else by_name.get(a, a) for a in args]
+    kit = os.path.join(ROOT, "doc", "conformance", "tunes")
+    test = os.path.join(ROOT, "ym", "test")
+    rhyme = os.path.join(ROOT, "ym", "rhyme")
+    names = sorted(os.path.join(kit, n) for n in os.listdir(kit) if n.endswith(".ymxr"))
+    names += sorted(os.path.join(test, n) for n in os.listdir(test) if n.endswith(".ym"))
+    names.append(os.path.join(ROOT, "ym", "square-sync", "square-sync.ymxr"))
+    names += sorted(os.path.join(rhyme, n) for n in os.listdir(rhyme) if n.endswith(".ymxs"))
+    names += made
+    if wide is not None:
+        names += spread(int(wide[len("-corpus"):] or CORPUS_TUNES))
+    return names
+
+
+# What bits 4 to 7 of a tune's effects need, and the stage of #473 that
+# adds each to the buffered player. The lookup is in the core with -map
+# from stage 2b. A tune that syncs a voice plays where its effects need
+# none of the four.
+BUFFERED_LATER = ("the deferred start is stage 4's", "the lookup is in the core with -map",
+                  "a cut is stage 2c's", "copy from frame is stage 2d's")
+
+def buffered_pair(path, work, plain, buffered, frames):
+    """A tune on the plain core and on the buffered core, each a code and
+    its symbols, after init of both: the tune read back and the two
+    machines, the buffered core's ring frames frames, or the ring of two
+    slots in the workspace where frames is 0. Where the tune is left out,
+    the reason: the buffered player leaves out a tune with bits 4 to 7 of
+    its effects (BUFFERED_LATER), bit 5 alone with -map, and the rig a file
+    of another format and a tune the binder or the plain core's init
+    rejects."""
+    try:
+        file, _ = convert(path, work)
+    except AnotherFormat:
+        return "another format"
+    bound = bind(file, work)
+    if bound is None:
+        return "the binder rejects it"
+    tune = Tune(bound, work)
+    later = [BUFFERED_LATER[b - 4] for b in range(4, 8)
+             if tune.effects >> b & 1 and not (b == 5 and MAP)]
+    if later:
+        return ", ".join(later)
+    one = Machine(plain[0], plain[1], bound)
+    if one.call("init", a0=FILE, a1=BUFFERED_WS) != 0:
+        return "the plain core's init reports -1"
+    other = Machine(buffered[0], buffered[1], bound)
+    head = 0
+    if frames:
+        head = BUFFERED_HEAD
+        other.mu.mem_write(head, struct.pack(
+            ">IIHHI", BUFFERED_RING, (frames + 1) * buffered[1]["FRAME_MAX"], 0, 0, 0))
+    assert other.call("init", a0=FILE, a1=BUFFERED_WS, a3=head) == 0, \
+        "%s: the buffered core's init reports -1" % os.path.basename(path)
+    return tune, one, other
+
+
+class Advances:
+    """The buffered machine m watched: each read of the chip's or the MFP's
+    registers and each read or write of a timer's vector while an advance
+    runs, the largest slot an advance fills, in bytes, and the play calls
+    that find the ring empty."""
+
+    def __init__(self, m, symbols):
+        self.m, self.reads, self.largest, self.empty = m, [], 0, 0
+        self.vectors = []
+        self.running = False
+
+        def read(mu, access, address, size, value, data):
+            if self.running:
+                self.reads.append(address)
+
+        def vector(mu, access, address, size, value, data):
+            if self.running:
+                self.vectors.append(address)
+
+        def filled(mu, address, size, data):
+            # past the code's last instruction: a2 the slot, a6 its end
+            self.largest = max(self.largest, mu.reg_read(UC_M68K_REG_A6)
+                               - mu.reg_read(UC_M68K_REG_A2))
+
+        def empty(mu, address, size, data):
+            self.empty += 1
+
+        for begin, end in ((PSG, PSG + 3), (MFP, MFP + 0x3F)):
+            m.mu.hook_add(UC_HOOK_MEM_READ, read, begin=begin, end=end)
+        for at in (t["vector"] for t in TIMER):
+            m.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, vector, begin=at, end=at + 3)
+        past = CODE + symbols["ymxr_clpast"] + 4
+        m.mu.hook_add(UC_HOOK_CODE, filled, begin=past, end=past)
+        at = CODE + symbols["ymxr_bempty"]
+        m.mu.hook_add(UC_HOOK_CODE, empty, begin=at, end=at)
+
+    def advance(self, name):
+        """One advance, checked to leave the chip, the MFP and the timers'
+        vectors as they are: 1 where it wrote a frame, 0 where the ring is
+        full or the tune has ended."""
+        self.running = True
+        wrote = self.m.call("advance", a0=BUFFERED_WS)
+        self.running = False
+        assert not self.reads and not self.vectors and not self.m.psg and not self.m.mfp, \
+            "%s: an advance read %r, read or wrote the vectors at %r and wrote %r %r" % (
+                name, self.reads[:4], self.vectors[:4], self.m.psg[:4], self.m.mfp[:4])
+        return wrote
+
+    def patch(self, name):
+        """The first value of the register block of the slot play reads
+        next, its low bit flipped: the count of the block's words, that
+        word and the word written, or None in the frame of the end of the
+        tune and where the block is empty. The slot's first long is the
+        address of the block, the word 56, then -6 times the count, as
+        0.36.0 has it."""
+        mu = self.m.mu
+        read = struct.unpack(">H", mu.mem_read(BUFFERED_HEAD + 8, 2))[0]
+        block = long_at(bytes(mu.mem_read(BUFFERED_RING + read, 4)), 0)
+        if block == 0:
+            return None
+        mark, words = struct.unpack(">Hh", mu.mem_read(block, 4))
+        assert block == BUFFERED_RING + read + self.m.symbols["BS_MARK"] and mark == 56, \
+            "%s: the slot's first long is %X, and the word there %d" % (name, block, mark)
+        count = -words // 6
+        if count == 0:
+            return None
+        register, value = mu.mem_read(block + 4, 2)
+        mu.mem_write(block + 5, bytes([value ^ 1]))
+        return count, (register, value), (register, value ^ 1)
+
+
+def buffered_builds():
+    """The plain core and the buffered core of the switches the run names,
+    the lookup in with -map."""
+    if DEFER or LEAN:
+        raise SystemExit("the buffered cores are without the lean tick and the deferred"
+                         " start")
+    return build(DEFINES), build(DEFINES + [BUF_ON])
+
+
+def advance_runs(names):
+    """The advance and the play call of the buffered player (-advance),
+    check 1 of #473 and the host interface of 0.33.0, with no tick fired.
+    For each tune, on a ring of BUFFERED_AHEAD frames: advances fill the
+    ring and the next returns 0; the frames play as the plain core's; on
+    the empty ring a play call with busy set leaves the chip, the MFP and
+    the read index as they are, and with busy clear runs the advance and
+    plays its frame; then the advance two frames every other frame to the
+    tune's end, which plays -1 on both and after which an advance
+    returns 0. With no header, init places a ring of two slots in the
+    workspace and each play call runs the advance. No advance reads or
+    writes the chip, the MFP or a timer's vector, and every slot fits
+    FRAME_MAX."""
+    plain, buffered = buffered_builds()
+    work = tempfile.mkdtemp(prefix="ymxr-advance")
+    played, largest, left = 0, 0, 0
+    most = buffered_frames()
+    for path in names:
+        name = os.path.basename(path)
+        pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
+        if isinstance(pair, str):
+            print("%-40s left out: %s" % (name[:40], pair))
+            left += 1
+            continue
+        largest = max(largest, advance_tune(name, path, work, plain, buffered, pair, most))
+        played += 1
+    shutil.rmtree(work, ignore_errors=True)
+    return ("%d tunes, %d left out: no advance reads or writes the chip, the MFP or a timer's"
+            " vector, the ring's indices and busy byte as 0.33.0 has them, and the largest"
+            " slot is %d bytes of FRAME_MAX's %d"
+            % (played, left, largest, buffered[1]["FRAME_MAX"]))
+
+
+def advance_tune(name, path, work, plain, buffered, pair, most):
+    """advance_runs of one tune, the pair buffered_pair returns, most
+    frames at most: the largest slot."""
+    largest = 0
+    _, one, other = pair
+    watch = Advances(other, buffered[1])
+    mu = other.mu
+
+    def frame(at):
+        first = one.call("play", a0=BUFFERED_WS)
+        then = other.call("play", a0=BUFFERED_WS)
+        assert (first, one.psg, one.mfp) == (then, other.psg, other.mfp), \
+            "%s frame %d: %r against %r" % (name, at, (first, one.psg[:6], one.mfp[:6]),
+                                            (then, other.psg[:6], other.mfp[:6]))
+        return first == 0xFFFFFFFF
+
+    filled = 0
+    while watch.advance(name):
+        filled += 1
+    assert filled == BUFFERED_AHEAD and watch.advance(name) == 0, \
+        "%s: a ring of %d frames filled with %d" % (name, BUFFERED_AHEAD, filled)
+    at, ended = 0, False
+    for _ in range(filled):
+        ended = frame(at)
+        at += 1
+    index = bytes(mu.mem_read(BUFFERED_HEAD + 8, 4))
+    mu.mem_write(BUFFERED_HEAD + 12, b"\xff")
+    assert other.call("play", a0=BUFFERED_WS) == 0 and not other.psg and not other.mfp \
+        and bytes(mu.mem_read(BUFFERED_HEAD + 8, 4)) == index, \
+        "%s: a play call on the empty ring with busy set wrote %r %r" % (
+            name, other.psg[:4], other.mfp[:4])
+    mu.mem_write(BUFFERED_HEAD + 12, b"\x00")
+    before = watch.empty
+    while not ended and at < most:
+        ended = frame(at)
+        at += 1
+        if at % 2 == 0:
+            watch.advance(name)
+            watch.advance(name)
+    assert watch.empty > before, "%s: no play call ran the advance" % name
+    if ended:
+        assert watch.advance(name) == 0 and other.call("play", a0=BUFFERED_WS) \
+            == 0xFFFFFFFF, "%s: a frame past the end of the tune" % name
+        read = struct.unpack(">H", mu.mem_read(BUFFERED_HEAD + 8, 2))[0]
+        assert bytes(mu.mem_read(BUFFERED_RING + read, 4)) == bytes(4), \
+            "%s: the first long of the frame of the end of the tune" % name
+    largest = max(largest, watch.largest)
+    _, one, other = buffered_pair(path, work, plain, buffered, 0)
+    watch = Advances(other, buffered[1])
+    for at in range(most):
+        if frame(at):
+            break
+    assert watch.empty == at + 1, "%s: the ring in the workspace" % name
+    largest = max(largest, watch.largest)
+    assert largest <= buffered[1]["FRAME_MAX"], \
+        "%s: a slot of %d bytes, past FRAME_MAX" % (name, largest)
+    return largest
+
+
+def sync_gaps(m, start):
+    """Each sync of a voice (SPEC.md 1.12.3) in the machine's timed writes
+    of its last call or tick: the five chip writes of a voice's fine
+    register r and coarse register r + 1, (r, 2), (r + 1, 0), (r + 1, 15),
+    then the two values, as the voice's fine register, the cycles between
+    each write and the next, and for a sync at a start the cycles from the
+    write of the timer's control register before write 1. A write of a
+    control register is the start's where start reports so of its
+    instruction's address."""
+    timed, found = m.timed, []
+    for k in range(len(timed) - 4):
+        five = [w for _, _, w in timed[k:k + 5]]
+        if any(w[0] != "psg" for w in five):
+            continue
+        r = five[0][1]
+        if r not in (0, 2, 4) or [w[1:] for w in five[:3]] != [(r, 2), (r + 1, 0), (r + 1, 15)] \
+                or (five[3][1], five[4][1]) != (r, r + 1):
+            continue
+        gaps = [timed[k + j + 1][0] - timed[k + j][0] for j in range(4)]
+        lead = None
+        if k and timed[k - 1][2][0] == "mfp" and timed[k - 1][2][1] - MFP in (0x19, 0x1B, 0x1D) \
+                and start(timed[k - 1][1]):
+            lead = timed[k][0] - timed[k - 1][0]
+        found.append((r, lead, gaps))
+    return found
+
+
+def ticked_runs(names):
+    """The buffered player against the plain player with the ticks fired
+    (-ticked), checks 1, 2 and 4 of #473. For each tune, two runs on a ring
+    of BUFFERED_AHEAD frames: the advance once a frame, and the advance
+    for two frames every other frame. A run fills the ring, then each frame
+    the advance, play on both, and each tick due in the frame on both, in
+    the order of the timers the plain player programs. Each play call and
+    each tick writes the chip and the MFP as the other machine; each
+    eighth frame the slot's first long is the address of its register
+    block, and a value the rig writes into the block reaches the chip at
+    play; no advance reads or writes the chip, the MFP or a timer's vector;
+    and no play call finds the ring empty. In a tune that syncs a voice, a
+    cycle counter on each machine, and each sync of a play call or a tick
+    has the gaps between its writes of the plain player, the gap from the
+    select's write at a start included (sync_gaps)."""
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    plain, buffered = buffered_builds()
+    work = tempfile.mkdtemp(prefix="ymxr-ticked")
+    played, ticks, patched, failed, left, synced, started = 0, 0, 0, [], 0, 0, 0
+    most = buffered_frames()
+    # each player's write of the select at a start, then write 1
+    # SSTART_CYCLES later (sync.S, ymxr_ssel and ymxr_pss)
+    sel = (CODE + plain[1]["ymxr_ssel"], CODE + plain[1]["ymxr_srds"])
+    pss = (CODE + buffered[1]["ymxr_pss"], CODE + buffered[1]["ymxr_srds"])
+
+    def gaps_of(one, other):
+        return (sync_gaps(one, lambda at: sel[0] <= at < sel[1]),
+                sync_gaps(other, lambda at: pss[0] <= at < pss[1]))
+    for path in names:
+        name = os.path.basename(path)
+        for every in (1, 2):
+            pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
+            if isinstance(pair, str):
+                print("%-40s left out: %s" % (name[:40], pair))
+                left += 1
+                break
+            tune, one, other = pair
+            played += every == 1
+            if tune.syncs:
+                for m in (one, other):
+                    CyclesOn(test_dtx).attach(m)
+            watch = Advances(other, buffered[1])
+            timers = Timers.of_machine(one, tune.effects, claims_of(
+                one, BUFFERED_WS, plain[1], tune.claim_list is not None))
+            timers.apply(one.mfp)
+            clocks = MFP_CLOCK / tune.rate
+            while watch.advance(name):
+                pass
+            wrote = None
+            for frame in range(most):
+                if frame % every == 0:
+                    for _ in range(every):
+                        watch.advance(name)
+                flipped = watch.patch(name) if frame % 8 == 7 else None
+                first = one.call("play", a0=BUFFERED_WS)
+                then = other.call("play", a0=BUFFERED_WS)
+                expected = list(one.psg)
+                if flipped is not None:
+                    count, was, now = flipped
+                    at = len(expected) - count
+                    assert expected[at] == was, "%s frame %d: the block's first word" \
+                        " %r, and the plain core writes %r" % (name, frame, was, expected[at])
+                    expected[at] = now
+                    patched += 1
+                if (first, expected, one.mfp) != (then, other.psg, other.mfp):
+                    wrote = "frame %d: %r against %r" % (
+                        frame, (first, expected[:6], one.mfp[:6]),
+                        (then, other.psg[:6], other.mfp[:6]))
+                    break
+                if tune.syncs:
+                    gaps, others = gaps_of(one, other)
+                    if gaps != others:
+                        wrote = "frame %d: syncs of gaps %r against %r" % (frame, gaps, others)
+                        break
+                    synced += len(gaps)
+                    started += sum(lead is not None for _, lead, _ in gaps)
+                if first == 0xFFFFFFFF:
+                    break
+                timers.apply(one.mfp)
+                for i in timers.due(clocks):
+                    one.interrupt(TIMER[i]["vector"])
+                    other.interrupt(TIMER[i]["vector"])
+                    ticks += 1
+                    if (one.psg, one.mfp) != (other.psg, other.mfp):
+                        wrote = "frame %d, a tick of effect %d: %r against %r" % (
+                            frame, i, (one.psg, one.mfp), (other.psg, other.mfp))
+                        break
+                    if tune.syncs:
+                        gaps, others = gaps_of(one, other)
+                        if gaps != others:
+                            wrote = "frame %d, a tick of effect %d: syncs of gaps %r" \
+                                " against %r" % (frame, i, gaps, others)
+                            break
+                        synced += len(gaps)
+                    timers.apply(one.mfp)
+                if wrote:
+                    break
+            if not wrote and watch.empty:
+                wrote = "%d play calls found the ring empty" % watch.empty
+            if wrote:
+                failed.append(name)
+                print("%-40s the advance every %d frames, %s" % (name[:40], every, wrote))
+                break
+    shutil.rmtree(work, ignore_errors=True)
+    if failed:
+        raise SystemExit("-ticked: %s" % ", ".join(failed))
+    return ("%d tunes, %d left out, %d ticks, the advance once a frame and two frames every"
+            " other frame: each frame, each tick and %d values written into a register block"
+            " play as the plain player, %d syncs with the plain player's gaps, %d of them at"
+            " a start, no advance reads or writes the chip, the MFP or a timer's vector, and"
+            " no play call finds the ring empty" % (played, left, ticks, patched, synced,
+                                                    started))
+
+
+# The tune of -split's F where the tunes a run checks have no frame
+# without code and without a register write, built once a run
+# (split_reference).
+_SPLIT_REFERENCE = []
+
+
+def split_reference():
+    """A tune whose row 0 writes the mixer and whose 15 rows after it write
+    no register and run no effect: each frame past row 0 plays without
+    code and without a register write, which -split measures F on."""
+    if not _SPLIT_REFERENCE:
+        tune = effects_tune("frames without a write", 16, [], {})
+        _SPLIT_REFERENCE.append(built("frames-without-a-write", tune)[0])
+    return _SPLIT_REFERENCE[0]
+
+
+def split_tune(path, work, plain, buffered, test_dtx):
+    """-split of the tune at path, buffered_frames frames at most, the
+    advance a frame before each play call: the cycles of the plain call,
+    of the advance and of the play call, a list each, a frame an entry, and
+    the cost over the plain call of each frame without code and without a
+    register write; or the reason buffered_pair leaves the tune out."""
+    pair = buffered_pair(path, work, plain, buffered, 1)
+    if isinstance(pair, str):
+        return pair
+    _, one, other = pair
+    watch = Advances(other, buffered[1])
+    counters = (CyclesOn(test_dtx), CyclesOn(test_dtx))
+    counters[0].attach(one)
+    counters[1].attach(other)
+
+    def spent(c, m, call):
+        c._settle(None)
+        before = c.cycles
+        d0 = m.call(call, a0=BUFFERED_WS)
+        c._settle(None)
+        return d0, c.cycles - before
+
+    empty = buffered[1]["BS_CODE"] + 2          # a slot whose code is jmp (a5)
+    plays, advances, rings, fixed = [], [], [], []
+    for _ in range(buffered_frames()):
+        watch.largest = 0
+        _, a = spent(counters[1], other, "advance")
+        d0, p = spent(counters[0], one, "play")
+        _, b = spent(counters[1], other, "play")
+        if d0 == 0xFFFFFFFF:
+            break
+        plays.append(p)
+        advances.append(a)
+        rings.append(b)
+        if watch.largest == empty and not one.psg:
+            fixed.append(a + b - p)
+    return plays, advances, rings, fixed
+
+
+def split_runs(names):
+    """The cycles of the buffered player's advance and play call against
+    the plain play call (-split), check 3 of #473, in the emulated 68000
+    with no tick fired: the tunes buffered_names reads, or the tunes named,
+    buffered_frames frames at most, the advance a frame before each play
+    call. A line a tune: the plain call's cycles on average and at most,
+    the advance's, the play call's, and the two together over the plain
+    call, on average and at most. Then F, decision 2's allowance, the least
+    cost over the plain call of a frame without code and without a
+    register write, on the tunes or, where they have no such frame, on the
+    tune of split_reference; and each tune whose advance and play call
+    cost more than F + 25% of the plain call on average or F + 40% at
+    most, which fails the run."""
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    plain, buffered = buffered_builds()
+    work = tempfile.mkdtemp(prefix="ymxr-split")
+    print("%-34s %6s %6s %6s %6s %6s %6s %6s %6s" % (
+        "tune", "plain", "most", "adv", "most", "play", "most", "sum", "most"))
+    tunes, left, fixed = [], 0, []
+    for path in names:
+        name = os.path.basename(path)
+        run = split_tune(path, work, plain, buffered, test_dtx)
+        if isinstance(run, str):
+            print("%-34s left out: %s" % (name[:34], run))
+            left += 1
+            continue
+        plays, advances, rings, frames = run
+        fixed += frames
+        if not plays:
+            continue
+        n = len(plays)
+        both = [a + b for a, b in zip(advances, rings)]
+        tunes.append((name, sum(plays) / n, max(plays), sum(both) / n, max(both)))
+        print("%-34s %6.0f %6d %6.0f %6d %6.0f %6d %5.1f%% %5.1f%%" % (
+            name[:34], sum(plays) / n, max(plays), sum(advances) / n, max(advances),
+            sum(rings) / n, max(rings), 100 * (sum(both) / sum(plays) - 1),
+            100 * (max(both) / max(plays) - 1)))
+    measured = "the tunes"
+    if not fixed:
+        reference = split_reference()
+        fixed = split_tune(reference, work, plain, buffered, test_dtx)[3]
+        measured = os.path.basename(reference)
+    shutil.rmtree(work, ignore_errors=True)
+    assert fixed, "-split: no frame without code and without a register write, to measure F"
+    f = min(fixed)
+    print("F: %d cycles, the least over %d frames of %s without code and without a register"
+          " write, the most %d" % (f, len(fixed), measured, max(fixed)))
+    past = []
+    for name, average, most, both_average, both_most in tunes:
+        over, allowed = both_average - average, f + 0.25 * average
+        if over > allowed:
+            past.append(name)
+            print("%-34s %.0f cycles over on average, past F + 25%%, %.0f" % (
+                name[:34], over, allowed))
+        over, allowed = both_most - most, f + 0.40 * most
+        if over > allowed:
+            past.append(name)
+            print("%-34s %.0f cycles over at most, past F + 40%%, %.0f" % (
+                name[:34], over, allowed))
+    summary = ("%d tunes, %d left out, F %d cycles: %d within F + 25%% of the plain call on"
+               " average and F + 40%% at most" % (len(tunes), left, f,
+                                                  len(tunes) - len(set(past))))
+    if past:
+        raise SystemExit("-split: %s; past the bound: %s" % (
+            summary, ", ".join(sorted(set(past)))))
+    return summary
+
+
 def main():
     if "-mixed-clock" in sys.argv:
         print(mixed_clock())
@@ -9760,6 +10358,11 @@ def main():
     TICKC_PTR = equate("TICKC_PTR", symbols)
     TWC_SEL1 = equate("TWC_SEL1", symbols)
     TWC_PTR1 = equate("TWC_PTR1", symbols)
+    for flag, run in (("-advance", advance_runs), ("-ticked", ticked_runs),
+                      ("-split", split_runs)):
+        if flag in sys.argv:
+            print(run(buffered_names(args, wide)))
+            return
     print("the player: %d bytes%s%s%s%s, the tune at $%X" % (
         len(code), ", the raster monitor in" if perf else "",
         ", the lean tick" if LEAN else "",

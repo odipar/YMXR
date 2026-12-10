@@ -63,6 +63,11 @@ ymxr_lstart:    lsl.w   #3,d3                   ; the source's entry
                 beq.s   .lfall                  ; 0 for the fallback
 .lpage:         add.b   d4,d5                   ; the page byte
                 move.b  d5,FX_LCUR(a3)
+                .if     YMXR_BUFFERED
+; The buffered player appends the start to the frame's code (buffer.S,
+; ymxr_elk), which returns from there.
+                bra.w   ymxr_elk
+                .else
                 .if     YMXR_PCREL              ; the loop cell, 0 where the
                 tst.l   d0                      ; source plays once
                 beq.s   .lonce
@@ -105,6 +110,7 @@ ymxr_lkwindow   equ     *                       ; inside the window: the rig's
                 st      FX_LOK(a3)
                 lea     YM_SELECT.w,a2          ; past the table's read
                 rts
+                .endif
 ; Outside the table: the fallback page in use, then the other, filled
 ; where neither has the transformation in the marked kind.
 .lfall:         move.b  FX_RUN(a3),FX_LKEY(a3)
@@ -229,6 +235,11 @@ ymxr_lkind      equ     *
 .rec:
                 .endif
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)  ; R
+                .if     YMXR_BUFFERED
+; The buffered player appends the start to the frame's code (buffer.S,
+; ymxr_elkind), which returns from there.
+                bra.w   ymxr_elkind
+                .else
 ; One column: the loop cell, under YMXR_PCREL a displacement from the
 ; place's read at TICK_PTR, as every lookup kind has it. Several: the
 ; registers the loop below uses kept, the loop cell, the map's row of the
@@ -386,6 +397,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 movem.l (sp)+,d2/d6-d7/a1/a6
 .started:       lea     YM_SELECT.w,a2
                 rts
+                .endif
 ; Outside the table: the fallback page of the bank in use, then the
 ; other, filled where neither has the transformation in the fill kind.
 .kfall:         move.b  d5,FX_LKEY(a3)
@@ -440,6 +452,9 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.b  d4,FX_LEVEL(a3)
                 move.b  d4,d3
                 eor.b   d0,d3                   ; the difference of the two
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_elsquare           ; appended (buffer.S)
+                .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  FX_TARGET(a3),SQ_SEL(a5)
@@ -455,6 +470,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 movea.w d1,a2
                 move.l  a5,(a2)
                 move.w  (sp)+,sr
+                .endif
                 move.l  a4,FX_FIRST(a3)
                 st      FX_SHAPE(a3)
                 sf      FX_LOK(a3)
@@ -470,6 +486,9 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 add.w   d4,d4                   ; the effect's source of one
                 lea     ymxr_at_one(pc),a5      ; row, out of the kind's table
                 adda.w  (a5,d4.w),a5
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_elone              ; appended (buffer.S)
+                .else
                 movea.w d1,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -477,6 +496,7 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.b  d0,ONE_VAL(a5)
                 move.l  a5,(a2)
                 move.w  (sp)+,sr
+                .endif
                 move.l  a4,FX_FIRST(a3)
                 move.b  #1,FX_SHAPE(a3)
                 sf      FX_LOK(a3)

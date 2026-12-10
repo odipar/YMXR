@@ -80,7 +80,11 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_count:
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
+                .if     YMXR_BUFFERED
+                EMB     d1,\data
+                .else
                 move.b  d1,\data.w              ; the count, the timer running on
+                .endif
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.w   \{tick}_done
                 .if     YMXR_MAP
@@ -96,8 +100,14 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   \{tick}_kept            ; timer before the source is
 \{tick}_rs:     btst    #6,d2                   ; switched, so no tick of the
                 beq.s   \{tick}_kept            ; old rate reads the new
-\{tick}_rstop:  andi.b  #\keep,\ctrl.w          ; source, and the tick latched
+\{tick}_rstop:
+                .if     YMXR_BUFFERED
+                EANDI   \keep,\ctrl
+                EMBI    255-(1<<\bit),\ier+4
+                .else
+                andi.b  #\keep,\ctrl.w          ; source, and the tick latched
                 move.b  #255-(1<<\bit),(\ier+4).w ; before the stop is dropped
+                .endif
 \{tick}_kept:
                 READ    \ct
                 bpl.s   .t\~
@@ -124,6 +134,13 @@ q\{ct}:         bra.w   \{tick}_done
 ; source's row to the new target, and one between the place and the loop
 ; cell reads the new place against the cell the old source left
 \{tick}_aim:    lea     \tick(pc),a5
+                .if     YMXR_BUFFERED
+; The buffered player makes the same writes at play, in a window its
+; writer opens before it reads the place (buffer.S, ymxr_pt).
+                lea     \fx(a0),a3
+                move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|\vector,d4
+                bsr.w   ymxr_etick
+                .else
 ; The three behind level 7, so a tick reads none of them half made, and
 ; the vector's write with them, so a tick due in the window runs the new
 ; handler. With the window three writes wide, the ticks of a tune running
@@ -192,6 +209,7 @@ q\{ct}:         bra.w   \{tick}_done
                 LOOPHD  TICK_CELL,TICK_ONCEW
                 move.l  a5,\vector.w            ; a tick due in the window
                 move.w  (sp)+,sr                ; runs the new handler
+                .endif
                 move.l  a4,\fx+FX_FIRST(a0)
                 clr.b   \fx+FX_SHAPE(a0)
 ; the start placed the source, so the row's place reset is made: a tick
@@ -224,6 +242,11 @@ q\{ct}:         bra.w   \{tick}_done
 ; the half it is in, which bit 7 marks.
                 EPIECE  square,_3,\fx
 \{tick}_square: lea     \sq(pc),a5
+                .if     YMXR_BUFFERED
+                lea     \fx(a0),a3
+                move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|\vector,d4
+                bsr.w   ymxr_esquare
+                .else
                 move.b  (a4),d3                 ; the first row
                 move.b  1(a4),d4                ; the marker
                 move.b  d3,d5
@@ -274,10 +297,16 @@ q\{ct}:         bra.w   \{tick}_done
 .marked\~:      move.b  d4,SQ_VAL(a5)
 .aimed\~:       move.l  a5,\vector.w
                 move.w  (sp)+,sr
+                .endif
                 move.l  a4,\fx+FX_FIRST(a0)
                 st      \fx+FX_SHAPE(a0)
                 .if     YMXR_MAP
+                .if     YMXR_BUFFERED
+                move.b  (a4),\fx+FX_LEVEL(a0)   ; row 0's level, for the reset
+                sf      \fx+FX_BLOOK(a0)        ; the identity's handler
+                .else
                 move.b  d3,\fx+FX_LEVEL(a0)     ; row 0's level, for the reset
+                .endif
                 .endif
                 bclr    #5,d2
                 bra.w   \{tick}_rate
@@ -287,14 +316,23 @@ q\{ct}:         bra.w   \{tick}_done
 ; handler moves no place, so a start resets none.
                 EPIECE  one,_3,\fx
 \{tick}_one:    lea     \one(pc),a5
+                .if     YMXR_BUFFERED
+                move.b  \fx+FX_TARGET(a0),d1
+                move.w  #\vector,d4
+                bsr.w   ymxr_eone
+                .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  \fx+FX_TARGET(a0),ONE_SEL(a5)
                 move.b  (a4),ONE_VAL(a5)
                 move.l  a5,\vector.w
                 move.w  (sp)+,sr
+                .endif
                 move.l  a4,\fx+FX_FIRST(a0)
                 move.b  #1,\fx+FX_SHAPE(a0)
+                .if     YMXR_BUFFERED&YMXR_MAP
+                sf      \fx+FX_BLOOK(a0)        ; the identity's handler
+                .endif
                 bclr    #5,d2
                 bra.w   \{tick}_rate
                 EENDPIECE one,_3,\fx
@@ -390,8 +428,14 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  ymxr_htab+(LOOK_KINDS*((\fx-WS_FX)/FX_SIZE))(pc),d5 ; lookup kind, the page byte
                 move.w  #\vector,d1             ; of its page 0 and the vector
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                .if     YMXR_BUFFERED
+                move.l  a2,-(sp)                ; the slot, which the routine
+                .endif                          ; leaves at the chip
 \{tick}_lcall   equ     *                       ; aimed at ymxr_copylook in a
                 bsr.w   ymxr_lstart             ; tune that copies from frame
+                .if     YMXR_BUFFERED
+                movea.l (sp)+,a2
+                .endif
                 bclr    #5,d2
                 bra.w   \{tick}_rate
 ; Remap entry (SPEC.md 1.10.2). Init redirects _unset here for a tune
@@ -410,14 +454,24 @@ q\{ct}:         bra.w   \{tick}_done
 ; ymxr_remap's.
 \{tick}_remap:  lea     \fx(a0),a3              ; the record and the effect
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                .if     YMXR_BUFFERED
+; The buffered player reads the select the frames left in the record,
+; bits 2 to 0 for every timer (sync.S, SBUSY).
+                move.b  FX_SELECT(a3),d0
+                .else
                 move.b  \ctrl.w,d0              ; the timer's control register
+                .endif
                 tst.b   FX_LOK(a3)
                 beq.s   \{tick}_rslow
                 move.b  d1,FX_MAP(a3)           ; the kept mapping
                 tst.b   d2                      ; the select bits, as they were
                 bmi.s   \{tick}_rreset          ; before the reset where the
                                                 ; row resets the timer
+                .if     YMXR_BUFFERED
+\{tick}_rrun:   and.b   #7,d0
+                .else
 \{tick}_rrun:   and.b   #255-\keep,d0
+                .endif
                 beq.s   \{tick}_remapped        ; a stopped timer
                 cmp.b   FX_RUN(a3),d1
                 beq.s   \{tick}_remapped        ; the mapping it runs
@@ -428,18 +482,39 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  0(a5,d1.w),d0           ; fill kind, 0 outside it
                 beq.s   \{tick}_rmiss
 \{tick}_rhigh:  add.b   FX_LHIGH(a3),d0         ; its page byte
+                .if     YMXR_BUFFERED
+; The buffered player appends the write, move.b #page,(page byte).l,
+; which the play call makes.
+\{tick}_rpage:  move.w  #$13FC,(a6)+
+                move.w  d0,(a6)+
+                move.l  FX_LBYTE(a3),(a6)+
+                .else
                 movea.l FX_LBYTE(a3),a5
 \{tick}_rpage:  move.b  d0,(a5)                 ; one write, which no tick
+                .endif
 \{tick}_remapped:                               ; splits
                 bra.w   \{tick}_rate
 \{tick}_rreset: btst    #6,d2
                 beq.s   \{tick}_rrun
                 move.b  d3,d0
                 bra.s   \{tick}_rrun
+                .if     YMXR_BUFFERED
+; The slow remap and the move to the identity are stage 2b-2's: the
+; routines of the player without the ring, the slot in a2 kept around
+; them.
+\{tick}_rid:    move.l  a2,-(sp)
+                bsr.w   ymxr_rmove              ; past the tests above
+                bra.s   \{tick}_rback
+\{tick}_rslow:  move.l  a2,-(sp)
+                bsr.w   ymxr_remap
+\{tick}_rback:  movea.l (sp)+,a2
+                bra.w   \{tick}_rate
+                .else
 \{tick}_rid:    bsr.w   ymxr_rmove              ; past the tests above
                 bra.w   \{tick}_rate
 \{tick}_rslow:  bsr.w   ymxr_remap
                 bra.w   \{tick}_rate
+                .endif
 ; Outside the pages: the fallback page of the bank the instance does not
 ; read, filled where it has another transformation or fill kind, its
 ; page 2 times the bank plus the page in the bank.
@@ -479,7 +554,11 @@ q\{ct}:         bra.w   \{tick}_done
 ; below.
 \{tick}_rmk:    btst    #6,d2
                 beq.w   \{tick}_kept
+                .if     YMXR_BUFFERED
+                move.b  \fx+FX_SELECT(a0),d3    ; the select in the record
+                .else
                 move.b  \ctrl.w,d3
+                .endif
                 .if     YMXR_DEFER
                 btst    #3,d2
                 bne.w   \{tick}_kept
@@ -555,8 +634,17 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
 
                 PIECE   \{eff}_5
-\{tick}_stop:   andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
+\{tick}_stop:
+                .if     YMXR_BUFFERED
+                EANDI   \keep,\ctrl
+                EMBI    255-(1<<\bit),\ier+4
+; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
+; reset sets it at _sel, after its stop at _rstop.
+                clr.b   \fx+FX_SELECT(a0)
+                .else
+                andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
                 move.b  #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
+                .endif
 \{tick}_rate:   READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
@@ -570,19 +658,38 @@ q\{ct}:         bra.w   \{tick}_done
                 btst    #4,d2
                 bne.s   .cnt\~
                 move.b  \fx+FX_COUNT(a0),d1
-.cnt\~:         move.b  d1,\data.w
+.cnt\~:
+                .if     YMXR_BUFFERED
+                EMB     d1,\data
+                .else
+                move.b  d1,\data.w
+                .endif
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.s   \{tick}_sel
 .live\~:        tst.b   d1
+                .if     YMXR_BUFFERED
+                beq.w   \{tick}_done
+                EMB     d1,\data
+                .else
                 beq.s   \{tick}_done
                 move.b  d1,\data.w            ; the count, the timer running on
+                .endif
                 move.b  d1,\fx+FX_COUNT(a0)
+                .if     YMXR_BUFFERED
+                bra.w   \{tick}_done
+                .else
                 bra.s   \{tick}_done
+                .endif
 .set\~:         tst.b   d1
                 bne.s   .put\~
                 btst    #4,d2                 ; a count of 0, marked a value
                 beq.s   \{tick}_sel
-.put\~:         move.b  d1,\data.w
+.put\~:
+                .if     YMXR_BUFFERED
+                EMB     d1,\data
+                .else
+                move.b  d1,\data.w
+                .endif
                 move.b  d1,\fx+FX_COUNT(a0)
 ; The select, from bits 2 to 0 of the control column. In a tune that syncs
 ; a voice init writes a bsr.w and a bne.s to _done over these two
@@ -603,6 +710,20 @@ q\{ct}:         bra.w   \{tick}_done
 ; the timer's alone, so one move writes it and no interrupt can fall
 ; inside an instruction; Timers C and D share theirs, and only there
 ; does the read, the mask and the or run at level 7.
+                .if     YMXR_BUFFERED
+; The buffered player reads the shared register at play (buffer.S,
+; ymxr_pcd).
+                .if     \shared
+                .if     (\ctrl)<>$FFFFFA1D
+                .error  "the shared control register is apart from ymxr_pcd's"
+                .endif
+                ECALL   ymxr_pcd
+                move.b  #\keep,(a6)+
+                move.b  d1,(a6)+
+                .else
+                EMB     d1,\ctrl
+                .endif
+                .else
                 .if     \shared
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -614,6 +735,7 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 move.b  d1,\ctrl.w
                 .endif
+                .endif
                 btst    #5,d2                 ; the place's reset, on the
                 beq.s   \{tick}_done                ; handler the effect runs
                 tst.b   \fx+FX_SHAPE(a0)
@@ -624,11 +746,24 @@ q\{ct}:         bra.w   \{tick}_done
                 .else                           ; is the one the vector
                 lea     \sq(pc),a5              ; names
                 .endif
+                .if     YMXR_BUFFERED
+                move.w  #$13FC,(a6)+            ; move.b #row 0,(SQ_VAL).l
+                .if     YMXR_MAP
+                move.b  \fx+FX_LEVEL(a0),d0     ; row 0's level
+                .else
+                movea.l \fx+FX_FIRST(a0),a3
+                move.b  (a3),d0
+                .endif
+                move.w  d0,(a6)+
+                pea     SQ_VAL(a5)
+                move.l  (sp)+,(a6)+
+                .else
                 .if     YMXR_MAP
                 move.b  \fx+FX_LEVEL(a0),SQ_VAL(a5) ; row 0's level, one
                 .else                           ; write, which no tick splits
                 movea.l \fx+FX_FIRST(a0),a3
                 move.b  (a3),SQ_VAL(a5)
+                .endif
                 .endif
                 bra.s   \{tick}_done
 ; The place's reset on a handler of several columns, in the routine every
@@ -647,11 +782,30 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
 
 \{tick}_place:
+                .if     YMXR_BUFFERED&YMXR_MAP
+                lea     \fx(a0),a3              ; the running handler, out of
+                moveq   #(\fx-WS_FX)/FX_SIZE,d5 ; the model (buffer.S,
+                bsr.w   ymxr_brun               ; ymxr_brun)
+                .else
                 .if     YMXR_DEFER|YMXR_MAP
                 movea.l \vector.w,a5
                 .else
                 lea     \tick(pc),a5
                 .endif
+                .endif
+                .if     YMXR_BUFFERED
+                move.l  \fx+FX_FIRST(a0),d1     ; one write, which no tick
+                lea     TICK_PTR(a5),a3         ; splits
+                .if     YMXR_PCREL
+                sub.l   a3,d1
+                move.w  #$33FC,(a6)+            ; move.w #place,(TICK_PTR).l
+                move.w  d1,(a6)+
+                .else
+                move.w  #$23FC,(a6)+            ; move.l #place,(TICK_PTR).l
+                move.l  d1,(a6)+
+                .endif
+                move.l  a3,(a6)+
+                .else
                 .if     YMXR_PCREL
                 move.l  \fx+FX_FIRST(a0),d1
                 lea     TICK_PTR(a5),a3
@@ -659,6 +813,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d1,TICK_PTR(a5)
                 .else
                 move.l  \fx+FX_FIRST(a0),TICK_PTR(a5)
+                .endif
                 .endif
 \{tick}_done:
                 .endm

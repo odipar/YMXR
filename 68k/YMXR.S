@@ -87,15 +87,22 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
                 .include "player/pieces.S"
                 .endif
                 .include "player/columns.S"
+                .if     YMXR_BUFFERED
+                .include "player/emits.S"
+                .endif
                 .include "player/effect.S"
                 .include "player/ticks.S"
                 .include "player/lookup_ticks.S"
 
 ; ---------------------------------------------------------------- calls
 
-                bra.w   YMXR_init
+ymxr_base:      bra.w   YMXR_init
                 bra.w   YMXR_play
                 bra.w   YMXR_stop
+                .if     YMXR_BUFFERED
+                bra.w   YMXR_advance
+                .include "player/buffer.S"
+                .endif
 
                 .include "player/init.S"
                 .include "player/stop.S"

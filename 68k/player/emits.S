@@ -1,0 +1,138 @@
+; emits.S - the macros of the buffered player's advance that append one
+; of a frame's writes to the code of the slot it writes, at a6 (buffer.S).
+; The play call runs that code inside its call: an MFP register through
+; its absolute word address, a place's reset through a1, which the code
+; loads with the handler's address first, and a start through the call
+; of a writer of the play call's, with the start's values after the
+; call. A byte's immediate is the low byte of its word, which the 68000
+; reads; the high byte is the register's other byte and is not read.
+
+; Level 7 for the writes that follow, as the player without the ring
+; makes a start's writes in one window: move.w sr,-(sp), ori.w #$0700,sr.
+                .macro  ELOCK
+                move.l  #$40E7007C,(a6)+
+                move.w  #$0700,(a6)+
+                .endm
+
+; The level back: move.w (sp)+,sr.
+                .macro  EUNLOCK
+                move.w  #$46DF,(a6)+
+                .endm
+
+; move.b #val,addr.w: the low byte of data register \val into an MFP
+; register.
+                .macro  EMB     val,addr
+                move.w  #$11FC,(a6)+
+                move.w  \val,(a6)+
+                move.w  #(\addr)&$FFFF,(a6)+
+                .endm
+
+; The same of a constant byte.
+                .macro  EMBI    imm,addr
+                move.l  #$11FC0000|((\imm)&$FF),(a6)+
+                move.w  #(\addr)&$FFFF,(a6)+
+                .endm
+
+; andi.b #imm,addr.w.
+                .macro  EANDI   imm,addr
+                move.l  #$02380000|((\imm)&$FF),(a6)+
+                move.w  #(\addr)&$FFFF,(a6)+
+                .endm
+
+; lea (handler).l,a1, the handler's address in address register \areg.
+                .macro  EHANDLER areg
+                move.w  #$43F9,(a6)+
+                move.l  \areg,(a6)+
+                .endm
+
+; move.w #val,\at(a1).
+                .macro  EW1     val,at
+                move.w  #$337C,(a6)+
+                move.w  \val,(a6)+
+                move.w  #\at,(a6)+
+                .endm
+
+; A place at \at of the handler at a1 at its row 0, which a place's reset
+; writes: row 0's address in \dn, clobbered.
+                .macro  EPLACE0 dn,at
+                .if     YMXR_PCREL
+                sub.l   a5,\dn
+                sub.l   #\at,\dn
+                move.w  #$337C,(a6)+
+                move.w  \dn,(a6)+
+                .else
+                move.w  #$237C,(a6)+
+                move.l  \dn,(a6)+
+                .endif
+                move.w  #\at,(a6)+
+                .endm
+
+; jsr to(a4): a routine of the play call's (buffer.S).
+                .macro  ECALL   to
+                move.l  #$4EAC0000+\to-ymxr_base,(a6)+
+                .endm
+
+; One column's values of a start of a source of several columns
+; (start.S, WSLOT; buffer.S, ymxr_pw): the register the map names for the
+; slot, the column's place at row 0, and its loop cell; its place at row
+; 0 into the effect's record. a2 the target's row of the map, d1 the
+; stride, d0 the loop cell, a4 the first row, a5 the handler, a3 the
+; record; d4 and d5 clobbered.
+                .macro  EWDATA  ptr,first,at
+                move.b  \at(a2),d4              ; the register it selects
+                move.w  d4,(a6)+
+                moveq   #0,d5
+                move.b  \at+1(a2),d5            ; the column this slot writes
+                mulu    d1,d5                   ; where it is from column 0
+                move.l  d0,d4                   ; the column's loop cell, or
+                beq.s   .none\~                 ; 0 where the source plays
+                add.l   d5,d4                   ; once
+.none\~:        add.l   a4,d5                   ; the place at row 0, kept for
+                move.l  d5,\first(a3)           ; the place's reset
+                .if     YMXR_PCREL
+                sub.w   a5,d5
+                sub.w   #\ptr,d5
+                move.w  d5,(a6)+
+                tst.l   d4
+                beq.s   .once\~
+                sub.w   a5,d4
+                sub.w   #\ptr,d4
+.once\~:        move.w  d4,(a6)+
+                .else
+                move.l  d5,(a6)+
+                move.l  d4,(a6)+
+                .endif
+                .endm
+
+; The loop word of a start's values: LOOPW where d0, the loop cell, is a
+; row, and \once where the source plays once.
+                .macro  EWLOOP  once
+                tst.l   d0
+                bne.s   .l\~
+                move.w  #\once,(a6)+
+                bra.s   .d\~
+.l\~:           move.w  #LOOPW,(a6)+
+.d\~:
+                .endm
+
+; The place's reset of one column (start.S, WPLACE): its place at row 0,
+; out of the effect's record at a3, into the handler at a1, a5 its
+; address. d0 clobbered.
+                .macro  EWPLACE first,ptr
+                move.l  \first(a3),d0
+                EPLACE0 d0,\ptr
+                .endm
+
+; The last row's place of a counted handler at row 0 (start.S, WLAST):
+; the first place's word, as EPLACE0 writes it at TICK_PTR, plus R - 1,
+; into \lastp. d0 clobbered.
+                .macro  EWLAST  lastp
+                move.l  FX_FIRST(a3),d0
+                .if     YMXR_PCREL
+                sub.l   a5,d0
+                sub.l   #TICK_PTR,d0
+                .endif
+                add.w   FX_ROWS+2(a3),d0
+                subq.w  #1,d0
+                EW1     d0,\lastp
+                .endm

@@ -120,3 +120,16 @@ LOOPW           equ     $33FC           ; move.w #imm,abs.l
 LOOPW           equ     $23FC           ; move.l #imm,abs.l
                 .endif
 CELL_STRIDE     equ     6+CELL_SIZE
+; The buffered player (BINARIES.md 2.12): an advance runs the frame
+; procedure ahead of play and writes each frame into a slot of a ring, as
+; the register block and the 68000 code of the frame's other writes; the
+; play call executes one slot. Off unless the assembly defines it (rmac
+; -dYMXR_BUFFERED=1). Stage 2b of the design adds the lookup
+; (YMXR_MAP=1); the deferred start is left to stage 4.
+                .if     ^^defined YMXR_BUFFERED
+                .else
+YMXR_BUFFERED   equ     0
+                .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                .error  "YMXR_BUFFERED=1 is assembled without YMXR_DEFER"
+                .endif

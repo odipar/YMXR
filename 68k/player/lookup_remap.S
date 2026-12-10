@@ -2,8 +2,14 @@
 ; the source moved between identity and lookup handlers, and a pending
 ; hook moved with it.
 
-; Each timer's select bits in its control register, by effect.
+; Each timer's select bits in its control register, by effect. The
+; buffered player reads the select the frames left in the record, bits 2
+; to 0 for every timer (effect.S, _remap).
+                .if     YMXR_BUFFERED
+ymxr_sels:      dc.b    $07,$07,$07,$07
+                .else
 ymxr_sels:      dc.b    $07,$07,$07,$70
+                .endif
 
 ; Remap (SPEC.md 1.10.2). Inputs: d1=mapping number 0 to 127, d4=effect,
 ; a3 its record, d0 its timer's control register, d2=control byte,
@@ -43,6 +49,18 @@ ymxr_remap:     move.b  d1,FX_MAP(a3)           ; the kept mapping
 ; the kept mapping written, the timer running and no start pending.
 .moved:
 ymxr_rmove      equ     *
+                .if     YMXR_BUFFERED
+; The buffered player reads the running handler out of the model
+; (buffer.S, ymxr_brun) and appends the remap's writes to the frame's
+; code at a6.
+                movem.l d2/d6-d7/a1,-(sp)
+                move.w  d4,d6                   ; the effect
+                move.b  FX_RUN(a3),d7
+                move.b  d1,FX_RUN(a3)
+                move.w  d4,d5
+                bsr.w   ymxr_brun               ; a5 the running handler
+                moveq   #0,d4                   ; and its bank
+                .else
                 movem.l d2/d6-d7/a1/a6,-(sp)
                 .if     YMXR_DEFER
                 move.w  sr,-(sp)
@@ -93,6 +111,7 @@ ymxr_rmove      equ     *
                 moveq   #1,d4
 .bank:
                 .endif
+                .endif
                 move.b  FX_SHAPE(a3),d0
                 bmi     .square
                 cmp.b   #1,d0
@@ -106,12 +125,26 @@ ymxr_rmove      equ     *
                 lea     ymxr_kinds(pc),a2
                 adda.w  d0,a2
                 move.b  KD_FILL(a2),d5
+                .if     YMXR_BUFFERED
+; The buffered player's shape SHAPE_SYNCED is the handler of a target of
+; a sync, past the marked shapes, and the model has the running handler's
+; first register.
+                cmp.b   #7,FX_SHAPE(a3)         ; a marked source on a counted
+                bcs.s   .unmarked               ; kind, under a cut
+                cmp.b   #SHAPE_SYNCED,FX_SHAPE(a3)
+                bcs.w   .marked
+.unmarked:      cmp.w   #1,d2                   ; a counted source on setR7
+                bne.s   .kind                   ; writes the ports' bits: R7
+                cmp.b   #7,FX_BSEL(a3)          ; in the running handler
+                bne.s   .kind
+                .else
                 cmp.b   #7,FX_SHAPE(a3)         ; a marked source on a counted
                 bcc.w   .marked                 ; kind, under a cut
                 cmp.w   #1,d2                   ; a counted source on setR7
                 bne.s   .kind                   ; writes the ports' bits: R7
                 cmp.b   #7,TICK_SEL(a5)         ; in the running handler, as
                 bne.s   .kind                   ; ymxr_kindof reads it
+                .endif
                 moveq   #2,d5
 .kind:
                 .if     YMXR_DEFER
@@ -119,7 +152,7 @@ ymxr_rmove      equ     *
                 bne     .pfill
                 .endif
                 bsr     ymxr_page               ; d0 the page
-.held:          moveq   #0,d1                   ; the cache: the fill kind's
+.cache:         moveq   #0,d1                   ; the cache: the fill kind's
                 move.b  d5,d1                   ; table,
                 add.w   d1,d1
                 add.w   d1,d1
@@ -150,12 +183,24 @@ ymxr_rmove      equ     *
                 beq.s   .tolook
                 lea     0(a5,d1.w),a4           ; the page byte, cached
                 move.l  a4,FX_LBYTE(a3)
+                .if     YMXR_BUFFERED
+                move.w  #$13FC,(a6)+            ; move.b #page,(page byte).l
+                move.w  d0,(a6)+
+                move.l  a4,(a6)+
+                .else
                 move.b  d0,(a4)                 ; one write, which no tick
+                .endif
                 bra     .done                   ; splits
 .tolook:        bsr     ymxr_at                 ; the instance, its page byte
                 lea     0(a4,d1.w),a1           ; cached, and written before
                 move.l  a1,FX_LBYTE(a3)         ; the vector names it
+                .if     YMXR_BUFFERED
+                move.w  #$13FC,(a6)+            ; move.b #page,(page byte).l
+                move.w  d0,(a6)+
+                move.l  a1,(a6)+
+                .else
                 move.b  d0,(a1)
+                .endif
                 movea.l a2,a1                   ; names it
                 move.w  d3,d0
                 mulu    #KD_SIZE,d0
@@ -164,7 +209,12 @@ ymxr_rmove      equ     *
                 .if     YMXR_DEFER
                 move.w  d2,-(sp)                ; the kind, to hook after the
                 .endif                          ; move writes the loop word
+                .if     YMXR_BUFFERED
+                st      FX_BLOOK(a3)            ; the model: the instance, and
+                bsr.w   ymxr_emove              ; the move appended
+                .else
                 bsr     ymxr_move
+                .endif
                 .if     YMXR_DEFER
                 move.w  (sp)+,d0
                 bsr     ymxr_rehook
@@ -184,7 +234,12 @@ ymxr_rmove      equ     *
                 .if     YMXR_DEFER
                 move.w  d3,-(sp)                ; the kind, to hook after the
                 .endif                          ; move writes the loop word
+                .if     YMXR_BUFFERED
+                sf      FX_BLOOK(a3)            ; the model: the identity's
+                bsr.w   ymxr_emove              ; handler, and the move
+                .else                           ; appended
                 bsr     ymxr_move
+                .endif
                 .if     YMXR_DEFER
                 move.w  (sp)+,d0
                 bsr     ymxr_rehook
@@ -198,7 +253,7 @@ ymxr_rmove      equ     *
                 bsr     ymxr_page
                 ori.w   #$0700,sr
                 cmpa.l  (a6),a5
-                beq     .held
+                beq     .cache
                 bsr.w   ymxr_take
                 move.w  (sp),sr
                 move.b  FX_MAP(a3),d1
@@ -225,6 +280,16 @@ ymxr_rmove      equ     *
 .levels:        move.b  d1,FX_LEVEL(a3)
                 move.b  d1,d4
                 eor.b   d3,d4
+                .if     YMXR_BUFFERED
+; The buffered player appends the call of ymxr_psq (buffer.S), which
+; reads bit 7 at play: the square, the mask, row 1's level and row 0's.
+                ECALL   ymxr_psq
+                move.l  a5,(a6)+
+                move.b  d4,(a6)+
+                move.b  d3,(a6)+
+                move.w  d1,(a6)+
+                bra.s   .done
+                .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  d4,SQ_MASK(a5)
@@ -238,6 +303,7 @@ ymxr_rlevel     equ     *                       ; between the mask and the
 .row0:          move.b  d1,SQ_VAL(a5)
                 move.w  (sp)+,sr
                 bra.s   .done
+                .endif
 ; A source of one row: its entry, one write.
 .one:           movea.l FX_FIRST(a3),a4
                 move.b  (a4),d1
@@ -248,12 +314,24 @@ ymxr_rlevel     equ     *                       ; between the mask and the
                 move.b  d1,d0
                 bsr     ymxr_entry
                 move.b  d0,d1
-.put:           move.b  d1,ONE_VAL(a5)
+.put:
+                .if     YMXR_BUFFERED
+                move.w  #$13FC,(a6)+            ; move.b #entry,(ONE_VAL).l
+                move.w  d1,(a6)+
+                pea     ONE_VAL(a5)
+                move.l  (sp)+,(a6)+
+                .else
+                move.b  d1,ONE_VAL(a5)
+                .endif
 .done:
                 .if     YMXR_DEFER
                 move.w  (sp)+,sr
                 .endif
+                .if     YMXR_BUFFERED
+                movem.l (sp)+,d2/d6-d7/a1
+                .else
                 movem.l (sp)+,d2/d6-d7/a1/a6
+                .endif
                 lea     YM_SELECT.w,a2
                 rts
 ; The marked form of the kind's page (ymxr_xfill), the piece cut_2 of the

@@ -168,3 +168,13 @@
                 LCHECK  ymxr_lh3b,ymxr_ref3,ymxr_bank1,ymxr_bank1end
                 LTWIN   ymxr_lh3
                 .endif
+                .if     YMXR_BUFFERED
+; The buffered player's offsets of the handlers of several columns
+; (start.S, BWCOL), past the handlers here. ymxr_pl0 reads a lookup
+; kind's descriptor at a word's displacement from the core's first byte
+; (buffer.S).
+                BWCOL
+                .if     (ymxr_kinds-ymxr_base+(LOOK_KINDS*KD_SIZE))>32767
+                .error  "a lookup kind's descriptor is past a word's displacement from ymxr_base"
+                .endif
+                .endif

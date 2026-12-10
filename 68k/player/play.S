@@ -1,6 +1,29 @@
 ; play.S - YMXR_play, the frame procedure it runs inline, and the tables
 ; init reads to patch the frame's read sites.
 
+                .if     YMXR_BUFFERED
+; The advance (BINARIES.md 2.12): the frame procedure for the next row,
+; into the slot at the write index, a0 the workspace. d0.l 1 where it
+; wrote a frame, 0 where the ring is full or the frame of the end of the
+; tune is written. d0-d5 and a0-a5 clobbered, d6, d7 and a6 kept. Busy
+; is set for as long as it runs, so a play call that finds the ring empty
+; runs no advance inside this one. Each address of the header and the
+; ring is an immediate init writes (buffer.S, ymxr_bring).
+YMXR_advance:
+ymxr_bsy1:      st      ($12345678).l           ; busy
+ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
+ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
+                adda.w  d0,a3                   ; the slot
+                tst.l   WS_ROWS(a0)
+                beq     ymxr_bend
+                move.w  BS_NEXT(a3),d0          ; the ring is full where the
+ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
+                beq     ymxr_bfull              ; slot play reads next
+                move.l  a6,-(sp)
+                movea.l a3,a2                   ; the slot, which the effects
+                lea     BS_CODE(a3),a6          ; keep, and its code
+                movea.l WS_STATE+IM_POINTER(a0),a1  ; the row
+                .else
 YMXR_play:
                 tst.l   WS_ROWS(a0)
                 beq     ymxr_over
@@ -17,6 +40,7 @@ YMXR_play:
                 movea.l WS_STATE+IM_POINTER(a0),a1  ; the row this call
                 lea     YM_SELECT.w,a2          ; writes, where the advance
                                                 ; before it left the image
+                .endif
 
 ; ---------------------------------------------------------------- frame
 
@@ -39,6 +63,13 @@ ymxr_frame:
 ; 4: the tone periods. Steps 4 to 8 are between this label and
 ; ymxr_played, where the rig counts what the register columns cost.
 ymxr_regs:
+                .if     YMXR_BUFFERED
+; The register block of the slot a2: a3 its words, d3 -6 times their
+; count. In a tune that syncs a voice init writes a branch to the sync's
+; register steps over the lea (sync.S, ymxr_syncinit).
+                lea     BS_WORDS(a2),a3
+                moveq   #0,d3
+                .endif
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
@@ -60,7 +91,7 @@ ymxr_noise:     WRITE   _6,$0600
                 or.b    #YM_PORTS,d1
                 move.w  #$0700,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMW     d0
 .no7:
 ; 8: the shape, read above into d2: a row that leaves the column 0
 ; leaves its set bit clear.
@@ -68,7 +99,7 @@ ymxr_noise:     WRITE   _6,$0600
                 bpl.s   ymxr_played
                 move.w  #$0D00,d1
                 move.b  d2,d1
-                movep.w d1,(a2)
+                YMW     d1
 
 ; The row is written: the claim list's entries of the row are performed
 ; now (SPEC.md 3.6, 4.2), and the next row is read, after every write this
@@ -78,6 +109,56 @@ ymxr_noise:     WRITE   _6,$0600
 ; the rows to the last, where it has one: R less the row of this call,
 ; which an entry's key is for the call of its row (ymxr_clkey).
 ymxr_played:
+                .if     YMXR_BUFFERED
+; The claim list's entries of the row, made at play from the frame's code
+; after the frame's other writes in the code (ymxr_clrun); then the
+; code's end.
+                PIECE   claims_1
+ymxr_clsite:    bra.w   ymxr_clpast
+                cmp.l   WS_CLAIM+CL_KEY(a0),d0
+                bne.w   ymxr_clpast
+                bsr.w   ymxr_clrun
+                ENDPIECE claims_1
+ymxr_clpast:    move.w  #$4ED5,(a6)+            ; jmp (a5)
+; The slot is written: its count, and the write index past it, which
+; play reads; then the rows to the last, and the next row read.
+                move.w  d3,BS_COUNT(a2)
+ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
+                subq.l  #1,WS_ROWS(a0)
+                bne.s   .next
+                move.l  WS_R(a0),d0             ; the last row: the loop's
+                sub.l   WS_RR(a0),d0            ; rows, or none
+                move.l  d0,WS_ROWS(a0)
+                beq.s   ymxr_bread              ; none: no row to read
+.next:          lea     WS_STATE(a0),a6
+ymxr_call:      jsr     ($12345678).l           ; the advance's address,
+                                                ; resolved at init
+ymxr_bread:     movea.l (sp)+,a6
+ymxr_bsy2:      sf      ($12345678).l           ; busy
+                moveq   #1,d0
+                rts
+; The ring is full: no frame.
+ymxr_bfull:
+ymxr_bsy3:      sf      ($12345678).l
+                moveq   #0,d0
+                rts
+; The tune has played its last row: one frame of its end, whose register
+; block's address is 0 and whose code returns -1 from the play call, then
+; no frame (buffer.S, ymxr_bended).
+ymxr_bend:      tst.b   WS_BUF+BF_ENDED(a0)
+                bne.s   ymxr_bfull
+                move.w  BS_NEXT(a3),d0
+ymxr_bri2:      cmp.w   ($12345678).l,d0
+                beq.s   ymxr_bfull
+                st      WS_BUF+BF_ENDED(a0)
+                clr.l   BS_BLOCK(a3)
+                clr.w   BS_COUNT(a3)
+                move.l  #$4EEC0000+ymxr_bended-ymxr_base,BS_CODE(a3)  ; jmp (d16,a4)
+ymxr_bwi3:      move.w  d0,($12345678).l
+ymxr_bsy4:      sf      ($12345678).l
+                moveq   #1,d0
+                rts
+                .else
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
                 cmp.l   WS_CLAIM+CL_KEY(a0),d0
@@ -111,12 +192,50 @@ ymxr_return:
                 rts
 ymxr_over:      moveq   #-1,d0
                 rts
+                .endif
 
 ; The entries of this call's row (SPEC.md 3.6, 4.2), a0 the workspace:
 ; each performed in the list's order through ymxr_clto, then the key of
 ; the next entry read (ymxr_clkey); then every select mask as the claims
 ; set it. d0 to d3 and a1 to a3 clobbered.
                 PIECE   claims_4
+                .if     YMXR_BUFFERED
+; The buffered variant, from the advance after the register steps: each
+; entry appended to the frame's code as a call of ymxr_bclaim (buffer.S),
+; which makes it at play, and the claims the frames leave kept for the
+; select masks. d3, a2 and a6 kept; d0 to d2, a1 and a3 clobbered.
+ymxr_clrun:     movem.l d3/a2,-(sp)             ; the count and the slot
+                movea.l WS_CLAIM+CL_PLACE(a0),a1
+ymxr_clentry:   moveq   #0,d1
+                move.b  5(a1),d1                ; 0 a claim, 1 a restore,
+                add.b   d1,d1                   ; four entries on
+                add.b   d1,d1
+                add.b   4(a1),d1                ; and the effect
+                move.w  #$7200,d0               ; moveq #d1,d1
+                move.b  d1,d0
+                move.w  d0,(a6)+
+                move.l  #$4EAC0000+ymxr_bclaim-ymxr_base,(a6)+  ; jsr (d16,a4)
+                bclr    #2,d1
+                bne.s   .restore
+                bset    d1,WS_BUF+BF_CLAIMS(a0)
+                move.w  d1,d0                   ; a claim stops the timer:
+                mulu    #FX_SIZE,d0             ; the effect's select 0
+                lea     WS_FX+FX_SELECT(a0),a3  ; (sync.S, SBUSY)
+                clr.b   (a3,d0.w)
+                bra.s   ymxr_clback
+.restore:       bclr    d1,WS_BUF+BF_CLAIMS(a0)
+ymxr_clback:    addq.l  #CL_ENTRY,a1
+                cmpa.l  WS_CLAIM+CL_END(a0),a1
+                beq.s   .key
+                move.l  WS_R(a0),d0
+                sub.l   (a1),d0
+                cmp.l   WS_ROWS(a0),d0
+                beq.s   ymxr_clentry
+.key:           bsr.w   ymxr_clkey
+                bsr.w   ymxr_clmasks
+ymxr_clmasked:  movem.l (sp)+,d3/a2
+                rts
+                .else
 ymxr_clrun:     move.l  a6,-(sp)
                 movea.l a0,a6
                 movea.l WS_CLAIM+CL_PLACE(a6),a1
@@ -141,6 +260,7 @@ ymxr_clback:    addq.l  #CL_ENTRY,a1
                 bsr.w   ymxr_clmasks
 ymxr_clmasked:  movea.l (sp)+,a6
                 rts
+                .endif
 ; Each effect's claim, then each effect's restore, from the table.
 ymxr_clto:      dc.w    ymxr_claim0-ymxr_clto,ymxr_claim1-ymxr_clto
                 dc.w    ymxr_claim2-ymxr_clto,ymxr_claim3-ymxr_clto
@@ -241,7 +361,11 @@ ymxr_restore3:  move.w  sr,-(sp)
 ; tune copies from frame as well. a0 the workspace; d0, d1 and a3
 ; clobbered.
                 PIECE   claims_5
+                .if     YMXR_BUFFERED
+ymxr_clmasks:   move.b  WS_BUF+BF_CLAIMS(a0),d0
+                .else
 ymxr_clmasks:   move.b  WS_CLAIM+CL_CLAIMS(a0),d0
+                .endif
                 lea     ymxr_timers+6(pc),a3
                 SELMASK 0,$07,0
                 SELMASK 1,$07,8
@@ -252,14 +376,22 @@ ymxr_clmasks:   move.b  WS_CLAIM+CL_CLAIMS(a0),d0
                 SELBUSY 0,$07,ymxr_sbusy_0
                 SELBUSY 1,$07,ymxr_sbusy_1
                 SELBUSY 2,$07,ymxr_sbusy_2
+                .if     YMXR_BUFFERED
+                SELBUSY 3,$07,ymxr_sbusy_3      ; the select as the row sets it
+                .else
                 SELBUSY 3,$70,ymxr_sbusy_3
+                .endif
                 ENDPIECE claimsync_1
                 .if     YMXR_MAP
                 PIECE   claimcopysync_1
                 SELBUSY 0,$07,ymxr_tbusy_0
                 SELBUSY 1,$07,ymxr_tbusy_1
                 SELBUSY 2,$07,ymxr_tbusy_2
+                .if     YMXR_BUFFERED
+                SELBUSY 3,$07,ymxr_tbusy_3
+                .else
                 SELBUSY 3,$70,ymxr_tbusy_3
+                .endif
                 ENDPIECE claimcopysync_1
                 .endif
                 PIECE   claims_6

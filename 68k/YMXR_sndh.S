@@ -14,6 +14,13 @@
 ; on it. A negative address leaves the timer's handlers ending in rte. A
 ; callback ends in rte. An init without the magic writes the rte back.
 ;
+; With the ring (YMXR_BUFFERED=1, BINARIES.md 2.12), init where d1.l and
+; d2.l are both 'YMXR' reads a4 as the ring's header and returns in a0
+; the address of the advance, which a host calls with d0.l frames: the
+; advance appends each where the ring has room and returns in d0.l the
+; frames appended, and preserves every other register. Without the magic
+; the ring is two slots in the workspace.
+;
 ; Init saves timer vectors, control and interrupt bits, and vector $60.
 ; Exit restores vector $60 and the implicit timers claimed by this tune.
 ; Timers outside the tune remain available to the host. Data registers
@@ -36,6 +43,7 @@
 ;          bit 4  optional lookups, YMXR_MAP=1; required by effects bit 5
 ;          bit 5  0; lazy claims, YMXR_LAZY=1, in release 0.26.0
 ;          bit 6  callbacks, YMXR_CALLBACKS=1
+;          bit 7  the ring, YMXR_BUFFERED=1
 ;   +24  state-byte offset: bit 0 while playing, bit 1 after a tune ends
 ;   +26  source-reach origin: first handler with lookup support, else 0
 ;   +28  patched subtune-table offset: word count, then one long per tune
@@ -58,6 +66,10 @@ YMXR_MAP        equ     0
                 .else
 YMXR_CALLBACKS  equ     0
                 .endif
+                .if     ^^defined YMXR_BUFFERED
+                .else
+YMXR_BUFFERED   equ     0
+                .endif
 
 ; The bounds of a piece, for the pieces of this code before the player's:
 ; each effect's claim of its timer and its put-back (doc/LINKER.md).
@@ -71,7 +83,7 @@ sndh_core:
                 dc.w    1
                 dc.w    YMXR_VERSION
                 dc.w    YMXR_FIXED
-                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)
+                dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)
                                         ; flags: monitor, lean, PC-relative,
                                         ; deferred start, optional lookup,
                                         ; callbacks
@@ -188,6 +200,30 @@ sndh_play:
 .done:          movem.l (sp)+,d0-d7/a0-a6
                 rts
 
+                .if     YMXR_BUFFERED
+; The advance, from the host's main loop: d0.l frames, each appended to
+; the ring where it has room, while the tune plays; d0.l the frames
+; appended. Every other register is preserved.
+sndh_advance:
+                movem.l d1-d7/a0-a6,-(sp)
+                move.l  d0,d7
+                moveq   #0,d6
+                lea     sndh_state(pc),a6
+                btst    #0,(a6)
+                beq.s   .done
+.frame:         subq.l  #1,d7
+                bmi.s   .done
+                bsr     sndh_workspace
+                movea.l a1,a0
+                bsr     YMXR_advance            ; keeps d6, d7 and a6
+                add.l   d0,d6
+                tst.l   d0
+                bne.s   .frame
+.done:          move.l  d6,d0
+                movem.l (sp)+,d1-d7/a0-a6
+                rts
+                .endif
+
 ; Exception 24, for as long as a tune plays: the acknowledge found no
 ; vector, and the tick it belonged to is one the player already cancelled.
 sndh_spurious:  rte
@@ -284,6 +320,17 @@ sndh_init:
                 adda.l  d0,a2
 .area:
                 .endif
+                .if     YMXR_BUFFERED
+; The ring's header: a4 where d1.l and d2.l were both MAGIC_YMXR at the
+; call, and otherwise 0, the ring of two slots in the workspace.
+                suba.l  a3,a3
+                cmpi.l  #MAGIC_YMXR,4(sp)       ; d1
+                bne.s   .ring
+                cmpi.l  #MAGIC_YMXR,8(sp)       ; d2
+                bne.s   .ring
+                movea.l 48(sp),a3               ; a4
+.ring:
+                .endif
                 bsr     YMXR_init
                 tst.l   d0
                 bpl.s   .playing
@@ -316,6 +363,14 @@ sndh_init:
                 ENDPIECE effect3_6
                 move.b  d2,sndh_claims-sndh_state(a6)
                 move.b  #1,(a6)
+                .if     YMXR_BUFFERED
+                cmpi.l  #MAGIC_YMXR,4(sp)       ; the advance's address in a0
+                bne.s   .done                   ; where the call passed the
+                cmpi.l  #MAGIC_YMXR,8(sp)       ; magic
+                bne.s   .done
+                lea     sndh_advance(pc),a1
+                move.l  a1,32(sp)
+                .endif
 .done:          movem.l (sp)+,d0-d7/a0-a6
                 rts
 

@@ -233,12 +233,35 @@ FX_LCUR         equ     52
 FX_LFB          equ     53
 FX_CUT          equ     54
 FX_CRUN         equ     55
+                .if     YMXR_BUFFERED
+; The buffered player's model of the running handler, which the advance
+; reads in place of the vector and the handler's first register (buffer.S,
+; ymxr_brun; lookup_kinds.S, ymxr_kindof): the first register as the
+; start wrote it at TICK_SEL, and $FF where the handler is the lookup
+; instance of the running source's kind, 0 where it is the handler of
+; FX_SHAPE through the identity. Init's clear of a record covers a long
+; at a time, so the record is a long's multiple.
+FX_BSEL         equ     56
+FX_BLOOK        equ     57
+FX_SIZE         equ     60
+WS_TRANS        equ     2296
+WS_BASE         equ     2300
+                .else
 FX_SIZE         equ     56
 WS_TRANS        equ     2280
 WS_BASE         equ     2284
                 .endif
+                .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_TRANS
                 .error  "the transformations' long is apart from the records"
+                .endif
+                .if     (FX_SIZE&3)<>0
+                .error  "an effect's record is off a long's multiple"
+                .endif
+                .if     YMXR_BUFFERED
+                .if     FX_BLOOK>=FX_SIZE
+                .error  "the model of the running handler is past an effect's record"
+                .endif
                 .endif
                 .if     FX_LN<>FX_LMAP
                 .error  "init's counts are apart from FX_LMAP"
@@ -279,7 +302,70 @@ CL_SIZE         equ     60              ; a long's multiple
 CL_ENTRY        equ     6               ; an entry of the list: its row, a
                                         ; long, its effect and its change
 WS_CLAIM        equ     WS_BASE
+                .if     YMXR_BUFFERED
+; A slot of the ring: the address of its register block, which init
+; writes, and 0 in the frame of the end of the tune; the register block
+; as 0.36.0 has it, the word 56, the count as -6 times the words after
+; it and room for 14 words, the register in the high byte and the value
+; in the low; the index of the slot after it, which init writes; then the
+; 68000 code of the frame's other writes, which ends in jmp (a5).
+BS_BLOCK        equ     0
+BS_MARK         equ     4
+BS_COUNT        equ     6
+BS_WORDS        equ     8
+BS_NEXT         equ     BS_WORDS+28
+BS_CODE         equ     BS_NEXT+2
+
+; A slot's bytes, the largest frame's (emits.S, buffer.S, sync.S): the
+; code of each effect's longest path, the reset's stop (12 bytes), a
+; start of a counted source of three columns under YMXR_PCREL=0 that
+; reads the row at play (62), a count (6) and the select (6), or in a
+; tune that syncs a voice the sync at a start in its place (16); the
+; writes of the frame's sync, the first words of four handlers of a
+; target of a sync (40) and the sync of three voices (36); each of the
+; eight entries a row of the claim list can have (6); and the code's last
+; instruction (2). The rig checks every frame against it (-advance).
+;
+; With the lookup, two paths of an effect go in place of the start, each
+; at its longest under YMXR_PCREL=0. A start through a transformation of
+; three columns that reads the row at play (buffer.S, ymxr_pl): the fill
+; of a fallback page (10), the call (4), the values ymxr_prow reads (12)
+; and the start's values (44). A remap from the identity to a lookup
+; instance in a row that resets the place: the fill (10), the write of
+; the page byte (8), the move (18) and the reset of three columns (44).
+FX_START        equ     62
+                .if     YMXR_MAP
+FX_FILL         equ     4+4+2
+FX_ROW          equ     4+4+4
+FX_MOVE         equ     4+4+4+2+2+2
+FX_RESET        equ     6+6+(3*(4+CELL_SIZE))+6+2
+FX_LOOK         equ     FX_FILL+4+FX_ROW+2+4+2+2+2+(3*(2+(2*CELL_SIZE)))+2
+FX_REMAP        equ     FX_FILL+8+FX_MOVE+FX_RESET
+                .if     (FX_START>FX_REMAP)|(FX_LOOK>FX_REMAP)
+                .error  "a path of an effect is past the remap's bytes"
+                .endif
+FX_LONGEST      equ     12+FX_REMAP+6+16
+                .else
+FX_LONGEST      equ     12+FX_START+6+16
+                .endif
+FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2
+
+; The ring's block (BINARIES.md 2.12), past the claims block: a ring
+; header of 16 bytes, which init writes where the host passes none; the
+; claims as the frames the advance wrote leave them, which the select
+; masks read; a byte set once the advance wrote the frame of the end of
+; the tune; and the ring of two slots behind the header of the
+; workspace.
+WS_BUF          equ     WS_BASE+CL_SIZE
+BF_HEAD         equ     0
+BF_CLAIMS       equ     16
+BF_ENDED        equ     17
+BF_RING         equ     20
+BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
+YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
+                .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
+                .endif
 WS_STATE        equ     YMXR_FIXED      ; the image's state block, on a long
 
 ; The chip.

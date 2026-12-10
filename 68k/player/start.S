@@ -224,6 +224,260 @@ RESET_X         equ     ymxr_tick0_xrow-ymxr_tick0_reset-2
                 .endm
 
                 PIECE   several_1
+                .if     YMXR_BUFFERED
+                .if     YMXR_MAP=0
+; The buffered player's place's reset on a handler of several columns:
+; the same writes as below, appended to the frame's code (emits.S), and
+; the running handler out of the shape the last start left (buffer.S,
+; ymxr_bshapes); with the lookup, buffer.S has the reset. d3 the effect;
+; d0 to d5, a3 and a5 clobbered.
+ymxr_widereset:
+                move.w  d3,d4
+                mulu    #FX_SIZE,d4
+                lea     WS_FX(a0),a3
+                adda.w  d4,a3                   ; the effect's record
+                move.b  FX_SHAPE(a3),d5
+                cmp.b   #1,d5                   ; a source of one row is at
+                beq.w   .moves                  ; row 0 and moves no place
+                ext.w   d5
+                add.w   d5,d5
+                lea     ymxr_bshapes(pc),a5
+                adda.w  2(a5,d5.w),a5
+                add.w   d3,d3
+                adda.w  (a5,d3.w),a5            ; the running handler
+                ELOCK
+                EHANDLER a5
+                cmp.b   #2,FX_SHAPE(a3)
+                beq.w   .two
+                cmp.b   #3,FX_SHAPE(a3)
+                beq.w   .three
+                cmp.b   #4,FX_SHAPE(a3)
+                beq.w   .counted
+                cmp.b   #6,FX_SHAPE(a3)
+                beq.w   .countedthree
+                EWPLACE FX_FIRST2,TWC_PTR2      ; a counted source of two
+                EWPLACE FX_FIRST,TWC_PTR1       ; columns: both places, and
+                EWLAST  TWC_LASTP               ; the last row's, R - 1
+                bra.w   .reset
+.countedthree:  EWPLACE FX_FIRST3,TWCT_PTR3
+                EWPLACE FX_FIRST2,TWCT_PTR2
+                EWPLACE FX_FIRST,TWCT_PTR1
+                EWLAST  TWCT_LASTP
+                bra.w   .reset
+.counted:       EWPLACE FX_FIRST,TICKC_PTR      ; the counted handler: the
+                EWLAST  TICKC_LASTP             ; place and the last row's
+                bra.w   .reset
+.three:         EWPLACE FX_FIRST3,TW3_PTR3
+                EWPLACE FX_FIRST2,TW3_PTR2
+                EWPLACE FX_FIRST,TW3_PTR1
+                bra.w   .reset
+.two:           EWPLACE FX_FIRST2,TW2_PTR2
+                EWPLACE FX_FIRST,TW2_PTR1
+.reset:         EUNLOCK
+.moves:         rts
+                .endif
+
+; The buffered player's start of a source of several columns: the call
+; of the writer of these handlers (buffer.S, ymxr_pw) and the values of
+; ymxr_widestart below after it, appended to the frame's code, which
+; reads the row the place is at at play. The registers on entry and
+; return are those of ymxr_widestart, and a2 is kept.
+ymxr_widestart:
+                addq.l  #1,d0                   ; -1: a source of one row, at
+                beq.w   .one                    ; any columns
+                movem.l d6/a2,-(sp)             ; the effect, and the slot
+                move.w  d4,d6
+                mulu    #FX_SIZE,d4
+                lea     WS_FX(a0),a3
+                adda.w  d4,a3                   ; the effect's record
+                lea     WS_WIDE(a0),a2
+                move.l  -8(a2,d1.w),d5          ; the source's loop cell
+                addq.l  #1,d0
+                beq.s   .two                    ; two columns
+                addq.l  #1,d0
+                bne.w   .counted                ; three columns, or the tag of
+                moveq   #3,d4                   ; a source whose column fills
+                move.w  -4(a2,d1.w),d1          ; its byte; the stride from one
+                lea     ymxr_at_three(pc),a5    ; column to the next
+                bra.s   .handler
+.two:           moveq   #2,d4
+                move.w  -4(a2,d1.w),d1
+                lea     ymxr_at_two(pc),a5
+ymxr_wstart_handler equ *
+.handler:       move.w  d6,d0                   ; this effect's handler, out
+                add.w   d0,d0                   ; of the kind's table
+                adda.w  (a5,d0.w),a5
+                move.l  d5,d0                   ; the loop cell
+                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
+                movem.l d1/d4,-(sp)
+                move.w  d6,d4
+                move.l  FX_ROWS(a3),d1
+                bsr.w   ymxr_eat                ; the row, d3 at play
+                movem.l (sp)+,d1/d4
+                .if     YMXR_MAP
+                sf      FX_BLOOK(a3)            ; the model: the identity's
+                move.b  FX_TARGET(a3),FX_BSEL(a3)   ; handler, its first
+                cmp.w   #1,d4                   ; register the target, or the
+                beq.s   .bsel                   ; first of the target's row of
+                moveq   #0,d5                   ; the map (SPEC.md 2.1)
+                move.b  FX_TARGET(a3),d5
+                lsl.w   #3,d5
+                lea     ymxr_wide-(14*8)(pc),a2
+                move.b  (a2,d5.w),FX_BSEL(a3)
+.bsel:
+                .endif
+                move.l  a5,(a6)+                ; the handler
+                cmp.w   #1,d4                   ; a source whose column fills
+                beq.w   .countedaim             ; its byte
+                cmp.w   #4,d4                   ; a counted source of two
+                beq.w   .envaim                 ; columns
+                cmp.w   #5,d4
+                beq.w   .cwideaim
+                moveq   #0,d5
+                move.b  FX_TARGET(a3),d5
+                sub.w   #14,d5                  ; the targets of several
+                lsl.w   #3,d5                   ; registers begin at 14
+                lea     ymxr_wide(pc),a2
+                adda.w  d5,a2
+                cmp.w   #3,d4
+                beq.w   .slots
+                move.l  #(TW2_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
+                EWDATA  TW2_PTR2,FX_FIRST2,2
+                EWDATA  TW2_PTR1,FX_FIRST,0
+                EWLOOP  TW2_ONCEW
+                clr.w   (a6)+                   ; the last row's place's offset,
+                                                ; 0 in this handler
+                move.b  #2,FX_SHAPE(a3)
+                bra.w   .aimed
+.slots:         move.l  #(TW3_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),(a6)+
+                EWDATA  TW3_PTR3,FX_FIRST3,4
+                EWDATA  TW3_PTR2,FX_FIRST2,2
+                EWDATA  TW3_PTR1,FX_FIRST,0
+                EWLOOP  TW3_ONCEW
+                clr.w   (a6)+
+                move.b  #3,FX_SHAPE(a3)
+; The vector.
+ymxr_waimed     equ     *
+.aimed:         lea     ymxr_timers(pc),a2
+                lsl.w   #3,d6                   ; the effect's, eight bytes a
+                move.w  (a2,d6.w),(a6)+         ; timer
+                movem.l (sp)+,d6/a2
+                moveq   #1,d0                   ; a source of several columns:
+.one:           rts                             ; Z where it is one row
+
+.counted:       addq.l  #1,d0                   ; the tag of a counted source
+                bne.s   .env                    ; of several columns
+                moveq   #1,d4                   ; the shape this start leaves
+                lea     ymxr_at_counted(pc),a5
+                bra.w   .handler
+.env:           moveq   #4,d4
+                lea     ymxr_at_envelope(pc),a5
+                addq.l  #1,d0
+                beq.s   .countrows
+                moveq   #5,d4
+                lea     ymxr_at_countedthree(pc),a5
+.countrows:     move.w  -2(a2,d1.w),-(sp)       ; R, a pass through the source
+                move.w  -4(a2,d1.w),d1          ; the stride
+                bra.w   .handler
+; The last row's place does not depend on the row the place is at: R - 1
+; past the place at row 0.
+.countedaim:    lea     WS_WIDE(a0),a2
+                move.w  -4(a2,d1.w),d4          ; R, a pass through the source
+                move.l  #(TICKC_CELL<<16)|((-BW_BLOCK)&$FFFF),(a6)+
+                move.b  FX_TARGET(a3),d5
+                move.w  d5,(a6)+                ; the register
+                move.l  a4,d5
+                .if     YMXR_PCREL
+                sub.w   a5,d5
+                sub.w   #TICKC_PTR,d5
+                move.w  d5,(a6)+
+                .else
+                move.l  d5,(a6)+
+                .endif
+                add.w   d5,d4
+                subq.w  #1,d4                   ; the last row's place
+                move.l  d0,d5                   ; the loop cell
+                .if     YMXR_PCREL
+                beq.s   .cell
+                sub.w   a5,d5
+                sub.w   #TICKC_PTR,d5
+.cell:          move.w  d5,(a6)+
+                .else
+                move.l  d5,(a6)+
+                .endif
+                EWLOOP  TICKC_ONCEW
+                move.w  #TICKC_LASTP,(a6)+
+                move.w  d4,(a6)+
+                move.b  #4,FX_SHAPE(a3)
+                move.l  a4,FX_FIRST(a3)
+                bra.w   .aimed
+.envaim:        moveq   #0,d5
+                move.b  FX_TARGET(a3),d5
+                sub.w   #14,d5                  ; the targets of several
+                lsl.w   #3,d5                   ; registers begin at 14
+                lea     ymxr_wide(pc),a2
+                adda.w  d5,a2
+                move.l  #(TWC_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
+                EWDATA  TWC_PTR2,FX_FIRST2,2
+                EWDATA  TWC_PTR1,FX_FIRST,0
+                EWLOOP  TWC_ONCEW
+                move.w  (sp)+,d4                ; R
+                move.l  FX_FIRST(a3),d5         ; R - 1 past the first place
+                .if     YMXR_PCREL              ; at row 0
+                sub.l   a5,d5
+                sub.l   #TWC_PTR1,d5
+                .endif
+                add.w   d5,d4
+                subq.w  #1,d4
+                move.w  #TWC_LASTP,(a6)+
+                move.w  d4,(a6)+
+                move.b  #5,FX_SHAPE(a3)
+ymxr_wenv       equ     *
+                bra.w   .aimed
+.cwideaim:      moveq   #0,d5
+                move.b  FX_TARGET(a3),d5
+                sub.w   #14,d5                  ; the targets of several
+                lsl.w   #3,d5                   ; registers begin at 14
+                lea     ymxr_wide(pc),a2
+                adda.w  d5,a2
+                move.l  #(TWCT_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),(a6)+
+                EWDATA  TWCT_PTR3,FX_FIRST3,4
+                EWDATA  TWCT_PTR2,FX_FIRST2,2
+                EWDATA  TWCT_PTR1,FX_FIRST,0
+                EWLOOP  TWCT_ONCEW
+                move.w  (sp)+,d4                ; R
+                move.l  FX_FIRST(a3),d5         ; R - 1 past the first place
+                .if     YMXR_PCREL              ; at row 0
+                sub.l   a5,d5
+                sub.l   #TWCT_PTR1,d5
+                .endif
+                add.w   d5,d4
+                subq.w  #1,d4
+                move.w  #TWCT_LASTP,(a6)+
+                move.w  d4,(a6)+
+                move.b  #6,FX_SHAPE(a3)
+                bra.w   .aimed
+
+; Every handler of several columns has a column's register and place
+; BW_COL bytes after the column before it (buffer.S, ymxr_pw). The
+; equate follows the handlers' offsets: here, and with the lookup in
+; lookup_checks.S.
+                .macro  BWCOL
+BW_COL          equ     TW2_SEL2-TW2_SEL1
+                .if     (TW2_PTR2-TW2_PTR1)<>BW_COL|(TWC_SEL2-TWC_SEL1)<>BW_COL|(TWC_PTR2-TWC_PTR1)<>BW_COL
+                .error  "a handler of two columns is laid out apart from BW_COL"
+                .endif
+                .if     (TW3_SEL3-TW3_SEL2)<>BW_COL|(TW3_PTR3-TW3_PTR2)<>BW_COL|(TWCT_SEL3-TWCT_SEL2)<>BW_COL|(TWCT_PTR3-TWCT_PTR2)<>BW_COL
+                .error  "a handler of three columns is laid out apart from BW_COL"
+                .endif
+                .if     (TW3_SEL2-TW3_SEL1)<>BW_COL|(TWCT_SEL2-TWCT_SEL1)<>BW_COL|(TWCT_PTR2-TWCT_PTR1)<>BW_COL
+                .error  "a handler of three columns is laid out apart from BW_COL"
+                .endif
+                .endm
+                .if     YMXR_MAP=0
+                BWCOL
+                .endif
+                .else
                 .if     YMXR_MAP
 ; Place reset for counted or multi-column handlers. Use the running
 ; kind's offsets for identity or lookup instances (SPEC.md 1.9). d3 is
@@ -557,6 +811,7 @@ ymxr_wenv       equ     *
                 move.b  #6,FX_SHAPE(a3)
                 move.w  (sp)+,(sp)              ; the level pushed, over R
                 bra.w   .aimed
+                .endif
 
                 ENDPIECE several_1
 ; A row number modulo R (SPEC.md 1.8.4): d3 the number, d4 R; d5
