@@ -23,11 +23,11 @@ ymxr_dpatch:    dc.l    0
 ymxr_dorig:     dc.l    0
 
 ; A frame the play call runs (ymxr_bplay) is direct: a byte set while it
-; runs, and each write is made as the frame reaches it (puts.S), with the
-; workspace and the row the last C_ROW read, where a player without the
-; ring makes it. The frame's register block goes 4 past the ring's first
-; byte and is written to the chip as it closes (ymxr_bclose).
-ymxr_direct:    dc.w    0
+; runs (ymxr_direct, in tables.S), and each write is made as the frame
+; reaches it (puts.S), with the workspace and the row the last C_ROW
+; read, where a player without the ring makes it. The frame's register
+; block goes 4 past the ring's first byte and is written to the chip as it
+; closes (ymxr_bclose).
 ymxr_dws:       dc.l    0
 ymxr_drow:      dc.l    0
 
@@ -66,12 +66,17 @@ ymxr_drow:      dc.l    0
 
 ; Each kind's table of handlers, by shape: 2 the handler of two columns,
 ; 3 of three, 4 the counted handler, 5 the counted handler of two
-; columns, 6 of three. A reset reads the running handler here, at the
-; shape's word less 4.
+; columns, 6 of three, and under a cut 7 to 9 as 4 to 6. A reset reads
+; the running handler here, at the shape's word less 4.
 ymxr_shapes:    dc.w    ymxr_at_two-ymxr_shapes,ymxr_at_three-ymxr_shapes
                 dc.w    ymxr_at_counted-ymxr_shapes
                 dc.w    ymxr_at_envelope-ymxr_shapes
                 dc.w    ymxr_at_countedthree-ymxr_shapes
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+                dc.w    ymxr_at_counted-ymxr_shapes     ; a marked source
+                dc.w    ymxr_at_envelope-ymxr_shapes    ; under a cut, 7 to
+                dc.w    ymxr_at_countedthree-ymxr_shapes ; 9
+                .endif
 
 ; ------------------------------------------------------------ the writes
 
@@ -188,6 +193,19 @@ ymxr_emitl:     movem.l a0-a1,-(sp)
                 move.w  (sp)+,sr
 .done:          movem.l (sp)+,d0-d3/a3/a6
                 movem.l (sp)+,a0-a1
+                rts
+
+; The register block closed in the advance, as ymxr_shut closes it (play.S):
+; its operand at a6 plus 2, -6 a word, and a6 past it. d0 and d1
+; clobbered.
+ymxr_aclose:    move.w  a6,d0
+                addq.w  #4,d0
+                sub.w   a2,d0
+                move.w  d0,d1
+                add.w   d0,d0
+                add.w   d1,d0
+                move.w  d0,2(a6)
+                movea.l a2,a6
                 rts
 
 ; The register block of a frame the play call runs closed, a2 past its
@@ -493,9 +511,10 @@ ymxr_wat        equ     ymxr_owat+2
 ymxr_lim        equ     ymxr_olim+2
 
 ; WS_LEFT for the next frame, a0 the workspace: set where the play call
-; runs it, by WS_MODE: 0, none; 1, a frame whose row reaches a path that
-; writes a handler or a timer directly (ymxr_probe); 2, every frame. The
-; condition codes from WS_LEFT; d0, d1 and a1 clobbered.
+; runs it, by WS_MODE: 0, none; 1, in a player with the deferred start, a
+; frame whose row reaches a path that writes a handler or a timer directly
+; (ymxr_probe); 2, every frame. The condition codes from WS_LEFT; d0, d1
+; and a1 clobbered.
 ymxr_needs:     move.b  WS_MODE(a0),d0
                 beq.s   .set
                 subq.b  #1,d0
@@ -507,25 +526,32 @@ ymxr_needs:     move.b  WS_MODE(a0),d0
                 or.b    WS_FX+FX_SIZE+FX_SIZE+FX_SIZE+FX_PENDING(a0),d0
                 bne.s   .yes
                 .endif
-                .if     YMXR_DEFER|YMXR_MAP
+                .if     YMXR_DEFER
                 movea.l WS_STATE+IM_POINTER(a0),a1
                 bsr.s   ymxr_probe
                 tst.b   d1
                 bmi.s   .yes
                 .endif
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+                bsr     ymxr_gres               ; a guard the play call has
+                bne.s   .wait                   ; not run yet
+                .endif
                 moveq   #0,d0
                 bra.s   .set
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+.wait:          moveq   #1,d0
+                bra.s   .set
+                .endif
 .yes:           st      d0
 .set:           move.b  d0,WS_LEFT(a0)
                 rts
 
-                .if     YMXR_DEFER|YMXR_MAP
+                .if     YMXR_DEFER
 ; The columns of the row at a1 that send a frame to the play call, or'ed
 ; into d1, whose bit 7 is then set where the row sets one: each a read
-; site init writes as it writes the frame's (play.S, ymxr_sites). With
-; the deferred start, and in a tune that cuts a source, a frame is left to
-; play where the row sets the target, the source, the control, the
-; mapping or the cut column of an effect the tune runs.
+; site init writes as it writes the frame's (play.S, ymxr_sites). A
+; frame is left to play where the row sets the target, the source, the
+; control, the mapping or the cut column of an effect the tune runs.
                 .macro  PROBE   col
 p\{col}:
                 or.b    $7FFF(a1),d1
@@ -545,53 +571,7 @@ p\{col}:
                 .endif
 ymxr_pn\eff:
                 .endm
-                .if     YMXR_DEFER=0
-; With the lookup alone, the paths without commands are the remap and the
-; place's reset of a source of several columns through a mapping, whose
-; handler the reset reads through the vector. A frame is left to play
-; where the row of an effect the tune runs sets its mapping column with
-; the source column unset, or sets bit 5 of its control column and starts
-; no source while such a source runs. d1 is -1 for such a frame, and 0 or
-; more otherwise.
-                .macro  PROBEM  eff,cs,cc,cm
-                btst    #\eff,WS_EFFECTS(a0)
-                beq.s   ymxr_pm\eff
-ps\{cs}:
-                move.b  $7FFF(a1),d1            ; the source column
-                cmp.b   #$80,d1
-                bhi.s   ymxr_pm\eff             ; a start
-                tst.b   d1
-                bmi.s   ymxr_pk\eff             ; a stop
-pm\{cm}:
-                move.b  $7FFF(a1),d1            ; the mapping column: a remap
-                bmi.w   ymxr_pleft
-ymxr_pk\eff:
-pv\{cc}:
-                move.b  $7FFF(a1),d1            ; the control column: the
-                and.b   #$A0,d1                 ; set bit and bit 5
-                cmp.b   #$A0,d1
-                bne.s   ymxr_pm\eff
-                cmp.b   #2,WS_FX+(\eff*FX_SIZE)+FX_SHAPE(a0)
-                blt.s   ymxr_pm\eff             ; one column, or a square
-                tst.b   WS_FX+(\eff*FX_SIZE)+FX_RUN(a0)
-                bne.w   ymxr_pleft              ; through a mapping
-ymxr_pm\eff:
-                .endm
-ymxr_probe:     btst    #6,WS_EFFECTS(a0)       ; a tune that cuts a source
-                bne.w   ymxr_pall
-                PROBEM  0,_15,_16,_30
-                PROBEM  1,_19,_20,_31
-                PROBEM  2,_23,_24,_32
-                PROBEM  3,_27,_28,_33
-                moveq   #0,d1
-                rts
-ymxr_pleft:     moveq   #-1,d1
-                rts
-ymxr_pall:
-                .else
-ymxr_probe:
-                .endif
-                moveq   #0,d1
+ymxr_probe:     moveq   #0,d1
                 PROBEFX 0,_14,_15,_16,_30,_34
                 PROBEFX 1,_18,_19,_20,_31,_35
                 PROBEFX 2,_22,_23,_24,_32,_36
@@ -599,22 +579,34 @@ ymxr_probe:
                 rts
                 .endif
 
-; WS_MODE and WS_LEFT at init, a6 the workspace: 2 for a tune that copies
-; from frame or syncs a voice; 1 for any other in a player with the
-; deferred start or the lookup, some of whose paths write a handler or a
-; timer directly (ymxr_probe); 0 for any other. ymxr_omode and ymxr_amode the instructions at ymxr_oone and
-; ymxr_aleft where WS_MODE is 0, and short branches to ymxr_oneeds and
-; ymxr_aneeds where it is not. Every register kept.
+; WS_MODE and WS_LEFT at init, a6 the workspace: in a player with the
+; deferred start, 2 for a tune that copies from frame or syncs a voice,
+; and 1 for any other, some of whose paths write a handler or a timer
+; directly (ymxr_probe); without it, 1 with the lookup, whose advance
+; waits on a guard (tables.S, ymxr_gres), and 0 otherwise. ymxr_omode and ymxr_amode the
+; instructions at ymxr_oone and ymxr_aleft where WS_MODE is 0, and short
+; branches to ymxr_oneeds and ymxr_aneeds where it is not. Every register
+; kept.
 ymxr_modes:     movem.l d0-d1/a0-a1,-(sp)
                 movea.l a6,a0
                 movea.l WS_TUNE(a0),a1
                 moveq   #2,d0
+                .if     YMXR_DEFER
                 tst.b   WS_EFFECTS(a0)          ; bit 7: copy from frame
                 bmi.s   .mode
                 tst.b   TF_SYNC(a1)             ; bit 7: a sync
                 bmi.s   .mode
+                .else
+                clr.b   WS_SYNCED(a0)           ; each vector at init's handler
+                .endif
                 moveq   #YMXR_DEFER|YMXR_MAP,d0
 .mode:          move.b  d0,WS_MODE(a0)
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+                clr.l   WS_RUNS(a0)             ; every timer stopped
+                clr.l   WS_RTGT(a0)
+                clr.l   WS_GUARD(a0)
+                clr.l   WS_GWAIT(a0)            ; no guard waits
+                .endif
                 lea     ymxr_amode(pc),a1
                 move.w  ymxr_aleft(pc),(a1)
                 lea     ymxr_omode(pc),a1
@@ -687,7 +679,7 @@ ymxr_pbase      equ     *
                 rts
 .empty:         moveq   #0,d0
                 tst.b   RG_BUSY(a5)
-                bmi.s   .out
+                bmi.w   .out
 ; A direct frame (ymxr_direct), whose writes are made as it runs, with its
 ; long at the ring's first byte and its register block past it, a6 while
 ; the frame runs, and
@@ -708,6 +700,9 @@ ymxr_pbase      equ     *
                 st      ymxr_direct-ymxr_rw(a1)
                 lea     ymxr_shut(pc),a1
                 move.l  ymxr_dpatch(pc),(a1)
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+                bsr     ymxr_gres               ; the ring's guards, all run
+                .endif
                 bsr     ymxr_frames
                 lea     ymxr_shut(pc),a1
                 move.l  ymxr_dorig(pc),(a1)
@@ -720,9 +715,9 @@ ymxr_pbase      equ     *
                 bmi.s   .ended
                 move.b  #1,WS_LEFT(a0)
                 tst.b   RG_BUSY(a5)
-                beq.s   .out
+                beq.w   .out
                 move.b  #2,RG_BUSY(a5)
-                bra.s   .out
+                bra.w   .out
 .ended:         movea.l RG_BASE(a5),a1
                 clr.l   (a1)+                   ; the frame's long
                 move.w  #C_ENDED,(a1)
@@ -758,6 +753,34 @@ ymxr_xat:       bra.w   ymxr_bend               ; C_END
                 bra.w   .one
                 .if     YMXR_MAP&(1-YMXR_DEFER)
                 bra.w   .fill
+                bra.w   .crow
+                bra.w   .copyb
+                bra.w   .move
+                bra.w   .ifrun
+                bra.w   .saveb
+                bra.w   .fvs
+                .else
+                .rept   7
+                bra.w   ymxr_bend
+                .endr
+                .endif
+                bra.w   .movb
+                bra.w   .movl
+                bra.w   .movw
+                .if     YMXR_DEFER
+                .rept   5
+                bra.w   ymxr_bend
+                .endr
+                .else
+                bra.w   ymxr_xsfirst
+                .if     YMXR_MAP
+                bra.w   ymxr_xsfirstc
+                .else
+                bra.w   ymxr_bend
+                .endif
+                bra.w   ymxr_xsync
+                bra.w   ymxr_xssel
+                bra.w   ymxr_xssync
                 .endif
 .ended:         subq.l  #2,a1
                 moveq   #-1,d0
@@ -773,6 +796,24 @@ ymxr_xat:       bra.w   ymxr_bend               ; C_END
                 NEXT
 .stl:           movea.l (a1)+,a3
                 move.l  (a1)+,(a3)
+                NEXT
+; A byte and a long from one address to another (C_MOVB, C_MOVL).
+.movb:          movea.l (a1)+,a3
+                move.b  (a3),d1
+                movea.l (a1)+,a3
+                move.b  d1,(a3)
+                NEXT
+.movl:          movea.l (a1)+,a3
+                move.l  (a3),d1
+                movea.l (a1)+,a3
+                move.l  d1,(a3)
+                NEXT
+; A word from one address, plus a word, to another (C_MOVW).
+.movw:          movea.l (a1)+,a3
+                move.w  (a3),d1
+                movea.l (a1)+,a3
+                add.w   (a1)+,d1
+                move.w  d1,(a3)
                 NEXT
 .modb:          movea.l (a1)+,a3
                 move.w  sr,-(sp)
@@ -798,6 +839,101 @@ ymxr_xat:       bra.w   ymxr_bend               ; C_END
                 ROWAT
                 movea.l d3,a4
                 NEXT
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+; The row under a cut (C_CROW): the row ROWAT reads, and row F where it is
+; outside the cut F to L.
+.crow:          movea.l (a1)+,a3
+                move.w  (a1)+,d0
+                move.l  (a1)+,d5
+                move.l  (a1)+,d4
+                ROWAT
+                cmp.l   (a1)+,d3                ; F
+                bcs.s   .cf
+                cmp.l   (a1),d3                 ; L
+                bls.s   .cin
+.cf:            move.l  -4(a1),d3
+.cin:           addq.l  #4,a1
+                movea.l d3,a4
+                NEXT
+; The frame values of a frame (C_FVS): each value at its offset into
+; ymxr_fv (copy.S).
+.fvs:           move.w  (a1)+,d1
+                HLEA    ymxr_fv,a3
+                moveq   #0,d0
+.fvl:           move.b  (a1)+,d0
+                move.b  (a1)+,(a3,d0.w)
+                dbra    d1,.fvl
+                NEXT
+; A register of the running handler (C_COPYB): the byte at the offset into
+; the handler the vector names, to the address.
+.copyb:         movea.w (a1)+,a3
+                movea.l (a3),a3
+                adda.w  (a1)+,a3
+                move.b  (a3),d0
+                movea.l (a1)+,a3
+                move.b  d0,(a3)
+                NEXT
+                .endif
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+; A running source moved to another handler (C_MOVE): the vector, the
+; handler, and the descriptors of the running handler's kind and of the
+; handler's, ymxr_move's operands, the running handler the one the
+; vector names at play.
+.move:          movem.l d7/a1-a2/a4-a6,-(sp)
+                movea.w (a1)+,a6                ; the vector
+                movea.l (a1)+,a4                ; the handler
+                movea.l (a1)+,a2                ; the running kind
+                movea.l (a1),a1                 ; and the handler's
+                movea.l (a6),a5                 ; the running handler
+                bsr     ymxr_move
+                movem.l (sp)+,d7/a1-a2/a4-a6
+                lea     14(a1),a1
+                NEXT
+; A guard (C_IFRUN): the commands of its span run where the timer counts
+; at the select bits of its control register, read now or before the
+; row's reset (C_SAVEB), and are skipped where it has stopped.
+.ifrun:         movea.w (a1)+,a3                ; the control register
+                move.b  1(a1),d1                ; the effect, bits 6 and 7
+                bmi.s   .iflater
+                move.b  (a3),d0
+                btst    #6,d1
+                beq.s   .ifat
+                move.b  ymxr_ran(pc),d0         ; before the row's reset
+.ifat:          and.w   #3,d1
+                bset    d1,WS_GDONE(a0)
+                and.b   (a1),d0
+                addq.l  #2,a1
+                bne.s   .ifruns
+                bset    d1,WS_GSKIP(a0)         ; stopped: past the span
+.ifpast:        adda.w  (a1),a1
+                addq.l  #2,a1
+                NEXT
+.ifruns:        bclr    d1,WS_GSKIP(a0)
+                addq.l  #2,a1
+                NEXT
+; A later guard of the frame (bit 7) skips as the effect's first did, or
+; where bit 5 is set, where the first ran.
+.iflater:       addq.l  #2,a1
+                move.b  d1,d0
+                and.w   #3,d1
+                btst    d1,WS_GSKIP(a0)
+                beq.s   .ifran
+                btst    #5,d0
+                beq.s   .ifpast                 ; skipped
+                addq.l  #2,a1
+                NEXT
+.ifran:         btst    #5,d0
+                bne.s   .ifpast
+                addq.l  #2,a1
+                NEXT
+; The control register before a row's reset (C_SAVEB), which a guard of
+; the row reads.
+.saveb:         movea.w (a1)+,a3
+                move.b  (a3),d0
+                lea     ymxr_ran(pc),a3
+                move.b  d0,(a3)
+                NEXT
+                .endif
 .placew:        movea.l (a1)+,a3
                 move.w  (a1)+,d0
                 add.w   a4,d0

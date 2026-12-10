@@ -366,6 +366,11 @@ ymxr_clmasks:   move.b  WS_CLAIM+CL_CLAIMS(a0),d0
 
                 .if     YMXR_MAP
                 PIECE   copy_3
+                .if     YMXR_BUFFERED
+; The call of ymxr_copyinit at init (init.S), which a buffered core has
+; past a word's displacement from init.
+ymxr_cinit:     bra.w   ymxr_copyinit
+                .endif
 ; The register of the frame value at d5, its bit set in d3 where d5 is
 ; one: a6 the frame values, each register's number in the byte after its
 ; value.
@@ -375,6 +380,56 @@ ymxr_cbit:      sub.l   a6,d5
                 move.b  1(a6,d5.w),d5
                 bset    d5,d3
 .out:           rts
+
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+; The frame values the advance's register steps wrote, a bit a register
+; in d5, out of WS_FVST into the ring: C_FVS, which the play call stores
+; into ymxr_fv, then a C_STB to the immediate of each such register of d3
+; that a handler of copy from frame writes (ymxr_cptr, other than
+; ymxr_cspare), as CPUT writes it in a frame the play call runs. a0 the
+; workspace, a6 the ring; d0, d1, d4, d5, a2, a3 and a5 clobbered.
+ymxr_afvs:      tst.w   d5
+                beq.s   .none
+                move.w  #C_FVS,(a6)+
+                movea.l a6,a5                   ; the count, at the end
+                addq.l  #2,a6
+                lea     WS_FVST(a0),a3
+                moveq   #-1,d1
+                moveq   #0,d0                   ; the frame value's offset
+                moveq   #0,d4                   ; the register
+.rgs:           btst    d4,d5
+                beq.s   .rnext
+                move.b  d0,(a6)+
+                move.b  (a3,d0.w),(a6)+
+                addq.w  #1,d1
+.rnext:         add.w   #FV_STRIDE,d0
+                addq.w  #1,d4
+                cmp.w   #14,d4
+                bne.s   .rgs
+                move.w  d1,(a5)
+                and.w   d3,d5                   ; those the ticks write
+                beq.s   .none
+                lea     ymxr_cspare(pc),a2
+                moveq   #0,d4
+.imm:           btst    d4,d5
+                beq.s   .inext
+                move.w  d4,d1
+                lsl.w   #2,d1
+                lea     ymxr_cptr(pc),a5
+                movea.l (a5,d1.w),a5            ; the register's immediate
+                cmpa.l  a2,a5
+                beq.s   .inext
+                move.w  #C_STB,(a6)+
+                move.l  a5,(a6)+
+                move.w  d4,d1
+                mulu    #FV_STRIDE,d1
+                move.b  (a3,d1.w),(a6)
+                addq.l  #2,a6
+.inext:         addq.w  #1,d4
+                cmp.w   #14,d4
+                bne.s   .imm
+.none:          rts
+                .endif
 
 ; The register steps of a frame of a tune that copies from frame (SPEC.md
 ; 3.1.7, 4.4): init writes a branch here over the first read of ymxr_regs
@@ -416,6 +471,13 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 beq.s   .next
                 movea.w 2(a5),a3                ; the timer's control register
                 move.b  (a3),d5
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                btst    #0,ymxr_direct(pc)      ; in the advance, the select
+                bne.s   .live                   ; bits the frames wrote
+                lea     WS_RUNS(a0),a3
+                move.b  (a3,d4.w),d5
+.live:
+                .endif
                 and.b   6(a5),d5                ; its select, 0 where stopped
                 beq.s   .next
                 movea.l a4,a3
@@ -460,6 +522,13 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 move.b  #$8F,ymxr_xnew-ymxr_fv(a6)  ; the effects to test
 ymxr_csteps:    movea.l a6,a3                   ; the frame values
                 movea.l (sp)+,a6
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                moveq   #0,d5                   ; the frame values written
+                btst    #0,ymxr_direct(pc)
+                bne.s   .fv
+                lea     WS_FVST(a0),a3          ; the advance's, stored at play
+.fv:
+                .endif
                 KTONE   _0,_1,$0000,$0100,0,1
                 KTONE   _2,_3,$0200,$0300,2,3
                 KTONE   _4,_5,$0400,$0500,4,5
@@ -474,6 +543,7 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 bpl.s   .no7
                 or.b    #YM_PORTS,d1
                 move.b  d1,7*FV_STRIDE(a3)
+                FVBIT   7
                 btst    #7,d3
                 beq.s   .ch7
                 CPUT    7,d1
@@ -486,6 +556,7 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 move.b  d2,d0
                 and.b   #$0F,d0
                 move.b  d0,13*FV_STRIDE(a3)
+                FVBIT   13
                 btst    #13,d3
                 beq.s   .ch13
                 CPUT    13,d0
@@ -495,7 +566,16 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 YMPUT   d1
 .played:
                 .if     YMXR_BUFFERED
+                .if     1-YMXR_DEFER
+                btst    #0,ymxr_direct(pc)
+                bne.s   .bd
+                bsr.w   ymxr_aclose             ; the block closed, then the
+                bsr.w   ymxr_afvs               ; frame values at play
+                bra.s   .cx
+.bd:
+                .endif
                 bsr.w   ymxr_bclose             ; before cxon moves a2
+.cx:
                 .endif
                 bsr.w   ymxr_cxon               ; the handlers of copy from
                 bra.w   ymxr_played             ; frame, after the frame values
@@ -671,7 +751,7 @@ ymxr_sites:
                 dc.w    d_36-ymxr_frame+2,SITE_CUT+36,d_37-ymxr_frame+2,SITE_CUT+37
                 .endif
                 .endif
-                .if     YMXR_BUFFERED&(YMXR_DEFER|YMXR_MAP)
+                .if     YMXR_BUFFERED&YMXR_DEFER
 ; The probe's sites (buffer.S, ymxr_probe), as the heads' columns.
                 dc.w    p_14-ymxr_frame+2,14,p_15-ymxr_frame+2,15
                 dc.w    p_16-ymxr_frame+2,16,p_18-ymxr_frame+2,18
@@ -684,14 +764,6 @@ ymxr_sites:
                 dc.w    p_32-ymxr_frame+2,32,p_33-ymxr_frame+2,33
                 dc.w    p_34-ymxr_frame+2,34,p_35-ymxr_frame+2,35
                 dc.w    p_36-ymxr_frame+2,36,p_37-ymxr_frame+2,37
-                .if     YMXR_DEFER=0
-                dc.w    ps_15-ymxr_frame+2,15,ps_19-ymxr_frame+2,19
-                dc.w    ps_23-ymxr_frame+2,23,ps_27-ymxr_frame+2,27
-                dc.w    pv_16-ymxr_frame+2,16,pv_20-ymxr_frame+2,20
-                dc.w    pv_24-ymxr_frame+2,24,pv_28-ymxr_frame+2,28
-                dc.w    pm_30-ymxr_frame+2,30,pm_31-ymxr_frame+2,31
-                dc.w    pm_32-ymxr_frame+2,32,pm_33-ymxr_frame+2,33
-                .endif
                 .endif
                 .endif
 ymxr_sites_end:

@@ -39,16 +39,16 @@
                 .if     YMXR_MAP
                 .macro  CNTOF   fx
                 .if     (\fx-WS_FX)/FX_SIZE=0
-                lea     ymxr_cnt0(pc),a5
+                HLEA    ymxr_cnt0,a5
                 .endif
                 .if     (\fx-WS_FX)/FX_SIZE=1
-                lea     ymxr_cnt1(pc),a5
+                HLEA    ymxr_cnt1,a5
                 .endif
                 .if     (\fx-WS_FX)/FX_SIZE=2
-                lea     ymxr_cnt2(pc),a5
+                HLEA    ymxr_cnt2,a5
                 .endif
                 .if     (\fx-WS_FX)/FX_SIZE=3
-                lea     ymxr_cnt3(pc),a5
+                HLEA    ymxr_cnt3,a5
                 .endif
                 .endm
                 .endif
@@ -98,6 +98,9 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_kept            ; old rate reads the new
 \{tick}_rstop:  STOPB   \keep,\ctrl            ; source, and the tick latched
                 PUTBA   #255-(1<<\bit),(\ier+4) ; before the stop is dropped
+                .if     YMXR_BUFFERED&YMXR_MAP&(1-YMXR_DEFER)
+                clr.b   WS_RUNS+((\fx-WS_FX)/FX_SIZE)(a0)
+                .endif
 \{tick}_kept:
                 READ    \ct
                 bpl.s   .t\~
@@ -107,6 +110,15 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_unset:  bpl.w   \{tick}_rate            ; _retune where a row defers
                 and.w   #$7F,d1                 ; a start, and bra.w _check
 \{tick}_set:    beq.w   \{tick}_stop            ; below (4.8)
+                .if     YMXR_BUFFERED&YMXR_MAP&(1-YMXR_DEFER)
+                move.b  \fx+FX_TARGET(a0),WS_RTGT+((\fx-WS_FX)/FX_SIZE)(a0)
+                .endif                          ; the start's target, which
+                                                ; a remap in the advance reads
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+; Each start clears the effect's bits of WS_SYNCED, and the start of a
+; sync sets them again (sync.S, ymxr_syncwide).
+                and.b   #$FF-($11<<((\fx-WS_FX)/FX_SIZE)),WS_SYNCED(a0)
+                .endif
 ; a start: the source as init resolved it, the handler aimed at its rows
 \{tick}_now:
                 .if     YMXR_MAP
@@ -481,6 +493,12 @@ YMXR_DSITE      set     0
                 and.b   #$7F,d1
                 move.b  d1,\fx+FX_CUT(a0)       ; the kept cut
                 move.b  \ctrl.w,d0
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                btst    #0,ymxr_direct(pc)      ; in the advance, the select
+                bne.s   .xd\~                   ; bits the frames wrote
+                move.b  WS_RUNS+((\fx-WS_FX)/FX_SIZE)(a0),d0
+.xd\~:
+                .endif
                 tst.b   d2
                 bpl.s   .xrun\~
                 btst    #6,d2
@@ -491,7 +509,14 @@ YMXR_DSITE      set     0
                 lea     \fx(a0),a3             ; the record, and the
                 CNTOF   \fx                    ; counted instance of one
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4    ; column in bank 0
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                move.l  #(((\ctrl)&$FFFF)<<16)|(255-\keep),d0
+                bsr     ymxr_gopen              ; a source that plays once
+                .endif
                 bsr.w   ymxr_recut
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                bsr     ymxr_gclose
+                .endif
                 bra.w   \{tick}_remapck
 ; A start under a cut 1 to 127: the mapping column, then the counted
 ; kind of the source's columns, through the identity or the mapping
@@ -574,7 +599,17 @@ YMXR_DSITE      set     0
 ; ymxr_remap's.
 \{tick}_remap:  lea     \fx(a0),a3              ; the record and the effect
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                move.l  #(((\ctrl)&$FFFF)<<16)|(255-\keep),d0
+                bsr     ymxr_gopen              ; a source that plays once
+                .endif
                 move.b  \ctrl.w,d0              ; the timer's control register
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                btst    #0,ymxr_direct(pc)      ; in the advance, the select
+                bne.s   .md\~                   ; bits the frames wrote
+                move.b  WS_RUNS+((\fx-WS_FX)/FX_SIZE)(a0),d0
+.md\~:
+                .endif
                 tst.b   FX_LOK(a3)
                 beq.s   \{tick}_rslow
                 move.b  d1,FX_MAP(a3)           ; the kept mapping
@@ -593,17 +628,31 @@ YMXR_DSITE      set     0
                 beq.s   \{tick}_rmiss
 \{tick}_rhigh:  add.b   FX_LHIGH(a3),d0         ; its page byte
                 movea.l FX_LBYTE(a3),a5
-\{tick}_rpage:  move.b  d0,(a5)                 ; one write, which no tick
-\{tick}_remapped:                               ; splits
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+\{tick}_rpage:  PUTB    d0,(a5)                 ; one write, which no tick
+                .else                           ; splits
+\{tick}_rpage:  move.b  d0,(a5)
+                .endif
+\{tick}_remapped:
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                bsr     ymxr_gclose
+                .endif
                 bra.w   \{tick}_rate
 \{tick}_rreset: btst    #6,d2
                 beq.s   \{tick}_rrun
                 move.b  d3,d0
                 bra.s   \{tick}_rrun
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+\{tick}_rid:    bsr.w   ymxr_rmove              ; past the tests above
+                bra.w   \{tick}_remapped        ; and the guard's close
+\{tick}_rslow:  bsr.w   ymxr_remap
+                bra.w   \{tick}_remapped
+                .else
 \{tick}_rid:    bsr.w   ymxr_rmove              ; past the tests above
                 bra.w   \{tick}_rate
 \{tick}_rslow:  bsr.w   ymxr_remap
                 bra.w   \{tick}_rate
+                .endif
 ; Outside the pages: the fallback page of the bank the instance does not
 ; read, filled where it has another transformation or fill kind, its
 ; page 2 times the bank plus the page in the bank.
@@ -644,6 +693,15 @@ YMXR_DSITE      set     0
 \{tick}_rmk:    btst    #6,d2
                 beq.w   \{tick}_kept
                 move.b  \ctrl.w,d3
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                btst    #0,ymxr_direct(pc)      ; in the advance, the select
+                bne.s   .rd\~                   ; bits the frames wrote
+                move.b  WS_RUNS+((\fx-WS_FX)/FX_SIZE)(a0),d3
+                move.l  #(((\ctrl)&$FFFF)<<16)|((\fx-WS_FX)/FX_SIZE),-(sp)
+                bsr     ymxr_gsave              ; a source that plays once
+                addq.l  #4,sp
+.rd\~:
+                .endif
                 .if     YMXR_DEFER
                 btst    #3,d2
                 bne.w   \{tick}_kept
@@ -721,6 +779,9 @@ YMXR_DSITE      set     0
                 PIECE   \{eff}_5
 \{tick}_stop:   STOPB   \keep,\ctrl            ; select 0: the timer stops
                 PUTBA   #255-(1<<\bit),(\ier+4) ; and drops its latched tick
+                .if     YMXR_BUFFERED&YMXR_MAP&(1-YMXR_DEFER)
+                clr.b   WS_RUNS+((\fx-WS_FX)/FX_SIZE)(a0)
+                .endif
 \{tick}_rate:   READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
@@ -786,15 +847,23 @@ YMXR_DSITE      set     0
                 .else
                 PUTBA   d1,\ctrl
                 .endif
+                .if     YMXR_BUFFERED&YMXR_MAP&(1-YMXR_DEFER)
+                move.b  d1,WS_RUNS+((\fx-WS_FX)/FX_SIZE)(a0) ; the select bits, which
+                .endif                          ; the advance reads
                 btst    #5,d2                 ; the place's reset, on the
-                beq.s   \{tick}_done                ; handler the effect runs
+                BRS     eq,\{tick}_done             ; handler the effect runs
+                .if     YMXR_BUFFERED&YMXR_MAP&(1-YMXR_DEFER)
+                btst    #(\fx-WS_FX)/FX_SIZE,WS_GWAIT(a0)
+                bne.w   \{tick}_twin            ; a guard in the frame
+\{tick}_preset:
+                .endif
                 tst.b   \fx+FX_SHAPE(a0)
                 beq.s   \{tick}_place
 \{tick}_reset:  bpl.s   \{tick}_done    ; a source of one row is at
                 .if     YMXR_DEFER              ; row 0 and moves no place;
                 movea.l \vector.w,a5            ; with two banks the square
                 .else                           ; is the one the vector
-                lea     \sq(pc),a5              ; names
+                HLEA    \sq,a5                  ; names
                 .endif
                 .if     YMXR_MAP
                 .if     YMXR_BUFFERED&(1-YMXR_DEFER)
@@ -848,4 +917,19 @@ YMXR_DSITE      set     0
                 PUTL    \fx+FX_FIRST(a0),TICK_PTR(a5)
                 .endif
 \{tick}_done:
+                .if     YMXR_BUFFERED&YMXR_MAP&(1-YMXR_DEFER)
+; Where a guard of the effect is in the frame, the place's reset runs
+; twice: behind a guard that runs it where the effect's guard skipped,
+; with the record before the guard, then behind one that runs it where
+; the guard ran (ymxr_twin).
+                tst.b   WS_TWIN(a0)
+                beq.s   \{tick}_out
+                bsr     ymxr_twin
+                bne.w   \{tick}_preset
+                bra.s   \{tick}_out
+\{tick}_twin:   moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                bsr     ymxr_twin
+                bra.w   \{tick}_preset
+\{tick}_out:
+                .endif
                 .endm

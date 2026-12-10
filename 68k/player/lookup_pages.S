@@ -34,10 +34,7 @@ ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
                 move.w  RG_READ(a2),d1
                 cmp.w   RG_WRITE(a2),d1
                 beq.s   .now
-                move.w  #C_FILL,(a6)+
-                move.l  a4,(a6)+
-                move.b  d0,(a6)+
-                move.b  d5,(a6)+
+                bsr     ymxr_afill
                 bra.s   .none
 .now:
                 .endif
@@ -114,9 +111,20 @@ ymxr_page:      movem.l d1/a4,-(sp)
                 move.w  d0,-(sp)
                 moveq   #0,d0
                 move.b  d1,d0
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+                btst    #0,ymxr_direct(pc)      ; the advance, and the ring
+                bne.s   .now                    ; has a frame
+                movea.l ymxr_phead+2(pc),a2
+                move.w  RG_READ(a2),d2
+                cmp.w   RG_WRITE(a2),d2
+                beq.s   .now
+                bsr     ymxr_afill
+                bra.s   .filled
+.now:
+                .endif
                 bsr.s   ymxr_tab
                 bsr.s   ymxr_fill
-                move.w  (sp)+,d0
+.filled:        move.w  (sp)+,d0
                 movem.l (sp)+,d2/a2
 .found:         lsr.w   #1,d0
                 move.b  d0,FX_USE(a3,d4.w)      ; the bank's page in use

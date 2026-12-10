@@ -181,10 +181,10 @@ final class BinariesTest {
         }
         // The thirty-two buffered cores follow in the same order, without
         // the lean tick, each flags word the setting and bit 7, and each
-        // with one FRAME_MAX, at 36 or past the page area's offset at 40
-        // (BINARIES.md 2.2).
+        // with its FRAME_MAX at 36 or past the page area's offset at 40:
+        // 2,048 with the lookup and without the deferred start, and 768
+        // in every other (BINARIES.md 2.2).
         int at = 64;
-        int frameMax = -1;
         for (boolean callbacks : new boolean[] {false, true}) {
         for (boolean map : new boolean[] {false, true}) {
             for (boolean defer : new boolean[] {false, true}) {
@@ -204,8 +204,7 @@ final class BinariesTest {
                                 Tune.getWord(core, Sndh.CORE_FLAGS_AT), binary.name());
                         int frame = Tune.getWord(core,
                                 Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT)));
-                        assertEquals(frameMax < 0 ? frame : frameMax, frame, binary.name());
-                        frameMax = frame;
+                        assertEquals(map && !defer ? 2048 : 768, frame, binary.name());
                     }
                 }
             }

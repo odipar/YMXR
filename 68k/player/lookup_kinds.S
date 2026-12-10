@@ -35,6 +35,28 @@ ymxr_kindof:    moveq   #0,d0
 .look:          dc.b    0,0,2,4,1,6,8,1,6,8     ; by FX_SHAPE, 0 to 9
 .ident:         dc.b    10,0,12,13,11,14,15,11,14,15
 
+                .if     YMXR_BUFFERED&(1-YMXR_DEFER)
+; ymxr_kindof in the advance, whose frames in the ring may still write
+; the running handler's register: the register of the target of the
+; effect's last start (WS_RTGT), the first of a target of several
+; registers, in d5, and the kinds of the running shape on it. d0 the
+; effect; returns d0 and d1 as ymxr_kindof, a5 clobbered.
+ymxr_akind:     lea     WS_RTGT(a0),a5
+                moveq   #0,d5
+                move.b  (a5,d0.w),d5            ; the target
+                cmp.b   #14,d5
+                bcs.s   .first
+                sub.w   #14,d5
+                lsl.w   #3,d5
+                lea     ymxr_wide(pc),a5
+                move.b  (a5,d5.w),d5
+.first:         move.b  d5,-(sp)
+                lea     -TICK_SEL(sp),a5        ; TICK_SEL(a5) the register
+                bsr     ymxr_kindof
+                addq.l  #2,sp
+                rts
+                .endif
+
 ; a4 the handler of the kind a2 describes, of effect d6, in bank d4. d5
 ; clobbered. The remap and the lookup kinds' loops call this, ymxr_inst
 ; and ymxr_page0, the piece lookup_6.

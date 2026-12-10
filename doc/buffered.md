@@ -57,17 +57,25 @@ frame comes at the next call.
 
 A frame that reads the timers or the vectors as it runs is *left to
 play*: the play call runs it, and the advance stops before it. BINARIES.md
-2.12 lists them:
+2.12 lists them, all in a core with the deferred start:
 
 - every frame of a tune whose effects byte sets bit 7, which copies from
   frame, or which syncs a voice;
-- in a core with the deferred start, and in a core with the lookup on a
-  tune that cuts a source, a frame with a start pending, or whose row
-  sets the target, source, control, mapping or cut column of an effect
-  the tune runs;
-- in a core with the lookup alone, on any other tune, a frame whose row
-  remaps an effect's source, or resets the place without a start while
-  the effect runs a source of several columns through a mapping.
+- a frame with a start pending, or whose row sets the target, source,
+  control, mapping or cut column of an effect the tune runs.
+
+In a core without the deferred start the advance runs every frame. A
+frame of a tune that syncs a voice reads at play whether a timer counts
+and whether a start has synced a voice since the frame before, through
+the commands 116 to 132.
+
+A recut or a remap of a source that plays once tests whether its timer
+counts, and a tick stops the timer at the source's last row at a time
+between the advance and play. The advance appends the commands of the
+recut or the remap after a guard, a command that runs them where the
+timer counts at play. The frames after a guard depend on whether the
+timer counted, and the advance runs the next frame once the play call
+has run the guard's frame.
 
 A frame left to play costs more on a buffered core than on the core
 without the ring: the play call tests the ring, makes each write as the
@@ -164,6 +172,21 @@ BINARIES.md 2.12 defines what play does with each operand.
 | 68 | 30 | 2 handler, a long; 6 vector, a word; 8 target, a word; 10 where, a long; 14 shape, a word; 16 first, a long; 20 R, a long; 24 place, a word; 26 loop cell, a word; 28 loop word, a word | a general handler's start at level 7, in a core that reads a row through the program counter |
 | 68 | 34 | as 30 bytes, with 24 place, a long; 28 loop cell, a long; 32 loop word, a word | the same, in a core that reads a row through an absolute address |
 | 72 | 10 | 2 handler, a long; 6 vector, a word; 8 target, a byte; 9 row, a byte | a start of a source of one row at level 7 |
+| 76 | 8 | 2 page, a long; 6 transformation, a byte; 7 fill kind, a byte | the page filled from the transformation, and the row 0 |
+| 80 | 24 | 2 where, a long; 6 shape, a word; 8 first, a long; 12 R, a long; 16 F, a long; 20 L, a long | the row of a running handler read as 32 reads it, and F where it is outside F to L, for the commands 36 to 44 after it |
+| 84 | 10 | 2 vector, a word; 4 offset, a word; 6 address, a long | a byte of the running handler copied to the address |
+| 88 | 16 | 2 vector, a word; 4 handler, a long; 8 running kind, a long; 12 kind, a long | the running source moved to the handler, and the vector aimed at it |
+| 92 | 8 | 2 control, a word; 4 mask, a byte; 5 before, a byte; 6 span, a word | the span's commands run where the timer counts, and skipped where it has stopped |
+| 96 | 4 | 2 control, a word | the timer's control register read before the row's reset |
+| 100 | 4 + 2n | 2 n less 1, a word; 4 n pairs: offset, a byte, and value, a byte | the frame values of copy from frame stored |
+| 104 | 10 | 2 from, a long; 6 to, a long | a byte copied |
+| 108 | 10 | 2 from, a long; 6 to, a long | a long copied |
+| 112 | 12 | 2 from, a long; 6 to, a long; 10 add, a word | a word copied, plus add |
+| 116 | 4 + 10n | 2 n less 1, a word; 4 n entries: first, a long; effect, a word; current, a word; row, a word | the first word of each handler of a target of a sync, by the mark of a start |
+| 120 | 4 + 16n | as 116, each entry with value, a long; fine, a byte; coarse, a byte | the same, and the voice's frame values |
+| 124 | 54 | 2 voices, a byte; 3 writes, a byte; 4 masks, 8 bytes: of each effect its mask, a byte, and its voices, a byte; 12 voices, 42 bytes: of each voice A to C its skip, a word; fine, a long; coarse, a long; fine write, a word; coarse write, a word | the row's syncs, and its writes of R0 to R5 |
+| 128 | 8 | 2 effect, a byte; 3 mask, a byte; 4 select, a byte; 5 keep, a byte; 6 control, a word | a select where a start may sync a voice |
+| 132 | 18 | 2 handler, a long; 6 skip, a word; 8 control, a word; 10 effect, a byte; 11 voice, a byte; 12 fine, a byte; 13 coarse, a byte; 14 select, a byte; 15 keep, a byte; 16 copy, a byte; 17 0, a byte | the sync at a start, where the command 128 before it found the timer stopped |
 
 A command 56 is the frame's register block, and its n is 0 to 14. Its
 first operand is the offset of the n-th write before the end of an

@@ -248,20 +248,35 @@ ymxr_widereset:
                 BRS     eq,.moves               ; row 0 and moves no place
                 movem.l a1-a2,-(sp)
                 .if     YMXR_BUFFERED&(1-YMXR_DEFER)
-; In a buffered player the advance reads the identity's handler by its
-; shape, since the vector is written at play: the frame of a source that
-; runs through a mapping is left to play (buffer.S, ymxr_probe), and reads
-; the vector.
+; In a buffered player the advance reads the running handler without the
+; vector, which is written at play: the identity's by its shape, and a
+; lookup kind's instance by the target of the last start (ymxr_akind).
                 btst    #0,ymxr_direct(pc)
                 bne.s   .vec
-                moveq   #0,d0
+                tst.b   FX_RUN(a3)
+                bne.s   .alook
+                lea     ymxr_shapes(pc),a5
+                btst    d3,WS_SYNCED(a0)        ; the handler of a target of a
+                beq.s   .shaped                 ; sync (sync.S)
+                lea     ymxr_at_synced(pc),a5
+                bra.s   .synced
+.shaped:        moveq   #0,d0
                 move.b  FX_SHAPE(a3),d0
                 add.w   d0,d0
-                lea     ymxr_shapes(pc),a5
                 adda.w  -4(a5,d0.w),a5          ; the kind's table
-                add.w   d3,d3
+.synced:        add.w   d3,d3
                 adda.w  (a5,d3.w),a5            ; and the effect's handler
                 bra.s   .handler
+.alook:         move.w  d3,d0                   ; through a mapping, the
+                bsr     ymxr_akind              ; instance of the lookup
+                mulu    #KD_SIZE,d0             ; kind
+                lea     ymxr_kinds(pc),a2
+                adda.w  d0,a2
+                add.w   d3,d3
+                move.w  KD_AT(a2,d3.w),d0
+                lea     ymxr_tick0(pc),a5
+                adda.w  d0,a5
+                bra.s   .desc
 .vec:
                 .endif
                 lea     ymxr_timers(pc),a5
@@ -275,7 +290,7 @@ ymxr_widereset:
 .kind:          mulu    #KD_SIZE,d0
                 lea     ymxr_kinds(pc),a2
                 adda.w  d0,a2
-                move.w  KD_LASTP(a2),d5
+.desc:          move.w  KD_LASTP(a2),d5
                 move.w  KD_COLS(a2),d4
                 lea     FX_FIRST(a3),a1         ; a column's place at row 0
                 .if     YMXR_BUFFERED&(1-YMXR_DEFER)
@@ -338,6 +353,12 @@ ymxr_widereset:
                 add.w   d0,d0                   ; written at play
                 lea     ymxr_shapes(pc),a5
                 adda.w  -4(a5,d0.w),a5          ; the kind's table
+                .if     1-YMXR_DEFER
+                btst    d3,WS_SYNCED(a0)        ; or the handler of a target
+                beq.s   .shaped                 ; of a sync (sync.S)
+                lea     ymxr_at_synced(pc),a5
+.shaped:
+                .endif
                 add.w   d3,d3
                 adda.w  (a5,d3.w),a5            ; and the effect's handler
                 .else

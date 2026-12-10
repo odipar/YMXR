@@ -28,12 +28,29 @@ C_SQUARE        equ     64              ; a square's start, 22 bytes
 C_TICK          equ     68              ; a general handler's start, 30 or 34
 C_ONE           equ     72              ; a start of one row, 10 bytes
 C_FILL          equ     76              ; page.l, transformation.b, kind.b
+C_CROW          equ     80              ; where.l, shape.w, first.l, R.l, F.l, L.l
+C_COPYB         equ     84              ; vector.w, offset.w, address.l
+C_MOVE          equ     88              ; vector.w, handler.l, kind.l, kind.l
+C_IFRUN         equ     92              ; control.w, mask.b, before.b, span.w
+C_SAVEB         equ     96              ; control.w: before a row's reset
+C_FVS           equ     100             ; n-1.w, n pairs: offset.b, value.b
+C_MOVB          equ     104             ; from.l, to.l: a byte
+C_MOVL          equ     108             ; from.l, to.l: a long
+C_MOVW          equ     112             ; from.l, to.l, add.w: a word plus add
+C_SFIRST        equ     116             ; n-1.w, n entries: the sync's first words
+C_SFIRSTC       equ     120             ; as C_SFIRST, with copy from frame's values
+C_SYNC          equ     124             ; the syncs of a row and its writes of R0 to R5
+C_SSEL          equ     128             ; a select where a start may sync
+C_SSYNC         equ     132             ; the sync at a start
 
 ; 1 around the writes of code that runs in a frame the play call runs
 ; alone, a start of the deferred player or the lookup, copy from frame and
 ; a sync: there PUTB to PUTPL are the instruction each replaces, the
 ; write a frame the play call runs makes.
 YMXR_DSITE      set     0
+; 1 around the writes of code the advance alone runs: there PUTB to PUTPL
+; are the append alone.
+YMXR_ASITE      set     0
 
 ; A short branch, long in a buffered player, whose macros lengthen the
 ; code it crosses.
@@ -56,16 +73,17 @@ YMXR_DSITE      set     0
                 .endif
                 .endm
 
-; A handler's address, or the monitor's count, to an address register.
-; In a buffered core with the lookup in the code before the handlers is
-; past the reach of a word from its first bytes to the handlers, so the address is that of
-; ymxr_played, the end of the frame's register steps, plus the distance
-; from there: a field the link moves as any other. Each use is at init,
-; in the advance or in a command of a claim.
+; The address of a handler, the monitor's count, the frame values or the
+; frame to an address register. In a buffered core with the lookup in,
+; the code before the handlers is past the reach of a word from its first
+; bytes to the handlers, so the address is that of ymxr_direct, a word in
+; the middle of the player, plus the distance from there: a field the
+; link moves as any other. Each use is at init, in the advance, or at
+; play in a command of a claim or of the frame values.
                 .macro  HLEA    to,an
                 .if     YMXR_BUFFERED&YMXR_MAP
-                lea     ymxr_played(pc),\an
-                adda.w  #\to-ymxr_played,\an
+                lea     ymxr_direct(pc),\an
+                adda.w  #\to-ymxr_direct,\an
                 .else
                 lea     \to(pc),\an
                 .endif
@@ -78,12 +96,15 @@ YMXR_DSITE      set     0
 ; or through a routine of buffer.S for a place, a row, a pick and a
 ; select, and a6 is left as it is. Each macro tests ymxr_direct first, and
 ; the advance branches to the append. YMXR_DSITE leaves the test and the
-; append out.
+; append out, and YMXR_ASITE the test and the write.
 
 ; A byte, a word or a long to the destination. A command of a byte has
 ; the byte as the high byte of its value word. Each sets the condition
 ; codes from the value, as the move it replaces does.
                 .macro  PUTB    src,dst
+                .if     YMXR_ASITE
+                APB     \src,\dst
+                .else
                 .if     YMXR_BUFFERED&(1-YMXR_DSITE)
                 btst    #0,ymxr_direct(pc)
                 beq.s   .a\~
@@ -97,6 +118,7 @@ YMXR_DSITE      set     0
 .x\~:
                 .else
                 move.b  \src,\dst
+                .endif
                 .endif
                 .endm
 ; A byte to an absolute short address, its operand without the .w: the
@@ -117,6 +139,9 @@ YMXR_DSITE      set     0
                 .endif
                 .endm
                 .macro  PUTW    src,dst
+                .if     YMXR_ASITE
+                APW     \src,\dst
+                .else
                 .if     YMXR_BUFFERED&(1-YMXR_DSITE)
                 btst    #0,ymxr_direct(pc)
                 beq.s   .a\~
@@ -130,8 +155,12 @@ YMXR_DSITE      set     0
                 .else
                 move.w  \src,\dst
                 .endif
+                .endif
                 .endm
                 .macro  PUTL    src,dst
+                .if     YMXR_ASITE
+                APL     \src,\dst
+                .else
                 .if     YMXR_BUFFERED&(1-YMXR_DSITE)
                 btst    #0,ymxr_direct(pc)
                 beq.s   .a\~
@@ -145,6 +174,7 @@ YMXR_DSITE      set     0
                 .else
                 move.l  \src,\dst
                 .endif
+                .endif
                 .endm
 
 ; A place, a word or a long: in a buffered player the row the last C_ROW
@@ -152,6 +182,9 @@ YMXR_DSITE      set     0
 ; the play call adds the row itself in a frame it runs (buffer.S,
 ; ymxr_putpw).
                 .macro  PUTPW   src,dst
+                .if     YMXR_ASITE
+                APPW    \src,\dst
+                .else
                 .if     YMXR_BUFFERED&(1-YMXR_DSITE)
                 btst    #0,ymxr_direct(pc)
                 beq.s   .a\~
@@ -168,8 +201,12 @@ YMXR_DSITE      set     0
                 .else
                 move.w  \src,\dst
                 .endif
+                .endif
                 .endm
                 .macro  PUTPL   src,dst
+                .if     YMXR_ASITE
+                APPL    \src,\dst
+                .else
                 .if     YMXR_BUFFERED&(1-YMXR_DSITE)
                 btst    #0,ymxr_direct(pc)
                 beq.s   .a\~
@@ -185,6 +222,7 @@ YMXR_DSITE      set     0
 .x\~:
                 .else
                 move.l  \src,\dst
+                .endif
                 .endif
                 .endm
 
@@ -270,18 +308,64 @@ YMXR_DSITE      set     0
 ; ymxr_rw (buffer.S, ymxr_emitl), since a6 is the workspace here. a6 the
 ; workspace.
                 .macro  QKEEP   i
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+                clr.b   WS_RUNS+\i(a6)          ; the timer stopped
+                .endif
                 bset    #\i,WS_CLAIM+CL_CLAIMS(a6)
                 move.l  #(C_KEEP<<16)|\i,-(sp)
                 bsr.w   ymxr_emitl
                 addq.l  #4,sp
                 .endm
                 .macro  QRESTORE i
+                .if     YMXR_MAP&(1-YMXR_DEFER)
+                clr.b   WS_RUNS+\i(a6)
+                .endif
                 bclr    #\i,WS_CLAIM+CL_CLAIMS(a6)
                 beq.s   .no\~
                 move.l  #(C_RESTORE<<16)|\i,-(sp)
                 bsr.w   ymxr_emitl
                 addq.l  #4,sp
 .no\~:
+                .endm
+
+; The advance's appends, in a path the advance alone runs: a command and
+; an address in a data register, the value after them the caller's
+; (APAT); a byte, a word and a long (C_STB, C_STW, C_STL); and a place
+; to which the row of C_ROW or C_CROW adds (C_PLACEW, C_PLACEL).
+                .macro  APAT    code,addr
+                move.w  #\code,(a6)+
+                move.l  \addr,(a6)+
+                .endm
+                .macro  APB     src,dst
+                move.w  #C_STB,(a6)+
+                pea     \dst
+                move.l  (sp)+,(a6)+
+                move.b  \src,(a6)
+                addq.l  #2,a6
+                .endm
+                .macro  APW     src,dst
+                move.w  #C_STW,(a6)+
+                pea     \dst
+                move.l  (sp)+,(a6)+
+                move.w  \src,(a6)+
+                .endm
+                .macro  APL     src,dst
+                move.w  #C_STL,(a6)+
+                pea     \dst
+                move.l  (sp)+,(a6)+
+                move.l  \src,(a6)+
+                .endm
+                .macro  APPW    src,dst
+                move.w  #C_PLACEW,(a6)+
+                pea     \dst
+                move.l  (sp)+,(a6)+
+                move.w  \src,(a6)+
+                .endm
+                .macro  APPL    src,dst
+                move.w  #C_PLACEL,(a6)+
+                pea     \dst
+                move.l  (sp)+,(a6)+
+                move.l  \src,(a6)+
                 .endm
 
 ; The row the running handler is at, read at play (C_ROW): the handler,
