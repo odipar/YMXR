@@ -1,0 +1,43 @@
+--- a/68k/player/init.S
++++ b/68k/player/init.S
+@@ -56,6 +56,11 @@
+                 PIECE   sync_1
+                 bsr     ymxr_syncfix
+                 ENDPIECE sync_1
++                .if     YMXR_BUFFERED
++; And each effect's read of its control column put back, where the init
++; of a tune the model tracks wrote a call over it (buffer.S, ymxr_mfix).
++                bsr     ymxr_mfix
++                .endif
+                 .if     YMXR_MAP
+ ; Version 10 bound layout: signed transformation-block offset at 24,
+ ; source index at 28 (BINARIES.md 1.2). Version 11: the block at 24, or 0
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -2257,6 +2257,26 @@
+                 cmp.w   #4,d2
+                 bne.w   .fxsite
+                 movem.l (sp)+,d3-d7/a0/a5
++                rts
++
++; Init's work before it writes the frame's read sites (init.S): the read
++; of each effect's control column the link kept written back as the move
++; into d2 that READ2 assembles, where the init of a tune before this one
++; wrote a call of ymxr_msome<e> over it (ymxr_mscan), since ymxr_col
++; reads the opcode. Every register kept.
++ymxr_mfix:      movem.l d0-d1/a0-a1,-(sp)
++                lea     ymxr_msites(pc),a0
++                lea     ymxr_base(pc),a1
++                moveq   #0,d1
++.fx:            btst    d1,ymxr_k_effect+1(pc)
++                beq.s   .next                   ; an effect the link left out
++                move.w  (a0),d0
++                move.w  #$1429,(a1,d0.w)        ; move.b d16(a1),d2
++.next:          addq.l  #8,a0
++                addq.w  #1,d1
++                cmp.w   #4,d1
++                bne.s   .fx
++                movem.l (sp)+,d0-d1/a0-a1
+                 rts
+ 
+ ; The image seeded on the tune's table (DTX, abi.md 2), as init seeds it,
