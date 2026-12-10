@@ -10121,6 +10121,10 @@ def core(defines, ym):
 
 
 def main():
+    # the row read before any mode, so -advance, -ticked and -split read
+    # -abs as well
+    global PCREL, FILE
+    PCREL = "-abs" not in sys.argv
     if "-mixed-clock" in sys.argv:
         print(mixed_clock())
         return
@@ -10158,8 +10162,6 @@ def main():
     real = "-hatari" in sys.argv
     stub = "-stub" in sys.argv
     kit = "-kit" in sys.argv
-    global PCREL, FILE
-    PCREL = "-abs" not in sys.argv
     perf = PERF
     wide = next((a for a in argv if a.startswith("-corpus")), None)
     picked = next((a for a in sys.argv[1:] if a.startswith("-only")), None)
