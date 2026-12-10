@@ -1,0 +1,132 @@
+diff -ruN a/68k/player/buffer.S b/68k/player/buffer.S
+--- a/68k/player/buffer.S	2026-12-10 22:26:00
++++ b/68k/player/buffer.S	2026-12-10 22:49:25
+@@ -133,8 +133,9 @@
+ ; aims the vector at it and puts the level back. The general handler's,
+ ; a square's and the several columns' writers have two entries: the
+ ; first reads the row the place is at (ymxr_prow), and the second, with
+-; a 0 after its name, writes the source from row 0. d0, d1, d3 to d5,
+-; a1 and a2 clobbered.
++; a 0 after its name, writes the source from row 0. A square's writer has
++; a third entry, ymxr_psh, for a start after a square of the effect. d0,
++; d1, d3 to d5, a1 and a2 clobbered.
+ 
+ ; The general handler: the handler's address, its register in a word's
+ ; low byte, its place at row 0, its loop word, its loop cell and the
+@@ -194,12 +195,27 @@
+ .first:         move.b  1(a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+                 PAIM
+-ymxr_ps0:       movea.l (sp)+,a2
++; A start after a square of the effect, in a row with bit 5 of the
++; control byte at 0: ymxr_ps0's values, and the row out of the square the
++; start writes, which is the running handler: the marker where bit 7 of
++; its immediate is set, as ymxr_prow reads a running square.
++ymxr_psh:       movea.l (sp)+,a2
+                 move.w  sr,-(sp)
+                 ori.w   #$0700,sr
+                 movea.l (a2)+,a1
++                tst.b   SQ_VAL(a1)
++                bpl.s   ymxr_psrow0
+                 move.b  (a2)+,SQ_SEL(a1)
+                 move.b  (a2)+,SQ_MASK(a1)
++                move.b  (a2),SQ_VAL(a1)
++                addq.l  #2,a2
++                PAIM
++ymxr_ps0:       movea.l (sp)+,a2
++                move.w  sr,-(sp)
++                ori.w   #$0700,sr
++                movea.l (a2)+,a1
++ymxr_psrow0:    move.b  (a2)+,SQ_SEL(a1)
++                move.b  (a2)+,SQ_MASK(a1)
+                 move.b  1(a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+                 PAIM
+@@ -584,11 +600,13 @@
+ ; A start of a square a5 at the source a4, the call of its writer and
+ ; the values after it, as ymxr_etick's, with R 2, the row's parity: the
+ ; handler, its register, the two rows' difference, the marker and the
+-; first row, and the vector in d4's low word. d0, d1, d3 and d5
+-; clobbered.
++; first row, and the vector in d4's low word. After a square of the
++; effect the running handler is a5, which ymxr_psh reads at play without
++; ymxr_erow's values. d0, d1, d3 and d5 clobbered.
+ ymxr_esquare:   btst    #5,d2
+                 bne.s   .zero
+                 move.b  FX_SHAPE(a3),d3
++                bmi.s   .half
+                 cmp.b   #1,d3
+                 beq.s   .zero
+                 ECALL   ymxr_ps
+@@ -597,6 +615,8 @@
+                 swap    d5
+                 bsr.w   ymxr_erow
+                 bra.s   .values
++.half:          ECALL   ymxr_psh
++                bra.s   .values
+ .zero:          ECALL   ymxr_ps0
+ .values:        move.l  a5,(a6)+
+                 move.b  FX_TARGET(a3),(a6)+
+@@ -818,17 +838,22 @@
+ 
+ ; A square through a transformation (ymxr_lstart): the call of a writer
+ ; and its values appended at a6, ymxr_ps0 where the row resets the place
+-; or the running source is one row, and otherwise ymxr_ps and
+-; ymxr_elrow's values, whose R is 2, the row's parity; then the model, a
+-; handler of the identity. a5 the square, a4 its first row, a3 the
+-; record, d4 row 0's level, d0 row 1's, d3 their difference, d1 the
+-; vector and d2 the row's control byte.
++; or the running source is one row, ymxr_psh after a square of the
++; effect, and otherwise ymxr_ps and ymxr_elrow's values, whose R is 2,
++; the row's parity; then the model, a handler of the identity. a5 the
++; square, a4 its first row, a3 the record, d4 row 0's level, d0 row 1's,
++; d3 their difference, d1 the vector and d2 the row's control byte. d5
++; clobbered.
+ ymxr_elsquare:  btst    #5,d2
+                 bne.s   .zero
+-                cmp.b   #1,FX_SHAPE(a3)
++                move.b  FX_SHAPE(a3),d5
++                bmi.s   .half
++                cmp.b   #1,d5
+                 beq.s   .zero
+                 ECALL   ymxr_ps
+                 bsr.w   ymxr_elrow              ; the row, read at play
++                bra.s   .values
++.half:          ECALL   ymxr_psh
+                 bra.s   .values
+ .zero:          ECALL   ymxr_ps0
+ .values:        sf      FX_BLOOK(a3)
+diff -ruN a/68k/test/emu/test_ymxr.py b/68k/test/emu/test_ymxr.py
+--- a/68k/test/emu/test_ymxr.py	2026-12-10 22:26:00
++++ b/68k/test/emu/test_ymxr.py	2026-12-10 22:40:01
+@@ -662,7 +662,7 @@
+ # -length: the host's frame length in MFP cycles that the rig writes in the
+ # ring's header and places the play calls of -ticked apart, or None for L0,
+ # 2,457,600 over the tune's rate (#473, decision 11).
+-LENGTH = None
++HOST_LENGTH = None
+ 
+ # The checks a run makes after it builds the player and before it plays the
+ # tunes, in their order, by the names -only reads: the SNDH cores, the two
+@@ -9781,8 +9781,8 @@
+ def host_length(rate):
+     """L in 1/65,536 of a cycle: -length's, or L0, 2,457,600 over the rate
+     rounded down, as the player computes it where the header's L is 0."""
+-    if LENGTH is not None:
+-        return int(LENGTH * 65536)
++    if HOST_LENGTH is not None:
++        return int(HOST_LENGTH * 65536)
+     return MFP_CLOCK * 65536 // rate
+ 
+ 
+@@ -10950,8 +10950,8 @@
+             cycles = 0
+         if not 1 <= cycles < 65536 * 64:
+             raise SystemExit("-length reads a frame's length in MFP cycles and not " + said)
+-        global LENGTH
+-        LENGTH = cycles
++        global HOST_LENGTH
++        HOST_LENGTH = cycles
+     drawn = next((a for a in argv if a.startswith("-generated")), None)
+     seeded = next((a for a in argv if a.startswith("-seed")), None)
+     if drawn is not None:
