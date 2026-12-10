@@ -81,7 +81,7 @@ checked against both cores' symbols, so ymxr_pw writes each of them.
 | Writer | Values | Bytes | At play |
 |---|---|---|---|
 | ymxr_pwk: counted kind through the identity, row kept | F and L, longs; ymxr_erow's values; ymxr_pw's values (cells offset TICKC_CELL, TWC_CELLS or TWCT_CELLS, LASTP offset and place) | 46 one column, PCREL; 70 three columns, PCREL=0 | prow, the clamp, then ymxr_pw1 |
-| ymxr_pw0 (2a), bit 5 set | places at row F | 34 to 50 | as 2a |
+| ymxr_pw0 (2a), bit 5 set | places at row F | 26 to 50 | as 2a |
 | ymxr_plk: lookup kind, row kept | F and L; erow's values; ymxr_pl's values with the page byte | about 70 | prow, the clamp, then the body of 2b-2's ymxr_pl |
 | ymxr_pl0 (2b), bit 5 set | places at row F | as 2b | as 2b |
 | xreset | ELOCK, EHANDLER, a place a column and KD_LASTP by EW1 (a long under PCREL=0), EUNLOCK | 28 one column to 50 three | the writes |
@@ -125,9 +125,8 @@ source that plays once at a tick (counted at `*_halt`).
 | a source that plays once under a cut: 49 `_xunset`, no recut, 50 halts | kone 17 | halts |
 | deferred starts between a cut and the whole table: 17 halts | kone 68, runrow 34 | no-defer twin |
 
-No tune reaches ymxr_syncxreset: no tune of the kit or the fixtures
-syncs and cuts (question 6). Kinds lg and lh under a cut are not
-reached either (2b's gap).
+No tune of the kit or the fixtures syncs and cuts, so none reaches
+ymxr_syncxreset (question 6).
 
 ## 6. Rig changes
 
@@ -138,16 +137,19 @@ reached either (2b's gap).
 - The two tunes whose halts precede a recut (cuts.ymxr, the plays-once
   fixture) run after stage 3, or the rig marks them stage 3's
   (question 1).
+- While developing: one tune, one mode, `-map -advance -frames60`, then
+  `-ticked`, then `-split` on cut.ymxr; the full runs at the stage's end.
 
 ## 7. Frame size
 
 A start under a cut adds F and L (8 bytes) to the start's 62: 70 for
-three columns under PCREL=0. A row can recut, remap and reset its
-place: recut 70, a move remap 20 (2b-2) and a reset of three columns 50,
-about 140 bytes (estimate). FX_LONGEST becomes about 12+140+6 = 158,
-and FRAME_MAX about 38+4*158+126 = 796 against 548; the rig's
-`-advance` measures every frame against it. With FX_LONGEST under
-`.if YMXR_MAP`, cores without MAP keep 548 (question 5).
+three columns under PCREL=0. One row of an effect can reset the timer
+(12), recut (70), remap by a move (20, 2b-2), write the count (6) and
+the select (6), and reset the place (50): 164 bytes (estimate) in place
+of FX_LONGEST's 96. FRAME_MAX becomes about 38+4*164+126 = 820 against
+548; the rig's `-advance` measures every frame against it. With
+FX_LONGEST under `.if YMXR_MAP`, cores without MAP keep 548 (question
+5).
 
 ## 8. Cost
 
@@ -167,7 +169,7 @@ the advance runs the plain path less its window, and the window's work
 runs at play, so a writer costs its bytes, about 46 x 8 + 50 = 420
 cycles for a one-column recut. cut.ymxr: 370 + 250/300 x 420 + 0.17
 registers x 20 = 723 against 370 + 25% x 1967 = 862, the smallest
-margin of the stage. cuts-nodefer about 634 against 879; two and three
+margin of the stage. cuts-nodefer about 646 against 879; two and three
 columns about 765 against 1171. At most: four cut starts of 70 bytes,
 370 + 2240 = 2610 against 370 + 40% x 9676 = 4240.
 
@@ -177,12 +179,9 @@ its windows with emits, about 400 bytes on buffered map cores.
 
 ## 9. Dependencies and passes
 
-- 2b-1: FX_SELECT, FX_BSEL, FX_BLOOK, ymxr_brun, shape 10 in kindof and
-  `.cols`.
-- 2b-2: ymxr_pl with ymxr_prow (place kept), the fill at play, ymxr_remap
-  and ymxr_rmove at play (the transformation fixture reaches both).
-- Stage 3: FX_SELECT 0 at a halt, for cuts.ymxr and the plays-once
-  fixture.
+2b-1 (FX_SELECT, FX_BSEL, FX_BLOOK, ymxr_brun, shape 10), 2b-2 (ymxr_pl
+with ymxr_prow, the fill at play, ymxr_remap and ymxr_rmove, which the
+transformation fixture reaches) and stage 3 (FX_SELECT 0 at a halt).
 
 2c exceeds one pass. 2c-1: the model reads, FX_BSEL at square starts,
 ymxr_pwk, kone, recut `.fkeep` to `.within` through the identity, xreset,
@@ -192,24 +191,13 @@ the a2 and a6 changes (11 tunes above). 2c-2, after 2b-2: kstartr, recut
 ## 10. Risks
 
 - cut.ymxr's average margin of about 140 cycles (estimate).
-- FRAME_MAX near 800 on map cores: a ring of 5 slots grows by about
-  1250 bytes.
+- FRAME_MAX near 820 on map cores: a ring of 5 slots grows by about
+  1360 bytes.
 - The registers of several columns out of FX_BSEL rest on the first
   register and column count of targets 14 to 24 selecting one target.
-- Untested: ymxr_syncxreset, kinds lg and lh under a cut.
-- Check 1 does not detect a read of a handler's place at the advance;
-  only `-ticked` shows it.
+- Untested: ymxr_syncxreset, kinds lg and lh under a cut (2b's gap).
 
-## 11. Verification
-
-While developing: one tune, one mode, `test_ymxr.py -map -advance
--frames60 <tune>`, then `-ticked`, then `-split` on cut.ymxr for cost.
-Order: cut.ymxr, a cut past row 0, the square fixture, starts at the
-running row, two and three columns, recuts sharing a control; 2c-2 the
-transformation fixtures. Full `-advance`, `-ticked` and `-split` with
--map at the end of the stage only.
-
-## 12. Questions for the user
+## 11. Questions for the user
 
 1. cuts.ymxr and the plays-once fixture: run them after stage 3, or
    bring stage 3's halt into the model now.
@@ -220,6 +208,7 @@ transformation fixtures. Full `-advance`, `-ticked` and `-split` with
    a recut).
 4. F and L as longs (8 bytes a cut writer), or words where SPEC.md
    bounds R below 65536.
-5. FRAME_MAX by build (map cores about 796) or one value.
+5. FRAME_MAX by build (map cores about 820), one value, or a slot size
+   init computes from the tune's effects byte.
 6. A fixture that syncs and cuts, for ymxr_syncxreset.
 7. 2c in two passes, 2c-2 after 2b-2.
