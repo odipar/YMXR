@@ -15,11 +15,12 @@
 ; callback ends in rte. An init without the magic writes the rte back.
 ;
 ; With the ring (YMXR_BUFFERED=1, BINARIES.md 2.12), init where d1.l and
-; d2.l are both 'YMXR' reads a4 as the ring's header and returns in a0
-; the address of the advance, which a host calls with d0.l frames: the
-; advance appends each where the ring has room and returns in d0.l the
-; frames appended, and preserves every other register. Without the magic
-; the ring is two slots in the workspace.
+; d2.l are both 'YMXR' reads a4 as the ring's header, 24 bytes, the
+; host's frame length at 16 and 20 of it (#473, decision 11), and returns
+; in a0 the address of the advance, which a host calls with d0.l frames:
+; the advance appends each where the ring has room and returns in d0.l
+; the frames appended, and preserves every other register. Without the
+; magic the ring is two slots in the workspace.
 ;
 ; Init saves timer vectors, control and interrupt bits, and vector $60.
 ; Exit restores vector $60 and the implicit timers claimed by this tune.

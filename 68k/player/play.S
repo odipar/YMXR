@@ -24,7 +24,8 @@ ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
                 move.w  BS_NEXT(a3),d0          ; the ring is full where the
 ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
                 beq     ymxr_bfull              ; slot play reads next
-                addq.l  #1,WS_LEFT(a0)          ; the frame, counted for the
+; In a subtune with a schedule, a call of ymxr_bsch (buffer.S).
+ymxr_bhead:     addq.l  #1,WS_LEFT(a0)          ; the frame, counted for the
                 bpl.s   ymxr_bmodel             ; model of the ticks
 ymxr_bmodeled:  move.l  a6,-(sp)
                 movea.l a3,a2                   ; the slot, which the effects

@@ -499,6 +499,13 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 dbra    d2,.site
                 move.w  DT_COLUMNS-DT_PAYLOAD(a0),d1
                 subq.w  #3,d1                   ; voice A's sync length column
+                .if     YMXR_BUFFERED
+                movea.l WS_TUNE(a6),a5          ; before the schedule column
+                btst    #4,TF_SYNC(a5)          ; (buffer.S, ymxr_mpath)
+                beq.s   .lcols
+                subq.w  #1,d1
+.lcols:
+                .endif
                 moveq   #3-1,d2
 .lsite:         move.w  (a3)+,d4
                 movea.l WS_TUNE(a6),a5
