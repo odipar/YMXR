@@ -1,0 +1,409 @@
+--- /private/tmp/claude-504/s/030295990810/scratchpad/rigport/before/68k/test/emu/test_ymxr.py	2026-12-10 22:50:40
++++ /Users/rapido/git/YMXR-473/68k/test/emu/test_ymxr.py	2026-12-10 23:04:04
+@@ -74,6 +74,12 @@
+        test_ymxr.py -split [tunes]     the cycles of the buffered player's
+                                        advance and play call against the
+                                        plain play call, on the same tunes
++       test_ymxr.py -hostc[l][200]     with -ticked, the play calls of the
++                                       program stub from Timer C, at the
++                                       timer of BINARIES.md 4.10, or at
++                                       200 Hz with 200; with -ticked and
++                                       -split, the header's L 0, or L0
++                                       with l
+        test_ymxr.py -cb [tunes]        callbacks, YMXR_CALLBACKS=1, and the
+                                        SNDH twins with -cb; combines with
+                                        the switches above
+@@ -663,6 +669,11 @@
+ # ring's header and places the play calls of -ticked apart, or None for L0,
+ # 2,457,600 over the tune's rate (#473, decision 11).
+ HOST_LENGTH = None
++# -hostc: the play calls of -ticked placed as the program stub's Timer C
++# handler places them (HostC), and the header's L 0, or L0 with -hostcl;
++# None without -hostc, or (whether L0 is written, whether Timer C runs at
++# 200 Hz for every rate, as with -hostc200).
++HOST_C = None
+ 
+ # The checks a run makes after it builds the player and before it plays the
+ # tunes, in their order, by the names -only reads: the SNDH cores, the two
+@@ -9779,10 +9790,13 @@
+                   "a cut is stage 2c's", "copy from frame is stage 2d's")
+ 
+ def host_length(rate):
+-    """L in 1/65,536 of a cycle: -length's, or L0, 2,457,600 over the rate
++    """L in 1/65,536 of a cycle: -length's; with -hostc 0, what a host that
++    leaves the header's L as 0 writes; or L0, 2,457,600 over the rate
+     rounded down, as the player computes it where the header's L is 0."""
+     if HOST_LENGTH is not None:
+         return int(HOST_LENGTH * 65536)
++    if HOST_C is not None and not HOST_C[0]:
++        return 0
+     return MFP_CLOCK * 65536 // rate
+ 
+ 
+@@ -10101,6 +10115,10 @@
+         self.last = [None] * 4          # the frame of the last start
+         self.followed = self.counted = self.halted = self.selects = 0
+         self.gaps = self.later = 0
++        # by effect, the cycles by which the timer's ticks are past the
++        # model's, in 1/65,536 of a cycle: 0, the play calls L apart
++        # (HostModel moves them)
++        self.shift = [0] * 4
+         self.reads = 0
+         self.wrong = []                 # (frame, effect) of each read of
+                                         # another state than the timer's
+@@ -10169,7 +10187,12 @@
+                 self.stop[e] = source is None
+                 self.follows[e] = None
+                 self.loose[e] = False
+-                if self.once[e] and ctl & 0xE0 == 0xE0:
++                if self.once[e] and ctl & 0xE0 == 0xE0 and f + 1 == tune.R == tune.RR:
++                    # the last row of a tune that plays once: the advance
++                    # writes the frame of the end without the model's
++                    # pass, and the frames after it do not read a select
++                    self.loose[e] = True
++                elif self.once[e] and ctl & 0xE0 == 0xE0:
+                     self.pending.append((f, e, source[1]))
+                 elif self.once[e]:
+                     self.gaps += 1
+@@ -10192,7 +10215,12 @@
+     def before(self, f, timers):
+         """Before frame f's play call: each select of the model against the
+         rig's timer, stopped or counting, and each read of the frame code
+-        (wrong). A failure's text, or None."""
++        (wrong). A failure's text, or None, the run going on where kept
++        reports so. The frame of the end of a tune that plays once and the
++        frames after it do not read a select."""
++        if f >= len(self.heads):
++            assert f >= self.tune.R == self.tune.RR, "frame %d: no frame prepared" % f
++            return None
+         head = self.heads[f]
+         for e in range(4):
+             if not self.tune.effects & 1 << e or not timers.claimed(e):
+@@ -10207,10 +10235,21 @@
+             self.selects += 1
+             select = head[e]["FX_SELECT"] & 7
+             if bool(select) != bool(timers.mode[e]):
+-                return "frame %d, effect %d: the model's select %d, and the timer's %d" % (
++                text = "frame %d, effect %d: the model's select %d, and the timer's %d" % (
+                     f, e, select, timers.mode[e])
++                if not self.kept(f, e, text, timers):
++                    return text
+         return None
+ 
++    def play_at(self, f):
++        """Frame f's play call in 1/65,536 of a cycle from frame 0's: f
++        times L (HostModel places it where the host does)."""
++        return f * self.L
++
++    def kept(self, f, e, text, timers):
++        """Whether the run goes on past a wrong answer: here it ends."""
++        return False
++
+     def follow(self, period=None):
+         """The starts the model follows whose next frame is prepared, out of
+         the head of its advance: the period, the row that stops the timer
+@@ -10251,10 +10290,11 @@
+     def check(self, f, fired):
+         """Frame f played and its ticks fired, fired the count by effect:
+         each followed effect's ticks in the frame and its halt against the
+-        model's. A failure's text, or None. The rig places the play calls L
+-        apart, L as the header defines it (#473, decision 11), and a halt
+-        is the model's to 1/65,536 of a cycle."""
+-        begin, end = f * self.L, (f + 1) * self.L
++        model's. A failure's text, or None. A frame runs from its play call
++        to the next (play_at), L apart, L as the header defines it (#473,
++        decision 11), and a timer's ticks are the model's moved on by its
++        shift. A halt is the model's to 1/65,536 of a cycle."""
++        begin, end = self.play_at(f), self.play_at(f + 1)
+         slack = 1
+ 
+         def same(stops, lasts):
+@@ -10269,7 +10309,8 @@
+                     return "frame %d, effect %d: a halt the model does not follow" % (f, e)
+                 continue
+             R, T, first, last = self.follows[e]
+-            due = sum(1 for k in range(R) if begin <= first + k * T < end)
++            last += self.shift[e]
++            due = sum(1 for k in range(R) if begin <= first + k * T + self.shift[e] < end)
+             self.counted += fired[e]
+             if due != fired[e]:
+                 return "frame %d, effect %d: %d ticks, and the model's %d" % (
+@@ -10298,6 +10339,143 @@
+                 " them of another state than the timer's, the warning of the tools" % tuple(n + u))
+ 
+ 
++def stub_timer(rate):
++    """The timer the program stub arms for a rate (BINARIES.md 4.10):
++    TCDCR's nibble, the count, 1 to 256, and ticks, the ticks a second the
++    two make. ticks is the rate times 1, 2 and on up to 400, the first
++    that divides 2,457,600 into a prescaler's divisor times a count, the
++    prescalers in the order of their nibbles; where none does, the
++    operating system's clock, $5, 192 and 200."""
++    for ticks in range(rate, 401, rate):
++        if MFP_CLOCK % ticks:
++            continue
++        of = MFP_CLOCK // ticks
++        for nibble in range(1, 8):
++            count = of // PRESCALER[nibble]
++            if count * PRESCALER[nibble] == of and 1 <= count <= 256:
++                return nibble, count, ticks
++    return 5, 192, 200
++
++
++class HostC:
++    """The play calls of the program stub from Timer C (-hostc;
++    BINARIES.md 4.8, 68k/YMXR_prg.S, timer_c), the timer of stub_timer,
++    or with -hostc200 the operating system's clock for every rate. Timer C
++    fires every P cycles, the prescaler's divisor times the count, from
++    the start. Each tick adds the rate to the accumulator, a word, 0 at
++    the start; where the sum is at least ticks the handler subtracts
++    ticks and makes a play call, and again while ticks is at most what is
++    left. A play call here lasts 0 cycles, so a tick inside one, which
++    the busy flag defers, does not arise."""
++
++    def __init__(self, rate, clock=None):
++        self.rate = rate
++        self.nibble, self.count, self.ticks = clock or stub_timer(rate)
++        self.P = PRESCALER[self.nibble] * self.count
++        self.calls, self.tick, self.acc = [], 0, 0
++
++    def at(self, f):
++        """Frame f's play call in 1/65,536 of a cycle from frame 0's."""
++        while len(self.calls) <= f:
++            self.tick += 1
++            self.acc = (self.acc + self.rate) & 0xFFFF
++            if self.acc < self.ticks:
++                continue
++            while True:
++                self.acc = (self.acc - self.ticks) & 0xFFFF
++                self.calls.append(self.tick)
++                if self.acc < self.ticks:
++                    break
++        return (self.calls[f] - self.calls[0]) * self.P * 65536
++
++
++class HostModel(TickModel):
++    """TickModel under -hostc: the play calls where calls, a HostC,
++    places them. A timer's ticks are past the model's by its shift, the
++    play call of its last start less that frame times L (started). Each
++    wrong answer goes into failures and the run goes on (kept), with the
++    model's halt and the timer's in cycles from the play call, below 0
++    before it: the model's from f times L, where it follows a source that
++    plays once, and the timer's from the host's call, which check fills
++    in where the halt is to come. nearest is the halt nearest a play
++    call, and the model's nearest to f times L, each (cycles, frame,
++    effect)."""
++
++    def __init__(self, m, symbols, tune, calls):
++        TickModel.__init__(self, m, symbols, tune)
++        self.calls = calls
++        self.restarts = [0] * 4
++        self.stopped = [None] * 4       # the time of the timer's last halt
++        self.waiting = [[] for _ in range(4)]   # the answers whose halt is to come
++        self.failures = []
++        self.nearest = [None, None]
++
++    def play_at(self, f):
++        return self.calls.at(f)
++
++    def started(self, f):
++        """After frame f's play call: the shift of each timer the call
++        starts, the call's time less f times L."""
++        for e in range(4):
++            if self.timers.restarts[e] != self.restarts[e]:
++                self.shift[e] = self.play_at(f) - f * self.L
++        self.restarts = list(self.timers.restarts)
++
++    def kept(self, f, e, text, timers):
++        model = None if self.follows[e] is None else self.follows[e][3]
++        one = {"frame": f, "effect": e, "text": text, "real": None,
++               "model": None if model is None else (model - f * self.L) / 65536.0}
++        if timers.mode[e]:
++            self.waiting[e].append(one)
++        elif self.stopped[e] is not None:
++            one["real"] = (self.stopped[e] - self.play_at(f)) / 65536.0
++        self.failures.append(one)
++        return True
++
++    def check(self, f, fired):
++        begin, end = self.play_at(f), self.play_at(f + 1)
++        for e in range(4):
++            for stop in [begin + int(round(now * 65536)) for now in self.halts[e]]:
++                for one in self.waiting[e]:
++                    one["real"] = (stop - self.play_at(one["frame"])) / 65536.0
++                self.waiting[e] = []
++                self.stopped[e] = stop
++                h = (stop - self.shift[e]) % self.L
++                for k, near in enumerate((min(stop - begin, end - stop), min(h, self.L - h))):
++                    if self.nearest[k] is None or near < self.nearest[k][0] * 65536:
++                        self.nearest[k] = (near / 65536.0, f, e)
++        return TickModel.check(self, f, fired)
++
++
++def host_report(model, frames, every):
++    """The lines of a run of -ticked with -hostc: the timer of the play
++    calls, the ticks from one call to the next, the calls' spread about f
++    times L over frames frames and the halts nearest a play call, in
++    cycles; then each failure of the model, the first 8 with the advance
++    once a frame, and the count with the advance two frames every other
++    frame."""
++    host, L = model.calls, model.L
++    off = [(host.at(f) - f * L) / 65536.0 for f in range(frames + 1)]
++    gaps = sorted(set(host.calls[f + 1] - host.calls[f] for f in range(frames)))
++    lines = ["the advance every %d frames, Timer C at %d Hz, $%X and %d, a play call %s ticks"
++             " of %d cycles apart, %.1f to %.1f cycles from f times L over %d frames; %d"
++             " failures of the model" % (every, host.ticks, host.nibble, host.count % 256,
++                                         " or ".join(map(str, gaps)), host.P, min(off),
++                                         max(off), frames + 1, len(model.failures))]
++    if model.nearest[0] is not None:
++        lines[0] += "; the halt nearest a play call %.1f cycles from it (frame %d, effect %d)," \
++            " the model's %.1f from f times L (frame %d, effect %d)" % (
++                model.nearest[0] + model.nearest[1])
++    for one in model.failures[:8] if every == 1 else []:
++        said = one["text"]
++        if one.get("model") is not None:
++            said += "; the model's halt %+.1f cycles from f times L" % one["model"]
++        if one.get("real") is not None:
++            said += ", the timer's %+.1f from the play call" % one["real"]
++        lines.append(said)
++    return lines
++
++
+ def ticked_runs(names):
+     """The buffered player against the plain player with the ticks fired
+     (-ticked), checks 1, 2 and 4 of #473. For each tune, two runs on a ring
+@@ -10312,14 +10490,24 @@
+     and no play call finds the ring empty. In a tune that syncs a voice, a
+     cycle counter on each machine, and each sync of a play call or a tick
+     has the gaps between its writes of the plain player, the gap from the
+-    select's write at a start included (sync_gaps)."""
++    select's write at a start included (sync_gaps). A tune that plays once
++    plays on past its end: from the frame of the end each play call
++    reports -1 on both and leaves every register as it is (SPEC.md 4.6),
++    and the timers running at the end tick on.
++
++    With -hostc the play calls come where the program stub's Timer C
++    handler makes them (HostC), and the header's L is 0, or L0 with
++    -hostcl. Each wrong answer of the model is listed with the model's
++    halt and the timer's in cycles from the play call, and fails the
++    tune; a run reports the timer and the spread of the play calls about
++    f times L."""
+     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+     import test_dtx
+     with_movep(test_dtx)
+     plain, buffered = buffered_builds()
+     work = tempfile.mkdtemp(prefix="ymxr-ticked")
+     played, ticks, patched, failed, left, synced, started = 0, 0, 0, [], 0, 0, 0
+-    models = []
++    models, past = [], 0
+     most = buffered_frames()
+     # each player's write of the select at a start, then write 1
+     # SSTART_CYCLES later (sync.S, ymxr_ssel and ymxr_pss)
+@@ -10343,7 +10531,11 @@
+                 for m in (one, other):
+                     CyclesOn(test_dtx).attach(m)
+             watch = Advances(other, buffered[1])
+-            model = TickModel(other, buffered[1], tune)
++            if HOST_C is None:
++                model = TickModel(other, buffered[1], tune)
++            else:
++                model = HostModel(other, buffered[1], tune,
++                                  HostC(tune.rate, (5, 192, 200) if HOST_C[1] else None))
+             models.append(model)
+             timers = Timers.of_machine(one, tune.effects, claims_of(
+                 one, BUFFERED_WS, plain[1], tune.claim_list is not None))
+@@ -10352,7 +10544,7 @@
+             clocks = host_length(tune.rate) / 65536.0
+             while watch.advance(name):
+                 pass
+-            wrote = None
++            wrote, frame = None, 0
+             for frame in range(most):
+                 if frame % every == 0:
+                     for _ in range(every):
+@@ -10387,9 +10579,15 @@
+                         break
+                     synced += len(gaps)
+                     started += sum(lead is not None for _, lead, _ in gaps)
+-                if first == 0xFFFFFFFF:
++                if first == 0xFFFFFFFF and (one.psg or one.mfp):
++                    wrote = "frame %d, past the end of the tune: the plain player writes %r" \
++                        " %r" % (frame, one.psg[:6], one.mfp[:6])
+                     break
++                past += first == 0xFFFFFFFF and every == 1
+                 timers.apply(one.mfp)
++                if HOST_C is not None:
++                    model.started(frame)
++                    clocks = (model.play_at(frame + 1) - model.play_at(frame)) / 65536.0
+                 wrote = model.follow([timers.period(e) for e in range(4)])
+                 if wrote:
+                     break
+@@ -10420,6 +10618,12 @@
+                 print("%-40s warning: %d reads of a select of another state than the timer's,"
+                       " the first in frame %d, effect %d" % ((name[:40], len(model.wrong))
+                                                               + model.wrong[0]))
++            if HOST_C is not None:
++                for line in host_report(model, frame, every):
++                    print("%-40s %s" % (name[:40], line))
++                if model.failures and not wrote:
++                    wrote = "%d failures of the model under the play calls of Timer C" % len(
++                        model.failures)
+             if wrote:
+                 failed.append(name)
+                 print("%-40s the advance every %d frames, %s" % (name[:40], every, wrote))
+@@ -10431,8 +10635,12 @@
+             " other frame: each frame, each tick and %d values written into a register block"
+             " play as the plain player, %d syncs with the plain player's gaps, %d of them at"
+             " a start, no advance reads or writes the chip, the MFP or a timer's vector, and"
+-            " no play call finds the ring empty; %s" % (
+-                played, left, ticks, patched, synced, started, TickModel.summary(models)))
++            " no play call finds the ring empty; %d frames past the end of a tune report -1"
++            " and leave every register as it is%s; %s" % (
++                played, left, ticks, patched, synced, started, past,
++                "; the play calls of the stub's Timer C, the header's L %s" % (
++                    "L0" if HOST_C[0] else "0") if HOST_C is not None else "",
++                TickModel.summary(models)))
+ 
+ 
+ # The tune of -split's F where the tunes a run checks have no frame
+@@ -10495,14 +10703,16 @@
+     the plain play call (-split), check 3 of #473, in the emulated 68000
+     with no tick fired: the tunes buffered_names reads, or the tunes named,
+     buffered_frames frames at most, the advance a frame before each play
+-    call. A line a tune: the plain call's cycles on average and at most,
+-    the advance's, the play call's, and the two together over the plain
+-    call, on average and at most. Then F, decision 2's allowance, the least
+-    cost over the plain call of a frame without code and without a
+-    register write, on the tunes or, where they have no such frame, on the
+-    tune of split_reference; and each tune whose advance and play call
+-    cost more than F + 25% of the plain call on average or F + 40% at
+-    most, which fails the run."""
++    call. With -hostc the header's L is 0, or L0 with -hostcl; a run
++    fires no tick, so the play calls' times leave the cycles as they are.
++    A line a tune: the plain call's cycles on average and at most, the
++    advance's, the play call's, and the two together over the plain call,
++    on average and at most. Then F, decision 2's allowance, the least cost
++    over the plain call of a frame without code and without a register
++    write, on the tunes or, where they have no such frame, on the tune of
++    split_reference; and each tune whose advance and play call cost more
++    than F + 25% of the plain call on average or F + 40% at most, which
++    fails the run."""
+     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+     import test_dtx
+     with_movep(test_dtx)
+@@ -10616,6 +10826,15 @@
+             raise SystemExit("-length reads a frame's length in MFP cycles and not " + said)
+         global HOST_LENGTH
+         HOST_LENGTH = cycles
++    hostc = next((a for a in sys.argv[1:] if a.startswith("-hostc")), None)
++    if hostc is not None:
++        said = hostc[len("-hostc"):]
++        if said not in ("", "l", "200", "l200"):
++            raise SystemExit("-hostc reads l, 200 or l200 after it and not " + said)
++        if length is not None:
++            raise SystemExit("-hostc places the play calls, and -length with it")
++        global HOST_C
++        HOST_C = (said.startswith("l"), said.endswith("200"))
+     drawn = next((a for a in argv if a.startswith("-generated")), None)
+     seeded = next((a for a in argv if a.startswith("-seed")), None)
+     if drawn is not None:
