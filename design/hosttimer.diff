@@ -1,0 +1,386 @@
+diff --git a/go/internal/cli/ymxrprg/ymxrprg.go b/go/internal/cli/ymxrprg/ymxrprg.go
+--- a/go/internal/cli/ymxrprg/ymxrprg.go
++++ b/go/internal/cli/ymxrprg/ymxrprg.go
+@@ -80,6 +80,9 @@
+ 	}
+ 	t.Report(report.Count(len(prg), "byte", "bytes") + ", " + rowed)
+ 	t.WriteBytes(prg)
++	for _, note := range said.Unsaid() {
++		t.Note(note)
++	}
+ }
+ 
+ // made says what the program was made of: the file under it, and what the
+@@ -112,7 +115,7 @@
+ 	if mixed {
+ 		said.Row("it plays from", "Timer C at the subtunes' rates")
+ 	} else {
+-		said.Row("it plays from", from(tags, flags, asked))
++		said.Row("it plays from", from(file, tags, flags, asked))
+ 	}
+ 	if flags&sndh.FlagFill != 0 {
+ 		said.Row("the key loop", "fills a ring of "+report.Count(ymxr.GetLong(prg,
+@@ -126,11 +129,16 @@
+ // from is the clock the program plays from, and what named it: the
+ // caller, the file's clock tag, or its claims; or the two the display
+ // selects between.
+-func from(tags sndh.Tagged, flags int, asked sndh.Asked) string {
++func from(file []byte, tags sndh.Tagged, flags int, asked sndh.Asked) string {
+ 	if flags&sndh.FlagVBL == 0 {
+-		timer := sndh.TimerFor(tags.Rate)
++		timer := sndh.TimerOf(file, tags)
+ 		at := fmt.Sprintf("Timer C, %s a second and a row every %d",
+ 			report.Count(timer.Ticks, "tick", "ticks"), timer.Ticks/tags.Rate)
++		if !timer.Exact(tags.Rate) && timer.Length(tags.Rate) > 0 {
++			at = fmt.Sprintf("Timer C, a row every %s, %.3f Hz",
++				report.Count(timer.Length(tags.Rate), "MFP cycle", "MFP cycles"),
++				float64(sndh.MfpClock)/float64(timer.Length(tags.Rate)))
++		}
+ 		if flags&sndh.FlagPAL != 0 {
+ 			return "the VBL on a 50 Hz colour display, otherwise " + at
+ 		}
+diff --git a/go/internal/cli/ymxrsndh/ymxrsndh.go b/go/internal/cli/ymxrsndh/ymxrsndh.go
+--- a/go/internal/cli/ymxrsndh/ymxrsndh.go
++++ b/go/internal/cli/ymxrsndh/ymxrsndh.go
+@@ -36,6 +36,9 @@
+ 	t.Report(report.Count(len(out), "byte", "bytes") + ", " +
+ 		report.Count(len(read.Tunes), "subtune", "subtunes"))
+ 	t.WriteBytes(out)
++	for _, note := range said.Unsaid() {
++		t.Note(note)
++	}
+ }
+ 
+ // OptionsOf is the SNDH options the flags of ymxr-sndh ask for, which
+@@ -153,6 +156,9 @@
+ 	out, err := sndh.Of(read.Tunes, options)
+ 	if err != nil {
+ 		t.Wrong(tool.Wrong, err.Error())
++	}
++	if note := sndh.ClockNote(read.Tunes, options); note != "" {
++		said.Note(note)
+ 	}
+ 	made(said, options, read.Names, read.Tunes, out)
+ 	return out
+diff --git a/go/sndh/prg.go b/go/sndh/prg.go
+--- a/go/sndh/prg.go
++++ b/go/sndh/prg.go
+@@ -94,6 +94,76 @@
+ 	return OSClock
+ }
+ 
++// Exact reports whether the timer's ticks are a multiple of the rate and
++// the prescaler's divisor, the count and the ticks multiply to the MFP's
++// clock: each frame is then 2,457,600 over the rate MFP cycles.
++func (t Timer) Exact(rate int) bool {
++	return rate > 0 && t.Ticks%rate == 0 &&
++		divisors[t.Prescaler]*t.Count*t.Ticks == MfpClock
++}
++
++// Length is the MFP cycles from one play call to the next at the rate:
++// the prescaler's divisor times the count times the ticks a frame; 0
++// where the ticks are other than a multiple of the rate, whose frames
++// differ in length.
++func (t Timer) Length(rate int) int {
++	if rate <= 0 || t.Ticks%rate != 0 {
++		return 0
++	}
++	return divisors[t.Prescaler] * t.Count * (t.Ticks / rate)
++}
++
++// NearestTimer is the timer of a buffered core for a rate (#473): the
++// timer of TimerFor where it is exact, and otherwise, at the fewest ticks
++// a frame that a count of 1 to 256 reaches, the prescaler and the count
++// whose frame is nearest 2,457,600 over the rate, the prescalers in the
++// order of SPEC.md 1.9.2 and the lower count first among equals. Each
++// frame is then Length MFP cycles: at 88 Hz the prescaler 200 and the
++// count 140, 28,000 cycles, against 2 or 3 ticks of TimerFor's 200 Hz
++// clock.
++func NearestTimer(rate int) Timer {
++	if timer := TimerFor(rate); rate <= 0 || timer.Exact(rate) {
++		return timer
++	}
++	for k := 1; ; k++ {
++		var nearest Timer
++		off := -1
++		for nibble := 1; nibble <= 7; nibble++ {
++			per := k * divisors[nibble] * rate
++			for count := MfpClock / per; count <= MfpClock/per+1; count++ {
++				if count < 1 || count > 256 {
++					continue
++				}
++				if apart := abs(count*per - MfpClock); off < 0 || apart < off {
++					nearest = Timer{Prescaler: nibble, Count: count, Ticks: k * rate}
++					off = apart
++				}
++			}
++		}
++		if off >= 0 {
++			return nearest
++		}
++	}
++}
++
++func abs(n int) int {
++	if n < 0 {
++		return -n
++	}
++	return n
++}
++
++// TimerOf is the timer the stub arms for an SNDH file of those tags:
++// NearestTimer's on a buffered core, whose tick model counts each frame
++// as the same number of MFP cycles, and TimerFor's on another.
++func TimerOf(sndh []byte, tags Tagged) Timer {
++	core, err := Core(sndh, tags.End+4)
++	if err == nil && ymxr.GetWord(sndh, core+CoreFlagsAt)&CoreBuffered != 0 {
++		return NearestTimer(tags.Rate)
++	}
++	return TimerFor(tags.Rate)
++}
++
+ // FlagVBL is flag bit 1: play from the VBL. Set where the clock tag names
+ // the VBL, where the FLAG letters claim Timer C, since the stub then has
+ // no timer to play from, or where the VBL is asked for; a file that
+@@ -251,6 +321,11 @@
+ 			" C: the player's handler has that timer")
+ 	}
+ 	vbl := asked == AskedVBL || (asked == AskedChosen && named)
++	if asked == AskedChosen && tags.Clock != ClockTimerC && tags.Clock != ClockVBL {
++		return nil, fmt.Errorf("the file plays from Timer %c at %d Hz: the stub plays"+
++			" from Timer C or the VBL, so this set needs a separate host", tags.Clock[1],
++			tags.Rate)
++	}
+ 	if named && asked == AskedChosen && tags.Rate != 50 {
+ 		override := ""
+ 		if tags.Subtunes <= 1 {
+@@ -278,7 +353,7 @@
+ 	ymxr.PutWord(prg, Header+stubRateAt, tags.Rate)
+ 	ymxr.PutLong(prg, Header+stubRowsAt, int(rows))
+ 	ymxr.PutLong(prg, Header+stubCoreAt, core)
+-	timer := TimerFor(tags.Rate)
++	timer := TimerOf(sndh, tags)
+ 	ymxr.PutWord(prg, Header+stubPrescalerAt, timer.Prescaler)
+ 	ymxr.PutWord(prg, Header+stubCountAt, timer.Count&0xFF)
+ 	ymxr.PutWord(prg, Header+stubTicksAt, timer.Ticks)
+@@ -306,12 +381,13 @@
+ 
+ // ReadTags walks the tag block from its first tag to HDNS. A zero byte
+ // where a tag name would begin is a pad, one byte. '##' is four bytes, its
+-// two digits the subtunes; the clock tag, 'TC' or '!V', and each text tag,
+-// TITL, COMM, CONV and FLAG, run to their zero byte and one past; FRMS is
+-// 4 + 4 bytes a subtune, TIME 4 + 2 bytes a subtune, and '!#SN' 4 + 2
+-// bytes a subtune, then a name a subtune, each to its zero byte and one
+-// past. The subtunes, the rate and the FLAG letters come from those tags
+-// alone, so a title or a composer that reads like a tag patches no field.
++// two digits the subtunes; the clock tag, 'TA' to 'TD' or '!V', and each
++// text tag, TITL, COMM, CONV and FLAG, run to their zero byte and one
++// past; FRMS is 4 + 4 bytes a subtune, TIME 4 + 2 bytes a subtune, and
++// '!#SN' 4 + 2 bytes a subtune, then a name a subtune, each to its zero
++// byte and one past. The subtunes, the rate and the FLAG letters come from
++// those tags alone, so a title or a composer that reads like a tag patches
++// no field.
+ func ReadTags(sndh []byte) (Tagged, error) {
+ 	if len(sndh) < tagsAt+4 || string(sndh[tagsAt:tagsAt+4]) != "SNDH" {
+ 		return Tagged{}, fmt.Errorf("not an SNDH file: no SNDH at %d", tagsAt)
+@@ -341,7 +417,8 @@
+ 			}
+ 			subtunes = int(sndh[at+2]-'0')*10 + int(sndh[at+3]-'0')
+ 			at += 4
+-		case strings.HasPrefix(name, ClockTimerC) || strings.HasPrefix(name, ClockVBL):
++		case strings.HasPrefix(name, ClockVBL) || (name[0] == 'T' && name[1] >= 'A' &&
++			name[1] <= 'D'):
+ 			clock = name[:2]
+ 			to, err := zero(sndh, at+2)
+ 			if err != nil {
+diff --git a/go/sndh/prg_test.go b/go/sndh/prg_test.go
+--- a/go/sndh/prg_test.go
++++ b/go/sndh/prg_test.go
+@@ -95,3 +95,115 @@
+ 		}
+ 	}
+ }
++
++// NearestTimer against TimerFor (#473): the same timer where TimerFor is
++// exact, and at each of the 363 rates of 1 to 400 where TimerFor arms the
++// operating system's 200 Hz clock, a timer whose frame is a whole number
++// of MFP cycles within 0.41% of 2,457,600 over the rate.
++func TestTheNearestTimerIsAWholeFrameWhereTimerForIsNotExact(t *testing.T) {
++	missed, most := 0, 0.0
++	for rate := 1; rate <= 400; rate++ {
++		exact, nearest := sndh.TimerFor(rate), sndh.NearestTimer(rate)
++		if exact.Exact(rate) {
++			if nearest != exact {
++				t.Fatalf("%d Hz: %+v, and TimerFor's exact %+v", rate, nearest, exact)
++			}
++			continue
++		}
++		missed++
++		length := nearest.Length(rate)
++		if length == 0 || nearest.Count < 1 || nearest.Count > 256 {
++			t.Fatalf("%d Hz: %+v, a frame of %d cycles", rate, nearest, length)
++		}
++		off := float64(length)*float64(rate)/float64(sndh.MfpClock) - 1
++		most = max(most, max(off, -off))
++	}
++	if missed != 363 || most > 0.0041 {
++		t.Fatalf("%d rates without an exact timer, the nearest at most %.4f%% off", missed,
++			100*most)
++	}
++	for _, want := range []struct{ rate, prescaler, count, length int }{
++		{88, 7, 140, 28000}, {124, 6, 198, 19800}, {70, 7, 176, 35200}, {56, 7, 219, 43800},
++	} {
++		got := sndh.NearestTimer(want.rate)
++		if got.Prescaler != want.prescaler || got.Count != want.count ||
++			got.Ticks != want.rate || got.Length(want.rate) != want.length {
++			t.Fatalf("%d Hz: %+v, a frame of %d cycles", want.rate, got,
++				got.Length(want.rate))
++		}
++	}
++}
++
++// The clock tag of a buffered core (#473): at a rate TimerFor counts
++// exactly, Clock's; at 88 Hz the first timer of C, D, B and A the claims
++// leave free, and Clock's with a note where they leave none.
++func TestABufferedCoreAt88HzNamesTheFirstFreeTimer(t *testing.T) {
++	for _, want := range []struct {
++		effects, rate int
++		clock         string
++		noted         bool
++	}{
++		{0x07, 88, "TC88", false}, // Imperium: Timers A, D and B
++		{0x02, 88, "TC88", false}, // a digidrum on Timer D
++		{0x09, 88, "TD88", false}, // Timers A and C
++		{0x0B, 88, "TB88", false}, // Timers A, D and C
++		{0x0E, 88, "TA88", false}, // Timers D, B and C
++		{0x0F, 88, "!V88", true},
++		{0x0F, 60, "!V60", false},
++		{0x07, 50, "TC50", false},
++	} {
++		clock, note, err := sndh.HostClock(sndh.Claims(want.effects), want.rate,
++			sndh.AskedChosen)
++		if err != nil || clock != want.clock || (note != "") != want.noted {
++			t.Fatalf("effects %02X at %d Hz: %q, note %q, %v", want.effects, want.rate,
++				clock, note, err)
++		}
++	}
++}
++
++// A buffered build at 88 Hz: the tag TC88 where Timer C is free, and the
++// program's stub armed at the prescaler 200 and the count 140, a row a
++// tick of 28,000 MFP cycles (BINARIES.md 4.2), where the plain core's
++// stub arms the 200 Hz clock; a set that leaves Timer B alone free is
++// TB88, and its program an error.
++func TestABufferedProgramAt88HzArmsTimerCAtAWholeFrame(t *testing.T) {
++	armed := func(file []byte) [3]int {
++		prg, err := sndh.Program(file, 0, sndh.AskedChosen)
++		if err != nil {
++			t.Fatal(err)
++		}
++		return [3]int{ymxr.GetWord(prg, sndh.Header+24), ymxr.GetWord(prg, sndh.Header+26),
++			ymxr.GetWord(prg, sndh.Header+28)}
++	}
++	tunes := [][]byte{tuneOf(t, "preempt", 88)}
++	buffered, err := sndh.Of(tunes, sndh.Options{Title: "Clock", Link: true, Buffered: true})
++	if err != nil {
++		t.Fatal(err)
++	}
++	plain := sndhOf(t, sndh.AskedChosen, tunes...)
++	for _, file := range [][]byte{buffered, plain} {
++		if tags, err := sndh.ReadTags(file); err != nil || tags.Clock != "TC" ||
++			tags.Rate != 88 {
++			t.Fatalf("the tags read %+v, %v", tags, err)
++		}
++	}
++	if got := armed(buffered); got != [3]int{7, 140, 88} {
++		t.Fatalf("the buffered program arms %v", got)
++	}
++	if got := armed(plain); got != [3]int{5, 192, 200} {
++		t.Fatalf("the plain program arms %v", got)
++	}
++	b, err := sndh.Of([][]byte{tuneOf(t, "claims", 88)}, sndh.Options{Title: "Clock",
++		Link: true, Buffered: true})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if tags, err := sndh.ReadTags(b); err != nil || tags.Clock != "TB" {
++		t.Fatalf("the tags read %+v, %v", tags, err)
++	}
++	_, err = sndh.Program(b, 0, sndh.AskedChosen)
++	if err == nil || err.Error() != "the file plays from Timer B at 88 Hz: the stub plays"+
++		" from Timer C or the VBL, so this set needs a separate host" {
++		t.Fatalf("a program of TB88 reads %v", err)
++	}
++}
+diff --git a/go/sndh/sndh.go b/go/sndh/sndh.go
+--- a/go/sndh/sndh.go
++++ b/go/sndh/sndh.go
+@@ -542,6 +542,58 @@
+ 	return ClockTimerC + fmt.Sprintf("%d", rate), nil
+ }
+ 
++// hostOrder is the timers, a bit a timer, from which a host of a buffered
++// core calls play, in the order HostClock picks a free one: C, the stub's
++// clock, whose interrupt play ends (BINARIES.md 2.9); D, the lowest of the
++// four, below the timer of every effect; then B and A, above C, whose
++// handler ends its interrupt before it calls play.
++var hostOrder = [4]int{2, 3, 1, 0}
++
++// HostClock is the clock tag of a buffered core (#473) and a note. Where
++// a clock is asked for, or where TimerFor counts the rate exactly, it is
++// Clock's. Otherwise it is 'TC', 'TD', 'TB' or 'TA' and the rate, the
++// first of those timers the claims leave free, which a host arms as
++// NearestTimer arms Timer C: a play call every Length MFP cycles, the
++// frame's length the host writes into the ring's header. Where the claims
++// leave none free it is Clock's, and the note records the frame's length
++// the tick model needs of a host.
++func HostClock(claimed, rate int, asked Asked) (string, string, error) {
++	if asked != AskedChosen || TimerFor(rate).Exact(rate) {
++		clock, err := Clock(claimed, rate, asked)
++		return clock, "", err
++	}
++	for _, timer := range hostOrder {
++		if claimed&(1<<timer) == 0 {
++			return fmt.Sprintf("T%c%d", 'A'+timer, rate), "", nil
++		}
++	}
++	clock, err := Clock(claimed, rate, asked)
++	return clock, fmt.Sprintf("the set claims Timers A to D: the clock tag is %s, and the"+
++		" tick model of the buffered core needs play calls the same number of MFP cycles"+
++		" apart, %d at %d Hz on a timer, with that number in the ring's header", clock,
++		NearestTimer(rate).Length(rate), rate), err
++}
++
++// ClockNote is HostClock's note for the tune files under the options:
++// empty where the core is other than buffered or the subtunes' rates
++// differ.
++func ClockNote(tuneFiles [][]byte, options Options) string {
++	if !options.Buffered {
++		return ""
++	}
++	claimed, rate := 0, 0
++	for i, file := range tuneFiles {
++		tune, err := ymxr.Read(file)
++		if err != nil || (i > 0 && tune.FrameRate != rate) {
++			return ""
++		}
++		claimed |= Claims(tune.Effects)
++		rate = tune.FrameRate
++	}
++	_, note, _ := HostClock(claimed, rate, AskedOf(options))
++	return note
++}
++
+ // AskedOf is the clock the tag block names: the one asked for, and the
+ // VBL where the raster monitor is in and the caller leaves the clock to
+ // the tool, since the monitor paints one frame of calls and reads
+@@ -641,6 +693,9 @@
+ 		asked = AskedTimerC
+ 	}
+ 	clock, err := Clock(claimed, rate, asked)
++	if options.Buffered && rates == nil {
++		clock, _, err = HostClock(claimed, rate, asked)
++	}
+ 	if err != nil {
+ 		return nil, err
+ 	}

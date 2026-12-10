@@ -1,0 +1,36 @@
+--- a/68k/test/emu/test_ymxr.py
++++ b/68k/test/emu/test_ymxr.py
+@@ -10102,7 +10102,9 @@
+     if frames:
+         head = BUFFERED_HEAD
+         other.mu.mem_write(head, ring_header((frames + 1) * buffered[1]["FRAME_MAX"],
+-                                             host_length(tune.rate) if length == 0
++                                             (int(os.environ["YMXR_HEADER"]) * 65536
++                                              if os.environ.get("YMXR_HEADER") else
++                                              host_length(tune.rate)) if length == 0
+                                              else MFP_CLOCK * 65536 // tune.rate))
+     assert other.call("init", a0=FILE, a1=BUFFERED_WS, a3=head) == 0, \
+         "%s: the buffered core's init reports -1" % os.path.basename(path)
+@@ -10574,6 +10576,10 @@
+                 if halts:
+                     return "frame %d, effect %d: a halt the model does not follow" % (f, e)
+                 continue
++            if os.environ.get("YMXR_LOOSE"):
++                # the answer at each play call alone, which before() checks
++                self.halted += len(halts)
++                continue
+             R, T, first, last = self.follows[e]
+             due = sum(1 for k in range(R) if begin <= first + k * T < end)
+             self.counted += fired[e]
+@@ -10726,6 +10732,11 @@
+                 if wrote:
+                     break
+                 fired = [0, 0, 0, 0]
++                if os.environ.get("YMXR_HOST") == "accumulator":
++                    # Timer C at 200 Hz, a play call where the accumulator
++                    # reaches 200: call k at 12,288 ceil(200 k / R), k from 1
++                    clocks = 12288 * (-(-200 * (frame + 2) // tune.rate)
++                                      + (-200 * (frame + 1) // tune.rate))
+                 for i in timers.due(clocks):
+                     one.interrupt(TIMER[i]["vector"])
+                     other.interrupt(TIMER[i]["vector"])
