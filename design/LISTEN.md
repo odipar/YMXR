@@ -64,3 +64,9 @@ and ends 2 s past the frame of the first such read.
 On an STE the YM2149 and the MFP run at the clocks of the ST, so the writes and the
 differences above are the same. The STE's output stage (the LMC1992 and the DMA sound mixed
 in) is left out of the renders.
+
+## Heard
+
+The user listened to the pairs: only the deferred pair differs audibly,
+the note left out on voice A. The sync pair, voice C 46 cents flat for
+80 ms and its phase after, sounds equal, as every other pair does.
