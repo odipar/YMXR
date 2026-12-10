@@ -662,7 +662,7 @@ MOST_FRAMES = None
 # -length: the host's frame length in MFP cycles that the rig writes in the
 # ring's header and places the play calls of -ticked apart, or None for L0,
 # 2,457,600 over the tune's rate (#473, decision 11).
-LENGTH = None
+HOST_LENGTH = None
 
 # The checks a run makes after it builds the player and before it plays the
 # tunes, in their order, by the names -only reads: the SNDH cores, the two
@@ -9781,8 +9781,8 @@ BUFFERED_LATER = ("the deferred start is stage 4's", "the lookup is in the core 
 def host_length(rate):
     """L in 1/65,536 of a cycle: -length's, or L0, 2,457,600 over the rate
     rounded down, as the player computes it where the header's L is 0."""
-    if LENGTH is not None:
-        return int(LENGTH * 65536)
+    if HOST_LENGTH is not None:
+        return int(HOST_LENGTH * 65536)
     return MFP_CLOCK * 65536 // rate
 
 
@@ -9794,287 +9794,19 @@ def ring_header(size, length):
                        length & 0xFFFF, 0)
 
 
-# The timer schedule of each tune a run binds (#473, decision 14), as the
-# packer of stage 5 is to make it: the bound tune with the schedule, or None
-# for a tune following answers, and its figures, by the path and the core.
-SCHEDULES = {}
-# Set by a tool that measures the schedule's cost: a timer schedule of
-# every effect a tune runs, where following answers every read too.
-SCHEDULE_ALL = False
-
-
-def schedule_run(path, work, plain, buffered, loaded, frames):
-    """frames frames of the tune at path on both cores at L0, the buffered
-    core with the bound tune loaded, the rig's timers firing the ticks:
-    each frame's selects before its play call, the timers it claims, the
-    effects its play call restarts and the halts of its ticks, (effect,
-    time) in 1/65,536 of a cycle from frame 0's play call; and the buffered
-    core's selects at the head of each advance and the first access of the
-    frame code to each, "r" or "w". The run ends where the buffered core
-    fails a check of Advances."""
-    tune, one, other = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD,
-                                     loaded=loaded, length=None)
-    symbols = buffered[1]
-    select = [BUFFERED_WS + equate("WS_FX", symbols) + e * equate("FX_SIZE", symbols)
-              + equate("FX_SELECT", symbols) for e in range(4)]
-    heads, first, inside = [], [], [False]
-
-    def head(mu, address, size, data):
-        heads.append([other.byte(at) for at in select])
-        first.append([None] * 4)
-        inside[0] = True
-
-    def left(mu, address, size, data):
-        inside[0] = False
-
-    def access(mu, kind, address, size, value, e):
-        if inside[0] and first[-1][e] is None:
-            first[-1][e] = "w" if kind == UC_MEM_WRITE else "r"
-    for at, hook in ((symbols["ymxr_bmodeled"], head), (symbols["ymxr_bread"], left)):
-        other.mu.hook_add(UC_HOOK_CODE, hook, begin=CODE + at, end=CODE + at)
-    for e, at in enumerate(select):
-        other.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, access, user_data=e,
-                          begin=at, end=at)
-    timers = Timers.of_machine(one, tune.effects, claims_of(
-        one, BUFFERED_WS, plain[1], tune.claim_list is not None))
-    one.timers = other.timers = timers
-    timers.apply(one.mfp)
-    L = MFP_CLOCK * 65536 // tune.rate
-    watch = Advances(other, symbols)
-    run = {"modes": [], "claimed": [], "restarts": [], "halts": [], "heads": heads,
-           "first": first, "L": L, "tune": tune}
-    name = os.path.basename(path)
-    try:
-        while watch.advance(name):
-            pass
-        for frame in range(frames):
-            watch.advance(name)
-            run["modes"].append(list(timers.mode))
-            run["claimed"].append([timers.claimed(e) for e in range(4)])
-            done = one.call("play", a0=BUFFERED_WS)
-            other.call("play", a0=BUFFERED_WS)
-            if done == 0xFFFFFFFF:
-                break
-            was = list(timers.restarts)
-            timers.apply(one.mfp)
-            run["restarts"].append([timers.restarts[e] != was[e] for e in range(4)])
-            halts = []
-            for i in timers.due(L / 65536.0):
-                before = list(timers.mode)
-                one.interrupt(TIMER[i]["vector"])
-                other.interrupt(TIMER[i]["vector"])
-                timers.apply(one.mfp)
-                halts += [(e, frame * L + int(round(timers.now * 65536)))
-                          for e in range(4) if before[e] and not timers.mode[e]]
-            run["halts"].append(halts)
-    except AssertionError:
-        pass
-    return run
-
-
-def wrong_reads(run, effects):
-    """The effects of a run, a bit each, whose select a read of the frame
-    code finds other than the exact model's: 0 where the timer is stopped,
-    and otherwise not 0."""
-    wrong = 0
-    for f, modes in enumerate(run["modes"]):
-        if f >= len(run["first"]):
-            break
-        for e in range(4):
-            if effects & 1 << e and run["claimed"][f][e] and run["first"][f][e] == "r" \
-                    and bool(run["heads"][f][e] & 7) != bool(modes[e]):
-                wrong |= 1 << e
-    return wrong
-
-
-def schedule_of(run, scheduled):
-    """The schedule column of the scheduled effects out of the exact
-    model's halts, a byte by row: bit e where effect e's timer halts
-    between the play calls of the frame before the row's and the row's;
-    whether a row of the loop gets other bits than its first pass; and the
-    reads' margins (#473 3e): for each read of a scheduled effect where a
-    halt changes its answer, the cycles from the read's play call to that
-    halt and the frames from the timer's last restart to the read, in
-    1/65,536 of a cycle, with the frame and the effect."""
-    tune, L = run["tune"], run["L"]
-    column, seen, differs = [0] * tune.R, set(), False
-    for f, halts in enumerate(run["halts"]):
-        bits = 0
-        for e, _ in halts:
-            if scheduled & 1 << e:
-                bits |= 1 << e
-        g = f + 1
-        if g < tune.R:
-            row = g
-        elif tune.RR < tune.R:
-            row = tune.RR + (g - tune.R) % (tune.R - tune.RR)
-        else:
-            continue
-        if row in seen and column[row] != bits:
-            differs = True
-        seen.add(row)
-        column[row] = bits
-    margins = []
-    for e in range(4):
-        if not scheduled & 1 << e:
-            continue
-        starts = [f for f, r in enumerate(run["restarts"]) if r[e]]
-        halts = sorted(t for halts in run["halts"] for i, t in halts if i == e)
-        for f, modes in enumerate(run["modes"]):
-            if f >= len(run["first"]) or run["first"][f][e] != "r" or not run["claimed"][f][e]:
-                continue
-            play = f * L
-            anchor = max([a for a in starts if a < f], default=None)
-            if anchor is None:
-                continue
-            if modes[e]:
-                later = min([b for b in starts if b >= f], default=None)
-                after = [t for t in halts if t >= play and (later is None or t < later * L)]
-                if after:
-                    margins.append((after[0] - play, f - anchor, f, e))
-            else:
-                before = [t for t in halts if anchor * L < t < play]
-                if before:
-                    margins.append((play - before[-1], f - anchor, f, e))
-    return column, differs, margins
-
-
-def with_schedule(file, bound, column, block):
-    """The bound tune with the schedule (#473 3e): the tune file's table
-    with the schedule column after its last, packed by dtx-write at its
-    unit and copies and its ring's multiple of the period, its image made by the packager the binder runs,
-    in place of the bound tune's image; the block of 8 bytes past the
-    source index; and bit 4 of byte 10 set. Every offset past the block
-    moves 8 bytes on, and the transformation block of versions 10 and 11
-    follows the image."""
-    _, count, table_at, _, index_at = tune_file(file)
-    entries = [long_at(file, index_at + 4 * n) for n in range(count)]
-    starts = [entry & ~COUNTED for entry in entries if entry]
-    table = file[table_at:starts[0] if starts else len(file)]
-    assert table[3] == 3, "the rig schedules a DTX3 table, and this one is DTX%d" % table[3]
-    r = spawned([DTX_WRITE, "-text"], input=table, capture_output=True)
-    assert r.returncode == 0, r.stderr.decode()
-    out, row = [], 0
-    for line in r.stdout.decode().splitlines():
-        if line.startswith("#"):
-            out.append(re.sub(r"(\d+) columns", lambda m: "%d columns" % (int(m.group(1)) + 1),
-                              line))
-        elif line.startswith("c0,"):
-            out.append(line + ",c%d" % (line.count(",") + 1))
-        elif line and line[0].isdigit():
-            out.append(line + ",%d" % column[row])
-            row += 1
-        else:
-            out.append(line)
-    # the ring the same multiple of the period, of C + 1 columns (DTX,
-    # abi.md 4)
-    k, columns = table[18], struct.unpack(">H", table[8:10])[0]
-    ring = struct.unpack(">H", table[16:18])[0] // (-(-columns // k) * k) \
-        * (-(-(columns + 1) // k) * k)
-    r = spawned([DTX_WRITE, "-v3", "-k%d" % k, "-m%d" % ring]
-                + (["-copies"] if table[19] & 1 else []),
-                input=("\n".join(out) + "\n").encode(), capture_output=True)
-    assert r.returncode == 0, r.stderr.decode()
-    r = spawned([os.path.join(ROOT, "bin", "run"), "org.dtx.Packager"], input=r.stdout,
-                capture_output=True)
-    assert r.returncode == 0, r.stderr.decode()
-    image = r.stdout
-    version = struct.unpack(">H", bound[4:6])[0]
-    index = {10: 28, 11: 32}.get(version, 24)
-    at = index + 4 * bound[9]
-    image_at = long_at(bound, 16)
-    moved = long_at(bound, 24) if version in (10, 11) else 0
-    out = bytearray(bound[:at]) + block + bound[at:image_at]
-    out[10] |= 0x10
-    for n in range(bound[9]):
-        entry = long_at(bound, index + 4 * n)
-        if entry:
-            struct.pack_into(">I", out, index + 4 * n, entry + 8)
-    if version == 11:
-        struct.pack_into(">I", out, 28, long_at(bound, 28) + 8)
-    struct.pack_into(">I", out, 16, len(out))
-    struct.pack_into(">I", out, 12, long_at(image, 16 + 4))
-    struct.pack_into(">I", out, 20, long_at(image, 16 + 8))
-    out += image
-    if moved:
-        out += b"\0" * (-len(out) % 4)
-        struct.pack_into(">I", out, 24, len(out))
-        out += bound[moved:]
-    return bytes(out)
-
-
-def scheduled(path, work, plain, buffered, file, bound):
-    """The bound tune the buffered core loads (#473 3e): the tune's, where
-    following answers every read of the frames a check plays, and
-    otherwise with the timer schedule of the effects where it does not, as
-    the rule of the tools reads it: the exact model at L0 against
-    following, then against the schedule of those effects, which runs no
-    following, until no other effect answers a read wrong. The block's tau is the least (m - G) / n
-    of the reads' margins in 1/16 of a cycle, G 0, and bit 0 of its byte 1
-    set where the loop's halts differ from the first pass's. Kept by path
-    and core, with the figures a run reports."""
-    key = (path, buffered[1]["FRAME_MAX"], len(buffered[0]), buffered_frames())
-    if key in SCHEDULES:
-        return SCHEDULES[key][0]
-    frames = buffered_frames()
-    run = schedule_run(path, work, plain, buffered, bound, frames)
-    tune = run["tune"]
-    wrong, loaded, figures, effects = wrong_reads(run, tune.effects), bound, None, 0
-    if SCHEDULE_ALL:
-        wrong = tune.effects & 0x0F
-    while wrong & ~effects:
-        effects |= wrong
-        column, differs, margins = schedule_of(run, effects)
-        tau = min([min(65535, m * 16 // 65536 // n) for m, n, _, _ in margins if n],
-                  default=65535)
-        block = struct.pack(">BBHHH", effects, 1 if differs else 0, 0, tau, 0)
-        loaded = with_schedule(file, bound, column, block)
-        again = schedule_run(path, work, plain, buffered, loaded, frames)
-        wrong = wrong_reads(again, tune.effects)
-        least = min([one for one in margins if one[1]], default=None,
-                    key=lambda one: one[0] * 1.0 / one[1])
-        figures = (effects, differs, tau, len(margins), sum(bin(b).count("1") for b in column),
-                   least, run["L"], wrong & effects)
-    SCHEDULES[key] = (loaded if effects else None, figures)
-    return SCHEDULES[key][0]
-
-
-def schedule_figures(path, buffered):
-    """The figures of the tune's schedule as a line, or None where it has
-    none."""
-    key = (path, buffered[1]["FRAME_MAX"], len(buffered[0]), buffered_frames())
-    figures = SCHEDULES.get(key, (None, None))[1]
-    if figures is None:
-        return None
-    effects, differs, tau, reads, halts, least, L, wrong = figures
-    said = "a timer schedule of effects %s, %d halts in the column; tau %d/16 of a cycle" \
-        " a frame, %.2f%% of L0, from %d reads with a margin" % (
-            "".join("S" if effects & 1 << e else "-" for e in range(4)), halts, tau,
-            tau / 16.0 * 6553600.0 / L, reads)
-    if least is not None:
-        said += ", the least %d cycles %d frames past the restart (frame %d, effect %d)" % (
-            least[0] // 65536, least[1], least[2], least[3])
-    if differs:
-        said += "; the loop's halts differ from the first pass's: tracking"
-    if wrong:
-        said += "; reads still wrong on effects %d" % wrong
-    return said
-
-
-def buffered_pair(path, work, plain, buffered, frames, loaded=None, length=0):
+def buffered_pair(path, work, plain, buffered, frames):
     """A tune on the plain core and on the buffered core, each a code and
     its symbols, after init of both: the tune read back and the two
     machines, the buffered core's ring frames frames, or the ring of two
     slots in the workspace where frames is 0. Where the tune is left out,
     the reason: the buffered player leaves out a tune with bits 4 to 7 of
-    its effects (BUFFERED_LATER), bit 5 alone with -map, and the rig a file
-    of another format and a tune the binder or the plain core's init
-    rejects. On a PC-relative core the page area of fallback_tune's tune is
-    past the tune, as fallbacks places it: an area before the tune fills
-    the reach of the first handler, and placed puts the tune on the next
-    256-byte boundary past the area, so on a core whose length leaves that
-    boundary further past the area the last rows of its sources are past
-    the reach."""
+    its effects (BUFFERED_LATER), bit 5 alone with -map, and the rig a
+    file of another format and a tune the binder or the plain core's init
+    rejects. On a PC-relative core the page area of fallback_tune's tune is past the
+    tune, as fallbacks places it: an area before the tune fills the reach
+    of the first handler, and placed puts the tune on the next 256-byte
+    boundary past the area, so on a core whose length leaves that boundary
+    further past the area the last rows of its sources are past the reach."""
     global AREA_AFTER
     try:
         file, _ = convert(path, work)
@@ -10088,22 +9820,19 @@ def buffered_pair(path, work, plain, buffered, frames, loaded=None, length=0):
              if tune.effects >> b & 1 and not (b == 5 and MAP)]
     if later:
         return ", ".join(later)
-    if loaded is None:
-        loaded = scheduled(path, work, plain, buffered, file, bound) or bound
     AREA_AFTER = PCREL and path in _FALLBACK.values()
     try:
         one = Machine(plain[0], plain[1], bound)
         if one.call("init", a0=FILE, a1=BUFFERED_WS) != 0:
             return "the plain core's init reports -1"
-        other = Machine(buffered[0], buffered[1], loaded)
+        other = Machine(buffered[0], buffered[1], bound)
     finally:
         AREA_AFTER = False
     head = 0
     if frames:
         head = BUFFERED_HEAD
         other.mu.mem_write(head, ring_header((frames + 1) * buffered[1]["FRAME_MAX"],
-                                             host_length(tune.rate) if length == 0
-                                             else MFP_CLOCK * 65536 // tune.rate))
+                                             host_length(tune.rate)))
     assert other.call("init", a0=FILE, a1=BUFFERED_WS, a3=head) == 0, \
         "%s: the buffered core's init reports -1" % os.path.basename(path)
     return tune, one, other
@@ -10333,35 +10062,29 @@ def sync_gaps(m, start):
 
 class TickModel:
     """The buffered core's model of the timers' ticks (#473 stage 3;
-    buffer.S, ymxr_mfol and ymxr_model), read at the head of each advance
-    past the model's pass (ymxr_bmodeled), the serial of the frame the
-    advance prepares its key: each effect's select, and where the model
-    follows a source that plays once, its period T, the row that stops the
-    timer and the frame of the halt, from which the rig computes the first
-    tick and the tick that reads that row and stops the timer, in MFP
-    cycles from frame 0's play call and 1/65,536 of a cycle. Each following
-    is as its start sets it, and with the ticks fired (-ticked) the select
-    before each play call is 0 where the rig's timer is stopped and there
-    alone, each followed effect ticks in each frame where the model's ticks
-    fall in it, and its timer stops at the model's last tick. An effect
-    init tracks from row to row (FX_TRK, ymxr_mscan) is checked from its
-    record at the head of the advance after each frame: the ticks of its
-    timer in the frame, from its next tick at the period T, and where its
-    source plays once the halt at its last tick. In an effect init does not
-    track, the rows the model leaves to pass 3b are reported, and the
-    effect's checks pause until a row starts a source on it: a start of a
-    source that plays once with bit 6 or bit 5 of the control column clear,
-    the gap, and a row that changes the timer of such a source without a
-    start. A scheduled effect (FX_TRK $80, the timer schedule of #473 3e)
-    is checked at every frame by its select alone. And each read of a
-    select by the frame code before the frame writes it finds the timer's
-    state, 0 where it is stopped, in every effect whose checks run."""
+    buffer.S, ymxr_mfol), read at the head of each advance past the
+    model's pass (ymxr_bmodeled), the serial of the frame the advance
+    prepares its key: each effect's select, and where the model follows a
+    source that plays once, its period T, the row that stops the timer and
+    the frame of the halt, from which the rig computes the first tick and
+    the tick that reads that row and stops the timer, in MFP cycles from
+    frame 0's play call and 1/65,536 of a cycle. Each following is as its
+    start sets it, and with the ticks fired (-ticked) the select before
+    each play call is 0 where the rig's timer is stopped and there alone,
+    each followed effect ticks in each frame where the model's ticks fall
+    in it, and its timer stops at the model's last tick. The rows the model
+    leaves to pass 3b are reported, and the effect's checks pause until a
+    row starts a source on it: a start of a source that plays once with
+    bit 6 or bit 5 of the control column clear, the gap, and a row that
+    changes the timer of such a source or of source 0 without a start.
+    Each read of a select by the frame code before the frame writes it, in
+    every effect whose timer is claimed, is against the timer's state, 0
+    where it is stopped: a read of another state is the warning of the
+    tools (#473, decision 17), reported and not a failure."""
 
-    FIELDS = ("FX_SELECT", "FX_MARK", "FX_TF", "FX_T", "FX_TICK", "FX_END", "FX_FROM",
-              "FX_FIRST", "FX_TRK", "FX_ST", "FX_P", "FX_R", "FX_RR", "FX_FSTOP",
-              "FX_FHALT")
-    LONGS = ("FX_TICK", "FX_END", "FX_FROM", "FX_FIRST", "FX_FSTOP", "FX_FHALT")
-    WORDS = ("FX_T", "FX_P", "FX_R", "FX_RR", "FX_TF")
+    FIELDS = ("FX_SELECT", "FX_MARK", "FX_T", "FX_FROM", "FX_FIRST", "FX_FSTOP", "FX_FHALT")
+    LONGS = ("FX_FROM", "FX_FIRST", "FX_FSTOP", "FX_FHALT")
+    WORDS = ("FX_T",)
 
     def __init__(self, m, symbols, tune):
         self.m, self.tune = m, tune
@@ -10373,17 +10096,14 @@ class TickModel:
         self.follows = [None] * 4       # R, T and the first and last tick
         self.loose = [False] * 4        # the checks paused, left to pass 3b
         self.once = [False] * 4         # the last start's source plays once
+        self.stop = [False] * 4         # the last start's is source 0
         self.pending = []               # the starts the model follows, by frame
         self.last = [None] * 4          # the frame of the last start
         self.followed = self.counted = self.halted = self.selects = 0
         self.gaps = self.later = 0
-        self.tgaps = self.trows = self.tcounted = self.thalted = 0
-        paths = [m.byte(BUFFERED_WS + self.at["WS_FX"] + e * self.at["FX_SIZE"]
-                        + self.at["FX_TRK"]) for e in range(4)]
-        self.track = [path == 1 for path in paths]
-        self.sched = [path == 0x80 for path in paths]
-        self.scheds = sum(self.sched)
-        self.sselects = self.shalted = self.reads = 0
+        self.reads = 0
+        self.wrong = []                 # (frame, effect) of each read of
+                                        # another state than the timer's
         # the first access of the frame code to each select, by serial:
         # None, or "w", or the select a read finds
         self.first, self.inside = [], False
@@ -10401,9 +10121,6 @@ class TickModel:
         for e, at in enumerate(select):
             m.mu.hook_add(UC_HOOK_MEM_READ | UC_HOOK_MEM_WRITE, access, user_data=e,
                           begin=at, end=at)
-        # set where the next row on a tracked effect halts its timer
-        self.lazy = bool(m.byte(BUFFERED_WS + equate("WS_SKIP", symbols)))
-        self.tracks = sum(self.track)
         m.mu.hook_add(UC_HOOK_CODE, self._head, begin=CODE + symbols["ymxr_bmodeled"],
                       end=CODE + symbols["ymxr_bmodeled"])
         # each handler's halt, the andi.b that stops the timer: a lookup
@@ -10433,32 +10150,23 @@ class TickModel:
     def rows(self, f, said):
         """Frame f's row for each effect: the starts the model follows,
         the gap and the rows of pass 3b, the first three of the last two
-        a tune has reported in said; in an effect init tracks, the count
-        of each."""
+        a tune has reported in said."""
         tune = self.tune
         if f >= tune.R == tune.RR:
             return                      # past the end of the tune
         row = tune.rows[f if f < tune.R else tune.RR + (f - tune.R) % (tune.R - tune.RR)]
         for e in range(4):
-            if not tune.effects & 1 << e or self.sched[e]:
+            if not tune.effects & 1 << e:
                 continue
             c = EFFECT + 4 * e
             src, ctl, count = row[c + 1], row[c + 2], row[c + 3]
             cut = tune.cut_at is not None and row[tune.cut_at + e] & 0x80
-            if self.track[e]:
-                n = src & 0x7F
-                source = tune.sources[n] if 0 < n < len(tune.sources) else None
-                if src & 0x80 and source is not None and source[2] == source[1] \
-                        and ctl & 0xE0 != 0xE0:
-                    self.tgaps += 1
-                elif not src & 0x80 and (ctl & 0x80 or count):
-                    self.trows += 1
-                continue
             if src & 0x80:
                 n = src & 0x7F
                 self.last[e] = f
                 source = tune.sources[n] if 0 < n < len(tune.sources) else None
                 self.once[e] = source is not None and source[2] == source[1]
+                self.stop[e] = source is None
                 self.follows[e] = None
                 self.loose[e] = False
                 if self.once[e] and ctl & 0xE0 == 0xE0:
@@ -10470,38 +10178,34 @@ class TickModel:
                         said.append("frame %d, effect %d: a start of source %d, which plays"
                                     " once, with control byte %02X, the gap, left to pass 3b" % (
                                         f, e, n, ctl))
-            elif self.once[e] and (ctl & 0x80 or count or cut) and not self.loose[e]:
+            elif (self.once[e] or self.stop[e]) and (ctl & 0x80 or count or cut) \
+                    and not self.loose[e]:
                 self.later += 1
                 self.loose[e] = True
                 self.follows[e] = None
                 if self.gaps + self.later <= 3:
-                    said.append("frame %d, effect %d: a row that changes the timer of a source"
-                                " that plays once without a start, control byte %02X and count"
-                                " %d, left to pass 3b" % (f, e, ctl, count))
+                    said.append("frame %d, effect %d: a row that changes the timer of %s"
+                                " without a start, control byte %02X and count %d, left to"
+                                " pass 3b" % (f, e, "source 0" if self.stop[e]
+                                              else "a source that plays once", ctl, count))
 
     def before(self, f, timers):
         """Before frame f's play call: each select of the model against the
-        rig's timer, stopped or counting. A failure's text, or None. Where
-        the next row on a tracked effect halts its timer (WS_SKIP), the
-        select is 0 from the play call past FX_END of a counting source
-        that plays once."""
+        rig's timer, stopped or counting, and each read of the frame code
+        (wrong). A failure's text, or None."""
         head = self.heads[f]
         for e in range(4):
-            if not self.tune.effects & 1 << e or not timers.claimed(e) or self.loose[e]:
+            if not self.tune.effects & 1 << e or not timers.claimed(e):
                 continue
-            self.selects += 1
-            self.sselects += self.sched[e]
-            select, record = head[e]["FX_SELECT"] & 7, head[e]
             read = self.first[f][e] if f < len(self.first) else None
             if read not in (None, "w"):
                 self.reads += 1
                 if bool(read & 7) != bool(timers.mode[e]):
-                    return "frame %d, effect %d: the frame code reads the select %d, and the" \
-                        " timer's is %d" % (f, e, read & 7, timers.mode[e])
-            if self.lazy and self.track[e] and record["FX_ST"] == 1 \
-                    and record["FX_R"] == record["FX_RR"] \
-                    and record["FX_END"] * 65536 + record["FX_TF"] < f * self.L:
-                select = 0
+                    self.wrong.append((f, e))
+            if self.loose[e]:
+                continue
+            self.selects += 1
+            select = head[e]["FX_SELECT"] & 7
             if bool(select) != bool(timers.mode[e]):
                 return "frame %d, effect %d: the model's select %d, and the timer's %d" % (
                     f, e, select, timers.mode[e])
@@ -10549,7 +10253,7 @@ class TickModel:
         each followed effect's ticks in the frame and its halt against the
         model's. A failure's text, or None. The rig places the play calls L
         apart, L as the header defines it (#473, decision 11), and a halt
-        is the model's to 1/65,536 of a cycle, the rounding of a rescale."""
+        is the model's to 1/65,536 of a cycle."""
         begin, end = f * self.L, (f + 1) * self.L
         slack = 1
 
@@ -10558,22 +10262,6 @@ class TickModel:
                 abs(stop - last) <= slack for stop, last in zip(stops, lasts))
         for e in range(4):
             halts, self.halts[e] = self.halts[e], []
-            if self.sched[e]:
-                self.shalted += len(halts)
-                continue
-            if self.tune.effects & 1 << e and self.track[e]:
-                due, last = self.ticks(self.heads[f + 1][e], begin, end)
-                self.tcounted += fired[e]
-                if due != fired[e]:
-                    return "frame %d, effect %d: %d ticks, and the model's %d from row to" \
-                           " row" % (f, e, fired[e], due)
-                stops = [begin + int(round(now * 65536)) for now in halts]
-                if not same(stops, last):
-                    return "frame %d, effect %d: the timer stopped at %r, and the model's" \
-                           " halt from row to row at %r" % (
-                               f, e, [x / 65536.0 for x in stops], [x / 65536.0 for x in last])
-                self.thalted += len(stops)
-                continue
             if self.loose[e]:
                 continue
             if self.follows[e] is None:
@@ -10594,46 +10282,20 @@ class TickModel:
         return None
 
     @staticmethod
-    def ticks(record, begin, end):
-        """The ticks of a tracked effect's record in [begin, end), in
-        1/65,536 of a cycle, and its halt there as a list: none where the timer
-        is stopped (FX_ST 0 or 3); otherwise from FX_TICK each period T
-        on, to FX_END where the source plays once."""
-        if record["FX_ST"] in (0, 3):
-            return 0, []
-        T = record["FX_T"] * 65536
-        first = record["FX_TICK"] * 65536 + record["FX_TF"]
-        last = None
-        if record["FX_R"] == record["FX_RR"]:
-            last = record["FX_END"] * 65536 + record["FX_TF"]
-        top = end if last is None else min(end, last + 1)
-        if first >= top:
-            return 0, []
-        due = -(-(top - first) // T) - max(0, -(-(begin - first) // T))
-        return max(0, due), [last] if last is not None and begin <= last < end else []
-
-    @staticmethod
     def summary(models, ticked=True):
         """The counts of the runs' models, for a run's summary line."""
         n = [sum(getattr(one, k) for one in models)
              for k in ("followed", "counted", "halted", "selects", "gaps", "later")]
-        t = [sum(getattr(one, k) for one in models)
-             for k in ("tracks", "tgaps", "trows", "tcounted", "thalted")]
-        u = [sum(getattr(one, k) for one in models)
-             for k in ("scheds", "sselects", "shalted", "reads")]
+        u = [sum(one.reads for one in models), sum(len(one.wrong) for one in models)]
         if not ticked:
             return ("the model of the ticks follows %d starts of a source that plays once as"
-                    " the starts set it, tracks %d effects from row to row, and %d starts of"
-                    " the gap and %d rows that change such a timer without a start are left"
-                    " to pass 3b" % (n[0], t[0], n[4], n[5]))
+                    " the starts set it, and %d starts of the gap and %d rows that change such"
+                    " a timer without a start are left to pass 3b" % (n[0], n[4], n[5]))
         return ("the model of the ticks follows %d starts of a source that plays once, %d of"
                 " their ticks and %d halts as the timers fire them, %d selects against the"
-                " timers; tracks %d effects from row to row, through %d starts of the gap"
-                " and %d rows that change the timer without a start, %d of their ticks and"
-                " %d halts; and %d starts of the gap and %d rows that change such a timer"
-                " without a start are left to pass 3b; a timer schedule for %d effects, %d"
-                " selects and %d halts; %d reads of a select by the frame code" % tuple(
-                    n[:4] + t + n[4:] + u))
+                " timers; %d starts of the gap and %d rows that change such a timer without a"
+                " start are left to pass 3b; %d reads of a select by the frame code, %d of"
+                " them of another state than the timer's, the warning of the tools" % tuple(n + u))
 
 
 def ticked_runs(names):
@@ -10754,8 +10416,10 @@ def ticked_runs(names):
                     break
             if not wrote and watch.empty:
                 wrote = "%d play calls found the ring empty" % watch.empty
-            if every == 1 and schedule_figures(path, buffered):
-                print("%-40s %s" % (name[:40], schedule_figures(path, buffered)))
+            if every == 1 and model.wrong:
+                print("%-40s warning: %d reads of a select of another state than the timer's,"
+                      " the first in frame %d, effect %d" % ((name[:40], len(model.wrong))
+                                                              + model.wrong[0]))
             if wrote:
                 failed.append(name)
                 print("%-40s the advance every %d frames, %s" % (name[:40], every, wrote))
@@ -10950,8 +10614,8 @@ def main():
             cycles = 0
         if not 1 <= cycles < 65536 * 64:
             raise SystemExit("-length reads a frame's length in MFP cycles and not " + said)
-        global LENGTH
-        LENGTH = cycles
+        global HOST_LENGTH
+        HOST_LENGTH = cycles
     drawn = next((a for a in argv if a.startswith("-generated")), None)
     seeded = next((a for a in argv if a.startswith("-seed")), None)
     if drawn is not None:

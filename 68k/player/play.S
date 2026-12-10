@@ -3,11 +3,8 @@
 
                 .if     YMXR_BUFFERED
 ; The model's pass, where the advance's count in WS_LEFT reaches 0 or
-; more: following's (buffer.S, ymxr_mfol), which returns to
-; ymxr_bmodeled, or a bsr.w to tracking's (ymxr_model) in its place where
-; init tracks an effect (ymxr_mpatch).
+; more: following (buffer.S, ymxr_mfol), which returns to ymxr_bmodeled.
 ymxr_bmodel:    bra.w   ymxr_mfol
-                bra.s   ymxr_bmodeled
 
 ; The advance (BINARIES.md 2.12): the frame procedure for the next row,
 ; into the slot at the write index, a0 the workspace. d0.l 1 where it
@@ -26,7 +23,6 @@ ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
                 move.w  BS_NEXT(a3),d0          ; the ring is full where the
 ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
                 beq     ymxr_bfull              ; slot play reads next
-; In a subtune with a schedule, a call of ymxr_bsch (buffer.S).
 ymxr_bhead:     addq.l  #1,WS_LEFT(a0)          ; the frame, counted for the
                 bpl.s   ymxr_bmodel             ; model of the ticks
 ymxr_bmodeled:  move.l  a6,-(sp)

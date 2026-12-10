@@ -56,11 +56,6 @@ YMXR_init:
                 PIECE   sync_1
                 bsr     ymxr_syncfix
                 ENDPIECE sync_1
-                .if     YMXR_BUFFERED
-; And each effect's read of its control column put back, where the init
-; of a tune the model tracks wrote a call over it (buffer.S, ymxr_mfix).
-                bsr     ymxr_mfix
-                .endif
                 .if     YMXR_MAP
 ; Version 10 bound layout: signed transformation-block offset at 24,
 ; source index at 28 (BINARIES.md 1.2). Version 11: the block at 24, or 0
@@ -881,12 +876,6 @@ YMXR_init:
 .clat:
                 .endif
                 lea     TF_INDEX(a2,d0.w),a1    ; N, the claims at init, 0
-                .if     YMXR_BUFFERED
-                btst    #4,TF_SYNC(a2)          ; past the schedule's block
-                beq.s   .clblock                ; (buffer.S, ymxr_mpath)
-                addq.l  #8,a1
-.clblock:
-                .endif
                 move.w  (a1)+,d0
                 move.b  (a1)+,d1
                 addq.l  #1,a1                   ; the first entry
@@ -1065,16 +1054,7 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 btst    #6,TF_SYNC(a1)                  ; a tune of version
                 beq.s   .groups                         ; 15 (SPEC.md 1.12.2)
                 subq.w  #3,d4
-.groups:
-                .if     YMXR_BUFFERED
-; And less the schedule column of a subtune with a schedule (buffer.S,
-; ymxr_mpath).
-                btst    #4,TF_SYNC(a1)
-                beq.s   .scheduled
-                subq.w  #1,d4
-.scheduled:
-                .endif
-                cmp.w   d4,d0                   ; a column at or past those,
+.groups:        cmp.w   d4,d0                   ; a column at or past those,
                 bcs.s   .in                     ; a mapping column of a
                 move.w  #$8000,d0               ; version 9 tune: the
                 bra.s   .put                    ; constant 0
