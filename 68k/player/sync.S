@@ -1495,8 +1495,8 @@ ymxr_slots:     ds.b    4*SLOT
 ; ymxr_pfirst to the frame's code at a6, each slot's address and two
 ; words after it and 0 after the last, or no call where no slot is
 ; filled. In a tune that copies from frame the call is of ymxr_pfirstc,
-; and each slot has the offset of the voice's fine frame value from the
-; core's first byte and the two frame values after it, which go into
+; and each slot has the offset of the voice's fine frame value from
+; ymxr_bbase and the two frame values after it, which go into
 ; ymxr_afv as well. a1, a2 and a4 kept.
 ymxr_sfirst:
                 .if     YMXR_BUFFERED
@@ -1541,7 +1541,7 @@ ymxr_sfirst:
                 bpl.s   .next                   ; voice's frame values
                 moveq   #0,d1
                 move.b  40(a5,d0.w),d1          ; ymxr_sfvat
-                add.w   #ymxr_fv-ymxr_base,d1
+                add.w   #ymxr_fv-ymxr_bbase,d1
                 move.w  d1,(a6)+
                 lea     ymxr_sfv(pc),a5
                 add.w   d0,d0
@@ -1587,8 +1587,8 @@ ymxr_pfirst:    movea.l (sp)+,a2
                 jmp     (a2)
                 .if     YMXR_MAP
 ; The same in a tune that copies from frame, with each slot's frame
-; values after its two words: the fine frame value's offset from the
-; core's first byte at a4, the fine and the coarse, into the frame values
+; values after its two words: the fine frame value's offset from
+; ymxr_bbase at a4, the fine and the coarse, into the frame values
 ; and the immediates of writes 4 and 5. d0, a1 and a2 clobbered.
 ymxr_pfirstc:   movea.l (sp)+,a2
                 move.w  sr,-(sp)

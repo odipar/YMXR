@@ -73,15 +73,15 @@ UNSET_RATE      equ     ymxr_e_effect0_1-ymxr_tick0_unset-2+ymxr_tick0_rate-ymxr
                 .endif
                 .endif
                 .if     YMXR_MAP
-NOW_AT          equ     ymxr_tick0_now-ymxr_tick0_over+2
-NOW_START       equ     ymxr_tick0_start-ymxr_tick0_now-2
-NOW_MAP         equ     ymxr_e_effect0_1-ymxr_tick0_now-2+ymxr_tick0_mapped-ymxr_p_map0_1       ; RES_MAP
+NOW_AT          equ     ymxr_tick0_nowb-ymxr_tick0_over+2
+NOW_START       equ     ymxr_tick0_start-ymxr_tick0_nowb-2
+NOW_MAP         equ     ymxr_e_effect0_1-ymxr_tick0_nowb-2+ymxr_tick0_mapped-ymxr_p_map0_1       ; RES_MAP
 UNSET_MAP       equ     ymxr_e_effect0_1-ymxr_tick0_unset-2+ymxr_tick0_remapck-ymxr_p_map0_1    ; RES_MAP
 RS_MAP          equ     ymxr_e_effect0_1-ymxr_tick0_rs-2+ymxr_tick0_rmk-ymxr_p_map0_1           ; RES_MAP
-                .if     (ymxr_tick3_now-ymxr_tick3_over+2)<>NOW_AT
+                .if     (ymxr_tick3_nowb-ymxr_tick3_over+2)<>NOW_AT
                 .error  "effect 3 lays its start out apart from effect 0"
                 .endif
-                .if     (ymxr_e_effect3_1-ymxr_tick3_now-2+ymxr_tick3_mapped-ymxr_p_map3_1)<>NOW_MAP
+                .if     (ymxr_e_effect3_1-ymxr_tick3_nowb-2+ymxr_tick3_mapped-ymxr_p_map3_1)<>NOW_MAP
                 .error  "effect 3 lays its mapped start out apart from effect 0"
                 .endif
                 .if     (ymxr_e_effect3_1-ymxr_tick3_unset-2+ymxr_tick3_remapck-ymxr_p_map3_1)<>UNSET_MAP
@@ -94,12 +94,12 @@ RS_MAP          equ     ymxr_e_effect0_1-ymxr_tick0_rs-2+ymxr_tick0_rmk-ymxr_p_m
 ; that read the cut column first, and, where the tune maps a value, the
 ; head's branch on the set bits past the count at the or of the cut column
 ; (init.S).
-NOW_X           equ     ymxr_e_effect0_1-ymxr_tick0_now-2+ymxr_tick0_xnow-ymxr_p_cut0_1         ; RES_CUT
+NOW_X           equ     ymxr_e_effect0_1-ymxr_tick0_nowb-2+ymxr_tick0_xnow-ymxr_p_cut0_1         ; RES_CUT
 UNSET_X         equ     ymxr_e_effect0_1-ymxr_tick0_unset-2+ymxr_tick0_xunset-ymxr_p_cut0_1     ; RES_CUT
 HEAD_AT         equ     ymxr_tick0_head-ymxr_tick0_over
 HEAD_SOME       equ     $6B00|((ymxr_tick0_some-ymxr_tick0_head-2)&$FF)     ; bmi.s _some
 HEAD_X          equ     $6000|((ymxr_tick0_xhead-ymxr_tick0_head-2)&$FF)    ; bra.s _xhead
-                .if     (ymxr_e_effect3_1-ymxr_tick3_now-2+ymxr_tick3_xnow-ymxr_p_cut3_1)<>NOW_X
+                .if     (ymxr_e_effect3_1-ymxr_tick3_nowb-2+ymxr_tick3_xnow-ymxr_p_cut3_1)<>NOW_X
                 .error  "effect 3 lays its start of version 11 out apart from effect 0"
                 .endif
                 .if     (ymxr_e_effect3_1-ymxr_tick3_unset-2+ymxr_tick3_xunset-ymxr_p_cut3_1)<>UNSET_X
@@ -245,6 +245,9 @@ ymxr_widereset:
                 adda.w  2(a5,d5.w),a5
                 add.w   d3,d3
                 adda.w  (a5,d3.w),a5            ; the running handler
+                .if     YMXR_DEFER
+                adda.w  FX_BBANK(a3),a5         ; in the bank of the model
+                .endif
                 ELOCK
                 EHANDLER a5
                 cmp.b   #2,FX_SHAPE(a3)
@@ -290,6 +293,12 @@ ymxr_widestart:
                 mulu    #FX_SIZE,d4
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; the effect's record
+                .if     YMXR_DEFER
+                tst.b   WS_ARMING(a0)           ; an arming writes the mirror
+                beq.s   .rec                    ; (deferred.S, ymxr_arm)
+                lea     ARMOFF(a3),a3
+.rec:
+                .endif
                 lea     WS_WIDE(a0),a2
                 move.l  -8(a2,d1.w),d5          ; the source's loop cell
                 addq.l  #1,d0
@@ -307,6 +316,12 @@ ymxr_wstart_handler equ *
 .handler:       move.w  d6,d0                   ; this effect's handler, out
                 add.w   d0,d0                   ; of the kind's table
                 adda.w  (a5,d0.w),a5
+                .if     YMXR_DEFER
+                tst.b   WS_ARMING(a0)           ; an arming's, in the bank
+                beq.s   .bank                   ; FX_ABANK
+                adda.w  FX_ABANK-ARMOFF(a3),a5
+.bank:
+                .endif
                 move.l  d5,d0                   ; the loop cell
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
                 movem.l d1/d4,-(sp)

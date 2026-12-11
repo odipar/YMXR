@@ -171,10 +171,10 @@
                 .if     YMXR_BUFFERED
 ; The buffered player's offsets of the handlers of several columns
 ; (start.S, BWCOL), past the handlers here. ymxr_pl0 reads a lookup
-; kind's descriptor at a word's displacement from the core's first byte
-; (buffer.S).
+; kind's descriptor at a word's displacement from ymxr_bbase, 32,768
+; bytes past the core's first byte (buffer.S).
                 BWCOL
-                .if     (ymxr_kinds-ymxr_base+(LOOK_KINDS*KD_SIZE))>32767
-                .error  "a lookup kind's descriptor is past a word's displacement from ymxr_base"
+                .if     (ymxr_kinds-ymxr_base+(LOOK_KINDS*KD_SIZE))>65535
+                .error  "a lookup kind's descriptor is past a word's displacement from ymxr_bbase"
                 .endif
                 .endif

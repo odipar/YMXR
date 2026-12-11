@@ -159,7 +159,7 @@ ymxr_bri2:      cmp.w   ($12345678).l,d0
                 st      WS_BUF+BF_ENDED(a0)
                 clr.l   BS_BLOCK(a3)
                 clr.w   BS_COUNT(a3)
-                move.l  #$4EEC0000+ymxr_bended-ymxr_base,BS_CODE(a3)  ; jmp (d16,a4)
+                move.l  #$4EEC0000+((ymxr_bended-ymxr_bbase)&$FFFF),BS_CODE(a3) ; jmp (d16,a4)
 ymxr_bwi3:      move.w  d0,($12345678).l
 ymxr_bsy4:      sf      ($12345678).l
                 moveq   #1,d0
@@ -220,7 +220,7 @@ ymxr_clentry:   moveq   #0,d1
                 move.w  #$7200,d0               ; moveq #d1,d1
                 move.b  d1,d0
                 move.w  d0,(a6)+
-                move.l  #$4EAC0000+ymxr_bclaim-ymxr_base,(a6)+  ; jsr (d16,a4)
+                move.l  #$4EAC0000+((ymxr_bclaim-ymxr_bbase)&$FFFF),(a6)+ ; jsr (d16,a4)
                 bclr    #2,d1
                 bne.s   .restore
                 bset    d1,WS_BUF+BF_CLAIMS(a0)

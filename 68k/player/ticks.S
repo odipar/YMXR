@@ -127,12 +127,20 @@
 ; does (deferred.S, ymxr_pend). a3 clobbered.
                 .macro  UNHOOK  i
                 .if     YMXR_DEFER
+                .if     YMXR_BUFFERED
+; The buffered player's records run ahead of the play calls: the stop
+; reads the installer (deferred.S, ymxr_bunhook). d0 and d1 clobbered.
+                moveq   #\i,d1
+                bsr.w   ymxr_bunhook
+                clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
+                .else
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 beq.s   .no\~
                 movea.l \i*FX_SIZE+WS_FX+FX_HOOK(a6),a3
                 move.w  \i*FX_SIZE+WS_FX+FX_HOOKW(a6),(a3)
                 clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
 .no\~:
+                .endif
                 .endif
                 .endm
 

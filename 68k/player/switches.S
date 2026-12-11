@@ -124,12 +124,13 @@ CELL_STRIDE     equ     6+CELL_SIZE
 ; procedure ahead of play and writes each frame into a slot of a ring, as
 ; the register block and the 68000 code of the frame's other writes; the
 ; play call executes one slot. Off unless the assembly defines it (rmac
-; -dYMXR_BUFFERED=1). Stage 2b of the design adds the lookup
-; (YMXR_MAP=1); the deferred start is left to stage 4.
+; -dYMXR_BUFFERED=1), with the lookup (YMXR_MAP=1) or the deferred start
+; (YMXR_DEFER=1) as in the player without the ring. The deferred start
+; with the lookup is left to stage 4 of #473.
                 .if     ^^defined YMXR_BUFFERED
                 .else
 YMXR_BUFFERED   equ     0
                 .endif
-                .if     YMXR_BUFFERED&YMXR_DEFER
-                .error  "YMXR_BUFFERED=1 is assembled without YMXR_DEFER"
+                .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP
+                .error  "YMXR_BUFFERED=1 with YMXR_MAP=1 is assembled without YMXR_DEFER"
                 .endif

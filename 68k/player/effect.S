@@ -81,6 +81,9 @@ q\{ct}:         bra.w   \{tick}_done
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
                 .if     YMXR_BUFFERED
+                .if     YMXR_DEFER
+                ANEW    \fx                     ; a new count, the anchor
+                .endif                          ; cleared (buffer.S)
                 EMB     d1,\data
                 .else
                 move.b  d1,\data.w              ; the count, the timer running on
@@ -102,6 +105,9 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_kept            ; old rate reads the new
 \{tick}_rstop:
                 .if     YMXR_BUFFERED
+                .if     YMXR_DEFER
+                sf      \fx+FX_AOK(a0)          ; a start below sets it again
+                .endif
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
                 .else
                 andi.b  #\keep,\ctrl.w          ; source, and the tick latched
@@ -118,6 +124,11 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_set:    beq.w   \{tick}_stop            ; below (4.8)
 ; a start: the source as init resolved it, the handler aimed at its rows
 \{tick}_now:
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                lea     \fx(a0),a3              ; the anchor of a start at
+                bsr.w   ymxr_banchor            ; the frame (buffer.S)
+                .endif
+\{tick}_nowb:
                 .if     YMXR_MAP
                 bra.w   \{tick}_mapped          ; init aims it at _start in a
 \{tick}_start:                                  ; tune that maps no value
@@ -137,7 +148,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; The buffered player makes the same writes at play, in a window its
 ; writer opens before it reads the place (buffer.S, PTFX).
                 lea     \fx(a0),a3
-                move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|(\{tick}_pz-ymxr_base),d4
+                move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|((\{tick}_pz-ymxr_bbase)&$FFFF),d4
                 bsr.w   ymxr_etick
                 .else
 ; The three behind level 7, so a tick reads none of them half made, and
@@ -213,6 +224,9 @@ q\{ct}:         bra.w   \{tick}_done
                 clr.b   \fx+FX_SHAPE(a0)
 ; the start placed the source, so the row's place reset is made: a tick
 ; before the select steps the place on, and the reset below would undo it
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
+                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rate
 
@@ -224,6 +238,9 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_widen:  moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 bsr.w   ymxr_widestart
                 beq.w   \{tick}_one
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
+                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rate
 
@@ -309,6 +326,9 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d3,\fx+FX_LEVEL(a0)     ; row 0's level, for the reset
                 .endif
                 .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
+                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rate
                 EENDPIECE square,_3,\fx
@@ -334,6 +354,9 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED&YMXR_MAP
                 sf      \fx+FX_BLOOK(a0)        ; the identity's handler
                 .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
+                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rate
                 EENDPIECE one,_3,\fx
@@ -401,6 +424,9 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 bsr.w   ymxr_kone
                 .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
+                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rate
                 .if     YMXR_DEFER
@@ -457,6 +483,9 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED
                 movea.l (sp)+,a2
                 .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
+                .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rate
 ; Remap entry (SPEC.md 1.10.2). Init redirects _unset here for a tune
@@ -689,6 +718,9 @@ q\{ct}:         bra.w   \{tick}_done
 .live\~:        tst.b   d1
                 .if     YMXR_BUFFERED
                 beq.w   \{tick}_done
+                .if     YMXR_DEFER
+                ANEW    \fx
+                .endif
                 EMB     d1,\data
                 .else
                 beq.s   \{tick}_done
@@ -700,7 +732,11 @@ q\{ct}:         bra.w   \{tick}_done
                 .else
                 bra.s   \{tick}_done
                 .endif
-.set\~:         tst.b   d1
+.set\~:
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                sf      \fx+FX_AOK(a0)          ; a select written alone
+                .endif
+                tst.b   d1
                 bne.s   .put\~
                 btst    #4,d2                 ; a count of 0, marked a value
                 beq.s   \{tick}_sel
@@ -814,10 +850,17 @@ q\{ct}:         bra.w   \{tick}_done
                 moveq   #(\fx-WS_FX)/FX_SIZE,d5 ; the model (buffer.S,
                 bsr.w   ymxr_brun               ; ymxr_brun)
                 .else
+                .if     YMXR_BUFFERED
+                lea     \tick(pc),a5            ; in the bank of the model
+                .if     YMXR_DEFER
+                adda.w  \fx+FX_BBANK(a0),a5
+                .endif
+                .else
                 .if     YMXR_DEFER|YMXR_MAP
                 movea.l \vector.w,a5
                 .else
                 lea     \tick(pc),a5
+                .endif
                 .endif
                 .endif
                 .if     YMXR_BUFFERED

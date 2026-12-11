@@ -387,6 +387,9 @@ MFP_PER_CPU = MFP_CLOCK / CPU_CLOCK
 PRESCALER = [0, 4, 10, 16, 50, 64, 100, 200]
 # The timers by effect (SPEC.md 2.3): control register, its shift in a
 # shared one, data register, enable register and bit, vector.
+# A vector the cores leave as it is, through which -advance runs an
+# installer (advance_tune).
+SPARE = 0x3FC
 TIMER = [dict(ctrl=0xFFFFFA19, shift=0, data=0xFFFFFA1F, ier=0xFFFFFA07, bit=5, vector=0x134),
          dict(ctrl=0xFFFFFA1D, shift=0, data=0xFFFFFA25, ier=0xFFFFFA09, bit=4, vector=0x110),
          dict(ctrl=0xFFFFFA1B, shift=0, data=0xFFFFFA21, ier=0xFFFFFA07, bit=0, vector=0x120),
@@ -1625,7 +1628,7 @@ class Machine:
                     self.falls.append((min(one), max(one) + 256))
         if not AREA_AFTER:
             FILE = placed(((len(code) + 1) & ~1) + pages)
-        self.symbols = symbols
+        self.code, self.symbols = code, symbols
         self.size = len(code)
         # the key byte of every lookup instance: its page read's
         # displacement, low byte
@@ -9794,12 +9797,15 @@ def buffered_names(args, wide):
     return names
 
 
-# What bits 4 to 7 of a tune's effects need, and the stage of #473 that
+# What bits 5 to 7 of a tune's effects need, and the stage of #473 that
 # adds each to the buffered player. The lookup is in the core with -map
 # from stage 2b, a cut from stage 2c and copy from frame from stage 2d. A
-# tune that syncs a voice plays where its effects need none of the four.
-BUFFERED_LATER = ("the deferred start is stage 4's", "the lookup is in the core with -map",
-                  "a cut is in the core with -map", "copy from frame is in the core with -map")
+# tune that syncs a voice plays where its effects need none of the three.
+# Bit 4, the deferred start, plays on the two cores with YMXR_DEFER from
+# stage 4 without -map (buffered_pair); with -map the stage leaves it out.
+BUFFERED_LATER = ("the lookup is in the core with -map", "a cut is in the core with -map",
+                  "copy from frame is in the core with -map")
+BUFFERED_DEFER = "the deferred start is in the core without -map"
 
 def host_length(rate):
     """L in 1/65,536 of a cycle: -length's; with -hostc 0, what a host that
@@ -9825,11 +9831,14 @@ def buffered_pair(path, work, plain, buffered, frames):
     its symbols, after init of both: the tune read back and the two
     machines, the buffered core's ring frames frames, or the ring of two
     slots in the workspace where frames is 0. Where the tune is left out,
-    the reason: the buffered player leaves out a tune with bits 4 to 7 of
-    its effects (BUFFERED_LATER), bits 5 to 7 alone with -map, and the rig a
-    file of another format and a tune the binder or the plain core's init
-    rejects. On a PC-relative core the page area of fallback_tune's tune is past the
-    tune, as fallbacks places it: an area before the tune fills the reach
+    the reason: the buffered player leaves out a tune with bits 5 to 7 of
+    its effects without -map (BUFFERED_LATER) and with bit 4 with -map
+    (BUFFERED_DEFER), and the rig a file of another format and a tune the
+    binder or the plain core's init rejects. A tune whose effects set bit 4
+    plays on the two cores with YMXR_DEFER in place of plain and buffered
+    (deferring_builds), and the machines report the symbols of the cores
+    they run. On a PC-relative core the page area of fallback_tune's tune
+    is past the tune, as fallbacks places it: an area before the tune fills the reach
     of the first handler, and placed puts the tune on the next 256-byte
     boundary past the area, so on a core whose length leaves that boundary
     further past the area the last rows of its sources are past the reach."""
@@ -9842,10 +9851,13 @@ def buffered_pair(path, work, plain, buffered, frames):
     if bound is None:
         return "the binder rejects it"
     tune = Tune(bound, work)
-    later = [BUFFERED_LATER[b - 4] for b in range(4, 8)
-             if tune.effects >> b & 1 and not (b in (5, 6, 7) and MAP)]
+    later = [BUFFERED_LATER[b - 5] for b in range(5, 8) if tune.effects >> b & 1 and not MAP]
+    if tune.effects & 0x10 and MAP:
+        later.append(BUFFERED_DEFER)
     if later:
         return ", ".join(later)
+    if tune.effects & 0x10 and DEFER_ON not in DEFINES:
+        plain, buffered = deferring_builds()
     AREA_AFTER = PCREL and path in _FALLBACK.values()
     try:
         one = Machine(plain[0], plain[1], bound)
@@ -9935,22 +9947,28 @@ class Advances:
         return count, (register, value), (register, value ^ 1)
 
 
-def buffered_builds():
+def buffered_builds(defines=None):
     """The plain core and the buffered core of the switches the run names,
-    the lookup in with -map. With the lookup in, the buffered core's bytes
-    from ymxr_handlers to its end are at most the plain core's: those bytes
-    come off the reach of a page and of a source past the core (reach_of,
-    BINARIES.md 5.5 and 5.6)."""
-    if DEFER or LEAN:
-        raise SystemExit("the buffered cores are without the lean tick and the deferred"
-                         " start")
-    plain, buffered = build(DEFINES), build(DEFINES + [BUF_ON])
+    or of defines, the lookup in with -map. With the lookup in, the
+    buffered core's bytes from ymxr_handlers to its end are at most the
+    plain core's: those bytes come off the reach of a page and of a source
+    past the core (reach_of, BINARIES.md 5.5 and 5.6)."""
+    if LEAN:
+        raise SystemExit("the buffered cores are without the lean tick")
+    defines = DEFINES if defines is None else defines
+    plain, buffered = build(defines), build(defines + [BUF_ON])
     if MAP:
         tails = [len(code) - symbols["ymxr_handlers"] for code, symbols in (plain, buffered)]
         assert tails[1] <= tails[0], (
             "the buffered core is %d bytes from ymxr_handlers to its end, and the plain core %d"
             % (tails[1], tails[0]))
     return plain, buffered
+
+
+def deferring_builds():
+    """buffered_builds with the deferred start in (YMXR_DEFER=1), for a
+    tune whose effects set bit 4."""
+    return buffered_builds(switched(DEFINES, defer=True))
 
 
 def advance_runs(names):
@@ -9965,7 +9983,10 @@ def advance_runs(names):
     returns 0. With no header, init places a ring of two slots in the
     workspace and each play call runs the advance. No advance reads or
     writes the chip, the MFP or a timer's vector, and every slot fits
-    FRAME_MAX."""
+    FRAME_MAX. On a core with the deferred start, the plain core runs the
+    installer of each switch the model makes, and a timer the model stops
+    is stopped in the plain core, before the frame's play call, as a tick
+    makes them (advance_tune)."""
     plain, buffered = buffered_builds()
     work = tempfile.mkdtemp(prefix="ymxr-advance")
     played, largest, left = 0, 0, 0
@@ -10029,6 +10050,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
     (TickModel) goes into models, its starts checked without ticks."""
     largest = 0
     tune, one, other = pair
+    plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
     watch = Advances(other, buffered[1])
     model = TickModel(other, buffered[1], tune)
     models.append(model)
@@ -10039,8 +10061,9 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
         model.rows(at, said)
         for line in said:
             print("%-40s %s" % (name[:40], line))
-        first = one.call("play", a0=BUFFERED_WS)
         then = other.call("play", a0=BUFFERED_WS)
+        halted(at)
+        first = one.call("play", a0=BUFFERED_WS)
         assert (first, one.psg, one.mfp) == (then, other.psg, other.mfp), \
             "%s frame %d: %r against %r" % (name, at, (first, one.psg[:6], one.mfp[:6]),
                                             (then, other.psg[:6], other.mfp[:6]))
@@ -10049,6 +10072,32 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
         wrote = model.follow()
         assert wrote is None, "%s %s" % (name, wrote)
         return first == 0xFFFFFFFF
+
+    def halted(at):
+        # With no tick fired the plain core's timers run on, and a frame
+        # that arms a deferred start reads its control register and the
+        # vector (deferred.S, ymxr_arm and ymxr_pend). After the buffered
+        # core's play call of frame at, which runs the advance where the
+        # ring is empty, and before the plain core's, the plain core runs
+        # the installer of a start it has pending where the model makes
+        # the switch in frame at, through a spare vector, and a timer the
+        # model has stopped, which a tick stops, is stopped in the plain
+        # core's register too.
+        if not model.defers or not 0 < at < len(model.heads):
+            return
+        for e in range(4):
+            now = model.heads[at][e]
+            pending = one.byte(BUFFERED_WS + equate("WS_FX", plain[1])
+                               + e * equate("FX_SIZE", plain[1])
+                               + equate("FX_PENDING", plain[1]))
+            if tune.effects >> e & 1 and pending and not now["FX_PENDING"] \
+                    and now["FX_PF"] == at:
+                one.mu.mem_write(SPARE, struct.pack(">I", CODE + plain[1]["ymxr_inst%d" % e]))
+                one.interrupt(SPARE)
+            if tune.effects >> e & 1 and not now["FX_SELECT"] & 7:
+                ctrl, shift = TIMER[e]["ctrl"], TIMER[e]["shift"]
+                byte = one.mu.mem_read(ctrl, 1)[0]
+                one.mu.mem_write(ctrl, bytes([byte & ~(7 << shift) & 0xFF]))
 
     filled = 0
     while watch.advance(name):
@@ -10140,6 +10189,11 @@ class TickModel:
     starts a source on it: a start of a source that plays once with bit 6
     or bit 5 of the control column clear, the gap, and another row that
     changes the timer of such a source or of source 0 without a start.
+    A deferred start (bits 7 and 3 of the control column, SPEC.md 4.8)
+    pauses them too, and on a core with the deferred start each switch the
+    installer makes is in the frame the model's pass makes it in: in the
+    head of the frame after the tick, the pending byte clear and that frame
+    in FX_PF (#473 stage 4; buffer.S, ymxr_mpf).
     Each read of a select by the frame code before the frame writes it, in
     every effect whose timer is claimed, is against the timer's state, 0
     where it is stopped: a read of another state is the warning of the
@@ -10152,7 +10206,9 @@ class TickModel:
 
     def __init__(self, m, symbols, tune):
         self.m, self.tune = m, tune
-        self.at = {f: equate(f, symbols) for f in self.FIELDS + ("FX_SIZE", "WS_FX", "WS_L",
+        self.defers = "FX_PF" in symbols
+        self.fields = self.FIELDS + (("FX_PENDING", "FX_PF") if self.defers else ())
+        self.at = {f: equate(f, symbols) for f in self.fields + ("FX_SIZE", "WS_FX", "WS_L",
                                                                  "WS_LF", "WS_EARLY")}
         self.heads = []                 # by the serial of the frame prepared
         self.timers = None              # the rig's, where the ticks are fired
@@ -10171,6 +10227,8 @@ class TickModel:
         self.cut = [0] * 4              # the kept cut (SPEC.md 4.3.2)
         self.followed = self.counted = self.halted = self.selects = 0
         self.gaps = self.later = self.refollowed = 0
+        self.deferred = self.performed = 0
+        self.performs = [[] for _ in range(4)]  # the times of the frame's switches
         # by effect, the cycles by which the timer's ticks are past the
         # model's, in 1/65,536 of a cycle: 0, the play calls L apart
         # (HostModel moves them)
@@ -10204,14 +10262,19 @@ class TickModel:
             if halt and bytes(m.mu.mem_read(CODE + at, 2)) == b"\x02\x38"}
         for at, e in halts.items():
             m.mu.hook_add(UC_HOOK_CODE, self._halt, user_data=e, begin=at, end=at)
+        # each installer's first instruction: a switch (ticks.S, INSTALL)
+        for e in range(4) if self.defers else ():
+            at = CODE + symbols["ymxr_inst%d" % e]
+            m.mu.hook_add(UC_HOOK_CODE, self._perform, user_data=e, begin=at, end=at)
 
     def _head(self, mu, address, size, data):
         m, at = self.m, self.at
         records = []
         for e in range(4):
             r = BUFFERED_WS + at["WS_FX"] + e * at["FX_SIZE"]
-            records.append({f: (m.long if f in self.LONGS else m.word if f in self.WORDS
-                                else m.byte)(r + at[f]) for f in self.FIELDS})
+            records.append({f: (m.long if f in self.LONGS + ("FX_PF",) else m.word
+                                if f in self.WORDS else m.byte)(r + at[f])
+                            for f in self.fields})
         self.heads.append(records)
         self.first.append([None] * 4)
         self.inside = True
@@ -10221,6 +10284,10 @@ class TickModel:
     def _halt(self, mu, address, size, e):
         if self.timers is not None:
             self.halts[e].append(self.timers.now)
+
+    def _perform(self, mu, address, size, e):
+        if self.timers is not None:
+            self.performs[e].append(self.timers.now)
 
     def rows(self, f, said):
         """Frame f's row for each effect: the starts the model follows,
@@ -10250,7 +10317,10 @@ class TickModel:
                 self.stop[e] = source is None
                 self.follows[e] = None
                 self.loose[e] = False
-                if self.once[e] and ctl & 0xE0 == 0xE0 and f + 1 == tune.R == tune.RR:
+                if ctl & 0x88 == 0x88 and self.defers:
+                    self.deferred += 1
+                    self.loose[e] = True
+                elif self.once[e] and ctl & 0xE0 == 0xE0 and f + 1 == tune.R == tune.RR:
                     # the last row of a tune that plays once: the advance
                     # writes the frame of the end without the model's
                     # pass, and the frames after it do not read a select
@@ -10448,6 +10518,14 @@ class TickModel:
                 abs(stop - last) <= slack for stop, last in zip(stops, lasts))
         for e in range(4):
             halts, self.halts[e] = self.halts[e], []
+            performs, self.performs[e] = self.performs[e], []
+            if performs and f + 1 < len(self.heads):
+                now = self.heads[f + 1][e]
+                if now["FX_PENDING"] or now["FX_PF"] != f + 1:
+                    return "frame %d, effect %d: a switch, and in the next frame's head the" \
+                           " model's pending byte %02X and switch in frame %d" % (
+                               f, e, now["FX_PENDING"], now["FX_PF"])
+                self.performed += len(performs)
             if self.loose[e]:
                 continue
             if self.follows[e] is None:
@@ -10475,17 +10553,21 @@ class TickModel:
              for k in ("followed", "refollowed", "counted", "halted", "selects", "gaps",
                        "later")]
         u = [sum(one.reads for one in models), sum(len(one.wrong) for one in models)]
+        d = [sum(one.deferred for one in models), sum(one.performed for one in models)]
+        later = "" if not d[0] else (
+            "; %d deferred starts, %d switches in the model's frame" % tuple(d) if ticked
+            else "; %d deferred starts" % d[0])
         if not ticked:
             return ("the model of the ticks follows %d starts of a source that plays once as"
                     " the starts set it and refollows %d recuts, and %d starts of the gap and"
-                    " %d rows that change such a timer without a start are left to pass 3b" % (
-                        n[0], n[1], n[5], n[6]))
+                    " %d rows that change such a timer without a start are left to pass 3b%s" % (
+                        n[0], n[1], n[5], n[6], later))
         return ("the model of the ticks follows %d starts of a source that plays once and"
                 " refollows %d recuts, %d of their ticks and %d halts as the timers fire them,"
                 " %d selects against the timers; %d starts of the gap and %d rows that change"
                 " such a timer without a start are left to pass 3b; %d reads of a select by the"
                 " frame code, %d of them of another state than the timer's, the warning of the"
-                " tools" % tuple(n + u))
+                " tools%s" % tuple(n + u + [later]))
 
 
 def stub_timer(rate):
@@ -10660,10 +10742,10 @@ def ticked_runs(names):
     most = buffered_frames()
     # each player's write of the select at a start, then write 1
     # SSTART_CYCLES later (sync.S, ymxr_ssel and ymxr_pss)
-    sel = (CODE + plain[1]["ymxr_ssel"], CODE + plain[1]["ymxr_srds"])
-    pss = (CODE + buffered[1]["ymxr_pss"], CODE + buffered[1]["ymxr_srds"])
 
     def gaps_of(one, other):
+        sel = (CODE + one.symbols["ymxr_ssel"], CODE + one.symbols["ymxr_srds"])
+        pss = (CODE + other.symbols["ymxr_pss"], CODE + other.symbols["ymxr_srds"])
         return (sync_gaps(one, lambda at: sel[0] <= at < sel[1]),
                 sync_gaps(other, lambda at: pss[0] <= at < pss[1]))
     for path in names:
@@ -10675,6 +10757,7 @@ def ticked_runs(names):
                 left += 1
                 break
             tune, one, other = pair
+            plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
             played += every == 1
             if tune.syncs:
                 for m in (one, other):
@@ -10828,6 +10911,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
     if isinstance(pair, str):
         return pair
     _, one, other = pair
+    plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
     watch = Advances(other, buffered[1])
     counters = (CyclesOn(test_dtx), CyclesOn(test_dtx))
     counters[0].attach(one)

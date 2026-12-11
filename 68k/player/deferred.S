@@ -18,8 +18,308 @@ ymxr_take:      move.b  FX_SHAPE+ARMOFF(a3),FX_SHAPE(a3)
                 move.b  FX_ACUT(a3),FX_CRUN(a3) ; its captured cut runs
                 bclr    #7,FX_CRUN(a3)          ; (1.11.3)
                 .endif
+                .if     YMXR_BUFFERED           ; the model of the handler:
+                move.w  FX_ABANK(a3),FX_BBANK(a3)   ; its bank, and with the
+                .if     YMXR_MAP                ; lookup its instance and its
+                move.w  FX_BLOOK+ARMOFF(a3),FX_BLOOK(a3)    ; first register
+                .endif
+                .endif
                 clr.b   FX_PENDING(a3)
                 rts
+
+                .if     YMXR_BUFFERED
+; The buffered player's deferred start (#473, stage 4): the advance arms,
+; drops and replaces a start as the frame above does, with the model in
+; place of the timer. The timer counts where the model's select
+; (FX_SELECT) is other than 0, the running handler is the model's, in the
+; bank FX_BBANK (buffer.S, ymxr_erow), and the pass of the model in the
+; frame the switch comes before (FX_PF) makes the record the armed
+; start's (ymxr_take; buffer.S, ymxr_mperf). An arming appends a window to
+; the frame's code: ymxr_parm, the start's writer at the bank FX_BBANK
+; does not name and at the place FX_APLACE, and ymxr_ptail, which writes
+; the installer and the hook as the frame above writes them.
+
+; A row that acts on an effect with a start pending (SPEC.md 4.8): where
+; d5 is 1 the start is dropped, and ymxr_pdrop and the effect's
+; installer appended. d4 the effect, kept. Z where no start is pending
+; after it. a3 the record; a5 clobbered.
+ymxr_pend:      move.w  d4,-(sp)
+                mulu    #FX_SIZE,d4
+                lea     WS_FX(a0),a3
+                adda.w  d4,a3                   ; its record
+                move.w  (sp)+,d4
+                tst.w   d5
+                beq.s   .done                   ; left pending
+                ECALL   ymxr_pdrop
+                lea     ymxr_timers(pc),a5
+                lsl.w   #3,d4
+                adda.w  4(a5,d4.w),a5           ; the effect's installer
+                lsr.w   #3,d4
+                move.l  a5,(a6)+
+                clr.b   FX_PENDING(a3)
+.done:          tst.b   FX_PENDING(a3)
+                rts
+
+; Arm a deferred start on a running timer (SPEC.md 4.8), as the frame
+; above does, into the window below. d1 the count column, d2 the control
+; byte, d3 the source, d4 the effect. Z where the start is pending; NZ
+; where the model's timer is stopped, with the source in d1 for a start
+; at the frame. d0, d3 to d5 and a3 to a5 clobbered; a2 kept, and a6
+; past the code appended.
+ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
+                move.w  d4,d6                   ; the effect
+                mulu    #FX_SIZE,d4
+                lea     WS_FX(a0),a3
+                adda.w  d4,a3                   ; its record
+                tst.b   FX_PENDING(a3)
+                bne.s   .live                   ; replaced: the hook stays
+                lea     ymxr_park(pc),a4        ; no source connected before
+                cmpa.l  FX_FIRST(a3),a4         ; the first start
+                beq.w   .stopped
+                moveq   #7,d5                   ; the model's select, 0 where
+                and.b   FX_SELECT(a3),d5        ; the timer is stopped
+                beq.w   .stopped
+                move.b  FX_COUNT(a3),FX_AC(a3)  ; the running rate, for the
+                move.b  d5,FX_ASEL(a3)          ; model (buffer.S, ymxr_mpf)
+                move.w  #BANK,d4                ; the bank the running
+                sub.w   FX_BBANK(a3),d4         ; handler is not in
+                move.w  d4,FX_ABANK(a3)
+.live:          move.b  d2,FX_ACTL(a3)
+                tst.b   d1                      ; the rate the frame above
+                bne.s   .cnt                    ; captures
+                btst    #4,d2
+                bne.s   .cnt
+                move.b  FX_COUNT(a3),d1
+.cnt:           move.b  d1,FX_COUNT(a3)
+                move.b  d1,d7                   ; the count
+                move.b  d2,d5
+                and.b   #7,d5
+                move.b  d5,FX_SELECT(a3)
+                move.b  FX_TARGET(a3),FX_TARGET+ARMOFF(a3)
+; The source, and the row it starts at, as above.
+                move.w  2(sp),d3
+                lsl.w   #3,d3
+                movea.l WS_SOURCES-8(a0,d3.w),a4    ; its first row
+                move.l  WS_SOURCES-4(a0,d3.w),d0    ; its cell
+                move.w  d3,d1                   ; its entry, for widestart
+                moveq   #0,d3
+                btst    #5,d2
+                bne.s   .placed
+                move.b  FX_SHAPE(a3),d5         ; R of a running source of
+                cmp.b   #2,d5                   ; several columns, or of a
+                bcs.s   .header                 ; counted one, in the record;
+                cmp.b   #6,d5                   ; of any other, in the header
+                bhi.s   .header                 ; before its first row
+                move.l  FX_ROWS(a3),d3
+                bra.s   .last
+.header:        movea.l FX_FIRST(a3),a5
+                move.l  DT_ROWS-DT_PAYLOAD(a5),d3
+.last:          move.l  DT_ROWS-DT_PAYLOAD(a4),d4
+                bsr.w   ymxr_rem
+.placed:        move.l  d3,FX_APLACE(a3)
+; The window's head, then the start's writer and its values, the
+; handler in the bank FX_ABANK and the place at FX_APLACE.
+                ECALL   ymxr_parm
+                bsr.w   .vector
+                tst.l   d0
+                bmi.s   .shaped
+; the general handler: the target, the place and the loop cell
+                ECALL   ymxr_pga
+                lea     ymxr_at_tick(pc),a5
+                bsr.w   .handler
+                moveq   #0,d5
+                move.b  FX_TARGET(a3),d5
+                move.w  d5,(a6)+
+                add.l   a4,d3                   ; the row the place is at
+                .if     YMXR_PCREL
+                lea     TICK_PTR(a5),a5
+                sub.l   a5,d3
+                move.w  d3,(a6)+
+                .else
+                move.l  d3,(a6)+
+                .endif
+                tst.l   d0                      ; 0: the source plays once
+                bne.s   .loop
+                move.w  #TICK_ONCEW,(a6)+
+                bra.s   .cell
+.loop:          move.w  #LOOPW,(a6)+
+                .if     YMXR_PCREL
+                sub.l   a5,d0
+                .endif
+.cell:
+                .if     YMXR_PCREL
+                move.w  d0,(a6)+
+                .else
+                move.l  d0,(a6)+
+                .endif
+                clr.b   FX_SHAPE+ARMOFF(a3)
+                bra.s   .single
+.shaped:        addq.l  #1,d0
+                bne.s   .notsq
+; a square: its register, the two rows' difference, the marker, and the
+; row the place is at
+                ECALL   ymxr_ps0
+                lea     ymxr_at_square(pc),a5
+                bsr.w   .handler
+                move.b  FX_TARGET(a3),(a6)+
+                move.b  (a4),d5
+                move.b  1(a4),d0
+                eor.b   d0,d5
+                move.b  d5,(a6)+
+                move.b  d0,(a6)+
+                move.b  (a4,d3.w),(a6)+
+                st      FX_SHAPE+ARMOFF(a3)
+                bra.s   .single
+.notsq:         addq.l  #1,d0
+                bne.s   .wide
+; a source of one row
+                ECALL   ymxr_pone
+                lea     ymxr_at_one(pc),a5
+                bsr.w   .handler
+                move.b  FX_TARGET(a3),(a6)+
+                move.b  (a4),(a6)+
+                move.b  #1,FX_SHAPE+ARMOFF(a3)
+.single:        bsr.w   .vector                 ; which the writer aims
+                move.l  a4,FX_FIRST+ARMOFF(a3)
+                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS+ARMOFF(a3)
+                bra.s   .armed
+; a source of several columns, or counted: widestart into the mirror, at
+; the bank and the row above
+.wide:          subq.l  #1,d0                   ; the tag as a start passes it
+                move.w  d6,d4
+                st      WS_ARMING(a0)
+; the call init aims at ymxr_syncwide in a tune that syncs a voice, an
+; equate so the local labels around it stay in scope
+ymxr_arm_wide   equ     *
+                bsr.w   ymxr_widestart
+                sf      WS_ARMING(a0)
+                lea     -ARMOFF(a3),a3          ; the record, past its mirror
+; The window's end: the installer's count, select and skip, and on the
+; first arming the hook, which the next advance's pass reads (buffer.S,
+; ymxr_mpf).
+.armed:         ECALL   ymxr_ptail
+                bsr.w   .vector
+                lea     ymxr_timers(pc),a4
+                adda.w  4(a5),a4                ; the effect's installer
+                move.l  a4,(a6)+
+                move.b  d7,(a6)+                ; the count
+                move.b  FX_SELECT(a3),d5
+                move.b  7(a5),d0
+                and.b   #$7F,d0
+                lsl.b   d0,d5                   ; at the timer's bits
+                move.b  d5,(a6)+
+                move.w  #INST_SEL,d5
+                tst.b   7(a5)
+                bpl.s   .alone
+                move.w  #INSTS_SEL,d5
+.alone:         move.w  d5,(a6)+
+                move.w  #INST_SKIPW,d5
+                btst    #6,d2
+                beq.s   .reset
+                move.w  #$4E71,d5               ; a nop: the stop runs
+.reset:         move.w  d5,(a6)+
+                tst.b   FX_PENDING(a3)
+                bne.s   .kept
+                bsr.w   ymxr_bhook
+                move.b  #$80,FX_PENDING(a3)     ; armed: the next advance's
+                addq.b  #4,WS_LEFT(a0)          ; pass predicts the switch,
+                clr.b   FX_MARK(a3)             ; which replaces the halt
+                bra.s   .done
+.kept:          clr.l   (a6)+                   ; the hook stays
+.done:          movem.l (sp)+,d3/d6-d7/a1
+                moveq   #0,d0
+                rts
+.stopped:       movem.l (sp)+,d3/d6-d7/a1
+                move.w  d3,d1                   ; the source
+                moveq   #1,d0
+                rts
+; The vector's word address appended, out of the effect's timer, a5.
+.vector:        lea     ymxr_timers(pc),a5
+                move.w  d6,d5
+                lsl.w   #3,d5
+                adda.w  d5,a5
+                move.w  (a5),(a6)+
+                rts
+; The effect's handler of the table at a5, in the bank FX_ABANK,
+; appended and in a5.
+.handler:       move.w  d6,d5
+                add.w   d5,d5
+                adda.w  (a5,d5.w),a5
+                adda.w  FX_ABANK(a3),a5
+                move.l  a5,(a6)+
+                rts
+
+; The stop's write-back of a hook (ticks.S, UNHOOK), the effect d1 and
+; a6 the workspace: where the word at the site of the installer's last
+; hook is the branch the window wrote (buffer.S, ymxr_ptail), the start is
+; pending, and the word the hook replaced is written back. d0, d1 and a3
+; clobbered.
+ymxr_bunhook:   move.l  a2,-(sp)
+                lea     ymxr_timers(pc),a3
+                lsl.w   #3,d1
+                adda.w  4(a3,d1.w),a3           ; the installer
+                lsr.w   #3,d1
+                mulu    #FX_SIZE,d1
+                movea.l INST_BACKA(a3),a2       ; the site of its last hook
+                move.l  a2,d0
+                lea     WS_FX+FX_HOOKW(a6),a2
+                move.w  (a2,d1.w),d1            ; the branch the window wrote
+                movea.l d0,a2
+                cmp.w   (a2),d1
+                bne.s   .no
+                move.w  INST_BACKW(a3),(a2)
+.no:            movea.l (sp)+,a2
+                rts
+
+; The hook of an arming (ymxr_arm), appended: the address of the word at
+; the head of the path of the running handler that ends its source, the
+; branch to its stub, a word other than 0 where the handler is a square,
+; whose other row the hook's eori reads (SQ_HMASK), and the offset of
+; the record's FX_HOOKW in the workspace, where the window keeps the
+; branch for the stop (ticks.S, UNHOOK). The running handler is the
+; model's (ymxr_bshapes), in the bank FX_BBANK. a3 the record, d6 the
+; effect; d0, d5, a4 and a5 clobbered.
+ymxr_bhook:     move.b  FX_SHAPE(a3),d5
+                ext.w   d5
+                add.w   d5,d5
+                lea     ymxr_bshapes(pc),a5
+                adda.w  2(a5,d5.w),a5
+                move.w  d6,d0
+                add.w   d0,d0
+                adda.w  (a5,d0.w),a5
+                adda.w  FX_BBANK(a3),a5         ; the running handler
+                add.w   d5,d5
+                lea     ymxr_bhooks+4(pc),a4
+                adda.w  d5,a4
+                move.w  (a4)+,d0
+                pea     0(a5,d0.w)
+                move.l  (sp)+,(a6)+             ; the word's address
+                move.w  (a4),(a6)+              ; the branch
+                clr.w   (a6)
+                tst.b   FX_SHAPE(a3)
+                bpl.s   .flag
+                st      (a6)
+.flag:          addq.l  #2,a6
+                move.l  a3,d0
+                sub.l   a0,d0
+                add.w   #FX_HOOKW,d0
+                move.w  d0,(a6)+
+                rts
+; Each shape's hook from -1 (ymxr_bshapes): the offset of the word in
+; the handler and the branch.
+ymxr_bhooks:    dc.w    SQ_LAST,SQ_HOOKW        ; -1
+                dc.w    TICK_LAST,TICK_HOOKW
+                dc.w    ONE_LAST,ONE_HOOKW
+                dc.w    TW2_LAST,TW2_HOOKW
+                dc.w    TW3_LAST,TW3_HOOKW
+                dc.w    TICKC_LAST,TICKC_HOOKW
+                dc.w    TWC_LAST,TWC_HOOKW
+                dc.w    TWCT_LAST,TWCT_HOOKW    ; 6
+                dc.w    TICKC_LAST,TICKC_HOOKW  ; 7 to 9, under a cut
+                dc.w    TWC_LAST,TWC_HOOKW
+                dc.w    TWCT_LAST,TWCT_HOOKW
+                dc.w    TWC_LAST,TWC_HOOKW      ; 10, laid out as TWC
+                .else
 
 ; A row that acts on an effect with a start pending (SPEC.md 4.8), at
 ; level 7, so the tick that would perform it is either before the test or
@@ -461,4 +761,5 @@ ymxr_arm_wide   equ     *
                 sf      WS_ARMING(a0)
                 bra.w   .armed
                 ENDPIECE cut_3
+                .endif
                 .endif

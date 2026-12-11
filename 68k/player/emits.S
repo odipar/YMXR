@@ -71,12 +71,12 @@
                 move.b  \dn,\rn(\at)
                 move.w  #$197C,(a6)+
                 move.w  \dn,(a6)+
-                move.w  #ymxr_fv+(\rn*FV_STRIDE)-ymxr_base,(a6)+
+                move.w  #ymxr_fv+(\rn*FV_STRIDE)-ymxr_bbase,(a6)+
                 .endm
 
-; jsr to(a4): a routine of the play call's (buffer.S).
+; jsr d16(a4): a routine of the play call's, \to less ymxr_bbase (buffer.S).
                 .macro  ECALL   to
-                move.l  #$4EAC0000+\to-ymxr_base,(a6)+
+                move.l  #$4EAC0000+((\to-ymxr_bbase)&$FFFF),(a6)+
                 .endm
 
 ; One column's values of a start of a source of several columns
@@ -109,6 +109,15 @@
                 move.l  d5,(a6)+
                 move.l  d4,(a6)+
                 .endif
+                .endm
+
+; A count the row writes to the running timer, d1, other than the count
+; in the record \fx: the anchor of rule 4 cleared (buffer.S, ymxr_mpf).
+                .macro  ANEW    fx
+                cmp.b   \fx+FX_COUNT(a0),d1
+                beq.s   .a\~
+                sf      \fx+FX_AOK(a0)
+.a\~:
                 .endm
 
 ; A start of a source that plays once, for the model (buffer.S,

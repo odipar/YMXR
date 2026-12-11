@@ -210,9 +210,31 @@ FX_LCUR         equ     96              ; the page byte a start writes
 FX_LFB          equ     97              ; the page of the first fallback
 FX_CUT          equ     98              ; the kept cut
 FX_CRUN         equ     99              ; the running cut
+                .if     YMXR_BUFFERED
+; The buffered player's model of the running handler (below); the model
+; of the timer's ticks (FX_MODEL); the model of an armed start's handler,
+; ARMOFF past the first, which an arming writes as a start writes the
+; record and the switch copies (deferred.S, ymxr_take), and the effect
+; there too; a byte the arming's EMARK writes; the bank the running
+; handler is in, 0 or BANK; and the anchor of rule 4 (FX_ANCHOR).
+FX_BLOOK        equ     100
+FX_BSEL         equ     101
+FX_BFX          equ     102
+FX_MODEL        equ     104
+FX_AMARK        equ     FX_MODEL+ARMOFF
+FX_BBANK        equ     138
+FX_ANCHOR       equ     140
+FX_SIZE         equ     164
+WS_TRANS        equ     2712
+WS_BASE         equ     2716
+                .if     ((FX_BLOOK+ARMOFF)<(FX_MODEL+28))|((FX_BFX+ARMOFF)>=FX_AMARK)
+                .error  "the armed start's model overlaps the record"
+                .endif
+                .else
 FX_SIZE         equ     100
 WS_TRANS        equ     2456            ; the transformations' block, a long
 WS_BASE         equ     2460
+                .endif
                 .else
 FX_RUN          equ     20
 FX_MAP          equ     21
@@ -277,8 +299,17 @@ WS_BASE         equ     2284
                 .endif
                 .else
                 .if     YMXR_DEFER
+                .if     YMXR_BUFFERED
+FX_BBANK        equ     58              ; the bank the running handler is
+FX_MODEL        equ     60              ; in, 0 or BANK, and the model; a
+FX_ANCHOR       equ     88              ; byte the arming's EMARK writes
+FX_AMARK        equ     FX_MODEL+ARMOFF ; is inside the anchor (FX_AMARK)
+FX_SIZE         equ     114
+WS_BASE         equ     2512
+                .else
 FX_SIZE         equ     64
 WS_BASE         equ     2312
+                .endif
                 .else
                 .if     YMXR_BUFFERED
 FX_MODEL        equ     20              ; past FX_ROWS, the model of the
@@ -322,8 +353,60 @@ FX_FROM         equ     FX_MODEL+12
 FX_KEY          equ     FX_MODEL+16
 FX_RLIM         equ     FX_MODEL+20
 FX_RQ           equ     FX_MODEL+24
+                .if     YMXR_DEFER
+; Rule 4 of stage 4 (#473; buffer.S, ymxr_mpf): a deferred start
+; continues the phase of the running source. The anchor is the phase of
+; the source the running handler reads, set at a start whose row resets
+; the timer and the place (bits 7, 6 and 5) and at the switch: the frame
+; FX_AS; the offset FX_AO in MFP cycles from that frame's play call of
+; tick 0, a period before the tick that reads row FX_AR; and FX_AOK set
+; while the phase is known. A count the row writes to the running timer
+; without such a start clears FX_AOK. The arming keeps the count and the
+; select of the running timer in FX_AC and FX_ASEL, and the start's
+; control byte in FX_ACTL. The next advance computes FX_PD, the offset
+; from frame FX_AS of the tick that reads the last row of the running
+; source, and FX_PF, the first frame whose play call comes after that
+; tick, the frame of the switch. FX_PENDING is $80 from the arming to
+; that advance, then $FF, or $FE where the model cannot predict the
+; switch and the start stays pending; the pass of frame FX_PF makes the
+; record the armed start's and clears FX_PENDING (buffer.S, ymxr_mperf).
+                .if     YMXR_MAP
+FX_AS           equ     FX_ANCHOR
+FX_AO           equ     FX_ANCHOR+4
+FX_AR           equ     FX_ANCHOR+8
+FX_PF           equ     FX_ANCHOR+12
+FX_PD           equ     FX_ANCHOR+16
+FX_AC           equ     FX_ANCHOR+20
+FX_ASEL         equ     FX_ANCHOR+21
+FX_AOK          equ     FX_ANCHOR+22
+FX_ACTL         equ     FX_ANCHOR+23
+                .if     (FX_ANCHOR+24)<>FX_SIZE
+                .error  "the anchor of rule 4 is apart from the record's end"
+                .endif
+                .if     FX_AMARK>=FX_BBANK
+                .error  "the arming's mark is apart from its byte"
+                .endif
+                .else
+FX_AS           equ     FX_ANCHOR
+FX_AC           equ     FX_ANCHOR+5
+FX_ASEL         equ     FX_ANCHOR+6
+FX_AOK          equ     FX_ANCHOR+7
+FX_AO           equ     FX_ANCHOR+8
+FX_AR           equ     FX_ANCHOR+12
+FX_PF           equ     FX_ANCHOR+16
+FX_PD           equ     FX_ANCHOR+20
+FX_ACTL         equ     FX_ANCHOR+24
+                .if     (FX_ANCHOR+26)<>FX_SIZE
+                .error  "the anchor of rule 4 is apart from the record's end"
+                .endif
+                .if     FX_AMARK<>(FX_ANCHOR+4)
+                .error  "the arming's mark is apart from its byte"
+                .endif
+                .endif
+                .else
                 .if     (FX_MODEL+28)<>FX_SIZE
                 .error  "the model of the timer's ticks is apart from the record's end"
+                .endif
                 .endif
                 .if     FX_MODEL<(FX_ROWS+4)
                 .error  "the model of the timer's ticks overlaps FX_ROWS"
@@ -393,6 +476,20 @@ BS_CODE         equ     BS_NEXT+2
 ; instance in a row that resets the place: the fill (10), the write of
 ; the page byte (8), the move (18) and the reset of three columns (44).
 FX_START        equ     62
+;
+; With the deferred start, an arming in place of the reset's stop, the
+; start, the count and the select (deferred.S, ymxr_arm): ymxr_parm and
+; the vector (6), the start of a counted source of three columns at the
+; place, the call, the place and ymxr_pw's values (54), and ymxr_ptail's
+; values (26); and a drop before a start, ymxr_pdrop's call and the
+; installer (8).
+                .if     YMXR_DEFER
+FX_ARM          equ     6+54+26
+FX_DROP         equ     8
+                .else
+FX_ARM          equ     0
+FX_DROP         equ     0
+                .endif
                 .if     YMXR_MAP
 FX_FILL         equ     4+4+2
 FX_ROW          equ     4+4+4
@@ -417,9 +514,12 @@ FX_RECUT        equ     4+FX_ROW+8+4+2+2+(3*(2+(2*CELL_SIZE)))+2+2+2+2
                 .if     ((FX_LOOK+8)>FX_REMAP)|((FX_LOOK+8+FX_FILL+8+FX_RESET)>(FX_RECUT+FX_REMAP))
                 .error  "a path under a cut is past the bytes of a recut and a remap"
                 .endif
-FX_LONGEST      equ     12+FX_RECUT+FX_REMAP+6+16
+FX_LONGEST      equ     12+FX_RECUT+FX_REMAP+6+16+FX_DROP
                 .else
-FX_LONGEST      equ     12+FX_START+6+16
+FX_LONGEST      equ     12+FX_START+6+16+FX_DROP
+                .endif
+                .if     YMXR_DEFER&(FX_ARM>(FX_LONGEST-FX_DROP))
+                .error  "an arming is past the bytes of an effect's longest path"
                 .endif
 ;
 ; With the lookup, the writes of copy from frame (buffer.S, play.S) as
