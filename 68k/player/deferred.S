@@ -340,6 +340,9 @@ ymxr_arm_wide   equ     *
                 move.b  #$80,FX_PENDING(a3)     ; armed: the next advance's
                 addq.b  #4,WS_LEFT(a0)          ; pass predicts the switch,
                 clr.b   FX_MARK(a3)             ; which replaces the halt
+                tst.w   WS_G(a0)                ; or where G is not 0, the
+                beq.s   .done                   ; arming (#473, decision 1)
+                bsr.w   ymxr_bnarm
                 bra.s   .done
 .kept:          clr.l   (a6)+                   ; the hook stays
 .done:          movem.l (sp)+,d3/d6-d7/a1

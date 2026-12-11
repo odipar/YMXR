@@ -535,10 +535,10 @@ FX_START        equ     62
 ; start, the count and the select (deferred.S, ymxr_arm): ymxr_parm and
 ; the vector (6), the start of a counted source of three columns at the
 ; place, the call, the place and ymxr_pw's values (54), and ymxr_ptail's
-; values (26); and a drop before a start, ymxr_pdrop's call and the
-; installer (8).
+; values with the test of a last-row tick near the play call (30); and a
+; drop before a start, ymxr_pdrop's call and the installer (8).
                 .if     YMXR_DEFER
-FX_ARM          equ     6+54+26
+FX_ARM          equ     6+54+30
 FX_DROP         equ     8
                 .else
 FX_ARM          equ     0
@@ -606,7 +606,11 @@ FX_COPY         equ     (4*8)+(14*6)+(12*6)+32+(4*4)
                 .else
 FX_COPY         equ     0
                 .endif
-FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2+FX_COPY
+; The tests of the events near the frame's start at the head of its code
+; (#473, decision 1; buffer.S, ymxr_bnmove): a halt and a switch of each
+; effect, a call and a word each (6).
+FX_NEAR         equ     8*6
+FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2+FX_COPY+FX_NEAR
 
 ; The ring's block (BINARIES.md 2.12), past the claims block: a ring
 ; header of 24 bytes, which init writes where the host passes none; the
@@ -619,8 +623,17 @@ FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2+FX_COPY
 ; a frame's length in MFP cycles; the frame of the next event; minus the
 ; frames to that frame, in the low 24 bits of a long, whose high byte is
 ; $FF, plus 2 for each start the next advance reads and 1 where the count
-; reaches the event; and the ring of two slots behind the header of the
-; workspace.
+; reaches the event; the figures of an event near the start of a frame
+; (#473, decision 1; buffer.S, ymxr_mnear): G in MFP cycles, the header's
+; word at 22; the wait's bound in passes of its loop; the tests of the
+; frame being prepared, bit e a halt of effect e and bit 4 + e its switch;
+; the halts and the switches the model put near the start of their frame,
+; bit e effect e; and the waits, the acts past the bound and the armings
+; that perform their start at play, a count each, which the play call
+; adds to; a byte set while an arming computes its switch, 2 where the
+; last-row tick comes within G of its play call, and the threshold of the
+; count for that arming's tail (ymxr_bnarm); and the ring of two slots
+; behind the header of the workspace.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     24
@@ -631,7 +644,17 @@ BF_EARLY        equ     30
 BF_L            equ     32
 BF_NEXT         equ     36
 BF_LEFT         equ     40
-BF_RING         equ     44
+BF_G            equ     44
+BF_GB           equ     46
+BF_NEARM        equ     48
+BF_NEARH        equ     49
+BF_NEARS        equ     50
+BF_NWAIT        equ     51
+BF_NACT         equ     52
+BF_NARM         equ     53
+BF_ARMN         equ     54
+BF_ARMT         equ     55
+BF_RING         equ     56
 BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
 WS_LF           equ     WS_BUF+BF_LF
 WS_L            equ     WS_BUF+BF_L
@@ -639,6 +662,16 @@ WS_NEXT         equ     WS_BUF+BF_NEXT
 WS_LEFT         equ     WS_BUF+BF_LEFT
 WS_EARLY        equ     WS_BUF+BF_EARLY
 WS_LW           equ     WS_BUF+BF_LW
+WS_G            equ     WS_BUF+BF_G
+WS_GB           equ     WS_BUF+BF_GB
+WS_NEARM        equ     WS_BUF+BF_NEARM
+WS_NEARH        equ     WS_BUF+BF_NEARH
+WS_NEARS        equ     WS_BUF+BF_NEARS
+WS_NWAIT        equ     WS_BUF+BF_NWAIT
+WS_NACT         equ     WS_BUF+BF_NACT
+WS_NARM         equ     WS_BUF+BF_NARM
+WS_ARMN         equ     WS_BUF+BF_ARMN
+WS_ARMT         equ     WS_BUF+BF_ARMT
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE

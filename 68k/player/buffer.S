@@ -466,6 +466,229 @@ ymxr_pdrop:     movea.l (sp)+,a2
                 movea.l INST_BACKA(a1),a1
                 move.w  d0,(a1)
                 jmp     (a2)
+
+; The arming's tail where the model puts the last-row tick of the running
+; source within G of the play call (#473, decision 1; ymxr_bnarm): the
+; values of ymxr_ptail with the hook's always, then the offset of the
+; effect in ymxr_timers in a byte and a threshold in a byte. At level 7
+; the count of the running timer, less 1, against the threshold: at or
+; past it the last-row tick has come, and the installer's writes are
+; made here (ymxr_pstart) in place of the hook; below it the hook is
+; written. A threshold of 0 performs the start at play.
+ymxr_ptailn:    movea.l (sp)+,a2
+                movea.w (a2)+,a1                ; the vector
+                move.l  (a1),d0                 ; the armed handler
+                move.l  (sp)+,(a1)              ; the running handler back
+                movea.l (a2)+,a1                ; the installer
+                move.l  d0,INST_VEC(a1)
+                move.b  (a2)+,INST_CNT(a1)
+                move.b  (a2)+,d0
+                move.w  (a2)+,d1
+                move.b  d0,0(a1,d1.w)           ; the select
+                move.w  (a2)+,INST_SKIP(a1)
+                move.l  (a2)+,d1                ; the hook's address
+                move.l  d1,INST_BACKA(a1)
+                move.l  a1,d4
+                movea.l d1,a1
+                move.w  (a2)+,d3                ; the branch
+                tst.w   (a2)+
+                beq.s   .word
+                move.b  SQ_MASK-SQ_LAST(a1),SQ_HMASK-SQ_LAST(a1)
+.word:          move.w  (a1),d0                 ; the word the hook replaces
+                moveq   #0,d1
+                move.b  2(a2),d1                ; the effect's offset
+                move.l  a1,-(sp)
+                lea     ymxr_pntab(pc),a1
+                movea.w 4(a1,d1.w),a1           ; its data register
+                move.b  (a1),d5                 ; the count, 0 for 256
+                movea.l (sp)+,a1
+                subq.b  #1,d5
+                cmp.b   3(a2),d5
+                bcc.s   .came
+                move.w  d3,(a1)                 ; the hook
+                bra.s   .back
+.came:          addq.b  #1,WS_NARM(a0)          ; the tick came: the start
+                move.w  d0,-(sp)                ; at play, the hook left out
+                movea.l d4,a1
+                bsr.w   ymxr_pstart
+                move.w  (sp)+,d0
+.back:          movea.l d4,a1
+                move.w  d0,INST_BACKW(a1)
+                move.w  (a2)+,d1
+                move.w  d3,0(a0,d1.w)           ; FX_HOOKW
+                addq.l  #2,a2
+                move.w  (sp)+,sr
+                jmp     (a2)
+
+; The writes of an effect's installer at play, at level 7, in place of
+; the tick that performs the start (#473, decision 1): the stop and the
+; drop of the timer's latched tick where the start sets timerReset
+; (INST_SKIP a nop), the count, the vector and the select, as the
+; installer writes them (ticks.S, INSTALL). a1 the installer, d1 the
+; effect's offset in ymxr_timers and in ymxr_pntab; d0 clobbered.
+ymxr_pstart:    movem.l a2-a3/a5,-(sp)
+                lea     ymxr_timers-ymxr_bbase(a4),a2
+                adda.w  d1,a2                   ; the timer
+                lea     ymxr_pntab(pc),a3
+                adda.w  d1,a3                   ; its other registers
+                movea.w 2(a2),a5                ; the control register
+                cmp.w   #$4E71,INST_SKIP(a1)
+                bne.s   .run
+                move.b  3(a3),d0
+                and.b   d0,(a5)                 ; the timer stopped
+                movea.w (a3),a5
+                move.b  2(a3),(a5)              ; its latched tick dropped
+.run:           movea.w 4(a3),a5
+                move.b  INST_CNT(a1),(a5)       ; the count
+                movea.w (a2),a5
+                move.l  INST_VEC(a1),(a5)       ; the vector
+                movea.w 2(a2),a5
+                tst.b   7(a2)
+                bpl.s   .alone
+                move.b  (a5),d0                 ; the other timer's bits kept
+                and.b   3(a3),d0
+                or.b    INSTS_SEL(a1),d0
+                move.b  d0,(a5)
+                bra.s   .out
+.alone:         move.b  INST_SEL(a1),(a5)       ; the select
+.out:           movem.l (sp)+,a2-a3/a5
+                rts
+
+; The tests of an event near the start of the frame (#473, decision 1),
+; at the head of its code (ymxr_bnmove), each with the effect's offset in
+; ymxr_timers in the word after the call. A switch's test: the vector
+; against the armed handler, the installer's INST_VEC, as the player
+; without the ring reads it (deferred.S, ymxr_pend). A halt's test: the
+; timer's select bits against 0. Where the tick has not yet performed the
+; event, the call adds 1 to WS_NWAIT and repeats the test with interrupts
+; at the host's level, up to WS_GB passes of 24 cycles; past the bound,
+; and where the tick cannot fire during the call (ymxr_pnfire), it
+; performs the event (ymxr_pnact). d0 to d5, a1 and a2 clobbered.
+ymxr_pnswitch:  movea.l (sp),a1
+                move.w  (a1)+,d4                ; the effect's offset
+                move.l  a1,(sp)
+                moveq   #1,d5                   ; a switch
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                move.w  4(a1,d4.w),d0
+                lea     0(a1,d0.w),a2           ; the installer
+                move.l  INST_VEC(a2),d1         ; the armed handler
+                adda.w  d4,a1                   ; the timer
+                movea.w (a1),a2                 ; the vector
+                cmp.l   (a2),d1
+                bne.s   .wait
+                rts
+.wait:          bsr.w   ymxr_pnfire
+                bne.w   ymxr_pnact
+                addq.b  #1,WS_NWAIT(a0)
+                move.w  WS_GB(a0),d0
+ymxr_pnsw:      cmp.l   (a2),d1                 ; the wait, 24 cycles a pass
+                dbeq    d0,ymxr_pnsw
+                bne.w   ymxr_pnact
+                rts
+                .endif
+ymxr_pnhalt:    movea.l (sp),a1
+                move.w  (a1)+,d4                ; the effect's offset
+                move.l  a1,(sp)
+                moveq   #0,d5                   ; a halt
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                adda.w  d4,a1                   ; the timer
+                movea.w 2(a1),a2                ; the control register
+                move.b  6(a1),d1                ; the select's bits
+                move.b  (a2),d2
+                and.b   d1,d2
+                bne.s   .wait
+                rts
+.wait:          bsr.w   ymxr_pnfire
+                bne.w   ymxr_pnact
+                addq.b  #1,WS_NWAIT(a0)
+                move.w  WS_GB(a0),d0
+ymxr_pnhw:      move.b  (a2),d2                 ; the wait, 22 cycles a pass
+                and.b   d1,d2
+                dbeq    d0,ymxr_pnhw
+                bne.w   ymxr_pnact
+                rts
+
+; NZ where a tick of the timer of effect offset d4 cannot fire during the
+; call: at the host's level 6 or 7, or where the MFP ends an interrupt in
+; software (bit 3 of its vector register) with an in-service bit at or
+; above the timer's channel, ISRA and ISRB read as one word. d0 and d3
+; clobbered.
+ymxr_pnfire:    move.w  sr,d0
+                and.w   #$0700,d0
+                cmp.w   #$0600,d0
+                bcc.s   .not
+                btst    #3,MFP_VECTOR.w
+                beq.s   .can
+                move.l  a1,-(sp)
+                lea     $FFFFFA0F.w,a1
+                movep.w 0(a1),d0                ; ISRA, then ISRB
+                lea     ymxr_pntab(pc),a1
+                and.w   6(a1,d4.w),d0           ; at or above the channel
+                movea.l (sp)+,a1
+                rts
+.can:           moveq   #0,d0
+                rts
+.not:           moveq   #1,d0
+                rts
+
+; A (#473, decision 1): the event performed as the tick performs it, at
+; level 7: the test again, then the timer's latched tick dropped and the
+; running handler run through the vector, the return address and the
+; status register pushed as an interrupt pushes them, until the test is
+; met, 4 ticks at most. Each act adds 1 to WS_NACT. d5 the kind, 0 a halt
+; and 1 a switch; a1 the timer's entry of ymxr_timers, d4 its offset; a2
+; and d1 the test's (ymxr_pntest). d0, d2 and d3 clobbered.
+ymxr_pnact:     move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                addq.b  #1,WS_NACT(a0)
+                move.l  a3,-(sp)
+                moveq   #3,d3
+.again:         bsr.s   ymxr_pntest
+                beq.s   .done
+                lea     ymxr_pntab(pc),a3
+                adda.w  d4,a3
+                move.b  2(a3),d0
+                movea.w (a3),a3
+ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
+                move.b  d0,(a3)                 ; the latched tick dropped
+                movea.w (a1),a3                 ; the vector
+                movea.l (a3),a3                 ; the running handler
+                pea     .ticked(pc)
+                move.w  sr,-(sp)
+                jmp     (a3)
+.ticked:        dbra    d3,.again
+.done:          movea.l (sp)+,a3
+                move.w  (sp)+,sr
+                rts
+
+; Z where the event is performed: d5 0, a halt, the select bits d1 of the
+; control register at a2 all 0; d5 1, a switch, the vector at a2 the
+; armed handler d1. d2 clobbered.
+ymxr_pntest:    tst.b   d5
+                bne.s   .switch
+                move.b  (a2),d2
+                and.b   d1,d2
+                rts
+.switch:        cmp.l   (a2),d1
+                rts
+
+; Each effect's registers beside ymxr_timers, 8 bytes an effect: the
+; pending register and the byte that drops the timer's latched tick, the
+; bits of the control register a stop keeps, the data register, and the
+; in-service bits at or above the timer's channel, ISRA's above ISRB's.
+ymxr_pntab:     dc.w    $FA0B
+                dc.b    $DF,$F0
+                dc.w    $FA1F,$E000             ; Timer A, channel 13
+                dc.w    $FA0D
+                dc.b    $EF,$F0
+                dc.w    $FA25,$FFF0             ; Timer D, channel 4
+                dc.w    $FA0B
+                dc.b    $FE,$F0
+                dc.w    $FA21,$FF00             ; Timer B, channel 8
+                dc.w    $FA0D
+                dc.b    $DF,$0F
+                dc.w    $FA23,$FFE0             ; Timer C, channel 5
+                .if     YMXR_DEFER
                 .if     YMXR_MAP
 ; The hook moved with a pending start's running source to another
 ; handler by a remap or a recut (deferred.S, ymxr_brehook), inside the
@@ -874,7 +1097,7 @@ ymxr_mfol:      move.b  WS_LEFT(a0),d0          ; the high byte, then $FF
                 lea     FX_SIZE(a2),a2
                 tst.b   FX_MARK(a2)
                 bpl.w   ymxr_bmodeled           ; a later start ended it
-.one:           lea     ymxr_bmodeled(pc),a4
+.one:           lea     ymxr_mnow(pc),a4
                 lea     ymxr_mlater(pc),a5
                 bra.w   ymxr_mone
 
@@ -893,7 +1116,7 @@ ymxr_mlater:    move.l  WS_LEFT(a0),d0          ; minus the frames to the
                 move.l  d3,WS_NEXT(a0)          ; the halt comes before it
                 neg.l   d1
                 move.l  d1,WS_LEFT(a0)
-.back:          jmp     (a4)
+.back:          bra.w   ymxr_bmodeled
                 .endif
 
 ; Each record (ymxr_mfol), with d0.b the high byte of WS_LEFT less 1,
@@ -938,11 +1161,17 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 move.l  d3,FX_FHALT(a2)         ; n + q
                 move.b  #1,FX_MARK(a2)
                 bra.s   .least
-.start:         lea     .next(pc),a4            ; a start in frame n - 1
+.start:         lea     .now(pc),a4             ; a start in frame n - 1
                 lea     .follow(pc),a5
                 bra.w   ymxr_mone
+.now:           moveq   #0,d0                   ; the halt in frame n
+                move.l  a2,d1
+                bsr.w   ymxr_mhnow
+                bra.s   .next
                 .endif
-.halt:          clr.b   FX_SELECT(a2)
+.halt:          move.l  a2,d1                   ; its test where it is near
+                bsr.w   ymxr_mhnow              ; frame n (#473, decision 1)
+                clr.b   FX_SELECT(a2)
 .off:           clr.b   FX_MARK(a2)
 .next:          lea     FX_SIZE(a2),a2
                 dbra    d5,.fx
@@ -1039,7 +1268,18 @@ ymxr_mpf:       move.b  #$FE,FX_PENDING(a2)
 .whole:         move.l  a1,d2
 .c:             sub.l   FX_AO(a2),d0
                 move.l  d0,d4                   ; C
-                bsr.w   ymxr_mend               ; E in d0, RR in d1
+                tst.b   WS_ARMN(a0)
+                beq.s   .e
+                bsr.w   .psc                    ; at the arming (ymxr_bnarm),
+                neg.w   d1                      ; where T less P' is G or
+                add.w   d5,d1                   ; more, C less G; otherwise
+                cmp.w   WS_G(a0),d1             ; 3 in WS_ARMN, the hook as
+                bcs.s   .hook                   ; now
+                move.w  WS_G(a0),d1
+                sub.l   d1,d4
+                bra.s   .e
+.hook:          move.b  #3,WS_ARMN(a0)
+.e:             bsr.w   ymxr_mend               ; E in d0, RR in d1
                 move.l  FX_AR(a2),d3
                 sub.l   d3,d0
                 bcs.w   .slow                   ; AR past E
@@ -1099,7 +1339,9 @@ ymxr_mpf:       move.b  #$FE,FX_PENDING(a2)
                 neg.l   d1
                 add.l   d1,d0
                 bcs.w   .slow
-.pd:            move.l  d0,FX_PD(a2)
+.pd:            tst.w   WS_G(a0)
+                bne.w   .g
+                move.l  d0,FX_PD(a2)
                 move.l  d2,d3
                 subq.l  #1,d3
                 move.l  d3,FX_AS(a2)
@@ -1131,6 +1373,67 @@ ymxr_mpf:       move.b  #$FE,FX_PENDING(a2)
                 move.l  a4,d4                   ; this pass: ymxr_mperf
                 move.l  a5,d5                   ; returns to the pass with
                 bra.w   ymxr_mperf              ; FX_PENDING 0
+; Where G is not 0 (#473, decision 1): at the arming (ymxr_bnarm, 1 in
+; WS_ARMN), PD from G before the play call, and where it is at most G
+; after it, the switch at frame a + 1, 2 in WS_ARMN, and in WS_ARMT the
+; threshold of ymxr_ptailn: where the tick comes before the play call 0,
+; the start made at play, and PD 0; otherwise PD over P' rounded up, so
+; a count above it at a call up to G late finds the tick come, as T less
+; P' is G or more. Otherwise q by the near rule (ymxr_mqn), WS_NEARS for
+; the switch's test, and in a pass where q is 0 the switch in it; at the
+; arming the next pass performs it.
+.g:             cmp.b   #1,WS_ARMN(a0)
+                bne.s   .gq
+                moveq   #0,d1
+                move.w  WS_G(a0),d1
+                sub.l   d1,d0                   ; PD from the play call
+                add.l   d1,d4                   ; C
+                cmp.l   d1,d0
+                bgt.s   .gq
+                move.b  #2,WS_ARMN(a0)          ; within G of the play call
+                tst.l   d0
+                bpl.s   .ceil
+                moveq   #0,d0                   ; before the play call
+                sf      WS_ARMT(a0)
+                bra.s   .gpd
+.ceil:          bsr.s   .psc                    ; PD over P', rounded up
+                move.l  d0,d3
+                add.l   d1,d3
+                subq.l  #1,d3
+                divu    d1,d3
+                move.b  d3,WS_ARMT(a0)
+.gpd:           bsr.s   .anchor
+                move.l  d2,FX_PF(a2)
+                moveq   #0,d0
+                move.l  a2,d1
+                bsr.w   ymxr_msset
+                bra.w   .set
+.gq:            bsr.s   .anchor
+                move.l  d0,d3
+                bsr.w   ymxr_mqn                ; q by the near rule
+                move.l  a2,d1
+                bsr.w   ymxr_msset
+                add.l   d2,d3
+                move.l  d3,FX_PF(a2)
+                cmp.l   d2,d3
+                bne.w   .set
+                tst.b   WS_ARMN(a0)
+                bne.w   .set
+                bra.w   .now
+.anchor:        move.l  d0,FX_PD(a2)            ; PD and the anchor at frame
+                move.l  d2,d3                   ; a, tick 0 at -C
+                subq.l  #1,d3
+                move.l  d3,FX_AS(a2)
+                move.l  d4,d3
+                neg.l   d3
+                move.l  d3,FX_AO(a2)
+                rts
+.psc:           moveq   #7,d1                   ; P', the running prescaler
+                and.b   FX_ASEL(a2),d1
+                add.w   d1,d1
+                lea     ymxr_mpre-2(pc),a1
+                move.w  (a1,d1.w),d1
+                rts
 .slow:          move.l  a4,d4
                 move.l  a5,d5
 
@@ -1223,7 +1526,13 @@ ymxr_mpfs:      movem.l d2/d4-d5,-(sp)
 .back:          add.l   d0,d3
 .pd:            move.l  d3,FX_PD(a2)
                 bsr.w   ymxr_mq
-                add.l   FX_AS(a2),d3
+                tst.w   WS_G(a0)
+                beq.s   .pf
+                move.l  FX_PD(a2),d0            ; the near rule (#473,
+                bsr.w   ymxr_mnear              ; decision 1)
+                move.l  a2,d1
+                bsr.w   ymxr_msset
+.pf:            add.l   FX_AS(a2),d3
                 addq.l  #1,d3
                 move.l  d3,FX_PF(a2)
                 st      FX_PENDING(a2)
@@ -1244,8 +1553,21 @@ ymxr_mpfs:      movem.l d2/d4-d5,-(sp)
 ; the first marked row of the general handler's source or of two or three
 ; columns (ymxr_mrows); a square and a source of one row end at each
 ; pass, as ymxr_mend reads them. A select of 0 stops the timer at the
-; switch, and the anchor is clear. d0, d1, d3, a1, a4 and a5 clobbered.
-ymxr_mperf:     COPYARM a2
+; switch, and the anchor is clear. Where the model put the switch near
+; the start of frame n, d2, the frame gets its test, and the halt comes
+; by the near rule (#473, decision 1). d0, d1, d3, a1, a4 and a5
+; clobbered.
+ymxr_mperf:     tst.b   WS_NEARS(a0)
+                beq.s   .copy
+                move.l  a2,d1
+                bsr.w   ymxr_meff
+                bclr    d1,WS_NEARS(a0)
+                beq.s   .copy
+                cmp.l   FX_PF(a2),d2
+                bne.s   .copy
+                addq.w  #4,d1
+                bsr.w   ymxr_bnset
+.copy:          COPYARM a2
                 clr.b   FX_MARK(a2)
                 moveq   #7,d1
                 and.b   FX_SELECT(a2),d1
@@ -1316,6 +1638,8 @@ ymxr_mperf:     COPYARM a2
                 bsr.w   ymxr_mmul
                 bcs.s   .back
 .t:             add.l   FX_AO(a2),d3            ; past frame AS's play call
+                tst.w   WS_G(a0)
+                bne.s   .near
                 moveq   #0,d1                   ; over L, by subtraction where
                 move.w  WS_LW(a0),d1            ; the quotient is below 2 and
                 beq.s   .div                    ; L a whole number of cycles
@@ -1328,6 +1652,11 @@ ymxr_mperf:     COPYARM a2
                 bcs.s   .h
                 add.l   d1,d3
 .div:           bsr.w   ymxr_mq
+                move.l  d3,d0
+                bra.s   .h
+.near:          bsr.w   ymxr_mqn                ; the near rule
+                move.l  a2,d1
+                bsr.w   ymxr_mhset
                 move.l  d3,d0
 .h:             add.l   FX_AS(a2),d0
                 addq.l  #1,d0
@@ -1467,14 +1796,261 @@ ymxr_banchor:   cmp.b   #$E0,d2
                 rts
                 .endif
 
+; The near rule (#473, decision 1), for an event D cycles past a play
+; call, D in d0.l, and q, D over L rounded down, in d3.l. Where G is 0
+; or q is past a word, d0 is 0. Otherwise, where q is 1 or more and D
+; less q L is at most G, the event comes within G after the play call q
+; frames on and counts as before it: d3 is q - 1 and d0 is -1. Where (q
+; + 1) L less D is at most G, it comes within G before the play call q +
+; 1 frames on: d3 is q and d0 is -1. Otherwise d3 is q and d0 is 0. The
+; flags are d0's. d1 clobbered.
+ymxr_mnear:     tst.w   WS_G(a0)
+                beq.s   .no
+                cmp.l   #65535,d3
+                bhi.s   .no
+                movem.l d2-d4,-(sp)
+                move.l  d0,d4                   ; D
+                move.l  d3,d0
+                bsr.w   ymxr_mtimes             ; q L: d1 its cycles, d2.w
+                move.l  4(sp),d3                ; its fraction
+                sub.l   d1,d4                   ; D less q L's cycles
+                moveq   #0,d0
+                move.w  WS_G(a0),d0
+                tst.l   d3
+                beq.s   .before
+                cmp.l   d0,d4
+                bhi.s   .before
+                subq.l  #1,d3                   ; within G after
+                bra.s   .near
+.before:        move.l  WS_L(a0),d1             ; (q + 1) L less D, its
+                sub.l   d4,d1                   ; cycles and fraction
+                add.w   WS_LF(a0),d2
+                bcc.s   .f
+                addq.l  #1,d1
+.f:             cmp.l   d0,d1
+                bcs.s   .near                   ; within G before
+                bne.s   .far
+                tst.w   d2
+                beq.s   .near
+.far:           movem.l (sp)+,d2-d4
+.no:            moveq   #0,d0
+                rts
+.near:          move.l  d3,4(sp)
+                movem.l (sp)+,d2-d4
+                moveq   #-1,d0
+                rts
+
+; q of D cycles, d3.l in D and out q, and the near rule (ymxr_mnear):
+; d0.l -1 where the event is near the start of frame q, and 0 otherwise.
+; d1 and a1 clobbered.
+ymxr_mqn:       move.l  d3,-(sp)
+                moveq   #0,d0
+                cmp.l   WS_L(a0),d3
+                bcs.s   .quot                   ; D below L
+                move.w  WS_LW(a0),d0
+                beq.s   .fq
+                move.l  d3,d1
+                divu    d0,d1
+                bvs.s   .fq
+                move.w  d1,d0
+                bra.s   .quot
+.fq:            bsr.w   ymxr_mfq
+                move.l  d3,d0
+.quot:          move.l  d0,d3
+                move.l  (sp)+,d0
+                bra.w   ymxr_mnear
+
+; The effect of the record at d1.l, 0 to 3, into d1.
+ymxr_meff:      sub.l   a0,d1
+                sub.l   #WS_FX,d1
+                cmp.w   #FX_SIZE,d1
+                bcs.s   .e0
+                cmp.w   #FX_SIZE*2,d1
+                bcs.s   .e1
+                cmp.w   #FX_SIZE*3,d1
+                bcs.s   .e2
+                moveq   #3,d1
+                rts
+.e2:            moveq   #2,d1
+                rts
+.e1:            moveq   #1,d1
+                rts
+.e0:            moveq   #0,d1
+                rts
+
+; Bit e of WS_NEARH, the halt in FX_FHALT of the record at d1.l near the
+; start of its frame, e the record's effect: set where d0.b is -1 and
+; cleared where it is 0. d1 clobbered.
+ymxr_mhset:     bsr.s   ymxr_meff
+                tst.b   d0
+                beq.s   .clear
+                bset    d1,WS_NEARH(a0)
+                rts
+.clear:         bclr    d1,WS_NEARH(a0)
+                rts
+
+; Bit e of WS_NEARS, the switch in FX_PF of the record at d1.l near the
+; start of its frame, as ymxr_mhset. d1 clobbered.
+ymxr_msset:     bsr.s   ymxr_meff
+                tst.b   d0
+                beq.s   .clear
+                bset    d1,WS_NEARS(a0)
+                rts
+.clear:         bclr    d1,WS_NEARS(a0)
+                rts
+
+; A halt of the record at d1.l, d0.l frames from frame n, the frame being
+; prepared, 0 or below: the record's bit of WS_NEARH cleared, and where it
+; was set and d0 is 0, the frame's test of the halt (ymxr_bnset). d1
+; clobbered.
+ymxr_mhnow:     tst.b   WS_NEARH(a0)
+                beq.s   .no
+                bsr.s   ymxr_meff
+                bclr    d1,WS_NEARH(a0)
+                beq.s   .no
+                tst.l   d0
+                beq.s   ymxr_bnset
+.no:            rts
+
+; The halt of a start in frame n - 1 in frame n (ymxr_mone, from
+; ymxr_mfol), then the advance; ymxr_mlater goes to the advance at once.
+                .if     YMXR_MAP=0
+ymxr_mnow:      tst.b   WS_NEARH(a0)
+                beq.w   ymxr_bmodeled
+                moveq   #0,d0
+                move.l  a2,d1
+                bsr.s   ymxr_mhnow
+                bra.w   ymxr_bmodeled
+                .endif
+
+; A test of an event near the start of the frame being prepared (#473,
+; decision 1): bit d1 of WS_NEARM, bit e the halt of effect e and bit 4 +
+; e its switch. The first bit of a frame writes a branch over the
+; frame's last instruction (play.S, ymxr_clpast) to ymxr_bnmove. d1 kept.
+ymxr_bnset:     tst.b   WS_NEARM(a0)
+                bne.s   .set
+                move.l  a1,-(sp)
+                lea     ymxr_clpast(pc),a1
+                move.l  ymxr_bnbra(pc),(a1)
+                movea.l (sp)+,a1
+.set:           bset    d1,WS_NEARM(a0)
+                rts
+
+; The frame's end where it has tests of events near its start
+; (ymxr_bnset): the frame's code, from BS_CODE of the slot a2 to a6, moved
+; up 6 bytes a test, and the tests at its head, the switches first, each
+; the call of ymxr_pnswitch or ymxr_pnhalt and the effect's offset in
+; ymxr_timers; WS_NEARM cleared and the frame's last instruction written
+; back, then made here.
+ymxr_bnmove:    movem.l d0-d2/a1/a3,-(sp)
+                lea     ymxr_clpast(pc),a1
+                move.l  ymxr_bnend(pc),(a1)
+                move.b  WS_NEARM(a0),d0
+                moveq   #0,d2                   ; the tests' bytes
+                moveq   #7,d1
+.count:         btst    d1,d0
+                beq.s   .c
+                addq.w  #6,d2
+.c:             dbra    d1,.count
+                lea     BS_CODE(a2),a3
+                move.l  a6,d1
+                sub.l   a3,d1
+                lsr.w   #1,d1                   ; the code's words
+                movea.l a6,a3
+                adda.w  d2,a6
+                movea.l a6,a1
+                bra.s   .next
+.word:          move.w  -(a3),-(a1)
+.next:          dbra    d1,.word
+                lea     BS_CODE(a2),a1
+                .if     YMXR_DEFER
+                moveq   #4,d1
+.switch:        btst    d1,d0
+                beq.s   .sn
+                move.l  #$4EAC0000+((ymxr_pnswitch-ymxr_bbase)&$FFFF),(a1)+
+                move.w  d1,d2
+                subq.w  #4,d2
+                lsl.w   #3,d2
+                move.w  d2,(a1)+
+.sn:            addq.w  #1,d1
+                cmp.w   #8,d1
+                bne.s   .switch
+                .endif
+                moveq   #0,d1
+.halt:          btst    d1,d0
+                beq.s   .hn
+                move.l  #$4EAC0000+((ymxr_pnhalt-ymxr_bbase)&$FFFF),(a1)+
+                move.w  d1,d2
+                lsl.w   #3,d2
+                move.w  d2,(a1)+
+.hn:            addq.w  #1,d1
+                cmp.w   #4,d1
+                bne.s   .halt
+                clr.b   WS_NEARM(a0)
+                movem.l (sp)+,d0-d2/a1/a3
+ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
+                bra.w   ymxr_clpast+4
+
+                .if     YMXR_DEFER
+; The switch of a start armed in frame a, the frame being prepared, where
+; G is not 0 (#473, decision 1; deferred.S, ymxr_arm): computed at once
+; (ymxr_mpf, with n a + 1), counting the last-row tick of the running
+; source from G before frame a's play call on. Where that tick comes
+; within G of the play call, the switch counts as after the hook, at
+; frame a + 1, and the arming's tail is ymxr_ptailn: the call's target
+; written over ymxr_ptail's, 24 bytes before a6, and the effect's offset
+; in ymxr_timers and the threshold of the count appended (ymxr_mpf).
+; a3 the record, d6 the effect. Each register kept.
+ymxr_bnarm:     movem.l d0-d5/a1-a5,-(sp)
+                movea.l a3,a2
+                move.l  WS_LEFT(a0),d2
+                or.l    #$FF000000,d2
+                add.l   WS_NEXT(a0),d2          ; a
+                addq.l  #1,d2                   ; n of the pass after it
+                move.b  #1,WS_ARMN(a0)
+                bsr.w   ymxr_mpf
+                cmp.b   #2,WS_ARMN(a0)
+                bne.s   .far
+                move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-24(a6)
+                move.w  d6,d0
+                lsl.b   #3,d0
+                move.b  d0,(a6)+                ; the effect's offset
+                move.b  WS_ARMT(a0),(a6)+       ; the threshold
+.far:           clr.b   WS_ARMN(a0)
+                movem.l (sp)+,d0-d5/a1-a5
+                rts
+                .endif
+
 ; The model at init (ymxr_bring), a6 and a0 the workspace and a3 the
 ; ring's header: a frame's length L in cycles and 1/65,536 of a cycle, the
 ; header's at 16 and 20 (#473, decision 11), or where both are 0 L0,
 ; MFP_CLOCK over the tune's rate; WS_EARLY set where a source that plays
 ; once has a marker before its last row, in the column the handler writes
 ; last; and the next event 65,535 frames past frame 0, the count one more
-; for frame 0's advance. d0 to d2 and a1 to a3 clobbered.
-ymxr_minit:     move.l  16(a3),WS_L(a0)         ; the host's frame length
+; for frame 0's advance. G, the header's word at 22 up to 32,767, and
+; the wait's bound: 2G and a tick's 75, up to 65,535 MFP cycles, at 6.75
+; MFP cycles a pass of the shorter loop (ymxr_pnhalt), and the tests and
+; their counts clear (#473, decision 1). d0 to d2 and a1 to a3 clobbered.
+ymxr_minit:     moveq   #0,d0
+                move.w  22(a3),d0               ; G
+                cmp.w   #32767,d0
+                bls.s   .g
+                move.w  #32767,d0
+.g:             move.w  d0,WS_G(a0)
+                beq.s   .gb
+                add.l   d0,d0
+                add.l   #75,d0
+                cmp.l   #65535,d0
+                bls.s   .gw
+                move.l  #65535,d0
+.gw:            mulu    #9710,d0                ; 65,536 over 6.75
+                swap    d0
+.gb:            move.w  d0,WS_GB(a0)
+                clr.l   WS_NEARM(a0)            ; the tests and the counts
+                clr.l   WS_NACT(a0)
+                lea     ymxr_clpast(pc),a1
+                move.l  ymxr_bnend(pc),(a1)     ; the frame's last instruction
+                move.l  16(a3),WS_L(a0)         ; the host's frame length
                 move.w  20(a3),WS_LF(a0)
                 bne.s   .host
                 tst.l   WS_L(a0)
@@ -2094,7 +2670,9 @@ ymxr_bstl       equ     *
 .before:        add.l   d0,d3
                 bcc.s   .zero                   ; D below 0
                 .endif
-.dl:            moveq   #0,d0                   ; q, D over L rounded down,
+.dl:            tst.w   WS_G(a0)
+                bne.w   .near
+                moveq   #0,d0                   ; q, D over L rounded down,
                 move.w  WS_LW(a0),d0            ; in one division where L is
                 beq.s   .slow                   ; a whole word and q a word
                 cmp.l   d0,d3
@@ -2112,14 +2690,27 @@ ymxr_bstl       equ     *
 .far:           move.l  #$7FFF0000,d3
                 bra.s   .got
 .zero:          moveq   #0,d3
-.got:           add.l   FX_FSTART(a3),d3        ; the halt
+.got:           tst.w   WS_G(a0)
+                beq.s   .gh
+                moveq   #0,d0                   ; not near
+.gn:            move.l  a3,d1
+                bsr.w   ymxr_mhset
+.gh:            add.l   FX_FSTART(a3),d3        ; the halt
                 move.l  d3,FX_FHALT(a3)
                 move.b  #3,FX_MARK(a3)
                 cmp.l   d2,d3
-                bgt.s   .event
+                bgt.w   .event
+.hnow:          move.l  d3,d0                   ; its test where it is near
+                sub.l   d2,d0                   ; frame n (#473, decision 1)
+                move.l  a3,d1
+                bsr.w   ymxr_mhnow
                 clr.b   FX_SELECT(a3)           ; the halt in frame n or
                 clr.b   FX_MARK(a3)             ; before it
-                bra.s   .out
+                bra.w   .out
+.near:          move.l  a1,-(sp)                ; q by the near rule
+                bsr.w   ymxr_mqn
+                movea.l (sp)+,a1
+                bra.s   .gn
 ; A start the model has not read (FX_XN XN_START; emits.S, EHEAD), d0
 ; n: followed from frame s + 1 (ymxr_mone), s + 1 into FX_FSTART, with
 ; the halt in FX_FHALT and FX_MARK 1 (ymxr_bstq), or FX_MARK 0 where the
@@ -2147,10 +2738,11 @@ ymxr_bstq       equ     *
                 move.l  (sp)+,d2                ; n
                 cmp.l   d2,d3
                 bgt.s   .event
-                clr.b   FX_SELECT(a3)           ; the halt in frame n or
-                clr.b   FX_MARK(a3)             ; before it
-                bra.s   .out
-.ended:         addq.l  #4,sp
+                bra.s   .hnow
+.ended:         move.l  FX_FSTART(a3),d0        ; the halt in frame s + 1, or
+                sub.l   (sp)+,d0                ; the following ended
+                move.l  a3,d1
+                bsr.w   ymxr_mhnow
 ymxr_bste       equ     *
                 bra.s   .out
 .event:         cmp.l   WS_NEXT(a0),d3
@@ -2205,8 +2797,17 @@ ymxr_brest:     bsr.w   ymxr_bres
 ; more, a halt 1,747 seconds past the start at the least, is $7FFF0000
 ; frames, as in ymxr_mfq, and the select keeps its value; only a source
 ; of one column past 83,886 rows at the longest period has such a D
-; (SPEC.md 8.8). d0, d1, d3 and a1 clobbered.
-ymxr_mone:      move.l  (a2),d0                 ; the select and the count
+; (SPEC.md 8.8). Where G is not 0, q comes by the near rule
+; (ymxr_mnear), the record's bit of WS_NEARH is set where the halt is near
+; the start of its frame and clear otherwise, and FX_RLIM and FX_RQ keep
+; an R whose halt is not near (#473, decision 1). d0, d1, d3 and a1
+; clobbered.
+ymxr_mone:      tst.b   WS_NEARH(a0)
+                beq.s   .key0
+                move.l  a2,d1
+                bsr.w   ymxr_meff
+                bclr    d1,WS_NEARH(a0)
+.key0:          move.l  (a2),d0                 ; the select and the count
                 and.l   #$FFFF00,d0             ; against FX_KEY
                 cmp.l   FX_KEY(a2),d0
                 bne.s   .key
@@ -2276,7 +2877,9 @@ ymxr_mmarker    equ     *
 .far:           move.l  #$7FFF0000,d3
                 jmp     (a5)
 .word:          mulu    d1,d3
-.tq:            moveq   #0,d0                   ; q, D over L rounded down: a
+.tq:            tst.w   WS_G(a0)
+                bne.w   .near
+                moveq   #0,d0                   ; q, D over L rounded down: a
                 move.w  WS_LW(a0),d0            ; whole L below 65,536
                 beq.s   .slow                   ; divides D
                 cmp.l   d0,d3
@@ -2301,6 +2904,19 @@ ymxr_mmarker    equ     *
 .later:         jmp     (a5)
 .rlim:          move.l  a1,FX_RLIM(a2)          ; the largest R so far
                 bra.w   .now
+.near:          move.l  a1,-(sp)                ; R
+                bsr.w   ymxr_mqn
+                movea.l (sp)+,a1
+                tst.l   d0
+                beq.s   .nf
+                move.l  a2,d1                   ; near the start of its frame
+                bsr.w   ymxr_mhset
+                tst.l   d3
+                bne.s   .later
+                bra.w   .now
+.nf:            tst.l   d3
+                beq.s   .rlim
+                bra.w   .rq
                 .if     YMXR_MAP
 .cut:           cmp.b   #4,FX_SHAPE(a2)         ; under a cut 1 to 127 the
                 blt.w   .last                   ; counted kind, from row F to

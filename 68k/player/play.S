@@ -164,6 +164,13 @@ ymxr_bwi3:      move.w  d0,($12345678).l
 ymxr_bsy4:      sf      ($12345678).l
                 moveq   #1,d0
                 rts
+; The branch from the frame's last instruction to the tests of events
+; near its start, which ymxr_bnset writes over ymxr_clpast (#473, decision
+; 1; buffer.S, ymxr_bnmove).
+ymxr_bnbra:     dc.w    $6000,ymxr_bnmove-ymxr_clpast-2
+                .if     (ymxr_clpast-ymxr_bnmove)>32766
+                .error  "ymxr_bnmove is past a bra.w from ymxr_clpast"
+                .endif
                 .else
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
