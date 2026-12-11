@@ -370,15 +370,16 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; and WS_LEFT at the start, the first long of FX_XD its source's first
 ; row, and the first read that sets later frames resolves it (buffer.S,
 ; ymxr_bres). A recut whose writer reads the timer at play lists the
-; start's recuts instead (ymxr_bxsel): the first entry is the start's cut
-; in frame s, FX_FSTART s + 1, FX_FROM the first row and FX_XR the start's
-; cut, and the resolve computes T where the first entry is in frame s.
+; start's recuts instead (ymxr_bxsel): FX_XN XN_LIST plus the entries,
+; FX_FSTART s + 1, FX_FROM the first row and FX_XR the start's cut, and
+; the resolve computes T first.
 MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
 XC_SELECT       equ     $FF
 XC_ARM          equ     $FE
 XN_MOST         equ     4
 XN_START        equ     $FF
+XN_LIST         equ     $40
 FX_MARK         equ     FX_MODEL
 FX_Q            equ     FX_MODEL+1
 FX_T            equ     FX_MODEL+2
