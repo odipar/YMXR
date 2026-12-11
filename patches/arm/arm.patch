@@ -1,0 +1,532 @@
+diff -ruN -x target -x __pycache__ base/68k/player/buffer.S tree/68k/player/buffer.S
+--- base/68k/player/buffer.S	2026-12-11 22:20:08
++++ tree/68k/player/buffer.S	2026-12-11 23:20:18
+@@ -1217,20 +1217,16 @@
+ ; play call rounded up: r L - AO, r = a - AS. Tick m = E - AR + 1 reads E,
+ ; the last row of the running source (ymxr_mend), and PD, the first tick
+ ; after that play call that reads E, past it, is m T - C where m T is C or
+-; more. Otherwise, where the source repeats, D = C - m T and P = (E - RR +
+-; 1) T, a pass of its loop: PD is P less D modulo P, or 0 where P divides
+-; D. D modulo P is D less P up to three times, then one division by P
+-; where P is a word, and otherwise T times the quotient of D over T modulo
+-; the loop's rows, plus the remainder of D over T. The anchor moves to
+-; frame a, tick 0 at -C and tick 1 at row AR, and the switch comes before
+-; frame FX_PF = a + 1 + q, q PD over L rounded down; FX_PENDING is then
+-; $FF, and where q is 0 ymxr_mperf performs the switch in the pass
+-; (ymxr_mscan, the only caller). Where AR is past E, m or the loop's rows
+-; are past a word, a quotient is past a word, m T is below C in a source
+-; that plays once, or m T less C is past 32 bits, ymxr_mpfs computes the
+-; switch. Without the anchor, or 65,536 frames or more past it, FX_PENDING
+-; is $FE, and the model leaves the start pending. d0, d1, d3, a1, a4 and
+-; a5 clobbered.
++; more, and otherwise, where the source repeats, a later pass of its loop
++; (ymxr_mloop). The anchor moves to frame a, tick 0 at -C and tick 1 at
++; row AR, and the switch comes before frame FX_PF = a + 1 + q, q PD over L
++; rounded down; FX_PENDING is then $FF, and where q is 0 ymxr_mperf
++; performs the switch in the pass (ymxr_mscan, the only caller). Where AR
++; is past E, m or the loop's rows are past a word, a quotient is past a
++; word, m T is below C in a source that plays once, or m T less C is past
++; 32 bits, ymxr_mpfs computes the switch. Without the anchor, or 65,536
++; frames or more past it, FX_PENDING is $FE, and the model leaves the
++; start pending. d0, d1, d3, a1, a4 and a5 clobbered.
+ ymxr_mpf:       move.b  #$FE,FX_PENDING(a2)
+                 tst.b   FX_AOK(a2)
+                 beq.s   .none
+@@ -1268,18 +1264,7 @@
+ .whole:         move.l  a1,d2
+ .c:             sub.l   FX_AO(a2),d0
+                 move.l  d0,d4                   ; C
+-                tst.b   WS_ARMN(a0)
+-                beq.s   .e
+-                bsr.w   .psc                    ; at the arming (ymxr_bnarm),
+-                neg.w   d1                      ; where T less P' is G or
+-                add.w   d5,d1                   ; more, C less G; otherwise
+-                cmp.w   WS_G(a0),d1             ; 3 in WS_ARMN, the hook as
+-                bcs.s   .hook                   ; now
+-                move.w  WS_G(a0),d1
+-                sub.l   d1,d4
+-                bra.s   .e
+-.hook:          move.b  #3,WS_ARMN(a0)
+-.e:             bsr.w   ymxr_mend               ; E in d0, RR in d1
++                bsr.w   ymxr_mend               ; E in d0, RR in d1
+                 move.l  FX_AR(a2),d3
+                 sub.l   d3,d0
+                 bcs.w   .slow                   ; AR past E
+@@ -1294,47 +1279,10 @@
+                 bcc.s   .pd
+                 add.l   a1,d3                   ; E + 1
+                 sub.l   d1,d3                   ; less RR, the loop's rows
+-                ble.w   .slow                   ; RR past E: the source
+-                cmp.l   #$FFFF,d3               ; plays once
+-                bhi.w   .slow
+-                neg.l   d0                      ; D
+-                move.l  d3,d1
+-                mulu    d5,d3                   ; P
+-                sub.l   d3,d0                   ; D less P, up to three
+-                bcs.s   .less                   ; times, then a division
+-                sub.l   d3,d0
+-                bcs.s   .less
+-                sub.l   d3,d0
+-                bcs.s   .less
+-                cmp.l   #$FFFF,d3
+-                bhi.s   .wide
+-                divu    d3,d0
+-                bvs.s   .wide
+-                clr.w   d0
+-                swap    d0                      ; D modulo P
+-                bra.s   .mod
+-.wide:          divu    d5,d0                   ; D over T, and D modulo T:
+-                bvs.w   .slow                   ; D modulo P is the first
+-                movea.l d0,a1                   ; modulo the loop's rows,
+-                swap    d0                      ; times T, plus the second
+-                clr.w   d0
+-                swap    d0
+-                cmp.w   d1,d0
+-                bcs.s   .rows
+-                divu    d1,d0
+-                clr.w   d0
+-                swap    d0
+-.rows:          mulu    d5,d0
+-                move.l  a1,d1
+-                clr.w   d1
+-                swap    d1
+-                add.l   d1,d0
+-                bra.s   .mod
+-.less:          add.l   d3,d0                   ; D modulo P
+-.mod:           beq.s   .pd
+-                sub.l   d0,d3
+-                move.l  d3,d0
+-                bra.s   .pd
++                neg.l   d0                      ; D, C less m T
++                bsr.w   ymxr_mloop
++                bcc.s   .pd
++                bra.w   .slow
+ .early:         move.l  d4,d1                   ; C at most 0: m T less C
+                 neg.l   d1
+                 add.l   d1,d0
+@@ -1373,42 +1321,15 @@
+                 move.l  a4,d4                   ; this pass: ymxr_mperf
+                 move.l  a5,d5                   ; returns to the pass with
+                 bra.w   ymxr_mperf              ; FX_PENDING 0
+-; Where G is not 0 (#473, decision 1): at the arming (ymxr_bnarm, 1 in
+-; WS_ARMN), PD from G before the play call, and where it is at most G
+-; after it, the switch at frame a + 1, 2 in WS_ARMN, and in WS_ARMT the
+-; threshold of ymxr_ptailn: where the tick comes before the play call 0,
+-; the start made at play, and PD 0; otherwise PD over P' rounded up, so
+-; a count above it at a call up to G late finds the tick come, as T less
+-; P' is G or more. Otherwise q by the near rule (ymxr_mqn), WS_NEARS for
+-; the switch's test, and in a pass where q is 0 the switch in it; at the
+-; arming the next pass performs it.
+-.g:             cmp.b   #1,WS_ARMN(a0)
+-                bne.s   .gq
+-                moveq   #0,d1
+-                move.w  WS_G(a0),d1
+-                sub.l   d1,d0                   ; PD from the play call
+-                add.l   d1,d4                   ; C
+-                cmp.l   d1,d0
+-                bgt.s   .gq
+-                move.b  #2,WS_ARMN(a0)          ; within G of the play call
+-                tst.l   d0
+-                bpl.s   .ceil
+-                moveq   #0,d0                   ; before the play call
+-                sf      WS_ARMT(a0)
+-                bra.s   .gpd
+-.ceil:          bsr.s   .psc                    ; PD over P', rounded up
+-                move.l  d0,d3
+-                add.l   d1,d3
++; Where G is not 0 (#473, decision 1): PD and the anchor as above, q by
++; the near rule (ymxr_mqn), WS_NEARS for the switch's test, and in a pass
++; where q is 0 the switch in it.
++.g:             move.l  d0,FX_PD(a2)
++                move.l  d2,d3
+                 subq.l  #1,d3
+-                divu    d1,d3
+-                move.b  d3,WS_ARMT(a0)
+-.gpd:           bsr.s   .anchor
+-                move.l  d2,FX_PF(a2)
+-                moveq   #0,d0
+-                move.l  a2,d1
+-                bsr.w   ymxr_msset
+-                bra.w   .set
+-.gq:            bsr.s   .anchor
++                move.l  d3,FX_AS(a2)
++                neg.l   d4
++                move.l  d4,FX_AO(a2)
+                 move.l  d0,d3
+                 bsr.w   ymxr_mqn                ; q by the near rule
+                 move.l  a2,d1
+@@ -1417,23 +1338,7 @@
+                 move.l  d3,FX_PF(a2)
+                 cmp.l   d2,d3
+                 bne.w   .set
+-                tst.b   WS_ARMN(a0)
+-                bne.w   .set
+                 bra.w   .now
+-.anchor:        move.l  d0,FX_PD(a2)            ; PD and the anchor at frame
+-                move.l  d2,d3                   ; a, tick 0 at -C
+-                subq.l  #1,d3
+-                move.l  d3,FX_AS(a2)
+-                move.l  d4,d3
+-                neg.l   d3
+-                move.l  d3,FX_AO(a2)
+-                rts
+-.psc:           moveq   #7,d1                   ; P', the running prescaler
+-                and.b   FX_ASEL(a2),d1
+-                add.w   d1,d1
+-                lea     ymxr_mpre-2(pc),a1
+-                move.w  (a1,d1.w),d1
+-                rts
+ .slow:          move.l  a4,d4
+                 move.l  a5,d5
+ 
+@@ -1734,6 +1639,60 @@
+                 rts
+                 .endif
+ 
++; The first tick that reads E, the last row of a source that repeats, at
++; or after a time D cycles past such a tick (ymxr_mpf, ymxr_bnarm): d0.l
++; D, d3.l the loop's rows, E + 1 - RR, and d5.w T; out in d0.l the cycles
++; from that time to the tick, P less D modulo P, or 0 where P divides D, P
++; = (E + 1 - RR) T, a pass of the loop. D modulo P is D less P up to three
++; times, then one division by P where P is a word, and otherwise T times
++; the quotient of D over T modulo the loop's rows, plus the remainder of D
++; over T. CS where RR is past E, as in a source that plays once, or where
++; the loop's rows or a quotient are past a word. d1, d3 and a1 clobbered.
++ymxr_mloop:     tst.l   d3
++                ble.s   .slow                   ; RR past E: the source
++                cmp.l   #$FFFF,d3               ; plays once
++                bhi.s   .slow
++                move.l  d3,d1
++                mulu    d5,d3                   ; P
++                sub.l   d3,d0                   ; D less P, up to three
++                bcs.s   .less                   ; times, then a division
++                sub.l   d3,d0
++                bcs.s   .less
++                sub.l   d3,d0
++                bcs.s   .less
++                cmp.l   #$FFFF,d3
++                bhi.s   .wide
++                divu    d3,d0
++                bvs.s   .wide
++                clr.w   d0
++                swap    d0                      ; D modulo P
++                bra.s   .mod
++.wide:          divu    d5,d0                   ; D over T, and D modulo T:
++                bvs.s   .slow                   ; D modulo P is the first
++                movea.l d0,a1                   ; modulo the loop's rows,
++                swap    d0                      ; times T, plus the second
++                clr.w   d0
++                swap    d0
++                cmp.w   d1,d0
++                bcs.s   .rows
++                divu    d1,d0
++                clr.w   d0
++                swap    d0
++.rows:          mulu    d5,d0
++                move.l  a1,d1
++                clr.w   d1
++                swap    d1
++                add.l   d1,d0
++                bra.s   .mod
++.less:          add.l   d3,d0                   ; D modulo P
++.mod:           tst.l   d0
++                beq.s   .back
++                sub.l   d0,d3
++                move.l  d3,d0
++.back:          rts
++.slow:          ori.b   #1,ccr
++                rts
++
+ ; d3.l times d1.w into d3.l, in one multiplication where d3 is a word;
+ ; CS where the product is 2^32 or more. d0 clobbered.
+ ymxr_mmul:      move.l  d3,d0
+@@ -1842,9 +1801,48 @@
+ 
+ ; q of D cycles, d3.l in D and out q, and the near rule (ymxr_mnear):
+ ; d0.l -1 where the event is near the start of frame q, and 0 otherwise.
+-; d1 and a1 clobbered.
+-ymxr_mqn:       move.l  d3,-(sp)
++; Where L is a whole number of cycles below 65,536 and G is not 0, q is 0
++; or 1 by subtraction, and otherwise the quotient of one division whose
++; remainder is D less q L: the rule compares that remainder and L less
++; it with G, as words. d1 and a1 clobbered.
++ymxr_mqn:       moveq   #0,d1
++                move.w  WS_LW(a0),d1            ; L, a word
++                beq.s   .any
++                tst.w   WS_G(a0)
++                beq.s   .any
++                moveq   #0,d0                   ; q 0
++                cmp.l   d1,d3
++                bcs.s   .rule
++                moveq   #1,d0                   ; q 1
++                sub.l   d1,d3
++                cmp.l   d1,d3
++                bcs.s   .rule
++                add.l   d1,d3
++                move.l  d3,d0                   ; q and D less q L
++                divu    d1,d0
++                bvs.s   .any
++                move.l  d0,d3
++                clr.w   d3
++                swap    d3
++                swap    d0
++                clr.w   d0
++                swap    d0
++.rule:          tst.w   d0
++                beq.s   .before
++                cmp.w   WS_G(a0),d3
++                bls.s   .after                  ; within G after frame q's
++.before:        sub.w   d3,d1                   ; play call; L less D less q
++                cmp.w   WS_G(a0),d1             ; L within G before frame q
++                bls.s   .near                   ; + 1's
++                move.l  d0,d3
+                 moveq   #0,d0
++                rts
++.after:         subq.l  #1,d0
++.near:          move.l  d0,d3
++                moveq   #-1,d0
++                rts
++.any:           move.l  d3,-(sp)
++                moveq   #0,d0
+                 cmp.l   WS_L(a0),d3
+                 bcs.s   .quot                   ; D below L
+                 move.w  WS_LW(a0),d0
+@@ -1880,22 +1878,31 @@
+ 
+ ; Bit e of WS_NEARH, the halt in FX_FHALT of the record at d1.l near the
+ ; start of its frame, e the record's effect: set where d0.b is -1 and
+-; cleared where it is 0. d1 clobbered.
+-ymxr_mhset:     bsr.s   ymxr_meff
++; cleared where it is 0, the effect read only where d0.b is -1 or
++; WS_NEARH is other than 0. d1 clobbered.
++ymxr_mhset:     tst.b   d0
++                bne.s   .set
++                tst.b   WS_NEARH(a0)
++                beq.s   .back
++.set:           bsr.s   ymxr_meff
+                 tst.b   d0
+                 beq.s   .clear
+                 bset    d1,WS_NEARH(a0)
+-                rts
++.back:          rts
+ .clear:         bclr    d1,WS_NEARH(a0)
+                 rts
+ 
+ ; Bit e of WS_NEARS, the switch in FX_PF of the record at d1.l near the
+ ; start of its frame, as ymxr_mhset. d1 clobbered.
+-ymxr_msset:     bsr.s   ymxr_meff
++ymxr_msset:     tst.b   d0
++                bne.s   .set
++                tst.b   WS_NEARS(a0)
++                beq.s   .back
++.set:           bsr.s   ymxr_meff
+                 tst.b   d0
+                 beq.s   .clear
+                 bset    d1,WS_NEARS(a0)
+-                rts
++.back:          rts
+ .clear:         bclr    d1,WS_NEARS(a0)
+                 rts
+ 
+@@ -1993,31 +2000,144 @@
+ 
+                 .if     YMXR_DEFER
+ ; The switch of a start armed in frame a, the frame being prepared, where
+-; G is not 0 (#473, decision 1; deferred.S, ymxr_arm): computed at once
+-; (ymxr_mpf, with n a + 1), counting the last-row tick of the running
+-; source from G before frame a's play call on. Where that tick comes
+-; within G of the play call, the switch counts as after the hook, at
+-; frame a + 1, and the arming's tail is ymxr_ptailn: the call's target
+-; written over ymxr_ptail's, 24 bytes before a6, and the effect's offset
+-; in ymxr_timers and the threshold of the count appended (ymxr_mpf).
+-; a3 the record, d6 the effect. Each register kept.
+-ymxr_bnarm:     movem.l d0-d5/a1-a5,-(sp)
++; G is not 0 (#473, decision 1; deferred.S, ymxr_arm), and the tick of the
++; running source that reads its last row E comes within G of frame a's
++; play call: the tick counts as after the hook, the switch comes at frame
++; a + 1, and the arming's tail is ymxr_ptailn. As in ymxr_mpf, tick j is j
++; T past tick 0, tick 0 is C cycles before that play call, C = r L - AO
++; rounded up, r = a - AS, and tick m = E - AR + 1 reads E. Where T less P'
++; is G or more, P' the running prescaler, and a tick comes from G before
++; the play call to G after it, C - G modulo T 0 or T less it at most 2 G:
++; PD', the cycles from G before the play call to the first tick from there
++; on that reads E, is m T less C - G, or a later pass of the loop
++; (ymxr_mloop). Where PD' is at most 2 G: the anchor at frame a, FX_PD the
++; tick's cycles past the play call, 0 where it comes before it, FX_PF a +
++; 1 and FX_PENDING $FF; the call's target written over ymxr_ptail's, 24
++; bytes before a6; and the effect's offset in ymxr_timers and the
++; threshold of the count appended, FX_PD over P' rounded up: at a call up
++; to G late a count above it is read after the tick. Otherwise the record
++; is as the arming left it, and the next advance's pass computes the
++; switch (ymxr_mpf), as at G 0. a3 the record, d6 the effect; d0, d3 to
++; d7, a1, a4 and a5 clobbered.
++ymxr_bnarm:     moveq   #7,d5
++                and.b   FX_ASEL(a3),d5          ; the running prescaler
++                beq.s   .far
++                tst.b   FX_AOK(a3)
++                beq.s   .far                    ; the anchor unknown
++                moveq   #0,d4
++                move.b  FX_AC(a3),d4
++                subq.b  #1,d4                   ; the count, 256 for 0
++                addq.w  #1,d4
++                add.w   d5,d5
++                lea     ymxr_mpre-2(pc),a1
++                move.w  (a1,d5.w),d5            ; P'
++                mulu    d5,d4                   ; T
++                moveq   #0,d7
++                move.w  WS_G(a0),d7
++                move.w  d4,d0
++                sub.w   d5,d0
++                cmp.w   d7,d0
++                bcs.s   .far                    ; T less P' below G: the hook
++                move.l  WS_LEFT(a0),d3
++                or.l    #$FF000000,d3
++                add.l   WS_NEXT(a0),d3          ; a
++                sub.l   FX_AS(a3),d3            ; r
++                cmp.l   #65535,d3
++                bhi.s   .far
++                move.w  WS_LW(a0),d0
++                beq.s   .part
++                mulu    d0,d3                   ; r L
++.c:             sub.l   FX_AO(a3),d3            ; C
++                sub.l   d7,d3                   ; less G
++                ble.s   .exact
++                move.l  d3,d0                   ; C - G modulo T: its high
++                clr.w   d0                      ; word's remainder, then
++                swap    d0                      ; the low word's, where the
++                cmp.w   d4,d0                   ; high word is T or more
++                bcs.s   .one
++                divu    d4,d0
++                move.w  d3,d0
++                bra.s   .rem
++.one:           move.l  d3,d0
++.rem:           divu    d4,d0
++                clr.w   d0
++                swap    d0
++                beq.s   .exact                  ; a tick at C - G
++                sub.l   d4,d0
++                add.l   d7,d0
++                add.l   d7,d0
++                bpl.s   .exact                  ; the next at most 2 G on
++.far:           rts
++.part:          move.l  d3,d0                   ; L with a fraction
++                movem.l d1-d2,-(sp)
++                bsr.w   ymxr_mtimes             ; d1 its cycles, d2.w the
++                move.l  d1,d3                   ; fraction
++                tst.w   d2
++                beq.s   .whole
++                addq.l  #1,d3
++.whole:         movem.l (sp)+,d1-d2
++                bra.s   .c
++.exact:         move.l  d1,a4
++                movea.l a2,a5
+                 movea.l a3,a2
+-                move.l  WS_LEFT(a0),d2
+-                or.l    #$FF000000,d2
+-                add.l   WS_NEXT(a0),d2          ; a
+-                addq.l  #1,d2                   ; n of the pass after it
+-                move.b  #1,WS_ARMN(a0)
+-                bsr.w   ymxr_mpf
+-                cmp.b   #2,WS_ARMN(a0)
+-                bne.s   .far
++                bsr.w   ymxr_mend               ; E in d0, RR in d1
++                movea.l a5,a2
++                movea.l d1,a1
++                move.l  a4,d1
++                sub.l   FX_AR(a3),d0
++                bcs.s   .far                    ; AR past E
++                addq.l  #1,d0                   ; m
++                cmp.l   #$FFFF,d0
++                bhi.s   .far
++                movea.l d0,a5
++                mulu    d4,d0                   ; m T
++                tst.l   d3
++                ble.s   .early
++                sub.l   d3,d0                   ; PD'
++                bcc.s   .pd
++                neg.l   d0                      ; past the first pass: the
++                movem.l d1/d3/d5,-(sp)          ; loop
++                move.l  FX_AR(a3),d3
++                add.l   a5,d3
++                sub.l   a1,d3                   ; E + 1 - RR
++                move.l  d4,d5
++                bsr.w   ymxr_mloop
++                movem.l (sp)+,d1/d3/d5
++                bcc.s   .pd
++.out:           rts
++.early:         neg.l   d3                      ; C - G at most 0: m T less
++                add.l   d3,d0                   ; C - G
++                bcs.s   .out
++                neg.l   d3
++.pd:            sub.l   d7,d0                   ; PD' less G, from the play
++                bcc.s   .after                  ; call
++                moveq   #0,d0                   ; before it
++.after:         cmp.l   d7,d0
++                bhi.s   .out                    ; more than G after it
++                move.l  d0,FX_PD(a3)
++                move.l  d0,d4                   ; the threshold
++                add.l   d5,d4
++                subq.l  #1,d4
++                divu    d5,d4
++                add.l   d7,d3                   ; the anchor at frame a,
++                neg.l   d3                      ; tick 0 at -C
++                move.l  d3,FX_AO(a3)
++                move.l  WS_LEFT(a0),d3
++                or.l    #$FF000000,d3
++                add.l   WS_NEXT(a0),d3
++                move.l  d3,FX_AS(a3)
++                addq.l  #1,d3
++                move.l  d3,FX_PF(a3)            ; the switch at frame a + 1
++                st      FX_PENDING(a3)
++                move.l  d1,a4
++                moveq   #0,d0
++                move.l  a3,d1
++                bsr.w   ymxr_msset              ; without a test
++                move.l  a4,d1
+                 move.w  #(ymxr_ptailn-ymxr_bbase)&$FFFF,-24(a6)
+-                move.w  d6,d0
+-                lsl.b   #3,d0
+-                move.b  d0,(a6)+                ; the effect's offset
+-                move.b  WS_ARMT(a0),(a6)+       ; the threshold
+-.far:           clr.b   WS_ARMN(a0)
+-                movem.l (sp)+,d0-d5/a1-a5
++                lsl.b   #3,d6
++                move.b  d6,(a6)+                ; the effect's offset
++                move.b  d4,(a6)+                ; the threshold
+                 rts
+                 .endif
+ 
+diff -ruN -x target -x __pycache__ base/68k/player/equates.S tree/68k/player/equates.S
+--- base/68k/player/equates.S	2026-12-11 22:20:08
++++ tree/68k/player/equates.S	2026-12-11 22:43:46
+@@ -630,10 +630,8 @@
+ ; the halts and the switches the model put near the start of their frame,
+ ; bit e effect e; and the waits, the acts past the bound and the armings
+ ; that perform their start at play, a count each, which the play call
+-; adds to; a byte set while an arming computes its switch, 2 where the
+-; last-row tick comes within G of its play call, and the threshold of the
+-; count for that arming's tail (ymxr_bnarm); and the ring of two slots
+-; behind the header of the workspace.
++; adds to; two spare bytes; and the ring of two slots behind the header of
++; the workspace.
+ WS_BUF          equ     WS_BASE+CL_SIZE
+ BF_HEAD         equ     0
+ BF_CLAIMS       equ     24
+@@ -652,8 +650,6 @@
+ BF_NWAIT        equ     51
+ BF_NACT         equ     52
+ BF_NARM         equ     53
+-BF_ARMN         equ     54
+-BF_ARMT         equ     55
+ BF_RING         equ     56
+ BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
+ WS_LF           equ     WS_BUF+BF_LF
+@@ -670,8 +666,6 @@
+ WS_NWAIT        equ     WS_BUF+BF_NWAIT
+ WS_NACT         equ     WS_BUF+BF_NACT
+ WS_NARM         equ     WS_BUF+BF_NARM
+-WS_ARMN         equ     WS_BUF+BF_ARMN
+-WS_ARMT         equ     WS_BUF+BF_ARMT
+ YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
+                 .else
+ YMXR_FIXED      equ     WS_BASE+CL_SIZE
