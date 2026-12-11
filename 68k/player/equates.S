@@ -236,21 +236,22 @@ FX_CRUN         equ     55
                 .if     YMXR_BUFFERED
 ; The buffered player's model of the running handler, which the advance
 ; reads in place of the vector and the handler's first register (buffer.S,
-; ymxr_brun; lookup_kinds.S, ymxr_kindof): the first register as the
-; start wrote it at TICK_SEL, and $FF where the handler is the lookup
-; instance of the running source's kind, 0 where it is the handler of
-; FX_SHAPE through the identity. FX_BFX is the effect's number, 0 to 3,
+; ymxr_brun; lookup_kinds.S, ymxr_kindof): $FF where the handler is the
+; lookup instance of the running source's kind, 0 where it is the handler
+; of FX_SHAPE through the identity, and the first register as the start
+; wrote it at TICK_SEL, a word a start through the identity writes in one
+; move. FX_BFX is the effect's number, 0 to 3,
 ; which init writes (buffer.S, ymxr_bring) for the routines of a start
 ; through a transformation, which keep the effect in no register. Init's
 ; clear of a record covers a long at a time, so the record is a long's
 ; multiple. The model of the timer's ticks follows (FX_MODEL).
-FX_BSEL         equ     56
-FX_BLOOK        equ     57
+FX_BLOOK        equ     56
+FX_BSEL         equ     57
 FX_BFX          equ     58
 FX_MODEL        equ     60
-FX_SIZE         equ     76
-WS_TRANS        equ     2360
-WS_BASE         equ     2364
+FX_SIZE         equ     88
+WS_TRANS        equ     2408
+WS_BASE         equ     2412
                 .else
 FX_SIZE         equ     56
 WS_TRANS        equ     2280
@@ -281,8 +282,8 @@ WS_BASE         equ     2312
                 .else
                 .if     YMXR_BUFFERED
 FX_MODEL        equ     20              ; past FX_ROWS, the model of the
-FX_SIZE         equ     36              ; timer's ticks
-WS_BASE         equ     2200
+FX_SIZE         equ     48              ; timer's ticks
+WS_BASE         equ     2248
                 .else
 FX_SIZE         equ     20              ; up to FX_ROWS, which a place's
 WS_BASE         equ     2136            ; reset on a counted source reads
@@ -295,19 +296,29 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 
                 .if     YMXR_BUFFERED
 ; The buffered player's model of the timer's ticks (#473; buffer.S,
-; ymxr_mfol), 16 bytes of the record: the control byte of a start of a
+; ymxr_mfol), 28 bytes of the record: the control byte of a start of a
 ; source that plays once, which the advance writes in the frame of the
-; start, then 1 while the model follows the source and 0 otherwise; a
-; spare byte; T, the prescaler times the count, in MFP cycles, 0 before
-; the first source the model follows; the row that stops the timer; the
-; frame of the halt; and the source's first row as the start left it in
-; FX_FIRST.
+; start, then 1 while the model follows the source and 0 otherwise;
+; FX_Q; T, the prescaler times the count, in MFP cycles; the row that
+; stops the timer, where WS_EARLY is set; the frame of the halt; the
+; source's first row as the start left it in FX_FIRST, where the halt
+; comes past the frame after the start or WS_EARLY is set; FX_KEY, the
+; select and the count (the record's first long, its first and last
+; bytes 0) of the last start whose T the model computed; FX_RLIM, the
+; largest R, the row that stops the timer plus 1, under that T whose halt
+; came in the frame after the start; and FX_RQ, the R of the last start
+; under that T whose halt came later, FX_Q frames on, at most 255.
+; FX_RLIM and FX_RQ are -1 before the first under a key.
 FX_MARK         equ     FX_MODEL
+FX_Q            equ     FX_MODEL+1
 FX_T            equ     FX_MODEL+2
 FX_FSTOP        equ     FX_MODEL+4
 FX_FHALT        equ     FX_MODEL+8
 FX_FROM         equ     FX_MODEL+12
-                .if     (FX_MODEL+16)<>FX_SIZE
+FX_KEY          equ     FX_MODEL+16
+FX_RLIM         equ     FX_MODEL+20
+FX_RQ           equ     FX_MODEL+24
+                .if     (FX_MODEL+28)<>FX_SIZE
                 .error  "the model of the timer's ticks is apart from the record's end"
                 .endif
                 .if     FX_MODEL<(FX_ROWS+4)
@@ -429,9 +440,11 @@ FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2+FX_COPY
 ; frame's length in 1/65,536 of a cycle; L as a word where it is a whole
 ; number of cycles below 65,536, and 0 otherwise; a byte set where a
 ; source that plays once has a marker before its last row; a spare byte;
-; a frame's length in MFP cycles; the frame of the next pass; minus the
-; frames to that frame, in the low 24 bits of a long; and the ring of two
-; slots behind the header of the workspace.
+; a frame's length in MFP cycles; the frame of the next event; minus the
+; frames to that frame, in the low 24 bits of a long, whose high byte is
+; $FF, plus 2 for each start the next advance reads and 1 where the count
+; reaches the event; and the ring of two slots behind the header of the
+; workspace.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     24

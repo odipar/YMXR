@@ -10135,14 +10135,15 @@ class TickModel:
     where it is stopped: a read of another state is the warning of the
     tools (#473, decision 17), reported and not a failure."""
 
-    FIELDS = ("FX_SELECT", "FX_MARK", "FX_T", "FX_FROM", "FX_FIRST", "FX_FSTOP", "FX_FHALT")
+    FIELDS = ("FX_SELECT", "FX_MARK", "FX_SHAPE", "FX_T", "FX_FROM", "FX_FIRST", "FX_FSTOP",
+              "FX_FHALT")
     LONGS = ("FX_FROM", "FX_FIRST", "FX_FSTOP", "FX_FHALT")
     WORDS = ("FX_T",)
 
     def __init__(self, m, symbols, tune):
         self.m, self.tune = m, tune
         self.at = {f: equate(f, symbols) for f in self.FIELDS + ("FX_SIZE", "WS_FX", "WS_L",
-                                                                 "WS_LF")}
+                                                                 "WS_LF", "WS_EARLY")}
         self.heads = []                 # by the serial of the frame prepared
         self.timers = None              # the rig's, where the ticks are fired
         self.halts = [[] for _ in range(4)]     # the times of the frame's halts
@@ -10152,6 +10153,7 @@ class TickModel:
         self.stop = [False] * 4         # the last start's is source 0
         self.pending = []               # the starts the model follows, by frame
         self.last = [None] * 4          # the frame of the last start
+        self.cut = [0] * 4              # the kept cut (SPEC.md 4.3.2)
         self.followed = self.counted = self.halted = self.selects = 0
         self.gaps = self.later = 0
         # by effect, the cycles by which the timer's ticks are past the
@@ -10199,6 +10201,7 @@ class TickModel:
         self.first.append([None] * 4)
         self.inside = True
         self.L = m.long(BUFFERED_WS + at["WS_L"]) * 65536 + m.word(BUFFERED_WS + at["WS_LF"])
+        self.early = m.byte(BUFFERED_WS + at["WS_EARLY"])
 
     def _halt(self, mu, address, size, e):
         if self.timers is not None:
@@ -10217,7 +10220,12 @@ class TickModel:
                 continue
             c = EFFECT + 4 * e
             src, ctl, count = row[c + 1], row[c + 2], row[c + 3]
-            cut = tune.cut_at is not None and row[tune.cut_at + e] & 0x80
+            x = row[tune.cut_at + e] if tune.cut_at is not None else 0
+            cut = x & 0x80
+            if cut and src != 0x80:
+                # a recut, or a start's cut column; a stop leaves the kept
+                # cut as it is
+                self.cut[e] = x & 0x7F
             if src & 0x80:
                 n = src & 0x7F
                 self.last[e] = f
@@ -10232,7 +10240,7 @@ class TickModel:
                     # pass, and the frames after it do not read a select
                     self.loose[e] = True
                 elif self.once[e] and ctl & 0xE0 == 0xE0:
-                    self.pending.append((f, e, source[1]))
+                    self.pending.append((f, e, n, self.cut[e]))
                 elif self.once[e]:
                     self.gaps += 1
                     self.loose[e] = True
@@ -10289,14 +10297,35 @@ class TickModel:
         """Whether the run goes on past a wrong answer: here it ends."""
         return False
 
+    def stop_row(self, n, shape, cut=0):
+        """The row that stops the timer of a start of source n under a
+        handler of shape (FX_SHAPE) and cut: under a cut 1 to 127 and a
+        counted kind, shape 4 to 10, L - F, the rows from row F to row L
+        (SPEC.md 1.11.4); R - 1 where the handler counts the rows (a shape
+        past 3, the square's 255 among them), and otherwise the first row
+        of the source's last column whose marker, bit 7, is set (SPEC.md
+        2.1), R - 1 at the latest."""
+        _, R, _, columns = self.tune.sources[n]
+        if cut and 4 <= shape <= 10:
+            first, last = self.tune.cuts[cut - 1]
+            return last - first
+        if shape > 3:
+            return R - 1
+        last = columns[-1]
+        return next((r for r in range(R - 1) if last[r] & 0x80), R - 1)
+
     def follow(self, period=None):
         """The starts the model follows whose next frame is prepared, out of
-        the head of its advance: the period, the row that stops the timer
-        and the frame of the halt as the start sets them, and period, where
-        the rig fires the ticks, the timer's after the start's writes. A
-        failure's text, or None."""
+        the head of its advance: the period as the start sets it, and
+        period, where the rig fires the ticks, the timer's after the start's
+        writes. The rig reads the row that stops the timer off the source
+        (stop_row), the model's row where WS_EARLY is set and no cut
+        applies; where the select stays on, the model's halt and the source
+        it follows are those of that row, and otherwise that row's tick
+        comes before the next play call. A failure's text, or None."""
         while self.pending and self.pending[0][0] + 1 < len(self.heads):
-            f, e, R = self.pending.pop(0)
+            f, e, n, cut = self.pending.pop(0)
+            R = self.tune.sources[n][1]
             record = self.heads[f + 1][e]
             T = record["FX_T"]
             # a source whose last tick is in its first frame halts before
@@ -10308,19 +10337,27 @@ class TickModel:
                 return "frame %d, effect %d: the model's period %d, and the timer's %d" % (
                     f, e, T, period[e])
             # following counts frames (buffer.S, ymxr_mfol): the first tick T
-            # past the start's play call, the row of the source's first
-            # marker or R - 1 a whole number of periods past it, which the
-            # halt's check reads against the timer, and the halt in the
-            # first frame whose play call comes after that row's tick
-            rows = record["FX_FSTOP"]
+            # past the start's play call, the row that stops the timer a
+            # whole number of periods past it, which the halt's check reads
+            # against the timer, and the halt in the first frame whose play
+            # call comes after that row's tick
+            rows = self.stop_row(n, record["FX_SHAPE"], cut)
             first = f * self.L + T * 65536
             last = first + rows * T * 65536
             halt = last // self.L + 1
-            if not 0 <= rows < R or record["FX_FHALT"] != halt \
-                    or record["FX_FROM"] != record["FX_FIRST"]:
-                return "frame %d, effect %d: the model's row %d and halt in frame %d" \
-                       " for R %d and T %d, and the halt in frame %d" % (
-                           f, e, rows, record["FX_FHALT"], R, T, halt)
+            if self.early and not (cut and 4 <= record["FX_SHAPE"] <= 10) \
+                    and record["FX_FSTOP"] != rows:
+                return "frame %d, effect %d: the model's row %d, and the source's %d" % (
+                    f, e, record["FX_FSTOP"], rows)
+            if record["FX_MARK"] == 1:
+                model = record["FX_FHALT"]
+                wrong = model != halt or record["FX_FROM"] != record["FX_FIRST"]
+            else:
+                model = f + 1
+                wrong = model != halt
+            if wrong:
+                return "frame %d, effect %d: the model's halt in frame %d, and for row %d," \
+                       " R %d and T %d the halt in frame %d" % (f, e, model, rows, R, T, halt)
             if self.last[e] == f:
                 self.follows[e] = (rows + 1, T * 65536, first, last)
             self.followed += 1

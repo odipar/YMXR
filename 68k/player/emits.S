@@ -111,16 +111,28 @@
                 .endif
                 .endm
 
+; A start of a source that plays once, for the model (buffer.S,
+; ymxr_mfol). Where the row resets the timer and the place (bits 7, 6
+; and 5 of the control byte d2), the next advance reads the start: d2 at
+; FX_MARK of the record a3, and 2 added to the high byte of WS_LEFT.
+; Otherwise FX_MARK is 0, which ends the following of the effect.
+                .macro  EMARK
+                cmp.b   #$E0,d2
+                bcc.s   .f\~
+                clr.b   FX_MARK(a3)
+                bra.s   .m\~
+.f\~:           move.b  d2,FX_MARK(a3)
+                addq.b  #2,WS_LEFT(a0)
+.m\~:
+                .endm
+
 ; The loop word of a start's values: LOOPW where d0, the loop cell, is a
 ; row, and \once where the source plays once, whose start the model
-; reads in the next advance (buffer.S, ymxr_mfol): the row's control
-; byte d2 at FX_MARK of the record a3, and the effect d6 over the high
-; byte of WS_LEFT.
+; reads (EMARK).
                 .macro  EWLOOP  once
                 tst.l   d0
                 bne.s   .l\~
-                move.b  d2,FX_MARK(a3)
-                move.b  d6,WS_LEFT(a0)
+                EMARK
                 move.w  #\once,(a6)+
                 bra.s   .d\~
 .l\~:           move.w  #LOOPW,(a6)+

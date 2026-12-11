@@ -135,9 +135,9 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_aim:    lea     \tick(pc),a5
                 .if     YMXR_BUFFERED
 ; The buffered player makes the same writes at play, in a window its
-; writer opens before it reads the place (buffer.S, ymxr_pt).
+; writer opens before it reads the place (buffer.S, PTFX).
                 lea     \fx(a0),a3
-                move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|\vector,d4
+                move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|(\{tick}_pz-ymxr_base),d4
                 bsr.w   ymxr_etick
                 .else
 ; The three behind level 7, so a tick reads none of them half made, and
@@ -302,8 +302,9 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_MAP
                 .if     YMXR_BUFFERED
                 move.b  (a4),\fx+FX_LEVEL(a0)   ; row 0's level, for the reset
-                sf      \fx+FX_BLOOK(a0)        ; the identity's handler, and
-                move.b  \fx+FX_TARGET(a0),\fx+FX_BSEL(a0)   ; its register
+                moveq   #0,d0                   ; the identity's handler, and
+                move.b  \fx+FX_TARGET(a0),d0    ; its register
+                move.w  d0,\fx+FX_BLOOK(a0)
                 .else
                 move.b  d3,\fx+FX_LEVEL(a0)     ; row 0's level, for the reset
                 .endif
@@ -731,14 +732,17 @@ q\{ct}:         bra.w   \{tick}_done
 ; does the read, the mask and the or run at level 7.
                 .if     YMXR_BUFFERED
 ; The buffered player reads the shared register at play (buffer.S,
-; ymxr_pcd).
+; ymxr_pcdd and ymxr_pcdc).
                 .if     \shared
                 .if     (\ctrl)<>$FFFFFA1D
-                .error  "the shared control register is apart from ymxr_pcd's"
+                .error  "the shared control register is apart from ymxr_pcdd's"
                 .endif
-                ECALL   ymxr_pcd
-                move.b  #\keep,(a6)+
-                move.b  d1,(a6)+
+                .if     \keep=$F0
+                ECALL   ymxr_pcdd
+                .else
+                ECALL   ymxr_pcdc
+                .endif
+                move.w  d1,(a6)+
                 .else
                 EMB     d1,\ctrl
                 .endif
