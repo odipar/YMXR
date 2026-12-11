@@ -1,0 +1,137 @@
+diff -ru /Users/rapido/git/YMXR-473/68k/player/buffer.S /private/tmp/claude-504/s/030295990810/scratchpad/s4fix/tree/68k/player/buffer.S
+--- /Users/rapido/git/YMXR-473/68k/player/buffer.S	2026-12-11 08:40:29
++++ /private/tmp/claude-504/s/030295990810/scratchpad/s4fix/tree/68k/player/buffer.S	2026-12-11 09:52:54
+@@ -2584,10 +2584,10 @@
+ ; armed handler placed again at L + 1 of the new cut (ymxr_bxplace) and
+ ; the hook moved to the handler the model then runs (ymxr_brehook). The
+ ; model's anchor first moves to this frame's play call under the running
+-; cut (ymxr_mpf), where row AR is the place, row F of the new cut where
+-; that cut excludes the place; then the switch is predicted again under
+-; the new cut. a3 the record, d4 the effect and a5 its cnt; d0, d1, d4,
+-; d5, a4 and a5 clobbered.
++; cut, tick 0 the last tick before it (ymxr_mpfs), where row AR is the
++; place, row F of the new cut where that cut excludes the place; then the
++; switch is predicted again under the new cut. a3 the record, d4 the
++; effect and a5 its cnt; d0, d1, d4, d5, a4 and a5 clobbered.
+ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
+                 move.w  d4,-(sp)                ; the effect
+                 movea.l a3,a2
+@@ -2597,7 +2597,7 @@
+                 add.l   WS_NEXT(a0),d2
+                 addq.l  #1,d2
+                 move.l  d2,-(sp)
+-                bsr.w   ymxr_mpf
++                bsr.w   ymxr_mpfs
+                 movea.l a3,a2
+                 ELOCK
+                 move.w  4(sp),d4
+@@ -2617,7 +2617,7 @@
+ .first:         move.l  d0,FX_AR(a3)            ; row F
+ .again:         move.l  (sp),d2
+                 movea.l a3,a2
+-                bsr.w   ymxr_mpf
++                bsr.w   ymxr_mpfs
+ .place:         move.w  4(sp),d4
+                 bsr.w   ymxr_bxplace
+                 move.w  4(sp),d5
+@@ -2993,14 +2993,15 @@
+ ; The model of the timers' ticks (#473), following, a pass at the head of
+ ; the advance where its count in WS_LEFT reaches 0 or more (play.S): in
+ ; the frame of the next event, in the frame after a start the model reads
+-; (emits.S, EMARK), which adds 2 to the high byte of WS_LEFT, and with the
++; (emits.S, EMARK), which adds 2 to the high byte of WS_LEFT, with the
+ ; lookup in the frame after a recut the model refollows (ymxr_bfol), which
+-; adds 4. The low 24 bits of WS_LEFT are minus the frames from the frame
+-; being prepared to the frame of the next event; the high byte is $FF
+-; before a start, 1 in the frame after one start where no event is due,
+-; and 3 in the frame after one recut, or two starts, where no event is
+-; due. a0 the workspace; d0 to d5, a1, a2, a4 and a5 clobbered, registers
+-; the advance sets after the pass.
++; adds 4, and with the deferred start in the frame after an arming
++; (deferred.S), which adds 4. The low 24 bits of WS_LEFT are minus the
++; frames from the frame being prepared to the frame of the next event; the
++; high byte is $FF before a start, 1 in the frame after one start where no
++; event is due, and 3 in the frame after one recut, one arming or two
++; starts where no event is due. a0 the workspace; d0 to d5, a1, a2, a4 and
++; a5 clobbered, registers the advance sets after the pass.
+ ;
+ ; Following counts frames: frame 0 is the subtune's first, n the frame
+ ; being prepared, and WS_NEXT the frame of the next event, n where the
+@@ -3389,16 +3390,18 @@
+ ; and FX_MARK to 0. Otherwise the halt is the next event where it comes
+ ; before it; where the old halt was the next event and the halt moves
+ ; later, the next event is the earliest halt of the records FX_MARK 1
+-; and 3 mark, 65,535 frames on at most. Two starts and no event add the
+-; same 4 to the high byte of WS_LEFT, and there each record is read
+-; (ymxr_mscan). The routine returns to the advance.
++; and 3 mark, and with the deferred start the earliest switch of the
++; records FX_PENDING $FF marks, 65,535 frames on at most. Two starts and
++; no event add the same 4 to the high byte of WS_LEFT, as does an arming
++; (deferred.S), and there each record is read (ymxr_mscan). The routine
++; returns to the advance.
+ ymxr_bone:      lea     WS_FX(a0),a2
+                 moveq   #3,d5
+ .find:          cmp.b   #$80,FX_MARK(a2)
+                 beq.s   .on
+                 lea     FX_SIZE(a2),a2
+                 dbra    d5,.find
+-                bra.w   ymxr_mscan              ; two starts
++                bra.w   ymxr_mscan              ; an arming or two starts
+ .on:            move.l  WS_NEXT(a0),d2
+                 add.l   WS_LEFT(a0),d2          ; n
+                 move.l  FX_FHALT(a2),d4         ; the old halt
+@@ -3420,7 +3423,17 @@
+                 beq.s   .back                   ; halt kept
+                 lea     WS_FX(a0),a1            ; the earliest halt
+                 moveq   #3,d5
+-.each:          move.b  FX_MARK(a1),d0
++.each:
++                .if     YMXR_DEFER
++                cmp.b   #$FF,FX_PENDING(a1)     ; a switch predicted
++                bne.s   .fol
++                move.l  FX_PF(a1),d0
++                cmp.l   d3,d0
++                bge.s   .fol
++                move.l  d0,d3
++.fol:
++                .endif
++                move.b  FX_MARK(a1),d0
+                 ble.s   .skip                   ; not followed
+                 move.l  FX_FIRST(a1),d0
+                 cmp.l   FX_FROM(a1),d0
+@@ -3600,12 +3613,13 @@
+ ; the loop's rows, plus the remainder of D over T. The anchor moves to
+ ; frame a, tick 0 at -C and tick 1 at row AR, and the switch comes before
+ ; frame FX_PF = a + 1 + q, q PD over L rounded down; FX_PENDING is then
+-; $FF, and where q is 0 ymxr_mperf performs the switch in this pass. Where
+-; AR is past E, m or the loop's rows are past a word, a quotient is past a
+-; word, m T is below C in a source that plays once, or m T less C is past
+-; 32 bits, ymxr_mpfs computes the switch. Without the anchor, or 65,536
+-; frames or more past it, FX_PENDING is $FE, and the model leaves the
+-; start pending. d0, d1, d3, a1, a4 and a5 clobbered.
++; $FF, and where q is 0 ymxr_mperf performs the switch in the pass
++; (ymxr_mscan, the only caller). Where AR is past E, m or the loop's rows
++; are past a word, a quotient is past a word, m T is below C in a source
++; that plays once, or m T less C is past 32 bits, ymxr_mpfs computes the
++; switch. Without the anchor, or 65,536 frames or more past it, FX_PENDING
++; is $FE, and the model leaves the start pending. d0, d1, d3, a1, a4 and
++; a5 clobbered.
+ ymxr_mpf:       move.b  #$FE,FX_PENDING(a2)
+                 tst.b   FX_AOK(a2)
+                 beq.s   .none
+diff -ru /Users/rapido/git/YMXR-473/68k/player/copy.S /private/tmp/claude-504/s/030295990810/scratchpad/s4fix/tree/68k/player/copy.S
+--- /Users/rapido/git/YMXR-473/68k/player/copy.S	2026-12-11 08:58:53
++++ /private/tmp/claude-504/s/030295990810/scratchpad/s4fix/tree/68k/player/copy.S	2026-12-11 09:35:23
+@@ -365,9 +365,9 @@
+                 lea     ymxr_widestart(pc),a3
+                 btst    #7,WS_EFFECTS(a6)       ; copy from frame (3.1.7)
+                 beq.s   .aim
+-                .if     YMXR_BUFFERED
+-                adda.l  #ymxr_bcopywide-ymxr_widestart,a3   ; the buffered
+-                .else                           ; player's (buffer.S), past 32 K
++                .if     YMXR_BUFFERED           ; the buffered player's
++                lea     ymxr_bcopywide-ymxr_widestart(a3),a3    ; (buffer.S),
++                .else                           ; past the reach of pc
+                 lea     ymxr_copywide(pc),a3
+                 .endif
+                 movea.l WS_TUNE(a6),a1          ; source S: the bound tune
