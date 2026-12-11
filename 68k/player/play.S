@@ -433,7 +433,10 @@ ymxr_cbit:      sub.l   a6,d5
 ; ymxr_bshapes), as two columns. It keeps the registers of the ticks in
 ; d3's high word and the register block's count in its low word, the
 ; frame values in ymxr_afv at a4, and appends each frame value to the
-; frame's code (columns.S, KFV).
+; frame's code (columns.S, KFV). Where a start is pending it reads the
+; record and the running timer's select (FX_ASEL): the pass of the frame
+; of the switch makes the record the armed start's and sets WS_CDIRTY
+; (deferred.S, ymxr_take).
 ymxr_cregs:     move.l  a6,-(sp)
                 lea     ymxr_fv(pc),a6
 ; The registers change with a row that sets a column of an effect, which
@@ -443,7 +446,7 @@ ymxr_cregs:     move.l  a6,-(sp)
 ; read found.
                 tst.b   WS_CDIRTY(a0)
                 bne.s   ymxr_cread
-                .if     YMXR_DEFER
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   WS_FX+FX_PENDING(a0)
                 bne.s   ymxr_cread
                 tst.b   WS_FX+FX_SIZE+FX_PENDING(a0)
@@ -463,7 +466,15 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
 .fx:            btst    d4,WS_EFFECTS(a0)
                 beq.s   .next
                 .if     YMXR_BUFFERED
+                .if     YMXR_DEFER
+                move.b  FX_SELECT(a4),d5        ; the select, 0 where stopped,
+                tst.b   FX_PENDING(a4)          ; and where a start is pending
+                beq.s   .sel                    ; the running timer's
+                move.b  FX_ASEL(a4),d5
+.sel:           tst.b   d5
+                .else
                 tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
+                .endif
                 beq.s   .next
                 tst.b   6(a5)                   ; the mask, 0 where the timer
                 beq.s   .next                   ; is unclaimed
@@ -474,7 +485,7 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 beq.s   .next
                 .endif
                 movea.l a4,a3
-                .if     YMXR_DEFER
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a4)
                 beq.s   .rec
                 movea.w (a5),a3

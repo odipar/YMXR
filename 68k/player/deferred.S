@@ -21,8 +21,9 @@ ymxr_take:      move.b  FX_SHAPE+ARMOFF(a3),FX_SHAPE(a3)
                 .if     YMXR_BUFFERED           ; the model of the handler:
                 move.w  FX_ABANK(a3),FX_BBANK(a3)   ; its bank, and with the
                 .if     YMXR_MAP                ; lookup its instance and its
-                move.w  FX_BLOOK+ARMOFF(a3),FX_BLOOK(a3)    ; first register
-                .endif
+                move.w  FX_BLOOK+ARMOFF(a3),FX_BLOOK(a3)    ; first register,
+                st      WS_CDIRTY(a0)           ; and the registers of copy
+                .endif                          ; from frame read again
                 .endif
                 clr.b   FX_PENDING(a3)
                 rts
@@ -66,6 +67,14 @@ ymxr_pend:      move.w  d4,-(sp)
 ; where the model's timer is stopped, with the source in d1 for a start
 ; at the frame. d0, d3 to d5 and a3 to a5 clobbered; a2 kept, and a6
 ; past the code appended.
+;
+; With the lookup the arming captures the row's mapping and cut, as the
+; frame above does. A square and a source of one row through a
+; transformation write their entries into the handler; a source that
+; steps a place runs the lookup instance of its kind (lookup_start.S,
+; ymxr_lstart), and under a cut 1 to 127 the counted kind of its columns
+; (buffer.S, ymxr_bkarm). A page either fills is filled before the
+; window, at play with interrupts as they are.
 ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 move.w  d4,d6                   ; the effect
                 mulu    #FX_SIZE,d4
@@ -85,6 +94,15 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 sub.w   FX_BBANK(a3),d4         ; handler is not in
                 move.w  d4,FX_ABANK(a3)
 .live:          move.b  d2,FX_ACTL(a3)
+                .if     YMXR_MAP
+                move.b  FX_MAP(a3),FX_AMAP(a3)
+                sf      FX_LOK(a3)              ; the cache, until a remap
+                move.b  FX_CUT(a3),FX_ACUT(a3)  ; the kept cut, and bit 7
+                btst    #5,d2                   ; where the start is at its
+                beq.s   .acut                   ; first row (1.11.3)
+                bset    #7,FX_ACUT(a3)
+.acut:
+                .endif
                 tst.b   d1                      ; the rate the frame above
                 bne.s   .cnt                    ; captures
                 btst    #4,d2
@@ -105,10 +123,22 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 moveq   #0,d3
                 btst    #5,d2
                 bne.s   .placed
+                .if     YMXR_MAP
+                moveq   #0,d4
+                move.b  FX_CRUN(a3),d4
+                beq.s   .whole
+                movea.l WS_TUNE(a0),a5          ; L of the running cut, out
+                adda.l  TF_CUTS(a5),a5          ; of the cut index (cut.S,
+                lsl.w   #3,d4                   ; ymxr_xrows)
+                move.l  -2(a5,d4.w),d3
+                addq.l  #1,d3
+                bra.s   .last
+.whole:
+                .endif
                 move.b  FX_SHAPE(a3),d5         ; R of a running source of
                 cmp.b   #2,d5                   ; several columns, or of a
                 bcs.s   .header                 ; counted one, in the record;
-                cmp.b   #6,d5                   ; of any other, in the header
+                cmp.b   #SHAPE_SYNCED,d5        ; of any other, in the header
                 bhi.s   .header                 ; before its first row
                 move.l  FX_ROWS(a3),d3
                 bra.s   .last
@@ -116,7 +146,53 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 move.l  DT_ROWS-DT_PAYLOAD(a5),d3
 .last:          move.l  DT_ROWS-DT_PAYLOAD(a4),d4
                 bsr.w   ymxr_rem
-.placed:        move.l  d3,FX_APLACE(a3)
+.placed:
+                .if     YMXR_MAP
+                moveq   #0,d4
+                move.b  FX_CUT(a3),d4
+                beq.s   .xdone
+                movea.l WS_TUNE(a0),a5          ; F and L of the start's cut,
+                adda.l  TF_CUTS(a5),a5          ; row 0 with bit 5 at F
+                lsl.w   #3,d4
+                cmp.l   -6(a5,d4.w),d3
+                bcs.s   .xfirst
+                cmp.l   -2(a5,d4.w),d3
+                bls.s   .xdone
+.xfirst:        move.l  -6(a5,d4.w),d3
+.xdone:
+                .endif
+                move.l  d3,FX_APLACE(a3)
+                .if     YMXR_MAP
+                tst.b   FX_CUT(a3)              ; under a cut 1 to 127, the
+                bne.w   .xarm                   ; counted kind
+                tst.b   FX_AMAP(a3)             ; a source that steps a place,
+                beq.s   .ident                  ; through a transformation
+                move.l  d0,d5
+                addq.l  #2,d5
+                cmp.l   #1,d5
+                bls.s   .ident
+                move.l  a2,-(sp)
+                move.w  6(sp),d3
+                move.w  d6,d4
+                move.b  #1,WS_ARMING(a0)        ; the page alone
+; the calls init aims at ymxr_copylook in a tune that copies from frame,
+; equates so the local labels around them stay in scope
+ymxr_arm_look1  equ     *
+                bsr.w   ymxr_lstart
+                ECALL   ymxr_parm
+                bsr.w   .vector
+                move.w  (a5),d1                 ; the vector, for the start
+                move.w  6(sp),d3
+                move.w  d6,d4
+                st      WS_ARMING(a0)
+ymxr_arm_look2  equ     *
+                bsr.w   ymxr_lstart
+                sf      WS_ARMING(a0)
+                movea.l (sp)+,a2
+                lea     -ARMOFF(a3),a3          ; the record, past its mirror
+                bra.w   .armed
+.ident:
+                .endif
 ; The window's head, then the start's writer and its values, the
 ; handler in the bank FX_ABANK and the place at FX_APLACE.
                 ECALL   ymxr_parm
@@ -153,31 +229,86 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 move.l  d0,(a6)+
                 .endif
                 clr.b   FX_SHAPE+ARMOFF(a3)
-                bra.s   .single
+                .if     YMXR_MAP
+                moveq   #0,d5                   ; the model: the identity's
+                move.b  FX_TARGET(a3),d5        ; handler and its register
+                move.w  d5,FX_BLOOK+ARMOFF(a3)
+                .endif
+                bra.w   .single
 .shaped:        addq.l  #1,d0
-                bne.s   .notsq
+                bne.w   .notsq
 ; a square: its register, the two rows' difference, the marker, and the
-; row the place is at
+; row the place is at; with the lookup the two rows' entries through the
+; armed mapping, and row 0's, which the switch makes the record's
                 ECALL   ymxr_ps0
                 lea     ymxr_at_square(pc),a5
                 bsr.w   .handler
                 move.b  FX_TARGET(a3),(a6)+
                 move.b  (a4),d5
                 move.b  1(a4),d0
+                .if     YMXR_MAP
+                moveq   #0,d4
+                move.b  d5,FX_ALEVEL(a3)
+                move.b  FX_AMAP(a3),d4
+                beq.s   .levels
+                move.l  a2,-(sp)
+                move.w  d0,-(sp)                ; row 1
+                move.b  d5,d1                   ; row 0
+                move.w  d4,d0
+                bsr.w   ymxr_tab
+                move.b  d1,d0
+                bsr.w   ymxr_entry
+                move.b  d0,FX_ALEVEL(a3)        ; row 0's entry
+                move.w  (sp)+,d0
+                bsr.w   ymxr_entry              ; row 1's
+                move.b  FX_ALEVEL(a3),d5
+                movea.l (sp)+,a2
+.levels:        move.b  d5,d4
+                eor.b   d0,d5
+                move.b  d5,(a6)+
+                move.b  d0,(a6)+
+                btst    #0,d3                   ; the row the place is at
+                bne.s   .row1
+                move.b  d4,d0
+.row1:          move.b  d0,(a6)+
+                .else
                 eor.b   d0,d5
                 move.b  d5,(a6)+
                 move.b  d0,(a6)+
                 move.b  (a4,d3.w),(a6)+
+                .endif
                 st      FX_SHAPE+ARMOFF(a3)
+                .if     YMXR_MAP
+                sf      FX_BLOOK+ARMOFF(a3)     ; the model, the identity's
+                move.b  FX_TARGET(a3),FX_BSEL+ARMOFF(a3)    ; handler
+                .endif
                 bra.s   .single
 .notsq:         addq.l  #1,d0
                 bne.s   .wide
-; a source of one row
+; a source of one row, with the lookup its entry through the armed
+; mapping
                 ECALL   ymxr_pone
                 lea     ymxr_at_one(pc),a5
                 bsr.w   .handler
                 move.b  FX_TARGET(a3),(a6)+
+                .if     YMXR_MAP
+                move.b  (a4),d0
+                moveq   #0,d4
+                move.b  FX_AMAP(a3),d4
+                beq.s   .oneid
+                move.l  a2,-(sp)
+                move.w  d0,-(sp)
+                move.w  d4,d0
+                bsr.w   ymxr_tab
+                move.w  (sp)+,d0
+                bsr.w   ymxr_entry
+                movea.l (sp)+,a2
+.oneid:         move.b  d0,(a6)+
+                sf      FX_BLOOK+ARMOFF(a3)     ; the model, the identity's
+                move.b  FX_TARGET(a3),FX_BSEL+ARMOFF(a3)    ; handler
+                .else
                 move.b  (a4),(a6)+
+                .endif
                 move.b  #1,FX_SHAPE+ARMOFF(a3)
 .single:        bsr.w   .vector                 ; which the writer aims
                 move.l  a4,FX_FIRST+ARMOFF(a3)
@@ -233,6 +364,16 @@ ymxr_arm_wide   equ     *
                 move.w  d3,d1                   ; the source
                 moveq   #1,d0
                 rts
+                .if     YMXR_MAP
+; under a cut 1 to 127: the counted kind of its columns (buffer.S,
+; ymxr_bkarm), which appends the window's head
+.xarm:          move.w  2(sp),d1                ; the source
+                move.w  d6,d4
+                st      WS_ARMING(a0)
+                bsr.w   ymxr_bkarm
+                sf      WS_ARMING(a0)
+                bra.w   .armed
+                .endif
 ; The vector's word address appended, out of the effect's timer, a5.
 .vector:        lea     ymxr_timers(pc),a5
                 move.w  d6,d5
@@ -277,9 +418,29 @@ ymxr_bunhook:   move.l  a2,-(sp)
 ; whose other row the hook's eori reads (SQ_HMASK), and the offset of
 ; the record's FX_HOOKW in the workspace, where the window keeps the
 ; branch for the stop (ticks.S, UNHOOK). The running handler is the
-; model's (ymxr_bshapes), in the bank FX_BBANK. a3 the record, d6 the
-; effect; d0, d5, a4 and a5 clobbered.
-ymxr_bhook:     move.b  FX_SHAPE(a3),d5
+; model's (ymxr_bshapes), in the bank FX_BBANK; with the lookup, where
+; the model has a lookup instance (FX_BLOOK), that instance, and the word
+; of its kind (lookup_kinds.S, ymxr_hooks). a3 the record, d6 the
+; effect; d0, d5, a4 and a5 clobbered, and with the lookup d1 and d3.
+ymxr_bhook:
+                .if     YMXR_MAP
+                tst.b   FX_SHAPE(a3)            ; a square and one row run
+                bmi.s   .shape                  ; the identity's handler
+                cmp.b   #1,FX_SHAPE(a3)
+                beq.s   .shape
+                tst.b   FX_BLOOK(a3)
+                beq.s   .shape
+                move.w  d6,d5
+                bsr.w   ymxr_brun               ; a5 the instance
+                bsr.w   ymxr_kindof             ; d0 its kind
+                lea     ymxr_hooks(pc),a4
+                add.w   d0,d0
+                add.w   d0,d0
+                adda.w  d0,a4
+                bra.s   .site
+.shape:
+                .endif
+                move.b  FX_SHAPE(a3),d5
                 ext.w   d5
                 add.w   d5,d5
                 lea     ymxr_bshapes(pc),a5
@@ -291,7 +452,7 @@ ymxr_bhook:     move.b  FX_SHAPE(a3),d5
                 add.w   d5,d5
                 lea     ymxr_bhooks+4(pc),a4
                 adda.w  d5,a4
-                move.w  (a4)+,d0
+.site:          move.w  (a4)+,d0
                 pea     0(a5,d0.w)
                 move.l  (sp)+,(a6)+             ; the word's address
                 move.w  (a4),(a6)+              ; the branch
@@ -319,6 +480,46 @@ ymxr_bhooks:    dc.w    SQ_LAST,SQ_HOOKW        ; -1
                 dc.w    TWC_LAST,TWC_HOOKW
                 dc.w    TWCT_LAST,TWCT_HOOKW
                 dc.w    TWC_LAST,TWC_HOOKW      ; 10, laid out as TWC
+                .if     YMXR_MAP
+
+; Level 7 appended at a6 where a start is pending on the record a3, for
+; a move of its running source and the move of the hook after it
+; (ymxr_brehook), as the player without the ring makes both at level 7
+; (lookup_remap.S, cut.S).
+ymxr_belock:    tst.b   FX_PENDING(a3)
+                beq.s   .none
+                ELOCK
+.none:          rts
+
+; The hook of a pending start moved with the running source to the
+; handler a4 of kind d0 (lookup_kinds.S, ymxr_hooks) by a remap or a
+; recut, as ymxr_rehook moves it: the call of ymxr_prehook (buffer.S)
+; and its values appended at a6, then the level back from ymxr_belock's
+; window. a3 the record and d6 the effect; d0 clobbered.
+ymxr_brehook:   tst.b   FX_PENDING(a3)
+                beq.s   .none
+                movem.l d1/a2,-(sp)
+                ECALL   ymxr_prehook
+                move.w  d6,d1
+                lsl.w   #3,d1                   ; eight bytes a timer
+                lea     ymxr_timers(pc),a2
+                adda.w  4(a2,d1.w),a2           ; the effect's installer
+                move.l  a2,(a6)+
+                lea     ymxr_hooks(pc),a2
+                add.w   d0,d0
+                add.w   d0,d0
+                move.w  (a2,d0.w),d1            ; the site in the handler
+                pea     0(a4,d1.w)
+                move.l  (sp)+,(a6)+
+                move.w  2(a2,d0.w),(a6)+        ; the branch
+                move.l  a3,d0
+                sub.l   a0,d0
+                add.w   #FX_HOOKW,d0
+                move.w  d0,(a6)+
+                EUNLOCK
+                movem.l (sp)+,d1/a2
+.none:          rts
+                .endif
                 .else
 
 ; A row that acts on an effect with a start pending (SPEC.md 4.8), at

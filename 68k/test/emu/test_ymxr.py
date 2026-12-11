@@ -9779,7 +9779,9 @@ def buffered_names(args, wide):
         made += [undeferred(os.path.join(kit, one), work) for one in UNDEFERRED]
         made.append(fallback_tune())
         made += [at for _, at in copy_cases()]
-        made += [undeferred(at, work) if deferred else at for _, at, deferred in cut_cases()]
+        cuts = cut_cases()
+        made += [at for _, at, _ in cuts]
+        made += [undeferred(at, work) for _, at, deferred in cuts if deferred]
     if args:
         by_name = {os.path.basename(at): at for at in made}
         by_name.update({name[:-len(".ymxr")]: at for name, at in list(by_name.items())})
@@ -9802,10 +9804,9 @@ def buffered_names(args, wide):
 # from stage 2b, a cut from stage 2c and copy from frame from stage 2d. A
 # tune that syncs a voice plays where its effects need none of the three.
 # Bit 4, the deferred start, plays on the two cores with YMXR_DEFER from
-# stage 4 without -map (buffered_pair); with -map the stage leaves it out.
+# stage 4 (buffered_pair).
 BUFFERED_LATER = ("the lookup is in the core with -map", "a cut is in the core with -map",
                   "copy from frame is in the core with -map")
-BUFFERED_DEFER = "the deferred start is in the core without -map"
 
 def host_length(rate):
     """L in 1/65,536 of a cycle: -length's; with -hostc 0, what a host that
@@ -9832,12 +9833,11 @@ def buffered_pair(path, work, plain, buffered, frames):
     machines, the buffered core's ring frames frames, or the ring of two
     slots in the workspace where frames is 0. Where the tune is left out,
     the reason: the buffered player leaves out a tune with bits 5 to 7 of
-    its effects without -map (BUFFERED_LATER) and with bit 4 with -map
-    (BUFFERED_DEFER), and the rig a file of another format and a tune the
-    binder or the plain core's init rejects. A tune whose effects set bit 4
-    plays on the two cores with YMXR_DEFER in place of plain and buffered
-    (deferring_builds), and the machines report the symbols of the cores
-    they run. On a PC-relative core the page area of fallback_tune's tune
+    its effects without -map (BUFFERED_LATER), and the rig a file of
+    another format and a tune the binder or the plain core's init rejects.
+    A tune whose effects set bit 4 plays on the two cores with YMXR_DEFER
+    in place of plain and buffered (deferring_builds), and the machines
+    report the symbols of the cores they run. On a PC-relative core the page area of fallback_tune's tune
     is past the tune, as fallbacks places it: an area before the tune fills the reach
     of the first handler, and placed puts the tune on the next 256-byte
     boundary past the area, so on a core whose length leaves that boundary
@@ -9852,8 +9852,6 @@ def buffered_pair(path, work, plain, buffered, frames):
         return "the binder rejects it"
     tune = Tune(bound, work)
     later = [BUFFERED_LATER[b - 5] for b in range(5, 8) if tune.effects >> b & 1 and not MAP]
-    if tune.effects & 0x10 and MAP:
-        later.append(BUFFERED_DEFER)
     if later:
         return ", ".join(later)
     if tune.effects & 0x10 and DEFER_ON not in DEFINES:

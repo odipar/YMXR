@@ -514,7 +514,25 @@ FX_RECUT        equ     4+FX_ROW+8+4+2+2+(3*(2+(2*CELL_SIZE)))+2+2+2+2
                 .if     ((FX_LOOK+8)>FX_REMAP)|((FX_LOOK+8+FX_FILL+8+FX_RESET)>(FX_RECUT+FX_REMAP))
                 .error  "a path under a cut is past the bytes of a recut and a remap"
                 .endif
-FX_LONGEST      equ     12+FX_RECUT+FX_REMAP+6+16+FX_DROP
+;
+; With the deferred start as well, a remap and a recut while a start is
+; pending each add a window round the move with ymxr_prehook's call and
+; values (lookup_remap.S; buffer.S, ymxr_bxrecut), and the recut the
+; armed handler's places (ymxr_pxp). An arming through a mapping, in place
+; of the start, is the fill, ymxr_parm, ymxr_pla's call, the place and
+; ymxr_pl's values, and ymxr_ptail's values: 24 bytes past FX_LOOK.
+                .if     YMXR_DEFER
+FX_REHOOK       equ     6+2+4+4+4+2+2
+FX_XPL          equ     4+2+4+(3*CELL_SIZE)+2
+FX_PEND         equ     (2*FX_REHOOK)+FX_XPL
+                .else
+FX_REHOOK       equ     0
+FX_PEND         equ     0
+                .endif
+FX_LONGEST      equ     12+FX_RECUT+FX_REMAP+6+16+FX_DROP+FX_PEND
+                .if     YMXR_DEFER&((FX_REMAP+FX_REHOOK+FX_LOOK+24)>(FX_LONGEST-FX_DROP))
+                .error  "an arming through a mapping is past the bytes of an effect's longest path"
+                .endif
                 .else
 FX_LONGEST      equ     12+FX_START+6+16+FX_DROP
                 .endif

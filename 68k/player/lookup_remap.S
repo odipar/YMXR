@@ -30,7 +30,7 @@ ymxr_sels:      dc.b    $07,$07,$07,$70
 ; remap the newly running source. Moving handlers also moves the pending
 ; hook (ymxr_rehook), including a square's mask.
 ymxr_remap:     move.b  d1,FX_MAP(a3)           ; the kept mapping
-                .if     YMXR_DEFER
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a3)          ; a start pending: below
                 bne.w   .slow
                 .endif
@@ -52,7 +52,8 @@ ymxr_rmove      equ     *
                 .if     YMXR_BUFFERED
 ; The buffered player reads the running handler out of the model
 ; (buffer.S, ymxr_brun) and appends the remap's writes to the frame's
-; code at a6.
+; code at a6. A start pending in the model is pending at play: the
+; record's switch comes in the pass of its frame (buffer.S, ymxr_mperf).
                 movem.l d2/d6-d7/a1,-(sp)
                 move.w  d4,d6                   ; the effect
                 move.b  FX_RUN(a3),d7
@@ -60,6 +61,12 @@ ymxr_rmove      equ     *
                 move.w  d4,d5
                 bsr.w   ymxr_brun               ; a5 the running handler
                 moveq   #0,d4                   ; and its bank
+                .if     YMXR_DEFER
+                tst.w   FX_BBANK(a3)
+                beq.s   .bbank
+                moveq   #1,d4
+.bbank:
+                .endif
                 .else
                 movem.l d2/d6-d7/a1/a6,-(sp)
                 .if     YMXR_DEFER
@@ -147,7 +154,7 @@ ymxr_rmove      equ     *
                 .endif
                 moveq   #2,d5
 .kind:
-                .if     YMXR_DEFER
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a3)
                 bne     .pfill
                 .endif
@@ -211,13 +218,20 @@ ymxr_rmove      equ     *
                 .endif                          ; move writes the loop word
                 .if     YMXR_BUFFERED
                 st      FX_BLOOK(a3)            ; the model: the instance, and
-                bsr.w   ymxr_emove              ; the move appended
+                .if     YMXR_DEFER              ; the move appended, in one
+                bsr.w   ymxr_belock             ; window with the hook's
+                .endif
+                bsr.w   ymxr_emove
                 .else
                 bsr     ymxr_move
                 .endif
                 .if     YMXR_DEFER
                 move.w  (sp)+,d0
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_brehook
+                .else
                 bsr     ymxr_rehook
+                .endif
                 .endif
                 bra     .done
 .toid:          sf      FX_LOK(a3)              ; the identity's handler
@@ -236,16 +250,23 @@ ymxr_rmove      equ     *
                 .endif                          ; move writes the loop word
                 .if     YMXR_BUFFERED
                 sf      FX_BLOOK(a3)            ; the model: the identity's
-                bsr.w   ymxr_emove              ; handler, and the move
-                .else                           ; appended
+                .if     YMXR_DEFER              ; handler, and the move
+                bsr.w   ymxr_belock             ; appended, in one window
+                .endif                          ; with the hook's
+                bsr.w   ymxr_emove
+                .else
                 bsr     ymxr_move
                 .endif
                 .if     YMXR_DEFER
                 move.w  (sp)+,d0
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_brehook
+                .else
                 bsr     ymxr_rehook
                 .endif
+                .endif
                 bra     .done
-                .if     YMXR_DEFER
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
 ; Fill with interrupts enabled, then re-read the vector at level 7. If a
 ; tick installed the pending start meanwhile, update the record and
 ; remap the new running source.
@@ -324,7 +345,7 @@ ymxr_rlevel     equ     *                       ; between the mask and the
                 move.b  d1,ONE_VAL(a5)
                 .endif
 .done:
-                .if     YMXR_DEFER
+                .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 move.w  (sp)+,sr
                 .endif
                 .if     YMXR_BUFFERED

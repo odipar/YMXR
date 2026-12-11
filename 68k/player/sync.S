@@ -73,15 +73,21 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 
 ; With the deferred start, effect i's running target into ymxr_srun, at
 ; 6 + i from a4: the kept target where no start is armed or a tick has
-; performed it, the vector naming the armed handler (deferred.S).
+; performed it, the vector naming the armed handler (deferred.S). In the
+; buffered player a start pending in the model is pending at play, and
+; the pass of its switch clears FX_PENDING (buffer.S, ymxr_mperf).
                 .macro  SKEEP   i,fx,vector
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
                 tst.b   \fx+FX_PENDING(a0)
+                .if     YMXR_BUFFERED
+                bne.s   .no\~
+                .else
                 beq.s   .set\~
                 move.l  \vector.w,d0
                 cmp.l   \fx+FX_ARMED(a0),d0
                 bne.s   .no\~
+                .endif
 .set\~:         move.b  \fx+FX_TARGET(a0),6+\i(a4)
 .no\~:
                 .endm
@@ -90,12 +96,19 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; runs: its timer counts, and its running target writes the register
 ; (4.4.1). a5 ymxr_svoice. The buffered player reads the select in the
 ; effect's record as the frames left it, this frame's effects included:
-; bits 2 to 0 for every timer, so Timer C's mask is $07 (effect.S, _stop).
+; bits 2 to 0 for every timer, so Timer C's mask is $07 (effect.S, _stop);
+; where a start is pending, the running timer's (FX_ASEL).
                 .macro  SBUSY   i,fx,ctrl,mask,p,n
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
                 .if     YMXR_BUFFERED
                 move.b  \fx+FX_SELECT(a0),d0
+                .if     YMXR_DEFER
+                tst.b   \fx+FX_PENDING(a0)
+                beq.s   .sel\~
+                move.b  \fx+FX_ASEL(a0),d0
+.sel\~:
+                .endif
                 .else
                 move.b  \ctrl.w,d0
                 .endif

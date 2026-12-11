@@ -285,16 +285,26 @@ ymxr_copylook:  move.w  d3,d0
                 move.w  #FV_STRIDE,d1           ; the stride, the high word
                 swap    d1
                 movem.l a1-a2,-(sp)
+                .if     YMXR_BUFFERED           ; the registers, then the
+                lea     ymxr_wcopy-(14*8)(pc),a2        ; map past the reach
+                lea     ymxr_lwmap+2-ymxr_wcopy+(14*8)(a2),a1   ; of pc
+                .else
                 lea     ymxr_lwmap+2(pc),a1     ; the map, the registers
                 lea     ymxr_wcopy-(14*8)(pc),a2
+                .endif
                 move.l  a2,d3
                 sub.l   a1,d3
                 move.w  d3,(a1)
                 movem.l (sp)+,a1-a2
                 bsr.w   ymxr_lkind
                 movem.l a1-a2,-(sp)
+                .if     YMXR_BUFFERED           ; and ymxr_wide again
+                lea     ymxr_wide-(14*8)(pc),a2
+                lea     ymxr_lwmap+2-ymxr_wide+(14*8)(a2),a1
+                .else
                 lea     ymxr_lwmap+2(pc),a1     ; and ymxr_wide again
                 lea     ymxr_wide-(14*8)(pc),a2
+                .endif
                 move.l  a2,d3
                 sub.l   a1,d3
                 move.w  d3,(a1)

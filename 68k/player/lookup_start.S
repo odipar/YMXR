@@ -239,6 +239,10 @@ ymxr_lkind      equ     *
 ; The buffered player appends the start to the frame's code (buffer.S,
 ; ymxr_elkind), which returns from there.
                 bra.w   ymxr_elkind
+                .if     YMXR_DEFER
+.started:       lea     YM_SELECT.w,a2          ; an arming's page alone
+                rts
+                .endif
                 .else
 ; One column: the loop cell, under YMXR_PCREL a displacement from the
 ; place's read at TICK_PTR, as every lookup kind has it. Several: the
