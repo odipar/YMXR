@@ -53,6 +53,35 @@
                 .endm
                 .endif
 
+; The record at rec updated once the installer has performed its start
+; (SPEC.md 4.8; deferred.S, ymxr_take): the armed shape, row-0 places and
+; row count copied, then pending cleared. With the lookup in, the
+; captured mapping runs and the kept one stays (1.10.3), the square's
+; level copied for a reset; FX_USE selects the armed bank's prepared page.
+                .if     YMXR_DEFER
+                .macro  COPYARM rec
+                move.b  FX_SHAPE+ARMOFF(\rec),FX_SHAPE(\rec)
+                move.l  FX_FIRST+ARMOFF(\rec),FX_FIRST(\rec)
+                move.l  FX_FIRST2+ARMOFF(\rec),FX_FIRST2(\rec)
+                move.l  FX_FIRST3+ARMOFF(\rec),FX_FIRST3(\rec)
+                move.l  FX_ROWS+ARMOFF(\rec),FX_ROWS(\rec)
+                .if     YMXR_MAP
+                move.b  FX_ALEVEL(\rec),FX_LEVEL(\rec)
+                move.b  FX_AMAP(\rec),FX_RUN(\rec)
+                move.b  FX_ACUT(\rec),FX_CRUN(\rec) ; its captured cut runs
+                bclr    #7,FX_CRUN(\rec)        ; (1.11.3)
+                .endif
+                .if     YMXR_BUFFERED           ; the model of the handler:
+                move.w  FX_ABANK(\rec),FX_BBANK(\rec)   ; its bank, and with
+                .if     YMXR_MAP                ; the lookup its instance and
+                move.w  FX_BLOOK+ARMOFF(\rec),FX_BLOOK(\rec)    ; its first
+                st      WS_CDIRTY(a0)           ; register, and the registers
+                .endif                          ; of copy from frame read again
+                .endif
+                clr.b   FX_PENDING(\rec)
+                .endm
+                .endif
+
 ; One effect: the target kept, the source started or stopped, the timer's
 ; count and select written, with the timer's and the place's reset. Its
 ; frame code is pieces: the head, \{eff}_1, up to the branch that tells

@@ -365,9 +365,9 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 lea     ymxr_widestart(pc),a3
                 btst    #7,WS_EFFECTS(a6)       ; copy from frame (3.1.7)
                 beq.s   .aim
-                .if     YMXR_BUFFERED
-                lea     ymxr_bcopywide(pc),a3   ; the buffered player's
-                .else                           ; (buffer.S)
+                .if     YMXR_BUFFERED           ; the buffered player's
+                lea     ymxr_bcopywide-ymxr_widestart(a3),a3    ; (buffer.S),
+                .else                           ; past the reach of pc
                 lea     ymxr_copywide(pc),a3
                 .endif
                 movea.l WS_TUNE(a6),a1          ; source S: the bound tune

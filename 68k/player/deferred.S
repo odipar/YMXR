@@ -2,30 +2,9 @@
 ; settle and drop a pending start, and the record updated once the
 ; installer has performed it. YMXR.S includes it where YMXR_DEFER is 1.
 
-; Update the record after installation (SPEC.md 4.8): copy the armed
-; shape, row-0 places and row count, then clear pending. With lookups,
-; install its captured mapping as running and preserve kept (1.10.3).
-; Copy its square level for reset; FX_USE selects the armed bank's
-; prepared page. a3 is the record.
-ymxr_take:      move.b  FX_SHAPE+ARMOFF(a3),FX_SHAPE(a3)
-                move.l  FX_FIRST+ARMOFF(a3),FX_FIRST(a3)
-                move.l  FX_FIRST2+ARMOFF(a3),FX_FIRST2(a3)
-                move.l  FX_FIRST3+ARMOFF(a3),FX_FIRST3(a3)
-                move.l  FX_ROWS+ARMOFF(a3),FX_ROWS(a3)
-                .if     YMXR_MAP
-                move.b  FX_ALEVEL(a3),FX_LEVEL(a3)
-                move.b  FX_AMAP(a3),FX_RUN(a3)
-                move.b  FX_ACUT(a3),FX_CRUN(a3) ; its captured cut runs
-                bclr    #7,FX_CRUN(a3)          ; (1.11.3)
-                .endif
-                .if     YMXR_BUFFERED           ; the model of the handler:
-                move.w  FX_ABANK(a3),FX_BBANK(a3)   ; its bank, and with the
-                .if     YMXR_MAP                ; lookup its instance and its
-                move.w  FX_BLOOK+ARMOFF(a3),FX_BLOOK(a3)    ; first register,
-                st      WS_CDIRTY(a0)           ; and the registers of copy
-                .endif                          ; from frame read again
-                .endif
-                clr.b   FX_PENDING(a3)
+; Update the record after installation (SPEC.md 4.8; effect.S, COPYARM).
+; a3 is the record.
+ymxr_take:      COPYARM a3
                 rts
 
                 .if     YMXR_BUFFERED
