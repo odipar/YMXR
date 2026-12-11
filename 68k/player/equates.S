@@ -298,17 +298,21 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; The buffered player's model of the timer's ticks (#473; buffer.S,
 ; ymxr_mfol), 28 bytes of the record: the control byte of a start of a
 ; source that plays once, which the advance writes in the frame of the
-; start, then 1 while the model follows the source and 0 otherwise;
-; FX_Q; T, the prescaler times the count, in MFP cycles; the row that
-; stops the timer, where WS_EARLY is set; the frame of the halt; the
+; start, then 1 while the model follows the source and 0 otherwise, and
+; with the lookup $80 in the frame of a recut the model refollows and 3
+; after it (buffer.S, ymxr_bfol); FX_Q; T, the prescaler times the
+; count, in MFP cycles; the row that stops the timer, where WS_EARLY is
+; set, and with the lookup below 0 after a start under a cut, -J after a
+; refollow and P0 in the frame of the recut; the frame of the halt; the
 ; source's first row as the start left it in FX_FIRST, where the halt
-; comes past the frame after the start or WS_EARLY is set; FX_KEY, the
-; select and the count (the record's first long, its first and last
-; bytes 0) of the last start whose T the model computed; FX_RLIM, the
-; largest R, the row that stops the timer plus 1, under that T whose halt
-; came in the frame after the start; and FX_RQ, the R of the last start
-; under that T whose halt came later, FX_Q frames on, at most 255.
-; FX_RLIM and FX_RQ are -1 before the first under a key.
+; comes past the frame after the start or WS_EARLY is set, and J0 in the
+; frame of a recut the model refollows; FX_KEY, the select and the count
+; (the record's first long, its first and last bytes 0) of the last
+; start whose T the model computed; FX_RLIM, the largest R, the row that
+; stops the timer plus 1, under that T whose halt came in the frame
+; after the start; and FX_RQ, the R of the last start under that T whose
+; halt came later, FX_Q frames on, at most 255. FX_RLIM and FX_RQ are -1
+; before the first under a key.
 FX_MARK         equ     FX_MODEL
 FX_Q            equ     FX_MODEL+1
 FX_T            equ     FX_MODEL+2

@@ -2520,10 +2520,13 @@ def cut_cases():
     counted one and a square, remaps under a cut to and from the identity,
     and recuts of a lookup instance, beside a timer that maps a source under
     the whole table; deferred starts under a cut through a transformation
-    and of two columns, recut while pending; and the timers that share a
-    control register. The third retunes an idle timer and the fifth recuts
-    one, which YMXS's check of the writing rules warns of (YMXS, SPEC.md
-    6.3), and every other follows the rules."""
+    and of two columns, recut while pending; the timers that share a
+    control register; and a source that plays once, which following
+    follows, recut on its running timer to a longer cut and to a shorter
+    one, then recut after its halt (#473, stage 2c's rule 2). The third
+    and the last retune an idle timer and the fifth recuts one, which
+    YMXS's check of the writing rules warns of (YMXS, SPEC.md 6.3), and
+    every other follows the rules."""
     if _CUT_TUNES:
         return _CUT_TUNES
     loop = ("loop of eight", [15, 14, 13, 12, 11, 10, 9, 8], 2)
@@ -2625,10 +2628,16 @@ def cut_cases():
         ("recuts on the timers that share a control register", [loop, six],
          {"C": {0: start(1, (3, 7), target=9), 4: recut(2, 4)},
           "D": {0: start(2, (1, 5), target=10, rate=quick), 3: recut(0, 2), 6: recut(3, 5)}}),
+        ("a recut that lengthens a followed source, then a recut past the first halt", [fall],
+         {"A": {0: start(1, (2, 5)), 2: recut(0, 12), 6: recut(0, 9)}}, 12),
+        ("a recut that shortens a followed source, then a recut and a select after its halt",
+         [fall], {"A": {0: start(1, (2, 12)), 2: recut(0, 4), 5: recut(0, 9),
+                        7: ("retune", 200, 200, 1, 0)}}, 12, "warned"),
     ]
     for title, sources, timers, *more in cases:
         through = next((one for one in more if isinstance(one, list)), None)
-        tune = effects_tune(title, 18, sources, timers, cuts=True, transformations=through)
+        rows = next((one for one in more if isinstance(one, int)), 18)
+        tune = effects_tune(title, rows, sources, timers, cuts=True, transformations=through)
         at, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune,
                             checked="warned" not in more)
         assert version == CUT, "%s: ymxs-to-ymxr wrote version %d" % (title, version)
@@ -10122,13 +10131,14 @@ class TickModel:
     the frame of the halt, from which the rig computes the first tick and
     the tick that reads that row and stops the timer, in MFP cycles from
     frame 0's play call and 1/65,536 of a cycle. Each following is as its
-    start sets it, and with the ticks fired (-ticked) the select before
-    each play call is 0 where the rig's timer is stopped and there alone,
-    each followed effect ticks in each frame where the model's ticks fall
-    in it, and its timer stops at the model's last tick. The rows the model
-    leaves to pass 3b are reported, and the effect's checks pause until a
-    row starts a source on it: a start of a source that plays once with
-    bit 6 or bit 5 of the control column clear, the gap, and a row that
+    start sets it, and a recut alone on its running timer refollows it
+    (refollow); with the ticks fired (-ticked) the select before each play
+    call is 0 where the rig's timer is stopped and there alone, each
+    followed effect ticks in each frame where the model's ticks fall in it,
+    and its timer stops at the model's last tick. The rows the model leaves
+    to pass 3b are reported, and the effect's checks pause until a row
+    starts a source on it: a start of a source that plays once with bit 6
+    or bit 5 of the control column clear, the gap, and another row that
     changes the timer of such a source or of source 0 without a start.
     Each read of a select by the frame code before the frame writes it, in
     every effect whose timer is claimed, is against the timer's state, 0
@@ -10148,6 +10158,11 @@ class TickModel:
         self.timers = None              # the rig's, where the ticks are fired
         self.halts = [[] for _ in range(4)]     # the times of the frame's halts
         self.follows = [None] * 4       # R, T and the first and last tick
+        self.place = [0] * 4            # the row the first tick reads
+        self.running = [0] * 4          # the running cut of the following
+        self.shape = [0] * 4            # the handler's shape, FX_SHAPE
+        self.source = [None] * 4        # the last start's source
+        self.refollows = []             # the recuts the model refollows
         self.loose = [False] * 4        # the checks paused, left to pass 3b
         self.once = [False] * 4         # the last start's source plays once
         self.stop = [False] * 4         # the last start's is source 0
@@ -10155,7 +10170,7 @@ class TickModel:
         self.last = [None] * 4          # the frame of the last start
         self.cut = [0] * 4              # the kept cut (SPEC.md 4.3.2)
         self.followed = self.counted = self.halted = self.selects = 0
-        self.gaps = self.later = 0
+        self.gaps = self.later = self.refollowed = 0
         # by effect, the cycles by which the timer's ticks are past the
         # model's, in 1/65,536 of a cycle: 0, the play calls L apart
         # (HostModel moves them)
@@ -10229,6 +10244,7 @@ class TickModel:
             if src & 0x80:
                 n = src & 0x7F
                 self.last[e] = f
+                self.source[e] = n
                 source = tune.sources[n] if 0 < n < len(tune.sources) else None
                 self.once[e] = source is not None and source[2] == source[1]
                 self.stop[e] = source is None
@@ -10248,6 +10264,9 @@ class TickModel:
                         said.append("frame %d, effect %d: a start of source %d, which plays"
                                     " once, with control byte %02X, the gap, left to pass 3b" % (
                                         f, e, n, ctl))
+            elif self.once[e] and cut and not ctl & 0x80 and not count \
+                    and not self.loose[e] and self.follows[e] is not None:
+                self.refollow(f, e)
             elif (self.once[e] or self.stop[e]) and (ctl & 0x80 or count or cut) \
                     and not self.loose[e]:
                 self.later += 1
@@ -10360,8 +10379,59 @@ class TickModel:
                        " R %d and T %d the halt in frame %d" % (f, e, model, rows, R, T, halt)
             if self.last[e] == f:
                 self.follows[e] = (rows + 1, T * 65536, first, last)
+                self.running[e] = cut
+                self.shape[e] = record["FX_SHAPE"]
+                self.place[e] = self.tune.cuts[cut - 1][0] if cut and \
+                    4 <= record["FX_SHAPE"] <= 10 else 0
             self.followed += 1
+        while self.refollows and self.refollows[0][0] + 1 < len(self.heads):
+            f, e, J, halt = self.refollows.pop(0)
+            record = self.heads[f + 1][e]
+            self.shape[e] = record["FX_SHAPE"]
+            if halt == f + 1:
+                wrong = record["FX_MARK"] or record["FX_SELECT"] & 7
+            else:
+                wrong = record["FX_MARK"] != 3 or record["FX_FHALT"] != halt \
+                    or record["FX_FROM"] != record["FX_FIRST"] \
+                    or record["FX_FSTOP"] != -J & 0xFFFFFFFF
+            if wrong:
+                return "frame %d, effect %d: a recut the model refollows, the mark %02X, the" \
+                       " halt in frame %d and the row %d, and for %d ticks the halt in frame" \
+                       " %d" % (f, e, record["FX_MARK"], record["FX_FHALT"],
+                                record["FX_FSTOP"], J, halt)
+            self.refollowed += 1
         return None
+
+    def refollow(self, f, e):
+        """Frame f's row recuts effect e alone, whose source the model
+        follows (#473, stage 2c's rule 2; buffer.S, ymxr_bfol): where the
+        model's last tick comes before the frame's play call, f times L, the
+        recut is on a stopped timer and leaves the following as it is, and
+        so does a recut that leaves the handler running: of cut 0 to cut 0,
+        on the handler of a source of one row, and on the square's to cut 0
+        or to its two rows. Otherwise the ticks before the play call are k,
+        the next reads row p, the first's row plus k, and under the new cut
+        F to L, rows 0 to R - 1 under cut 0, the following is of J = k + L -
+        p + 1 ticks where F <= p <= L, and k + L - F + 1 otherwise, which
+        the next head's record is checked against (follow)."""
+        R, T, first, last = self.follows[e]
+        play = f * self.L
+        cut = self.cut[e]
+        kept = not (cut or self.running[e]) or self.shape[e] == 1 or self.shape[e] == 0xFF \
+            and (not cut or tuple(self.tune.cuts[cut - 1]) == (0, 1))
+        if kept:
+            self.running[e] = cut
+        if last < play or kept:
+            return
+        k = 0 if first >= play else (play - first - 1) // T + 1
+        p = self.place[e] + k
+        F, L = self.tune.cuts[cut - 1] if cut else (0, self.tune.sources[self.source[e]][1] - 1)
+        J = k + L - (p if F <= p <= L else F) + 1
+        self.place[e] = L - J + 1
+        self.running[e] = cut
+        last = first + (J - 1) * T
+        self.follows[e] = (J, T, first, last)
+        self.refollows.append((f, e, J, last // self.L + 1))
 
     def check(self, f, fired):
         """Frame f played and its ticks fired, fired the count by effect:
@@ -10402,17 +10472,20 @@ class TickModel:
     def summary(models, ticked=True):
         """The counts of the runs' models, for a run's summary line."""
         n = [sum(getattr(one, k) for one in models)
-             for k in ("followed", "counted", "halted", "selects", "gaps", "later")]
+             for k in ("followed", "refollowed", "counted", "halted", "selects", "gaps",
+                       "later")]
         u = [sum(one.reads for one in models), sum(len(one.wrong) for one in models)]
         if not ticked:
             return ("the model of the ticks follows %d starts of a source that plays once as"
-                    " the starts set it, and %d starts of the gap and %d rows that change such"
-                    " a timer without a start are left to pass 3b" % (n[0], n[4], n[5]))
-        return ("the model of the ticks follows %d starts of a source that plays once, %d of"
-                " their ticks and %d halts as the timers fire them, %d selects against the"
-                " timers; %d starts of the gap and %d rows that change such a timer without a"
-                " start are left to pass 3b; %d reads of a select by the frame code, %d of"
-                " them of another state than the timer's, the warning of the tools" % tuple(n + u))
+                    " the starts set it and refollows %d recuts, and %d starts of the gap and"
+                    " %d rows that change such a timer without a start are left to pass 3b" % (
+                        n[0], n[1], n[5], n[6]))
+        return ("the model of the ticks follows %d starts of a source that plays once and"
+                " refollows %d recuts, %d of their ticks and %d halts as the timers fire them,"
+                " %d selects against the timers; %d starts of the gap and %d rows that change"
+                " such a timer without a start are left to pass 3b; %d reads of a select by the"
+                " frame code, %d of them of another state than the timer's, the warning of the"
+                " tools" % tuple(n + u))
 
 
 def stub_timer(rate):
@@ -10744,7 +10817,13 @@ def split_tune(path, work, plain, buffered, test_dtx):
     advance a frame before each play call: the cycles of the plain call,
     of the advance and of the play call, a list each, a frame an entry, and
     the cost over the plain call of each frame without code and without a
-    register write; or the reason buffered_pair leaves the tune out."""
+    register write in both cores; or the reason buffered_pair leaves the
+    tune out. A frame of the plain core is without code where its call
+    leaves the registers of the chip and the MFP, the vectors and the core
+    as they are: with no tick fired, a timer whose halt following has
+    passed runs on in the plain core, and its frame code then writes the
+    handler (a recut, for one) where the buffered core's slot has no
+    code."""
     pair = buffered_pair(path, work, plain, buffered, 1)
     if isinstance(pair, str):
         return pair
@@ -10753,6 +10832,12 @@ def split_tune(path, work, plain, buffered, test_dtx):
     counters = (CyclesOn(test_dtx), CyclesOn(test_dtx))
     counters[0].attach(one)
     counters[1].attach(other)
+    patched = []
+
+    def patch(mu, access, address, size, value, data):
+        patched.append(address)
+    one.mu.hook_add(UC_HOOK_MEM_WRITE, patch, begin=0, end=0xFFF)
+    one.mu.hook_add(UC_HOOK_MEM_WRITE, patch, begin=CODE, end=CODE + len(plain[0]) - 1)
 
     def spent(c, m, call):
         c._settle(None)
@@ -10766,6 +10851,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
     for _ in range(buffered_frames()):
         watch.largest = 0
         _, a = spent(counters[1], other, "advance")
+        patched.clear()
         d0, p = spent(counters[0], one, "play")
         _, b = spent(counters[1], other, "play")
         if d0 == 0xFFFFFFFF:
@@ -10773,7 +10859,7 @@ def split_tune(path, work, plain, buffered, test_dtx):
         plays.append(p)
         advances.append(a)
         rings.append(b)
-        if watch.largest == empty and not one.psg:
+        if watch.largest == empty and not (one.psg or one.mfp or patched):
             fixed.append(a + b - p)
     return plays, advances, rings, fixed
 

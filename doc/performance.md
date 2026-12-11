@@ -953,7 +953,7 @@ deferred start in as well, 46,488 against 19,270, and 45,926 against
 runs the counted handler of the source's columns at every shape of source
 (68k/player/cut.S), and a start under cut 0 runs the handler of the
 source's shape, as in version 10. The rig counts the figures below on the
-nine tunes of its check of cuts that defer no start, on the player as it
+eleven tunes of its check of cuts that defer no start, on the player as it
 is.
 
 | tick | a marked source under cut 0 | under a cut |
@@ -1036,8 +1036,10 @@ costliest call, whole and as R4.5 counts it:
 | sources of two and three columns under a cut and under the whole table, recut, and a place's reset | 9562 | 5032 |
 | starts through a transformation under a cut, remaps under it, and recuts, beside a timer that maps a source under the whole table | 9772 | 4124 |
 | recuts on the timers that share a control register | 4070 | 2726 |
+| a recut that lengthens a followed source, then a recut past the first halt | 2600 | 1970 |
+| a recut that shortens a followed source, then a recut and a select after its halt | 2600 | 1970 |
 
-Every call of the nine is within R4.5's 6,656 as it counts them, the
+Every call of the eleven is within R4.5's 6,656 as it counts them, the
 costliest at 5,032. Counted whole, two pass it, each at its first row,
 which starts four sources: 9,772 cycles, four through a transformation,
 two of them under a cut, and 9,562, four of two and three columns under a
