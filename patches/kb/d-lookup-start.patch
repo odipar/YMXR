@@ -1,0 +1,115 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -2730,11 +2730,11 @@
+                 bsr.w   ymxr_elrow              ; the row, read at play
+                 bra.s   .values
+ .zero:          ECALL   ymxr_pk0
+-.values:        move.b  FX_TARGET(a3),FX_BSEL(a3)
+-                st      FX_BLOOK(a3)
++.values:        move.b  FX_TARGET(a3),d3        ; the model: FX_BLOOK set,
++                or.w    #$FF00,d3               ; and FX_BSEL the target
++                move.w  d3,FX_BLOOK(a3)
+                 move.l  a5,(a6)+
+                 move.w  d5,(a6)+                ; the page byte
+-                move.b  FX_TARGET(a3),d3
+                 move.w  d3,(a6)+
+                 move.l  a4,FX_FIRST(a3)         ; the place at row 0
+                 .if     YMXR_PCREL
+@@ -2769,7 +2769,7 @@
+                 st      FX_LOK(a3)
+                 rts
+ 
+-ymxr_elkind:    movem.l d2/d6-d7/a1,-(sp)
++ymxr_elkind:    movem.l d2/d6/a1,-(sp)
+                 .if     YMXR_DEFER
+                 tst.b   WS_ARMING(a0)           ; an arming, a3 the mirror:
+                 beq.s   .frame                  ; at the place FX_APLACE
+@@ -2788,13 +2788,13 @@
+                 bsr.w   ymxr_elrow              ; the row, read at play
+                 bra.s   .values
+ .zero:          ECALL   ymxr_pl0
+-.values:        pea     ymxr_bbase(pc)
+-                move.l  a2,d3
+-                sub.l   (sp)+,d3
++.values:        lea     ymxr_bbase(pc),a1
++                move.w  a2,d3
++                sub.w   a1,d3
+                 move.w  d3,(a6)+                ; the descriptor
+                 move.l  a5,(a6)+                ; the instance
+                 move.w  d5,(a6)+                ; the page byte
+-                move.l  d0,d7                   ; the loop word
++                tst.l   d0                      ; the loop word
+                 bne.s   .loop
+                 move.w  KD_ONCEW(a2),(a6)+      ; a source that plays once
+                 bra.s   .last
+@@ -2805,12 +2805,13 @@
+                 addq.l  #2,a6
+ .map:           moveq   #0,d3                   ; the model: the lookup
+                 move.b  FX_TARGET(a3),d3        ; instance, its first register
+-                move.b  d3,FX_BSEL(a3)          ; the target where it is one
+-                st      FX_BLOOK(a3)            ; column
++                move.w  #$FF00,d4               ; the target where it is one
++                move.b  d3,d4                   ; column
++                move.w  d4,FX_BLOOK(a3)
+                 tst.w   KD_COLS(a2)
+                 bne.s   .wide
+-                lsl.w   #8,d3                   ; one column: the target at
+-                move.w  d3,-(sp)                ; column 0, as a row of the
++                clr.w   -(sp)                   ; one column: the target at
++                move.b  d3,(sp)                 ; column 0, as a row of the
+                 movea.l sp,a1                   ; map has it
+                 bra.s   .cols
+ .wide:          lsl.w   #3,d3
+@@ -2829,8 +2830,10 @@
+                 move.w  d3,(a6)+                ; the register
+                 moveq   #0,d3                   ; the column, a stride a
+                 move.b  (a1)+,d3                ; column from column 0; a
+-                mulu    d1,d3                   ; register under ymxr_wcopy
+-                move.l  d7,d2                   ; its loop cell, or 0 where
++                beq.s   .first                  ; register under ymxr_wcopy
++                mulu    d1,d3
++.first:
++                move.l  d0,d2                   ; its loop cell, or 0 where
+                 beq.s   .once                   ; the source plays once
+                 add.l   d3,d2
+ .once:          add.l   a4,d3                   ; its place at row 0, kept for
+@@ -2870,7 +2873,7 @@
+                 bne.s   .armed
+                 .endif
+                 st      FX_LOK(a3)
+-                tst.l   d7                      ; a source that plays once:
++                tst.l   d0                      ; a source that plays once:
+                 bne.s   .armed                  ; the head of its start for
+                 move.l  (sp),d2                 ; the model (emits.S, EMARK),
+                 cmp.b   #$E0,d2                 ; d2 the row's control byte,
+@@ -2878,7 +2881,7 @@
+                 clr.b   FX_MARK(a3)
+                 bra.s   .armed
+ .head:          EHEAD   FX_FIRST(a3)
+-.armed:         movem.l (sp)+,d2/d6-d7/a1
++.armed:         movem.l (sp)+,d2/d6/a1
+                 rts
+ 
+ ; A square through a transformation (ymxr_lstart): the call of a writer
+@@ -3169,7 +3172,7 @@
+                 move.w  #TWCT_PTR1,d4
+                 .endif
+                 move.b  #6,FX_SHAPE(a3)
+-                bra.s   .last
++                bra.w   .last
+ .two:           lea     ymxr_at_envelope(pc),a5 ; setTone, setNoise and
+                 bsr.w   .instance               ; setEnvelope
+                 move.l  a5,(a6)+
+--- a/68k/player/emits.S
++++ b/68k/player/emits.S
+@@ -90,7 +90,9 @@
+                 move.w  d4,(a6)+
+                 moveq   #0,d5
+                 move.b  \at+1(a2),d5            ; the column this slot writes
+-                mulu    d1,d5                   ; where it is from column 0
++                beq.s   .z\~                    ; where it is from column 0
++                mulu    d1,d5
++.z\~:
+                 move.l  d0,d4                   ; the column's loop cell, or
+                 beq.s   .none\~                 ; 0 where the source plays
+                 add.l   d5,d4                   ; once

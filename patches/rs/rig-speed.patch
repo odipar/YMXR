@@ -1,0 +1,1008 @@
+--- a/68k/test/emu/test_ymxr.py	2026-12-11 20:10:51
++++ b/68k/test/emu/test_ymxr.py	2026-12-11 20:10:51
+@@ -74,6 +74,10 @@
+        test_ymxr.py -split [tunes]     the cycles of the buffered player's
+                                        advance and play call against the
+                                        plain play call, on the same tunes
++       test_ymxr.py -jN                with -ticked, -advance and -split,
++                                       the tunes N at a time, each in a
++                                       forked process, and the output of
++                                       a run of one process
+        test_ymxr.py -hostc[l][200]     with -ticked, the play calls of the
+                                        program stub from Timer C, at the
+                                        timer of BINARIES.md 4.10, or at
+@@ -143,10 +147,16 @@
+ file's maker and the two combiners under bin/. DTX's rig, at
+ DTX_REPO/68k/test/emu, counts the cycles where it is found; hatari
+ (HATARI) with a TOS image (TOS) plays the tune on a real MFP, and runs the
+-real-ST program under -xpatch.
++real-ST program under -xpatch. With YMXR_CACHE a folder keeps the output
++of each tool and each assembly, under a hash of their inputs, for the runs
++after it.
+ """
+ import copy
++import ctypes
++import hashlib
++import io
+ import json, os
++import pickle
+ from collections import Counter
+ import random
+ import re
+@@ -155,9 +165,14 @@
+ import subprocess
+ import sys
+ import tempfile
++import threading
++import time
++import warnings
+ 
+ from unicorn import (Uc, UcError, UC_ARCH_M68K, UC_MODE_BIG_ENDIAN,
+-                     UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ, UC_HOOK_CODE, UC_MEM_WRITE)
++                     UC_HOOK_MEM_WRITE, UC_HOOK_MEM_READ, UC_HOOK_CODE, UC_MEM_WRITE,
++                     UC_HOOK_INTR, UC_HOOK_BLOCK, UC_ERR_EXCEPTION)
++from unicorn.unicorn_py3.unicorn import uclib
+ from unicorn.m68k_const import (UC_CPU_M68K_M68000, UC_M68K_REG_D0,
+                                 UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3,
+                                 UC_M68K_REG_D5, UC_M68K_REG_D6, UC_M68K_REG_D7,
+@@ -180,9 +195,203 @@
+         if not os.path.dirname(argv[0]):
+             argv = [shutil.which(argv[0]) or argv[0]] + list(argv[1:])
+     return subprocess.run(argv, **kw)
++
++
++# The folder of the cache of a run's tool outputs and assemblies
++# (YMXR_CACHE): each output is a file named after a hash of the inputs it
++# is made of. Unset, a run runs every tool.
++CACHE = os.environ.get("YMXR_CACHE")
++# a hash of each tree's sources, by the tool that reads them (tools_of)
++_TOOLS = {}
++
++
++def files_of(root, names, suffix=""):
++    """A hash of the files of names under root, the folders among them
++    whole, or with suffix the files of the folders whose names end in it:
++    each file's path under root and its bytes."""
++    h = hashlib.sha256()
++    for name in names:
++        top = os.path.join(root, name)
++        found = [top] if os.path.isfile(top) else sorted(
++            os.path.join(folder, f) for folder, _, files in os.walk(top)
++            for f in files if f.endswith(suffix))
++        for at in found:
++            h.update(os.path.relpath(at, root).encode() + b"\0")
++            with open(at, "rb") as f:
++                h.update(hashlib.sha256(f.read()).digest())
++    return h.hexdigest()
++
++
++def tools_of(tool):
++    """A hash of what the output of a tool depends on besides its input,
++    or None for a tool the cache leaves to run: for a tool under bin/, its
++    script and the sources bin/run builds the tools of; for dtx-write,
++    the same of DTX (bin/dtx-run); for rmac, its executable."""
++    if tool not in _TOOLS:
++        _TOOLS[tool] = None
++        if os.path.dirname(tool) == os.path.join(ROOT, "bin"):
++            _TOOLS[tool] = files_of(ROOT, ["bin", "src/main/java", "go/help", "pom.xml"]) \
++                + files_of(ROOT, ["68k"], ".S")
++        elif tool in (DTX_WRITE, RMAC):
++            at = shutil.which(tool)
++            if at and tool == RMAC:
++                _TOOLS[tool] = files_of(os.path.dirname(os.path.realpath(at)),
++                                        [os.path.basename(os.path.realpath(at))])
++            elif at:
++                root = os.path.dirname(os.path.dirname(os.path.realpath(at)))
++                if os.path.isdir(os.path.join(root, "src", "main", "java")):
++                    _TOOLS[tool] = files_of(root, ["bin", "src/main/java"]) \
++                        + files_of(root, ["68k"], ".S")
++    return _TOOLS[tool]
++
++
++def kept(kind, inputs, make):
++    """make(), the value kept in CACHE under kind and a hash of inputs,
++    a tuple of strings, bytes and numbers: read where it is there, and
++    written there where make returns it. Without CACHE, make()."""
++    if not CACHE:
++        return make()
++    at = os.path.join(CACHE, kind, hashlib.sha256(pickle.dumps(inputs)).hexdigest())
++    try:
++        with open(at, "rb") as f:
++            return pickle.load(f)
++    except (OSError, EOFError, pickle.UnpicklingError):
++        pass
++    value = make()
++    if value is not None:
++        os.makedirs(os.path.dirname(at), exist_ok=True)
++        part = "%s.%d" % (at, os.getpid())
++        with open(part, "wb") as f:
++            pickle.dump(value, f)
++        os.replace(part, at)
++    return value
++
++
++def ran(argv, data=b"", reads=()):
++    """spawned of argv with data on its standard input, as (returncode,
++    stdout, stderr), kept in CACHE where the tool exits with 0 and
++    tools_of has its hash: a tool writes the same output for the same
++    input, the files reads names included."""
++    done = []
++
++    def run():
++        r = spawned(argv, input=data, capture_output=True)
++        done.append((r.returncode, r.stdout, r.stderr))
++        return done[0] if r.returncode == 0 else None
++    tools = tools_of(argv[0])
++    if tools is None:
++        run()
++        return done[0]
++    contents = tuple(open(at, "rb").read() for at in reads)
++    return kept("tool", (tools, tuple(argv), data, contents), run) or done[0]
++
++
++# The processes that run the tunes of -ticked, -advance and -split, which
++# -jN sets (in_parts)
++JOBS = 1
++
++
++def in_parts(run, items, work, jobs=None):
++    """run(item, work) for each of items in their order, each where the
++    loop over the results reaches it. With jobs, or JOBS, above 1, as many
++    forked processes run the items, each in a separate folder under work:
++    an item's result and the lines it prints come back through a file, and
++    where the loop reaches the item the lines are printed and an exception
++    of the item is raised, as a run of one process prints and raises
++    them."""
++    jobs = JOBS if jobs is None else jobs
++    if jobs < 2 or len(items) < 2:
++        for item in items:
++            yield run(item, work)
++        return
++    sys.stdout.flush()
++    sys.stderr.flush()
++    running, ended, ahead = {}, {}, 0
++    try:
++        for n in range(len(items)):
++            while n not in ended:
++                if ahead < len(items) and len(running) < jobs:
++                    at = os.path.join(work, "part%d" % ahead)
++                    running[forked(run, items[ahead], at)] = ahead
++                    ahead += 1
++                    continue
++                pid, status = os.wait()
++                if pid in running:
++                    ended[running.pop(pid)] = status
++            at = os.path.join(work, "part%d" % n)
++            try:
++                with open(os.path.join(at, "result"), "rb") as f:
++                    (how, value), printed = pickle.load(f)
++            except OSError:
++                raise AssertionError("item %d of -j ended with status %d" % (n, ended[n]))
++            shutil.rmtree(at, ignore_errors=True)
++            sys.stdout.write(printed)
++            if how == "raised":
++                raise value
++            yield value
++    finally:
++        for pid in running:
++            os.kill(pid, 15)
++            os.waitpid(pid, 0)
++
++
++def forked(run, item, at):
++    """The process id of a forked process that runs run(item, at) in a new
++    folder at, and writes at/result: ("returned", the result) or
++    ("raised", the exception), and the lines it printed (in_parts)."""
++    os.mkdir(at)
++    with warnings.catch_warnings():
++        # a thread of the watchdog runs where a machine has run
++        warnings.simplefilter("ignore", DeprecationWarning)
++        pid = os.fork()
++    if pid:
++        return pid
++    status = 1
++    try:
++        sys.stdout = io.StringIO()
++        try:
++            out = ("returned", run(item, at))
++        except BaseException as raised:
++            out = ("raised", raised)
++        data = io.BytesIO()
++        try:
++            Parted(data).dump((out, sys.stdout.getvalue()))
++        except Exception as bad:
++            data = io.BytesIO()
++            pickle.dump((("raised", AssertionError("-j: %r" % bad)), sys.stdout.getvalue()),
++                        data)
++        with open(os.path.join(at, "result"), "wb") as f:
++            f.write(data.getvalue())
++        WATCHDOG.report()
++        status = 0
++    finally:
++        os._exit(status)
++
++
++class Parted(pickle.Pickler):
++    """The pickler of an item's result under -j: a model is written as the
++    counts TickModel.summary reads of it (Counts), and Unicorn's error with
++    its code, which its arguments leave out."""
++
++    def reducer_override(self, obj):
++        if isinstance(obj, TickModel):
++            return Counts, ({name: getattr(obj, name) for name in Counts.NAMES},)
++        if isinstance(obj, UcError):
++            return UcError, (obj.errno,) + obj.args
++        return NotImplemented
+ 
+ 
++class Counts:
++    """The counts of a model of another process, which TickModel.summary
++    adds up (in_parts)."""
++    NAMES = ("followed", "refollowed", "counted", "halted", "selects", "resolved", "gaps",
++             "later", "reads", "wrong", "deferred", "performed", "read_later", "ended_unread")
+ 
++    def __init__(self, counts):
++        self.__dict__.update(counts)
++
++
++
+ # The tools a run starts are short, and a JVM that compiles with C1 alone
+ # runs one in about half the time of the default (bin/run).
+ os.environ.setdefault("YMXR_JVM_FLAGS", "-XX:TieredStopAtLevel=1")
+@@ -619,9 +828,24 @@
+     """The bytes a source under 68k/, or under the folder sources names,
+     assembles to, and its symbols: the player's, or the SNDH core's, which
+     includes the player."""
++    sources = sources or os.path.join(ROOT, "68k")
++    tools = tools_of(RMAC)
++    if tools is not None:
++        def make():
++            code, symbols = assembled(source, defines, sources)
++            return code, dict(symbols), sorted(symbols.text)
++        code, named, text = kept("assembly", (tools, files_of(sources, ["."], ".S"), source,
++                                              tuple(defines)), make)
++        symbols = Symbols(named)
++        symbols.text = frozenset(text)
++        return code, symbols
++    return assembled(source, defines, sources)
++
++
++def assembled(source, defines, sources):
++    """assemble's bytes and symbols, through rmac."""
+     work = tempfile.mkdtemp()
+     out, lst = os.path.join(work, "code.bin"), os.path.join(work, "code.lst")
+-    sources = sources or os.path.join(ROOT, "68k")
+     r = spawned([RMAC, "-m68000", "-fr", "-l*" + lst, "-i" + sources]
+                        + list(defines) + ["-o", out, os.path.join(sources, source)],
+                        capture_output=True)
+@@ -715,19 +939,19 @@
+     if ym.endswith(".ymxr"):
+         return open(ym, "rb").read(), ""
+     if ym.endswith(".ymxs"):
+-        r = spawned([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent", ym],
+-                    capture_output=True)
+-        assert r.returncode == 0, r.stderr.decode()
+-        return r.stdout, ""
++        code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent", ym],
++                             reads=(ym,))
++        assert code == 0, err.decode()
++        return out, ""
+     flags = os.environ.get("YMXR_FLAGS", "").split()
+-    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")] + flags,
+-                       stdin=open(ym, "rb"), capture_output=True)
+-    if r.returncode != 0 and "not a YM3!/YM3b/YM5!/YM6! file" in r.stderr.decode():
+-        raise AnotherFormat(r.stderr.decode().strip().splitlines()[-1])
+-    assert r.returncode == 0, r.stderr.decode()
++    code, out, err = ran([os.path.join(ROOT, "bin", "ym-to-ymxr")] + flags,
++                         open(ym, "rb").read())
++    if code != 0 and "not a YM3!/YM3b/YM5!/YM6! file" in err.decode():
++        raise AnotherFormat(err.decode().strip().splitlines()[-1])
++    assert code == 0, err.decode()
+     # The tool reports on standard error, the last line being what it wrote.
+-    said = [line for line in r.stderr.decode().splitlines() if line.startswith("ym-to-ymxr: ")]
+-    return r.stdout, said[-1][len("ym-to-ymxr: "):] if said else ""
++    said = [line for line in err.decode().splitlines() if line.startswith("ym-to-ymxr: ")]
++    return out, said[-1][len("ym-to-ymxr: "):] if said else ""
+ 
+ 
+ # The bound tune of each tune file a run binds, and the text of each table
+@@ -742,23 +966,22 @@
+     binder rejects the file, which it reports on a separate line."""
+     key = (file, tuple(FILLS))
+     if key not in _BOUND:
+-        r = spawned([os.path.join(ROOT, "bin", "ymxr-bind"), "-silent"] + FILLS,
+-                           input=file, capture_output=True)
+-        if r.returncode == 1 and r.stderr.startswith(b"ymxr-bind: "):
++        code, out, err = ran([os.path.join(ROOT, "bin", "ymxr-bind"), "-silent"] + FILLS, file)
++        if code == 1 and err.startswith(b"ymxr-bind: "):
+             _BOUND[key] = None
+         else:
+-            assert r.returncode == 0, r.stderr.decode()
+-            _BOUND[key] = r.stdout
++            assert code == 0, err.decode()
++            _BOUND[key] = out
+     return _BOUND[key]
+ 
+ 
+ def trace(file, work, calls):
+     """What the Java reader reports of a tune file, one entry a call
+     (SPEC.md 7), through bin/ymxr-trace."""
+-    r = spawned([os.path.join(ROOT, "bin", "ymxr-trace"), "-r%d" % calls, "-silent"],
+-                       input=file, capture_output=True)
+-    assert r.returncode == 0, r.stderr.decode()
+-    return [json.loads(line) for line in r.stdout.decode().splitlines() if line]
++    code, out, err = ran([os.path.join(ROOT, "bin", "ymxr-trace"), "-r%d" % calls, "-silent"],
++                         file)
++    assert code == 0, err.decode()
++    return [json.loads(line) for line in out.decode().splitlines() if line]
+ 
+ 
+ def entry(model, writes, listed=True):
+@@ -935,10 +1158,9 @@
+         # dtx-write reads its input on standard input and writes its
+         # output on standard output (DTX, doc/tools.md).
+         if image[table_at:] not in _TEXT:
+-            r = spawned([DTX_WRITE, "-text"], input=image[table_at:],
+-                               capture_output=True)
+-            assert r.returncode == 0, r.stderr.decode()
+-            _TEXT[image[table_at:]] = r.stdout
++            code, out, err = ran([DTX_WRITE, "-text"], image[table_at:])
++            assert code == 0, err.decode()
++            _TEXT[image[table_at:]] = out
+         open(csv, "wb").write(_TEXT[image[table_at:]])
+         self.rows = []
+         for line in open(csv):
+@@ -1600,9 +1822,19 @@
+ 
+     Load the bound tune at this machine's FILE address, computed beyond
+     its code by placed. Callers read FILE after construction.
++
++    A hook on every instruction costs about a microsecond an
++    instruction, and so does the count of a limited run. A machine made
++    with stops hooks every instruction (_code) and counts each run, and
++    its calls stop at an address (call, window_end); hook_every hooks
++    every instruction of a machine from then on. Any other machine hooks
++    each key's instruction (_key), reads an rte as the exception Unicorn
++    raises at one (_raised), counts the instructions of a tick by its
++    blocks (_block), and runs each call uncounted under the watchdog
++    (Watchdog).
+     """
+ 
+-    def __init__(self, code, symbols, tune_bytes):
++    def __init__(self, code, symbols, tune_bytes, stops=False):
+         global FILE
+         # the page area right after the player, as the tools place it after
+         # the core (BINARIES.md 3.1), and the tune past it; with AREA_AFTER
+@@ -1641,6 +1873,11 @@
+         self.ending = None
+         mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
+         mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
++        # Unicorn's mem_read makes a buffer a read: a read of 16 bytes or
++        # fewer through this machine, DTX's cycle counter's among them,
++        # uses one (_mem_read)
++        self._bytes = ctypes.create_string_buffer(16)
++        mu.mem_read = self._mem_read
+         # The code and the tune after it, to the workspace: -abs loads the
+         # tune further off (placed).
+         for at, size in ((0, 0x1000), (CODE, WORK - CODE),
+@@ -1674,11 +1911,47 @@
+         # a write there is the reader's, wherever the tune is loaded.
+         self.images = []
+         self.image(FILE, tune_bytes)
+-        mu.hook_add(UC_HOOK_MEM_WRITE, self._write)
++        # _write leaves a write to the vectors, the code, the workspace or
++        # the stack as it is unless it reaches a key, so its hooks cover
++        # the writes that start past the code and before the workspace,
++        # past the stack, and on a key or the 3 bytes before it
++        spans = []
++        for at in sorted(self.keys):
++            if spans and spans[-1][1] >= at - 4:
++                spans[-1] = (spans[-1][0], at)
++            else:
++                spans.append((at - 3, at))
++        spans += [(CODE + len(code), WORK - 1), (STACK + 0x10000, 0xFFFFFFFF)]
++        for begin, end in spans:
++            mu.hook_add(UC_HOOK_MEM_WRITE, self._write, begin=begin, end=end)
+         self.rte_at = None
+         self.stopped = None
+         self.beam = 0
+-        mu.hook_add(UC_HOOK_CODE, self._code)
++        self.every = False
++        if stops:
++            self.hook_every()
++        else:
++            for at in sorted(at - 3 for at in self.keys):
++                mu.hook_add(UC_HOOK_CODE, self._key, begin=at, end=at)
++            mu.hook_add(UC_HOOK_INTR, self._raised)
++            # the memory before the code and from the handlers on, where a
++            # tick runs and a call does not: a block a tick enters there
++            # counts its instructions against the tick's count (_block)
++            for begin, end in ((0, CODE - 1), (CODE + symbols.get("ymxr_handlers", 0), 0xFFFFFFFF)):
++                mu.hook_add(UC_HOOK_BLOCK, self._block, begin=begin, end=end)
++            self.blocks = {}
++            self.runs_left = 0
++        # the registers a call and a tick read and write, each set in one
++        # call of the library
++        self._call_in = Batch(mu, (UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2,
++                                   UC_M68K_REG_A3, UC_M68K_REG_D6, UC_M68K_REG_D7,
++                                   UC_M68K_REG_A6, UC_M68K_REG_A0, UC_M68K_REG_A1,
++                                   UC_M68K_REG_A2, UC_M68K_REG_SR, UC_M68K_REG_A7))
++        self._call_out = Batch(mu, (UC_M68K_REG_PC, UC_M68K_REG_D6, UC_M68K_REG_D7,
++                                    UC_M68K_REG_A6, UC_M68K_REG_D0))
++        self._tick_in = Batch(mu, (UC_M68K_REG_PC, UC_M68K_REG_SR, UC_M68K_REG_A7))
++        self._tick_sp = Batch(mu, (UC_M68K_REG_A7, UC_M68K_REG_SR))
++        self._tick_out = Batch(mu, (UC_M68K_REG_A7, UC_M68K_REG_SR, UC_M68K_REG_PC))
+         # the video address counter, which moves while the chip fetches
+         # pixels: the raster monitor waits for it, and a value that never
+         # moved would run the wait to its ceiling
+@@ -1727,7 +2000,7 @@
+             mu.ctl_remove_cache(address, address + size)
+             self.restart = address
+             mu.emu_stop()
+-        elif self.rte_at is not None and bytes(mu.mem_read(address, 2)) == b"\x4e\x73":
++        elif self.rte_at is not None and self.word(address) == 0x4E73:
+             self.rte_at = address
+             mu.emu_stop()
+         elif address == self.stopped and (self.until is None or self.until(mu)):
+@@ -1735,9 +2008,55 @@
+         elif self.ending == "next":
+             self.ending = None          # the window ended (window_end)
+             mu.emu_stop()
+-        elif self.ending and bytes(mu.mem_read(address, 2)) == b"\x46\xdf":
++        elif self.ending and self.word(address) == 0x46DF:
+             self.ending = "next"
+ 
++    def _key(self, mu, address, size, data):
++        """A key's instruction: _code's first case, the instruction after a
++        key's write, which LKEY places after the write."""
++        if self.stale:
++            self.stale = False
++            mu.ctl_remove_cache(address, address + size)
++            self.blocks.clear()
++            self.restart = address
++            mu.emu_stop()
++
++    def hook_every(self):
++        """_code on every instruction from here on, before each code hook
++        added after it: a cycle counter's (CyclesOn) reads no rte, as
++        _code stops a tick there."""
++        if not self.every:
++            self.every = True
++            self.mu.hook_add(UC_HOOK_CODE, self._code)
++
++    def _raised(self, mu, intno, data):
++        """An exception: Unicorn raises one at an rte, and with no hook of
++        exceptions stops the run with UC_ERR_EXCEPTION. An rte while a
++        tick runs is the tick's end, as _code reads one."""
++        at = mu.reg_read(UC_M68K_REG_PC)
++        if self.rte_at is None or self.word(at) != 0x4E73:
++            raise UcError(UC_ERR_EXCEPTION)
++        self.rte_at = at
++        mu.emu_stop()
++
++    def _block(self, mu, address, size, data):
++        """A block of a tick's memory, on a machine without stops: its
++        instructions count against the tick's count, and a block past it
++        stops the tick before the block's first instruction, short of its
++        rte. The instructions of a block are those of Unicorn's translation
++        block at its address, or where that block is of another size, one
++        for each 2 bytes, the shortest instruction."""
++        if self.rte_at is not None and not self.every:
++            ran = self.blocks.get((address, size))
++            if ran is None:
++                at, ran, whole = mu.ctl_request_cache(address)
++                if (at, whole) != (address, size):
++                    ran = size // 2
++                self.blocks[(address, size)] = ran
++            self.runs_left -= ran
++            if self.runs_left < 0:
++                mu.emu_stop()
++
+     def _write(self, mu, access, address, size, value, data):
+         if PSG <= address < PSG + 4:
+             for lane in range(size):
+@@ -1793,25 +2112,17 @@
+         mu = self.mu
+         slot = {"init": 0, "play": 4, "stop": 8, "advance": 12,
+                 "core-init": 0, "core-exit": 4, "core-play": 8}[name]
+-        mu.reg_write(UC_M68K_REG_D0, d0)
+-        mu.reg_write(UC_M68K_REG_D1, d1)
+-        mu.reg_write(UC_M68K_REG_D2, d2)
+-        mu.reg_write(UC_M68K_REG_A3, a3)
+-        mu.reg_write(UC_M68K_REG_D6, 0x6D6D6D6D)
+-        mu.reg_write(UC_M68K_REG_D7, 0x7D7D7D7D)
+-        mu.reg_write(UC_M68K_REG_A6, 0x00046000)
+-        mu.reg_write(UC_M68K_REG_A0, a0)
+-        mu.reg_write(UC_M68K_REG_A1, a1)
+-        # the page area init fills, 0 where the tune needs none (5.1)
+-        mu.reg_write(UC_M68K_REG_A2, a2 if a2 is not None else
+-                     self.area if name == "init" else 0)
+         self.filling = name == "init"
+-        mu.reg_write(UC_M68K_REG_SR, 0x2000)
+         sp = STACK + 0x8000
+         mu.mem_write(sp - 4, struct.pack(">I", DONE))
+-        mu.reg_write(UC_M68K_REG_A7, sp - 4)
++        # the page area init fills, 0 where the tune needs none (5.1)
++        self._call_in.write(d0, d1, d2, a3, 0x6D6D6D6D, 0x7D7D7D7D, 0x00046000, a0, a1,
++                            a2 if a2 is not None else self.area if name == "init" else 0,
++                            0x2000, sp - 4)
+         self.psg, self.mfp, self.stray, self.palette = [], [], [], []
+         self.timed = []
++        assert at is None or self.every, \
++            "a call stops at an address on a machine that hooks every instruction"
+         self.stopped, self.until = at, until
+         self._run(CODE + slot, name)
+         if at is not None:
+@@ -1834,6 +2145,7 @@
+         read between two single steps leaves unicorn's flags of the
+         instruction before it wrong for the branch after it."""
+         mu = self.mu
++        assert self.every, "a window's end is found on a machine that hooks every instruction"
+         self.stopped, self.until, self.ending = None, None, True
+         self._go(mu.reg_read(UC_M68K_REG_PC), DONE, 50_000_000)
+         assert self.ending is None, "the call ran past its window's end"
+@@ -1844,7 +2156,7 @@
+         it: the instruction there is translated afresh, and the cycle
+         counter settles it once."""
+         while True:
+-            self.mu.emu_start(at, until, count=count)
++            self._start(at, until, count)
+             if self.restart is None:
+                 return
+             at, self.restart = self.restart, None
+@@ -1855,6 +2167,20 @@
+                 # reads it again where the run starts
+                 counter.pending = None
+ 
++    def _start(self, at, until, count):
++        """emu_start, limited to count instructions on a machine that hooks
++        every instruction, and on any other under the watchdog, with count
++        the instructions a tick's blocks may run (_block)."""
++        if self.every:
++            self.mu.emu_start(at, until, count=count)
++            return
++        self.runs_left = count
++        WATCHDOG.start(self.mu, at)
++        try:
++            self.mu.emu_start(at, until)
++        finally:
++            WATCHDOG.stop()
++
+     def _run(self, at, name):
+         try:
+             self._go(at, DONE, 50_000_000)
+@@ -1864,13 +2190,13 @@
+ 
+     def _returned(self, name):
+         """The call back at the sentinel, with the registers it keeps."""
+-        mu = self.mu
+-        assert mu.reg_read(UC_M68K_REG_PC) == DONE, name + " did not return"
++        pc, d6, d7, a6, d0 = self._call_out.read()
++        assert pc == DONE, name + " did not return"
+         assert not self.stray, name + " wrote outside its memory: " + repr(self.stray[:4])
+-        assert mu.reg_read(UC_M68K_REG_D6) == 0x6D6D6D6D, name + " moved d6"
+-        assert mu.reg_read(UC_M68K_REG_D7) == 0x7D7D7D7D, name + " moved d7"
+-        assert mu.reg_read(UC_M68K_REG_A6) == 0x00046000, name + " moved a6"
+-        return mu.reg_read(UC_M68K_REG_D0) & 0xFFFFFFFF
++        assert d6 == 0x6D6D6D6D, name + " moved d6"
++        assert d7 == 0x7D7D7D7D, name + " moved d7"
++        assert a6 == 0x00046000, name + " moved a6"
++        return d0
+ 
+     def fire(self, vector):
+         """One tick through its vector, run to the handler's rte, on the
+@@ -1878,12 +2204,10 @@
+         returns through is pushed below the stack pointer it finds, so a
+         tick inside a stopped call leaves the call as it was."""
+         mu = self.mu
+-        handler = long_at(bytes(mu.mem_read(vector, 4)), 0)
+-        pc, sr, sp = (mu.reg_read(UC_M68K_REG_PC), mu.reg_read(UC_M68K_REG_SR),
+-                      mu.reg_read(UC_M68K_REG_A7))
++        handler = self.long(vector)
++        pc, sr, sp = self._tick_in.read()
+         mu.mem_write(sp - 6, struct.pack(">HI", sr, pc))
+-        mu.reg_write(UC_M68K_REG_A7, sp - 6)
+-        mu.reg_write(UC_M68K_REG_SR, 0x2600)
++        self._tick_sp.write(sp - 6, 0x2600)
+         self.rte_at = 0
+         try:
+             self._go(handler, DONE, 1000)
+@@ -1891,23 +2215,32 @@
+             raise AssertionError("a tick stopped: %s at pc %x" % (bad, mu.reg_read(UC_M68K_REG_PC)))
+         assert self.rte_at, "the tick did not reach its rte"
+         self.returned_at, self.rte_at = self.rte_at, None
+-        mu.reg_write(UC_M68K_REG_A7, sp)
+-        mu.reg_write(UC_M68K_REG_SR, sr)
+-        mu.reg_write(UC_M68K_REG_PC, pc)
++        self._tick_out.write(sp, sr, pc)
+         assert not self.stray, "a tick wrote outside its memory: " + repr(self.stray[:4])
+ 
+     def interrupt(self, vector):
+         """One tick through its vector, outside any call."""
+-        mu = self.mu
+-        mu.reg_write(UC_M68K_REG_A7, STACK + 0x8000)
+-        mu.reg_write(UC_M68K_REG_SR, 0x2000)
+-        mu.reg_write(UC_M68K_REG_PC, DONE)
++        self._tick_out.write(STACK + 0x8000, 0x2000, DONE)
+         self.psg, self.mfp, self.stray = [], [], []
+         self.timed = []
+         self.fire(vector)
+ 
++    def _read(self, at, size):
++        """size bytes at `at`, 16 at most, read with one call of the
++        library (uc_mem_read)."""
++        status = uclib.uc_mem_read(self.mu._uch, at, self._bytes, size)
++        if status:
++            raise UcError(status, at, size)
++        return self._bytes[:size]
++
++    def _mem_read(self, at, size):
++        """Unicorn's mem_read of this machine."""
++        if size > 16:
++            return Uc.mem_read(self.mu, at, size)
++        return bytearray(self._read(at, size))
++
+     def byte(self, at):
+-        return bytes(self.mu.mem_read(at, 1))[0]
++        return self._read(at, 1)[0]
+ 
+     def place(self, at, off):
+         """The row a handler reads: the field is the row's address, and
+@@ -1918,11 +2251,81 @@
+         return at + off + (one - 0x10000 if one >= 0x8000 else one)
+ 
+     def word(self, at):
+-        return struct.unpack(">H", self.mu.mem_read(at, 2))[0]
++        return int.from_bytes(self._read(at, 2), "big")
+ 
+     def long(self, at):
+-        return long_at(bytes(self.mu.mem_read(at, 4)), 0)
++        return int.from_bytes(self._read(at, 4), "big")
++
++
++class Batch:
++    """Registers of a machine read or written in one call of Unicorn's
++    library, in the order of the list (uc_reg_read_batch, uc_reg_write_batch)."""
++
++    def __init__(self, mu, registers):
++        self.uc, self.count = mu._uch, len(registers)
++        self.registers = (ctypes.c_int * self.count)(*registers)
++        self.values = (ctypes.c_uint32 * self.count)()
++        self.at = (ctypes.c_void_p * self.count)(*(
++            ctypes.addressof(self.values) + 4 * n for n in range(self.count)))
++
++    def read(self):
++        status = uclib.uc_reg_read_batch(self.uc, self.registers, self.at, self.count)
++        if status:
++            raise UcError(status)
++        return tuple(self.values)
++
++    def write(self, *values):
++        self.values[:] = values
++        status = uclib.uc_reg_write_batch(self.uc, self.registers, self.at, self.count)
++        if status:
++            raise UcError(status)
++
++
++class Watchdog:
++    """The limit of a run of a machine that leaves most instructions
++    without a hook: a thread stops a run past RUNAWAY seconds, where a
++    machine that hooks every instruction counts 50,000,000 instructions
++    of a call. A count hooks every instruction (Machine). With
++    YMXR_LONGEST each process of a run adds to that file the longest
++    run it watched and the address the run started at (report)."""
++
++    RUNAWAY = 60.0
++
++    def __init__(self):
++        self.forget()
++        self.longest = (0.0, 0)
++        os.register_at_fork(after_in_child=self.forget)
++
++    def forget(self):
++        """No run and no thread: a forked process (in_parts) starts with
++        no thread."""
++        self.running = []               # (machine's Unicorn, its start) a run
++        self.thread = None
++
++    def start(self, mu, at):
++        if self.thread is None:
++            self.thread = threading.Thread(target=self.watch, daemon=True)
++            self.thread.start()
++        self.running.append((mu, time.monotonic(), at))
++
++    def stop(self):
++        _, began, at = self.running.pop()
++        self.longest = max(self.longest, (time.monotonic() - began, at))
++
++    def watch(self):
++        while True:
++            time.sleep(1.0)
++            for mu, began, _ in list(self.running):
++                if time.monotonic() - began > self.RUNAWAY:
++                    mu.emu_stop()
++
++    def report(self):
++        if os.environ.get("YMXR_LONGEST"):
++            with open(os.environ["YMXR_LONGEST"], "a") as f:
++                f.write("%.3f s from %x\n" % self.longest)
+ 
++
++WATCHDOG = Watchdog()
+ 
+ class Timers:
+     """The MFP's four timers as the player programs them, in MFP clocks:
+@@ -2280,7 +2683,7 @@
+                 at.append((i, i + 1, aim + 6, "aim end"))
+             at.append((i, i, CODE + symbols["ymxr_tick%d_over" % i], None))
+             at.append((i, 4, CODE + symbols["ymxr_tick3_done"], None))
+-    m = Machine(code, symbols, bound)
++    m = Machine(code, symbols, bound, stops=True)
+     model = Model(tune)
+     timers = Timers.of_machine(m, tune.effects,
+                                claims_of(m, workspace, symbols, tune.claim_list is not None))
+@@ -2388,15 +2791,15 @@
+     of the file comes back beside its path (SPEC.md 3.3.5). With checked,
+     the tool reports no warning: YMXS's check of the writing rules finds
+     none (YMXS, SPEC.md 6.3; tools.md 7.2)."""
+-    r = spawned([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent"],
+-                       input=json.dumps(tune).encode(), capture_output=True)
+-    assert r.returncode == 0, r.stderr.decode()
+-    warned = [line for line in r.stderr.decode().splitlines() if ": warning: " in line]
++    code, out, err = ran([os.path.join(ROOT, "bin", "ymxs-to-ymxr"), "-silent"],
++                         json.dumps(tune).encode())
++    assert code == 0, err.decode()
++    warned = [line for line in err.decode().splitlines() if ": warning: " in line]
+     assert not checked or not warned, "%s: %s" % (name, warned[0])
+     at = os.path.join(tempfile.mkdtemp(), name + ".ymxr")
+     with open(at, "wb") as f:
+-        f.write(r.stdout)
+-    return at, struct.unpack(">H", r.stdout[4:6])[0]
++        f.write(out)
++    return at, struct.unpack(">H", out[4:6])[0]
+ 
+ 
+ def unplaced(code, symbols):
+@@ -2971,20 +3374,19 @@
+     entries = [long_at(file, index_at + 4 * n) for n in range(count)]
+     starts = [entry & ~COUNTED for entry in entries if entry]
+     table = file[table_at:starts[0] if starts else len(file)]
+-    r = spawned([DTX_WRITE, "-text"], input=table, capture_output=True)
+-    assert r.returncode == 0, r.stderr.decode()
+-    lines = r.stdout.decode().splitlines()
++    code, out, err = ran([DTX_WRITE, "-text"], table)
++    assert code == 0, err.decode()
++    lines = out.decode().splitlines()
+     rows = [line.split(",") for line in lines if line and line[0].isdigit()]
+     for (row, column), byte in edits.items():
+         rows[row][column] = str(byte)
+     text = "\n".join([line for line in lines if not line or not line[0].isdigit()]
+                      + [",".join(row) for row in rows]) + "\n"
+     ring = struct.unpack(">H", table[16:18])[0]
+-    r = spawned([DTX_WRITE, "-v3", "-k%d" % table[18], "-m%d" % ring]
+-                       + (["-copies"] if table[19] & 1 else []),
+-                       input=text.encode(), capture_output=True)
+-    assert r.returncode == 0, r.stderr.decode()
+-    out = bytearray(file[:table_at]) + r.stdout
++    code, packed, err = ran([DTX_WRITE, "-v3", "-k%d" % table[18], "-m%d" % ring]
++                            + (["-copies"] if table[19] & 1 else []), text.encode())
++    assert code == 0, err.decode()
++    out = bytearray(file[:table_at]) + packed
+     for n, at in enumerate(starts):
+         out += b"\0" * (-len(out) % 4)
+         rows_, columns = long_at(file, at + 4), struct.unpack(">H", file[at + 8:at + 10])[0]
+@@ -9748,9 +10150,9 @@
+     entries = [long_at(file, index_at + 4 * n) for n in range(count)]
+     starts = [entry & ~COUNTED for entry in entries if entry]
+     table = file[table_at:starts[0] if starts else len(file)]
+-    r = spawned([DTX_WRITE, "-text"], input=table, capture_output=True)
+-    assert r.returncode == 0, r.stderr.decode()
+-    rows = [list(map(int, line.split(","))) for line in r.stdout.decode().splitlines()
++    code, out, err = ran([DTX_WRITE, "-text"], table)
++    assert code == 0, err.decode()
++    rows = [list(map(int, line.split(","))) for line in out.decode().splitlines()
+             if line and line[0].isdigit()]
+     edits = {(n, c): row[c] & ~0x08 for n, row in enumerate(rows) for c in (16, 20, 24, 28)
+              if row[c] & 0x88 == 0x88}
+@@ -9990,15 +10392,24 @@
+     played, largest, left = 0, 0, 0
+     models = []
+     most = buffered_frames()
+-    for path in names:
+-        name = os.path.basename(path)
++
++    def tune_run(path, work):
++        """buffered_pair and advance_tune of a tune: the reason it is left
++        out, or the largest slot and the tune's model."""
+         pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
+         if isinstance(pair, str):
+-            print("%-40s left out: %s" % (name[:40], pair))
++            return pair
++        its = []
++        return advance_tune(os.path.basename(path), path, work, plain, buffered, pair, most,
++                            its), its
++    for path, run in zip(names, in_parts(tune_run, names, work)):
++        name = os.path.basename(path)
++        if isinstance(run, str):
++            print("%-40s left out: %s" % (name[:40], run))
+             left += 1
+             continue
+-        largest = max(largest, advance_tune(name, path, work, plain, buffered, pair, most,
+-                                            models))
++        largest = max(largest, run[0])
++        models += run[1]
+         played += 1
+     shutil.rmtree(work, ignore_errors=True)
+     return ("%d tunes, %d left out: no advance reads or writes the chip, the MFP or a timer's"
+@@ -10227,6 +10638,12 @@
+             + (("FX_XN", "FX_FSTART", "FX_COUNT") if self.lazy else ())
+         self.at = {f: equate(f, symbols) for f in self.fields + ("FX_SIZE", "WS_FX", "WS_L",
+                                                                  "WS_LF", "WS_EARLY")}
++        # each field's offset and size, from the first field's offset
++        sizes = [(f, self.at[f], 4 if f in self.LONGS + ("FX_PF", "FX_FSTART") else 2
++                  if f in self.WORDS else 1) for f in self.fields]
++        low = min(at for _, at, _ in sizes)
++        self.layout = (low, max(at + size for _, at, size in sizes) - low,
++                       [(f, at - low, at - low + size) for f, at, size in sizes])
+         self.heads = []                 # by the serial of the frame prepared
+         self.timers = None              # the rig's, where the ticks are fired
+         self.halts = [[] for _ in range(4)]     # the times of the frame's halts
+@@ -10329,10 +10746,7 @@
+         m, at = self.m, self.at
+         records = []
+         for e in range(4):
+-            r = BUFFERED_WS + at["WS_FX"] + e * at["FX_SIZE"]
+-            records.append({f: (m.long if f in self.LONGS + ("FX_PF", "FX_FSTART") else m.word
+-                                if f in self.WORDS else m.byte)(r + at[f])
+-                            for f in self.fields})
++            records.append(self.record(BUFFERED_WS + at["WS_FX"] + e * at["FX_SIZE"]))
+         self.heads.append(records)
+         self.first.append([None] * 4)
+         self.inside = True
+@@ -10355,10 +10769,16 @@
+         at = self.at
+         r = mu.reg_read(UC_M68K_REG_A3)
+         e = (r - BUFFERED_WS - at["WS_FX"]) // at["FX_SIZE"]
+-        record = {f: (self.m.long if f in self.LONGS + ("FX_PF", "FX_FSTART") else self.m.word
+-                      if f in self.WORDS else self.m.byte)(r + at[f]) for f in self.fields}
++        record = self.record(r)
+         self.start_reads[(e, record["FX_FSTART"])] = (kind, record)
+ 
++    def record(self, r):
++        """The fields of the effect record at r, each unsigned, out of one
++        read of the bytes from the first field to the end of the last."""
++        low, size, fields = self.layout
++        data = bytes(self.m.mu.mem_read(r + low, size))
++        return {f: int.from_bytes(data[begin:end], "big") for f, begin, end in fields}
++
+     def _halt(self, mu, address, size, e):
+         if self.timers is not None:
+             self.halts[e].append(self.timers.now)
+@@ -10923,6 +11343,24 @@
+     return lines
+ 
+ 
++def buffered_starts(names, work, builds):
++    """The cores each tune of ticked_runs starts on, for the tunes of -j:
++    a tune that buffered_pair plays on leaves the cores it plays on to the
++    tunes after it, which are deferring_builds after a tune that defers a
++    start. None where buffered_pair raises an exception, and the run is
++    then the run of one process."""
++    starts = []
++    for path in names:
++        starts.append(builds)
++        try:
++            pair = buffered_pair(path, work, *builds, BUFFERED_AHEAD)
++        except Exception:
++            return None
++        if not isinstance(pair, str):
++            builds = (pair[1].code, pair[1].symbols), (pair[2].code, pair[2].symbols)
++    return starts
++
++
+ def ticked_runs(names):
+     """The buffered player against the plain player with the ticks fired
+     (-ticked), checks 1, 2 and 4 of #473. For each tune, two runs on a ring
+@@ -10964,7 +11402,14 @@
+         pss = (CODE + other.symbols["ymxr_pss"], CODE + other.symbols["ymxr_srds"])
+         return (sync_gaps(one, lambda at: sel[0] <= at < sel[1]),
+                 sync_gaps(other, lambda at: pss[0] <= at < pss[1]))
+-    for path in names:
++
++    def tune_run(path, work, builds):
++        """The two runs of a tune on builds, the cores the tunes before it
++        leave: the counts it adds, the names it fails and its models, and
++        the cores it leaves (buffered_starts)."""
++        plain, buffered = builds
++        played, ticks, patched, failed, left, synced, started = 0, 0, 0, [], 0, 0, 0
++        models, past = [], 0
+         name = os.path.basename(path)
+         for every in (1, 2):
+             pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
+@@ -11080,6 +11525,17 @@
+                 failed.append(name)
+                 print("%-40s the advance every %d frames, %s" % (name[:40], every, wrote))
+                 break
++        return (played, ticks, patched, left, synced, started, past), failed, models, \
++            (plain, buffered)
++    builds = plain, buffered
++    starts = buffered_starts(names, work, builds) if JOBS > 1 else None
++    for run in in_parts(lambda n, work: tune_run(names[n], work, starts[n] if starts else builds),
++                        range(len(names)), work, None if starts else 1):
++        added, failing, its, builds = run
++        played, ticks, patched, left, synced, started, past = (
++            a + b for a, b in zip((played, ticks, patched, left, synced, started, past), added))
++        failed += failing
++        models += its
+     shutil.rmtree(work, ignore_errors=True)
+     if failed:
+         raise SystemExit("-ticked: %s" % ", ".join(failed))
+@@ -11187,9 +11643,10 @@
+     print("%-34s %6s %6s %6s %6s %6s %6s %6s %6s" % (
+         "tune", "plain", "most", "adv", "most", "play", "most", "sum", "most"))
+     tunes, left, fixed = [], 0, []
+-    for path in names:
++    runs = in_parts(lambda path, work: split_tune(path, work, plain, buffered, test_dtx),
++                    names, work)
++    for path, run in zip(names, runs):
+         name = os.path.basename(path)
+-        run = split_tune(path, work, plain, buffered, test_dtx)
+         if isinstance(run, str):
+             print("%-34s left out: %s" % (name[:34], run))
+             left += 1
+@@ -11274,6 +11731,13 @@
+         if unknown:
+             raise SystemExit("-only reads the names %s and not %s"
+                              % (", ".join(CHECKS), ", ".join(unknown)))
++    parted = next((a for a in sys.argv[1:] if a.startswith("-j")), None)
++    if parted is not None:
++        said = parted[len("-j"):]
++        if not said.isdigit() or int(said) < 1:
++            raise SystemExit("-j reads a count of 1 or more and not " + said)
++        global JOBS
++        JOBS = int(said)
+     capped = next((a for a in sys.argv[1:] if a.startswith("-frames")), None)
+     if capped is not None:
+         said = capped[len("-frames"):]
+@@ -12103,14 +12567,23 @@
+ 
+ def with_movep(module):
+     """DTX's tables with movep added, which its reader never uses: the
+-    manual's 16 cycles for a word and 24 for a long, either way."""
++    manual's 16 cycles for a word and 24 for a long, either way. The count
++    of an instruction that reads no data register and no source is kept
++    under its words, the status register, its address and the next, which
++    the tables count alike each time."""
+     inner = module.cycles_of
++    known = {}
+ 
+     def cycles_of(words, sr, dn, pc, next_pc, source):
+         op = words[0]
+         if op & 0xF138 == 0x0108:
+             return (24 if op & 0x0040 else 16), 2
+-        return inner(words, sr, dn, pc, next_pc, source)
++        if dn is not None or source is not None:
++            return inner(words, sr, dn, pc, next_pc, source)
++        key = (words, sr, pc, next_pc)
++        if key not in known:
++            known[key] = inner(words, sr, dn, pc, next_pc, source)
++        return known[key]
+     module.cycles_of = cycles_of
+ 
+ 
+@@ -12134,6 +12607,7 @@
+         self.spent = {}
+ 
+     def attach(self, m, image=(0, 0), decoder=(0, 0), heads=(), regions=None):
++        m.hook_every()
+         self.counter = self.module.Cycles(m)
+         m.counter = self.counter
+         self.range = image
+@@ -12305,6 +12779,7 @@
+         passed = ended.code in (None, 0)
+         raise
+     finally:
++        WATCHDOG.report()
+         if passed:
+             shutil.rmtree(tempfile.tempdir, ignore_errors=True)
+         else:

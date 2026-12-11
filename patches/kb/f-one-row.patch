@@ -1,0 +1,68 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -407,6 +407,28 @@
+                 move.b  (a2)+,ONE_SEL(a1)
+                 move.b  (a2)+,ONE_VAL(a1)
+                 PAIM
++; The handler of one row of each effect (effect.S, _one): the register
++; and the row, a byte each, into the handler \one in bank 0, and the
++; vector at \vector aimed at it.
++                .macro  PONE    one,vector
++                movea.l (sp)+,a2
++                move.w  sr,-(sp)
++                ori.w   #$0700,sr
++                lea     \one-ymxr_bbase(a4),a1  ; past the reach of pc
++                move.b  (a2)+,ONE_SEL(a1)
++                move.b  (a2)+,ONE_VAL(a1)
++                move.l  a1,\vector.w
++                move.w  (sp)+,sr
++                jmp     (a2)
++                .endm
++ymxr_pone_effect0:
++                PONE    ymxr_one0,$134
++ymxr_pone_effect1:
++                PONE    ymxr_one1,$110
++ymxr_pone_effect2:
++                PONE    ymxr_one2,$120
++ymxr_pone_effect3:
++                PONE    ymxr_one3,$114
+ 
+                 .if     YMXR_DEFER
+ ; The writers of an arming (deferred.S, ymxr_arm), at level 7 from
+@@ -2647,16 +2669,6 @@
+                 move.b  d1,(a6)+
+                 move.b  1(a4),(a6)+
+                 move.b  d0,(a6)+
+-                move.w  d4,(a6)+
+-                rts
+-
+-; The aim of the handler of one row a5 at the source a4: the call of its
+-; writer and the values after it, its register d1 and the row, and the
+-; vector at d4.
+-ymxr_eone:      ECALL   ymxr_pone
+-                move.l  a5,(a6)+
+-                move.b  d1,(a6)+
+-                move.b  (a4),(a6)+
+                 move.w  d4,(a6)+
+                 rts
+ 
+--- a/68k/player/effect.S
++++ b/68k/player/effect.S
+@@ -396,12 +396,13 @@
+ ; A source of one row: the row into the handler's immediate. The
+ ; handler moves no place, so a start resets none.
+                 EPIECE  one,_3,\fx
+-\{tick}_one:    lea     \one(pc),a5
++\{tick}_one:
+                 .if     YMXR_BUFFERED
+-                move.b  \fx+FX_TARGET(a0),d1
+-                move.w  #\vector,d4
+-                bsr.w   ymxr_eone
++                ECALL   ymxr_pone_\eff          ; its writer, the register and
++                move.b  \fx+FX_TARGET(a0),(a6)+ ; the row after the call
++                move.b  (a4),(a6)+              ; (buffer.S)
+                 .else
++                lea     \one(pc),a5
+                 move.w  sr,-(sp)
+                 ori.w   #$0700,sr
+                 move.b  \fx+FX_TARGET(a0),ONE_SEL(a5)

@@ -1,0 +1,18 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -412,13 +412,13 @@
+ ; vector at \vector aimed at it.
+                 .macro  PONE    one,vector
+                 movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d0
+                 ori.w   #$0700,sr
+                 lea     \one-ymxr_bbase(a4),a1  ; past the reach of pc
+                 move.b  (a2)+,ONE_SEL(a1)
+                 move.b  (a2)+,ONE_VAL(a1)
+                 move.l  a1,\vector.w
+-                move.w  (sp)+,sr
++                move.w  d0,sr
+                 jmp     (a2)
+                 .endm
+ ymxr_pone_effect0:

@@ -1,0 +1,75 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -1439,31 +1439,40 @@
+ ; The anchor of a start at the frame (effect.S, _now), a3 the record and
+ ; d2 the control byte: where the row resets the timer and the place (bits
+ ; 7, 6 and 5), frame n, tick 0 at its play call and row 0, or under a
+-; cut 1 to 127 its F; otherwise the anchor is clear. The start's path
+-; writes bank 0 into FX_BBANK once its writes are appended, which read
+-; the running handler's bank. d0 clobbered.
++; cut 1 to 127 its F; otherwise the anchor is clear, and with the lookup
++; a start whose row leaves the select as it is ends the list of recuts
++; with the select the list resolves (ymxr_bres). The start's path writes
++; bank 0 into FX_BBANK once its writes are appended, which read the
++; running handler's bank. d0 clobbered.
+ ymxr_banchor:   cmp.b   #$E0,d2
+                 bcs.s   .off
+                 move.l  WS_LEFT(a0),d0          ; n: minus the frames to the
+-                lsl.l   #8,d0                   ; next event, the low 24 bits
+-                asr.l   #8,d0
++                swap    d0                      ; next event, the low 24 bits
++                ext.w   d0                      ; with the sign of bit 23
++                swap    d0
+                 add.l   WS_NEXT(a0),d0
+                 move.l  d0,FX_AS(a3)
+-                clr.l   FX_AO(a3)
+-                clr.l   FX_AR(a3)
+-                .if     YMXR_MAP
+                 moveq   #0,d0
++                move.l  d0,FX_AO(a3)
++                .if     YMXR_MAP
+                 move.b  FX_CUT(a3),d0
+                 beq.s   .row
+                 movem.l d1/a1,-(sp)
+-                bsr.w   ymxr_xrows
+-                move.l  d0,FX_AR(a3)            ; F
++                bsr.w   ymxr_xrows              ; F
+                 movem.l (sp)+,d1/a1
+ .row:
+                 .endif
++                move.l  d0,FX_AR(a3)
+                 st      FX_AOK(a3)
+                 rts
+ .off:           sf      FX_AOK(a3)
++                .if     YMXR_MAP
++                tst.b   d2
++                bmi.s   .kept
++                cmp.b   #MARK_RECUTS,FX_MARK(a3)
++                beq.w   ymxr_bres
++.kept:
++                .endif
+                 rts
+                 .endif
+ 
+--- a/68k/player/effect.S
++++ b/68k/player/effect.S
+@@ -174,17 +174,15 @@
+                 lea     \fx(a0),a3              ; the anchor of a start at
+                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
+                 .endif
+-                .if     YMXR_BUFFERED&YMXR_MAP
++                .if     YMXR_BUFFERED&YMXR_MAP&(YMXR_DEFER=0)
+ ; A start whose row leaves the select as it is ends the list of recuts
+ ; with the select the list resolves (buffer.S, ymxr_bres); with the
+-; deferred start a3 is the record already (ymxr_banchor).
++; deferred start ymxr_banchor ends it.
+                 tst.b   d2
+                 bmi.s   .nsel\~
+                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                 bne.s   .nsel\~
+-                .if     YMXR_DEFER=0
+                 lea     \fx(a0),a3
+-                .endif
+                 bsr.w   ymxr_bres
+ .nsel\~:
+                 .endif

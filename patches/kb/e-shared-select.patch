@@ -1,0 +1,99 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -1790,6 +1790,19 @@
+                 moveq   #7,d0
+                 rts
+ 
++; The entries of ymxr_bxrun of each effect (effect.S, _sel): the
++; effect's record into a3.
++ymxr_bxrun_effect0:
++                lea     WS_FX(a0),a3
++                bra.s   ymxr_bxrun
++ymxr_bxrun_effect1:
++                lea     WS_FX+FX_SIZE(a0),a3
++                bra.s   ymxr_bxrun
++ymxr_bxrun_effect2:
++                lea     WS_FX+FX_SIZE+FX_SIZE(a0),a3
++                bra.s   ymxr_bxrun
++ymxr_bxrun_effect3:
++                lea     WS_FX+FX_SIZE+FX_SIZE+FX_SIZE(a0),a3
+ ; A select the row writes without a start where the record a3 lists
+ ; recuts (effect.S, _sel), d1 the select. Where the timer halted before
+ ; the frame the select restarts it, and the source runs on, followed no
+--- a/68k/player/effect.S
++++ b/68k/player/effect.S
+@@ -420,6 +420,20 @@
+                 bclr    #5,d2
+                 bra.w   \{tick}_rated
+                 EENDPIECE one,_3,\fx
++                .if     YMXR_BUFFERED&\shared
++                .if     \keep=$0F
++; Timer C's select after Timer D's in the frame's code (_sel): one write
++; of the two selects, the register (C << 4) | D as after the two calls,
++; and bra.s over Timer D's call and its word, whose offset in the slot
++; a2 is in BS_COUNT.
++\{tick}_cdm:    movea.w BS_COUNT(a2),a3
++                adda.l  a2,a3
++                move.w  #$6004,(a3)
++                or.b    5(a3),d1
++                EMB     d1,\ctrl
++                bra.w   \{tick}_cdw
++                .endif
++                .endif
+                 .if     YMXR_MAP
+                 EPIECE  cut,_1,\fx
+ ; The paths of a tune of version 11 that read the cut column, a piece of
+@@ -857,8 +871,7 @@
+                 bne.s   .sl\~
+                 tst.b   \fx+FX_XN(a0)
+                 bmi.s   .sl\~
+-                lea     \fx(a0),a3
+-                bsr.w   ymxr_bxrun
++                bsr.w   ymxr_bxrun_\eff         ; a3 the record
+ .sl\~:
+                 .endif
+                 move.b  d1,\fx+FX_SELECT(a0)
+@@ -880,11 +893,23 @@
+                 .error  "the shared control register is apart from ymxr_pcdd's"
+                 .endif
+                 .if     \keep=$F0
++; Timer D's select: its call's offset in the slot a2, in BS_COUNT, for
++; Timer C's select below; the frame's end writes the count over it
++; (play.S, ymxr_clpast), and the count is 0 or less.
++                move.w  a6,d0
++                sub.w   a2,d0
++                move.w  d0,BS_COUNT(a2)
+                 ECALL   ymxr_pcdd
++                move.w  d1,(a6)+
+                 .else
++; Timer C's select: after Timer D's in the frame's code, one write of
++; the two (_cdm); otherwise the call.
++                tst.w   BS_COUNT(a2)
++                bgt.w   \{tick}_cdm
+                 ECALL   ymxr_pcdc
+-                .endif
+                 move.w  d1,(a6)+
++\{tick}_cdw:
++                .endif
+                 .else
+                 EMB     d1,\ctrl
+                 .endif
+@@ -907,7 +932,7 @@
+                 beq.s   \{tick}_place
+ \{tick}_reset:  bpl.s   \{tick}_done    ; a source of one row is at
+                 .if     YMXR_BUFFERED           ; row 0 and moves no place;
+-                lea     \sq(pc),a5              ; with two banks the square
++                lea     \sq+SQ_VAL(pc),a5       ; with two banks the square
+                 .if     YMXR_DEFER              ; is in the model's bank in
+                 adda.w  \fx+FX_BBANK(a0),a5     ; the buffered player, and
+                 .endif                          ; otherwise the one the
+@@ -927,8 +952,7 @@
+                 move.b  (a3),d0
+                 .endif
+                 move.w  d0,(a6)+
+-                pea     SQ_VAL(a5)
+-                move.l  (sp)+,(a6)+
++                move.l  a5,(a6)+
+                 .else
+                 .if     YMXR_MAP
+                 move.b  \fx+FX_LEVEL(a0),SQ_VAL(a5) ; row 0's level, one

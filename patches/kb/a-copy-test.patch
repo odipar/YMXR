@@ -1,0 +1,17 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -3222,10 +3222,11 @@
+ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
+                 bne.s   .some
+                 rts
+-.some:          movem.l d3/a2,-(sp)             ; the block's count, the slot
+-                lea     ymxr_xnew(pc),a5
++.some:          lea     ymxr_xnew(pc),a5
+                 bclr    #7,(a5)                 ; set where the frame read
+-                bne.w   .out                    ; the records
++                beq.s   .test                   ; the records
++                rts
++.test:          movem.l d3/a2,-(sp)             ; the block's count, the slot
+                 moveq   #3,d4
+ .find:          btst    d4,d0
+                 dbne    d4,.find

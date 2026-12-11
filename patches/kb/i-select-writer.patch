@@ -1,0 +1,29 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -804,18 +804,17 @@
+ ; The control register Timers C and D share, at level 7: the bits of
+ ; the other timer kept by the mask of PCD, and the select or'ed in, the
+ ; low byte of the word after the call. ymxr_pcdd writes Timer D's select
+-; and ymxr_pcdc Timer C's.
++; and ymxr_pcdc Timer C's. d0 keeps the status register.
+                 .macro  PCD     keep
+                 movea.l (sp)+,a2
+-                move.w  (a2)+,d1
+-                move.w  sr,-(sp)
++                move.w  sr,d0
+                 ori.w   #$0700,sr
+-                move.b  $FFFFFA1D.w,d0
+-                and.b   #\keep,d0
+-                or.b    d1,d0
+-                move.b  d0,$FFFFFA1D.w
+-                move.w  (sp)+,sr
+-                jmp     (a2)
++                move.b  $FFFFFA1D.w,d1
++                and.b   #\keep,d1
++                or.b    1(a2),d1
++                move.b  d1,$FFFFFA1D.w
++                move.w  d0,sr
++                jmp     2(a2)
+                 .endm
+ ymxr_pcdd:      PCD     $F0
+ ymxr_pcdc:      PCD     $0F

@@ -1,0 +1,18 @@
+--- a/68k/player/emits.S
++++ b/68k/player/emits.S
+@@ -146,11 +146,15 @@
+                 clr.b   FX_MARK(a3)
+                 bra.s   .m\~
+                 .if     YMXR_MAP
++                .if     YMXR_DEFER
+ .a\~:           move.b  d2,FX_MARK(a3)
+                 addq.b  #2,WS_LEFT(a0)
+                 bra.s   .m\~
+ .f\~:           tst.b   WS_ARMING(a0)
+                 bne.s   .a\~
++                .else
++.f\~:
++                .endif
+                 EHEAD   \from
+                 .else
+ .f\~:           move.b  d2,FX_MARK(a3)

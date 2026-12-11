@@ -1,0 +1,397 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -130,6 +130,14 @@
+                 move.w  (sp)+,sr
+                 jmp     (a2)
+                 .endm
++; PAIM of a writer whose window keeps the level in d1.
++                .macro  PAIMD
++                move.l  a1,d0
++                movea.w (a2)+,a1
++                move.l  d0,(a1)
++                move.w  d1,sr
++                jmp     (a2)
++                .endm
+ 
+ ; The writers of a start (effect.S), which a frame's code calls with the
+ ; start's values after the call. A writer pops the address of the
+@@ -170,7 +178,7 @@
+                 move.l  (a2)+,TICK_CELL(a1)
+                 .endif
+                 move.l  a1,\vector.w
+-                move.w  (sp)+,sr
++                move.w  d1,sr
+                 jmp     (a2)
+                 .endm
+ ; The two entries of an effect's general handler (effect.S): \{tick}_pt
+@@ -178,12 +186,12 @@
+ ; PT_ZERO bytes past it.
+                 .macro  PTFX    tick,vector
+ \{tick}_pt:     movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 bsr.w   ymxr_prow
+                 PTICK   1,\tick,\vector
+ \{tick}_pz:     movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 PTICK   0,\tick,\vector
+                 .endm
+@@ -200,7 +208,7 @@
+ ; difference, a byte each, the marker and the first row, a byte each,
+ ; of which an odd row selects the marker, and the vector's word address.
+ ymxr_ps:        movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 bsr.w   ymxr_prow
+                 movea.l (a2)+,a1
+@@ -210,16 +218,16 @@
+                 beq.s   .first
+                 move.b  (a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+-                PAIM
++                PAIMD
+ .first:         move.b  1(a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+-                PAIM
++                PAIMD
+ ; A start after a square of the effect, in a row with bit 5 of the
+ ; control byte at 0: ymxr_ps0's values, and the row out of the square the
+ ; start writes, which is the running handler: the marker where bit 7 of
+ ; its immediate is set, as ymxr_prow reads a running square.
+ ymxr_psh:       movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 movea.l (a2)+,a1
+                 tst.b   SQ_VAL(a1)
+@@ -228,16 +236,16 @@
+                 move.b  (a2)+,SQ_MASK(a1)
+                 move.b  (a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+-                PAIM
++                PAIMD
+ ymxr_ps0:       movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 movea.l (a2)+,a1
+ ymxr_psrow0:    move.b  (a2)+,SQ_SEL(a1)
+                 move.b  (a2)+,SQ_MASK(a1)
+                 move.b  1(a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+-                PAIM
++                PAIMD
+ 
+ ; One column of a handler of several columns, \k from 0: its register in
+ ; a word's low byte, its place at row 0, to which the row d3 is added,
+@@ -407,6 +415,28 @@
+                 move.b  (a2)+,ONE_SEL(a1)
+                 move.b  (a2)+,ONE_VAL(a1)
+                 PAIM
++; The handler of one row of each effect (effect.S, _one): the register
++; and the row, a byte each, into the handler \one in bank 0, and the
++; vector at \vector aimed at it.
++                .macro  PONE    one,vector
++                movea.l (sp)+,a2
++                move.w  sr,d0
++                ori.w   #$0700,sr
++                lea     \one-ymxr_bbase(a4),a1  ; past the reach of pc
++                move.b  (a2)+,ONE_SEL(a1)
++                move.b  (a2)+,ONE_VAL(a1)
++                move.l  a1,\vector.w
++                move.w  d0,sr
++                jmp     (a2)
++                .endm
++ymxr_pone_effect0:
++                PONE    ymxr_one0,$134
++ymxr_pone_effect1:
++                PONE    ymxr_one1,$110
++ymxr_pone_effect2:
++                PONE    ymxr_one2,$120
++ymxr_pone_effect3:
++                PONE    ymxr_one3,$114
+ 
+                 .if     YMXR_DEFER
+ ; The writers of an arming (deferred.S, ymxr_arm), at level 7 from
+@@ -804,18 +834,17 @@
+ ; The control register Timers C and D share, at level 7: the bits of
+ ; the other timer kept by the mask of PCD, and the select or'ed in, the
+ ; low byte of the word after the call. ymxr_pcdd writes Timer D's select
+-; and ymxr_pcdc Timer C's.
++; and ymxr_pcdc Timer C's. d0 keeps the status register.
+                 .macro  PCD     keep
+                 movea.l (sp)+,a2
+-                move.w  (a2)+,d1
+-                move.w  sr,-(sp)
++                move.w  sr,d0
+                 ori.w   #$0700,sr
+-                move.b  $FFFFFA1D.w,d0
+-                and.b   #\keep,d0
+-                or.b    d1,d0
+-                move.b  d0,$FFFFFA1D.w
+-                move.w  (sp)+,sr
+-                jmp     (a2)
++                move.b  $FFFFFA1D.w,d1
++                and.b   #\keep,d1
++                or.b    1(a2),d1
++                move.b  d1,$FFFFFA1D.w
++                move.w  d0,sr
++                jmp     2(a2)
+                 .endm
+ ymxr_pcdd:      PCD     $F0
+ ymxr_pcdc:      PCD     $0F
+@@ -1439,31 +1468,40 @@
+ ; The anchor of a start at the frame (effect.S, _now), a3 the record and
+ ; d2 the control byte: where the row resets the timer and the place (bits
+ ; 7, 6 and 5), frame n, tick 0 at its play call and row 0, or under a
+-; cut 1 to 127 its F; otherwise the anchor is clear. The start's path
+-; writes bank 0 into FX_BBANK once its writes are appended, which read
+-; the running handler's bank. d0 clobbered.
++; cut 1 to 127 its F; otherwise the anchor is clear, and with the lookup
++; a start whose row leaves the select as it is ends the list of recuts
++; with the select the list resolves (ymxr_bres). The start's path writes
++; bank 0 into FX_BBANK once its writes are appended, which read the
++; running handler's bank. d0 clobbered.
+ ymxr_banchor:   cmp.b   #$E0,d2
+                 bcs.s   .off
+                 move.l  WS_LEFT(a0),d0          ; n: minus the frames to the
+-                lsl.l   #8,d0                   ; next event, the low 24 bits
+-                asr.l   #8,d0
++                swap    d0                      ; next event, the low 24 bits
++                ext.w   d0                      ; with the sign of bit 23
++                swap    d0
+                 add.l   WS_NEXT(a0),d0
+                 move.l  d0,FX_AS(a3)
+-                clr.l   FX_AO(a3)
+-                clr.l   FX_AR(a3)
+-                .if     YMXR_MAP
+                 moveq   #0,d0
++                move.l  d0,FX_AO(a3)
++                .if     YMXR_MAP
+                 move.b  FX_CUT(a3),d0
+                 beq.s   .row
+                 movem.l d1/a1,-(sp)
+-                bsr.w   ymxr_xrows
+-                move.l  d0,FX_AR(a3)            ; F
++                bsr.w   ymxr_xrows              ; F
+                 movem.l (sp)+,d1/a1
+ .row:
+                 .endif
++                move.l  d0,FX_AR(a3)
+                 st      FX_AOK(a3)
+                 rts
+ .off:           sf      FX_AOK(a3)
++                .if     YMXR_MAP
++                tst.b   d2
++                bmi.s   .kept
++                cmp.b   #MARK_RECUTS,FX_MARK(a3)
++                beq.w   ymxr_bres
++.kept:
++                .endif
+                 rts
+                 .endif
+ 
+@@ -2503,8 +2541,8 @@
+ ; The call of the several columns' writer (start.S), appended at a6: the
+ ; entry at row 0 where the row resets the place (bit 5 of d2) or the
+ ; running source is one row; otherwise the entry that reads the row at
+-; play and ymxr_erow's values, d4 the effect and d1 R. d3 and d5
+-; clobbered.
++; play and ymxr_erow's values, d6 the effect and R at FX_ROWS of the
++; record a3. d3 and d5 clobbered.
+ ymxr_eat:
+                 .if     YMXR_DEFER
+                 tst.b   WS_ARMING(a0)           ; an arming, a3 the mirror:
+@@ -2516,8 +2554,12 @@
+                 cmp.b   #1,d3
+                 beq.s   .zero
+                 ECALL   ymxr_pw
+-                move.w  d4,d5
+-                bra.s   ymxr_erow
++                move.w  d6,d5
++                move.l  d1,-(sp)
++                move.l  FX_ROWS(a3),d1
++                bsr.w   ymxr_erow
++                move.l  (sp)+,d1
++                rts
+ .zero:          ECALL   ymxr_pw0
+                 rts
+                 .if     YMXR_DEFER
+@@ -2650,16 +2692,6 @@
+                 move.w  d4,(a6)+
+                 rts
+ 
+-; The aim of the handler of one row a5 at the source a4: the call of its
+-; writer and the values after it, its register d1 and the row, and the
+-; vector at d4.
+-ymxr_eone:      ECALL   ymxr_pone
+-                move.l  a5,(a6)+
+-                move.b  d1,(a6)+
+-                move.b  (a4),(a6)+
+-                move.w  d4,(a6)+
+-                rts
+-
+                 .if     YMXR_MAP
+ ; The running handler of effect d5 out of the model in its record a3,
+ ; into a5, which the advance reads in place of the vector: where
+@@ -3222,10 +3254,11 @@
+ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
+                 bne.s   .some
+                 rts
+-.some:          movem.l d3/a2,-(sp)             ; the block's count, the slot
+-                lea     ymxr_xnew(pc),a5
++.some:          lea     ymxr_xnew(pc),a5
+                 bclr    #7,(a5)                 ; set where the frame read
+-                bne.w   .out                    ; the records
++                beq.s   .test                   ; the records
++                rts
++.test:          movem.l d3/a2,-(sp)             ; the block's count, the slot
+                 moveq   #3,d4
+ .find:          btst    d4,d0
+                 dbne    d4,.find
+--- a/68k/player/effect.S
++++ b/68k/player/effect.S
+@@ -174,17 +174,15 @@
+                 lea     \fx(a0),a3              ; the anchor of a start at
+                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
+                 .endif
+-                .if     YMXR_BUFFERED&YMXR_MAP
++                .if     YMXR_BUFFERED&YMXR_MAP&(YMXR_DEFER=0)
+ ; A start whose row leaves the select as it is ends the list of recuts
+ ; with the select the list resolves (buffer.S, ymxr_bres); with the
+-; deferred start a3 is the record already (ymxr_banchor).
++; deferred start ymxr_banchor ends it.
+                 tst.b   d2
+                 bmi.s   .nsel\~
+                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                 bne.s   .nsel\~
+-                .if     YMXR_DEFER=0
+                 lea     \fx(a0),a3
+-                .endif
+                 bsr.w   ymxr_bres
+ .nsel\~:
+                 .endif
+@@ -396,12 +394,13 @@
+ ; A source of one row: the row into the handler's immediate. The
+ ; handler moves no place, so a start resets none.
+                 EPIECE  one,_3,\fx
+-\{tick}_one:    lea     \one(pc),a5
++\{tick}_one:
+                 .if     YMXR_BUFFERED
+-                move.b  \fx+FX_TARGET(a0),d1
+-                move.w  #\vector,d4
+-                bsr.w   ymxr_eone
++                ECALL   ymxr_pone_\eff          ; its writer, the register and
++                move.b  \fx+FX_TARGET(a0),(a6)+ ; the row after the call
++                move.b  (a4),(a6)+              ; (buffer.S)
+                 .else
++                lea     \one(pc),a5
+                 move.w  sr,-(sp)
+                 ori.w   #$0700,sr
+                 move.b  \fx+FX_TARGET(a0),ONE_SEL(a5)
+--- a/68k/player/emits.S
++++ b/68k/player/emits.S
+@@ -146,11 +146,15 @@
+                 clr.b   FX_MARK(a3)
+                 bra.s   .m\~
+                 .if     YMXR_MAP
++                .if     YMXR_DEFER
+ .a\~:           move.b  d2,FX_MARK(a3)
+                 addq.b  #2,WS_LEFT(a0)
+                 bra.s   .m\~
+ .f\~:           tst.b   WS_ARMING(a0)
+                 bne.s   .a\~
++                .else
++.f\~:
++                .endif
+                 EHEAD   \from
+                 .else
+ .f\~:           move.b  d2,FX_MARK(a3)
+--- a/68k/player/start.S
++++ b/68k/player/start.S
+@@ -324,36 +324,30 @@
+                 .endif
+                 move.l  d5,d0                   ; the loop cell
+                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
+-                movem.l d1/d4,-(sp)
+-                move.w  d6,d4
+-                move.l  FX_ROWS(a3),d1
+                 bsr.w   ymxr_eat                ; the row, d3 at play
+-                movem.l (sp)+,d1/d4
++                move.l  a5,(a6)+                ; the handler
+                 .if     YMXR_MAP
+                 sf      FX_BLOOK(a3)            ; the model: the identity's
+-                move.b  FX_TARGET(a3),FX_BSEL(a3)   ; handler, its first
+-                cmp.w   #1,d4                   ; register the target, or the
+-                beq.s   .bsel                   ; first of the target's row of
+-                moveq   #0,d5                   ; the map (SPEC.md 2.1)
+-                move.b  FX_TARGET(a3),d5
+-                lsl.w   #3,d5
+-                lea     ymxr_wide-(14*8)(pc),a2
+-                move.b  (a2,d5.w),FX_BSEL(a3)
+-.bsel:
+-                .endif
+-                move.l  a5,(a6)+                ; the handler
++                .endif                          ; handler
+                 cmp.w   #1,d4                   ; a source whose column fills
+-                beq.w   .countedaim             ; its byte
+-                cmp.w   #4,d4                   ; a counted source of two
+-                beq.w   .envaim                 ; columns
+-                cmp.w   #5,d4
+-                beq.w   .cwideaim
+-                moveq   #0,d5
++                bne.s   .several                ; its byte, whose first
++                .if     YMXR_MAP                ; register is the target
++                move.b  FX_TARGET(a3),FX_BSEL(a3)
++                .endif
++                bra.w   .countedaim
++.several:       moveq   #0,d5
+                 move.b  FX_TARGET(a3),d5
+                 sub.w   #14,d5                  ; the targets of several
+                 lsl.w   #3,d5                   ; registers begin at 14
+                 lea     ymxr_wide(pc),a2
+                 adda.w  d5,a2
++                .if     YMXR_MAP
++                move.b  (a2),FX_BSEL(a3)        ; the first register of the
++                .endif                          ; target's row (SPEC.md 2.1)
++                cmp.w   #4,d4                   ; a counted source of two
++                beq.w   .envaim                 ; columns
++                cmp.w   #5,d4
++                beq.w   .cwideaim
+                 cmp.w   #3,d4
+                 beq.w   .slots
+                 move.l  #(TW2_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
+@@ -426,13 +420,7 @@
+                 move.b  #4,FX_SHAPE(a3)
+                 move.l  a4,FX_FIRST(a3)
+                 bra.w   .aimed
+-.envaim:        moveq   #0,d5
+-                move.b  FX_TARGET(a3),d5
+-                sub.w   #14,d5                  ; the targets of several
+-                lsl.w   #3,d5                   ; registers begin at 14
+-                lea     ymxr_wide(pc),a2
+-                adda.w  d5,a2
+-                move.l  #(TWC_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
++.envaim:        move.l  #(TWC_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
+                 EWDATA  TWC_PTR2,FX_FIRST2,2
+                 EWDATA  TWC_PTR1,FX_FIRST,0
+                 EWLOOP  TWC_ONCEW,FX_FIRST(a3)
+@@ -449,13 +437,7 @@
+                 move.b  #5,FX_SHAPE(a3)
+ ymxr_wenv       equ     *
+                 bra.w   .aimed
+-.cwideaim:      moveq   #0,d5
+-                move.b  FX_TARGET(a3),d5
+-                sub.w   #14,d5                  ; the targets of several
+-                lsl.w   #3,d5                   ; registers begin at 14
+-                lea     ymxr_wide(pc),a2
+-                adda.w  d5,a2
+-                move.l  #(TWCT_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),(a6)+
++.cwideaim:      move.l  #(TWCT_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),(a6)+
+                 EWDATA  TWCT_PTR3,FX_FIRST3,4
+                 EWDATA  TWCT_PTR2,FX_FIRST2,2
+                 EWDATA  TWCT_PTR1,FX_FIRST,0

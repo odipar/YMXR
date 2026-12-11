@@ -1,0 +1,90 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -130,6 +130,14 @@
+                 move.w  (sp)+,sr
+                 jmp     (a2)
+                 .endm
++; PAIM of a writer whose window keeps the level in d1.
++                .macro  PAIMD
++                move.l  a1,d0
++                movea.w (a2)+,a1
++                move.l  d0,(a1)
++                move.w  d1,sr
++                jmp     (a2)
++                .endm
+ 
+ ; The writers of a start (effect.S), which a frame's code calls with the
+ ; start's values after the call. A writer pops the address of the
+@@ -170,7 +178,7 @@
+                 move.l  (a2)+,TICK_CELL(a1)
+                 .endif
+                 move.l  a1,\vector.w
+-                move.w  (sp)+,sr
++                move.w  d1,sr
+                 jmp     (a2)
+                 .endm
+ ; The two entries of an effect's general handler (effect.S): \{tick}_pt
+@@ -178,12 +186,12 @@
+ ; PT_ZERO bytes past it.
+                 .macro  PTFX    tick,vector
+ \{tick}_pt:     movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 bsr.w   ymxr_prow
+                 PTICK   1,\tick,\vector
+ \{tick}_pz:     movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 PTICK   0,\tick,\vector
+                 .endm
+@@ -200,7 +208,7 @@
+ ; difference, a byte each, the marker and the first row, a byte each,
+ ; of which an odd row selects the marker, and the vector's word address.
+ ymxr_ps:        movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 bsr.w   ymxr_prow
+                 movea.l (a2)+,a1
+@@ -210,16 +218,16 @@
+                 beq.s   .first
+                 move.b  (a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+-                PAIM
++                PAIMD
+ .first:         move.b  1(a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+-                PAIM
++                PAIMD
+ ; A start after a square of the effect, in a row with bit 5 of the
+ ; control byte at 0: ymxr_ps0's values, and the row out of the square the
+ ; start writes, which is the running handler: the marker where bit 7 of
+ ; its immediate is set, as ymxr_prow reads a running square.
+ ymxr_psh:       movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 movea.l (a2)+,a1
+                 tst.b   SQ_VAL(a1)
+@@ -228,16 +236,16 @@
+                 move.b  (a2)+,SQ_MASK(a1)
+                 move.b  (a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+-                PAIM
++                PAIMD
+ ymxr_ps0:       movea.l (sp)+,a2
+-                move.w  sr,-(sp)
++                move.w  sr,d1
+                 ori.w   #$0700,sr
+                 movea.l (a2)+,a1
+ ymxr_psrow0:    move.b  (a2)+,SQ_SEL(a1)
+                 move.b  (a2)+,SQ_MASK(a1)
+                 move.b  1(a2),SQ_VAL(a1)
+                 addq.l  #2,a2
+-                PAIM
++                PAIMD
+ 
+ ; One column of a handler of several columns, \k from 0: its register in
+ ; a word's low byte, its place at row 0, to which the row d3 is added,
