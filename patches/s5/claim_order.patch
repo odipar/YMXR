@@ -1,0 +1,87 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -78,6 +78,21 @@
+                 moveq   #-1,d0
+                 rts
+ 
++; The register block of a frame with claims, which the frame's code calls
++; before its first claim (play.S, ymxr_clrun): the registers come before
++; the claims (SPEC.md 4.2, steps 4 and 5). a5 then ends the frame's code
++; past the block's write at .back. d0, d1, a1 and a2 clobbered.
++ymxr_bregs:     lea     BS_COUNT(a3),a1
++                lea     YM_SELECT.w,a2
++                move.w  (a1)+,d0                ; -6 times the words
++                jmp     .end(pc,d0.w)
++                .rept   14
++                move.w  (a1)+,d1
++                movep.w d1,(a2)
++                .endr
++.end:           lea     ymxr_bri4(pc),a5
++                rts
++
+ ; A claim or a restore of the claim list at play, which a frame's code
+ ; calls (play.S, ymxr_clrun): d1 0 to 3 the claim of that effect, 4 to 7
+ ; the restore of effect d1 less 4 (play.S, ymxr_clto), a0 the workspace.
+@@ -5226,8 +5241,9 @@
+ ; index of the slot after it; the claims the frames leave as init leaves
+ ; them; with the lookup each record's effect (FX_BFX); and the addresses
+ ; of the header and the ring written into the immediates of the play call
+-; and the advance. d0 -1 for a ring of fewer than two slots, and 0
+-; otherwise. d0 to d2 and a1 to a4 clobbered.
++; and the advance; then the model (ymxr_minit), a0 set to the workspace.
++; d0 -1 for a ring of fewer than two slots, and 0 otherwise. d0 to d2 and
++; a1 to a4 clobbered.
+ ymxr_bring:     move.l  a3,d0
+                 bne.s   .host
+                 lea     WS_BUF+BF_HEAD(a6),a3
+@@ -5297,7 +5313,8 @@
+                 bra.s   .site
+ .first:         move.l  (a3),(a4,d0.w)
+                 bra.s   .site
+-.sited:         bsr.w   ymxr_minit
++.sited:         movea.l a6,a0                   ; the model's workspace
++                bsr.w   ymxr_minit
+                 moveq   #0,d0
+                 rts
+ .small:         moveq   #-1,d0
+--- a/68k/player/play.S
++++ b/68k/player/play.S
+@@ -213,11 +213,13 @@
+ ; set it. d0 to d3 and a1 to a3 clobbered.
+                 PIECE   claims_4
+                 .if     YMXR_BUFFERED
+-; The buffered variant, from the advance after the register steps: each
+-; entry appended to the frame's code as a call of ymxr_bclaim (buffer.S),
++; The buffered variant, from the advance after the register steps: a call
++; of ymxr_bregs (buffer.S), which writes the register block first, then
++; each entry appended to the frame's code as a call of ymxr_bclaim,
+ ; which makes it at play, and the claims the frames leave kept for the
+ ; select masks. d3, a2 and a6 kept; d0 to d2, a1 and a3 clobbered.
+ ymxr_clrun:     movem.l d3/a2,-(sp)             ; the count and the slot
++                move.l  #$4EAC0000+((ymxr_bregs-ymxr_bbase)&$FFFF),(a6)+ ; jsr (d16,a4)
+                 movea.l WS_CLAIM+CL_PLACE(a0),a1
+ ymxr_clentry:   moveq   #0,d1
+                 move.b  5(a1),d1                ; 0 a claim, 1 a restore,
+--- a/68k/player/equates.S
++++ b/68k/player/equates.S
+@@ -518,8 +518,9 @@
+ ; reads the row at play (62), a count (6) and the select (6), or in a
+ ; tune that syncs a voice the sync at a start in its place (16); the
+ ; writes of the frame's sync, the first words of four handlers of a
+-; target of a sync (40) and the sync of three voices (36); each of the
+-; eight entries a row of the claim list can have (6); and the code's last
++; target of a sync (40) and the sync of three voices (36); the call of
++; the register block before a row's claims (4) and each of the eight
++; entries a row of the claim list can have (6); and the code's last
+ ; instruction (2). The rig checks every frame against it (-advance).
+ ;
+ ; With the lookup, two paths of an effect go in place of the start, each
+@@ -610,7 +611,7 @@
+ ; (#473, decision 1; buffer.S, ymxr_bnmove): a halt and a switch of each
+ ; effect, a call and a word each (6).
+ FX_NEAR         equ     8*6
+-FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2+FX_COPY+FX_NEAR
++FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
+ 
+ ; The ring's block (BINARIES.md 2.12), past the claims block: a ring
+ ; header of 24 bytes, which init writes where the host passes none; the

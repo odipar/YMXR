@@ -1,0 +1,431 @@
+--- a/68k/test/emu/test_ymxr.py
++++ b/68k/test/emu/test_ymxr.py
+@@ -58,12 +58,20 @@
+        test_ymxr.py -map [tunes]       optional lookup support, YMXR_MAP=1,
+                                        checked against the same model;
+                                        combines with the switches above
++       test_ymxr.py -ring [tunes]      the buffered core under Hatari, the
++                                       key loop filling a ring 4 frames
++                                       ahead and of two slots, against
++                                       the core without the ring: the
++                                       same frame writes in each frame;
++                                       with -abs, -cb and -perf the other
++                                       buffered cores
+        test_ymxr.py -advance [tunes]   the buffered player, YMXR_BUFFERED=1
+                                        (#473): the advance and the play
+                                        call on the ring of a header and on
+                                        the ring in the workspace, against
+                                        the plain player; the kit's tunes,
+-                                       the fixtures, ym/square-sync and
++                                       the fixtures, ym/square-sync and,
++                                       where the folder is there,
+                                        ym/rhyme, and -corpus adds a spread
+                                        of the corpus; each tune left out
+                                        is named with its reason
+@@ -80,6 +88,16 @@
+                                        200 Hz with 200; with -ticked and
+                                        -split, the header's L 0, or L0
+                                        with l
++       test_ymxr.py -lengthL           with -ticked and -split, L in the
++                                       ring's header, the host's frame
++                                       length in MFP cycles, and the play
++                                       calls of -ticked L apart
++       test_ymxr.py -near[j|a][G]      with -ticked or -split, the events
++                                       near the start of a frame (#473,
++                                       decision 1), G 2,048 MFP cycles
++                                       unless G sets it; with j the odd
++                                       frames' calls G / 2 late, with a
++                                       every second wait's tick left to A
+        test_ymxr.py -cb [tunes]        callbacks, YMXR_CALLBACKS=1, and the
+                                        SNDH twins with -cb; combines with
+                                        the switches above
+@@ -3037,8 +3055,9 @@
+ def edited(file, edits):
+     """A tune file with columns of its rows set by hand: `edits` maps a row
+     and a column to the byte of the column there. The DTX3 table is read
+-    out and packed again through dtx-write at its unit, its ring and its
+-    copies (DTX3 header fields at 16, 18 and 19), and the sources follow it,
++    out and packed again through dtx-write at its unit, its ring, its
++    copies and its period multiple (DTX3 header fields at 16, 18 and 19,
++    the multiple's log2 in bits 2 and 3 of 19), and the sources follow it,
+     each on a long and their index entries moved, every other byte as it
+     was (SPEC.md 3.3.1). Copy from frame, index entry S of version 12, has
+     no table, and its entry stays 0 (3.1.7)."""
+@@ -3055,7 +3074,8 @@
+     text = "\n".join([line for line in lines if not line or not line[0].isdigit()]
+                      + [",".join(row) for row in rows]) + "\n"
+     ring = struct.unpack(">H", table[16:18])[0]
+-    r = spawned([DTX_WRITE, "-v3", "-k%d" % table[18], "-m%d" % ring]
++    r = spawned([DTX_WRITE, "-v3", "-k%d" % table[18], "-m%d" % ring,
++                        "-period%d" % (1 << (table[19] >> 2 & 3))]
+                        + (["-copies"] if table[19] & 1 else []),
+                        input=text.encode(), capture_output=True)
+     assert r.returncode == 0, r.stderr.decode()
+@@ -5409,6 +5429,27 @@
+          34: "thirty-four"}
+ 
+ 
++def period_read(stem, multiple, counted, footprint):
++    """performance.md's row of a fixture at a period multiple, in the
++    section on the multiple: the frames, the play call on average and at
++    most, the advance on average and in the costliest frame, within
++    CYCLES_WITHIN, and the bound tune and its state block in bytes."""
++    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
++    section = text[text.find("## A period multiple"):]
++    section = section[:section.find("\n## ", 1)]
++    row = re.search(r"^\| %s \| %d \|((?: [\d,]+ \|){7})$" % (re.escape(stem), multiple),
++                    section, re.M)
++    if not row:
++        return ["performance.md has no row of %s at a period multiple of %d, and the rig"
++                " counts %s" % (stem, multiple, counted + tuple(footprint))]
++    said = tuple(int(x.replace(",", "")) for x in row.group(1).split("|") if x.strip())
++    if said[0] != counted[0] or not near(said[1:5], counted[1:]) \
++            or said[5:] != tuple(footprint):
++        return ["performance.md says %s for %s at a period multiple of %d, and the rig counts"
++                " %s" % (said, stem, multiple, counted + tuple(footprint))]
++    return []
++
++
+ def footprint_read(footprints):
+     """performance.md's bound tunes and state blocks, a fixture a row,
+     against the binder's and the field at 12 of what it bound (BINARIES.md
+@@ -8411,11 +8452,12 @@
+ def asked(defines):
+     """The bits of the flags word (BINARIES.md 2.3) the run's switches set:
+     0 the raster monitor, 1 the lean tick, 2 the row read through the
+-    program counter, 6 callbacks."""
++    program counter, 6 callbacks, 7 the ring."""
+     return ((1 if "-dYMXR_PERF=1" in defines else 0)
+             | (2 if "-dYMXR_AEOI=1" in defines else 0)
+             | (0 if "-dYMXR_PCREL=0" in defines else 4)
+-            | (64 if CB_ON in defines else 0))
++            | (64 if CB_ON in defines else 0)
++            | (128 if BUF_ON in defines else 0))
+ 
+ 
+ def flagged(flags):
+@@ -8425,7 +8467,7 @@
+             + ([] if flags & 4 else ["-dYMXR_PCREL=0"])
+             + (["-dYMXR_NEST=0", "-dYMXR_AEOI=1"] if flags & 2 else [])
+             + ([DEFER_ON] if flags & 8 else []) + ([MAP_ON] if flags & 16 else [])
+-            + ([CB_ON] if flags & 64 else []))
++            + ([CB_ON] if flags & 64 else []) + ([BUF_ON] if flags & 128 else []))
+ 
+ 
+ def pieces_of(name):
+@@ -8434,7 +8476,8 @@
+     library): (name, first byte, byte past the last) a piece, (offset,
+     prefix) a mask, (copy, first) a twin, (gap, base, anchor, add, word)
+     an align, word -1 where add is a constant, and (offset, width, {piece:
+-    c}) a field."""
++    c}) a field. A field's word first..last+c is the run of pieces from
++    first to last in the table's order, each with c."""
+     pieces, masks, twins, aligns, fields = [], [], [], [], []
+     with open(os.path.join(ROOT, "go", "binaries", "data",
+                            name.replace(".bin", ".pieces"))) as f:
+@@ -8451,9 +8494,14 @@
+                                int(word[5]) if len(word) == 6 else -1))
+             elif word and word[0] == "field":
+                 moves = {}
++                order = [piece[0] for piece in pieces]
+                 for one in word[3:]:
+-                    m = re.match(r"([a-z][a-z0-9]*_[0-9]+)([+-][0-9]+)$", one)
+-                    moves[m.group(1)] = int(m.group(2))
++                    m = re.match(r"([a-z][a-z0-9]*_[0-9]+)(?:\.\.([a-z][a-z0-9]*_[0-9]+))?"
++                                 r"([+-][0-9]+)$", one)
++                    first = order.index(m.group(1))
++                    last = order.index(m.group(2)) if m.group(2) else first
++                    for piece in order[first:last + 1]:
++                        moves[piece] = int(m.group(3))
+                 fields.append((int(word[1]), int(word[2]), moves))
+     return pieces, masks, twins, aligns, fields
+ 
+@@ -8554,7 +8602,8 @@
+     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh")]
+                        + (["-perf"] if bits & 1 else []) + (["-lean"] if bits & 2 else [])
+                        + (["-pcrel"] if bits & 4 else ["-abs"])
+-                       + (["-callbacks"] if bits & 64 else []) + FILLS,
++                       + (["-callbacks"] if bits & 64 else [])
++                       + (["-buffered"] if bits & 128 else []) + FILLS,
+                        input=file, capture_output=True)
+     assert r.returncode == 0, r.stderr.decode()
+     said = re.search(r"the core: (\S+) linked for the set, (\d+) bytes? of (\d+)"
+@@ -9299,10 +9348,11 @@
+ def core_name(flags):
+     """The name of the core whose flags word reads `flags` (BINARIES.md
+     2.1)."""
+-    return "YMXR_sndh%s%s%s%s%s%s.bin" % (
++    return "YMXR_sndh%s%s%s%s%s%s%s.bin" % (
+         "-perf" if flags & 1 else "", "-lean" if flags & 2 else "",
+         "" if flags & 4 else "-abs", "-defer" if flags & 8 else "",
+-        "-map" if flags & 16 else "", "-cb" if flags & 64 else "")
++        "-map" if flags & 16 else "", "-cb" if flags & 64 else "",
++        "-buf" if flags & 128 else "")
+ 
+ 
+ # The end of the line of BINARIES.md 2.10 for tunes past the reach of a
+@@ -9840,8 +9890,8 @@
+ def buffered_names(args, wide):
+     """The tunes of a check of the buffered player: the tunes named, or the
+     conformance kit's, the fixtures under ym/test, the hard sync of
+-    ym/square-sync and the songs of ym/rhyme, and with -corpus a spread of
+-    the corpus after them. With -map, the fixtures of mapped_tunes, the
++    ym/square-sync and the songs of ym/rhyme where the folder is there, and
++    with -corpus a spread of the corpus after them. With -map, the fixtures of mapped_tunes, the
+     twins of UNDEFERRED, the tune of fallback_tune and the fixtures of
+     copy_cases and of cut_cases, a deferring one's twin, after them, and a
+     name that is not a path selects the one of them of that file name, with
+@@ -9867,7 +9917,9 @@
+     names = sorted(os.path.join(kit, n) for n in os.listdir(kit) if n.endswith(".ymxr"))
+     names += sorted(os.path.join(test, n) for n in os.listdir(test) if n.endswith(".ym"))
+     names.append(os.path.join(ROOT, "ym", "square-sync", "square-sync.ymxr"))
+-    names += sorted(os.path.join(rhyme, n) for n in os.listdir(rhyme) if n.endswith(".ymxs"))
++    if os.path.isdir(rhyme):
++        names += sorted(os.path.join(rhyme, n) for n in os.listdir(rhyme)
++                        if n.endswith(".ymxs"))
+     names += made
+     if wide is not None:
+         names += spread(int(wide[len("-corpus"):] or CORPUS_TUNES))
+@@ -10046,6 +10098,129 @@
+     """buffered_builds with the deferred start in (YMXR_DEFER=1), for a
+     tune whose effects set bit 4."""
+     return buffered_builds(switched(DEFINES, defer=True))
++
++
++# The tunes of -ring: the kit's tunes at 50 Hz that run an effect, a
++# claim list, a counted source and an envelope source, beside two dumps.
++RING_TUNES = [os.path.join(ROOT, "doc", "conformance", "tunes", one)
++              for one in ("chambers.ymxr", "claims.ymxr", "counted.ymxr",
++                          "envelope.ymxr", "envelope-counted.ymxr", "preempt.ymxr",
++                          "plays-once.ymxr")] + \
++             [os.path.join(ROOT, "ym", "test", one)
++              for one in ("Turrican - world 4-3.ym", "Synergy Credits.ym")]
++# The rows a program of -ring plays, and the VBLs a run allows it.
++RING_ROWS = 500
++RING_VBLS = RING_ROWS + 400
++
++
++# Labels that can come after the handlers: the start code's, the tables'
++# and the end of the player. The handlers end at the first of them past
++# ymxr_handlers: in the core without the lookup the start code follows the
++# handlers, and in the core with it the handlers end the player. A link
++# that leaves the handlers out leaves out the start code's.
++RING_PAST = ("ymxr_widereset", "ymxr_widestart", "ymxr_rem", "ymxr_k_effect",
++             "ymxr_end")
++
++
++def ring_runs(names):
++    """The buffered core under Hatari against the core without the ring
++    (-ring): each tune in a program that plays from the VBL, once on the
++    linked core without the ring and twice on the buffered core, the key
++    loop filling the ring: with -fill, 4 frames ahead, and with -fill1f,
++    two slots, a frame ahead. The stub writes the PAL VBL's length and the
++    subtune's G into the ring's header. The runs trace the chip and the
++    MFP. A write from the tick handlers is a tick write, and every other
++    write a frame write; frames count from the program's first write. Each
++    buffered run writes the frame writes of the run without the ring: the
++    same registers and values in the same order, each in the same frame.
++    A tune that differs is named with its first frame write that differs,
++    and the rest are read.
++
++    The tick writes are counted and not required to match: the buffered
++    play call writes the handlers' operands and the timers earlier in the
++    frame than the frame procedure does, so a tick that comes between the
++    two points reads the row after the start in one run and the row
++    before it in the other. The line of a tune reports the tick writes
++    each run makes and the frames whose tick writes differ."""
++    work = tempfile.mkdtemp(prefix="ymxr-ring")
++    failed = []
++    # -perf, -abs and -cb select the core, of the eight buffered cores
++    defines = ((["-dYMXR_PERF=1"] if PERF else []) + ([] if PCREL else ["-dYMXR_PCREL=0"])
++               + ([CB_ON] if CB else []))
++    switches = ((["-perf"] if PERF else []) + ([] if PCREL else ["-abs"])
++                + (["-callbacks"] if CB else []))
++    stub = len(open(os.path.join(ROOT, "go", "binaries", "data", "YMXR_prg.bin"),
++                    "rb").read())
++    for tune in names or RING_TUNES:
++        name = os.path.basename(tune)
++        file, _ = convert(tune, work)
++        rate = file[6] << 8 | file[7]
++        if rate != 50:
++            print("%-40s left out: it plays at %d Hz, and -ring plays from the VBL"
++                  % (name, rate))
++            continue
++        spans = {}
++        for buffered in (False, True):
++            player, symbols = linked_player(tune, defines + ([BUF_ON] if buffered else []))[:2]
++            # the handlers and their installers run up to the first label
++            # of RING_PAST past them the link keeps
++            spans[buffered] = (player, symbols["ymxr_handlers"],
++                               min(symbols[k] for k in RING_PAST if k in symbols
++                                   and symbols[k] > symbols["ymxr_handlers"]))
++        played = {}
++        for kind, flags in (("plain", []), ("-fill", ["-fill"]), ("least", ["-fill1f"])):
++            r = spawned([os.path.join(ROOT, "bin", "ymxr-prg"), "-silent", "-vbl",
++                         "-r%d" % RING_ROWS, *switches, *flags], input=file,
++                        capture_output=True)
++            assert r.returncode == 0, "%s, %s: %s" % (name, kind, r.stderr.decode())
++            prg = r.stdout
++            # the SNDH file follows the stub, and the stub's long at 20
++            # places the core in it
++            sndh = 28 + stub
++            player, first, last = spans[kind != "plain"]
++            found = prg.find(player)
++            assert found > sndh, "%s, %s: the linked player is not in the program" % (
++                name, kind)
++            first += found - sndh
++            last += found - sndh
++            program = "R%d.PRG" % len(played)
++            with open(os.path.join(work, program), "wb") as f:
++                f.write(prg)
++            writes, at = under_hatari(work, program, RING_VBLS,
++                                      "psg_write,video_vbl,mfp_write")
++            assert writes, "%s, %s: the run wrote no register" % (name, kind)
++            zero = writes[0][0]
++            frame, tick = [], []
++            for f, reg, value, pc, _ in writes:
++                (tick if first <= pc - at < last else frame).append((f - zero, reg, value))
++            played[kind] = frame, tick
++        base, ticks = played["plain"]
++        said = ["%d frame writes, %d tick writes" % (len(base), len(ticks))]
++        for kind in ("-fill", "least"):
++            got, tick = played[kind]
++            if got != base:
++                n = next((i for i, (a, b) in enumerate(zip(base, got)) if a != b),
++                         min(len(base), len(got)))
++                one = base[n] if n < len(base) else None
++                other = got[n] if n < len(got) else None
++                said.append("%s: frame write %d of %d and %d differs, %s against %s"
++                            % (kind, n, len(base), len(got), one, other))
++                failed.append(name)
++                continue
++            if tick == ticks:
++                said.append("%s same" % kind)
++                continue
++            frames = set(f for f, _, _ in ticks) | set(f for f, _, _ in tick)
++            moved = sum(1 for f in frames if [w for w in ticks if w[0] == f]
++                        != [w for w in tick if w[0] == f])
++            said.append("%s: frame writes same, %d tick writes, %d frames of ticks differ"
++                        % (kind, len(tick), moved))
++        print("%-32s %s" % (name, "; ".join(said)))
++    if failed:
++        raise SystemExit("-ring: %s differ, the files in %s" % (", ".join(sorted(set(failed))),
++                                                                  work))
++    shutil.rmtree(work, ignore_errors=True)
++    return "the buffered core writes the frame writes of the core without the ring"
+ 
+ 
+ def advance_runs(names):
+@@ -11675,11 +11850,25 @@
+     write, on the tunes or, where they have no such frame, on the tune of
+     split_reference; and each tune whose advance and play call cost more
+     than F + 25% of the plain call on average or F + 40% at most, which
+-    fails the run."""
++    fails the run. Last, a line of each tune as performance.md's tables of
++    a buffered core read it: the frames, then the plain call, the play
++    call and the advance on average and at most. Where a table has the
++    tune's line on the same core, it reads the frames exactly and the
++    cycles within CYCLES_WITHIN, or the run fails."""
+     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+     import test_dtx
+     with_movep(test_dtx)
+     plain, buffered = buffered_builds()
++    core = " ".join((["-abs"] if not PCREL else []) + (["-defer"] if DEFER else [])
++                    + (["-map"] if MAP else [])) or "plain"
++    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
++    section = text[text.index("## A buffered core"):]
++    section = section[:section.find("\n## ", 5)]
++    said = {}
++    for row in re.findall(r"^\| ([^|]+) \| ([^|]+) \|((?: [\d,]+ \|){7})$", section, re.M):
++        said[(row[0], row[1])] = [int(f.replace(",", "")) for f in row[2].split("|")
++                                  if f.strip()]
++    lines, differ = [], []
+     work = tempfile.mkdtemp(prefix="ymxr-split")
+     print("%-34s %6s %6s %6s %6s %6s %6s %6s %6s" % (
+         "tune", "plain", "most", "adv", "most", "play", "most", "sum", "most"))
+@@ -11702,6 +11891,14 @@
+             name[:34], sum(plays) / n, max(plays), sum(advances) / n, max(advances),
+             sum(rings) / n, max(rings), 100 * (sum(both) / sum(plays) - 1),
+             100 * (max(both) / max(plays) - 1)))
++        counted = [n] + [f(v) for v in (plays, rings, advances)
++                         for f in (lambda v: round(sum(v) / n), max)]
++        stem = os.path.splitext(name)[0]
++        lines.append("| %s | %s | %s |" % (stem, core, " | ".join("{:,}".format(c)
++                                                                 for c in counted)))
++        doc = said.get((stem, core))
++        if doc is not None and not (doc[0] == counted[0] and near(doc[1:], counted[1:])):
++            differ.append(stem)
+     measured = "the tunes"
+     if not fixed:
+         reference = split_reference()
+@@ -11727,6 +11924,13 @@
+     summary = ("%d tunes, %d left out, F %d cycles: %d within F + 25%% of the plain call on"
+                " average and F + 40%% at most" % (len(tunes), left, f,
+                                                   len(tunes) - len(set(past))))
++    print("\n".join(lines))
++    for stem in differ:
++        print("performance.md reads %s as %s, and the run counts %s" % (
++            stem, said[(stem, core)], next(l for l in lines if l.startswith("| %s |" % stem))))
++    if differ:
++        raise SystemExit("-split: %s; %s differ from performance.md" % (
++            summary, ", ".join(differ)))
+     if past:
+         raise SystemExit("-split: %s; past the bound: %s" % (
+             summary, ", ".join(sorted(set(past)))))
+@@ -11746,6 +11950,9 @@
+     if "-xpatch" in sys.argv:
+         print(xpatch())
+         return
++    if "-ring" in sys.argv:
++        print(ring_runs([a for a in sys.argv[1:] if not a.startswith("-")]))
++        return
+     # the count of -corpus and -generated and the seed of -seed, after the
+     # flag or the next argument
+     argv = list(sys.argv[1:])
+@@ -12002,8 +12209,14 @@
+     # A run of the eleven fixtures under ym/test, the tunes of the tables
+     # of performance.md and plan.md, reads its figures against those
+     # documents; a run of the kit, the corpus or named tunes prints its
+-    # figures alone.
+-    fixtures = not args and wide is None and not kit
++    # figures alone. A run at a period multiple, the Q of -periodQ in
++    # YMXR_FLAGS, reads the play call against the section of performance.md
++    # on the period multiple alone, at every Q, since every other table is
++    # of a Q of 1.
++    named = re.search(r"(?:^| )-period(\d+)(?: |$)", os.environ.get("YMXR_FLAGS", ""))
++    multiple = int(named.group(1)) if named else 1
++    periodic = not args and wide is None and not kit
++    fixtures = periodic and multiple == 1
+     stale = []
+     wrong = []
+     measured = {}                       # the refill parts by tune, with -refill
+@@ -12116,6 +12329,9 @@
+                 # frame (plays).
+                 if PCREL and MAP and not DEFER and not LEAN and said:
+                     plays[stem] = (said, counted, where[6], where[5], where[9])
++                if periodic and PCREL and not DEFER and not MAP and not LEAN \
++                        and not where[5] & 0x20:
++                    stale += period_read(stem, multiple, counted, where[7])
+                 if fixtures and PCREL and not DEFER and not MAP and not where[5] & 0x20 \
+                         and (not said or said[0] != counted[0] or not near(said[1:], counted[1:])):
+                     stale.append("performance.md says %s for %s, and the rig counts %s" % (
+@@ -12140,7 +12356,8 @@
+                 # the lean core reads its ticks and not these. Every effect
+                 # of this tune is a square, whose tick costs the same under
+                 # both builds, so the three figures are under -abs too.
+-                if stem == "Synergy Credits" and not LEAN and PCREL and DEFER and not MAP:
++                if stem == "Synergy Credits" and not LEAN and PCREL and DEFER and not MAP \
++                        and multiple == 1:
+                     # the play call of the build with the deferred start,
+                     # against the build without it (A deferred start)
+                     perf_said = " ".join(open(os.path.join(ROOT, "doc", "performance.md"))
+@@ -12155,7 +12372,8 @@
+                                      " with the deferred start in as %s, and the rig counts"
+                                      " %d and %d" % (with_it and with_it.groups(), average,
+                                                     max(cost)))
+-                if stem == "Synergy Credits" and not LEAN and PCREL and not DEFER and not MAP:
++                if stem == "Synergy Credits" and not LEAN and PCREL and not DEFER and not MAP \
++                        and multiple == 1:
+                     # the costliest frame, counted from the first as 1,
+                     # which the section against YMX places past its run
+                     perf_said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())

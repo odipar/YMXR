@@ -1,0 +1,24 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -5226,8 +5226,9 @@
+ ; index of the slot after it; the claims the frames leave as init leaves
+ ; them; with the lookup each record's effect (FX_BFX); and the addresses
+ ; of the header and the ring written into the immediates of the play call
+-; and the advance. d0 -1 for a ring of fewer than two slots, and 0
+-; otherwise. d0 to d2 and a1 to a4 clobbered.
++; and the advance; then the model (ymxr_minit), a0 set to the workspace.
++; d0 -1 for a ring of fewer than two slots, and 0 otherwise. d0 to d2 and
++; a1 to a4 clobbered.
+ ymxr_bring:     move.l  a3,d0
+                 bne.s   .host
+                 lea     WS_BUF+BF_HEAD(a6),a3
+@@ -5297,7 +5298,8 @@
+                 bra.s   .site
+ .first:         move.l  (a3),(a4,d0.w)
+                 bra.s   .site
+-.sited:         bsr.w   ymxr_minit
++.sited:         movea.l a6,a0                   ; the model's workspace
++                bsr.w   ymxr_minit
+                 moveq   #0,d0
+                 rts
+ .small:         moveq   #-1,d0

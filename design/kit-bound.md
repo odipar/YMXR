@@ -5,7 +5,9 @@ Copies under kb: base is `git archive` of 867626a (buffered-473-wip),
 and each other copy is base with some of the patches in kb/patch,
 applied by kb/mkfix.py (kb/mkpatch.sh writes the patch files out of
 it). The worktree and the branch are as they were. Plain reference:
-2628548.
+2628548. Of the copies, base, tree, fx/j, fx/s and fx/t are kept;
+`python3 kb/mkfix.py COPY LETTERS` on an archive of 867626a rebuilds
+the others.
 
 The chosen set is A, B, C, F, G, I, J and K, one patch against 867626a:
 kb/patch/kit-bound-set.patch (copy kb/fx/t). The set first chosen, A,
@@ -20,11 +22,11 @@ Every figure is judged at F 398, the F of 867626a; every run measured F
 ## How it was measured
 
 - kb/rig.sh runs the rig of a copy. `-map -split` and `-map -split -abs`
-  on the five tunes give each tune's cost over the plain call; kb/margins.py
-  reads the over and the margin out of the table at F 398. The table's
-  percentages have one decimal, so an over on average is to about 2
-  cycles and an over at most to 0.05% of the plain call's most (2 to 4
-  cycles on these tunes).
+  on the five tunes give each tune's cost over the plain call;
+  kb/margins.py reads the over and the margin out of the table at F
+  398. The table's percentages have one decimal, so an over on average
+  is to about 2 cycles and an over at most to 0.05% of the plain call's
+  most (2 to 4 cycles on these tunes).
 - kb/prof.py runs the same pair of a tune and splits each frame's cycles
   by routine, from each `ymxr_` label to the next; `slot` is the frame's
   code in the ring and `core` the core's code before its first label. Its
@@ -309,12 +311,12 @@ effects 0 to 3 (867626a: 126, 124, 126 and 126), so the `bne.s` at byte
 
 The first version of E kept the address of D's call in a long that the
 head of the advance cleared: 28 cycles in every frame, and the rig
-measured F 426. The word in the slot costs a frame without a select of
-Timer C or D nothing, and the rig measures F 398 again. In a frame
-where the select does not merge, the advance costs 20 cycles more for
-D's select (`move.w a6,d0`, `sub.w a2,d0`, `move.w d0,BS_COUNT(a2)`)
-and 24 more for C's (`tst.w BS_COUNT(a2)`, `bgt.w` not taken); the play
-call is as at 867626a.
+measured F 426. With the word in the slot, a frame without a select of
+Timer C or D costs no cycle more, and the rig measures F 398 again. In
+a frame where the select does not merge, the advance costs 20 cycles
+more for D's select (`move.w a6,d0`, `sub.w a2,d0`, `move.w
+d0,BS_COUNT(a2)`) and 24 more for C's (`tst.w BS_COUNT(a2)` and a
+`bgt.w` that does not branch); the play call is as at 867626a.
 
 - four-timers: at most 2,362 to 2,222 PCREL (-140) and 2,428 to 2,291
   `-abs` (-137).
@@ -332,9 +334,9 @@ write of Timer D's select from D's point in the play call to C's, so a
 tick of Timer D between the two points runs on D's select of the frame
 before. E needs a decision on the design row of #473 that has the play
 call write the shared register by a read, a mask and a write at each
-select, and on the rig's check; until then it stays out of the set. The rework above came before decision 21; the
-patch carries the reworked version, and the first version was lost in
-the wipe.
+select, and on the rig's check; until then it stays out of the set.
+The rework above came before decision 21; e-shared-select.patch is the
+reworked version, and the first version was lost in the wipe.
 
 ### F. A writer of a source of one row for each effect (f-one-row.patch)
 
@@ -418,18 +420,64 @@ with E:
 | the chosen set | 2186 (19) | 2255 (**-71**) | 2922 (**-21**) | 2882 (17) | 2506 (170) | 3152 (284) | 1175.0 (32) |
 | A, B, C, E, G, J | 2168 (37) | 2233 (**-49**) | 2953 (**-52**) | 2907 (**-8**) | 2387 (290) | 3030 (406) | 1184.7 (23) |
 
-At F 398 the rig's own check counts four-timers `-abs` (71 past) and
-mapped PCREL (21 past) of the chosen set as past the bound; under
-decision 21 all five tunes are within. The seven are within by the rig's check: four-timers
-`-abs` by 0.4 cycles, the others by 16 or more.
+At F 398 the rig's check counts four-timers `-abs` (71 past) and mapped
+PCREL (21 past) of the chosen set as past the bound; under decision 21
+all five tunes are within. The seven are within by the rig's check:
+four-timers `-abs` by 0.4 cycles, the others by 16 or more.
 
 ## The bound set
 
-PENDING.
+The rig's `-map -split` and `-map -split -abs` on every tune of the run
+(the kit, ym/test, ym/square-sync, ym/rhyme and the rig's `-map`
+fixtures), at F 398, tunes within by the rig's check:
+
+| copy | `-map -split` | `-map -split -abs` |
+|---|---|---|
+| 867626a | 94 of 102 | 92 of 103 |
+| the ten | 97 of 102 | 99 of 103 |
+
+With the ten, the margin of one tune shrinks by more than the noise:
+a-cut-past-row-0-that-excludes-the-repeat-row by 8 cycles at most (12
+`-abs`), under decision 21 neither a saving nor a regression. Past at
+867626a and with the ten:
+
+- copy-from-frame-replaced-and-replacing (on average; at most `-abs`
+  at 867626a only), and four-sources-through-256-entries (PCREL at
+  most; 39 past with the ten, 492 at 867626a);
+- deferred-starts-under-a-cut-at-1, recuts-while-a-start-is-pending
+  and deferred-starts-under-a-cut-through: their margins move by 18
+  cycles at most against 867626a.
+
+The bound set of the chosen set and of the ten without E is not
+measured; the commands for the chosen set are in kb/jobs-remaining.txt.
+The chosen set is the ten without D and E. With the ten, no tune
+outside the five lost more than 12 cycles of margin.
 
 ## Correctness
 
-PENDING.
+The chosen set (kb/fx/t), on the kit's 29 tunes and the 20 of
+s4impl/fix (wrong-version is left out, the binder rejects it):
+
+- `-map -ticked`: 48 tunes, 8,420,276 ticks; each frame, each tick and
+  6,022 values written into a register block play as the plain player,
+  and no advance reads or writes the chip, the MFP or a timer's vector.
+- `-map -ticked -abs`: running at the hand-over, log
+  kb/logs/tk-fx-t-map-abs.log.
+- `-map -advance` and `-map -advance -abs`: not run; the commands are in
+  kb/jobs-remaining.txt.
+- cores473: the 131 plain cores are byte for byte as at 2628548.
+- bvar: the 64 buffered variants and the two buffered SNDH cores
+  assemble.
+- reachall: no pc-relative reference past 32,760 bytes.
+- tails: every buffered core lies before ymxr_handlers, with the tails of
+  867626a; the `-map` core is 42,632 bytes (-132), and 58,480 (-24)
+  with the deferred start.
+
+The set first chosen, with E (kb/fx/s), fails `-map -ticked` on
+four-timers (frame 30), counted (frame 48) and voices (frame 32): the
+frames where E merges the two selects write the control register once
+in place of twice. Its other checks (cores473, bvar, reachall, tails)
+pass.
 
 ## Ranking
 
@@ -474,4 +522,27 @@ Which sets bring all five within:
 
 ## Summary
 
-PENDING.
+- The five tunes miss the bound in ordinary frames of starts, selects and
+  the register block; none of them is a deferred event, so the
+  cost-phase list does not apply.
+- The chosen set t is A, B, C, F, G, I, J and K:
+  kb/patch/kit-bound-set.patch against 867626a, tree kb/fx/t. The
+  `-map` core is 132 bytes smaller (24 with the deferred start).
+- Dropped: E, which fails `-map -ticked` (it writes the shared control
+  register once where the plain player writes it twice) and needs a
+  decision on the design row; D, which saves 92 cycles on mapped and
+  adds 34 bytes.
+- The five tunes with t at F 398, over against allowed: four-timers
+  2,186 / 2,204.4 PCREL and 2,255 / 2,184.4 `-abs` (71 past), mapped
+  2,922 / 2,900.4 PCREL (21 past) and 2,882 / 2,898.8 `-abs`, counted
+  `-abs` 2,506 / 2,676.4, voices `-abs` 3,152 / 3,435.6,
+  copy-from-frame `-abs` 1,175.0 / 1,207.2 on average. Under decision
+  21 all five are within. With E in place of D, F, I and K (A, B, C, E,
+  G and J) the misses are 49 and 52; with all ten fixes all five are
+  within by the rig's check.
+- Correctness of t: `-map -ticked` passes on the kit and s4impl/fix;
+  cores473, bvar, reachall, tails and the style check pass.
+- Remaining: `-map -ticked -abs` (running, kb/logs/tk-fx-t-map-abs.log),
+  `-map -advance` and `-map -advance -abs`, and the bound set (`-map
+  -split`, `-map -split -abs`) of t; the commands are in
+  kb/jobs-remaining.txt.
