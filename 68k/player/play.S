@@ -213,11 +213,13 @@ ymxr_over:      moveq   #-1,d0
 ; set it. d0 to d3 and a1 to a3 clobbered.
                 PIECE   claims_4
                 .if     YMXR_BUFFERED
-; The buffered variant, from the advance after the register steps: each
-; entry appended to the frame's code as a call of ymxr_bclaim (buffer.S),
+; The buffered variant, from the advance after the register steps: a call
+; of ymxr_bregs (buffer.S), which writes the register block first, then
+; each entry appended to the frame's code as a call of ymxr_bclaim,
 ; which makes it at play, and the claims the frames leave kept for the
 ; select masks. d3, a2 and a6 kept; d0 to d2, a1 and a3 clobbered.
 ymxr_clrun:     movem.l d3/a2,-(sp)             ; the count and the slot
+                move.l  #$4EAC0000+((ymxr_bregs-ymxr_bbase)&$FFFF),(a6)+ ; jsr (d16,a4)
                 movea.l WS_CLAIM+CL_PLACE(a0),a1
 ymxr_clentry:   moveq   #0,d1
                 move.b  5(a1),d1                ; 0 a claim, 1 a restore,

@@ -518,8 +518,9 @@ BS_CODE         equ     BS_NEXT+2
 ; reads the row at play (62), a count (6) and the select (6), or in a
 ; tune that syncs a voice the sync at a start in its place (16); the
 ; writes of the frame's sync, the first words of four handlers of a
-; target of a sync (40) and the sync of three voices (36); each of the
-; eight entries a row of the claim list can have (6); and the code's last
+; target of a sync (40) and the sync of three voices (36); the call of
+; the register block before a row's claims (4) and each of the eight
+; entries a row of the claim list can have (6); and the code's last
 ; instruction (2). The rig checks every frame against it (-advance).
 ;
 ; With the lookup, two paths of an effect go in place of the start, each
@@ -610,7 +611,7 @@ FX_COPY         equ     0
 ; (#473, decision 1; buffer.S, ymxr_bnmove): a halt and a switch of each
 ; effect, a call and a word each (6).
 FX_NEAR         equ     8*6
-FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2+FX_COPY+FX_NEAR
+FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
 
 ; The ring's block (BINARIES.md 2.12), past the claims block: a ring
 ; header of 24 bytes, which init writes where the host passes none; the

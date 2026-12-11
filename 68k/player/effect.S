@@ -174,17 +174,15 @@ q\{ct}:         bra.w   \{tick}_done
                 lea     \fx(a0),a3              ; the anchor of a start at
                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
                 .endif
-                .if     YMXR_BUFFERED&YMXR_MAP
+                .if     YMXR_BUFFERED&YMXR_MAP&(YMXR_DEFER=0)
 ; A start whose row leaves the select as it is ends the list of recuts
 ; with the select the list resolves (buffer.S, ymxr_bres); with the
-; deferred start a3 is the record already (ymxr_banchor).
+; deferred start ymxr_banchor ends it.
                 tst.b   d2
                 bmi.s   .nsel\~
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 bne.s   .nsel\~
-                .if     YMXR_DEFER=0
                 lea     \fx(a0),a3
-                .endif
                 bsr.w   ymxr_bres
 .nsel\~:
                 .endif
@@ -396,12 +394,13 @@ q\{ct}:         bra.w   \{tick}_done
 ; A source of one row: the row into the handler's immediate. The
 ; handler moves no place, so a start resets none.
                 EPIECE  one,_3,\fx
-\{tick}_one:    lea     \one(pc),a5
+\{tick}_one:
                 .if     YMXR_BUFFERED
-                move.b  \fx+FX_TARGET(a0),d1
-                move.w  #\vector,d4
-                bsr.w   ymxr_eone
+                ECALL   ymxr_pone_\eff          ; its writer, the register and
+                move.b  \fx+FX_TARGET(a0),(a6)+ ; the row after the call
+                move.b  (a4),(a6)+              ; (buffer.S)
                 .else
+                lea     \one(pc),a5
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  \fx+FX_TARGET(a0),ONE_SEL(a5)
