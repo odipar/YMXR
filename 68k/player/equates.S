@@ -631,10 +631,8 @@ FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
 ; the halts and the switches the model put near the start of their frame,
 ; bit e effect e; and the waits, the acts past the bound and the armings
 ; that perform their start at play, a count each, which the play call
-; adds to; a byte set while an arming computes its switch, 2 where the
-; last-row tick comes within G of its play call, and the threshold of the
-; count for that arming's tail (ymxr_bnarm); and the ring of two slots
-; behind the header of the workspace.
+; adds to; two spare bytes; and the ring of two slots behind the header of
+; the workspace.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     24
@@ -653,8 +651,6 @@ BF_NEARS        equ     50
 BF_NWAIT        equ     51
 BF_NACT         equ     52
 BF_NARM         equ     53
-BF_ARMN         equ     54
-BF_ARMT         equ     55
 BF_RING         equ     56
 BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
 WS_LF           equ     WS_BUF+BF_LF
@@ -671,8 +667,6 @@ WS_NEARS        equ     WS_BUF+BF_NEARS
 WS_NWAIT        equ     WS_BUF+BF_NWAIT
 WS_NACT         equ     WS_BUF+BF_NACT
 WS_NARM         equ     WS_BUF+BF_NARM
-WS_ARMN         equ     WS_BUF+BF_ARMN
-WS_ARMT         equ     WS_BUF+BF_ARMT
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
