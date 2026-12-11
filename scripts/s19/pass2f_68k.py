@@ -73,10 +73,11 @@ sub('buffer.S', '''; The call of a recut's writer \\1, appended at a6, of the re
                 .endm
 ''', '''; The call of a recut's writer, appended at a6, of the record a3 and the
 ; effect d4: where the record lists a recut before this one (FX_XN 2 or
-; more, ymxr_bfol), the call of its testing entry and the test's values
-; (ymxr_btest). With a length the values are of that length; without
-; one the address of the length's byte, or 0, goes on the stack for
-; BTLEN. d5 clobbered.
+; more, ymxr_bfol) or the recuts of a start the model has not read
+; (XN_LIST, ymxr_bxsel), the call of its testing entry and the test's
+; values (ymxr_btest). With a length the values are of that length;
+; without one the address of the length's byte, or 0, goes on the stack
+; for BTLEN. d5 clobbered.
                 .macro  BTEST   writer,testing,length
                 .if     \\?length=0
                 moveq   #0,d5

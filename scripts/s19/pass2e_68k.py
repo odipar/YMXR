@@ -23,9 +23,13 @@ sub('equates.S', '''; MARK_RECUTS with FX_XN XN_START is a start the model has n
 ; and WS_LEFT at the start, the first long of FX_XD its source's first
 ; row, and the first read that sets later frames resolves it (buffer.S,
 ; ymxr_bres). A recut whose writer reads the timer at play lists the
-; start's recuts instead (ymxr_bxsel): the first entry is the start's cut
-; in frame s, FX_FSTART s + 1, FX_FROM the first row and FX_XR the start's
-; cut, and the resolve computes T where the first entry is in frame s.
+; start's recuts instead (ymxr_bxsel): FX_XN XN_LIST plus the entries,
+; FX_FSTART s + 1, FX_FROM the first row and FX_XR the start's cut, and
+; the resolve computes T first.
+''')
+sub('equates.S', '''XN_START        equ     $FF
+''', '''XN_START        equ     $FF
+XN_LIST         equ     $40
 ''')
 
 sub('emits.S', '''; FX_FSTART and FX_FHALT, and \\from, the source's first row, in FX_XD;
@@ -44,9 +48,9 @@ sub('buffer.S', '''; identity, which moves to cnt (ymxr_brecut, .fmove); 65,536 
 ; model has not read, FX_XN XN_START, on a running timer becomes a list
 ; where the recut joins it (decision 19, lazy-events.md): s + 1 into
 ; FX_FSTART, its first row into FX_FROM where FX_FROM is another row,
-; with FX_FSTOP below 0 (ymxr_mrows), and a first entry of the start's
-; cut in frame s, which the resolve reads as the start (ymxr_bres). A
-; start on a stopped timer, select 0, resolves first. d1 clobbered.
+; with FX_FSTOP below 0 (ymxr_mrows), its cut into FX_XR, and XN_LIST
+; into FX_XN, which the resolve reads as the start (ymxr_bres). A start
+; on a stopped timer, select 0, resolves first. d1 clobbered.
 ''')
 sub('buffer.S', '''ymxr_bxsel:     move.l  FX_FIRST(a3),d0
                 cmp.l   FX_FROM(a3),d0
@@ -95,14 +99,20 @@ sub('buffer.S', '''.res:           bsr.w   ymxr_bres
 .from:          move.l  d0,FX_FROM(a3)          ; its first row, and no stop
                 st      FX_FSTOP(a3)            ; row yet (ymxr_mrows)
                 bra.s   .head
-.full:          tst.b   FX_XN(a3)
-                bpl.s   .res                    ; full
-                cmp.l   FX_XD(a3),d0            ; a start not read, its first
-                bne.s   .res                    ; row in FX_FROM
+.full:          move.b  FX_XN(a3),d1
+                bmi.s   .raw                    ; a start not read
+                cmp.b   #XN_LIST,d1
+                bcs.s   .res                    ; full
+                cmp.b   #XN_LIST+XN_MOST,d1
+                bcs.w   .room                   ; a start's recuts
+                bra.s   .res                    ; full
+.raw:           cmp.l   FX_XD(a3),d0            ; its first row in FX_FROM
+                beq.s   .head
+.hres:          bra.w   .res
 .head:          moveq   #7,d0
                 and.b   FX_SELECT(a3),d0
-                beq.s   .res                    ; on a stopped timer
-                BXROOM  .res
+                beq.s   .hres                   ; on a stopped timer
+                BXROOM  .hres
                 move.l  FX_FHALT(a3),d0         ; s + 1: WS_LEFT and WS_NEXT
                 or.l    #$FF000000,d0           ; at the start
                 add.l   FX_FSTART(a3),d0
@@ -115,9 +125,9 @@ sub('buffer.S', '''.res:           bsr.w   ymxr_bres
                 cmp.l   #65535,d1
                 bhi.w   .res
                 move.l  d0,FX_FSTART(a3)
-                move.b  FX_CRUN(a3),FX_XC(a3)   ; the start's entry
-                move.l  d1,FX_XD(a3)            ; 0 and the recut's frame
-                move.b  #1,FX_XN(a3)
+                move.b  FX_CRUN(a3),FX_XR(a3)   ; row F the first tick reads
+                move.w  d1,FX_XD(a3)            ; the recut's frame less s
+                move.b  #XN_LIST,FX_XN(a3)
                 moveq   #7,d0
                 rts
 
@@ -166,26 +176,76 @@ sub('buffer.S', '''.open:          cmp.b   #XN_MOST,FX_XN(a3)
                 XDAY
 ''', '''.open:          cmp.b   #XN_MOST,FX_XN(a3)
                 bcc.w   .full                   ; full, or a start not read
-                BXROOM  .res
+.room:          BXROOM  .res
                 XDAY
 ''')
+sub('buffer.S', '''                moveq   #0,d0                   ; the entry's frame less s
+                move.b  FX_XN(a3),d0            ; (ymxr_bfol)
+                add.w   d0,d0
+                move.w  d1,FX_XD(a3,d0.w)
+''', '''                moveq   #XN_LIST-1,d0           ; the entry's frame less s
+                and.b   FX_XN(a3),d0            ; (ymxr_bfol)
+                add.w   d0,d0
+                move.w  d1,FX_XD(a3,d0.w)
+''')
+
+# bfol .add: the index past XN_LIST
+sub('buffer.S', '''.add:           moveq   #0,d0                   ; the entry's kept cut, after
+                move.b  FX_XN(a3),d0            ; its frame less s
+                bmi.s   .out                    ; a start in its frame
+                move.b  FX_CUT(a3),FX_XC(a3,d0.w)
+''', '''.add:           moveq   #0,d0                   ; the entry's kept cut, after
+                move.b  FX_XN(a3),d0            ; its frame less s
+                bmi.s   .out                    ; a start in its frame
+                and.b   #XN_LIST-1,d0           ; a start's recuts
+                move.b  FX_CUT(a3),FX_XC(a3,d0.w)
+''')
+
+# bxrun: the entries past XN_LIST
+sub('buffer.S', '''; more past the start, and after another source's start. d1 kept; d0
+; clobbered.
+ymxr_bxrun:''', '''; more past the start, and after another source's start. The recuts of
+; a start the model has not read, XN_LIST plus the entries (ymxr_bxsel),
+; are a list as any other. d1 kept; d0 clobbered.
+ymxr_bxrun:''')
+sub('buffer.S', '''                cmp.b   #XN_MOST,FX_XN(a3)
+                bcc.w   ymxr_bres               ; full
+                move.l  d1,-(sp)
+                XDAY
+                cmp.l   #65535,d1
+                bhi.s   .far
+                moveq   #0,d0
+                move.b  FX_XN(a3),d0
+                move.b  #XC_SELECT,FX_XC(a3,d0.w)
+''', '''                moveq   #XN_LIST-1,d0
+                and.b   FX_XN(a3),d0            ; the entries
+                cmp.b   #XN_MOST,d0
+                bcc.w   ymxr_bres               ; full
+                move.l  d1,-(sp)
+                XDAY
+                cmp.l   #65535,d1
+                bhi.s   .far
+                moveq   #XN_LIST-1,d0
+                and.b   FX_XN(a3),d0
+                move.b  #XC_SELECT,FX_XC(a3,d0.w)
+''')
+
 
 # buffer.S: the resolve computes T where the first entry is in frame s
 sub('buffer.S', '''; After another source's start FX_MARK is 0. Every register kept.
-ymxr_bres:''', '''; After another source's start FX_MARK is 0. Where the first entry is in
-; frame s, the start's cut of a start the model has not read (ymxr_bxsel),
-; T is computed first, for the select and the count as ymxr_mone computes
-; it under FX_KEY, FX_XR is that cut and FPH 0, as ymxr_bfol writes them
-; for the first entry of a start's following on a counted kind. Every
-; register kept.
+ymxr_bres:''', '''; After another source's start FX_MARK is 0. Where the record lists the
+; recuts of a start the model has not read, XN_LIST plus the entries
+; (ymxr_bxsel), T is computed first, for the select and the count as
+; ymxr_mone computes it under FX_KEY, and FPH is 0, as ymxr_bfol writes
+; it for the first entry of a start's following. Every register kept.
 ymxr_bres:''')
 sub('buffer.S', '''                bmi.w   .start                  ; a start not read yet
                 move.l  d0,-(sp)                ; n
                 moveq   #-1,d0                  ; L over T: Lq at 4(sp), -1
 ''', '''                bmi.w   .start                  ; a start not read yet
                 move.l  d0,-(sp)                ; n
-                tst.w   FX_XD(a3)
-                bne.s   .tkey                   ; T known
+                cmp.b   #XN_LIST,FX_XN(a3)
+                bcs.s   .tkey                   ; T known
 ymxr_bstl       equ     *
                 move.l  (a3),d1                 ; the select and the count
                 and.l   #$FFFF00,d1             ; against FX_KEY
@@ -206,12 +266,20 @@ ymxr_bstl       equ     *
                 move.w  #256,d2
 .tcount:        mulu    d2,d1
                 move.w  d1,FX_T(a3)
-.tkey0:         move.b  FX_XC(a3),FX_XR(a3)     ; P0 row F of the start's cut
+.tkey0:
                 .if     YMXR_DEFER
                 clr.l   FX_FPH(a3)              ; tick 0 at its play call
                 .endif
 .tkey:          moveq   #-1,d0                  ; L over T: Lq at 4(sp), -1
 ''')
+sub('buffer.S', '''                moveq   #0,d6
+                move.b  FX_XN(a3),d6
+                subq.w  #1,d6                   ; the entries less 1
+''', '''                moveq   #XN_LIST-1,d6
+                and.b   FX_XN(a3),d6
+                subq.w  #1,d6                   ; the entries less 1
+''')
+
 
 for f, s in texts.items():
     open(P + f, 'w').write(s)
