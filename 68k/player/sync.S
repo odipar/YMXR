@@ -1531,7 +1531,13 @@ ymxr_slots:     ds.b    4*SLOT
 ; filled. In a tune that copies from frame the call is of ymxr_pfirstc,
 ; and each slot has the offset of the voice's fine frame value from
 ; ymxr_bbase and the two frame values after it, which go into
-; ymxr_afv as well. a1, a2 and a4 kept.
+; ymxr_afv as well. Where the model has a start pending on the timer, the
+; slot's address has bit 0 set, and the vector, the current length's
+; word and the row's come before the immediate, and the call is of
+; ymxr_pfirstp, or ymxr_pfirstcp: the vector read at play picks the row's
+; while it names this handler, the start not performed, as the frame
+; above, and the current one otherwise (#473, decision 19). a1, a2 and
+; a4 kept.
 ymxr_sfirst:
                 .if     YMXR_BUFFERED
                 move.l  d6,-(sp)
@@ -1547,9 +1553,9 @@ ymxr_sfirst:
                 lea     WS_FX(a0),a3            ; the effect's record
                 moveq   #0,d2                   ; the effect
 .each:          btst    d2,WS_EFFECTS(a0)
-                beq.s   .next
+                beq.w   .next
                 cmp.b   #SHAPE_SYNCED,FX_SHAPE(a3) ; its handler of a target of
-                bne.s   .next                   ; a sync
+                bne.w   .next                   ; a sync
                 lea     ymxr_at_synced(pc),a5
                 move.w  d2,d0
                 add.w   d0,d0
@@ -1566,7 +1572,11 @@ ymxr_sfirst:
                 tst.b   36(a5,d2.w)             ; a start since the frame before:
                 sf      36(a5,d2.w)             ; the row's length, in d1
                 bne.s   .first
-                move.b  14(a4,d0.w),d1          ; the current length less 1
+                .if     YMXR_DEFER
+                tst.b   FX_PENDING(a3)
+                bne.s   .pend
+                .endif
+.now:           move.b  14(a4,d0.w),d1          ; the current length less 1
                 add.w   d1,d1
 .first:         move.w  (a5,d1.w),(a6)+         ; the first word
                 move.w  d5,(a6)+                ; and its immediate
@@ -1602,6 +1612,33 @@ ymxr_sfirst:
 .done:          lea     ymxr_sfv(pc),a3
                 move.l  (sp)+,d6
                 rts
+                .if     YMXR_DEFER
+; A start pending in the model: the slot marked, the vector, and the
+; current length's first word before the row's (ymxr_ppend), and the call
+; aimed at the routine that reads them.
+.pend:          bset    #0,-1(a6)
+                move.l  a5,-(sp)
+                movea.l d6,a5
+                move.w  #(ymxr_pfirstp-ymxr_bbase)&$FFFF,-2(a5)
+                .if     YMXR_MAP
+                tst.b   WS_EFFECTS(a0)          ; copy from frame
+                bpl.s   .vec
+                move.w  #(ymxr_pfirstcp-ymxr_bbase)&$FFFF,-2(a5)
+.vec:
+                .endif
+                lea     ymxr_timers(pc),a5
+                lsl.w   #3,d2
+                move.w  (a5,d2.w),(a6)+         ; the vector
+                lsr.w   #3,d2
+                movea.l (sp)+,a5
+                move.w  d1,-(sp)                ; the row's
+                moveq   #0,d1
+                move.b  14(a4,d0.w),d1          ; the current length less 1
+                add.w   d1,d1
+                move.w  (a5,d1.w),(a6)+         ; its first word
+                move.w  (sp)+,d1
+                bra.w   .first
+                .endif
 
 ; The stretch of ymxr_sfirst at play, which the frame's code calls with
 ; each slot after the call, the address of the handler's first word,
@@ -1619,6 +1656,44 @@ ymxr_pfirst:    movea.l (sp)+,a2
                 bra.s   .slot
 .end:           move.w  (sp)+,sr
                 jmp     (a2)
+                .if     YMXR_DEFER
+; The same where the model has a start pending: a slot whose address has
+; bit 0 set has the vector and two first words (ymxr_ppend).
+ymxr_pfirstp:   movea.l (sp)+,a2
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+.slot:          move.l  (a2)+,d0
+                beq.s   .end
+                movea.l d0,a1
+                lsr.b   #1,d0
+                bcs.s   .pend
+                move.w  (a2)+,(a1)
+.imm:           move.w  (a2)+,TWS_ROWL-TWS_FIRST(a1)
+                bra.s   .slot
+.pend:          bsr.s   ymxr_ppend
+                bra.s   .imm
+.end:           move.w  (sp)+,sr
+                jmp     (a2)
+
+; A slot of a start pending in the model, a1 the address with bit 0 set
+; and a2 at the vector: the row's first word where the vector names this
+; handler, the start not performed, and otherwise the current length's,
+; written; a2 past both words. d0 clobbered.
+ymxr_ppend:     subq.l  #1,a1                   ; the first word's address
+                move.l  a1,-(sp)
+                movea.w (a2)+,a1                ; the vector
+                move.l  (a1),d0                 ; the handler it names
+                movea.l (sp)+,a1
+                sub.l   a1,d0
+                add.l   #TWS_FIRST,d0
+                beq.s   .row                    ; this handler's
+                move.w  (a2),(a1)               ; performed: the current
+                addq.l  #4,a2                   ; length's
+                rts
+.row:           move.w  2(a2),(a1)              ; pending: the row's
+                addq.l  #4,a2
+                rts
+                .endif
                 .if     YMXR_MAP
 ; The same in a tune that copies from frame, with each slot's frame
 ; values after its two words: the fine frame value's offset from
@@ -1640,6 +1715,29 @@ ymxr_pfirstc:   movea.l (sp)+,a2
                 bra.s   .slot
 .end:           move.w  (sp)+,sr
                 jmp     (a2)
+                .if     YMXR_DEFER
+; The same where the model has a start pending (ymxr_pfirstp).
+ymxr_pfirstcp:  movea.l (sp)+,a2
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+.slot:          move.l  (a2)+,d0
+                beq.s   .end
+                movea.l d0,a1
+                lsr.b   #1,d0
+                bcs.s   .pend
+                move.w  (a2)+,(a1)
+.imm:           move.w  (a2)+,TWS_ROWL-TWS_FIRST(a1)
+                move.w  (a2)+,d0                ; the fine frame value
+                move.b  (a2),TWS_W4-TWS_FIRST(a1)
+                move.b  (a2)+,(a4,d0.w)
+                move.b  (a2),TWS_W5-TWS_FIRST(a1)
+                move.b  (a2)+,FV_STRIDE(a4,d0.w)
+                bra.s   .slot
+.pend:          bsr.w   ymxr_ppend
+                bra.s   .imm
+.end:           move.w  (sp)+,sr
+                jmp     (a2)
+                .endif
                 .endif
                 .else
                 movem.l d6-d7/a1/a6,-(sp)

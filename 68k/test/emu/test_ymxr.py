@@ -10080,9 +10080,13 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
         # the installer of a start it has pending where the model makes
         # the switch in frame at, through a spare vector, and a timer the
         # model has stopped, which a tick stops, is stopped in the plain
-        # core's register too.
+        # core's register too. A start the model reads later (#473,
+        # decision 19) stops at the halt the rig computes for it
+        # (TickModel.select), after the followings of the frames before.
         if not model.defers or not 0 < at < len(model.heads):
             return
+        wrote = model.follow()
+        assert wrote is None, "%s %s" % (name, wrote)
         for e in range(4):
             now = model.heads[at][e]
             pending = one.byte(BUFFERED_WS + equate("WS_FX", plain[1])
@@ -10092,7 +10096,7 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
                     and now["FX_PF"] == at:
                 one.mu.mem_write(SPARE, struct.pack(">I", CODE + plain[1]["ymxr_inst%d" % e]))
                 one.interrupt(SPARE)
-            if tune.effects >> e & 1 and not now["FX_SELECT"] & 7:
+            if tune.effects >> e & 1 and not model.select(at, e) & 7:
                 ctrl, shift = TIMER[e]["ctrl"], TIMER[e]["shift"]
                 byte = one.mu.mem_read(ctrl, 1)[0]
                 one.mu.mem_write(ctrl, bytes([byte & ~(7 << shift) & 0xFF]))
@@ -10197,6 +10201,11 @@ class TickModel:
     installer makes is in the frame the model's pass makes it in: in the
     head of the frame after the tick, the pending byte clear and that frame
     in FX_PF (#473 stage 4; buffer.S, ymxr_mpf).
+    With the lookup the first read that sets later frames follows a start
+    (#473, decision 19; buffer.S, ymxr_bres): the rig computes the start's
+    following from the period and the source, and reads each resolve of a
+    start against it. A recut can list the recuts of such a start
+    (ymxr_bxsel), whose resolve the rig reads as a resolve of recuts.
     Each read of a select by the frame code before the frame writes it, in
     every effect whose timer is claimed, is against the timer's state, 0
     where it is stopped: a read of another state is the warning of the
@@ -10210,7 +10219,10 @@ class TickModel:
     def __init__(self, m, symbols, tune):
         self.m, self.tune = m, tune
         self.defers = "FX_PF" in symbols
-        self.fields = self.FIELDS + (("FX_PENDING", "FX_PF") if self.defers else ())
+        # with decision 19 a start the model reads later (lazy)
+        self.lazy = "ymxr_bstq" in symbols
+        self.fields = self.FIELDS + (("FX_PENDING", "FX_PF") if self.defers else ()) \
+            + (("FX_XN", "FX_FSTART", "FX_COUNT") if self.lazy else ())
         self.at = {f: equate(f, symbols) for f in self.fields + ("FX_SIZE", "WS_FX", "WS_L",
                                                                  "WS_LF", "WS_EARLY")}
         self.heads = []                 # by the serial of the frame prepared
@@ -10238,6 +10250,12 @@ class TickModel:
         self.gaps = self.later = self.refollowed = self.resolved = 0
         self.deferred = self.performed = 0
         self.performs = [[] for _ in range(4)]  # the times of the frame's switches
+        # the starts the model reads later, by (effect, s + 1): each
+        # (frame, rows, T, halt, cut, shape) and each resolve's record
+        self.later_starts, self.start_reads = {}, {}
+        self.start_halts = {}           # the halt of each, by the same key
+        self.read_later = self.ended_unread = 0
+        self.suspended = False
         # by effect, the cycles by which the timer's ticks are past the
         # model's, in 1/65,536 of a cycle: 0, the play calls L apart
         # (HostModel moves them)
@@ -10255,7 +10273,7 @@ class TickModel:
             self.inside = False
 
         def access(mu, kind, address, size, value, e):
-            if self.inside and self.first[-1][e] is None:
+            if self.inside and not self.suspended and self.first[-1][e] is None:
                 self.first[-1][e] = "w" if kind == UC_MEM_WRITE else m.byte(address)
         m.mu.hook_add(UC_HOOK_CODE, left, begin=CODE + symbols["ymxr_bread"],
                       end=CODE + symbols["ymxr_bread"])
@@ -10274,6 +10292,18 @@ class TickModel:
             if halt and bytes(m.mu.mem_read(CODE + at, 2)) == b"\x02\x38"}
         for at, e in halts.items():
             m.mu.hook_add(UC_HOOK_CODE, self._halt, user_data=e, begin=at, end=at)
+        # the resolve of a start the model reads later, to the end of the
+        # resolve (_resolve), its reads of the select left out of the
+        # frame code's (#473, decision 19)
+        if self.lazy:
+            def suspend(mu, address, size, data):
+                self.suspended = True
+            for label in ("ymxr_bsts", "ymxr_bstl"):
+                m.mu.hook_add(UC_HOOK_CODE, suspend, begin=CODE + symbols[label],
+                              end=CODE + symbols[label])
+            for label in ("ymxr_bstq", "ymxr_bste", "ymxr_bstl"):
+                m.mu.hook_add(UC_HOOK_CODE, self._start_read, user_data=label[-1],
+                              begin=CODE + symbols[label], end=CODE + symbols[label])
         # each installer's first instruction: a switch (ticks.S, INSTALL)
         for e in range(4) if self.defers else ():
             at = CODE + symbols["ymxr_inst%d" % e]
@@ -10284,7 +10314,7 @@ class TickModel:
         records = []
         for e in range(4):
             r = BUFFERED_WS + at["WS_FX"] + e * at["FX_SIZE"]
-            records.append({f: (m.long if f in self.LONGS + ("FX_PF",) else m.word
+            records.append({f: (m.long if f in self.LONGS + ("FX_PF", "FX_FSTART") else m.word
                                 if f in self.WORDS else m.byte)(r + at[f])
                             for f in self.fields})
         self.heads.append(records)
@@ -10300,6 +10330,18 @@ class TickModel:
         e = (r - BUFFERED_WS - at["WS_FX"]) // at["FX_SIZE"]
         self.resolves.setdefault(len(self.heads) - 1, []).append(
             (e, self.m.byte(r + at["FX_SELECT"])))
+        self.suspended = False
+
+    def _start_read(self, mu, address, size, kind):
+        # the end of a start's resolve, a3 the record: q where the model
+        # follows the start, e where the start ends the following, and l
+        # where the record lists the start's recuts, before T
+        at = self.at
+        r = mu.reg_read(UC_M68K_REG_A3)
+        e = (r - BUFFERED_WS - at["WS_FX"]) // at["FX_SIZE"]
+        record = {f: (self.m.long if f in self.LONGS + ("FX_PF", "FX_FSTART") else self.m.word
+                      if f in self.WORDS else self.m.byte)(r + at[f]) for f in self.fields}
+        self.start_reads[(e, record["FX_FSTART"])] = (kind, record)
 
     def _halt(self, mu, address, size, e):
         if self.timers is not None:
@@ -10468,6 +10510,11 @@ class TickModel:
             f, e, n, cut = self.pending.pop(0)
             R = self.tune.sources[n][1]
             record = self.heads[f + 1][e]
+            if self.lazy and record["FX_MARK"] == self.recuts and record["FX_XN"] == 0xFF:
+                wrong = self.start_later(f, e, n, cut, record, period)
+                if wrong:
+                    return wrong
+                continue
             T = record["FX_T"]
             # a source whose last tick is in its first frame halts before
             # the next advance, which clears the mark and the select
@@ -10506,6 +10553,10 @@ class TickModel:
                 self.place[e] = self.tune.cuts[cut - 1][0] if cut and \
                     4 <= record["FX_SHAPE"] <= 10 else 0
             self.followed += 1
+        for key in sorted(set(self.later_starts) & set(self.start_reads)):
+            wrong = self.start_read(key)
+            if wrong:
+                return wrong
         while self.refollows and self.refollows[0][0] + 1 < len(self.heads):
             f, e = self.refollows.pop(0)
             self.shape[e] = self.heads[f + 1][e]["FX_SHAPE"]
@@ -10528,6 +10579,86 @@ class TickModel:
                                g - 1, e, record["FX_FHALT"], record["FX_FSTOP"], J, halt)
                 self.refollowed += 1
             self.seen += 1
+        return None
+
+    PRESCALERS = (4, 10, 16, 50, 64, 100, 200)
+
+    def start_later(self, f, e, n, cut, record, period):
+        """A start in frame f the model reads later (#473, decision 19):
+        its following as follow computes it, T the timer's period where the
+        rig fires the ticks and otherwise the prescaler times the count in
+        the record, kept for the resolve's record (start_read). A failure's
+        text, or None."""
+        select, count = record["FX_SELECT"] & 7, record["FX_COUNT"] or 256
+        T = period[e] if period is not None else \
+            self.PRESCALERS[select - 1] * count if select else 0
+        rows = self.stop_row(n, record["FX_SHAPE"], cut)
+        first = f * self.L + T * 65536
+        last = first + rows * T * 65536
+        halt = last // self.L + 1
+        if self.last[e] == f:
+            self.follows[e] = (rows + 1, T * 65536, first, last)
+            self.running[e] = cut
+            self.shape[e] = record["FX_SHAPE"]
+            self.place[e] = self.tune.cuts[cut - 1][0] if cut and \
+                4 <= record["FX_SHAPE"] <= 10 else 0
+        for key in sorted(k for k in self.later_starts if k[0] == e):
+            if key in self.start_reads:
+                wrong = self.start_read(key)
+                if wrong:
+                    return wrong
+            else:
+                del self.later_starts[key]      # this start ends it unread
+                self.ended_unread += 1
+        self.later_starts[(e, f + 1)] = (f, rows, T, halt, cut, record["FX_SHAPE"])
+        self.start_halts[(e, f + 1)] = halt
+        self.followed += 1
+        self.read_later += 1
+        return None
+
+    def select(self, f, e):
+        """Effect e's select in the head of frame f; of a start the model
+        reads later (#473, decision 19), 0 from the halt start_later
+        computes, which a recut moves (refollow). The head's FX_FHALT and
+        FX_FSTART are WS_LEFT and WS_NEXT at the start, frame s, the key's s
+        + 1 (buffer.S, ymxr_bsts), and where the record lists recuts
+        FX_FSTART is s + 1 (ymxr_bxsel)."""
+        record = self.heads[f][e]
+        if self.lazy and record["FX_MARK"] == self.recuts:
+            s = ((record["FX_FHALT"] | 0xFF000000) + record["FX_FSTART"]) & 0xFFFFFFFF
+            key = (e, s + 1) if record["FX_XN"] == 0xFF else (e, record["FX_FSTART"])
+            halt = self.start_halts.get(key)
+            if halt is not None and f >= halt:
+                return 0
+        return record["FX_SELECT"]
+
+    def start_read(self, key):
+        """The resolve of a start the model reads later against its
+        following (later): the period, the row that stops the timer where
+        WS_EARLY is set, and the halt; a resolve that ends the following
+        halts in the frame after the start. A failure's text, or None."""
+        f, rows, T, halt, cut, shape = self.later_starts.pop(key)
+        kind, record = self.start_reads.pop(key)
+        e = key[0]
+        if self.loose[e] and self.last[e] == f:
+            return None                 # a row changed the timer, pass 3b
+        if kind == "l":
+            return None                 # read as a resolve of recuts
+        if kind == "e":
+            if record["FX_MARK"] or T and halt != f + 1:
+                return "frame %d, effect %d: a resolve that ends the following, the mark" \
+                       " %02X, and for row %d and T %d the halt in frame %d" % (
+                           f, e, record["FX_MARK"], rows, T, halt)
+            return None
+        if record["FX_T"] != T:
+            return "frame %d, effect %d: the resolve's period %d, and the timer's %d" % (
+                f, e, record["FX_T"], T)
+        if self.early and not (cut and 4 <= shape <= 10) and record["FX_FSTOP"] != rows:
+            return "frame %d, effect %d: the resolve's row %d, and the source's %d" % (
+                f, e, record["FX_FSTOP"], rows)
+        if record["FX_FHALT"] != halt or record["FX_FROM"] != record["FX_FIRST"]:
+            return "frame %d, effect %d: the resolve's halt in frame %d, and for row %d and T" \
+                   " %d the halt in frame %d" % (f, e, record["FX_FHALT"], rows, T, halt)
         return None
 
     def refollow(self, f, e):
@@ -10560,6 +10691,8 @@ class TickModel:
         last = first + (J - 1) * T
         self.follows[e] = (J, T, first, last)
         self.refollows.append((f, e))
+        if (e, self.last[e] + 1) in self.start_halts:
+            self.start_halts[(e, self.last[e] + 1)] = last // self.L + 1
 
     def check(self, f, fired):
         """Frame f played and its ticks fired, fired the count by effect:
@@ -10615,6 +10748,10 @@ class TickModel:
         later = "" if not d[0] else (
             "; %d deferred starts, %d switches in the model's frame" % tuple(d) if ticked
             else "; %d deferred starts" % d[0])
+        r = [sum(one.read_later for one in models), sum(one.ended_unread for one in models)]
+        if r[0]:
+            later += "; the model reads %d of the starts at a later read (#473, decision" \
+                " 19), and %d of them end unread" % tuple(r)
         if not ticked:
             return ("the model of the ticks follows %d starts of a source that plays once as"
                     " the starts set it and refollows %d resolves of recuts, and %d starts of"

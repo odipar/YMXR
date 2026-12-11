@@ -230,8 +230,8 @@ ymxr_clentry:   moveq   #0,d1
                 lea     WS_FX(a0),a3            ; (sync.S, SBUSY), and ends
                 adda.w  d0,a3                   ; the list of recuts with the
                 cmp.b   #MARK_RECUTS,FX_MARK(a3)    ; running cut the list
-                bne.s   .clear                  ; resolves (buffer.S,
-                bsr.w   ymxr_bres               ; ymxr_bres)
+                bne.s   .clear                  ; resolves, as at a stop
+                bsr.w   ymxr_bstop              ; (buffer.S, ymxr_bstop)
 .clear:         clr.b   FX_SELECT(a3)
                 .else
                 lea     WS_FX+FX_SELECT(a0),a3  ; (sync.S, SBUSY)

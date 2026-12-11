@@ -449,7 +449,12 @@ YMXR_init:
 .nolinkenv:     dbra    d2,.linkenv
                 ENDPIECE envelope_1
                 PIECE   countedthree_1
+                .if     YMXR_BUFFERED&YMXR_MAP
+                lea     ymxr_tick0(pc),a5       ; ymxr_cwide0 is past the
+                adda.w  #ymxr_cwide0-ymxr_tick0,a5 ; reach of a displacement
+                .else
                 lea     ymxr_cwide0(pc),a5
+                .endif
                 adda.w  d6,a5
                 move.b  ymxr_k_countedthree+1(pc),d4
                 moveq   #3,d2

@@ -82,6 +82,22 @@
                 .endm
                 .endif
 
+; A row that changes the timer of the record \fx, where the record is of
+; a start the model has not read (emits.S, EMARK): the start resolved
+; first, at the rate it started with (#473, decision 19; buffer.S,
+; ymxr_bres). a3 clobbered.
+                .macro  ECOUNT  fx
+                .if     YMXR_BUFFERED&YMXR_MAP
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                bne.s   .c\~
+                tst.b   \fx+FX_XN(a0)
+                bpl.s   .c\~
+                lea     \fx(a0),a3
+                bsr.w   ymxr_bres
+.c\~:
+                .endif
+                .endm
+
 ; One effect: the target kept, the source started or stopped, the timer's
 ; count and select written, with the timer's and the place's reset. Its
 ; frame code is pieces: the head, \{eff}_1, up to the branch that tells
@@ -109,6 +125,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_count:
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
+                ECOUNT  \fx
                 .if     YMXR_BUFFERED
                 .if     YMXR_DEFER
                 ANEW    \fx                     ; a new count, the anchor
@@ -271,7 +288,7 @@ q\{ct}:         bra.w   \{tick}_done
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
                 .endif                          ; writes are appended
                 bclr    #5,d2
-                bra.w   \{tick}_rate
+                bra.w   \{tick}_rated
 
 ; A start of a source of several columns (SPEC.md 3.1.3), in the routine
 ; every effect shares: the effect alone is here, since the branch
@@ -285,7 +302,7 @@ q\{ct}:         bra.w   \{tick}_done
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
                 .endif                          ; writes are appended
                 bclr    #5,d2
-                bra.w   \{tick}_rate
+                bra.w   \{tick}_rated
 
 ; The cell separates the two shapes: -1 two rows alternating, -2 one
 ; row repeating. Init drops this test where the tune uses one of the two
@@ -373,7 +390,7 @@ q\{ct}:         bra.w   \{tick}_done
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
                 .endif                          ; writes are appended
                 bclr    #5,d2
-                bra.w   \{tick}_rate
+                bra.w   \{tick}_rated
                 EENDPIECE square,_3,\fx
 
 ; A source of one row: the row into the handler's immediate. The
@@ -401,7 +418,7 @@ q\{ct}:         bra.w   \{tick}_done
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
                 .endif                          ; writes are appended
                 bclr    #5,d2
-                bra.w   \{tick}_rate
+                bra.w   \{tick}_rated
                 EENDPIECE one,_3,\fx
                 .if     YMXR_MAP
                 EPIECE  cut,_1,\fx
@@ -479,7 +496,7 @@ q\{ct}:         bra.w   \{tick}_done
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
                 .endif                          ; writes are appended
                 bclr    #5,d2
-                bra.w   \{tick}_rate
+                bra.w   \{tick}_rated
                 .if     YMXR_DEFER
 ; A start or a stop in a tune of version 11 that defers a start: a start
 ; reads the cut column first, so an arming captures the kept cut after
@@ -538,7 +555,7 @@ q\{ct}:         bra.w   \{tick}_done
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
                 .endif                          ; writes are appended
                 bclr    #5,d2
-                bra.w   \{tick}_rate
+                bra.w   \{tick}_rated
 ; Remap entry (SPEC.md 1.10.2). Init redirects _unset here for a tune
 ; using lookups. A set mapping column changes current ticks; an unset
 ; one continues to rate processing.
@@ -750,13 +767,14 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
 ; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
-; reset sets it at _sel, after its stop at _rstop. A stop ends the list
-; of recuts with the running cut the list resolves (buffer.S, ymxr_bres).
+; reset sets it at _sel, after its stop at _rstop. A stop resolves the
+; list of recuts for the running cut, and ends a start the model has not
+; read (buffer.S, ymxr_bstop).
                 .if     YMXR_MAP
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 bne.s   .ssel\~
                 lea     \fx(a0),a3
-                bsr.w   ymxr_bres
+                bsr.w   ymxr_bstop
 .ssel\~:
                 .endif
                 clr.b   \fx+FX_SELECT(a0)
@@ -764,7 +782,12 @@ q\{ct}:         bra.w   \{tick}_done
                 andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
                 move.b  #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
                 .endif
-\{tick}_rate:   READ    \cn
+; the count and the select of the row: a row without a start resolves a
+; start the model has not read first (ECOUNT), and a start goes on at
+; _rated
+\{tick}_rate:
+                ECOUNT  \fx
+\{tick}_rated:  READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
                 btst    #6,d2
@@ -827,9 +850,13 @@ q\{ct}:         bra.w   \{tick}_done
                 and.b   #7,d1
                 .if     YMXR_BUFFERED&YMXR_MAP
 ; Where the record lists recuts, the select joins the list as a restart
-; (buffer.S, ymxr_bxrun).
+; (buffer.S, ymxr_bxrun). A start the model has not read, FX_XN XN_START,
+; stays as it is: the select of the start's row is the start's, and a row
+; without a start resolved it at _rate (ECOUNT).
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 bne.s   .sl\~
+                tst.b   \fx+FX_XN(a0)
+                bmi.s   .sl\~
                 lea     \fx(a0),a3
                 bsr.w   ymxr_bxrun
 .sl\~:
@@ -879,10 +906,17 @@ q\{ct}:         bra.w   \{tick}_done
                 tst.b   \fx+FX_SHAPE(a0)
                 beq.s   \{tick}_place
 \{tick}_reset:  bpl.s   \{tick}_done    ; a source of one row is at
-                .if     YMXR_DEFER              ; row 0 and moves no place;
-                movea.l \vector.w,a5            ; with two banks the square
-                .else                           ; is the one the vector
-                lea     \sq(pc),a5              ; names
+                .if     YMXR_BUFFERED           ; row 0 and moves no place;
+                lea     \sq(pc),a5              ; with two banks the square
+                .if     YMXR_DEFER              ; is in the model's bank in
+                adda.w  \fx+FX_BBANK(a0),a5     ; the buffered player, and
+                .endif                          ; otherwise the one the
+                .else                           ; vector names
+                .if     YMXR_DEFER
+                movea.l \vector.w,a5
+                .else
+                lea     \sq(pc),a5
+                .endif
                 .endif
                 .if     YMXR_BUFFERED
                 move.w  #$13FC,(a6)+            ; move.b #row 0,(SQ_VAL).l

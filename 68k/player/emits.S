@@ -120,28 +120,52 @@
 .a\~:
                 .endm
 
+; The head of a followed start with the lookup (EMARK; #473, decision
+; 19): FX_MARK MARK_RECUTS and FX_XN XN_START, WS_NEXT and WS_LEFT in
+; FX_FSTART and FX_FHALT, and \from, the source's first row, in FX_XD;
+; the first read that sets later frames resolves it (buffer.S, ymxr_bres),
+; and a recut can list the start's recuts first (ymxr_bxsel).
+                .macro  EHEAD   from
+                move.b  #MARK_RECUTS,FX_MARK(a3)
+                st      FX_XN(a3)
+                move.l  WS_NEXT(a0),FX_FSTART(a3)
+                move.l  WS_LEFT(a0),FX_FHALT(a3)
+                move.l  \from,FX_XD(a3)
+                .endm
+
 ; A start of a source that plays once, for the model (buffer.S,
-; ymxr_mfol). Where the row resets the timer and the place (bits 7, 6
-; and 5 of the control byte d2), the next advance reads the start: d2 at
-; FX_MARK of the record a3, and 2 added to the high byte of WS_LEFT.
-; Otherwise FX_MARK is 0, which ends the following of the effect.
-                .macro  EMARK
+; ymxr_mfol), \from its first row. Where the row resets the timer and the
+; place (bits 7, 6 and 5 of the control byte d2), the next advance reads
+; the start: d2 at FX_MARK of the record a3, and 2 added to the high byte
+; of WS_LEFT. With the lookup the start writes the head (EHEAD), and an
+; arming, a3 the mirror, writes FX_AMARK and WS_LEFT as before. Otherwise
+; FX_MARK is 0, which ends the following of the effect.
+                .macro  EMARK   from
                 cmp.b   #$E0,d2
                 bcc.s   .f\~
                 clr.b   FX_MARK(a3)
                 bra.s   .m\~
+                .if     YMXR_MAP
+.a\~:           move.b  d2,FX_MARK(a3)
+                addq.b  #2,WS_LEFT(a0)
+                bra.s   .m\~
+.f\~:           tst.b   WS_ARMING(a0)
+                bne.s   .a\~
+                EHEAD   \from
+                .else
 .f\~:           move.b  d2,FX_MARK(a3)
                 addq.b  #2,WS_LEFT(a0)
+                .endif
 .m\~:
                 .endm
 
 ; The loop word of a start's values: LOOPW where d0, the loop cell, is a
 ; row, and \once where the source plays once, whose start the model
-; reads (EMARK).
-                .macro  EWLOOP  once
+; reads (EMARK), \from its first row.
+                .macro  EWLOOP  once,from
                 tst.l   d0
                 bne.s   .l\~
-                EMARK
+                EMARK   \from
                 move.w  #\once,(a6)+
                 bra.s   .d\~
 .l\~:           move.w  #LOOPW,(a6)+

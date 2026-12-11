@@ -359,7 +359,7 @@ ymxr_wstart_handler equ *
                 move.l  #(TW2_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
                 EWDATA  TW2_PTR2,FX_FIRST2,2
                 EWDATA  TW2_PTR1,FX_FIRST,0
-                EWLOOP  TW2_ONCEW
+                EWLOOP  TW2_ONCEW,FX_FIRST(a3)
                 clr.w   (a6)+                   ; the last row's place's offset,
                                                 ; 0 in this handler
                 move.b  #2,FX_SHAPE(a3)
@@ -368,7 +368,7 @@ ymxr_wstart_handler equ *
                 EWDATA  TW3_PTR3,FX_FIRST3,4
                 EWDATA  TW3_PTR2,FX_FIRST2,2
                 EWDATA  TW3_PTR1,FX_FIRST,0
-                EWLOOP  TW3_ONCEW
+                EWLOOP  TW3_ONCEW,FX_FIRST(a3)
                 clr.w   (a6)+
                 move.b  #3,FX_SHAPE(a3)
 ; The vector.
@@ -420,7 +420,7 @@ ymxr_waimed     equ     *
                 .else
                 move.l  d5,(a6)+
                 .endif
-                EWLOOP  TICKC_ONCEW
+                EWLOOP  TICKC_ONCEW,a4
                 move.w  #TICKC_LASTP,(a6)+
                 move.w  d4,(a6)+
                 move.b  #4,FX_SHAPE(a3)
@@ -435,7 +435,7 @@ ymxr_waimed     equ     *
                 move.l  #(TWC_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
                 EWDATA  TWC_PTR2,FX_FIRST2,2
                 EWDATA  TWC_PTR1,FX_FIRST,0
-                EWLOOP  TWC_ONCEW
+                EWLOOP  TWC_ONCEW,FX_FIRST(a3)
                 move.w  (sp)+,d4                ; R
                 move.l  FX_FIRST(a3),d5         ; R - 1 past the first place
                 .if     YMXR_PCREL              ; at row 0
@@ -459,7 +459,7 @@ ymxr_wenv       equ     *
                 EWDATA  TWCT_PTR3,FX_FIRST3,4
                 EWDATA  TWCT_PTR2,FX_FIRST2,2
                 EWDATA  TWCT_PTR1,FX_FIRST,0
-                EWLOOP  TWCT_ONCEW
+                EWLOOP  TWCT_ONCEW,FX_FIRST(a3)
                 move.w  (sp)+,d4                ; R
                 move.l  FX_FIRST(a3),d5         ; R - 1 past the first place
                 .if     YMXR_PCREL              ; at row 0
