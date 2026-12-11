@@ -63,6 +63,17 @@
                 move.w  #\at,(a6)+
                 .endm
 
+; A frame value of copy from frame (copy.S, ymxr_fv): the low byte of
+; data register \dn into the advance's copy at register \rn, ymxr_afv at
+; address register \at (buffer.S), and as move.b #value,d16(a4) into the
+; frame value, which the play call writes.
+                .macro  EFV     rn,dn,at
+                move.b  \dn,\rn(\at)
+                move.w  #$197C,(a6)+
+                move.w  \dn,(a6)+
+                move.w  #ymxr_fv+(\rn*FV_STRIDE)-ymxr_base,(a6)+
+                .endm
+
 ; jsr to(a4): a routine of the play call's (buffer.S).
                 .macro  ECALL   to
                 move.l  #$4EAC0000+\to-ymxr_base,(a6)+

@@ -9755,7 +9755,8 @@ def buffered_names(args, wide):
     conformance kit's, the fixtures under ym/test, the hard sync of
     ym/square-sync and the songs of ym/rhyme, and with -corpus a spread of
     the corpus after them. With -map, the fixtures of mapped_tunes, the
-    twins of UNDEFERRED and the tune of fallback_tune after them, and a
+    twins of UNDEFERRED, the tune of fallback_tune and the fixtures of
+    copy_cases after them, and a
     name that is not a path selects the one of them of that file name, with
     or without .ymxr."""
     made = []
@@ -9765,6 +9766,7 @@ def buffered_names(args, wide):
         made = [at for _, at, _ in mapped_tunes()]
         made += [undeferred(os.path.join(kit, one), work) for one in UNDEFERRED]
         made.append(fallback_tune())
+        made += [at for _, at in copy_cases()]
     if args:
         by_name = {os.path.basename(at): at for at in made}
         by_name.update({name[:-len(".ymxr")]: at for name, at in list(by_name.items())})
@@ -9784,10 +9786,10 @@ def buffered_names(args, wide):
 
 # What bits 4 to 7 of a tune's effects need, and the stage of #473 that
 # adds each to the buffered player. The lookup is in the core with -map
-# from stage 2b. A tune that syncs a voice plays where its effects need
-# none of the four.
+# from stage 2b, and copy from frame from stage 2d. A tune that syncs a
+# voice plays where its effects need none of the four.
 BUFFERED_LATER = ("the deferred start is stage 4's", "the lookup is in the core with -map",
-                  "a cut is stage 2c's", "copy from frame is stage 2d's")
+                  "a cut is stage 2c's", "copy from frame is in the core with -map")
 
 def host_length(rate):
     """L in 1/65,536 of a cycle: -length's; with -hostc 0, what a host that
@@ -9814,7 +9816,7 @@ def buffered_pair(path, work, plain, buffered, frames):
     machines, the buffered core's ring frames frames, or the ring of two
     slots in the workspace where frames is 0. Where the tune is left out,
     the reason: the buffered player leaves out a tune with bits 4 to 7 of
-    its effects (BUFFERED_LATER), bit 5 alone with -map, and the rig a
+    its effects (BUFFERED_LATER), bits 5 and 7 alone with -map, and the rig a
     file of another format and a tune the binder or the plain core's init
     rejects. On a PC-relative core the page area of fallback_tune's tune is past the
     tune, as fallbacks places it: an area before the tune fills the reach
@@ -9831,7 +9833,7 @@ def buffered_pair(path, work, plain, buffered, frames):
         return "the binder rejects it"
     tune = Tune(bound, work)
     later = [BUFFERED_LATER[b - 4] for b in range(4, 8)
-             if tune.effects >> b & 1 and not (b == 5 and MAP)]
+             if tune.effects >> b & 1 and not (b in (5, 7) and MAP)]
     if later:
         return ", ".join(later)
     AREA_AFTER = PCREL and path in _FALLBACK.values()
@@ -9977,6 +9979,40 @@ def advance_runs(names):
                TickModel.summary(models, ticked=False)))
 
 
+def copy_state(m, symbols):
+    """Copy from frame on machine m after a play call (copy.S): the frame
+    values of R0 to R13, and for each effect whose vector is at an entry
+    of its handler of copy from frame (ymxr_cx0 to ymxr_cx3), the entry,
+    0 to 2, and the immediates of the slots from it; None for another
+    vector."""
+    mu = m.mu
+    fv, stride = CODE + symbols["ymxr_fv"], equate("FV_STRIDE", symbols)
+    values = b"".join(bytes(mu.mem_read(fv + r * stride, 1)) for r in range(14))
+    size, w3 = equate("CX_SIZE", symbols), equate("CX_W3", symbols)
+    entry, step = (equate("CX_E3", symbols), equate("CX_ESTEP", symbols)) if PERF else (w3, 8)
+    aimed = []
+    for i in range(4):
+        cx = CODE + symbols["ymxr_cx%d" % i]
+        vector = long_at(bytes(mu.mem_read(TIMER[i]["vector"], 4)), 0)
+        k, off = divmod(vector - cx - entry, step)
+        if not cx <= vector < cx + size or off or not 0 <= k < 3:
+            aimed.append(None)
+            continue
+        aimed.append((k, b"".join(bytes(mu.mem_read(cx + w3 + 8 * j + 2, 4))
+                                  for j in range(k, 3)).hex()))
+    return values.hex(), aimed
+
+
+def copy_differs(tune, one, plain, other, buffered):
+    """copy_state of the plain machine one and the buffered machine other,
+    where they differ in a tune that copies from frame, or None."""
+    if not tune.effects & 0x80:
+        return None
+    first, then = copy_state(one, plain), copy_state(other, buffered)
+    return None if first == then else "the frame values and the handlers of copy from" \
+        " frame %r against %r" % (first, then)
+
+
 def advance_tune(name, path, work, plain, buffered, pair, most, models):
     """advance_runs of one tune, the pair buffered_pair returns, most
     frames at most: the largest slot. Each run's model of the ticks
@@ -9998,6 +10034,8 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
         assert (first, one.psg, one.mfp) == (then, other.psg, other.mfp), \
             "%s frame %d: %r against %r" % (name, at, (first, one.psg[:6], one.mfp[:6]),
                                             (then, other.psg[:6], other.mfp[:6]))
+        copied = copy_differs(tune, one, plain[1], other, buffered[1])
+        assert copied is None, "%s frame %d: %s" % (name, at, copied)
         wrote = model.follow()
         assert wrote is None, "%s %s" % (name, wrote)
         return first == 0xFFFFFFFF
@@ -10571,6 +10609,10 @@ def ticked_runs(names):
                     wrote = "frame %d: %r against %r" % (
                         frame, (first, expected[:6], one.mfp[:6]),
                         (then, other.psg[:6], other.mfp[:6]))
+                    break
+                copied = copy_differs(tune, one, plain[1], other, buffered[1])
+                if copied:
+                    wrote = "frame %d: %s" % (frame, copied)
                     break
                 if tune.syncs:
                     gaps, others = gaps_of(one, other)

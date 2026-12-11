@@ -426,6 +426,14 @@ ymxr_cbit:      sub.l   a6,d5
 ; row sets has the byte the frame writes, masked to the register's width,
 ; as its frame value, and the frame writes it to the chip where its bit of
 ; d3 is 0.
+;
+; The buffered player reads the select the frames left in the effect's
+; record, under the select mask the claims set (sync.S, SBUSY), and its
+; handler of a target of a sync, whose shape is SHAPE_SYNCED (buffer.S,
+; ymxr_bshapes), as two columns. It keeps the registers of the ticks in
+; d3's high word and the register block's count in its low word, the
+; frame values in ymxr_afv at a4, and appends each frame value to the
+; frame's code (columns.S, KFV).
 ymxr_cregs:     move.l  a6,-(sp)
                 lea     ymxr_fv(pc),a6
 ; The registers change with a row that sets a column of an effect, which
@@ -454,10 +462,17 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 moveq   #3,d4
 .fx:            btst    d4,WS_EFFECTS(a0)
                 beq.s   .next
+                .if     YMXR_BUFFERED
+                tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
+                beq.s   .next
+                tst.b   6(a5)                   ; the mask, 0 where the timer
+                beq.s   .next                   ; is unclaimed
+                .else
                 movea.w 2(a5),a3                ; the timer's control register
                 move.b  (a3),d5
                 and.b   6(a5),d5                ; its select, 0 where stopped
                 beq.s   .next
+                .endif
                 movea.l a4,a3
                 .if     YMXR_DEFER
                 tst.b   FX_PENDING(a4)
@@ -481,6 +496,10 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 beq.s   .two
                 cmp.b   #8,d5
                 beq.s   .two
+                .if     YMXR_BUFFERED
+                cmp.b   #SHAPE_SYNCED,d5
+                beq.s   .two
+                .endif
                 cmp.b   #3,d5
                 beq.s   .three
                 cmp.b   #6,d5
@@ -498,8 +517,17 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 dbra    d4,.fx
                 move.w  d3,ymxr_cmask-ymxr_fv(a6)
                 move.b  #$8F,ymxr_xnew-ymxr_fv(a6)  ; the effects to test
-ymxr_csteps:    movea.l a6,a3                   ; the frame values
+ymxr_csteps:
+                .if     YMXR_BUFFERED
                 movea.l (sp)+,a6
+                swap    d3
+                clr.w   d3                      ; the block's count
+                lea     BS_WORDS(a2),a3         ; the register block
+                lea     ymxr_afv(pc),a4         ; the frame values
+                .else
+                movea.l a6,a3                   ; the frame values
+                movea.l (sp)+,a6
+                .endif
                 KTONE   _0,_1,$0000,$0100,0,1
                 KTONE   _2,_3,$0200,$0300,2,3
                 KTONE   _4,_5,$0400,$0500,4,5
@@ -513,28 +541,32 @@ ymxr_cnoise:    KWRITE  _6,$0600,6,$1F
                 KREAD   _7
                 bpl.s   .no7
                 or.b    #YM_PORTS,d1
-                move.b  d1,7*FV_STRIDE(a3)
-                btst    #7,d3
+                KFV     7,d1
+                KBIT    7
                 beq.s   .ch7
                 CPUT    7,d1
                 bra.s   .no7
 .ch7:           move.w  #$0700,d0
                 move.b  d1,d0
-                movep.w d0,(a2)
+                YMW     d0
 .no7:           tst.b   d2
                 bpl.s   .played
                 move.b  d2,d0
                 and.b   #$0F,d0
-                move.b  d0,13*FV_STRIDE(a3)
-                btst    #13,d3
+                KFV     13,d0
+                KBIT    13
                 beq.s   .ch13
                 CPUT    13,d0
                 bra.s   .played
 .ch13:          move.w  #$0D00,d1
                 move.b  d2,d1
-                movep.w d1,(a2)
-.played:        bsr.w   ymxr_cxon               ; the handlers of copy from
-                bra.w   ymxr_played             ; frame, after the frame values
+                YMW     d1
+                .if     YMXR_BUFFERED
+.played:        bsr.w   ymxr_bcxon              ; the handlers of copy from
+                .else                           ; frame, after the frame values
+.played:        bsr.w   ymxr_cxon
+                .endif
+                bra.w   ymxr_played
 
 ; The read sites of ymxr_cregs, as the frame's are written (ymxr_col), and
 ; each effect's read at the head of the paths of a row that sets its
@@ -554,23 +586,36 @@ ymxr_copysites: movem.l d0-d4/a1/a3/a5,-(sp)
                 bsr     ymxr_col
                 addq.w  #1,d1
                 dbra    d2,.site
-; Each effect the link kept, effect 3 first, as ymxr_overs has the heads.
+; Each effect the link kept, effect 3 first, as ymxr_overs has the heads;
+; in the buffered player its stub in buffer.S, ymxr_bcsome.
                 lea     ymxr_overs(pc),a3
+                .if     YMXR_BUFFERED
+                lea     ymxr_bcsome(pc),a5
+                .else
                 lea     ymxr_csome(pc),a5
+                .endif
                 moveq   #3,d2
 .some:          move.w  (a3)+,d4
                 btst    d2,ymxr_k_effect+1(pc)
                 beq.s   .snext
                 lea     (a4,d4.w),a1
                 lea     SOME_AT(a1),a1          ; the read
+                .if     YMXR_BUFFERED
+                move.l  (a1),BCSOME_READ(a5)
+                .else
                 move.l  (a1),CSOME_READ(a5)     ; the stub's read, its last
+                .endif
                 btst    #7,WS_EFFECTS(a6)       ; copy from frame (3.1.7)
                 beq.s   .snext
                 move.w  #$6100,(a1)+            ; bsr.w
                 move.l  a5,d0
                 sub.l   a1,d0
                 move.w  d0,(a1)
+                .if     YMXR_BUFFERED
+.snext:         lea     BCSOME_SIZE(a5),a5
+                .else
 .snext:         lea     CSOME_SIZE(a5),a5
+                .endif
                 dbra    d2,.some
                 btst    #7,WS_EFFECTS(a6)
                 beq.s   .done

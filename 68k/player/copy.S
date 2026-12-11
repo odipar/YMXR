@@ -126,7 +126,9 @@ ymxr_wcopy:     dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
 ; column, in a tune that copies from frame: copy from frame's tag, -8,
 ; which the start passes as -7, starts copy from frame, and every other
 ; tag the start of several columns. Init aims each effect's call of
-; ymxr_widestart and the arming's here for a tune that copies.
+; ymxr_widestart and the arming's here for a tune that copies. The
+; buffered player runs this routine, ymxr_csome, ymxr_copystart and
+; ymxr_cxon in the forms buffer.S has.
 ymxr_copywide:  cmp.l   #-7,d0
                 beq.s   ymxr_copystart
                 bra.w   ymxr_widestart
@@ -353,7 +355,11 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 lea     ymxr_widestart(pc),a3
                 btst    #7,WS_EFFECTS(a6)       ; copy from frame (3.1.7)
                 beq.s   .aim
+                .if     YMXR_BUFFERED
+                lea     ymxr_bcopywide(pc),a3   ; the buffered player's
+                .else                           ; (buffer.S)
                 lea     ymxr_copywide(pc),a3
+                .endif
                 movea.l WS_TUNE(a6),a1          ; source S: the bound tune
                 moveq   #0,d0                   ; counts the tables
                 move.b  TF_SOURCES(a1),d0

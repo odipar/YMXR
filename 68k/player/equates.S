@@ -392,7 +392,20 @@ FX_LONGEST      equ     12+FX_REMAP+6+16
                 .else
 FX_LONGEST      equ     12+FX_START+6+16
                 .endif
-FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2
+;
+; With the lookup, the writes of copy from frame (buffer.S, play.S) as
+; well: each effect's vector written back to the handler its record
+; names (8), the frame values of R0 to R13 (6), the immediates of the
+; twelve registers that the handlers of copy from frame of four effects
+; write (6), the aim of one effect's handler of three columns, its slots
+; and its vector (32), and the frame values in the first words of four
+; handlers of a target of a sync (4).
+                .if     YMXR_MAP
+FX_COPY         equ     (4*8)+(14*6)+(12*6)+32+(4*4)
+                .else
+FX_COPY         equ     0
+                .endif
+FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+(8*6)+2+FX_COPY
 
 ; The ring's block (BINARIES.md 2.12), past the claims block: a ring
 ; header of 24 bytes, which init writes where the host passes none; the
