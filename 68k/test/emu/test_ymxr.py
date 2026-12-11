@@ -9722,7 +9722,7 @@ def buffered_frames():
 
 # The kit's tunes that defer a start, of which -map checks a twin without
 # the deferred start (undeferred).
-UNDEFERRED = ("mapped.ymxr", "sync-volume.ymxr")
+UNDEFERRED = ("mapped.ymxr", "sync-volume.ymxr", "cuts.ymxr")
 
 
 def undeferred(path, work):
@@ -9756,7 +9756,7 @@ def buffered_names(args, wide):
     ym/square-sync and the songs of ym/rhyme, and with -corpus a spread of
     the corpus after them. With -map, the fixtures of mapped_tunes, the
     twins of UNDEFERRED, the tune of fallback_tune and the fixtures of
-    copy_cases after them, and a
+    copy_cases and of cut_cases, a deferring one's twin, after them, and a
     name that is not a path selects the one of them of that file name, with
     or without .ymxr."""
     made = []
@@ -9767,6 +9767,7 @@ def buffered_names(args, wide):
         made += [undeferred(os.path.join(kit, one), work) for one in UNDEFERRED]
         made.append(fallback_tune())
         made += [at for _, at in copy_cases()]
+        made += [undeferred(at, work) if deferred else at for _, at, deferred in cut_cases()]
     if args:
         by_name = {os.path.basename(at): at for at in made}
         by_name.update({name[:-len(".ymxr")]: at for name, at in list(by_name.items())})
@@ -9786,10 +9787,10 @@ def buffered_names(args, wide):
 
 # What bits 4 to 7 of a tune's effects need, and the stage of #473 that
 # adds each to the buffered player. The lookup is in the core with -map
-# from stage 2b, and copy from frame from stage 2d. A tune that syncs a
-# voice plays where its effects need none of the four.
+# from stage 2b, a cut from stage 2c and copy from frame from stage 2d. A
+# tune that syncs a voice plays where its effects need none of the four.
 BUFFERED_LATER = ("the deferred start is stage 4's", "the lookup is in the core with -map",
-                  "a cut is stage 2c's", "copy from frame is in the core with -map")
+                  "a cut is in the core with -map", "copy from frame is in the core with -map")
 
 def host_length(rate):
     """L in 1/65,536 of a cycle: -length's; with -hostc 0, what a host that
@@ -9816,7 +9817,7 @@ def buffered_pair(path, work, plain, buffered, frames):
     machines, the buffered core's ring frames frames, or the ring of two
     slots in the workspace where frames is 0. Where the tune is left out,
     the reason: the buffered player leaves out a tune with bits 4 to 7 of
-    its effects (BUFFERED_LATER), bits 5 and 7 alone with -map, and the rig a
+    its effects (BUFFERED_LATER), bits 5 to 7 alone with -map, and the rig a
     file of another format and a tune the binder or the plain core's init
     rejects. On a PC-relative core the page area of fallback_tune's tune is past the
     tune, as fallbacks places it: an area before the tune fills the reach
@@ -9833,7 +9834,7 @@ def buffered_pair(path, work, plain, buffered, frames):
         return "the binder rejects it"
     tune = Tune(bound, work)
     later = [BUFFERED_LATER[b - 4] for b in range(4, 8)
-             if tune.effects >> b & 1 and not (b in (5, 7) and MAP)]
+             if tune.effects >> b & 1 and not (b in (5, 6, 7) and MAP)]
     if later:
         return ", ".join(later)
     AREA_AFTER = PCREL and path in _FALLBACK.values()

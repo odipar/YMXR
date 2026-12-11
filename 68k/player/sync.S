@@ -1006,16 +1006,23 @@ ymxr_syncreset:
                 bra.s   ymxr_ssecond
                 .endif
                 .endif
-; The buffered player with the lookup makes the reset of a cut as the
-; player without the ring makes it, stage 2c's.
+; The buffered player's reset of a cut: under cut 0 ymxr_syncreset's, and
+; under a cut 1 to 127 ymxr_bxreset's, which writes the second place of
+; the effect's handler of a target of a sync in its window (buffer.S).
                 .if     YMXR_MAP
 ymxr_syncxreset:
+                .if     YMXR_BUFFERED
+                tst.b   FX_CRUN(a3)
+                beq.w   ymxr_syncreset
+                bra.w   ymxr_bxreset
+                .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.w  d3,-(sp)
                 bsr.w   ymxr_xreset
                 .endif
-                .if     YMXR_MAP|(YMXR_BUFFERED=0)
+                .endif
+                .if     YMXR_BUFFERED=0
 ymxr_ssecond:   move.w  (sp)+,d3
                 lea     ymxr_timers(pc),a5
                 move.w  d3,d0
@@ -1799,10 +1806,14 @@ ymxr_syncaim:   movem.l d1-d2/d4/a1-a5,-(sp)
 ; And each effect's call of the place's reset of several columns, and
 ; with the lookup in its call of the reset of a cut, at ymxr_syncreset
 ; and ymxr_syncxreset for a tune that syncs a voice, and otherwise at
-; ymxr_widereset and ymxr_xreset.
+; ymxr_widereset and ymxr_xreset, ymxr_bxreset in the buffered player.
                 lea     ymxr_widereset(pc),a3
                 .if     YMXR_MAP
+                .if     YMXR_BUFFERED
+                lea     ymxr_bxreset(pc),a5
+                .else
                 lea     ymxr_xreset(pc),a5
+                .endif
                 .endif
                 movea.l WS_TUNE(a6),a1
                 tst.b   TF_SYNC(a1)

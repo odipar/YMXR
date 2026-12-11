@@ -388,7 +388,21 @@ FX_REMAP        equ     FX_FILL+8+FX_MOVE+FX_RESET
                 .if     (FX_START>FX_REMAP)|(FX_LOOK>FX_REMAP)
                 .error  "a path of an effect is past the remap's bytes"
                 .endif
-FX_LONGEST      equ     12+FX_REMAP+6+16
+;
+; With the cut, a recut before the remap in a row that leaves the source
+; column unset (effect.S, _xunset), at its longest a marked source of
+; three columns through the identity moved to cwide (buffer.S,
+; ymxr_brecut): the call (4), the values ymxr_prow reads (12), F and L
+; (8) and the values of ymxr_pw (46). A recut to a lookup instance, the
+; fill and ymxr_plk, 8 bytes past FX_LOOK, leaves the cache in force, so
+; the remap after it writes the fill and the page byte alone; a start
+; under a cut through a mapping, the same 8 bytes past FX_LOOK, goes in
+; place of the start.
+FX_RECUT        equ     4+FX_ROW+8+4+2+2+(3*(2+(2*CELL_SIZE)))+2+2+2+2
+                .if     ((FX_LOOK+8)>FX_REMAP)|((FX_LOOK+8+FX_FILL+8+FX_RESET)>(FX_RECUT+FX_REMAP))
+                .error  "a path under a cut is past the bytes of a recut and a remap"
+                .endif
+FX_LONGEST      equ     12+FX_RECUT+FX_REMAP+6+16
                 .else
 FX_LONGEST      equ     12+FX_START+6+16
                 .endif

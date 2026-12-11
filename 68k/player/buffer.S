@@ -251,6 +251,30 @@ ymxr_pwend:     move.w  (a2)+,-2(a1,d1.w)       ; the loop word
 .aim:           PAIM
 BW_BLOCK        equ     ymxr_pwend-ymxr_pwc0
 
+                .if     YMXR_MAP
+; A start or a recut under a cut 1 to 127 (cut.S) on the counted kind of
+; the identity: after the call the values ymxr_prow reads, then F and L
+; as longs (ymxr_pcut), then ymxr_pw's values with each place at row F.
+ymxr_pwk:       movea.l (sp)+,a2
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                bsr.w   ymxr_prow
+                bsr.s   ymxr_pcut
+                bra.s   ymxr_pw1
+
+; The place under the cut F to L, the two longs at a2 (SPEC.md 1.11.2):
+; the row d3 where F <= d3 <= L, and row F otherwise, as rows past F in
+; d3. d4 and d5 clobbered; a2 past the longs.
+ymxr_pcut:      move.l  (a2)+,d4                ; F
+                move.l  (a2)+,d5                ; L
+                cmp.l   d5,d3
+                bhi.s   .first
+                sub.l   d4,d3
+                bcc.s   .in
+.first:         moveq   #0,d3
+.in:            rts
+                .endif
+
 ; The handler of one row: the handler's address, its register and the
 ; row, a byte each, and the vector's word address.
 ymxr_pone:      movea.l (sp)+,a2
@@ -355,16 +379,62 @@ ymxr_pk0:       movea.l (sp)+,a2
                 dbra    d4,.col\~
                 PAIM
                 .endm
+; ymxr_plk, a start or a recut under a cut 1 to 127 (cut.S) on a counted
+; lookup kind: after the call the values ymxr_prow reads, then F and L as
+; longs (ymxr_pcut), then ymxr_pl's values with each place at row F.
+ymxr_plk:       movea.l (sp)+,a2
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                bsr.w   ymxr_prow
+                bsr.w   ymxr_pcut
+                bra.s   ymxr_pl1
 ymxr_pl:        movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 bsr.w   ymxr_prow
-                move.l  d3,d2                   ; the row
+ymxr_pl1:       move.l  d3,d2                   ; the row
                 PLOOK   1
 ymxr_pl0:       movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 PLOOK   0
+
+; A recut of the counted kind that runs, which keeps its registers, its
+; page byte and the vector (cut.S, ymxr_recut): after the call the values
+; ymxr_prow reads, then F and L as longs (ymxr_pcut), then the offset of
+; the kind's descriptor from the core's first byte, the handler's
+; address, the loop word, the last row's place, and each column's place
+; at row F and its loop cell in the descriptor's order of the columns.
+ymxr_pxw:       movea.l (sp)+,a2
+                move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                bsr.w   ymxr_prow
+                bsr.w   ymxr_pcut
+                move.l  d3,d2                   ; the rows past F
+                move.w  (a2)+,d3                ; the descriptor
+                movea.l (a2)+,a1                ; the handler
+                move.w  KD_CELLS(a4,d3.w),d1    ; the first loop cell
+                move.w  (a2)+,-2(a1,d1.w)       ; the loop word
+                move.w  KD_LASTP(a4,d3.w),d0
+                move.w  (a2)+,(a1,d0.w)         ; the last row's place
+                move.w  KD_COLS(a4,d3.w),d4     ; the columns less 1
+.col:           move.w  KD_PTR(a4,d3.w),d0
+                .if     YMXR_PCREL
+                move.w  (a2)+,d5
+                add.w   d2,d5
+                move.w  d5,(a1,d0.w)            ; the place
+                move.w  (a2)+,(a1,d1.w)         ; the loop cell
+                .else
+                move.l  (a2)+,d5
+                add.l   d2,d5
+                move.l  d5,(a1,d0.w)
+                move.l  (a2)+,(a1,d1.w)
+                .endif
+                add.w   #CELL_STRIDE,d1
+                addq.w  #4,d3                   ; the next column's offsets
+                dbra    d4,.col
+                move.w  (sp)+,sr
+                jmp     (a2)
 
 ; The move of a running source between the identity's handler and a
 ; lookup instance (lookup_remap.S, ymxr_remap), which reads the
@@ -1253,6 +1323,616 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 rts
                 .endif
 
+                .if     YMXR_MAP
+; ---------------------------------------------------------------- cut
+; A start, a recut and a place's reset under a cut 1 to 127 (cut.S), as
+; the player without the ring makes them: the call of a writer of the
+; play call's and its values appended to the frame's code at a6, and the
+; record, with the model of the running handler (ymxr_brun), as cut.S
+; writes it. The counted kind of the identity runs through ymxr_pwk or
+; ymxr_pw0, a counted lookup kind through ymxr_plk or ymxr_pl0, and a
+; recut of the counted kind that runs through ymxr_pxw. Each place is
+; written at row F, and a writer that reads the row at play adds the rows
+; past F (ymxr_pcut).
+
+; A start under a cut 1 to 127 at the frame (effect.S, _xcut), ymxr_kone
+; of the buffered player: through the identity the counted kind of the
+; source's columns, cnt, env or cwide, its instance of the effect in bank
+; 0; through a mapping ymxr_bkstart. The place is row F where the row
+; resets it (bit 5 of d2) or the running source is one row, and otherwise
+; the running row modulo R of this source, row F where that row is
+; outside the cut. A source that plays once is marked for the model, as
+; ymxr_etick marks it. a3 the record, d1 the source, d2 the control byte
+; and d4 the effect. d0, d1, d3 to d5, a4 and a5 clobbered.
+ymxr_bkone:     tst.b   FX_RUN(a3)
+                bne.s   ymxr_bkstart
+                movem.l d6-d7/a1-a2,-(sp)
+                bsr.w   ymxr_bksrc
+                move.w  d5,-(sp)                ; the shape
+                bsr.w   ymxr_bkind              ; a2 and a5
+                moveq   #0,d7                   ; ymxr_pwk or ymxr_pw0
+                bsr.w   ymxr_bkrows
+                bsr.w   ymxr_bkregs
+                bsr.w   ymxr_ekput
+                move.w  (sp)+,d5
+                sf      FX_LOK(a3)
+                sf      FX_BLOOK(a3)            ; the identity's handler
+ymxr_bkmodel:   move.b  d5,FX_SHAPE(a3)
+                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
+                tst.l   d3
+                bpl.s   .done
+                move.b  d2,FX_MARK(a3)          ; a source that plays once
+                move.b  d4,WS_LEFT(a0)
+.done:          movem.l (sp)+,d6-d7/a1-a2
+                rts
+
+; ymxr_kstartr of the buffered player: a start under a cut 1 to 127
+; through a mapping, the counted lookup kind of the source's columns, lc,
+; le or lg, or the kind of the same columns that maps the write of the
+; target the descriptor lists first, in bank 0, and the page of the
+; source's form (ymxr_xfill, ymxr_xpage), whose fill comes before the
+; call; then as ymxr_bkone.
+ymxr_bkstart:   movem.l d6-d7/a1-a2,-(sp)
+                bsr.w   ymxr_bksrc
+                move.w  d5,-(sp)                ; the shape
+                moveq   #1,d0                   ; lc
+                cmp.w   #11,d7
+                beq.s   .look
+                moveq   #6,d0                   ; le, and setNoiseX's kind
+                cmp.w   #14,d7                  ; past it, which maps its
+                bne.s   .three                  ; first write
+                cmp.b   #22,FX_TARGET(a3)
+                bcs.s   .look
+                addq.w  #1,d0
+                bra.s   .look
+.three:         moveq   #8,d0                   ; lg, and past it the kind of
+                cmp.b   #21,FX_TARGET(a3)       ; every target other than
+                beq.s   .look                   ; setBuzzer
+                addq.w  #1,d0
+.look:          move.w  d0,d7
+                bsr.w   ymxr_bkind              ; a2 and a5
+                movem.l d2/d4/d6,-(sp)
+                move.w  d7,d2                   ; the kind
+                move.w  12(sp),d0               ; the shape
+                move.b  FX_TARGET(a3),d1
+                bsr.w   ymxr_xfill              ; d5 the fill kind
+                move.w  d4,d6                   ; the effect
+                moveq   #0,d4                   ; bank 0
+                bsr.w   ymxr_xpage              ; d0 the page byte
+                movem.l (sp)+,d2/d4/d6
+                move.w  d0,-(sp)
+                moveq   #1,d7                   ; ymxr_plk or ymxr_pl0
+                bsr.w   ymxr_bkrows
+                bsr.w   ymxr_bkregs
+                move.w  (sp)+,d7                ; the page byte
+                bsr.w   ymxr_elput
+                move.w  (sp)+,d5
+                st      FX_LOK(a3)              ; the instance's cache
+                st      FX_BLOOK(a3)
+                bra.w   ymxr_bkmodel
+
+; The source d1 of a start: its first row in a4, the stride of its
+; columns in d6, the shape of the counted kind in d5, 4 to 6 a counted
+; source of one to three columns and 7 to 9 a marked one, by the tag init
+; writes (init.S), and the identity's counted kind of its columns in d7,
+; cnt, env or cwide. d0, d1 and a1 clobbered.
+ymxr_bksrc:     lsl.w   #3,d1
+                movea.l WS_SOURCES-8(a0,d1.w),a4    ; its first row
+                move.l  WS_SOURCES-4(a0,d1.w),d0    ; its cell, or its tag
+                lea     WS_WIDE(a0),a1
+                moveq   #0,d6
+                move.w  -4(a1,d1.w),d6          ; the stride of its columns
+                moveq   #7,d5                   ; marked, of one column: a
+                moveq   #11,d7                  ; cell, a square or one row
+                cmp.l   #-2,d0
+                bge.s   .kind
+                moveq   #4,d5                   ; counted, of one column
+                cmp.l   #-5,d0
+                beq.s   .kind
+                neg.w   d0                      ; 3, 4, 6 or 7: of two or
+                moveq   #5,d5                   ; three columns, marked, 8
+                cmp.w   #5,d0                   ; or 9, or counted, 5 or 6
+                bcs.s   .marked
+                subq.w  #3,d0
+                moveq   #2,d5
+.marked:        add.w   d0,d5
+                add.w   d0,d7                   ; env or cwide
+.kind:          rts
+
+; The descriptor of kind d7 in a2 and its instance of effect d4 in bank 0
+; in a5. d5 clobbered.
+ymxr_bkind:     move.w  d7,d5
+                lsl.w   #KD_SHIFT,d5
+                lea     ymxr_kinds(pc),a2
+                adda.w  d5,a2
+                move.w  d4,d5
+                add.w   d5,d5
+                move.w  KD_AT(a2,d5.w),d5
+                lea     ymxr_tick0(pc),a5
+                adda.w  d5,a5
+                rts
+
+; The rows of a start under the running cut out of the source a4: F and
+; L in d0 and d1 (ymxr_xcut), the loop row in d3 (ymxr_bloop), and the
+; call of the writer appended at a6: at row F, ymxr_pw0, or ymxr_pl0
+; where d7 is set, where the row resets the place (bit 5 of d2) or the
+; running source is one row; otherwise ymxr_pwk, or ymxr_plk, and
+; ymxr_bfl's values. a1 and d5 clobbered.
+ymxr_bkrows:    bsr.w   ymxr_xcut               ; F and L
+                bsr.s   ymxr_bloop
+                btst    #5,d2
+                bne.s   .zero
+                cmp.b   #1,FX_SHAPE(a3)
+                beq.s   .zero
+                tst.w   d7
+                bne.s   .plk
+                ECALL   ymxr_pwk
+                bra.s   ymxr_bfl
+.plk:           ECALL   ymxr_plk
+                bra.s   ymxr_bfl
+.zero:          tst.w   d7
+                bne.s   .pl0
+                ECALL   ymxr_pw0
+                rts
+.pl0:           ECALL   ymxr_pl0
+                rts
+
+; The loop row of the cut F to L, d0 and d1, of the source whose first
+; row is a4, in d3 (ymxr_xpass): row RR where F to L includes it, row F
+; where it excludes it, and -1 where the source plays once.
+ymxr_bloop:     move.l  DT_REPEAT-DT_PAYLOAD(a4),d3     ; RR
+                cmp.l   DT_ROWS-DT_PAYLOAD(a4),d3
+                beq.s   .once                   ; RR at R: it plays once
+                cmp.l   d0,d3
+                bcs.s   .first
+                cmp.l   d1,d3
+                bls.s   .row
+.first:         move.l  d0,d3
+.row:           rts
+.once:          moveq   #-1,d3
+                rts
+
+; The values ymxr_prow reads, appended at a6 after the call of a writer
+; that reads the row at play: ymxr_erow's, for effect d4 and R of the
+; source whose first row is a4, out of the model before the start or the
+; recut writes it; then F and L, d0 and d1, as longs (ymxr_pcut). d5
+; clobbered.
+ymxr_bfl:       movem.l d0-d1/d3,-(sp)
+                move.l  DT_ROWS-DT_PAYLOAD(a4),d1   ; R
+                move.w  d4,d5
+                bsr.w   ymxr_erow
+                movem.l (sp)+,d0-d1/d3
+                move.l  d0,(a6)+                ; F
+                move.l  d1,(a6)+                ; L
+                rts
+
+; The registers of a start out of the target in the record a3: at a1,
+; a register every two bytes in the order of the columns; one column's
+; the target, at FX_TARGET, and the columns of several those of the
+; target's row of the map (ymxr_wide), each column's row 0 at the stride
+; d6 times the column the row lists past the first row a4 (ymxr_bfirst);
+; and the first register in the model (FX_BSEL). d5 and d7 clobbered.
+ymxr_bkregs:    tst.w   KD_COLS(a2)
+                bne.s   .wide
+                move.l  a4,FX_FIRST(a3)
+                lea     FX_TARGET(a3),a1
+                bra.s   .first
+.wide:          moveq   #0,d5
+                move.b  FX_TARGET(a3),d5
+                lsl.w   #3,d5
+                lea     ymxr_wide-(14*8)(pc),a1
+                adda.w  d5,a1                   ; the target's row of the map
+                bsr.s   ymxr_bfirst
+.first:         move.b  (a1),FX_BSEL(a3)
+                rts
+
+; Each column's row 0 into the record a3, FX_FIRST on, out of the
+; target's row of the map at a1: the first row a4 plus the stride d6 times
+; the column the map lists. d5 and d7 clobbered.
+ymxr_bfirst:    movem.l a1/a3,-(sp)
+                move.w  KD_COLS(a2),d7
+.col:           moveq   #0,d5
+                move.b  1(a1),d5                ; the column, 0 to 2
+                mulu    d6,d5
+                add.l   a4,d5
+                move.l  d5,FX_FIRST(a3)
+                addq.l  #2,a1
+                addq.l  #4,a3
+                dbra    d7,.col
+                movem.l (sp)+,a1/a3
+                rts
+
+; The values of ymxr_pw after its call, appended at a6, for the counted
+; kind of the identity the descriptor a2 describes under the cut F to L,
+; d0 and d1: the handler a5; the offset of its cells; -BW_BLOCK times the
+; columns; from the last column to the first its register, at a1 a byte
+; every two bytes, and its place and loop cell (ymxr_bpc); the loop word;
+; the last row's place (ymxr_blastp) at its offset; and the vector of
+; effect d4. d3 the loop row, -1 where the source plays once. d5
+; clobbered.
+ymxr_ekput:     movem.l d2/d6-d7,-(sp)
+                move.l  a5,(a6)+                ; the handler
+                move.w  KD_CELLS(a2),(a6)+
+                move.w  KD_COLS(a2),d7          ; the columns less 1
+                move.w  d7,d5
+                addq.w  #1,d5
+                mulu    #BW_BLOCK,d5
+                neg.w   d5
+                move.w  d5,(a6)+
+.col:           move.w  d7,d2
+                add.w   d2,d2                   ; two bytes a column at a1
+                moveq   #0,d5
+                move.b  (a1,d2.w),d5
+                move.w  d5,(a6)+                ; the register
+                add.w   d2,d2                   ; four in the record and the
+                bsr.s   ymxr_bpc                ; descriptor
+                dbra    d7,.col
+                bsr.s   ymxr_bloopw
+                move.w  KD_LASTP(a2),(a6)+
+                bsr.s   ymxr_blastp
+                bsr.s   ymxr_bvec
+                movem.l (sp)+,d2/d6-d7
+                rts
+
+; The values of ymxr_pl after its call, appended at a6, for the counted
+; lookup kind the descriptor a2 describes under the cut F to L, d0 and
+; d1: the offset of the descriptor from the core's first byte; the
+; instance a5; the page byte d7 in a word's low byte; the loop word; the
+; last row's place (ymxr_blastp); from the first column to the last its
+; register, at a1 a byte every two bytes, and its place and loop cell
+; (ymxr_bpc); and the vector of effect d4. d3 the loop row, -1 where the
+; source plays once. d5 and a1 clobbered.
+ymxr_elput:     movem.l d2/d6-d7,-(sp)
+                pea     ymxr_base(pc)
+                move.l  a2,d5
+                sub.l   (sp)+,d5
+                move.w  d5,(a6)+                ; the descriptor
+                move.l  a5,(a6)+                ; the instance
+                move.w  d7,(a6)+                ; the page byte
+                bsr.s   ymxr_bloopw
+                tst.w   KD_LASTP(a2)
+                beq.s   .cols
+                bsr.s   ymxr_blastp
+.cols:          move.w  KD_COLS(a2),d7
+                moveq   #0,d2                   ; four bytes a column
+.col:           moveq   #0,d5
+                move.b  (a1),d5
+                addq.l  #2,a1
+                move.w  d5,(a6)+                ; the register
+                bsr.s   ymxr_bpc
+                addq.w  #4,d2
+                dbra    d7,.col
+                bsr.s   ymxr_bvec
+                movem.l (sp)+,d2/d6-d7
+                rts
+
+; The place at row F, d0, and the loop cell at row d3, 0 where d3 is -1,
+; of the column whose offsets in the record a3 and the descriptor a2 are
+; d2 bytes on, appended at a6: past the column's row 0, under YMXR_PCREL
+; displacements from the column's read in the handler a5. d5 and d6
+; clobbered.
+ymxr_bpc:       move.l  FX_FIRST(a3,d2.w),d5    ; the column's row 0
+                .if     YMXR_PCREL
+                sub.l   a5,d5
+                sub.w   KD_PTR(a2,d2.w),d5
+                .endif
+                move.l  d5,d6
+                add.l   d0,d6                   ; the place
+                .if     YMXR_PCREL
+                move.w  d6,(a6)+
+                .else
+                move.l  d6,(a6)+
+                .endif
+                moveq   #0,d6                   ; the loop cell, 0 where the
+                tst.l   d3                      ; source plays once
+                bmi.s   .cell
+                move.l  d5,d6
+                add.l   d3,d6
+.cell:
+                .if     YMXR_PCREL
+                move.w  d6,(a6)+
+                .else
+                move.l  d6,(a6)+
+                .endif
+                rts
+
+; The loop word of the kind a2, appended at a6: LOOPW where d3 is the loop
+; row, and the kind's word where the source plays once (KD_ONCEW).
+ymxr_bloopw:    tst.l   d3
+                bpl.s   .loop
+                move.w  KD_ONCEW(a2),(a6)+
+                rts
+.loop:          move.w  #LOOPW,(a6)+
+                rts
+
+; The last row's place, row L in d1, appended at a6: the word of the
+; first column's place at row L, as ymxr_xput writes it. d5 clobbered.
+ymxr_blastp:    move.l  FX_FIRST(a3),d5
+                .if     YMXR_PCREL
+                sub.l   a5,d5
+                sub.w   KD_PTR(a2),d5
+                .endif
+                add.w   d1,d5
+                move.w  d5,(a6)+
+                rts
+
+; The word address of the vector of effect d4, appended at a6. d5
+; clobbered.
+ymxr_bvec:      move.l  a1,-(sp)
+                move.w  d4,d5
+                lsl.w   #3,d5                   ; eight bytes a timer
+                lea     ymxr_timers(pc),a1
+                move.w  (a1,d5.w),(a6)+
+                movea.l (sp)+,a1
+                rts
+
+; ymxr_recut of the buffered player (effect.S, _xunset), the same
+; classes: the square's handler under a cut of its two rows and the
+; one-row source's under any cut run on (.fkeep); a source of one column
+; through the identity moves to cnt in bank 0 (.fone), and a marked
+; source of two or three columns through the identity to env or cwide in
+; bank 0 (.fwide), through ymxr_pwk; a source the counted kind already
+; runs is recut in its handler through ymxr_pxw (.within); and every
+; other moves to the counted lookup kind of its columns through ymxr_plk
+; (.general). The place is the running row where the cut includes it and
+; row F where it excludes it. The model's handler is the running one
+; (ymxr_brun), its first register FX_BSEL, and the registers of several
+; columns those of the target's row of the map with that first register
+; (ymxr_bmap). a3 the record and d4 the effect. d0, d1, d4, d5, a4 and a5
+; clobbered.
+ymxr_brecut:    lea     ymxr_park(pc),a4
+                cmpa.l  FX_FIRST(a3),a4
+                beq.w   .none                   ; no source to cut yet
+                move.b  FX_CRUN(a3),d0
+                or.b    FX_CUT(a3),d0
+                beq.w   .none                   ; cut 0 to cut 0
+                move.b  FX_SHAPE(a3),d5
+                bmi.s   .fwhole
+                cmp.b   #1,d5
+                beq.s   .fkeep
+.fclass:        tst.b   FX_RUN(a3)
+                bne.s   .fkind
+                tst.b   d5
+                beq.s   .fone
+                bmi.s   .fone
+                cmp.b   #7,d5
+                beq.s   .fone
+                cmp.b   #4,d5
+                beq.s   .fone
+                bcs.w   .fwide                  ; two or three columns, 2 or 3
+.fkind:         cmp.b   #4,d5                   ; a counted kind, shape 4 to
+                blt.w   .general                ; 10, already: .within
+                bra.w   .within
+.fwhole:        moveq   #0,d0                   ; a square's cut of rows 0
+                move.b  FX_CUT(a3),d0           ; and 1, and cut 0, its whole
+                beq.s   .fkeep                  ; table
+                movea.l WS_TUNE(a0),a4
+                adda.l  TF_CUTS(a4),a4
+                lsl.w   #3,d0
+                tst.l   -6(a4,d0.w)             ; F
+                bne.s   .fclass
+                moveq   #1,d1
+                cmp.l   -2(a4,d0.w),d1          ; L
+                bne.s   .fclass
+.fkeep:         move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs, on the
+.none:          rts                             ; handler that runs
+.fone:          movem.l d2-d3/d6-d7/a1-a2,-(sp)
+                move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
+                moveq   #11,d7                  ; cnt
+                bsr.w   ymxr_bkind
+                movea.l FX_FIRST(a3),a4         ; row 0
+                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
+                bsr.w   ymxr_xcut               ; F and L
+                bsr.w   ymxr_bloop
+                ECALL   ymxr_pwk
+                bsr.w   ymxr_bfl
+                lea     FX_BSEL(a3),a1          ; the running register
+                bsr.w   ymxr_ekput
+                cmp.b   #4,FX_SHAPE(a3)         ; a counted source's shape,
+                beq.s   .fshape                 ; and a marked one's 7
+                move.b  #7,FX_SHAPE(a3)
+.fshape:        sf      FX_LOK(a3)
+                sf      FX_BLOOK(a3)
+                bra.w   .back
+.fwide:         movem.l d2-d3/d6-d7/a1-a2,-(sp)
+                move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
+                moveq   #14,d7                  ; env, and cwide for three
+                cmp.b   #2,d5
+                beq.s   .fw2
+                moveq   #15,d7
+.fw2:           bsr.w   ymxr_bkind
+                bsr.w   ymxr_xhead              ; the source's first row
+                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
+                bsr.w   ymxr_brows
+                bsr.w   ymxr_bloop
+                ECALL   ymxr_pwk
+                bsr.w   ymxr_bfl
+                move.w  KD_COLS(a2),d5
+                bsr.w   ymxr_bmap
+                bsr.w   ymxr_ekput
+                moveq   #7,d5
+                add.w   KD_COLS(a2),d5
+                move.b  d5,FX_SHAPE(a3)         ; 8 or 9
+                sf      FX_LOK(a3)
+                sf      FX_BLOOK(a3)
+                bra.w   .back
+; The counted kind that runs, the lookup instance or the identity's
+; handler by the model, through ymxr_pxw: its places, loop cells and
+; counters as ymxr_xput writes them; its registers, its page byte, the
+; vector and the cache keep their values.
+.within:        movem.l d2-d3/d6-d7/a1-a2,-(sp)
+                move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
+                bsr.w   ymxr_kindof             ; d0 the lookup kind, d1 the
+                tst.b   FX_BLOOK(a3)            ; identity's
+                bne.s   .wkind
+                move.w  d1,d0
+.wkind:         lsl.w   #KD_SHIFT,d0
+                lea     ymxr_kinds(pc),a2
+                adda.w  d0,a2                   ; the descriptor
+                bsr.w   ymxr_xhead              ; the running source
+                bsr.w   ymxr_xcut               ; F and L
+                bsr.w   ymxr_bloop
+                ECALL   ymxr_pxw
+                bsr.w   ymxr_bfl
+                move.l  d3,d7
+                move.w  d4,d5
+                bsr.w   ymxr_brun               ; a5 the running handler
+                move.l  d7,d3
+                pea     ymxr_base(pc)
+                move.l  a2,d5
+                sub.l   (sp)+,d5
+                move.w  d5,(a6)+                ; the descriptor
+                move.l  a5,(a6)+                ; the handler
+                bsr.w   ymxr_bloopw
+                bsr.w   ymxr_blastp
+                move.w  KD_COLS(a2),d7
+                moveq   #0,d2                   ; four bytes a column
+.wcol:          bsr.w   ymxr_bpc
+                addq.w  #4,d2
+                dbra    d7,.wcol
+                bra.w   .back
+; A source through a mapping, shape -1, 0, 2 or 3: the counted lookup
+; kind of its columns, shape 7 to 9, in bank 0, and the page of its form
+; (ymxr_xfill, ymxr_xpage).
+.general:       movem.l d2-d3/d6-d7/a1-a2,-(sp)
+                move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
+                moveq   #7,d6                   ; a square's
+                tst.b   d5
+                bmi.s   .gto
+                ext.w   d5
+                move.b  .gtos(pc,d5.w),d6
+                bra.s   .gto
+.gtos:          dc.b    7,7,8,9,4,5,6,7,8,9     ; by FX_SHAPE, 0 to 9
+.gto:           move.b  d6,FX_SHAPE(a3)         ; the counted kind's shape,
+                bsr.w   ymxr_kindof             ; d0 its lookup kind
+                move.b  d5,FX_SHAPE(a3)         ; and the running one again
+                move.w  d0,d7
+                bsr.w   ymxr_bkind              ; a2 and a5
+                movem.l d4/d6,-(sp)
+                move.w  d7,d2                   ; the kind
+                moveq   #0,d0
+                move.b  d6,d0                   ; the shape
+                move.b  FX_BSEL(a3),d1          ; the first register
+                bsr.w   ymxr_xfill              ; d5 the fill kind
+                move.w  d4,d6                   ; the effect
+                moveq   #0,d4                   ; bank 0
+                bsr.w   ymxr_xpage              ; d0 the page byte
+                movem.l (sp)+,d4/d6
+                move.w  d0,-(sp)
+                bsr.w   ymxr_xhead              ; the running source
+                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
+                bsr.w   ymxr_brows
+                bsr.w   ymxr_bloop
+                ECALL   ymxr_plk
+                bsr.w   ymxr_bfl
+                lea     FX_BSEL(a3),a1          ; the running register
+                move.w  KD_COLS(a2),d5
+                beq.s   .gput
+                bsr.w   ymxr_bmap
+.gput:          move.w  (sp)+,d7                ; the page byte
+                bsr.w   ymxr_elput
+                move.b  d6,FX_SHAPE(a3)
+                st      FX_LOK(a3)              ; the instance's cache
+                st      FX_BLOOK(a3)
+.back:          movem.l (sp)+,d2-d3/d6-d7/a1-a2
+                rts
+
+; F and L of the running cut in d0 and d1 (ymxr_xcut), and under cut 0
+; rows 0 to R - 1 of the source whose first row is a4. a1 clobbered.
+ymxr_brows:     moveq   #0,d0
+                move.l  DT_ROWS-DT_PAYLOAD(a4),d1
+                subq.l  #1,d1
+                tst.b   FX_CRUN(a3)
+                bne.w   ymxr_xcut
+                rts
+
+; The target's row of the map (ymxr_wide) of the running source of two or
+; three columns, d5 the columns less 1, in a1: the row of targets 14 to
+; 24 whose first register is the model's (FX_BSEL), with a third register
+; where d5 is 2.
+ymxr_bmap:      movem.l d0-d1,-(sp)
+                move.b  FX_BSEL(a3),d1
+                lea     ymxr_wide(pc),a1
+                moveq   #10,d0                  ; rows 14 to 24
+.row:           cmp.b   (a1),d1
+                bne.s   .next
+                tst.b   4(a1)                   ; the third register
+                beq.s   .two
+                cmp.w   #2,d5
+                beq.s   .found
+                bra.s   .next
+.two:           cmp.w   #1,d5
+                beq.s   .found
+.next:          addq.l  #8,a1
+                dbra    d0,.row
+.found:         movem.l (sp)+,d0-d1
+                rts
+
+; ymxr_xreset of the buffered player (effect.S, _xrow): under a cut 1 to
+; 127, in one window, the place in every column at row F of the running
+; cut and the last row's place at row L, in the running handler out of
+; the model (ymxr_brun) at the offsets of its kind (ymxr_kindof); in the
+; handler of a target of a sync the second place too, at TWS_P2, as
+; ymxr_ssecond writes it; under cut 0 ymxr_widereset's; and of a source of
+; one row, none. a3 the record and d3 the effect; d0 to d5, a3 and a5
+; clobbered.
+ymxr_bxreset:   cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
+                bne.s   .cut                    ; row 0 and moves no place
+                rts
+.cut:           tst.b   FX_CRUN(a3)
+                beq.w   ymxr_widereset
+                movem.l d6-d7/a1-a2/a4,-(sp)
+                bsr.w   ymxr_xcut               ; F and L
+                move.l  d0,d6                   ; row F
+                move.l  d1,d7
+                sub.l   d0,d7                   ; L - F, the rows past row F
+                move.w  d3,d5
+                bsr.w   ymxr_brun               ; a5 the running handler
+                bsr.w   ymxr_kindof             ; d0 the lookup kind, d1 the
+                tst.b   FX_BLOOK(a3)            ; identity's
+                bne.s   .kind
+                move.w  d1,d0
+.kind:          lsl.w   #KD_SHIFT,d0
+                lea     ymxr_kinds(pc),a2
+                adda.w  d0,a2                   ; the descriptor
+                ELOCK
+                EHANDLER a5
+                move.w  KD_COLS(a2),d4
+                moveq   #0,d3                   ; four bytes a column
+.col:           move.l  FX_FIRST(a3,d3.w),d0
+                add.l   d6,d0                   ; the column's place at row F
+                move.w  KD_PTR(a2,d3.w),d1
+                .if     YMXR_PCREL
+                sub.l   a5,d0
+                sub.w   d1,d0
+                move.w  #$337C,(a6)+            ; move.w #place,d16(a1)
+                move.w  d0,(a6)+
+                .else
+                move.w  #$237C,(a6)+            ; move.l #place,d16(a1)
+                move.l  d0,(a6)+
+                .endif
+                move.w  d1,(a6)+
+                addq.w  #4,d3
+                dbra    d4,.col
+                move.l  FX_FIRST(a3),d0         ; the last row's place: the
+                add.l   d6,d0                   ; first place's word at row F
+                .if     YMXR_PCREL              ; plus L - F
+                sub.l   a5,d0
+                sub.w   KD_PTR(a2),d0
+                .endif
+                add.w   d7,d0
+                EW1     d0,0
+                move.w  KD_LASTP(a2),-2(a6)     ; at the kind's offset
+                cmp.b   #SHAPE_SYNCED,FX_SHAPE(a3)
+                bne.s   .unlock
+                move.l  FX_FIRST2(a3),d0        ; the second place of the
+                add.l   d6,d0                   ; handler of a target of a
+                EPLACE0 d0,TWS_P2               ; sync, at row F
+.unlock:        EUNLOCK
+                movem.l (sp)+,d6-d7/a1-a2/a4
+                rts
+                .endif
+
 ; The ring at init, a3 the host's header, or 0 for the ring of two slots
 ; in the workspace, a6 the workspace: the indices and busy 0; in each
 ; slot its register block's address, the word 56, a count of 0 and the
@@ -1401,8 +2081,21 @@ ymxr_mfol:      move.l  WS_LEFT(a0),d0          ; n, r frames before the
 .rows:          move.l  FX_ROWS(a2),d3
 .last:          subq.l  #1,d3
                 tst.b   WS_EARLY(a0)
-                beq.s   .stop
+                beq.s   .cut
                 bsr.w   ymxr_mrows              ; or a marker before it
+.cut:
+                .if     YMXR_MAP
+                moveq   #0,d1                   ; and under a cut 1 to 127
+                move.b  FX_CRUN(a2),d1          ; the counted kind's L - F
+                beq.s   .stop                   ; (cut.S)
+                cmp.b   #4,FX_SHAPE(a2)
+                blt.s   .stop
+                movea.l WS_TUNE(a0),a1
+                adda.l  TF_CUTS(a1),a1
+                lsl.w   #3,d1
+                move.l  -2(a1,d1.w),d3          ; L
+                sub.l   -6(a1,d1.w),d3          ; less F
+                .endif
 .stop:          move.l  d3,FX_FSTOP(a2)
                 add.w   d0,d0
                 lea     ymxr_mpre-2(pc),a1

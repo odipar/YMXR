@@ -453,7 +453,8 @@ ymxr_lwindow    equ     *                       ; inside the window: the rig's
                 move.b  d4,d3
                 eor.b   d0,d3                   ; the difference of the two
                 .if     YMXR_BUFFERED
-                bsr.w   ymxr_elsquare           ; appended (buffer.S)
+                bsr.w   ymxr_elsquare           ; appended (buffer.S), and
+                move.b  FX_TARGET(a3),FX_BSEL(a3)   ; the model's register
                 .else
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr

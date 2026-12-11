@@ -302,7 +302,8 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_MAP
                 .if     YMXR_BUFFERED
                 move.b  (a4),\fx+FX_LEVEL(a0)   ; row 0's level, for the reset
-                sf      \fx+FX_BLOOK(a0)        ; the identity's handler
+                sf      \fx+FX_BLOOK(a0)        ; the identity's handler, and
+                move.b  \fx+FX_TARGET(a0),\fx+FX_BSEL(a0)   ; its register
                 .else
                 move.b  d3,\fx+FX_LEVEL(a0)     ; row 0's level, for the reset
                 .endif
@@ -353,18 +354,34 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.w   \{tick}_remapck
                 and.b   #$7F,d1
                 move.b  d1,\fx+FX_CUT(a0)       ; the kept cut
+                .if     YMXR_BUFFERED
+; The buffered player reads the select in the record, bits 2 to 0 for
+; every timer, and appends the recut to the frame's code (buffer.S,
+; ymxr_brecut).
+                move.b  \fx+FX_SELECT(a0),d0
+                .else
                 move.b  \ctrl.w,d0
+                .endif
                 tst.b   d2
                 bpl.s   .xrun\~
                 btst    #6,d2
                 beq.s   .xrun\~
                 move.b  d3,d0
-.xrun\~:        and.b   #255-\keep,d0
+.xrun\~:
+                .if     YMXR_BUFFERED
+                and.b   #7,d0
+                .else
+                and.b   #255-\keep,d0
+                .endif
                 beq.w   \{tick}_remapck
                 lea     \fx(a0),a3             ; the record, and the
                 CNTOF   \fx                    ; counted instance of one
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4    ; column in bank 0
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_brecut
+                .else
                 bsr.w   ymxr_recut
+                .endif
                 bra.w   \{tick}_remapck
 ; A start under a cut 1 to 127: the mapping column, then the counted
 ; kind of the source's columns, through the identity or the mapping
@@ -378,7 +395,11 @@ q\{ct}:         bra.w   \{tick}_done
                 CNTOF   \fx                    ; the counted instance of
                 move.w  d3,d1                   ; one column in bank 0
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_bkone              ; appended (buffer.S)
+                .else
                 bsr.w   ymxr_kone
+                .endif
                 bclr    #5,d2
                 bra.w   \{tick}_rate
                 .if     YMXR_DEFER
@@ -772,10 +793,14 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.s   \{tick}_done            ; that syncs a voice
                 .if     YMXR_MAP
 ; The place's reset in a tune that cuts a source, through the running
-; cut (ymxr_xreset).
+; cut (ymxr_xreset, and in the buffered player ymxr_bxreset).
 \{tick}_xrow:   lea     \fx(a0),a3             ; the record
                 moveq   #(\fx-WS_FX)/FX_SIZE,d3
+                .if     YMXR_BUFFERED
+\{tick}_xcall:  bsr.w   ymxr_bxreset            ; ymxr_syncxreset in a tune
+                .else
 \{tick}_xcall:  bsr.w   ymxr_xreset             ; ymxr_syncxreset in a tune
+                .endif
                 bra.s   \{tick}_done            ; that syncs a voice
                 .endif
 
