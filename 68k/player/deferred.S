@@ -64,6 +64,12 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 lea     ymxr_park(pc),a4        ; no source connected before
                 cmpa.l  FX_FIRST(a3),a4         ; the first start
                 beq.w   .stopped
+                .if     YMXR_MAP
+                cmp.b   #MARK_RECUTS,FX_MARK(a3)    ; the recuts the record
+                bne.s   .sel                    ; lists resolved (buffer.S,
+                bsr.w   ymxr_bres               ; ymxr_bres)
+.sel:
+                .endif
                 moveq   #7,d5                   ; the model's select, 0 where
                 and.b   FX_SELECT(a3),d5        ; the timer is stopped
                 beq.w   .stopped

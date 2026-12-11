@@ -10179,7 +10179,12 @@ class TickModel:
     the tick that reads that row and stops the timer, in MFP cycles from
     frame 0's play call and 1/65,536 of a cycle. Each following is as its
     start sets it, and a recut alone on its running timer refollows it
-    (refollow); with the ticks fired (-ticked) the select before each play
+    (refollow). With the lookup the core lists such a recut and resolves
+    the list at a later read (#473, decision 18; buffer.S, ymxr_bres): the
+    rig skips the select of a head whose record lists recuts, reads each
+    head a resolve leaves against the refollow, and with the ticks fired
+    each resolve's select against the timer before the frame's play call.
+    With the ticks fired (-ticked) the select before each play
     call is 0 where the rig's timer is stopped and there alone, each
     followed effect ticks in each frame where the model's ticks fall in it,
     and its timer stops at the model's last tick. The rows the model leaves
@@ -10217,6 +10222,12 @@ class TickModel:
         self.shape = [0] * 4            # the handler's shape, FX_SHAPE
         self.source = [None] * 4        # the last start's source
         self.refollows = []             # the recuts the model refollows
+        # with the lookup, the mark of a record that lists recuts, the
+        # resolves by serial, each (effect, select), the refollow after
+        # the rows of each frame by frame, each effect's (J, halt) or None,
+        # and the next head to read against it
+        self.recuts = symbols.get("MARK_RECUTS") if "ymxr_bresd" in symbols else None
+        self.resolves, self.truth, self.seen = {}, {}, 1
         self.loose = [False] * 4        # the checks paused, left to pass 3b
         self.once = [False] * 4         # the last start's source plays once
         self.stop = [False] * 4         # the last start's is source 0
@@ -10224,7 +10235,7 @@ class TickModel:
         self.last = [None] * 4          # the frame of the last start
         self.cut = [0] * 4              # the kept cut (SPEC.md 4.3.2)
         self.followed = self.counted = self.halted = self.selects = 0
-        self.gaps = self.later = self.refollowed = 0
+        self.gaps = self.later = self.refollowed = self.resolved = 0
         self.deferred = self.performed = 0
         self.performs = [[] for _ in range(4)]  # the times of the frame's switches
         # by effect, the cycles by which the timer's ticks are past the
@@ -10253,6 +10264,9 @@ class TickModel:
                           begin=at, end=at)
         m.mu.hook_add(UC_HOOK_CODE, self._head, begin=CODE + symbols["ymxr_bmodeled"],
                       end=CODE + symbols["ymxr_bmodeled"])
+        if self.recuts is not None:
+            m.mu.hook_add(UC_HOOK_CODE, self._resolve, begin=CODE + symbols["ymxr_bresd"],
+                          end=CODE + symbols["ymxr_bresd"])
         # each handler's halt, the andi.b that stops the timer: a lookup
         # kind's halt is a bra.w to the identity's (lookup_ticks.S)
         halts = {CODE + at: int(halt.group(1)) for halt, at in (
@@ -10279,6 +10293,14 @@ class TickModel:
         self.L = m.long(BUFFERED_WS + at["WS_L"]) * 65536 + m.word(BUFFERED_WS + at["WS_LF"])
         self.early = m.byte(BUFFERED_WS + at["WS_EARLY"])
 
+    def _resolve(self, mu, address, size, data):
+        # the end of a resolve, a3 the record
+        at = self.at
+        r = mu.reg_read(UC_M68K_REG_A3)
+        e = (r - BUFFERED_WS - at["WS_FX"]) // at["FX_SIZE"]
+        self.resolves.setdefault(len(self.heads) - 1, []).append(
+            (e, self.m.byte(r + at["FX_SELECT"])))
+
     def _halt(self, mu, address, size, e):
         if self.timers is not None:
             self.halts[e].append(self.timers.now)
@@ -10287,14 +10309,32 @@ class TickModel:
         if self.timers is not None:
             self.performs[e].append(self.timers.now)
 
+    def row_of(self, f):
+        """Frame f's row of the tune, or None past the end of a tune that
+        plays once."""
+        tune = self.tune
+        if f >= tune.R == tune.RR:
+            return None
+        return tune.rows[f if f < tune.R else tune.RR + (f - tune.R) % (tune.R - tune.RR)]
+
     def rows(self, f, said):
+        """Frame f's row for each effect (read_row), and after it the
+        refollow of each effect as the next head's record is to have it,
+        (J, halt), or None where the effect is not followed."""
+        self.read_row(f, said)
+        if self.recuts is not None:
+            self.truth[f] = [None if self.loose[e] or self.follows[e] is None
+                             else (self.follows[e][0], self.follows[e][3] // self.L + 1)
+                             for e in range(4)]
+
+    def read_row(self, f, said):
         """Frame f's row for each effect: the starts the model follows,
         the gap and the rows of pass 3b, the first three of the last two
         a tune has reported in said."""
         tune = self.tune
-        if f >= tune.R == tune.RR:
+        row = self.row_of(f)
+        if row is None:
             return                      # past the end of the tune
-        row = tune.rows[f if f < tune.R else tune.RR + (f - tune.R) % (tune.R - tune.RR)]
         for e in range(4):
             if not tune.effects & 1 << e:
                 continue
@@ -10364,13 +10404,27 @@ class TickModel:
                 self.reads += 1
                 if bool(read & 7) != bool(timers.mode[e]):
                     self.wrong.append((f, e))
-            if self.loose[e]:
+            if self.loose[e] or head[e]["FX_MARK"] == self.recuts:
                 continue
             self.selects += 1
             select = head[e]["FX_SELECT"] & 7
             if bool(select) != bool(timers.mode[e]):
                 text = "frame %d, effect %d: the model's select %d, and the timer's %d" % (
                     f, e, select, timers.mode[e])
+                if not self.kept(f, e, text, timers):
+                    return text
+        # each resolve of the frame's advance, but one in an effect whose
+        # row of the frame starts a source or writes the select
+        row = self.row_of(f)
+        for e, select in self.resolves.pop(f, []):
+            c = EFFECT + 4 * e
+            if not self.tune.effects & 1 << e or not timers.claimed(e) or self.loose[e] \
+                    or row is not None and (row[c + 1] | row[c + 2]) & 0x80:
+                continue
+            self.resolved += 1
+            if bool(select & 7) != bool(timers.mode[e]):
+                text = "frame %d, effect %d: the select %d of a resolve of recuts, and the" \
+                    " timer's %d" % (f, e, select & 7, timers.mode[e])
                 if not self.kept(f, e, text, timers):
                     return text
         return None
@@ -10453,21 +10507,27 @@ class TickModel:
                     4 <= record["FX_SHAPE"] <= 10 else 0
             self.followed += 1
         while self.refollows and self.refollows[0][0] + 1 < len(self.heads):
-            f, e, J, halt = self.refollows.pop(0)
-            record = self.heads[f + 1][e]
-            self.shape[e] = record["FX_SHAPE"]
-            if halt == f + 1:
-                wrong = record["FX_MARK"] or record["FX_SELECT"] & 7
-            else:
-                wrong = record["FX_MARK"] != 3 or record["FX_FHALT"] != halt \
-                    or record["FX_FROM"] != record["FX_FIRST"] \
-                    or record["FX_FSTOP"] != -J & 0xFFFFFFFF
-            if wrong:
-                return "frame %d, effect %d: a recut the model refollows, the mark %02X, the" \
-                       " halt in frame %d and the row %d, and for %d ticks the halt in frame" \
-                       " %d" % (f, e, record["FX_MARK"], record["FX_FHALT"],
-                                record["FX_FSTOP"], J, halt)
-            self.refollowed += 1
+            f, e = self.refollows.pop(0)
+            self.shape[e] = self.heads[f + 1][e]["FX_SHAPE"]
+        # each head a resolve of recuts leaves, FX_MARK 3, against the
+        # refollow after the rows before it
+        while self.seen < len(self.heads) and self.seen - 1 in self.truth:
+            g = self.seen
+            truth = self.truth.pop(g - 1)
+            for e in range(4):
+                record, was = self.heads[g][e], self.heads[g - 1][e]
+                if record["FX_MARK"] != 3 or truth[e] is None \
+                        or record["FX_FROM"] != record["FX_FIRST"] \
+                        or (was["FX_MARK"], was["FX_FHALT"], was["FX_FSTOP"]) \
+                        == (3, record["FX_FHALT"], record["FX_FSTOP"]):
+                    continue
+                J, halt = truth[e]
+                if record["FX_FHALT"] != halt or record["FX_FSTOP"] != -J & 0xFFFFFFFF:
+                    return "frame %d, effect %d: recuts the model resolves, the halt in frame" \
+                           " %d and the row %d, and for %d ticks the halt in frame %d" % (
+                               g - 1, e, record["FX_FHALT"], record["FX_FSTOP"], J, halt)
+                self.refollowed += 1
+            self.seen += 1
         return None
 
     def refollow(self, f, e):
@@ -10499,7 +10559,7 @@ class TickModel:
         self.running[e] = cut
         last = first + (J - 1) * T
         self.follows[e] = (J, T, first, last)
-        self.refollows.append((f, e, J, last // self.L + 1))
+        self.refollows.append((f, e))
 
     def check(self, f, fired):
         """Frame f played and its ticks fired, fired the count by effect:
@@ -10548,8 +10608,8 @@ class TickModel:
     def summary(models, ticked=True):
         """The counts of the runs' models, for a run's summary line."""
         n = [sum(getattr(one, k) for one in models)
-             for k in ("followed", "refollowed", "counted", "halted", "selects", "gaps",
-                       "later")]
+             for k in ("followed", "refollowed", "counted", "halted", "selects", "resolved",
+                       "gaps", "later")]
         u = [sum(one.reads for one in models), sum(len(one.wrong) for one in models)]
         d = [sum(one.deferred for one in models), sum(one.performed for one in models)]
         later = "" if not d[0] else (
@@ -10557,12 +10617,13 @@ class TickModel:
             else "; %d deferred starts" % d[0])
         if not ticked:
             return ("the model of the ticks follows %d starts of a source that plays once as"
-                    " the starts set it and refollows %d recuts, and %d starts of the gap and"
-                    " %d rows that change such a timer without a start are left to pass 3b%s" % (
-                        n[0], n[1], n[5], n[6], later))
+                    " the starts set it and refollows %d resolves of recuts, and %d starts of"
+                    " the gap and %d rows that change such a timer without a start are left to"
+                    " pass 3b%s" % (n[0], n[1], n[6], n[7], later))
         return ("the model of the ticks follows %d starts of a source that plays once and"
-                " refollows %d recuts, %d of their ticks and %d halts as the timers fire them,"
-                " %d selects against the timers; %d starts of the gap and %d rows that change"
+                " refollows %d resolves of recuts, %d of their ticks and %d halts as the timers"
+                " fire them, %d selects and %d selects of a resolve against the timers; %d"
+                " starts of the gap and %d rows that change"
                 " such a timer without a start are left to pass 3b; %d reads of a select by the"
                 " frame code, %d of them of another state than the timer's, the warning of the"
                 " tools%s" % tuple(n + u + [later]))

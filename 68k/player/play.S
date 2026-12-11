@@ -226,8 +226,17 @@ ymxr_clentry:   moveq   #0,d1
                 bset    d1,WS_BUF+BF_CLAIMS(a0)
                 move.w  d1,d0                   ; a claim stops the timer:
                 mulu    #FX_SIZE,d0             ; the effect's select 0
+                .if     YMXR_MAP
+                lea     WS_FX(a0),a3            ; (sync.S, SBUSY), and ends
+                adda.w  d0,a3                   ; the list of recuts with the
+                cmp.b   #MARK_RECUTS,FX_MARK(a3)    ; running cut the list
+                bne.s   .clear                  ; resolves (buffer.S,
+                bsr.w   ymxr_bres               ; ymxr_bres)
+.clear:         clr.b   FX_SELECT(a3)
+                .else
                 lea     WS_FX+FX_SELECT(a0),a3  ; (sync.S, SBUSY)
                 clr.b   (a3,d0.w)
+                .endif
                 bra.s   ymxr_clback
 .restore:       bclr    d1,WS_BUF+BF_CLAIMS(a0)
 ymxr_clback:    addq.l  #CL_ENTRY,a1
@@ -466,12 +475,19 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
 .fx:            btst    d4,WS_EFFECTS(a0)
                 beq.s   .next
                 .if     YMXR_BUFFERED
+                .if     YMXR_MAP
+                cmp.b   #MARK_RECUTS,FX_MARK(a4)
+                bne.s   .sel
+                movea.l a4,a3                   ; the recuts it lists
+                bsr.w   ymxr_bres               ; resolved (buffer.S)
+.sel:
+                .endif
                 .if     YMXR_DEFER
                 move.b  FX_SELECT(a4),d5        ; the select, 0 where stopped,
                 tst.b   FX_PENDING(a4)          ; and where a start is pending
-                beq.s   .sel                    ; the running timer's
+                beq.s   .run                    ; the running timer's
                 move.b  FX_ASEL(a4),d5
-.sel:           tst.b   d5
+.run:           tst.b   d5
                 .else
                 tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
                 .endif

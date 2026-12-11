@@ -97,11 +97,22 @@ ymxr_svoice:    dc.b    1,1,2,2,4,4,0,0,0,0,0,0,0,0     ; setR0 to setR13
 ; (4.4.1). a5 ymxr_svoice. The buffered player reads the select in the
 ; effect's record as the frames left it, this frame's effects included:
 ; bits 2 to 0 for every timer, so Timer C's mask is $07 (effect.S, _stop);
-; where a start is pending, the running timer's (FX_ASEL).
+; where a start is pending, the running timer's (FX_ASEL); with the
+; lookup, the recuts the record lists resolved first (buffer.S,
+; ymxr_bres).
                 .macro  SBUSY   i,fx,ctrl,mask,p,n
                 btst    #\i,WS_EFFECTS(a0)
                 beq.s   .no\~
                 .if     YMXR_BUFFERED
+                .if     YMXR_MAP
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                bne.s   .r\~
+                move.l  a3,-(sp)
+                lea     \fx(a0),a3
+                bsr.w   ymxr_bres
+                movea.l (sp)+,a3
+.r\~:
+                .endif
                 move.b  \fx+FX_SELECT(a0),d0
                 .if     YMXR_DEFER
                 tst.b   \fx+FX_PENDING(a0)
@@ -1025,7 +1036,10 @@ ymxr_syncreset:
                 .if     YMXR_MAP
 ymxr_syncxreset:
                 .if     YMXR_BUFFERED
-                tst.b   FX_CRUN(a3)
+                cmp.b   #MARK_RECUTS,FX_MARK(a3)
+                bne.s   .crun
+                bsr.w   ymxr_bres               ; the running cut resolved
+.crun:          tst.b   FX_CRUN(a3)
                 beq.w   ymxr_syncreset
                 bra.w   ymxr_bxreset
                 .else
@@ -1114,11 +1128,12 @@ SSTART_M        equ     (SSTART_X-(12*SSTART_K))/4
 ; effect's record for its handler of a target of a sync running
 ; (buffer.S, ymxr_bshapes), and the select the frames left in the record
 ; (effect.S, _stop) under the select mask the claims set, or the row's
-; reset. Where it performs steps 5 to 7, it keeps the select, appends the
-; place's reset (ymxr_syncreset), reads the voice's row and appends the
-; call of ymxr_pss with its values, which make the writes at play, or of
-; ymxr_pssc where the handler runs copy from frame; then it marks the
-; start. a1, a2 and a6 kept.
+; reset, with the lookup once the recuts the record lists are resolved
+; (buffer.S, ymxr_bres). Where it performs steps 5 to 7, it keeps the
+; select, appends the place's reset (ymxr_syncreset), reads the voice's
+; row and appends the call of ymxr_pss with its values, which make the
+; writes at play, or of ymxr_pssc where the handler runs copy from frame;
+; then it marks the start. a1, a2 and a6 kept.
 ymxr_ssel0:     moveq   #0,d3                   ; the effect
                 bra.s   ymxr_ssel
 ymxr_ssel1:     moveq   #1,d3
@@ -1139,6 +1154,12 @@ ymxr_ssel:
                 adda.w  d0,a3                   ; the effect's record
                 cmp.b   #SHAPE_SYNCED,FX_SHAPE(a3) ; its handler of a target of
                 bne.s   .plain                  ; a sync
+                .if     YMXR_MAP
+                cmp.b   #MARK_RECUTS,FX_MARK(a3)
+                bne.s   .listed
+                bsr.w   ymxr_bres               ; the recuts it lists resolved
+.listed:
+                .endif
                 lea     ymxr_timers(pc),a5
                 move.w  d3,d0
                 lsl.w   #3,d0

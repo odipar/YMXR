@@ -157,6 +157,20 @@ q\{ct}:         bra.w   \{tick}_done
                 lea     \fx(a0),a3              ; the anchor of a start at
                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
                 .endif
+                .if     YMXR_BUFFERED&YMXR_MAP
+; A start whose row leaves the select as it is ends the list of recuts
+; with the select the list resolves (buffer.S, ymxr_bres); with the
+; deferred start a3 is the record already (ymxr_banchor).
+                tst.b   d2
+                bmi.s   .nsel\~
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                bne.s   .nsel\~
+                .if     YMXR_DEFER=0
+                lea     \fx(a0),a3
+                .endif
+                bsr.w   ymxr_bres
+.nsel\~:
+                .endif
 \{tick}_nowb:
                 .if     YMXR_MAP
                 bra.w   \{tick}_mapped          ; init aims it at _start in a
@@ -410,8 +424,16 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED
 ; The buffered player reads the select in the record, bits 2 to 0 for
 ; every timer, and appends the recut to the frame's code (buffer.S,
-; ymxr_brecut).
+; ymxr_brecut). Where the record lists the recuts of a followed source,
+; the recut joins the list and its writer reads the timer at play, or
+; the list is resolved first (#473, decision 18; buffer.S, ymxr_bxsel).
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                beq.s   .xsel\~
                 move.b  \fx+FX_SELECT(a0),d0
+                bra.s   .xread\~
+.xsel\~:        lea     \fx(a0),a3
+                bsr.w   ymxr_bxsel
+.xread\~:
                 .else
                 move.b  \ctrl.w,d0
                 .endif
@@ -535,8 +557,13 @@ q\{ct}:         bra.w   \{tick}_done
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 .if     YMXR_BUFFERED
 ; The buffered player reads the select the frames left in the record,
-; bits 2 to 0 for every timer (sync.S, SBUSY).
-                move.b  FX_SELECT(a3),d0
+; bits 2 to 0 for every timer (sync.S, SBUSY), the recuts the record
+; lists resolved first (buffer.S, ymxr_bres), and with them, where the
+; row resets the timer, the select before the reset (_rmk).
+                cmp.b   #MARK_RECUTS,FX_MARK(a3)
+                bne.s   .rsel\~
+                bsr.w   ymxr_brest
+.rsel\~:        move.b  FX_SELECT(a3),d0
                 .else
                 move.b  \ctrl.w,d0              ; the timer's control register
                 .endif
@@ -634,7 +661,13 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_rmk:    btst    #6,d2
                 beq.w   \{tick}_kept
                 .if     YMXR_BUFFERED
+; Where the record lists recuts, the reader that needs the select before
+; the reset resolves them and writes it into d3 (buffer.S, ymxr_bxsel;
+; _remap); a start replaces the list.
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                beq.s   .mk\~
                 move.b  \fx+FX_SELECT(a0),d3    ; the select in the record
+.mk\~:
                 .else
                 move.b  \ctrl.w,d3
                 .endif
@@ -717,7 +750,15 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     YMXR_BUFFERED
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
 ; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
-; reset sets it at _sel, after its stop at _rstop.
+; reset sets it at _sel, after its stop at _rstop. A stop ends the list
+; of recuts with the running cut the list resolves (buffer.S, ymxr_bres).
+                .if     YMXR_MAP
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                bne.s   .ssel\~
+                lea     \fx(a0),a3
+                bsr.w   ymxr_bres
+.ssel\~:
+                .endif
                 clr.b   \fx+FX_SELECT(a0)
                 .else
                 andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
@@ -784,6 +825,15 @@ q\{ct}:         bra.w   \{tick}_done
 ; start (SPEC.md 4.3 step 7).
 \{tick}_sel:    move.b  d2,d1
                 and.b   #7,d1
+                .if     YMXR_BUFFERED&YMXR_MAP
+; Where the record lists recuts, the select joins the list as a restart
+; (buffer.S, ymxr_bxrun).
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                bne.s   .sl\~
+                lea     \fx(a0),a3
+                bsr.w   ymxr_bxrun
+.sl\~:
+                .endif
                 move.b  d1,\fx+FX_SELECT(a0)
                 .if     \shift
                 lsl.b   #\shift,d1
