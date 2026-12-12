@@ -1370,6 +1370,10 @@ INST_BACKW      equ     ymxr_inst0_back-ymxr_inst0+2
 INST_BACKA      equ     ymxr_inst0_back-ymxr_inst0+4
 INST_SKIP       equ     ymxr_inst0_skip-ymxr_inst0
 INST_SKIPW      equ     $6000|(ymxr_inst0_run-ymxr_inst0_skip-2)
+                .if     YMXR_BUFFERED
+INST_PLAYW      equ     $6000|(ymxr_inst0_play-ymxr_inst0_skip-2)   ; the skip to the run
+INSTS_PLAYW     equ     $6000|(ymxr_inst1_play-ymxr_inst1_skip-2)   ; at play, each layout
+                .endif
 INST_CNT        equ     ymxr_inst0_cnt-ymxr_inst0+3
 INST_VEC        equ     ymxr_inst0_vec-ymxr_inst0+2
 INST_SEL        equ     ymxr_inst0_sel-ymxr_inst0+3   ; a control register for one timer

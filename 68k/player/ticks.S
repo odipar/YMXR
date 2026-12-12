@@ -679,9 +679,18 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .else
 \{name}_sel:    move.b  #0,\ctrl.w              ; +3: the select
                 .endif
+\{name}_rest:
                 COUNT   PERF_SWITCH,0
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
+                .if     YMXR_BUFFERED
+; The run at play of the tick that performs the start before the timer's
+; tick comes (buffer.S, ymxr_pnact), where _skip branches here: the vector
+; aimed at the armed handler, and the stop, the count and the select left
+; to the timer's tick.
+\{name}_play:   move.l  \{name}_vec+2(pc),\vector.w
+                bra.s   \{name}_rest
+                .endif
                 .endm

@@ -111,6 +111,15 @@
                 .endif
                 .endm
 
+; A row that writes the timer or the vector of the effect of the record
+; \fx, or may: the effect's bit of WS_NEARW set, which the frame's first
+; test clears, so the play call makes the writes of a switch the frame
+; tests before the frame's (#473, decision 28; buffer.S, ymxr_bnset and
+; ymxr_bnmove).
+                .macro  ENEAR   fx
+                bset    #(\fx-WS_FX)/FX_SIZE,WS_NEARW(a0)
+                .endm
+
 ; A count the row writes to the running timer, d1, other than the count
 ; in the record \fx: the anchor of rule 4 cleared (buffer.S, ymxr_mpf).
                 .macro  ANEW    fx

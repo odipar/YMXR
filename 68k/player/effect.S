@@ -128,6 +128,7 @@ q\{ct}:         bra.w   \{tick}_done
                 ECOUNT  \fx
                 .if     YMXR_BUFFERED
                 .if     YMXR_DEFER
+                ENEAR   \fx                     ; a write of the timer
                 ANEW    \fx                     ; a new count, the anchor
                 .endif                          ; cleared (buffer.S)
                 EMB     d1,\data
@@ -814,7 +815,11 @@ q\{ct}:         bra.w   \{tick}_done
 ; _rated
 \{tick}_rate:
                 ECOUNT  \fx
-\{tick}_rated:  READ    \cn
+\{tick}_rated:
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                ENEAR   \fx                     ; a write of the timer or the
+                .endif                          ; vector
+                READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
                 btst    #6,d2
