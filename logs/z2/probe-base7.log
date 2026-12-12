@@ -1,0 +1,3 @@
+p7.ymxr                                  warning: 2 reads of a select of another state than the timer's, the first in frame 1, effect 0
+p7.ymxr                                  the advance every 1 frames, frame 2, effect 0: the select 6 of a resolve of recuts, and the timer's 0
+-ticked: p7.ymxr

@@ -1,0 +1,32 @@
+tune                                plain   most    adv   most   play   most    sum   most
+chambers.ymxr                        1172   3830   1374   4018    245    522  38.1%  13.5%
+circus.ymxr                          1164   1824   1350   1984    342    498  45.4%  36.1%
+claims.ymxr                          2913   3754   2989   3842    897   1112  33.4%  32.0%
+copy-from-frame.ymxr                 3272   4762   3843   5570    576   1022  35.1%  38.4%
+counted.ymxr                         1806   5852   2062   6556    308   1658  31.3%  40.4%
+cut.ymxr                             1958   2750   2193   3104    378    490  31.3%  30.7%
+cuts.ymxr                            3362   5400   3780   5642    488    866  26.9%  15.8%
+deferred.ymxr                        1314   3996   1719   4560    251    868  50.0%  32.5%
+envelope-counted.ymxr                 968   3022   1187   3374    201    708  43.4%  35.1%
+envelope.ymxr                         965   2928   1184   3272    200    692  43.5%  35.4%
+fine-zero.ymxr                       1086   2998   1296   3210    200    498  37.7%  13.3%
+four-timers.ymxr                     1694   4516   1920   5074    230   1630  26.9%  48.4%
+mapped.ymxr                          2293   6256   2610   7674    393   1406  31.0%  45.1%
+plays-once.ymxr                       824   1036   1016   1196    342    498  64.8%  63.5%
+preempt.ymxr                         1664   4092   1890   4528    344    724  34.3%  27.8%
+retune.ymxr                          1421   2838   1614   3030    311    534  35.4%  17.5%
+sync-copies.ymxr                     6533   9292   6004   8866   1005   1906   7.3%  15.9%
+sync-even.ymxr                       3295   6140   3022   5704    872   1650  18.2%  19.3%
+sync-heads.ymxr                      5296   8688   5041   8140    980   1906  13.7%  15.6%
+sync-start-copies.ymxr               7300  11498   6717  11390   1346   2736  10.5%  19.2%
+sync-starts.ymxr                     5491   8390   4976   7410   1284   2648  14.0%  17.9%
+sync-targets.ymxr                    6441   8688   6084   8140   1373   1906  15.8%  15.6%
+sync-volume.ymxr                     3976   6888   3903   6664    563   1554  12.3%  19.3%
+sync.ymxr                            4248   6842   4521   7226    493   1170  18.0%  22.3%
+synergy.ymxr                         1998   4678   2249   4944    418   1044  33.5%  27.2%
+turrican-2.ymxr                      1526   4130   1689   4334    484    832  42.4%  10.6%
+turrican.ymxr                        1553   4420   1771   4620    298    808  33.2%  10.4%
+voices.ymxr                          1510   7922   1734   8630    228   2162  30.0%  36.2%
+wrong-version.ymxr                 left out: the binder rejects it
+F: 398 cycles, the least over 19134 frames of the tunes without code and without a register write, the most 3094
+28 tunes, 1 left out, F 398 cycles: 28 within F + 25% of the plain call on average and F + 40% at most

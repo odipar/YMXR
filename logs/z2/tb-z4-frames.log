@@ -1,0 +1,11 @@
+trace of advance 1:
+base:10 bsy1:20 bwi1:16 bfr1:60 bri1:28 bhead:32 bmodeled:40 tick0_over:12 q_15:12 q_16:12 q_30:12 tick0_head:10 tick0_some:26 tick0_kept:22 c_15:12 tick0_unset:10 tick0_xunset:96 bxsel:248 bres:240 bsts:134 mone:78 mrow:190 mone:52 mrow:58 mmarker:392 bsts:50 bstq:28 bste:90 bresd:124 bxsel:42 tick0_xunset:86 brecut:160 bfol:336 brecut:98 bkmv:208 erow:30 brun:112 erow:96 bkmv:150 bkloop:88 bkmv:178 tick0_xunset:10 tick0_remapck:8 tick0_mexit:10 tick0_rate:46 tick0_rated:40 tick1_over:10 tick3_over:12 q_27:12 q_28:12 q_33:12 tick3_head:10 tick3_some:26 tick3_kept:22 c_27:12 tick3_unset:10 tick3_xunset:96 bxsel:598 tick3_xunset:42 blcnt:112 bkc1:220 bkloop:88 bkc1:84 tick3_xunset:10 tick3_remapck:8 tick3_mexit:10 tick3_rate:46 tick3_rated:40 tick3_done:12 c_1:8 c_0:30 c_3:8 c_2:30 c_5:8 c_4:30 noise:18 c_13:8 c_11:36 c_12:36 c_8:18 c_9:18 c_10:18 c_7:36 played:10 e_claims_1:24 bwi2:66 call:20 ?:852 bread:12 bsy2:40
+z4.ymxr G 0: 24 frames, over at most 3770 (the plain call at most 3738, bound 1893), over on average 1033 (bound 923)
+  advance totals over 24 frames, cycles/entries: ymxr_bxsel 8904/18, ymxr_bkc1 4864/16, ymxr_blcnt 1792/16, ymxr_bkloop 1760/20, ymxr_bwi2 1696/24, ymxr_tick0_xunset 1568/10, ymxr_bfr1 1440/24, ymxr_tick3_xunset 1184/8, ymxr_bkcnt 1160/2, ymxr_bkmv 1072/2, ymxr_bmodeled 960/24, ymxr_bsy2 960/24
+  frame 1: advance and play 7508 (advance 6642, play 866, plain 3698)
+      advance, cycles/entries: bxsel 888/2, bkmv 536/1, mmarker 392/0, bfol 336/1, bkc1 304/1, brecut 258/1, mrow 248/1, bres 240/1, tick0_xunset 192/1, bsts 184/1, bkloop 176/2, tick3_xunset 148/1, mone 130/1, erow 126/1, bresd 124/1, brun 112/1, blcnt 112/1, bste 90/0
+      play: pn1 144/1, prow 122/1, pnc1 114/1, pnct 98/1, pn 92/1, bframe 84/1, pcut 74/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 13: advance and play 6182 (advance 5316, play 866, plain 2990)
+      advance, cycles/entries: bxsel 816/2, bkmv 536/1, bfol 336/1, bkc1 304/1, brecut 258/1, bres 240/1, tick0_xunset 192/1, bsts 184/1, bkloop 176/2, tick3_xunset 148/1, mone 128/1, erow 126/1, bresd 124/1, brun 112/1, blcnt 112/1, mrow 96/1, bste 90/0, bwi2 66/1
+      play: pn1 144/1, prow 122/1, pnc1 114/1, pnct 98/1, pn 92/1, bframe 84/1, pcut 74/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done

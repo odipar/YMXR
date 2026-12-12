@@ -1,0 +1,37 @@
+trace of advance 2:
+base:10 bsy1:20 bwi1:16 bfr1:60 bri1:28 bhead:32 bmodeled:40 tick0_over:12 q_15:12 q_16:12 q_30:12 tick0_head:10 tick0_some:26 tick0_kept:22 c_15:12 tick0_unset:10 tick0_xunset:96 bxsel:562 tick0_xunset:42 blcnt:112 bkc1:220 bkloop:88 bkc1:84 tick0_xunset:10 tick0_remapck:8 tick0_mexit:10 tick0_rate:46 tick0_rated:40 tick1_over:10 tick3_over:12 q_27:12 q_28:12 q_33:12 tick3_head:10 tick3_some:26 tick3_kept:22 c_27:12 tick3_unset:10 tick3_xunset:96 bxsel:562 tick3_xunset:42 blcnt:112 bkc1:220 bkloop:88 bkc1:84 tick3_xunset:10 tick3_remapck:8 tick3_mexit:10 tick3_rate:46 tick3_rated:40 tick3_done:12 c_1:8 c_0:30 c_3:8 c_2:30 c_5:8 c_4:30 noise:18 c_13:8 c_11:36 c_12:36 c_8:18 c_9:18 c_10:18 c_7:36 played:10 e_claims_1:24 bwi2:66 call:20 ?:852 bread:12 bsy2:40
+z4.ymxr G 0: 24 frames, over at most 2964 (the plain call at most 3738, bound 1893), over on average 972 (bound 923)
+  frame 0: advance and play 5068, over 1330 (advance 4244, play 824, plain 3582; ymxr_m* 0)
+  frame 1: advance and play 6702, over 2964 (advance 5794, play 908, plain 3698; ymxr_m* 0)
+  frame 2: advance and play 5092, over 1354 (advance 4446, play 646, plain 3738; ymxr_m* 0)
+  frame 3: advance and play 5074, over 1336 (advance 4410, play 664, plain 3722; ymxr_m* 0)
+  frame 4: advance and play 5092, over 1354 (advance 4446, play 646, plain 3738; ymxr_m* 0)
+  frame 5: advance and play 1896, over -1842 (advance 1710, play 186, plain 1498; ymxr_m* 0)
+  frame 6: advance and play 3476, over -262 (advance 3060, play 416, plain 2618; ymxr_m* 0)
+  frame 7: advance and play 1896, over -1842 (advance 1710, play 186, plain 1498; ymxr_m* 0)
+  frame 8: advance and play 1896, over -1842 (advance 1710, play 186, plain 1498; ymxr_m* 0)
+  frame 9: advance and play 1896, over -1842 (advance 1710, play 186, plain 1498; ymxr_m* 0)
+  frame 10: advance and play 1188, over -2550 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 11: advance and play 1244, over -2494 (advance 1058, play 186, plain 846; ymxr_m* 0)
+  frame 12: advance and play 4340, over 602 (advance 3516, play 824, plain 2874; ymxr_m* 0)
+  frame 13: advance and play 5752, over 2014 (advance 4844, play 908, plain 2990; ymxr_m* 0)
+  frame 14: advance and play 4384, over 646 (advance 3738, play 646, plain 3030; ymxr_m* 0)
+  frame 15: advance and play 4366, over 628 (advance 3702, play 664, plain 3014; ymxr_m* 0)
+  frame 16: advance and play 4384, over 646 (advance 3738, play 646, plain 3030; ymxr_m* 0)
+  frame 17: advance and play 1188, over -2550 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 18: advance and play 2768, over -970 (advance 2352, play 416, plain 1910; ymxr_m* 0)
+  frame 19: advance and play 1188, over -2550 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 20: advance and play 1188, over -2550 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 21: advance and play 1188, over -2550 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 22: advance and play 1188, over -2550 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 23: advance and play 1244, over -2494 (advance 1058, play 186, plain 846; ymxr_m* 0)
+  frame 1: advance and play 6702 (advance 5794, play 908, plain 3698)
+      advance, cycles/entries: bxmove 1014/1, bxsel 968/2, bkmv 536/1, bkc1 304/1, bkloop 176/2, tick3_xunset 148/1, tick0_xunset 142/1, erow 126/1, brun 112/1, blcnt 112/1, btlen 72/1, btest 66/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, tick3_rate 46/1, bmodeled 40/1, tick0_rated 40/1
+      play: pn1 144/1, pnt 134/1, prow 122/1, pnc1 114/1, pnct 98/1, bframe 84/1, pcut 74/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 13: advance and play 5752 (advance 4844, play 908, plain 2990)
+      advance, cycles/entries: bxsel 896/2, bxmove 844/1, bkmv 536/1, bkc1 304/1, bkloop 176/2, tick3_xunset 148/1, tick0_xunset 142/1, erow 126/1, brun 112/1, blcnt 112/1, btlen 72/1, btest 66/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, tick3_rate 46/1, bmodeled 40/1, tick0_rated 40/1
+      play: pn1 144/1, pnt 134/1, prow 122/1, pnc1 114/1, pnct 98/1, bframe 84/1, pcut 74/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 2: advance and play 5092 (advance 4446, play 646, plain 3738)
+      advance, cycles/entries: bxsel 1124/2, bkc1 608/2, blcnt 224/2, bkloop 176/2, tick0_xunset 148/1, tick3_xunset 148/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, tick3_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick3_rated 40/1, bsy2 40/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1
+      play: pnc1 228/2, pnct 196/2, bframe 84/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done
