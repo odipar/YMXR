@@ -620,6 +620,31 @@ FX_COPY         equ     0
 FX_NEAR         equ     8*6
 FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
 
+; A slot of a subtune (buffer.S, ymxr_bslot): FRAME_MAX's terms for the
+; paths of the subtune's frames. SB_FRAME is BS_CODE and the
+; frame's last instruction; SB_SYNC the writes of the frame's sync where
+; the tune syncs a voice; SB_CLAIMS the call of the register block and
+; eight entries of the claim list where the tune has one; FX_COPY where a
+; row starts copy from frame; FX_NEAR where G is not 0; and an effect's
+; longest path (ymxr_sbe) for each effect the tune runs. A slot is
+; SB_END bytes at least, the frame of the end of the tune.
+SB_FRAME        equ     BS_CODE+2
+SB_END          equ     BS_CODE+4
+SB_SYNC         equ     40+36
+SB_CLAIMS       equ     4+(8*6)
+; With the deferred start and the lookup, the window of a pending start
+; round a remap, and round a recut with the armed handler's places; an
+; arming through a mapping after a remap (FX_LONGEST's terms).
+                .if     YMXR_DEFER&YMXR_MAP
+SB_PENDL        equ     FX_REHOOK
+SB_PENDC        equ     FX_REHOOK+FX_XPL
+SB_ARML         equ     FX_REMAP+FX_REHOOK+FX_LOOK+24
+                .else
+SB_PENDL        equ     0
+SB_PENDC        equ     0
+SB_ARML         equ     0
+                .endif
+
 ; The ring's block (BINARIES.md 2.12), past the claims block: a ring
 ; header of 24 bytes, which init writes where the host passes none; the
 ; claims as the frames the advance wrote leave them, which the select

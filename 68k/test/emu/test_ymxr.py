@@ -10401,6 +10401,30 @@ def ring_header(size, length, near=0):
                        length & 0xFFFF, near)
 
 
+def slot_bytes(tune, buffered, near):
+    """The bytes of a slot of the tune at G near on the buffered core, a
+    code and its symbols, as its init computes them (buffer.S,
+    ymxr_bslot), the rule a tool sizes a ring by: an effect's longest path,
+    the word of ymxr_sbe at bits 4 to 6 of the effects byte, in its second
+    half where the tune syncs a voice, for each effect the tune runs; then
+    SB_FRAME, SB_SYNC where the tune syncs a voice, SB_CLAIMS where it has
+    a claim list, FX_COPY where a row starts copy from frame and FX_NEAR
+    where G is not 0; SB_END at least."""
+    code, symbols = buffered
+    at = symbols["ymxr_sbe"] + 2 * ((tune.effects >> 4 & 7) + (8 if tune.syncs else 0))
+    size = equate("SB_FRAME", symbols) + bin(tune.effects & 15).count("1") \
+        * struct.unpack(">H", code[at:at + 2])[0]
+    if tune.syncs:
+        size += equate("SB_SYNC", symbols)
+    if tune.claim_list is not None:
+        size += equate("SB_CLAIMS", symbols)
+    if tune.effects & 0x80:
+        size += equate("FX_COPY", symbols)
+    if near:
+        size += equate("FX_NEAR", symbols)
+    return max(size, equate("SB_END", symbols))
+
+
 def buffered_pair(path, work, plain, buffered, frames):
     """A tune on the plain core and on the buffered core, each a code and
     its symbols, after init of both: the tune read back and the two
@@ -10438,14 +10462,20 @@ def buffered_pair(path, work, plain, buffered, frames):
         other = Machine(buffered[0], buffered[1], bound)
     finally:
         AREA_AFTER = False
-    head = 0
+    head, near = 0, NEAR[0] if NEAR is not None and frames else 0
+    slot = slot_bytes(tune, buffered, near)
     if frames:
         head = BUFFERED_HEAD
-        other.mu.mem_write(head, ring_header((frames + 1) * buffered[1]["FRAME_MAX"],
-                                             host_length(tune.rate),
-                                             NEAR[0] if NEAR is not None else 0))
+        other.mu.mem_write(head, ring_header((frames + 1) * slot, host_length(tune.rate),
+                                             near))
     assert other.call("init", a0=FILE, a1=BUFFERED_WS, a3=head) == 0, \
         "%s: the buffered core's init reports -1" % os.path.basename(path)
+    ring = BUFFERED_RING if frames else BUFFERED_WS + other.symbols["WS_BUF"] \
+        + other.symbols["BF_RING"]
+    assert other.word(ring + other.symbols["BS_NEXT"]) == slot, \
+        "%s: init divides the ring into slots of %d bytes, and the rule %d" % (
+            os.path.basename(path), other.word(ring + other.symbols["BS_NEXT"]), slot)
+    other.slot = slot
     return tune, one, other
 
 
@@ -10727,8 +10757,8 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
             break
     assert watch.empty == at + 1, "%s: the ring in the workspace" % name
     largest = max(largest, watch.largest)
-    assert largest <= buffered[1]["FRAME_MAX"], \
-        "%s: a slot of %d bytes, past FRAME_MAX" % (name, largest)
+    assert largest <= other.slot <= buffered[1]["FRAME_MAX"], \
+        "%s: a slot of %d bytes, past the subtune's %d" % (name, largest, other.slot)
     return largest
 
 
