@@ -1,0 +1,1673 @@
+diff -ruN --exclude=target base/68k/player/buffer.S tree/68k/player/buffer.S
+--- base/68k/player/buffer.S	2026-12-12 11:13:05
++++ tree/68k/player/buffer.S	2026-12-12 13:11:19
+@@ -600,17 +600,20 @@
+                 rts
+ 
+ ; The tests of an event near the start of the frame (#473, decision 1),
+-; at the head of its code (ymxr_bnmove), each with the effect's offset in
+-; ymxr_timers in the word after the call. A switch's test: the vector
+-; against the armed handler, the installer's INST_VEC, as the player
+-; without the ring reads it (deferred.S, ymxr_pend). A halt's test: the
+-; timer's select bits against 0. Where the tick has not yet performed the
+-; event, the call adds 1 to WS_NWAIT and repeats the test with interrupts
+-; at the host's level, up to WS_GB passes of 24 cycles; past the bound,
+-; and where the tick cannot fire during the call (ymxr_pnfire), it
+-; performs the event (ymxr_pnact). d0 to d5, a1 and a2 clobbered.
++; at the head of its code (ymxr_bnmove), each with a word after the call:
++; a value of the test in its high byte, and the effect's offset in
++; ymxr_timers in its low byte. A switch's test: the vector against the
++; armed handler, the installer's INST_VEC, as the player without the ring
++; reads it (deferred.S, ymxr_pend); its value other than 0 where the
++; frame writes the effect's timer or vector. A halt's test: the timer's
++; select bits against 0; its value the count. Where the tick has not yet
++; performed the event, the call performs it at once (ymxr_pnact), and the
++; play call does not wait for the tick (#473, decision 28). d0 to d5, a1
++; and a2 clobbered.
+ ymxr_pnswitch:  movea.l (sp),a1
+-                move.w  (a1)+,d4                ; the effect's offset
++                move.b  (a1)+,d3                ; at once, or 0
++                moveq   #0,d4
++                move.b  (a1)+,d4                ; the effect's offset
+                 move.l  a1,(sp)
+                 moveq   #1,d5                   ; a switch
+                 lea     ymxr_timers-ymxr_bbase(a4),a1
+@@ -620,19 +623,13 @@
+                 adda.w  d4,a1                   ; the timer
+                 movea.w (a1),a2                 ; the vector
+                 cmp.l   (a2),d1
+-                bne.s   .wait
++                bne.s   ymxr_pnact
+                 rts
+-.wait:          bsr.w   ymxr_pnfire
+-                bne.w   ymxr_pnact
+-                addq.b  #1,WS_NWAIT(a0)
+-                move.w  WS_GB(a0),d0
+-ymxr_pnsw:      cmp.l   (a2),d1                 ; the wait, 24 cycles a pass
+-                dbeq    d0,ymxr_pnsw
+-                bne.w   ymxr_pnact
+-                rts
+                 .endif
+ ymxr_pnhalt:    movea.l (sp),a1
+-                move.w  (a1)+,d4                ; the effect's offset
++                move.b  (a1)+,d3                ; the count
++                moveq   #0,d4
++                move.b  (a1)+,d4                ; the effect's offset
+                 move.l  a1,(sp)
+                 moveq   #0,d5                   ; a halt
+                 lea     ymxr_timers-ymxr_bbase(a4),a1
+@@ -641,99 +638,224 @@
+                 move.b  6(a1),d1                ; the select's bits
+                 move.b  (a2),d2
+                 and.b   d1,d2
+-                bne.s   .wait
++                bne.s   ymxr_pnact
+                 rts
+-.wait:          bsr.w   ymxr_pnfire
+-                bne.w   ymxr_pnact
+-                addq.b  #1,WS_NWAIT(a0)
+-                move.w  WS_GB(a0),d0
+-ymxr_pnhw:      move.b  (a2),d2                 ; the wait, 22 cycles a pass
++
++; Z where the event is performed: d5 0, a halt, the select bits d1 of the
++; control register at a2 all 0; d5 1, a switch, the vector at a2 the
++; armed handler d1. d2 clobbered.
++ymxr_pntest:    tst.b   d5
++                bne.s   .switch
++                move.b  (a2),d2
+                 and.b   d1,d2
+-                dbeq    d0,ymxr_pnhw
+-                bne.w   ymxr_pnact
+                 rts
+-
+-; NZ where a tick of the timer of effect offset d4 cannot fire during the
+-; call: at the host's level 6 or 7, or where the MFP ends an interrupt in
+-; software (bit 3 of its vector register) with an in-service bit at or
+-; above the timer's channel, ISRA and ISRB read as one word. d0 and d3
+-; clobbered.
+-ymxr_pnfire:    move.w  sr,d0
+-                and.w   #$0700,d0
+-                cmp.w   #$0600,d0
+-                bcc.s   .not
+-                btst    #3,MFP_VECTOR.w
+-                beq.s   .can
+-                move.l  a1,-(sp)
+-                lea     $FFFFFA0F.w,a1
+-                movep.w 0(a1),d0                ; ISRA, then ISRB
+-                lea     ymxr_pntab(pc),a1
+-                and.w   6(a1,d4.w),d0           ; at or above the channel
+-                movea.l (sp)+,a1
++.switch:        cmp.l   (a2),d1
+                 rts
+-.can:           moveq   #0,d0
+-                rts
+-.not:           moveq   #1,d0
+-                rts
+ 
+-; A (#473, decision 1): the event performed as the tick performs it, at
+-; level 7: the test again, then the timer's latched tick dropped and the
+-; running handler run through the vector, the return address and the
+-; status register pushed as an interrupt pushes them, until the test is
+-; met, 4 ticks at most. Each act adds 1 to WS_NACT. d5 the kind, 0 a halt
+-; and 1 a switch; a1 the timer's entry of ymxr_timers, d4 its offset; a2
+-; and d1 the test's (ymxr_pntest). d0, d2 and d3 clobbered.
++; A (#473, decisions 1 and 28): the event performed at play, at level 7
++; and with the timer's mask bit clear, so a timeout of the timer latches
++; its tick and does not interrupt. The test again, then a pass: where the
++; timer's tick is latched, the tick dropped, and either one timeout of a
++; run before it counted off, or the tick that came run as the timer runs
++; it; where it is not, a run of the tick before the timer's tick comes.
++; A run pushes the return address and the status register as an
++; interrupt pushes them, and jumps to the handler the vector selects. At
++; most 32 runs, until the test is met.
++;
++; A halt ends with the timer stopped and its count reloaded from the
++; test's value, as a halt at the tick leaves it (#473, decision 9). A
++; switch's run leaves the installer's stop, count and select to the
++; timer's tick (ticks.S, INSTALL, _play). Where runs before the tick have
++; their timeouts to come, the vector is aimed at the effect's late
++; routine (ymxr_late0 to ymxr_late3): it returns from the timeouts of the
++; runs before the switch's, and at the switch's timeout makes the
++; installer's writes and aims the vector at the armed handler, so the
++; timer's ticks come where the model puts them. Where the switch's tick
++; came, the installer's writes are made at play. A test's value other
++; than 0 makes the switch's writes at play, before the frame's, with the
++; run. Where the timer's tick performs the event before a run, the call
++; leaves the event to it. Each act adds 1 to WS_NACT. d5 the kind, 0 a
++; halt and 1 a switch, d3 the test's value; a1 the timer's entry of
++; ymxr_timers, d4 its offset; a2 and d1 the test's (ymxr_pntest). d0 to
++; d3 and a1 clobbered.
+ ymxr_pnact:     move.w  sr,-(sp)
+                 ori.w   #$0700,sr
+                 addq.b  #1,WS_NACT(a0)
+-                move.l  a3,-(sp)
+-                moveq   #3,d3
+-.again:         bsr.s   ymxr_pntest
+-                beq.s   .done
++                movem.l d6-d7/a3/a5-a6,-(sp)
++                move.b  d3,d7                   ; the test's value
+                 lea     ymxr_pntab(pc),a3
+-                adda.w  d4,a3
++                adda.w  d4,a3                   ; the effect's registers
++                movea.w (a3),a5                 ; the pending register
++                move.b  8(a5),-(sp)             ; the mask register, kept
+                 move.b  2(a3),d0
+-                movea.w (a3),a3
++ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
++                and.b   d0,8(a5)                ; the timer's bit clear
++                .if     YMXR_DEFER
++                tst.b   d5
++                beq.s   .runs
++                lea     ymxr_timers-ymxr_bbase(a4),a6
++                adda.w  4(a1),a6                ; the installer
++                swap    d7
++                move.w  INST_SKIP(a6),d7        ; its skip, kept
++                swap    d7
++                tst.b   d7
++                bne.s   .runs                   ; at once
++                move.w  #INST_PLAYW,d0
++                tst.b   7(a1)
++                bpl.s   .skip
++                move.w  #INSTS_PLAYW,d0         ; a shared control register
++.skip:          move.w  d0,INST_SKIP(a6)
++.runs:
++                .endif
++                moveq   #0,d6                   ; the runs whose timeout is to come
++                moveq   #31,d3
++.again:         bsr.s   ymxr_pntest
++                beq.s   .met
++                move.b  2(a3),d0
++                not.b   d0
++                and.b   (a5),d0                 ; the timer's tick latched
++                beq.s   .ahead
+ ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
+-                move.b  d0,(a3)                 ; the latched tick dropped
+-                movea.w (a1),a3                 ; the vector
+-                movea.l (a3),a3                 ; the running handler
++                move.b  2(a3),(a5)              ; and dropped
++                tst.b   d6
++                beq.s   .run                    ; the tick that came
++                subq.b  #1,d6                   ; a run's timeout
++                bra.s   .again
++.ahead:         addq.b  #1,d6
++.run:           bset    #8,d6                   ; a run made
+                 pea     .ticked(pc)
+                 move.w  sr,-(sp)
+-                jmp     (a3)
++                movea.w (a1),a5                 ; the vector
++                move.l  (a5),-(sp)              ; the running handler
++                movea.w (a3),a5
++                rts
+ .ticked:        dbra    d3,.again
+-.done:          movea.l (sp)+,a3
++                bra.s   .out                    ; the bound
++.met:           btst    #8,d6
++                beq.s   .out                    ; the timer's tick made it
++                tst.b   d5
++                bne.s   .switch
++                movea.w 4(a3),a6
++ymxr_pnload     equ     *
++                move.b  d7,(a6)                 ; a halt: the count reloaded
++                bra.s   .done
++.switch:
++                .if     YMXR_DEFER
++                swap    d7
++                move.w  d7,INST_SKIP(a6)        ; the skip back
++                swap    d7
++                tst.b   d7
++                bne.s   .done                   ; at once: the writes made
++                tst.b   d6
++                beq.s   .came
++                lea     ymxr_pntab(pc),a5
++                adda.w  6(a3),a5                ; the late routine
++                move.b  d6,-8(a5)               ; the timeouts to its writes
++                moveq   #-128,d0                ; the installer's writes
++                cmp.w   #$4E71,INST_SKIP(a6)
++                bne.s   .flags
++                moveq   #-127,d0                ; and the reset
++.flags:         move.b  d0,-7(a5)
++                move.b  INST_CNT(a6),-6(a5)
++                move.b  INST_SEL(a6),d0
++                tst.b   7(a1)
++                bpl.s   .sel
++                move.b  INSTS_SEL(a6),d0
++.sel:           move.b  d0,-5(a5)
++                move.l  (a2),-4(a5)             ; the armed handler
++                move.l  a5,(a2)                 ; the vector at the routine
++                movea.w (a3),a5
++                bra.s   .done
++.came:          movea.l a6,a1                   ; the tick came: the writes
++                move.w  d4,d1                   ; made here
++                bsr.w   ymxr_pstart
++                .endif
++                bra.s   .done
++.out:
++                .if     YMXR_DEFER
++                tst.b   d5
++                beq.s   .done
++                swap    d7
++                move.w  d7,INST_SKIP(a6)        ; the skip back
++                .endif
++.done:          move.b  2(a3),d0
++                not.b   d0
++                and.b   (sp)+,d0
++ymxr_pnback     equ     *
++                or.b    d0,8(a5)                ; the timer's bit as it was
++                movem.l (sp)+,d6-d7/a3/a5-a6
+                 move.w  (sp)+,sr
+                 rts
+ 
+-; Z where the event is performed: d5 0, a halt, the select bits d1 of the
+-; control register at a2 all 0; d5 1, a switch, the vector at a2 the
+-; armed handler d1. d2 clobbered.
+-ymxr_pntest:    tst.b   d5
+-                bne.s   .switch
+-                move.b  (a2),d2
+-                and.b   d1,d2
+-                rts
+-.switch:        cmp.l   (a2),d1
+-                rts
+-
+ ; Each effect's registers beside ymxr_timers, 8 bytes an effect: the
+ ; pending register and the byte that drops the timer's latched tick, the
+-; bits of the control register a stop keeps, the data register, and the
+-; in-service bits at or above the timer's channel, ISRA's above ISRB's.
+-ymxr_pntab:     dc.w    $FA0B
+-                dc.b    $DF,$F0
+-                dc.w    $FA1F,$E000             ; Timer A, channel 13
+-                dc.w    $FA0D
+-                dc.b    $EF,$F0
+-                dc.w    $FA25,$FFF0             ; Timer D, channel 4
+-                dc.w    $FA0B
+-                dc.b    $FE,$F0
+-                dc.w    $FA21,$FF00             ; Timer B, channel 8
+-                dc.w    $FA0D
+-                dc.b    $DF,$0F
+-                dc.w    $FA23,$FFE0             ; Timer C, channel 5
++; bits of the control register a stop keeps, the data register, and,
++; with the deferred start, the offset of the effect's late routine from
++; ymxr_pntab (ymxr_pnact).
++                .macro  PNTAB   pend,drop,keep,data,late
++                dc.w    \pend
++                dc.b    \drop,\keep
++                dc.w    \data
+                 .if     YMXR_DEFER
++                dc.w    \late-ymxr_pntab
++                .else
++                dc.w    0
++                .endif
++                .endm
++ymxr_pntab:     PNTAB   $FA0B,$DF,$F0,$FA1F,ymxr_late0     ; Timer A
++                PNTAB   $FA0D,$EF,$F0,$FA25,ymxr_late1     ; Timer D
++                PNTAB   $FA0B,$FE,$F0,$FA21,ymxr_late2     ; Timer B
++                PNTAB   $FA0D,$DF,$0F,$FA23,ymxr_late3     ; Timer C
++
++; The late routine of each effect, which ymxr_pnact aims the vector at
++; where it runs a switch's tick before the timer's tick comes, and the
++; values ymxr_pnact writes before it: the timeouts left, the routine's
++; writes are made at the last; bit 7 set where the routine makes the
++; installer's writes and bit 0 where it stops the timer first, as a
++; start that sets timerReset does; the count; the select, shifted; and
++; the handler the vector is aimed at with the writes. A timeout before
++; the last returns at once. The routine runs at the timer's level, so a
++; tick of the other timer of a shared control register does not come
++; between its read and its write.
++                .macro  LATE    name,ctrl,data,keep,ipr,bit,shared,vector
++\{name}_v:      dc.b    0,0,0,0
++                dc.l    0
++\name:          move.l  a0,-(sp)
++                lea     \{name}_v(pc),a0
++                subq.b  #1,(a0)
++                bne.s   \{name}_eoi             ; a run's timeout
++                tst.b   1(a0)
++                bpl.s   \{name}_vec
++                btst    #0,1(a0)
++                beq.s   \{name}_cnt
++                andi.b  #\keep,\ctrl.w          ; the timer stopped
++                move.b  #255-(1<<\bit),\ipr.w   ; and its latched tick dropped
++\{name}_cnt:    move.b  2(a0),\data.w           ; the count
++                .if     \shared
++                move.w  d0,-(sp)
++                move.b  \ctrl.w,d0              ; the other timer's bits kept
++                and.b   #\keep,d0
++                or.b    3(a0),d0
++                move.b  d0,\ctrl.w
++                move.w  (sp)+,d0
++                .else
++                move.b  3(a0),\ctrl.w           ; the select
++                .endif
++\{name}_vec:    move.l  4(a0),\vector.w         ; the armed handler
++\{name}_eoi:
++                .if     YMXR_AEOI=0
++                move.b  #255-(1<<\bit),(\ipr+4).w
++                .endif
++                movea.l (sp)+,a0
++                rte
++                .endm
++                .if     YMXR_DEFER
++                LATE    ymxr_late0,$FFFFFA19,$FFFFFA1F,$F0,$FFFFFA0B,5,0,$134
++                LATE    ymxr_late1,$FFFFFA1D,$FFFFFA25,$F0,$FFFFFA0D,4,1,$110
++                LATE    ymxr_late2,$FFFFFA1B,$FFFFFA21,$F0,$FFFFFA0B,0,0,$120
++                LATE    ymxr_late3,$FFFFFA1D,$FFFFFA23,$0F,$FFFFFA0D,5,1,$114
++                .endif
++                .if     YMXR_DEFER
+                 .if     YMXR_MAP
+ ; The hook moved with a pending start's running source to another
+ ; handler by a remap or a recut (deferred.S, ymxr_brehook), inside the
+@@ -2378,9 +2500,14 @@
+ ; A test of an event near the start of the frame being prepared (#473,
+ ; decision 1): bit d1 of WS_NEARM, bit e the halt of effect e and bit 4 +
+ ; e its switch. The first bit of a frame writes a branch over the
+-; frame's last instruction (play.S, ymxr_clpast) to ymxr_bnmove. d1 kept.
++; frame's last instruction (play.S, ymxr_clpast) to ymxr_bnmove, and
++; clears WS_NEARW, which the rows after it set (effect.S, ENEAR): a
++; switch's test comes before the frame's rows. d1 kept.
+ ymxr_bnset:     tst.b   WS_NEARM(a0)
+                 bne.s   .set
++                .if     YMXR_DEFER
++                clr.b   WS_NEARW(a0)
++                .endif
+                 move.l  a1,-(sp)
+                 lea     ymxr_clpast(pc),a1
+                 move.l  ymxr_bnbra(pc),(a1)
+@@ -2391,9 +2518,12 @@
+ ; The frame's end where it has tests of events near its start
+ ; (ymxr_bnset): the frame's code, from BS_CODE of the slot a2 to a6, moved
+ ; up 6 bytes a test, and the tests at its head, the switches first, each
+-; the call of ymxr_pnswitch or ymxr_pnhalt and the effect's offset in
+-; ymxr_timers; WS_NEARM cleared and the frame's last instruction written
+-; back, then made here.
++; the call of ymxr_pnswitch or ymxr_pnhalt, the test's value and the
++; effect's offset in ymxr_timers. A switch's value is $FF where the
++; frame writes the effect's timer or vector, or tests its halt (#473,
++; decision 28; WS_NEARW), and 0 otherwise; a halt's is the count in the
++; effect's record. WS_NEARM and WS_NEARW cleared and the frame's last
++; instruction written back, then made here.
+ ymxr_bnmove:    movem.l d0-d2/a1/a3,-(sp)
+                 lea     ymxr_clpast(pc),a1
+                 move.l  ymxr_bnend(pc),(a1)
+@@ -2416,29 +2546,40 @@
+ .next:          dbra    d1,.word
+                 lea     BS_CODE(a2),a1
+                 .if     YMXR_DEFER
++                moveq   #$0F,d2
++                and.b   d0,d2
++                or.b    d2,WS_NEARW(a0)         ; a halt tested: the switch at once
+                 moveq   #4,d1
+ .switch:        btst    d1,d0
+                 beq.s   .sn
+                 move.l  #$4EAC0000+((ymxr_pnswitch-ymxr_bbase)&$FFFF),(a1)+
+                 move.w  d1,d2
+                 subq.w  #4,d2
++                btst    d2,WS_NEARW(a0)
++                sne     (a1)+
+                 lsl.w   #3,d2
+-                move.w  d2,(a1)+
++                move.b  d2,(a1)+
+ .sn:            addq.w  #1,d1
+                 cmp.w   #8,d1
+                 bne.s   .switch
+                 .endif
+                 moveq   #0,d1
++                lea     WS_FX+FX_COUNT(a0),a3
+ .halt:          btst    d1,d0
+                 beq.s   .hn
+                 move.l  #$4EAC0000+((ymxr_pnhalt-ymxr_bbase)&$FFFF),(a1)+
++                move.b  (a3),(a1)+              ; the count
+                 move.w  d1,d2
+                 lsl.w   #3,d2
+-                move.w  d2,(a1)+
+-.hn:            addq.w  #1,d1
++                move.b  d2,(a1)+
++.hn:            lea     FX_SIZE(a3),a3
++                addq.w  #1,d1
+                 cmp.w   #4,d1
+                 bne.s   .halt
+                 clr.b   WS_NEARM(a0)
++                .if     YMXR_DEFER
++                clr.b   WS_NEARW(a0)
++                .endif
+                 movem.l (sp)+,d0-d2/a1/a3
+ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
+                 bra.w   ymxr_clpast+4
+@@ -2593,24 +2734,13 @@
+ ; once has a marker before its last row, in the column the handler writes
+ ; last; and the next event 65,535 frames past frame 0, the count one more
+ ; for frame 0's advance. G, the header's word at 22 up to 32,767, and
+-; the wait's bound: 2G and a tick's 75, up to 65,535 MFP cycles, at 6.75
+-; MFP cycles a pass of the shorter loop (ymxr_pnhalt), and the tests and
+-; their counts clear (#473, decision 1). d0 to d2 and a1 to a3 clobbered.
++; the tests and their counts clear (#473, decision 1). d0 to d2 and a1 to a3 clobbered.
+ ymxr_minit:     moveq   #0,d0
+                 move.w  22(a3),d0               ; G
+                 cmp.w   #32767,d0
+                 bls.s   .g
+                 move.w  #32767,d0
+ .g:             move.w  d0,WS_G(a0)
+-                beq.s   .gb
+-                add.l   d0,d0
+-                add.l   #75,d0
+-                cmp.l   #65535,d0
+-                bls.s   .gw
+-                move.l  #65535,d0
+-.gw:            mulu    #9710,d0                ; 65,536 over 6.75
+-                swap    d0
+-.gb:            move.w  d0,WS_GB(a0)
+                 clr.l   WS_NEARM(a0)            ; the tests and the counts
+                 clr.l   WS_NACT(a0)
+                 lea     ymxr_clpast(pc),a1
+diff -ruN --exclude=target base/68k/player/effect.S tree/68k/player/effect.S
+--- base/68k/player/effect.S	2026-12-12 09:59:14
++++ tree/68k/player/effect.S	2026-12-12 12:44:45
+@@ -128,6 +128,7 @@
+                 ECOUNT  \fx
+                 .if     YMXR_BUFFERED
+                 .if     YMXR_DEFER
++                ENEAR   \fx                     ; a write of the timer
+                 ANEW    \fx                     ; a new count, the anchor
+                 .endif                          ; cleared (buffer.S)
+                 EMB     d1,\data
+@@ -814,7 +815,11 @@
+ ; _rated
+ \{tick}_rate:
+                 ECOUNT  \fx
+-\{tick}_rated:  READ    \cn
++\{tick}_rated:
++                .if     YMXR_BUFFERED&YMXR_DEFER
++                ENEAR   \fx                     ; a write of the timer or the
++                .endif                          ; vector
++                READ    \cn
+                 tst.b   d2
+                 bpl.s   .live\~
+                 btst    #6,d2
+diff -ruN --exclude=target base/68k/player/emits.S tree/68k/player/emits.S
+--- base/68k/player/emits.S	2026-12-11 22:37:08
++++ tree/68k/player/emits.S	2026-12-12 12:44:45
+@@ -111,6 +111,15 @@
+                 .endif
+                 .endm
+ 
++; A row that writes the timer or the vector of the effect of the record
++; \fx, or may: the effect's bit of WS_NEARW set, which the frame's first
++; test clears, so the play call makes the writes of a switch the frame
++; tests before the frame's (#473, decision 28; buffer.S, ymxr_bnset and
++; ymxr_bnmove).
++                .macro  ENEAR   fx
++                bset    #(\fx-WS_FX)/FX_SIZE,WS_NEARW(a0)
++                .endm
++
+ ; A count the row writes to the running timer, d1, other than the count
+ ; in the record \fx: the anchor of rule 4 cleared (buffer.S, ymxr_mpf).
+                 .macro  ANEW    fx
+diff -ruN --exclude=target base/68k/player/equates.S tree/68k/player/equates.S
+--- base/68k/player/equates.S	2026-12-12 11:13:05
++++ tree/68k/player/equates.S	2026-12-12 12:57:24
+@@ -633,13 +633,14 @@
+ ; $FF, plus 2 for each start the next advance reads and 1 where the count
+ ; reaches the event; the figures of an event near the start of a frame
+ ; (#473, decision 1; buffer.S, ymxr_mnear): G in MFP cycles, the header's
+-; word at 22; the wait's bound in passes of its loop; the tests of the
+-; frame being prepared, bit e a halt of effect e and bit 4 + e its switch;
+-; the halts and the switches the model put near the start of their frame,
+-; bit e effect e; and the waits, the acts past the bound and the armings
+-; that perform their start at play, a count each, which the play call
+-; adds to; two spare bytes; and the ring of two slots behind the header of
+-; the workspace.
++; word at 22; a spare word; the tests of the frame being prepared, bit e
++; a halt of effect e and bit 4 + e its switch; the halts and the switches
++; the model put near the start of their frame, bit e effect e; the
++; effects whose cell writes the timer or the vector after the first test
++; of the frame being prepared, bit e effect e (#473, decision 28;
++; ymxr_bnset); the acts of the tests and the armings that perform their
++; start at play, a count each, which the play call adds to; two spare
++; bytes; and the ring of two slots behind the header of the workspace.
+ WS_BUF          equ     WS_BASE+CL_SIZE
+ BF_HEAD         equ     0
+ BF_CLAIMS       equ     24
+@@ -651,11 +652,10 @@
+ BF_NEXT         equ     36
+ BF_LEFT         equ     40
+ BF_G            equ     44
+-BF_GB           equ     46
+ BF_NEARM        equ     48
+ BF_NEARH        equ     49
+ BF_NEARS        equ     50
+-BF_NWAIT        equ     51
++BF_NEARW        equ     51
+ BF_NACT         equ     52
+ BF_NARM         equ     53
+ BF_RING         equ     56
+@@ -667,11 +667,10 @@
+ WS_EARLY        equ     WS_BUF+BF_EARLY
+ WS_LW           equ     WS_BUF+BF_LW
+ WS_G            equ     WS_BUF+BF_G
+-WS_GB           equ     WS_BUF+BF_GB
+ WS_NEARM        equ     WS_BUF+BF_NEARM
+ WS_NEARH        equ     WS_BUF+BF_NEARH
+ WS_NEARS        equ     WS_BUF+BF_NEARS
+-WS_NWAIT        equ     WS_BUF+BF_NWAIT
++WS_NEARW        equ     WS_BUF+BF_NEARW
+ WS_NACT         equ     WS_BUF+BF_NACT
+ WS_NARM         equ     WS_BUF+BF_NARM
+ YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
+diff -ruN --exclude=target base/68k/player/handlers.S tree/68k/player/handlers.S
+--- base/68k/player/handlers.S	2026-12-10 07:47:25
++++ tree/68k/player/handlers.S	2026-12-12 12:56:14
+@@ -1370,6 +1370,10 @@
+ INST_BACKA      equ     ymxr_inst0_back-ymxr_inst0+4
+ INST_SKIP       equ     ymxr_inst0_skip-ymxr_inst0
+ INST_SKIPW      equ     $6000|(ymxr_inst0_run-ymxr_inst0_skip-2)
++                .if     YMXR_BUFFERED
++INST_PLAYW      equ     $6000|(ymxr_inst0_play-ymxr_inst0_skip-2)   ; the skip to the run
++INSTS_PLAYW     equ     $6000|(ymxr_inst1_play-ymxr_inst1_skip-2)   ; at play, each layout
++                .endif
+ INST_CNT        equ     ymxr_inst0_cnt-ymxr_inst0+3
+ INST_VEC        equ     ymxr_inst0_vec-ymxr_inst0+2
+ INST_SEL        equ     ymxr_inst0_sel-ymxr_inst0+3   ; a control register for one timer
+diff -ruN --exclude=target base/68k/player/ticks.S tree/68k/player/ticks.S
+--- base/68k/player/ticks.S	2026-12-11 06:21:21
++++ tree/68k/player/ticks.S	2026-12-12 12:56:14
+@@ -679,9 +679,18 @@
+                 .else
+ \{name}_sel:    move.b  #0,\ctrl.w              ; +3: the select
+                 .endif
++\{name}_rest:
+                 COUNT   PERF_SWITCH,0
+                 .if     YMXR_AEOI=0
+                 move.b  #\eoi,\eoir.w
+                 .endif
+                 RETURN  \{name}_x1
++                .if     YMXR_BUFFERED
++; The run at play of the tick that performs the start before the timer's
++; tick comes (buffer.S, ymxr_pnact), where _skip branches here: the vector
++; aimed at the armed handler, and the stop, the count and the select left
++; to the timer's tick.
++\{name}_play:   move.l  \{name}_vec+2(pc),\vector.w
++                bra.s   \{name}_rest
++                .endif
+                 .endm
+diff -ruN --exclude=target base/68k/test/emu/test_ymxr.py tree/68k/test/emu/test_ymxr.py
+--- base/68k/test/emu/test_ymxr.py	2026-12-12 02:05:29
++++ tree/68k/test/emu/test_ymxr.py	2026-12-12 16:08:53
+@@ -84,6 +84,18 @@
+                                        200 Hz with 200; with -ticked and
+                                        -split, the header's L 0, or L0
+                                        with l
++       test_ymxr.py -lengthL           with -advance, -ticked and -split,
++                                       L in the ring's header, the host's
++                                       frame length in MFP cycles
++       test_ymxr.py -near[j|a][G]      with -ticked or -split, G in the
++                                       ring's header, 2048 unless G sets
++                                       it (#473, decision 28): each test
++                                       whose event is to come performs it
++                                       at play, against the plain player
++                                       whose ticks came up to G earlier;
++                                       the odd calls G / 2 late with j,
++                                       and with a the event's tick latched
++                                       at every second call that acts
+        test_ymxr.py -cb [tunes]        callbacks, YMXR_CALLBACKS=1, and the
+                                        SNDH twins with -cb; combines with
+                                        the switches above
+@@ -902,11 +914,11 @@
+ # None without -hostc, or (whether L0 is written, whether Timer C runs at
+ # 200 Hz for every rate, as with -hostc200).
+ HOST_C = None
+-# -near: the events near the start of a frame (#473, decision 1), None, or
+-# (G in MFP cycles, whether the odd frames' calls come G / 2 late with
+-# -nearj, whether every second wait has its event's tick left to A with
+-# -neara). With -split G is in the header and the run fires no tick, so
+-# each test whose event is to come waits to the bound and A acts.
++# -near: the events near the start of a frame (#473, decisions 1 and 28),
++# None, or (G in MFP cycles, whether the odd frames' calls come G / 2 late
++# with -nearj, whether every second call whose test acts finds the event's
++# tick latched with -neara). With -split G is in the header and the run
++# fires no tick, so each test whose event is to come acts at play.
+ NEAR = None
+ 
+ # The checks a run makes after it builds the player and before it plays the
+@@ -2210,6 +2222,31 @@
+         self.stops = set()
+         return self._returned(name)
+ 
++    def pending_bits(self):
++        """The pending registers IPRA and IPRB as the MFP keeps them: a
++        written 0 clears a bit and a written 1 leaves it, a read finds the
++        bits, and latch sets one, as a timeout the rig leaves unserved
++        does (#473, decision 28). Returns latch(effect)."""
++        bits = {0xFFFFFA0B: 0, 0xFFFFFA0D: 0}
++
++        def wrote(mu, access, address, size, value, data):
++            for lane in range(size):
++                at = address + lane
++                if at in bits:
++                    bits[at] &= (value >> (8 * (size - 1 - lane))) & 0xFF
++
++        def read(mu, access, address, size, value, data):
++            for at in bits:
++                if address <= at < address + size:
++                    mu.mem_write(at, bytes([bits[at]]))
++        self.mu.hook_add(UC_HOOK_MEM_WRITE, wrote, begin=0xFFFFFA0B, end=0xFFFFFA0D)
++        self.mu.hook_add(UC_HOOK_MEM_READ, read, begin=0xFFFFFA0B, end=0xFFFFFA0D)
++
++        def latch(e):
++            t = TIMER[e]
++            bits[t["ier"] + 4] |= 1 << t["bit"]
++        return latch
++
+     def isr_zero(self):
+         """ISRA and ISRB read 0: the rig serves each tick to its rte, so
+         no interrupt is in service at a play call (#473, decision 1)."""
+@@ -2552,6 +2589,39 @@
+         self.phase[i] += self.period(i)
+         return i
+ 
++    def fire_next(self, i, limit):
++        """The next tick of effect i where it is due before limit, as
++        fire_soonest makes it: True, its time in now; False where it is
++        not due."""
++        if not self.live(i) or self.phase[i] >= limit:
++            return False
++        if self.pending[i] is not None:
++            self.count[i] = self.pending[i]
++            self.pending[i] = None
++        self.now = self.phase[i]
++        self.phase[i] += self.period(i)
++        return True
++
++    def fire_now(self, i, now):
++        """The next tick of effect i moved to now, the timeout and the
++        reload with it, as the tick of a plain player whose timer timed out
++        then (#473, decision 28): its time, the time it had."""
++        was = self.phase[i]
++        if self.pending[i] is not None:
++            self.count[i] = self.pending[i]
++            self.pending[i] = None
++        self.now = now
++        self.phase[i] = now + self.period(i)
++        return was
++
++    def shift(self, clocks):
++        """The times of the running timers from the next frame's play call,
++        clocks on: the end of due, where the ticks are fired one at a time."""
++        self.now = 0.0
++        for i in range(4):
++            if self.mode[i] and self.claimed(i):
++                self.phase[i] -= clocks
++
+     def expected(self, i, clocks):
+         """How many ticks of effect i the next `clocks` have room for, the phase
+         advanced: the count the real MFP fires, within one."""
+@@ -11031,8 +11101,8 @@
+         base of effect e: the first frame whose play call comes after it."""
+         return last // self.L + 1
+ 
+-    def edge(self, f):
+-        """Where frame f's ticks begin: at its play call."""
++    def edge(self, f, e=None):
++        """Where frame f's ticks of effect e begin: at its play call."""
+         return self.play_at(f)
+ 
+     def stop_row(self, n, shape, cut=0):
+@@ -11256,14 +11326,14 @@
+         to the next (play_at), L apart, L as the header defines it (#473,
+         decision 11), and a timer's ticks are the model's moved on by its
+         shift. A halt is the model's to 1/65,536 of a cycle. A frame's ticks
+-        begin at its edge."""
+-        begin, end = self.edge(f), self.edge(f + 1)
++        of an effect begin at its edge."""
+         slack = 1
+ 
+         def same(stops, lasts):
+             return len(stops) == len(lasts) and all(
+                 abs(stop - last) <= slack for stop, last in zip(stops, lasts))
+         for e in range(4):
++            begin, end = self.edge(f, e), self.edge(f + 1, e)
+             halts, self.halts[e] = self.halts[e], []
+             performs, self.performs[e] = self.performs[e], []
+             if performs and f + 1 < len(self.heads):
+@@ -11431,20 +11501,22 @@
+ 
+ 
+ class NearModel(TickModel):
+-    """TickModel under -near (#473, decision 1): the core's model counts a
+-    halt within G of a frame's play call as before that call (rule), a
+-    frame's ticks begin where its wait ends (edge), and a timer that a
+-    frame's writes start after a wait or at a late call has its ticks past
+-    the model's by its shift (started). A near halt of such a start more
+-    than G after its frame's play call counts in past_band, and one that
+-    falls outside the core's frame and its wait goes into outside."""
++    """TickModel under -near (#473, decisions 1 and 28): the core's model
++    counts a halt within G of a frame's play call as before that call
++    (rule), a frame's ticks of an effect begin past the last tick of the
++    effect its call performs (edge), and a timer that a frame's writes
++    start at a late call has its ticks past the model's by its shift
++    (started). A near halt of such a start more than G after its frame's
++    play call counts in past_band, and one that falls outside the core's
++    frame and G past its call goes into outside."""
+ 
+     def __init__(self, m, symbols, tune, G, late):
+         TickModel.__init__(self, m, symbols, tune)
+         self.G = G * 65536
+         self.late = late                # the odd frames' calls G / 2 late
+         self.calm = set()               # the frames whose call comes on time
+-        self.waits = {}                 # by frame, past the last tick of its wait
++        self.ends = {}                  # by frame, by effect, past the last
++                                        # tick of the effect its call performs
+         self.clock = 0                  # the play call the timers' times are from
+         self.times = [[] for _ in range(4)]     # the halts since the last check
+         self.late_halts = 0
+@@ -11456,8 +11528,8 @@
+             return f * self.L + self.G // 2
+         return f * self.L
+ 
+-    def edge(self, f):
+-        return self.play_at(f) + self.waits.get(f, 0)
++    def edge(self, f, e=None):
++        return self.play_at(f) + self.ends.get(f, {}).get(e, 0)
+ 
+     def rule(self, t, base):
+         """The frame of an event at t of a start in frame base, and whether
+@@ -11475,13 +11547,14 @@
+             self.late_halts += 1
+             t = last + self.shift[e]
+             self.past_band += near and t > self.play_at(h) + self.G
+-            if not self.play_at(h - 1) <= t <= self.play_at(h) + (2 * self.G if near else -1):
++            if not self.play_at(h - 1) <= t <= self.play_at(h) + (self.G if near else -1):
+                 self.outside.append((base, e, self.shift[e] / 65536.0, h))
+         return h
+ 
+     def started(self, f, wait, restarts):
+-        """After frame f's writes, wait cycles past its play call: the shift
+-        of each timer they start, restarts the counts before them."""
++        """After frame f's writes, wait cycles past its play call, at a tick
++        the call finds latched: the shift of each timer they start, restarts
++        the counts before them."""
+         for e in range(4):
+             if self.timers.restarts[e] != restarts[e]:
+                 self.shift[e] = self.play_at(f) + int(round(wait * 65536)) - f * self.L
+@@ -11491,8 +11564,8 @@
+             self.times[e].append(self.clock + int(round(self.timers.now * 65536)))
+ 
+     def check(self, f, fired):
+-        begin = self.edge(f)
+         for e in range(4):
++            begin = self.edge(f, e)
+             self.halts[e] = [(t - begin) / 65536.0 for t in self.times[e]]
+             self.times[e] = []
+         return TickModel.check(self, f, fired)
+@@ -11735,39 +11808,128 @@
+                 TickModel.summary(models)))
+ 
+ 
++class CallCycles:
++    """test_dtx's cycle counter on machine m from start to stop alone, its
++    hook added at start and deleted at stop, the translated blocks dropped
++    each time so that they call it; and the cycles spent at the addresses
++    from lo to hi (-near: the cost of the play call)."""
++
++    def __init__(self, module, m, lo=0, hi=0):
++        self.module, self.m, self.lo, self.hi = module, m, lo, hi
++        self.counter, self.handle, self.inside = None, None, 0
++
++    def start(self):
++        c = self.module.Cycles.__new__(self.module.Cycles)
++        c.mu, c.cycles, c.instructions, c.pending = self.m.mu, 0, 0, None
++        inner, meter = c._settle, self
++        self.inside = 0
++
++        def settle(next_pc):
++            pending, before = c.pending, c.cycles
++            inner(next_pc)
++            if pending is not None and meter.lo <= pending[0] < meter.hi:
++                meter.inside += c.cycles - before
++        c._settle = settle
++        self.counter = c
++        self.handle = self.m.mu.hook_add(UC_HOOK_CODE, c._code)
++        self.m.mu.ctl_flush_tb()
++
++    def at(self, address):
++        """The cycles and the cycles from lo to hi before the instruction
++        at address, from a code hook there."""
++        c = self.counter
++        if c is None:
++            return None
++        if c.pending is not None and c.pending[0] != address:
++            c._settle(address)
++        return c.cycles, self.inside
++
++    def stop(self):
++        c = self.counter
++        c._settle(None)
++        self.m.mu.hook_del(self.handle)
++        self.m.mu.ctl_flush_tb()
++        self.counter = None
++        return c.cycles
++
++
++def near_cost(cost):
++    """-near's line of the play call's cycles in the frames with a test,
++    by case, and of A's parts: each case's count, its most and its mean."""
++    def of(xs):
++        return "%d, %d at most, %.0f on average" % (
++            len(xs), max(xs) if xs else 0, sum(xs) / len(xs) if xs else 0)
++    tests = "".join(", %d tests acting %s" % (k, of(cost["tests"][k]))
++                    for k in sorted(cost["tests"]))
++    return ("the play call in cycles: frames whose test finds the event done %s; frames"
++            " whose tests act, one run each, %s%s; with more runs %s; latched %s; of a halt"
++            " of one run, A's code %s, the run %s; of a switch of one run, A's code %s, the"
++            " run %s; the late routine at the timer's tick, its entry and rte in, the"
++            " switch's writes %s, a timeout counted off %s" % (
++                of(cost["done"]), of(cost["one"]), tests, of(cost["more"]),
++                of(cost["latched"]), of(cost["halt code"]), of(cost["halt run"]),
++                of(cost["switch code"]), of(cost["switch run"]), of(cost["late"]),
++                of(cost["off"])))
++
++
+ def near_runs(names):
+-    """-ticked with -near (#473, decision 1): G in the ring's header, so the
+-    core's model counts an event within G of a frame's play call before
+-    that call and the frame tests it at the head of its code. The runs of
+-    ticked_runs, with these changes. Where the buffered call stops at a
+-    test's wait (buffer.S, ymxr_pnhw and ymxr_pnsw), the rig fires the
+-    ticks due within 2G of the call in time order on both machines, on
+-    the buffered one inside the call, until the call runs on; the plain
+-    call comes after them, the plain player for a VBL up to 2G later, and
+-    the ticks' writes and its writes are the buffered call's in order. The
+-    frame's MFP writes come at the last of those ticks, where the frame's
+-    ticks begin (NearModel.edge). The core's count of waits is the rig's,
+-    and its count of A's acts 0. A frame's check comes after the next
+-    frame's wait.
++    """-ticked with -near (#473, decisions 1 and 28): G in the ring's
++    header, so the core's model counts an event within G of a frame's play
++    call before that call and the frame tests it at the head of its code.
++    The runs of ticked_runs, with these changes. Each machine has separate
++    timers, each from the writes of its machine. The buffered call never
++    stops: where a test finds its event to come, the core performs it at
++    once (buffer.S, ymxr_pnact). The plain machine has the event's ticks
++    before its call, as the plain player whose ticks came up to G earlier:
++    a halt's ticks at the call, its timer timing out there, and a switch's
++    ticks at their times, the installer's writes of the timer with them,
++    the timer's later ticks where the model puts them. The two calls'
++    writes are compared: the chip's in order; the MFP's of the frame in
++    order; and those of the ticks the call performs in order, or as
++    multisets where the core makes the installer's writes at play, the
++    writes the core leaves to the late routine left out. The writes of A
++    (the mask bit, the drop of a latched tick and a halt's count) are left
++    out. The ticks after the calls fire on both machines in time order,
++    each at the same time on both, and a timeout of the buffered timer
++    whose vector is the effect's late routine fires there alone: it leaves
++    the chip's registers as they are, and at its last timeout makes the
++    installer's writes the plain machine made. A halt performed at the
++    call is at the plain machine's halt to the model, which is at most G
++    past the call. The core's count of A's acts is the rig's. A frame's
++    check comes after the next frame's call, and its ticks of an effect
++    begin past the last tick of the effect the call performed
++    (NearModel.edge).
+ 
+     With -nearj the odd frames' calls come G / 2 late, but a frame whose
+-    arming writes the hook without the test (ymxr_ptail). With -neara
+-    every second wait has its event's tick left to A: the loop runs to its
+-    bound and A makes the tick in the call, and the plain machine has the
+-    tick before its call; and the first frame with a test whose event is
+-    to come, before any other tick, is called at level 6, A at once.
++    arming writes the hook without the test (ymxr_ptail). With -neara every
++    second frame whose test finds its event to come, the event of one
++    effect, its timer's next tick within G, and the frame without an
++    arming's tick kept, has that tick latched: the ticks before it fire on
++    both machines, the call comes at the tick, at level 6, and A drops and
++    runs it; the plain machine has the tick before its call. Without
++    -neara the first such frame is called at level 6, the event to come. A
++    test of a switch whose installer's writes the call makes at play (the
++    frame's row writes the effect's timer or vector, or the frame tests its
++    halt) ends the tune's run, which the run counts: the timer's ticks
++    then come where the model does not put them (#473, decision 28).
+ 
+     Where an arming's tail is ymxr_ptailn, the tick of its effect within G
+-    before the call fires on the plain machine at the call: after it
+-    where the count's test finds the tick come (WS_NARM, the start made at
+-    play), the writes then compared as multisets and the control registers
+-    after them; before it otherwise. A's drop of the latched tick
+-    (ymxr_pndrop), which the MFP makes at an interrupt's acknowledge, is
+-    left out of the compare.
++    before the call fires on the buffered machine at its time and on the
++    plain machine at the call: after it where the count's test finds the
++    tick come (WS_NARM, the start made at play), the writes then compared
++    as multisets and the control registers after them; before it
++    otherwise. Its writes fall at its time on both timers.
+ 
+     A start whose writes come late has its halt measured against the core's
+-    frame and its wait (NearModel.outside); a failure after such a halt
+-    ends the tune's run without failing it, and the run reports it."""
++    frame and G past its call (NearModel.outside); a failure after such a
++    halt ends the tune's run without failing it, and the run reports it.
++
++    The run prints the play call's cycles in the frames with a test
++    (near_cost): where the event is done, where the tests act with one
++    run each or more, and where the tick is latched; of a halt and of a
++    switch of one run, the cycles of A's code and of the run; and the
++    late routine at the timer's tick, with the interrupt's entry and rte
++    (ENTRY)."""
+     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+     import test_dtx
+     with_movep(test_dtx)
+@@ -11775,9 +11937,14 @@
+     work = tempfile.mkdtemp(prefix="ymxr-near")
+     G, late, acts = NEAR
+     played, ticks, failed, left, past = 0, 0, [], 0, 0
+-    n = dict(waits=0, waited=0, left=0, bound=0, level6=0, tested=0, started=0,
+-             calm=0, explained=0, multisets=0)
++    n = dict(tested=0, acting=0, performed=0, latched=0, before=0, level6=0, late=0,
++             routines=0, multisets=0, tails=0, started=0, calm=0, explained=0, once=0,
++             shared=0)
+     models, explained = [], []
++    by_effect = [0, 0, 0, 0]            # the late routines by effect
++    cost = {k: [] for k in ("done", "one", "more", "latched", "halt code", "halt run",
++                            "switch code", "switch run", "late", "off")}
++    cost["tests"] = {}                  # the frames of one run each, by tests acting
+     most = buffered_frames()
+     for path in names:
+         name = os.path.basename(path)
+@@ -11789,30 +11956,52 @@
+                 break
+             tune, one, other = pair
+             plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
+-            s = other.symbols
++            s, r = other.symbols, one.symbols
+             played += every == 1
+             watch = Advances(other, s)
+             model = NearModel(other, s, tune, G, late)
+             models.append(model)
+             other.isr_zero()
+             other.rte_call = True
+-            acks = []
++            latch = other.pending_bits()
++            apart, ends = [], []
+ 
+-            def ack(mu, address, size, data):
+-                acks.append(len(other.mfp))
+-            other.mu.hook_add(UC_HOOK_CODE, ack, begin=CODE + s["ymxr_pndrop"],
+-                              end=CODE + s["ymxr_pndrop"])
++            def mine(mu, address, size, data):
++                apart.append(len(other.mfp))
++
++            def end(mu, address, size, data):
++                ends.append((len(other.psg), len(other.mfp) + 1))
++            for label in ("ymxr_pnmask", "ymxr_pndrop", "ymxr_pnload", "ymxr_pnback"):
++                other.mu.hook_add(UC_HOOK_CODE, mine, begin=CODE + s[label],
++                                  end=CODE + s[label])
++            other.mu.hook_add(UC_HOOK_CODE, end, begin=CODE + s["ymxr_pnback"],
++                              end=CODE + s["ymxr_pnback"])
++            # the cost of the play call: A's code is ymxr_pntest and
++            # ymxr_pnact, and its run the cycles elsewhere from the entry
++            # of ymxr_pnact to ymxr_pnback
++            meter = CallCycles(test_dtx, other, CODE + s["ymxr_pntest"], CODE + s["ymxr_pntab"])
++            marks = []
++
++            def act_at(mu, address, size, data):
++                mark = meter.at(address)
++                if mark is not None:
++                    marks.append(mark)
++            for label in ("ymxr_pnact", "ymxr_pnback"):
++                other.mu.hook_add(UC_HOOK_CODE, act_at, begin=CODE + s[label],
++                                  end=CODE + s[label])
+             base = s.get("ymxr_base", 0) + 32768
+ 
+             def call_of(label):
+                 return b"\x4e\xac" + struct.pack(">H", (s[label] - base) & 0xFFFF) \
+                     if label in s else None
+             tests = {call_of("ymxr_pnhalt"): "h", call_of("ymxr_pnswitch"): "s"}
+-            stops = {CODE + s[label]: kind for label, kind in
+-                     (("ymxr_pnhw", "h"), ("ymxr_pnsw", "s")) if label in s}
+             tailn, tail = call_of("ymxr_ptailn"), call_of("ymxr_ptail")
+-            counts = [BUFFERED_WS + equate(f, s) for f in ("WS_NWAIT", "WS_NACT", "WS_NARM")]
++            counts = [BUFFERED_WS + equate(f, s) for f in ("WS_NACT", "WS_NARM")]
+             code_at = equate("BS_CODE", s)
++            defers = "ymxr_inst0" in s
++            armed_of = [(CODE + m.symbols["ymxr_inst%d" % e] + equate("INST_VEC", m.symbols))
++                        if defers else None for m in (one, other) for e in range(4)]
++            routines = [CODE + s["ymxr_late%d" % e] if defers else None for e in range(4)]
+ 
+             def code():
+                 slot = BUFFERED_RING + other.word(BUFFERED_HEAD + 8)
+@@ -11824,7 +12013,7 @@
+             def head(c):
+                 said, i = [], 0
+                 while c[i:i + 4] in tests:
+-                    said.append((tests[c[i:i + 4]], c[i + 5] >> 3))
++                    said.append((tests[c[i:i + 4]], c[i + 5] >> 3, c[i + 4]))
+                     i += 6
+                 return said
+ 
+@@ -11832,22 +12021,43 @@
+                 at = c.find(tailn) if tailn else -1
+                 return None if at < 0 else (c[at + 26] >> 3, c[at + 27])
+ 
+-            def event(kind, e):
+-                # whether the event of a test is still to come
++            def to_come(m, kind, e):
++                # whether machine m's event of a test is still to come
+                 t = TIMER[e]
+                 if kind == "h":
+-                    return bool(other.byte(t["ctrl"]) & 7 << t["shift"])
+-                inst = other.long(CODE + s["ymxr_inst%d" % e] + equate("INST_VEC", s))
+-                return other.long(t["vector"]) != inst
+-            timers = Timers.of_machine(one, tune.effects, claims_of(
+-                one, BUFFERED_WS, plain[1], tune.claim_list is not None))
+-            one.timers = other.timers = model.timers = timers
+-            timers.apply(one.mfp)
++                    return bool(m.byte(t["ctrl"]) & 7 << t["shift"])
++                return m.long(t["vector"]) != m.long(armed_of[4 * (m is other) + e])
++
++            def timer_writes(e, writes):
++                # the writes of effect e's control, data and pending
++                # registers: an installer's, which the core can leave to
++                # the late routine
++                t = TIMER[e]
++                return [w for w in writes if w[0] in (t["ctrl"], t["data"], t["ier"] + 4)]
++
++            def shared_free(writes, pending):
++                # Timers C and D share a control register: the bits of an
++                # effect whose installer's writes come from the late
++                # routine differ on the two machines until its last timeout
++                mask = 0xFF
++                for e in pending:
++                    if TIMER[e]["ctrl"] == 0xFFFFFA1D:
++                        mask &= ~(0x0F << TIMER[e]["shift"]) & 0xFF
++                if mask == 0xFF:
++                    return list(writes)
++                return [(a, v & mask) if a == 0xFFFFFA1D else (a, v) for a, v in writes]
++            listed = tune.claim_list is not None
++            tr = Timers.of_machine(one, tune.effects, claims_of(one, BUFFERED_WS, r, listed))
++            tb = Timers.of_machine(other, tune.effects, claims_of(other, BUFFERED_WS, s, listed))
++            one.timers, other.timers, model.timers = tr, tb, tb
++            tr.apply(one.mfp)
++            tb.apply(other.mfp)
+             while watch.advance(name):
+                 pass
+-            wrote, frame, fired_was, kept_tick, armt = None, 0, None, None, None
+-            level6 = not acts
+-            gone = 0                        # the waits so far, for -neara
++            wrote, frame, fired_was, kept, armt = None, 0, None, None, None
++            level6 = False
++            gone = 0                        # the frames whose test acts, for -neara
++            due = {}                        # by effect, the late routine's writes
+             for frame in range(most):
+                 if frame % every == 0:
+                     for _ in range(every):
+@@ -11857,137 +12067,237 @@
+                 was = [other.byte(at) for at in counts]
+                 fired = [0, 0, 0, 0]
+                 into = fired_was if fired_was is not None else [0, 0, 0, 0]
+-                c = code()
+-                acting = [(k, e) for k, e in head(c) if event(k, e)]
+-                waited, rig_waits, rig_acts, wait_end = [], set(), 0, 0.0
++                said = head(code())
++                n["tested"] += bool(said)
++                acting = [(k, e, v) for k, e, v in said if to_come(other, k, e)]
++                for k, e, v in said:
++                    if to_come(one, k, e) != to_come(other, k, e):
++                        wrote = "frame %d, effect %d: the %s to come on one machine alone" % (
++                            frame, e, "halt" if k == "h" else "switch")
++                if wrote:
++                    break
++                if any(k == "s" and v for k, e, v in acting):
++                    e = next(e for k, e, v in acting if k == "s" and v)
++                    explained.append("%s: frame %d, effect %d, the switch's writes at play"
++                                     % (name, frame, e))
++                    n["once"] += 1
++                    break
+                 first_psg, first_mfp = [], []
+                 came = None
+-                if kept_tick is not None:
++                if kept is not None:
+                     e, thr = armt
+-                    came = ((timers.counter(e) - 1) & 0xFF) >= thr
++                    came = ((tb.counter(e) - 1) & 0xFF) >= thr
+                     if not came:
+-                        one.interrupt(TIMER[kept_tick[0]]["vector"])
++                        tr.now = kept[3]
++                        one.interrupt(TIMER[kept[0]]["vector"])
+                         first_psg, first_mfp = list(one.psg), list(one.mfp)
+-                        timers.apply(one.mfp)
+-                # level 6: A at once for each test whose event is to come
+-                low = None
+-                if not level6 and acting:
+-                    phases = {e: timers.phase[e] for _, e in acting
+-                              if timers.live(e) and timers.phase[e] < 2 * G}
+-                    if len(phases) == len(acting):
+-                        end = max(phases.values())
+-                        others = [i for i in range(4) if i not in phases and timers.live(i)
+-                                  and timers.phase[i] <= end]
+-                        if not others:
+-                            low = sorted(phases, key=phases.get)
+-                if low is not None:
+-                    level6 = True
+-                    n["level6"] += 1
+-                    for e in low:
+-                        assert timers.fire_soonest(2 * G) == e
+-                        one.interrupt(TIMER[e]["vector"])
+-                        waited.append((list(one.psg), list(one.mfp)))
+-                        timers.apply(one.mfp)
+-                        into[e] += 1
+-                        ticks += 1
+-                        wait_end = timers.now
+-                    rig_acts += len(low)
+-                    del acks[:]
+-                    then = other.call("play", a0=BUFFERED_WS, sr=0x2600)
+-                else:
+-                    del acks[:]
+-                    then = other.call("play", a0=BUFFERED_WS, stops=stops)
+-                while then is None:
+-                    pc = other.mu.reg_read(UC_M68K_REG_PC)
+-                    e = other.mu.reg_read(UC_M68K_REG_D4) >> 3 & 3
+-                    if (pc, e) not in rig_waits:
+-                        rig_waits.add((pc, e))
+-                        gone += 1
+-                    i = timers.soonest(2 * G)
+-                    if i is None:
+-                        n["bound"] += 1
+-                        rig_acts += 1
+-                        other.mu.reg_write(UC_M68K_REG_D0, 0)   # the bound: A
+-                        then = other.go_on()
+-                        continue
+-                    timers.fire_soonest(2 * G)
++                        tr.apply(one.mfp)
++                        tr.now = 0.0
++                # the call at the play call, or with -neara at the tick of
++                # the event's effect, which it finds latched, the ticks
++                # before it fired on both machines first
++                at, sr, latched = 0.0, 0x2000, None
++                if acting:
++                    gone += 1
++                    e = acting[0][1]
++                    if acts and gone % 2 == 0 and len(acting) == 1 and kept is None \
++                            and tb.live(e) and tb.phase[e] < G and tr.phase[e] == tb.phase[e]:
++                        latched, at, sr = e, tb.phase[e], 0x2600
++                    elif not level6 and not acts:
++                        level6, sr = True, 0x2600
++                        n["level6"] += 1
++                while latched is not None:
++                    i, j = tb.soonest(at), tr.soonest(at)
++                    if i is None and j is None:
++                        break
++                    if i != j or tb.phase[i] != tr.phase[j]:
++                        wrote = "frame %d, before the latched tick: the buffered timer's tick" \
++                            " of effect %s, and the plain timer's of %s" % (frame, i, j)
++                        break
++                    tb.fire_next(i, at)
++                    tr.fire_next(i, at)
+                     one.interrupt(TIMER[i]["vector"])
+-                    waited.append((list(one.psg), list(one.mfp)))
+-                    if acts and i == e and gone % 2 == 0:
+-                        n["left"] += 1
+-                        rig_acts += 1
+-                        other.mu.reg_write(UC_M68K_REG_D0, 0)   # left to A
+-                    else:
+-                        other.fire(TIMER[i]["vector"])
+-                    timers.apply(one.mfp)
+-                    into[i] += 1
++                    other.interrupt(TIMER[i]["vector"])
+                     ticks += 1
+-                    n["waited"] += 1
+-                    wait_end = timers.now
+-                    then = other.go_on()
+-                n["waits"] += len(rig_waits)
+-                now = [other.byte(at) for at in counts]
++                    fired[i] += 1
++                    n["before"] += 1
++                    if (one.psg, one.mfp) != (other.psg, other.mfp):
++                        wrote = "frame %d, a tick of effect %d before the latched tick: %r" \
++                            " against %r" % (frame, i, (one.psg, one.mfp),
++                                             (other.psg, other.mfp))
++                        break
++                    tr.apply(one.mfp)
++                    tb.apply(other.mfp)
++                if wrote:
++                    break
++                # the plain machine's ticks of each event, the first latched
++                event_psg, event_mfp, later, last = [], [], {}, {}
++                halts, runs_all = {}, 0
++                for k, e, _ in acting:
++                    runs, time = 0, 0.0
++                    while to_come(one, k, e):
++                        if runs == 32:
++                            wrote = "frame %d, effect %d: the event past 32 ticks" % (frame, e)
++                            break
++                        if latched == e and runs == 0:
++                            assert tr.fire_next(e, at + 1)
++                            time = tr.now
++                        elif k == "h":
++                            # the tick's time before it moves to the call
++                            time = time + tr.period(e) if runs else tr.phase[e]
++                            if not tr.live(e) or time > at + G:
++                                wrote = "frame %d, effect %d: the halt's tick past G" % (
++                                    frame, e)
++                                break
++                            tr.fire_now(e, at)
++                        else:
++                            if not tr.fire_next(e, at + G + 1):
++                                wrote = "frame %d, effect %d: the switch's tick past G" % (
++                                    frame, e)
++                                break
++                            time = tr.now
++                        one.interrupt(TIMER[e]["vector"])
++                        runs += 1
++                        ticks += 1
++                        into[e] += 1
++                        last[e] = max(last.get(e, 0.0), time)
++                        event_psg += one.psg
++                        if k == "s" and not to_come(one, k, e) and not (latched == e
++                                                                        and runs == 1):
++                            later[e] = timer_writes(e, one.mfp)
++                            event_mfp += [w for w in one.mfp if w not in later[e]]
++                        else:
++                            event_mfp += one.mfp
++                        if k == "h" and not to_come(one, k, e):
++                            halts[e] = time
++                        tr.apply(one.mfp)
++                    if wrote:
++                        break
++                    n["performed"] += runs
++                    runs_all += runs
++                if wrote:
++                    break
++                tr.now = at
++                if latched is not None:
++                    n["latched"] += 1
++                    latch(latched)
++                    assert tb.fire_next(latched, at + 1)
++                tb.now = at
++                del apart[:]
++                del ends[:]
++                del marks[:]
++                if said:
++                    meter.start()
++                then = other.call("play", a0=BUFFERED_WS, sr=sr)
++                if said:
++                    spent = meter.stop()
++                    case = "done" if not acting else "latched" if latched is not None \
++                        else "one" if runs_all == len(acting) else "more"
++                    cost[case].append(spent)
++                    if case == "one":
++                        cost["tests"].setdefault(len(acting), []).append(spent)
++                    if case == "one" and len(acting) == 1 and len(marks) == 2:
++                        (c0, i0), (c1, i1) = marks
++                        kind = "halt" if acting[0][0] == "h" else "switch"
++                        cost[kind + " code"].append(meter.inside)
++                        cost[kind + " run"].append(c1 - c0 - (i1 - i0))
++                n["acting"] += len(acting)
++                now = [other.byte(at_) for at_ in counts]
+                 delta = [(b - a) & 0xFF for a, b in zip(was, now)]
+-                n["started"] += delta[2]
+-                if (delta[0], delta[1]) != (len(rig_waits), rig_acts):
+-                    wrote = "frame %d: the core's waits %d and acts %d, and the rig's %d and" \
+-                        " %d" % (frame, delta[0], delta[1], len(rig_waits), rig_acts)
+-                elif rig_acts and not acts:
+-                    wrote = "frame %d: %d waits to the bound, A's act" % (frame, rig_acts)
+-                elif came is not None and bool(delta[2]) != came:
++                n["started"] += delta[1]
++                if delta[0] != len(acting):
++                    wrote = "frame %d: the core's acts %d, and the rig's %d" % (
++                        frame, delta[0], len(acting))
++                elif came is not None and bool(delta[1]) != came:
+                     wrote = "frame %d: the count's test of the arming %s, and the rig's tick" \
+-                        " %s" % (frame, "makes the start" if delta[2] else "writes the hook",
++                        " %s" % (frame, "makes the start" if delta[1] else "writes the hook",
+                                  "come" if came else "to come")
+-                if waited:
+-                    model.waits[frame] = int(wait_end * 65536) + 1
++                # each halt the call made is the plain machine's to the
++                # model, at most G past the call; a handler the model
++                # does not follow halts at an instruction it does not read
++                for e, time in halts.items():
++                    if model.times[e]:
++                        model.times[e][-1] = model.clock + int(round(time * 65536))
++                model.ends[frame] = {e: int(t * 65536) + 1 for e, t in last.items()}
+                 if fired_was is not None and not wrote:
+                     wrote = model.check(frame - 1, fired_was)
+                 if wrote:
+                     break
+-                wrote = model.before(frame, timers)
++                wrote = model.before(frame, tr)
+                 if wrote:
+                     break
+-                said = []
+-                model.rows(frame, said)
+-                for line in said if every == 1 else []:
++                lines = []
++                model.rows(frame, lines)
++                for line in lines if every == 1 else []:
+                     print("%-40s %s" % (name[:40], line))
+                 first = one.call("play", a0=BUFFERED_WS)
+-                expected = first_psg + [w for p, _ in waited for w in p] + list(one.psg)
+-                mfp = first_mfp + [w for _, m in waited for w in m] + list(one.mfp)
+                 calls = (list(one.psg), list(one.mfp))
+                 if came:
+-                    one.interrupt(TIMER[kept_tick[0]]["vector"])
++                    one.interrupt(TIMER[kept[0]]["vector"])
+                     late_psg, late_mfp = list(one.psg), list(one.mfp)
++                expected = first_psg + event_psg + calls[0]
+                 if flipped is not None:
+                     count, was_word, now_word = flipped
+-                    at = len(expected) - count
+-                    assert expected[at] == was_word, "%s frame %d: the block's first word" \
++                    at_ = len(expected) - count
++                    assert expected[at_] == was_word, "%s frame %d: the block's first word" \
+                         " %r, and the plain core writes %r" % (name, frame, was_word,
+-                                                                expected[at])
+-                    expected[at] = now_word
+-                theirs_mfp = [w for i, w in enumerate(other.mfp) if i not in acks]
++                                                                expected[at_])
++                    expected[at_] = now_word
++                # the buffered machine's tick of an arming's tail that the
++                # plain machine has before its call
++                before_psg, before_mfp = (kept[1], kept[2]) if came is False else ([], [])
++                split = ends[-1] if ends else (0, 0)
++                theirs = [w for i, w in enumerate(other.mfp) if i not in apart]
++                cut = split[1] - sum(1 for i in apart if i < split[1])
++                pending = [e for e in due] + [e for e in later]
++                frame_mine = shared_free(theirs[cut:], pending)
++                frame_theirs = shared_free(calls[1], pending)
++                n["shared"] += frame_mine == frame_theirs and theirs[cut:] != calls[1]
++                multiset = came or any(latched == e for _, e, _ in acting)
+                 if came:
+                     n["multisets"] += 1
+-                    model.performs[kept_tick[0]].append(0.0)
+-                    mine = (sorted(kept_tick[1] + other.psg), sorted(kept_tick[2] + theirs_mfp))
+-                    theirs = (sorted(expected + late_psg), sorted(mfp + late_mfp))
++                    model.performs[kept[0]].append(0.0)
++                    mine_all = (sorted(kept[1] + other.psg), sorted(kept[2] + theirs))
++                    theirs_all = (sorted(expected + late_psg),
++                                  sorted(first_mfp + event_mfp + calls[1] + late_mfp))
+                     # the control registers: a data register reads the
+                     # timer's count (Machine._count), the two cores have
+                     # their handlers at other addresses, and the ticks
+                     # after the frame read the handler a vector selects
+                     state = [one.byte(t["ctrl"]) == other.byte(t["ctrl"]) for t in TIMER]
+-                    if (first, theirs) != (then, mine) or not all(state):
++                    if (first, theirs_all) != (then, mine_all) or not all(state):
+                         wrote = "frame %d, the start made at play: %r against %r, the" \
+                             " control registers alike %r" % (
+-                                frame, (first, theirs), (then, mine), state)
++                                frame, (first, theirs_all), (then, mine_all), state)
+                         break
+-                elif (first, expected, mfp) != (then, other.psg, theirs_mfp):
++                elif (first, expected) != (then, before_psg + other.psg) \
++                        or frame_mine != frame_theirs:
+                     wrote = "frame %d: %r against %r" % (
+-                        frame, (first, expected[:8], mfp[:8]),
+-                        (then, other.psg[:8], theirs_mfp[:8]))
++                        frame, (first, expected[:8], calls[1][:8]),
++                        (then, (before_psg + other.psg)[:8], theirs[cut:][:8]))
+                     break
+-                kept_tick = armt = None
+-                copied = copy_differs(tune, one, plain[1], other, buffered[1])
++                else:
++                    mine_ev, theirs_ev = before_mfp + theirs[:cut], first_mfp + event_mfp
++                    if multiset:
++                        n["multisets"] += 1
++                        mine_ev, theirs_ev = sorted(mine_ev), sorted(theirs_ev)
++                    if mine_ev != theirs_ev:
++                        wrote = "frame %d: the ticks the call performs write %r, and the" \
++                            " plain machine's %r" % (frame, mine_ev[:8], theirs_ev[:8])
++                        break
++                kept = armt = None
++                # the late routines the call aimed a vector at
++                for e in later:
++                    if other.long(TIMER[e]["vector"]) != routines[e]:
++                        wrote = "frame %d, effect %d: the vector at %x, not the late" \
++                            " routine's" % (frame, e, other.long(TIMER[e]["vector"]))
++                        break
++                    due[e] = later[e]
++                    n["routines"] += 1
++                    by_effect[e] += 1
++                if wrote:
++                    break
++                copied = copy_differs(tune, one, r, other, s)
+                 if copied:
+                     wrote = "frame %d: %s" % (frame, copied)
+                     break
+@@ -11996,14 +12306,15 @@
+                         " %r %r" % (frame, calls[0][:6], calls[1][:6])
+                     break
+                 past += first == 0xFFFFFFFF and every == 1
+-                restarts = list(timers.restarts)
+-                timers.now = wait_end
+-                timers.apply(calls[1])
++                restarts = list(tb.restarts)
++                tb.now = at
++                tb.apply(other.mfp)
++                tr.now = at
++                tr.apply(calls[1])
+                 if came:
+-                    timers.apply(late_mfp)
+-                timers.now = 0.0
+-                model.started(frame, wait_end, restarts)
+-                wrote = model.follow([timers.period(e) for e in range(4)])
++                    tr.apply(late_mfp)
++                model.started(frame, at, restarts)
++                wrote = model.follow([tr.period(e) for e in range(4)])
+                 if wrote:
+                     break
+                 # the next frame: its call on time where its arming writes
+@@ -12014,13 +12325,46 @@
+                     model.calm.add(frame + 1)
+                     n["calm"] += 1
+                 armt = armed(c)
+-                n["tested"] += armt is not None
++                n["tails"] += armt is not None
+                 clocks = (model.play_at(frame + 1) - model.play_at(frame)) / 65536.0
+-                for i in timers.due(clocks):
+-                    if armt is not None and i == armt[0] and kept_tick is None \
+-                            and timers.now >= clocks - G:
++                while not wrote:
++                    i = tb.soonest(clocks)
++                    if i is not None and other.long(TIMER[i]["vector"]) == routines[i]:
++                        tb.fire_next(i, clocks)
++                        meter.start()
+                         other.interrupt(TIMER[i]["vector"])
+-                        kept_tick = (i, list(other.psg), list(other.mfp))
++                        spent = meter.stop() + ENTRY
++                        n["late"] += 1
++                        made = [w for w in other.mfp if w[0] != TIMER[i]["ier"] + 8]
++                        last_one = other.long(TIMER[i]["vector"]) != routines[i]
++                        cost["late" if last_one else "off"].append(spent)
++                        want = due.pop(i) if last_one else []
++                        others = [x for x in range(4) if x != i]
++                        n["shared"] += made != want and shared_free(made, others) == \
++                            shared_free(want, others)
++                        if other.psg or shared_free(made, others) != shared_free(want, others):
++                            wrote = "frame %d, effect %d: the late routine writes %r %r," \
++                                " and the plain machine's installer %r" % (
++                                    frame, i, other.psg, made, want)
++                            break
++                        tb.apply(other.mfp)
++                        continue
++                    j = tr.soonest(clocks)
++                    if i is None and j is None:
++                        break
++                    if i != j or tb.phase[i] != tr.phase[j]:
++                        wrote = "frame %d: the buffered timer's tick of effect %s at %s, and" \
++                            " the plain timer's of %s at %s" % (
++                                frame, i, i is not None and tb.phase[i], j,
++                                j is not None and tr.phase[j])
++                        break
++                    tb.fire_next(i, clocks)
++                    tr.fire_next(i, clocks)
++                    if armt is not None and i == armt[0] and kept is None \
++                            and tb.now >= clocks - G:
++                        other.interrupt(TIMER[i]["vector"])
++                        kept = (i, list(other.psg), list(other.mfp), tr.now)
++                        tb.apply(other.mfp)
+                         ticks += 1
+                         fired[i] += 1
+                         continue
+@@ -12032,16 +12376,25 @@
+                         wrote = "frame %d, a tick of effect %d: %r against %r" % (
+                             frame, i, (one.psg, one.mfp), (other.psg, other.mfp))
+                         break
+-                    timers.apply(one.mfp)
++                    tr.apply(one.mfp)
++                    tb.apply(other.mfp)
+                 if wrote:
+                     break
++                if due:
++                    wrote = "frame %d: the late routine of effect %d past the frame" % (
++                        frame, next(iter(due)))
++                    break
++                tb.shift(clocks)
++                tr.shift(clocks)
++                if kept is not None:
++                    kept = kept[:3] + (kept[3] - clocks,)
+                 fired_was = fired
+             if not wrote and watch.empty:
+                 wrote = "%d play calls found the ring empty" % watch.empty
+             if wrote and any(f <= frame for f, _, _, _ in model.outside):
+                 f, e, shift, h = next(x for x in model.outside if x[0] <= frame)
+                 explained.append("%s: a start in frame %d, effect %d, %.1f cycles late, its"
+-                                 " halt outside frame %d and its wait; then %s" % (
++                                 " halt outside frame %d and G past its call; then %s" % (
+                                      name, f, e, shift, h, wrote))
+                 n["explained"] += 1
+                 wrote = None
+@@ -12052,26 +12405,31 @@
+                 break
+     shutil.rmtree(work, ignore_errors=True)
+     for line in explained[:8]:
+-        print("late start: " + line)
++        print("run ended: " + line)
++    print("G %d: %s" % (G, near_cost(cost)))
+     if failed:
+         raise SystemExit("-near: %s" % ", ".join(failed))
+     late_halts = sum(one.late_halts for one in models)
+     past_band = sum(one.past_band for one in models)
+     outside = sum(len(one.outside) for one in models)
+-    return ("G %d%s%s: %d tunes, %d left out, %d ticks; %d waits of a test, %d ticks inside"
+-            " them, %d ticks left to A and %d waits to the bound, %d calls at level 6; %d"
+-            " armings whose tail tests the count, %d starts made at play, %d of them"
+-            " compared as multisets; %d calls kept on time for an arming's hook; %d halts of"
+-            " a late start, %d of them near and more than G after the call, %d outside the"
+-            " frame and its wait, %d runs ended there; each frame and each"
+-            " tick play as the plain player for a VBL up to 2G later, and the core's counts"
+-            " of waits and acts are the rig's; %d frames past the end of a tune report -1;"
+-            " %s" % (G, ", the odd calls G / 2 late" if late else "",
+-                     ", every second wait left to A" if acts else "",
+-                     played, left, ticks, n["waits"], n["waited"], n["left"], n["bound"],
+-                     n["level6"], n["tested"], n["started"], n["multisets"], n["calm"],
+-                     late_halts, past_band, outside, n["explained"], past,
+-                     TickModel.summary(models)))
++    return ("G %d%s%s: %d tunes, %d left out, %d ticks; %d frames with a test, %d tests whose"
++            " event is to come, %d ticks the calls performed, %d of them latched, %d ticks"
++            " before a latched tick, %d calls at level 6; %d late routines, of effects A,"
++            " D, B and C %s, %d timeouts of them, %d frames whose shared control register"
++            " differs by a select to come; %d armings whose tail tests the count, %d starts"
++            " made at play, %d frames compared as multisets; %d calls kept on time for an"
++            " arming's hook; %d switches with the writes at play, %d halts of a late start,"
++            " %d of them near and more than G after the call, %d outside the frame and G"
++            " past its call, %d runs ended there; each frame and each tick play as the"
++            " plain player whose event's ticks came up to G earlier, and the core's count"
++            " of acts is the rig's; %d frames past the end of a tune report -1; %s" % (
++                G, ", the odd calls G / 2 late" if late else "",
++                ", every second act's tick latched" if acts else "",
++                played, left, ticks, n["tested"], n["acting"], n["performed"], n["latched"],
++                n["before"], n["level6"], n["routines"],
++                ", ".join(str(x) for x in by_effect), n["late"], n["shared"], n["tails"],
++                n["started"], n["multisets"], n["calm"], n["once"], late_halts, past_band,
++                outside, n["explained"], past, TickModel.summary(models)))
+ 
+ 
+ # The tune of -split's F where the tunes a run checks have no frame
+@@ -12095,8 +12453,10 @@
+     advance a frame before each play call: the cycles of the plain call,
+     of the advance and of the play call, a list each, a frame an entry, and
+     the cost over the plain call of each frame without code and without a
+-    register write in both cores; or the reason buffered_pair leaves the
+-    tune out. A frame of the plain core is without code where its call
++    register write in both cores, and the cycles of the play call in each
++    frame whose code begins with a test of an event near its start (#473,
++    decision 28); or the reason buffered_pair leaves the tune out. A frame
++    of the plain core is without code where its call
+     leaves the registers of the chip and the MFP, the vectors and the core
+     as they are: with no tick fired, a timer whose halt following has
+     passed runs on in the plain core, and its frame code then writes the
+@@ -12108,6 +12468,9 @@
+     _, one, other = pair
+     plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
+     watch = Advances(other, buffered[1])
++    if NEAR is not None:
++        other.isr_zero()                # no tick is in service or latched
++        other.pending_bits()
+     counters = (CyclesOn(test_dtx), CyclesOn(test_dtx))
+     counters[0].attach(one)
+     counters[1].attach(other)
+@@ -12126,10 +12489,16 @@
+         return d0, c.cycles - before
+ 
+     empty = buffered[1]["BS_CODE"] + 2          # a slot whose code is jmp (a5)
+-    plays, advances, rings, fixed = [], [], [], []
++    # the call of a test, jsr d16(a4) (buffer.S, ymxr_bnmove)
++    base = buffered[1].get("ymxr_base", 0) + 32768
++    tests = [b"\x4e\xac" + struct.pack(">H", (buffered[1][label] - base) & 0xFFFF)
++             for label in ("ymxr_pnhalt", "ymxr_pnswitch") if label in buffered[1]]
++    plays, advances, rings, fixed, tested = [], [], [], [], []
+     for _ in range(buffered_frames()):
+         watch.largest = 0
+         _, a = spent(counters[1], other, "advance")
++        slot = BUFFERED_RING + other.word(BUFFERED_HEAD + 8)
++        test = bytes(other.mu.mem_read(slot + buffered[1]["BS_CODE"], 4)) in tests
+         patched.clear()
+         d0, p = spent(counters[0], one, "play")
+         _, b = spent(counters[1], other, "play")
+@@ -12140,7 +12509,9 @@
+         rings.append(b)
+         if watch.largest == empty and not (one.psg or one.mfp or patched):
+             fixed.append(a + b - p)
+-    return plays, advances, rings, fixed
++        if test:
++            tested.append(b)
++    return plays, advances, rings, fixed, tested
+ 
+ 
+ def split_runs(names):
+@@ -12155,7 +12526,9 @@
+     on average and at most. Then F, decision 2's allowance, the least cost
+     over the plain call of a frame without code and without a register
+     write, on the tunes or, where they have no such frame, on the tune of
+-    split_reference; and each tune whose advance and play call cost more
++    split_reference; with -near the play call at most and on average in
++    the frames whose code begins with a test, each of which performs its
++    event at play; and each tune whose advance and play call cost more
+     than F + 25% of the plain call on average or F + 40% at most, which
+     fails the run."""
+     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+@@ -12165,7 +12538,7 @@
+     work = tempfile.mkdtemp(prefix="ymxr-split")
+     print("%-34s %6s %6s %6s %6s %6s %6s %6s %6s" % (
+         "tune", "plain", "most", "adv", "most", "play", "most", "sum", "most"))
+-    tunes, left, fixed = [], 0, []
++    tunes, left, fixed, tested = [], 0, [], []
+     runs = in_parts(lambda path, work: split_tune(path, work, plain, buffered, test_dtx),
+                     names, work)
+     for path, run in zip(names, runs):
+@@ -12174,8 +12547,9 @@
+             print("%-34s left out: %s" % (name[:34], run))
+             left += 1
+             continue
+-        plays, advances, rings, frames = run
++        plays, advances, rings, frames, tests = run
+         fixed += frames
++        tested += tests
+         if not plays:
+             continue
+         n = len(plays)
+@@ -12195,6 +12569,10 @@
+     f = min(fixed)
+     print("F: %d cycles, the least over %d frames of %s without code and without a register"
+           " write, the most %d" % (f, len(fixed), measured, max(fixed)))
++    if NEAR is not None:
++        print("G %d: the play call in %d frames with a test, %d cycles at most, %.0f on"
++              " average" % (NEAR[0], len(tested), max(tested or [0]),
++                            sum(tested) / max(1, len(tested))))
+     past = []
+     for name, average, most, both_average, both_most in tunes:
+         over, allowed = both_average - average, f + 0.25 * average

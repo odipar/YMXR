@@ -1,0 +1,32 @@
+buf padfar 0, nearest 15968: 843  000042CA  6100C1A0                               bsr.w   ymxr_prow
+buf-cb padfar 0, nearest 16518: 843  00004548  6100BF7A                               bsr.w   ymxr_prow
+buf-abs padfar 0, nearest 15802: 843  00004224  6100C246                               bsr.w   ymxr_prow
+buf-abs-cb padfar 0, nearest 16352: 843  000044A2  6100C020                               bsr.w   ymxr_prow
+buf-perf padfar 0, nearest 17802: 843  00004A2C  6100BA76                               bsr.w   ymxr_prow
+buf-perf-cb padfar 0, nearest 18352: 843  00004CAA  6100B850                               bsr.w   ymxr_prow
+buf-perf-abs padfar 0, nearest 17636: 843  00004986  6100BB1C                               bsr.w   ymxr_prow
+buf-perf-abs-cb padfar 0, nearest 18186: 843  00004C04  6100B8F6                               bsr.w   ymxr_prow
+buf-map padfar 0, nearest 25800: 1176  00007FBE  67009B38                               beq.w   ymxr_widereset
+buf-map-cb padfar 0, nearest 26108: 1176  0000814A  67009A04                               beq.w   ymxr_widereset
+buf-map-abs padfar 0, nearest 25200: 1176  00007D56  67009D90                               beq.w   ymxr_widereset
+buf-map-abs-cb padfar 0, nearest 25508: 1176  00007EE2  67009C5C                               beq.w   ymxr_widereset
+buf-map-perf padfar 0, nearest 25800: 1176  00007FF6  67009B38                               beq.w   ymxr_widereset
+buf-map-perf-cb padfar 0, nearest 26138: 1176  000081A0  670099E6                               beq.w   ymxr_widereset
+buf-map-perf-abs padfar 0, nearest 25200: 1176  00007D8E  67009D90                               beq.w   ymxr_widereset
+buf-map-perf-abs-cb padfar 0, nearest 25538: 1176  00007F38  67009C3E                               beq.w   ymxr_widereset
+buf-defer padfar 0, nearest 23798: 843  00006160  6100A30A                               bsr.w   ymxr_prow
+buf-defer-cb padfar 0, nearest 24736: 843  00006562  61009F60                               bsr.w   ymxr_prow
+buf-defer-abs padfar 0, nearest 23820: 843  00006176  6100A2F4                               bsr.w   ymxr_prow
+buf-defer-abs-cb padfar 0, nearest 24758: 843  00006578  61009F4A                               bsr.w   ymxr_prow
+buf-defer-perf padfar 0, nearest 27296: 843  00006F42  61009560                               bsr.w   ymxr_prow
+buf-defer-perf-cb padfar 0, nearest 28234: 843  00007344  610091B6                               bsr.w   ymxr_prow
+buf-defer-perf-abs padfar 0, nearest 27318: 843  00006F58  6100954A                               bsr.w   ymxr_prow
+buf-defer-perf-abs-cb padfar 0, nearest 28256: 843  0000735A  610091A0                               bsr.w   ymxr_prow
+buf-defer-map padfar 0, nearest 31620: 2307  000017BE  6100xxxx                               bsr.w   ymxr_xrows              ; F
+buf-defer-map-cb padfar 0, nearest 31980: 2307  00001816  6100xxxx                               bsr.w   ymxr_xrows              ; F
+buf-defer-map-abs padfar 0, nearest 30996: 2307  000017EA  6100xxxx                               bsr.w   ymxr_xrows              ; F
+buf-defer-map-abs-cb padfar 0, nearest 31356: 2307  00001842  6100xxxx                               bsr.w   ymxr_xrows              ; F
+buf-defer-map-perf padfar 0, nearest 31620: 2307  000017F6  6100xxxx                               bsr.w   ymxr_xrows              ; F
+buf-defer-map-perf-cb padfar 0, nearest 32010: 2307  0000184E  6100xxxx                               bsr.w   ymxr_xrows              ; F
+buf-defer-map-perf-abs padfar 0, nearest 30996: 2307  00001822  6100xxxx                               bsr.w   ymxr_xrows              ; F
+buf-defer-map-perf-abs-cb padfar 0, nearest 31386: 2307  0000187A  6100xxxx                               bsr.w   ymxr_xrows              ; F

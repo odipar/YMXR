@@ -1,0 +1,44 @@
+--- /Users/rapido/git/YMXR-473-work/f1/equates.S.preA	2026-12-12 11:11:26
++++ 68k/player/equates.S	2026-12-12 11:11:26
+@@ -633,12 +633,11 @@
+ ; $FF, plus 2 for each start the next advance reads and 1 where the count
+ ; reaches the event; the figures of an event near the start of a frame
+ ; (#473, decision 1; buffer.S, ymxr_mnear): G in MFP cycles, the header's
+-; word at 22; the wait's bound in passes of its loop; the tests of the
+-; frame being prepared, bit e a halt of effect e and bit 4 + e its switch;
+-; the halts and the switches the model put near the start of their frame,
+-; bit e effect e; and the waits, the acts past the bound and the armings
+-; that perform their start at play, a count each, which the play call
+-; adds to; two spare bytes; and the ring of two slots behind the header of
++; word at 22; a spare word; the tests of the frame being prepared, bit e
++; a halt of effect e and bit 4 + e its switch; the halts and the switches
++; the model put near the start of their frame, bit e effect e; a spare
++; byte; the acts of the tests and the armings that perform their start at
++; play, a count each, which the play call adds to; two spare bytes; and the ring of two slots behind the header of
+ ; the workspace.
+ WS_BUF          equ     WS_BASE+CL_SIZE
+ BF_HEAD         equ     0
+@@ -651,11 +650,9 @@
+ BF_NEXT         equ     36
+ BF_LEFT         equ     40
+ BF_G            equ     44
+-BF_GB           equ     46
+ BF_NEARM        equ     48
+ BF_NEARH        equ     49
+ BF_NEARS        equ     50
+-BF_NWAIT        equ     51
+ BF_NACT         equ     52
+ BF_NARM         equ     53
+ BF_RING         equ     56
+@@ -667,11 +664,9 @@
+ WS_EARLY        equ     WS_BUF+BF_EARLY
+ WS_LW           equ     WS_BUF+BF_LW
+ WS_G            equ     WS_BUF+BF_G
+-WS_GB           equ     WS_BUF+BF_GB
+ WS_NEARM        equ     WS_BUF+BF_NEARM
+ WS_NEARH        equ     WS_BUF+BF_NEARH
+ WS_NEARS        equ     WS_BUF+BF_NEARS
+-WS_NWAIT        equ     WS_BUF+BF_NWAIT
+ WS_NACT         equ     WS_BUF+BF_NACT
+ WS_NARM         equ     WS_BUF+BF_NARM
+ YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE

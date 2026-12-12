@@ -1,0 +1,134 @@
+--- /Users/rapido/git/YMXR-473-work/f1/buffer.S.preA	2026-12-12 11:11:26
++++ 68k/player/buffer.S	2026-12-12 11:11:26
+@@ -605,10 +605,9 @@
+ ; against the armed handler, the installer's INST_VEC, as the player
+ ; without the ring reads it (deferred.S, ymxr_pend). A halt's test: the
+ ; timer's select bits against 0. Where the tick has not yet performed the
+-; event, the call adds 1 to WS_NWAIT and repeats the test with interrupts
+-; at the host's level, up to WS_GB passes of 24 cycles; past the bound,
+-; and where the tick cannot fire during the call (ymxr_pnfire), it
+-; performs the event (ymxr_pnact). d0 to d5, a1 and a2 clobbered.
++; event, the call performs it at once (ymxr_pnact), and the play call
++; does not wait for the tick (#473, decision 28). d0 to d5, a1 and a2
++; clobbered.
+ ymxr_pnswitch:  movea.l (sp),a1
+                 move.w  (a1)+,d4                ; the effect's offset
+                 move.l  a1,(sp)
+@@ -620,15 +619,7 @@
+                 adda.w  d4,a1                   ; the timer
+                 movea.w (a1),a2                 ; the vector
+                 cmp.l   (a2),d1
+-                bne.s   .wait
+-                rts
+-.wait:          bsr.w   ymxr_pnfire
+-                bne.w   ymxr_pnact
+-                addq.b  #1,WS_NWAIT(a0)
+-                move.w  WS_GB(a0),d0
+-ymxr_pnsw:      cmp.l   (a2),d1                 ; the wait, 24 cycles a pass
+-                dbeq    d0,ymxr_pnsw
+-                bne.w   ymxr_pnact
++                bne.s   ymxr_pnact
+                 rts
+                 .endif
+ ymxr_pnhalt:    movea.l (sp),a1
+@@ -640,44 +631,12 @@
+                 movea.w 2(a1),a2                ; the control register
+                 move.b  6(a1),d1                ; the select's bits
+                 move.b  (a2),d2
+-                and.b   d1,d2
+-                bne.s   .wait
+-                rts
+-.wait:          bsr.w   ymxr_pnfire
+-                bne.w   ymxr_pnact
+-                addq.b  #1,WS_NWAIT(a0)
+-                move.w  WS_GB(a0),d0
+-ymxr_pnhw:      move.b  (a2),d2                 ; the wait, 22 cycles a pass
+                 and.b   d1,d2
+-                dbeq    d0,ymxr_pnhw
+-                bne.w   ymxr_pnact
+-                rts
+-
+-; NZ where a tick of the timer of effect offset d4 cannot fire during the
+-; call: at the host's level 6 or 7, or where the MFP ends an interrupt in
+-; software (bit 3 of its vector register) with an in-service bit at or
+-; above the timer's channel, ISRA and ISRB read as one word. d0 and d3
+-; clobbered.
+-ymxr_pnfire:    move.w  sr,d0
+-                and.w   #$0700,d0
+-                cmp.w   #$0600,d0
+-                bcc.s   .not
+-                btst    #3,MFP_VECTOR.w
+-                beq.s   .can
+-                move.l  a1,-(sp)
+-                lea     $FFFFFA0F.w,a1
+-                movep.w 0(a1),d0                ; ISRA, then ISRB
+-                lea     ymxr_pntab(pc),a1
+-                and.w   6(a1,d4.w),d0           ; at or above the channel
+-                movea.l (sp)+,a1
++                bne.s   ymxr_pnact
+                 rts
+-.can:           moveq   #0,d0
+-                rts
+-.not:           moveq   #1,d0
+-                rts
+ 
+-; A (#473, decision 1): the event performed as the tick performs it, at
+-; level 7: the test again, then the timer's latched tick dropped and the
++; A (#473, decisions 1 and 28): the event performed as the tick performs
++; it, at level 7: the test again, then the timer's latched tick dropped and the
+ ; running handler run through the vector, the return address and the
+ ; status register pushed as an interrupt pushes them, until the test is
+ ; met, 4 ticks at most. Each act adds 1 to WS_NACT. d5 the kind, 0 a halt
+@@ -719,20 +678,20 @@
+ 
+ ; Each effect's registers beside ymxr_timers, 8 bytes an effect: the
+ ; pending register and the byte that drops the timer's latched tick, the
+-; bits of the control register a stop keeps, the data register, and the
+-; in-service bits at or above the timer's channel, ISRA's above ISRB's.
++; bits of the control register a stop keeps, the data register, and a
++; spare word.
+ ymxr_pntab:     dc.w    $FA0B
+                 dc.b    $DF,$F0
+-                dc.w    $FA1F,$E000             ; Timer A, channel 13
++                dc.w    $FA1F,0                 ; Timer A
+                 dc.w    $FA0D
+                 dc.b    $EF,$F0
+-                dc.w    $FA25,$FFF0             ; Timer D, channel 4
++                dc.w    $FA25,0                 ; Timer D
+                 dc.w    $FA0B
+                 dc.b    $FE,$F0
+-                dc.w    $FA21,$FF00             ; Timer B, channel 8
++                dc.w    $FA21,0                 ; Timer B
+                 dc.w    $FA0D
+                 dc.b    $DF,$0F
+-                dc.w    $FA23,$FFE0             ; Timer C, channel 5
++                dc.w    $FA23,0                 ; Timer C
+                 .if     YMXR_DEFER
+                 .if     YMXR_MAP
+ ; The hook moved with a pending start's running source to another
+@@ -2593,24 +2552,13 @@
+ ; once has a marker before its last row, in the column the handler writes
+ ; last; and the next event 65,535 frames past frame 0, the count one more
+ ; for frame 0's advance. G, the header's word at 22 up to 32,767, and
+-; the wait's bound: 2G and a tick's 75, up to 65,535 MFP cycles, at 6.75
+-; MFP cycles a pass of the shorter loop (ymxr_pnhalt), and the tests and
+-; their counts clear (#473, decision 1). d0 to d2 and a1 to a3 clobbered.
++; the tests and their counts clear (#473, decision 1). d0 to d2 and a1 to a3 clobbered.
+ ymxr_minit:     moveq   #0,d0
+                 move.w  22(a3),d0               ; G
+                 cmp.w   #32767,d0
+                 bls.s   .g
+                 move.w  #32767,d0
+ .g:             move.w  d0,WS_G(a0)
+-                beq.s   .gb
+-                add.l   d0,d0
+-                add.l   #75,d0
+-                cmp.l   #65535,d0
+-                bls.s   .gw
+-                move.l  #65535,d0
+-.gw:            mulu    #9710,d0                ; 65,536 over 6.75
+-                swap    d0
+-.gb:            move.w  d0,WS_GB(a0)
+                 clr.l   WS_NEARM(a0)            ; the tests and the counts
+                 clr.l   WS_NACT(a0)
+                 lea     ymxr_clpast(pc),a1

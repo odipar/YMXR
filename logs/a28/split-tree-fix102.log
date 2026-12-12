@@ -1,0 +1,45 @@
+tune                                plain   most    adv   most   play   most    sum   most
+a-deferred-start-on-a-stopped-time    939   2992   1182   2928    204    438  47.6%  10.5%
+a-deferred-start-through-a-mapping left out: the lookup is in the core with -map
+a-fall-after-a-loop-on-imer-.ymxr     943   2828   1331   4028    226    778  65.1%  69.9%
+a-fall-after-a-loop-the-place-kept    945   2954   1336   4140    221    778  64.8%  66.5%
+a-fall-after-a-loop.ymxr              938   2792   1332   4066    221    778  65.7%  70.6%
+a-fall-after-a-square.ymxr            939   3024   1384   4340    222    796  71.1%  64.9%
+a-fall-after-one-row.ymxr             936   2856   1332   4166    220    778  65.7%  67.8%
+a-loop-after-a-loop-the-general-ha   1033   3270   1537   4326    246    778  72.5%  56.1%
+a-pending-start-replaced-by-one-th left out: the lookup is in the core with -map
+a-remap-before-the-switch-a-retune left out: the lookup is in the core with -map
+a-remap-of-a-square-while-a-start- left out: the lookup is in the core with -map
+a-retune-before-the-switch.ymxr       963   2828   1397   4014    222    778  68.2%  69.4%
+a-second-deferred-start-before-the   1007   2958   1383   4454    242    778  61.2%  73.4%
+a-square-after-a-fall.ymxr            939   2808   1370   5270    221    766  69.4% 115.0%
+a-square-after-a-square-both-banks   1033   3434   1509   4516    247    784  70.0%  54.3%
+a-start-before-the-switch.ymxr        967   2828   1313   4110    235    778  60.0%  69.4%
+a-stop-before-the-switch.ymxr         975   2828   1322   4014    236    778  59.8%  69.4%
+deferred-starts-through-a-mapping- left out: the lookup is in the core with -map
+remaps-between-the-identity-and-a- left out: the lookup is in the core with -map
+two-timers-one-deferred-start-each   1210   3880   1818   6668    261    796  71.8%  76.6%
+deferred.ymxr                        1272   3644   1722   4814    251    868  55.1%  53.5%
+F: 398 cycles, the least over 40060 frames of the tunes without code and without a register write, the most 5466
+G 102: the play call in 0 frames with a test, 0 cycles at most, 0 on average
+a-fall-after-a-loop-on-imer-.ymxr  1978 cycles over at most, past F + 40%, 1529
+a-fall-after-a-loop-the-place-kept 1964 cycles over at most, past F + 40%, 1580
+a-fall-after-a-loop.ymxr           1972 cycles over at most, past F + 40%, 1515
+a-fall-after-a-square.ymxr         667 cycles over on average, past F + 25%, 633
+a-fall-after-a-square.ymxr         1962 cycles over at most, past F + 40%, 1608
+a-fall-after-one-row.ymxr          1936 cycles over at most, past F + 40%, 1540
+a-loop-after-a-loop-the-general-ha 749 cycles over on average, past F + 25%, 656
+a-loop-after-a-loop-the-general-ha 1834 cycles over at most, past F + 40%, 1706
+a-retune-before-the-switch.ymxr    657 cycles over on average, past F + 25%, 639
+a-retune-before-the-switch.ymxr    1964 cycles over at most, past F + 40%, 1529
+a-second-deferred-start-before-the 2172 cycles over at most, past F + 40%, 1581
+a-square-after-a-fall.ymxr         652 cycles over on average, past F + 25%, 633
+a-square-after-a-fall.ymxr         3228 cycles over at most, past F + 40%, 1521
+a-square-after-a-square-both-banks 723 cycles over on average, past F + 25%, 656
+a-square-after-a-square-both-banks 1866 cycles over at most, past F + 40%, 1772
+a-start-before-the-switch.ymxr     1964 cycles over at most, past F + 40%, 1529
+a-stop-before-the-switch.ymxr      1964 cycles over at most, past F + 40%, 1529
+two-timers-one-deferred-start-each 869 cycles over on average, past F + 25%, 701
+two-timers-one-deferred-start-each 2974 cycles over at most, past F + 40%, 1950
+deferred.ymxr                      1948 cycles over at most, past F + 40%, 1856
+-split: 15 tunes, 6 left out, F 398 cycles: 1 within F + 25% of the plain call on average and F + 40% at most; past the bound: a-fall-after-a-loop-on-imer-.ymxr, a-fall-after-a-loop-the-place-kept-modulo-.ymxr, a-fall-after-a-loop.ymxr, a-fall-after-a-square.ymxr, a-fall-after-one-row.ymxr, a-loop-after-a-loop-the-general-handler-in-both-banks.ymxr, a-retune-before-the-switch.ymxr, a-second-deferred-start-before-the-switch.ymxr, a-square-after-a-fall.ymxr, a-square-after-a-square-both-banks.ymxr, a-start-before-the-switch.ymxr, a-stop-before-the-switch.ymxr, deferred.ymxr, two-timers-one-deferred-start-each.ymxr

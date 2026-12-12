@@ -1,0 +1,7 @@
+== buf-defer-map-perf-cb
+003a76 -> ymxr_env0 00bb0e: 430  00003A76  4BFAxxxx                               lea     ymxr_env0(pc),a5
+004986 -> ymxr_lk0 00ca40: 00004986  4BFAxxxx             @                 lea     ymxr_lk0(pc),a5
+far 2
+== buf-defer-map-perf-abs-cb
+004870 -> ymxr_lk0 00c8fa: 00004870  4BFAxxxx             @                 lea     ymxr_lk0(pc),a5
+far 1
