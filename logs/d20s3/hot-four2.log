@@ -1,0 +1,5 @@
+four-sources-through-256-entries-remapped-in-one-row.ymxr G 0: 100 frames, over at most 3754 (the plain call at most 8240, bound 3694), over on average 595 (bound 857)
+  frame 48: advance and play 11994 (advance 9836, play 2158, plain 8240)
+      advance, cycles/entries: lwmap 1664/0, lkind 1544/4, elkind 1208/4, p_lookup_1 856/4, tick3_sel 112/1, tick0_rated 110/1, tick1_rated 110/1, tick2_rated 110/1
+      play: pl0 1392/4, bframe 108/1, pcdd 104/1, pcdc 104/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1
+done

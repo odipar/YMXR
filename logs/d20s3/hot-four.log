@@ -1,0 +1,8 @@
+four-sources-through-256-entries-remapped-in-one-row.ymxr G 0: 100 frames, over at most 4162 (the plain call at most 8240, bound 3694), over on average 616 (bound 857)
+  frame 48: advance and play 12402 (advance 10244, play 2158, plain 8240)
+      advance, cycles/entries: lwmap 1792/0, lkind 1768/4, elkind 1264/4, p_lookup_1 856/4, tick3_sel 112/1, tick0_rated 110/1, tick1_rated 110/1, tick2_rated 110/1, tick3_rated 110/1, tick0_sel 102/1, tick2_sel 102/1, tick1_sel 98/1, c_30 70/1, c_31 70/1, c_32 70/1, c_33 70/1, tick0_rmk 68/1, tick1_rmk 68/1, tick2_rmk 68/1, tick3_rmk 68/1, c_7 66/1, bwi2 66/1, bfr1 60/1, tick0_rstop 60/1, tick1_rstop 60/1, tick2_rstop 60/1, tick3_rstop 60/1, tick0_lcall 54/1, tick1_lcall 54/1, tick2_lcall 54/1
+      play: pl0 1392/4, bframe 108/1, pcdd 104/1, pcdc 104/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 0: advance and play 12298 (advance 10140, play 2158, plain 8136)
+      advance, cycles/entries: lwmap 1792/0, lkind 1768/4, elkind 1264/4, p_lookup_1 856/4, tick3_sel 112/1, tick0_rated 110/1, tick1_rated 110/1, tick2_rated 110/1, tick3_rated 110/1, tick0_sel 102/1, tick2_sel 102/1, tick1_sel 98/1, c_30 70/1, c_31 70/1, c_32 70/1, c_33 70/1, tick0_rmk 68/1, tick1_rmk 68/1, tick2_rmk 68/1, tick3_rmk 68/1, c_7 66/1, bwi2 66/1, bfr1 60/1, tick0_rstop 60/1, tick1_rstop 60/1, tick2_rstop 60/1, tick3_rstop 60/1, tick0_lcall 54/1, tick1_lcall 54/1, tick2_lcall 54/1
+      play: pl0 1392/4, bframe 108/1, pcdd 104/1, pcdc 104/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done

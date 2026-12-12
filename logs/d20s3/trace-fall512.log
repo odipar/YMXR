@@ -1,0 +1,4 @@
+trace of advance 3:
+base:10 bsy1:20 bwi1:16 bfr1:60 bri1:28 bhead:32 bmodeled:40 tick0_over:12 q_15:12 q_16:12 tick0_head:10 tick0_some:24 tick0_rs:10 tick0_rck:20 tick0_kept:22 c_15:12 tick0_unset:20 tick0_set:10 tick0_check:28 tick0_go:38 tick0_defer:4 d_17:34 arm:488 arm_wide:60 arm:58 arm_wide:70 arm:142 arm_wide:60 arm:54 arm_wide:300 bhook:254 arm_wide:86 bnarm:594 arm_wide:74 d_17:10 tick1_over:10 tick3_done:12 c_1:8 c_0:30 c_3:8 c_2:30 c_5:8 c_4:30 noise:18 c_13:8 c_11:36 c_12:36 c_8:18 c_9:18 c_10:18 c_7:36 played:10 e_claims_1:24 bwi2:66 call:20 end:766 bread:12 bsy2:40
+a-fall-after-a-loop.ymxr G 512: 6 frames, over at most 1972 (the plain call at most 2792, bound 1515), over on average 1333 (bound 769)
+done

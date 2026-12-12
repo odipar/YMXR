@@ -1,0 +1,5 @@
+copy-from-frame-replaced-and-replacing-at-the-frame-and-deferred-and-recut.ymxr G 0: 300 frames, over at most 3324 (the plain call at most 8290, bound 3714), over on average 1762 (bound 1599)
+  frame 48: advance and play 11614 (advance 10088, play 1526, plain 8290)
+      advance, cycles/entries: bcopystart 2186/3, cread 844/1, banchor 504/3, bcsome2 398/1, bcput 360/4, p_copy_3 272/4, k_2 242/1, k_7 158/1, k_8 130/1, k_12 120/1, tick0_rated 110/1, tick1_rated 110/1, tick2_rated 110/1, tick0_sel 102/1, tick2_sel 102/1, tick1_sel 98/1, tick0_rmk 90/1, tick1_rmk 90/1, tick2_rmk 90/1, tick0_rstop 76/1, c_34 76/1, c_30 76/1, tick1_rstop 76/1, c_35 76/1, c_31 76/1
+      play: pwend 300/3, pw1 188/3, pwc0 186/3, pw0 150/3, bframe 108/1, pcdd 104/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done

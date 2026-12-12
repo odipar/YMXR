@@ -109,7 +109,8 @@ before the play call of the frame that reads.
 | the place of the running source, at a start with bit 5 of K at 0 (1.8.4) | the handler's place operand | the play call reads the operand and writes the start's place, in the level-7 window of the start |
 | a square's half | `SQ_VAL` in the square's handler | the play call reads it and writes one of two values the advance prepared |
 | the select bits of the other timer, at a write of the control register of timers C and D | the control register | the play call writes the register by a read-modify-write |
-| whether a timer counts: a remap, a recut, a sync's busy voices, copy from frame, the arming of a deferred start | the timer's control register | the model: the select in the effect's record, which the advance writes at a select and sets to 0 at a stop and a claim; a sync at a start reads a reset in the row as a stop; stage 3 sets it to 0 at the tick where a source that plays once ends |
+| whether a timer counts at a recut | the timer's control register | the play call reads it in the recut's window and writes the recut where the timer counts, as the plain frame does (decision 18) |
+| whether a timer counts: a remap, a sync's busy voices, copy from frame, the arming of a deferred start | the timer's control register | the model: the select in the effect's record, which the advance writes at a select and sets to 0 at a stop and a claim; a sync at a start reads a reset in the row as a stop; stage 3 sets it to 0 at the tick where a source that plays once ends |
 | the running handler: a deferred start, a cut, a recut, a place's reset | the vector | the model: the handler the last start, or the tick that performed a deferred start, aimed the vector at |
 | a deferred start performed (4.8) | the vector against the armed handler | the model: the tick at which the place reaches the last row of the running cut |
 
@@ -145,24 +146,35 @@ after it:
 A timer's period is its prescaler times its data, in cycles of the MFP's
 2,457,600 Hz clock, and a frame is the time between two play calls, at
 first that clock over the tune's rate: 49,152 cycles at 50 Hz (decision
-4). The advance keeps a phase for each timer, the
-cycles from the frame's start to the timer's next tick. Each frame adds
-the ticks that fall within it to each running source: the place moves by
-that count within its cut. The place reaching the last row of the running cut is an event: a pending
-start performed, or a source that plays once ended. The cost is a few
-operations for each running timer in a frame, and a few more for each
+4). The model follows each source whose end is an event: a source that
+plays once, a cut's source, and the running source of an armed start
+(decision 8). For each it keeps the time of its next tick and the time of
+the tick at which the place reaches the last row of the running cut; for
+every other timer the select in the effect's record is whether it counts.
+Each advance subtracts the frame's length from the time to the earliest
+event (decision 10); where that time passes within the frame, the event is
+in the frame: a pending start performed, or a source that plays once
+ended, whose timer then reads as stopped. The cost is a test in every
+frame, and a few operations for each start of a followed source and each
 event.
 
+Following is the model at the advance: the halt of a source that plays
+once, started with a reset, at its start and its rows times its period,
+counted in frames. The 68000 computes the model neither at init nor from
+row to row (decision 15), and following is the only model (decision 17).
+
 The rig fires ticks at the nominal rates, and the model counts the same
-ticks: a rig check fails a run where the model's count for a frame differs
-from the ticks the rig fired.
+ticks: a rig check fails a run where the model's count for a frame
+differs from the ticks the rig fired on a followed timer, or where the
+select in an effect's record differs from the rig's timer. The rig's
+timers follow the MFP (decision 9).
 
 On an ST the VBL and the MFP run on separate clocks, a host may call the
 play call at a rate other than the tune's, and an interrupt delays a call
 by a varying number of cycles, so the model's phase drifts from the
 timer's. The play call writes a report each frame: the place of each
-running source, read from its handler in memory, and the count of each
-running timer, read from its data register. From the places and the
+followed source, read from its handler in memory, and the count of its
+timer, read from its data register. From the places and the
 model's tick count the advance counts the ticks since the last report,
 and from the counts the phase within a tick, so it measures the time
 between the last two play calls to the prescaler of the timer. It keeps a
@@ -228,10 +240,12 @@ before or after it, three ways keep the frame and the chip consistent
   play call performs the event as A does.
 
 Decision 1: C, with A past its bound, under requirement 8. G is a
-constant of the core, at least the variation of the play call's time over
-the frames in the ring on an ST, measured in stage 3 under Hatari and on
-an ST. In the rig
-the ticks fall at the model's times, and G at 0 leaves no event to move.
+figure of each tune, which the tools compute from the handlers the tune
+runs and record with it (decision 12): at least the variation of the
+play call's time over the frames in the ring. Under Hatari it is 50 to
+102 MFP cycles from the VBL or Timer C, and 506 in a tune whose handler
+syncs a voice. In the rig the ticks fall at the model's times, and G at 0
+leaves no event to move.
 
 ### The frame
 
@@ -286,6 +300,10 @@ one store. A frame is a slot of the ring, `FRAME_MAX` bytes:
   masks and writes the register inside a window.
 - At a sync at a start, the row at the two places of the handler of a
   target of a sync: the writer reads it before its window.
+- With the lookup, a start through a transformation with bit 5 of K at 0
+  reads the row as the starts above do, and a remap's move between the
+  handler of the identity and the lookup's reads the running places and
+  loop cells in its window; a square's remap reads its half there.
 - Stages 2 to 4 add the tests of decision 1, the claim's saves and the
   report.
 
@@ -300,6 +318,12 @@ sync (40); the frame's sync of three voices (36); eight entries of the
 claim list (6 each); and the last instruction (2). The largest frame of
 the tunes of stage 1 and of the syncs is 308 bytes under `YMXR_PCREL=0`
 and 268 bytes otherwise (`-advance`).
+
+With the lookup in (`YMXR_MAP=1`), an effect's longest path is a remap in
+a row that resets the place: the fill (10 bytes), the write of the page
+byte (8), the move (18) and the reset of three columns, so `FRAME_MAX` is
+596 bytes, and 620 under `YMXR_PCREL=0`. Each core without the lookup
+keeps 548.
 
 ### The register block and sound effects
 
@@ -397,7 +421,8 @@ The tick model has the count check above, under `-ticked`.
    2628548 on average under `-split`, with their writes and a sync's gaps
    as at 2628548.
 4. Settled: the advance measures the frame's length from the counts of
-   the running timers in each report, starting at the tune's rate.
+   the followed timers in each report, starting at the frame's length the
+   host writes (decision 11).
 5. Settled: the rig calls the advance once a frame with a ring of 4
    frames, and in a second run every other frame for 2 frames.
 6. Settled: A, the register block as 0.36.0 has it with room for 14 words.
@@ -407,6 +432,133 @@ The tick model has the count check above, under `-ticked`.
    alternative, a fallback page for each frame of the ring filled at the
    advance, needs 3 more pages for the rig's ring for each effect that
    fills, and init then fills 3 fewer pages of the tune's list.
+8. Settled: the tick model follows the sources whose end is an event,
+   and the select in the effect's record is whether every other timer
+   counts. Counting the ticks of each running timer in each frame costs
+   30 to 60 cycles a timer, which puts four-timers past decision 2's
+   bound under `YMXR_PCREL=0` by 70 cycles or more.
+9. Settled: the rig's timers follow the MFP where they differed from it: a
+   select after a stop resumes from the count the stop left (after a halt
+   at a tick, the count reloaded from the data register), and a select
+   written to a running timer keeps its count. The plain and the buffered
+   core run under the same timers. Hatari 2.6.1 counts a whole period of
+   the count of the timer's last start at the new prescaler after a
+   select written to a running timer.
+10. Settled: the advance of every tune makes the test of the next event,
+    so F has its cost, and the advance keeps the test as short as it
+    can. Made only in the tunes with a followed source, it puts
+    four-timers past the bound under `YMXR_PCREL=0`.
+11. Settled: the host writes the frame's length into the ring's header,
+    in MFP cycles with a fraction of 16 bits, before the init of each
+    subtune; 0 there is 2,457,600 over the tune's rate. A VBL is 49,100.2
+    MFP cycles on a PAL machine under Hatari, 0.1% short of 50 Hz's. The
+    host interface of 0.33.0 gains the field.
+12. Settled: the tools compute G of each subtune from the handlers it
+    runs and record it with the subtune.
+13. Settled: the play call reads the report at its entry, before the
+    frame's code, every fourth frame, from the followed timers; the
+    frame's length keeps a fraction of 16 bits. Read after the frame's
+    code, the report adds up to 664 MFP cycles to G.
+14. Replaced by decision 17: for each subtune whose rows the model tracks (a source that
+    plays once started without a reset, or its timer changed without a
+    start), the tools run the model over the subtune at its nominal frame
+    length and write, in a buffered build, the timer schedule: extra DTX
+    columns of the subtune's frames: the select of each effect each frame reads, and for
+    a change the frames from its timer's last restart and its distance
+    from the frame's start, from which the 68000 corrects it for the
+    frame's length the host writes (decision 11). A change the correction
+    leaves within its error and G of a frame's start plays as an event
+    near the start of a frame (decision 1). The advance reads the columns
+    with the frame's rows, so DTX spreads their cost over the frames.
+    The tools write the columns only for a subtune and an effect where the
+    model's answer at a read differs from the answer of the followed
+    sources of pass 3a, which every other subtune plays as before, and
+    record the margin of each read to the nearest tick that changes it. An exact update of a row at the advance costs 600 to 2,400
+    cycles in the row's frame against 130 to 360 a frame the bound leaves
+    those tunes. A buffered build of a subtune whose timers at the loop
+    differ from the pass before is an error of the tools.
+15. Settled: the model at the advance from row to row, and the scan of a
+    subtune's rows at init that selects it, are removed from the 68000:
+    in pass 3e they cost 6.6 to 22.4 million cycles at init. Following
+    uses the frame length the host writes; a subtune with a schedule
+    plays it at every host length.
+16. Settled: a buffered build of a tune whose rate the program stub
+    plays from the 200 Hz Timer C and its accumulator (no multiple of
+    the rate up to 400 Hz is an exact count) plays from Timer C at the
+    whole frame length nearest the tune's, and the tools write that
+    length into the ring's header: 28,000 MFP cycles at 88 Hz, 0.26%
+    slow, and within 0.41% at every such rate up to 400 Hz. Under the
+    accumulator, play calls come up to 11,892 cycles off the frame's
+    length, and following answers 14.5% of sources wrong at 88 Hz. A
+    plain build keeps the accumulator. The stub's ring header grows to
+    24 bytes in stage 5: the core reads the length at 16 and 20.
+17. Settled: the buffered core plays every subtune with following alone,
+    without a timer schedule. A buffered build of a subtune where
+    following answers a read otherwise is not an error: the tools print
+    a warning that names the subtune and the frames of those reads.
+    Following answers as the plain player does at every read of the real
+    tunes measured: the 555 of the corpus, the 18 demo songs of RhYMe,
+    square-sync and two other songs, more than 100,000 reads. Of the 14
+    test tunes where it answers a read otherwise, 2 write the chip
+    otherwise, both at a deferred start, which stage 4's rules answer:
+    a note left out, and a voice 46 cents flat for 80 ms. Rendered and
+    heard, the note left out is audible and the flat voice is not. The
+    design of the timer schedule remains on the branch buffered-473-notes.
+18. Settled: a recut reads at play whether its timer counts. The
+    recut's writer reads the control register inside its window and
+    leaves the handler as it is where the timer is stopped, as the plain
+    frame does. For a source that following follows, the advance records
+    the recut's frame and cut in the effect's record, and computes the
+    halt from them at the first later read of the select that sets later
+    frames: a remap, a sync's busy voices, a write of the control register
+    of timers C and D, copy from frame, a place's reset under a cut, or
+    the arming of a deferred start. This replaces rule 2 of stage 2c, the
+    halt computed again after each recut. On x1, a test tune that recuts
+    a followed source in a loop, that rule leaves the average 119 cycles
+    past decision 2's bound after its cost pass; the recut at play
+    measures 161 cycles within without the record of the recuts, and an
+    estimate with it is 153 within. About 40 cycles a recut move to the
+    play call.
+19. Settled: the method of decision 18 applies to every event of
+    following. A read whose answer sets the frame's writes alone moves to
+    play, as the plain frame reads it: whether a deferred start has
+    switched (the vector against the armed handler), a deferred start on
+    a stopped timer, copy from frame, a sync's row length, and the
+    windows of a recut or a remap while a start is pending. The list of
+    decision 18 also records a start of a followed source and an arming,
+    and the readers that set later frames resolve it. The halt of a
+    source that plays once is computed at its first read instead of
+    after each start: in Dopaminehufter 758 of 792 followed starts end
+    unread. The switch of a deferred start is computed at a read or in
+    the next advance whose frame has no arming, start or recut, since its
+    first reader, the next arming, is the heaviest frame in 14 of 15 test
+    cases; the record switches at the next row that reads it. The halt is
+    no longer an event of decisions 8 and 10, and the test in every frame
+    remains. Decision 1's wait remains where a resolve sets a frame's
+    writes within G of a tick. On the test tunes, partly estimated:
+    two-timers 772 to 671 cycles over on average against 702 allowed,
+    and the worst frames of the three deferred cases past the bound
+    within it.
+20. Settled: the order of the remaining work. First every event of the
+    test tunes and the kit plays as the plain player in the rig, at a
+    cost near the cost before decision 19. Then decision 2's bound on the
+    eleven tunes and the kit, measured with `-split` on the finished
+    tree. Then the cost of the test tunes made for a single event, past
+    the bound today: z1 to z4, the cut tunes and the deferred cases.
+21. Settled: a difference of about 100 cycles or less is not a finding.
+    A tune within about 100 cycles of decision 2's bound counts as
+    within, and a change that moves a frame's cost by less than that is
+    neither a saving nor a regression.
+22. Settled: stage 5 puts #473 onto main. main's buffered 68k and rig
+    are replaced by #473's; `-periodQ`, #468 and the tool code of the
+    first implementation remain.
+23. Settled: the tools accept `-buffered` with `-carried`.
+24. Settled: the first release of the buffered player leaves out
+    decision 17's warning. The tools have no model of the ticks, and a
+    port of following and of the plain player's timers to Java and Go
+    is a separate task after the release. Until then the rig's -ticked
+    run reports a read that following answers otherwise, and tools.md
+    and buffered.md describe that check.
 
 ## The first implementation
 
@@ -414,6 +566,24 @@ PR #472 and the unmerged parts 3a and 3b are left as they are until this
 design is settled. This design keeps their host interface, the rig's
 `-advance`, `-ticked` and `-split`, and the tools' `-buffered`; the 68k code
 starts again from 2628548.
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

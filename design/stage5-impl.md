@@ -37,6 +37,7 @@ kept as a patch in s5/patches, applied again after the next copy.
 | copy | time | source |
 |---|---|---|
 | 1 | 2026-12-11 22:44:08 CET | ~/git/YMXR-473 at 2628548 with the uncommitted tree of 5a9e726 and the kit fixes (s5/copy1/head.txt) |
+| 2 | 2026-12-12 00:29:00 CET | 68k/player/buffer.S and equates.S from am/tree, the tree of the fix: the current files with the arming fix of decision 1, the a0 fix and the claim-order fix; kept in s5/copy2/src, the files they replace in s5/copy2/before. BF_ARMN, BF_ARMT, WS_ARMN and WS_ARMT removed; BF_RING 56; FRAME_MAX and YMXR_FIXED as after the claim-order fix; BINARIES.md 2.1 reads 3,376 and 13,820 |
 
 ## Open for the user
 
@@ -47,7 +48,7 @@ listed with what it would change.
 |---|---|---|---|
 | a program on a buffered core without `-fill` | fills a ring 4 frames ahead, as `-fill` does: the frame length of decision 16 and G reach the core through the ring's header alone | an error, or a program of the two-slot ring in the workspace | an error: every call of ymxr-prg and ymxs-to-prg on a `-buffered` file adds `-fill`; the workspace ring: the core plays with L and G 0, so Timer C is armed at L0 and arming waits on no bound |
 | G of a subtune without an effect | 0 | 102, as a subtune with one | the play is the same, since such a subtune arms no timer; the report lists 102 |
-| G of a subtune that syncs a voice | 506 wherever bit 7 of byte 10 of its bound tune is set and it runs an effect, a sync at the frame included | 506 only for a subtune that runs a handler of a target of a sync, read from its rows | the tools read the rows of each subtune; a subtune that syncs at its frame alone gets 102 and pays less at each arming |
+| G of a subtune that syncs a voice | 506 wherever bit 7 of byte 10 of its bound tune is set and it runs an effect, a sync at the frame included | 506 only for a subtune that runs a handler of a target of a sync, read from its rows | the tools read the rows of each subtune; a subtune that syncs at its frame alone gets 102 and pays less at each arming; the saving is not measured here: `-split` fires no tick, and an arming's cost needs `-ticked -near` runs of the sync tunes at G 102 and at 506 |
 | ym/rhyme on main | left out (main's answer: the songs are the composer's); the rig's list skips a missing ym/rhyme folder | the folder copied onto main | a folder copy, and two more tunes in the rig's buffered set |
 
 ## Pass 1: the 68k files and the rig
@@ -227,15 +228,170 @@ claims_7 with claims_5 and claims_6. The fix is 2 bytes in each
 buffered core: BINARIES.md 2.1 reads 3,166 and 13,484. Sent to main for
 the 68k tree.
 
-Open in the 68k (sent to main): the play call runs a slot's code, the
-claims of the row with it, before it writes the register block, while
-SPEC.md 4.2 performs the claim list (step 5) after the register writes
-(step 4). In frame 6 of claims.ymxr the plain core writes R8 and then
-claims Timer D; the buffered core claims Timer D and then writes R8.
-`-advance` compares the chip and the MFP after a frame and passes;
-`-ring` compares the writes in order and fails on claims.ymxr.
+The order of a row's claims (sent to main, who wrote the fix): the play
+call ran a slot's code, the claims of the row with it, before it wrote
+the register block, while SPEC.md 4.2 performs the claim list (step 5)
+after the register writes (step 4). In frame 6 of claims.ymxr the plain
+core writes R8 and then claims Timer D; the buffered core claimed Timer
+D and then wrote R8. `-advance` compares the chip and the MFP after a
+frame and passed; `-ring` compares the writes in order and failed on
+claims.ymxr. Main's s5/patches/claim_order.patch: ymxr_clrun first
+appends a call of ymxr_bregs, which writes the slot's register block and
+sets a5 past the block's write at .back. Applied without its two hunks
+of the a0 fix (s5/patches/claim_order_no_a0.patch). FRAME_MAX grows by
+4, a buffered core by 110 bytes: BINARIES.md 2.1 reads 3,276 and 13,594,
+2.2 reads `YMXR_FIXED` 3,564 to 5,944 and `FRAME_MAX` 600, 632, 1,116,
+1,188, 1,412 and 1,508, and docs6.py's 5.2 range 3,564 to 5,944.
 
 | check | result |
 |---|---|
 | `-ring`, before the a0 fix | counted.ymxr, claims.ymxr and Turrican - world 4-3.ym differ |
 | `-ring`, after it | 8 of 9 tunes as the plain core, on the three rings; claims.ymxr differs at frame write 50 of 4,173, the order above (44 s) |
+| `mvn -q test`, the a0 fix | exit 0, 692 s |
+| `-ring`, the claim fix | 9 of 9 tunes as the plain core, on the stub's ring and the least ring; claims.ymxr 4,173 frame writes the same (44 s) |
+| `mvn -q test`, the claim fix | exit 0, 642 s |
+| `go test -count=1 ./...`, the claim fix | exit 0 |
+
+### After copy 2
+
+| check | result |
+|---|---|
+| `-ring` | 9 of 9 tunes as the plain core on both rings (44 s) |
+| `-stub` | 11 tunes play as the specification reads (149 s) |
+| `mvn -q test` | exit 0, 569 s |
+| `go test -count=1 ./...` | exit 0, 9 packages ok |
+
+## Pass 6: the documents and the figures
+
+The figures, from `-split` after copy 2 (s5/logs/pass6-split*.log):
+
+| run | result |
+|---|---|
+| `-split` on the eleven of `ym/test` | exit 0 (51 s); F 398 cycles; the eleven within F + 25% on average and F + 40% at most |
+| `-split -defer -map` on seven kit tunes | exit 1 (74 s): mapped.ymxr 2,924 cycles over at most against 2,900, copy-from-frame.ymxr 1,309 over on average against 1,236; both within 100 cycles of the bound |
+| `YMXR_FLAGS=-period4 -split` on the eleven | exit 0 (45 s); the buffered play call the same as at a Q of 1 on each, the advance lower on average on each and higher at most on ten |
+
+The documents (s5/edits/docs6.py, glossary.py, relink.py, rig_period.py;
+s5/work for the texts):
+
+- performance.md, A buffered core: the two tables of `-split`, seven
+  figures a row, and the prose of each; A period multiple: a table of the
+  eleven at a Q of 4 on the buffered core in place of the paragraph of
+  the first implementation.
+- buffered.md: the draft, its three prose paragraphs against the
+  figures, the claim call of a slot, and A period multiple with
+  Synergy Credits at a Q of 4.
+- BINARIES.md 2.12 (s5/work/b212.md, with the claim call in step 3 and
+  play's write of the block where the code has not written it), 2.9, 5.2
+  (3,564 to 5,944) and the claims block; README.md; the glossary;
+  tools.md 17.1 (`-ring`, `-advance`, `-ticked`, `-split`, the last with
+  the core cell and the tables it reads).
+- 68k-optimizations.md: the section of buffered play from
+  s5/work/opt-buffered.md; every line link moved to the line it marked on
+  main (relink.py), since #473's 68k and the stub moved them: a label of
+  main's line, main's line where it is unique, and by hand the effect
+  head's `.if YMXR_MAP` and the claim list's piece.
+- doc/buffered: 1-play-call-at-most.svg, 2-frame-on-average.svg and
+  3-kit-play-call.svg from performance.md (s5/fig/svgfig.py);
+  3-left-to-play.svg removed.
+- BufferedDocTest (s5/work/BufferedDocTest.java): the tables of A buffered
+  core and of A period multiple, the bars of each figure, the prose of
+  buffered.md and of performance.md against the tables, the figures of
+  the tools in buffered.md (G 102 and 506, the VBL's 49,100.24, 28,000
+  at 88 Hz and 0.26%), and the slot and the header against equates.S.
+- The rig (s5/edits/rig_period.py): `-split`'s core cell lists
+  `-periodQ` of `YMXR_FLAGS` among the switches, and the rig reads the
+  rows of A period multiple as well as those of A buffered core: 18 and
+  11 rows.
+
+| check | result |
+|---|---|
+| style of each changed file | the hits of main's file: 0 in each document and BufferedDocTest, 2 in BinariesTest, 34 in the rig |
+| `mvn -q test -Dtest=BufferedDocTest,BinariesTest` | exit 0 (106 s), after three fixes of the drafts: a regular expression escaped for Java, a lookup made non-null for NullAway, and the last section of performance.md read to the file's end |
+| `-split` at a Q of 4 and of 1, against the new tables | exit 0 (44 s and 52 s) |
+| `mvn -q test` | 561 s: 496 run, 1 failure, 106 skipped: ConsistencyTest.everyGlossaryTermIsNamedWhereItIsExplained, the glossary's ring of slots explained in BINARIES.md 2.12, which did not name it. 2.12 now opens "A *ring*, the ring of slots, is a header", as main's opened with the ring of frame commands; ConsistencyTest and BufferedDocTest pass (101 s) |
+| `mvn -q test` | exit 0, 565 s |
+| `go test -count=1 ./...` | exit 0, 9 packages ok |
+
+## After pass 6: the tolerance of decision 21
+
+- The rig (s5/edits/rig_tolerance.py, rig_f.py): SPLIT_TOLERANCE = 100,
+  citing #473, decision 21. A tune past decision 2's bound by 100 cycles
+  or fewer gets a separate line within the tolerance, and the run exits
+  0; past it by more, the run fails. Where the run's tunes have rows in
+  A buffered core, the rig compares its F with the F performance.md
+  reads.
+- The documents (s5/edits/docs_tolerance.py): performance.md defines the
+  bound and F, 398 cycles, and reads `mapped` 24 cycles past it at most
+  and `copy-from-frame` 73 on average, within the tolerance of 100;
+  buffered.md cites the two; tools.md 17.1's `-split` row reads the
+  tolerance.
+- BufferedDocTest.theBoundOfSplitIsTheRigs reads SPLIT_TOLERANCE from the
+  rig, F and the two figures from performance.md against the tables, and
+  the 100 in buffered.md and tools.md.
+
+| check | result |
+|---|---|
+| `-split -defer -map` on the seven | exit 0 (74 s): copy-from-frame.ymxr and mapped.ymxr within the tolerance |
+| `-split` on the eleven | exit 0 (52 s) |
+| `mvn -q test -Dtest=BufferedDocTest` | exit 0 (104 s) |
+
+## The release
+
+The process (doc/RELEASES.md, tools.md 19.2 and 19.6,
+.github/workflows/test.yml, the release PR #469): a release changes
+doc/RELEASES.md and the version in pom.xml; the checks are the
+workflow's jobs, `bin/suite` in each, the rig's whole-set runs and the
+Hatari runs; `release/publish.sh` builds the zips of a published
+release.
+
+- pom.xml 0.38.0; doc/RELEASES.md 0.38.0, 2026-12-12
+  (s5/release/releases-entry.md).
+- s5/release/commit-message.txt and pr-body.md: one change for the
+  branch and the release. Main's releases come in two PRs, the work and
+  then RELEASES.md with pom.xml alone (#468 and #469); the texts serve
+  either, the release's part being the last item of the documents.
+- Builds without the ring (s5/plaincmp, 0.37.0's Go tools from `git
+  archive origin/main`): the sixty-four cores, YMXR_clock.bin and their
+  tables are 0.37.0's byte for byte; 116 SNDH files, the kit's 29 tunes
+  under none, `-perf`, `-abs` and `-lean`, and their reports are the
+  same; `ym-to-ymxr` writes the same bytes; a program's stub is 2,042
+  bytes against 1,946, 2,016 against 1,944 for mixed rates, and the
+  report of `ymxr-prg` differs in those sizes alone.
+- s5/release-checks.sh runs the checks one after another into
+  s5/logs/rel-*.log and rel-summary.txt, RigCallsTest with
+  `-Drig.parallel=4`.
+- A fault of #473's rig: main() bound `near` to the argument `-near`
+  (copy 1, line 11801), so each call of the function `near` in main()
+  read None and `-refill` and `-cycles -abs` failed with a TypeError.
+  The local is `near_flag` now, lines 12042 to 12046, edited between
+  two runs; both runs then exit 0 (rel-refill-2.log,
+  rel-cycles-abs-2.log). s5/patches/test_ymxr.patch has the rename.
+- `-cost` fails on this machine: Synergy Credits 1942/3560/4688 against
+  the table's 1932/3528/4528, Turrican - world 4-3 1587/3608/4572
+  against 1573/3584/4560, past 2 on average and 64 a call. A program of
+  0.37.0's `ymxr-prg` on the same SNDH file, which 0.37.0's `ymxr-sndh`
+  writes byte for byte, measures the same under TOS 2.06
+  (s5/costcmp/costcmp.py), and the rig's functions of `-cost` and its
+  Hatari settings are 0.37.0's: 0.37.0 fails here as well.
+- `-cycles -map` fails on one sentence of A remap at the frame: "0 to 40
+  cycles more on average ... and 0 to 92 more at most" over the eleven
+  fixtures, where the run counts 10 to 50 and 10 to 70. The sentence
+  subtracts The play call's table, and that table is 10 cycles under
+  today's count on average: capture 1,296 against 1,286, Circus
+  Attractions 2 1,495 against 1,485. 0.37.0's rig, run from s5/hyb
+  (links to the tree, 0.37.0's rig, the Go tools), counts the same
+  1,296 and 1,495 on the same cores, so 0.37.0 fails here as well;
+  `-refill` and `-cycles -abs` pass since near() allows 5%. The table
+  and the sentences over it are left as they are for this release.
+- The checks, s5/logs/rel-summary.txt: bin/suite 386 tests, 0 skipped;
+  RigCallsTest 15, 64, 16 and 16 tests, 0 skipped; `-stub`, `-hatari`,
+  `-clock`, `-mixed-clock`, `-xpatch` and `-ring` exit 0; `-refill` and
+  `-cycles -abs` exit 0 after the rename (the summary's exit 1 lines
+  are the runs before it); `-cycles -map` and `-cost` fail as above;
+  `release/publish.sh 0.38.0` exit 0 into s5/dist. After the entry was
+  redrafted: ConsistencyTest, LinkTest, HouseStyleTest, GlossaryTest
+  and BufferedDocTest, 79 tests, exit 0.
+- Untracked files that a commit adds: 68k/player/emits.S, in place of
+  puts.S, and doc/buffered/3-kit-play-call.svg, in place of
+  3-left-to-play.svg.

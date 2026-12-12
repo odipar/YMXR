@@ -1,0 +1,9 @@
+deferred-starts-under-a-cut-through-a-transformation-and-of-two-columns-recut-while-pending.ymxr G 0: 300 frames, over at most 6530 (the plain call at most 12222, bound 5287), over on average 1778 (bound 1069)
+  frame 39: advance and play 18752 (advance 16384, play 2368, plain 12222)
+      advance, cycles/entries: bxplace 1642/2, brecut0 1524/2, bxrecut 1432/2, mtest 1096/2, brun 724/4, mscan 686/1, kindof 686/7, mend 664/4, brehook 580/2, ekput 396/1, ref3 384/0, bpc 336/3, xpage 314/1, elput 300/1, bfl 292/2, ref1 272/4, erow 252/2, pend 252/2, xrows 204/6, bkind 188/2, bmap 184/1, bloop 176/2, tick0_xunset 172/1, tick2_xunset 172/1, bvec 164/2, page 162/1, blastp 128/2, xhead 128/4, bkbank 104/2, brows 100/2
+      play: pxp 458/2, prehook 364/2, pl1 314/1, prow 244/2, pcut 144/2, pw1 104/1, pwend 100/1, pwk 92/1, plk 92/1, bframe 84/1, pwc0 62/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+recuts-while-a-start-is-pending-the-hook-and-the-armed-place-move.ymxr G 0: 300 frames, over at most 6498 (the plain call at most 10656, bound 4660), over on average 1666 (bound 1040)
+  frame 39: advance and play 17154 (advance 15042, play 2112, plain 10656)
+      advance, cycles/entries: bxplace 1560/2, bxrecut 1444/2, brecut0 1364/2, mtest 1012/2, mpf 760/1, mscan 688/1, ekput 660/2, mend 594/5, brehook 580/2, brun 494/4, ref3 384/0, kindof 328/4, bfl 292/2, pend 252/2, erow 240/2, bpc 224/2, xrows 204/6, bkind 188/2, tick0_xunset 172/1, tick2_xunset 172/1, bloop 166/2, bvec 164/2, mloop 152/1, blastp 128/2, bkbank 104/2, ref1 96/2, bloopw 84/2, bkzero 76/2, bwi2 66/1, rem 64/2
+      play: pxp 412/2, prehook 364/2, prow 204/2, pwend 200/2, pwk 184/2, pcut 146/2, pwc0 124/2, bframe 84/1, pw1 84/2, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done

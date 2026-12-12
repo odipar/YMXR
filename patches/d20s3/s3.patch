@@ -1,0 +1,553 @@
+diff -ruN --exclude=target base/68k/player/buffer.S tree/68k/player/buffer.S
+--- base/68k/player/buffer.S	2026-12-12 00:40:13
++++ tree/68k/player/buffer.S	2026-12-12 04:01:46
+@@ -1228,14 +1228,22 @@
+                 move.l  d4,WS_LEFT(a0)
+                 bra.w   ymxr_bmodeled
+                 .if     YMXR_DEFER
+-; A start armed in frame n - 1 (FX_PENDING $80): its switch predicted
+-; (ymxr_mpf). A start pending whose switch the model predicts ($FF): the
+-; switch in frame FX_PF, an event, and from that frame on the record the
+-; armed start's (ymxr_mperf). Otherwise ($FE) the start stays pending in
+-; the model.
+-.pend:          cmp.b   #$80,FX_PENDING(a2)
+-                bne.s   .due
+-                bsr.w   ymxr_mpf
++; A start armed in frame n - 1 (FX_PENDING $80): its switch predicted,
++; or where it comes after frame n, left to the next pass, $81 (ymxr_mpf).
++; A start the pass of frame n - 1 left ($81), or with the lookup whose
++; running source a recut in frame n - 1 moved ($82): its switch predicted
++; (ymxr_mleft). A start pending whose switch the model predicts ($FF):
++; the switch in frame FX_PF, an event, and from that frame on the record
++; the armed start's (ymxr_mperf). Otherwise ($FE) the start stays pending
++; in the model.
++.pend:          move.b  FX_PENDING(a2),d0
++                cmp.b   #$FE,d0
++                bcc.s   .due                    ; predicted, or unpredictable
++                cmp.b   #$80,d0
++                bne.s   .left
++                bsr.w   ymxr_mpf                ; $81: d4 1, the next pass
++                bra.s   .due
++.left:          bsr.w   ymxr_mleft
+ .due:           cmp.b   #$FF,FX_PENDING(a2)
+                 bne.w   .marked
+                 move.l  FX_PF(a2),d0
+@@ -1265,19 +1273,25 @@
+ ; (ymxr_mloop). The anchor moves to frame a, tick 0 at -C and tick 1 at
+ ; row AR, and the switch comes before frame FX_PF = a + 1 + q, q PD over L
+ ; rounded down; FX_PENDING is then $FF, and where q is 0 ymxr_mperf
+-; performs the switch in the pass (ymxr_mscan, the only caller). Where AR
+-; is past E, m or the loop's rows are past a word, a quotient is past a
+-; word, m T is below C in a source that plays once, or m T less C is past
+-; 32 bits, ymxr_mpfs computes the switch. Without the anchor, or 65,536
+-; frames or more past it, FX_PENDING is $FE, and the model leaves the
+-; start pending. d0, d1, d3, a1, a4 and a5 clobbered.
+-ymxr_mpf:       move.b  #$FE,FX_PENDING(a2)
+-                tst.b   FX_AOK(a2)
++; performs the switch in the pass (ymxr_mscan). Where L is a whole word
++; and PD is past L + G, q is 1 or more under the near rule as well: FX_PD
++; is then PD, the anchor stays, FX_PENDING is $81, d4 is 1, and the next
++; pass predicts the switch (ymxr_mpfl, from ymxr_mleft). With the lookup
++; E and RR are words in FX_PF, which a recut in the frame reads
++; (ymxr_bxrecut), and where either is past a word ymxr_mpfs computes the
++; switch. Where
++; AR is past E, m or the loop's rows are past a word, a quotient is past
++; a word, m T is below C in a source that plays once, or m T less C is
++; past 32 bits, ymxr_mpfs computes the switch. Without the anchor, or
++; 65,536 frames or more past it, FX_PENDING is $FE, and the model leaves
++; the start pending. d0, d1, d3, a1, a4 and a5 clobbered.
++ymxr_mpf:       tst.b   FX_AOK(a2)
+                 beq.s   .none
+                 moveq   #7,d1                   ; T of the running source:
+                 and.b   FX_ASEL(a2),d1          ; the prescaler times the
+                 bne.s   .on                     ; count, 0 for 256
+-.none:          rts
++.none:          move.b  #$FE,FX_PENDING(a2)
++                rts
+ .on:            movea.l d4,a4                   ; d4 and d5 kept
+                 movea.l d5,a5
+                 add.w   d1,d1
+@@ -1292,7 +1306,7 @@
+                 subq.l  #1,d4                   ; a
+                 sub.l   FX_AS(a2),d4            ; r
+                 cmp.l   #65535,d4
+-                bhi.w   .back
++                bhi.w   .far
+                 moveq   #0,d0                   ; r L, rounded up
+                 move.w  WS_LW(a0),d0
+                 beq.s   .part
+@@ -1309,6 +1323,15 @@
+ .c:             sub.l   FX_AO(a2),d0
+                 move.l  d0,d4                   ; C
+                 bsr.w   ymxr_mend               ; E in d0, RR in d1
++                .if     YMXR_MAP
++                move.l  d0,d3                   ; E and RR as words, which a
++                or.l    d1,d3                   ; recut in the frame reads
++                swap    d3                      ; where the pass leaves the
++                tst.w   d3                      ; switch; past a word
++                bne.w   .slow                   ; ymxr_mpfs
++                move.w  d0,FX_PF(a2)
++                move.w  d1,FX_PF+2(a2)
++                .endif
+                 move.l  FX_AR(a2),d3
+                 sub.l   d3,d0
+                 bcs.w   .slow                   ; AR past E
+@@ -1333,7 +1356,12 @@
+                 bcs.w   .slow
+ .pd:            tst.w   WS_G(a0)
+                 bne.w   .g
+-                move.l  d0,FX_PD(a2)
++                moveq   #0,d1                   ; where L is a whole word
++                move.w  WS_LW(a0),d1            ; and PD past it, the
++                beq.s   .known                  ; switch after frame n, PD
++                cmp.l   d1,d0                   ; for the next pass
++                bhi.w   .leave
++.known:         move.l  d0,FX_PD(a2)
+                 move.l  d2,d3
+                 subq.l  #1,d3
+                 move.l  d3,FX_AS(a2)
+@@ -1357,6 +1385,13 @@
+                 addq.l  #1,d3
+                 move.l  d3,FX_PF(a2)
+                 bra.s   .set
++.far:           move.b  #$FE,FX_PENDING(a2)
++                bra.s   .back
++.leave:         move.l  d0,FX_PD(a2)
++                move.b  #$81,FX_PENDING(a2)
++                moveq   #1,d4                   ; the next frame's pass
++                move.l  a5,d5
++                rts
+ .set:           st      FX_PENDING(a2)
+ .back:          move.l  a4,d4
+                 move.l  a5,d5
+@@ -1365,10 +1400,39 @@
+                 move.l  a4,d4                   ; this pass: ymxr_mperf
+                 move.l  a5,d5                   ; returns to the pass with
+                 bra.w   ymxr_mperf              ; FX_PENDING 0
++; ymxr_mpfl, the pass after one that left the switch ($81; ymxr_mleft),
++; with n less 1 in d2 as at that pass: C as that pass computed it, r L
++; with L a whole word less AO, and PD of FX_PD, then the anchor, q and
++; the switch as above.
++ymxr_mpfl       equ     *
++                movea.l d4,a4                   ; d4 and d5 kept
++                movea.l d5,a5
++                move.l  d2,d4
++                subq.l  #1,d4                   ; a
++                sub.l   FX_AS(a2),d4            ; r, a word at that pass
++                moveq   #0,d0
++                move.w  WS_LW(a0),d0
++                mulu    d4,d0                   ; r L
++                sub.l   FX_AO(a2),d0
++                move.l  d0,d4                   ; C
++                move.l  FX_PD(a2),d0
++                tst.w   WS_G(a0)
++                beq.w   .known
++                bra.s   .gk
+ ; Where G is not 0 (#473, decision 1): PD and the anchor as above, q by
+ ; the near rule (ymxr_mqn), WS_NEARS for the switch's test, and in a pass
+-; where q is 0 the switch in it.
+-.g:             move.l  d0,FX_PD(a2)
++; where q is 0 the switch in it. Where L is a whole word and PD is past L
++; + G, q is 1 or more under the near rule as well, and the switch is left
++; to the next pass.
++.g:             moveq   #0,d1
++                move.w  WS_LW(a0),d1
++                beq.s   .gk
++                moveq   #0,d3
++                move.w  WS_G(a0),d3
++                add.l   d1,d3
++                cmp.l   d3,d0
++                bhi.w   .leave
++.gk:            move.l  d0,FX_PD(a2)
+                 move.l  d2,d3
+                 subq.l  #1,d3
+                 move.l  d3,FX_AS(a2)
+@@ -1393,9 +1457,11 @@
+ ; (ymxr_mend), PD = AO + j T past frame a's play call, and the switch
+ ; before frame FX_PF = a + 1 + q, q PD over L rounded down (ymxr_mq).
+ ; FX_PENDING is then $FF. Past the end of a source that plays once or with
+-; PD past 32 bits it is $FE, and the model leaves the start pending. d0,
+-; d1, d3 and a1 clobbered.
+-ymxr_mpfs:      movem.l d2/d4-d5,-(sp)
++; PD past 32 bits it is $FE, and the model leaves the start pending. E and
++; RR are ymxr_mend's, and at ymxr_mpfw those of the routine at a5. d0, d1,
++; d3, a1 and a5 clobbered.
++ymxr_mpfs:      lea     ymxr_mend(pc),a5
++ymxr_mpfw:      movem.l d2/d4-d5,-(sp)
+                 move.b  #$FE,FX_PENDING(a2)
+                 tst.b   FX_AOK(a2)
+                 beq.w   .out
+@@ -1447,7 +1513,7 @@
+                 not.l   d0
+ .moved:         move.l  d0,FX_AO(a2)
+                 move.l  d4,FX_AS(a2)
+-                bsr.w   ymxr_mend               ; E in d0, RR in d1
++                jsr     (a5)                    ; E in d0, RR in d1
+                 cmp.l   d0,d3
+                 bls.s   .in                     ; inside the first pass
+                 cmp.l   d0,d1
+@@ -1488,6 +1554,47 @@
+ .out:           movem.l (sp)+,d2/d4-d5
+                 rts
+ 
++; The switch of a start the pass of frame n - 1 left (FX_PENDING $81;
++; ymxr_mpf), the record a2 and n in d2: as that pass predicts it, from PD
++; in FX_PD (ymxr_mpfl with n - 1). With the lookup, the switch
++; of a start whose running source a recut in frame n - 1 moved ($82;
++; ymxr_bxrecut): as the recut predicts it, from E and RR of ymxr_mend
++; before it, words in FX_PF (ymxr_mentry). The anchor moves to frame n - 1's play call
++; under the running cut before the recut, tick 0 the last tick before it
++; (ymxr_mpfw), and where the switch is then predictable, row AR is row F
++; of the new cut where that cut excludes it, and the switch is predicted
++; again under the new cut (ymxr_mpfs). FX_AOK is set while it runs, as it
++; was at that pass or that recut. d0, d1, d3, a1, a4 and a5 clobbered.
++ymxr_mleft:     move.b  FX_AOK(a2),-(sp)
++                st      FX_AOK(a2)
++                .if     YMXR_MAP
++                cmp.b   #$81,FX_PENDING(a2)
++                bne.s   .entry
++                .endif
++                subq.l  #1,d2
++                bsr.w   ymxr_mpfl
++                addq.l  #1,d2
++                .if     YMXR_MAP
++                bra.s   .back
++.entry:         lea     ymxr_mentry(pc),a5
++                bsr.w   ymxr_mpfw
++                cmp.b   #$FF,FX_PENDING(a2)
++                bne.s   .back                   ; the switch unpredictable
++                bsr.w   ymxr_bxfix
++                bsr.w   ymxr_mpfs
++                .endif
++.back:          move.b  (sp)+,FX_AOK(a2)
++                rts
++                .if     YMXR_MAP
++
++; E and RR of the entry of ymxr_mleft, the words of FX_PF.
++ymxr_mentry:    moveq   #0,d0
++                move.w  FX_PF(a2),d0
++                moveq   #0,d1
++                move.w  FX_PF+2(a2),d1
++                rts
++                .endif
++
+ ; The switch in frame n, at or past FX_PF (ymxr_mscan), the record a2:
+ ; the armed start copied into the record (effect.S, COPYARM), and the
+ ; anchor at the switch, PD past frame AS's play call, with tick 1 T' past
+@@ -3571,9 +3678,9 @@
+                 bsr.w   ymxr_elrow              ; the row, read at play
+                 bra.s   .values
+ .zero:          ECALL   ymxr_pl0
+-.values:        pea     ymxr_bbase(pc)
++.values:        lea     ymxr_bbase(pc),a1
+                 move.l  a2,d3
+-                sub.l   (sp)+,d3
++                sub.l   a1,d3
+                 move.w  d3,(a6)+                ; the descriptor
+                 move.l  a5,(a6)+                ; the instance
+                 move.w  d5,(a6)+                ; the page byte
+@@ -3588,10 +3695,10 @@
+                 addq.l  #2,a6
+ .map:           moveq   #0,d3                   ; the model: the lookup
+                 move.b  FX_TARGET(a3),d3        ; instance, its first register
+-                move.b  d3,FX_BSEL(a3)          ; the target where it is one
+-                st      FX_BLOOK(a3)            ; column
+-                tst.w   KD_COLS(a2)
++                st      FX_BLOOK(a3)            ; the target where it is one
++                tst.w   KD_COLS(a2)             ; column
+                 bne.s   .wide
++                move.b  d3,FX_BSEL(a3)
+                 lsl.w   #8,d3                   ; one column: the target at
+                 move.w  d3,-(sp)                ; column 0, as a row of the
+                 movea.l sp,a1                   ; map has it
+@@ -3612,8 +3719,9 @@
+                 move.w  d3,(a6)+                ; the register
+                 moveq   #0,d3                   ; the column, a stride a
+                 move.b  (a1)+,d3                ; column from column 0; a
+-                mulu    d1,d3                   ; register under ymxr_wcopy
+-                move.l  d7,d2                   ; its loop cell, or 0 where
++                beq.s   .c0                     ; register under ymxr_wcopy
++                mulu    d1,d3
++.c0:            move.l  d7,d2                   ; its loop cell, or 0 where
+                 beq.s   .once                   ; the source plays once
+                 add.l   d3,d2
+ .once:          add.l   a4,d3                   ; its place at row 0, kept for
+@@ -5099,69 +5207,121 @@
+                 clr.w   FX_BBANK(a3)
+ .kept:          rts
+ 
++; Row AR of the record a2 at row F of its running cut where that cut
++; excludes it, after a recut while a start is pending (ymxr_bxrecut,
++; ymxr_mleft). d0, d1, d3 and a1 clobbered.
++ymxr_bxfix:     moveq   #0,d0
++                move.b  FX_CRUN(a2),d0
++                beq.s   .back
++                bsr.w   ymxr_xrows              ; F and L of the cut
++                move.l  FX_AR(a2),d3
++                cmp.l   d0,d3
++                bcs.s   .first
++                cmp.l   d1,d3
++                bls.s   .back
++.first:         move.l  d0,FX_AR(a2)            ; row F
++.back:          rts
++
+ ; ymxr_brecut while a start is pending, as ymxr_recut (cut.S) recuts then:
+ ; one window at level 7 has the class's move in the running bank, the
+ ; armed handler placed again at L + 1 of the new cut (ymxr_bxplace) and
+ ; the hook moved to the handler the model then runs (ymxr_brehook). The
+-; model's anchor first moves to this frame's play call under the running
+-; cut, tick 0 the last tick before it (ymxr_mpfs), where row AR is the
+-; place, row F of the new cut where that cut excludes the place; then the
+-; switch is predicted again under the new cut. a3 the record, d4 the
+-; effect and a5 its cnt; d0, d1, d4, d5, a4 and a5 clobbered.
++; model's anchor moves to this frame's play call under the running cut,
++; tick 0 the last tick before it (ymxr_mpfs), where row AR is the place,
++; row F of the new cut where that cut excludes the place; then the switch
++; is predicted again under the new cut. Where FX_AOK is set, the next
++; advance's pass makes both (ymxr_mleft) out of an entry: FX_PENDING $82,
++; and E and RR of ymxr_mend before the recut, words in FX_PF, where the
++; pass left the start ($81) the words it wrote. Where FX_AOK is clear
++; the switch is unpredictable, $FE. A second recut in the frame resolves
++; the entry first; where E or RR is past a word the recut moves the
++; anchor in its frame. a3 the record, d4 the effect and a5 its cnt; d0,
++; d1, d4, d5, a4 and a5 clobbered.
+ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
+                 move.w  d4,-(sp)                ; the effect
+-                movea.l a3,a2
+-                move.l  WS_LEFT(a0),d2          ; n, as ymxr_banchor reads
+-                lsl.l   #8,d2                   ; it, and the anchor at its
+-                asr.l   #8,d2                   ; play call
+-                add.l   WS_NEXT(a0),d2
+-                addq.l  #1,d2
+-                move.l  d2,-(sp)
++                tst.b   FX_AOK(a3)
++                beq.w   .none
++                cmp.b   #$81,FX_PENDING(a3)
++                bne.w   .other                  ; E and RR of the pass
++.entry:         move.b  #$82,FX_PENDING(a3)
++                addq.b  #4,WS_LEFT(a0)          ; the next advance's pass
++.recut:         ELOCK
++                bsr.w   ymxr_brecut0            ; d4 the effect, a5 the cnt
++; the running handler and its kind, which ymxr_brehook reads, as
++; ymxr_brun and ymxr_kindof read them; a square and a source of one row
++; keep the hook
++.place:         move.w  (sp),d4
++                bsr.w   ymxr_bxplace
++                move.b  FX_SHAPE(a3),d3
++                bmi.s   .keep
++                cmp.b   #1,d3
++                beq.s   .keep
++                bsr.w   ymxr_kindof             ; d0 the lookup kind
++                move.w  (sp),d6
++                move.w  d6,d5
++                add.w   d5,d5                   ; two bytes an effect
++                tst.b   FX_BLOOK(a3)
++                bne.s   .look
++                move.w  d1,d0                   ; the identity kind
++                ext.w   d3
++                add.w   d3,d3
++                lea     ymxr_bshapes(pc),a4
++                adda.w  2(a4,d3.w),a4
++                adda.w  (a4,d5.w),a4
++                bra.s   .bank
++.look:          move.w  d0,d3
++                lsl.w   #KD_SHIFT,d3
++                add.w   d5,d3                   ; in its descriptor, the
++                lea     ymxr_kinds(pc),a4       ; effect's instance
++                move.w  KD_AT(a4,d3.w),d3
++                lea     ymxr_tick0-ymxr_kinds(a4),a4
++                adda.w  d3,a4
++.bank:          adda.w  FX_BBANK(a3),a4
++                bsr.w   ymxr_brehw              ; FX_PENDING is set
++                bra.s   .out
++.keep:          EUNLOCK
++.out:           move.w  (sp)+,d4
++                movem.l (sp)+,d2-d3/d6/a1-a2/a5
++                rts
++.none:          move.b  #$FE,FX_PENDING(a3)
++                bra.w   .recut
++.other:         movea.l a3,a2
++                cmp.b   #$82,FX_PENDING(a3)
++                bne.s   .end
++                bsr.w   .n
++                bsr.w   ymxr_mleft              ; a second recut in the frame
++.end:           bsr.w   ymxr_mend               ; E and RR before the recut
++                move.l  d0,d3
++                or.l    d1,d3
++                swap    d3
++                tst.w   d3
++                bne.s   .frame                  ; past a word
++                move.w  d0,FX_PF(a3)
++                move.w  d1,FX_PF+2(a3)
++                move.w  (sp),d4
++                movea.l 22(sp),a5               ; the cnt
++                bra.w   .entry
++.frame:         bsr.w   .n
+                 bsr.w   ymxr_mpfs
+                 movea.l a3,a2
+                 ELOCK
+-                move.w  4(sp),d4
+-                movea.l 26(sp),a5               ; the cnt
++                move.w  (sp),d4
++                movea.l 22(sp),a5               ; the cnt
+                 bsr.w   ymxr_brecut0
+                 cmp.b   #$FF,FX_PENDING(a3)
+-                bne.s   .place                  ; the switch unpredictable
+-                moveq   #0,d0
+-                move.b  FX_CRUN(a3),d0
+-                beq.s   .again
+-                bsr.w   ymxr_xrows              ; F and L of the new cut
+-                move.l  FX_AR(a3),d3
+-                cmp.l   d0,d3
+-                bcs.s   .first
+-                cmp.l   d1,d3
+-                bls.s   .again
+-.first:         move.l  d0,FX_AR(a3)            ; row F
+-.again:         move.l  (sp),d2
+-                movea.l a3,a2
++                bne.w   .place                  ; the switch unpredictable
++                bsr.w   .n
++                bsr.w   ymxr_bxfix
+                 bsr.w   ymxr_mpfs
+-.place:         move.w  4(sp),d4
+-                bsr.w   ymxr_bxplace
+-                move.w  4(sp),d5
+-                bsr.w   ymxr_brun               ; the running handler
+-                bsr.w   ymxr_kindof             ; and its kind
+-                tst.b   FX_SHAPE(a3)
+-                bmi.s   .square
+-                cmp.b   #1,FX_SHAPE(a3)
+-                beq.s   .square
+-                tst.b   FX_BLOOK(a3)
+-                bne.s   .hook
+-                move.w  d1,d0
+-                bra.s   .hook
+-.square:        moveq   #-1,d0                  ; hooked as ymxr_bhook does
+-.hook:          movea.l a5,a4
+-                move.w  4(sp),d6
+-                tst.w   d0
+-                bpl.s   .rehook
+-                EUNLOCK                         ; a square and a source of
+-                bra.s   .out                    ; one row keep the hook
+-.rehook:        bsr.w   ymxr_brehook
+-.out:           addq.l  #4,sp
+-                move.w  (sp)+,d4
+-                movem.l (sp)+,d2-d3/d6/a1-a2/a5
++                bra.w   .place
++; n + 1 in d2, n the frame of the advance, as ymxr_banchor reads it, and
++; the record in a2, for the pass that ymxr_mleft completes
++.n:             move.l  WS_LEFT(a0),d2
++                lsl.l   #8,d2
++                asr.l   #8,d2
++                add.l   WS_NEXT(a0),d2
++                addq.l  #1,d2
++                movea.l a3,a2
+                 rts
+ 
+ ; The armed handler of a start pending placed again after a recut, as
+@@ -5169,11 +5329,11 @@
+ ; running cut: FX_APLACE at L + 1 of the new cut modulo R of the armed
+ ; source and inside the armed cut, and ymxr_pxp's call and values for a
+ ; handler that steps a place; a square's level is left as the arming
+-; wrote it. a3 the record and d4 the effect; d0, d1, d3, d5, a4 and a5
+-; clobbered.
++; wrote it. a3 the record and d4 the effect; d0 to d6, a1, a2, a4 and a5
++; clobbered (ymxr_bxrecut restores the ones its caller reads).
+ ymxr_bxplace:   btst    #7,FX_ACUT(a3)
+                 bne.w   .kept                   ; at its cut's first row
+-                movem.l d2/d4/d6/a1-a3,-(sp)
++                move.w  d4,-(sp)
+                 moveq   #0,d0
+                 move.b  FX_CRUN(a3),d0
+                 beq.s   .whole
+@@ -5219,7 +5379,7 @@
+ .look:          lsl.w   #KD_SHIFT,d0
+                 lea     ymxr_kinds(pc),a2
+                 adda.w  d0,a2                   ; the descriptor
+-                move.w  6(sp),d4                ; the effect
++                move.w  (sp),d4                 ; the effect
+                 add.w   d4,d4
+                 move.w  KD_AT(a2,d4.w),d4
+                 lea     ymxr_kinds(pc),a5
+@@ -5227,9 +5387,9 @@
+                 adda.w  d4,a5
+                 adda.w  FX_ABANK-ARMOFF(a3),a5  ; the armed handler
+                 ECALL   ymxr_pxp
+-                pea     ymxr_bbase(pc)
++                lea     ymxr_bbase(pc),a1
+                 move.l  a2,d5
+-                sub.l   (sp)+,d5
++                sub.l   a1,d5
+                 move.w  d5,(a6)+
+                 move.l  a5,(a6)+
+                 move.w  KD_COLS(a2),d4
+@@ -5252,7 +5412,8 @@
+                 sub.l   d3,d6                   ; the rows past the place
+                 add.w   d6,d1
+                 move.w  d1,(a6)+                ; the last row's place
+-.done:          movem.l (sp)+,d2/d4/d6/a1-a3
++.done:          lea     -ARMOFF(a3),a3          ; the record
++                addq.l  #2,sp
+ .kept:          rts
+                 .endif
+ 
+diff -ruN --exclude=target base/68k/player/deferred.S tree/68k/player/deferred.S
+--- base/68k/player/deferred.S	2026-12-11 18:42:20
++++ tree/68k/player/deferred.S	2026-12-12 03:01:58
+@@ -487,7 +487,12 @@
+ ymxr_brehook:   tst.b   FX_PENDING(a3)
+                 beq.s   .none
+                 movem.l d1/a2,-(sp)
+-                ECALL   ymxr_prehook
++                bsr.s   ymxr_brehw
++                movem.l (sp)+,d1/a2
++.none:          rts
++; The call and its values with FX_PENDING set, d1 and a2 clobbered as
++; well (buffer.S, ymxr_bxrecut).
++ymxr_brehw:     ECALL   ymxr_prehook
+                 move.w  d6,d1
+                 lsl.w   #3,d1                   ; eight bytes a timer
+                 lea     ymxr_timers(pc),a2
+@@ -505,8 +510,7 @@
+                 add.w   #FX_HOOKW,d0
+                 move.w  d0,(a6)+
+                 EUNLOCK
+-                movem.l (sp)+,d1/a2
+-.none:          rts
++                rts
+                 .endif
+                 .else
+ 
+diff -ruN --exclude=target base/68k/player/lookup_start.S tree/68k/player/lookup_start.S
+--- base/68k/player/lookup_start.S	2026-12-11 07:11:17
++++ tree/68k/player/lookup_start.S	2026-12-12 03:33:40
+@@ -174,13 +174,29 @@
+ ; around them stay in scope
+ ymxr_lkind      equ     *
+ .kind:          move.w  d5,d3
++                .if     YMXR_BUFFERED
++                .if     KD_SIZE<>32
++                .error  "a kind's descriptor is not 32 bytes"
++                .endif
++                .if     LOOK_KINDS<>10
++                .error  "the lookup kinds are not 10"
++                .endif
++                lsl.w   #5,d3                   ; KD_SIZE
++                .else
+                 mulu    #KD_SIZE,d3
++                .endif
+                 lea     ymxr_kinds(pc),a2
+                 adda.w  d3,a2                   ; the descriptor
+                 move.w  d4,d3
+                 add.w   d3,d3
+                 move.w  (a2,d3.w),d4            ; KD_AT, the effect's instance
++                .if     YMXR_BUFFERED
++                movea.w d3,a5                   ; LOOK_KINDS / 2, 5, page
++                lsl.w   #2,d3                   ; bytes of this effect, one a
++                add.w   a5,d3                   ; kind
++                .else
+                 mulu    #LOOK_KINDS/2,d3        ; page bytes of this effect,
++                .endif
+                 add.w   d5,d3                   ; one a kind
+                 .if     YMXR_DEFER
+                 sf      FX_LBANK(a3)            ; bank 0, or an arming's

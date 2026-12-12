@@ -1,0 +1,13 @@
+deferred-starts-under-a-cut-through-a-transformation-and-of-two-columns-recut-while-pending.ymxr G 0: 300 frames, over at most 5460 (the plain call at most 12222, bound 5287), over on average 1704 (bound 1069)
+  frame 39: advance and play 17682 (advance 15314, play 2368, plain 12222)
+      advance, cycles/entries: mpf 1584/2, brecut0 1524/2, bxplace 1450/2, bxrecut 1070/2, kindof 604/6, mscan 602/1, brehw 436/2, ekput 396/1, ref3 384/0, brun 362/2
+      play: pxp 458/2, prehook 364/2, pl1 314/1, prow 244/2, pcut 144/2, pw1 104/1, pwend 100/1, pwk 92/1, plk 92/1, bframe 84/1
+recuts-while-a-start-is-pending-the-hook-and-the-armed-place-move.ymxr G 0: 300 frames, over at most 5222 (the plain call at most 10656, bound 4660), over on average 1541 (bound 1040)
+  frame 39: advance and play 15878 (advance 13766, play 2112, plain 10656)
+      advance, cycles/entries: mpf 1628/2, bxplace 1368/2, brecut0 1364/2, bxrecut 1176/2, mscan 668/1, ekput 660/2, brehw 436/2, ref3 384/0, mend 342/3, kindof 328/4
+      play: pxp 412/2, prehook 364/2, prow 204/2, pwend 200/2, pwk 184/2, pcut 146/2, pwc0 124/2, bframe 84/1, pw1 84/2, bwi4 24/1
+copy-from-frame-replaced-and-replacing-at-the-frame-and-deferred-and-recut.ymxr G 0: 300 frames, over at most 3324 (the plain call at most 8290, bound 3714), over on average 1806 (bound 1599)
+  frame 48: advance and play 11614 (advance 10088, play 1526, plain 8290)
+      advance, cycles/entries: bcopystart 2186/3, cread 844/1, banchor 504/3, bcsome2 398/1, bcput 360/4, p_copy_3 272/4, k_2 242/1, k_7 158/1, k_8 130/1, k_12 120/1
+      play: pwend 300/3, pw1 188/3, pwc0 186/3, pw0 150/3, bframe 108/1, pcdd 104/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1
+done
