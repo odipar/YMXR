@@ -1736,7 +1736,11 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
 ymxr_mend:      movea.l FX_FIRST(a2),a1
                 .if     YMXR_MAP
                 tst.b   FX_CRUN(a2)
-                bne.s   .cut
+                beq.s   .whole
+                tst.b   FX_SHAPE(a2)            ; a square and a source of
+                bmi.s   .whole                  ; one row run on their whole
+                cmp.b   #1,FX_SHAPE(a2)         ; table
+                bne.w   ymxr_mcut
 .whole:
                 .endif
                 move.b  FX_SHAPE(a2),d0
@@ -1769,26 +1773,6 @@ ymxr_mend:      movea.l FX_FIRST(a2),a1
                 moveq   #0,d1
 .loop:          subq.l  #1,d0                   ; R - 1
                 rts
-                .if     YMXR_MAP
-.cut:           tst.b   FX_SHAPE(a2)            ; a square and a source of
-                bmi.s   .whole                  ; one row run on their whole
-                cmp.b   #1,FX_SHAPE(a2)         ; table
-                beq.s   .whole
-                movem.l d3/d6/a3-a4,-(sp)
-                movea.l a2,a3
-                bsr.w   ymxr_xhead              ; a4 the source's first row
-                moveq   #0,d0
-                move.b  FX_CRUN(a2),d0
-                bsr.w   ymxr_xrows              ; F and L
-                bsr.w   ymxr_xpass              ; d3 the loop row, or -1
-                move.l  d1,d0                   ; L
-                move.l  d3,d1
-                bpl.s   .cutrr
-                move.l  d0,d1                   ; L + 1: the source plays once
-                addq.l  #1,d1
-.cutrr:         movem.l (sp)+,d3/d6/a3-a4
-                rts
-                .endif
 
 ; The first tick that reads E, the last row of a source that repeats, at
 ; or after a time D cycles past such a tick (ymxr_mpf, ymxr_bnarm): d0.l
@@ -4755,6 +4739,28 @@ ymxr_bkind:     move.w  d7,d5
                 lea     ymxr_tick0-ymxr_kinds(a5),a5    ; past the reach
                 adda.w  d5,a5                           ; of pc
                 rts
+
+; ymxr_mend under a running cut 1 to 127, for a source other than a
+; square or a source of one row: in d0 its L and in d1 its loop row, or L
+; + 1 where the source plays once (cut.S, ymxr_xpass). It comes here,
+; nearer cut.S, since the build pads each piece by 512 bytes to cut a
+; core's table, and a bsr.w across the pad reaches 32,255 bytes at most.
+                .if     YMXR_DEFER
+ymxr_mcut:      movem.l d3/d6/a3-a4,-(sp)
+                movea.l a2,a3
+                bsr.w   ymxr_xhead              ; a4 the source's first row
+                moveq   #0,d0
+                move.b  FX_CRUN(a2),d0
+                bsr.w   ymxr_xrows              ; F and L
+                bsr.w   ymxr_xpass              ; d3 the loop row, or -1
+                move.l  d1,d0                   ; L
+                move.l  d3,d1
+                bpl.s   .rr
+                move.l  d0,d1                   ; L + 1: the source plays once
+                addq.l  #1,d1
+.rr:            movem.l (sp)+,d3/d6/a3-a4
+                rts
+                .endif
 
 ; The rows of a start through a mapping under the running cut out of the
 ; source a4: F and L in d0 and d1 (ymxr_xcut), the loop row in d3
