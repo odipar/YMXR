@@ -11808,6 +11808,70 @@ def ticked_runs(names):
                 TickModel.summary(models)))
 
 
+class CallCycles:
+    """test_dtx's cycle counter on machine m from start to stop alone, its
+    hook added at start and deleted at stop, the translated blocks dropped
+    each time so that they call it; and the cycles spent at the addresses
+    from lo to hi (-near: the cost of the play call)."""
+
+    def __init__(self, module, m, lo=0, hi=0):
+        self.module, self.m, self.lo, self.hi = module, m, lo, hi
+        self.counter, self.handle, self.inside = None, None, 0
+
+    def start(self):
+        c = self.module.Cycles.__new__(self.module.Cycles)
+        c.mu, c.cycles, c.instructions, c.pending = self.m.mu, 0, 0, None
+        inner, meter = c._settle, self
+        self.inside = 0
+
+        def settle(next_pc):
+            pending, before = c.pending, c.cycles
+            inner(next_pc)
+            if pending is not None and meter.lo <= pending[0] < meter.hi:
+                meter.inside += c.cycles - before
+        c._settle = settle
+        self.counter = c
+        self.handle = self.m.mu.hook_add(UC_HOOK_CODE, c._code)
+        self.m.mu.ctl_flush_tb()
+
+    def at(self, address):
+        """The cycles and the cycles from lo to hi before the instruction
+        at address, from a code hook there."""
+        c = self.counter
+        if c is None:
+            return None
+        if c.pending is not None and c.pending[0] != address:
+            c._settle(address)
+        return c.cycles, self.inside
+
+    def stop(self):
+        c = self.counter
+        c._settle(None)
+        self.m.mu.hook_del(self.handle)
+        self.m.mu.ctl_flush_tb()
+        self.counter = None
+        return c.cycles
+
+
+def near_cost(cost):
+    """-near's line of the play call's cycles in the frames with a test,
+    by case, and of A's parts: each case's count, its most and its mean."""
+    def of(xs):
+        return "%d, %d at most, %.0f on average" % (
+            len(xs), max(xs) if xs else 0, sum(xs) / len(xs) if xs else 0)
+    tests = "".join(", %d tests acting %s" % (k, of(cost["tests"][k]))
+                    for k in sorted(cost["tests"]))
+    return ("the play call in cycles: frames whose test finds the event done %s; frames"
+            " whose tests act, one run each, %s%s; with more runs %s; latched %s; of a halt"
+            " of one run, A's code %s, the run %s; of a switch of one run, A's code %s, the"
+            " run %s; the late routine at the timer's tick, its entry and rte in, the"
+            " switch's writes %s, a timeout counted off %s" % (
+                of(cost["done"]), of(cost["one"]), tests, of(cost["more"]),
+                of(cost["latched"]), of(cost["halt code"]), of(cost["halt run"]),
+                of(cost["switch code"]), of(cost["switch run"]), of(cost["late"]),
+                of(cost["off"])))
+
+
 def near_runs(names):
     """-ticked with -near (#473, decisions 1 and 28): G in the ring's
     header, so the core's model counts an event within G of a frame's play
@@ -11858,7 +11922,14 @@ def near_runs(names):
 
     A start whose writes come late has its halt measured against the core's
     frame and G past its call (NearModel.outside); a failure after such a
-    halt ends the tune's run without failing it, and the run reports it."""
+    halt ends the tune's run without failing it, and the run reports it.
+
+    The run prints the play call's cycles in the frames with a test
+    (near_cost): where the event is done, where the tests act with one
+    run each or more, and where the tick is latched; of a halt and of a
+    switch of one run, the cycles of A's code and of the run; and the
+    late routine at the timer's tick, with the interrupt's entry and rte
+    (ENTRY)."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
@@ -11871,6 +11942,9 @@ def near_runs(names):
              shared=0)
     models, explained = [], []
     by_effect = [0, 0, 0, 0]            # the late routines by effect
+    cost = {k: [] for k in ("done", "one", "more", "latched", "halt code", "halt run",
+                            "switch code", "switch run", "late", "off")}
+    cost["tests"] = {}                  # the frames of one run each, by tests acting
     most = buffered_frames()
     for path in names:
         name = os.path.basename(path)
@@ -11902,6 +11976,19 @@ def near_runs(names):
                                   end=CODE + s[label])
             other.mu.hook_add(UC_HOOK_CODE, end, begin=CODE + s["ymxr_pnback"],
                               end=CODE + s["ymxr_pnback"])
+            # the cost of the play call: A's code is ymxr_pntest and
+            # ymxr_pnact, and its run the cycles elsewhere from the entry
+            # of ymxr_pnact to ymxr_pnback
+            meter = CallCycles(test_dtx, other, CODE + s["ymxr_pntest"], CODE + s["ymxr_pntab"])
+            marks = []
+
+            def act_at(mu, address, size, data):
+                mark = meter.at(address)
+                if mark is not None:
+                    marks.append(mark)
+            for label in ("ymxr_pnact", "ymxr_pnback"):
+                other.mu.hook_add(UC_HOOK_CODE, act_at, begin=CODE + s[label],
+                                  end=CODE + s[label])
             base = s.get("ymxr_base", 0) + 32768
 
             def call_of(label):
@@ -12045,7 +12132,7 @@ def near_runs(names):
                     break
                 # the plain machine's ticks of each event, the first latched
                 event_psg, event_mfp, later, last = [], [], {}, {}
-                halts = {}
+                halts, runs_all = {}, 0
                 for k, e, _ in acting:
                     runs, time = 0, 0.0
                     while to_come(one, k, e):
@@ -12087,6 +12174,7 @@ def near_runs(names):
                     if wrote:
                         break
                     n["performed"] += runs
+                    runs_all += runs
                 if wrote:
                     break
                 tr.now = at
@@ -12097,7 +12185,22 @@ def near_runs(names):
                 tb.now = at
                 del apart[:]
                 del ends[:]
+                del marks[:]
+                if said:
+                    meter.start()
                 then = other.call("play", a0=BUFFERED_WS, sr=sr)
+                if said:
+                    spent = meter.stop()
+                    case = "done" if not acting else "latched" if latched is not None \
+                        else "one" if runs_all == len(acting) else "more"
+                    cost[case].append(spent)
+                    if case == "one":
+                        cost["tests"].setdefault(len(acting), []).append(spent)
+                    if case == "one" and len(acting) == 1 and len(marks) == 2:
+                        (c0, i0), (c1, i1) = marks
+                        kind = "halt" if acting[0][0] == "h" else "switch"
+                        cost[kind + " code"].append(meter.inside)
+                        cost[kind + " run"].append(c1 - c0 - (i1 - i0))
                 n["acting"] += len(acting)
                 now = [other.byte(at_) for at_ in counts]
                 delta = [(b - a) & 0xFF for a, b in zip(was, now)]
@@ -12228,10 +12331,13 @@ def near_runs(names):
                     i = tb.soonest(clocks)
                     if i is not None and other.long(TIMER[i]["vector"]) == routines[i]:
                         tb.fire_next(i, clocks)
+                        meter.start()
                         other.interrupt(TIMER[i]["vector"])
+                        spent = meter.stop() + ENTRY
                         n["late"] += 1
                         made = [w for w in other.mfp if w[0] != TIMER[i]["ier"] + 8]
                         last_one = other.long(TIMER[i]["vector"]) != routines[i]
+                        cost["late" if last_one else "off"].append(spent)
                         want = due.pop(i) if last_one else []
                         others = [x for x in range(4) if x != i]
                         n["shared"] += made != want and shared_free(made, others) == \
@@ -12300,6 +12406,7 @@ def near_runs(names):
     shutil.rmtree(work, ignore_errors=True)
     for line in explained[:8]:
         print("run ended: " + line)
+    print("G %d: %s" % (G, near_cost(cost)))
     if failed:
         raise SystemExit("-near: %s" % ", ".join(failed))
     late_halts = sum(one.late_halts for one in models)
