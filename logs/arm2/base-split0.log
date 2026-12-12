@@ -1,0 +1,40 @@
+tune                                plain   most    adv   most   play   most    sum   most
+a-deferred-start-on-a-stopped-time    963   3368   1194   3974    204    438  45.2%  29.2%
+a-deferred-start-through-a-mapping   1194   5198   1690   5996    264    978  63.7%  34.2%
+a-fall-after-a-loop-on-imer-.ymxr     967   3204   1318   3756    226    778  59.7%  40.4%
+a-fall-after-a-loop-the-place-kept    969   3338   1323   3842    221    778  59.4%  38.4%
+a-fall-after-a-loop.ymxr              962   3168   1320   3838    221    778  60.2%  40.7%
+a-fall-after-a-square.ymxr            956   3220   1375   4170    222    796  67.1%  44.0%
+a-fall-after-one-row.ymxr             952   3032   1318   3938    220    778  61.5%  47.3%
+a-loop-after-a-loop-the-general-ha   1067   3522   1519   4028    246    778  65.5%  36.5%
+a-pending-start-replaced-by-one-th   1671   8942   2293  11246    327   1570  56.8%  43.3%
+a-remap-before-the-switch-a-retune   1181   4370   1670   7342    246    978  62.2%  90.4%
+a-remap-of-a-square-while-a-start-   1060   3448   1436   4138    229    768  57.1%  42.3%
+a-retune-before-the-switch.ymxr       987   3204   1390   3708    222    778  63.4%  40.0%
+a-second-deferred-start-before-the   1040   3204   1389   4724    242    778  56.7%  68.5%
+a-square-after-a-fall.ymxr            964   3212   1393   5228    221    766  67.4%  86.6%
+a-square-after-a-square-both-banks   1062   3692   1493   4236    247    784  63.8%  36.0%
+a-start-before-the-switch.ymxr        992   3204   1315   4248    235    778  56.2%  48.6%
+a-stop-before-the-switch.ymxr         999   3204   1324   3708    236    778  56.1%  40.0%
+deferred-starts-through-a-mapping-   1711   7544   2434   9720    341   1790  62.2%  52.6%
+remaps-between-the-identity-and-a-   1643   7288   2308  12712    385   2058  64.0%  98.7%
+two-timers-one-deferred-start-each   1251   3936   1797   6340    261    796  64.5%  65.8%
+deferred.ymxr                        1314   3996   1719   4560    251    868  50.0%  32.5%
+F: 398 cycles, the least over 55185 frames of the tunes without code and without a register write, the most 5122
+a-deferred-start-through-a-mapping 761 cycles over on average, past F + 25%, 697
+a-fall-after-a-square.ymxr         641 cycles over on average, past F + 25%, 637
+a-loop-after-a-loop-the-general-ha 698 cycles over on average, past F + 25%, 665
+a-pending-start-replaced-by-one-th 949 cycles over on average, past F + 25%, 816
+a-remap-before-the-switch-a-retune 735 cycles over on average, past F + 25%, 693
+a-remap-before-the-switch-a-retune 3950 cycles over at most, past F + 40%, 2146
+a-second-deferred-start-before-the 2196 cycles over at most, past F + 40%, 1680
+a-square-after-a-fall.ymxr         650 cycles over on average, past F + 25%, 639
+a-square-after-a-fall.ymxr         2782 cycles over at most, past F + 40%, 1683
+a-square-after-a-square-both-banks 677 cycles over on average, past F + 25%, 664
+deferred-starts-through-a-mapping- 1064 cycles over on average, past F + 25%, 826
+deferred-starts-through-a-mapping- 3966 cycles over at most, past F + 40%, 3416
+remaps-between-the-identity-and-a- 1051 cycles over on average, past F + 25%, 809
+remaps-between-the-identity-and-a- 7194 cycles over at most, past F + 40%, 3313
+two-timers-one-deferred-start-each 807 cycles over on average, past F + 25%, 711
+two-timers-one-deferred-start-each 2590 cycles over at most, past F + 40%, 1972
+-split: 21 tunes, 0 left out, F 398 cycles: 10 within F + 25% of the plain call on average and F + 40% at most; past the bound: a-deferred-start-through-a-mapping-in-both-banks.ymxr, a-fall-after-a-square.ymxr, a-loop-after-a-loop-the-general-handler-in-both-banks.ymxr, a-pending-start-replaced-by-one-through-a-mapping.ymxr, a-remap-before-the-switch-a-retune-after-it-a-start-that-keeps-the-mapping.ymxr, a-second-deferred-start-before-the-switch.ymxr, a-square-after-a-fall.ymxr, a-square-after-a-square-both-banks.ymxr, deferred-starts-through-a-mapping-of-a-square-one-row-and-three-columns.ymxr, remaps-between-the-identity-and-a-transformation-while-a-start-is-pending.ymxr, two-timers-one-deferred-start-each.ymxr

@@ -1,0 +1,112 @@
+tune                                plain   most    adv   most   play   most    sum   most
+chambers.ymxr                        1172   3830   1374   4018    245    522  38.1%  13.5%
+circus.ymxr                          1164   1824   1350   1984    342    498  45.4%  36.1%
+claims.ymxr                          2913   3754   2989   3842    897   1112  33.4%  32.0%
+copy-from-frame.ymxr                 3272   4762   3756   5478    576   1022  32.4%  36.5%
+counted.ymxr                         1806   5852   2054   6448    308   1658  30.8%  38.5%
+cut.ymxr                             1958   2750   2201   3082    378    490  31.7%  29.9%
+cuts.ymxr                            3362   5400   3712   5568    488    866  24.9%  12.3%
+deferred.ymxr                        1314   3996   1690   4500    251    868  47.8%  24.3%
+envelope-counted.ymxr                 968   3022   1186   3338    201    708  43.3%  33.9%
+envelope.ymxr                         965   2928   1182   3236    200    692  43.3%  34.2%
+fine-zero.ymxr                       1086   2998   1296   3210    200    498  37.7%  13.3%
+four-timers.ymxr                     1694   4516   1920   5074    230   1630  26.9%  48.4%
+mapped.ymxr                          2293   6256   2610   7674    393   1406  31.0%  45.1%
+plays-once.ymxr                       824   1036   1016   1196    342    498  64.8%  63.5%
+preempt.ymxr                         1664   4092   1890   4528    344    724  34.3%  27.8%
+retune.ymxr                          1421   2838   1614   3030    311    534  35.4%  17.5%
+sync-copies.ymxr                     6533   9292   5982   8866   1005   1906   6.9%  15.9%
+sync-even.ymxr                       3295   6140   3022   5704    872   1650  18.2%  19.3%
+sync-heads.ymxr                      5296   8688   5041   8140    980   1906  13.7%  15.6%
+sync-start-copies.ymxr               7300  11498   6699  11390   1346   2736  10.2%  19.2%
+sync-starts.ymxr                     5491   8390   4976   7410   1284   2648  14.0%  17.9%
+sync-targets.ymxr                    6441   8688   6084   8140   1373   1906  15.8%  15.6%
+sync-volume.ymxr                     3976   6888   3900   6664    563   1554  12.2%  19.3%
+sync.ymxr                            4248   6842   4479   7130    493   1170  17.1%  17.0%
+synergy.ymxr                         1998   4678   2249   4944    418   1044  33.5%  27.2%
+turrican-2.ymxr                      1526   4130   1689   4334    484    832  42.4%  10.6%
+turrican.ymxr                        1553   4420   1771   4620    298    808  33.2%  10.4%
+voices.ymxr                          1510   7922   1731   8486    228   2162  29.8%  34.4%
+wrong-version.ymxr                 left out: the binder rejects it
+Big - Samantha Fox Strip Poker 6.y   1086   2998   1296   3210    200    498  37.7%  13.3%
+Chambers of Shaolin 5 - you blew i   1172   3830   1374   4018    245    522  38.1%  13.5%
+Circus Attractions  2.ym             1164   1824   1350   1984    342    498  45.4%  36.1%
+DBA 2.ym                             1514   4124   1747   4370    321    738  36.6%  12.6%
+DBA 5.ym                             1608   3830   1840   4098    325    714  34.6%  22.8%
+Digidrum preempt, built.ym           1664   4092   1890   4528    344    724  34.3%  27.8%
+Retrigger retune, built.ym           1421   2838   1614   3030    311    534  35.4%  17.5%
+Synergy Credits.ym                   1998   4678   2249   4944    418   1044  33.5%  27.2%
+Turrican - world 4-3.ym              1553   4420   1771   4620    298    808  33.2%  10.4%
+Turrican 2 - world completed 1.ym    1526   4130   1689   4334    484    832  42.4%  10.6%
+capture.ym                           1290   3698   1489   3874    267    498  36.1%  15.6%
+square-sync.ymxr                     2930   9170   2954   8810    438   2034  15.8%  18.3%
+Dopaminehufter.ymxs                left out: the plain core's init reports -1
+Hydrophobic Sealant.ymxs             2067   5084   2361   5358    393    884  33.2%  13.7%
+a-fade-on-setr8.ymxr                 1070   3302   1297   3434    260    904  45.5%  31.4%
+a-fade-of-setvoicea-s-volume.ymxr    1155   3874   1336   4048    318   1432  43.1%  26.7%
+a-mapped-square-and-its-remap.ymxr   1006   2622   1237   3022    218    450  44.6%  32.4%
+a-mapped-source-of-one-row-and-its    982   2510   1225   2886    199    434  45.0%  32.3%
+a-source-remapped-from-the-identit   1108   3302   1326   3434    286    904  45.5%  31.4%
+a-remap-on-an-idle-timer-and-on-a-    963   2446   1196   2794    212    458  46.1%  33.0%
+an-8-bit-sample-on-setr10-through-    962   3142   1196   3736    207    644  45.8%  39.4%
+the-coarse-nibble-of-settonea.ymxr   1152   3622   1369   3822    295   1168  44.5%  28.6%
+the-shape-of-setbuzzer.ymxr          1145   3872   1319   4056    322   1432  43.3%  29.3%
+the-volume-of-setnoisea.ymxr         1127   3658   1324   3840    295   1168  43.7%  28.3%
+the-high-byte-of-setenvelope.ymxr    1220   3718   1459   3960    308   1230  44.8%  27.9%
+a-table-of-10-entries-on-setr9.ymx    925   2498   1149   2842    200    482  45.8%  33.1%
+setr7-through-a-transformation.ymx   1112   3390   1355   3728    275    966  46.6%  30.6%
+a-start-through-t-on-settonea-the-   1083   3518   1324   3822    236    736  44.1%  29.6%
+a-start-through-t-on-setvoicea-the   1104   3746   1345   4048    246    844  44.1%  30.6%
+a-counted-source-on-setr7-remapped   1130   3390   1338   3460    298    966  44.8%  30.6%
+starts-through-a-new-mapping-with-   1018   2576   1298   3288    244    570  51.4%  49.8%
+a-remap-and-a-retune-with-timerres    944   2498   1177   2842    206    482  46.5%  33.1%
+a-remap-and-a-retune-with-timerres    968   2506   1247   3362    212    482  50.7%  44.3%
+a-place-s-reset-on-a-mapped-square   1573   5366   1891   6210    264   1262  37.0%  39.2%
+one-transformation-through-the-mir   1096   3410   1321   3670    249    676  43.3%  27.4%
+a-transformation-of-32-entries-thr   1096   3410   1321   3670    249    676  43.3%  27.4%
+squares-and-a-loop-started-through   1023   2622   1278   3312    232    518  47.6%  46.1%
+starts-with-placereset-clear-while   1220   3762   1492   4432    300    920  46.9%  42.3%
+remaps-on-timers-c-and-d-which-sha   1343   3390   1571   3522    295    904  39.0%  30.6%
+a-remap-and-a-retune-with-timerres    986   2636   1223   3052    216    450  46.0%  31.7%
+a-stop-row-with-the-mapping-column    955   2498   1185   2842    212    482  46.3%  33.1%
+a-remap-in-the-row-that-sets-the-t   1036   3518   1259   3822    232    736  43.9%  29.6%
+a-marked-source-on-setenvelope-thr   1250   3656   1495   3832    305   1168  44.0%  28.3%
+counted-sources-of-two-columns-on-   1763   5948   2001   6220    445   2274  38.7%  28.1%
+sources-that-play-once-on-seven-lo   2009   5982   2333   6498    450   1454  38.6%  32.9%
+sources-that-play-once-on-seven-lo   1396   3704   1686   4116    336    820  44.8%  33.3%
+four-sources-through-256-entries-r   1798   8240   2091   9836    275   2158  31.6%  45.6%
+mapped-nodefer.ymxr                  2234   5856   2513   6622    391   1406  29.9%  37.1%
+sync-volume-nodefer.ymxr             3604   6516   3537   6080    566   1554  13.8%  17.2%
+cuts-nodefer.ymxr                    2223   3570   2572   3930    447    592  35.8%  26.7%
+fallbacks.ymxr                       2074   4898   2107   4528    568   1448  29.0%  22.0%
+copy-from-frame-on-a-register-of-e   2967   9182   3466   9974    419   2136  30.9%  31.9%
+copy-from-frame-on-targets-of-two-   3296   9660   3785  10412    476   2134  29.3%  29.9%
+copy-from-frame-replaced-and-repla   4791   8290   5773   9704    624   1526  33.5%  35.5%
+copy-from-frame-beside-a-mapped-so   2006   4858   2381   5488    350    904  36.1%  31.0%
+copy-from-frame-through-transforma   4334  11054   4902  13166    620   2146  27.4%  38.5%
+a-cut-past-row-0-that-excludes-the   1500   4086   1825   4454    286    876  40.8%  30.4%
+starts-at-the-running-row-inside-a   1154   3032   1403   3414    286    704  46.4%  35.5%
+a-source-that-plays-once-under-a-c   1024   2704   1331   3258    223    490  51.7%  35.9%
+a-square-one-row-and-a-counted-sou   1792   4994   2023   5436    294   1076  29.3%  30.4%
+a-recut-on-a-stopped-timer-read-by   1092   3018   1335   3404    249    704  45.1%  36.1%
+starts-under-the-whole-table-after   2038   5940   2438   6482    373   1422  37.9%  33.1%
+deferred-starts-under-a-cut-at-1-o   1805   6190   2470   5530    326    866  54.9%   3.3%
+deferred-starts-between-a-cut-and-   1779   5330   2228   5656    328    876  43.7%  22.6%
+recuts-while-a-start-is-pending-th   2551  10656   3509  13070    474   2112  56.1%  42.5%
+sources-of-two-and-three-columns-u   3190   9676   3716  10268    615   2092  35.7%  27.7%
+starts-through-a-transformation-un   2631   9886   2999  11190    457   1964  31.4%  33.1%
+deferred-starts-under-a-cut-throug   2659  12222   3806  14874    473   2368  60.9%  41.1%
+recuts-on-the-timers-that-share-a-   1394   4184   1612   4464    261    982  34.4%  30.2%
+a-recut-that-lengthens-a-followed-   1144   2704   1420   3176    250    490  45.9%  35.6%
+a-recut-that-shortens-a-followed-s   1174   2704   1496   3176    255    490  49.3%  35.6%
+deferred-starts-under-a-cut-at-1-o   1222   3034   1466   3404    286    704  43.4%  35.4%
+deferred-starts-between-a-cut-and-   1408   4044   1670   4562    309    876  40.5%  34.5%
+recuts-while-a-start-is-pending-th   1624   4556   1960   5150    353   1180  42.5%  38.9%
+deferred-starts-under-a-cut-throug   1850   6628   2199   7736    361   1512  38.4%  39.5%
+F: 398 cycles, the least over 145332 frames of the tunes without code and without a register write, the most 9236
+four-sources-through-256-entries-r 3754 cycles over at most, past F + 40%, 3694
+copy-from-frame-replaced-and-repla 1606 cycles over on average, past F + 25%, 1596
+deferred-starts-under-a-cut-at-1-o 991 cycles over on average, past F + 25%, 849
+recuts-while-a-start-is-pending-th 1432 cycles over on average, past F + 25%, 1036
+deferred-starts-under-a-cut-throug 1620 cycles over on average, past F + 25%, 1063
+-split: 102 tunes, 2 left out, F 398 cycles: 97 within F + 25% of the plain call on average and F + 40% at most; past the bound: copy-from-frame-replaced-and-replacing-at-the-frame-and-deferred-and-recut.ymxr, deferred-starts-under-a-cut-at-1-of-the-running-cut-and-at-the-cut-s-first-row-and-a-recut-between-them.ymxr, deferred-starts-under-a-cut-through-a-transformation-and-of-two-columns-recut-while-pending.ymxr, four-sources-through-256-entries-remapped-in-one-row.ymxr, recuts-while-a-start-is-pending-the-hook-and-the-armed-place-move.ymxr

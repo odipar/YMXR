@@ -1,0 +1,34 @@
+a-fall-after-a-loop-on-imer-.ymxr G 512: 3000 frames, over at most 1978 (the plain call at most 2828, bound 1529), over on average 613 (bound 634)
+  frame 3: advance and play 4806 (advance 4028, play 778, plain 2828)
+      advance, cycles/entries: end 766/0, arm 742/1, arm_wide 670/0, bnarm 594/1, bhook 254/1, bwi2 66/1, bfr1 60/1, d_29 44/1, tick3_rck 42/1, bmodeled 40/1, bsy2 40/1, tick3_go 38/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1, c_0 30/1, c_2 30/1
+      play: ptail 290/1, pga 166/1, bframe 84/1, parm 82/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+a-fall-after-a-loop-the-place-kept-modulo-.ymxr G 512: 3000 frames, over at most 1964 (the plain call at most 2954, bound 1580), over on average 611 (bound 634)
+  frame 3: advance and play 4918 (advance 4140, play 778, plain 2954)
+      advance, cycles/entries: arm 836/1, end 766/0, arm_wide 656/0, bnarm 594/1, bhook 254/1, bwi2 66/1, bfr1 60/1, d_17 44/1, tick0_rck 42/1, bmodeled 40/1, bsy2 40/1, tick0_go 38/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1, rem 32/1, c_0 30/1
+      play: ptail 290/1, pga 166/1, bframe 84/1, parm 82/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+a-fall-after-a-loop.ymxr G 512: 3000 frames, over at most 1972 (the plain call at most 2792, bound 1515), over on average 615 (bound 632)
+  frame 3: advance and play 4764 (advance 3986, play 778, plain 2792)
+      advance, cycles/entries: end 766/0, arm 742/1, arm_wide 650/0, bnarm 594/1, bhook 254/1, bwi2 66/1, bfr1 60/1, d_17 44/1, bmodeled 40/1, bsy2 40/1, tick0_go 38/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1, c_0 30/1, c_2 30/1, c_4 30/1
+      play: ptail 290/1, pga 166/1, bframe 84/1, parm 82/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+a-fall-after-a-square.ymxr G 512: 3000 frames, over at most 1962 (the plain call at most 3024, bound 1608), over on average 667 (bound 633)
+  frame 29: advance and play 4986 (advance 4190, play 796, plain 3024)
+      advance, cycles/entries: end 932/0, arm 742/1, arm_wide 656/0, bnarm 594/1, bhook 264/1, bwi2 66/1, bfr1 60/1, d_17 44/1, tick0_rck 42/1, bmodeled 40/1, bsy2 40/1, tick0_go 38/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1, c_0 30/1, c_2 30/1
+      play: ptail 308/1, pga 166/1, bframe 84/1, parm 82/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+a-fall-after-one-row.ymxr G 512: 3000 frames, over at most 1936 (the plain call at most 2856, bound 1540), over on average 614 (bound 632)
+  frame 3: advance and play 4792 (advance 4014, play 778, plain 2856)
+      advance, cycles/entries: end 766/0, arm 742/1, arm_wide 656/0, bnarm 594/1, bhook 254/1, bwi2 66/1, bfr1 60/1, d_17 44/1, tick0_rck 42/1, bmodeled 40/1, bsy2 40/1, tick0_go 38/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1, c_0 30/1, c_2 30/1
+      play: ptail 290/1, pga 166/1, bframe 84/1, parm 82/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+a-remap-of-a-square-while-a-start-is-pending-the-frames-at-z.ymxr left out: the lookup is in the core with -map
+a-retune-before-the-switch.ymxr G 512: 3000 frames, over at most 1964 (the plain call at most 2828, bound 1529), over on average 655 (bound 639)
+  frame 2: advance and play 4792 (advance 4014, play 778, plain 2828)
+      advance, cycles/entries: end 766/0, arm 742/1, arm_wide 656/0, bnarm 594/1, bhook 254/1, bwi2 66/1, bfr1 60/1, d_17 44/1, tick0_rck 42/1, bmodeled 40/1, bsy2 40/1, tick0_go 38/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1, c_0 30/1, c_2 30/1
+      play: ptail 290/1, pga 166/1, bframe 84/1, parm 82/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+a-stop-before-the-switch.ymxr G 512: 3000 frames, over at most 1964 (the plain call at most 2828, bound 1529), over on average 580 (bound 642)
+  frame 2: advance and play 4792 (advance 4014, play 778, plain 2828)
+      advance, cycles/entries: end 766/0, arm 742/1, arm_wide 656/0, bnarm 594/1, bhook 254/1, bwi2 66/1, bfr1 60/1, d_17 44/1, tick0_rck 42/1, bmodeled 40/1, bsy2 40/1, tick0_go 38/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1, c_0 30/1, c_2 30/1
+      play: ptail 290/1, pga 166/1, bframe 84/1, parm 82/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+a-start-before-the-switch.ymxr G 512: 3000 frames, over at most 1964 (the plain call at most 2828, bound 1529), over on average 579 (bound 640)
+  frame 2: advance and play 4792 (advance 4014, play 778, plain 2828)
+      advance, cycles/entries: end 766/0, arm 742/1, arm_wide 656/0, bnarm 594/1, bhook 254/1, bwi2 66/1, bfr1 60/1, d_17 44/1, tick0_rck 42/1, bmodeled 40/1, bsy2 40/1, tick0_go 38/1, c_11 36/1, c_12 36/1, c_7 36/1, bhead 32/1, c_0 30/1, c_2 30/1
+      play: ptail 290/1, pga 166/1, bframe 84/1, parm 82/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done

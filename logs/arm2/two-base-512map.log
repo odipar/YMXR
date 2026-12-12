@@ -1,0 +1,9 @@
+a-deferred-start-through-a-mapping-in-both-banks.ymxr G 512: 3000 frames, over at most 4104 (the plain call at most 5198, bound 2477), over on average 843 (bound 697)
+  frame 36: advance and play 9302 (advance 7872, play 1430, plain 5198)
+      advance, cycles/entries: bnarm 1334/1, lkind 960/2, arm 720/1, arm_wide 526/0, mloop 362/1, lwmap 346/0, elkind 330/1, bhook 284/1, brun 234/1, mend 164/1, p_lookup_1 164/2, kindof 164/2, arm_look1 96/1, tick0_rmk 78/1, bwi2 66/1, arm_look2 64/1, bfr1 60/1, msset 50/1, d_17 44/1, bmodeled 40/1, d_30 40/1, bsy2 40/1, tick0_go 38/1, c_11 36/1
+      play: ptailn 432/1, pstart 310/1, pl1 298/1, bframe 84/1, parm 82/1, pla 68/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+a-pending-start-replaced-by-one-through-a-mapping.ymxr G 512: 3000 frames, over at most 5346 (the plain call at most 8942, bound 3975), over on average 1016 (bound 816)
+  frame 2: advance and play 14288 (advance 12718, play 1570, plain 6242)
+      advance, cycles/entries: arm 1396/2, bnarm 1188/2, arm_wide 1188/0, lkind 1020/2, mqn 704/2, bhook 604/2, mmarker 528/0, mrow 504/2, bres 480/2, arm_look2 384/1, bsts 368/2, lwmap 346/0, elkind 330/1, mone 260/2, bresd 248/2, brun 234/1, p_lookup_1 164/2, kindof 164/2, bste 118/0, arm_look1 96/1, tick0_rmk 68/1, tick1_rmk 68/1, bwi2 66/1, bfr1 60/1
+      play: ptail 580/2, pl1 298/1, pga 166/1, parm 164/2, bframe 84/1, pla 68/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done

@@ -1,0 +1,7 @@
+trace of advance 3:
+base:10 bsy1:20 bwi1:16 bfr1:60 bri1:28 bhead:34 bmodel:10 mfol:42 mscan:138 mpf:320 mend:142 mpf:174 mpfl:64 mpf:56 mscan:352 bmodeled:40 tick0_over:12 q_15:12 q_16:12 tick0_head:10 tick0_some:24 tick0_rs:10 tick0_rck:54 tick0_rstop:76 tick0_kept:22 c_15:12 tick0_unset:20 tick0_set:10 tick0_check:30 tick0_pending:58 pend:176 tick0_pending:10 tick0_go:36 tick0_now:26 banchor:146 tick0_nowb:48 tick0_pick:10 tick0_square:46 esquare:148 tick0_square:72 tick0_rated:110 tick0_sel:76 tick1_over:10 tick3_done:12 c_1:8 c_0:30 c_3:8 c_2:30 c_5:8 c_4:30 noise:18 c_13:8 c_11:36 c_12:36 c_8:18 c_9:18 c_10:18 c_7:36 played:10 e_claims_1:24 bwi2:66 call:20 end:766 bread:12 bsy2:40
+a-start-before-the-switch.ymxr G 512: 10 frames, over at most 1718 (the plain call at most 2828, bound 1529), over on average 788 (bound 718)
+  frame 3: advance and play 4546 (advance 4034, play 512, plain 2398)
+      advance, cycles/entries: end 766/0, mpf 550/1, mscan 490/1, pend 176/1, esquare 148/1, banchor 146/1, mend 142/1, tick0_square 118/1, tick0_rated 110/1, tick0_rstop 76/1, tick0_sel 76/1, tick0_pending 68/1, bwi2 66/1, mpfl 64/0, bfr1 60/1, tick0_rck 54/1, tick0_nowb 48/1, mfol 42/1
+      play: psrow0 104/1, bframe 84/1, pdrop 68/1, ps0 50/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done

@@ -1,0 +1,7 @@
+a-deferred-start-through-a-mapping-in-bo left out: the lookup is in the core with -map
+a-pending-start-replaced-by-one-through- left out: the lookup is in the core with -map
+a-remap-before-the-switch-a-retune-after left out: the lookup is in the core with -map
+a-remap-of-a-square-while-a-start-is-pen left out: the lookup is in the core with -map
+deferred-starts-through-a-mapping-of-a-s left out: the lookup is in the core with -map
+remaps-between-the-identity-and-a-transf left out: the lookup is in the core with -map
+15 tunes, 6 left out, 108384 ticks, the advance once a frame and two frames every other frame: each frame, each tick and 0 values written into a register block play as the plain player, 0 syncs with the plain player's gaps, 0 of them at a start, no advance reads or writes the chip, the MFP or a timer's vector, and no play call finds the ring empty; 0 frames past the end of a tune report -1 and leave every register as it is; the model of the ticks follows 500 starts of a source that plays once and refollows 0 resolves of recuts, 4250 of their ticks and 250 halts as the timers fire them, 24034 selects and 0 selects of a resolve against the timers; 0 starts of the gap and 0 rows that change such a timer without a start are left to pass 3b; 4878 reads of a select by the frame code, 0 of them of another state than the timer's, the warning of the tools; 5128 deferred starts, 3752 switches in the model's frame

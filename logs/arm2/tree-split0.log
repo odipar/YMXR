@@ -1,0 +1,36 @@
+tune                                plain   most    adv   most   play   most    sum   most
+a-deferred-start-on-a-stopped-time    963   3368   1192   3936    204    438  45.0%  28.1%
+a-deferred-start-through-a-mapping   1194   5198   1669   5820    264    978  61.9%  30.8%
+a-fall-after-a-loop-on-imer-.ymxr     967   3204   1301   3696    226    778  57.9%  29.0%
+a-fall-after-a-loop-the-place-kept    969   3338   1305   3698    221    778  57.6%  27.4%
+a-fall-after-a-loop.ymxr              962   3168   1302   3778    221    778  58.4%  29.2%
+a-fall-after-a-square.ymxr            956   3220   1357   4114    222    796  65.2%  33.5%
+a-fall-after-one-row.ymxr             952   3032   1300   3878    220    778  59.7%  35.2%
+a-loop-after-a-loop-the-general-ha   1067   3522   1483   3818    246    778  62.1%  26.1%
+a-pending-start-replaced-by-one-th   1671   8942   2251  10938    327   1570  54.3%  39.8%
+a-remap-before-the-switch-a-retune   1181   4370   1659   7166    246    978  61.3%  86.4%
+a-remap-of-a-square-while-a-start-   1060   3448   1418   4036    229    768  55.4%  32.1%
+a-retune-before-the-switch.ymxr       987   3204   1370   3576    222    778  61.3%  28.6%
+a-second-deferred-start-before-the   1040   3204   1357   4392    242    778  53.7%  58.2%
+a-square-after-a-fall.ymxr            964   3212   1375   4878    221    766  65.6%  75.7%
+a-square-after-a-square-both-banks   1062   3692   1458   3894    247    784  60.5%  26.5%
+a-start-before-the-switch.ymxr        992   3204   1297   4190    235    778  54.4%  46.8%
+a-stop-before-the-switch.ymxr         999   3204   1306   3372    236    778  54.4%  28.6%
+deferred-starts-through-a-mapping-   1711   7544   2378   9206    341   1790  59.0%  45.8%
+remaps-between-the-identity-and-a-   1643   7288   2286  12348    385   2058  62.6%  93.7%
+two-timers-one-deferred-start-each   1251   3936   1761   6224    261    796  61.7%  62.9%
+deferred.ymxr                        1314   3996   1690   4500    251    868  47.8%  24.3%
+F: 398 cycles, the least over 55185 frames of the tunes without code and without a register write, the most 5006
+a-deferred-start-through-a-mapping 739 cycles over on average, past F + 25%, 697
+a-pending-start-replaced-by-one-th 908 cycles over on average, past F + 25%, 816
+a-remap-before-the-switch-a-retune 724 cycles over on average, past F + 25%, 693
+a-remap-before-the-switch-a-retune 3774 cycles over at most, past F + 40%, 2146
+a-second-deferred-start-before-the 1864 cycles over at most, past F + 40%, 1680
+a-square-after-a-fall.ymxr         2432 cycles over at most, past F + 40%, 1683
+deferred-starts-through-a-mapping- 1009 cycles over on average, past F + 25%, 826
+deferred-starts-through-a-mapping- 3452 cycles over at most, past F + 40%, 3416
+remaps-between-the-identity-and-a- 1029 cycles over on average, past F + 25%, 809
+remaps-between-the-identity-and-a- 6830 cycles over at most, past F + 40%, 3313
+two-timers-one-deferred-start-each 771 cycles over on average, past F + 25%, 711
+two-timers-one-deferred-start-each 2474 cycles over at most, past F + 40%, 1972
+-split: 21 tunes, 0 left out, F 398 cycles: 13 within F + 25% of the plain call on average and F + 40% at most; past the bound: a-deferred-start-through-a-mapping-in-both-banks.ymxr, a-pending-start-replaced-by-one-through-a-mapping.ymxr, a-remap-before-the-switch-a-retune-after-it-a-start-that-keeps-the-mapping.ymxr, a-second-deferred-start-before-the-switch.ymxr, a-square-after-a-fall.ymxr, deferred-starts-through-a-mapping-of-a-square-one-row-and-three-columns.ymxr, remaps-between-the-identity-and-a-transformation-while-a-start-is-pending.ymxr, two-timers-one-deferred-start-each.ymxr
