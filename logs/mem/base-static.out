@@ -1,0 +1,6 @@
+cores: compared 131, differing or failing 0
+bvar: 0 failing of       66
+reach:        0 lines
+tails: mapdef plain size    46488 handlers 26836 ref 21712 tail 19652 ref-to-handlers 5124 mapdef buf size    61096 handlers 41448 ref 36320 tail 19648 ref-to-handlers 5128 mapdefabs plain size    45926 handlers 26104 ref 21130 tail 19822 ref-to-handlers 4974 mapdefabs buf size    60586 handlers 40768 ref 35790 tail 19818 ref-to-handlers 4978 
+pad: 32 of 32 padfar 0, nearest 31982
+sh tools/static.sh $M/base base  54.96s user 12.10s system 99% cpu 1:07.33 total

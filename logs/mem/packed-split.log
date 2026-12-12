@@ -1,0 +1,42 @@
+tune                                plain   most    adv   most   play   most    sum   most
+chambers.ymxr                        1172   3830   1422   4066    245    522  42.3%  14.8%
+circus.ymxr                          1164   1824   1398   2032    342    498  49.5%  38.7%
+claims.ymxr                          2710   3544   2759   3558    897   1112  34.9%  31.8%
+copy-from-frame.ymxr               left out: copy from frame is in the core with -map
+counted.ymxr                         1770   5762   2059   6094    308   1658  33.8%  34.5%
+cut.ymxr                           left out: a cut is in the core with -map
+cuts.ymxr                          left out: a cut is in the core with -map
+deferred.ymxr                        1272   3644   1701   4296    251    868  53.4%  33.2%
+envelope-counted.ymxr                 959   3002   1237   3276    201    708  50.0%  32.7%
+envelope.ymxr                         956   2908   1234   3174    200    692  50.0%  32.9%
+fine-zero.ymxr                       1086   2998   1344   3258    200    498  42.1%  14.9%
+four-timers.ymxr                     1661   4432   1955   4704    230   1630  31.6%  42.9%
+mapped.ymxr                        left out: the lookup is in the core with -map
+plays-once.ymxr                       824   1036   1072   1244    342    498  71.5%  68.1%
+preempt.ymxr                         1646   4066   1946   4384    344    724  39.2%  24.1%
+retune.ymxr                          1413   2830   1653   3070    311    534  38.9%  19.3%
+sync-copies.ymxr                   left out: copy from frame is in the core with -map
+sync-even.ymxr                       3207   6018   2981   5470    872   1650  20.1%  17.8%
+sync-heads.ymxr                    left out: copy from frame is in the core with -map
+sync-start-copies.ymxr             left out: the lookup is in the core with -map, copy from frame is in the core with -map
+sync-starts.ymxr                     5263   8140   4740   7720   1284   2648  14.5%  25.3%
+sync-targets.ymxr                  left out: copy from frame is in the core with -map
+sync-volume.ymxr                   left out: the lookup is in the core with -map
+sync.ymxr                          left out: copy from frame is in the core with -map
+synergy.ymxr                         1959   4586   2207   4788    418   1044  34.1%  26.4%
+turrican-2.ymxr                      1518   4122   1731   4374    484    832  45.9%  11.8%
+turrican.ymxr                        1545   4412   1876   4660    298    808  40.8%  11.5%
+voices.ymxr                          1477   7842   1753   8068    228   2162  34.1%  30.5%
+Big - Samantha Fox Strip Poker 6.y   1086   2998   1344   3258    200    498  42.1%  14.9%
+Chambers of Shaolin 5 - you blew i   1172   3830   1422   4066    245    522  42.3%  14.8%
+Circus Attractions  2.ym             1164   1824   1398   2032    342    498  49.5%  38.7%
+DBA 2.ym                             1489   4116   1743   4384    321    738  38.6%  13.2%
+DBA 5.ym                             1586   3784   1840   4044    325    714  36.5%  22.8%
+Digidrum preempt, built.ym           1646   4066   1946   4384    344    724  39.2%  24.1%
+Retrigger retune, built.ym           1413   2830   1653   3070    311    534  38.9%  19.3%
+Synergy Credits.ym                   1959   4586   2207   4788    418   1044  34.1%  26.4%
+Turrican - world 4-3.ym              1545   4412   1876   4660    298    808  40.8%  11.5%
+Turrican 2 - world completed 1.ym    1518   4122   1731   4374    484    832  45.9%  11.8%
+capture.ym                           1290   3698   1537   3922    267    498  39.8%  16.9%
+F: 446 cycles, the least over 21047 frames of the tunes without code and without a register write, the most 2846
+29 tunes, 10 left out, F 446 cycles: 29 within F + 25% of the plain call on average and F + 40% at most

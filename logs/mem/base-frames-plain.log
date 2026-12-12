@@ -1,0 +1,64 @@
+FRAMES chambers.ymxr effects 00 syncs 0 state 1800 fixed 3564 frame_max 600 frames 3002 largest 40 average 40.0 all 40
+FRAMES circus.ymxr effects 00 syncs 0 state 1416 fixed 3564 frame_max 600 frames 3002 largest 40 average 40.0 all 40
+FRAMES claims.ymxr effects 0B syncs 0 state 1524 fixed 3564 frame_max 600 frames 3002 largest 100 average 72.0 all 100
+copy-from-frame.ymxr                     left out: copy from frame is in the core with -map
+FRAMES counted.ymxr effects 0F syncs 0 state 25320 fixed 3564 frame_max 600 frames 3002 largest 228 average 54.8 all 228
+cut.ymxr                                 left out: a cut is in the core with -map
+cuts.ymxr                                left out: a cut is in the core with -map
+FRAMES deferred.ymxr effects 19 syncs 0 state 13224 fixed 3892 frame_max 632 frames 3002 largest 112 average 46.3 all 112
+FRAMES envelope-counted.ymxr effects 01 syncs 0 state 9192 fixed 3564 frame_max 600 frames 3002 largest 96 average 41.8 all 96
+FRAMES envelope.ymxr effects 01 syncs 0 state 9192 fixed 3564 frame_max 600 frames 3002 largest 94 average 41.7 all 94
+FRAMES fine-zero.ymxr effects 00 syncs 0 state 1800 fixed 3564 frame_max 600 frames 3002 largest 40 average 40.0 all 40
+FRAMES four-timers.ymxr effects 0F syncs 0 state 30360 fixed 3564 frame_max 600 frames 3002 largest 180 average 43.9 all 180
+mapped.ymxr                              left out: the lookup is in the core with -map
+FRAMES plays-once.ymxr effects 00 syncs 0 state 1416 fixed 3564 frame_max 600 frames 4 largest 40 average 40.0 all 40
+FRAMES preempt.ymxr effects 03 syncs 0 state 3060 fixed 3564 frame_max 600 frames 3002 largest 90 average 45.9 all 90
+FRAMES retune.ymxr effects 01 syncs 0 state 2640 fixed 3564 frame_max 600 frames 3002 largest 70 average 40.4 all 70
+sync-copies.ymxr                         left out: copy from frame is in the core with -map
+FRAMES sync-even.ymxr effects 01 syncs 1 state 2092 fixed 3564 frame_max 600 frames 3002 largest 126 average 73.1 all 126
+sync-heads.ymxr                          left out: copy from frame is in the core with -map
+sync-start-copies.ymxr                   left out: the lookup is in the core with -map, copy from frame is in the core with -map
+FRAMES sync-starts.ymxr effects 0F syncs 1 state 3484 fixed 3564 frame_max 600 frames 3002 largest 180 average 112.6 all 180
+sync-targets.ymxr                        left out: copy from frame is in the core with -map
+sync-volume.ymxr                         left out: the lookup is in the core with -map
+sync.ymxr                                left out: copy from frame is in the core with -map
+FRAMES synergy.ymxr effects 03 syncs 0 state 4520 fixed 3564 frame_max 600 frames 3002 largest 104 average 56.4 all 104
+FRAMES turrican-2.ymxr effects 02 syncs 0 state 1848 fixed 3564 frame_max 600 frames 3002 largest 76 average 40.1 all 76
+FRAMES turrican.ymxr effects 02 syncs 0 state 2500 fixed 3564 frame_max 600 frames 3002 largest 76 average 43.0 all 76
+FRAMES voices.ymxr effects 0F syncs 0 state 21288 fixed 3564 frame_max 600 frames 3002 largest 268 average 44.7 all 268
+FRAMES Big_-_Samantha_Fox_Strip_Poker_6.ym effects 00 syncs 0 state 1800 fixed 3564 frame_max 600 frames 3002 largest 40 average 40.0 all 40
+FRAMES Chambers_of_Shaolin_5_-_you_blew_it!.ym effects 00 syncs 0 state 1800 fixed 3564 frame_max 600 frames 3002 largest 40 average 40.0 all 40
+FRAMES Circus_Attractions__2.ym effects 00 syncs 0 state 1416 fixed 3564 frame_max 600 frames 3002 largest 40 average 40.0 all 40
+FRAMES DBA_2.ym effects 01 syncs 0 state 5560 fixed 3564 frame_max 600 frames 3002 largest 78 average 47.8 all 78
+FRAMES DBA_5.ym effects 01 syncs 0 state 5560 fixed 3564 frame_max 600 frames 3002 largest 78 average 47.5 all 78
+FRAMES Digidrum_preempt,_built.ym effects 03 syncs 0 state 3060 fixed 3564 frame_max 600 frames 3002 largest 90 average 45.9 all 90
+FRAMES Retrigger_retune,_built.ym effects 01 syncs 0 state 2640 fixed 3564 frame_max 600 frames 3002 largest 70 average 40.4 all 70
+FRAMES Synergy_Credits.ym effects 03 syncs 0 state 4520 fixed 3564 frame_max 600 frames 3002 largest 104 average 56.4 all 104
+FRAMES Turrican_-_world_4-3.ym effects 02 syncs 0 state 2500 fixed 3564 frame_max 600 frames 3002 largest 76 average 43.0 all 76
+FRAMES Turrican_2_-_world_completed_1.ym effects 02 syncs 0 state 1848 fixed 3564 frame_max 600 frames 3002 largest 76 average 40.1 all 76
+FRAMES capture.ym effects 00 syncs 0 state 1940 fixed 3564 frame_max 600 frames 3002 largest 40 average 40.0 all 40
+FRAMES a-deferred-start-on-a-stopped-timer.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 76 average 42.5 all 76
+a-deferred-start-through-a-mapping-in-bo left out: the lookup is in the core with -map
+FRAMES a-fall-after-a-loop-on-imer-.ymxr effects 18 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 43.6 all 90
+FRAMES a-fall-after-a-loop-the-place-kept-modulo-.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 43.6 all 90
+FRAMES a-fall-after-a-loop.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 43.6 all 90
+FRAMES a-fall-after-a-square.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 43.7 all 90
+FRAMES a-fall-after-one-row.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 43.3 all 90
+FRAMES a-loop-after-a-loop-the-general-handler-in-both-banks.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 45.7 all 90
+a-pending-start-replaced-by-one-through- left out: the lookup is in the core with -map
+a-remap-before-the-switch-a-retune-after left out: the lookup is in the core with -map
+a-remap-of-a-square-while-a-start-is-pen left out: the lookup is in the core with -map
+FRAMES a-retune-before-the-switch.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 44.1 all 90
+FRAMES a-second-deferred-start-before-the-switch.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 45.4 all 90
+FRAMES a-square-after-a-fall.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 86 average 43.4 all 86
+FRAMES a-square-after-a-square-both-banks.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 86 average 45.4 all 86
+FRAMES a-start-before-the-switch.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 45.5 all 90
+FRAMES a-stop-before-the-switch.ymxr effects 11 syncs 0 state 660 fixed 3892 frame_max 632 frames 3002 largest 90 average 45.9 all 90
+deferred-starts-through-a-mapping-of-a-s left out: the lookup is in the core with -map
+remaps-between-the-identity-and-a-transf left out: the lookup is in the core with -map
+FRAMES two-timers-one-deferred-start-each.ymxr effects 13 syncs 0 state 1092 fixed 3892 frame_max 632 frames 3002 largest 114 average 47.3 all 114
+z1.ymxr                                  left out: a cut is in the core with -map
+z2.ymxr                                  left out: the lookup is in the core with -map, a cut is in the core with -map
+z3.ymxr                                  left out: a cut is in the core with -map
+z4.ymxr                                  left out: a cut is in the core with -map
+43 tunes, 20 left out: no advance reads or writes the chip, the MFP or a timer's vector, the ring's indices and busy byte as 0.33.0 has them, and the largest slot is 268 bytes of FRAME_MAX's 600; the model of the ticks follows 3140 starts of a source that plays once as the starts set it and refollows 0 resolves of recuts, and 0 starts of the gap and 0 rows that change such a timer without a start are left to pass 3b; 5128 deferred starts

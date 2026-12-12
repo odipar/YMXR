@@ -1,0 +1,245 @@
+diff -ruN --exclude=target base/68k/player/buffer.S tree-packed/68k/player/buffer.S
+--- base/68k/player/buffer.S	2026-12-12 13:04:30
++++ tree-packed/68k/player/buffer.S	2026-12-12 13:32:37
+@@ -5792,16 +5792,19 @@
+                 rts
+                 .endif
+ 
+-; The ring at init, a3 the host's header, or 0 for the ring of two slots
+-; in the workspace, a6 the workspace: the indices and busy 0; in each
+-; slot its register block's address, the word 56, a count of 0 and the
+-; index of the slot after it; the claims the frames leave as init leaves
++; The ring at init, a3 the host's header, or 0 for the ring of 2
++; FRAME_MAX bytes in the workspace, a6 the workspace: the indices and
++; busy 0; the advance's limits, the ring's bytes up to 32,766, even, less
++; FRAME_MAX, where a frame's next index goes back to the first byte, and
++; less 2 FRAME_MAX, where the read index at the first byte leaves no room
++; (play.S, YMXR_advance); the claims the frames leave as init leaves
+ ; them; with the lookup each record's effect (FX_BFX); and the addresses
+ ; of the header and the ring written into the immediates of the play call
+ ; and the advance; the advance's branch at ymxr_bhpl (play.S); then the
+-; model (ymxr_minit), a0 set to the workspace.
+-; d0 -1 for a ring of fewer than two slots, and 0 otherwise. d0 to d2 and
+-; a1 to a4 clobbered.
++; model (ymxr_minit), a0 set to the workspace. The advance writes each
++; frame's register block address and the word 56.
++; d0 -1 for a ring of fewer than 2 FRAME_MAX bytes, and 0 otherwise. d0
++; to d2 and a1 to a4 clobbered.
+ ymxr_bring:     move.l  a3,d0
+                 bne.s   .host
+                 lea     WS_BUF+BF_HEAD(a6),a3
+@@ -5812,28 +5815,20 @@
+                 clr.l   20(a3)
+ .host:          clr.l   8(a3)                   ; the indices
+                 clr.l   12(a3)                  ; busy
+-                move.l  4(a3),d0                ; the slots, of a ring within
+-                cmp.l   #32766,d0               ; 32,766 bytes, the reach of a
++                move.l  4(a3),d0                ; a ring within 32,766
++                cmp.l   #32766,d0               ; bytes, the reach of a
+                 bls.s   .fits                   ; word's index
+                 move.l  #32766,d0
+-.fits:          divu    #FRAME_MAX,d0
+-                cmp.w   #2,d0
++.fits:          and.w   #$FFFE,d0
++                sub.w   #2*FRAME_MAX,d0
+                 bcs.w   .small
+-                move.w  d0,d2
+-                movea.l (a3),a2
+-                moveq   #0,d1
+-.slot:          lea     BS_MARK(a2),a4
+-                move.l  a4,BS_BLOCK(a2)
+-                move.w  #56,(a4)
+-                add.w   #FRAME_MAX,d1
+-                subq.w  #1,d2
+-                bne.s   .on
+-                moveq   #0,d1                   ; the last slot's next is the
+-.on:            move.w  d1,BS_NEXT(a2)          ; first
+-                clr.w   BS_COUNT(a2)
+-                lea     FRAME_MAX(a2),a2
+-                tst.w   d1
+-                bne.s   .slot
++                lea     ymxr_blim2+2(pc),a2
++                move.w  d0,(a2)
++                add.w   #FRAME_MAX,d0
++                lea     ymxr_blim1+2(pc),a2
++                move.w  d0,(a2)
++                lea     ymxr_blim3+2(pc),a2
++                move.w  d0,(a2)
+                 move.b  WS_CLAIM+CL_CLAIMS(a6),WS_BUF+BF_CLAIMS(a6)
+                 clr.b   WS_BUF+BF_ENDED(a6)
+                 .if     YMXR_MAP
+@@ -5896,9 +5891,10 @@
+                 dc.w    ymxr_bri4+4-ymxr_base,8
+                 dc.w    ymxr_bri5+2-ymxr_base,8
+                 dc.w    ymxr_bwi1+2-ymxr_base,10
+-                dc.w    ymxr_bwi2+4-ymxr_base,10
++                dc.w    ymxr_bwi2+2-ymxr_base,10
+                 dc.w    ymxr_bwi3+2-ymxr_base,10
+                 dc.w    ymxr_bwi4+2-ymxr_base,10
+                 dc.w    ymxr_bfr1+2-ymxr_base,-1
+                 dc.w    ymxr_bfr2+2-ymxr_base,-1
++                dc.w    ymxr_bfr3+2-ymxr_base,-1
+                 dc.w    0
+diff -ruN --exclude=target base/68k/player/play.S tree-packed/68k/player/play.S
+--- base/68k/player/play.S	2026-12-12 13:04:30
++++ tree-packed/68k/player/play.S	2026-12-12 13:33:19
+@@ -2,9 +2,6 @@
+ ; init reads to patch the frame's read sites.
+ 
+                 .if     YMXR_BUFFERED
+-; The model's pass, where the advance's count in WS_LEFT reaches 0 or
+-; more: following (buffer.S, ymxr_mfol), which returns to ymxr_bmodeled.
+-ymxr_bmodel:    bra.w   ymxr_mfol
+ ; The ring is full: no frame.
+ ymxr_bfull:
+ ymxr_bsy3:      sf      ($12345678).l
+@@ -12,21 +9,30 @@
+                 rts
+ ; The tune has played its last row: one frame of its end, whose register
+ ; block's address is 0 and whose code returns -1 from the play call, then
+-; no frame (buffer.S, ymxr_bended). d0 is the index of the slot after a3,
+-; which the advance has compared with the read index.
++; no frame (buffer.S, ymxr_bended). The write index moves past its 42
++; bytes, to the ring's first byte where fewer than FRAME_MAX bytes are
++; left after them.
+ ymxr_bend:      tst.b   WS_BUF+BF_ENDED(a0)
+                 bne.s   ymxr_bfull
+                 st      WS_BUF+BF_ENDED(a0)
+                 clr.l   BS_BLOCK(a3)
+                 clr.w   BS_COUNT(a3)
+                 move.l  #$4EEC0000+((ymxr_bended-ymxr_bbase)&$FFFF),BS_CODE(a3) ; jmp (d16,a4)
++                moveq   #BS_CODE+4,d0
++                add.w   d1,d0                   ; the index past the frame
++ymxr_blim3:     cmp.w   #$1234,d0
++                bls.s   ymxr_bwi3
++                moveq   #0,d0
+ ymxr_bwi3:      move.w  d0,($12345678).l
+ ymxr_bsy4:      sf      ($12345678).l
+                 moveq   #1,d0
+                 rts
++; The model's pass, where the advance's count in WS_LEFT reaches 0 or
++; more: following (buffer.S, ymxr_mfol), which returns to ymxr_bmodeled.
++ymxr_bmodel:    bra.w   ymxr_mfol
+ 
+ ; The advance (BINARIES.md 2.12): the frame procedure for the next row,
+-; into the slot at the write index, a0 the workspace. d0.l 1 where it
++; into the ring at the write index, a0 the workspace. d0.l 1 where it
+ ; wrote a frame, 0 where the ring is full or the frame of the end of the
+ ; tune is written. d0-d5 and a0-a5 clobbered, d6, d7 and a6 kept. Busy
+ ; is set for as long as it runs, so a play call that finds the ring empty
+@@ -36,17 +42,41 @@
+ ; of the tune once the last row is read: the advance of that row writes
+ ; it (ymxr_bover), and init writes the one for the subtune (ymxr_bring),
+ ; so the head of a frame tests the ring and the model's count alone.
++;
++; A frame is as long as its code, and the next frame begins past it, or
++; at the ring's first byte where fewer than FRAME_MAX bytes are left
++; there, so a frame begins FRAME_MAX bytes or more before the ring's end
++; (ymxr_bpast). The ring has room where the read index is the write
++; index; where the read index is past the write index by more than
++; FRAME_MAX bytes; and where it is before the write index, other than at
++; the ring's first byte, or there with the write index at the ring's
++; bytes less 2 FRAME_MAX or below: then a frame of FRAME_MAX bytes leaves
++; the next frame's index other than the read index. Init writes the two
++; limits (buffer.S, ymxr_bring). The frame's first long and the word 56
++; are written after the model's pass.
+ YMXR_advance:
+ ymxr_bsy1:      st      ($12345678).l           ; busy
+-ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
++ymxr_bwi1:      move.w  ($12345678).l,d1        ; the write index
++ymxr_bri1:      move.w  ($12345678).l,d0        ; the read index
++                sub.w   d1,d0
++                bhi.s   ymxr_bahead             ; past the write index
++                beq.s   ymxr_broom              ; the ring is empty
++                add.w   d1,d0
++                bne.s   ymxr_broom
++ymxr_blim2:     cmp.w   #$1234,d1               ; read index 0: the write
++                bhi.s   ymxr_bfull              ; index against the bytes
++                bra.s   ymxr_broom              ; less 2 FRAME_MAX
++ymxr_bahead:    cmp.w   #FRAME_MAX,d0
++                bls.s   ymxr_bfull
++ymxr_broom:
+ ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
+-                adda.w  d0,a3                   ; the slot
+-                move.w  BS_NEXT(a3),d0          ; the ring is full where the
+-ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
+-                beq.s   ymxr_bfull              ; slot play reads next
++                adda.w  d1,a3                   ; the frame
+ ymxr_bhead:     addq.l  #1,WS_LEFT(a0)          ; the frame, counted for the
+ ymxr_bhpl:      bpl.s   ymxr_bmodel             ; model of the ticks
+ ymxr_bmodeled:  move.l  a6,-(sp)
++                lea     BS_MARK(a3),a2          ; its register block
++                move.l  a2,BS_BLOCK(a3)
++                move.w  #56,(a2)
+                 movea.l a3,a2                   ; the slot, which the effects
+                 lea     BS_CODE(a3),a6          ; keep, and its code
+                 movea.l WS_STATE+IM_POINTER(a0),a1  ; the row
+@@ -147,10 +177,18 @@
+                 bsr.w   ymxr_clrun
+                 ENDPIECE claims_1
+ ymxr_clpast:    move.w  #$4ED5,(a6)+            ; jmp (a5)
+-; The slot is written: its count, and the write index past it, which
+-; play reads; then the rows to the last, and the next row read.
++; The frame is written: its count; the index past its code, or 0 where
++; fewer than FRAME_MAX bytes are left past it, as the next frame's index
++; and the write index, which play reads; then the rows to the last, and
++; the next row read.
+                 move.w  d3,BS_COUNT(a2)
+-ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
++                move.l  a6,d0
++ymxr_bfr3:      sub.l   #$12345678,d0           ; the ring's first byte
++ymxr_blim1:     cmp.w   #$1234,d0               ; the ring's bytes less
++                bls.s   ymxr_bpast              ; FRAME_MAX
++                moveq   #0,d0
++ymxr_bpast:     move.w  d0,BS_NEXT(a2)
++ymxr_bwi2:      move.w  d0,($12345678).l
+                 subq.l  #1,WS_ROWS(a0)
+                 bne.s   .next
+                 move.l  WS_R(a0),d0             ; the last row: the loop's
+diff -ruN --exclude=target base/68k/test/emu/test_ymxr.py tree-packed/68k/test/emu/test_ymxr.py
+--- base/68k/test/emu/test_ymxr.py	2026-12-12 02:05:29
++++ tree-packed/68k/test/emu/test_ymxr.py	2026-12-12 13:35:46
+@@ -10620,19 +10620,25 @@
+     filled = 0
+     while watch.advance(name):
+         filled += 1
+-    assert filled == BUFFERED_AHEAD and watch.advance(name) == 0, \
+-        "%s: a ring of %d frames filled with %d" % (name, BUFFERED_AHEAD, filled)
++    assert filled >= BUFFERED_AHEAD and watch.advance(name) == 0, \
++        "%s: a ring of %d frames of FRAME_MAX filled with %d" % (name, BUFFERED_AHEAD, filled)
+     at, ended = 0, False
+     for _ in range(filled):
+         ended = frame(at)
+         at += 1
+-    index = bytes(mu.mem_read(BUFFERED_HEAD + 8, 4))
+-    mu.mem_write(BUFFERED_HEAD + 12, b"\xff")
+-    assert other.call("play", a0=BUFFERED_WS) == 0 and not other.psg and not other.mfp \
+-        and bytes(mu.mem_read(BUFFERED_HEAD + 8, 4)) == index, \
+-        "%s: a play call on the empty ring with busy set wrote %r %r" % (
+-            name, other.psg[:4], other.mfp[:4])
+-    mu.mem_write(BUFFERED_HEAD + 12, b"\x00")
++        if ended:
++            break
++    # A ring of frames of their size can have the frame of the end of the
++    # tune among those the first advances write, and the ring then has a
++    # frame from the end of the tune on.
++    if not ended:
++        index = bytes(mu.mem_read(BUFFERED_HEAD + 8, 4))
++        mu.mem_write(BUFFERED_HEAD + 12, b"\xff")
++        assert other.call("play", a0=BUFFERED_WS) == 0 and not other.psg and not other.mfp \
++            and bytes(mu.mem_read(BUFFERED_HEAD + 8, 4)) == index, \
++            "%s: a play call on the empty ring with busy set wrote %r %r" % (
++                name, other.psg[:4], other.mfp[:4])
++        mu.mem_write(BUFFERED_HEAD + 12, b"\x00")
+     before = watch.empty
+     while not ended and at < most:
+         ended = frame(at)
+@@ -10640,7 +10646,7 @@
+         if at % 2 == 0:
+             watch.advance(name)
+             watch.advance(name)
+-    assert watch.empty > before, "%s: no play call ran the advance" % name
++    assert at <= filled or watch.empty > before, "%s: no play call ran the advance" % name
+     if ended:
+         assert watch.advance(name) == 0 and other.call("play", a0=BUFFERED_WS) \
+             == 0xFFFFFFFF, "%s: a frame past the end of the tune" % name

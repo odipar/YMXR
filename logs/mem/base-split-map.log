@@ -1,0 +1,42 @@
+tune                                plain   most    adv   most   play   most    sum   most
+chambers.ymxr                        1172   3830   1342   3986    245    522  35.4%  12.7%
+circus.ymxr                          1164   1824   1318   1952    342    498  42.6%  34.3%
+claims.ymxr                          2913   3754   2957   3810    897   1112  32.3%  31.1%
+copy-from-frame.ymxr                 3272   4762   3724   5446    576   1022  31.5%  35.8%
+counted.ymxr                         1806   5852   2022   6416    308   1658  29.0%  38.0%
+cut.ymxr                             1958   2750   2161   3072    378    490  29.7%  29.5%
+cuts.ymxr                            3362   5400   3695   5536    488    866  24.4%  11.7%
+deferred.ymxr                        1314   3996   1658   4468    251    868  45.3%  23.5%
+envelope-counted.ymxr                 968   3022   1154   3306    201    708  40.0%  32.8%
+envelope.ymxr                         965   2928   1150   3204    200    692  40.0%  33.1%
+fine-zero.ymxr                       1086   2998   1264   3178    200    498  34.7%  12.2%
+four-timers.ymxr                     1694   4516   1888   5042    230   1630  25.0%  47.7%
+mapped.ymxr                          2293   6256   2578   7642    393   1406  29.6%  44.6%
+plays-once.ymxr                       824   1036    992   1164    342    498  61.8%  60.4%
+preempt.ymxr                         1664   4092   1858   4496    344    724  32.4%  27.0%
+retune.ymxr                          1421   2838   1582   2998    311    534  33.2%  16.4%
+sync-copies.ymxr                     6533   9292   5950   8834   1005   1906   6.5%  15.6%
+sync-even.ymxr                       3295   6140   2990   5672    872   1650  17.2%  18.7%
+sync-heads.ymxr                      5296   8688   5009   8108    980   1906  13.1%  15.3%
+sync-start-copies.ymxr               7300  11498   6667  11358   1346   2736   9.8%  18.9%
+sync-starts.ymxr                     5491   8390   4944   7378   1284   2648  13.4%  17.5%
+sync-targets.ymxr                    6441   8688   6052   8108   1373   1906  15.3%  15.3%
+sync-volume.ymxr                     3976   6888   3868   6632    563   1554  11.4%  18.8%
+sync.ymxr                            4248   6842   4447   7098    493   1170  16.3%  16.5%
+synergy.ymxr                         1998   4678   2217   4912    418   1044  31.9%  26.5%
+turrican-2.ymxr                      1526   4130   1657   4302    484    832  40.3%   9.8%
+turrican.ymxr                        1553   4420   1739   4588    298    808  31.2%   9.6%
+voices.ymxr                          1510   7922   1699   8454    228   2162  27.7%  34.0%
+Big - Samantha Fox Strip Poker 6.y   1086   2998   1264   3178    200    498  34.7%  12.2%
+Chambers of Shaolin 5 - you blew i   1172   3830   1342   3986    245    522  35.4%  12.7%
+Circus Attractions  2.ym             1164   1824   1318   1952    342    498  42.6%  34.3%
+DBA 2.ym                             1514   4124   1715   4338    321    738  34.5%  11.8%
+DBA 5.ym                             1608   3830   1808   4066    325    714  32.6%  21.9%
+Digidrum preempt, built.ym           1664   4092   1858   4496    344    724  32.4%  27.0%
+Retrigger retune, built.ym           1421   2838   1582   2998    311    534  33.2%  16.4%
+Synergy Credits.ym                   1998   4678   2217   4912    418   1044  31.9%  26.5%
+Turrican - world 4-3.ym              1553   4420   1739   4588    298    808  31.2%   9.6%
+Turrican 2 - world completed 1.ym    1526   4130   1657   4302    484    832  40.3%   9.8%
+capture.ym                           1290   3698   1457   3842    267    498  33.6%  14.8%
+F: 366 cycles, the least over 22739 frames of the tunes without code and without a register write, the most 3002
+39 tunes, 0 left out, F 366 cycles: 39 within F + 25% of the plain call on average and F + 40% at most

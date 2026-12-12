@@ -1,0 +1,259 @@
+diff -ruN --exclude=target base/68k/player/buffer.S tree-bound/68k/player/buffer.S
+--- base/68k/player/buffer.S	2026-12-12 13:04:30
++++ tree-bound/68k/player/buffer.S	2026-12-12 13:39:33
+@@ -5792,22 +5792,120 @@
+                 rts
+                 .endif
+ 
++; The bytes of a slot of the subtune, in d3: FRAME_MAX's terms for the
++; paths of its frames (equates.S, SB_FRAME). An effect's longest
++; path is the word of ymxr_sbe at the tune's deferred start, lookup and
++; cut, bits 4 to 6 of its effects byte, in the second half where it syncs
++; a voice; the near tests count where G, the word at 22 of the header a3,
++; is not 0, and a3 0 is G 0. a1, d0 and d1 clobbered.
++ymxr_bslot:     movea.l WS_TUNE(a6),a1
++                moveq   #$70,d0
++                and.b   TF_EFFECTS(a1),d0
++                lsr.b   #3,d0                   ; bits 4 to 6, in words
++                tst.b   TF_SYNC(a1)
++                bpl.s   .longest
++                add.w   #16,d0
++.longest:       move.w  ymxr_sbe(pc,d0.w),d1
++                moveq   #SB_FRAME,d3
++                moveq   #15,d0
++                and.b   TF_EFFECTS(a1),d0       ; the effects the tune runs
++.count:         lsr.b   #1,d0
++                bcc.s   .next
++                add.w   d1,d3
++                tst.b   d0
++.next:          bne.s   .count
++                tst.b   TF_SYNC(a1)
++                bpl.s   .claims
++                add.w   #SB_SYNC,d3
++.claims:        btst    #5,TF_SYNC(a1)          ; a claim list
++                beq.s   .copy
++                add.w   #SB_CLAIMS,d3
++.copy:
++                .if     YMXR_MAP
++                tst.b   TF_EFFECTS(a1)          ; copy from frame
++                bpl.s   .near
++                add.w   #FX_COPY,d3
++.near:
++                .endif
++                move.l  a3,d0
++                beq.s   .end
++                tst.w   22(a3)
++                beq.s   .end
++                add.w   #FX_NEAR,d3
++.end:           moveq   #SB_END,d0
++                cmp.w   d0,d3
++                bcc.s   .done
++                move.w  d0,d3
++.done:          rts
++; An effect's longest path, FX_LONGEST's terms where the subtune has the
++; deferred start \df, the lookup \lk, the cut \ct and a sync of a voice
++; \sy, each 0 or 1: the stop, a recut with the cut, the start or with the
++; lookup the remap, the count, the select or with a sync the sync at a
++; start, and the windows of a pending start; or an arming in place of
++; them; and the drop of a pending start.
++                .macro  SBE     df,lk,ct,sy
++                .if     YMXR_MAP
++sbp\~           equ     12+(\ct*FX_RECUT)+FX_REMAP+6+6+(\sy*10)+(\df*((\lk*SB_PENDL)+(\ct*SB_PENDC)))
++sba\~           equ     \df*((\lk*SB_ARML)+((1-\lk)*FX_ARM))
++                .else
++sbp\~           equ     12+FX_START+6+6+(\sy*10)
++sba\~           equ     \df*FX_ARM
++                .endif
++                .if     sbp\~>sba\~
++                dc.w    sbp\~+(\df*FX_DROP)
++                .else
++                dc.w    sba\~+(\df*FX_DROP)
++                .endif
++                .endm
++ymxr_sbe:       SBE     0,0,0,0
++                SBE     1,0,0,0
++                SBE     0,1,0,0
++                SBE     1,1,0,0
++                SBE     0,0,1,0
++                SBE     1,0,1,0
++                SBE     0,1,1,0
++                SBE     1,1,1,0
++                SBE     0,0,0,1
++                SBE     1,0,0,1
++                SBE     0,1,0,1
++                SBE     1,1,0,1
++                SBE     0,0,1,1
++                SBE     1,0,1,1
++                SBE     0,1,1,1
++                SBE     1,1,1,1
++; The last word, every path, is FX_LONGEST, so a slot of a subtune is
++; FRAME_MAX at most.
++                .if     YMXR_MAP
++SB_EVERY        equ     12+FX_RECUT+FX_REMAP+6+16+SB_PENDL+SB_PENDC+FX_DROP
++                .else
++SB_EVERY        equ     12+FX_START+6+16+FX_DROP
++                .endif
++                .if     SB_EVERY<>FX_LONGEST
++                .error  "an effect's longest path in ymxr_sbe is other than FX_LONGEST"
++                .endif
++
+ ; The ring at init, a3 the host's header, or 0 for the ring of two slots
+-; in the workspace, a6 the workspace: the indices and busy 0; in each
++; in the workspace, a6 the workspace: the indices and busy 0; the ring
++; divided into slots of the subtune's bytes (ymxr_bslot), and in each
+ ; slot its register block's address, the word 56, a count of 0 and the
+ ; index of the slot after it; the claims the frames leave as init leaves
+ ; them; with the lookup each record's effect (FX_BFX); and the addresses
+ ; of the header and the ring written into the immediates of the play call
+ ; and the advance; the advance's branch at ymxr_bhpl (play.S); then the
+-; model (ymxr_minit), a0 set to the workspace.
+-; d0 -1 for a ring of fewer than two slots, and 0 otherwise. d0 to d2 and
++; model (ymxr_minit), a0 set to the workspace. The ring in the workspace
++; is two slots of the subtune's bytes, within its 2 FRAME_MAX.
++; d0 -1 for a ring of fewer than two slots, and 0 otherwise. d0 to d3 and
+ ; a1 to a4 clobbered.
+-ymxr_bring:     move.l  a3,d0
++ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
++                move.l  a3,d0
+                 bne.s   .host
+                 lea     WS_BUF+BF_HEAD(a6),a3
+                 lea     WS_BUF+BF_RING(a6),a2
+                 move.l  a2,(a3)
+-                move.l  #2*FRAME_MAX,4(a3)
++                moveq   #0,d0
++                move.w  d3,d0
++                add.l   d0,d0                   ; two slots
++                move.l  d0,4(a3)
+                 clr.l   16(a3)                  ; L0
+                 clr.l   20(a3)
+ .host:          clr.l   8(a3)                   ; the indices
+@@ -5816,7 +5914,7 @@
+                 cmp.l   #32766,d0               ; 32,766 bytes, the reach of a
+                 bls.s   .fits                   ; word's index
+                 move.l  #32766,d0
+-.fits:          divu    #FRAME_MAX,d0
++.fits:          divu    d3,d0
+                 cmp.w   #2,d0
+                 bcs.w   .small
+                 move.w  d0,d2
+@@ -5825,13 +5923,13 @@
+ .slot:          lea     BS_MARK(a2),a4
+                 move.l  a4,BS_BLOCK(a2)
+                 move.w  #56,(a4)
+-                add.w   #FRAME_MAX,d1
++                add.w   d3,d1
+                 subq.w  #1,d2
+                 bne.s   .on
+                 moveq   #0,d1                   ; the last slot's next is the
+ .on:            move.w  d1,BS_NEXT(a2)          ; first
+                 clr.w   BS_COUNT(a2)
+-                lea     FRAME_MAX(a2),a2
++                adda.w  d3,a2
+                 tst.w   d1
+                 bne.s   .slot
+                 move.b  WS_CLAIM+CL_CLAIMS(a6),WS_BUF+BF_CLAIMS(a6)
+diff -ruN --exclude=target base/68k/player/equates.S tree-bound/68k/player/equates.S
+--- base/68k/player/equates.S	2026-12-12 11:13:05
++++ tree-bound/68k/player/equates.S	2026-12-12 13:39:33
+@@ -620,6 +620,31 @@
+ FX_NEAR         equ     8*6
+ FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
+ 
++; A slot of a subtune (buffer.S, ymxr_bslot): FRAME_MAX's terms for the
++; paths of the subtune's frames. SB_FRAME is BS_CODE and the
++; frame's last instruction; SB_SYNC the writes of the frame's sync where
++; the tune syncs a voice; SB_CLAIMS the call of the register block and
++; eight entries of the claim list where the tune has one; FX_COPY where a
++; row starts copy from frame; FX_NEAR where G is not 0; and an effect's
++; longest path (ymxr_sbe) for each effect the tune runs. A slot is
++; SB_END bytes at least, the frame of the end of the tune.
++SB_FRAME        equ     BS_CODE+2
++SB_END          equ     BS_CODE+4
++SB_SYNC         equ     40+36
++SB_CLAIMS       equ     4+(8*6)
++; With the deferred start and the lookup, the window of a pending start
++; round a remap, and round a recut with the armed handler's places; an
++; arming through a mapping after a remap (FX_LONGEST's terms).
++                .if     YMXR_DEFER&YMXR_MAP
++SB_PENDL        equ     FX_REHOOK
++SB_PENDC        equ     FX_REHOOK+FX_XPL
++SB_ARML         equ     FX_REMAP+FX_REHOOK+FX_LOOK+24
++                .else
++SB_PENDL        equ     0
++SB_PENDC        equ     0
++SB_ARML         equ     0
++                .endif
++
+ ; The ring's block (BINARIES.md 2.12), past the claims block: a ring
+ ; header of 24 bytes, which init writes where the host passes none; the
+ ; claims as the frames the advance wrote leave them, which the select
+diff -ruN --exclude=target base/68k/test/emu/test_ymxr.py tree-bound/68k/test/emu/test_ymxr.py
+--- base/68k/test/emu/test_ymxr.py	2026-12-12 02:05:29
++++ tree-bound/68k/test/emu/test_ymxr.py	2026-12-12 13:29:12
+@@ -10331,6 +10331,30 @@
+                        length & 0xFFFF, near)
+ 
+ 
++def slot_bytes(tune, buffered, near):
++    """The bytes of a slot of the tune at G near on the buffered core, a
++    code and its symbols, as its init computes them (buffer.S,
++    ymxr_bslot), the rule a tool sizes a ring by: an effect's longest path,
++    the word of ymxr_sbe at bits 4 to 6 of the effects byte, in its second
++    half where the tune syncs a voice, for each effect the tune runs; then
++    SB_FRAME, SB_SYNC where the tune syncs a voice, SB_CLAIMS where it has
++    a claim list, FX_COPY where a row starts copy from frame and FX_NEAR
++    where G is not 0; SB_END at least."""
++    code, symbols = buffered
++    at = symbols["ymxr_sbe"] + 2 * ((tune.effects >> 4 & 7) + (8 if tune.syncs else 0))
++    size = equate("SB_FRAME", symbols) + bin(tune.effects & 15).count("1") \
++        * struct.unpack(">H", code[at:at + 2])[0]
++    if tune.syncs:
++        size += equate("SB_SYNC", symbols)
++    if tune.claim_list is not None:
++        size += equate("SB_CLAIMS", symbols)
++    if tune.effects & 0x80:
++        size += equate("FX_COPY", symbols)
++    if near:
++        size += equate("FX_NEAR", symbols)
++    return max(size, equate("SB_END", symbols))
++
++
+ def buffered_pair(path, work, plain, buffered, frames):
+     """A tune on the plain core and on the buffered core, each a code and
+     its symbols, after init of both: the tune read back and the two
+@@ -10368,14 +10392,20 @@
+         other = Machine(buffered[0], buffered[1], bound)
+     finally:
+         AREA_AFTER = False
+-    head = 0
++    head, near = 0, NEAR[0] if NEAR is not None and frames else 0
++    slot = slot_bytes(tune, buffered, near)
+     if frames:
+         head = BUFFERED_HEAD
+-        other.mu.mem_write(head, ring_header((frames + 1) * buffered[1]["FRAME_MAX"],
+-                                             host_length(tune.rate),
+-                                             NEAR[0] if NEAR is not None else 0))
++        other.mu.mem_write(head, ring_header((frames + 1) * slot, host_length(tune.rate),
++                                             near))
+     assert other.call("init", a0=FILE, a1=BUFFERED_WS, a3=head) == 0, \
+         "%s: the buffered core's init reports -1" % os.path.basename(path)
++    ring = BUFFERED_RING if frames else BUFFERED_WS + other.symbols["WS_BUF"] \
++        + other.symbols["BF_RING"]
++    assert other.word(ring + other.symbols["BS_NEXT"]) == slot, \
++        "%s: init divides the ring into slots of %d bytes, and the rule %d" % (
++            os.path.basename(path), other.word(ring + other.symbols["BS_NEXT"]), slot)
++    other.slot = slot
+     return tune, one, other
+ 
+ 
+@@ -10657,8 +10687,8 @@
+             break
+     assert watch.empty == at + 1, "%s: the ring in the workspace" % name
+     largest = max(largest, watch.largest)
+-    assert largest <= buffered[1]["FRAME_MAX"], \
+-        "%s: a slot of %d bytes, past FRAME_MAX" % (name, largest)
++    assert largest <= other.slot <= buffered[1]["FRAME_MAX"], \
++        "%s: a slot of %d bytes, past the subtune's %d" % (name, largest, other.slot)
+     return largest
+ 
+ 
