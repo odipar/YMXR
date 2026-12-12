@@ -1478,7 +1478,7 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 moveq   #3,d5
 .fx:
                 .if     YMXR_DEFER
-                tst.b   FX_PENDING(a2)          ; a deferred start (stage 4)
+                move.b  FX_PENDING(a2),d0       ; a deferred start (stage 4)
                 bne.w   .pend
 .marked:
                 .endif
@@ -1537,8 +1537,7 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 ; the switch in frame FX_PF, an event, and from that frame on the record
 ; the armed start's (ymxr_mperf). Otherwise ($FE) the start stays pending
 ; in the model.
-.pend:          move.b  FX_PENDING(a2),d0
-                cmp.b   #$FE,d0
+.pend:          cmp.b   #$FE,d0                 ; d0 FX_PENDING
                 bcc.s   .due                    ; predicted, or unpredictable
                 cmp.b   #$80,d0
                 bne.s   .left
@@ -1662,15 +1661,14 @@ ymxr_mpf:       tst.b   FX_AOK(a2)
                 beq.s   .known                  ; switch after frame n, PD
                 cmp.l   d1,d0                   ; for the next pass
                 bhi.w   .leave
-.known:         move.l  d0,FX_PD(a2)
-                move.l  d2,d3
+.known:         move.l  d0,FX_PD(a2)            ; d1 L, 0 where L has a
+                move.l  d2,d3                   ; fraction
                 subq.l  #1,d3
                 move.l  d3,FX_AS(a2)
                 neg.l   d4
                 move.l  d4,FX_AO(a2)
-                moveq   #0,d1                   ; q, by subtraction where it
-                move.w  WS_LW(a0),d1            ; is below 2 and L a whole
-                beq.s   .div                    ; number of cycles
+                tst.l   d1                      ; q, by subtraction where it
+                beq.s   .div                    ; is below 2 and L a whole
                 cmp.l   d1,d0
                 bcs.s   .now                    ; q 0
                 sub.l   d1,d0
@@ -1711,8 +1709,9 @@ ymxr_mpfl       equ     *
                 move.l  d2,d4
                 subq.l  #1,d4                   ; a
                 sub.l   FX_AS(a2),d4            ; r, a word at that pass
-                moveq   #0,d0
-                move.w  WS_LW(a0),d0
+                moveq   #0,d1
+                move.w  WS_LW(a0),d1            ; L, for .known
+                move.l  d1,d0
                 mulu    d4,d0                   ; r L
                 sub.l   FX_AO(a2),d0
                 move.l  d0,d4                   ; C
@@ -1924,7 +1923,26 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 bne.s   .copy
                 addq.w  #4,d1
                 bsr.w   ymxr_bnset
-.copy:          COPYARM a2
+                .if     (FX_FIRST2<>(FX_FIRST+4))|(FX_FIRST3<>(FX_FIRST+8))|(FX_ROWS<>(FX_FIRST+12))
+                .error  "the four longs the switch copies by movem are apart"
+                .endif
+.copy:          move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)    ; COPYARM, the
+                movem.l FX_FIRST+ARMOFF(a2),d0-d1/d3/a1     ; four longs
+                movem.l d0-d1/d3/a1,FX_FIRST(a2)            ; from FX_FIRST
+                movea.l d0,a5                               ; to FX_ROWS
+                .if     YMXR_MAP                            ; by movem and
+                move.b  FX_ALEVEL(a2),FX_LEVEL(a2)          ; the first in a5,
+                move.b  FX_AMAP(a2),FX_RUN(a2)              ; the cut's bit
+                move.b  FX_ACUT(a2),d0                      ; 7 cleared in
+                and.b   #$7F,d0                             ; a register
+                move.b  d0,FX_CRUN(a2)
+                .endif
+                move.w  FX_ABANK(a2),FX_BBANK(a2)
+                .if     YMXR_MAP
+                move.w  FX_BLOOK+ARMOFF(a2),FX_BLOOK(a2)
+                st      WS_CDIRTY(a0)
+                .endif
+                clr.b   FX_PENDING(a2)
                 clr.b   FX_MARK(a2)
                 moveq   #7,d1
                 and.b   FX_SELECT(a2),d1
@@ -1961,10 +1979,10 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 move.l  d1,FX_KEY(a2)           ; none (ymxr_mone)
 .kt:
                 .endif
-                movea.l FX_FIRST(a2),a1
-                move.l  DT_REPEAT-DT_PAYLOAD(a1),d1
-                cmp.l   DT_ROWS-DT_PAYLOAD(a1),d1
+                move.l  DT_REPEAT-DT_PAYLOAD(a5),d1     ; a5 FX_FIRST
+                cmp.l   DT_ROWS-DT_PAYLOAD(a5),d1
                 bne.w   .back                   ; the source repeats
+                movea.l a5,a1
                 move.b  FX_SHAPE(a2),d4         ; R: the header's for the
                 bmi.w   .back                   ; general handler, and the
                 beq.s   .r                      ; record's for the others
@@ -2101,8 +2119,11 @@ ymxr_mloop:     tst.l   d3
                 divu    d3,d0
                 bvs.s   .wide
                 clr.w   d0
-                swap    d0                      ; D modulo P
-                bra.s   .mod
+                swap    d0                      ; D modulo P, Z where 0
+                beq.s   .back
+                sub.l   d0,d3
+                move.l  d3,d0
+                rts
 .wide:          divu    d5,d0                   ; D over T, and D modulo T:
                 bvs.s   .slow                   ; D modulo P is the first
                 movea.l d0,a1                   ; modulo the loop's rows,
@@ -2462,13 +2483,13 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ; threshold of the count appended, FX_PD over P' rounded up: at a call up
 ; to G late a count above it is read after the tick. Otherwise the record
 ; is as the arming left it, and the next advance's pass computes the
-; switch (ymxr_mpf), as at G 0. a3 the record, d6 the effect; d0, d3 to
-; d7, a1, a4 and a5 clobbered.
-ymxr_bnarm:     moveq   #7,d5
-                and.b   FX_ASEL(a3),d5          ; the running prescaler
-                beq.s   .far
-                tst.b   FX_AOK(a3)
+; switch (ymxr_mpf), as at G 0. A branch of the arming enters it, a3 the
+; record and d6 the effect, and it ends at the arming's end
+; (ymxr_armdone): d0, d3 to d7, a1, a4 and a5 clobbered, d1 kept.
+ymxr_bnarm:     tst.b   FX_AOK(a3)
                 beq.s   .far                    ; the anchor unknown
+                moveq   #7,d5                   ; the running prescaler, not
+                and.b   FX_ASEL(a3),d5          ; 0 at an arming
                 moveq   #0,d4
                 move.b  FX_AC(a3),d4
                 subq.b  #1,d4                   ; the count, 256 for 0
@@ -2483,9 +2504,11 @@ ymxr_bnarm:     moveq   #7,d5
                 sub.w   d5,d0
                 cmp.w   d7,d0
                 bcs.s   .far                    ; T less P' below G: the hook
-                move.l  WS_LEFT(a0),d3
-                or.l    #$FF000000,d3
-                add.l   WS_NEXT(a0),d3          ; a
+                move.l  WS_LEFT(a0),d3          ; a: minus the frames to the
+                swap    d3                      ; next event, the low 24 bits
+                ext.w   d3                      ; with the sign of bit 23,
+                swap    d3                      ; and that event's frame
+                add.l   WS_NEXT(a0),d3
                 sub.l   FX_AS(a3),d3            ; r
                 cmp.l   #65535,d3
                 bhi.s   .far
@@ -2495,24 +2518,23 @@ ymxr_bnarm:     moveq   #7,d5
 .c:             sub.l   FX_AO(a3),d3            ; C
                 sub.l   d7,d3                   ; less G
                 ble.s   .exact
-                move.l  d3,d0                   ; C - G modulo T: its high
-                clr.w   d0                      ; word's remainder, then
-                swap    d0                      ; the low word's, where the
-                cmp.w   d4,d0                   ; high word is T or more
-                bcs.s   .one
-                divu    d4,d0
-                move.w  d3,d0
-                bra.s   .rem
-.one:           move.l  d3,d0
-.rem:           divu    d4,d0
-                clr.w   d0
+                move.l  d3,d0                   ; C - G modulo T, in one
+                divu    d4,d0                   ; division where the
+                bvs.s   .two                    ; quotient is a word
+.rem:           clr.w   d0
                 swap    d0
                 beq.s   .exact                  ; a tick at C - G
                 sub.l   d4,d0
                 add.l   d7,d0
                 add.l   d7,d0
                 bpl.s   .exact                  ; the next at most 2 G on
-.far:           rts
+.far:           bra.w   ymxr_armdone
+.two:           clr.w   d0                      ; otherwise the high word's
+                swap    d0                      ; remainder, then the low
+                divu    d4,d0                   ; word's
+                move.w  d3,d0
+                divu    d4,d0
+                bra.s   .rem
 .part:          move.l  d3,d0                   ; L with a fraction
                 movem.l d1-d2,-(sp)
                 bsr.w   ymxr_mtimes             ; d1 its cycles, d2.w the
@@ -2541,15 +2563,22 @@ ymxr_bnarm:     moveq   #7,d5
                 sub.l   d3,d0                   ; PD'
                 bcc.s   .pd
                 neg.l   d0                      ; past the first pass: the
-                movem.l d1/d3/d5,-(sp)          ; loop
-                move.l  FX_AR(a3),d3
-                add.l   a5,d3
-                sub.l   a1,d3                   ; E + 1 - RR
-                move.l  d4,d5
+                movea.l d1,a4                   ; loop, d1 and d3 in a4 and
+                move.l  FX_AR(a3),d1            ; a5, P' in the high word of
+                add.l   a5,d1                   ; d5 and T in the low
+                sub.l   a1,d1
+                movea.l d3,a5
+                move.l  d1,d3                   ; E + 1 - RR
+                swap    d5
+                move.w  d4,d5
                 bsr.w   ymxr_mloop
-                movem.l (sp)+,d1/d3/d5
-                bcc.s   .pd
-.out:           rts
+                bcs.s   .out
+                exg     a4,d1
+                exg     a5,d3
+                clr.w   d5
+                swap    d5
+                bra.s   .pd
+.out:           bra.w   ymxr_armdone
 .early:         neg.l   d3                      ; C - G at most 0: m T less
                 add.l   d3,d0                   ; C - G
                 bcs.s   .out
@@ -2583,7 +2612,7 @@ ymxr_bnarm:     moveq   #7,d5
                 lsl.b   #3,d6
                 move.b  d6,(a6)+                ; the effect's offset
                 move.b  d4,(a6)+                ; the threshold
-                rts
+                bra.w   ymxr_armdone
                 .endif
 
 ; The model at init (ymxr_bring), a6 and a0 the workspace and a3 the
@@ -4082,6 +4111,51 @@ BCSOME_READ     equ     BCSOME_SIZE-6
 ymxr_bcopywide: cmp.l   #-7,d0
                 beq.s   ymxr_bcopystart
                 bra.w   ymxr_widestart
+ymxr_bcfx:      dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3   ; each record past
+                                                        ; WS_FX
+; One column's values of a start of copy from frame (ymxr_bcopystart),
+; those of EWDATA (emits.S) where the loop cell is the place at row 0:
+; the register the map names for the slot, then the column's place, a4
+; and FV_STRIDE bytes a column, as the place and as the loop cell, and
+; into the effect's record. a2 the target's row of the map, a5 the
+; handler, a3 the record; d4 and d5 clobbered.
+                .if     FV_STRIDE<>14
+                .error  "BCDATA multiplies by 14 as 16 less 2"
+                .endif
+                .macro  BCDATA  ptr,first,at
+                move.b  \at(a2),d4              ; the register it selects
+                move.w  d4,(a6)+
+                moveq   #0,d5
+                move.b  \at+1(a2),d5            ; the column this slot writes,
+                move.w  d5,d4                   ; 14 bytes a column from
+                lsl.w   #4,d5                   ; column 0: 16 times it less
+                add.w   d4,d4                   ; 2 times it
+                sub.w   d4,d5
+                add.l   a4,d5                   ; the place at row 0, kept for
+                move.l  d5,\first(a3)           ; the place's reset
+                .if     YMXR_PCREL
+                sub.w   a5,d5
+                sub.w   #\ptr,d5
+                move.w  d5,(a6)+                ; the place and the loop cell
+                move.w  d5,(a6)+
+                .else
+                move.l  d5,(a6)+
+                move.l  d5,(a6)+
+                .endif
+                .endm
+; This effect's handler of the kind of table a5, in the bank of an armed
+; start. d4 clobbered.
+                .macro  BCINST
+                move.w  d6,d4
+                add.w   d4,d4
+                adda.w  (a5,d4.w),a5
+                .if     YMXR_DEFER
+                tst.b   WS_ARMING(a0)
+                beq.s   .bank\~
+                adda.w  FX_ABANK-ARMOFF(a3),a5
+.bank\~:
+                .endif
+                .endm
 
 ; A start of copy from frame on effect d4, as ymxr_copystart makes it: the
 ; call of ymxr_pw0 and its values appended to the frame's code at a6, the
@@ -4095,9 +4169,9 @@ ymxr_bcopywide: cmp.l   #-7,d0
 ymxr_bcopystart:
                 movem.l d6/a2,-(sp)             ; the effect, and the slot
                 move.w  d4,d6
-                mulu    #FX_SIZE,d4
+                add.w   d4,d4
                 lea     WS_FX(a0),a3
-                adda.w  d4,a3                   ; the effect's record
+                adda.w  ymxr_bcfx(pc,d4.w),a3   ; the effect's record
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)
                 beq.s   .rec
@@ -4119,11 +4193,14 @@ ymxr_bcopystart:
 ; place, the loop cell and the last row's place, all one row.
                 move.b  d5,FX_BSEL(a3)
                 lea     ymxr_at_counted(pc),a5
-                bsr.w   .instance
+                BCINST
                 move.l  a5,(a6)+                ; the handler
                 move.l  #(TICKC_CELL<<16)|((-BW_BLOCK)&$FFFF),(a6)+
                 move.w  d5,(a6)+                ; the register
-                mulu    #FV_STRIDE,d5
+                move.w  d5,d4                   ; FV_STRIDE times it, 16
+                lsl.w   #4,d5                   ; less 2 times it
+                add.w   d4,d4
+                sub.w   d4,d5
                 adda.w  d5,a4                   ; its frame value
                 move.l  a4,FX_FIRST(a3)
                 move.l  a4,d5
@@ -4156,12 +4233,12 @@ ymxr_bcopystart:
                 cmp.b   #21,d5
                 bhi.w   .two
                 lea     ymxr_at_countedthree(pc),a5 ; setVoice and setBuzzer
-                bsr.w   .instance
+                BCINST
                 move.l  a5,(a6)+
                 move.l  #(TWCT_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),(a6)+
-                EWDATA  TWCT_PTR3,FX_FIRST3,4
-                EWDATA  TWCT_PTR2,FX_FIRST2,2
-                EWDATA  TWCT_PTR1,FX_FIRST,0
+                BCDATA  TWCT_PTR3,FX_FIRST3,4
+                BCDATA  TWCT_PTR2,FX_FIRST2,2
+                BCDATA  TWCT_PTR1,FX_FIRST,0
                 move.w  #LOOPW,(a6)+
                 move.w  #TWCT_LASTP,(a6)+
                 .if     YMXR_PCREL
@@ -4170,11 +4247,11 @@ ymxr_bcopystart:
                 move.b  #6,FX_SHAPE(a3)
                 bra.s   .last
 .two:           lea     ymxr_at_envelope(pc),a5 ; setTone, setNoise and
-                bsr.w   .instance               ; setEnvelope
+                BCINST                          ; setEnvelope
                 move.l  a5,(a6)+
                 move.l  #(TWC_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
-                EWDATA  TWC_PTR2,FX_FIRST2,2
-                EWDATA  TWC_PTR1,FX_FIRST,0
+                BCDATA  TWC_PTR2,FX_FIRST2,2
+                BCDATA  TWC_PTR1,FX_FIRST,0
                 move.w  #LOOPW,(a6)+
                 move.w  #TWC_LASTP,(a6)+
                 .if     YMXR_PCREL
@@ -4194,18 +4271,6 @@ ymxr_bcopystart:
                 move.w  (a2,d6.w),(a6)+         ; timer
                 movem.l (sp)+,d6/a2
                 moveq   #1,d0                   ; NZ: several columns' return
-                rts
-; This effect's handler of the kind of table a5, in the bank of an
-; armed start. d4 clobbered.
-.instance:      move.w  d6,d4
-                add.w   d4,d4
-                adda.w  (a5,d4.w),a5
-                .if     YMXR_DEFER
-                tst.b   WS_ARMING(a0)
-                beq.s   .bank
-                adda.w  FX_ABANK-ARMOFF(a3),a5
-.bank:
-                .endif
                 rts
 
 ; ymxr_cxon of the buffered player, at the advance: the test of one

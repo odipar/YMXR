@@ -285,14 +285,15 @@ ymxr_widereset:
 ; ymxr_widestart below after it, appended to the frame's code, which
 ; reads the row the place is at at play. The registers on entry and
 ; return are those of ymxr_widestart, and a2 is kept.
-ymxr_widestart:
+ymxr_wfx:       dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3   ; each record past
+ymxr_widestart:                                         ; WS_FX
                 addq.l  #1,d0                   ; -1: a source of one row, at
                 beq.w   .one                    ; any columns
                 movem.l d6/a2,-(sp)             ; the effect, and the slot
                 move.w  d4,d6
-                mulu    #FX_SIZE,d4
+                add.w   d4,d4
                 lea     WS_FX(a0),a3
-                adda.w  d4,a3                   ; the effect's record
+                adda.w  ymxr_wfx(pc,d4.w),a3    ; the effect's record
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; an arming writes the mirror
                 beq.s   .rec                    ; (deferred.S, ymxr_arm)

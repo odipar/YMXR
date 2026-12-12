@@ -23,11 +23,10 @@ ymxr_take:      COPYARM a3
 ; d5 is 1 the start is dropped, and ymxr_pdrop and the effect's
 ; installer appended. d4 the effect, kept. Z where no start is pending
 ; after it. a3 the record; a5 clobbered.
-ymxr_pend:      move.w  d4,-(sp)
-                mulu    #FX_SIZE,d4
+ymxr_pend:      add.w   d4,d4
                 lea     WS_FX(a0),a3
-                adda.w  d4,a3                   ; its record
-                move.w  (sp)+,d4
+                adda.w  ymxr_afx(pc,d4.w),a3    ; its record
+                lsr.w   #1,d4
                 tst.w   d5
                 beq.s   .done                   ; left pending
                 ECALL   ymxr_pdrop
@@ -39,6 +38,17 @@ ymxr_pend:      move.w  d4,-(sp)
                 clr.b   FX_PENDING(a3)
 .done:          tst.b   FX_PENDING(a3)
                 rts
+; Each effect's record past WS_FX, in reach of ymxr_arm's index.
+ymxr_afx:       dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3
+; The effect's handler of the table at a5, in the bank FX_ABANK,
+; appended and in a5 (ymxr_arm).
+                .macro  AHANDLER
+                move.w  d6,d5
+                add.w   d5,d5
+                adda.w  (a5,d5.w),a5
+                adda.w  FX_ABANK(a3),a5
+                move.l  a5,(a6)+
+                .endm
 
 ; Arm a deferred start on a running timer (SPEC.md 4.8), as the frame
 ; above does, into the window below. d1 the count column, d2 the control
@@ -56,9 +66,9 @@ ymxr_pend:      move.w  d4,-(sp)
 ; window, at play with interrupts as they are.
 ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 move.w  d4,d6                   ; the effect
-                mulu    #FX_SIZE,d4
+                add.w   d4,d4
                 lea     WS_FX(a0),a3
-                adda.w  d4,a3                   ; its record
+                adda.w  ymxr_afx(pc,d4.w),a3    ; its record
                 tst.b   FX_PENDING(a3)
                 bne.s   .live                   ; replaced: the hook stays
                 lea     ymxr_park(pc),a4        ; no source connected before
@@ -148,7 +158,7 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 .endif
                 move.l  d3,FX_APLACE(a3)
                 .if     YMXR_MAP
-                tst.b   FX_CUT(a3)              ; under a cut 1 to 127, the
+                tst.w   d4                      ; under a cut 1 to 127, the
                 bne.w   .xarm                   ; counted kind
                 tst.b   FX_AMAP(a3)             ; a source that steps a place,
                 beq.s   .ident                  ; through a transformation
@@ -179,15 +189,20 @@ ymxr_arm_look2  equ     *
 .ident:
                 .endif
 ; The window's head, then the start's writer and its values, the
-; handler in the bank FX_ABANK and the place at FX_APLACE.
+; handler in the bank FX_ABANK and the place at FX_APLACE. a1 is the
+; effect's timer in ymxr_timers up to the window's end (.single).
                 ECALL   ymxr_parm
-                bsr.w   .vector
+                lea     ymxr_timers(pc),a1
+                move.w  d6,d5
+                lsl.w   #3,d5
+                adda.w  d5,a1
+                move.w  (a1),(a6)+              ; its vector's word address
                 tst.l   d0
                 bmi.s   .shaped
 ; the general handler: the target, the place and the loop cell
                 ECALL   ymxr_pga
                 lea     ymxr_at_tick(pc),a5
-                bsr.w   .handler
+                AHANDLER
                 moveq   #0,d5
                 move.b  FX_TARGET(a3),d5
                 move.w  d5,(a6)+
@@ -215,10 +230,8 @@ ymxr_arm_look2  equ     *
                 .endif
                 clr.b   FX_SHAPE+ARMOFF(a3)
                 .if     YMXR_MAP
-                moveq   #0,d5                   ; the model: the identity's
-                move.b  FX_TARGET(a3),d5        ; handler and its register
-                move.w  d5,FX_BLOOK+ARMOFF(a3)
-                .endif
+                move.w  d5,FX_BLOOK+ARMOFF(a3)  ; the model: the identity's
+                .endif                          ; handler and the target
                 bra.w   .single
 .shaped:        addq.l  #1,d0
                 bne.w   .notsq
@@ -227,7 +240,7 @@ ymxr_arm_look2  equ     *
 ; armed mapping, and row 0's, which the switch makes the record's
                 ECALL   ymxr_ps0
                 lea     ymxr_at_square(pc),a5
-                bsr.w   .handler
+                AHANDLER
                 move.b  FX_TARGET(a3),(a6)+
                 move.b  (a4),d5
                 move.b  1(a4),d0
@@ -274,7 +287,7 @@ ymxr_arm_look2  equ     *
 ; mapping
                 ECALL   ymxr_pone
                 lea     ymxr_at_one(pc),a5
-                bsr.w   .handler
+                AHANDLER
                 move.b  FX_TARGET(a3),(a6)+
                 .if     YMXR_MAP
                 move.b  (a4),d0
@@ -295,10 +308,12 @@ ymxr_arm_look2  equ     *
                 move.b  (a4),(a6)+
                 .endif
                 move.b  #1,FX_SHAPE+ARMOFF(a3)
-.single:        bsr.w   .vector                 ; which the writer aims
+.single:        move.w  (a1),(a6)+              ; which the writer aims
                 move.l  a4,FX_FIRST+ARMOFF(a3)
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS+ARMOFF(a3)
-                bra.s   .armed
+                ECALL   ymxr_ptail
+                movea.l a1,a5
+                bra.s   .tail
 ; a source of several columns, or counted: widestart into the mirror, at
 ; the bank and the row above
 .wide:          subq.l  #1,d0                   ; the tag as a start passes it
@@ -314,18 +329,21 @@ ymxr_arm_wide   equ     *
 ; first arming the hook, which the next advance's pass reads (buffer.S,
 ; ymxr_mpf).
 .armed:         ECALL   ymxr_ptail
-                bsr.w   .vector
+                lea     ymxr_timers(pc),a5
+                move.w  d6,d5
+                lsl.w   #3,d5
+                adda.w  d5,a5                   ; the effect's timer
+.tail:          move.w  (a5),(a6)+
                 lea     ymxr_timers(pc),a4
                 adda.w  4(a5),a4                ; the effect's installer
                 move.l  a4,(a6)+
                 move.b  d7,(a6)+                ; the count
                 move.b  FX_SELECT(a3),d5
-                move.b  7(a5),d0
-                and.b   #$7F,d0
-                lsl.b   d0,d5                   ; at the timer's bits
-                move.b  d5,(a6)+
-                move.w  #INST_SEL,d5
-                tst.b   7(a5)
+                move.b  7(a5),d0                ; the shift, bit 7 set where
+                lsl.b   d0,d5                   ; the timer shares its register:
+                move.b  d5,(a6)+                ; at the timer's bits, the
+                move.w  #INST_SEL,d5            ; count of lsl.b d0's bits 0
+                tst.b   d0                      ; to 5
                 bpl.s   .alone
                 move.w  #INSTS_SEL,d5
 .alone:         move.w  d5,(a6)+
@@ -335,16 +353,64 @@ ymxr_arm_wide   equ     *
                 move.w  #$4E71,d5               ; a nop: the stop runs
 .reset:         move.w  d5,(a6)+
                 tst.b   FX_PENDING(a3)
-                bne.s   .kept
-                bsr.w   ymxr_bhook
+                bne.w   .kept
+; The hook of the first arming, appended: the address of the word at the
+; head of the path of the running handler that ends its source, the
+; branch to its stub, a word other than 0 where the handler is a square,
+; whose other row the hook's eori reads (SQ_HMASK), and the offset of the
+; record's FX_HOOKW in the workspace, where the window keeps the branch
+; for the stop (ticks.S, UNHOOK). The running handler is the model's
+; (ymxr_bshapes), in the bank FX_BBANK; with the lookup, where the model
+; has a lookup instance (FX_BLOOK), that instance, and the word of its
+; kind (lookup_kinds.S, ymxr_hooks).
+                move.b  FX_SHAPE(a3),d5
+                .if     YMXR_MAP
+                bmi.s   .hshape                 ; a square and one row run
+                cmp.b   #1,d5                   ; the identity's handler
+                beq.s   .hshape
+                tst.b   FX_BLOOK(a3)
+                beq.s   .hshape
+                move.w  d6,d5
+                bsr.w   ymxr_brun               ; a5 the instance
+                bsr.w   ymxr_kindof             ; d0 its kind
+                lea     ymxr_hooks(pc),a4
+                add.w   d0,d0
+                add.w   d0,d0
+                adda.w  d0,a4
+                bra.s   .hsite
+.hshape:
+                .endif
+                ext.w   d5
+                add.w   d5,d5
+                lea     ymxr_bshapes(pc),a5
+                adda.w  2(a5,d5.w),a5
+                move.w  d6,d0
+                add.w   d0,d0
+                adda.w  (a5,d0.w),a5
+                adda.w  FX_BBANK(a3),a5         ; the running handler
+                add.w   d5,d5
+                lea     ymxr_bhooks+4(pc),a4
+                adda.w  d5,a4
+.hsite:         move.w  (a4)+,d0
+                lea     0(a5,d0.w),a5
+                move.l  a5,(a6)+                ; the word's address
+                move.w  (a4),(a6)+              ; the branch
+                moveq   #0,d0                   ; d5 below 0 for a square
+                tst.w   d5
+                smi     d0
+                move.w  d0,(a6)+
+                move.w  a3,d0
+                sub.w   a0,d0
+                add.w   #FX_HOOKW,d0
+                move.w  d0,(a6)+
                 move.b  #$80,FX_PENDING(a3)     ; armed: the next advance's
                 addq.b  #4,WS_LEFT(a0)          ; pass predicts the switch,
                 clr.b   FX_MARK(a3)             ; which replaces the halt
                 tst.w   WS_G(a0)                ; or where G is not 0, the
-                beq.s   .done                   ; arming (#473, decision 1)
-                bsr.w   ymxr_bnarm
-                bra.s   .done
+                beq.s   .done                   ; arming (#473, decision 1),
+                bra.w   ymxr_bnarm              ; which ends at ymxr_armdone
 .kept:          clr.l   (a6)+                   ; the hook stays
+ymxr_armdone    equ     *
 .done:          movem.l (sp)+,d3/d6-d7/a1
                 moveq   #0,d0
                 rts
@@ -361,7 +427,6 @@ ymxr_arm_wide   equ     *
                 bsr.w   ymxr_bkarm
                 sf      WS_ARMING(a0)
                 bra.w   .armed
-                .endif
 ; The vector's word address appended, out of the effect's timer, a5.
 .vector:        lea     ymxr_timers(pc),a5
                 move.w  d6,d5
@@ -369,14 +434,7 @@ ymxr_arm_wide   equ     *
                 adda.w  d5,a5
                 move.w  (a5),(a6)+
                 rts
-; The effect's handler of the table at a5, in the bank FX_ABANK,
-; appended and in a5.
-.handler:       move.w  d6,d5
-                add.w   d5,d5
-                adda.w  (a5,d5.w),a5
-                adda.w  FX_ABANK(a3),a5
-                move.l  a5,(a6)+
-                rts
+                .endif
 
 ; The stop's write-back of a hook (ticks.S, UNHOOK), the effect d1 and
 ; a6 the workspace: where the word at the site of the installer's last
@@ -400,60 +458,6 @@ ymxr_bunhook:   move.l  a2,-(sp)
 .no:            movea.l (sp)+,a2
                 rts
 
-; The hook of an arming (ymxr_arm), appended: the address of the word at
-; the head of the path of the running handler that ends its source, the
-; branch to its stub, a word other than 0 where the handler is a square,
-; whose other row the hook's eori reads (SQ_HMASK), and the offset of
-; the record's FX_HOOKW in the workspace, where the window keeps the
-; branch for the stop (ticks.S, UNHOOK). The running handler is the
-; model's (ymxr_bshapes), in the bank FX_BBANK; with the lookup, where
-; the model has a lookup instance (FX_BLOOK), that instance, and the word
-; of its kind (lookup_kinds.S, ymxr_hooks). a3 the record, d6 the
-; effect; d0, d5, a4 and a5 clobbered, and with the lookup d1 and d3.
-ymxr_bhook:
-                .if     YMXR_MAP
-                tst.b   FX_SHAPE(a3)            ; a square and one row run
-                bmi.s   .shape                  ; the identity's handler
-                cmp.b   #1,FX_SHAPE(a3)
-                beq.s   .shape
-                tst.b   FX_BLOOK(a3)
-                beq.s   .shape
-                move.w  d6,d5
-                bsr.w   ymxr_brun               ; a5 the instance
-                bsr.w   ymxr_kindof             ; d0 its kind
-                lea     ymxr_hooks(pc),a4
-                add.w   d0,d0
-                add.w   d0,d0
-                adda.w  d0,a4
-                bra.s   .site
-.shape:
-                .endif
-                move.b  FX_SHAPE(a3),d5
-                ext.w   d5
-                add.w   d5,d5
-                lea     ymxr_bshapes(pc),a5
-                adda.w  2(a5,d5.w),a5
-                move.w  d6,d0
-                add.w   d0,d0
-                adda.w  (a5,d0.w),a5
-                adda.w  FX_BBANK(a3),a5         ; the running handler
-                add.w   d5,d5
-                lea     ymxr_bhooks+4(pc),a4
-                adda.w  d5,a4
-.site:          move.w  (a4)+,d0
-                pea     0(a5,d0.w)
-                move.l  (sp)+,(a6)+             ; the word's address
-                move.w  (a4),(a6)+              ; the branch
-                clr.w   (a6)
-                tst.b   FX_SHAPE(a3)
-                bpl.s   .flag
-                st      (a6)
-.flag:          addq.l  #2,a6
-                move.l  a3,d0
-                sub.l   a0,d0
-                add.w   #FX_HOOKW,d0
-                move.w  d0,(a6)+
-                rts
 ; Each shape's hook from -1 (ymxr_bshapes): the offset of the word in
 ; the handler and the branch.
 ymxr_bhooks:    dc.w    SQ_LAST,SQ_HOOKW        ; -1
