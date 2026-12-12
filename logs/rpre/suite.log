@@ -1,0 +1,343 @@
+?   	github.com/odipar/ymxr/go/binaries	[no test files]
+ok  	github.com/odipar/ymxr/go/check	(cached)
+?   	github.com/odipar/ymxr/go/cmd/ym-to-ymxr	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ym-to-ymxs	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-bind	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-check	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-layout	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-multi	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-prg	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-sndh	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-trace	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-check	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-csv-to-json	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-json-to-csv	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-merge	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-to-prg	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-to-sndh	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-to-ymxr	[no test files]
+?   	github.com/odipar/ymxr/go/convert	[no test files]
+ok  	github.com/odipar/ymxr/go/flags	(cached)
+ok  	github.com/odipar/ymxr/go/help	(cached)
+?   	github.com/odipar/ymxr/go/internal/built	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymtoymxr	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymtoymxs	[no test files]
+ok  	github.com/odipar/ymxr/go/internal/cli/ymxrbind	(cached)
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrcheck	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrlayout	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrmulti	[no test files]
+ok  	github.com/odipar/ymxr/go/internal/cli/ymxrprg	(cached)
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrsndh	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrtrace	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxscheck	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxscsvtojson	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxsjsontocsv	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxsmerge	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxstoprg	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxstosndh	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxstoymxr	[no test files]
+?   	github.com/odipar/ymxr/go/report	[no test files]
+ok  	github.com/odipar/ymxr/go/schema	(cached)
+ok  	github.com/odipar/ymxr/go/sndh	(cached)
+ok  	github.com/odipar/ymxr/go/trace	(cached)
+?   	github.com/odipar/ymxr/go/wasm	[no test files]
+?   	github.com/odipar/ymxr/go/ym	[no test files]
+ok  	github.com/odipar/ymxr/go/ymxr	(cached)
+YMXR_sndh.bin                          15028 bytes
+YMXR_sndh.pieces                         127 pieces, 355 fields
+YMXR_sndh-perf.bin                     16908 bytes
+YMXR_sndh-perf.pieces                    127 pieces, 448 fields
+YMXR_sndh-lean.bin                     14286 bytes
+YMXR_sndh-lean.pieces                    126 pieces, 353 fields
+YMXR_sndh-perf-lean.bin                16166 bytes
+YMXR_sndh-perf-lean.pieces               126 pieces, 446 fields
+YMXR_sndh-abs.bin                      14686 bytes
+YMXR_sndh-abs.pieces                     126 pieces, 350 fields
+YMXR_sndh-perf-abs.bin                 16566 bytes
+YMXR_sndh-perf-abs.pieces                126 pieces, 443 fields
+YMXR_sndh-lean-abs.bin                 13944 bytes
+YMXR_sndh-lean-abs.pieces                125 pieces, 348 fields
+YMXR_sndh-perf-lean-abs.bin            15824 bytes
+YMXR_sndh-perf-lean-abs.pieces           125 pieces, 441 fields
+YMXR_sndh-defer.bin                    19974 bytes
+YMXR_sndh-defer.pieces                   167 pieces, 502 fields
+YMXR_sndh-perf-defer.bin               23518 bytes
+YMXR_sndh-perf-defer.pieces              167 pieces, 679 fields
+YMXR_sndh-lean-defer.bin               18600 bytes
+YMXR_sndh-lean-defer.pieces              166 pieces, 500 fields
+YMXR_sndh-perf-lean-defer.bin          22144 bytes
+YMXR_sndh-perf-lean-defer.pieces         166 pieces, 677 fields
+YMXR_sndh-abs-defer.bin                19812 bytes
+YMXR_sndh-abs-defer.pieces               166 pieces, 497 fields
+YMXR_sndh-perf-abs-defer.bin           23356 bytes
+YMXR_sndh-perf-abs-defer.pieces          166 pieces, 674 fields
+YMXR_sndh-lean-abs-defer.bin           18438 bytes
+YMXR_sndh-lean-abs-defer.pieces          165 pieces, 495 fields
+YMXR_sndh-perf-lean-abs-defer.bin      21982 bytes
+YMXR_sndh-perf-lean-abs-defer.pieces     165 pieces, 672 fields
+YMXR_sndh-map.bin                      34212 bytes
+YMXR_sndh-map.pieces                     248 pieces, 851 fields
+YMXR_sndh-perf-map.bin                 38828 bytes
+YMXR_sndh-perf-map.pieces                248 pieces, 1029 fields
+YMXR_sndh-lean-map.bin                 33362 bytes
+YMXR_sndh-lean-map.pieces                247 pieces, 849 fields
+YMXR_sndh-perf-lean-map.bin            37954 bytes
+YMXR_sndh-perf-lean-map.pieces           247 pieces, 1027 fields
+YMXR_sndh-abs-map.bin                  33660 bytes
+YMXR_sndh-abs-map.pieces                 247 pieces, 846 fields
+YMXR_sndh-perf-abs-map.bin             38532 bytes
+YMXR_sndh-perf-abs-map.pieces            247 pieces, 1024 fields
+YMXR_sndh-lean-abs-map.bin             33066 bytes
+YMXR_sndh-lean-abs-map.pieces            246 pieces, 844 fields
+YMXR_sndh-perf-lean-abs-map.bin        37658 bytes
+YMXR_sndh-perf-lean-abs-map.pieces       246 pieces, 1022 fields
+YMXR_sndh-defer-map.bin                47210 bytes
+YMXR_sndh-defer-map.pieces               370 pieces, 1174 fields
+YMXR_sndh-perf-defer-map.bin           55778 bytes
+YMXR_sndh-perf-defer-map.pieces          370 pieces, 1516 fields
+YMXR_sndh-lean-defer-map.bin           45592 bytes
+YMXR_sndh-lean-defer-map.pieces          369 pieces, 1172 fields
+YMXR_sndh-perf-lean-defer-map.bin      54160 bytes
+YMXR_sndh-perf-lean-defer-map.pieces     369 pieces, 1514 fields
+YMXR_sndh-abs-defer-map.bin            46648 bytes
+YMXR_sndh-abs-defer-map.pieces           369 pieces, 1169 fields
+YMXR_sndh-perf-abs-defer-map.bin       55470 bytes
+YMXR_sndh-perf-abs-defer-map.pieces      369 pieces, 1511 fields
+YMXR_sndh-lean-abs-defer-map.bin       45284 bytes
+YMXR_sndh-lean-abs-defer-map.pieces      368 pieces, 1167 fields
+YMXR_sndh-perf-lean-abs-defer-map.bin  53852 bytes
+YMXR_sndh-perf-lean-abs-defer-map.pieces   368 pieces, 1509 fields
+YMXR_sndh-cb.bin                       15666 bytes
+YMXR_sndh-cb.pieces                      128 pieces, 368 fields
+YMXR_sndh-perf-cb.bin                  17546 bytes
+YMXR_sndh-perf-cb.pieces                 128 pieces, 461 fields
+YMXR_sndh-lean-cb.bin                  14948 bytes
+YMXR_sndh-lean-cb.pieces                 128 pieces, 368 fields
+YMXR_sndh-perf-lean-cb.bin             16828 bytes
+YMXR_sndh-perf-lean-cb.pieces            128 pieces, 461 fields
+YMXR_sndh-abs-cb.bin                   15324 bytes
+YMXR_sndh-abs-cb.pieces                  127 pieces, 363 fields
+YMXR_sndh-perf-abs-cb.bin              17204 bytes
+YMXR_sndh-perf-abs-cb.pieces             127 pieces, 456 fields
+YMXR_sndh-lean-abs-cb.bin              14606 bytes
+YMXR_sndh-lean-abs-cb.pieces             127 pieces, 363 fields
+YMXR_sndh-perf-lean-abs-cb.bin         16486 bytes
+YMXR_sndh-perf-lean-abs-cb.pieces        127 pieces, 456 fields
+YMXR_sndh-defer-cb.bin                 21000 bytes
+YMXR_sndh-defer-cb.pieces                169 pieces, 519 fields
+YMXR_sndh-perf-defer-cb.bin            24544 bytes
+YMXR_sndh-perf-defer-cb.pieces           169 pieces, 696 fields
+YMXR_sndh-lean-defer-cb.bin            19650 bytes
+YMXR_sndh-lean-defer-cb.pieces           169 pieces, 519 fields
+YMXR_sndh-perf-lean-defer-cb.bin       23194 bytes
+YMXR_sndh-perf-lean-defer-cb.pieces      169 pieces, 696 fields
+YMXR_sndh-abs-defer-cb.bin             20838 bytes
+YMXR_sndh-abs-defer-cb.pieces            168 pieces, 514 fields
+YMXR_sndh-perf-abs-defer-cb.bin        24382 bytes
+YMXR_sndh-perf-abs-defer-cb.pieces       168 pieces, 691 fields
+YMXR_sndh-lean-abs-defer-cb.bin        19488 bytes
+YMXR_sndh-lean-abs-defer-cb.pieces       168 pieces, 514 fields
+YMXR_sndh-perf-lean-abs-defer-cb.bin   23032 bytes
+YMXR_sndh-perf-lean-abs-defer-cb.pieces   168 pieces, 691 fields
+YMXR_sndh-map-cb.bin                   35136 bytes
+YMXR_sndh-map-cb.pieces                  250 pieces, 878 fields
+YMXR_sndh-perf-map-cb.bin              39798 bytes
+YMXR_sndh-perf-map-cb.pieces             251 pieces, 1059 fields
+YMXR_sndh-lean-map-cb.bin              34310 bytes
+YMXR_sndh-lean-map-cb.pieces             250 pieces, 878 fields
+YMXR_sndh-perf-lean-map-cb.bin         38948 bytes
+YMXR_sndh-perf-lean-map-cb.pieces        251 pieces, 1059 fields
+YMXR_sndh-abs-map-cb.bin               35096 bytes
+YMXR_sndh-abs-map-cb.pieces              249 pieces, 873 fields
+YMXR_sndh-perf-abs-map-cb.bin          39246 bytes
+YMXR_sndh-perf-abs-map-cb.pieces         250 pieces, 1054 fields
+YMXR_sndh-lean-abs-map-cb.bin          33758 bytes
+YMXR_sndh-lean-abs-map-cb.pieces         249 pieces, 873 fields
+YMXR_sndh-perf-lean-abs-map-cb.bin     38396 bytes
+YMXR_sndh-perf-lean-abs-map-cb.pieces    250 pieces, 1054 fields
+YMXR_sndh-defer-map-cb.bin             48186 bytes
+YMXR_sndh-defer-map-cb.pieces            373 pieces, 1205 fields
+YMXR_sndh-perf-defer-map-cb.bin        56784 bytes
+YMXR_sndh-perf-defer-map-cb.pieces       373 pieces, 1550 fields
+YMXR_sndh-lean-defer-map-cb.bin        46592 bytes
+YMXR_sndh-lean-defer-map-cb.pieces       373 pieces, 1205 fields
+YMXR_sndh-perf-lean-defer-map-cb.bin   55190 bytes
+YMXR_sndh-perf-lean-defer-map-cb.pieces   373 pieces, 1550 fields
+YMXR_sndh-abs-defer-map-cb.bin         51206 bytes
+YMXR_sndh-abs-defer-map-cb.pieces        372 pieces, 1200 fields
+YMXR_sndh-perf-abs-defer-map-cb.bin    56988 bytes
+YMXR_sndh-perf-abs-defer-map-cb.pieces   372 pieces, 1545 fields
+YMXR_sndh-lean-abs-defer-map-cb.bin    46540 bytes
+YMXR_sndh-lean-abs-defer-map-cb.pieces   372 pieces, 1200 fields
+YMXR_sndh-perf-lean-abs-defer-map-cb.bin 55394 bytes
+YMXR_sndh-perf-lean-abs-defer-map-cb.pieces   372 pieces, 1545 fields
+YMXR_sndh-buf.bin                      18510 bytes
+YMXR_sndh-buf.pieces                     127 pieces, 408 fields
+YMXR_sndh-perf-buf.bin                 20398 bytes
+YMXR_sndh-perf-buf.pieces                127 pieces, 501 fields
+YMXR_sndh-abs-buf.bin                  18292 bytes
+YMXR_sndh-abs-buf.pieces                 126 pieces, 403 fields
+YMXR_sndh-perf-abs-buf.bin             20180 bytes
+YMXR_sndh-perf-abs-buf.pieces            126 pieces, 496 fields
+YMXR_sndh-defer-buf.bin                26472 bytes
+YMXR_sndh-defer-buf.pieces               167 pieces, 589 fields
+YMXR_sndh-perf-defer-buf.bin           30024 bytes
+YMXR_sndh-perf-defer-buf.pieces          167 pieces, 766 fields
+YMXR_sndh-abs-defer-buf.bin            26442 bytes
+YMXR_sndh-abs-defer-buf.pieces           166 pieces, 584 fields
+YMXR_sndh-perf-abs-defer-buf.bin       29994 bytes
+YMXR_sndh-perf-abs-defer-buf.pieces      166 pieces, 761 fields
+YMXR_sndh-map-buf.bin                  45002 bytes
+YMXR_sndh-map-buf.pieces                 248 pieces, 1046 fields
+YMXR_sndh-perf-map-buf.bin             49628 bytes
+YMXR_sndh-perf-map-buf.pieces            248 pieces, 1224 fields
+YMXR_sndh-abs-map-buf.bin              44500 bytes
+YMXR_sndh-abs-map-buf.pieces             247 pieces, 1041 fields
+YMXR_sndh-perf-abs-map-buf.bin         49382 bytes
+YMXR_sndh-perf-abs-map-buf.pieces        247 pieces, 1219 fields
+YMXR_sndh-defer-map-buf.bin            62494 bytes
+YMXR_sndh-defer-map-buf.pieces           369 pieces, 1421 fields
+YMXR_sndh-perf-defer-map-buf.bin       71072 bytes
+YMXR_sndh-perf-defer-map-buf.pieces      369 pieces, 1763 fields
+YMXR_sndh-abs-defer-map-buf.bin        61984 bytes
+YMXR_sndh-abs-defer-map-buf.pieces       368 pieces, 1416 fields
+YMXR_sndh-perf-abs-defer-map-buf.bin   70816 bytes
+YMXR_sndh-perf-abs-defer-map-buf.pieces   368 pieces, 1758 fields
+YMXR_sndh-cb-buf.bin                   19148 bytes
+YMXR_sndh-cb-buf.pieces                  128 pieces, 421 fields
+YMXR_sndh-perf-cb-buf.bin              21036 bytes
+YMXR_sndh-perf-cb-buf.pieces             128 pieces, 514 fields
+YMXR_sndh-abs-cb-buf.bin               18930 bytes
+YMXR_sndh-abs-cb-buf.pieces              127 pieces, 416 fields
+YMXR_sndh-perf-abs-cb-buf.bin          20818 bytes
+YMXR_sndh-perf-abs-cb-buf.pieces         127 pieces, 509 fields
+YMXR_sndh-defer-cb-buf.bin             27498 bytes
+YMXR_sndh-defer-cb-buf.pieces            169 pieces, 606 fields
+YMXR_sndh-perf-defer-cb-buf.bin        31050 bytes
+YMXR_sndh-perf-defer-cb-buf.pieces       169 pieces, 783 fields
+YMXR_sndh-abs-defer-cb-buf.bin         27468 bytes
+YMXR_sndh-abs-defer-cb-buf.pieces        168 pieces, 601 fields
+YMXR_sndh-perf-abs-defer-cb-buf.bin    31020 bytes
+YMXR_sndh-perf-abs-defer-cb-buf.pieces   168 pieces, 778 fields
+YMXR_sndh-map-cb-buf.bin               45926 bytes
+YMXR_sndh-map-cb-buf.pieces              250 pieces, 1073 fields
+YMXR_sndh-perf-map-cb-buf.bin          50598 bytes
+YMXR_sndh-perf-map-cb-buf.pieces         251 pieces, 1254 fields
+YMXR_sndh-abs-map-cb-buf.bin           45936 bytes
+YMXR_sndh-abs-map-cb-buf.pieces          249 pieces, 1068 fields
+YMXR_sndh-perf-abs-map-cb-buf.bin      50096 bytes
+YMXR_sndh-perf-abs-map-cb-buf.pieces     250 pieces, 1249 fields
+YMXR_sndh-defer-map-cb-buf.bin         63470 bytes
+YMXR_sndh-defer-map-cb-buf.pieces        372 pieces, 1452 fields
+YMXR_sndh-perf-defer-map-cb-buf.bin    72078 bytes
+YMXR_sndh-perf-defer-map-cb-buf.pieces   372 pieces, 1797 fields
+YMXR_sndh-abs-defer-map-cb-buf.bin     66542 bytes
+YMXR_sndh-abs-defer-map-cb-buf.pieces    371 pieces, 1447 fields
+YMXR_sndh-perf-abs-defer-map-cb-buf.bin 72334 bytes
+YMXR_sndh-perf-abs-defer-map-cb-buf.pieces   371 pieces, 1792 fields
+YMXR_prg.bin                            2042 bytes
+YMXR_prg-mixed.bin                      2016 bytes
+YMXR_clock.bin                           130 bytes
+[INFO] Scanning for projects...
+[INFO] 
+[INFO] ----------------------------< org.ymx:ymxr >----------------------------
+[INFO] Building ymxr 0.39.0
+[INFO]   from pom.xml
+[INFO] --------------------------------[ jar ]---------------------------------
+[INFO] 
+[INFO] --- resources:3.3.1:resources (default-resources) @ ymxr ---
+[INFO] Copying 16 resources from go/help to target/classes/org/ymxr/help
+[INFO] 
+[INFO] --- compiler:3.13.0:compile (default-compile) @ ymxr ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- exec:3.5.0:exec (binaries) @ ymxr ---
+[INFO] skipping execute as per configuration
+[INFO] 
+[INFO] --- resources:3.3.1:testResources (default-testResources) @ ymxr ---
+[INFO] skip non existing resourceDirectory /Users/rapido/git/YMXR-473-r4/src/test/resources
+[INFO] 
+[INFO] --- compiler:3.13.0:testCompile (default-testCompile) @ ymxr ---
+[INFO] Nothing to compile - all classes are up to date.
+[INFO] 
+[INFO] --- surefire:3.5.2:test (default-test) @ ymxr ---
+[INFO] Using auto detected provider org.apache.maven.surefire.junitplatform.JUnitPlatformProvider
+[INFO] 
+[INFO] -------------------------------------------------------
+[INFO]  T E S T S
+[INFO] -------------------------------------------------------
+[INFO] Running org.ymxr.FilterTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 7.401 s -- in org.ymxr.FilterTest
+[INFO] Running org.ymxr.ConformanceTest
+[INFO] Tests run: 8, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.913 s -- in org.ymxr.ConformanceTest
+[INFO] Running org.ymxr.SlotTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 13.25 s -- in org.ymxr.SlotTest
+[INFO] Running org.ymxr.WriterTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in org.ymxr.WriterTest
+[INFO] Running org.ymxr.MultiTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.102 s -- in org.ymxr.MultiTest
+[INFO] Running org.ymxr.YmxsTest
+[INFO] Tests run: 40, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2.454 s -- in org.ymxr.YmxsTest
+[INFO] Running org.ymxr.BinariesTest
+[INFO] Tests run: 51, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.328 s -- in org.ymxr.BinariesTest
+[INFO] Running org.ymxr.CutTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.022 s -- in org.ymxr.CutTest
+[INFO] Running org.ymxr.WasmTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 208.6 s -- in org.ymxr.WasmTest
+[INFO] Running org.ymxr.CopyTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.016 s -- in org.ymxr.CopyTest
+[INFO] Running org.ymxr.ClaimsTest
+[INFO] Tests run: 12, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.012 s -- in org.ymxr.ClaimsTest
+[INFO] Running org.ymxr.HouseStyleTest
+[INFO] Tests run: 18, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 1.363 s -- in org.ymxr.HouseStyleTest
+[INFO] Running org.ymxr.SyncTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.034 s -- in org.ymxr.SyncTest
+[INFO] Running org.ymxr.RigCallsTest
+[INFO] Tests run: 111, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 2127 s -- in org.ymxr.RigCallsTest
+[INFO] Running org.ymxr.MappedTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.040 s -- in org.ymxr.MappedTest
+[INFO] Running org.ymxr.PlayerTest
+[INFO] Tests run: 9, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.194 s -- in org.ymxr.PlayerTest
+[INFO] Running org.ymxr.ReachTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 41.74 s -- in org.ymxr.ReachTest
+[INFO] Running org.ymxr.TickedTest
+[INFO] Tests run: 5, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.490 s -- in org.ymxr.TickedTest
+[INFO] Running org.ymxr.BufferedDocTest
+[INFO] Tests run: 7, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.030 s -- in org.ymxr.BufferedDocTest
+[INFO] Running org.ymxr.ConversionTest
+[INFO] Tests run: 29, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 11.02 s -- in org.ymxr.ConversionTest
+[INFO] Running org.ymxr.GlossaryTest
+[INFO] Tests run: 1, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in org.ymxr.GlossaryTest
+[INFO] Running org.ymxr.ReportTest
+[INFO] Tests run: 11, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 5.565 s -- in org.ymxr.ReportTest
+[INFO] Running org.ymxr.BuiltTunesTest
+[INFO] Tests run: 2, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.002 s -- in org.ymxr.BuiltTunesTest
+[INFO] Running org.ymxr.SizesTest
+[INFO] Tests run: 4, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 4.528 s -- in org.ymxr.SizesTest
+[INFO] Running org.ymxr.KeptTest
+[INFO] Tests run: 13, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.029 s -- in org.ymxr.KeptTest
+[INFO] Running org.ymxr.ParityTest
+[INFO] Tests run: 53, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 232.9 s -- in org.ymxr.ParityTest
+[INFO] Running org.ymxr.ConsistencyTest
+[INFO] Tests run: 36, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.264 s -- in org.ymxr.ConsistencyTest
+[INFO] Running org.ymxr.LinkTest
+[INFO] Tests run: 17, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.684 s -- in org.ymxr.LinkTest
+[INFO] Running org.ymxr.SetRingsTest
+[INFO] Tests run: 10, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 3.300 s -- in org.ymxr.SetRingsTest
+[INFO] Running org.ymxr.PlacesTest
+[INFO] Tests run: 3, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.978 s -- in org.ymxr.PlacesTest
+[INFO] Running org.ymxr.BinariesConformanceTest
+[INFO] Tests run: 6, Failures: 0, Errors: 0, Skipped: 0, Time elapsed: 0.015 s -- in org.ymxr.BinariesConformanceTest
+[INFO] 
+[INFO] Results:
+[INFO] 
+[INFO] Tests run: 507, Failures: 0, Errors: 0, Skipped: 0
+[INFO] 
+[INFO] ------------------------------------------------------------------------
+[INFO] BUILD SUCCESS
+[INFO] ------------------------------------------------------------------------
+[INFO] Total time:  44:29 min
+[INFO] Finished at: 2026-12-12T23:28:38+01:00
+[INFO] ------------------------------------------------------------------------
+suite: 507 tests, 0 skipped
+exit 0, 2780 s

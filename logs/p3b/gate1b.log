@@ -1,0 +1,11 @@
+ticked-plain           PASS    3s  
+ticked-defer           PASS    3s  
+ticked-map             PASS   44s  
+ticked-map-defer       PASS   42s  
+ticked-abs             PASS    4s  
+ticked-abs-defer       PASS    3s  
+ticked-abs-map         PASS   43s  
+ticked-abs-map-defer   PASS   43s  
+near-map-defer         PASS   21s  
+advance-map-defer      PASS   18s  
+quick gate: 0 cells failing, 224s

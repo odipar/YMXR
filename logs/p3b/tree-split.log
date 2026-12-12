@@ -1,0 +1,90 @@
+tune                                plain   most    adv   most   play   most    sum   most
+chambers.ymxr                        1172   3830   1342   3986    245    522  35.4%  12.7%
+circus.ymxr                          1164   1824   1318   1952    342    498  42.6%  34.3%
+claims.ymxr                          2913   3754   2995   3876    897   1112  33.6%  32.9%
+copy-from-frame.ymxr                 3272   4762   3768   5490    576   1022  32.8%  36.7%
+counted.ymxr                         1806   5852   2036   6562    308   1658  29.8%  40.5%
+cut.ymxr                             1958   2750   2178   3094    378    490  30.5%  30.3%
+cuts.ymxr                            3362   5400   3847   5596    488    866  28.9%  11.7%
+deferred.ymxr                        1314   3996   1671   4480    251    868  46.3%  25.9%
+envelope-counted.ymxr                 968   3022   1156   3386    201    708  40.2%  35.5%
+envelope.ymxr                         965   2928   1153   3284    200    692  40.3%  35.8%
+fine-zero.ymxr                       1086   2998   1264   3178    200    498  34.7%  12.2%
+four-timers.ymxr                     1694   4516   1893   5188    230   1630  25.4%  51.0%
+mapped.ymxr                          2293   6256   2613   7768    393   1406  31.1%  46.6%
+plays-once.ymxr                       824   1036    992   1164    342    498  61.8%  60.4%
+preempt.ymxr                         1664   4092   1936   5450    344    724  37.0%  48.5%
+retune.ymxr                          1421   2838   1583   2998    311    534  33.2%  16.4%
+sync-copies.ymxr                     6533   9292   5993   8858   1005   1906   7.1%  15.8%
+sync-even.ymxr                       3295   6140   2993   5694    872   1650  17.3%  19.1%
+sync-heads.ymxr                      5296   8688   5020   8130    980   1906  13.3%  15.5%
+sync-start-copies.ymxr               7300  11498   6712  11476   1346   2736  10.4%  20.0%
+sync-starts.ymxr                     5491   8390   4974   7422   1284   2648  14.0%  18.0%
+sync-targets.ymxr                    6441   8688   6074   8130   1373   1906  15.6%  15.5%
+sync-volume.ymxr                     3976   6888   3890   6656    563   1554  12.0%  19.2%
+sync.ymxr                            4248   6842   4493   7114    493   1170  17.4%  16.5%
+synergy.ymxr                         1998   4678   2255   5008    418   1044  33.8%  28.6%
+turrican-2.ymxr                      1526   4130   1660   5044    484    832  40.5%  28.7%
+turrican.ymxr                        1553   4420   1851   5068    298    808  38.4%  22.4%
+voices.ymxr                          1510   7922   1725   8600    228   2162  29.3%  35.8%
+wrong-version.ymxr                 left out: the binder rejects it
+Big - Samantha Fox Strip Poker 6.y   1086   2998   1264   3178    200    498  34.7%  12.2%
+Chambers of Shaolin 5 - you blew i   1172   3830   1342   3986    245    522  35.4%  12.7%
+Circus Attractions  2.ym             1164   1824   1318   1952    342    498  42.6%  34.3%
+DBA 2.ym                             1514   4124   1728   4360    321    738  35.4%  12.4%
+DBA 5.ym                             1608   3830   1822   4114    325    714  33.5%  23.2%
+Digidrum preempt, built.ym           1664   4092   1936   5450    344    724  37.0%  48.5%
+Retrigger retune, built.ym           1421   2838   1583   2998    311    534  33.2%  16.4%
+Synergy Credits.ym                   1998   4678   2255   5008    418   1044  33.8%  28.6%
+Turrican - world 4-3.ym              1553   4420   1851   5068    298    808  38.4%  22.4%
+Turrican 2 - world completed 1.ym    1526   4130   1660   5044    484    832  40.5%  28.7%
+capture.ym                           1290   3698   1457   3842    267    498  33.6%  14.8%
+z3.ymxr                              2715   5254   4330   8560    514   1156  78.4%  67.8%
+p9.ymxr                              1060   2604   2298   5956    240    490 139.4% 140.1%
+p10.ymxr                             1108   2604   2360   6460    274    702 137.7% 175.0%
+q1.ymxr                               939   1984   2167   5032    213    438 153.5% 163.0%
+q10.ymxr                              952   1984   1972   5326    226    438 130.9% 187.5%
+q11.ymxr                             1177   2954   2405   6468    298    704 129.7% 142.8%
+q12.ymxr                             1035   2224   2599   4764    273    562 177.4% 124.2%
+q2.ymxr                               911   1984   2180   4598    213    438 162.5% 141.9%
+q3.ymxr                               918   1984   1516   4764    213    438  88.5% 151.3%
+q4.ymxr                               926   1984   1612   4524    216    438  97.4% 140.8%
+q5.ymxr                               918   1984   1516   4764    213    438  88.5% 151.3%
+q6.ymxr                              1217   2704   2539   6506    240    490 128.3% 154.1%
+q7.ymxr                              1167   2852   2143   4948    235    666 103.8%  80.6%
+q8.ymxr                               966   2058   1942   5676    241    562 126.0% 203.1%
+q9.ymxr                              1020   2182   2463   5654    267    526 167.7% 183.2%
+F: 366 cycles, the least over 51739 frames of the tunes without code and without a register write, the most 3958
+four-timers.ymxr                   2302 cycles over at most, past F + 40%, 2172
+mapped.ymxr                        2918 cycles over at most, past F + 40%, 2868
+z3.ymxr                            2129 cycles over on average, past F + 25%, 1045
+z3.ymxr                            3560 cycles over at most, past F + 40%, 2468
+p9.ymxr                            1478 cycles over on average, past F + 25%, 631
+p9.ymxr                            3648 cycles over at most, past F + 40%, 1408
+p10.ymxr                           1526 cycles over on average, past F + 25%, 643
+p10.ymxr                           4558 cycles over at most, past F + 40%, 1408
+q1.ymxr                            1441 cycles over on average, past F + 25%, 601
+q1.ymxr                            3234 cycles over at most, past F + 40%, 1160
+q10.ymxr                           1246 cycles over on average, past F + 25%, 604
+q10.ymxr                           3720 cycles over at most, past F + 40%, 1160
+q11.ymxr                           1526 cycles over on average, past F + 25%, 660
+q11.ymxr                           4218 cycles over at most, past F + 40%, 1548
+q12.ymxr                           1837 cycles over on average, past F + 25%, 625
+q12.ymxr                           2762 cycles over at most, past F + 40%, 1256
+q2.ymxr                            1481 cycles over on average, past F + 25%, 594
+q2.ymxr                            2816 cycles over at most, past F + 40%, 1160
+q3.ymxr                            812 cycles over on average, past F + 25%, 595
+q3.ymxr                            3002 cycles over at most, past F + 40%, 1160
+q4.ymxr                            902 cycles over on average, past F + 25%, 598
+q4.ymxr                            2794 cycles over at most, past F + 40%, 1160
+q5.ymxr                            812 cycles over on average, past F + 25%, 595
+q5.ymxr                            3002 cycles over at most, past F + 40%, 1160
+q6.ymxr                            1561 cycles over on average, past F + 25%, 670
+q6.ymxr                            4166 cycles over at most, past F + 40%, 1448
+q7.ymxr                            1211 cycles over on average, past F + 25%, 658
+q7.ymxr                            2298 cycles over at most, past F + 40%, 1507
+q8.ymxr                            1218 cycles over on average, past F + 25%, 608
+q8.ymxr                            4180 cycles over at most, past F + 40%, 1189
+q9.ymxr                            1710 cycles over on average, past F + 25%, 621
+q9.ymxr                            3998 cycles over at most, past F + 40%, 1239
+-split: 54 tunes, 1 left out, F 366 cycles: 37 within F + 25% of the plain call on average and F + 40% at most; past the bound: four-timers.ymxr, mapped.ymxr, p10.ymxr, p9.ymxr, q1.ymxr, q10.ymxr, q11.ymxr, q12.ymxr, q2.ymxr, q3.ymxr, q4.ymxr, q5.ymxr, q6.ymxr, q7.ymxr, q8.ymxr, q9.ymxr, z3.ymxr

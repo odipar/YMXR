@@ -1,0 +1,19 @@
+tune                                plain   most    adv   most   play   most    sum   most
+deferred.ymxr                        1314   3996   1659   4452    251    868  45.3%  24.5%
+mapped.ymxr                          2293   6256   2597   7702    393   1406  30.4%  45.6%
+cut.ymxr                             1980   2772   2248   3492    378    490  32.6%  43.7%
+cuts.ymxr                            3362   5400   3716   5540    488    866  25.0%  11.7%
+copy-from-frame.ymxr                 3351   4892   3994   6032    576   1022  36.4%  44.2%
+sync.ymxr                            4248   6842   4449   7086    493   1170  16.4%  16.5%
+sync-copies.ymxr                     6533   9292   5958   8854   1005   1906   6.6%  15.8%
+F: 366 cycles, the least over 4252 frames of the tunes without code and without a register write, the most 2986
+copy-from-frame.ymxr               1219 cycles over on average, 15 past F + 25%, 1204, within the tolerance of 100
+| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 251 | 868 | 1,659 | 4,452 |
+| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 393 | 1,406 | 2,597 | 7,702 |
+| cut | -defer -map | 3,000 | 1,980 | 2,772 | 378 | 490 | 2,248 | 3,492 |
+| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 488 | 866 | 3,716 | 5,540 |
+| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 576 | 1,022 | 3,994 | 6,032 |
+| sync | -defer -map | 3,000 | 4,248 | 6,842 | 493 | 1,170 | 4,449 | 7,086 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,005 | 1,906 | 5,958 | 8,854 |
+7 tunes, 0 left out, F 366 cycles: 6 within F + 25% of the plain call on average and F + 40% at most, 1 within the tolerance of 100 cycles past it: copy-from-frame.ymxr
+exit 0, 40 s

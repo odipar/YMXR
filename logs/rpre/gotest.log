@@ -1,0 +1,46 @@
+?   	github.com/odipar/ymxr/go/binaries	[no test files]
+ok  	github.com/odipar/ymxr/go/check	0.148s
+?   	github.com/odipar/ymxr/go/cmd/ym-to-ymxr	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ym-to-ymxs	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-bind	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-check	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-layout	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-multi	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-prg	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-sndh	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxr-trace	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-check	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-csv-to-json	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-json-to-csv	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-merge	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-to-prg	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-to-sndh	[no test files]
+?   	github.com/odipar/ymxr/go/cmd/ymxs-to-ymxr	[no test files]
+?   	github.com/odipar/ymxr/go/convert	[no test files]
+ok  	github.com/odipar/ymxr/go/flags	0.274s
+ok  	github.com/odipar/ymxr/go/help	0.379s
+?   	github.com/odipar/ymxr/go/internal/built	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymtoymxr	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymtoymxs	[no test files]
+ok  	github.com/odipar/ymxr/go/internal/cli/ymxrbind	0.502s
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrcheck	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrlayout	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrmulti	[no test files]
+ok  	github.com/odipar/ymxr/go/internal/cli/ymxrprg	0.668s
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrsndh	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxrtrace	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxscheck	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxscsvtojson	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxsjsontocsv	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxsmerge	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxstoprg	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxstosndh	[no test files]
+?   	github.com/odipar/ymxr/go/internal/cli/ymxstoymxr	[no test files]
+?   	github.com/odipar/ymxr/go/report	[no test files]
+ok  	github.com/odipar/ymxr/go/schema	0.812s
+ok  	github.com/odipar/ymxr/go/sndh	1.598s
+ok  	github.com/odipar/ymxr/go/trace	1.035s
+?   	github.com/odipar/ymxr/go/wasm	[no test files]
+?   	github.com/odipar/ymxr/go/ym	[no test files]
+ok  	github.com/odipar/ymxr/go/ymxr	1.126s
+go test -count=1 exit 0, 2 s

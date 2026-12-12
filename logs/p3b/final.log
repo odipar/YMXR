@@ -1,0 +1,13 @@
+base map done
+base map defer done
+base near done
+tree map done
+tree map defer done
+tree near done
+q6.ymxr                            2206 cycles over at most, past F + 40%, 1448
+-split: 54 tunes, 1 left out, F 366 cycles: 47 within F + 25% of the plain call on average and F + 40% at most; past the bound: p10.ymxr, p9.ymxr, q1.ymxr, q2.ymxr, q4.ymxr, q6.ymxr, z3.ymxr
+base split done
+q9.ymxr                            3998 cycles over at most, past F + 40%, 1239
+-split: 54 tunes, 1 left out, F 366 cycles: 37 within F + 25% of the plain call on average and F + 40% at most; past the bound: four-timers.ymxr, mapped.ymxr, p10.ymxr, p9.ymxr, q1.ymxr, q10.ymxr, q11.ymxr, q12.ymxr, q2.ymxr, q3.ymxr, q4.ymxr, q5.ymxr, q6.ymxr, q7.ymxr, q8.ymxr, q9.ymxr, z3.ymxr
+tree split done
+all done

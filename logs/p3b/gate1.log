@@ -1,0 +1,12 @@
+static 160s: compared 131, differing or failing 0; bvar failing 0; reachall 0; padfar 0 in 32 of 32; disp8: scanned 160, with an operand out of range or failing 0
+ticked-plain           PASS    4s  
+ticked-defer           PASS    2s  
+ticked-map             FAIL   44s  -ticked: p1.ymxr
+ticked-map-defer       FAIL   43s  -ticked: p1.ymxr
+ticked-abs             PASS    3s  
+ticked-abs-defer       PASS    4s  
+ticked-abs-map         FAIL   42s  -ticked: p1.ymxr
+ticked-abs-map-defer   PASS   43s  
+near-map-defer         PASS   21s  
+advance-map-defer      PASS   17s  
+quick gate: 3 cells failing, 383s
