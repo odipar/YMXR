@@ -4,7 +4,7 @@
 ; descriptor:
 ;
 ;   +4   'YMXT'
-;   +8   the descriptor's version, 1
+;   +8   the descriptor's version, 4, and 5 for a mixed-rate file
 ;   +10  the subtunes, a word
 ;   +12  flags, a word: bit 0 is zero; bit 1 plays from the VBL, which
 ;        the tool sets where the SNDH file's clock tag names the VBL,
@@ -21,13 +21,18 @@
 ;        counts
 ;   +28  the timer's rate, a word: the ticks a row is counted against
 ;   +30  the ring's bytes, a long, where bit 3 of the flags is set
+;   +34  the frame's length from Timer C in MFP cycles, a long, where bit
+;        3 of the flags is set
 ;
 ; With bit 3 of the flags set, the SNDH file's core is buffered
 ; (BINARIES.md 2.12): the ring of the bytes at +30 is the program's BSS,
 ; which the tool sizes to the ring and two bytes more, so the ring begins
-; on an even address; the program passes its header to init with the
-; magic, and its key loop calls the advance init returns, which fills the
-; ring ahead of play.
+; on an even address, and the program's data is a word a subtune, its G
+; (BINARIES.md 4.11). Before each init the program writes into the ring's
+; header the frame's length of the clock it plays from, the PAL VBL's
+; 49,100.24 MFP cycles or the length at +34, and the subtune's G; it
+; passes the header to init with the magic, and its key loop calls the
+; advance init returns, which fills the ring ahead of play.
 ;
 ; The machine is claimed under Supexec: the VBL vector, the four
 ; timers' vectors and the enable, mask and control registers kept, every
@@ -62,7 +67,12 @@ Getrez          equ     4
 Cconws          equ     9
 Pterm0          equ     0
 Supexec         equ     38
+P_DBASE         equ     16                      ; the basepage's data address
 P_BBASE         equ     24                      ; the basepage's BSS address
+; A PAL VBL in MFP cycles: 2,457,600 times the 160,256 CPU cycles of a
+; frame over the CPU's 8,021,247 a second, 49,100 and 15,729/65,536.
+PAL_VBL         equ     49100
+PAL_VBLF        equ     15729
 VBL             equ     $70
 SPACE           equ     $39
 ESC             equ     $01
@@ -99,9 +109,9 @@ SAYING_LESS     equ     16
 stub:           bra.w   main
                 dc.b    'YMXT'
                 .if     ^^defined YMXR_MIXED
-                dc.w    3
+                dc.w    5
                 .else
-                dc.w    2
+                dc.w    4
                 .endif
 subtunes:       dc.w    1
 flags:          dc.w    0
@@ -113,9 +123,12 @@ counted:        dc.w    192                     ; the count, 0 for 256
 ticked:         dc.w    200                     ; the timer's rate, a row a
                                                 ; count of it
 ring:           dc.l    0                       ; the ring's bytes, flag bit 3
+length:         dc.l    0                       ; Timer C's frame, flag bit 3
 
-main:           movea.l 4(sp),a0                ; the basepage's BSS: the
-                move.l  P_BBASE(a0),d0          ; ring, on an even address
+main:           movea.l 4(sp),a0                ; the basepage's data, G a
+                lea     gs(pc),a1               ; subtune, and its BSS: the
+                move.l  P_DBASE(a0),(a1)        ; ring, on an even address
+                move.l  P_BBASE(a0),d0
                 addq.l  #1,d0
                 and.b   #$FE,d0
                 lea     ring_head(pc),a0
@@ -568,10 +581,8 @@ ikbd:           btst    #1,$FFFFFC00.w
                 rts
 
 ; d0.w the subtune: the one playing stopped, this one started and its
-; clock armed, at level 7. The VBL where bit 1 of the flags word is set,
-; and where bit 2 is set and the display is colour at 50 Hz: the
-; shifter's resolution low or medium, bit 1 of $FF8260 clear, and bit 1
-; of the sync mode at $FF820A set. Timer C otherwise.
+; clock armed, at level 7: the VBL or Timer C, as clock below reads the
+; flags word and the display.
 start:
                 lea     playing(pc),a0
                 move.w  d0,(a0)
@@ -579,6 +590,7 @@ start:
                 clr.w   waiting-playing(a0)     ; drops a number half typed
                 lea     over(pc),a0
                 clr.b   (a0)
+                bsr     clock
                 lea     sndh(pc),a0
                 jsr     4(a0)                   ; exit: skipped where none plays
                 btst    #3,flags+1(pc)
@@ -587,9 +599,28 @@ start:
                 bra.s   .inited
 ; The ring's header in a4 with the magic in d1 and d2, a0 to a3 -1 for no
 ; callbacks, and the advance's address kept from a0, or -1 where init
-; reads no tune.
+; reads no tune. Before init the header has the frame's length of the
+; clock, 0 for 2,457,600 over each subtune's rate in a mixed-rate file,
+; and the subtune's G, the word d0 counts to in the program's data.
 .ring:          movem.l d1-d2/a0-a5,-(sp)
                 movea.l a0,a5
+                lea     ring_head+16(pc),a4
+                .if     ^^defined YMXR_MIXED
+                clr.l   (a4)+
+                clr.w   (a4)+
+                .else
+                move.l  length(pc),(a4)+        ; Timer C's
+                clr.w   (a4)+
+                btst    #0,vbled(pc)
+                beq.s   .g
+                move.l  #PAL_VBL,-6(a4)
+                move.w  #PAL_VBLF,-2(a4)
+.g:
+                .endif
+                movea.l gs(pc),a1
+                move.w  d0,d1
+                add.w   d1,d1
+                move.w  -2(a1,d1.w),(a4)
                 move.l  #$594D5852,d1           ; 'YMXR'
                 move.l  d1,d2
                 movea.w #-1,a0
@@ -605,15 +636,9 @@ start:
                 lea     done(pc),a0
                 clr.b   (a0)
                 move.l  rows(pc),rows_left-done(a0)
-                btst    #1,flags+1(pc)
-                bne.s   .vbl
-                btst    #2,flags+1(pc)
+                btst    #0,vbled(pc)
                 beq.s   .timer
-                btst    #1,$FFFF8260.w          ; set in high resolution
-                bne.s   .timer
-                btst    #1,$FFFF820A.w          ; clear at 60 Hz
-                beq.s   .timer
-.vbl:           lea     vbl_first(pc),a0
+                lea     vbl_first(pc),a0
                 move.l  a0,VBL.w
                 rts
 .timer:         lea     timer_c(pc),a0          ; Timer C at 200 Hz, and the
@@ -628,6 +653,26 @@ start:
                 bclr    #5,$FFFFFA0D.w
                 bset    #5,$FFFFFA09.w
                 bset    #5,$FFFFFA15.w
+                rts
+
+; The clock of a start into vbled: 1 where the program plays from the
+; VBL, where bit 1 of the flags word is set, and where bit 2 is set and
+; the display is colour at 50 Hz: the shifter's resolution low or medium,
+; bit 1 of $FF8260 clear, and bit 1 of the sync mode at $FF820A set; 0
+; for Timer C. Every register kept.
+clock:          move.l  a0,-(sp)
+                lea     vbled(pc),a0
+                move.b  #1,(a0)
+                btst    #1,flags+1(pc)
+                bne.s   .out
+                btst    #2,flags+1(pc)
+                beq.s   .timer
+                btst    #1,$FFFF8260.w          ; set in high resolution
+                bne.s   .timer
+                btst    #1,$FFFF820A.w          ; clear at 60 Hz
+                bne.s   .out
+.timer:         clr.b   (a0)
+.out:           movea.l (sp)+,a0
                 rts
 
 ; The main loop's share of a buffered core: the advance called for as
@@ -775,8 +820,11 @@ reports:        dc.b    7,5,2,2,2,2,6,2,1,1     ; the bytes after $F6 to $FF
 saved:          dcb.b   28,0
 ring_head:      dc.l    0,0                     ; the ring's first byte and
                 dc.w    0,0                     ; bytes, the read and write
-                dc.w    0,0                     ; indices, the busy byte
+                dc.w    0,0                     ; indices, the busy byte, the
+                dc.l    0                       ; frame's length in MFP
+                dc.w    0,0                     ; cycles and 1/65,536, and G
 advance:        dc.l    -1                      ; the advance init returned
+gs:             dc.l    0                       ; the program's data
 rows_left:      dc.l    0
 accumulated:    dc.w    0
 playing:        dc.w    1
@@ -787,5 +835,6 @@ line:           dcb.b   LINE_WIDE,0
 done:           dc.b    0
 over:           dc.b    0
 busy:           dc.b    0
+vbled:          dc.b    0
                 .even
 sndh:

@@ -38,7 +38,7 @@ ymxr_k_defer:   dc.w    $000F
 ymxr_at_\kind:  dc.w    \{first}0-ymxr_at_\kind,\{first}1-ymxr_at_\kind
                 dc.w    \{first}2-ymxr_at_\kind,\{first}3-ymxr_at_\kind
                 .endm
-                .if     YMXR_DEFER|YMXR_MAP
+                .if     YMXR_DEFER|YMXR_MAP|YMXR_BUFFERED
                 AT      tick,ymxr_tick
                 AT      square,ymxr_sq
                 AT      one,ymxr_one

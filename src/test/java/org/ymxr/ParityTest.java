@@ -1009,31 +1009,48 @@ final class ParityTest {
     }
 
     /** A ring of frames, {@code -fillNf}, in both trees (tools.md 13.1):
-     *  four frames are four times the core's FRAME_MAX and 2 bytes in the
-     *  stub and the BSS, the most frames a ring of 65,536 bytes has fit and
-     *  one more is exit 1, and a wrong number is exit 2. */
+     *  four frames ahead are five slots of the core's FRAME_MAX in the stub
+     *  and two bytes more in the BSS, as {@code -fill} and a program on the
+     *  buffered core without {@code -fill}; the data is G a subtune; the
+     *  most frames a ring of 32,766 bytes has fit and one more is exit 1,
+     *  and a wrong number is exit 2. */
     @Test
     void aRingOfFramesIsTheSameInBothTrees() throws Exception {
         byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
                 .getBytes(StandardCharsets.UTF_8);
         byte[] sndh = both("ymxs-to-sndh", json, "-silent", "-buffered");
         int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
-        int most = Tune.getWord(sndh, core
+        int slot = Tune.getWord(sndh, core
                 + Sndh.frameAt(Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT)));
         byte[] program = both("ymxr-prg", sndh, "-silent", "-fill4f");
-        assertEquals(4 * most + 2, Tune.getLong(program, Prg.HEADER + Prg.STUB_RING_AT));
-        assertEquals(4 * most + 4, Tune.getLong(program, Prg.PRG_BSS_AT));
-        assertArrayEquals(program, both("ymxr-prg", sndh, "-silent", "-fill" + (4 * most + 2)),
-                "four frames are the ring of their bytes");
+        assertEquals(5 * slot, Tune.getLong(program, Prg.HEADER + Prg.STUB_RING_AT));
+        assertEquals(5 * slot + 2, Tune.getLong(program, Prg.PRG_BSS_AT));
+        int subtunes = Tune.getWord(program, Prg.HEADER + Prg.STUB_SUBTUNES_AT);
+        assertEquals(2 * subtunes, Tune.getLong(program, Prg.PRG_DATA_AT));
+        assertEquals(Prg.HEADER + Tune.getLong(program, 2) + 2 * subtunes + 4, program.length);
+        for (int i = 0; i < subtunes; i++) {
+            assertEquals(Sndh.g(sndh, core, i), Tune.getWord(program,
+                    program.length - 4 - 2 * subtunes + 2 * i), "G of subtune " + (i + 1));
+        }
+        assertArrayEquals(program, both("ymxr-prg", sndh, "-silent", "-fill" + 5 * slot),
+                "four frames ahead are the ring of their bytes");
+        assertArrayEquals(program, both("ymxr-prg", sndh, "-silent", "-fill"));
+        assertArrayEquals(program, both("ymxr-prg", sndh, "-silent"),
+                "a program on a buffered core fills a ring without -fill");
         assertArrayEquals(program, both("ymxs-to-prg", json, "-silent", "-buffered", "-fill4f"));
-        int fit = (Prg.MOST_RING - 2) / most;
+        int fit = Prg.MOST_RING / slot - 1;
         both("ymxr-prg", sndh, "-silent", "-fill" + fit + "f");
         Ran over = same("ymxr-prg", sndh, "-silent", "-fill" + (fit + 1) + "f");
         assertEquals(1, over.exit());
-        assertTrue(over.said().contains("-fill" + (fit + 1) + "f: " + (fit + 1) + " frames of "
-                + most + " bytes and a wrap are " + ((fit + 1) * most + 2)
-                + " bytes, and a ring is " + Prg.MOST_RING + " at most: " + fit + " frames"),
-                over.said());
+        assertTrue(over.said().contains("-fill" + (fit + 1) + "f: " + (fit + 1)
+                + " frames ahead are " + (fit + 2) + " slots of " + slot + " bytes, "
+                + (fit + 2) * slot + " bytes, and a ring is " + Prg.MOST_RING + " at most: "
+                + fit + " frames"), over.said());
+        Ran under = same("ymxr-prg", sndh, "-silent", "-fill" + (2 * slot - 1));
+        assertEquals(1, under.exit());
+        assertTrue(under.said().contains("-fill" + (2 * slot - 1) + ": the ring is "
+                + 2 * slot + " to " + Prg.MOST_RING + " bytes, two slots at least"),
+                under.said());
         for (String wrong : List.of("-fill0f", "-fillxf", "-fillf")) {
             Ran ran = same("ymxr-prg", sndh, "-silent", wrong);
             assertEquals(2, ran.exit(), wrong);

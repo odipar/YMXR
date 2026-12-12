@@ -9,7 +9,7 @@
                 btst    #\i,WS_EFFECTS(a6)
                 beq.s   .no\~
                 andi.b  #\keep,\ctrl.w
-                HLEA    \tick,a3
+                lea     \tick(pc),a3
                 move.l  a3,\vector.w
                 move.b  #255-(1<<\bit),(\ier+4).w
                 bset    #\bit,\ier.w
@@ -39,7 +39,7 @@
                 movea.l \i*CL_STRIDE+WS_CLAIM(a6),a3
                 move.l  a3,d0
                 bne.s   .kept\~
-                HLEA    \tick,a3
+                lea     \tick(pc),a3
 .kept\~:        move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.l  \vector.w,d0
@@ -57,9 +57,7 @@
                 move.b  d1,(a3)+
                 move.b  d2,(a3)+
                 move.b  d3,(a3)
-                .if     YMXR_BUFFERED=0
                 bset    #\i,WS_CLAIM+CL_CLAIMS(a6)
-                .endif
                 .endm
 
 ; A restore (SPEC.md 3.6, 4.2, 4.7), a6 the workspace, at level 7, where
@@ -72,10 +70,8 @@
 ; register as kept, the other timer's as they are, which starts the host's
 ; timer counting again. d0 and a3 clobbered.
                 .macro  RESTORE i,ctrl,keep,vector,ier,bit,data
-                .if     YMXR_BUFFERED=0
                 btst    #\i,WS_CLAIM+CL_CLAIMS(a6)
                 beq.s   .no\~
-                .endif
                 andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
                 lea     \i*CL_STRIDE+WS_CLAIM(a6),a3
@@ -99,9 +95,7 @@
                 and.b   #255-\keep,d0
                 or.b    \ctrl.w,d0
                 move.b  d0,\ctrl.w
-                .if     YMXR_BUFFERED=0
                 bclr    #\i,WS_CLAIM+CL_CLAIMS(a6)
-                .endif
 .no\~:
                 .endm
 
@@ -133,12 +127,20 @@
 ; does (deferred.S, ymxr_pend). a3 clobbered.
                 .macro  UNHOOK  i
                 .if     YMXR_DEFER
+                .if     YMXR_BUFFERED
+; The buffered player's records run ahead of the play calls: the stop
+; reads the installer (deferred.S, ymxr_bunhook). d0 and d1 clobbered.
+                moveq   #\i,d1
+                bsr.w   ymxr_bunhook
+                clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
+                .else
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 beq.s   .no\~
                 movea.l \i*FX_SIZE+WS_FX+FX_HOOK(a6),a3
                 move.w  \i*FX_SIZE+WS_FX+FX_HOOKW(a6),(a3)
                 clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
 .no\~:
+                .endif
                 .endif
                 .endm
 
@@ -608,9 +610,9 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; and the source plays once. Where the source repeats, one branch runs.
                 .macro  LOOPHD  cell,once
                 bne.s   .l\~
-                PUTW    #\once,\cell-2(a5)
+                move.w  #\once,\cell-2(a5)
                 bra.s   .d\~
-.l\~:           PUTW    #LOOPW,\cell-2(a5)
+.l\~:           move.w  #LOOPW,\cell-2(a5)
 .d\~:
                 .endm
 

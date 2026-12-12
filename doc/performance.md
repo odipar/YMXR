@@ -953,7 +953,7 @@ deferred start in as well, 46,488 against 19,270, and 45,926 against
 runs the counted handler of the source's columns at every shape of source
 (68k/player/cut.S), and a start under cut 0 runs the handler of the
 source's shape, as in version 10. The rig counts the figures below on the
-nine tunes of its check of cuts that defer no start, on the player as it
+eleven tunes of its check of cuts that defer no start, on the player as it
 is.
 
 | tick | a marked source under cut 0 | under a cut |
@@ -1036,8 +1036,10 @@ costliest call, whole and as R4.5 counts it:
 | sources of two and three columns under a cut and under the whole table, recut, and a place's reset | 9562 | 5032 |
 | starts through a transformation under a cut, remaps under it, and recuts, beside a timer that maps a source under the whole table | 9772 | 4124 |
 | recuts on the timers that share a control register | 4070 | 2726 |
+| a recut that lengthens a followed source, then a recut past the first halt | 2600 | 1970 |
+| a recut that shortens a followed source, then a recut and a select after its halt | 2600 | 1970 |
 
-Every call of the nine is within R4.5's 6,656 as it counts them, the
+Every call of the eleven is within R4.5's 6,656 as it counts them, the
 costliest at 5,032. Counted whole, two pass it, each at its first row,
 which starts four sources: 9,772 cycles, four through a transformation,
 two of them under a cut, and 9,562, four of two and three columns under a
@@ -1215,71 +1217,65 @@ besides the claim and the masks.
 
 A buffered core (BINARIES.md 2.12) runs a frame in two calls: the
 advance, which a host calls from its main loop, runs the frame procedure
-and DTX's advance and appends the frame's writes to the ring as commands,
-and the play call executes one frame of commands. The rig counts the two
-with DTX's cycle counter in the emulated 68000, with no tick fired
-(`-split`, tools.md 17.1): for 3,000 frames of each tune, the advance for
-one frame, then the play call of the core without the ring and the play
-call of the buffered core, which write the same values to the chip and
-the MFP at each frame. Each line reads the three, on average and at most,
-in cycles, and the frames the advance leaves to the play call. An advance
-that leaves the next frame to play returns at its first test, and its
-cost is among the advance's figures.
+and DTX's advance and writes the frame into a slot of the ring, and the
+play call runs one slot. The rig counts the two with DTX's cycle counter
+in the emulated 68000, with no tick fired (`-split`, tools.md 17.1): for
+3,000 frames of each tune, the advance for one frame, then the play call
+of the core without the ring and the play call of the buffered core,
+which write the same values to the chip and the MFP at each frame. Each
+line reads the three, on average and at most, in cycles.
 
 The eleven tunes under `ym/test`, on `YMXR_sndh-buf.bin` and
 `YMXR_sndh.bin`:
 
-| tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most | frames left to play |
-|---|---|---|---|---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 230 | 528 | 1,426 | 3,342 | 0 |
-| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 275 | 552 | 1,496 | 4,126 | 0 |
-| Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 372 | 528 | 1,456 | 2,166 | 0 |
-| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 430 | 1,088 | 1,855 | 4,498 | 0 |
-| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 428 | 1,064 | 1,951 | 4,236 | 0 |
-| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 435 | 1,258 | 1,995 | 4,680 | 0 |
-| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 344 | 858 | 1,719 | 3,134 | 0 |
-| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 593 | 1,696 | 2,379 | 5,140 | 0 |
-| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 359 | 1,158 | 1,879 | 4,732 | 0 |
-| Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 515 | 1,182 | 1,764 | 4,450 | 0 |
-| capture | plain | 3,000 | 1,290 | 3,698 | 297 | 528 | 1,608 | 3,970 | 0 |
+| tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
+|---|---|---|---|---|---|---|---|---|
+| Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 200 | 498 | 1,296 | 3,210 |
+| Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 245 | 522 | 1,374 | 4,018 |
+| Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 342 | 498 | 1,350 | 1,984 |
+| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 321 | 738 | 1,695 | 4,336 |
+| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 325 | 714 | 1,792 | 3,996 |
+| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 344 | 724 | 1,897 | 4,336 |
+| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 311 | 534 | 1,604 | 3,022 |
+| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 418 | 1,044 | 2,159 | 4,740 |
+| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 298 | 808 | 1,828 | 4,612 |
+| Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 484 | 832 | 1,683 | 4,326 |
+| capture | plain | 3,000 | 1,290 | 3,698 | 267 | 498 | 1,489 | 3,874 |
 
 On each of the eleven, the buffered play call is under the call without
-the ring, on average and at most: it executes stores and the register
-block, and the frame procedure and DTX's advance run in the advance. The
-advance is over the call without the ring, on average and at most: it
-appends each write of the frame procedure as a command where the core
-without the ring writes with one instruction, and adds the frame's long,
-the register block's head and the write index to each frame. On the
-eleven the advance runs every frame.
+the ring, on average and at most: it runs the slot's code and writes the
+register block, and the frame procedure and DTX's advance run in the
+advance. The advance is over the call without the ring by 165 to 283
+cycles on average and by 154 to 270 at most: it writes the frame's
+register writes into the slot's block and its other writes as code, where
+the core without the ring writes the chip and the MFP, and runs the model
+of the ticks (BINARIES.md 2.12). The bound of `-split` (tools.md 17.1) is
+F + 25% of the call without the ring on average and F + 40% at most, F the
+least a frame without code and without a register write costs over the
+call without the ring: 398 cycles on these tunes. On each of the eleven
+the two calls together are within it.
 
 Seven tunes of the conformance kit, which between them defer a start, map
 a value, cut a source, copy from frame and sync a voice, on
 `YMXR_sndh-defer-map-buf.bin` and `YMXR_sndh-defer-map.bin`:
 
-| tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most | frames left to play |
-|---|---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 1,818 | 4,956 | 383 | 3,258 | 2,874 |
-| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 1,827 | 7,462 | 1,692 | 3,682 | 1,316 |
-| cut | -defer -map | 3,000 | 1,980 | 2,772 | 2,542 | 3,466 | 540 | 540 | 3,000 |
-| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 4,019 | 5,942 | 479 | 590 | 3,000 |
-| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 4,119 | 5,852 | 256 | 256 | 3,000 |
-| sync | -defer -map | 3,000 | 4,248 | 6,842 | 4,884 | 7,546 | 256 | 256 | 3,000 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 7,231 | 10,744 | 256 | 256 | 3,000 |
+| tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
+|---|---|---|---|---|---|---|---|---|
+| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 251 | 868 | 1,719 | 4,560 |
+| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 393 | 1,406 | 2,610 | 7,674 |
+| cut | -defer -map | 3,000 | 1,980 | 2,772 | 378 | 490 | 2,248 | 3,482 |
+| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 488 | 866 | 3,760 | 5,642 |
+| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 576 | 1,022 | 4,084 | 6,118 |
+| sync | -defer -map | 3,000 | 4,248 | 6,842 | 493 | 1,170 | 4,521 | 7,226 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,005 | 1,906 | 6,004 | 8,866 |
 
-A frame left to play (BINARIES.md 2.12) runs in the play call, which
-makes each write as the frame procedure reaches it, and costs more than
-the same frame on the core without the ring: the play call adds its test
-of the ring, and the register block, which goes to the ring's first bytes
-and to the chip at the end of step 8. On `copy-from-frame`, `sync` and
-`sync-copies` the advance leaves every frame to play and returns at its
-first test. On `cut` and `cuts` it leaves every frame to play as well,
-after a test of the next frame's row, which costs more. On these five the
-buffered play call is over the call without the ring on average and at
-most. On `deferred` and `mapped` the advance runs the frames that read no
-timer and no vector, and the play call runs the rest: on average the
-play call is under the call without the ring on `mapped` and over it on
-`deferred`, and at most it is over it on both. A buffered core lowers the
-play call on a tune whose frames the advance runs.
+On each of the seven, the buffered play call is under the call without the
+ring, on average and at most. The advance is over the call without the
+ring on six of them, by 268 to 733 cycles on average and by 242 to 1,418
+at most, and under it on `sync-copies`, by 529 cycles on average and 426
+at most. On `copy-from-frame` the two calls together are 73 cycles past
+the bound on average, F 398 cycles on these tunes as well; a tune within
+100 cycles past the bound counts as within it (tools.md 17.1).
 
 ## A period multiple
 
@@ -1340,8 +1336,25 @@ the ring of a Q of 1; a longer ring reaches further back, so at a Q of 4
 the bound tune is as large or smaller on ten of the eleven.
 
 A buffered core (above) runs DTX's advance in the advance, from the
-host's main loop, so a frame's refill reaches the play call only in a
-frame left to play. Under `-split` at a Q of 4, on the eleven tunes, the
-buffered play call counts the cycles of a Q of 1 on average and at most,
-the advance runs every frame, and it is lower on average and higher at
-most than at a Q of 1.
+host's main loop, and the play call runs an advance only on an empty
+ring. The rig counts the eleven packed at a Q of 4 under `-split` on the
+cores of A buffered core:
+
+| tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
+|---|---|---|---|---|---|---|---|---|
+| Big - Samantha Fox Strip Poker 6 | -period4 | 3,000 | 834 | 2,544 | 200 | 498 | 1,044 | 2,704 |
+| Chambers of Shaolin 5 - you blew it! | -period4 | 3,000 | 1,007 | 7,670 | 245 | 522 | 1,210 | 7,878 |
+| Circus Attractions  2 | -period4 | 3,000 | 1,009 | 2,462 | 342 | 498 | 1,195 | 2,622 |
+| DBA 2 | -period4 | 3,000 | 1,303 | 8,118 | 321 | 738 | 1,509 | 8,342 |
+| DBA 5 | -period4 | 3,000 | 1,402 | 7,070 | 325 | 714 | 1,608 | 7,298 |
+| Digidrum preempt, built | -period4 | 3,000 | 1,347 | 5,176 | 344 | 724 | 1,599 | 5,574 |
+| Retrigger retune, built | -period4 | 3,000 | 1,152 | 4,248 | 311 | 534 | 1,344 | 4,440 |
+| Synergy Credits | -period4 | 3,000 | 1,668 | 8,006 | 418 | 1,044 | 1,868 | 8,156 |
+| Turrican - world 4-3 | -period4 | 3,000 | 1,212 | 11,234 | 298 | 808 | 1,496 | 11,434 |
+| Turrican 2 - world completed 1 | -period4 | 3,000 | 1,307 | 6,012 | 484 | 832 | 1,472 | 6,200 |
+| capture | -period4 | 3,000 | 1,056 | 7,168 | 267 | 498 | 1,255 | 7,352 |
+
+On each of the eleven the buffered play call counts the cycles of a Q of
+1, on average and at most. The advance is lower on average than at a Q of
+1 on each of them, and higher at most on ten: on Turrican - world 4-3,
+4,612 cycles at a Q of 1 are 11,434 at a Q of 4.

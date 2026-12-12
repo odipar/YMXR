@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -95,6 +96,77 @@ class ReachTest {
         }
         assertTrue(measured > 0, "no core past 32 KB has a displacement");
         assertEquals(List.of(), past, "a displacement past " + REACH + " bytes");
+    }
+
+    /** An offset of a label from the ring's base, a word of a buffered
+     *  core: a displacement from {@code a4} or the operand of a
+     *  {@code jsr d16(a4)} of a frame's code (68k/player/emits.S). */
+    private static final Pattern FROM_BASE = Pattern.compile("([A-Za-z_]\\w*)-ymxr_bbase\\b");
+
+    /** An entry of the sites init writes the ring's addresses into: the
+     *  offset of an immediate from the core's base, a signed word. */
+    private static final Pattern SITE = Pattern.compile("([A-Za-z_]\\w*)\\+2-ymxr_base\\b");
+
+    /**
+     * Each offset of a buffered core past 32 KB from the ring's base,
+     * 32,768 bytes past the core's base, is a signed word, and so is each
+     * offset of a site init writes from the core's base. rmac masks the
+     * operand of a {@code jsr d16(a4)} to a word, so a label past the
+     * reach assembles; the expansions in the listing are measured against
+     * its symbol table.
+     */
+    @Test
+    void everyOffsetFromTheRingsBaseIsAWord() throws IOException {
+        int measured = 0;
+        List<String> past = new ArrayList<>();
+        for (Binaries.Binary binary : Binaries.all()) {
+            if (!binary.name().endsWith("-buf.bin")
+                    || Binaries.carried(binary.name()).length <= REACH) {
+                continue;
+            }
+            String listing = listing(binary);
+            Map<String, Long> symbols = new HashMap<>();
+            Matcher symbol = SYMBOL.matcher(listing);
+            while (symbol.find()) {
+                symbols.put(symbol.group(1), (long) (int) Long.parseUnsignedLong(symbol.group(2), 16));
+            }
+            long base = Objects.requireNonNull(symbols.get("ymxr_base"),
+                    binary.name() + ": no ymxr_base");
+            long ring = base + REACH + 1;
+            for (String line : listing.split("\n")) {
+                Matcher code = LINE.matcher(line);
+                if (!code.matches() || code.group(2).contains("\\")) {
+                    continue;
+                }
+                String source = code.group(2);
+                int comment = source.indexOf(';');
+                if (comment >= 0) {
+                    source = source.substring(0, comment);
+                }
+                Matcher from = FROM_BASE.matcher(source);
+                while (from.find()) {
+                    Long to = symbols.get(from.group(1));
+                    if (to != null) {
+                        measured++;
+                        if (to - ring < -REACH - 1 || to - ring > REACH) {
+                            past.add(binary.name() + ": " + source.strip() + ", " + (to - ring));
+                        }
+                    }
+                }
+                Matcher site = SITE.matcher(source);
+                while (site.find()) {
+                    Long to = symbols.get(site.group(1));
+                    if (to != null) {
+                        measured++;
+                        if (to + 2 - base > REACH) {
+                            past.add(binary.name() + ": " + source.strip() + ", " + (to + 2 - base));
+                        }
+                    }
+                }
+            }
+        }
+        assertTrue(measured > 0, "no buffered core past 32 KB has an offset from its base");
+        assertEquals(List.of(), past, "an offset from the ring's base past a word");
     }
 
     /** The listing of a core, assembled as the build assembles it. */

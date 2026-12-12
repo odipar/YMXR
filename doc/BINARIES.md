@@ -247,8 +247,8 @@ the workspace sized by field 12 (5.2).
 **2.1** The core is position-independent code: the player under three
 entries, with the procedures of 2.7 to 2.9. Ninety-six cores are
 assembled from one source: sixty-four, one for each setting of the
-player's six switches, and thirty-two with the ring of frame commands; a
-tool selects one by name and checks its flags word (2.3, 2.10).
+player's six switches, and thirty-two with the ring; a tool selects one
+by name and checks its flags word (2.3, 2.10).
 
 | core | switches | flags word |
 |---|---|---|
@@ -298,13 +298,13 @@ byte to the sources and the page area: 512 bytes less in
 `YMXR_sndh-map-cb.bin`.
 
 Thirty-two of the sixty-four, those without the lean tick, have a twin
-with `-buf` before `.bin`, assembled with the ring of frame commands,
-`YMXR_BUFFERED=1` (2.12). Its flags word is the original plus 128:
-`YMXR_sndh-buf.bin` reads 132, and
-`YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217. `YMXR_sndh-buf.bin` is
-6,734 bytes larger than `YMXR_sndh.bin`, and `YMXR_sndh-defer-map-buf.bin`
-6,630 bytes larger than `YMXR_sndh-defer-map.bin`. A tool writes a
-buffered core linked for the set alone (LINKER.md).
+with `-buf` before `.bin`, assembled with the ring, `YMXR_BUFFERED=1`
+(2.12). Its flags word is the original plus 128: `YMXR_sndh-buf.bin`
+reads 132, and `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217.
+`YMXR_sndh-buf.bin` is 3,376 bytes larger than `YMXR_sndh.bin`, and
+`YMXR_sndh-defer-map-buf.bin` 14,218 bytes larger than
+`YMXR_sndh-defer-map.bin`. A tool writes a buffered core linked for the
+set, or with `-carried` the whole core (LINKER.md).
 
 Every core reads the claim list of a bound tune (1.5 step 7) and performs
 its entries (SPEC.md 4.1.1): it claims each implicit timer at init and
@@ -319,11 +319,11 @@ A tool asked for a switch selects a core that has it. Where the caller
 names none of the third, the tool selects the core that reads a row
 through the program counter when the bound tunes and sources end within
 32,767 bytes of the core's first byte plus its field at 26, 0 in a core
-without the lookup, and the core that reads an absolute address for a file
-whose tunes end further off (5.5). A caller that names the third reads
-back that core, or the line of 2.10 where the file's tunes end past the
-reach. The tool enables deferred-start support if any subtune sets effects
-bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
+without the lookup or the ring, and the core that reads an absolute
+address for a file whose tunes end further off (5.5). A caller that names
+the third reads back that core, or the line of 2.10 where the file's tunes
+end past the reach. The tool enables deferred-start support if any subtune
+sets effects bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 
 **2.2 Layout**, from the core's first byte:
 
@@ -335,15 +335,15 @@ bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 12 | 4 | `YMXS` |
 | 16 | 2 | the descriptor's version, 1 |
 | 18 | 2 | the highest bound tune version this core reads: 9, and 11 with the lookup in (2.1) |
-| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2); in a buffered core the block of the ring, its ring of one frame among it, comes after the claims block (2.12) |
+| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,564, 3,892 with the deferred start in, 4,840 with the lookup in, 4,984 with the lookup in and ticks that read an absolute address, 5,752 with the deferred start and the lookup in, and 5,944 with those and ticks that read an absolute address |
 | 22 | 2 | flags, the word of 2.3 |
 | 24 | 2 | where the core's state byte is (2.4) |
-| 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in, and 0 in every other core |
+| 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in and in a buffered core, unsigned, and 0 in every other core |
 | 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
-| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`: the most bytes of a frame and the long after it (2.12), 768 |
-| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`, 768 |
+| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of a slot of the ring (2.12): 600, and 632 with the deferred start in |
+| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,116, 1,188 with ticks that read an absolute address, 1,412 with the deferred start in, and 1,508 with the deferred start in and ticks that read an absolute address |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
 12 to 37 in a buffered core, and 12 to 41 in a buffered core with the
@@ -361,7 +361,7 @@ even.
 | 4 | the lookup (`YMXR_MAP=1`, SPEC.md 1.10, 1.11, 3.1.7): the player reads bound tunes to version 11, a tick of a source through a transformation writes the transformation's entry for the source's key, a start and a recut run a source under a cut, and a start runs copy from frame | this core under a tune whose effects byte sets bit 5, 6 or 7, a tune of version 10, 11 or 12, which init of a core with bit 4 clear reports -1 for (1.5) |
 | 5 | 0 in every core of this release; set in a core of release 0.26.0 assembled with lazy claims (`YMXR_LAZY=1`, lazy.md), which claims the timer of each effect at the end of the call before the first row that runs the effect, keeps the timer's vector, control register, enable register and mask register at the claim, and restores them at stop | under a core of release 0.26.0, each timer of the claims byte left as the player sets it from its claim to exit |
 | 6 | callbacks (`YMXR_CALLBACKS=1`, 2.11): each path of a timer handler ends in an `rte` and four bytes after it, and init reads the callbacks of 2.7 | a callback that ends in `rte` and keeps every register it writes, where init is called with the callbacks |
-| 7 | the ring of frame commands (`YMXR_BUFFERED=1`, 2.12): an advance runs the frame procedure ahead of play into a ring, and play executes one frame of it; init returns the advance's address in `a0` | the ring's header and bytes from init to exit, where init is called with a ring, and calls of the advance outside play |
+| 7 | the ring (`YMXR_BUFFERED=1`, 2.12): an advance runs the frame procedure ahead of play into the slots of a ring, and play runs one slot; init returns the advance's address in `a0` | the ring's header and bytes from init to exit, where init is called with a ring, and calls of the advance outside play |
 
 **2.4 The state byte**, at the offset in the field at 24: bit 0 is
 set from init's step 8 to exit's step 1, while a tune plays; bit 1 is set
@@ -455,7 +455,7 @@ clear, return; otherwise:
    every other bit as it is (SPEC.md 2.3.2).
 2. Call the player's play with `a0` the workspace (5.1), and where it
    reports -1, set bit 1 of the state byte. In a buffered core the
-   player's play executes one frame of the ring (2.12).
+   player's play runs one slot of the ring (2.12).
 
 Note: a host that calls play from its Timer C handler, with the MFP in
 software end-of-interrupt mode, leaves bit 5 set until that handler
@@ -505,146 +505,109 @@ tick of any timer can nest inside the callback.
 
 **2.12 Buffered cores.** In a buffered core, whose flags word sets bit 7
 (2.3), an *advance* runs the frame procedure of SPEC.md 4 ahead of play,
-and appends each frame's writes to a ring as *commands*; play executes
-one frame of commands. The writes of a frame to the chip, the MFP, the
-vectors and the handlers' operands are commands, and the advance leaves
-every register of the chip and the MFP as it is. Init executes the claims
+DTX's advance and a model of the ticks with it, and writes each frame
+into a *slot* of a ring: the frame's register block and the 68000 code of
+its other writes. Play runs one slot's code and writes its block to the
+chip. The advance writes the workspace, and memory a tick reads only
+after a write of the frame aims a handler at it; it leaves the chip, the
+MFP, the vectors and the handlers as they are. Init executes the claims
 of init (5.3) itself, and leaves the ring empty.
 
-A frame that reads the timers or the vectors as it runs is *left to
-play*: the play call runs it, and the advance runs none past it. Such a
-frame is:
+A *ring*, the ring of slots, is a header of 24 bytes on an even address
+and the ring's bytes, which the host provides and keeps from init to exit:
 
-- each frame of a tune whose effects byte sets bit 7, which copies from
-  frame, or which syncs a voice (SPEC.md 3.3), whose frame reads which
-  timers count;
-- in a core with the deferred start or the lookup, a frame with a start
-  pending (SPEC.md 4.8), or whose row sets the target, source, control,
-  mapping or cut column of an effect the tune runs: the frame reads the
-  vector of the effect's timer to find the handler it writes, and a
-  deferred start, a remap and a recut read the timer's control register.
-
-Init records whether the first frame is left to play, and each frame
-the advance runs whether the next one is; after a frame play runs, the
-advance tests the next frame before it runs one.
-
-A *ring*, the ring of frame commands, is a header of 16 bytes on an even
-address and the ring's bytes, which the host provides and keeps from init
-to exit:
-
-| offset | bytes | what it is |
+| offset | bytes | field of the header |
 |---|---|---|
 | 0 | 4 | the address of the ring's first byte, even |
-| 4 | 4 | the ring's bytes, `FRAME_MAX` + 2 to 65,536 |
-| 8 | 2 | the read index: the offset of the next frame play executes |
-| 10 | 2 | the write index: the offset past the last frame the advance appended |
-| 12 | 1 | busy: -1 while an advance runs frames, 1 while it tests the next frame, 2 where play runs a frame during that test, 0 otherwise |
+| 4 | 4 | the ring's bytes: 2 `FRAME_MAX` or more; the slots are the bytes up to 32,766 divided by `FRAME_MAX`, rounded down |
+| 8 | 2 | the read index: the offset of the slot play runs next |
+| 10 | 2 | the write index: the offset of the slot the advance writes next |
+| 12 | 1 | busy: -1 while an advance runs, 0 otherwise |
 | 13 | 3 | 0 |
+| 16 | 4 | L, the time from one play call to the next in MFP cycles, a whole number |
+| 20 | 2 | L's fraction, in 1/65,536 of an MFP cycle |
+| 22 | 2 | G, in MFP cycles, 0 to 32,767 |
 
-The host writes the address, the bytes and 0 to the rest before init.
-Play writes the read index, the advance writes the write index, and the
-ring is empty where the two are equal; an advance that reads the ring
-empty writes 0 to both in one long write. Init with a ring of other bytes
-reports -1 (2.7 step 6). Init without a ring uses one of `FRAME_MAX` + 4
-bytes in the workspace, of one frame.
+The host writes the address, the bytes, L and G before init; init writes
+0 to bytes 8 to 15. L and its fraction both 0 are L0, 2,457,600 MFP
+cycles over the tune's rate. G 0 leaves the tests of events near the
+start of a frame out (below). Init with a ring of fewer than two slots
+reports -1 (2.7 step 6). Init without a ring uses one of two slots in
+the workspace, with L0 and G 0.
 
-Between calls the advance keeps the write index and a *limit*, the last
-offset a frame goes at with room for it; init, exit and a full ring set
-the limit to -1. Play moves the read index on, which leaves at least the
-room the limit records, so the advance reads the read index only where
-the write index is past the limit.
+A slot is `FRAME_MAX` bytes, at the ring's first byte plus a multiple of
+`FRAME_MAX`:
+
+| offset | bytes | field of the slot |
+|---|---|---|
+| 0 | 4 | the address of the register block, the slot's byte 4; 0 in the slot of the end of the tune |
+| 4 | 2 | 56 |
+| 6 | 2 | -6 times n, n the words of the block, 14 at most |
+| 8 | 28 | the block: n words, each a register in its high byte and its value in its low byte, then room up to 14 |
+| 36 | 2 | the index of the slot after it; the last slot's is 0 |
+| 38 | | the frame's code, which ends `jmp (a5)` |
+
+Play runs the code with `a0` the workspace, `a3` the slot, `a4` an
+address of the player through which the code calls the player's
+routines, and `a5` the address the code returns to. Init writes bytes 0
+to 7 and 36 of each slot.
+
+The ring is empty where the read index and the write index are equal, and
+full where the slot after the write index is the read index's: a ring of k
+slots has room for k - 1 frames. Play writes the read index and the
+advance the write index, each as one word after the slot, so the 68000
+needs no lock between the two.
 
 The advance is entered with `d0.w` the most frames, 0 for as many as the
-ring has room for, and returns `d0.l`, the frames it appended; every
-other register is kept. Where the state byte has bit 0 clear it returns
-0. After a frame play runs, it writes 1 to busy, tests whether the next
-frame is left to play and writes 0 to busy; where busy is 2 at the end
-of the test, play has run that frame, and the advance tests again.
-Where the next frame is left to play, it returns 0. It writes -1 to
-busy, then for each frame:
+ring has room for, and returns `d0.l`, the frames it wrote; every other
+register is kept. Where the state byte has bit 0 clear it returns 0. For
+each frame, with busy -1:
 
-0. Where the frame is left to play: stop. A play call between the test
-   above and the write of busy runs the frame, so the advance tests
-   again.
-1. Where the write index is at or below the limit, the frame goes at the
-   write index. Otherwise read the read index, and where the ring is empty
-   write 0 to both indices. Where the write index is then at or past the
-   read index: where `FRAME_MAX` + 2 bytes or more are left from the write
-   index to the ring's end, the frame goes at the write index, and the
-   limit is the ring's bytes less `FRAME_MAX` + 2; otherwise, where the
-   read index is above `FRAME_MAX`, the frame's long goes at the write
-   index and the command of the wrap after it, the frame's commands go at
-   the ring's first byte, and the limit is the read index less
-   `FRAME_MAX` + 1. Where the write index is below the read index and the
-   read index less the write index is above `FRAME_MAX`, the frame goes at
-   the write index, and the limit is the read index less `FRAME_MAX` + 1.
-   Otherwise the ring is full: stop.
-2. Run the frame procedure for the next row, its writes appended as
-   commands after the frame's long, with the address of its command 56
-   written to the long, then the command of the end of a frame.
-3. Write the write index past the frame.
-
-The advance stops after a frame of the last row of a tune that plays
-once, whose last command is the command of the end of the tune, and
-clears busy at its return; each advance after it returns 0. The long of
-a frame of the end of the tune alone is 0.
+1. Where the ring is full: stop.
+2. Where the tune has played its last row and plays once: where the end
+   of the tune is not yet written, write the slot of the end of the tune,
+   whose block address is 0 and whose code returns -1 from play, move the
+   write index past it and stop; otherwise stop.
+3. Run the frame procedure for the next row into the slot: each write of
+   the frame to the chip's registers in the block, each other write to
+   the MFP, a vector, a handler or a page as code. Where the claim list
+   has entries of the row, append a call that writes the block to the
+   chip, then the entries as calls of the claims (5.3), so the claims
+   come after the register writes (SPEC.md 4.2).
+4. Move the write index to the slot's next.
 
 Play executes one frame: where the ring is empty and busy is -1, it
-returns with the chip and the timers as they are, and where the ring is
-empty otherwise, it runs the next frame. A frame play runs appends no
-command: each write is made as the frame procedure reaches it, except
-the register writes of steps 4 to 8, which go to the ring's bytes past
-its first long and to the chip at the end of step 8. Play then writes 2
-to a busy of 1, and the ring is left empty; after the last row of a tune
-that plays once, the ring has a long of 0 at its first byte and the
-command of the end of the tune after it, the read index 0 and the write
-index 6, written in one long write. Otherwise play executes the frame's
-commands from past its long to the end of the frame and writes the read
-index past it; at the end of the tune it reports -1 (2.9). Exit empties
-the ring and restores the timers play has claimed (5.3).
+returns with the chip and the timers as they are; where it is empty
+otherwise, it runs the advance for one frame and executes that frame. It
+runs the slot's code, writes the block to the chip where the code has not
+written it, and moves the read index to the slot's next. The code of the
+slot of the end of the tune returns -1 (2.9) and leaves the read index at
+that slot. Exit empties the ring and restores the timers play has claimed
+(5.3).
 
-A command is a word, its code, then its operands:
+Where the plain frame reads state the ticks change, the slot's code
+makes the read at play where the frame's writes alone depend on it: the
+place of the running source at a start, a square's half, the select bits
+of the other timer of a control register, and whether a timer counts at
+a recut. Where the frames after it depend on the read, the advance reads
+a model of the ticks: each timer's select, the running handler, and the
+time of the next tick of each source whose end is an event, a source
+that plays once, a cut's source and the running source of an armed
+start, counted at L a frame. An event the model puts within G MFP
+cycles of a frame's start gets a test in that frame's code, which waits
+for the tick at play, and past the wait's bound performs the event.
 
-| code | operands | executed at play |
-|---|---|---|
-| 0 | | the end of a frame |
-| 4 | | the wrap: the next frame is at the ring's first byte |
-| 8 | address, a long; value, a word | the high byte of the value written to the address |
-| 12 | address, a long; value, a word | the value written to the address |
-| 16 | address, a long; value, a long | the value written to the address |
-| 20 | address, a long; or, a byte; and, a byte | at level 7, the byte at the address, its bits and the and, or the or |
-| 24 | | level 7 to the next command 28, at which the level is back as it was |
-| 28 | | the end of the window of a command 24 |
-| 32 | where, a long; shape, a word; first, a long; R, a long | the row of a running handler, read from the handler at where, or through the vector at where where it is below $400: with shape negative, 0 or 1 as bit 7 of the square's value byte is clear or set; otherwise the handler's place less first, modulo R where R is not 0 |
-| 36 | address, a long; value, a word | the value plus the row of the last command 32 after the last command 28, or plus 0, written to the address |
-| 40 | address, a long; value, a long | as 36, of a long |
-| 44 | address, a long; even, a word; odd, a word | the high byte of even where the row of the last command 32 is even, of odd otherwise, written to the address |
-| 48 | effect, a word | the effect's timer claimed (5.3) |
-| 52 | effect, a word | the effect's timer restored (5.3) |
-| 56 | -6 times n, a word, n the words after it, 14 at most; then n words | each word written to the chip: its high byte the register, its low byte the value |
-| 60 | | the end of the tune: play reports -1 |
-| 64 | square, a long; vector, a word; target, a byte; mask, a byte; first, a byte; second, a byte; where, a long; shape, a word; place, a long | a square's start, at level 7: the target and the mask written to the square handler at the address; then the first row where the row is even and the second where it is odd, to the square's row, the row read as command 32 reads it with R 0 from where, shape and place, or 0 where where is 0; then the square's address to the vector |
-| 68 | handler, a long; vector, a word; target, a word, its high byte; where, a long; shape, a word; first, a long; R, a long; place and loop cell, each a word with `YMXR_PCREL`, a long without; loop word, a word | a general handler's start, at level 7: the target written to the handler at the address; the place plus the row command 32 reads from where, shape, first and R, or plus 0 where where is 0; the loop cell, and the loop word before it; then the handler's address to the vector |
-| 72 | handler, a long; vector, a word; target, a byte; row, a byte | a start of a source of one row, at level 7: the target and the row written to the handler at the address, then the handler's address to the vector |
+A host that writes a value byte of the block of the slot at the read
+index before the play call makes play write that value to the chip
+(buffered.md).
 
-A frame is a long, then its commands. The long is the address of the
-frame's command 56, the register block, or 0 in a frame of the end of
-the tune alone; the advance writes it before it writes the write index
-past the frame. Where the read index and the write index differ, the
-long at the ring's first byte plus the read index is the address of the
-register block of the next frame play executes. A host that writes a
-value byte of that block before the play call makes play write that
-value to the chip.
-
-`FRAME_MAX` is the most bytes of a frame and the long after it, the end
-of the frame among them, at 36 of the descriptor, at 40 with the lookup
-in (2.2).
+`FRAME_MAX` is at 36 of the descriptor, at 40 with the lookup in (2.2).
 
 Note: play writes the operands and timers of a frame the advance ran
 earlier in the frame than the core without the ring. A tick that comes
-between the two points reads the row after a start under one core and the
-row before it under the other, so a frame's chip writes are the same and a
-tick's can land in the frame before or after.
+between the two points reads the row after a start under one core and
+the row before it under the other, so a frame's chip writes are the same
+and a tick's can land in the frame before or after.
 
 ---
 
@@ -799,7 +762,7 @@ the SNDH file begins at the byte after the stub's last.
 |---|---|---|
 | 0 | 4 | `bra.w` to the program (4.6) |
 | 4 | 4 | `YMXT` |
-| 8 | 2 | the descriptor's version, 2 for one rate or 3 for a mixed-rate file |
+| 8 | 2 | the descriptor's version, 4 for one rate or 5 for a mixed-rate file |
 | 10 | 2 | the subtunes: patched from the `##` tag |
 | 12 | 2 | flags: patched; the word of 4.3 |
 | 14 | 2 | the callback rate in Hz, patched from the clock tag |
@@ -809,6 +772,7 @@ the SNDH file begins at the byte after the stub's last.
 | 26 | 2 | the timer's count: patched; 1 to 255, or 0 for the 256 the MFP counts |
 | 28 | 2 | the timer's rate, `ticks`: patched; the ticks a second the prescaler and the count make, which a row is counted against (4.8) |
 | 30 | 4 | the ring's bytes: patched where bit 3 of the flags is set (4.11), 0 otherwise |
+| 34 | 4 | the frame's length from Timer C in MFP cycles: patched where bit 3 of the flags is set and the version is 4 (4.10), 0 otherwise |
 
 **4.3 The flags word:**
 
@@ -817,23 +781,28 @@ the SNDH file begins at the byte after the stub's last.
 | 0 | this version writes 0 | reads it as 0: the screen is cleared on every run (4.6 step 1) |
 | 1 | the clock tag is `!V`, the `FLAG` letters contain `c`, or the VBL is asked for | plays from the VBL; with bits 1 and 2 clear, from Timer C (4.7) |
 | 2 | `-pal` is passed and bit 1 is clear | reads the display at each start: plays from the VBL on a colour display at 50 Hz, and from Timer C on another (4.7 step 4) |
-| 3 | `-fill` is passed, on a file of a buffered core (2.12) | fills a ring of the bytes at 30 through the core's advance (4.11) |
+| 3 | the file's core is buffered (2.12) | fills a ring of the bytes at 30 through the core's advance (4.11) |
 
 **4.4 The program.** A tool with the stub, an SNDH file of F bytes and
 a row count `rows` writes, in order:
 
 1. The PRG header, 28 bytes: the word $601A; a long, the stub's bytes
-   plus F; a zero long; a long, the BSS's bytes: 0, or with bit 3 of the
-   flags set the ring's bytes plus 2; three zero longs; a zero word.
-2. The stub, its fields at 10, 12, 14, 16, 20, 24, 26, 28 and 30
+   plus F; a long, the data's bytes: 0, or with bit 3 of the flags set 2
+   `N`; a long, the BSS's bytes: 0, or with bit 3 of the flags set the
+   ring's bytes plus 2; three zero longs; a zero word.
+2. The stub, its fields at 10, 12, 14, 16, 20, 24, 26, 28, 30 and 34
    patched: `N` of the `##` tag; the flags of 4.3; the rate of the clock
    tag; `rows`; the core's offset, H of 3.1; the prescaler, the count and
-   the ticks of the timer 4.10 picks for the rate; and the ring's bytes.
+   the ticks of the timer 4.10 picks for the rate; the ring's bytes; and
+   the frame's length of that timer.
 3. The SNDH file, byte for byte.
-4. One zero long, the relocation table.
+4. With bit 3 of the flags set, the data: G of subtune 1 to `N`, a word
+   each (4.11).
+5. One zero long, the relocation table.
 
-Note: a program is 28 + the stub's bytes + F + 4 bytes; the relocation
-table is empty since every address in the stub and the file is relative.
+Note: a program is 28 + the stub's bytes + F + 4 bytes, and 2 `N` bytes
+more with bit 3 of the flags set; the relocation table is empty since
+every address in the stub and the file is relative.
 
 **4.5 Reading the SNDH file.** In order:
 
@@ -846,7 +815,7 @@ table is empty since every address in the stub and the file is relative.
    `~` kept, or the whole text where `~` is absent; `FRMS` is 4 + 4`N`
    bytes; `TIME` is 4 + 2`N` bytes; `!#SN` is 4 + 2`N` bytes then `N`
    texts each to its zero byte.
-3. Check the stub. A mixed-rate file uses stub version 3, the `TC`
+3. Check the stub. A mixed-rate file uses stub version 5, the `TC`
    clock and the rate in the clock code. For other files, check the
    rate where the clock tag is `!V` or the `FLAG` letters contain `c`.
 4. C is where `YMXS` first is from the byte after `HDNS`, less 12;
@@ -857,8 +826,8 @@ tags are:
 
 | condition | reported as |
 |---|---|
-| the stub is under 34 bytes, or its bytes 4 to 7 are other than `YMXT` | `not a program stub: no YMXT at 4` |
-| the stub's field at 8 is V, other than 2 or 3 | `the stub's descriptor is version V, and this writes 2 or 3` |
+| the stub is under 38 bytes, or its bytes 4 to 7 are other than `YMXT` | `not a program stub: no YMXT at 4` |
+| the stub's field at 8 is V, other than 4 or 5 | `the stub's descriptor is version V, and this writes 4 or 5` |
 | the stub's length B is odd | `the stub is B bytes, odd: the SNDH file after it would load on an odd address` |
 | `rows` N is outside 0 to 4,294,967,295 | `rows N does not fit a long` |
 | bytes 12 to 15 of the file are other than `SNDH` | `not an SNDH file: no SNDH at 12` |
@@ -933,7 +902,8 @@ at 16.
    (4.8) are 0.
 2. Call the core's exit, then its init with `d0.w` = `s`; the program
    leaves init's result unread. With bit 3 of the flags set, init is
-   called with the ring of 4.11.
+   called with the ring of 4.11, its header's frame length and G written
+   first.
 3. *Done* (4.8) is 0, and the rows left are `rows`.
 4. Where bit 1 of the flags is set, or bit 2 is set with bit 1 of the
    shifter's resolution at $FF8260 clear and bit 1 of the sync mode at
@@ -988,7 +958,7 @@ The tick, in order:
 5. Where `N` is above 1, read the core's state byte through its field at
    24; where bit 1 is set, set *over*.
 
-Version 3 calls the mixed-rate play entry first. It checks the
+Version 5 calls the mixed-rate play entry first. It checks the
 clock mark before updating the pause and row count. A call that
 marks the tune ended sets *over* without counting a row. Every
 register is kept.
@@ -1012,19 +982,39 @@ A row then lands every `ticks` / R ticks, and the count returns to zero:
 R = 50 is 150 ticks a second and a row every third, R = 60 is 240 and a
 row every fourth, and R = 200 is 200 and a row a tick.
 
-**4.11 The ring.** With bit 3 of the flags set, the ring of 2.12 is the
-program's BSS: the stub's header of the ring has the BSS's address,
-rounded up to even, and the field at 30. Init of 4.7 step 2 is called
-with `d1.l` and `d2.l` both `YMXR`, `a0` to `a3` -1, no callbacks, and
-`a4` the header; the stub keeps the `a0` init returns, the advance, or -1
-where init reports -1. Step 4 of 4.6 calls the advance with `d0.w` 0,
-which fills the ring, where the kept address is 0 or above. A tool
-reports the first condition met:
+On a file of a buffered core, with bit 3 of the flags set, a stub of
+version 4 counts each frame as the same number of MFP cycles: where
+`ticks` above is a multiple of R the fields are as above, and otherwise,
+for k = 1, 2 and up, the first k at which a count of 1 to 256 reaches: of
+each prescaler, in the order SPEC.md 1.9.2 numbers them, and each count n,
+the one whose k times the divisor times n is nearest 2,457,600 / R, the
+lower count first among equals; `ticks` is kR. The field at 34 is the
+frame's length, k times the divisor times n: 49,152 at 50 Hz, and at 88 Hz
+the prescaler 200, the count 140 and 28,000.
+
+**4.11 The ring.** On a file of a buffered core the tool sets bit 3 of
+the flags, with `-fill` or without it. The ring of 2.12 is the program's
+BSS: the stub's header of the ring has the BSS's address, rounded up to
+even, and the field at 30. The data is G of each subtune, a word, in
+MFP cycles: 0 where its bound tune starts no effect, bits 0 to 3 of byte
+8 clear; 506 where it starts one and bit 7 of byte 10 is set, a tune
+that syncs a voice; 102 otherwise. Before init of 4.7 step 2 the stub
+writes the header's frame length: from the VBL, the PAL VBL, 49,100 and
+15,729 / 65,536 MFP cycles; from Timer C, the field at 34 and 0; in a
+mixed-rate program, 0 and 0, 2,457,600 over each subtune's rate (2.12).
+It writes G of subtune `s`, the data's word `s` - 1, to the header's word
+at 22. Init is called with `d1.l` and `d2.l` both `YMXR`, `a0` to `a3`
+-1, no callbacks, and `a4` the header; the stub keeps the `a0` init
+returns, the advance, or -1 where init reports -1. Step 4 of 4.6 calls
+the advance with `d0.w` 0, which fills the ring, where the kept address
+is 0 or above. A tool reports the first condition met:
 
 | condition | reported as |
 |---|---|
-| the flags word F of the core under the file has bit 7 clear | `-fill needs an SNDH file on a buffered core, and the core's flags read F: -buffered writes one` |
-| the ring's bytes B are under L, the core's `FRAME_MAX` plus 2, or above 65,536 | `-fillB: the ring is L to 65536 bytes, a frame and a wrap at least` |
+| `-fill` is passed, and the flags word F of the core under the file has bit 7 clear | `-fill needs an SNDH file on a buffered core, and the core's flags read F: -buffered writes one` |
+| `-fillNf` is passed, and N + 1 slots of M bytes, the core's `FRAME_MAX`, are B bytes, above 32,766; K is 32,766 / M less 1, rounded down | `-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes, and a ring is 32766 at most: K frames` |
+| the ring's bytes B are under L, two slots of the core's `FRAME_MAX`, or above 32,766 | `-fillB: the ring is L to 32766 bytes, two slots at least` |
+| the SNDH file's bytes B are odd | `the SNDH file is B bytes, odd: the program's data, G a subtune, would begin on an odd address` |
 
 ---
 
@@ -1044,23 +1034,24 @@ A call clobbers `d0` to `d5` and `a0` to `a5` and keeps `d6`, `d7` and
 and then reads the next.
 
 **5.2 What a host provides.** The workspace: `YMXR_FIXED` bytes, 2,196 to
-2,520 by the player's switches (2.2), then the bound tune's field at 12
-bytes, on a long. Before init the host keeps, and after stop restores,
-what the player writes (5.3): of each implicit timer in the claims byte,
-the vector, the nibble of the control register, the enable bit and the
-mask bit (Terms). The player keeps and restores each explicit timer
-itself, and the host leaves each explicit timer as the player sets it from
-a claim to the restore after it. While a tune plays the host has the
-address of an `rte` in the vector at $60 (2.7 Note). With the lean tick
-the player keeps the MFP's vector register at init and restores it at
-stop, and the host leaves it alone between. The host calls init with bit 3
-of the MFP's vector register set, software end-of-interrupt mode. Note:
-TOS leaves it so. A host calls play once a frame at the tune's rate, the
-field at 6 of the bound tune, and calls stop before a second init on one
-workspace.
+2,520 by the player's switches and 3,564 to 5,944 in a buffered core
+(2.2), then the bound tune's field at 12 bytes, on a long. Before init the
+host keeps, and after stop restores, what the player writes (5.3): of each
+implicit timer in the claims byte, the vector, the nibble of the control
+register, the enable bit and the mask bit (Terms). The player keeps and
+restores each explicit timer itself, and the host leaves each explicit
+timer as the player sets it from a claim to the restore after it. While a
+tune plays the host has the address of an `rte` in the vector at $60 (2.7
+Note). With the lean tick the player keeps the MFP's vector register at
+init and restores it at stop, and the host leaves it alone between. The
+host calls init with bit 3 of the MFP's vector register set, software
+end-of-interrupt mode. Note: TOS leaves it so. A host calls play once a
+frame at the tune's rate, the field at 6 of the bound tune, and calls stop
+before a second init on one workspace.
 
 The last 60 bytes of `YMXR_FIXED` are the claims block, which init writes
-0 before it reads the claim list:
+0 before it reads the claim list; in a buffered core the 60 bytes before
+the ring's block, the last 56 + 2 `FRAME_MAX` bytes (2.2):
 
 | offset in the block | bytes | what it is |
 |---|---|---|

@@ -142,10 +142,11 @@ final class LinkTest {
             }
             assertEquals(all, blocks, binary.name());
             // the descriptor's offset of the first handler, in a core with
-            // the lookup, is the one field before the code
+            // the lookup or the ring, is the one field before the code
+            boolean buffered = binary.name().contains("-buf");
             for (Pieces.Field field : table.fields()) {
                 assertTrue((field.at() >= Sndh.CORE_DESCRIPTOR
-                        || field.at() == Sndh.CORE_HANDLERS_AT && map)
+                        || field.at() == Sndh.CORE_HANDLERS_AT && (map || buffered))
                         && field.at() + field.width() <= core.length, binary.name() + ": "
                         + field);
                 assertEquals(2, field.width(), binary.name() + ": " + field);

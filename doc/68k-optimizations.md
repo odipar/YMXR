@@ -20,7 +20,7 @@ the tune format unless they specify a new bound layout.
 | First | Prefetch expensive DTX refills with a deadline | The slowest decoder frames | Refill measurements |
 | First | Try marking the end of one hot cut in a private source copy | Fast counted ticks | Existing marked and counted handlers |
 | Next | Pretranslate a hot mapped source | Fast lookup ticks | Existing PC-relative key store costs 24 cycles |
-| Next | Compile sparse register writes and effect commands | Frame interpretation and buffered command dispatch | Ordinary fixtures average few PSG writes on several tunes |
+| Next | Compile sparse register writes and effect commands | Frame interpretation and the code of a buffered slot | Ordinary fixtures average few PSG writes on several tunes |
 | Next | Prepare handler operands outside level 7 | Start, recut, remap and deferred-start latency | Code review and existing timing traces |
 | Later | Generate a playback program from the tune | Frame and tick work on a standalone build | Design experiment |
 
@@ -69,7 +69,7 @@ call. The timer tick and row counts matched within each pair of runs.
 
 The mixed-rate stub was assembled with the same change. The timed runs
 used the ordinary stub. A release change should run the mixed-rate,
-VBL and Timer C trace checks as well. [PRG wrapper](../68k/YMXR_prg.S#L668)
+VBL and Timer C trace checks as well. [PRG wrapper](../68k/YMXR_prg.S#L713)
 
 ### Effect record lookup
 
@@ -93,9 +93,9 @@ The eleven dumps saved zero. The measured gain makes this a small
 improvement for dense starts and resets. The same technique is a
 candidate for the effect offsets in `ymxr_arm`, `ymxr_pend` and
 `ymxr_copywide`. Check where a caller needs the unscaled index again.
-[Wide start and reset](../68k/player/start.S#L240) ·
-[Deferred starts](../68k/player/deferred.S#L30) ·
-[Copy start](../68k/player/copy.S#L130)
+[Wide start and reset](../68k/player/start.S#L480) ·
+[Deferred starts](../68k/player/deferred.S#L519) ·
+[Copy start](../68k/player/copy.S#L132)
 
 ## Frame procedure
 
@@ -109,7 +109,7 @@ end-of-tune check and branch straight to the DTX advance. A link can
 omit both checks for a set whose subtunes all qualify. A carried core
 can patch the path at init and restore it on every subtune change.
 Start with the unbuffered core. The buffered variant must also handle
-`WS_LEFT` and `C_ENDED`.
+`WS_LEFT` and `BF_ENDED`.
 
 The temporary build omitted both checks. Both builds returned the same
 status and made the same ordered PSG and MFP writes over the measured
@@ -137,8 +137,8 @@ replays its loop. Test subtune changes in both directions between
 the fast path and either a claim-bearing tune or a tune that plays
 once. Read the DTX table chosen by the bound tune, including the
 second and later tables in a shared image.
-[Play entry and tail](../68k/player/play.S#L4) ·
-[DTX image and loop bounds](../68k/player/init.S#L93)
+[Play entry and tail](../68k/player/play.S#L33) ·
+[DTX image and loop bounds](../68k/player/init.S#L88)
 
 ### Register and effect columns
 
@@ -182,9 +182,9 @@ Test each representation against the ordered write trace with timer
 ticks interleaved. Consecutive writes of the same PSG value can still
 matter when a timer writes that register between them. The envelope
 shape always requires its specified retrigger.
-[Register columns](../68k/player/columns.S#L50) ·
-[Effect head](../68k/player/effect.S#L76) ·
-[Frame steps](../68k/player/play.S#L67)
+[Register columns](../68k/player/columns.S#L62) ·
+[Effect head](../68k/player/effect.S#L121) ·
+[Frame steps](../68k/player/play.S#L71)
 
 ## DTX refills
 
@@ -238,8 +238,8 @@ A marked tick reads its end marker from the source value as it writes
 it. A counted tick compares its current place with an end place.
 A wide tick repeats the place update for each column. These costs
 multiply by the effect rate, independent of buffered playback.
-[Tick handlers](../68k/player/ticks.S#L190) ·
-[Wide ticks](../68k/player/ticks.S#L375)
+[Tick handlers](../68k/player/ticks.S#L192) ·
+[Wide ticks](../68k/player/ticks.S#L377)
 
 - **Private marked copies for hot cuts.** For a marked source with
   spare bit 7, prebuild the used span with its end marker at the cut's
@@ -288,7 +288,7 @@ displacement and runs the page read. The page byte can change
 independently of the source place. Prefill already removes many
 runtime copies, and fallback pages already have bank and use tracking.
 [Lookup tick](../68k/player/lookup_ticks.S#L16) ·
-[Page selection and fill](../68k/player/lookup_pages.S#L42) ·
+[Page selection and fill](../68k/player/lookup_pages.S#L51) ·
 [Prefill](../68k/player/lookup_prefill.S#L21)
 
 - **Pretranslate one hot source column.** Materialize transformed source
@@ -324,10 +324,10 @@ The start, remap, recut and deferred installer paths update
 self-modifying handlers. Several of them derive the live place under
 level 7. A tick inside that read-to-publish interval could otherwise
 advance the old place and lose a row. Claim and restore also preserve
-host-owned MFP state. [Wide start](../68k/player/start.S#L350) ·
-[Recut](../68k/player/cut.S#L668) ·
-[Remap](../68k/player/lookup_remap.S#L26) ·
-[Claim list](../68k/player/play.S#L167)
+host-owned MFP state. [Wide start](../68k/player/start.S#L580) ·
+[Recut](../68k/player/cut.S#L673) ·
+[Remap](../68k/player/lookup_remap.S#L32) ·
+[Claim list](../68k/player/play.S#L214)
 
 - **Prepare an inactive handler, then publish.** Precompute target
   selects, static displacements, cells, format offsets and filled
@@ -358,8 +358,8 @@ The short gaps of the five-write sync are part of the sound. The
 long gap scales with the sync length. The code also sets a sync's
 phase at a start and preserves the place of sources affected by the
 sync. Start with work before the first bus access or after the last.
-[sync.md](sync.md) · [Frame sync](../68k/player/sync.S#L241) ·
-[Sync at a start](../68k/player/sync.S#L967)
+[sync.md](sync.md) · [Frame sync](../68k/player/sync.S#L327) ·
+[Sync at a start](../68k/player/sync.S#L1541)
 
 - **Specialize fixed sync lengths.** If the binder can prove the
   length never changes for a handler, fix its entry into the pads
@@ -393,51 +393,40 @@ sync. Start with work before the first bus access or after the last.
   fewer mapped ticks. Match the precise visibility of fine,
   coarse and envelope writes to ticks that interrupt a frame.
 
-[Copy ownership scan](../68k/player/play.S#L389) ·
-[Copy handler selection](../68k/player/copy.S#L469) ·
+[Copy ownership scan](../68k/player/play.S#L458) ·
+[Copy handler selection](../68k/player/copy.S#L485) ·
 [Measured copy paths](performance.md#copy-from-frame)
 
 ## Buffered play
 
-The current ring already patches its fast entry, keeps the advance's
-write pointer and limit, and publishes the register-block address.
-The best next experiment depends on how often it can prepare frames.
-The published Synergy Credits run averages 593 cycles in play and
-2,379 in advance, against 1,959 without the ring. The same comparison
-for `sync-copies` leaves every frame to play, with a higher maximum
-than the unbuffered core.
+The advance writes each frame into a slot as 68000 code and a register
+block, and play runs the slot's code and writes the block. The costs to
+attack are the advance's, which runs every frame in the host's main
+loop, and the play call's tests of events near the start of a frame,
+which cost cycles at each arming where G is above 0.
 [Buffered measurements](performance.md#a-buffered-core) ·
 [Ring ABI](buffered.md)
 
-- **Make direct fallback direct.** `PUT*`, `LOCK` and related
-  macros test the direct flag at each eligible site, and the
-  fallback builds and emits a register block. Try linking separate
-  producer and direct frame procedures for a mixed tune, or
-  selecting the unbuffered core at bind time for a tune that
-  always falls back. Preserve the visible register block and
-  post-init advance entry for a host that requested them. A
-  separate direct variant is easiest to judge on the public
-  play entry before duplicating a large core.
-- **Group commands with a common operation.** Try a typed command
-  for a complete timer update or a run of stores. Resolve the
-  static fields in advance. Keep the live read and all writes
-  that depend on it in one play-time transaction. Reduce
-  interpreter dispatch inside level 7 first. The ring still
-  publishes complete frames, and its maximum frame size, wrap and
-  alignment rules still apply. Keep the register block editable
-  by a host between advance and play.
-- **Feed the ring when it has room.** The PRG's key loop polls
-  `fill`. Cache a low-water or room indication and retry when
-  the consumer moves, while allowing an empty ring to make
-  progress without waiting for an interrupt that never arrives.
-  Keep the producer's publication of the write index atomic
-  relative to the play call. Verify the protocol for a play
-  interrupt while the producer has computed only part of a frame.
+- **Emit fewer instructions for a start.** A start's writes that read
+  the timers at play go through a writer of the core with its values
+  after the call. Where the model shows the timer stopped at the start,
+  the writes need no read, and the advance can emit them as moves of
+  immediates. Compare the slot's bytes and the play call's cycles on
+  the kit's starts.
+- **Read G per subtune from the rows.** The tools write G 506 for each
+  subtune that syncs a voice, and 102 for one that runs an effect. A
+  subtune whose rows place no sync in a handler of the target of a sync
+  can use 102, and a smaller G lowers the cost of each arming.
+- **Call the advance where the ring has room.** The program stub's key
+  loop calls the advance with `d0.w` 0 at every pass, and the advance
+  returns at its first test when the ring is full. A host can read the
+  two indices and call it only when the slot after the write index is
+  free.
 
-[Producer and room check](../68k/player/buffer.S#L301) ·
-[Direct fallback and dispatch](../68k/player/buffer.S#L594) ·
-[Inline command macros](../68k/player/puts.S#L73) ·
-[PRG fill](../68k/YMXR_prg.S#L635)
+[Advance](../68k/player/play.S#L16) ·
+[Ring at init](../68k/player/buffer.S#L5367) ·
+[Slot code macros](../68k/player/emits.S#L12) ·
+[PRG ring](../68k/YMXR_prg.S)
 
 ## SNDH and program clocks
 
@@ -477,8 +466,8 @@ than the unbuffered core.
   every subtune selection. Confirm the descriptor offsets and
   the `played` flag stay valid for exported SNDH users.
 
-[SNDH play and advance](../68k/YMXR_sndh.S#L176) ·
-[Timer C](../68k/YMXR_prg.S#L738) ·
+[SNDH play and advance](../68k/YMXR_sndh.S#L177) ·
+[Timer C](../68k/YMXR_prg.S#L783) ·
 [Mixed clock](../68k/YMXR_clock.S#L31)
 
 ## Initialization, layout and linking
@@ -509,7 +498,7 @@ than the unbuffered core.
   beyond signed reach. A mixed PC-relative/absolute core would
   require new descriptors or per-handler relocation metadata.
   Recheck every short branch, the alignment residue of lookup
-  reads and the bounds of ring commands. Compare with the
+  reads and the bounds of the ring's slots. Compare with the
   existing whole-core `-abs` choice.
 - **Apply the same cost model to the linker and the binder.** Select
   code layout, page order, workspace size and DTX image together
@@ -519,7 +508,7 @@ than the unbuffered core.
   tick, with the size cost visible.
 
 [Workspace layout](../68k/player/equates.S#L94) ·
-[Source resolution](../68k/player/init.S#L112) ·
+[Source resolution](../68k/player/init.S#L107) ·
 [Lookup reach checks](../68k/player/lookup_checks.S) ·
 [Linker](LINKER.md)
 
@@ -529,7 +518,7 @@ An offline compiler could translate the tune into small machine-code
 routines, one per distinct event sequence and a compact frame stream
 that selects routines and operands. Bare register updates could
 become unrolled PSG writers. Precomputed starts and timer settings
-could use the same entries as the buffered command experiments. Keep
+could use the same entries as the code of a buffered slot. Keep
 the current live-state logic as a callable routine for a cut, sync or
 deferred event whose outcome depends on the MFP. Deduplicate identical
 sequences and keep loop points in the frame stream. Avoid storing a
@@ -568,7 +557,7 @@ MFP priority or self-modifying code near an instruction fetch.
 | Sync and copy | Run `-hatari` over the sync kit and `ym/square-sync`. Compare the five bus writes, the phase at start and ticks landing during frames. |
 | Init and linker | Run `-onlysets,switches,outofreach` and `-linked`. Check placed data and ordered subtune changes through the same core. |
 | PRG and SNDH | Run `-clock`, `-stub` and `-mixed-clock`. Check row counts, callback register preservation and Timer D service during play. |
-| Buffer and prefetch | Run `-split`, `-advance` and `-ring`. Check full, empty, wrapping and interrupted rings, frames left to play and host edits. |
+| Buffer and prefetch | Run `-split`, `-advance`, `-ticked` and `-ring`. Check full, empty and interrupted rings, the slot of the end of the tune and host edits. |
 
 Report play and advance independently, and also the total player and
 timer cycles per frame. Include the maximum interval at level 7, the

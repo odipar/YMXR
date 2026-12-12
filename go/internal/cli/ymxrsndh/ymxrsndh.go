@@ -240,9 +240,9 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 			" jmp to a host's callback")
 	}
 	if buffered {
-		switches = append(switches, "-buffered, the ring of frame commands the advance"+
-			" fills ahead of play, "+report.Count(ymxr.GetWord(file, at+sndh.FrameAt(flags)),
-			"byte", "bytes")+" a frame at most")
+		switches = append(switches, "-buffered, the ring the advance fills ahead of play,"+
+			" slots of "+report.Count(ymxr.GetWord(file, at+sndh.FrameAt(flags)), "byte",
+			"bytes"))
 	}
 	if options.Fill.Lazy {
 		switches = append(switches, "-lazy, each implicit timer claimed at the first row"+
@@ -288,8 +288,12 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 		if strings.TrimSpace(named) == "" {
 			named = "the tune"
 		}
-		said.Row(named, fmt.Sprintf("%s bound to %d, its table in image %d",
-			report.Count(len(tunes[i]), "byte", "bytes"), bytes, set.Image[i]+1))
+		g := ""
+		if buffered {
+			g = fmt.Sprintf(", G %d MFP cycles", sndh.G(file, at, i))
+		}
+		said.Row(named, fmt.Sprintf("%s bound to %d, its table in image %d%s",
+			report.Count(len(tunes[i]), "byte", "bytes"), bytes, set.Image[i]+1, g))
 	}
 	if bytes := set.SharedSourceBytes(); bytes > 0 {
 		said.Row("the shared sources", report.Count(bytes, "byte", "bytes"))

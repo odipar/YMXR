@@ -20,7 +20,7 @@ import org.jspecify.annotations.Nullable;
  * The assembled 68000 SNDH cores and program stub (doc/BINARIES.md).
  * Seven switches select ninety-six cores: raster monitor, lean ticks,
  * absolute source reads, deferred starts, transformation lookups,
- * callbacks and the ring of frame commands. The ring is in thirty-two
+ * callbacks and the ring of slots. The ring is in thirty-two
  * cores, with each switch but the lean ticks or without it.
  * Each core performs a tune's claim list (SPEC.md 3.6). The tools select
  * lookup support only when a subtune requires it, and deferred support
@@ -159,7 +159,7 @@ final class Binaries {
      * without interrupt nesting or an end-of-interrupt write; {@code
      * -abs} for absolute source reads; {@code -defer} for deferred
      * starts; {@code -map} for transformation lookups; {@code -cb} for
-     * callbacks; {@code -buf} for the ring of frame commands (BINARIES.md
+     * callbacks; {@code -buf} for the ring of slots (BINARIES.md
      * 2.12), in a core without the lean ticks.
      *
      * <p>Without {@code -abs}, ticks use program-counter displacements.

@@ -8,7 +8,9 @@
 ; the fill kind, which the record then lists for the page. The page is the
 ; instance's page byte, at FX_LBYTE, plus its high byte times 256: FX_LHIGH,
 ; and 2 more a bank and 1 more for the bank's page 1. Preserves every
-; register.
+; register. The buffered player fills the page at play: the advance
+; appends the call of ymxr_pfill to the frame's code at a6 with the page,
+; the transformation and the fill kind after it (buffer.S).
                 PIECE   lookup_3
 ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
                 tst.b   FX_LFB(a3)              ; an effect without one: no
@@ -20,10 +22,16 @@ ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
                 lsl.w   #8,d3
                 movea.l FX_LBYTE(a3),a4         ; the page read's displacement
                 adda.w  d3,a4                   ; word, the page past it
+                .if     YMXR_BUFFERED
+                ECALL   ymxr_pfill
+                move.l  a4,(a6)+
+                move.w  d5,(a6)+
+                .else
                 move.w  d5,d0
                 lsr.w   #8,d0                   ; the transformation
                 bsr     ymxr_tab
                 bsr     ymxr_fill
+                .endif
 .none:          movem.l (sp)+,d0-d1/d3/a2/a4
                 rts
 
@@ -38,7 +46,8 @@ ymxr_lfill:     movem.l d0-d1/d3/a2/a4,-(sp)
 ;
 ; While arming, use the row's captured mapping. FX_USE identifies any
 ; page read by an existing pending start, so filling preserves that
-; page.
+; page. The buffered player appends the fill to the frame's code at a6,
+; as ymxr_lfill appends it.
 ymxr_page:      movem.l d1/a4,-(sp)
                 moveq   #0,d1
                 move.b  FX_RUN(a3),d1
@@ -92,12 +101,19 @@ ymxr_page:      movem.l d1/a4,-(sp)
                 add.w   d0,d2                   ; in units of 128 bytes
                 lsl.l   #7,d2
                 adda.l  d2,a4
+                .if     YMXR_BUFFERED
+                ECALL   ymxr_pfill
+                move.l  a4,(a6)+
+                move.b  d1,(a6)+                ; the transformation
+                move.b  d5,(a6)+                ; and the fill kind
+                .else
                 move.w  d0,-(sp)
                 moveq   #0,d0
                 move.b  d1,d0
                 bsr.s   ymxr_tab
                 bsr.s   ymxr_fill
                 move.w  (sp)+,d0
+                .endif
                 movem.l (sp)+,d2/a2
 .found:         lsr.w   #1,d0
                 move.b  d0,FX_USE(a3,d4.w)      ; the bank's page in use

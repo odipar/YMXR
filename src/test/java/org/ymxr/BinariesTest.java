@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
 import org.junit.jupiter.api.Test;
@@ -56,6 +57,10 @@ final class BinariesTest {
     static String said(Throwable wrong) {
         return String.valueOf(wrong.getMessage());
     }
+
+    /** The bytes of a buffered core's ring block before its two slots:
+     *  the header, the claims' copies and the arming's fields. */
+    static final int RING_BLOCK = 56;
 
     /** Where a bra.w at {@code at} lands. */
     static int reaches(byte[] bytes, int at) {
@@ -180,11 +185,14 @@ final class BinariesTest {
                     "the sixteen without the lookup first: " + order);
         }
         // The thirty-two buffered cores follow in the same order, without
-        // the lean tick, each flags word the setting and bit 7, and each
-        // with one FRAME_MAX, at 36 or past the page area's offset at 40
-        // (BINARIES.md 2.2).
+        // the lean tick, each flags word the setting and bit 7; each
+        // records FRAME_MAX at 36 or past the page area's offset at 40,
+        // one for the cores of a setting of the ticks, the deferred start
+        // and the lookup; its handlers begin at 26; and its workspace's
+        // fixed bytes are those of its plain twin and the ring's block of
+        // 56 + 2 FRAME_MAX bytes at least (BINARIES.md 2.2, 5.2).
         int at = 64;
-        int frameMax = -1;
+        Map<String, Integer> frames = new HashMap<>();
         for (boolean callbacks : new boolean[] {false, true}) {
         for (boolean map : new boolean[] {false, true}) {
             for (boolean defer : new boolean[] {false, true}) {
@@ -204,8 +212,18 @@ final class BinariesTest {
                                 Tune.getWord(core, Sndh.CORE_FLAGS_AT), binary.name());
                         int frame = Tune.getWord(core,
                                 Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT)));
-                        assertEquals(frameMax < 0 ? frame : frameMax, frame, binary.name());
-                        frameMax = frame;
+                        assertEquals(frames.computeIfAbsent(pcrel + " " + defer + " " + map,
+                                setting -> frame), frame, binary.name());
+                        assertEquals(0, frame & 1, binary.name() + ": a slot of " + frame);
+                        byte[] plain = Binaries.core(monitor, false, pcrel, defer, map,
+                                callbacks);
+                        assertTrue(Tune.getWord(core, Sndh.CORE_FIXED_AT)
+                                >= Tune.getWord(plain, Sndh.CORE_FIXED_AT) + RING_BLOCK
+                                + 2 * frame, binary.name() + ": the ring's block");
+                        int handlers = Tune.getWord(core, Sndh.CORE_HANDLERS_AT);
+                        assertTrue(handlers > reaches(core, 0) && handlers < core.length
+                                && (handlers & 1) == 0, binary.name() + ": the handlers"
+                                + " begin at " + handlers);
                     }
                 }
             }
@@ -1123,6 +1141,65 @@ final class BinariesTest {
         assertEquals(Integer.parseInt(sizes.group(2).replace(",", "")),
                 bothTwin.length - both.length,
                 "the bytes the ring adds to the core with the deferred start and the lookup");
+
+        // 2.2: the ring's block and the workspace of each setting of the
+        // ticks, the deferred start and the lookup, then FRAME_MAX
+        String fixed = rowOf(binaries, "| 20 | 2 | `YMXR_FIXED`");
+        List<Integer> measured = new ArrayList<>(List.of(RING_BLOCK));
+        List<Integer> frames = new ArrayList<>();
+        boolean[][] settings = {{true, false, false}, {true, true, false}, {true, false, true},
+            {false, false, true}, {true, true, true}, {false, true, true}};
+        for (boolean[] s : settings) {
+            byte[] core = Binaries.core(false, false, s[0], s[1], s[2], false, true);
+            measured.add(Tune.getWord(core, Sndh.CORE_FIXED_AT));
+            frames.add(Tune.getWord(core, Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT))));
+        }
+        for (boolean defer : new boolean[] {false, true}) {
+            byte[] pcrel = Binaries.core(false, false, true, defer, false, false, true);
+            byte[] abs = Binaries.core(false, false, false, defer, false, false, true);
+            assertEquals(Tune.getWord(pcrel, Sndh.CORE_FIXED_AT),
+                    Tune.getWord(abs, Sndh.CORE_FIXED_AT),
+                    "the workspace of a buffered core without the lookup, either ticks");
+        }
+        assertEquals(measured, figures(fixed.substring(fixed.indexOf("In a buffered core"))),
+                "BINARIES.md 2.2: the ring's block, and the workspace of a buffered core");
+        assertEquals(frames.subList(0, 2),
+                figures(rowOf(binaries, "| 36 | 2 | in a buffered core without the lookup")),
+                "BINARIES.md 2.2: FRAME_MAX without the lookup");
+        assertEquals(frames.subList(2, 6),
+                figures(rowOf(binaries, "| 40 | 2 | in a buffered core with the lookup in")),
+                "BINARIES.md 2.2: FRAME_MAX with the lookup in");
+        assertEquals(RING_BLOCK, Objects.requireNonNull(PlayerTest.equates().get("BF_RING")),
+                "the ring's block before its two slots");
+        Matcher host = Pattern.compile("by the player's switches and ([\\d,]+) to ([\\d,]+) in a"
+                + " buffered core").matcher(binaries);
+        assertTrue(host.find(), "BINARIES.md 5.2 has no workspace of a buffered core");
+        assertEquals(List.of(Collections.min(measured.subList(1, measured.size())),
+                Collections.max(measured.subList(1, measured.size()))),
+                List.of(Integer.parseInt(host.group(1).replace(",", "")),
+                        Integer.parseInt(host.group(2).replace(",", ""))),
+                "BINARIES.md 5.2: the least and the most workspace of a buffered core");
+    }
+
+    /** The text of the row of a document that begins with head, its
+     *  lines joined. */
+    private static String rowOf(String text, String head) {
+        int at = text.indexOf(head);
+        assertTrue(at >= 0, "BINARIES.md has a row " + head);
+        int end = text.indexOf(" |", at + head.length());
+        return text.substring(at + head.length(), end);
+    }
+
+    /** The figures of a text, in order, each read with its commas, and a
+     *  section cited in parentheses left out. */
+    private static List<Integer> figures(String text) {
+        List<Integer> out = new ArrayList<>();
+        Matcher figure = Pattern.compile("\\d[\\d,]*\\d|\\d")
+                .matcher(text.replaceAll("\\([^)]*\\)", ""));
+        while (figure.find()) {
+            out.add(Integer.parseInt(figure.group().replace(",", "")));
+        }
+        return out;
     }
 
     /**

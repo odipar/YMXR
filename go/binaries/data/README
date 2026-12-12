@@ -1,5 +1,5 @@
-The thirty-five 68000 binaries a standalone build contains: the
-thirty-two cores, the two program stubs and the clock; and beside each
+The ninety-nine 68000 binaries a standalone build contains: the
+ninety-six cores, the two program stubs and the clock; and beside each
 core, the table of its pieces the linker reads (doc/LINKER.md).
 
 The Maven build writes them here, as it writes them into the classes the

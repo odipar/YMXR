@@ -28,6 +28,9 @@ YMXR_init:
                 .if     YMXR_MAP
                 move.l  a2,-(sp)                ; the page area (5.1)
                 .endif
+                .if     YMXR_BUFFERED
+                move.l  a3,-(sp)                ; the ring's header, or 0
+                .endif
                 movea.l a1,a6
                 move.l  a0,WS_TUNE(a6)
                 movea.l a0,a2
@@ -46,14 +49,6 @@ YMXR_init:
                 tst.b   WS_EFFECTS(a6)
                 bmi     .bad6
                 ENDPIECE copy_5
-                .endif
-                .if     YMXR_BUFFERED
-; A buffered player reads the ring a3 names, or the workspace's.
-                movem.l d0/a0-a1,-(sp)          ; d0 the version, for the
-                bsr     ymxr_ring               ; lookup's checks below
-                tst.l   d0
-                movem.l (sp)+,d0/a0-a1
-                bmi     .bad6
                 .endif
 ; The first reads of the register steps put back before the read sites
 ; are written, for the block sync, which a link keeps for a song a tune of
@@ -304,7 +299,7 @@ YMXR_init:
 ; an effect in the kind's mask: a player linked for a song has the
 ; instances of the effects that start a source of the kind, one after
 ; the other (doc/LINKER.md).
-                HLEA    ymxr_tick0,a5
+                lea     ymxr_tick0(pc),a5
                 adda.w  d6,a5
                 move.b  ymxr_k_effect+1(pc),d4
                 moveq   #3,d2
@@ -322,7 +317,7 @@ YMXR_init:
 .nolink:        dbra    d2,.link
                 ENDPIECE effects_3
                 PIECE   counted_1
-                HLEA    ymxr_cnt0,a5
+                lea     ymxr_cnt0(pc),a5
                 adda.w  d6,a5
                 move.b  ymxr_k_counted+1(pc),d4
                 moveq   #3,d2
@@ -339,7 +334,7 @@ YMXR_init:
 
                 .if     YMXR_NEST|YMXR_CALLBACKS
                 PIECE   one_1
-                HLEA    ymxr_one0,a5
+                lea     ymxr_one0(pc),a5
                 adda.w  d6,a5
                 move.b  ymxr_k_one+1(pc),d4
                 moveq   #3,d2
@@ -361,7 +356,7 @@ YMXR_init:
 ; that moves between the two, and so does the copy of that instruction in
 ; its hook (4.8).
                 PIECE   square_1
-                HLEA    ymxr_sq0,a5
+                lea     ymxr_sq0(pc),a5
                 adda.w  d6,a5
                 move.b  ymxr_k_square+1(pc),d4
                 moveq   #3,d2
@@ -389,7 +384,7 @@ YMXR_init:
 ; the loop cells and the loop word, and no timer reaches one of these
 ; handlers before a start has aimed its vector there.
                 PIECE   two_1
-                HLEA    ymxr_two0,a5
+                lea     ymxr_two0(pc),a5
                 adda.w  d6,a5
                 move.b  ymxr_k_two+1(pc),d4
                 moveq   #3,d2
@@ -409,7 +404,7 @@ YMXR_init:
 .nolinktwo:     dbra    d2,.linktwo
                 ENDPIECE two_1
                 PIECE   three_1
-                HLEA    ymxr_three0,a5
+                lea     ymxr_three0(pc),a5
                 adda.w  d6,a5
                 move.b  ymxr_k_three+1(pc),d4
                 moveq   #3,d2
@@ -432,7 +427,7 @@ YMXR_init:
 .nolinkthree:   dbra    d2,.linkthree
                 ENDPIECE three_1
                 PIECE   envelope_1
-                HLEA    ymxr_env0,a5
+                lea     ymxr_env0(pc),a5
                 adda.w  d6,a5
                 move.b  ymxr_k_envelope+1(pc),d4
                 moveq   #3,d2
@@ -454,7 +449,12 @@ YMXR_init:
 .nolinkenv:     dbra    d2,.linkenv
                 ENDPIECE envelope_1
                 PIECE   countedthree_1
-                HLEA    ymxr_cwide0,a5
+                .if     YMXR_BUFFERED&YMXR_MAP
+                lea     ymxr_tick0(pc),a5       ; ymxr_cwide0 is past the
+                adda.w  #ymxr_cwide0-ymxr_tick0,a5 ; reach of a displacement
+                .else
+                lea     ymxr_cwide0(pc),a5
+                .endif
                 adda.w  d6,a5
                 move.b  ymxr_k_countedthree+1(pc),d4
                 moveq   #3,d2
@@ -485,7 +485,7 @@ YMXR_init:
                 PIECE   synced_1
                 tst.w   d6
                 bne.s   .linkedsyn
-                HLEA    ymxr_syn0,a5
+                lea     ymxr_syn0(pc),a5
                 move.b  ymxr_k_synced+1(pc),d4
                 moveq   #3,d2
 .linksyn:       lsr.b   #1,d4
@@ -641,7 +641,11 @@ YMXR_init:
                 ENDPIECE copy_6
                 .endif
                 .if     YMXR_MAP
+                .if     YMXR_BUFFERED
+                movea.l 4(sp),a2                ; the page area, past the
+                .else                           ; ring's header
                 movea.l (sp),a2                 ; the page area
+                .endif
                 bsr     ymxr_prefill
                 tst.l   d0
                 bmi     .bad6
@@ -688,7 +692,7 @@ YMXR_init:
                 lea     ymxr_frame(pc),a4
                 lea     ymxr_overs(pc),a3
                 lea     ymxr_resets(pc),a2
-                lea     ymxr_block(pc),a5       ; past effect 3's frame code
+                lea     ymxr_regs(pc),a5        ; past effect 3's frame code
                 moveq   #3,d2
 .over:          move.w  (a3)+,d4
                 btst    d2,ymxr_k_effect+1(pc)  ; an effect the link left
@@ -963,19 +967,34 @@ YMXR_init:
                 and.b   d1,d0
                 or.b    d0,WS_CLAIM+CL_CLAIMS(a6)
                 movea.l a6,a0
+                .if     YMXR_BUFFERED
+                move.b  WS_CLAIM+CL_CLAIMS(a6),WS_BUF+BF_CLAIMS(a6)
+                .endif
                 bsr.w   ymxr_clmasks
                 ENDPIECE claims_7
                 .if     YMXR_BUFFERED
-                bsr     ymxr_initrun            ; the claims at init, now
-                bsr     ymxr_modes              ; and the frames the play
-                .endif                          ; call runs
+                movea.l (sp)+,a3
+                bsr.w   ymxr_bring
+                bne.s   .ringless
+                .endif
                 .if     YMXR_MAP
                 addq.l  #4,sp
                 .endif
                 movea.l (sp)+,a6
                 moveq   #0,d0
                 rts
+                .if     YMXR_BUFFERED
+.ringless:
+                .if     YMXR_MAP
+                addq.l  #4,sp
+                .endif
+                movea.l (sp)+,a6
+                rts
+                .endif
 .bad6:
+                .if     YMXR_BUFFERED
+                addq.l  #4,sp
+                .endif
                 .if     YMXR_MAP
                 addq.l  #4,sp
                 .endif

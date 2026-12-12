@@ -4,11 +4,12 @@
 YMXR_stop:
                 move.l  a6,-(sp)
                 movea.l a0,a6
+                .if     YMXR_BUFFERED
+                movea.l ymxr_bri3+2(pc),a3      ; the ring emptied: both
+                clr.l   (a3)                    ; indices 0
+                .endif
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
-                .if     YMXR_BUFFERED
-                bsr.w   ymxr_unring             ; the frames not yet played
-                .endif
 ; Each release of an implicit timer, with the write-back of its hook, is
 ; a piece of its effect's block; each restore of an explicit timer, a
 ; piece of the effect's claims block, where the player has the timer, and
@@ -17,11 +18,7 @@ YMXR_stop:
                 PIECE   claim0_3
                 btst    #0,WS_CLAIM+CL_EXPLICIT(a6)
                 beq.w   .release0
-                .if     YMXR_BUFFERED
-                bsr.w   ymxr_xrest0            ; as the play call claimed it
-                .else
                 bsr.w   ymxr_restore0
-                .endif
                 bra.w   .done0
                 ENDPIECE claim0_3
                 PIECE   effect0_9
@@ -32,11 +29,7 @@ YMXR_stop:
                 PIECE   claim1_3
                 btst    #1,WS_CLAIM+CL_EXPLICIT(a6)
                 beq.w   .release1
-                .if     YMXR_BUFFERED
-                bsr.w   ymxr_xrest1            ; as the play call claimed it
-                .else
                 bsr.w   ymxr_restore1
-                .endif
                 bra.w   .done1
                 ENDPIECE claim1_3
                 PIECE   effect1_9
@@ -47,11 +40,7 @@ YMXR_stop:
                 PIECE   claim2_3
                 btst    #2,WS_CLAIM+CL_EXPLICIT(a6)
                 beq.w   .release2
-                .if     YMXR_BUFFERED
-                bsr.w   ymxr_xrest2            ; as the play call claimed it
-                .else
                 bsr.w   ymxr_restore2
-                .endif
                 bra.w   .done2
                 ENDPIECE claim2_3
                 PIECE   effect2_9
@@ -62,11 +51,7 @@ YMXR_stop:
                 PIECE   claim3_3
                 btst    #3,WS_CLAIM+CL_EXPLICIT(a6)
                 beq.w   .release3
-                .if     YMXR_BUFFERED
-                bsr.w   ymxr_xrest3            ; as the play call claimed it
-                .else
                 bsr.w   ymxr_restore3
-                .endif
                 bra.w   .done3
                 ENDPIECE claim3_3
                 PIECE   effect3_9

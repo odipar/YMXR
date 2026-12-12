@@ -391,7 +391,7 @@ final class RigCallsTest {
     }
 
     /** The conformance kit's tunes, the 20 of the check of deferred
-     *  starts, the 33 of the check of tunes that map a value, the 13 of the
+     *  starts, the 33 of the check of tunes that map a value, the 15 of the
      *  check of cuts and the 5 of the check of copy from frame, each on the
      *  player ymxr-sndh links for it, under each set of switches: the tool's
      *  core against the rig's link of the assembled core, and every tick
@@ -408,7 +408,7 @@ final class RigCallsTest {
                         && said.contains("28 tunes play as the specification reads")
                         && said.contains("deferred starts: 20 tunes")
                         && said.contains("tunes that map a value: 33 tunes")
-                        && said.contains("cuts: 13 tunes")
+                        && said.contains("cuts: 15 tunes")
                         && said.contains("copy from frame: 5 tunes")
                         && said.contains("linked, "),
                 () -> RIG + " " + String.join(" ", argv) + " does not play on"

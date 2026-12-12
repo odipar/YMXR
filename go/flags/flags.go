@@ -49,12 +49,12 @@ var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-
 var Tags = []string{"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs", "-callbacks",
 	"-buffered", "-vbl", "-tc"}
 
-// Fill is the flag that asks a program for the ring: -fill, -fillN for a
-// ring of N bytes, or -fillNf for a ring of N frames, each of the core's
-// FRAME_MAX bytes, and the two of a wrap.
+// Fill is the flag that asks a program for the ring: -fill for
+// sndh.FillFrames frames ahead, -fillN for a ring of N bytes, or -fillNf
+// for N frames ahead, N + 1 slots of the core's FRAME_MAX bytes.
 var Fill = []string{"-fill"}
 
-// FillFrames is the suffix of -fillNf, a ring of N frames.
+// FillFrames is the suffix of -fillNf, a ring of N frames ahead.
 const FillFrames = "f"
 
 // FillOfRing is the ring a -fill flag sets: its bytes, or for -fillNf N
@@ -68,7 +68,7 @@ func FillOfRing(t *tool.Tool, args []string) int {
 		}
 		n := flag[len(Fill[0]):]
 		if n == "" {
-			ring = sndh.FillBytes
+			ring = -sndh.FillFrames
 			continue
 		}
 		frames := strings.HasSuffix(n, FillFrames)

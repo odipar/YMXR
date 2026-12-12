@@ -281,7 +281,7 @@ final class PlayerTest {
                 1 << row(bits, "0 in every core of this release").getValue());
         assertEquals(Sndh.CORE_CALLBACKS, 1 << row(bits, "callbacks").getValue());
         assertEquals(Sndh.CORE_BUFFERED,
-                1 << row(bits, "the ring of frame commands").getValue());
+                1 << row(bits, "the ring (`YMXR_BUFFERED=1`").getValue());
     }
 
     /**
@@ -305,7 +305,8 @@ final class PlayerTest {
         }
         List<Integer> read = new java.util.ArrayList<>(fixed);
         read.add(equates(false, false).get("CL_SIZE"));
-        assertEquals(read, figures(row(said, "`YMXR_FIXED`").getKey()),
+        assertEquals(read, figures(row(said, "`YMXR_FIXED`").getKey()
+                        .split("In a buffered core")[0]),
                 "2.2's workspace without the two switches, with each and with both, and the"
                         + " bytes of the claims block");
         Matcher host = Pattern.compile("`YMXR_FIXED` bytes, ([\\d,]+) to ([\\d,]+) by the"
@@ -351,10 +352,11 @@ final class PlayerTest {
         assertEquals(Prg.STUB_COUNT_AT, row(said, "the timer's count").getValue());
         assertEquals(Prg.STUB_TICKS_AT, row(said, "the timer's rate").getValue());
         assertEquals(Prg.STUB_RING_AT, row(said, "the ring's bytes").getValue());
+        assertEquals(Prg.STUB_LENGTH_AT, row(said, "the frame's length").getValue());
         Map<String, Integer> bits = flags(binaries, "4. The program stub", 4);
         assertEquals(Prg.FLAG_VBL, 1 << row(bits, "the clock tag is `!V`").getValue());
         assertEquals(Prg.FLAG_PAL, 1 << row(bits, "`-pal` is passed").getValue());
-        assertEquals(Prg.FLAG_FILL, 1 << row(bits, "`-fill` is passed").getValue());
+        assertEquals(Prg.FLAG_FILL, 1 << row(bits, "the file's core is buffered").getValue());
     }
 
     @Test
