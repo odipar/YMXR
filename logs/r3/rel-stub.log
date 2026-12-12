@@ -1,0 +1,33 @@
+the player: 14324 bytes, the tune at $4802
+the SNDH core of ymxr-sndh, YMXR_sndh.bin: 15028 bytes, $60 kept and put back, 92 handler ends, each an rte after four inits a subtune, two with the magic
+the SNDH core with the lookup in, YMXR_sndh-map.bin: 34212 bytes, $60 kept and put back, the mapping sites as the table has them, 40 lookup instances each with its key's write before its page read, 176 handler ends, each an rte after four inits a subtune, two with the magic
+    10 subtunes in one SNDH file of ymxr-sndh on YMXR_sndh.bin: the code after any one then another is the code after the other alone, 90 ordered pairs
+    10 subtunes in one SNDH file of ymxr-sndh on YMXR_sndh-map.bin, 6 that map a value, 1 that copies from frame: the code after any one then another is the code after the other alone, 90 ordered pairs
+    a start that moves no place is at row 0: 16 frames
+    deferred starts: 20 tunes, every tick against the model, and the 6 that map a value every frame against the reader's record; a stop at each of 375 frames with a start pending writes the hooked word back
+    cuts: 15 tunes, every tick against the model and every frame against the reader's record
+    copy from frame: 5 tunes, every tick against the model and every frame against the reader's record
+    tunes that map a value: init reports -1 for each of 33, and the first plays on the player with the lookup in, every tick against the model and every frame against the reader's record
+    the fallback: 61 of 124 pages in the area and effects 0 and 1 through their fallback, 216 frames, 4242 ticks; init reports -1 with no area, with one below the player, past its reach and without a list, and 0 for a list of no page with no area
+    the deferred start: the player 19270 bytes against 14324, every size performance.md reads
+    the lookup: the player 33490 bytes against 14324, every size performance.md reads
+    the absolute build: 13982 bytes against 14324, every size performance.md reads
+    a square started again with bits 5 and 6 at 0 keeps its half: 48 frames, 196 ticks
+    a target of three registers and one of two: 64 frames, 1128 ticks
+    a start of several columns or of a counted source at the running row, and one of the general handler after it, a tick where each window opens and one where it closes: 5 tunes, 300 frames, 3680 ticks
+    the envelope period a counted source of two columns: 48 frames, 304 ticks
+    a column that fills its byte: 48 frames, 242 ticks
+    a tune 192512 bytes off: init reports -1; sources that end 32766 and 32768 bytes past the handlers' first byte: init reports 0 and -1
+Big - Samantha Fox Strip Poker 6.ym              363 writes of a row, one stream from both clocks, over 529 frames from Timer C and 528 from the VBL, 18 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+Chambers of Shaolin 5 - you blew it!.ym         1433 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 18 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+Circus Attractions  2.ym                        3900 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 18 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+DBA 2.ym                                         981 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 1145 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+DBA 5.ym                                         326 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 7586 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+Digidrum preempt, built.ym                      3079 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 5599 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+Retrigger retune, built.ym                      3029 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 4615 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+Synergy Credits.ym                              1255 writes of a row, one stream from both clocks, over 596 frames from Timer C and 595 from the VBL, 6947 writes of a tick beside them, the same tune at 60 Hz ticking every 4.166 ms
+Turrican - world 4-3.ym                         2098 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 5416 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+Turrican 2 - world completed 1.ym               5925 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 1776 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+capture.ym                                      2050 writes of a row, one stream from both clocks, over 600 frames from Timer C and 599 from the VBL, 18 writes of a tick beside them, the same tune at 60 Hz ticking every 4.167 ms
+11 tunes play as the specification reads
+exit 0, 141 s

@@ -1,0 +1,11 @@
+the run's files are in /var/folders/t8/b22gljys0ddcrbtbcv1s0byh0000gr/T/ymxr-run-q9ok_g9d
+tune                                plain   most    adv   most   play   most    sum   most
+deferred-starts-under-a-cut-throug   2659  12222   3854  14942    473   2368  62.7%  41.6%
+recuts-while-a-start-is-pending-th   2551  10656   3562  13138    474   2112  58.2%  43.1%
+F: 398 cycles, the least over 4331 frames of the tunes without code and without a register write, the most 9300
+deferred-starts-under-a-cut-throug 1667 cycles over on average, past F + 25%, 1063
+recuts-while-a-start-is-pending-th 1486 cycles over on average, past F + 25%, 1036
+| deferred-starts-under-a-cut-through-a-transformation-and-of-two-columns-recut-while-pending | -defer -map | 3,000 | 2,659 | 12,222 | 473 | 2,368 | 3,854 | 14,942 |
+| recuts-while-a-start-is-pending-the-hook-and-the-armed-place-move | -defer -map | 3,000 | 2,551 | 10,656 | 474 | 2,112 | 3,562 | 13,138 |
+-split: 2 tunes, 0 left out, F 398 cycles: 0 within F + 25% of the plain call on average and F + 40% at most; past the bound: deferred-starts-under-a-cut-through-a-transformation-and-of-two-columns-recut-while-pending.ymxr, recuts-while-a-start-is-pending-the-hook-and-the-armed-place-move.ymxr
+exit 1, 29 s

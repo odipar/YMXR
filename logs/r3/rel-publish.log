@@ -1,0 +1,12 @@
+/Users/rapido/git/YMXR-473-work/r3/dist/release/ymxr-tools-win-x64-v0.38.0.zip: 25512460 bytes
+/Users/rapido/git/YMXR-473-work/r3/dist/release/ymxr-tools-win-arm64-v0.38.0.zip: 23633207 bytes
+/Users/rapido/git/YMXR-473-work/r3/dist/release/ymxr-tools-osx-x64-v0.38.0.zip: 25099134 bytes
+/Users/rapido/git/YMXR-473-work/r3/dist/release/ymxr-tools-osx-arm64-v0.38.0.zip: 24011412 bytes
+/Users/rapido/git/YMXR-473-work/r3/dist/release/ymxr-tools-linux-x64-v0.38.0.zip: 24882671 bytes
+/Users/rapido/git/YMXR-473-work/r3/dist/release/ymxr-tools-linux-arm64-v0.38.0.zip: 23213331 bytes
+/Users/rapido/git/YMXR-473-work/r3/dist/release/ymxr-tools-wasm-v0.38.0.zip: 3671187 bytes
+/Users/rapido/git/YMXR-473-work/r3/dist/release/MANIFEST.txt: 13 lines
+tried: a dump through two tools from /Users/rapido/git/YMXR-473-work/r3/dist/osx-arm64, outside the repository, 15356 bytes of program
+tried: the same through the module under Node, 15356 bytes of program
+/Users/rapido/git/YMXR-473-work/r3/dist/release is this release: the tools, one zip a platform and one of the module.
+exit 0, 28 s

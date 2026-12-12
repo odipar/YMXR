@@ -1,0 +1,26 @@
+tune                                plain   most    adv   most   play   most    sum   most
+Big - Samantha Fox Strip Poker 6.y    834   2544   1044   2704    200    498  49.1%  25.9%
+Chambers of Shaolin 5 - you blew i   1007   7670   1210   7878    245    522  44.4%   5.4%
+Circus Attractions  2.ym             1009   2462   1195   2622    342    498  52.3%  26.7%
+DBA 2.ym                             1303   8118   1509   8342    321    738  40.5%   5.8%
+DBA 5.ym                             1402   7070   1608   7298    325    714  37.9%  10.4%
+Digidrum preempt, built.ym           1347   5176   1599   5574    344    724  44.3%  19.8%
+Retrigger retune, built.ym           1152   4248   1344   4440    311    534  43.6%  11.7%
+Synergy Credits.ym                   1668   8006   1868   8156    418   1044  37.1%  11.4%
+Turrican - world 4-3.ym              1212  11234   1496  11434    298    808  48.0%   4.1%
+Turrican 2 - world completed 1.ym    1307   6012   1472   6200    484    832  49.6%  14.6%
+capture.ym                           1056   7168   1255   7352    267    498  44.1%   7.5%
+F: 398 cycles, the least over 3605 frames of the tunes without code and without a register write, the most 398
+| Big - Samantha Fox Strip Poker 6 | -period4 | 3,000 | 834 | 2,544 | 200 | 498 | 1,044 | 2,704 |
+| Chambers of Shaolin 5 - you blew it! | -period4 | 3,000 | 1,007 | 7,670 | 245 | 522 | 1,210 | 7,878 |
+| Circus Attractions  2 | -period4 | 3,000 | 1,009 | 2,462 | 342 | 498 | 1,195 | 2,622 |
+| DBA 2 | -period4 | 3,000 | 1,303 | 8,118 | 321 | 738 | 1,509 | 8,342 |
+| DBA 5 | -period4 | 3,000 | 1,402 | 7,070 | 325 | 714 | 1,608 | 7,298 |
+| Digidrum preempt, built | -period4 | 3,000 | 1,347 | 5,176 | 344 | 724 | 1,599 | 5,574 |
+| Retrigger retune, built | -period4 | 3,000 | 1,152 | 4,248 | 311 | 534 | 1,344 | 4,440 |
+| Synergy Credits | -period4 | 3,000 | 1,668 | 8,006 | 418 | 1,044 | 1,868 | 8,156 |
+| Turrican - world 4-3 | -period4 | 3,000 | 1,212 | 11,234 | 298 | 808 | 1,496 | 11,434 |
+| Turrican 2 - world completed 1 | -period4 | 3,000 | 1,307 | 6,012 | 484 | 832 | 1,472 | 6,200 |
+| capture | -period4 | 3,000 | 1,056 | 7,168 | 267 | 498 | 1,255 | 7,352 |
+11 tunes, 0 left out, F 398 cycles: 11 within F + 25% of the plain call on average and F + 40% at most
+exit 0, 44 s

@@ -1,0 +1,54 @@
+The buffered core of #473, a ring of slots; release 0.38.0
+
+The buffered player of #473 on 0.37.0: its 68000 core and rig, the
+tools, the program stub and the documents for it, and the release.
+
+- The core: the advance runs the frame procedure, DTX's advance and a
+  model of the ticks ahead of play, and writes each frame into a slot
+  of the ring, its register block and the 68000 code of its other
+  writes; play runs the slot. An event within G of a frame's start gets
+  a test in that frame's code. A recut while a start is pending appends
+  an entry, and the next advance replays it: the frame of two such
+  recuts falls from about 13,800 cycles over the call without the ring
+  to about 5,100, within the bound of -split at most, 5,287 (#473,
+  decision 20, step 3). ymxr_mend's path under a cut is a separate
+  routine, ymxr_mcut, nearer cut.S, so its calls reach their targets in
+  the assemblies that cut the table. Init loads a0 with the model's
+  workspace before the model's init, which read a stale a0 in a core
+  linked without the claims block, and a slot writes the register block
+  before the row's claims (SPEC.md 4.2): two faults the rig's -ring
+  found on programs the tools build.
+- The sixty-four cores without the ring are 0.37.0's, byte for byte,
+  and SNDH files of them are 0.37.0's.
+- The program stub, version 4 and 5 for mixed rates, writes L and the
+  subtune's G into the ring's header before each init. The program
+  writers write G of each subtune, 0, 102 or 506, and on a buffered
+  core arm Timer C at the whole frame length nearest the rate (#473,
+  decision 16); a plain build keeps the accumulator. A program on a
+  buffered core fills a ring 4 frames ahead, and -buffered with
+  -carried writes the whole core. Java and Go alike.
+- The rig: -ring and bit 128 of 0.37.0's rig, a field's run of pieces
+  read as one word, and -split's lines read against performance.md,
+  -periodQ runs among them. A tune within 100 cycles of the bound of
+  -split counts as within it (#473, decision 21). main() reads -near
+  into near_flag: the name near was the argument there, and each call
+  of the function near in main() failed.
+- The documents: BINARIES.md 2.1 to 2.3, 2.9, 2.12, 4 and 5.2;
+  buffered.md and its three figures; performance.md, A buffered core,
+  A period multiple, and A cut with the rig's two recut tunes;
+  tools.md 12, 13 and 17.1; LINKER.md's counts of cut tunes; the
+  glossary; README.md's row of buffered.md; 68k-optimizations.md, its
+  line links moved to #473's sources; and RELEASES.md 0.38.0 with the
+  version in pom.xml.
+
+Left to a later version: the warning of the tools for a subtune whose
+reads the model answers otherwise (#473, decision 24); the cost of the
+test tunes made for a single event: z1 to z4, and on average the two
+cut tunes and copy-from-frame-replaced (decision 20); performance.md's
+table of the play call and the raster monitor's, measured again, since
+-cycles -map and -cost fail on them with 0.37.0's rig and programs as
+well; and the open questions of the user: a program on a buffered core
+without -fill, G 0 for a subtune without an effect, G from the sync bit
+or from the rows, and ym/rhyme on main.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

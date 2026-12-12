@@ -1,0 +1,14 @@
+the run's files are in /var/folders/t8/b22gljys0ddcrbtbcv1s0byh0000gr/T/ymxr-run-aq2aryg2
+Traceback (most recent call last):
+  File "/Users/rapido/git/YMXR-473-main-s3/68k/test/emu/test_ymxr.py", line 13061, in <module>
+    main()
+    ~~~~^^
+  File "/Users/rapido/git/YMXR-473-main-s3/68k/test/emu/test_ymxr.py", line 11982, in main
+    print(monitor_runs())
+          ~~~~~~~~~~~~^^
+  File "/Users/rapido/git/YMXR-473-main-s3/68k/test/emu/test_ymxr.py", line 7420, in monitor_runs
+    assert not stale, "\n".join(stale)
+           ^^^^^^^^^
+AssertionError: performance.md reads 1932/3528/4528 for Synergy Credits, and the run measures 1942/3560/4688
+performance.md reads 1573/3584/4560 for Turrican - world 4-3, and the run measures 1586/3608/4572
+exit 1, 14 s

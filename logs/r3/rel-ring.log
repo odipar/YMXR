@@ -1,0 +1,11 @@
+chambers.ymxr                    1756 frame writes, 0 tick writes; -fill same; least same
+claims.ymxr                      4173 frame writes, 6470 tick writes; -fill: frame writes same, 6470 tick writes, 156 frames of ticks differ; least: frame writes same, 6470 tick writes, 157 frames of ticks differ
+counted.ymxr                     1242 frame writes, 34232 tick writes; -fill: frame writes same, 34288 tick writes, 482 frames of ticks differ; least: frame writes same, 34288 tick writes, 485 frames of ticks differ
+envelope.ymxr                    655 frame writes, 7456 tick writes; -fill: frame writes same, 7456 tick writes, 56 frames of ticks differ; least: frame writes same, 7456 tick writes, 56 frames of ticks differ
+envelope-counted.ymxr            655 frame writes, 7456 tick writes; -fill: frame writes same, 7456 tick writes, 56 frames of ticks differ; least: frame writes same, 7456 tick writes, 56 frames of ticks differ
+preempt.ymxr                     3511 frame writes, 9396 tick writes; -fill: frame writes same, 9396 tick writes, 58 frames of ticks differ; least: frame writes same, 9396 tick writes, 58 frames of ticks differ
+plays-once.ymxr                  559 frame writes, 0 tick writes; -fill same; least same
+Turrican - world 4-3.ym          2386 frame writes, 8316 tick writes; -fill: frame writes same, 8316 tick writes, 4 frames of ticks differ; least: frame writes same, 8316 tick writes, 6 frames of ticks differ
+Synergy Credits.ym               2246 frame writes, 9632 tick writes; -fill: frame writes same, 9634 tick writes, 111 frames of ticks differ; least: frame writes same, 9632 tick writes, 36 frames of ticks differ
+the buffered core writes the frame writes of the core without the ring
+exit 0, 45 s

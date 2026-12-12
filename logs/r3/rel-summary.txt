@@ -1,0 +1,18 @@
+release checks 2026-12-12 05:57:03
+suite: exit 0, 644 s
+stub: exit 0, 141 s
+hatari: exit 0, 368 s
+clock: exit 0, 6 s
+mixed-clock: exit 0, 2 s
+cost: exit 1, 14 s
+xpatch: exit 0, 14 s
+refill: exit 0, 269 s
+cycles-abs: exit 0, 225 s
+cycles-map: exit 1, 335 s
+ring: exit 0, 45 s
+rig-none: exit 0, 656 s
+rig-cores: exit 0, 2085 s
+rig-linked: exit 0, 794 s
+rig-generated: exit 0, 301 s
+publish: exit 0, 28 s
+release checks end 2026-12-12 07:35:50

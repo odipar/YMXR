@@ -1,0 +1,50 @@
+the player: 14324 bytes, the tune at $4802
+the SNDH core of ymxr-sndh, YMXR_sndh.bin: 15028 bytes, $60 kept and put back, 92 handler ends, each an rte after four inits a subtune, two with the magic
+the SNDH core with the lookup in, YMXR_sndh-map.bin: 34212 bytes, $60 kept and put back, the mapping sites as the table has them, 40 lookup instances each with its key's write before its page read, 176 handler ends, each an rte after four inits a subtune, two with the magic
+    10 subtunes in one SNDH file of ymxr-sndh on YMXR_sndh.bin: the code after any one then another is the code after the other alone, 90 ordered pairs
+    10 subtunes in one SNDH file of ymxr-sndh on YMXR_sndh-map.bin, 6 that map a value, 1 that copies from frame: the code after any one then another is the code after the other alone, 90 ordered pairs
+    a start that moves no place is at row 0: 16 frames
+    deferred starts: 20 tunes, every tick against the model, and the 6 that map a value every frame against the reader's record; a stop at each of 375 frames with a start pending writes the hooked word back
+    cuts: 15 tunes, every tick against the model and every frame against the reader's record
+    copy from frame: 5 tunes, every tick against the model and every frame against the reader's record
+    tunes that map a value: init reports -1 for each of 33, and the first plays on the player with the lookup in, every tick against the model and every frame against the reader's record
+    the fallback: 61 of 124 pages in the area and effects 0 and 1 through their fallback, 216 frames, 4242 ticks; init reports -1 with no area, with one below the player, past its reach and without a list, and 0 for a list of no page with no area
+    the deferred start: the player 19270 bytes against 14324, every size performance.md reads
+    the lookup: the player 33490 bytes against 14324, every size performance.md reads
+    the absolute build: 13982 bytes against 14324, every size performance.md reads
+    a square started again with bits 5 and 6 at 0 keeps its half: 48 frames, 196 ticks
+    a target of three registers and one of two: 64 frames, 1128 ticks
+    a start of several columns or of a counted source at the running row, and one of the general handler after it, a tick where each window opens and one where it closes: 5 tunes, 300 frames, 3680 ticks
+    the envelope period a counted source of two columns: 48 frames, 304 ticks
+    a column that fills its byte: 48 frames, 242 ticks
+    a tune 192512 bytes off: init reports -1; sources that end 32766 and 32768 bytes past the handlers' first byte: init reports 0 and -1
+Big - Samantha Fox Strip Poker 6.ym             2000 frames,      0 ticks on Hatari's MFP
+Chambers of Shaolin 5 - you blew it!.ym         2000 frames,      0 ticks on Hatari's MFP
+Circus Attractions  2.ym                        2000 frames,      0 ticks on Hatari's MFP
+DBA 2.ym                                        2000 frames,  16061 ticks on Hatari's MFP
+DBA 5.ym                                        2000 frames,  27187 ticks on Hatari's MFP
+Digidrum preempt, built.ym                      2000 frames,  18412 ticks on Hatari's MFP
+Retrigger retune, built.ym                      2000 frames,  15526 ticks on Hatari's MFP
+Synergy Credits.ym                              2000 frames,  54397 ticks on Hatari's MFP
+Turrican - world 4-3.ym                         2000 frames,  23712 ticks on Hatari's MFP
+Turrican 2 - world completed 1.ym               2000 frames,   1758 ticks on Hatari's MFP
+capture.ym                                      2000 frames,      0 ticks on Hatari's MFP
+voices.ymxr                                     2000 frames,  36679 ticks on Hatari's MFP
+counted.ymxr                                    2000 frames,  70243 ticks on Hatari's MFP
+envelope-counted.ymxr                           2000 frames,   9725 ticks on Hatari's MFP
+deferred.ymxr                                   2000 frames,   5796 ticks on Hatari's MFP
+mapped.ymxr                                     2000 frames,  40219 ticks on Hatari's MFP
+cut.ymxr                                        2000 frames, 562237 ticks on Hatari's MFP
+cuts.ymxr                                       2000 frames, 247600 ticks on Hatari's MFP
+copy-from-frame.ymxr                            2000 frames, 231000 ticks on Hatari's MFP
+sync.ymxr                                       2000 frames, 138875 ticks on Hatari's MFP, 1250 syncs, the shortest wait 64 cycles
+sync-targets.ymxr                               2000 frames, 137000 ticks on Hatari's MFP, 139250 syncs, the shortest wait 64 cycles, 750 syncs at a start, write 1 168 cycles after the timer's start and the first tick's a median of -12 cycles from a period after it, 750 within 5 steps
+sync-volume.ymxr                                2000 frames, 285527 ticks on Hatari's MFP, 163586 syncs, the shortest wait 64 cycles, 167 syncs at a start, write 1 168 cycles after the timer's start and the first tick's a median of -4 cycles from a period after it, 167 within 5 steps
+sync-even.ymxr                                  2000 frames,   3625 ticks on Hatari's MFP, 5250 syncs, the shortest wait 64 cycles, 125 syncs at a start, write 1 168 cycles after the timer's start and the first tick's a median of 4 cycles from a period after it, 125 within 5 steps
+sync-heads.ymxr                                 2000 frames, 220000 ticks on Hatari's MFP, 220750 syncs, the shortest wait 64 cycles, 127 with a gap across the end of line 310's late stamps, 0 of them off SPEC.md 1.12.3's gaps, 375 syncs at a start, write 1 168 cycles after the timer's start and the first tick's a median of -4 cycles from a period after it, 357 within 5 steps
+sync-copies.ymxr                                2000 frames, 197199 ticks on Hatari's MFP, 197499 syncs, the shortest wait 64 cycles, 344 with a gap across the end of line 310's late stamps, 0 of them off SPEC.md 1.12.3's gaps, 400 syncs at a start, write 1 168 cycles after the timer's start and the first tick's a median of -16 cycles from a period after it, 300 within 5 steps
+sync-starts.ymxr                                2000 frames, 179249 ticks on Hatari's MFP, 168435 syncs, the shortest wait 64 cycles, 250 with a gap across the end of line 310's late stamps, 0 of them off SPEC.md 1.12.3's gaps, 999 syncs at a start, write 1 168 cycles after the timer's start and the first tick's a median of -4 cycles from a period after it, 787 within 5 steps
+sync-start-copies.ymxr                          2000 frames, 173948 ticks on Hatari's MFP, 148641 syncs, the shortest wait 64 cycles, 114 with a gap across the end of line 310's late stamps, 0 of them off SPEC.md 1.12.3's gaps, 751 syncs at a start, write 1 168 cycles after the timer's start and the first tick's a median of -60 cycles from a period after it, 601 within 5 steps
+square-sync.ymxr                                2000 frames,   8708 ticks on Hatari's MFP, 8717 syncs, the shortest wait 64 cycles, 12 with a gap across the end of line 310's late stamps, 0 of them off SPEC.md 1.12.3's gaps, 9 syncs at a start, write 1 168 cycles after the timer's start and the first tick's a median of -68 cycles from a period after it, 9 within 5 steps
+28 tunes play as the specification reads
+exit 0, 368 s
