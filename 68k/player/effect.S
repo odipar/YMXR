@@ -483,13 +483,21 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.w   \{tick}_remapck
 ; A start under a cut 1 to 127: the mapping column, then the counted
 ; kind of the source's columns, through the identity or the mapping
-; (ymxr_kone).
+; (ymxr_kone). The buffered player sends a start under cut 0 here too
+; (_xnow), and one through a mapping on to the general lookup kind
+; (_look).
 \{tick}_xcut:   RREAD   \cm                     ; the mapping column
                 bpl.s   .xmap\~
                 and.b   #$7F,d1
                 move.b  d1,\fx+FX_MAP(a0)
 .xmap\~:        lea     \fx(a0),a3             ; the record
                 move.b  FX_MAP(a3),FX_RUN(a3)
+                .if     YMXR_BUFFERED
+                beq.s   .xid\~
+                tst.b   FX_CRUN(a3)
+                beq.w   \{tick}_look            ; cut 0 through a mapping
+.xid\~:
+                .endif
                 CNTOF   \fx                    ; the counted instance of
                 move.w  d3,d1                   ; one column in bank 0
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
@@ -528,6 +536,19 @@ q\{ct}:         bra.w   \{tick}_done
 .xkept\~:       move.w  d3,d1
                 move.b  \fx+FX_CUT(a0),\fx+FX_CRUN(a0)  ; the kept cut runs
                 bne.w   \{tick}_xcut
+                .if     YMXR_BUFFERED
+; Under cut 0 a source of one column that plays once starts in cnt from
+; row 0 to row R - 1, as under a cut, where WS_EARLY is clear: its last
+; row is then its first marked row, and a recut joins its start's list
+; through ymxr_blcnt (buffer.S, ymxr_bkcnt).
+                tst.b   WS_EARLY(a0)
+                bne.s   .xwhole\~
+                move.w  d1,d0
+                lsl.w   #3,d0
+                tst.l   WS_SOURCES-4(a0,d0.w)   ; 0 where it plays once
+                beq.w   \{tick}_xcut
+.xwhole\~:
+                .endif
                 EENDPIECE cut,_1,\fx
                 EPIECE  map,_1,\fx
 ; Start with optional lookup support (SPEC.md 1.10.2). Init redirects
