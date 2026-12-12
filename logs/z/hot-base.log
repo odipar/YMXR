@@ -1,0 +1,154 @@
+z1.ymxr G 0: 3000 frames, over at most 7906 (the plain call at most 3938, bound 1973), over on average 1756 (bound 1014)
+  frame 0: advance and play 5360, over 1422 (advance 4590, play 770, plain 3834; ymxr_m* 0)
+  frame 1: advance and play 6012, over 2074 (advance 5348, play 664, plain 3732; ymxr_m* 0)
+  frame 2: advance and play 5788, over 1850 (advance 5124, play 664, plain 3732; ymxr_m* 0)
+  frame 3: advance and play 5770, over 1832 (advance 5124, play 646, plain 3748; ymxr_m* 0)
+  frame 4: advance and play 5788, over 1850 (advance 5124, play 664, plain 3732; ymxr_m* 0)
+  frame 5: advance and play 11844, over 7906 (advance 11480, play 364, plain 3748; ymxr_m* 38)
+  frame 6: advance and play 4042, over 104 (advance 3626, play 416, plain 3748; ymxr_m* 0)
+  frame 7: advance and play 1906, over -2032 (advance 1720, play 186, plain 1508; ymxr_m* 0)
+  frame 8: advance and play 1906, over -2032 (advance 1720, play 186, plain 1508; ymxr_m* 0)
+  frame 9: advance and play 3786, over -152 (advance 3370, play 416, plain 2628; ymxr_m* 0)
+  frame 10: advance and play 1198, over -2740 (advance 1012, play 186, plain 800; ymxr_m* 0)
+  frame 11: advance and play 1618, over -2320 (advance 1432, play 186, plain 856; ymxr_m* 352)
+  frame 12: advance and play 4642, over 704 (advance 3872, play 770, plain 3126; ymxr_m* 0)
+  frame 13: advance and play 5284, over 1346 (advance 4620, play 664, plain 3024; ymxr_m* 0)
+  frame 14: advance and play 5080, over 1142 (advance 4416, play 664, plain 3024; ymxr_m* 0)
+  frame 15: advance and play 5062, over 1124 (advance 4416, play 646, plain 3040; ymxr_m* 0)
+  frame 16: advance and play 5080, over 1142 (advance 4416, play 664, plain 3024; ymxr_m* 0)
+  frame 17: advance and play 10788, over 6850 (advance 10424, play 364, plain 3040; ymxr_m* 38)
+  frame 18: advance and play 3334, over -604 (advance 2918, play 416, plain 3040; ymxr_m* 0)
+  frame 19: advance and play 1198, over -2740 (advance 1012, play 186, plain 800; ymxr_m* 0)
+  frame 20: advance and play 1198, over -2740 (advance 1012, play 186, plain 800; ymxr_m* 0)
+  frame 21: advance and play 3078, over -860 (advance 2662, play 416, plain 1920; ymxr_m* 0)
+  frame 22: advance and play 1198, over -2740 (advance 1012, play 186, plain 800; ymxr_m* 0)
+  frame 23: advance and play 1618, over -2320 (advance 1432, play 186, plain 856; ymxr_m* 352)
+  advance totals over 3000 frames, cycles/entries: ymxr_bstl 1340348/500, ymxr_bkc 1194000/2750, ymxr_bxsel 1116020/3000, ymxr_brecut 715000/2750, ymxr_bfol 428000/2750, ymxr_tick0_xunset 311500/1750, ymxr_bkloop 286000/3250, ymxr_bkcnt 284000/500, ymxr_tick2_xunset 240500/1500, ymxr_xrows 220500/2250, ymxr_bwi2 212000/3000, ymxr_bfr1 180000/3000, ymxr_btest 165000/2500, ymxr_bres 140000/500, ymxr_bmodeled 120000/3000, ymxr_bsy2 120000/3000, c_7 115500/3000, c_11 108000/3000, c_12 108000/3000, ymxr_tick0_rated 97500/2000, ymxr_bhead 96500/3000, c_0 90000/3000, c_2 90000/3000, c_4 90000/3000, ymxr_tick2_rated 87500/1750, ymxr_bri1 84000/3000, ymxr_tick0_rate 80500/1750, ymxr_mscan 80000/250, ymxr_e_claims_1 72000/3000, ymxr_bresd 62000/500, ymxr_bsy1 60000/3000, ymxr_call 60000/3000, ymxr_tick2_rate 59000/1500, ymxr_noise 54000/3000, c_8 54000/3000, c_9 54000/3000, c_10 54000/3000, ymxr_tick0_some 51500/2000, ymxr_bkone 50000/500, ymxr_tick0_kept 48500/2000
+  frame 5: advance and play 11844 (advance 11480, play 364, plain 3748)
+      advance, cycles/entries: bstl 5708/2, xrows 882/9, bres 560/2, bfol 472/1, bxsel 424/2, bkc 396/1, brecut 260/1, bresd 248/2, tick0_xunset 178/1, tick2_xunset 128/1, bste 90/0, bkloop 88/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick2_rated 40/1
+      play: pnc1 114/1, bframe 84/1, pnc 46/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 41: advance and play 11600 (advance 11236, play 364, plain 3852)
+      advance, cycles/entries: bstl 5360/2, xrows 882/9, bres 560/2, bfol 472/1, bxsel 424/2, bkc 396/1, brecut 260/1, bresd 248/2, tick0_xunset 178/1, tick2_xunset 128/1, bste 90/0, bkloop 88/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick2_rated 40/1
+      play: pnc1 114/1, bframe 84/1, pnc 46/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 101: advance and play 11600 (advance 11236, play 364, plain 3852)
+      advance, cycles/entries: bstl 5360/2, xrows 882/9, bres 560/2, bfol 472/1, bxsel 424/2, bkc 396/1, brecut 260/1, bresd 248/2, tick0_xunset 178/1, tick2_xunset 128/1, bste 90/0, bkloop 88/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick2_rated 40/1
+      play: pnc1 114/1, bframe 84/1, pnc 46/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 173: advance and play 11600 (advance 11236, play 364, plain 3852)
+      advance, cycles/entries: bstl 5360/2, xrows 882/9, bres 560/2, bfol 472/1, bxsel 424/2, bkc 396/1, brecut 260/1, bresd 248/2, tick0_xunset 178/1, tick2_xunset 128/1, bste 90/0, bkloop 88/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick2_rated 40/1
+      play: pnc1 114/1, bframe 84/1, pnc 46/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+z2.ymxr G 0: 3000 frames, over at most 2836 (the plain call at most 6622, bound 3047), over on average 1784 (bound 1046)
+  frame 0: advance and play 8824, over 2202 (advance 7746, play 1078, plain 6518; ymxr_m* 0)
+  frame 1: advance and play 8222, over 1600 (advance 7308, play 914, plain 4584; ymxr_m* 0)
+  frame 2: advance and play 9340, over 2718 (advance 8050, play 1290, plain 4484; ymxr_m* 0)
+  frame 3: advance and play 6124, over -498 (advance 5918, play 206, plain 3036; ymxr_m* 534)
+  frame 4: advance and play 2334, over -4288 (advance 2148, play 186, plain 3490; ymxr_m* 0)
+  frame 5: advance and play 4734, over -1888 (advance 4236, play 498, plain 3082; ymxr_m* 0)
+  frame 6: advance and play 4936, over -1686 (advance 4386, play 550, plain 3082; ymxr_m* 0)
+  frame 7: advance and play 4900, over -1722 (advance 4694, play 206, plain 1932; ymxr_m* 0)
+  frame 8: advance and play 2432, over -4190 (advance 2246, play 186, plain 1580; ymxr_m* 442)
+  frame 9: advance and play 1978, over -4644 (advance 1792, play 186, plain 1580; ymxr_m* 0)
+  frame 10: advance and play 1978, over -4644 (advance 1792, play 186, plain 1580; ymxr_m* 0)
+  frame 11: advance and play 2034, over -4588 (advance 1848, play 186, plain 1636; ymxr_m* 0)
+  frame 12: advance and play 8622, over 2000 (advance 7544, play 1078, plain 5786; ymxr_m* 518)
+  frame 13: advance and play 7470, over 848 (advance 6556, play 914, plain 3852; ymxr_m* 0)
+  frame 14: advance and play 8434, over 1812 (advance 7144, play 1290, plain 3752; ymxr_m* 0)
+  frame 15: advance and play 5218, over -1404 (advance 5012, play 206, plain 2304; ymxr_m* 534)
+  frame 16: advance and play 1602, over -5020 (advance 1416, play 186, plain 2758; ymxr_m* 0)
+  frame 17: advance and play 4002, over -2620 (advance 3504, play 498, plain 2350; ymxr_m* 0)
+  frame 18: advance and play 4204, over -2418 (advance 3654, play 550, plain 2350; ymxr_m* 0)
+  frame 19: advance and play 4168, over -2454 (advance 3962, play 206, plain 1200; ymxr_m* 0)
+  frame 20: advance and play 1700, over -4922 (advance 1514, play 186, plain 848; ymxr_m* 442)
+  frame 21: advance and play 1246, over -5376 (advance 1060, play 186, plain 848; ymxr_m* 0)
+  frame 22: advance and play 1246, over -5376 (advance 1060, play 186, plain 848; ymxr_m* 0)
+  frame 23: advance and play 1302, over -5320 (advance 1116, play 186, plain 904; ymxr_m* 0)
+  advance totals over 3000 frames, cycles/entries: ymxr_bstl 1218848/500, ymxr_brecut 1027000/1250, ymxr_bxsel 412020/1000, ymxr_xrows 343000/3500, ymxr_mscan 330052/749, ymxr_brun 327000/1500, ymxr_kindof 246000/3000, ymxr_bfol 242000/1250, ymxr_bwi2 212000/3000, ymxr_bres 210500/750, ymxr_tick0_xunset 187500/1500, ymxr_bkstart 185000/500, ymxr_bfr1 180000/3000, ymxr_bpc 178500/1750, ymxr_elput 150000/500, ymxr_xpage 144000/500, ymxr_bkmodel 123000/500, ymxr_bmodeled 120000/3000, ymxr_bsy2 120000/3000, ymxr_rmove 116000/250, c_7 115500/3000, ymxr_bloop 112000/1750, ymxr_blastp 112000/1750, c_11 108000/3000, c_12 108000/3000, ymxr_bhead 97498/3000, ymxr_bresd 93000/750, c_0 90000/3000, c_2 90000/3000, c_4 90000/3000, ymxr_tick0_rated 87500/1750, ymxr_tick2_xunset 86000/1000, ymxr_bri1 84000/3000, ymxr_bloopw 77000/1750, ymxr_e_claims_1 72000/3000, ymxr_btlen 72000/1000, ymxr_page 70000/500, ymxr_tick2_rated 67500/1250, ymxr_xhead 67500/1250, ymxr_btest 66000/1000
+  frame 48: advance and play 9458 (advance 8380, play 1078, plain 6622)
+      advance, cycles/entries: bkstart 740/2, elput 600/2, xpage 576/2, bkmodel 492/2, mscan 448/1, page 280/2, bksrc 244/2, bpc 204/2, xrows 196/2, bkind 188/2, bkrows 184/2, bkregs 172/2, bvec 164/2, bloop 128/2, blastp 128/2, tick0_xcut 126/1, tick2_xcut 126/1, tick0_sel 122/1
+      play: pl0 696/2, bframe 108/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 120: advance and play 9458 (advance 8380, play 1078, plain 6622)
+      advance, cycles/entries: bkstart 740/2, elput 600/2, xpage 576/2, bkmodel 492/2, mscan 448/1, page 280/2, bksrc 244/2, bpc 204/2, xrows 196/2, bkind 188/2, bkrows 184/2, bkregs 172/2, bvec 164/2, bloop 128/2, blastp 128/2, tick0_xcut 126/1, tick2_xcut 126/1, tick0_sel 122/1
+      play: pl0 696/2, bframe 108/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 192: advance and play 9458 (advance 8380, play 1078, plain 6622)
+      advance, cycles/entries: bkstart 740/2, elput 600/2, xpage 576/2, bkmodel 492/2, mscan 448/1, page 280/2, bksrc 244/2, bpc 204/2, xrows 196/2, bkind 188/2, bkrows 184/2, bkregs 172/2, bvec 164/2, bloop 128/2, blastp 128/2, tick0_xcut 126/1, tick2_xcut 126/1, tick0_sel 122/1
+      play: pl0 696/2, bframe 108/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 276: advance and play 9458 (advance 8380, play 1078, plain 6622)
+      advance, cycles/entries: bkstart 740/2, elput 600/2, xpage 576/2, bkmodel 492/2, mscan 448/1, page 280/2, bksrc 244/2, bpc 204/2, xrows 196/2, bkind 188/2, bkrows 184/2, bkregs 172/2, bvec 164/2, bloop 128/2, blastp 128/2, tick0_xcut 126/1, tick2_xcut 126/1, tick0_sel 122/1
+      play: pl0 696/2, bframe 108/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+z3.ymxr G 0: 3000 frames, over at most 2946 (the plain call at most 5254, bound 2500), over on average 1686 (bound 1077)
+  frame 0: advance and play 7260, over 2006 (advance 6104, play 1156, plain 5150; ymxr_m* 0)
+  frame 1: advance and play 8126, over 2872 (advance 7232, play 894, plain 4934; ymxr_m* 0)
+  frame 2: advance and play 7790, over 2536 (advance 6896, play 894, plain 4934; ymxr_m* 0)
+  frame 3: advance and play 4002, over -1252 (advance 3370, play 632, plain 2910; ymxr_m* 0)
+  frame 4: advance and play 7184, over 1930 (advance 6714, play 470, plain 2840; ymxr_m* 0)
+  frame 5: advance and play 2892, over -2362 (advance 2638, play 254, plain 1928; ymxr_m* 0)
+  frame 6: advance and play 3656, over -1598 (advance 3190, play 466, plain 2704; ymxr_m* 0)
+  frame 7: advance and play 6354, over 1100 (advance 5690, play 664, plain 3800; ymxr_m* 384)
+  frame 8: advance and play 3906, over -1348 (advance 3490, play 416, plain 2696; ymxr_m* 0)
+  frame 9: advance and play 1974, over -3280 (advance 1788, play 186, plain 1576; ymxr_m* 0)
+  frame 10: advance and play 1974, over -3280 (advance 1788, play 186, plain 1576; ymxr_m* 0)
+  frame 11: advance and play 2030, over -3224 (advance 1844, play 186, plain 1632; ymxr_m* 0)
+  frame 12: advance and play 7230, over 1976 (advance 6074, play 1156, plain 5150; ymxr_m* 0)
+  frame 13: advance and play 8096, over 2842 (advance 7202, play 894, plain 4934; ymxr_m* 0)
+  frame 14: advance and play 7790, over 2536 (advance 6896, play 894, plain 4934; ymxr_m* 0)
+  frame 15: advance and play 3294, over -1960 (advance 2662, play 632, plain 2202; ymxr_m* 0)
+  frame 16: advance and play 6302, over 1048 (advance 5832, play 470, plain 2132; ymxr_m* 0)
+  frame 17: advance and play 2184, over -3070 (advance 1930, play 254, plain 1220; ymxr_m* 0)
+  frame 18: advance and play 2948, over -2306 (advance 2482, play 466, plain 1996; ymxr_m* 0)
+  frame 19: advance and play 5646, over 392 (advance 4982, play 664, plain 3092; ymxr_m* 384)
+  frame 20: advance and play 3198, over -2056 (advance 2782, play 416, plain 1988; ymxr_m* 0)
+  frame 21: advance and play 1266, over -3988 (advance 1080, play 186, plain 868; ymxr_m* 0)
+  frame 22: advance and play 1266, over -3988 (advance 1080, play 186, plain 868; ymxr_m* 0)
+  frame 23: advance and play 1322, over -3932 (advance 1136, play 186, plain 924; ymxr_m* 0)
+  advance totals over 3000 frames, cycles/entries: ymxr_bxsel 1112530/2500, ymxr_bkc 1095000/2500, ymxr_brecut 651500/2500, ymxr_bkcnt 568000/1000, ymxr_bstl 468674/250, ymxr_bfol 310000/2500, ymxr_bkloop 308000/3500, ymxr_bwi2 212000/3000, ymxr_bfr1 180000/3000, ymxr_tick0_xunset 178000/1000, ymxr_btest 165000/2500, ymxr_tick2_xunset 139000/1000, ymxr_tick1_xunset 133500/750, ymxr_bmodeled 120000/3000, ymxr_bsy2 120000/3000, c_7 115500/3000, ymxr_waimed 114500/250, c_11 108000/3000, c_12 108000/3000, ymxr_bkone 107500/1000, ymxr_tick0_rated 105000/1750, ymxr_bhead 96500/3000, ymxr_tick2_rated 92000/1250, c_0 90000/3000, c_2 90000/3000, c_4 90000/3000, ymxr_mscan 88000/250, ymxr_tick1_rated 85000/1250, ymxr_bri1 84000/3000, ymxr_bxrun 76000/250, ymxr_xrows 73500/750, ymxr_e_claims_1 72000/3000, ymxr_bres 70000/250, ymxr_tick2_sel 67000/500, ymxr_tick0_sel 61000/500, ymxr_bsy1 60000/3000, ymxr_call 60000/3000, ymxr_tick1_sel 59000/500, ymxr_noise 54000/3000, c_8 54000/3000
+  frame 37: advance and play 8200 (advance 7306, play 894, plain 5038)
+      advance, cycles/entries: bxsel 1488/3, bkc 1314/3, brecut 782/3, bfol 372/3, bkloop 264/3, btest 198/3, tick0_xunset 178/1, tick1_xunset 178/1, tick2_xunset 178/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, tick1_rate 46/1, tick2_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick1_rated 40/1, tick2_rated 40/1
+      play: pnc1 360/3, pnct 294/3, bframe 84/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 109: advance and play 8200 (advance 7306, play 894, plain 5038)
+      advance, cycles/entries: bxsel 1488/3, bkc 1314/3, brecut 782/3, bfol 372/3, bkloop 264/3, btest 198/3, tick0_xunset 178/1, tick1_xunset 178/1, tick2_xunset 178/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, tick1_rate 46/1, tick2_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick1_rated 40/1, tick2_rated 40/1
+      play: pnc1 360/3, pnct 294/3, bframe 84/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 169: advance and play 8200 (advance 7306, play 894, plain 5038)
+      advance, cycles/entries: bxsel 1488/3, bkc 1314/3, brecut 782/3, bfol 372/3, bkloop 264/3, btest 198/3, tick0_xunset 178/1, tick1_xunset 178/1, tick2_xunset 178/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, tick1_rate 46/1, tick2_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick1_rated 40/1, tick2_rated 40/1
+      play: pnc1 360/3, pnct 294/3, bframe 84/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 181: advance and play 8200 (advance 7306, play 894, plain 5038)
+      advance, cycles/entries: bxsel 1488/3, bkc 1314/3, brecut 782/3, bfol 372/3, bkloop 264/3, btest 198/3, tick0_xunset 178/1, tick1_xunset 178/1, tick2_xunset 178/1, bwi2 66/1, bfr1 60/1, tick0_rate 46/1, tick1_rate 46/1, tick2_rate 46/1, bmodeled 40/1, tick0_rated 40/1, tick1_rated 40/1, tick2_rated 40/1
+      play: pnc1 360/3, pnct 294/3, bframe 84/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+z4.ymxr G 0: 3000 frames, over at most 4896 (the plain call at most 3842, bound 1935), over on average 1395 (bound 913)
+  frame 0: advance and play 5068, over 1226 (advance 4244, play 824, plain 3582; ymxr_m* 0)
+  frame 1: advance and play 8738, over 4896 (advance 7812, play 926, plain 3698; ymxr_m* 770)
+  frame 2: advance and play 6088, over 2246 (advance 5442, play 646, plain 3738; ymxr_m* 368)
+  frame 3: advance and play 5726, over 1884 (advance 5062, play 664, plain 3722; ymxr_m* 0)
+  frame 4: advance and play 5708, over 1866 (advance 5062, play 646, plain 3738; ymxr_m* 0)
+  frame 5: advance and play 1896, over -1946 (advance 1710, play 186, plain 1498; ymxr_m* 0)
+  frame 6: advance and play 4696, over 854 (advance 4510, play 186, plain 2618; ymxr_m* 38)
+  frame 7: advance and play 1896, over -1946 (advance 1710, play 186, plain 1498; ymxr_m* 0)
+  frame 8: advance and play 1896, over -1946 (advance 1710, play 186, plain 1498; ymxr_m* 0)
+  frame 9: advance and play 1896, over -1946 (advance 1710, play 186, plain 1498; ymxr_m* 0)
+  frame 10: advance and play 1188, over -2654 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 11: advance and play 1244, over -2598 (advance 1058, play 186, plain 846; ymxr_m* 0)
+  frame 12: advance and play 4350, over 508 (advance 3526, play 824, plain 2874; ymxr_m* 0)
+  frame 13: advance and play 7464, over 3622 (advance 6538, play 926, plain 2990; ymxr_m* 224)
+  frame 14: advance and play 5380, over 1538 (advance 4734, play 646, plain 3030; ymxr_m* 368)
+  frame 15: advance and play 5018, over 1176 (advance 4354, play 664, plain 3014; ymxr_m* 0)
+  frame 16: advance and play 5000, over 1158 (advance 4354, play 646, plain 3030; ymxr_m* 0)
+  frame 17: advance and play 1188, over -2654 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 18: advance and play 3988, over 146 (advance 3802, play 186, plain 1910; ymxr_m* 38)
+  frame 19: advance and play 1188, over -2654 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 20: advance and play 1188, over -2654 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 21: advance and play 1188, over -2654 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 22: advance and play 1188, over -2654 (advance 1002, play 186, plain 790; ymxr_m* 0)
+  frame 23: advance and play 1244, over -2598 (advance 1058, play 186, plain 846; ymxr_m* 0)
+  advance totals over 3000 frames, cycles/entries: ymxr_bxsel 795020/2250, ymxr_bkc 766500/1750, ymxr_brecut 609000/2000, ymxr_bstl 453000/0, ymxr_bfol 298000/2000, ymxr_bwi2 212000/3000, ymxr_tick0_xunset 210000/1250, ymxr_bfr1 180000/3000, ymxr_tick3_xunset 178000/1000, ymxr_bkloop 176000/2000, ymxr_bkcnt 142000/250, ymxr_bres 130500/500, ymxr_bmodeled 120000/3000, ymxr_bsy2 120000/3000, c_7 115500/3000, ymxr_btest 115500/1750, c_11 108000/3000, c_12 108000/3000, ymxr_bhead 96500/3000, c_0 90000/3000, c_2 90000/3000, c_4 90000/3000, ymxr_bri1 84000/3000, ymxr_mscan 84000/250, ymxr_ekput 82500/250, ymxr_tick0_rated 77500/1500, ymxr_e_claims_1 72000/3000, ymxr_etick 67500/250, ymxr_tick3_rated 67500/1250, ymxr_bresd 62000/500, ymxr_bsy1 60000/3000, ymxr_call 60000/3000, ymxr_noise 54000/3000, c_8 54000/3000, c_9 54000/3000, c_10 54000/3000, ymxr_tick0_rate 52500/1250, ymxr_xrows 49000/500, ymxr_bwi1 48000/3000, ymxr_bsts 46000/250
+  frame 1: advance and play 8738 (advance 7812, play 926, plain 3698)
+      advance, cycles/entries: brecut 876/2, bxsel 808/2, bfol 448/2, bkc 438/1, mmarker 392/0, ekput 330/1, mrow 248/1, bres 240/1, bsts 184/1, tick0_xunset 178/1, tick3_xunset 178/1, bfl 146/1, mone 130/1, erow 126/1, bresd 124/1, brun 112/1, bpc 102/1, xrows 98/1
+      play: prow 122/1, pnc1 114/1, pwend 100/1, pnct 98/1, pwk 92/1, bframe 84/1, pcut 74/1, pwc0 62/1, pw1 42/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 37: advance and play 8276 (advance 7350, play 926, plain 3802)
+      advance, cycles/entries: brecut 876/2, bxsel 788/2, bfol 448/2, bkc 438/1, ekput 330/1, bres 240/1, bsts 184/1, tick0_xunset 178/1, tick3_xunset 178/1, bfl 146/1, mone 128/1, erow 126/1, bresd 124/1, brun 112/1, bpc 102/1, xrows 98/1, mrow 96/1, bkind 94/1
+      play: prow 122/1, pnc1 114/1, pwend 100/1, pnct 98/1, pwk 92/1, bframe 84/1, pcut 74/1, pwc0 62/1, pw1 42/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 109: advance and play 8276 (advance 7350, play 926, plain 3802)
+      advance, cycles/entries: brecut 876/2, bxsel 788/2, bfol 448/2, bkc 438/1, ekput 330/1, bres 240/1, bsts 184/1, tick0_xunset 178/1, tick3_xunset 178/1, bfl 146/1, mone 128/1, erow 126/1, bresd 124/1, brun 112/1, bpc 102/1, xrows 98/1, mrow 96/1, bkind 94/1
+      play: prow 122/1, pnc1 114/1, pwend 100/1, pnct 98/1, pwk 92/1, bframe 84/1, pcut 74/1, pwc0 62/1, pw1 42/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+  frame 169: advance and play 8276 (advance 7350, play 926, plain 3802)
+      advance, cycles/entries: brecut 876/2, bxsel 788/2, bfol 448/2, bkc 438/1, ekput 330/1, bres 240/1, bsts 184/1, tick0_xunset 178/1, tick3_xunset 178/1, bfl 146/1, mone 128/1, erow 126/1, bresd 124/1, brun 112/1, bpc 102/1, xrows 98/1, mrow 96/1, bkind 94/1
+      play: prow 122/1, pnc1 114/1, pwend 100/1, pnct 98/1, pwk 92/1, bframe 84/1, pcut 74/1, pwc0 62/1, pw1 42/1, bwi4 24/1, bri4 24/1, breturn 20/1, bri3 16/1, base 10/0
+done
+env TUNES="$Z/z1.ymxr $Z/z2.ymxr $Z/z3.ymxr $Z/z4.ymxr" SUM=40 TOP=4  sh   324.95s user 3.67s system 86% cpu 6:21.00 total
