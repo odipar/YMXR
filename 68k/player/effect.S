@@ -441,14 +441,21 @@ q\{ct}:         bra.w   \{tick}_done
 ; The buffered player reads the select in the record, bits 2 to 0 for
 ; every timer, and appends the recut to the frame's code (buffer.S,
 ; ymxr_brecut). Where the record lists the recuts of a followed source,
-; the recut joins the list and its writer reads the timer at play, or
-; the list is resolved first (#473, decision 18; buffer.S, ymxr_bxsel).
+; the recut joins the list and its writer reads the timer at play, cnt's
+; through ymxr_blcnt, or the list is resolved first (#473, decision 18;
+; buffer.S, ymxr_bxsel).
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 beq.s   .xsel\~
                 move.b  \fx+FX_SELECT(a0),d0
                 bra.s   .xread\~
 .xsel\~:        lea     \fx(a0),a3
                 bsr.w   ymxr_bxsel
+                tst.b   d0
+                bpl.s   .xread\~
+                CNTOF   \fx                     ; joined, under cnt
+                moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                bsr.w   ymxr_blcnt
+                bra.w   \{tick}_remapck
 .xread\~:
                 .else
                 move.b  \ctrl.w,d0

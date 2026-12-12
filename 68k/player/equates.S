@@ -226,9 +226,11 @@ FX_BBANK        equ     138
 FX_ANCHOR       equ     140
 FX_FSTART       equ     164
 FX_XD           equ     168
-FX_XC           equ     176
-FX_XN           equ     180
-FX_XR           equ     181
+FX_XE           equ     170
+FX_XDD          equ     172
+FX_XC           equ     175
+FX_XN           equ     182
+FX_XR           equ     183
 FX_FPH          equ     184
 FX_SIZE         equ     188
 WS_TRANS        equ     2808
@@ -279,9 +281,11 @@ FX_BFX          equ     58
 FX_MODEL        equ     60
 FX_FSTART       equ     88
 FX_XD           equ     92
-FX_XC           equ     100
-FX_XN           equ     104
-FX_XR           equ     105
+FX_XE           equ     94
+FX_XDD          equ     96
+FX_XC           equ     99
+FX_XN           equ     106
+FX_XR           equ     107
 FX_SIZE         equ     108
 WS_TRANS        equ     2488
 WS_BASE         equ     2492
@@ -358,13 +362,16 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; that T whose halt came later, FX_Q frames on, at most 255. FX_RLIM and
 ; FX_RQ are -1 before the first under a key. With the lookup, FX_FSTART
 ; after them is s + 1, s the frame of the followed start, and the list of
-; the recuts follows (#473, decision 18; buffer.S, ymxr_bfol): for each
-; entry its frame less s, a word in FX_XD, and its cut in FX_XC,
-; XC_SELECT for a select that restarts the timer and XC_ARM for an
-; arming; FX_XN, the entries, up to XN_MOST; and FX_XR, the cut whose row
-; F the first tick reads, or $FF where FX_FSTOP has that row
-; complemented. With the deferred start FX_FPH is the cycles from frame
-; s's play call to tick 0, 0 after a start; the first entry writes it.
+; the recuts follows (#473, decision 18; buffer.S, ymxr_bfol): the first
+; entry's frame less s, a word in FX_XD, and the last entry's in FX_XE;
+; for each later entry its frame less that of the entry before, 0 to 15,
+; a nibble in FX_XDD, the second entry's in the high nibble of its first
+; byte; for each entry its cut in FX_XC, XC_SELECT for a select that
+; restarts the timer and XC_ARM for an arming; FX_XN, the entries, up to
+; XN_MOST; and FX_XR, the cut whose row F the first tick reads, or $FF
+; where FX_FSTOP has that row complemented. With the deferred start
+; FX_FPH is the cycles from frame s's play call to tick 0, 0 after a
+; start; the first entry writes it.
 ; MARK_RECUTS with FX_XN XN_START is a start the model has not read
 ; (#473, decision 19; emits.S, EHEAD): FX_FSTART and FX_FHALT are WS_NEXT
 ; and WS_LEFT at the start, the first long of FX_XD its source's first
@@ -377,7 +384,7 @@ MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
 XC_SELECT       equ     $FF
 XC_ARM          equ     $FE
-XN_MOST         equ     4
+XN_MOST         equ     7
 XN_START        equ     $FF
 XN_LIST         equ     $40
 FX_MARK         equ     FX_MODEL
@@ -419,10 +426,10 @@ FX_ACTL         equ     FX_ANCHOR+23
                 .if     (FX_ANCHOR+24)<>FX_FSTART
                 .error  "the anchor of rule 4 is apart from FX_FSTART"
                 .endif
-                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+(2*XN_MOST))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
+                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+2)<>FX_XE)|((FX_XE+2)<>FX_XDD)|((FX_XDD+(XN_MOST/2))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
                 .error  "the list of the recuts is apart from FX_FSTART"
                 .endif
-                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+4)<>FX_FPH)|((FX_FPH+4)<>FX_SIZE)
+                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)|((FX_FPH+4)<>FX_SIZE)
                 .error  "FX_FPH is apart from the list of the recuts or the record's end"
                 .endif
                 .if     FX_AMARK>=FX_BBANK
@@ -450,10 +457,10 @@ FX_ACTL         equ     FX_ANCHOR+24
                 .if     (FX_MODEL+28)<>FX_FSTART
                 .error  "the model of the timer's ticks is apart from FX_FSTART"
                 .endif
-                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+(2*XN_MOST))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
+                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+2)<>FX_XE)|((FX_XE+2)<>FX_XDD)|((FX_XDD+(XN_MOST/2))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
                 .error  "the list of the recuts is apart from FX_FSTART"
                 .endif
-                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+4)<>FX_SIZE)
+                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_SIZE)
                 .error  "the list of the recuts is apart from the record's end"
                 .endif
                 .else
