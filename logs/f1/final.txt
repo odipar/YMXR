@@ -1,0 +1,10 @@
+runs 11:53
+split base 12:53
+test: exit 0, 148 s
+kit: exit 1, 106 s
+split tree 12:57
+test: exit 0, 116 s
+kit: exit 1, 62 s
+fpath 13:00
+chain done 13:00
+all done 13:02

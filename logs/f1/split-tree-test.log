@@ -1,0 +1,47 @@
+tune                                plain   most    adv   most   play   most    sum   most
+chambers.ymxr                        1172   3830   1342   3986    245    522  35.4%  12.7%
+circus.ymxr                          1164   1824   1318   1952    342    498  42.6%  34.3%
+claims.ymxr                          2710   3544   2678   3476    897   1112  31.9%  29.5%
+copy-from-frame.ymxr               left out: copy from frame is in the core with -map
+counted.ymxr                         1770   5762   1987   6108    308   1658  29.7%  34.8%
+cut.ymxr                           left out: a cut is in the core with -map
+cuts.ymxr                          left out: a cut is in the core with -map
+deferred.ymxr                        1272   3644   1646   4268    251    868  49.2%  35.6%
+envelope-counted.ymxr                 959   3002   1158   3228    201    708  41.7%  31.1%
+envelope.ymxr                         956   2908   1155   3126    200    692  41.8%  31.3%
+fine-zero.ymxr                       1086   2998   1264   3178    200    498  34.7%  12.2%
+four-timers.ymxr                     1661   4432   1875   4622    230   1630  26.8%  41.1%
+mapped.ymxr                        left out: the lookup is in the core with -map
+plays-once.ymxr                       824   1036    992   1164    342    498  61.8%  60.4%
+preempt.ymxr                         1646   4066   1865   4304    344    724  34.3%  22.1%
+retune.ymxr                          1413   2830   1572   2990    311    534  33.3%  16.5%
+sync-copies.ymxr                   left out: copy from frame is in the core with -map
+sync-even.ymxr                       3207   6018   2901   5388    872   1650  17.6%  16.4%
+sync-heads.ymxr                    left out: copy from frame is in the core with -map
+sync-start-copies.ymxr             left out: the lookup is in the core with -map, copy from frame is in the core with -map
+sync-starts.ymxr                     5263   8140   4659   7640   1284   2648  12.9%  24.3%
+sync-targets.ymxr                  left out: copy from frame is in the core with -map
+sync-volume.ymxr                   left out: the lookup is in the core with -map
+sync.ymxr                          left out: copy from frame is in the core with -map
+synergy.ymxr                         1959   4586   2127   4708    418   1044  30.0%  24.6%
+turrican-2.ymxr                      1518   4122   1651   4294    484    832  40.6%   9.8%
+turrican.ymxr                        1545   4412   1796   4580    298    808  35.6%   9.7%
+voices.ymxr                          1477   7842   1675   8114    228   2162  28.9%  31.0%
+wrong-version.ymxr                 left out: the binder rejects it
+Big - Samantha Fox Strip Poker 6.y   1086   2998   1264   3178    200    498  34.7%  12.2%
+Chambers of Shaolin 5 - you blew i   1172   3830   1342   3986    245    522  35.4%  12.7%
+Circus Attractions  2.ym             1164   1824   1318   1952    342    498  42.6%  34.3%
+DBA 2.ym                             1489   4116   1663   4304    321    738  33.3%  11.2%
+DBA 5.ym                             1586   3784   1760   3964    325    714  31.5%  20.7%
+Digidrum preempt, built.ym           1646   4066   1865   4304    344    724  34.3%  22.1%
+Retrigger retune, built.ym           1413   2830   1572   2990    311    534  33.3%  16.5%
+Synergy Credits.ym                   1959   4586   2127   4708    418   1044  30.0%  24.6%
+Turrican - world 4-3.ym              1545   4412   1796   4580    298    808  35.6%   9.7%
+Turrican 2 - world completed 1.ym    1518   4122   1651   4294    484    832  40.6%   9.8%
+capture.ym                           1290   3698   1457   3842    267    498  33.6%  14.8%
+square-sync.ymxr                   left out: copy from frame is in the core with -map
+Dopaminehufter.ymxs                left out: the lookup is in the core with -map
+Hydrophobic Sealant.ymxs             2018   5022   2217   5194    393    884  29.3%  11.6%
+F: 366 cycles, the least over 21282 frames of the tunes without code and without a register write, the most 2818
+30 tunes, 13 left out, F 366 cycles: 30 within F + 25% of the plain call on average and F + 40% at most
+exit 0, 116 s

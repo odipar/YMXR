@@ -1,0 +1,8 @@
+map plain size    33490 handlers 23376 ref 18706 tail 10114 ref-to-handlers 4670
+map buf size    44118 handlers 34008 ref 29334 tail 10110 ref-to-handlers 4674
+mapabs plain size    32938 handlers 22660 ref 18136 tail 10278 ref-to-handlers 4524
+mapabs buf size    43566 handlers 33292 ref 28764 tail 10274 ref-to-handlers 4528
+mapdef plain size    46488 handlers 26836 ref 21712 tail 19652 ref-to-handlers 5124
+mapdef buf size    61092 handlers 41444 ref 36316 tail 19648 ref-to-handlers 5128
+mapdefabs plain size    45926 handlers 26104 ref 21130 tail 19822 ref-to-handlers 4974
+mapdefabs buf size    60532 handlers 40714 ref 35736 tail 19818 ref-to-handlers 4978

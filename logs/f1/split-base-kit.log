@@ -1,0 +1,13 @@
+the run's files are in /Users/rapido/git/YMXR-473-work/f1/tmp/ymxr-run-a0wnmbnm
+tune                                plain   most    adv   most   play   most    sum   most
+deferred.ymxr                        1314   3996   1719   4560    251    868  50.0%  32.5%
+mapped.ymxr                          2293   6256   2610   7674    393   1406  31.0%  45.1%
+cut.ymxr                             1980   2772   2260   3504    378    490  33.2%  44.1%
+cuts.ymxr                            3362   5400   3780   5642    488    866  26.9%  15.8%
+copy-from-frame.ymxr                 3351   4892   4084   6118    576   1022  39.1%  46.0%
+sync.ymxr                            4248   6842   4521   7226    493   1170  18.0%  22.3%
+sync-copies.ymxr                     6533   9292   6004   8866   1005   1906   7.3%  15.9%
+F: 398 cycles, the least over 4252 frames of the tunes without code and without a register write, the most 3094
+copy-from-frame.ymxr               1309 cycles over on average, past F + 25%, 1236
+-split: 7 tunes, 0 left out, F 398 cycles: 6 within F + 25% of the plain call on average and F + 40% at most; past the bound: copy-from-frame.ymxr
+exit 1, 106 s
