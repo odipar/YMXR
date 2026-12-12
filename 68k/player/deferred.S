@@ -487,7 +487,12 @@ ymxr_belock:    tst.b   FX_PENDING(a3)
 ymxr_brehook:   tst.b   FX_PENDING(a3)
                 beq.s   .none
                 movem.l d1/a2,-(sp)
-                ECALL   ymxr_prehook
+                bsr.s   ymxr_brehw
+                movem.l (sp)+,d1/a2
+.none:          rts
+; The call and its values with FX_PENDING set, d1 and a2 clobbered as
+; well (buffer.S, ymxr_bxrecut).
+ymxr_brehw:     ECALL   ymxr_prehook
                 move.w  d6,d1
                 lsl.w   #3,d1                   ; eight bytes a timer
                 lea     ymxr_timers(pc),a2
@@ -505,8 +510,7 @@ ymxr_brehook:   tst.b   FX_PENDING(a3)
                 add.w   #FX_HOOKW,d0
                 move.w  d0,(a6)+
                 EUNLOCK
-                movem.l (sp)+,d1/a2
-.none:          rts
+                rts
                 .endif
                 .else
 

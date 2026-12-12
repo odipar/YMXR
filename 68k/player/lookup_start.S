@@ -174,13 +174,29 @@ ymxr_lkwindow   equ     *                       ; inside the window: the rig's
 ; around them stay in scope
 ymxr_lkind      equ     *
 .kind:          move.w  d5,d3
+                .if     YMXR_BUFFERED
+                .if     KD_SIZE<>32
+                .error  "a kind's descriptor is not 32 bytes"
+                .endif
+                .if     LOOK_KINDS<>10
+                .error  "the lookup kinds are not 10"
+                .endif
+                lsl.w   #5,d3                   ; KD_SIZE
+                .else
                 mulu    #KD_SIZE,d3
+                .endif
                 lea     ymxr_kinds(pc),a2
                 adda.w  d3,a2                   ; the descriptor
                 move.w  d4,d3
                 add.w   d3,d3
                 move.w  (a2,d3.w),d4            ; KD_AT, the effect's instance
+                .if     YMXR_BUFFERED
+                movea.w d3,a5                   ; LOOK_KINDS / 2, 5, page
+                lsl.w   #2,d3                   ; bytes of this effect, one a
+                add.w   a5,d3                   ; kind
+                .else
                 mulu    #LOOK_KINDS/2,d3        ; page bytes of this effect,
+                .endif
                 add.w   d5,d3                   ; one a kind
                 .if     YMXR_DEFER
                 sf      FX_LBANK(a3)            ; bank 0, or an arming's
