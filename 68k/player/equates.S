@@ -232,9 +232,11 @@ FX_XC           equ     175
 FX_XN           equ     182
 FX_XR           equ     183
 FX_FPH          equ     184
-FX_SIZE         equ     188
-WS_TRANS        equ     2808
-WS_BASE         equ     2812
+FX_FPHF         equ     188
+FX_ROWF         equ     190
+FX_SIZE         equ     192
+WS_TRANS        equ     2824
+WS_BASE         equ     2828
                 .if     ((FX_BLOOK+ARMOFF)<(FX_MODEL+28))|((FX_BFX+ARMOFF)>=FX_AMARK)
                 .error  "the armed start's model overlaps the record"
                 .endif
@@ -286,9 +288,12 @@ FX_XDD          equ     96
 FX_XC           equ     99
 FX_XN           equ     106
 FX_XR           equ     107
-FX_SIZE         equ     108
-WS_TRANS        equ     2488
-WS_BASE         equ     2492
+FX_FPH          equ     108
+FX_FPHF         equ     112
+FX_ROWF         equ     114
+FX_SIZE         equ     116
+WS_TRANS        equ     2520
+WS_BASE         equ     2524
                 .else
 FX_SIZE         equ     56
 WS_TRANS        equ     2280
@@ -319,8 +324,12 @@ FX_BBANK        equ     58              ; the bank the running handler is
 FX_MODEL        equ     60              ; in, 0 or BANK, and the model; a
 FX_ANCHOR       equ     88              ; byte the arming's EMARK writes
 FX_AMARK        equ     FX_MODEL+ARMOFF ; is inside the anchor (FX_AMARK)
-FX_SIZE         equ     114
-WS_BASE         equ     2512
+FX_FSTART       equ     114
+FX_FPH          equ     118
+FX_FPHF         equ     122
+FX_ROWF         equ     124
+FX_SIZE         equ     126
+WS_BASE         equ     2560
                 .else
 FX_SIZE         equ     64
 WS_BASE         equ     2312
@@ -328,8 +337,12 @@ WS_BASE         equ     2312
                 .else
                 .if     YMXR_BUFFERED
 FX_MODEL        equ     20              ; past FX_ROWS, the model of the
-FX_SIZE         equ     48              ; timer's ticks
-WS_BASE         equ     2248
+FX_FSTART       equ     48              ; timer's ticks
+FX_FPH          equ     52
+FX_FPHF         equ     56
+FX_ROWF         equ     58
+FX_SIZE         equ     60
+WS_BASE         equ     2296
                 .else
 FX_SIZE         equ     20              ; up to FX_ROWS, which a place's
 WS_BASE         equ     2136            ; reset on a counted source reads
@@ -369,9 +382,17 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; byte; for each entry its cut in FX_XC, XC_SELECT for a select that
 ; restarts the timer and XC_ARM for an arming; FX_XN, the entries, up to
 ; XN_MOST; and FX_XR, the cut whose row F the first tick reads, or $FF
-; where FX_FSTOP has that row complemented. With the deferred start
-; FX_FPH is the cycles from frame s's play call to tick 0, 0 after a
-; start; the first entry writes it.
+; where FX_FSTOP has that row complemented. FX_FPH and FX_FPHF are the
+; cycles from frame s's play call to tick 0 and their fraction, 0 after a
+; start; with the deferred start the first entry writes FX_FPH.
+; A row of pass 3b, which writes the timer of a followed source without a
+; start (effect.S, ETAKE), makes FX_MARK MARK_ROW until the pass of the
+; next frame, FX_ROWF the row's flags and FX_FPH, FX_FPHF and FX_FHALT
+; the timer at the row (buffer.S, ymxr_mat); that pass makes it 3, a
+; following from the row with FX_FSTART the frame after the row, or
+; MARK_STOP, a timer the row stops, FX_FPH its main counter and FX_FHALT
+; its place (ymxr_mnew). A halt adds MARK_DONE to the mark of the
+; following, which then records a timer the halt stopped.
 ; MARK_RECUTS with FX_XN XN_START is a start the model has not read
 ; (#473, decision 19; emits.S, EHEAD): FX_FSTART and FX_FHALT are WS_NEXT
 ; and WS_LEFT at the start, the first long of FX_XD its source's first
@@ -382,6 +403,12 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; the resolve computes T first.
 MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
+MARK_STOP       equ     6
+MARK_ROW        equ     7
+MARK_DONE       equ     $10
+ROW_START       equ     8
+ROW_COUNT       equ     $10
+ROW_STOP        equ     2
 XC_SELECT       equ     $FF
 XC_ARM          equ     $FE
 XN_MOST         equ     7
@@ -429,7 +456,7 @@ FX_ACTL         equ     FX_ANCHOR+23
                 .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+2)<>FX_XE)|((FX_XE+2)<>FX_XDD)|((FX_XDD+(XN_MOST/2))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
                 .error  "the list of the recuts is apart from FX_FSTART"
                 .endif
-                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)|((FX_FPH+4)<>FX_SIZE)
+                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)|((FX_FPH+4)<>FX_FPHF)
                 .error  "FX_FPH is apart from the list of the recuts or the record's end"
                 .endif
                 .if     FX_AMARK>=FX_BBANK
@@ -445,8 +472,8 @@ FX_AR           equ     FX_ANCHOR+12
 FX_PF           equ     FX_ANCHOR+16
 FX_PD           equ     FX_ANCHOR+20
 FX_ACTL         equ     FX_ANCHOR+24
-                .if     (FX_ANCHOR+26)<>FX_SIZE
-                .error  "the anchor of rule 4 is apart from the record's end"
+                .if     (FX_ANCHOR+26)<>FX_FSTART
+                .error  "the anchor of rule 4 is apart from FX_FSTART"
                 .endif
                 .if     FX_AMARK<>(FX_ANCHOR+4)
                 .error  "the arming's mark is apart from its byte"
@@ -460,12 +487,12 @@ FX_ACTL         equ     FX_ANCHOR+24
                 .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+2)<>FX_XE)|((FX_XE+2)<>FX_XDD)|((FX_XDD+(XN_MOST/2))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
                 .error  "the list of the recuts is apart from FX_FSTART"
                 .endif
-                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_SIZE)
-                .error  "the list of the recuts is apart from the record's end"
+                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)
+                .error  "the list of the recuts is apart from FX_FPH"
                 .endif
                 .else
-                .if     (FX_MODEL+28)<>FX_SIZE
-                .error  "the model of the timer's ticks is apart from the record's end"
+                .if     (FX_MODEL+28)<>FX_FSTART
+                .error  "the model of the timer's ticks is apart from FX_FSTART"
                 .endif
                 .endif
                 .endif

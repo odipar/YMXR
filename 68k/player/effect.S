@@ -127,6 +127,7 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.w   \{tick}_done
                 ECOUNT  \fx
                 .if     YMXR_BUFFERED
+                ETAKE   \fx,ROW_COUNT           ; a row of pass 3b
                 .if     YMXR_DEFER
                 ENEAR   \fx                     ; a write of the timer
                 ANEW    \fx                     ; a new count, the anchor
@@ -171,6 +172,9 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_set:    beq.w   \{tick}_stop            ; below (4.8)
 ; a start: the source as init resolved it, the handler aimed at its rows
 \{tick}_now:
+                .if     YMXR_BUFFERED
+                ETAKES  \fx                     ; the gap, pass 3b
+                .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 lea     \fx(a0),a3              ; the anchor of a start at
                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
@@ -794,6 +798,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_stop:
                 .if     YMXR_BUFFERED
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
+                ETAKE   \fx,ROW_STOP            ; a row of pass 3b
 ; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
 ; reset sets it at _sel, after its stop at _rstop. A stop resolves the
 ; list of recuts for the running cut, and ends a start the model has not
@@ -815,6 +820,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; _rated
 \{tick}_rate:
                 ECOUNT  \fx
+                .if     YMXR_BUFFERED
+                ETAKEK  \fx                     ; a row of pass 3b
+                .endif
 \{tick}_rated:
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 ENEAR   \fx                     ; a write of the timer or the
@@ -843,6 +851,7 @@ q\{ct}:         bra.w   \{tick}_done
 .live\~:        tst.b   d1
                 .if     YMXR_BUFFERED
                 beq.w   \{tick}_done
+                ETAKE   \fx,ROW_COUNT           ; a row of pass 3b
                 .if     YMXR_DEFER
                 ANEW    \fx
                 .endif
@@ -867,6 +876,10 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_sel
 .put\~:
                 .if     YMXR_BUFFERED
+                cmp.b   #MARK_ROW,\fx+FX_MARK(a0)    ; a count of a row of
+                bne.s   .pn\~                   ; pass 3b
+                bset    #4,\fx+FX_ROWF(a0)
+.pn\~:
                 EMB     d1,\data
                 .else
                 move.b  d1,\data.w
