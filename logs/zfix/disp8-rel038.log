@@ -1,0 +1,145 @@
+== ymxr-buf-defer-map
+OUT $14F6 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1632 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $174C ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1754 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 409, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-cb
+OUT $14F6 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1632 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $174C ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1754 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 412, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-abs
+OUT $1522 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $165E ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1778 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1780 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 394, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-abs-cb
+OUT $1522 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $165E ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1778 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1780 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 398, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-lean
+OUT $14F6 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1632 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $174C ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1754 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 408, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-lean-cb
+OUT $14F6 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1632 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $174C ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1754 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 409, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-lean-abs
+OUT $1522 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $165E ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1778 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1780 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 397, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-lean-abs-cb
+OUT $1522 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $165E ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1778 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1780 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 400, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-perf
+OUT $152E ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $166A ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1784 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $178C ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 410, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-perf-cb
+OUT $152E ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $166A ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1784 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $178C ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 413, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-perf-abs
+OUT $155A ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1696 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $17B0 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $17B8 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 400, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-perf-abs-cb
+OUT $155A ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1696 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $17B0 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $17B8 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 410, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-perf-lean
+OUT $152E ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $166A ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1784 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $178C ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 410, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-perf-lean-cb
+OUT $152E ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $166A ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1784 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $178C ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 414, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-perf-lean-abs
+OUT $155A ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1696 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $17B0 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $17B8 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 400, out of range or differing 4, not evaluated 0
+== ymxr-buf-defer-map-perf-lean-abs-cb
+OUT $155A ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1696 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $17B0 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $17B8 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 410, out of range or differing 4, not evaluated 0
+== sndh-buf-defer-map
+OUT $1830 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $196C ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1A86 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1A8E ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 419, out of range or differing 4, not evaluated 0
+== sndh-buf-defer-map-cb
+OUT $1888 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $19C4 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1ADE ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1AE6 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 429, out of range or differing 4, not evaluated 0
+== sndh-buf-defer-map-abs
+OUT $185C ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1998 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1AB2 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1ABA ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 410, out of range or differing 4, not evaluated 0
+== sndh-buf-defer-map-abs-cb
+OUT $18B4 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $19F0 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1B0A ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1B12 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 414, out of range or differing 4, not evaluated 0
+== sndh-buf-defer-map-perf
+OUT $1868 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $19A4 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1ABE ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1AC6 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 425, out of range or differing 4, not evaluated 0
+== sndh-buf-defer-map-perf-cb
+OUT $18C0 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $19FC ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1B16 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1B1E ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 429, out of range or differing 4, not evaluated 0
+== sndh-buf-defer-map-perf-abs
+OUT $1894 ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $19D0 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1AEA ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1AF2 ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 410, out of range or differing 4, not evaluated 0
+== sndh-buf-defer-map-perf-abs-cb
+OUT $18EC ymxr_bfol: move.b  FX_CUT(a3),FX_XC(a3,d0.w), the displacement 176
+OUT $1A28 ymxr_bxsel: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+OUT $1B42 ymxr_bxrun: move.b  #XC_SELECT,FX_XC(a3,d0.w), the displacement 176
+OUT $1B4A ymxr_bxrun: move.w  d1,FX_XD(a3,d0.w), the displacement 168
+checked 416, out of range or differing 4, not evaluated 0
+scanned 160, with an operand out of range or failing 24
