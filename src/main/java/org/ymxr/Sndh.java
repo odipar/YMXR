@@ -108,7 +108,7 @@ final class Sndh {
      *  the room for a jmp after each handler's rte (BINARIES.md 2.11). */
     static final int CORE_CALLBACKS = 64;
 
-    /** The core's flag bit 7: the ring of frame commands (the player's
+    /** The core's flag bit 7: the ring of slots (the player's
      *  YMXR_BUFFERED=1), filled ahead of play by the advance whose address
      *  init returns (BINARIES.md 2.12). */
     static final int CORE_BUFFERED = 128;
@@ -121,6 +121,33 @@ final class Sndh {
     /** Where a buffered core of the flags word records its largest frame. */
     static int frameAt(int flags) {
         return (flags & CORE_MAP) != 0 ? CORE_FRAME_AT + 4 : CORE_FRAME_AT;
+    }
+
+    /** G of a subtune that runs an effect, in MFP cycles: the most the
+     *  play call's start moved over four frames of a VBL or Timer C host,
+     *  measured (#473, decision 12). */
+    static final int G_EFFECTS = 102;
+
+    /** G of a subtune that runs an effect and syncs a voice, measured as
+     *  {@link #G_EFFECTS} on a tune whose handler syncs a voice. */
+    static final int G_SYNCS = 506;
+
+    /**
+     * G of subtune {@code subtune}, from 0, of the file whose core begins
+     * at {@code core} in {@code bytes} (#473, decision 12): 0 where its
+     * bound tune starts no effect, bits 0 to 3 of byte 8 clear, since it
+     * arms no timer; {@link #G_SYNCS} where it starts one and bit 7 of
+     * byte 10 is set, a tune that syncs a voice; {@link #G_EFFECTS}
+     * otherwise. A list of warnings a subtune is left to a later version
+     * (#473, decision 24).
+     */
+    static int g(byte[] bytes, int core, int subtune) {
+        int table = core + Tune.getLong(bytes, core + CORE_TABLE_AT);
+        int tune = core + Tune.getLong(bytes, table + 2 + 4 * subtune);
+        if ((bytes[tune + 8] & 0x0F) == 0) {
+            return 0;
+        }
+        return (bytes[tune + 10] & 0x80) != 0 ? G_SYNCS : G_EFFECTS;
     }
 
     /** What a displacement reaches, the bytes from the core's first byte
@@ -176,7 +203,7 @@ final class Sndh {
      *  the claims {@code fill} writes for the implicit timers
      *  (doc/claims.md 4.3); and with {@code callbacks}, the core with
      *  callbacks (BINARIES.md 2.11); and with {@code buffered}, the core
-     *  with the ring of frame commands (BINARIES.md 2.12). */
+     *  with the ring of slots (BINARIES.md 2.12). */
     record Options(String title, @Nullable String composer, @Nullable List<String> names,
             boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
             @Nullable String converter, Claims.Fill fill, boolean callbacks,
@@ -311,10 +338,6 @@ final class Sndh {
             if (options.lean()) {
                 throw new IllegalArgumentException("-buffered is built without the lean"
                         + " ticks: -lean names another core");
-            }
-            if (!options.link() && given == null) {
-                throw new IllegalArgumentException("-buffered writes a core linked for the"
-                        + " set, and -carried selects the whole core");
             }
         }
         checkVbl(options.asked(), n, rates[0], mixed);
@@ -502,9 +525,9 @@ final class Sndh {
     /**
      * The end of the bound tunes and their sources relative to the first
      * handler, at the core's field 26 (BINARIES.md 2.1, 3.1). Program-counter
-     * displacements are measured from there. Cores without lookups have
-     * field 26 set to 0, so their reach is measured from the core's
-     * first byte.
+     * displacements are measured from there. Cores without the lookup or
+     * the ring have field 26 set to 0, so their reach is measured from the
+     * core's first byte.
      */
     static int tunesEnd(byte[] core, Bound.Set set, byte[] tags) {
         int at = even(even(core.length) + Math.max(0, area(core, set))) + 2
@@ -1211,9 +1234,8 @@ final class Sndh {
                     + " host's callback");
         }
         if (buffered) {
-            switches.add("-buffered, the ring of frame commands the advance fills ahead of"
-                    + " play, " + Report.count(Tune.getWord(sndh, at + frameAt(flags)), "byte",
-                    "bytes") + " a frame at most");
+            switches.add("-buffered, the ring the advance fills ahead of play, slots of "
+                    + Report.count(Tune.getWord(sndh, at + frameAt(flags)), "byte", "bytes"));
         }
         if (options.fill().lazy()) {
             switches.add("-lazy, each implicit timer claimed at the first row that runs its"
@@ -1245,7 +1267,8 @@ final class Sndh {
             // it; a tune file records none, and one tune is one subtune.
             report.row(names.get(i).isBlank() ? "the tune" : names.get(i),
                     Report.count(tunes.get(i).length, "byte", "bytes") + " bound to " + bytes
-                    + ", its table in image " + (set.image()[i] + 1));
+                    + ", its table in image " + (set.image()[i] + 1)
+                    + (buffered ? ", G " + g(sndh, at, i) + " MFP cycles" : ""));
         }
         if (set.sources().bytes() > 0) {
             report.row("the shared sources", Report.count(set.sources().bytes(), "byte", "bytes"));

@@ -86,26 +86,21 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
                 .else
                 .include "player/pieces.S"
                 .endif
-                .include "player/puts.S"
                 .include "player/columns.S"
+                .if     YMXR_BUFFERED
+                .include "player/emits.S"
+                .endif
                 .include "player/effect.S"
                 .include "player/ticks.S"
                 .include "player/lookup_ticks.S"
 
 ; ---------------------------------------------------------------- calls
 
-                bra.w   YMXR_init
-                .if     YMXR_BUFFERED
-                bra.w   ymxr_bplay              ; past YMXR_play's branch
-                .else
+ymxr_base:      bra.w   YMXR_init
                 bra.w   YMXR_play
-                .endif
                 bra.w   YMXR_stop
                 .if     YMXR_BUFFERED
                 bra.w   YMXR_advance
-; The ring's routines come before init, so the distance from init to the
-; handlers is the same as in the core without the ring: init reaches them
-; through displacements, as does a core with the lookup in at its limit.
                 .include "player/buffer.S"
                 .endif
 
@@ -141,6 +136,16 @@ YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
                 .include "player/lookup_pages.S"
                 .include "player/lookup_prefill.S"
                 .include "player/lookup_kinds.S"
+; Every page of the lookup is within 32,767 bytes of ymxr_handlers, and
+; so is every row of a source on a core whose ticks read a row through
+; the program counter. The page area begins at ymxr_end, so the bytes
+; from ymxr_handlers to ymxr_end come off the reach a tune has past the
+; core. The lookup instances are padded to their pages' offsets modulo
+; 256 from ymxr_ref, so the bytes from ymxr_ref to the handlers change
+; that padding. The buffered player's code goes before ymxr_ref, where
+; it moves the handlers and ymxr_end by the same bytes, and a run of the
+; rig with -map fails where the buffered core's bytes from ymxr_handlers
+; to its end are more than the plain core's (buffered_builds).
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"
@@ -158,33 +163,3 @@ ymxr_perf_acc:  dc.w    0
 
 ; The player's last byte, which a page area begins at or past (5.1).
 ymxr_end:
-
-; The ring's routines reach the handlers and the monitor's count, and the
-; frame's register steps reach the ring's pointer, through displacements
-; of a word, which rmac truncates past 32,767 bytes while the assembly
-; succeeds: each reach is checked here, where every label is defined.
-                .if     YMXR_BUFFERED
-                .if     YMXR_MAP
-                BREACH  ymxr_xkeep3,ymxr_played ; HLEA
-                BREACH  ymxr_played,ymxr_tick3
-                .else
-                BREACH  ymxr_xkeep3,ymxr_tick3
-                .endif
-                BREACH  ymxr_shapes,ymxr_at_countedthree
-                BREACH  ymxr_shapes,ymxr_at_two
-                BREACH  ymxr_block,ymxr_rw
-                BREACH  ymxr_sblock,ymxr_rw
-                .if     YMXR_PERF&YMXR_MAP
-                BREACH  ymxr_bplay,ymxr_played  ; HLEA
-                BREACH  ymxr_played,ymxr_perf_acc
-                .endif
-                .if     YMXR_PERF&(1-YMXR_MAP)
-                BREACH  ymxr_bplay,ymxr_perf_acc
-                .endif
-                .if     YMXR_DEFER|YMXR_MAP
-                BREACH  ymxr_frame,p_14
-                .endif
-                .if     YMXR_MAP
-                BREACH  ymxr_tblock,ymxr_rw
-                .endif
-                .endif

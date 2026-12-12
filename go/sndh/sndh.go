@@ -94,7 +94,7 @@ const CoreLazy = 32
 // (BINARIES.md 2.11).
 const CoreCallbacks = 64
 
-// CoreBuffered is the core's flag bit 7: the ring of frame commands (the
+// CoreBuffered is the core's flag bit 7: the ring of slots (the
 // player's YMXR_BUFFERED=1), filled ahead of play by the advance whose
 // address init returns (BINARIES.md 2.12).
 const CoreBuffered = 128
@@ -111,6 +111,34 @@ func FrameAt(flags int) int {
 		return CoreFrameAt + 4
 	}
 	return CoreFrameAt
+}
+
+// GEffects is G of a subtune that runs an effect, in MFP cycles: the most
+// the play call's start moved over four frames of a VBL or Timer C host,
+// measured (#473, decision 12). GSyncs is G of a subtune that runs an
+// effect and syncs a voice, measured as GEffects on a tune whose handler
+// syncs a voice.
+const (
+	GEffects = 102
+	GSyncs   = 506
+)
+
+// G is G of subtune subtune, from 0, of the file whose core begins at core
+// in bytes (#473, decision 12): 0 where its bound tune starts no effect,
+// bits 0 to 3 of byte 8 clear, since it arms no timer; GSyncs where it
+// starts one and bit 7 of byte 10 is set, a tune that syncs a voice;
+// GEffects otherwise. A list of warnings a subtune is left to a later
+// version (#473, decision 24).
+func G(bytes []byte, core, subtune int) int {
+	table := core + ymxr.GetLong(bytes, core+coreTableAt)
+	tune := core + ymxr.GetLong(bytes, table+2+4*subtune)
+	if bytes[tune+8]&0x0F == 0 {
+		return 0
+	}
+	if bytes[tune+10]&0x80 != 0 {
+		return GSyncs
+	}
+	return GEffects
 }
 
 // pcrelReach is the bytes from the core's first byte plus its field at 26
@@ -191,7 +219,7 @@ type Options struct {
 	Fill ymxr.Fill
 	// Callbacks selects the core with callbacks (BINARIES.md 2.11).
 	Callbacks bool
-	// Buffered selects the core with the ring of frame commands
+	// Buffered selects the core with the ring of slots
 	// (BINARIES.md 2.12).
 	Buffered bool
 }
@@ -256,10 +284,6 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		if options.Lean {
 			return nil, errors.New("-buffered is built without the lean ticks: -lean" +
 				" names another core")
-		}
-		if !options.Link && given == nil {
-			return nil, errors.New("-buffered writes a core linked for the set, and" +
-				" -carried selects the whole core")
 		}
 	}
 	if err := checkVbl(options.Asked, n, rates[0], mixed); err != nil {
@@ -433,8 +457,8 @@ func Fallback(core []byte) int {
 // TunesEnd returns the end of the bound tunes and their sources relative
 // to the first handler, at the core's field 26 (BINARIES.md 2.1, 3.1).
 // Program-counter displacements are measured from there. Cores without
-// lookups have field 26 set to 0, so their reach is measured from the
-// core's first byte.
+// the lookup or the ring have field 26 set to 0, so their reach is
+// measured from the core's first byte.
 func TunesEnd(core []byte, set Set, tags []byte) int {
 	at := even(even(len(core))+max(0, Area(core, set))) + 2 + 4*len(set.Tunes)
 	end := at

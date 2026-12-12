@@ -67,7 +67,7 @@ func Main() {
 		file = ymxrsndh.Linked(t, options, read, said)
 	}
 	prg, err := sndh.ProgramPAL(file, rows, asked, pal)
-	if err == nil && ring != 0 {
+	if err == nil {
 		prg, err = sndh.Filled(prg, file, ring)
 	}
 	if err != nil {
@@ -112,12 +112,33 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 	if mixed {
 		said.Row("it plays from", "Timer C at the subtunes' rates")
 	} else {
-		said.Row("it plays from", from(tags, flags, asked))
+		said.Row("it plays from", from(prg, tags, flags, asked))
 	}
 	if flags&sndh.FlagFill != 0 {
-		said.Row("the key loop", "fills a ring of "+report.Count(ymxr.GetLong(prg,
-			sndh.Header+sndh.StubRingAt), "byte", "bytes")+" through the advance of the"+
-			" buffered core")
+		data := len(prg) - 4 - 2*tags.Subtunes
+		core := data - len(file) + ymxr.GetLong(prg, sndh.Header+sndh.StubCoreAt)
+		slot := ymxr.GetWord(prg, core+sndh.FrameAt(ymxr.GetWord(prg, core+sndh.CoreFlagsAt)))
+		ring := ymxr.GetLong(prg, sndh.Header+sndh.StubRingAt)
+		said.Row("the key loop", fmt.Sprintf("fills a ring of %s, %s of %d, %s ahead,"+
+			" through the advance of the buffered core", report.Count(ring, "byte", "bytes"),
+			report.Count(ring/slot, "slot", "slots"), slot,
+			report.Count(ring/slot-1, "frame", "frames")))
+		length := ymxr.GetLong(prg, sndh.Header+sndh.StubLengthAt)
+		switch {
+		case mixed:
+		case flags&sndh.FlagVBL != 0:
+			said.Row("the frame", sndh.VBLFrame)
+		case flags&sndh.FlagPAL != 0:
+			said.Row("the frame", fmt.Sprintf("%s from the VBL, %d from Timer C",
+				sndh.VBLFrame, length))
+		default:
+			said.Row("the frame", fmt.Sprintf("%d MFP cycles", length))
+		}
+		gs := make([]string, tags.Subtunes)
+		for i := range gs {
+			gs[i] = fmt.Sprintf("%d", ymxr.GetWord(prg, data+2*i))
+		}
+		said.Row("G of the subtunes", strings.Join(gs, ", ")+" MFP cycles")
 	}
 	said.Row("the screen", "cleared before the banner")
 	said.Say("the program: " + report.Count(len(prg), "byte", "bytes"))
@@ -126,11 +147,11 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 // from is the clock the program plays from, and what named it: the
 // caller, the file's clock tag, or its claims; or the two the display
 // selects between.
-func from(tags sndh.Tagged, flags int, asked sndh.Asked) string {
+func from(prg []byte, tags sndh.Tagged, flags int, asked sndh.Asked) string {
 	if flags&sndh.FlagVBL == 0 {
-		timer := sndh.TimerFor(tags.Rate)
+		ticks := ymxr.GetWord(prg, sndh.Header+sndh.StubTicksAt)
 		at := fmt.Sprintf("Timer C, %s a second and a row every %d",
-			report.Count(timer.Ticks, "tick", "ticks"), timer.Ticks/tags.Rate)
+			report.Count(ticks, "tick", "ticks"), ticks/tags.Rate)
 		if flags&sndh.FlagPAL != 0 {
 			return "the VBL on a 50 Hz colour display, otherwise " + at
 		}

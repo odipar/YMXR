@@ -21,7 +21,7 @@
 +                bpl.s   .no\~
 +                move.w  #\select,d0
 +                move.b  d1,d0
-+                movep.w d0,(a2)
++                YMW     d0
 +.no\~:
 +                .endm
 +
@@ -37,16 +37,16 @@
 +                beq.s   .no\~
 +                move.w  #\select,d0
 +                move.b  d1,d0
-+                movep.w d0,(a2)
++                YMW     d0
 +.no\~:
 +                .endm
 +
- ; A column with a set bit, to its register: the column read, and where
- ; it is set the select put above it and one movep for the pair.
-                 .macro  WRITE   col,select
+ ; A register's select and value, the word in d0 or d1, to the chip at
+ ; a2 by one movep; in the buffered player, to the frame's register block
+ ; at a3, and 6 off d3, the block's count.
 --- a/68k/player/play.S
 +++ b/68k/player/play.S
-@@ -65,11 +65,11 @@
+@@ -80,11 +80,11 @@
                  TONE    _2,_3,$0200,$0300
                  TONE    _4,_5,$0400,$0500
  ; 5: the noise period, and the envelope period beside the shape's bits:
@@ -61,21 +61,19 @@
                  RESERVED _11,6,$0B00
                  RESERVED _12,5,$0C00
  ; 6: the volumes.
-@@ -84,8 +84,8 @@
+@@ -99,14 +99,29 @@
                  move.b  d1,d0
-                 YMPUT   d0
+                 YMW     d0
  .no7:
 -; 8: the shape, read above into d2: a row that leaves the column 0
 -; leaves its set bit clear.
 +; 8: the shape, read above into d2. Step 5 found the column set, so the
 +; test here is of its set bit alone.
                  tst.b   d2
-                 .if     YMXR_BUFFERED
-                 bpl.s   ymxr_shut
-@@ -98,7 +98,22 @@
-                 .if     YMXR_BUFFERED
- ymxr_shut:      bsr.w   ymxr_bclose
-                 .endif
+                 bpl.s   ymxr_played
+                 move.w  #$0D00,d1
+                 move.b  d2,d1
+                 YMW     d1
 +                bra.s   ymxr_played
  
 +; Steps 6 and 7 again, for the row whose envelope column step 5 found 0:
@@ -91,11 +89,11 @@
 +                or.b    #YM_PORTS,d1
 +                move.w  #$0700,d0
 +                move.b  d1,d0
-+                movep.w d0,(a2)
++                YMW     d0
  ; The row is written: the claim list's entries of the row are performed
  ; now (SPEC.md 3.6, 4.2), and the next row is read, after every write this
  ; call makes, so no part of the advance's cost is between a host's clock
-@@ -616,6 +631,9 @@
+@@ -760,6 +775,9 @@
                  dc.w    q_24-ymxr_frame+2,24,q_25-ymxr_frame+2,25
                  dc.w    q_26-ymxr_frame+2,26,q_27-ymxr_frame+2,27
                  dc.w    q_28-ymxr_frame+2,28,q_29-ymxr_frame+2,29

@@ -18,7 +18,7 @@ import (
 //	offset  bytes  what it is
 //	0       4      bra.w to the program
 //	4       4      YMXT
-//	8       2      the descriptor's version, 1
+//	8       2      the descriptor's version, 4, or 5 for a mixed-rate file
 //	10      2      the subtunes, patched here from the '##' tag
 //	12      2      flags, patched here
 //	14      2      the rate, rows a second, patched here from the clock tag
@@ -28,13 +28,18 @@ import (
 //	26      2      the timer's count, 1 to 255 or 0 for 256, patched here
 //	28      2      the timer's rate, the ticks a row is counted against
 //	30      4      the ring's bytes where flag bit 3 is set, patched here
+//	34      4      the frame's length from Timer C in MFP cycles where flag
+//	               bit 3 is set, patched here
+//
+// Where flag bit 3 is set, the program's data is a word a subtune, its G
+// (BINARIES.md 4.11).
 
 var stubMagic = []byte{'Y', 'M', 'X', 'T'}
 
 const (
 	stubMagicAt      = 4
-	stubVersion      = 2
-	mixedStubVersion = 3
+	stubVersion      = 4
+	mixedStubVersion = 5
 	stubVersionAt    = 8
 	stubSubtunesAt   = 10
 	StubFlagsAt      = 12
@@ -45,7 +50,8 @@ const (
 	stubCountAt      = 26
 	stubTicksAt      = 28
 	StubRingAt       = 30
-	stubLength       = 34
+	StubLengthAt     = 34
+	stubLength       = 38
 )
 
 // Timer is the timer the stub arms for a rate (BINARIES.md 4.10): the
@@ -94,6 +100,50 @@ func TimerFor(rate int) Timer {
 	return OSClock
 }
 
+// NearestTimer is the timer of a buffered core for a rate (#473, decision
+// 16): the timer of TimerFor where its ticks are a multiple of the rate,
+// so each frame is 2,457,600 over the rate MFP cycles; otherwise, at the
+// fewest ticks a frame that a count of 1 to 256 reaches, the prescaler
+// and the count whose frame is nearest 2,457,600 over the rate, the
+// prescalers in the order of SPEC.md 1.9.2 and the lower count first
+// among equals. At 88 Hz: the prescaler 200 and the count 140, a frame of
+// 28,000 MFP cycles.
+func NearestTimer(rate int) Timer {
+	exact := TimerFor(rate)
+	if rate <= 0 || exact.Ticks%rate == 0 {
+		return exact
+	}
+	for k := 1; ; k++ {
+		var best Timer
+		off := -1
+		for nibble := 1; nibble <= 7; nibble++ {
+			per := k * divisors[nibble] * rate
+			for count := MfpClock / per; count <= MfpClock/per+1; count++ {
+				if count < 1 || count > 256 {
+					continue
+				}
+				apart := count*per - MfpClock
+				if apart < 0 {
+					apart = -apart
+				}
+				if off < 0 || apart < off {
+					best = Timer{Prescaler: nibble, Count: count, Ticks: k * rate}
+					off = apart
+				}
+			}
+		}
+		if off >= 0 {
+			return best
+		}
+	}
+}
+
+// FrameLength is the MFP cycles of a frame of a timer at a rate: the
+// prescaler's divisor, the count and the ticks a row.
+func FrameLength(timer Timer, rate int) int {
+	return divisors[timer.Prescaler] * timer.Count * (timer.Ticks / rate)
+}
+
 // FlagVBL is flag bit 1: play from the VBL. Set where the clock tag names
 // the VBL, where the FLAG letters claim Timer C, since the stub then has
 // no timer to play from, or where the VBL is asked for; a file that
@@ -106,17 +156,26 @@ const FlagVBL = 2
 // where -pal is passed and FlagVBL is clear; the set plays at 50 Hz.
 const FlagPAL = 4
 
-// FlagFill is flag bit 3: the program's key loop fills a ring of frame
-// commands through the advance of a buffered core (BINARIES.md 2.12,
-// 4.11), of the bytes at StubRingAt. Set where -fill is passed.
+// FlagFill is flag bit 3: the program's key loop fills a ring through
+// the advance of a buffered core (BINARIES.md 2.12, 4.11), of the bytes at
+// StubRingAt. Set on a file of a buffered core.
 const FlagFill = 8
 
-// FillBytes is the ring's bytes where -fill names none, and MostRing the
-// most a ring has, since its indices are words.
+// FillFrames is the frames ahead where -fill names none, and on a file of
+// a buffered core without -fill: the ring of the rig's checks (#473,
+// decision 5). MostRing is the most bytes of a ring the core divides into
+// slots, since its indices are words.
 const (
-	FillBytes = 8192
-	MostRing  = 65536
+	FillFrames = 4
+	MostRing   = 32766
 )
+
+// PrgDataAt is where the PRG header records the data's bytes, a word a
+// subtune.
+const PrgDataAt = 6
+
+// VBLFrame is a PAL VBL in MFP cycles, as a report lists it.
+const VBLFrame = "49,100.24 MFP cycles"
 
 // PrgBssAt is where the PRG header records the BSS's bytes, which the
 // program stub's ring is, two bytes more so that it begins on an even
@@ -125,38 +184,74 @@ const PrgBssAt = 10
 
 // Filled is the program around file with its key loop filling a ring
 // through the advance of the file's buffered core (BINARIES.md 4.11): of
-// ring bytes, or where ring is -N of N frames, N times the core's
-// FRAME_MAX and 2 bytes. It is an error where the core under the file is
-// not buffered, or the ring is under a frame and a wrap or over MostRing
-// bytes.
+// ring bytes, or where ring is -N, N frames ahead, N + 1 slots of the
+// core's FRAME_MAX bytes, and where ring is 0, FillFrames frames ahead.
+// The program's data is a word a subtune, its G (#473, decision 12), and
+// on a stub of one rate Timer C is the timer of NearestTimer and the
+// frame's length at 34 its MFP cycles. On a core without the ring and
+// ring 0 it is the program as it is. It is an error where ring is not 0
+// and the core under the file is not buffered, or the ring is under two
+// slots or over MostRing bytes.
 func Filled(prg, file []byte, ring int) ([]byte, error) {
 	core := len(prg) - 4 - len(file) + ymxr.GetLong(prg, Header+stubCoreAt)
 	flags := ymxr.GetWord(prg, core+CoreFlagsAt)
 	if flags&CoreBuffered == 0 {
+		if ring == 0 {
+			return prg, nil
+		}
 		return nil, fmt.Errorf("-fill needs an SNDH file on a buffered core, and the"+
 			" core's flags read %d: -buffered writes one", flags)
 	}
-	most := ymxr.GetWord(prg, core+FrameAt(flags))
-	least := most + 2
+	if ring == 0 {
+		ring = -FillFrames
+	}
+	slot := ymxr.GetWord(prg, core+FrameAt(flags))
 	bytes := ring
 	if ring < 0 {
-		bytes = -ring*most + 2
+		bytes = (1 - ring) * slot
 		if bytes > MostRing {
-			return nil, fmt.Errorf("-fill%df: %d frames of %d bytes and a wrap are %d"+
-				" bytes, and a ring is %d at most: %d frames", -ring, -ring, most, bytes,
-				MostRing, (MostRing-2)/most)
+			return nil, fmt.Errorf("-fill%df: %d frames ahead are %d slots of %d bytes,"+
+				" %d bytes, and a ring is %d at most: %d frames", -ring, -ring, 1-ring,
+				slot, bytes, MostRing, MostRing/slot-1)
 		}
 	}
-	if bytes < least || bytes > MostRing {
-		return nil, fmt.Errorf("-fill%d: the ring is %d to %d bytes, a frame and a wrap"+
-			" at least", bytes, least, MostRing)
+	if bytes < 2*slot || bytes > MostRing {
+		return nil, fmt.Errorf("-fill%d: the ring is %d to %d bytes, two slots at least",
+			bytes, 2*slot, MostRing)
 	}
-	out := append([]byte(nil), prg...)
+	if len(file)&1 != 0 {
+		return nil, fmt.Errorf("the SNDH file is %d bytes, odd: the program's data, G a"+
+			" subtune, would begin on an odd address", len(file))
+	}
+	subtunes := ymxr.GetWord(prg, Header+stubSubtunesAt)
+	out := make([]byte, len(prg)+2*subtunes)
+	copy(out, prg[:len(prg)-4])
+	copy(out[len(out)-4:], prg[len(prg)-4:])
+	for i := 0; i < subtunes; i++ {
+		ymxr.PutWord(out, len(prg)-4+2*i, G(prg, core, i))
+	}
 	ymxr.PutWord(out, Header+StubFlagsAt, ymxr.GetWord(out, Header+StubFlagsAt)|FlagFill)
 	ymxr.PutLong(out, Header+StubRingAt, bytes)
+	ymxr.PutLong(out, PrgDataAt, 2*subtunes)
 	ymxr.PutLong(out, PrgBssAt, bytes+2)
+	if ymxr.GetWord(out, Header+stubVersionAt) == stubVersion {
+		rate := ymxr.GetWord(out, Header+stubRateAt)
+		timer := NearestTimer(rate)
+		ymxr.PutWord(out, Header+stubPrescalerAt, timer.Prescaler)
+		ymxr.PutWord(out, Header+stubCountAt, timer.Count&0xFF)
+		ymxr.PutWord(out, Header+stubTicksAt, timer.Ticks)
+		ymxr.PutLong(out, Header+StubLengthAt, FrameLength(timer, rate))
+	}
 	return out, nil
 }
+
+// StubCoreAt and StubTicksAt are where the stub's descriptor records the
+// core's offset from the SNDH file's first byte, and the timer's rate,
+// the ticks a row is counted against.
+const (
+	StubCoreAt  = stubCoreAt
+	StubTicksAt = stubTicksAt
+)
 
 // The PRG header's bytes, and its magic.
 const (

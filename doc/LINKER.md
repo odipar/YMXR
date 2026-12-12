@@ -561,13 +561,13 @@ gaps it keeps are 178 bytes shorter than in the core.
   -perf`, `-lean -abs` and `-perf -lean`, and the 11 dumps of `ym/test` on
   the plain core. Under `-defer -map` the 20 tunes of the check of
   deferred starts, and under `-map` the 33 tunes of the check of tunes
-  that map a value, the 13 of the check of cuts and the 5 of the check of
+  that map a value, the 15 of the check of cuts and the 5 of the check of
   copy from frame, play every tick against the model on the players linked
   for them, with each of those switches.
 - RigCallsTest runs `-linked -kit -defer -map` at `-frames24` with each of
   the sixteen sets of `-abs`, `-lean`, `-perf` and the fill `-lazy
   -restore2`, in the four jobs `linked` of the workflow: the kit, the 20
-  tunes of the deferred starts, the 33 that map a value and the 13 that
+  tunes of the deferred starts, the 33 that map a value and the 15 that
   cut a source on the players linked for them. A tune's effects pick the
   deferred start and the lookup, so the sixteen sets run the 32 cores of a
   linked player, each with and without the fill.

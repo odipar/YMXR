@@ -39,15 +39,6 @@ YMXR_AEOI       equ     0
                 .else
 YMXR_CALLBACKS  equ     0
                 .endif
-; The buffered player (BINARIES.md 2.12): the advance interprets rows
-; ahead of play into a ring of frame commands, and the play call executes
-; one frame of them, off unless the assembly defines it (rmac
-; -dYMXR_BUFFERED=1). A frame that reads the timers or the vectors as it
-; runs is left to the play call (buffer.S, ymxr_modes).
-                .if     ^^defined YMXR_BUFFERED
-                .else
-YMXR_BUFFERED   equ     0
-                .endif
 ; Deferred starts (SPEC.md 4.8): a second bank of handlers, an installer
 ; an effect, and the frame's paths that arm, settle and drop a pending
 ; start, off unless the assembly defines it (rmac -dYMXR_DEFER=1). A core
@@ -129,3 +120,13 @@ LOOPW           equ     $33FC           ; move.w #imm,abs.l
 LOOPW           equ     $23FC           ; move.l #imm,abs.l
                 .endif
 CELL_STRIDE     equ     6+CELL_SIZE
+; The buffered player (BINARIES.md 2.12): an advance runs the frame
+; procedure ahead of play and writes each frame into a slot of a ring, as
+; the register block and the 68000 code of the frame's other writes; the
+; play call executes one slot. Off unless the assembly defines it (rmac
+; -dYMXR_BUFFERED=1), with the lookup (YMXR_MAP=1) and the deferred start
+; (YMXR_DEFER=1) as in the player without the ring.
+                .if     ^^defined YMXR_BUFFERED
+                .else
+YMXR_BUFFERED   equ     0
+                .endif

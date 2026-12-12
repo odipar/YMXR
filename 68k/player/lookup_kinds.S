@@ -10,7 +10,9 @@
 ; Use the running handler's first register at TICK_SEL, rather than the
 ; kept target for a later start. R8 to R10 identify noise versus
 ; tone/envelope; R11 identifies buzzer versus voice (2.1). Applies to
-; marked and counted sources.
+; marked and counted sources. The buffered player reads the register out
+; of the model in the record, FX_BSEL, and a5 is left as it is; shape 10
+; is its handler of a target of a sync (buffer.S, ymxr_bshapes).
 ymxr_kindof:    moveq   #0,d0
                 move.b  FX_SHAPE(a3),d0
                 moveq   #0,d1
@@ -22,6 +24,20 @@ ymxr_kindof:    moveq   #0,d0
                 beq.s   .three
                 cmp.b   #8,d0
                 beq.s   .three
+                .if     YMXR_BUFFERED
+.two:           cmp.b   #8,FX_BSEL(a3)
+                bcs.s   .kind
+                cmp.b   #11,FX_BSEL(a3)
+                beq.s   .kind
+                addq.w  #1,d0                   ; R8 to R10: the lookup first
+                rts
+.three:         cmp.b   #11,FX_BSEL(a3)
+                beq.s   .kind
+                addq.w  #1,d0
+.kind:          rts
+.look:          dc.b    0,0,2,4,1,6,8,1,6,8,6   ; by FX_SHAPE, 0 to 10
+.ident:         dc.b    10,0,12,13,11,14,15,11,14,15,14
+                .else
 .two:           cmp.b   #8,TICK_SEL(a5)
                 bcs.s   .kind
                 cmp.b   #11,TICK_SEL(a5)
@@ -34,6 +50,7 @@ ymxr_kindof:    moveq   #0,d0
 .kind:          rts
 .look:          dc.b    0,0,2,4,1,6,8,1,6,8     ; by FX_SHAPE, 0 to 9
 .ident:         dc.b    10,0,12,13,11,14,15,11,14,15
+                .endif
 
 ; a4 the handler of the kind a2 describes, of effect d6, in bank d4. d5
 ; clobbered. The remap and the lookup kinds' loops call this, ymxr_inst

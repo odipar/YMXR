@@ -40,10 +40,8 @@ public final class YmxsToPrg {
         byte[] sndh = YmxsToSndh.of(tool, multi, flags, report);
         byte[] program;
         try {
-            program = Prg.of(sndh, rows, Ymxs.asked(tool, flags), pal);
-            if (ring != 0) {
-                program = Prg.filled(program, sndh, ring);
-            }
+            program = Prg.filled(Prg.of(sndh, rows, Ymxs.asked(tool, flags), pal), sndh,
+                    ring);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

@@ -126,7 +126,9 @@ ymxr_wcopy:     dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
 ; column, in a tune that copies from frame: copy from frame's tag, -8,
 ; which the start passes as -7, starts copy from frame, and every other
 ; tag the start of several columns. Init aims each effect's call of
-; ymxr_widestart and the arming's here for a tune that copies.
+; ymxr_widestart and the arming's here for a tune that copies. The
+; buffered player runs this routine, ymxr_csome, ymxr_copystart and
+; ymxr_cxon in the forms buffer.S has.
 ymxr_copywide:  cmp.l   #-7,d0
                 beq.s   ymxr_copystart
                 bra.w   ymxr_widestart
@@ -202,11 +204,9 @@ ymxr_copystart:
                 bsr.w   .instance
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
-YMXR_DSITE      set     1               ; a frame the play call runs
                 WSLOT   TWCT_SEL1,TWCT_PTR1,TWCT_CELLS,FX_FIRST,0
                 WSLOT   TWCT_SEL2,TWCT_PTR2,TWCT_CELLS+CELL_STRIDE,FX_FIRST2,2
                 WSLOT   TWCT_SEL3,TWCT_PTR3,2*CELL_STRIDE+TWCT_CELLS,FX_FIRST3,4
-YMXR_DSITE      set     0
                 move.w  TWCT_PTR1+PLACE_LO(a5),TWCT_LASTP(a5) ; one row,
                 move.w  #LOOPW,TWCT_LAST(a5)    ; repeating
                 move.b  #6,FX_SHAPE(a3)
@@ -219,10 +219,8 @@ ymxr_copy_twoat equ *
                 bsr.w   .instance               ; setEnvelope
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
-YMXR_DSITE      set     1               ; a frame the play call runs
                 WSLOT   TWC_SEL1,TWC_PTR1,TWC_CELLS,FX_FIRST,0
                 WSLOT   TWC_SEL2,TWC_PTR2,TWC_CELLS+CELL_STRIDE,FX_FIRST2,2
-YMXR_DSITE      set     0
                 move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
                 move.w  #LOOPW,TWC_LAST(a5)     ; repeating
                 move.b  #5,FX_SHAPE(a3)
@@ -287,16 +285,26 @@ ymxr_copylook:  move.w  d3,d0
                 move.w  #FV_STRIDE,d1           ; the stride, the high word
                 swap    d1
                 movem.l a1-a2,-(sp)
+                .if     YMXR_BUFFERED           ; the registers, then the
+                lea     ymxr_wcopy-(14*8)(pc),a2        ; map past the reach
+                lea     ymxr_lwmap+2-ymxr_wcopy+(14*8)(a2),a1   ; of pc
+                .else
                 lea     ymxr_lwmap+2(pc),a1     ; the map, the registers
                 lea     ymxr_wcopy-(14*8)(pc),a2
+                .endif
                 move.l  a2,d3
                 sub.l   a1,d3
                 move.w  d3,(a1)
                 movem.l (sp)+,a1-a2
                 bsr.w   ymxr_lkind
                 movem.l a1-a2,-(sp)
+                .if     YMXR_BUFFERED           ; and ymxr_wide again
+                lea     ymxr_wide-(14*8)(pc),a2
+                lea     ymxr_lwmap+2-ymxr_wide+(14*8)(a2),a1
+                .else
                 lea     ymxr_lwmap+2(pc),a1     ; and ymxr_wide again
                 lea     ymxr_wide-(14*8)(pc),a2
+                .endif
                 move.l  a2,d3
                 sub.l   a1,d3
                 move.w  d3,(a1)
@@ -343,7 +351,11 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 .cl:            clr.l   (a1)+                   ; those to test
                 dbra    d0,.cl
                 lea     ymxr_regs(pc),a1
+                .if     YMXR_BUFFERED
+                move.l  #$47EA0000|BS_WORDS,(a1) ; lea BS_WORDS(a2),a3, the
+                .else                           ; buffered player's (play.S)
                 move.w  #$1429,(a1)             ; move.b d16(a1),d2
+                .endif
                 lea     ymxr_fv(pc),a3
                 lea     ymxr_fv0(pc),a4
                 moveq   #14-1,d0
@@ -353,7 +365,11 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 lea     ymxr_widestart(pc),a3
                 btst    #7,WS_EFFECTS(a6)       ; copy from frame (3.1.7)
                 beq.s   .aim
+                .if     YMXR_BUFFERED           ; the buffered player's
+                lea     ymxr_bcopywide-ymxr_widestart(a3),a3    ; (buffer.S),
+                .else                           ; past the reach of pc
                 lea     ymxr_copywide(pc),a3
+                .endif
                 movea.l WS_TUNE(a6),a1          ; source S: the bound tune
                 moveq   #0,d0                   ; counts the tables
                 move.b  TF_SOURCES(a1),d0

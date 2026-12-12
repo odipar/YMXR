@@ -14,14 +14,14 @@
 ; on it. A negative address leaves the timer's handlers ending in rte. A
 ; callback ends in rte. An init without the magic writes the rte back.
 ;
-; In a buffered core (YMXR_BUFFERED=1, BINARIES.md 2.12) init returns in
-; a0 the address of the advance, which runs rows ahead of play into a ring
-; of frame commands: d0.w the most frames, 0 for as many as the ring has
-; room for, and d0.l at the return the frames it added; every other
-; register is kept. Where d1.l and d2.l are both 'YMXR', a4 is the ring's
-; header, which the host keeps for as long as the tune plays; init
-; otherwise uses a ring of one frame in the workspace. Play executes one
-; frame of the ring.
+; With the ring (YMXR_BUFFERED=1, BINARIES.md 2.12), init where d1.l and
+; d2.l are both 'YMXR' reads a4 as the ring's header, 24 bytes, the
+; host's frame length at 16 and 20 of it and G at 22, and returns in a0
+; the address of the advance, which a host calls with d0.w the most
+; frames, 0 for as many as the ring has room for: the advance appends
+; each where the ring has room and returns in d0.l the frames appended,
+; and preserves every other register. Without the magic the ring is two
+; slots in the workspace.
 ;
 ; Init saves timer vectors, control and interrupt bits, and vector $60.
 ; Exit restores vector $60 and the implicit timers claimed by this tune.
@@ -45,14 +45,15 @@
 ;          bit 4  optional lookups, YMXR_MAP=1; required by effects bit 5
 ;          bit 5  0; lazy claims, YMXR_LAZY=1, in release 0.26.0
 ;          bit 6  callbacks, YMXR_CALLBACKS=1
-;          bit 7  buffered, YMXR_BUFFERED=1
+;          bit 7  the ring, YMXR_BUFFERED=1
 ;   +24  state-byte offset: bit 0 while playing, bit 1 after a tune ends
-;   +26  source-reach origin: first handler with lookup support, else 0
+;   +26  source-reach origin: first handler with lookup support or the
+;        ring, else 0
 ;   +28  patched subtune-table offset: word count, then one long per tune
 ;   +32  patched workspace offset
 ;   +36  with lookup support, the patched page area's offset, or 0 where
-;        the file reserves no area; in a buffered core, the most bytes of
-;        a frame and the long after it, a word, FRAME_MAX
+;        the file reserves no area; with the ring, the bytes of a slot,
+;        FRAME_MAX, a word after it
 ;
 ; Lean ticks require host MFP handlers without nesting and player control
 ; of the vector register. Program-counter reads require sources within
@@ -89,17 +90,17 @@ sndh_core:
                 dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)
                                         ; flags: monitor, lean, PC-relative,
                                         ; deferred start, optional lookup,
-                                        ; callbacks, buffered
+                                        ; callbacks, the ring
                 dc.w    sndh_state-sndh_core
-                dc.w    (ymxr_handlers-sndh_core)*YMXR_MAP ; where the reach is
-                                        ; measured from
+                dc.w    (ymxr_handlers-sndh_core)*(YMXR_MAP|YMXR_BUFFERED)
+                                        ; where the reach is measured from
 sndh_table:     dc.l    0
 sndh_work:      dc.l    0
                 .if     YMXR_MAP
 sndh_pages:     dc.l    0               ; the page area (BINARIES.md 3.1)
                 .endif
                 .if     YMXR_BUFFERED
-                dc.w    FRAME_MAX       ; a frame and a long, in bytes
+                dc.w    FRAME_MAX       ; a slot of the ring, in bytes
                 .endif
 
 ; The kept state of the timers, in timer order A, B, C, D.
@@ -199,34 +200,36 @@ sndh_play:
                 move.b  #$DF,$FFFFFA11.w
                 bsr     sndh_workspace
                 movea.l a1,a0
-                .if     YMXR_BUFFERED
-                bsr     ymxr_bplay              ; past YMXR_play's branch
-                .else
                 bsr     YMXR_play
-                .endif
                 tst.l   d0
                 bpl.s   .done
                 bset    #1,(a6)                 ; the last row has played
 .done:          movem.l (sp)+,d0-d7/a0-a6
                 rts
 
-; The advance of a buffered core, whose address init returns in a0: d0.w
-; the most frames, 0 for as many as the ring has room for, and d0.l the
-; frames added, 0 where no tune plays. Every other register kept.
                 .if     YMXR_BUFFERED
+; The advance, from the host's main loop: d0.w the most frames, 0 for as
+; many as the ring has room for, each appended to the ring where it has
+; room, while the tune plays; d0.l the frames appended. Every other
+; register is preserved.
 sndh_advance:
                 movem.l d1-d7/a0-a6,-(sp)
                 moveq   #0,d7
-                move.w  d0,d7
-                moveq   #0,d0
+                move.w  d0,d7                   ; 0 counts down from 2^32
+                moveq   #0,d6
                 lea     sndh_state(pc),a6
                 btst    #0,(a6)
                 beq.s   .done
-                bsr     sndh_workspace
+.frame:         bsr     sndh_workspace
                 movea.l a1,a0
-                move.l  d7,d0
-                bsr     YMXR_advance
-.done:          movem.l (sp)+,d1-d7/a0-a6
+                bsr     YMXR_advance            ; keeps d6, d7 and a6
+                add.l   d0,d6
+                tst.l   d0
+                beq.s   .done
+                subq.l  #1,d7
+                bne.s   .frame
+.done:          move.l  d6,d0
+                movem.l (sp)+,d1-d7/a0-a6
                 rts
                 .endif
 
@@ -327,12 +330,14 @@ sndh_init:
 .area:
                 .endif
                 .if     YMXR_BUFFERED
-                suba.l  a3,a3                   ; the ring: the host's header
-                cmpi.l  #MAGIC_YMXR,4(sp)       ; in a4 with the magic, the
-                bne.s   .ring                   ; workspace's without it
-                cmpi.l  #MAGIC_YMXR,8(sp)
+; The ring's header: a4 where d1.l and d2.l were both MAGIC_YMXR at the
+; call, and otherwise 0, the ring of two slots in the workspace.
+                suba.l  a3,a3
+                cmpi.l  #MAGIC_YMXR,4(sp)       ; d1
                 bne.s   .ring
-                movea.l 48(sp),a3
+                cmpi.l  #MAGIC_YMXR,8(sp)       ; d2
+                bne.s   .ring
+                movea.l 48(sp),a3               ; a4
 .ring:
                 .endif
                 bsr     YMXR_init
@@ -368,8 +373,12 @@ sndh_init:
                 move.b  d2,sndh_claims-sndh_state(a6)
                 move.b  #1,(a6)
                 .if     YMXR_BUFFERED
-                lea     sndh_advance(pc),a0
-                move.l  a0,32(sp)               ; a0 at the return
+                cmpi.l  #MAGIC_YMXR,4(sp)       ; the advance's address in a0
+                bne.s   .done                   ; where the call passed the
+                cmpi.l  #MAGIC_YMXR,8(sp)       ; magic
+                bne.s   .done
+                lea     sndh_advance(pc),a1
+                move.l  a1,32(sp)
                 .endif
 .done:          movem.l (sp)+,d0-d7/a0-a6
                 rts

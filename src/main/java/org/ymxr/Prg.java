@@ -22,7 +22,7 @@ import org.ymxs.tool.Tool;
  *  offset  bytes  what it is
  *  0       4      bra.w to the program
  *  4       4      YMXT
- *  8       2      the descriptor's version, 1
+ *  8       2      the descriptor's version, 4, or 5 for a mixed-rate file
  *  10      2      the subtunes, patched here from the '##' tag
  *  12      2      flags, patched here
  *  14      2      the rate, rows a second, patched here from the clock tag
@@ -32,14 +32,19 @@ import org.ymxs.tool.Tool;
  *  26      2      the timer's count, 1 to 255 or 0 for 256, patched here
  *  28      2      the timer's rate, the ticks a row is counted against
  *  30      4      the ring's bytes where flag bit 3 is set, patched here
+ *  34      4      the frame's length from Timer C in MFP cycles where flag
+ *                 bit 3 is set, patched here
  * </pre>
+ *
+ * <p>Where flag bit 3 is set, the program's data is a word a subtune, its
+ * G (BINARIES.md 4.11).
  */
 final class Prg {
 
     static final byte[] STUB_MAGIC = {'Y', 'M', 'X', 'T'};
     static final int STUB_MAGIC_AT = 4;
-    static final int STUB_VERSION = 2;
-    static final int MIXED_STUB_VERSION = 3;
+    static final int STUB_VERSION = 4;
+    static final int MIXED_STUB_VERSION = 5;
     static final int STUB_VERSION_AT = 8;
     static final int STUB_SUBTUNES_AT = 10;
     static final int STUB_FLAGS_AT = 12;
@@ -50,7 +55,8 @@ final class Prg {
     static final int STUB_COUNT_AT = 26;
     static final int STUB_TICKS_AT = 28;
     static final int STUB_RING_AT = 30;
-    static final int STUB_DESCRIPTOR = 34;
+    static final int STUB_LENGTH_AT = 34;
+    static final int STUB_DESCRIPTOR = 38;
 
     /** Flag bit 1: play from the VBL. Set where the clock tag names the
      *  VBL, where the `FLAG` letters claim Timer C, since the stub then
@@ -66,25 +72,34 @@ final class Prg {
      *  plays at 50 Hz. */
     static final int FLAG_PAL = 4;
 
-    /** Flag bit 3: the program's key loop fills a ring of frame commands
-     *  through the advance of a buffered core (BINARIES.md 2.12, 4.11),
-     *  of the bytes at {@link #STUB_RING_AT}. Set where {@code -fill} is
-     *  passed. */
+    /** Flag bit 3: the program's key loop fills a ring through the
+     *  advance of a buffered core (BINARIES.md 2.12, 4.11), of the bytes
+     *  at {@link #STUB_RING_AT}. Set on a file of a buffered core. */
     static final int FLAG_FILL = 8;
 
-    /** The flag of the ring: {@code -fill}, {@code -fillN} for a ring of
-     *  N bytes, or {@code -fillNf} for a ring of N frames, each of the
-     *  core's {@code FRAME_MAX} bytes, and the two of a wrap. */
+    /** The flag of the ring: {@code -fill} for {@link #FILL_FRAMES}
+     *  frames ahead, {@code -fillN} for a ring of N bytes, or
+     *  {@code -fillNf} for N frames ahead, N + 1 slots of the core's
+     *  {@code FRAME_MAX} bytes. */
     static final String[] FILL = {"-fill"};
 
-    /** The suffix of {@code -fillNf}, a ring of N frames. */
+    /** The suffix of {@code -fillNf}, a ring of N frames ahead. */
     static final String FRAMES = "f";
 
-    /** The ring's bytes where {@code -fill} names none. */
-    static final int FILL_BYTES = 8192;
+    /** The frames ahead where {@code -fill} names none, and on a file of a
+     *  buffered core without {@code -fill}: the ring of the rig's checks
+     *  (#473, decision 5). */
+    static final int FILL_FRAMES = 4;
 
-    /** The most bytes a ring has: its indices are words. */
-    static final int MOST_RING = 65536;
+    /** The most bytes of a ring the core divides into slots: its
+     *  indices are words. */
+    static final int MOST_RING = 32766;
+
+    /** Where the PRG header records the data's bytes, a word a subtune. */
+    static final int PRG_DATA_AT = 6;
+
+    /** A PAL VBL in MFP cycles, as the report lists it. */
+    static final String VBL_FRAME = "49,100.24 MFP cycles";
 
     /** The timer the stub arms for a rate (BINARIES.md 4.10): the
      *  prescaler, TCDCR's nibble; the count, 1 to 256; and the ticks a
@@ -128,6 +143,49 @@ final class Prg {
             }
         }
         return OS_CLOCK;
+    }
+
+    /**
+     * The timer of a buffered core for a rate (#473, decision 16): the
+     * timer of {@link #timer} where its ticks are a multiple of the rate,
+     * so each frame is 2,457,600 over the rate MFP cycles; otherwise, at
+     * the fewest ticks a frame that a count of 1 to 256 reaches, the
+     * prescaler and the count whose frame is nearest 2,457,600 over the
+     * rate, the prescalers in the order of SPEC.md 1.9.2 and the lower
+     * count first among equals. At 88 Hz: the prescaler 200 and the count
+     * 140, a frame of 28,000 MFP cycles.
+     */
+    static Timer nearest(int rate) {
+        Timer exact = timer(rate);
+        if (rate <= 0 || exact.ticks() % rate == 0) {
+            return exact;
+        }
+        for (int k = 1; ; k++) {
+            Timer best = null;
+            long off = -1;
+            for (int nibble = 1; nibble <= 7; nibble++) {
+                long per = (long) k * DIVISOR[nibble] * rate;
+                for (long count = MFP_CLOCK / per; count <= MFP_CLOCK / per + 1; count++) {
+                    if (count < 1 || count > 256) {
+                        continue;
+                    }
+                    long apart = Math.abs(count * per - MFP_CLOCK);
+                    if (off < 0 || apart < off) {
+                        best = new Timer(nibble, (int) count, k * rate);
+                        off = apart;
+                    }
+                }
+            }
+            if (best != null) {
+                return best;
+            }
+        }
+    }
+
+    /** The MFP cycles of a frame of a timer at a rate: the prescaler's
+     *  divisor, the count and the ticks a row. */
+    static int length(Timer timer, int rate) {
+        return DIVISOR[timer.prescaler()] * timer.count() * (timer.ticks() / rate);
     }
 
     /** The PRG header's bytes, and its magic. */
@@ -274,7 +332,7 @@ final class Prg {
             }
             String n = flag.substring(FILL[0].length());
             if (n.isEmpty()) {
-                ring = FILL_BYTES;
+                ring = -FILL_FRAMES;
                 continue;
             }
             boolean frames = n.endsWith(FRAMES);
@@ -301,38 +359,69 @@ final class Prg {
     /**
      * The program around {@code sndh} with its key loop filling a ring
      * through the advance of the file's buffered core (BINARIES.md 4.11):
-     * of {@code ring} bytes, or where {@code ring} is -N of N frames, N
-     * times the core's {@code FRAME_MAX} and 2 bytes.
+     * of {@code ring} bytes, or where {@code ring} is -N, N frames ahead,
+     * N + 1 slots of the core's {@code FRAME_MAX} bytes, and where
+     * {@code ring} is 0, {@link #FILL_FRAMES} frames ahead. The program's
+     * data is a word a subtune, its G (#473, decision 12), and on a stub
+     * of one rate Timer C is the timer of {@link #nearest} and the
+     * frame's length at 34 its MFP cycles. On a core without the ring and
+     * {@code ring} 0, the program as it is.
      *
-     * @throws IllegalArgumentException where the core under the file is
-     *     not buffered, or the ring is under a frame and a wrap or over
-     *     {@link #MOST_RING} bytes
+     * @throws IllegalArgumentException where {@code ring} is not 0 and the
+     *     core under the file is not buffered, or the ring is under two
+     *     slots or over {@link #MOST_RING} bytes
      */
     static byte[] filled(byte[] prg, byte[] sndh, int ring) {
-        int core = prg.length - 4 - sndh.length + Tune.getLong(prg, HEADER + STUB_CORE_AT);
+        int file = prg.length - 4 - sndh.length;
+        int core = file + Tune.getLong(prg, HEADER + STUB_CORE_AT);
         int flags = Tune.getWord(prg, core + Sndh.CORE_FLAGS_AT);
         if ((flags & Sndh.CORE_BUFFERED) == 0) {
+            if (ring == 0) {
+                return prg;
+            }
             throw new IllegalArgumentException("-fill needs an SNDH file on a buffered core,"
                     + " and the core's flags read " + flags + ": -buffered writes one");
         }
-        int most = Tune.getWord(prg, core + Sndh.frameAt(flags));
-        int least = most + 2;
-        long bytes = ring < 0 ? (long) -ring * most + 2 : ring;
+        if (ring == 0) {
+            ring = -FILL_FRAMES;
+        }
+        int slot = Tune.getWord(prg, core + Sndh.frameAt(flags));
+        long bytes = ring < 0 ? (long) (1 - ring) * slot : ring;
         if (ring < 0 && bytes > MOST_RING) {
             throw new IllegalArgumentException("-fill" + -ring + FRAMES + ": " + -ring
-                    + " frames of " + most + " bytes and a wrap are " + bytes
-                    + " bytes, and a ring is " + MOST_RING + " at most: "
-                    + (MOST_RING - 2) / most + " frames");
+                    + " frames ahead are " + (1 - ring) + " slots of " + slot + " bytes, "
+                    + bytes + " bytes, and a ring is " + MOST_RING + " at most: "
+                    + (MOST_RING / slot - 1) + " frames");
         }
-        if (bytes < least || bytes > MOST_RING) {
-            throw new IllegalArgumentException("-fill" + bytes + ": the ring is " + least
-                    + " to " + MOST_RING + " bytes, a frame and a wrap at least");
+        if (bytes < 2L * slot || bytes > MOST_RING) {
+            throw new IllegalArgumentException("-fill" + bytes + ": the ring is " + 2 * slot
+                    + " to " + MOST_RING + " bytes, two slots at least");
         }
-        byte[] out = prg.clone();
+        if ((sndh.length & 1) != 0) {
+            throw new IllegalArgumentException("the SNDH file is " + sndh.length
+                    + " bytes, odd: the program's data, G a subtune, would begin on an odd"
+                    + " address");
+        }
+        int subtunes = Tune.getWord(prg, HEADER + STUB_SUBTUNES_AT);
+        byte[] out = new byte[prg.length + 2 * subtunes];
+        System.arraycopy(prg, 0, out, 0, prg.length - 4);
+        System.arraycopy(prg, prg.length - 4, out, out.length - 4, 4);
+        for (int i = 0; i < subtunes; i++) {
+            Tune.putWord(out, prg.length - 4 + 2 * i, Sndh.g(prg, core, i));
+        }
         Tune.putWord(out, HEADER + STUB_FLAGS_AT,
                 Tune.getWord(out, HEADER + STUB_FLAGS_AT) | FLAG_FILL);
         Tune.putLong(out, HEADER + STUB_RING_AT, (int) bytes);
+        Tune.putLong(out, PRG_DATA_AT, 2 * subtunes);
         Tune.putLong(out, PRG_BSS_AT, (int) bytes + 2);
+        if (Tune.getWord(out, HEADER + STUB_VERSION_AT) == STUB_VERSION) {
+            int rate = Tune.getWord(out, HEADER + STUB_RATE_AT);
+            Timer timer = nearest(rate);
+            Tune.putWord(out, HEADER + STUB_PRESCALER_AT, timer.prescaler());
+            Tune.putWord(out, HEADER + STUB_COUNT_AT, timer.count() & 0xFF);
+            Tune.putWord(out, HEADER + STUB_TICKS_AT, timer.ticks());
+            Tune.putLong(out, HEADER + STUB_LENGTH_AT, length(timer, rate));
+        }
         return out;
     }
 
@@ -356,11 +445,30 @@ final class Prg {
         report.row("the rows to play", rows == 0 ? "0, until a key stops it"
                 : String.valueOf(rows));
         report.row("it plays from", mixed ? "Timer C at the subtunes\047 rates"
-                : from(tags, flags, asked));
+                : from(prg, tags, flags, asked));
         if ((flags & FLAG_FILL) != 0) {
+            int file = prg.length - 4 - sndh.length - 2 * tags.subtunes();
+            int core = file + Tune.getLong(prg, HEADER + STUB_CORE_AT);
+            int slot = Tune.getWord(prg, core + Sndh.frameAt(
+                    Tune.getWord(prg, core + Sndh.CORE_FLAGS_AT)));
+            int ring = Tune.getLong(prg, HEADER + STUB_RING_AT);
             report.row("the key loop", "fills a ring of "
-                    + Report.count(Tune.getLong(prg, HEADER + STUB_RING_AT), "byte", "bytes")
-                    + " through the advance of the buffered core");
+                    + Report.count(ring, "byte", "bytes") + ", "
+                    + Report.count(ring / slot, "slot", "slots") + " of " + slot + ", "
+                    + Report.count(ring / slot - 1, "frame", "frames")
+                    + " ahead, through the advance of the buffered core");
+            if (!mixed) {
+                report.row("the frame", (flags & FLAG_VBL) != 0 ? VBL_FRAME
+                        : (flags & FLAG_PAL) != 0 ? VBL_FRAME + " from the VBL, "
+                        + Tune.getLong(prg, HEADER + STUB_LENGTH_AT) + " from Timer C"
+                        : Tune.getLong(prg, HEADER + STUB_LENGTH_AT) + " MFP cycles");
+            }
+            List<String> gs = new ArrayList<>();
+            for (int i = 0; i < tags.subtunes(); i++) {
+                gs.add(String.valueOf(Tune.getWord(prg, prg.length - 4 - 2 * tags.subtunes()
+                        + 2 * i)));
+            }
+            report.row("G of the subtunes", String.join(", ", gs) + " MFP cycles");
         }
         report.row("the screen", "cleared before the banner");
         report.say("the program: " + Report.count(prg.length, "byte", "bytes"));
@@ -369,11 +477,11 @@ final class Prg {
     /** The clock the program plays from, and what named it: the caller,
      *  the file's clock tag, or its claims; or the two the display
      *  selects between. */
-    private static String from(Tags tags, int flags, Sndh.Asked asked) {
+    private static String from(byte[] prg, Tags tags, int flags, Sndh.Asked asked) {
         if ((flags & FLAG_VBL) == 0) {
-            Timer timer = timer(tags.rate());
-            String at = "Timer C, " + Report.count(timer.ticks(), "tick", "ticks")
-                    + " a second and a row every " + timer.ticks() / tags.rate();
+            int ticks = Tune.getWord(prg, HEADER + STUB_TICKS_AT);
+            String at = "Timer C, " + Report.count(ticks, "tick", "ticks")
+                    + " a second and a row every " + ticks / tags.rate();
             if ((flags & FLAG_PAL) != 0) {
                 return "the VBL on a 50 Hz colour display, otherwise " + at;
             }
@@ -625,10 +733,7 @@ final class Prg {
         }
         byte[] prg;
         try {
-            prg = of(sndh, rows, asked, pal);
-            if (ring != 0) {
-                prg = filled(prg, sndh, ring);
-            }
+            prg = filled(of(sndh, rows, asked, pal), sndh, ring);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

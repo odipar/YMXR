@@ -141,7 +141,7 @@ short, see [buffered.md](doc/buffered.md).
 | [requirements.md](doc/requirements.md) | format and repository requirements |
 | [SPEC.md](doc/SPEC.md) | columns, frames, ticks, writer rules and reader output |
 | [BINARIES.md](doc/BINARIES.md) | binary layouts, assembly and host calls |
-| [buffered.md](doc/buffered.md) | the buffered core: the advance, the ring of frame commands, the host's side, and the play call against the core without the ring in figures |
+| [buffered.md](doc/buffered.md) | the buffered core: the advance, the ring of slots, the host's side, and the play call against the core without the ring in figures |
 | [doc/conformance/](doc/conformance) | independent reader tests |
 | [writing.md](doc/writing.md) | producing tune files from a tracker or converter |
 | [tools.md](doc/tools.md) | commands, flags, reports and exit codes |

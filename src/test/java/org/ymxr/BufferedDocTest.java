@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -17,46 +18,63 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * buffered.md and its figures against performance.md, A buffered core.
+ * buffered.md and its figures against performance.md, A buffered core,
+ * and the ring's layout in BINARIES.md 2.12 and buffered.md against the
+ * player's equates.
  *
- * <p>The rig writes the figures into performance.md's tables (tools.md
- * 17.1, {@code -split}); buffered.md draws them and cites some in prose.
- * The title of each bar of a figure is its value, and each figure the
- * prose cites is read back here, so a table that changes fails this test
- * until buffered.md and its figures change with it.
+ * <p>The rig prints performance.md's lines of a buffered core and reads
+ * them back (tools.md 17.1, {@code -split}); buffered.md draws them and
+ * cites some in prose. The title of each bar of a figure is its value,
+ * and each figure the prose cites is read back here, so a table that
+ * changes fails this test until buffered.md and its figures change with
+ * it.
  */
 final class BufferedDocTest {
 
     private static final Path PERFORMANCE = Path.of("doc/performance.md");
     private static final Path BUFFERED = Path.of("doc/buffered.md");
+    private static final Path BINARIES = Path.of("doc/BINARIES.md");
     private static final Path FIGURES = Path.of("doc/buffered");
+    private static final Path EQUATES = Path.of("68k/player/equates.S");
 
     /** The columns after the core: frames, then the three calls on average and at most. */
     private static final int WITHOUT_AVG = 1, WITHOUT_MAX = 2, PLAY_AVG = 3, PLAY_MAX = 4,
-            ADVANCE_AVG = 5;
+            ADVANCE_AVG = 5, ADVANCE_MAX = 6;
 
     /** The rows of each table of performance.md, A buffered core: tune to figures. */
     private static List<Map<String, int[]>> tables() throws IOException {
+        List<Map<String, int[]>> tables = tablesOf("## A buffered core");
+        assertEquals(2, tables.size(), "performance.md, A buffered core, has two tables");
+        return tables;
+    }
+
+    /** The rows of each table of a buffered core in a section of
+     *  performance.md, a table whose second column is the core: tune to
+     *  figures. */
+    private static List<Map<String, int[]>> tablesOf(String heading) throws IOException {
         String text = Files.readString(PERFORMANCE);
-        int at = text.indexOf("## A buffered core");
-        assertTrue(at >= 0, "performance.md has a section A buffered core");
-        String section = text.substring(at, text.indexOf("\n## ", at + 5));
+        int at = text.indexOf(heading);
+        assertTrue(at >= 0, "performance.md has a section " + heading);
+        int end = text.indexOf("\n## ", at + 5);
+        String section = text.substring(at, end < 0 ? text.length() : end);
         List<Map<String, int[]>> tables = new ArrayList<>();
         Map<String, int[]> table = null;
         for (String line : section.split("\n")) {
-            if (line.startsWith("| tune")) {
+            if (line.startsWith("| tune | core |")) {
                 table = new LinkedHashMap<>();
                 tables.add(table);
+            } else if (!line.startsWith("|")) {
+                table = null;
             } else if (line.startsWith("| ") && table != null) {
                 String[] cells = line.substring(1, line.length() - 1).split("\\|");
                 int[] figures = new int[cells.length - 2];
                 for (int i = 2; i < cells.length; i++) {
                     figures[i - 2] = Integer.parseInt(cells[i].trim().replace(",", ""));
                 }
+                assertEquals(ADVANCE_MAX + 1, figures.length, "performance.md: " + line);
                 table.put(cells[0].trim(), figures);
             }
         }
-        assertEquals(2, tables.size(), "performance.md, A buffered core, has two tables");
         return tables;
     }
 
@@ -70,7 +88,7 @@ final class BufferedDocTest {
         Map<String, Map<String, int[]>> byFigure = Map.of(
                 "1-play-call-at-most.svg", tables.get(0),
                 "2-frame-on-average.svg", tables.get(0),
-                "3-left-to-play.svg", tables.get(1));
+                "3-kit-play-call.svg", tables.get(1));
         Pattern bar = Pattern.compile("<title>(.+?): (without the ring|the buffered play call|the advance),"
                 + " (on average|at most) ([\\d,]+) cycles</title>");
         for (Map.Entry<String, Map<String, int[]>> figure : byFigure.entrySet()) {
@@ -85,7 +103,7 @@ final class BufferedDocTest {
                 int column = switch (m.group(2)) {
                     case "without the ring" -> most ? WITHOUT_MAX : WITHOUT_AVG;
                     case "the buffered play call" -> most ? PLAY_MAX : PLAY_AVG;
-                    default -> most ? ADVANCE_AVG + 1 : ADVANCE_AVG;
+                    default -> most ? ADVANCE_MAX : ADVANCE_AVG;
                 };
                 assertEquals(cycles(row[column]), m.group(4), figure.getKey() + ", " + tune
                         + ", " + m.group(2) + " " + m.group(3));
@@ -97,37 +115,204 @@ final class BufferedDocTest {
         }
     }
 
+    /** The figures buffered.md cites from performance.md, A buffered
+     *  core, and what it reads of every row. */
     @Test
     void theProseReadsThePerformanceTables() throws IOException {
         List<Map<String, int[]>> tables = tables();
         String prose = Files.readString(BUFFERED).replaceAll("\\s+", " ");
         int[] synergy = Objects.requireNonNull(tables.get(0).get("Synergy Credits"));
         int[] sync = Objects.requireNonNull(tables.get(1).get("sync"));
-        int[] mapped = Objects.requireNonNull(tables.get(1).get("mapped"));
-
-        String most = cycles(synergy[PLAY_MAX]) + " cycles against " + cycles(synergy[WITHOUT_MAX])
-                + " on Synergy Credits";
-        assertTrue(prose.contains(most), "buffered.md reads " + most);
-        String average = cycles(synergy[PLAY_AVG]) + " and " + cycles(synergy[ADVANCE_AVG])
-                + " cycles against " + cycles(synergy[WITHOUT_AVG]) + " on Synergy Credits";
-        assertTrue(prose.contains(average), "buffered.md reads " + average);
-        String left = cycles(sync[PLAY_AVG]) + " cycles against " + cycles(sync[WITHOUT_AVG])
-                + " on average on `sync`";
-        assertTrue(prose.contains(left), "buffered.md reads " + left);
-
-        assertTrue(prose.contains("under two fifths of the call without the ring"));
+        int[] copies = Objects.requireNonNull(tables.get(1).get("sync-copies"));
+        for (String cited : List.of(
+                cycles(synergy[PLAY_MAX]) + " cycles against " + cycles(synergy[WITHOUT_MAX])
+                        + " on Synergy Credits",
+                cycles(synergy[PLAY_AVG]) + " and " + cycles(synergy[ADVANCE_AVG])
+                        + " cycles against " + cycles(synergy[WITHOUT_AVG]) + " on Synergy Credits",
+                cycles(sync[PLAY_AVG]) + " cycles against " + cycles(sync[WITHOUT_AVG])
+                        + " on average on `sync`",
+                "On `sync-copies` the advance is under the call without the ring as well: "
+                        + cycles(copies[ADVANCE_AVG]) + " cycles against "
+                        + cycles(copies[WITHOUT_AVG]) + " on average")) {
+            assertTrue(prose.contains(cited), "buffered.md reads " + cited);
+        }
+        assertTrue(copies[ADVANCE_AVG] < copies[WITHOUT_AVG], "sync-copies: the advance on average");
+        assertTrue(prose.contains("under a third of the call without the ring"));
         for (Map.Entry<String, int[]> row : tables.get(0).entrySet()) {
             int[] n = row.getValue();
-            assertTrue(5 * n[PLAY_MAX] < 2 * n[WITHOUT_MAX], row.getKey()
-                    + ": the buffered play call at most is under two fifths of the call without the ring");
+            assertTrue(3 * n[PLAY_MAX] < n[WITHOUT_MAX], row.getKey()
+                    + ": the buffered play call at most is under a third of the call without the ring");
             assertTrue(n[PLAY_AVG] + n[ADVANCE_AVG] > n[WITHOUT_AVG], row.getKey()
                     + ": the buffered play call and the advance together cost more than the call without the ring");
         }
-        assertTrue(prose.contains("On `mapped` the advance runs part of the frames, and the play call"
-                + " on average is under the call without the ring"));
-        assertTrue(mapped[PLAY_AVG] < mapped[WITHOUT_AVG], "mapped: the buffered play call on average"
-                + " is under the call without the ring");
-        assertEquals(sync[0], sync[ADVANCE_AVG + 2], "sync leaves every frame to play");
+        for (Map<String, int[]> table : tables) {
+            for (Map.Entry<String, int[]> row : table.entrySet()) {
+                int[] n = row.getValue();
+                assertTrue(n[PLAY_AVG] < n[WITHOUT_AVG] && n[PLAY_MAX] < n[WITHOUT_MAX],
+                        row.getKey() + ": the buffered play call is under the call without the ring");
+            }
+        }
+    }
+
+    /** The least and the most of a figure over the rows, the advance
+     *  less the call without the ring, of rows the filter keeps. */
+    private static int[] over(Map<String, int[]> table, int advance, int without, boolean above) {
+        int least = Integer.MAX_VALUE;
+        int most = Integer.MIN_VALUE;
+        for (int[] n : table.values()) {
+            int d = n[advance] - n[without];
+            if (d > 0 == above) {
+                least = Math.min(least, Math.abs(d));
+                most = Math.max(most, Math.abs(d));
+            }
+        }
+        return new int[] {least, most};
+    }
+
+    /** The ranges performance.md, A buffered core, cites are its tables'. */
+    @Test
+    void thePerformanceProseReadsItsTables() throws IOException {
+        List<Map<String, int[]>> tables = tables();
+        String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
+        int[] avg = over(tables.get(0), ADVANCE_AVG, WITHOUT_AVG, true);
+        int[] most = over(tables.get(0), ADVANCE_MAX, WITHOUT_MAX, true);
+        String eleven = "The advance is over the call without the ring by " + cycles(avg[0]) + " to "
+                + cycles(avg[1]) + " cycles on average and by " + cycles(most[0]) + " to "
+                + cycles(most[1]) + " at most";
+        assertTrue(text.contains(eleven), "performance.md reads " + eleven);
+        assertEquals(tables.get(0).size(), tables.get(0).values().stream()
+                .filter(n -> n[ADVANCE_AVG] > n[WITHOUT_AVG] && n[ADVANCE_MAX] > n[WITHOUT_MAX]).count(),
+                "the advance is over the call without the ring on each of the eleven");
+        Map<String, int[]> kit = tables.get(1);
+        avg = over(kit, ADVANCE_AVG, WITHOUT_AVG, true);
+        most = over(kit, ADVANCE_MAX, WITHOUT_MAX, true);
+        int[] copies = Objects.requireNonNull(kit.get("sync-copies"));
+        String seven = "The advance is over the call without the ring on six of them, by "
+                + cycles(avg[0]) + " to " + cycles(avg[1]) + " cycles on average and by "
+                + cycles(most[0]) + " to " + cycles(most[1]) + " at most, and under it on"
+                + " `sync-copies`, by " + cycles(copies[WITHOUT_AVG] - copies[ADVANCE_AVG])
+                + " cycles on average and " + cycles(copies[WITHOUT_MAX] - copies[ADVANCE_MAX])
+                + " at most";
+        assertTrue(text.contains(seven), "performance.md reads " + seven);
+        assertEquals(6, kit.values().stream()
+                .filter(n -> n[ADVANCE_AVG] > n[WITHOUT_AVG] && n[ADVANCE_MAX] > n[WITHOUT_MAX]).count(),
+                "the advance is over the call without the ring on six of the seven");
+    }
+
+    /** performance.md, A period multiple: the eleven at a Q of 4 against
+     *  the first table of A buffered core, and the figures buffered.md
+     *  cites from them. */
+    @Test
+    void aPeriodMultipleReadsItsTable() throws IOException {
+        Map<String, int[]> one = tables().get(0);
+        List<Map<String, int[]>> period = tablesOf("## A period multiple");
+        assertEquals(1, period.size(), "performance.md, A period multiple, has a table of a buffered core");
+        Map<String, int[]> four = period.get(0);
+        assertEquals(one.keySet(), four.keySet(), "the eleven at a Q of 4");
+        int higher = 0;
+        for (Map.Entry<String, int[]> row : four.entrySet()) {
+            int[] q1 = Objects.requireNonNull(one.get(row.getKey()));
+            int[] q4 = row.getValue();
+            assertEquals(q1[PLAY_AVG], q4[PLAY_AVG], row.getKey() + ": the play call on average");
+            assertEquals(q1[PLAY_MAX], q4[PLAY_MAX], row.getKey() + ": the play call at most");
+            assertTrue(q4[ADVANCE_AVG] < q1[ADVANCE_AVG], row.getKey() + ": the advance on average");
+            higher += q4[ADVANCE_MAX] > q1[ADVANCE_MAX] ? 1 : 0;
+        }
+        String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
+        String[] words = {"none", "one", "two", "three", "four", "five", "six", "seven", "eight",
+            "nine", "ten", "eleven"};
+        int[] turrican = Objects.requireNonNull(four.get("Turrican - world 4-3"));
+        String most = "higher at most on " + words[higher] + ": on Turrican - world 4-3, "
+                + cycles(Objects.requireNonNull(one.get("Turrican - world 4-3"))[ADVANCE_MAX])
+                + " cycles at a Q of 1 are " + cycles(turrican[ADVANCE_MAX]) + " at a Q of 4";
+        assertTrue(text.contains(most), "performance.md reads " + most);
+        int[] synergy1 = Objects.requireNonNull(one.get("Synergy Credits"));
+        int[] synergy4 = Objects.requireNonNull(four.get("Synergy Credits"));
+        String cited = "At a Q of 4 on Synergy Credits the advance is " + cycles(synergy4[ADVANCE_AVG])
+                + " cycles on average against " + cycles(synergy1[ADVANCE_AVG]) + ", and "
+                + cycles(synergy4[ADVANCE_MAX]) + " at most against " + cycles(synergy1[ADVANCE_MAX]);
+        assertTrue(Files.readString(BUFFERED).replaceAll("\\s+", " ").contains(cited),
+                "buffered.md reads " + cited);
+    }
+
+    private static final Path RIG = Path.of("68k/test/emu/test_ymxr.py");
+    private static final Path TOOLS = Path.of("doc/tools.md");
+
+    /** The bound of -split as performance.md, buffered.md and tools.md
+     *  read it: F, the tolerance of the rig's SPLIT_TOLERANCE, and the kit
+     *  tune past the bound within it, against the tables. */
+    @Test
+    void theBoundOfSplitIsTheRigs() throws IOException {
+        Matcher constant = Pattern.compile("(?m)^SPLIT_TOLERANCE = (\\d+)$")
+                .matcher(Files.readString(RIG));
+        assertTrue(constant.find(), "the rig has SPLIT_TOLERANCE");
+        int tolerance = Integer.parseInt(constant.group(1));
+        String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
+        Matcher said = Pattern.compile("F the least a frame without code and without a register"
+                + " write costs over the call without the ring: ([\\d,]+) cycles on these tunes")
+                .matcher(text);
+        assertTrue(said.find(), "performance.md reads F");
+        int f = Integer.parseInt(said.group(1).replace(",", ""));
+        assertTrue(text.contains("F " + cycles(f) + " cycles on these tunes as well"),
+                "performance.md reads the kit's F as the eleven's");
+        assertTrue(text.contains("a tune within " + tolerance
+                + " cycles past the bound counts as within it"), "performance.md reads the tolerance");
+        Matcher past = Pattern.compile("On `copy-from-frame` the two calls together are ([\\d,]+)"
+                + " cycles past the bound on average").matcher(text);
+        assertTrue(past.find(), "performance.md reads the tune past the bound");
+        int averagePast = Integer.parseInt(past.group(1).replace(",", ""));
+        List<Map<String, int[]>> tables = tables();
+        int[] copy = Objects.requireNonNull(tables.get(1).get("copy-from-frame"));
+        // The tables round each average, so the bound on average is read
+        // within 2 cycles; at most the table's two figures may come from
+        // two frames, so their sum is the most the frame of both is.
+        double average = copy[PLAY_AVG] + copy[ADVANCE_AVG] - copy[WITHOUT_AVG]
+                - (f + 0.25 * copy[WITHOUT_AVG]);
+        assertTrue(Math.abs(average - averagePast) < 2, "copy-from-frame past the bound on average");
+        assertTrue(averagePast > 0 && averagePast <= tolerance, "copy-from-frame within the tolerance");
+        for (Map<String, int[]> table : tables) {
+            for (Map.Entry<String, int[]> row : table.entrySet()) {
+                int[] n = row.getValue();
+                assertTrue(n[PLAY_MAX] + n[ADVANCE_MAX] - n[WITHOUT_MAX] - (f + 0.40 * n[WITHOUT_MAX]) <= 0,
+                        row.getKey() + ": within the bound at most");
+                if (row.getKey().equals("copy-from-frame")) {
+                    continue;
+                }
+                assertTrue(n[PLAY_AVG] + n[ADVANCE_AVG] - n[WITHOUT_AVG] - (f + 0.25 * n[WITHOUT_AVG]) < 2,
+                        row.getKey() + ": within the bound on average");
+            }
+        }
+        String buffered = Files.readString(BUFFERED).replaceAll("\\s+", " ");
+        String cited = "`copy-from-frame` within its tolerance of " + tolerance + " cycles: "
+                + cycles(averagePast) + " cycles past it on average";
+        assertTrue(buffered.contains(cited), "buffered.md reads " + cited);
+        assertTrue(Files.readString(TOOLS).contains("within " + tolerance
+                + " cycles past it the run lists the tune within the tolerance"),
+                "tools.md 17.1 reads the tolerance");
+    }
+
+    /** The figures buffered.md cites from the tools: G of a subtune
+     *  (Sndh), the frame of a PAL VBL and the frame Timer C counts at
+     *  88 Hz (Prg). */
+    @Test
+    void theToolsFiguresAreTheTools() throws IOException {
+        String text = Files.readString(BUFFERED).replaceAll("\\s+", " ");
+        Matcher g = Pattern.compile("0 for a subtune that runs no effect, (\\d+) MFP cycles"
+                + " for one that syncs a voice, and (\\d+) for any other").matcher(text);
+        assertTrue(g.find(), "buffered.md cites G of a subtune");
+        assertEquals(Sndh.G_SYNCS, Integer.parseInt(g.group(1)));
+        assertEquals(Sndh.G_EFFECTS, Integer.parseInt(g.group(2)));
+        assertTrue(text.contains("L is the time from one play call to the next: "
+                + Prg.VBL_FRAME + " from a PAL VBL"), "buffered.md cites the VBL's frame");
+        Matcher timer = Pattern.compile("([\\d,]+) MFP cycles at (\\d+) Hz, ([\\d.]+)% slow")
+                .matcher(text);
+        assertTrue(timer.find(), "buffered.md cites a frame of Timer C");
+        int rate = Integer.parseInt(timer.group(2));
+        int length = Prg.length(Prg.nearest(rate), rate);
+        assertEquals(cycles(length), timer.group(1));
+        assertEquals(String.format(Locale.ROOT, "%.2f",
+                        100.0 * (length * (double) rate - Prg.MFP_CLOCK) / Prg.MFP_CLOCK),
+                timer.group(3));
     }
 
     /** The rows of the table whose header line is marker, as cells, the header left out. */
@@ -151,116 +336,59 @@ final class BufferedDocTest {
         return rows.subList(1, rows.size());
     }
 
-    private static final Pattern OPERAND = Pattern.compile("a (long|word|byte)");
-
-    /** The bytes of the operands listed, a long 4, a word 2 and a byte 1. */
-    private static int bytes(String operands) {
-        Matcher m = OPERAND.matcher(operands);
-        int n = 0;
-        while (m.find()) {
-            n += switch (m.group(1)) {
-                case "long" -> 4;
-                case "word" -> 2;
-                default -> 1;
-            };
-        }
-        return n;
-    }
-
-    @Test
-    void eachCommandIsTheSizeOfItsOperands() throws IOException {
-        String buffered = Files.readString(BUFFERED);
-        String binaries = Files.readString(Path.of("doc/BINARIES.md"));
-        Map<Integer, Integer> defined = new LinkedHashMap<>();
-        for (String[] row : table(binaries, "| code | operands | executed at play |")) {
-            String operands = row[1];
-            int code = Integer.parseInt(row[0]);
-            int size;
-            if (code == 56) {
-                size = -1;
-            } else if (code == 68) {
-                // place and loop cell are a word each through the program counter
-                size = 2 + bytes(operands.replace("each a word with `YMXR_PCREL`, a long without", ""))
-                        + 4;
-            } else {
-                size = 2 + bytes(operands);
-            }
-            defined.put(code, size);
-        }
-        Map<Integer, Integer> described = new LinkedHashMap<>();
-        Pattern at = Pattern.compile("(\\d+) [^;]+?, a (long|word|byte)");
-        for (String[] row : table(buffered, "| code | bytes | operands, at their offsets | at play |")) {
-            int code = Integer.parseInt(row[0]);
-            if (code == 56) {
-                assertEquals("4 + 2n", row[1], "the register block is 4 bytes and a word a write");
-                described.put(code, -1);
+    /** The equates of equates.S whose name begins with prefix, each a
+     *  number or a sum of a number and equates above it. */
+    private static Map<String, Integer> equates(String prefix) throws IOException {
+        Pattern equate = Pattern.compile("^(" + prefix + "\\w*)\\s+equ\\s+([\\w+]+)\\s*(;.*)?$");
+        Map<String, Integer> out = new HashMap<>();
+        for (String line : Files.readString(EQUATES).split("\n")) {
+            Matcher m = equate.matcher(line.trim());
+            if (!m.matches()) {
                 continue;
             }
-            int size = Integer.parseInt(row[1]);
-            if (row[2].startsWith("as 30 bytes")) {
-                assertEquals(68, code, "the second row of a code is the absolute core's start");
-                assertEquals(30 + 4 + 4 - 2 - 2, size, "a place and a loop cell of a long each");
-                continue;
+            int sum = 0;
+            for (String term : m.group(2).split("\\+")) {
+                sum += term.matches("\\d+") ? Integer.parseInt(term)
+                        : Objects.requireNonNull(out.get(term), line);
             }
-            int offset = 2;
-            Matcher m = at.matcher(row[2]);
-            while (m.find()) {
-                assertEquals(offset, Integer.parseInt(m.group(1)),
-                        "command " + code + ": an operand at the offset past the one before it");
-                offset += bytes("a " + m.group(2));
-            }
-            assertEquals(offset, size, "command " + code + ": its operands end at its size");
-            described.put(code, size);
+            out.put(m.group(1), sum);
         }
-        assertEquals(defined.keySet(), described.keySet(),
-                "buffered.md describes the commands BINARIES.md 2.12 defines");
-        assertEquals(defined, described, "each command of buffered.md is the size its operands"
-                + " in BINARIES.md 2.12 make it");
+        return out;
     }
 
+    /** A slot as BINARIES.md 2.12 and buffered.md lay it out is the slot
+     *  of the player's equates, and the ring's header is the same in the
+     *  two documents. */
     @Test
-    void theExampleFramesAreTheirCommands() throws IOException {
+    void theSlotAndTheHeaderAreThePlayers() throws IOException {
+        String binaries = Files.readString(BINARIES);
         String buffered = Files.readString(BUFFERED);
-        Map<Integer, Integer> sizes = new LinkedHashMap<>();
-        for (String[] row : table(buffered, "| code | bytes | operands, at their offsets | at play |")) {
-            if (!row[1].contains("n")) {
-                sizes.putIfAbsent(Integer.parseInt(row[0]), Integer.parseInt(row[1]));
-            }
+        Map<String, Integer> slot = equates("BS_");
+        List<Integer> offsets = new ArrayList<>();
+        for (String name : List.of("BS_BLOCK", "BS_MARK", "BS_COUNT", "BS_WORDS", "BS_NEXT",
+                "BS_CODE")) {
+            offsets.add(Objects.requireNonNull(slot.get(name), name));
         }
-        int[][] frames = {{0, 88}, {88, 28}};
-        String[] markers = {"| offset | bytes | command | what it does at play |", "| offset | bytes | command |"};
-        Matcher ring = Pattern.compile("with the ring at \\$([0-9A-F]+)").matcher(buffered.replaceAll("\\s+", " "));
-        assertTrue(ring.find(), "buffered.md has the ring's address in the rig");
-        long base = Long.parseLong(ring.group(1), 16);
-        for (int f = 0; f < frames.length; f++) {
-            List<String[]> rows = table(buffered, markers[f]);
-            String[] first = rows.get(0);
-            assertEquals(frames[f][0], Integer.parseInt(first[0]), "frame " + f + ": its long first");
-            long block = Long.parseLong(first[1].replace("`", "").replace(" ", ""), 16);
-            assertTrue(first[2].startsWith("the long"), "frame " + f + ": its long first");
-            int offset = frames[f][0] + 4;
-            int regs = -1;
-            for (String[] row : rows.subList(1, rows.size())) {
-                assertEquals(offset, Integer.parseInt(row[0]), "frame " + f + ": a command after the one before it");
-                String hex = row[1].replace("`", "").replace(" ", "");
-                int length = hex.length() / 2;
-                int code = Integer.parseInt(hex.substring(0, 4), 16);
-                assertTrue(row[2].startsWith(code + ""), "frame " + f + " at " + offset
-                        + ": the command's code is its first word, " + code);
-                if (code == 56) {
-                    int n = -(short) Integer.parseInt(hex.substring(4, 8), 16) / 6;
-                    assertEquals(4 + 2 * n, length, "frame " + f + " at " + offset + ": a register block of " + n);
-                    regs = offset;
-                } else {
-                    assertEquals(sizes.get(code), length, "frame " + f + " at " + offset + ": command " + code);
+        for (String[] doc : new String[][] {{"BINARIES.md", binaries}, {"buffered.md", buffered}}) {
+            List<Integer> read = new ArrayList<>();
+            int next = 0;
+            for (String[] row : table(doc[1], "| offset | bytes | field of the slot |")) {
+                read.add(Integer.parseInt(row[0]));
+                if (!row[1].isEmpty()) {
+                    assertEquals(next, Integer.parseInt(row[0]), doc[0] + ": a field after the one before it");
+                    next = Integer.parseInt(row[0]) + Integer.parseInt(row[1]);
                 }
-                offset += length;
             }
-            assertEquals(frames[f][0] + frames[f][1], offset, "frame " + f + " is " + frames[f][1] + " bytes");
-            assertEquals(base + regs, block, "frame " + f + ": its long is the address of its command 56");
+            assertEquals(offsets, read, doc[0] + "'s slot");
         }
-        String prose = buffered.replaceAll("\\s+", " ");
-        assertTrue(prose.contains("`YMXR_sndh-buf.bin` is 88 bytes"));
-        assertTrue(prose.contains("five registers, 28 bytes"));
+        List<String> header = new ArrayList<>();
+        for (String[] row : table(binaries, "| offset | bytes | field of the header |")) {
+            header.add(row[0] + " " + row[1]);
+        }
+        List<String> described = new ArrayList<>();
+        for (String[] row : table(buffered, "| offset | bytes | field | written by |")) {
+            described.add(row[0] + " " + row[1]);
+        }
+        assertEquals(header, described, "the ring's header in buffered.md and BINARIES.md 2.12");
     }
 }
