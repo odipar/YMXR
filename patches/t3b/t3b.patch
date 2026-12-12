@@ -1,0 +1,1750 @@
+diff -ruN --exclude=target base/doc/buffered.md tree/doc/buffered.md
+--- base/doc/buffered.md	2026-12-12 22:22:23
++++ tree/doc/buffered.md	2026-12-13 00:09:22
+@@ -84,9 +84,9 @@
+ that writes a file of the buffered core plays each subtune on a model of
+ the ticks without a 68000 and writes a warning that names such a subtune
+ and the frames of those reads, and the file as without the warning
+-(tools.md 12.5). On the kit, the rig's cases of a deferred start and the
+-probes of ym/ticked, the tools' model counts the reads of the rig and
+-answers otherwise at the same frames.
++(tools.md 12.5). On the kit, the rig's cases of a deferred start, and
++the probes and the rows of ym/ticked, the tools' model counts the reads
++of the rig and answers otherwise at the same frames.
+ 
+ ## Against the core without the ring
+ 
+diff -ruN --exclude=target base/go/sndh/ticked.go tree/go/sndh/ticked.go
+--- base/go/sndh/ticked.go	2026-12-12 19:11:34
++++ tree/go/sndh/ticked.go	2026-12-13 00:08:11
+@@ -5,15 +5,17 @@
+ //
+ // The buffered core prepares a frame ahead of its play call, and where the
+ // frame's code reads an effect's select it reads the model of the ticks,
+-// which follows each source that plays once to its halt (buffered.md).
+-// This file plays a subtune twice without a 68000, frame by frame at L,
+-// the time from one play call to the next. The plain player's side is the
+-// timers as SPEC.md 4 and 5.1 define them, tick by tick, in the rig's
+-// model of the MFP: each timer counts in MFP cycles, the play calls are L
+-// apart, and a tick at the instant of a play call comes after it. The
+-// buffered core's side is the record of each effect as the core's advance
+-// computes it: the following of a source that plays once, the lists of
+-// the recuts and their resolves (decisions 18 and 19), and the switch of a
++// which follows the timer of each source that plays once from its start,
++// and from each row after it that changes the timer, to its halt
++// (buffered.md). This file plays a subtune twice without a 68000, frame by
++// frame at L, the time from one play call to the next. The plain player's
++// side is the timers as SPEC.md 4 and 5.1 define them, tick by tick, in
++// the rig's model of the MFP: each timer counts in MFP cycles, the play
++// calls are L apart, and a tick at the instant of a play call comes after
++// it. The buffered core's side is the record of each effect as the core's
++// advance computes it: the following of a source that plays once, the
++// rows that change its timer without a start (pass 3b), the lists of the
++// recuts and their resolves (decisions 18 and 19), and the switch of a
+ // deferred start, at the tick of the plain player that performs it. A read
+ // counts as the rig's -ticked check counts it: the first access of a
+ // frame's code to the select of an effect the tune has claimed, before the
+@@ -783,9 +785,24 @@
+ 	// markRecuts is the mark of a record whose start or recuts a list
+ 	// records.
+ 	markRecuts = 2
+-	// markSwitched is the mark of a source a switch follows on the core
+-	// with the lookup.
++	// markSwitched is the mark of a source a switch follows.
+ 	markSwitched = 4
++	// markStop is the mark of a timer a row of pass 3b leaves stopped.
++	markStop = 6
++	// markRow is the mark of a row of pass 3b until the pass of the next
++	// frame.
++	markRow = 7
++	// markDone is the bit of the mark of a following whose timer has
++	// halted.
++	markDone = 0x10
++	// rowStart, rowCount and rowStop are the flags of a row of pass 3b: a
++	// start of the gap, a count, a stop; bits 7 to 5 are those of the
++	// control column, and bit 0 a timer that counts at the row.
++	rowStart = 8
++	rowCount = 0x10
++	rowStop  = 2
++	// far is the frames to a halt 2^32 cycles or more past its start.
++	far = 0x7FFF0000
+ 	// xnStart is the list's count of a start the model has not read.
+ 	xnStart = -1
+ 	// xnList is the bit of the list's count of a start's list.
+@@ -813,6 +830,8 @@
+ type record struct {
+ 	sel, count, target, mark, xn, first, from, xd int
+ 	fstart, fhalt, fstop                          int64
++	fph                                           int64
++	fphf, rowf                                    int
+ 	xr                                            int
+ 	entries                                       [][2]int64
+ 	cut, crun, mapping, run, shape, period        int
+@@ -908,6 +927,17 @@
+ 	return d * 65536 / f.length
+ }
+ 
++// qf is q of d cycles and the fraction fr / 65,536 after a row of pass 3b
++// (ymxr_mqf): q of d, plus 1 where that frame's play call comes at most d
++// cycles and the fraction on, and q + 1 is below 65,536.
++func (f *following) qf(d int64, fr int) int64 {
++	q := f.q(d)
++	if fr != 0 && q+1 <= 65535 && (q+1)*f.length <= d*65536+int64(fr) {
++		q++
++	}
++	return q
++}
++
+ func (f *following) stopRows(r *record) int {
+ 	rows := f.song.rowsOf(r.first)
+ 	if f.mapped && r.shape >= 4 && r.shape != shapeSquare && r.crun != 0 {
+@@ -947,7 +977,8 @@
+ }
+ 
+ // one is the following of the start of r from frame n (ymxr_mone): q, or
+-// -1 where the following ends.
++// -1 where the following ends; a halt in frame n leaves the select 0 and
++// the mark 1 with markDone.
+ func (f *following) one(r *record, n int64) int64 {
+ 	key := int64(r.sel)<<16 | int64(r.count)
+ 	if key != r.key {
+@@ -962,18 +993,20 @@
+ 	r.from = r.first
+ 	d := int64(rows) * int64(r.period)
+ 	if d >= 1<<32 {
+-		return 0x7FFF0000
++		return far
+ 	}
+ 	q := f.q(d)
+ 	if q == 0 {
+ 		r.sel = 0
+-		r.mark = 0
++		r.mark = markDone | 1
+ 		return -1
+ 	}
+ 	return q
+ }
+ 
+-// pass is the pass at the head of frame n's advance (ymxr_mfol).
++// pass is the pass at the head of frame n's advance (ymxr_mfol), which
++// follows the timer of a row of pass 3b in frame n - 1 from that row
++// (ymxr_mnew).
+ func (f *following) pass(n int64, switched bool) {
+ 	hi := f.leftHi
+ 	f.leftHi = 0
+@@ -984,6 +1017,7 @@
+ 	if !f.mapped && !due && hi == 2 {
+ 		for _, r := range f.rec {
+ 			if r.mark < 0 {
++				r.fstart = n
+ 				if q := f.one(r, n); q >= 0 {
+ 					r.fhalt = n + q
+ 					r.mark = 1
+@@ -998,6 +1032,9 @@
+ 	}
+ 	least := int64(-1)
+ 	for _, r := range f.rec {
++		if r.mark == markRow {
++			f.fresh(r, n)
++		}
+ 		if r.mark == 0 {
+ 			continue
+ 		}
+@@ -1005,6 +1042,7 @@
+ 			continue
+ 		}
+ 		if !f.mapped && r.mark < 0 {
++			r.fstart = n
+ 			if q := f.one(r, n); q >= 0 {
+ 				r.fhalt = n + q
+ 				r.mark = 1
+@@ -1014,6 +1052,9 @@
+ 			}
+ 			continue
+ 		}
++		if r.mark&0xFF >= markStop {
++			continue
++		}
+ 		if r.first != r.from {
+ 			r.mark = 0
+ 			continue
+@@ -1021,7 +1062,7 @@
+ 		d := r.fhalt - n
+ 		if d <= 0 {
+ 			r.sel = 0
+-			r.mark = 0
++			r.mark |= markDone
+ 			continue
+ 		}
+ 		if least < 0 || d < least {
+@@ -1066,8 +1107,16 @@
+ 			r.key = key
+ 			r.period = periodOf(r)
+ 		}
++		r.fph = 0
++		r.fphf = 0
+ 	}
+ 	t := int64(r.period)
++	o := int64(0)
++	if r.fph > 0 {
++		o = r.fph * 65536
++	} else if r.fph < 0 {
++		o = r.fph*65536 + int64(r.fphf)
++	}
+ 	entries := append([][2]int64(nil), r.entries...)
+ 	var p, j int64
+ 	known := false
+@@ -1091,7 +1140,7 @@
+ 	}
+ 	for _, entry := range entries {
+ 		d, c := entry[0], int(entry[1])
+-		y := d * f.length
++		y := d*f.length - o
+ 		k := int64(0)
+ 		if y > 0 && t > 0 {
+ 			k = (y+t*65536-1)/(t*65536) - 1
+@@ -1138,15 +1187,22 @@
+ 		j = 0
+ 	}
+ 	d := j * t
+-	q := int64(0x7FFF0000)
++	q := int64(far)
+ 	if d < 1<<32 {
+-		q = f.q(d)
++		d += r.fph
++		switch {
++		case d >= 1<<32:
++		case d < 0:
++			q = 0
++		default:
++			q = f.qf(d, r.fphf)
++		}
+ 	}
+ 	r.fhalt = r.fstart + q
+ 	r.mark = 3
+ 	if r.fhalt <= n {
+ 		r.sel = 0
+-		r.mark = 0
++		r.mark |= markDone
+ 		return
+ 	}
+ 	f.event(r, n)
+@@ -1155,7 +1211,7 @@
+ func (f *following) event(r *record, n int64) {
+ 	if r.fhalt <= n {
+ 		r.sel = 0
+-		r.mark = 0
++		r.mark |= markDone
+ 		return
+ 	}
+ 	if r.fhalt < f.next {
+@@ -1167,6 +1223,254 @@
+ 	return n - r.fstart + 1
+ }
+ 
++// timerRow is a row of pass 3b on effect e at frame n, which changes a
++// timer the model follows without a start (emits.S, ETAKE; buffer.S,
++// ymxr_mtake): the timer at the row and flags, the row's, in the record.
++func (f *following) timerRow(e, flags int, n int64) {
++	r := f.rec[e]
++	if r.mark == 0 {
++		return
++	}
++	if r.mark != markRow {
++		f.at(e, flags, n)
++		if r.mark != markRow {
++			return
++		}
++	}
++	r.rowf |= flags
++}
++
++// controlRow is a row of pass 3b that sets the control column k: its bits
++// 7 to 5 the flags (ETAKEK).
++func (f *following) controlRow(e, k int, n int64) {
++	if k&0x80 != 0 {
++		f.timerRow(e, k&0xE0, n)
++	}
++}
++
++// gapStart is a start of source s with the control byte k below 0xE0, a row
++// of pass 3b where s is one column, not counted, and plays once: the gap
++// (ETAKES, ymxr_mtakes).
++func (f *following) gapStart(e, s, k int, n int64) {
++	source := f.song.sources[s]
++	if k >= 0xE0 || f.rec[e].mark == 0 || source == nil || source.columns == nil ||
++		len(source.columns) != 1 || source.counted || source.repeat != source.rows {
++		return
++	}
++	flags := rowStart
++	if k&0x80 != 0 {
++		flags |= k & 0xE0
++	}
++	f.timerRow(e, flags, n)
++}
++
++// last is row F of the running cut and the row that stops the timer
++// (ymxr_mlast): the cut's F and L under a cut 1 to 127 on shapes 4 to 10,
++// and 0 and R - 1 otherwise.
++func (f *following) last(r *record) [2]int64 {
++	if f.mapped && r.crun != 0 && r.shape >= 4 && r.shape != shapeSquare {
++		return f.song.cuts[r.crun-1]
++	}
++	return [2]int64{0, int64(f.song.rowsOf(r.first) - 1)}
++}
++
++// at is the timer of effect e at the play call of frame n, at a row of
++// pass 3b (ymxr_mat): where it counts, the cycles to its next tick in fph
++// and fphf, in 1 / 65,536 of a cycle, and the row that tick reads in
++// fhalt; where it is stopped, the count in fph and the place in fhalt.
++// The mark is then markRow until the pass of frame n + 1; another
++// source's start and every mark other than 1, 3 and those of a stopped
++// timer leave the mark 0.
++func (f *following) at(e, flags int, n int64) {
++	r := f.rec[e]
++	m := r.mark & 0xFF
++	if m == 0 {
++		return
++	}
++	if f.mapped && m == markRecuts {
++		f.resolve(e, n)
++		if m = r.mark & 0xFF; m == 0 {
++			return
++		}
++	}
++	if r.first != r.from {
++		r.mark = 0
++		return
++	}
++	if m == markStop {
++		if flags != rowStop {
++			f.atRow(r, 0)
++		}
++		return
++	}
++	if m&markDone != 0 {
++		m &^= markDone
++		if flags == rowStop {
++			return
++		}
++	}
++	var p, j, o int64
++	switch m {
++	case 1:
++		var fl [2]int64
++		if r.shape >= 4 && r.shape != shapeSquare {
++			fl = f.last(r)
++		} else {
++			fl = [2]int64{0, int64(f.song.rowsOf(r.first) - 1)}
++			if f.early && r.fstop >= 0 {
++				fl[1] = r.fstop
++			}
++		}
++		p = fl[0]
++		j = fl[1] - p + 1
++	case 3:
++		j = -r.fstop
++		p = f.last(r)[1] - j + 1
++		o = r.fph*65536 + int64(r.fphf)
++	default:
++		r.mark = 0
++		return
++	}
++	if r.mark&markDone == 0 {
++		ra := n - r.fstart + 1
++		if ra < 0 || ra > 65535 {
++			r.mark = 0
++			return
++		}
++		t := int64(r.period) * 65536
++		y := ra*f.length - o
++		k := int64(0)
++		if y > 0 && t != 0 {
++			k = (y - 1) / t
++		}
++		if y <= 0 || k < j {
++			phi := (k+1)*t - y
++			r.fph = phi >> 16
++			r.fphf = int(phi & 0xFFFF)
++			r.fhalt = p + k
++			f.atRow(r, 1)
++			return
++		}
++	}
++	r.fhalt = p + j - 1
++	r.fph = r.key & 0xFF
++	if r.fph == 0 {
++		r.fph = 256
++	}
++	f.atRow(r, 0)
++}
++
++// atRow is the record at a row of pass 3b, counting 1 where the timer
++// counts.
++func (f *following) atRow(r *record, counting int) {
++	r.rowf = counting
++	r.mark = markRow
++	f.leftHi += 4
++	if f.defers {
++		r.aok = false
++	}
++}
++
++// fresh is the following of the timer of r from a row of pass 3b in frame
++// n - 1, at the pass of frame n (ymxr_mnew), in the order of SPEC.md 4.3:
++// the stop, the reset or the select, the count, then the place. A
++// counting timer has mark 3 from the row's frame, O = phi - T, J the rows
++// from the place to the row that stops the timer, and the halt; a stopped
++// timer has markStop, the count in fph and the place in fhalt.
++func (f *following) fresh(r *record, n int64) {
++	flags := r.rowf
++	r.mark = 0
++	if r.first != r.from && flags&rowStart == 0 {
++		return
++	}
++	was := int(r.key>>16) & 7
++	old := ymxr.Prescaler[was]
++	w, fr, place := r.fph, r.fphf, r.fhalt
++	counting := flags&1 != 0 && old != 0
++	count := r.count
++	if count == 0 {
++		count = 256
++	}
++	sel := r.sel & 7
++	if flags&rowStop != 0 && counting {
++		w, fr, counting = stopped(w, fr, old), 0, false
++	}
++	switch {
++	case flags&0x80 != 0 && flags&0x40 != 0:
++		if sel != 0 {
++			w, fr, counting = int64(ymxr.Prescaler[sel]*count), 0, true
++		} else {
++			w, counting = int64(count), false
++		}
++	case flags&0x80 != 0 && counting:
++		if sel == 0 {
++			w, fr, counting = stopped(w, fr, old), 0, false
++		} else if sel != was {
++			phi := (w<<16 + int64(fr)) * int64(ymxr.Prescaler[sel]) / int64(old)
++			w, fr = phi>>16, int(phi&0xFFFF)
++		}
++	case flags&0x80 != 0:
++		if flags&rowCount != 0 {
++			w = int64(count)
++		}
++		if sel != 0 {
++			w, fr, counting = int64(ymxr.Prescaler[sel])*(w&0xFFFF), 0, true
++		}
++	case flags&rowCount != 0 && !counting:
++		w = int64(count)
++	}
++	if flags&rowStart != 0 {
++		rows := int64(f.song.rowsOf(r.first))
++		if place < 0 || place >= rows {
++			if rows > 0xFFFF {
++				return
++			}
++			place = int64(uint64(uint32(place)) % uint64(rows))
++		}
++	}
++	fl := f.last(r)
++	if flags&0x20 != 0 || place < fl[0] || place > fl[1] {
++		place = fl[0]
++	}
++	r.from = r.first
++	if !counting {
++		r.mark = markStop
++		r.fph = w
++		r.fhalt = place
++		return
++	}
++	j := fl[1] - place + 1
++	t := ymxr.Prescaler[sel] * count
++	r.period = t
++	r.fph = w - int64(t)
++	r.fphf = fr
++	r.fstart = n
++	r.key = int64(r.sel)<<16 | int64(r.count)
++	r.fstop = -j
++	q := int64(far)
++	if d := (j - 1) * int64(t); d < 1<<32 {
++		if d += w; d < 1<<32 {
++			q = f.qf(d, fr)
++		}
++	}
++	r.fhalt = n + q
++	r.mark = 3
++}
++
++// stopped is the count a stop leaves on a counting timer whose next tick
++// is w and the fraction fr past the play call: phi over the prescaler,
++// rounded up, at least 1.
++func stopped(w int64, fr, prescaler int) int64 {
++	if fr != 0 {
++		w++
++	}
++	c := (w + int64(prescaler) - 1) / int64(prescaler) & 0xFFFF
++	if c == 0 {
++		return 1
++	}
++	return c
++}
++
+ // recutRead is a recut's read of the select where the record lists recuts
+ // (ymxr_bxsel): the select, or -1 or 7 where the recut joins the list.
+ func (f *following) recutRead(e, k int, n int64) int {
+@@ -1280,6 +1584,11 @@
+ 		if r.shape >= 4 && r.shape != shapeSquare {
+ 			r.xr = r.crun
+ 		}
++		r.fph = 0
++		r.fphf = 0
++	case markSwitched:
++		r.fph = 0
++		r.fphf = 0
+ 	case 3:
+ 		end := int64(f.song.rowsOf(r.first) - 1)
+ 		if r.crun != 0 {
+@@ -1373,7 +1682,9 @@
+ 	}
+ 	switch {
+ 	case k < 0xE0:
+-		r.mark = 0
++		if r.mark != markRow {
++			r.mark = 0
++		}
+ 	case f.mapped:
+ 		r.mark = markRecuts
+ 		r.xn = xnStart
+@@ -1381,7 +1692,7 @@
+ 		r.xd = s
+ 	default:
+ 		r.mark = k - 256
+-		f.leftHi = 2
++		f.leftHi += 2
+ 	}
+ }
+ 
+@@ -1401,6 +1712,7 @@
+ 	if (tc|src|k|m|x)&0x80 == 0 {
+ 		if count != 0 {
+ 			f.ecount(e, n)
++			f.timerRow(e, rowCount, n)
+ 			if f.defers && r.count != count {
+ 				r.aok = false
+ 			}
+@@ -1431,11 +1743,13 @@
+ 			if deferred && r.pending != 0 {
+ 				f.pend(e, true)
+ 			}
++			f.timerRow(e, rowStop, n)
+ 			if f.mapped && r.mark == markRecuts {
+ 				f.stop(e, n)
+ 			}
+ 			f.write(e, 0)
+ 			f.ecount(e, n)
++			f.controlRow(e, k, n)
+ 		} else {
+ 			if deferred {
+ 				if r.pending != 0 {
+@@ -1451,6 +1765,7 @@
+ 					k &^= 0x08
+ 				}
+ 			}
++			f.gapStart(e, source, k, n)
+ 			if f.defers {
+ 				f.anchor(e, k, n)
+ 			} else if f.mapped && k&0x80 == 0 && r.mark == markRecuts {
+@@ -1488,6 +1803,7 @@
+ 			f.pend(e, false)
+ 		}
+ 		f.ecount(e, n)
++		f.controlRow(e, k, n)
+ 	}
+ 	if k&0x80 != 0 {
+ 		if k&0x40 != 0 {
+@@ -1499,11 +1815,15 @@
+ 				r.aok = false
+ 			}
+ 			if count != 0 || k&0x10 != 0 {
++				if r.mark == markRow {
++					r.rowf |= rowCount
++				}
+ 				r.count = count
+ 			}
+ 		}
+ 		f.selects(e, k&7, k, n)
+ 	} else if count != 0 {
++		f.timerRow(e, rowCount, n)
+ 		if f.defers && r.count != count {
+ 			r.aok = false
+ 		}
+@@ -1741,10 +2061,7 @@
+ 	d := float64(end-place+1)*float64(t) + ao
+ 	r.fhalt = r.as + 1 + int64(FloorDiv(d*65536, float64(f.length)))
+ 	r.from = r.first
+-	r.mark = 1
+-	if f.mapped {
+-		r.mark = markSwitched
+-	}
++	r.mark = markSwitched
+ 	if r.fhalt < f.next {
+ 		f.next = r.fhalt
+ 	}
+diff -ruN --exclude=target base/go/sndh/ticked_test.go tree/go/sndh/ticked_test.go
+--- base/go/sndh/ticked_test.go	2026-12-12 19:11:34
++++ tree/go/sndh/ticked_test.go	2026-12-13 00:07:17
+@@ -56,6 +56,10 @@
+ // all on Timer A, one every 12 frames after it; 0 where it answers none.
+ var probeFirst = []int{1, 1, 2, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0}
+ 
++// rowReads is the rig's reads of a select in q1 to q12, the rows of pass
++// 3b.
++var rowReads = []int{0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0}
++
+ // tickedFiles is the tune file of each structure of a file under
+ // ym/ticked, as ymxs-to-ymxr writes it.
+ func tickedFiles(t *testing.T, name string) [][]byte {
+@@ -193,6 +197,24 @@
+ 		if run.Reads != probeReads[i] || !reflect.DeepEqual(run.Otherwise, want) {
+ 			t.Errorf("p%d: %d reads, %d otherwise; the rig's %d, %d otherwise", i+1,
+ 				run.Reads, len(run.Otherwise), probeReads[i], len(want))
++		}
++	}
++}
++
++// A row that changes the timer of a source that plays once without a
++// start, and a start whose row leaves the timer or the place as it is: the
++// model follows the timer from the row (pass 3b), and answers each read as
++// the timer.
++func TestTheRowsOfPass3bHaveTheReadsOfTheRigAndAnswerEachAsTheTimer(t *testing.T) {
++	tunes := tickedTunes(t, "rows.json")
++	if len(tunes) != len(rowReads) {
++		t.Fatalf("%d tunes of q1 to q12", len(tunes))
++	}
++	for i, tune := range tunes {
++		run := tickedRun(t, tune)
++		if run.Reads != rowReads[i] || len(run.Otherwise) != 0 {
++			t.Errorf("q%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
++				run.Reads, len(run.Otherwise), rowReads[i])
+ 		}
+ 	}
+ }
+diff -ruN --exclude=target base/src/main/java/org/ymxr/Ticked.java tree/src/main/java/org/ymxr/Ticked.java
+--- base/src/main/java/org/ymxr/Ticked.java	2026-12-12 19:11:34
++++ tree/src/main/java/org/ymxr/Ticked.java	2026-12-13 00:07:54
+@@ -12,7 +12,8 @@
+  *
+  * <p>The buffered core prepares a frame ahead of its play call, and where
+  * the frame's code reads an effect's select it reads the model of the
+- * ticks, which follows each source that plays once to its halt
++ * ticks, which follows the timer of each source that plays once from its
++ * start, and from each row after it that changes the timer, to its halt
+  * (buffered.md). This class plays a subtune twice without a 68000, frame
+  * by frame at L, the time from one play call to the next. The plain
+  * player's side is the timers as SPEC.md 4 and 5.1 define them, tick by
+@@ -20,9 +21,10 @@
+  * the play calls are L apart, and a tick at the instant of a play call
+  * comes after it. The buffered core's side is the record of each effect
+  * as the core's advance computes it: the following of a source that plays
+- * once, the lists of the recuts and their resolves (decisions 18 and 19),
+- * and the switch of a deferred start, at the tick of the plain player
+- * that performs it. A read counts as the rig's {@code -ticked} check
++ * once, the rows that change its timer without a start (pass 3b), the
++ * lists of the recuts and their resolves (decisions 18 and 19), and the
++ * switch of a deferred start, at the tick of the plain player that
++ * performs it. A read counts as the rig's {@code -ticked} check
+  * counts it: the first access of a frame's code to the select of an
+  * effect the tune has claimed, before the frame's play call, where that
+  * access is a read; the model answers it otherwise where the select it
+@@ -747,8 +749,22 @@
+ 
+     /** The mark of a record whose start or recuts a list records. */
+     private static final int RECUTS = 2;
+-    /** The mark of a source a switch follows on the core with the lookup. */
++    /** The frames to a halt 2^32 cycles or more past its start. */
++    private static final long FAR = 0x7FFF0000L;
++    /** The mark of a source a switch follows. */
+     private static final int SWITCHED = 4;
++    /** The mark of a timer a row of pass 3b leaves stopped. */
++    private static final int MARK_STOP = 6;
++    /** The mark of a row of pass 3b until the pass of the next frame. */
++    private static final int MARK_ROW = 7;
++    /** The bit of the mark of a following whose timer has halted. */
++    private static final int MARK_DONE = 0x10;
++    /** The flags of a row of pass 3b: a start of the gap, a count, a
++     *  stop; bits 7 to 5 are those of the control column, and bit 0 a
++     *  timer that counts at the row. */
++    private static final int ROW_START = 8;
++    private static final int ROW_COUNT = 0x10;
++    private static final int ROW_STOP = 2;
+     /** The list's count of a start the model has not read. */
+     private static final int XN_START = -1;
+     /** The bit of the list's count of a start's list. */
+@@ -781,6 +797,9 @@
+         long fstart;
+         long fhalt;
+         long fstop = -1;
++        long fph;
++        int fphf;
++        int rowf;
+         int xr = 0xFF;
+         List<int[]> entries = new ArrayList<>();
+         int cut;
+@@ -881,6 +900,18 @@
+             return d * 65536 / length;
+         }
+ 
++        /** q of d cycles and the fraction {@code fr} / 65,536 after a row
++         *  of pass 3b (ymxr_mqf): q of d, plus 1 where that frame's play
++         *  call comes at most d cycles and the fraction on, and q + 1 is
++         *  below 65,536. */
++        long qf(long d, int fr) {
++            long q = q(d);
++            if (fr != 0 && q + 1 <= 65535 && (q + 1) * length <= d * 65536 + fr) {
++                q++;
++            }
++            return q;
++        }
++
+         int stopRows(Record r) {
+             Source source = song.sources[r.first];
+             int rows = source == null ? 1 : source.rows();
+@@ -920,7 +951,8 @@
+         }
+ 
+         /** The following of the start of r from frame n (ymxr_mone): q,
+-         *  or -1 where the following ends. */
++         *  or -1 where the following ends; a halt in frame n leaves the
++         *  select 0 and the mark 1 with {@link #MARK_DONE}. */
+         long one(Record r, long n) {
+             long key = (long) r.sel << 16 | r.count;
+             if (key != r.key) {
+@@ -935,18 +967,20 @@
+             r.from = r.first;
+             long d = (long) rows * r.period;
+             if (d >= 1L << 32) {
+-                return 0x7FFF0000L;
++                return FAR;
+             }
+             long q = q(d);
+             if (q == 0) {
+                 r.sel = 0;
+-                r.mark = 0;
++                r.mark = MARK_DONE | 1;
+                 return -1;
+             }
+             return q;
+         }
+ 
+-        /** The pass at the head of frame n's advance (ymxr_mfol). */
++        /** The pass at the head of frame n's advance (ymxr_mfol), which
++         *  follows the timer of a row of pass 3b in frame n - 1 from that
++         *  row (ymxr_mnew). */
+         void pass(long n, boolean switched) {
+             int hi = leftHi;
+             leftHi = 0;
+@@ -958,6 +992,7 @@
+                 for (int e = 0; e < 4; e++) {
+                     Record r = rec[e];
+                     if (r.mark < 0) {
++                        r.fstart = n;
+                         long q = one(r, n);
+                         if (q >= 0) {
+                             r.fhalt = n + q;
+@@ -974,6 +1009,9 @@
+             long least = -1;
+             for (int e = 0; e < 4; e++) {
+                 Record r = rec[e];
++                if (r.mark == MARK_ROW) {
++                    fresh(r, n);
++                }
+                 if (r.mark == 0) {
+                     continue;
+                 }
+@@ -981,6 +1019,7 @@
+                     continue;
+                 }
+                 if (!mapped && r.mark < 0) {
++                    r.fstart = n;
+                     long q = one(r, n);
+                     if (q >= 0) {
+                         r.fhalt = n + q;
+@@ -991,6 +1030,9 @@
+                     }
+                     continue;
+                 }
++                if ((r.mark & 0xFF) >= MARK_STOP) {
++                    continue;
++                }
+                 if (r.first != r.from) {
+                     r.mark = 0;
+                     continue;
+@@ -998,7 +1040,7 @@
+                 long d = r.fhalt - n;
+                 if (d <= 0) {
+                     r.sel = 0;
+-                    r.mark = 0;
++                    r.mark |= MARK_DONE;
+                     continue;
+                 }
+                 if (least < 0 || d < least) {
+@@ -1044,8 +1086,11 @@
+                     r.key = key;
+                     r.period = periodOf(r);
+                 }
++                r.fph = 0;
++                r.fphf = 0;
+             }
+             long t = r.period;
++            long o = r.fph == 0 ? 0 : r.fph > 0 ? r.fph * 65536 : r.fph * 65536 + r.fphf;
+             List<int[]> entries = new ArrayList<>(r.entries);
+             long p;
+             long j;
+@@ -1076,7 +1121,7 @@
+                 int[] entry = entries.get(at);
+                 long d = entry[0];
+                 int c = entry[1];
+-                long y = d * length;
++                long y = d * length - o;
+                 long k = y <= 0 || t <= 0 ? 0 : (y + t * 65536 - 1) / (t * 65536) - 1;
+                 if (known && k >= j) {
+                     if (c == XC_SELECT) {
+@@ -1119,12 +1164,18 @@
+                 r.fstop = -j;
+             }
+             long d = (known ? j : 0) * t;
+-            long q = d < 1L << 32 ? q(d) : 0x7FFF0000L;
++            long q;
++            if (d >= 1L << 32) {
++                q = FAR;
++            } else {
++                d += r.fph;
++                q = d >= 1L << 32 ? FAR : d < 0 ? 0 : qf(d, r.fphf);
++            }
+             r.fhalt = r.fstart + q;
+             r.mark = 3;
+             if (r.fhalt <= n) {
+                 r.sel = 0;
+-                r.mark = 0;
++                r.mark |= MARK_DONE;
+                 return;
+             }
+             event(r, n);
+@@ -1133,7 +1184,7 @@
+         void event(Record r, long n) {
+             if (r.fhalt <= n) {
+                 r.sel = 0;
+-                r.mark = 0;
++                r.mark |= MARK_DONE;
+                 return;
+             }
+             if (r.fhalt < next) {
+@@ -1145,6 +1196,258 @@
+             return n - r.fstart + 1;
+         }
+ 
++        /** A row of pass 3b on effect e at frame n, which changes a timer
++         *  the model follows without a start (emits.S, ETAKE; buffer.S,
++         *  ymxr_mtake): the timer at the row and {@code flags}, the
++         *  row's, in the record. */
++        void timerRow(int e, int flags, long n) {
++            Record r = rec[e];
++            if (r.mark == 0) {
++                return;
++            }
++            if (r.mark != MARK_ROW) {
++                at(e, flags, n);
++                if (r.mark != MARK_ROW) {
++                    return;
++                }
++            }
++            r.rowf |= flags;
++        }
++
++        /** A row of pass 3b that sets the control column k: its bits 7 to
++         *  5 the flags (ETAKEK). */
++        void controlRow(int e, int k, long n) {
++            if ((k & 0x80) != 0) {
++                timerRow(e, k & 0xE0, n);
++            }
++        }
++
++        /** A start of source s with the control byte k below 0xE0, a row
++         *  of pass 3b where s is one column, not counted, and plays once:
++         *  the gap (ETAKES, ymxr_mtakes). */
++        void gapStart(int e, int s, int k, long n) {
++            Source source = song.sources[s];
++            if (k >= 0xE0 || rec[e].mark == 0 || source == null || source.columns() == null
++                    || source.columns().length != 1 || source.counted()
++                    || source.repeat() != source.rows()) {
++                return;
++            }
++            timerRow(e, ROW_START | ((k & 0x80) != 0 ? k & 0xE0 : 0), n);
++        }
++
++        /** Row F of the running cut and the row that stops the timer
++         *  (ymxr_mlast): the cut's F and L under a cut 1 to 127 on shapes
++         *  4 to 10, and 0 and R - 1 otherwise. */
++        long[] last(Record r) {
++            if (mapped && r.crun != 0 && r.shape >= 4 && r.shape != SQUARE) {
++                return song.cuts[r.crun - 1].clone();
++            }
++            return new long[] {0, song.rowsOf(r.first) - 1};
++        }
++
++        /** The timer of effect e at the play call of frame n, at a row of
++         *  pass 3b (ymxr_mat): where it counts, the cycles to its next
++         *  tick in FPH and FPHF, in 1 / 65,536 of a cycle, and the row
++         *  that tick reads in FHALT; where it is stopped, the count in
++         *  FPH and the place in FHALT. The mark is then MARK_ROW until
++         *  the pass of frame n + 1; another source's start and every
++         *  mark other than 1, 3 and those of a stopped timer leave the
++         *  mark 0. */
++        void at(int e, int flags, long n) {
++            Record r = rec[e];
++            int m = r.mark & 0xFF;
++            if (m == 0) {
++                return;
++            }
++            if (mapped && m == RECUTS) {
++                resolve(e, n);
++                m = r.mark & 0xFF;
++                if (m == 0) {
++                    return;
++                }
++            }
++            if (r.first != r.from) {
++                r.mark = 0;
++                return;
++            }
++            if (m == MARK_STOP) {
++                if (flags != ROW_STOP) {
++                    atRow(r, 0);
++                }
++                return;
++            }
++            if ((m & MARK_DONE) != 0) {
++                m &= ~MARK_DONE;
++                if (flags == ROW_STOP) {
++                    return;
++                }
++            }
++            long p;
++            long j;
++            long o;
++            if (m == 1) {
++                long[] fl;
++                if (r.shape >= 4 && r.shape != SQUARE) {
++                    fl = last(r);
++                } else {
++                    fl = new long[] {0, song.rowsOf(r.first) - 1};
++                    if (early && r.fstop >= 0) {
++                        fl[1] = r.fstop;
++                    }
++                }
++                p = fl[0];
++                j = fl[1] - p + 1;
++                o = 0;
++            } else if (m == 3) {
++                j = -r.fstop;
++                p = last(r)[1] - j + 1;
++                o = r.fph * 65536 + r.fphf;
++            } else {
++                r.mark = 0;
++                return;
++            }
++            if ((r.mark & MARK_DONE) == 0) {
++                long ra = n - r.fstart + 1;
++                if (ra < 0 || ra > 65535) {
++                    r.mark = 0;
++                    return;
++                }
++                long t = (long) r.period * 65536;
++                long y = ra * length - o;
++                long k = y <= 0 || t == 0 ? 0 : (y - 1) / t;
++                if (y <= 0 || k < j) {
++                    long phi = (k + 1) * t - y;
++                    r.fph = phi >> 16;
++                    r.fphf = (int) (phi & 0xFFFF);
++                    r.fhalt = p + k;
++                    atRow(r, 1);
++                    return;
++                }
++            }
++            r.fhalt = p + j - 1;
++            int count = (int) (r.key & 0xFF);
++            r.fph = count == 0 ? 256 : count;
++            atRow(r, 0);
++        }
++
++        /** The record at a row of pass 3b, {@code counting} 1 where the
++         *  timer counts. */
++        void atRow(Record r, int counting) {
++            r.rowf = counting;
++            r.mark = MARK_ROW;
++            leftHi += 4;
++            if (defers) {
++                r.aok = false;
++            }
++        }
++
++        /** The following of the timer of r from a row of pass 3b in frame
++         *  n - 1, at the pass of frame n (ymxr_mnew), in the order of
++         *  SPEC.md 4.3: the stop, the reset or the select, the count, then
++         *  the place. A counting timer has mark 3 from the row's frame,
++         *  O = phi - T, J the rows from the place to the row that stops
++         *  the timer, and the halt; a stopped timer has MARK_STOP, the
++         *  count in FPH and the place in FHALT. */
++        void fresh(Record r, long n) {
++            int f = r.rowf;
++            r.mark = 0;
++            if (r.first != r.from && (f & ROW_START) == 0) {
++                return;
++            }
++            int was = (int) (r.key >> 16) & 7;
++            int old = PRESCALER[was];
++            long w = r.fph;
++            int fr = r.fphf;
++            long place = r.fhalt;
++            boolean counting = (f & 1) != 0 && old != 0;
++            int count = r.count != 0 ? r.count : 256;
++            int sel = r.sel & 7;
++            if ((f & ROW_STOP) != 0 && counting) {
++                w = stopped(w, fr, old);
++                fr = 0;
++                counting = false;
++            }
++            if ((f & 0x80) != 0) {
++                if ((f & 0x40) != 0) {
++                    if (sel != 0) {
++                        w = (long) PRESCALER[sel] * count;
++                        fr = 0;
++                        counting = true;
++                    } else {
++                        w = count;
++                        counting = false;
++                    }
++                } else if (counting) {
++                    if (sel == 0) {
++                        w = stopped(w, fr, old);
++                        fr = 0;
++                        counting = false;
++                    } else if (sel != was) {
++                        long phi = ((w << 16) + fr) * PRESCALER[sel] / old;
++                        w = phi >> 16;
++                        fr = (int) (phi & 0xFFFF);
++                    }
++                } else {
++                    if ((f & ROW_COUNT) != 0) {
++                        w = count;
++                    }
++                    if (sel != 0) {
++                        w = PRESCALER[sel] * (w & 0xFFFF);
++                        fr = 0;
++                        counting = true;
++                    }
++                }
++            } else if ((f & ROW_COUNT) != 0 && !counting) {
++                w = count;
++            }
++            if ((f & ROW_START) != 0) {
++                long rows = song.rowsOf(r.first);
++                if (place < 0 || place >= rows) {
++                    if (rows > 0xFFFF) {
++                        return;
++                    }
++                    place = Long.remainderUnsigned(place & 0xFFFFFFFFL, rows);
++                }
++            }
++            long[] fl = last(r);
++            if ((f & 0x20) != 0 || place < fl[0] || place > fl[1]) {
++                place = fl[0];
++            }
++            r.from = r.first;
++            if (!counting) {
++                r.mark = MARK_STOP;
++                r.fph = w;
++                r.fhalt = place;
++                return;
++            }
++            long j = fl[1] - place + 1;
++            int t = PRESCALER[sel] * count;
++            r.period = t;
++            r.fph = w - t;
++            r.fphf = fr;
++            r.fstart = n;
++            r.key = (long) r.sel << 16 | r.count;
++            r.fstop = -j;
++            long d = (j - 1) * t;
++            long q;
++            if (d >= 1L << 32) {
++                q = FAR;
++            } else {
++                d += w;
++                q = d >= 1L << 32 ? FAR : qf(d, fr);
++            }
++            r.fhalt = n + q;
++            r.mark = 3;
++        }
++
++        /** The count a stop leaves on a counting timer whose next tick is
++         *  w and the fraction fr past the play call: phi over the
++         *  prescaler, rounded up, at least 1. */
++        static long stopped(long w, int fr, int prescaler) {
++            long c = ((fr != 0 ? w + 1 : w) + prescaler - 1) / prescaler & 0xFFFF;
++            return c == 0 ? 1 : c;
++        }
++
+         /** A recut's read of the select where the record lists recuts
+          *  (ymxr_bxsel): the select, or -1 or 7 where the recut joins the
+          *  list. */
+@@ -1258,6 +1561,11 @@
+             }
+             if (r.mark == 1) {
+                 r.xr = r.shape >= 4 && r.shape != SQUARE ? r.crun : 0;
++                r.fph = 0;
++                r.fphf = 0;
++            } else if (r.mark == SWITCHED) {
++                r.fph = 0;
++                r.fphf = 0;
+             } else if (r.mark == 3) {
+                 long end = r.crun != 0 ? song.cuts[r.crun - 1][1] : song.rowsOf(r.first) - 1;
+                 long p0 = end + r.fstop + 1;
+@@ -1342,9 +1650,9 @@
+                         r.xd = s;
+                     } else {
+                         r.mark = k - 256;
+-                        leftHi = 2;
++                        leftHi += 2;
+                     }
+-                } else {
++                } else if (r.mark != MARK_ROW) {
+                     r.mark = 0;
+                 }
+             }
+@@ -1363,6 +1671,7 @@
+             if (((tc | s | k | m | x) & 0x80) == 0) {
+                 if (count != 0) {
+                     ecount(e, n);
++                    timerRow(e, ROW_COUNT, n);
+                     if (defers && r.count != count) {
+                         r.aok = false;
+                     }
+@@ -1395,11 +1704,13 @@
+                     if (defer && r.pending != 0) {
+                         pend(e, true);
+                     }
++                    timerRow(e, ROW_STOP, n);
+                     if (mapped && r.mark == RECUTS) {
+                         stop(e, n);
+                     }
+                     write(e, 0);
+                     ecount(e, n);
++                    controlRow(e, k, n);
+                 } else {
+                     if (defer) {
+                         if (r.pending != 0) {
+@@ -1415,6 +1726,7 @@
+                             k &= ~0x08;
+                         }
+                     }
++                    gapStart(e, source, k, n);
+                     if (defers) {
+                         anchor(e, k, n);
+                     } else if (mapped && (k & 0x80) == 0 && r.mark == RECUTS) {
+@@ -1452,6 +1764,7 @@
+                     pend(e, false);
+                 }
+                 ecount(e, n);
++                controlRow(e, k, n);
+             }
+             if ((k & 0x80) != 0) {
+                 if ((k & 0x40) != 0) {
+@@ -1461,11 +1774,15 @@
+                         r.aok = false;
+                     }
+                     if (count != 0 || (k & 0x10) != 0) {
++                        if (r.mark == MARK_ROW) {
++                            r.rowf |= ROW_COUNT;
++                        }
+                         r.count = count;
+                     }
+                 }
+                 select(e, k & 7, k, n);
+             } else if (count != 0) {
++                timerRow(e, ROW_COUNT, n);
+                 if (defers && r.count != count) {
+                     r.aok = false;
+                 }
+@@ -1695,7 +2012,7 @@
+             double d = (end - place + 1) * (double) t + ao;
+             r.fhalt = r.as + 1 + (long) floorDiv(d * 65536, length);
+             r.from = r.first;
+-            r.mark = mapped ? SWITCHED : 1;
++            r.mark = SWITCHED;
+             if (r.fhalt < next) {
+                 next = r.fhalt;
+             }
+diff -ruN --exclude=target base/src/test/java/org/ymxr/TickedTest.java tree/src/test/java/org/ymxr/TickedTest.java
+--- base/src/test/java/org/ymxr/TickedTest.java	2026-12-12 19:11:34
++++ tree/src/test/java/org/ymxr/TickedTest.java	2026-12-13 00:07:22
+@@ -19,11 +19,11 @@
+ /**
+  * The model of the ticks (Ticked) against the 68000 rig's {@code -ticked}
+  * check (tools.md 17): on each tune of the kit, of the rig's cases of a
+- * deferred start and of the probes (ym/ticked), the reads of a select it
+- * counts and those it answers otherwise are the rig's, over the rig's
+- * 3,000 frames at L0 of the tune's rate, on the core the tools build for
+- * the tune alone. The figures are those of the rig at the 68000 source
+- * of 0.39.0.
++ * deferred start, of the probes and of the rows of pass 3b (ym/ticked),
++ * the reads of a select it counts and those it answers otherwise are the
++ * rig's, over the rig's 3,000 frames at L0 of the tune's rate, on the
++ * core the tools build for the tune alone. The figures are those of the
++ * rig at the 68000 source of 0.39.0.
+  */
+ final class TickedTest {
+ 
+@@ -61,6 +61,9 @@
+      *  Timer A, one every 12 frames after it; 0 where it answers none. */
+     private static final int[] PROBE_FIRST = {1, 1, 2, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0};
+ 
++    /** The rig's reads of a select in q1 to q12, the rows of pass 3b. */
++    private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
++
+     /** The tune file of each structure of a file under ym/ticked, as
+      *  {@code ymxs-to-ymxr} writes it. */
+     private static List<byte[]> files(String name) throws IOException {
+@@ -149,6 +152,22 @@
+             assertEquals(PROBE_READS[i], run.reads(), named + ": the reads");
+             assertEquals(PROBE_FIRST[i] == 0 ? List.of() : everyTwelfth(PROBE_FIRST[i]),
+                     run.otherwise(), named);
++        }
++    }
++
++    /** A row that changes the timer of a source that plays once without a
++     *  start, and a start whose row leaves the timer or the place as it
++     *  is: the model follows the timer from the row (pass 3b), and
++     *  answers each read as the timer. */
++    @Test
++    void theRowsOfPass3bHaveTheReadsOfTheRigAndAnswerEachAsTheTimer() throws IOException {
++        List<TuneFile> tunes = tunes("rows.json");
++        assertEquals(ROW_READS.length, tunes.size(), "q1 to q12");
++        for (int i = 0; i < tunes.size(); i++) {
++            Ticked.Run run = run(tunes.get(i));
++            String named = "q" + (i + 1);
++            assertEquals(ROW_READS[i], run.reads(), named + ": the reads");
++            assertEquals(List.of(), run.otherwise(), named);
+         }
+     }
+ 
+diff -ruN --exclude=target base/ym/ticked/README.md tree/ym/ticked/README.md
+--- base/ym/ticked/README.md	2026-12-12 19:11:34
++++ tree/ym/ticked/README.md	2026-12-13 00:07:17
+@@ -12,6 +12,7 @@
+ | `probes.json` | p1 to p10: starts of a source that plays once, recut, remapped and restarted around the halt, on the core with the lookup |
+ | `deferred-probes.json` | p11 to p14: the same around a deferred start, on the core with the lookup and the deferred start |
+ | `deferred-starts.json` | the twenty cases of the rig's check `deferred`, one at 200 Hz |
++| `rows.json` | q1 to q12: rows that change the timer of a source that plays once without a start, and starts whose row leaves the timer or the place as it is, on the core with the lookup |
+ 
+ The rig plays each at `-ticked` and reports the reads of a select where
+ the buffered core's model of the ticks and the timer differ.
+diff -ruN --exclude=target base/ym/ticked/rows.json tree/ym/ticked/rows.json
+--- base/ym/ticked/rows.json	1970-01-01 01:00:00
++++ tree/ym/ticked/rows.json	2026-12-13 00:05:50
+@@ -0,0 +1,494 @@
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q1 a select on a running timer",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 1, -1, 1, -1, -1, 2, -1, -1, -1, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, 64, -1, 16, -1, -1, -1, -1, -1, -1, -1],
++    "count": [200, -1, 200, -1, 200, -1, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q2 a count on a running timer",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 1, -1, 1, -1, -1, -1, 2, -1, -1, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, 200, -1, 200, -1, -1, -1, -1, -1, -1, -1],
++    "count": [200, -1, 100, -1, 250, -1, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q3 a stop and a select after it",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 2, -1, 1, -1, 1, 1, -1, -1, 2, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, -1, -1, 200, -1, 200, 100, -1, -1, -1, -1],
++    "count": [200, -1, -1, -1, 200, -1, 60, 60, -1, -1, -1, -1],
++    "timerReset": [1, -1, -1, -1, 0, -1, 0, 0, -1, -1, -1, -1],
++    "placeReset": [1, -1, -1, -1, 0, -1, 0, 0, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q4 a select after the halt",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, -1, 1, -1, 1, -1, -1, 2, -1, -1, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [50, -1, -1, 50, -1, 50, -1, -1, -1, -1, -1, -1],
++    "count": [64, -1, -1, 64, -1, 100, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, -1, 0, -1, 1, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q5 a stop and the timer's reset after it",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 2, -1, 1, -1, 1, -1, -1, 2, -1, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, -1, -1, 64, -1, 64, -1, -1, -1, -1, -1],
++    "count": [200, -1, -1, -1, 120, -1, 120, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, -1, -1, 1, -1, 0, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, -1, -1, 0, -1, 1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q6 a select and the place's reset under a cut",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 1, 4, -1, 1, 4, -1, -1, 2, -1, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, 100, -1, -1, 100, -1, -1, -1, -1, -1, -1],
++    "count": [200, -1, 200, -1, -1, 90, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, 0, -1, -1, 0, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, 1, -1, -1, 0, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [2, -1, -1, 0, -1, -1, 4, -1, -1, -1, -1, -1],
++    "last": [13, -1, -1, 9, -1, -1, 15, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q7 a stop of a source that loops and a select after it",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "loop",
++     "repeat": 4,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    },
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 2, -1, 1, -1, -1, -1, 2, -1, -1, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, -1, -1, 64, -1, -1, -1, -1, -1, -1, -1],
++    "count": [200, -1, -1, -1, 200, -1, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, -1, -1, 0, -1, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, -1, -1, 0, -1, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "timerB": {
++    "shape": [0, -1, -1, 1, -1, 1, -1, -1, -1, -1, -1, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [2, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [100, -1, -1, 64, -1, 64, -1, -1, -1, -1, -1, -1],
++    "count": [100, -1, -1, 100, -1, 40, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q8 the gap with the timer's reset",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    },
++    {
++     "name": "short",
++     "repeat": null,
++     "values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 0, -1, -1, -1, 2, -1, -1, -1, -1, -1],
++    "target": [8, -1, 8, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, 2, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, 200, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "count": [200, -1, 200, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, 9, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q9 the gap without a reset",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    },
++    {
++     "name": "short",
++     "repeat": null,
++     "values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 0, -1, -1, 0, -1, -1, -1, 2, -1, -1],
++    "target": [8, -1, 8, -1, -1, 8, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, 2, -1, -1, 1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, 64, -1, -1, 200, -1, -1, -1, -1, -1, -1],
++    "count": [200, -1, 200, -1, -1, 200, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, 0, -1, -1, 0, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, 0, -1, -1, 0, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, 0, -1, -1, 0, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, 0, -1, -1, 0, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, 0, -1, -1, 0, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, 9, -1, -1, 15, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q10 the gap with the place's reset",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 0, -1, -1, -1, -1, 2, -1, -1, -1, -1],
++    "target": [8, -1, 8, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, 100, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "count": [200, -1, 200, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, 15, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q11 the gap under a cut",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    },
++    {
++     "name": "short",
++     "repeat": null,
++     "values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, -1, 0, -1, 0, -1, -1, -1, 2, -1, -1],
++    "target": [8, -1, -1, 8, -1, 8, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, 1, -1, 2, -1, -1, -1, -1, -1, -1],
++    "prescaler": [200, -1, -1, 200, -1, 200, -1, -1, -1, -1, -1, -1],
++    "count": [200, -1, -1, 200, -1, 200, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, -1, 1, -1, 0, -1, -1, -1, -1, -1, -1],
++    "placeReset": [1, -1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, 0, -1, 0, -1, -1, -1, -1, -1, -1],
++    "first": [0, -1, -1, 1, -1, 2, -1, -1, -1, -1, -1, -1],
++    "last": [15, -1, -1, 6, -1, 9, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "q12 the gap after a stop and after the halt",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    },
++    {
++     "name": "short",
++     "repeat": null,
++     "values": [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, -1, 2, -1, 0, -1, -1, -1, 0, -1, -1, 2],
++    "target": [8, -1, -1, -1, 8, -1, -1, -1, 8, -1, -1, -1],
++    "source": [1, -1, -1, -1, 2, -1, -1, -1, 1, -1, -1, -1],
++    "prescaler": [200, -1, -1, -1, 200, -1, -1, -1, 200, -1, -1, -1],
++    "count": [200, -1, -1, -1, 200, -1, -1, -1, 200, -1, -1, -1],
++    "timerReset": [1, -1, -1, -1, 0, -1, -1, -1, 1, -1, -1, -1],
++    "placeReset": [1, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1],
++    "first": [0, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1],
++    "last": [15, -1, -1, -1, 9, -1, -1, -1, 15, -1, -1, -1]
++   }
++  }
++ ]
++}
