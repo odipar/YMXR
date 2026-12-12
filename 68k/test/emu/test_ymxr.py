@@ -10701,6 +10701,9 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
         # (TickModel.select), after the followings of the frames before.
         if not model.defers or not 0 < at < len(model.heads):
             return
+        # A timer the tune does not claim at this look is the host's, and
+        # its bits remain as the host set them (claims_of).
+        held = claims_of(one, BUFFERED_WS, plain[1], tune.claim_list is not None)
         wrote = model.follow()
         assert wrote is None, "%s %s" % (name, wrote)
         for e in range(4):
@@ -10712,7 +10715,8 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
                     and now["FX_PF"] == at:
                 one.mu.mem_write(SPARE, struct.pack(">I", CODE + plain[1]["ymxr_inst%d" % e]))
                 one.interrupt(SPARE)
-            if tune.effects >> e & 1 and not model.select(at, e) & 7:
+            if tune.effects >> e & 1 and not model.select(at, e) & 7 \
+                    and (held is None or held() >> e & 1):
                 ctrl, shift = TIMER[e]["ctrl"], TIMER[e]["shift"]
                 byte = one.mu.mem_read(ctrl, 1)[0]
                 one.mu.mem_write(ctrl, bytes([byte & ~(7 << shift) & 0xFF]))

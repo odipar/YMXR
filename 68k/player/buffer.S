@@ -2954,18 +2954,27 @@ ymxr_btlen:     move.l  a1,-(sp)
                 addq.l  #1,d1
                 .endm
 
+; XC_FAR is 1 where the last entry of FX_XC is more than 127 bytes past
+; the record's first byte, as in the record of a core with the deferred
+; start and the lookup. The indexed mode d8(An,Xn) has a displacement of
+; -128 to 127, and rmac assembles a displacement past that range as its
+; low byte without an error, so there the writes of an entry (ymxr_bxsel,
+; ymxr_bxrun) move a3 to FX_XC and back.
+XC_FAR          equ     (FX_XC+XN_MOST-1)>127
+
 ; The delta d1, 0 to 15, of the entry d0 of the list of the record a3,
 ; entry 1 or later, into its nibble of FX_XDD: entries 1, 3 and 5 write
 ; the high nibble of their byte and clear the low one, and entries 2, 4
-; and 6 add the low nibble. d0 and d1 clobbered.
-                .macro  XNIB
+; and 6 add the low nibble. \base is the offset of a3 in the record, 0,
+; or FX_XC where XC_FAR is 1. d0 and d1 clobbered.
+                .macro  XNIB    base
                 subq.b  #1,d0                   ; the byte, and the nibble
                 lsr.b   #1,d0
                 bcs.s   .lo\~
                 lsl.b   #4,d1
-                move.b  d1,FX_XDD(a3,d0.w)
+                move.b  d1,FX_XDD-\base(a3,d0.w)
                 bra.s   .nb\~
-.lo\~:          or.b    d1,FX_XDD(a3,d0.w)
+.lo\~:          or.b    d1,FX_XDD-\base(a3,d0.w)
 .nb\~:
                 .endm
 
@@ -3112,8 +3121,15 @@ ymxr_bxsel:     move.l  FX_FIRST(a3),d0
                 add.w   d1,FX_XE(a3)            ; the last entry's frame
                 move.w  #XN_LIST-1,d0           ; less s
                 and.b   FX_XN(a3),d0
+                .if     XC_FAR
+                lea     FX_XC(a3),a3            ; a3 at FX_XC
+                move.b  FX_CUT-FX_XC(a3),0(a3,d0.w) ; the entry's kept cut
+                XNIB    FX_XC
+                lea     -FX_XC(a3),a3
+                .else
                 move.b  FX_CUT(a3),FX_XC(a3,d0.w)   ; the entry's kept cut
-                XNIB
+                XNIB    0
+                .endif
                 addq.b  #1,FX_XN(a3)
                 swap    d0
                 rts
@@ -3184,8 +3200,15 @@ ymxr_bxrun:     move.l  FX_FIRST(a3),d0
                 add.w   d1,FX_XE(a3)
                 moveq   #XN_LIST-1,d0
                 and.b   FX_XN(a3),d0
+                .if     XC_FAR
+                lea     FX_XC(a3),a3            ; a3 at FX_XC
+                move.b  #XC_SELECT,0(a3,d0.w)
+                XNIB    FX_XC
+                lea     -FX_XC(a3),a3
+                .else
                 move.b  #XC_SELECT,FX_XC(a3,d0.w)
-                XNIB
+                XNIB    0
+                .endif
                 addq.b  #1,FX_XN(a3)
                 move.l  (sp)+,d1
                 rts
