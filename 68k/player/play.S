@@ -5,6 +5,25 @@
 ; The model's pass, where the advance's count in WS_LEFT reaches 0 or
 ; more: following (buffer.S, ymxr_mfol), which returns to ymxr_bmodeled.
 ymxr_bmodel:    bra.w   ymxr_mfol
+; The ring is full: no frame.
+ymxr_bfull:
+ymxr_bsy3:      sf      ($12345678).l
+                moveq   #0,d0
+                rts
+; The tune has played its last row: one frame of its end, whose register
+; block's address is 0 and whose code returns -1 from the play call, then
+; no frame (buffer.S, ymxr_bended). d0 is the index of the slot after a3,
+; which the advance has compared with the read index.
+ymxr_bend:      tst.b   WS_BUF+BF_ENDED(a0)
+                bne.s   ymxr_bfull
+                st      WS_BUF+BF_ENDED(a0)
+                clr.l   BS_BLOCK(a3)
+                clr.w   BS_COUNT(a3)
+                move.l  #$4EEC0000+((ymxr_bended-ymxr_bbase)&$FFFF),BS_CODE(a3) ; jmp (d16,a4)
+ymxr_bwi3:      move.w  d0,($12345678).l
+ymxr_bsy4:      sf      ($12345678).l
+                moveq   #1,d0
+                rts
 
 ; The advance (BINARIES.md 2.12): the frame procedure for the next row,
 ; into the slot at the write index, a0 the workspace. d0.l 1 where it
@@ -12,19 +31,21 @@ ymxr_bmodel:    bra.w   ymxr_mfol
 ; tune is written. d0-d5 and a0-a5 clobbered, d6, d7 and a6 kept. Busy
 ; is set for as long as it runs, so a play call that finds the ring empty
 ; runs no advance inside this one. Each address of the header and the
-; ring is an immediate init writes (buffer.S, ymxr_bring).
+; ring is an immediate init writes (buffer.S, ymxr_bring). The branch at
+; ymxr_bhpl goes to the model's pass while rows are left, and to the end
+; of the tune once the last row is read: the advance of that row writes
+; it (ymxr_bover), and init writes the one for the subtune (ymxr_bring),
+; so the head of a frame tests the ring and the model's count alone.
 YMXR_advance:
 ymxr_bsy1:      st      ($12345678).l           ; busy
 ymxr_bwi1:      move.w  ($12345678).l,d0        ; the write index
 ymxr_bfr1:      lea     ($12345678).l,a3        ; the ring's first byte
                 adda.w  d0,a3                   ; the slot
-                tst.l   WS_ROWS(a0)
-                beq     ymxr_bend
                 move.w  BS_NEXT(a3),d0          ; the ring is full where the
 ymxr_bri1:      cmp.w   ($12345678).l,d0        ; slot after this one is the
-                beq     ymxr_bfull              ; slot play reads next
+                beq.s   ymxr_bfull              ; slot play reads next
 ymxr_bhead:     addq.l  #1,WS_LEFT(a0)          ; the frame, counted for the
-                bpl.s   ymxr_bmodel             ; model of the ticks
+ymxr_bhpl:      bpl.s   ymxr_bmodel             ; model of the ticks
 ymxr_bmodeled:  move.l  a6,-(sp)
                 movea.l a3,a2                   ; the slot, which the effects
                 lea     BS_CODE(a3),a6          ; keep, and its code
@@ -135,7 +156,7 @@ ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
                 move.l  WS_R(a0),d0             ; the last row: the loop's
                 sub.l   WS_RR(a0),d0            ; rows, or none
                 move.l  d0,WS_ROWS(a0)
-                beq.s   ymxr_bread              ; none: no row to read
+                beq.s   ymxr_bover              ; none: no row to read
 .next:          lea     WS_STATE(a0),a6
 ymxr_call:      jsr     ($12345678).l           ; the advance's address,
                                                 ; resolved at init
@@ -143,27 +164,16 @@ ymxr_bread:     movea.l (sp)+,a6
 ymxr_bsy2:      sf      ($12345678).l           ; busy
                 moveq   #1,d0
                 rts
-; The ring is full: no frame.
-ymxr_bfull:
-ymxr_bsy3:      sf      ($12345678).l
-                moveq   #0,d0
-                rts
-; The tune has played its last row: one frame of its end, whose register
-; block's address is 0 and whose code returns -1 from the play call, then
-; no frame (buffer.S, ymxr_bended).
-ymxr_bend:      tst.b   WS_BUF+BF_ENDED(a0)
-                bne.s   ymxr_bfull
-                move.w  BS_NEXT(a3),d0
-ymxr_bri2:      cmp.w   ($12345678).l,d0
-                beq.s   ymxr_bfull
-                st      WS_BUF+BF_ENDED(a0)
-                clr.l   BS_BLOCK(a3)
-                clr.w   BS_COUNT(a3)
-                move.l  #$4EEC0000+((ymxr_bended-ymxr_bbase)&$FFFF),BS_CODE(a3) ; jmp (d16,a4)
-ymxr_bwi3:      move.w  d0,($12345678).l
-ymxr_bsy4:      sf      ($12345678).l
-                moveq   #1,d0
-                rts
+; The tune has played its last row: the branch at ymxr_bhpl goes to the
+; end of the tune from the next advance on.
+ymxr_bover:     lea     ymxr_bhpl(pc),a1
+                move.w  #BHPL_END,(a1)
+                bra.s   ymxr_bread
+; The two words of the branch at ymxr_bhpl: to the model's pass, which
+; init writes where the subtune has rows (buffer.S, ymxr_bring), and to
+; the end of the tune.
+BHPL_MODEL      equ     $6A00+((ymxr_bmodel-ymxr_bhpl-2)&$FF)
+BHPL_END        equ     $6000+((ymxr_bend-ymxr_bhpl-2)&$FF)
 ; The branch from the frame's last instruction to the tests of events
 ; near its start, which ymxr_bnset writes over ymxr_clpast (#473, decision
 ; 1; buffer.S, ymxr_bnmove).

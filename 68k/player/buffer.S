@@ -5798,7 +5798,8 @@ ymxr_bxreset:   cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
 ; index of the slot after it; the claims the frames leave as init leaves
 ; them; with the lookup each record's effect (FX_BFX); and the addresses
 ; of the header and the ring written into the immediates of the play call
-; and the advance; then the model (ymxr_minit), a0 set to the workspace.
+; and the advance; the advance's branch at ymxr_bhpl (play.S); then the
+; model (ymxr_minit), a0 set to the workspace.
 ; d0 -1 for a ring of fewer than two slots, and 0 otherwise. d0 to d2 and
 ; a1 to a4 clobbered.
 ymxr_bring:     move.l  a3,d0
@@ -5870,7 +5871,12 @@ ymxr_bring:     move.l  a3,d0
                 bra.s   .site
 .first:         move.l  (a3),(a4,d0.w)
                 bra.s   .site
-.sited:         movea.l a6,a0                   ; the model's workspace
+.sited:         move.w  #BHPL_MODEL,d0          ; the advance's branch to the
+                tst.l   WS_ROWS(a6)             ; model's pass, or to the end
+                bne.s   .rows                   ; of the tune where the
+                move.w  #BHPL_END,d0            ; subtune has no row (play.S)
+.rows:          move.w  d0,ymxr_bhpl-ymxr_base(a4)
+                movea.l a6,a0                   ; the model's workspace
                 bsr.w   ymxr_minit
                 moveq   #0,d0
                 rts
@@ -5886,7 +5892,6 @@ ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_base,12
                 dc.w    ymxr_bsy4+2-ymxr_base,12
                 dc.w    ymxr_bsy5+2-ymxr_base,12
                 dc.w    ymxr_bri1+2-ymxr_base,8
-                dc.w    ymxr_bri2+2-ymxr_base,8
                 dc.w    ymxr_bri3+2-ymxr_base,8
                 dc.w    ymxr_bri4+4-ymxr_base,8
                 dc.w    ymxr_bri5+2-ymxr_base,8
