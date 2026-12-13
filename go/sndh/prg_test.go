@@ -129,8 +129,9 @@ func TestTheTimerOfABufferedCoreIsTheWholeFrameNearest(t *testing.T) {
 }
 
 // A program on a buffered core fills a ring 4 frames ahead without -fill:
-// five slots of FRAME_MAX in the stub, two bytes more in the BSS, and the
-// data a word a subtune, G, after the SNDH file.
+// five slots of the largest S of the subtunes in the stub (#473, decision
+// 29), two bytes more in the BSS, and the data a word a subtune, G, after
+// the SNDH file.
 func TestAProgramOnABufferedCoreFillsARing(t *testing.T) {
 	file, err := sndh.Of([][]byte{tuneOf(t, "chambers", 50), tuneOf(t, "chambers", 50)},
 		sndh.Options{Title: "Ring", Buffered: true, Link: true})
@@ -146,7 +147,10 @@ func TestAProgramOnABufferedCoreFillsARing(t *testing.T) {
 		t.Fatal(err)
 	}
 	core := len(plain) - 4 - len(file) + ymxr.GetLong(plain, sndh.Header+sndh.StubCoreAt)
-	slot := ymxr.GetWord(plain, core+sndh.FrameAt(ymxr.GetWord(plain, core+sndh.CoreFlagsAt)))
+	slot := sndh.LargestSlot(plain, core, 2)
+	if slot != sndh.SlotEnd {
+		t.Fatalf("S of a tune without an effect at G 0 is %d bytes", slot)
+	}
 	if got := ymxr.GetLong(prg, sndh.Header+sndh.StubRingAt); got != 5*slot {
 		t.Fatalf("the ring is %d bytes, and five slots of %d", got, slot)
 	}

@@ -29,7 +29,8 @@ frame's writes alone, and the advance runs where the host has the time
 | linking | a tool links a buffered core for the set, and `-carried` writes the whole core (tools.md 12.1) |
 
 BINARIES.md 2.1 lists the size of two twins against their cores. The
-descriptor records `FRAME_MAX`, the bytes of a slot (BINARIES.md 2.2).
+descriptor records `FRAME_MAX`, the bytes of the largest slot (BINARIES.md
+2.2).
 
 ## A frame in two calls
 
@@ -63,21 +64,33 @@ writes L in the ring's header; 0 is 2,457,600 MFP cycles over the
 tune's rate.
 
 An event the model puts within G MFP cycles of a frame's start gets a
-test at the head of that frame's code: play waits for the tick that
-performs it, and past the wait's bound performs it itself. G is the most
-the play call's start moves over the frames in the ring, which a host
-writes in the header. The tools write G of each subtune into a program:
-0 for a subtune that runs no effect, 506 MFP cycles for one that syncs a
-voice, and 102 for any other, the most the start moved on a VBL and a
-Timer C host.
+test at the head of that frame's code. Where the tick has not performed
+the event, play performs it at once, up to G MFP cycles early, and does
+not wait for the tick. A switch performed so aims the timer's vector at
+a routine of the core, which makes the switch's writes of the timer at
+the timer's tick, so the timer's later ticks come where the model puts
+them. Where the frame writes the effect's timer or vector after the
+test, play makes the switch's writes, and the timer's later ticks come
+up to G MFP cycles early. G is the most the play call's start moves over
+the frames in the ring, which a host writes in the header. The tools
+write G of each subtune into a program: 0 for a subtune that runs no
+effect, 506 MFP cycles for one that syncs a voice, and 102 for any
+other, the most the start moved on a VBL and a Timer C host.
 
-The model follows the ticks as the plain player reads them on the real
-tunes measured, and on a few test tunes answers a read otherwise. The
-rig's `-ticked` run plays each tune against the plain player with the
-ticks fired and reports a read that the model answers otherwise. A
-warning of the tools that names such a subtune and the frames of those
-reads is left to a later version: the tools have no model of the
-ticks.
+The model follows the timer of a source that plays once from its start
+and from each row after it that changes the timer: a row that sets the
+control column or a count, a stop, and a start whose row leaves the
+timer or the place as it is (SPEC.md 4.3, 1.8.4). On a few test tunes
+the frame code reads the select before the frame writes it, and the
+model answers that read otherwise. The rig's `-ticked` run plays each
+tune against the plain player with the ticks fired and reports a read
+that the model answers otherwise. A tool that writes a file of the
+buffered core plays each subtune on a model of the ticks without a 68000
+and writes a warning that names such a subtune and the frames of those
+reads, and the file as without the warning (tools.md 12.5). On the kit,
+the rig's cases of a deferred start, and the probes and the rows of
+ym/ticked, the tools' model counts the reads of the rig and answers
+otherwise at the same frames.
 
 ## Against the core without the ring
 
@@ -96,7 +109,7 @@ on Synergy Credits.
 
 The buffered core moves the work out of the play call; it does not
 remove it. A frame on average costs more in all, the buffered play call
-and the advance together, than the call without the ring: 418 and 2,159
+and the advance together, than the call without the ring: 418 and 2,165
 cycles against 1,959 on Synergy Credits. The advance writes the frame's
 register writes into the slot's block and its other writes as code, and
 runs the model of the ticks; play then runs the code and writes the
@@ -108,10 +121,11 @@ On each of the seven tunes of the kit, which defer a start, map a value,
 cut a source, copy from frame and sync a voice, the buffered play call is
 under the call without the ring, on average and at most: 493 cycles
 against 4,248 on average on `sync`. On `sync-copies` the advance is under
-the call without the ring as well: 6,004 cycles against 6,533 on average.
+the call without the ring as well: 5,993 cycles against 6,533 on average.
 The two calls together are within the bound of `-split` on each tune,
-`copy-from-frame` within its tolerance of 100 cycles: 73 cycles past it on
-average (performance.md, A buffered core).
+`copy-from-frame` within the tolerance of 100 cycles or 10% of the bound,
+the larger: 59 cycles past it on average, and `mapped` 50 cycles past it
+at most (performance.md, A buffered core).
 
 ## The ring
 
@@ -121,7 +135,7 @@ ring's bytes, and keeps both from init to exit:
 | offset | bytes | field | written by |
 |---|---|---|---|
 | 0 | 4 | the address of the ring's first byte, even | the host |
-| 4 | 4 | the ring's bytes, two slots of `FRAME_MAX` or more | the host |
+| 4 | 4 | the ring's bytes, two slots of S or more | the host |
 | 8 | 2 | the read index | play |
 | 10 | 2 | the write index | the advance |
 | 12 | 1 | busy | the advance |
@@ -130,15 +144,18 @@ ring's bytes, and keeps both from init to exit:
 | 20 | 2 | L's fraction, in 1/65,536 | the host |
 | 22 | 2 | G, in MFP cycles | the host |
 
-Init divides the bytes, up to 32,766, into slots of `FRAME_MAX` and
-links each to the next, the last to the first. Each side writes one
-index as one word, after the slot, so the 68000 needs no lock between
-the advance and play. A ring of k slots has room for k - 1 frames: the
-slot after the last frame written is the slot play reads next. A ring N
-frames ahead is N + 1 slots (`-fillNf`, tools.md 13.1).
+Init divides the bytes, up to 32,766, into slots of S, the bytes of the
+subtune's largest frame, and links each to the next, the last to the
+first. S follows from the effects the subtune runs, whether it syncs a
+voice, has a claim list or copies from frame, and G, and is `FRAME_MAX` at
+most (BINARIES.md 2.12). Each side writes one index as one word, after the
+slot, so the 68000 needs no lock between the advance and play. A ring of k
+slots has room for k - 1 frames: the slot after the last frame written is
+the slot play reads next. A ring N frames ahead is N + 1 slots of S
+(`-fillNf`, tools.md 13.1).
 
-Without a ring, init uses one of two slots in the workspace, a frame
-ahead, with L0 and G 0.
+Without a ring, init uses two slots of S in the workspace, within its 2
+`FRAME_MAX` bytes, a frame ahead, with L0 and G 0.
 
 ## A slot
 
@@ -235,15 +252,16 @@ voice the host writes uses neither.
 ## A program
 
 `ymxr-prg` and `ymxs-to-prg` put a ring in the program's BSS on a file of
-a buffered core: 4 frames ahead, five slots, by default and with
-`-fill`, `-fillN` a ring of N bytes and `-fillNf` a ring N frames ahead
-(tools.md 13.1). The program's data is G of each subtune. Before each
-init the stub writes L, the PAL VBL's or the length of its Timer C, and
-the subtune's G into the header; it calls the advance with `d0.w` 0 from
-its key loop, which fills the ring between the play calls (BINARIES.md
-4.6 step 4, 4.11). At a rate whose frame Timer C does not count exactly,
-the tools arm Timer C at the whole frame length nearest the rate: 28,000
-MFP cycles at 88 Hz, 0.26% slow (BINARIES.md 4.10).
+a buffered core: 4 frames ahead, five slots of the largest S of the file's
+subtunes, by default and with `-fill`, `-fillN` a ring of N bytes and
+`-fillNf` a ring N frames ahead (tools.md 13.1). The program's data is G
+of each subtune. Before each init the stub writes L, the PAL VBL's or the
+length of its Timer C, and the subtune's G into the header; it calls the
+advance with `d0.w` 0 from its key loop, which fills the ring between the
+play calls (BINARIES.md 4.6 step 4, 4.11). At a rate whose frame Timer C
+does not count exactly, the tools arm Timer C at the whole frame length
+nearest the rate: 28,000 MFP cycles at 88 Hz, 0.26% slow (BINARIES.md
+4.10).
 
 ## Timing
 
@@ -260,8 +278,8 @@ frame.
 `-periodQ` with Q 2 or 4 packs the tables at a period of Q times the
 column count, so a column refills every Q periods (tools.md 4.10). Under
 `-buffered` the refills run in the advance, and the play call is the
-same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 1,868
-cycles on average against 2,159, and 8,156 at most against 4,740
+same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 1,874
+cycles on average against 2,165, and 8,194 at most against 4,804
 (performance.md, A period multiple).
 
 ## Tests
@@ -270,7 +288,8 @@ The rig of tools.md 17.1 has these modes for the buffered core:
 
 | mode | what it checks |
 |---|---|
-| `-advance` | in the emulated 68000, on the kit's tunes, the fixtures and ym/square-sync, and with `-corpus` a spread of the corpus, the advance and the play call on a ring of a header and on the ring of the workspace against the core without the ring, each frame's chip and MFP writes, and each frame within `FRAME_MAX` |
-| `-ticked` | the same with the ticks fired, the advance once a frame and two frames every other frame; it reports each read the model answers otherwise than the plain player; the tools have no such check |
+| `-advance` | in the emulated 68000, on the kit's tunes, the fixtures and ym/square-sync, and with `-corpus` a spread of the corpus, the advance and the play call on a ring of a header and on the ring of the workspace against the core without the ring, each frame's chip and MFP writes, init's slot against S (BINARIES.md 2.12), and each frame within its slot |
+| `-ticked` | the same with the ticks fired, the advance once a frame and two frames every other frame; it reports each read the model answers otherwise than the plain player, and the tools warn of the same reads (tools.md 12.5) |
+| `-near` | with `-ticked`, G in the ring's header, 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the plain player whose ticks of the event came up to G earlier; with `-nearj` the odd calls come G / 2 late, and with `-neara` every second call that acts finds the event's tick latched |
 | `-split` | the cycles of the advance and of the play call against the plain play call, for performance.md |
 | `-ring` | under Hatari, through `ymxr-prg -vbl`, the chip and MFP writes of the buffered core against the core without the ring, the key loop filling a ring 4 frames ahead and one of two slots |

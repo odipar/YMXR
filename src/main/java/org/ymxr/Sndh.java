@@ -138,8 +138,9 @@ final class Sndh {
      * bound tune starts no effect, bits 0 to 3 of byte 8 clear, since it
      * arms no timer; {@link #G_SYNCS} where it starts one and bit 7 of
      * byte 10 is set, a tune that syncs a voice; {@link #G_EFFECTS}
-     * otherwise. A list of warnings a subtune is left to a later version
-     * (#473, decision 24).
+     * otherwise. The warning of a subtune whose reads of a select the
+     * model of the ticks answers otherwise is {@link Ticked}'s (#473,
+     * decision 17).
      */
     static int g(byte[] bytes, int core, int subtune) {
         int table = core + Tune.getLong(bytes, core + CORE_TABLE_AT);
@@ -148,6 +149,126 @@ final class Sndh {
             return 0;
         }
         return (bytes[tune + 10] & 0x80) != 0 ? G_SYNCS : G_EFFECTS;
+    }
+
+    /** S's first term, the slot's head and the frame's last instruction
+     *  (#473, decision 29): the core's {@code SB_FRAME} (equates.S). */
+    static final int SLOT_FRAME = 40;
+
+    /** The least S, the frame of the end of the tune: {@code SB_END}. */
+    static final int SLOT_END = 42;
+
+    /** S's term where the subtune syncs a voice, the writes of a frame's
+     *  sync: {@code SB_SYNC}. */
+    static final int SLOT_SYNC = 76;
+
+    /** S's term where the subtune has a claim list, the call of the
+     *  register block and eight of its entries: {@code SB_CLAIMS}. */
+    static final int SLOT_CLAIMS = 52;
+
+    /** S's term where the subtune copies from frame on a core with the
+     *  lookup, the writes of copy from frame: {@code FX_COPY}. */
+    static final int SLOT_COPY = 236;
+
+    /** S's term where G is other than 0, the tests of the events near a
+     *  frame's start: {@code FX_NEAR}. */
+    static final int SLOT_NEAR = 48;
+
+    /** An effect's longest path on the buffered cores without the lookup
+     *  and without the deferred start, either ticks. */
+    private static final int[] LONGEST = {86, 86, 86, 86, 86, 86, 86, 86,
+        96, 96, 96, 96, 96, 96, 96, 96};
+
+    /** The same with the deferred start in, either ticks. */
+    private static final int[] LONGEST_DEFER = {86, 98, 86, 98, 86, 98, 86, 98,
+        96, 104, 96, 104, 96, 104, 96, 104};
+
+    /** The same with the lookup in, ticks through the program counter. */
+    private static final int[] LONGEST_MAP = {98, 98, 98, 98, 156, 156, 156, 156,
+        108, 108, 108, 108, 166, 166, 166, 166};
+
+    /** The same with the lookup in, ticks through an absolute address. */
+    private static final int[] LONGEST_ABS_MAP = {104, 104, 104, 104, 174, 174, 174, 174,
+        114, 114, 114, 114, 184, 184, 184, 184};
+
+    /** The same with the deferred start and the lookup in, ticks through
+     *  the program counter. */
+    private static final int[] LONGEST_DEFER_MAP = {98, 106, 98, 188, 156, 206, 156, 230,
+        108, 116, 108, 188, 166, 216, 166, 240};
+
+    /** The same with the deferred start and the lookup in, ticks through
+     *  an absolute address. */
+    private static final int[] LONGEST_ABS_DEFER_MAP = {104, 112, 104, 206, 174, 230, 174,
+        254, 114, 122, 114, 206, 184, 240, 184, 264};
+
+    /**
+     * An effect's longest path on the buffered core of the flags word
+     * {@code flags}, the 16 words of the core's {@code ymxr_sbe}: word i
+     * where bit 0 of i is the deferred start, bit 1 the lookup and bit 2
+     * the cut, bits 4 to 6 of the bound tune's effects byte, and bit 3 a
+     * sync of a voice, bit 7 of its byte 10. The words follow the ticks,
+     * the deferred start and the lookup of the core; the raster monitor
+     * and callbacks leave them as they are, and so do the ticks of a core
+     * without the lookup.
+     */
+    static int[] longest(int flags) {
+        boolean defer = (flags & CORE_DEFER) != 0;
+        if ((flags & CORE_MAP) == 0) {
+            return (defer ? LONGEST_DEFER : LONGEST).clone();
+        }
+        boolean pcrel = (flags & CORE_PCREL) != 0;
+        return (defer ? pcrel ? LONGEST_DEFER_MAP : LONGEST_ABS_DEFER_MAP
+                : pcrel ? LONGEST_MAP : LONGEST_ABS_MAP).clone();
+    }
+
+    /**
+     * S, the bytes of a slot of a subtune on the buffered core of the
+     * flags word {@code flags} (#473, decision 29; BINARIES.md 2.12), as
+     * the core's init computes it (buffer.S, ymxr_bslot): {@link
+     * #SLOT_FRAME}; an effect's longest path ({@link #longest}) for each
+     * effect the subtune runs, bits 0 to 3 of {@code effects}, the bound
+     * tune's byte 8; {@link #SLOT_SYNC} and {@link #SLOT_CLAIMS} where
+     * bits 7 and 5 of {@code sync}, its byte 10, are set; {@link
+     * #SLOT_COPY} where bit 7 of {@code effects} is set on a core with the
+     * lookup; {@link #SLOT_NEAR} where {@code g} is other than 0; and
+     * {@link #SLOT_END} where the sum is less.
+     */
+    static int slot(int flags, int effects, int sync, int g) {
+        int i = (effects >> 4 & 7) + ((sync & 0x80) != 0 ? 8 : 0);
+        int bytes = SLOT_FRAME + Integer.bitCount(effects & 0x0F) * longest(flags)[i];
+        if ((sync & 0x80) != 0) {
+            bytes += SLOT_SYNC;
+        }
+        if ((sync & 0x20) != 0) {
+            bytes += SLOT_CLAIMS;
+        }
+        if ((flags & CORE_MAP) != 0 && (effects & 0x80) != 0) {
+            bytes += SLOT_COPY;
+        }
+        if (g != 0) {
+            bytes += SLOT_NEAR;
+        }
+        return Math.max(bytes, SLOT_END);
+    }
+
+    /** S of subtune {@code subtune}, from 0, of the file whose buffered
+     *  core begins at {@code core} in {@code bytes}, at the G a program
+     *  writes for it ({@link #g}). */
+    static int slot(byte[] bytes, int core, int subtune) {
+        int table = core + Tune.getLong(bytes, core + CORE_TABLE_AT);
+        int tune = core + Tune.getLong(bytes, table + 2 + 4 * subtune);
+        return slot(Tune.getWord(bytes, core + CORE_FLAGS_AT), bytes[tune + 8] & 0xFF,
+                bytes[tune + 10] & 0xFF, g(bytes, core, subtune));
+    }
+
+    /** The largest S of the {@code subtunes} subtunes of that file, the
+     *  slot a program sizes its ring by (BINARIES.md 4.11). */
+    static int largestSlot(byte[] bytes, int core, int subtunes) {
+        int largest = 0;
+        for (int i = 0; i < subtunes; i++) {
+            largest = Math.max(largest, slot(bytes, core, i));
+        }
+        return largest;
     }
 
     /** What a displacement reaches, the bytes from the core's first byte
@@ -288,7 +409,7 @@ final class Sndh {
         return build(core, tuneFiles, options);
     }
 
-    private static byte[] build(byte @Nullable [] given, List<byte[]> tuneFiles,
+    private static byte[] build(byte @Nullable [] named, List<byte[]> tuneFiles,
                                 Options options) {
         int n = tuneFiles.size();
         if (n == 0) {
@@ -366,7 +487,7 @@ final class Sndh {
         // program counter unless the file's tunes end past the reach
         // (BINARIES.md 5.5).
         boolean pcrel = options.ticks() != Ticks.ABSOLUTE;
-        byte[] core = given;
+        byte[] core = named;
         if (core != null && options.ticks() == Ticks.CHOSEN) {
             // the caller chose by handing a core over: its flags word says
             // which ticks it has
@@ -1015,6 +1136,8 @@ final class Sndh {
         Report report = new Report(tool.reports());
         Tunes read = files.isEmpty() ? tunes(tool, tool.bytes()) : tunes(tool, files);
         byte[] sndh = linked(tool, call, read, report);
+        Ticked.print("ymxr-sndh", Ticked.warnings(sndh, read.tunes(), call.fill(), call.link(),
+                null));
         tool.report(Report.count(sndh.length, "byte", "bytes") + ", "
                 + Report.count(read.tunes().size(), "subtune", "subtunes"));
         Out.write(tool, sndh);
@@ -1235,7 +1358,8 @@ final class Sndh {
         }
         if (buffered) {
             switches.add("-buffered, the ring the advance fills ahead of play, slots of "
-                    + Report.count(Tune.getWord(sndh, at + frameAt(flags)), "byte", "bytes"));
+                    + Report.count(Tune.getWord(sndh, at + frameAt(flags)), "byte", "bytes")
+                    + " at most");
         }
         if (options.fill().lazy()) {
             switches.add("-lazy, each implicit timer claimed at the first row that runs its"

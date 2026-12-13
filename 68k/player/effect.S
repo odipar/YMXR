@@ -127,7 +127,9 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.w   \{tick}_done
                 ECOUNT  \fx
                 .if     YMXR_BUFFERED
+                ETAKE   \fx,ROW_COUNT           ; a row of pass 3b
                 .if     YMXR_DEFER
+                ENEAR   \fx                     ; a write of the timer
                 ANEW    \fx                     ; a new count, the anchor
                 .endif                          ; cleared (buffer.S)
                 EMB     d1,\data
@@ -170,6 +172,9 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_set:    beq.w   \{tick}_stop            ; below (4.8)
 ; a start: the source as init resolved it, the handler aimed at its rows
 \{tick}_now:
+                .if     YMXR_BUFFERED
+                ETAKES  \fx                     ; the gap, pass 3b
+                .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 lea     \fx(a0),a3              ; the anchor of a start at
                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
@@ -441,14 +446,21 @@ q\{ct}:         bra.w   \{tick}_done
 ; The buffered player reads the select in the record, bits 2 to 0 for
 ; every timer, and appends the recut to the frame's code (buffer.S,
 ; ymxr_brecut). Where the record lists the recuts of a followed source,
-; the recut joins the list and its writer reads the timer at play, or
-; the list is resolved first (#473, decision 18; buffer.S, ymxr_bxsel).
+; the recut joins the list and its writer reads the timer at play, cnt's
+; through ymxr_blcnt, or the list is resolved first (#473, decision 18;
+; buffer.S, ymxr_bxsel).
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 beq.s   .xsel\~
                 move.b  \fx+FX_SELECT(a0),d0
                 bra.s   .xread\~
 .xsel\~:        lea     \fx(a0),a3
                 bsr.w   ymxr_bxsel
+                tst.b   d0
+                bpl.s   .xread\~
+                CNTOF   \fx                     ; joined, under cnt
+                moveq   #(\fx-WS_FX)/FX_SIZE,d4
+                bsr.w   ymxr_blcnt
+                bra.w   \{tick}_remapck
 .xread\~:
                 .else
                 move.b  \ctrl.w,d0
@@ -476,13 +488,21 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.w   \{tick}_remapck
 ; A start under a cut 1 to 127: the mapping column, then the counted
 ; kind of the source's columns, through the identity or the mapping
-; (ymxr_kone).
+; (ymxr_kone). The buffered player sends a start under cut 0 here too
+; (_xnow), and one through a mapping on to the general lookup kind
+; (_look).
 \{tick}_xcut:   RREAD   \cm                     ; the mapping column
                 bpl.s   .xmap\~
                 and.b   #$7F,d1
                 move.b  d1,\fx+FX_MAP(a0)
 .xmap\~:        lea     \fx(a0),a3             ; the record
                 move.b  FX_MAP(a3),FX_RUN(a3)
+                .if     YMXR_BUFFERED
+                beq.s   .xid\~
+                tst.b   FX_CRUN(a3)
+                beq.w   \{tick}_look            ; cut 0 through a mapping
+.xid\~:
+                .endif
                 CNTOF   \fx                    ; the counted instance of
                 move.w  d3,d1                   ; one column in bank 0
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
@@ -521,6 +541,19 @@ q\{ct}:         bra.w   \{tick}_done
 .xkept\~:       move.w  d3,d1
                 move.b  \fx+FX_CUT(a0),\fx+FX_CRUN(a0)  ; the kept cut runs
                 bne.w   \{tick}_xcut
+                .if     YMXR_BUFFERED
+; Under cut 0 a source of one column that plays once starts in cnt from
+; row 0 to row R - 1, as under a cut, where WS_EARLY is clear: its last
+; row is then its first marked row, and a recut joins its start's list
+; through ymxr_blcnt (buffer.S, ymxr_bkcnt).
+                tst.b   WS_EARLY(a0)
+                bne.s   .xwhole\~
+                move.w  d1,d0
+                lsl.w   #3,d0
+                tst.l   WS_SOURCES-4(a0,d0.w)   ; 0 where it plays once
+                beq.w   \{tick}_xcut
+.xwhole\~:
+                .endif
                 EENDPIECE cut,_1,\fx
                 EPIECE  map,_1,\fx
 ; Start with optional lookup support (SPEC.md 1.10.2). Init redirects
@@ -538,7 +571,12 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d3,d1
                 bra.w   \{tick}_start
 \{tick}_look:   lea     \fx(a0),a3              ; the record, the effect's
-                lea     \lk(pc),a5              ; instance of the general
+                .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP&YMXR_PERF
+                lea     \tick(pc),a5            ; instance of the general
+                adda.w  #\lk-\tick,a5           ; (past the reach of a
+                .else                           ; displacement with the
+                lea     \lk(pc),a5              ; monitor in)
+                .endif
                 move.b  ymxr_htab+(LOOK_KINDS*((\fx-WS_FX)/FX_SIZE))(pc),d5 ; lookup kind, the page byte
                 move.w  #\vector,d1             ; of its page 0 and the vector
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
@@ -765,6 +803,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_stop:
                 .if     YMXR_BUFFERED
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
+                ETAKE   \fx,ROW_STOP            ; a row of pass 3b
 ; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
 ; reset sets it at _sel, after its stop at _rstop. A stop resolves the
 ; list of recuts for the running cut, and ends a start the model has not
@@ -786,7 +825,14 @@ q\{ct}:         bra.w   \{tick}_done
 ; _rated
 \{tick}_rate:
                 ECOUNT  \fx
-\{tick}_rated:  READ    \cn
+                .if     YMXR_BUFFERED
+                ETAKEK  \fx                     ; a row of pass 3b
+                .endif
+\{tick}_rated:
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                ENEAR   \fx                     ; a write of the timer or the
+                .endif                          ; vector
+                READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
                 btst    #6,d2
@@ -810,6 +856,7 @@ q\{ct}:         bra.w   \{tick}_done
 .live\~:        tst.b   d1
                 .if     YMXR_BUFFERED
                 beq.w   \{tick}_done
+                ETAKE   \fx,ROW_COUNT           ; a row of pass 3b
                 .if     YMXR_DEFER
                 ANEW    \fx
                 .endif
@@ -834,6 +881,10 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_sel
 .put\~:
                 .if     YMXR_BUFFERED
+                cmp.b   #MARK_ROW,\fx+FX_MARK(a0)    ; a count of a row of
+                bne.s   .pn\~                   ; pass 3b
+                bset    #4,\fx+FX_ROWF(a0)
+.pn\~:
                 EMB     d1,\data
                 .else
                 move.b  d1,\data.w

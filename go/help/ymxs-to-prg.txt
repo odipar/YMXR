@@ -34,7 +34,10 @@ flags:
   -callbacks  the core with the room after each handler's rte for a
               jmp to a host's callback (BINARIES.md 2.11)
   -buffered   the core with the ring, which an advance fills ahead of
-              play (BINARIES.md 2.12)
+              play (BINARIES.md 2.12); a warning names each subtune
+              whose reads of a select the core's model of the ticks
+              answers otherwise than the timer at the program's frame,
+              and the frames
   -lazy       claim each implicit timer at the end of the call before the
               first row that runs its effect, an entry of the claim list
   -restore[G] restore each implicit timer at a Stop followed by G frames
@@ -52,8 +55,8 @@ flags:
   -fill[N]    the buffered core, and a key loop that fills a ring of N
               bytes through its advance; 4 frames ahead where N is
               absent, as on a buffered core without -fill
-  -fillNf     the same, N frames ahead: N + 1 slots of the core's
-              FRAME_MAX
+  -fillNf     the same, N frames ahead: N + 1 slots, each the bytes
+              of the largest frame of the subtunes
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

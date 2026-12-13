@@ -40,6 +40,79 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.39.0, 2026-12-13
+
+<https://github.com/odipar/YMXR/releases/tag/v0.39.0>, built from the
+commit tagged `v0.39.0`.
+
+The buffered core of 0.38.0 (#473), with four changes. A play call whose
+frame begins with a test performs the event at once where the tick has
+not performed it, up to G MFP cycles early, and does not wait for the
+tick (decision 28): a switch performed so aims the timer's vector at a
+routine of the core, which makes the switch's writes of the timer at the
+timer's tick. On the rig's twenty cases of a deferred start at G 2,048
+with the lookup, such a play call is 1,496 cycles on average with one
+test that acts, where the core before decision 28 waited 3,780. Init
+divides the ring into slots of S bytes, computed for each subtune from
+its effects, its syncs and G, in place of `FRAME_MAX` (decision 29,
+BINARIES.md 2.12): on the kit with the lookup, the ring 4 frames ahead
+is 2,075 bytes on average at the G the tools write, against 5,950 in
+0.38.0. `FRAME_MAX` is the largest S of a core.
+
+The model of the ticks follows a start of a source that plays once whose
+timer or place runs on from the source before, and a row that changes the
+timer of such a source without a start (#473, pass 3b): 0.38.0 left the
+timer unfollowed from such a row to the next start. At the row the advance
+reads the timer at the row's play call, its next tick to 1/65,536 of an
+MFP cycle; in the next frame it applies the row's stop, reset, select and
+count in the order of SPEC.md 4.3 and the place of SPEC.md 1.8.4, then
+follows the timer to its halt as it follows a start (BINARIES.md 2.12,
+buffered.md). A start costs the advance a test of 22 cycles where the
+model does not follow the timer and about 80 where it does, and a row that
+sets a count or the control column, or stops the timer, a test of 22
+cycles. With the lookup, on the kit and the eleven tunes of ym/test, the
+advance is 25 cycles more on average than before the pass over the 39
+tunes, 0 to 131 by tune, and 480 to 954 more at most on `turrican`,
+`turrican-2` and `preempt`, whose stops of a followed timer are such rows;
+`four-timers` is 130 cycles past the bound of `-split` at most and
+`mapped` 50, both within its tolerance. On p9, p10 and q1 to q12 of
+ym/ticked, a row of pass 3b every 2 to 12 frames, the advance is 2,122
+cycles on average against 1,355 before the pass. The code of pass 3b is
+1,512 to 1,696 bytes of each buffered core, and each effect's record is 4
+to 12 bytes larger.
+
+On the eight buffered cores with the lookup and the deferred start,
+`YMXR_sndh-defer-map-buf.bin` among them, 0.38.0 wrote the second and
+later entries of a recut list 256 bytes before the list, into the record
+of the effect before or, for effect 0, into the workspace's entries of
+two sources of several columns: the displacement of the indexed mode is
+a signed byte, and the list's fields are at 168 and 176 of the record.
+Those cores now write the list through a register at the list.
+
+`ymxr-sndh`, `ymxs-to-sndh`, `ymxr-prg` and `ymxs-to-prg` warn of a
+subtune whose reads the model answers otherwise than the timers (decision
+30, tools.md 12.5): the tools model the ticks as the core does, and the
+rig's `-ticked` checks the core against the same reads. `ymxr-prg` and
+`ymxs-to-prg` size a program's ring by the largest S of the file's
+subtunes, 5 slots with and without `-fill`, and `-fillNf` N + 1 slots.
+
+`YMXR_sndh-buf.bin` is 5,020 bytes larger than `YMXR_sndh.bin`, 3,376 in
+0.38.0, and each buffered core 1,644 to 2,762 bytes larger than in
+0.38.0; the sixty-four cores without the ring, the two program stubs and
+the clock are 0.38.0's, byte for byte. `YMXR_FIXED` of a buffered core
+is 3,612 to 5,960 bytes, 3,564 to 5,944 in 0.38.0. The buffered play
+call and the call without the ring are 0.38.0's on every tune of
+`-split`, and F is 366 cycles in place of 398: the advance of a frame
+without code and without a register write costs 32 cycles less. On the
+eleven tunes of performance.md the advance is from 32 cycles less to 10
+more on average than in 0.38.0, and from 32 less to 530 more at most: on
+Synergy Credits 2,165 and 4,804 cycles against 2,159 and 4,740, the play
+call 418 and 1,044 in both. The tolerance of `-split` is the larger of
+100 cycles and 10% of the bound, in place of 100 cycles (tools.md 17.1):
+on the seven tunes of the kit in performance.md, `copy-from-frame` is 59
+cycles past the bound on average, 73 in 0.38.0, and `mapped` 50 past it
+at most.
+
 ### 0.38.0, 2026-12-12
 
 <https://github.com/odipar/YMXR/releases/tag/v0.38.0>, built from the

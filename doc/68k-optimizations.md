@@ -94,7 +94,7 @@ improvement for dense starts and resets. The same technique is a
 candidate for the effect offsets in `ymxr_arm`, `ymxr_pend` and
 `ymxr_copywide`. Check where a caller needs the unscaled index again.
 [Wide start and reset](../68k/player/start.S#L480) ·
-[Deferred starts](../68k/player/deferred.S#L519) ·
+[Deferred starts](../68k/player/deferred.S#L523) ·
 [Copy start](../68k/player/copy.S#L132)
 
 ## Frame procedure
@@ -137,7 +137,7 @@ replays its loop. Test subtune changes in both directions between
 the fast path and either a claim-bearing tune or a tune that plays
 once. Read the DTX table chosen by the bound tune, including the
 second and later tables in a shared image.
-[Play entry and tail](../68k/player/play.S#L33) ·
+[Play entry and tail](../68k/player/play.S#L54) ·
 [DTX image and loop bounds](../68k/player/init.S#L88)
 
 ### Register and effect columns
@@ -184,7 +184,7 @@ matter when a timer writes that register between them. The envelope
 shape always requires its specified retrigger.
 [Register columns](../68k/player/columns.S#L62) ·
 [Effect head](../68k/player/effect.S#L121) ·
-[Frame steps](../68k/player/play.S#L71)
+[Frame steps](../68k/player/play.S#L92)
 
 ## DTX refills
 
@@ -327,7 +327,7 @@ advance the old place and lose a row. Claim and restore also preserve
 host-owned MFP state. [Wide start](../68k/player/start.S#L580) ·
 [Recut](../68k/player/cut.S#L673) ·
 [Remap](../68k/player/lookup_remap.S#L32) ·
-[Claim list](../68k/player/play.S#L214)
+[Claim list](../68k/player/play.S#L224)
 
 - **Prepare an inactive handler, then publish.** Precompute target
   selects, static displacements, cells, format offsets and filled
@@ -359,7 +359,7 @@ long gap scales with the sync length. The code also sets a sync's
 phase at a start and preserves the place of sources affected by the
 sync. Start with work before the first bus access or after the last.
 [sync.md](sync.md) · [Frame sync](../68k/player/sync.S#L327) ·
-[Sync at a start](../68k/player/sync.S#L1541)
+[Sync at a start](../68k/player/sync.S#L1546)
 
 - **Specialize fixed sync lengths.** If the binder can prove the
   length never changes for a handler, fix its entry into the pads
@@ -393,8 +393,8 @@ sync. Start with work before the first bus access or after the last.
   fewer mapped ticks. Match the precise visibility of fine,
   coarse and envelope writes to ticks that interrupt a frame.
 
-[Copy ownership scan](../68k/player/play.S#L458) ·
-[Copy handler selection](../68k/player/copy.S#L485) ·
+[Copy ownership scan](../68k/player/play.S#L468) ·
+[Copy handler selection](../68k/player/copy.S#L495) ·
 [Measured copy paths](performance.md#copy-from-frame)
 
 ## Buffered play
@@ -423,8 +423,8 @@ which cost cycles at each arming where G is above 0.
   two indices and call it only when the slot after the write index is
   free.
 
-[Advance](../68k/player/play.S#L16) ·
-[Ring at init](../68k/player/buffer.S#L5367) ·
+[Advance](../68k/player/play.S#L39) ·
+[Ring at init](../68k/player/buffer.S#L6457) ·
 [Slot code macros](../68k/player/emits.S#L12) ·
 [PRG ring](../68k/YMXR_prg.S)
 

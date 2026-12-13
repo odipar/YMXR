@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"math/bits"
 	"strings"
 
 	"github.com/odipar/ymxr/go/binaries"
@@ -127,8 +128,9 @@ const (
 // in bytes (#473, decision 12): 0 where its bound tune starts no effect,
 // bits 0 to 3 of byte 8 clear, since it arms no timer; GSyncs where it
 // starts one and bit 7 of byte 10 is set, a tune that syncs a voice;
-// GEffects otherwise. A list of warnings a subtune is left to a later
-// version (#473, decision 24).
+// GEffects otherwise. The warning of a subtune whose reads of a select the
+// model of the ticks answers otherwise is TickedWarnings' (#473, decision
+// 17).
 func G(bytes []byte, core, subtune int) int {
 	table := core + ymxr.GetLong(bytes, core+coreTableAt)
 	tune := core + ymxr.GetLong(bytes, table+2+4*subtune)
@@ -139,6 +141,110 @@ func G(bytes []byte, core, subtune int) int {
 		return GSyncs
 	}
 	return GEffects
+}
+
+// The terms of S, the bytes of a slot of a subtune (#473, decision 29),
+// the core's equates of the same names (equates.S): SlotFrame, SB_FRAME,
+// the slot's head and the frame's last instruction; SlotEnd, SB_END, the
+// least S, the frame of the end of the tune; SlotSync, SB_SYNC, the writes
+// of a frame's sync, where the subtune syncs a voice; SlotClaims,
+// SB_CLAIMS, the call of the register block and eight of its entries,
+// where the subtune has a claim list; SlotCopy, FX_COPY, the writes of
+// copy from frame, where the subtune copies from frame on a core with the
+// lookup; and SlotNear, FX_NEAR, the tests of the events near a frame's
+// start, where G is other than 0.
+const (
+	SlotFrame  = 40
+	SlotEnd    = 42
+	SlotSync   = 76
+	SlotClaims = 52
+	SlotCopy   = 236
+	SlotNear   = 48
+)
+
+// An effect's longest path on the buffered cores without the lookup, then
+// with it and ticks through the program counter, then with it and ticks
+// through an absolute address: each without the deferred start, then with
+// it.
+var (
+	longest            = [16]int{86, 86, 86, 86, 86, 86, 86, 86, 96, 96, 96, 96, 96, 96, 96, 96}
+	longestDefer       = [16]int{86, 98, 86, 98, 86, 98, 86, 98, 96, 104, 96, 104, 96, 104, 96, 104}
+	longestMap         = [16]int{98, 98, 98, 98, 156, 156, 156, 156, 108, 108, 108, 108, 166, 166, 166, 166}
+	longestDeferMap    = [16]int{98, 106, 98, 188, 156, 206, 156, 230, 108, 116, 108, 188, 166, 216, 166, 240}
+	longestAbsMap      = [16]int{104, 104, 104, 104, 174, 174, 174, 174, 114, 114, 114, 114, 184, 184, 184, 184}
+	longestAbsDeferMap = [16]int{104, 112, 104, 206, 174, 230, 174, 254, 114, 122, 114, 206, 184, 240, 184, 264}
+)
+
+// Longest is an effect's longest path on the buffered core of the flags
+// word flags, the 16 words of the core's ymxr_sbe: word i where bit 0 of i
+// is the deferred start, bit 1 the lookup and bit 2 the cut, bits 4 to 6
+// of the bound tune's effects byte, and bit 3 a sync of a voice, bit 7 of
+// its byte 10. The words follow the ticks, the deferred start and the
+// lookup of the core; the raster monitor and callbacks leave them as they
+// are, and so do the ticks of a core without the lookup.
+func Longest(flags int) [16]int {
+	deferred, pcrel := flags&coreDefer != 0, flags&corePcrel != 0
+	switch {
+	case flags&coreMap == 0 && deferred:
+		return longestDefer
+	case flags&coreMap == 0:
+		return longest
+	case pcrel && deferred:
+		return longestDeferMap
+	case pcrel:
+		return longestMap
+	case deferred:
+		return longestAbsDeferMap
+	}
+	return longestAbsMap
+}
+
+// Slot is S, the bytes of a slot of a subtune on the buffered core of the
+// flags word flags (#473, decision 29; BINARIES.md 2.12), as the core's
+// init computes it (buffer.S, ymxr_bslot): SlotFrame; an effect's longest
+// path (Longest) for each effect the subtune runs, bits 0 to 3 of effects,
+// the bound tune's byte 8; SlotSync and SlotClaims where bits 7 and 5 of
+// sync, its byte 10, are set; SlotCopy where bit 7 of effects is set on a
+// core with the lookup; SlotNear where g is other than 0; and SlotEnd
+// where the sum is less.
+func Slot(flags, effects, sync, g int) int {
+	i := effects >> 4 & 7
+	if sync&0x80 != 0 {
+		i += 8
+	}
+	size := SlotFrame + bits.OnesCount(uint(effects&0x0F))*Longest(flags)[i]
+	if sync&0x80 != 0 {
+		size += SlotSync
+	}
+	if sync&0x20 != 0 {
+		size += SlotClaims
+	}
+	if flags&coreMap != 0 && effects&0x80 != 0 {
+		size += SlotCopy
+	}
+	if g != 0 {
+		size += SlotNear
+	}
+	return max(size, SlotEnd)
+}
+
+// SlotOf is S of subtune subtune, from 0, of the file whose buffered core
+// begins at core in bytes, at the G a program writes for it (G).
+func SlotOf(bytes []byte, core, subtune int) int {
+	table := core + ymxr.GetLong(bytes, core+coreTableAt)
+	tune := core + ymxr.GetLong(bytes, table+2+4*subtune)
+	return Slot(ymxr.GetWord(bytes, core+CoreFlagsAt), int(bytes[tune+8]),
+		int(bytes[tune+10]), G(bytes, core, subtune))
+}
+
+// LargestSlot is the largest S of the subtunes subtunes of that file, the
+// slot a program sizes its ring by (BINARIES.md 4.11).
+func LargestSlot(bytes []byte, core, subtunes int) int {
+	largest := 0
+	for i := 0; i < subtunes; i++ {
+		largest = max(largest, SlotOf(bytes, core, i))
+	}
+	return largest
 }
 
 // pcrelReach is the bytes from the core's first byte plus its field at 26
@@ -237,7 +343,7 @@ func With(core []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	return around(core, tuneFiles, options)
 }
 
-func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
+func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	n := len(tuneFiles)
 	if n == 0 {
 		return nil, errors.New("no tune files: an SNDH file has one subtune at least")
@@ -329,7 +435,7 @@ func around(given []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	// counter unless the file's tunes end past the reach (BINARIES.md
 	// 5.5).
 	pcrel := options.Ticks != Absolute
-	core := given
+	core := named
 	if core != nil && options.Ticks == Chosen {
 		// the caller chose by handing a core over: its flags word says
 		// which ticks it has

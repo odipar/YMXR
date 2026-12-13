@@ -111,6 +111,15 @@
                 .endif
                 .endm
 
+; A row that writes the timer or the vector of the effect of the record
+; \fx, or may: the effect's bit of WS_NEARW set, which the frame's first
+; test clears, so the play call makes the writes of a switch the frame
+; tests before the frame's (#473, decision 28; buffer.S, ymxr_bnset and
+; ymxr_bnmove).
+                .macro  ENEAR   fx
+                bset    #(\fx-WS_FX)/FX_SIZE,WS_NEARW(a0)
+                .endm
+
 ; A count the row writes to the running timer, d1, other than the count
 ; in the record \fx: the anchor of rule 4 cleared (buffer.S, ymxr_mpf).
                 .macro  ANEW    fx
@@ -118,6 +127,31 @@
                 beq.s   .a\~
                 sf      \fx+FX_AOK(a0)
 .a\~:
+                .endm
+
+; A row of pass 3b, which writes the timer of the record \fx without a
+; start, where the model follows it: the model reads the timer at the
+; row's frame (buffer.S, ymxr_mtake), \flags the row's flags. a3 the
+; record; d0 clobbered.
+                .macro  ETAKE   fx,flags
+                tst.b   \fx+FX_MARK(a0)
+                beq.s   .e\~
+                lea     \fx(a0),a3
+                moveq   #\flags,d0
+                bsr.w   ymxr_mtake
+.e\~:
+                .endm
+
+; The same where the row sets the control column, d2: its bits 7 to 5
+; the flags (ymxr_mtakek). a3 clobbered.
+                .macro  ETAKEK  fx
+                tst.b   d2
+                bpl.s   .e\~
+                tst.b   \fx+FX_MARK(a0)
+                beq.s   .e\~
+                lea     \fx(a0),a3
+                bsr.w   ymxr_mtakek
+.e\~:
                 .endm
 
 ; The head of a followed start with the lookup (EMARK; #473, decision
@@ -133,16 +167,30 @@
                 move.l  \from,FX_XD(a3)
                 .endm
 
+; A start of source d1 with the control byte d2 where the model follows
+; the timer of the record \fx: where it is the gap (ymxr_mtakes), the
+; model reads the timer at the row's frame. a3 and d0 clobbered.
+                .macro  ETAKES  fx
+                tst.b   \fx+FX_MARK(a0)
+                beq.s   .e\~
+                lea     \fx(a0),a3
+                bsr.w   ymxr_mtakes
+.e\~:
+                .endm
+
 ; A start of a source that plays once, for the model (buffer.S,
 ; ymxr_mfol), \from its first row. Where the row resets the timer and the
 ; place (bits 7, 6 and 5 of the control byte d2), the next advance reads
 ; the start: d2 at FX_MARK of the record a3, and 2 added to the high byte
 ; of WS_LEFT. With the lookup the start writes the head (EHEAD), and an
 ; arming, a3 the mirror, writes FX_AMARK and WS_LEFT as before. Otherwise
-; FX_MARK is 0, which ends the following of the effect.
+; FX_MARK is 0, which ends the following of the effect, but at a start
+; of the gap the model reads (ETAKES), MARK_ROW.
                 .macro  EMARK   from
                 cmp.b   #$E0,d2
                 bcc.s   .f\~
+                cmp.b   #MARK_ROW,FX_MARK(a3)
+                beq.s   .m\~
                 clr.b   FX_MARK(a3)
                 bra.s   .m\~
                 .if     YMXR_MAP

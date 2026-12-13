@@ -106,34 +106,6 @@ ymxr_bclaim:    movem.l a3/a6,-(sp)
                 movem.l (sp)+,a3/a6
                 rts
 
-; The row d3 a start's place is at (SPEC.md 1.8.4), out of the values
-; at a2 after a writer's call: the running handler; R, negated where the
-; running handler is a square; and the running handler's place at row 0
-; where it is not a square. The row is the place against the place at
-; row 0, or 1 where bit 7 of a square's immediate marks the marker,
-; modulo R. A writer calls it inside the start's window. a1 and d3 to
-; d5 clobbered; a2 past the values.
-ymxr_prow:      movea.l (a2)+,a1
-                move.l  (a2)+,d4
-                bmi.s   .half
-                .if     YMXR_PCREL
-                move.w  TICK_PTR(a1),d3
-                ext.l   d3
-                lea     TICK_PTR(a1),a1
-                add.l   a1,d3
-                .else
-                move.l  TICK_PTR(a1),d3
-                .endif
-                sub.l   (a2)+,d3
-                bra.s   .mod
-.half:          neg.l   d4
-                moveq   #0,d3
-                tst.b   SQ_VAL(a1)
-                bpl.s   .in
-                moveq   #1,d3
-.mod:           cmp.l   d4,d3
-                bcc.w   ymxr_rem
-.in:            rts
 
 ; The end of a writer: the vector, at the word address after the values,
 ; aimed at the handler a1, the level back, and the return past the
@@ -555,7 +527,7 @@ ymxr_ptailn:    movea.l (sp)+,a2
 .came:          addq.b  #1,WS_NARM(a0)          ; the tick came: the start
                 move.w  d0,-(sp)                ; at play, the hook left out
                 movea.l d4,a1
-                bsr.w   ymxr_pstart
+                bsr.s   ymxr_pstart
                 move.w  (sp)+,d0
 .back:          movea.l d4,a1
                 move.w  d0,INST_BACKW(a1)
@@ -600,17 +572,20 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
                 rts
 
 ; The tests of an event near the start of the frame (#473, decision 1),
-; at the head of its code (ymxr_bnmove), each with the effect's offset in
-; ymxr_timers in the word after the call. A switch's test: the vector
-; against the armed handler, the installer's INST_VEC, as the player
-; without the ring reads it (deferred.S, ymxr_pend). A halt's test: the
-; timer's select bits against 0. Where the tick has not yet performed the
-; event, the call adds 1 to WS_NWAIT and repeats the test with interrupts
-; at the host's level, up to WS_GB passes of 24 cycles; past the bound,
-; and where the tick cannot fire during the call (ymxr_pnfire), it
-; performs the event (ymxr_pnact). d0 to d5, a1 and a2 clobbered.
+; at the head of its code (ymxr_bnmove), each with a word after the call:
+; a value of the test in its high byte, and the effect's offset in
+; ymxr_timers in its low byte. A switch's test: the vector against the
+; armed handler, the installer's INST_VEC, as the player without the ring
+; reads it (deferred.S, ymxr_pend); its value other than 0 where the
+; frame writes the effect's timer or vector. A halt's test: the timer's
+; select bits against 0; its value the count. Where the tick has not yet
+; performed the event, the call performs it at once (ymxr_pnact), and the
+; play call does not wait for the tick (#473, decision 28). d0 to d5, a1
+; and a2 clobbered.
 ymxr_pnswitch:  movea.l (sp),a1
-                move.w  (a1)+,d4                ; the effect's offset
+                move.b  (a1)+,d3                ; at once, or 0
+                moveq   #0,d4
+                move.b  (a1)+,d4                ; the effect's offset
                 move.l  a1,(sp)
                 moveq   #1,d5                   ; a switch
                 lea     ymxr_timers-ymxr_bbase(a4),a1
@@ -620,19 +595,13 @@ ymxr_pnswitch:  movea.l (sp),a1
                 adda.w  d4,a1                   ; the timer
                 movea.w (a1),a2                 ; the vector
                 cmp.l   (a2),d1
-                bne.s   .wait
-                rts
-.wait:          bsr.w   ymxr_pnfire
-                bne.w   ymxr_pnact
-                addq.b  #1,WS_NWAIT(a0)
-                move.w  WS_GB(a0),d0
-ymxr_pnsw:      cmp.l   (a2),d1                 ; the wait, 24 cycles a pass
-                dbeq    d0,ymxr_pnsw
-                bne.w   ymxr_pnact
+                bne.s   ymxr_pnact
                 rts
                 .endif
 ymxr_pnhalt:    movea.l (sp),a1
-                move.w  (a1)+,d4                ; the effect's offset
+                move.b  (a1)+,d3                ; the count
+                moveq   #0,d4
+                move.b  (a1)+,d4                ; the effect's offset
                 move.l  a1,(sp)
                 moveq   #0,d5                   ; a halt
                 lea     ymxr_timers-ymxr_bbase(a4),a1
@@ -641,69 +610,7 @@ ymxr_pnhalt:    movea.l (sp),a1
                 move.b  6(a1),d1                ; the select's bits
                 move.b  (a2),d2
                 and.b   d1,d2
-                bne.s   .wait
-                rts
-.wait:          bsr.w   ymxr_pnfire
-                bne.w   ymxr_pnact
-                addq.b  #1,WS_NWAIT(a0)
-                move.w  WS_GB(a0),d0
-ymxr_pnhw:      move.b  (a2),d2                 ; the wait, 22 cycles a pass
-                and.b   d1,d2
-                dbeq    d0,ymxr_pnhw
-                bne.w   ymxr_pnact
-                rts
-
-; NZ where a tick of the timer of effect offset d4 cannot fire during the
-; call: at the host's level 6 or 7, or where the MFP ends an interrupt in
-; software (bit 3 of its vector register) with an in-service bit at or
-; above the timer's channel, ISRA and ISRB read as one word. d0 and d3
-; clobbered.
-ymxr_pnfire:    move.w  sr,d0
-                and.w   #$0700,d0
-                cmp.w   #$0600,d0
-                bcc.s   .not
-                btst    #3,MFP_VECTOR.w
-                beq.s   .can
-                move.l  a1,-(sp)
-                lea     $FFFFFA0F.w,a1
-                movep.w 0(a1),d0                ; ISRA, then ISRB
-                lea     ymxr_pntab(pc),a1
-                and.w   6(a1,d4.w),d0           ; at or above the channel
-                movea.l (sp)+,a1
-                rts
-.can:           moveq   #0,d0
-                rts
-.not:           moveq   #1,d0
-                rts
-
-; A (#473, decision 1): the event performed as the tick performs it, at
-; level 7: the test again, then the timer's latched tick dropped and the
-; running handler run through the vector, the return address and the
-; status register pushed as an interrupt pushes them, until the test is
-; met, 4 ticks at most. Each act adds 1 to WS_NACT. d5 the kind, 0 a halt
-; and 1 a switch; a1 the timer's entry of ymxr_timers, d4 its offset; a2
-; and d1 the test's (ymxr_pntest). d0, d2 and d3 clobbered.
-ymxr_pnact:     move.w  sr,-(sp)
-                ori.w   #$0700,sr
-                addq.b  #1,WS_NACT(a0)
-                move.l  a3,-(sp)
-                moveq   #3,d3
-.again:         bsr.s   ymxr_pntest
-                beq.s   .done
-                lea     ymxr_pntab(pc),a3
-                adda.w  d4,a3
-                move.b  2(a3),d0
-                movea.w (a3),a3
-ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
-                move.b  d0,(a3)                 ; the latched tick dropped
-                movea.w (a1),a3                 ; the vector
-                movea.l (a3),a3                 ; the running handler
-                pea     .ticked(pc)
-                move.w  sr,-(sp)
-                jmp     (a3)
-.ticked:        dbra    d3,.again
-.done:          movea.l (sp)+,a3
-                move.w  (sp)+,sr
+                bne.s   ymxr_pnact
                 rts
 
 ; Z where the event is performed: d5 0, a halt, the select bits d1 of the
@@ -717,22 +624,209 @@ ymxr_pntest:    tst.b   d5
 .switch:        cmp.l   (a2),d1
                 rts
 
+; A (#473, decisions 1 and 28): the event performed at play, at level 7
+; and with the timer's mask bit clear, so a timeout of the timer latches
+; its tick and does not interrupt. The test again, then a pass: where the
+; timer's tick is latched, the tick dropped, and either one timeout of a
+; run before it counted off, or the tick that came run as the timer runs
+; it; where it is not, a run of the tick before the timer's tick comes.
+; A run pushes the return address and the status register as an
+; interrupt pushes them, and jumps to the handler the vector selects. At
+; most 32 runs, until the test is met.
+;
+; A halt ends with the timer stopped and its count reloaded from the
+; test's value, as a halt at the tick leaves it (#473, decision 9). A
+; switch's run leaves the installer's stop, count and select to the
+; timer's tick (ticks.S, INSTALL, _play). Where runs before the tick have
+; their timeouts to come, the vector is aimed at the effect's late
+; routine (ymxr_late0 to ymxr_late3): it returns from the timeouts of the
+; runs before the switch's, and at the switch's timeout makes the
+; installer's writes and aims the vector at the armed handler, so the
+; timer's ticks come where the model puts them. Where the switch's tick
+; came, the installer's writes are made at play. A test's value other
+; than 0 makes the switch's writes at play, before the frame's, with the
+; run. Where the timer's tick performs the event before a run, the call
+; leaves the event to it. Each act adds 1 to WS_NACT. d5 the kind, 0 a
+; halt and 1 a switch, d3 the test's value; a1 the timer's entry of
+; ymxr_timers, d4 its offset; a2 and d1 the test's (ymxr_pntest). d0 to
+; d3 and a1 clobbered.
+ymxr_pnact:     move.w  sr,-(sp)
+                ori.w   #$0700,sr
+                addq.b  #1,WS_NACT(a0)
+                movem.l d6-d7/a3/a5-a6,-(sp)
+                move.b  d3,d7                   ; the test's value
+                lea     ymxr_pntab(pc),a3
+                adda.w  d4,a3                   ; the effect's registers
+                movea.w (a3),a5                 ; the pending register
+                move.b  8(a5),-(sp)             ; the mask register, kept
+                move.b  2(a3),d0
+ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
+                and.b   d0,8(a5)                ; the timer's bit clear
+                .if     YMXR_DEFER
+                tst.b   d5
+                beq.s   .runs
+                lea     ymxr_timers-ymxr_bbase(a4),a6
+                adda.w  4(a1),a6                ; the installer
+                swap    d7
+                move.w  INST_SKIP(a6),d7        ; its skip, kept
+                swap    d7
+                tst.b   d7
+                bne.s   .runs                   ; at once
+                move.w  #INST_PLAYW,d0
+                tst.b   7(a1)
+                bpl.s   .skip
+                move.w  #INSTS_PLAYW,d0         ; a shared control register
+.skip:          move.w  d0,INST_SKIP(a6)
+.runs:
+                .endif
+                moveq   #0,d6                   ; the runs whose timeout is to come
+                moveq   #31,d3
+.again:         bsr.s   ymxr_pntest
+                beq.s   .met
+                move.b  2(a3),d0
+                not.b   d0
+                and.b   (a5),d0                 ; the timer's tick latched
+                beq.s   .ahead
+ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
+                move.b  2(a3),(a5)              ; and dropped
+                tst.b   d6
+                beq.s   .run                    ; the tick that came
+                subq.b  #1,d6                   ; a run's timeout
+                bra.s   .again
+.ahead:         addq.b  #1,d6
+.run:           bset    #8,d6                   ; a run made
+                pea     .ticked(pc)
+                move.w  sr,-(sp)
+                movea.w (a1),a5                 ; the vector
+                move.l  (a5),-(sp)              ; the running handler
+                movea.w (a3),a5
+                rts
+.ticked:        dbra    d3,.again
+                bra.s   .out                    ; the bound
+.met:           btst    #8,d6
+                beq.s   .out                    ; the timer's tick made it
+                tst.b   d5
+                bne.s   .switch
+                movea.w 4(a3),a6
+ymxr_pnload     equ     *
+                move.b  d7,(a6)                 ; a halt: the count reloaded
+                bra.s   .done
+.switch:
+                .if     YMXR_DEFER
+                swap    d7
+                move.w  d7,INST_SKIP(a6)        ; the skip back
+                swap    d7
+                tst.b   d7
+                bne.s   .done                   ; at once: the writes made
+                tst.b   d6
+                beq.s   .came
+                lea     ymxr_pntab(pc),a5
+                adda.w  6(a3),a5                ; the late routine
+                move.b  d6,-8(a5)               ; the timeouts to its writes
+                moveq   #-128,d0                ; the installer's writes
+                cmp.w   #$4E71,INST_SKIP(a6)
+                bne.s   .flags
+                moveq   #-127,d0                ; and the reset
+.flags:         move.b  d0,-7(a5)
+                move.b  INST_CNT(a6),-6(a5)
+                move.b  INST_SEL(a6),d0
+                tst.b   7(a1)
+                bpl.s   .sel
+                move.b  INSTS_SEL(a6),d0
+.sel:           move.b  d0,-5(a5)
+                move.l  (a2),-4(a5)             ; the armed handler
+                move.l  a5,(a2)                 ; the vector at the routine
+                movea.w (a3),a5
+                bra.s   .done
+.came:          movea.l a6,a1                   ; the tick came: the writes
+                move.w  d4,d1                   ; made here
+                bsr.w   ymxr_pstart
+                .endif
+                bra.s   .done
+.out:
+                .if     YMXR_DEFER
+                tst.b   d5
+                beq.s   .done
+                swap    d7
+                move.w  d7,INST_SKIP(a6)        ; the skip back
+                .endif
+.done:          move.b  2(a3),d0
+                not.b   d0
+                and.b   (sp)+,d0
+ymxr_pnback     equ     *
+                or.b    d0,8(a5)                ; the timer's bit as it was
+                movem.l (sp)+,d6-d7/a3/a5-a6
+                move.w  (sp)+,sr
+                rts
+
 ; Each effect's registers beside ymxr_timers, 8 bytes an effect: the
 ; pending register and the byte that drops the timer's latched tick, the
-; bits of the control register a stop keeps, the data register, and the
-; in-service bits at or above the timer's channel, ISRA's above ISRB's.
-ymxr_pntab:     dc.w    $FA0B
-                dc.b    $DF,$F0
-                dc.w    $FA1F,$E000             ; Timer A, channel 13
-                dc.w    $FA0D
-                dc.b    $EF,$F0
-                dc.w    $FA25,$FFF0             ; Timer D, channel 4
-                dc.w    $FA0B
-                dc.b    $FE,$F0
-                dc.w    $FA21,$FF00             ; Timer B, channel 8
-                dc.w    $FA0D
-                dc.b    $DF,$0F
-                dc.w    $FA23,$FFE0             ; Timer C, channel 5
+; bits of the control register a stop keeps, the data register, and,
+; with the deferred start, the offset of the effect's late routine from
+; ymxr_pntab (ymxr_pnact).
+                .macro  PNTAB   pend,drop,keep,data,late
+                dc.w    \pend
+                dc.b    \drop,\keep
+                dc.w    \data
+                .if     YMXR_DEFER
+                dc.w    \late-ymxr_pntab
+                .else
+                dc.w    0
+                .endif
+                .endm
+ymxr_pntab:     PNTAB   $FA0B,$DF,$F0,$FA1F,ymxr_late0     ; Timer A
+                PNTAB   $FA0D,$EF,$F0,$FA25,ymxr_late1     ; Timer D
+                PNTAB   $FA0B,$FE,$F0,$FA21,ymxr_late2     ; Timer B
+                PNTAB   $FA0D,$DF,$0F,$FA23,ymxr_late3     ; Timer C
+
+; The late routine of each effect, which ymxr_pnact aims the vector at
+; where it runs a switch's tick before the timer's tick comes, and the
+; values ymxr_pnact writes before it: the timeouts left, the routine's
+; writes are made at the last; bit 7 set where the routine makes the
+; installer's writes and bit 0 where it stops the timer first, as a
+; start that sets timerReset does; the count; the select, shifted; and
+; the handler the vector is aimed at with the writes. A timeout before
+; the last returns at once. The routine runs at the timer's level, so a
+; tick of the other timer of a shared control register does not come
+; between its read and its write.
+                .macro  LATE    name,ctrl,data,keep,ipr,bit,shared,vector
+\{name}_v:      dc.b    0,0,0,0
+                dc.l    0
+\name:          move.l  a0,-(sp)
+                lea     \{name}_v(pc),a0
+                subq.b  #1,(a0)
+                bne.s   \{name}_eoi             ; a run's timeout
+                tst.b   1(a0)
+                bpl.s   \{name}_vec
+                btst    #0,1(a0)
+                beq.s   \{name}_cnt
+                andi.b  #\keep,\ctrl.w          ; the timer stopped
+                move.b  #255-(1<<\bit),\ipr.w   ; and its latched tick dropped
+\{name}_cnt:    move.b  2(a0),\data.w           ; the count
+                .if     \shared
+                move.w  d0,-(sp)
+                move.b  \ctrl.w,d0              ; the other timer's bits kept
+                and.b   #\keep,d0
+                or.b    3(a0),d0
+                move.b  d0,\ctrl.w
+                move.w  (sp)+,d0
+                .else
+                move.b  3(a0),\ctrl.w           ; the select
+                .endif
+\{name}_vec:    move.l  4(a0),\vector.w         ; the armed handler
+\{name}_eoi:
+                .if     YMXR_AEOI=0
+                move.b  #255-(1<<\bit),(\ipr+4).w
+                .endif
+                movea.l (sp)+,a0
+                rte
+                .endm
+                .if     YMXR_DEFER
+                LATE    ymxr_late0,$FFFFFA19,$FFFFFA1F,$F0,$FFFFFA0B,5,0,$134
+                LATE    ymxr_late1,$FFFFFA1D,$FFFFFA25,$F0,$FFFFFA0D,4,1,$110
+                LATE    ymxr_late2,$FFFFFA1B,$FFFFFA21,$F0,$FFFFFA0B,0,0,$120
+                LATE    ymxr_late3,$FFFFFA1D,$FFFFFA23,$0F,$FFFFFA0D,5,1,$114
+                .endif
                 .if     YMXR_DEFER
                 .if     YMXR_MAP
 ; The hook moved with a pending start's running source to another
@@ -793,6 +887,768 @@ ymxr_pwa:       movea.l (sp)+,a2
                 move.l  (a2)+,d3
                 bra.w   ymxr_pw1
                 .endif
+
+; The model's routines of a start that plays once, ymxr_mone to
+; ymxr_mtimes, ahead of the play's routines of the lookup, whose calls
+; of copy.S cross the pad the build writes past each piece.
+;
+; The model at a row of pass 3b (#473): a row that writes the timer of a
+; followed source, or of source 0 after one, a control byte, a count or
+; a stop (effect.S, ETAKE). At the row, frame r, before its writes, the
+; model reads the timer at frame r's play call (ymxr_mat), the record
+; keeps it, FX_MARK is MARK_ROW and FX_ROWF the row's flags, and 4 added
+; to the high byte of WS_LEFT makes the pass of frame r + 1, which
+; follows the timer from there (ymxr_mnew). ymxr_mtakek reads the flags
+; off the control byte d2, set: its bits 7 to 5, the select, the
+; timer's reset and the place's reset; ymxr_mtake has them in d0.b, and
+; adds them to a row the model has read. a3 the record; every register
+; kept.
+ymxr_mtakek:    move.l  d0,-(sp)
+                moveq   #-32,d0                 ; bits 7 to 5
+                and.b   d2,d0
+                bsr.s   ymxr_mtake
+                move.l  (sp)+,d0
+                rts
+ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
+                beq.s   .or
+                movem.l d0-d7/a1-a2/a4-a5,-(sp)
+                bsr.s   ymxr_mat
+                movem.l (sp)+,d0-d7/a1-a2/a4-a5
+                cmp.b   #MARK_ROW,FX_MARK(a3)
+                bne.s   .out
+.or:            or.b    d0,FX_ROWF(a3)
+.out:           rts
+
+; A start of source d1, the control byte d2 (emits.S, ETAKES): where the
+; source plays once and its loop cell is 0, and the row leaves bit 6 or
+; bit 5 of the control byte clear, the gap, a row of pass 3b with the
+; flags ROW_START and, where the row sets the control column, its bits
+; 7 to 5 (ymxr_mtake). a3 the record; d0 clobbered.
+ymxr_mtakes:    cmp.b   #$E0,d2
+                bcc.s   .back
+                move.w  d1,d0
+                lsl.w   #3,d0
+                tst.l   WS_SOURCES-4(a0,d0.w)   ; the loop cell
+                bne.s   .back
+                moveq   #ROW_START,d0
+                tst.b   d2
+                bpl.w   ymxr_mtake
+                moveq   #-32,d0                 ; bits 7 to 5
+                and.b   d2,d0
+                or.b    #ROW_START,d0
+                bra.w   ymxr_mtake
+.back:          rts
+
+; The timer of the record a3 at the play call of frame r, the frame being
+; prepared, d0.b the row's flags. With the lookup a list resolves first
+; (ymxr_bres). A following of FX_MARK 1 counts from frame s, FX_FSTART s
+; + 1: tick i, from 1 on, is i T past its play call, tick 1 reads row P,
+; row F of the running cut on shapes 4 to 10 and row 0 otherwise, and
+; tick J reads the row that stops the timer, the cut's row L, or where
+; WS_EARLY is set FX_FSTOP, and R - 1 otherwise. A following of FX_MARK
+; 3 counts from frame a, FX_FSTART a + 1, tick i O + i T past its play
+; call, O FX_FPH and FX_FPHF, J -FX_FSTOP and P the row that stops the
+; timer less J, plus 1 (ymxr_mlast). k is the ticks before frame r's
+; play call, Y over T rounded up less 1, Y = (r - a) L - O, or 0 where Y
+; is 0 or less. Where k is below J the timer counts: the next tick is
+; phi past the play call, T - (Y mod T) or T - Y where k is 0, and reads
+; row P + k, in FX_FPH and FX_FPHF and in FX_FHALT; FX_ROWF bit 0 set.
+; Where the following has halted (MARK_DONE) or k is J or more, the
+; timer is stopped at row P + J - 1 with the count, FX_FPH, of FX_KEY;
+; under MARK_STOP at the place and the count a row left. A stop of a
+; stopped timer leaves the record as it is. Another source's start, a
+; following of 65,536 frames or more, and every other mark, a switch's
+; among them, leave FX_MARK 0: the model does not follow the timer. With
+; the deferred start the row clears the anchor (FX_AOK), and a deferred
+; start after it is not followed. d0 to d7, a1, a2, a4 and a5 clobbered.
+ymxr_mat:       move.b  d0,d7                   ; the flags
+                move.b  FX_MARK(a3),d0
+                beq.w   .back
+                .if     YMXR_MAP
+                cmp.b   #MARK_RECUTS,d0
+                bne.s   .m
+                bsr.w   ymxr_bres
+                move.b  FX_MARK(a3),d0
+                beq.w   .back
+.m:
+                .endif
+                move.l  FX_FIRST(a3),d1
+                cmp.l   FX_FROM(a3),d1
+                bne.w   .off                    ; another source's start
+                cmp.b   #MARK_STOP,d0
+                beq.w   .stopped
+                bclr    #4,d0                   ; MARK_DONE: halted
+                beq.s   .live
+                cmp.b   #ROW_STOP,d7            ; a stop of a halted timer
+                beq.w   .back
+.live:          cmp.b   #1,d0
+                beq.s   .one
+                cmp.b   #3,d0
+                bne.w   .off
+                move.l  FX_FSTOP(a3),d6         ; J
+                neg.l   d6
+                bsr.w   ymxr_mlast
+                move.l  d1,d5                   ; P
+                sub.l   d6,d5
+                addq.l  #1,d5
+                movea.l FX_FPH(a3),a4           ; O
+                movea.w FX_FPHF(a3),a5
+                bra.s   .at
+.one:           moveq   #0,d5                   ; P
+                cmp.b   #4,FX_SHAPE(a3)
+                blt.s   .whole
+                bsr.w   ymxr_mlast
+                move.l  d0,d5
+                bra.s   .j
+.whole:         bsr.w   ymxr_mlastw
+                tst.b   WS_EARLY(a0)
+                beq.s   .j
+                move.l  FX_FSTOP(a3),d0
+                bmi.s   .j
+                move.l  d0,d1
+.j:             move.l  d1,d6                   ; J
+                sub.l   d5,d6
+                addq.l  #1,d6
+                suba.l  a4,a4                   ; O 0
+                suba.l  a5,a5
+.at:            btst    #4,FX_MARK(a3)
+                bne.s   .halted
+                move.l  WS_LEFT(a0),d0          ; r: minus the frames to the
+                swap    d0                      ; next event, the low 24 bits
+                ext.w   d0                      ; with the sign of bit 23
+                swap    d0
+                add.l   WS_NEXT(a0),d0
+                sub.l   FX_FSTART(a3),d0
+                addq.l  #1,d0                   ; r - a
+                cmp.l   #65535,d0
+                bhi.w   .off
+                bsr.w   ymxr_mtimes             ; (r - a) L: d1.d2
+                move.l  a4,d3
+                sub.w   a5,d2
+                subx.l  d3,d1                   ; Y
+                bmi.s   .early
+                bne.s   .pos
+                tst.w   d2
+                beq.s   .early                  ; Y 0
+.pos:           tst.w   d2
+                bne.s   .yf
+                subq.l  #1,d1                   ; Y less 1 where Y is whole
+.yf:            moveq   #0,d4
+                move.w  FX_T(a3),d4
+                move.l  d1,d0                   ; k and the remainder: the
+                clr.w   d0                      ; high word, then the low
+                swap    d0
+                divu    d4,d0
+                move.w  d0,d3
+                swap    d3
+                move.w  d1,d0
+                divu    d4,d0
+                move.w  d0,d3                   ; k
+                clr.w   d0
+                swap    d0
+                cmp.l   d6,d3
+                bcc.s   .halted
+                add.l   d3,d5                   ; p = P + k
+                sub.l   d0,d4
+                subq.l  #1,d4                   ; phi
+                neg.w   d2
+                bra.s   .run
+.early:         moveq   #0,d4                   ; k 0: phi = T - Y
+                move.w  FX_T(a3),d4
+                neg.w   d2
+                negx.l  d1
+                add.l   d1,d4
+.run:           move.l  d4,FX_FPH(a3)
+                move.w  d2,FX_FPHF(a3)
+                move.l  d5,FX_FHALT(a3)
+                moveq   #1,d0
+                bra.s   .row
+.halted:        add.l   d6,d5                   ; p = P + J - 1, and the count
+                subq.l  #1,d5
+                move.l  d5,FX_FHALT(a3)
+                moveq   #0,d0
+                move.b  FX_KEY+2(a3),d0
+                bne.s   .c
+                move.w  #256,d0
+.c:             move.l  d0,FX_FPH(a3)
+                moveq   #0,d0
+                bra.s   .row
+.stopped:       cmp.b   #ROW_STOP,d7
+                beq.w   .back
+                moveq   #0,d0
+.row:           move.b  d0,FX_ROWF(a3)
+                move.b  #MARK_ROW,FX_MARK(a3)
+                addq.b  #4,WS_LEFT(a0)
+                .if     YMXR_DEFER
+                sf      FX_AOK(a3)              ; the anchor of the start
+                .endif                          ; before the row
+.back:          rts
+.off:           clr.b   FX_MARK(a3)
+                rts
+
+; Row F of the running cut in d0 and the row that stops the timer in d1:
+; under a cut 1 to 127 on shapes 4 to 10 the cut's F and L; otherwise 0
+; and R - 1 (ymxr_mlastw), R the source's rows. a3 the record; a1
+; clobbered.
+ymxr_mlast:
+                .if     YMXR_MAP
+                moveq   #0,d1
+                move.b  FX_CRUN(a3),d1
+                beq.s   ymxr_mlastw
+                cmp.b   #4,FX_SHAPE(a3)
+                blt.s   ymxr_mlastw
+                movea.l WS_TUNE(a0),a1
+                adda.l  TF_CUTS(a1),a1
+                lsl.w   #3,d1
+                move.l  -6(a1,d1.w),d0          ; F
+                move.l  -2(a1,d1.w),d1          ; L
+                rts
+                .endif
+ymxr_mlastw:    moveq   #0,d0
+                movea.l FX_FIRST(a3),a1
+                move.l  DT_ROWS-DT_PAYLOAD(a1),d1
+                tst.b   FX_SHAPE(a3)
+                beq.s   .r
+                move.l  FX_ROWS(a3),d1
+.r:             subq.l  #1,d1
+                rts
+
+; The pass after a row of pass 3b (ymxr_mscan), the record a2 and n, the
+; frame after the row's, in d2. The row's flags, FX_ROWF: bit 7 a select,
+; bit 6 the timer's reset, bit 5 the place's reset, bit 4 a count written
+; to the timer, bit 3 a start of a source that plays once, bit 1 a stop,
+; and bit 0 the timer counting at the row (ymxr_mat). The old prescaler
+; is FX_KEY's, and the select and the count after the row the record's.
+; In the order of SPEC.md 4.3: a stop of a counting timer leaves c, phi
+; over the old prescaler rounded up, at least 1. A reset with a select
+; other than 0 counts from the row, the next tick T past its play call;
+; with select 0 the timer is stopped with c the count. A select without
+; the reset: on a counting timer 0 stops it as a stop does, the same
+; select leaves phi, and another scales phi by the new prescaler over the
+; old; on a stopped timer c is the count where the row writes one, and a
+; select other than 0 counts from the row, the next tick the prescaler
+; times c past its play call. A count alone on a stopped timer is c. The
+; place is then row F of the running cut where the row resets the place
+; or the place is outside the cut (ymxr_mlast); at a start of the gap,
+; bit 3, the place is first modulo R of the new source, and FX_FROM its
+; first row. A counting timer has its
+; following from frame r: FX_FSTART n, O = phi - T, T the period of the
+; select and the count, J the row that stops the timer less the place,
+; plus 1, FX_FSTOP -J, FX_KEY the select and the count, and the halt in
+; frame n + q, q (phi + (J - 1) T) over L rounded down by the near rule
+; (ymxr_mqn), or $7FFF0000 frames past 2^32 cycles; FX_MARK 3. A stopped
+; timer has MARK_STOP, c in FX_FPH and the place in FX_FHALT. Another
+; source's start leaves FX_MARK 0. Every register kept.
+ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
+                movea.l a2,a3
+                movea.l d2,a4                   ; n
+                move.b  FX_ROWF(a3),d7
+                clr.b   FX_MARK(a3)
+                move.l  FX_FIRST(a3),d0
+                cmp.l   FX_FROM(a3),d0
+                beq.s   .same
+                btst    #3,d7
+                beq.w   .out                    ; another source's start
+.same:          moveq   #7,d0                   ; the old prescaler
+                and.b   FX_KEY+1(a3),d0
+                bsr.w   .pre
+                move.l  d0,d6
+                move.l  FX_FPH(a3),d4           ; phi or c
+                move.w  FX_FPHF(a3),d3
+                move.l  FX_FHALT(a3),d5         ; the place
+                btst    #1,d7
+                beq.s   .k
+                bsr.w   .stop                   ; a stop
+.k:             tst.b   d7
+                bpl.w   .n
+                moveq   #7,d0                   ; the select
+                and.b   FX_SELECT(a3),d0
+                btst    #6,d7
+                beq.s   .sel
+                bsr.w   .count                  ; the reset
+                tst.b   d0
+                beq.s   .load
+                bsr.w   .pre
+                mulu    d1,d0
+                move.l  d0,d4
+                moveq   #0,d3
+                bset    #0,d7
+                bra.w   .place
+.load:          move.l  d1,d4
+                bclr    #0,d7
+                bra.w   .place
+.sel:           btst    #0,d7
+                beq.s   .rs
+                tst.b   d0
+                bne.s   .scale
+                bsr.w   .stop                   ; select 0
+                bra.w   .place
+.scale:         moveq   #7,d1
+                and.b   FX_KEY+1(a3),d1
+                cmp.b   d1,d0
+                beq.s   .place                  ; the same select
+                bsr.w   .pre                    ; phi times the new
+                move.w  d3,d2                   ; prescaler over the old
+                mulu    d0,d2
+                move.l  d4,d3
+                move.w  d0,d1
+                bsr.w   ymxr_mmul
+                move.l  d2,d0
+                clr.w   d0
+                swap    d0
+                add.l   d0,d3
+                move.l  d3,d0
+                clr.w   d0
+                swap    d0
+                divu    d6,d0
+                move.w  d0,d4
+                swap    d4
+                move.w  d3,d0
+                divu    d6,d0
+                move.w  d0,d4
+                move.w  d2,d0
+                divu    d6,d0
+                move.w  d0,d3
+                bra.w   .place
+.rs:            btst    #4,d7                   ; a stopped timer
+                beq.s   .rs1
+                bsr.w   .count
+                move.l  d1,d4
+.rs1:           tst.b   d0
+                beq.s   .place
+                bsr.w   .pre
+                mulu    d4,d0
+                move.l  d0,d4
+                moveq   #0,d3
+                bset    #0,d7
+                bra.w   .place
+.n:             btst    #4,d7                   ; a count alone
+                beq.s   .place
+                btst    #0,d7
+                bne.s   .place
+                bsr.w   .count
+                move.l  d1,d4
+.place:         btst    #3,d7                   ; a start of the gap: the
+                beq.s   .cut                    ; place modulo R of the new
+                bsr.w   ymxr_mlastw             ; source
+                addq.l  #1,d1                   ; R
+                cmp.l   d1,d5
+                bcs.s   .cut
+                cmp.l   #$FFFF,d1
+                bhi.w   .out                    ; R past a word
+                move.l  d5,d0
+                clr.w   d0
+                swap    d0
+                divu    d1,d0                   ; the high word, then the low
+                move.w  d5,d0
+                divu    d1,d0
+                clr.w   d0
+                swap    d0
+                move.l  d0,d5
+.cut:           bsr.w   ymxr_mlast              ; F and the last row
+                btst    #5,d7
+                bne.s   .first
+                cmp.l   d0,d5
+                blt.s   .first
+                cmp.l   d1,d5
+                ble.s   .in
+.first:         move.l  d0,d5
+.in:            btst    #0,d7
+                beq.w   .stopped
+                sub.l   d5,d1                   ; J
+                addq.l  #1,d1
+                movea.l d1,a5
+                moveq   #7,d0                   ; T
+                and.b   FX_SELECT(a3),d0
+                bsr.w   .pre
+                bsr.w   .count
+                mulu    d1,d0
+                move.w  d0,FX_T(a3)
+                move.l  d4,d1                   ; O
+                sub.l   d0,d1
+                move.l  d1,FX_FPH(a3)
+                move.w  d3,FX_FPHF(a3)
+                move.l  a4,FX_FSTART(a3)
+                move.l  (a3),d1                 ; the key
+                and.l   #$FFFF00,d1
+                move.l  d1,FX_KEY(a3)
+                moveq   #-1,d1
+                move.l  d1,FX_RLIM(a3)
+                move.l  d1,FX_RQ(a3)
+                move.l  a5,d1
+                neg.l   d1
+                move.l  d1,FX_FSTOP(a3)         ; -J
+                move.l  FX_FIRST(a3),FX_FROM(a3)
+                move.l  a5,d3                   ; phi + (J - 1) T
+                subq.l  #1,d3
+                move.w  d0,d1
+                bsr.w   ymxr_mmul
+                bcs.s   .far
+                add.l   d4,d3
+                bcs.s   .far
+                move.l  d3,d5                   ; D and its fraction
+                move.w  FX_FPHF(a3),d6
+                bsr.w   ymxr_mqn
+                tst.l   d0
+                bne.s   .hs
+                bsr.w   ymxr_mqf
+.hs:            move.l  a3,d1
+                bsr.w   ymxr_mhset
+                bra.s   .h
+.far:           move.l  #$7FFF0000,d3
+.h:             add.l   a4,d3                   ; the halt
+                move.l  d3,FX_FHALT(a3)
+                move.b  #3,FX_MARK(a3)
+                bra.s   .out
+.stopped:       move.b  #MARK_STOP,FX_MARK(a3)
+                move.l  d4,FX_FPH(a3)
+                move.l  d5,FX_FHALT(a3)
+                move.l  FX_FIRST(a3),FX_FROM(a3)
+.out:           movem.l (sp)+,d0-d7/a1-a5
+                rts
+.pre:           add.w   d0,d0                   ; the select's prescaler
+                lea     ymxr_mpre-2(pc),a1
+                move.w  (a1,d0.w),d0
+                rts
+.count:         moveq   #0,d1                   ; the count
+                move.b  FX_COUNT(a3),d1
+                bne.s   .cr
+                move.w  #256,d1
+.cr:            rts
+.stop:          btst    #0,d7                   ; c: phi over the old
+                beq.s   .sr                     ; prescaler rounded up, at
+                tst.w   d3                      ; least 1
+                beq.s   .s0
+                addq.l  #1,d4
+.s0:            add.l   d6,d4
+                subq.l  #1,d4
+                divu    d6,d4
+                swap    d4
+                clr.w   d4
+                swap    d4
+                bne.s   .s1
+                moveq   #1,d4
+.s1:            moveq   #0,d3
+                bclr    #0,d7
+.sr:            rts
+
+; d3.l times d1.w into d3.l, in one multiplication where d3 is a word;
+; CS where the product is 2^32 or more. d0 clobbered.
+ymxr_mmul:      move.l  d3,d0
+                swap    d0
+                tst.w   d0
+                bne.s   .high
+                mulu    d1,d3
+                rts
+.high:          mulu    d1,d0
+                swap    d0
+                tst.w   d0
+                bne.s   .far
+                mulu    d1,d3
+                add.l   d0,d3
+                rts
+.far:           ori.b   #1,ccr
+                rts
+
+; A start in frame n - 1 of a source that plays once, whose row resets
+; the timer and the place, followed from it: the record a2 (ymxr_mfol),
+; and with the lookup at the first read, n then s + 1 in FX_FSTART
+; (ymxr_bres).
+; FX_T is T, the prescaler times the count. The row that stops the timer
+; is R - 1, or where WS_EARLY is set a marker before it (ymxr_mrows,
+; which reads FX_FSTOP where FX_FROM is the source's first row, and R is
+; that row + 1), and under a cut 1 to 127 the counted kind's row L,
+; where R is L - F + 1 and FX_FSTOP is then below 0; its tick is D = R T
+; past the start's play call, and the halt is in the first frame whose
+; play call comes after it, n + q with q D over L rounded down
+; (ymxr_mfq). FX_T, FX_RLIM, FX_RQ and FX_Q keep their values while the
+; select and the count are those of FX_KEY: an R of at most FX_RLIM
+; halts in frame n, and an R of FX_RQ in frame n + FX_Q, without D.
+; Where WS_EARLY is clear, init writes a nop in place of the branch to
+; the marker's test (ymxr_minit). The routine jumps to a5 with q in d3.l
+; and FX_FROM the source's first row; or to a4 where the start ends the
+; following: the timer stopped after the row, or the halt in frame n,
+; which sets the select to 0. FX_MARK is then 0. A D of 2^32 cycles or
+; more, a halt 1,747 seconds past the start at the least, is $7FFF0000
+; frames, as in ymxr_mfq, and the select keeps its value; only a source
+; of one column past 83,886 rows at the longest period has such a D
+; (SPEC.md 8.8). Where G is not 0, q comes by the near rule
+; (ymxr_mnear), the record's bit of WS_NEARH is set where the halt is near
+; the start of its frame and clear otherwise, and FX_RLIM and FX_RQ keep
+; an R whose halt is not near (#473, decision 1). d0, d1, d3 and a1
+; clobbered.
+ymxr_mone:      tst.b   WS_NEARH(a0)
+                beq.s   .key0
+                move.l  a2,d1
+                bsr.w   ymxr_meff
+                bclr    d1,WS_NEARH(a0)
+.key0:          move.l  (a2),d0                 ; the select and the count
+                and.l   #$FFFF00,d0             ; against FX_KEY
+                cmp.l   FX_KEY(a2),d0
+                bne.s   .key
+.rows:          movea.l FX_FIRST(a2),a1         ; R in the header of the
+                tst.b   FX_SHAPE(a2)            ; general handler's source
+                bne.s   .shaped
+                move.l  DT_ROWS-DT_PAYLOAD(a1),d3
+ymxr_mrow       equ     *                       ; bra.s .marker where
+.last:          nop                             ; WS_EARLY is set (ymxr_minit)
+.lim:           cmp.l   FX_RLIM(a2),d3
+                ble.s   .now                    ; at most FX_RLIM
+                cmp.l   FX_RQ(a2),d3
+                bne.s   .full
+                move.l  a1,FX_FROM(a2)          ; FX_RQ
+                moveq   #0,d3
+                move.b  FX_Q(a2),d3
+                jmp     (a5)
+.now:           clr.b   FX_SELECT(a2)           ; the halt in frame n, which
+                move.l  FX_FIRST(a2),FX_FROM(a2)    ; the record keeps
+                move.b  #MARK_DONE+1,FX_MARK(a2)    ; (ymxr_mat)
+                jmp     (a4)
+.off:           clr.b   FX_MARK(a2)
+                jmp     (a4)
+.key:           moveq   #7,d1                   ; T for the new key: the
+                and.b   FX_SELECT(a2),d1        ; prescaler times the count
+                beq.s   .off                    ; the timer stopped
+                move.l  d0,FX_KEY(a2)
+                moveq   #-1,d0                  ; none yet
+                move.l  d0,FX_RLIM(a2)
+                move.l  d0,FX_RQ(a2)
+                moveq   #0,d0
+                add.w   d1,d1
+                lea     ymxr_mpre-2(pc),a1
+                move.w  (a1,d1.w),d1            ; the prescaler
+                move.b  FX_COUNT(a2),d0         ; the count, 0 for 256
+                bne.s   .count
+                move.w  #256,d0
+.count:         mulu    d0,d1
+                move.w  d1,FX_T(a2)
+                bra.s   .rows
+.shaped:        move.l  FX_ROWS(a2),d3
+                .if     YMXR_MAP
+                tst.b   FX_CRUN(a2)
+                bne.w   .cut
+                .endif
+                bra.s   .last
+ymxr_mmarker    equ     *
+.marker:        subq.l  #1,d3                   ; R - 1, or a marker before
+                bsr.w   ymxr_mrows              ; it
+                movea.l FX_FIRST(a2),a1
+                move.l  d3,FX_FSTOP(a2)
+                move.l  a1,FX_FROM(a2)
+                addq.l  #1,d3
+                bra.w   .lim
+.full:          move.l  a1,FX_FROM(a2)
+                movea.l d3,a1                   ; R
+                moveq   #0,d1
+                move.w  FX_T(a2),d1
+                move.l  d3,d0                   ; D = R T
+                swap    d0
+                tst.w   d0
+                beq.s   .word
+                mulu    d1,d0
+                swap    d0
+                tst.w   d0
+                bne.s   .far                    ; 2^32 cycles or more
+                mulu    d1,d3
+                add.l   d0,d3
+                bcc.s   .tq
+.far:           move.l  #$7FFF0000,d3
+                jmp     (a5)
+.word:          mulu    d1,d3
+.tq:            tst.w   WS_G(a0)
+                bne.w   .near
+                moveq   #0,d0                   ; q, D over L rounded down: a
+                move.w  WS_LW(a0),d0            ; whole L below 65,536
+                beq.s   .slow                   ; divides D
+                cmp.l   d0,d3
+                bcs.s   .rlim                   ; D below L
+                move.l  d3,d1
+                divu    d0,d1
+                bvs.s   .mfq
+                moveq   #0,d3
+                move.w  d1,d3
+                bra.s   .rq
+.slow:          cmp.l   WS_L(a0),d3
+                bcs.s   .rlim                   ; D below L
+.mfq:           move.l  a1,-(sp)                ; and otherwise ymxr_mfq
+                bsr.w   ymxr_mfq
+                movea.l (sp)+,a1
+                tst.l   d3
+                beq.s   .rlim
+.rq:            cmp.l   #255,d3                 ; R and q, the last so far,
+                bhi.s   .later                  ; where q is a byte
+                move.l  a1,FX_RQ(a2)
+                move.b  d3,FX_Q(a2)
+.later:         jmp     (a5)
+.rlim:          move.l  a1,FX_RLIM(a2)          ; the largest R so far
+                bra.w   .now
+.near:          move.l  a1,-(sp)                ; R
+                bsr.w   ymxr_mqn
+                movea.l (sp)+,a1
+                tst.l   d0
+                beq.s   .nf
+                move.l  a2,d1                   ; near the start of its frame
+                bsr.w   ymxr_mhset
+                tst.l   d3
+                bne.s   .later
+                bra.w   .now
+.nf:            tst.l   d3
+                beq.s   .rlim
+                bra.w   .rq
+                .if     YMXR_MAP
+.cut:           cmp.b   #4,FX_SHAPE(a2)         ; under a cut 1 to 127 the
+                blt.w   .last                   ; counted kind, from row F to
+                moveq   #0,d1                   ; the tick that reads row L:
+                move.b  FX_CRUN(a2),d1          ; R is L - F + 1 (cut.S)
+                movea.l WS_TUNE(a0),a1
+                adda.l  TF_CUTS(a1),a1
+                lsl.w   #3,d1
+                move.l  -2(a1,d1.w),d3          ; L
+                sub.l   -6(a1,d1.w),d3          ; less F
+                addq.l  #1,d3
+                movea.l FX_FIRST(a2),a1
+                st      FX_FSTOP(a2)            ; below 0: ymxr_mrows scans
+                bra.w   .lim
+                .endif
+
+; The prescaler of each select, 1 to 7.
+ymxr_mpre:      dc.w    4,10,16,50,64,100,200
+
+; The row whose tick stops the timer of the source the record a2 starts
+; at row 0, where WS_EARLY is set (ymxr_mone), d3.l R - 1 on entry, a1
+; FX_FIRST, and on return the row: R - 1 for a counted source; and
+; otherwise the first row whose marker is set, in the column the handler
+; writes last, FX_FSTOP where the following before is of this source and
+; FX_FSTOP is 0 or more: a start under a cut, the list of recuts and its
+; resolve write it below 0 (ymxr_mone, ymxr_bfol, ymxr_bres), and init
+; writes 0 into FX_FROM (SPEC.md 3.2.2). d0.w kept; d1 and a1 clobbered.
+ymxr_mrows:     moveq   #0,d1
+                move.b  FX_SHAPE(a2),d1
+                cmp.b   #3,d1
+                bhi.s   .done                   ; counted
+                tst.b   d1
+                beq.s   .marked                 ; the general handler
+                lsl.w   #2,d1                   ; two or three columns: the
+                movea.l FX_FIRST-4(a2,d1.w),a1  ; place of the last
+.marked:        move.l  FX_FIRST(a2),d1
+                cmp.l   FX_FROM(a2),d1
+                bne.s   .scan
+                move.l  FX_FSTOP(a2),d3
+                bmi.s   .scan
+.done:          rts
+.scan:          move.l  a1,-(sp)                ; row 0
+                move.l  a1,d1
+                btst    #0,d1
+                beq.s   .even
+                tst.b   (a1)+                   ; at an odd address, alone
+                bmi.s   .found
+.even:          move.l  #$80808080,d3           ; the marker of four rows a
+.long:          move.l  (a1)+,d1                ; read
+                and.l   d3,d1
+                beq.s   .long
+                subq.l  #4,a1
+.byte:          tst.b   (a1)+
+                bpl.s   .byte
+.found:         move.l  a1,d3
+                sub.l   (sp)+,d3
+                subq.l  #1,d3
+                rts
+
+; q, d3.l in D and out q, for D of L or more (ymxr_mone): D over L rounded
+; down, the frames from frame n's play call to the first play call after a
+; tick D cycles past frame n - 1's. A whole L below 65,536, d0.l, divides
+; in one step where D's high word is below L, and otherwise in two, D's
+; high word and then the remainder and D's low word. Otherwise, d0.l 0,
+; q0, D over L + 1 rounded down, D and the divisor halved until the
+; divisor is a word and the divisor rounded up, is at most q, and q is the
+; last m from q0 up whose m L, in 1/65,536 of a cycle, is at most D. There
+; a D within L + 1 of 2^32, or a q0 of 65,535 or more, is $7FFF0000
+; frames, and the select keeps its value. d0, d1 and a1 clobbered.
+ymxr_mfq:       tst.w   d0
+                beq.s   .slow
+                move.l  d3,d1                   ; D's high word over L, then
+                clr.w   d1                      ; the remainder and D's low
+                swap    d1                      ; word
+                cmp.w   d0,d1
+                bcs.s   .one
+                divu    d0,d1
+                movea.w d1,a1
+                move.w  d3,d1
+                divu    d0,d1
+                move.w  a1,d3
+                swap    d3
+                move.w  d1,d3
+                rts
+.one:           move.l  d3,d1                   ; a quotient below 65,536
+                divu    d0,d1
+                moveq   #0,d3
+                move.w  d1,d3
+                rts
+.slow:          movea.l d3,a1                   ; D
+                move.l  WS_L(a0),d0
+                addq.l  #1,d0                   ; L + 1, and D + L + 1 below
+                move.l  d3,d1                   ; 2^32, above each m L the
+                add.l   d0,d1                   ; steps reach
+                bcs.s   .far
+                move.l  d3,d1
+.half:          cmp.l   #$FFFF,d0
+                bls.s   .div
+                lsr.l   #1,d1
+                addq.l  #1,d0
+                lsr.l   #1,d0
+                bra.s   .half
+.div:           divu    d0,d1                   ; q0
+                bvs.s   .far
+                addq.w  #1,d1                   ; m, q0 + 1
+                bcs.s   .far
+                moveq   #0,d0
+                move.w  d1,d0
+                move.l  d2,-(sp)                ; m L: d1 its cycles and d3.w
+                bsr.s   ymxr_mtimes             ; its fraction
+                move.w  d2,d3
+                move.l  (sp)+,d2
+.up:            cmp.l   a1,d1                   ; m L at most D: m one more
+                bhi.s   .last
+                bcs.s   .next
+                tst.w   d3
+                bne.s   .last
+.next:          addq.l  #1,d0
+                add.w   WS_LF(a0),d3
+                bcc.s   .whole
+                addq.l  #1,d1
+.whole:         add.l   WS_L(a0),d1
+                bra.s   .up
+.last:          subq.l  #1,d0
+                move.l  d0,d3
+                rts
+.far:           move.l  #$7FFF0000,d3
+                rts
+
+; r frames, d0.l r below 65,536: d1.l the cycles and d2.w the fraction.
+; d3 clobbered.
+ymxr_mtimes:    moveq   #0,d2
+                move.w  WS_LF(a0),d2
+                move.l  WS_L(a0),d1
+                swap    d1
+                tst.w   d1
+                bne.s   .long
+                swap    d1
+                mulu    d0,d1                   ; r times L, a word
+                tst.w   d2
+                bne.s   .fraction
+                rts
+.long:          mulu    d0,d1                   ; r times L's high word
+                swap    d1
+                clr.w   d1
+                move.w  WS_L+2(a0),d3
+                mulu    d0,d3                   ; and its low word
+                add.l   d3,d1
+.fraction:      mulu    d0,d2                   ; and the fraction
+                move.l  d2,d3
+                clr.w   d3
+                swap    d3
+                add.l   d3,d1
+                rts
 
                 .if     YMXR_MAP
 ; An instance of the general lookup kind (lookup_start.S, ymxr_lstart):
@@ -1001,28 +1857,6 @@ ymxr_pxp:       movea.l (sp)+,a2
                 jmp     (a2)
                 .endif
 
-; The move of a running source between the identity's handler and a
-; lookup instance (lookup_remap.S, ymxr_remap), which reads the
-; registers, the loop cells and the places a tick moves, so it runs at
-; play: ymxr_move, with the running handler, the handler it moves to,
-; the offsets of their descriptors from ymxr_bbase and the vector's
-; word address after the call. d0 to d5, a1 and a2 clobbered.
-ymxr_pmv:       movea.l (sp)+,a2
-                movem.l d7/a4-a6,-(sp)
-                movea.l a4,a1                   ; ymxr_bbase
-                movea.l (a2)+,a5                ; the running handler
-                movea.l (a2)+,a4                ; the handler it moves to
-                move.w  (a2)+,d0
-                move.w  (a2)+,d1
-                movea.w (a2)+,a6                ; the vector
-                move.l  a2,-(sp)                ; the return, past the values
-                lea     (a1,d0.w),a2            ; the descriptors
-                adda.w  d1,a1
-                bsr.w   ymxr_move
-                movea.l (sp)+,a2
-                movem.l (sp)+,d7/a4-a6
-                jmp     (a2)
-
 ; The remap of a square (lookup_remap.S, ymxr_remap): the mask and the
 ; level of the row the square is at, which bit 7 of its immediate marks,
 ; at level 7, and with the deferred start the hook's copy of the mask
@@ -1048,25 +1882,6 @@ ymxr_psq:       movea.l (sp)+,a2
                 move.w  (sp)+,sr
                 jmp     (a2)
 
-; The fill of a fallback page of the lookup (lookup_pages.S, ymxr_lfill
-; and ymxr_page), at play with interrupts as they are, as the player
-; without the ring fills it at the frame: the page's address, then the
-; transformation and the fill kind, a byte each. Play runs the frames in
-; their order, so the instance reads the page the frame before this one
-; aimed it at, which the advance kept apart from this page. d0, d1, d5, a1
-; and a2 clobbered.
-ymxr_pfill:     movea.l (sp)+,a1
-                move.l  a4,-(sp)
-                movea.l (a1)+,a4                ; the page
-                moveq   #0,d0
-                move.b  (a1)+,d0                ; the transformation
-                move.b  (a1)+,d5                ; the fill kind
-                move.l  a1,-(sp)                ; the return, past the values
-                bsr.w   ymxr_tab
-                bsr.w   ymxr_fill
-                movea.l (sp)+,a1
-                movea.l (sp)+,a4
-                jmp     (a1)
                 .endif
 
 ; The control register Timers C and D share, at level 7: the bits of
@@ -1141,7 +1956,10 @@ ymxr_mfol:      move.b  WS_LEFT(a0),d0          ; the high byte, then $FF
                 lea     FX_SIZE(a2),a2
                 tst.b   FX_MARK(a2)
                 bpl.w   ymxr_bmodeled           ; a later start ended it
-.one:           lea     ymxr_mnow(pc),a4
+.one:           move.l  WS_LEFT(a0),d0          ; n, s + 1, into FX_FSTART
+                add.l   WS_NEXT(a0),d0
+                move.l  d0,FX_FSTART(a2)
+                lea     ymxr_mnow(pc),a4
                 lea     ymxr_mlater(pc),a5
                 bra.w   ymxr_mone
 
@@ -1177,11 +1995,11 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 moveq   #3,d5
 .fx:
                 .if     YMXR_DEFER
-                tst.b   FX_PENDING(a2)          ; a deferred start (stage 4)
+                move.b  FX_PENDING(a2),d0       ; a deferred start (stage 4)
                 bne.w   .pend
 .marked:
                 .endif
-                move.b  FX_MARK(a2),d0
+.mark:          move.b  FX_MARK(a2),d0
                 beq.s   .next                   ; not followed
                 .if     YMXR_MAP
                 cmp.b   #MARK_RECUTS,d0         ; a list of recuts, or a
@@ -1189,6 +2007,8 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 .else                           ; it
                 bmi.s   .start
                 .endif
+                cmp.b   #MARK_STOP,d0
+                bcc.s   .rest
 .on:            move.l  FX_FIRST(a2),d0
                 cmp.l   FX_FROM(a2),d0
                 bne.s   .off                    ; another source's start
@@ -1205,7 +2025,8 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 move.l  d3,FX_FHALT(a2)         ; n + q
                 move.b  #1,FX_MARK(a2)
                 bra.s   .least
-.start:         lea     .now(pc),a4             ; a start in frame n - 1
+.start:         move.l  d2,FX_FSTART(a2)        ; a start in frame n - 1
+                lea     .now(pc),a4
                 lea     .follow(pc),a5
                 bra.w   ymxr_mone
 .now:           moveq   #0,d0                   ; the halt in frame n
@@ -1216,6 +2037,12 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 .halt:          move.l  a2,d1                   ; its test where it is near
                 bsr.w   ymxr_mhnow              ; frame n (#473, decision 1)
                 clr.b   FX_SELECT(a2)
+                bset    #4,FX_MARK(a2)          ; MARK_DONE (ymxr_mat)
+                bra.s   .next
+.rest:          cmp.b   #MARK_ROW,d0            ; stopped or halted, or a
+                bne.s   .next                   ; row of pass 3b
+                bsr.w   ymxr_mnew
+                bra.s   .mark
 .off:           clr.b   FX_MARK(a2)
 .next:          lea     FX_SIZE(a2),a2
                 dbra    d5,.fx
@@ -1236,12 +2063,11 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 ; the switch in frame FX_PF, an event, and from that frame on the record
 ; the armed start's (ymxr_mperf). Otherwise ($FE) the start stays pending
 ; in the model.
-.pend:          move.b  FX_PENDING(a2),d0
-                cmp.b   #$FE,d0
+.pend:          cmp.b   #$FE,d0                 ; d0 FX_PENDING
                 bcc.s   .due                    ; predicted, or unpredictable
                 cmp.b   #$80,d0
                 bne.s   .left
-                bsr.w   ymxr_mpf                ; $81: d4 1, the next pass
+                bsr.s   ymxr_mpf                ; $81: d4 1, the next pass
                 bra.s   .due
 .left:          bsr.w   ymxr_mleft
 .due:           cmp.b   #$FF,FX_PENDING(a2)
@@ -1360,16 +2186,15 @@ ymxr_mpf:       tst.b   FX_AOK(a2)
                 move.w  WS_LW(a0),d1            ; and PD past it, the
                 beq.s   .known                  ; switch after frame n, PD
                 cmp.l   d1,d0                   ; for the next pass
-                bhi.w   .leave
-.known:         move.l  d0,FX_PD(a2)
-                move.l  d2,d3
+                bhi.s   .leave
+.known:         move.l  d0,FX_PD(a2)            ; d1 L, 0 where L has a
+                move.l  d2,d3                   ; fraction
                 subq.l  #1,d3
                 move.l  d3,FX_AS(a2)
                 neg.l   d4
                 move.l  d4,FX_AO(a2)
-                moveq   #0,d1                   ; q, by subtraction where it
-                move.w  WS_LW(a0),d1            ; is below 2 and L a whole
-                beq.s   .div                    ; number of cycles
+                tst.l   d1                      ; q, by subtraction where it
+                beq.s   .div                    ; is below 2 and L a whole
                 cmp.l   d1,d0
                 bcs.s   .now                    ; q 0
                 sub.l   d1,d0
@@ -1410,8 +2235,9 @@ ymxr_mpfl       equ     *
                 move.l  d2,d4
                 subq.l  #1,d4                   ; a
                 sub.l   FX_AS(a2),d4            ; r, a word at that pass
-                moveq   #0,d0
-                move.w  WS_LW(a0),d0
+                moveq   #0,d1
+                move.w  WS_LW(a0),d1            ; L, for .known
+                move.l  d1,d0
                 mulu    d4,d0                   ; r L
                 sub.l   FX_AO(a2),d0
                 move.l  d0,d4                   ; C
@@ -1431,7 +2257,7 @@ ymxr_mpfl       equ     *
                 move.w  WS_G(a0),d3
                 add.l   d1,d3
                 cmp.l   d3,d0
-                bhi.w   .leave
+                bhi.s   .leave
 .gk:            move.l  d0,FX_PD(a2)
                 move.l  d2,d3
                 subq.l  #1,d3
@@ -1445,8 +2271,8 @@ ymxr_mpfl       equ     *
                 add.l   d2,d3
                 move.l  d3,FX_PF(a2)
                 cmp.l   d2,d3
-                bne.w   .set
-                bra.w   .now
+                bne.s   .set
+                bra.s   .now
 .slow:          move.l  a4,d4
                 move.l  a5,d5
 
@@ -1623,7 +2449,26 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 bne.s   .copy
                 addq.w  #4,d1
                 bsr.w   ymxr_bnset
-.copy:          COPYARM a2
+                .if     (FX_FIRST2<>(FX_FIRST+4))|(FX_FIRST3<>(FX_FIRST+8))|(FX_ROWS<>(FX_FIRST+12))
+                .error  "the four longs the switch copies by movem are apart"
+                .endif
+.copy:          move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)    ; COPYARM, the
+                movem.l FX_FIRST+ARMOFF(a2),d0-d1/d3/a1     ; four longs
+                movem.l d0-d1/d3/a1,FX_FIRST(a2)            ; from FX_FIRST
+                movea.l d0,a5                               ; to FX_ROWS
+                .if     YMXR_MAP                            ; by movem and
+                move.b  FX_ALEVEL(a2),FX_LEVEL(a2)          ; the first in a5,
+                move.b  FX_AMAP(a2),FX_RUN(a2)              ; the cut's bit
+                move.b  FX_ACUT(a2),d0                      ; 7 cleared in
+                and.b   #$7F,d0                             ; a register
+                move.b  d0,FX_CRUN(a2)
+                .endif
+                move.w  FX_ABANK(a2),FX_BBANK(a2)
+                .if     YMXR_MAP
+                move.w  FX_BLOOK+ARMOFF(a2),FX_BLOOK(a2)
+                st      WS_CDIRTY(a0)
+                .endif
+                clr.b   FX_PENDING(a2)
                 clr.b   FX_MARK(a2)
                 moveq   #7,d1
                 and.b   FX_SELECT(a2),d1
@@ -1660,10 +2505,10 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 move.l  d1,FX_KEY(a2)           ; none (ymxr_mone)
 .kt:
                 .endif
-                movea.l FX_FIRST(a2),a1
-                move.l  DT_REPEAT-DT_PAYLOAD(a1),d1
-                cmp.l   DT_ROWS-DT_PAYLOAD(a1),d1
+                move.l  DT_REPEAT-DT_PAYLOAD(a5),d1     ; a5 FX_FIRST
+                cmp.l   DT_ROWS-DT_PAYLOAD(a5),d1
                 bne.w   .back                   ; the source repeats
+                movea.l a5,a1
                 move.b  FX_SHAPE(a2),d4         ; R: the header's for the
                 bmi.w   .back                   ; general handler, and the
                 beq.s   .r                      ; record's for the others
@@ -1718,11 +2563,7 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 addq.l  #1,d0
                 move.l  d0,FX_FHALT(a2)
                 move.l  FX_FIRST(a2),FX_FROM(a2)
-                .if     YMXR_MAP
                 move.b  #MARK_SWITCH,FX_MARK(a2)    ; for a recut (ymxr_bfol)
-                .else
-                move.b  #1,FX_MARK(a2)
-                .endif
 .back:          move.l  a4,d4
                 rts
 
@@ -1800,8 +2641,11 @@ ymxr_mloop:     tst.l   d3
                 divu    d3,d0
                 bvs.s   .wide
                 clr.w   d0
-                swap    d0                      ; D modulo P
-                bra.s   .mod
+                swap    d0                      ; D modulo P, Z where 0
+                beq.s   .back
+                sub.l   d0,d3
+                move.l  d3,d0
+                rts
 .wide:          divu    d5,d0                   ; D over T, and D modulo T:
                 bvs.s   .slow                   ; D modulo P is the first
                 movea.l d0,a1                   ; modulo the loop's rows,
@@ -1826,24 +2670,6 @@ ymxr_mloop:     tst.l   d3
                 move.l  d3,d0
 .back:          rts
 .slow:          ori.b   #1,ccr
-                rts
-
-; d3.l times d1.w into d3.l, in one multiplication where d3 is a word;
-; CS where the product is 2^32 or more. d0 clobbered.
-ymxr_mmul:      move.l  d3,d0
-                swap    d0
-                tst.w   d0
-                bne.s   .high
-                mulu    d1,d3
-                rts
-.high:          mulu    d1,d0
-                swap    d0
-                tst.w   d0
-                bne.s   .far
-                mulu    d1,d3
-                add.l   d0,d3
-                rts
-.far:           ori.b   #1,ccr
                 rts
 
 ; d3.l cycles over L, rounded down, into d3.l: in one division where L is
@@ -1880,9 +2706,12 @@ ymxr_banchor:   cmp.b   #$E0,d2
                 .if     YMXR_MAP
                 move.b  FX_CUT(a3),d0
                 beq.s   .row
-                movem.l d1/a1,-(sp)
-                bsr.w   ymxr_xrows              ; F
-                movem.l (sp)+,d1/a1
+                move.l  a1,-(sp)                ; F out of the cut index,
+                movea.l WS_TUNE(a0),a1          ; as ymxr_xrows reads it
+                adda.l  TF_CUTS(a1),a1
+                lsl.w   #3,d0
+                move.l  -6(a1,d0.w),d0
+                movea.l (sp)+,a1
 .row:
                 .endif
                 move.l  d0,FX_AR(a3)
@@ -1942,6 +2771,26 @@ ymxr_mnear:     tst.w   WS_G(a0)
                 movem.l (sp)+,d2-d4
                 moveq   #-1,d0
                 rts
+
+; q of D cycles where D has a fraction, after a row of pass 3b: d3.l q
+; of the whole cycles, d5.l the whole cycles and d6.w the fraction. Where
+; (q + 1) L is above the whole cycles and at most D, q + 1. Every other
+; register kept.
+ymxr_mqf:       tst.w   d6
+                beq.s   .back
+                movem.l d0-d3,-(sp)
+                move.l  d3,d0
+                addq.l  #1,d0
+                cmp.l   #65535,d0
+                bhi.s   .keep
+                bsr.w   ymxr_mtimes
+                cmp.l   d5,d1
+                bne.s   .keep
+                cmp.w   d6,d2
+                bhi.s   .keep
+                addq.l  #1,12(sp)
+.keep:          movem.l (sp)+,d0-d3
+.back:          rts
 
 ; q of D cycles, d3.l in D and out q, and the near rule (ymxr_mnear):
 ; d0.l -1 where the event is near the start of frame q, and 0 otherwise.
@@ -2077,9 +2926,14 @@ ymxr_mnow:      tst.b   WS_NEARH(a0)
 ; A test of an event near the start of the frame being prepared (#473,
 ; decision 1): bit d1 of WS_NEARM, bit e the halt of effect e and bit 4 +
 ; e its switch. The first bit of a frame writes a branch over the
-; frame's last instruction (play.S, ymxr_clpast) to ymxr_bnmove. d1 kept.
+; frame's last instruction (play.S, ymxr_clpast) to ymxr_bnmove, and
+; clears WS_NEARW, which the rows after it set (effect.S, ENEAR): a
+; switch's test comes before the frame's rows. d1 kept.
 ymxr_bnset:     tst.b   WS_NEARM(a0)
                 bne.s   .set
+                .if     YMXR_DEFER
+                clr.b   WS_NEARW(a0)
+                .endif
                 move.l  a1,-(sp)
                 lea     ymxr_clpast(pc),a1
                 move.l  ymxr_bnbra(pc),(a1)
@@ -2090,9 +2944,12 @@ ymxr_bnset:     tst.b   WS_NEARM(a0)
 ; The frame's end where it has tests of events near its start
 ; (ymxr_bnset): the frame's code, from BS_CODE of the slot a2 to a6, moved
 ; up 6 bytes a test, and the tests at its head, the switches first, each
-; the call of ymxr_pnswitch or ymxr_pnhalt and the effect's offset in
-; ymxr_timers; WS_NEARM cleared and the frame's last instruction written
-; back, then made here.
+; the call of ymxr_pnswitch or ymxr_pnhalt, the test's value and the
+; effect's offset in ymxr_timers. A switch's value is $FF where the
+; frame writes the effect's timer or vector, or tests its halt (#473,
+; decision 28; WS_NEARW), and 0 otherwise; a halt's is the count in the
+; effect's record. WS_NEARM and WS_NEARW cleared and the frame's last
+; instruction written back, then made here.
 ymxr_bnmove:    movem.l d0-d2/a1/a3,-(sp)
                 lea     ymxr_clpast(pc),a1
                 move.l  ymxr_bnend(pc),(a1)
@@ -2115,29 +2972,40 @@ ymxr_bnmove:    movem.l d0-d2/a1/a3,-(sp)
 .next:          dbra    d1,.word
                 lea     BS_CODE(a2),a1
                 .if     YMXR_DEFER
+                moveq   #$0F,d2
+                and.b   d0,d2
+                or.b    d2,WS_NEARW(a0)         ; a halt tested: the switch at once
                 moveq   #4,d1
 .switch:        btst    d1,d0
                 beq.s   .sn
                 move.l  #$4EAC0000+((ymxr_pnswitch-ymxr_bbase)&$FFFF),(a1)+
                 move.w  d1,d2
                 subq.w  #4,d2
+                btst    d2,WS_NEARW(a0)
+                sne     (a1)+
                 lsl.w   #3,d2
-                move.w  d2,(a1)+
+                move.b  d2,(a1)+
 .sn:            addq.w  #1,d1
                 cmp.w   #8,d1
                 bne.s   .switch
                 .endif
                 moveq   #0,d1
+                lea     WS_FX+FX_COUNT(a0),a3
 .halt:          btst    d1,d0
                 beq.s   .hn
                 move.l  #$4EAC0000+((ymxr_pnhalt-ymxr_bbase)&$FFFF),(a1)+
+                move.b  (a3),(a1)+              ; the count
                 move.w  d1,d2
                 lsl.w   #3,d2
-                move.w  d2,(a1)+
-.hn:            addq.w  #1,d1
+                move.b  d2,(a1)+
+.hn:            lea     FX_SIZE(a3),a3
+                addq.w  #1,d1
                 cmp.w   #4,d1
                 bne.s   .halt
                 clr.b   WS_NEARM(a0)
+                .if     YMXR_DEFER
+                clr.b   WS_NEARW(a0)
+                .endif
                 movem.l (sp)+,d0-d2/a1/a3
 ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
                 bra.w   ymxr_clpast+4
@@ -2161,13 +3029,13 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ; threshold of the count appended, FX_PD over P' rounded up: at a call up
 ; to G late a count above it is read after the tick. Otherwise the record
 ; is as the arming left it, and the next advance's pass computes the
-; switch (ymxr_mpf), as at G 0. a3 the record, d6 the effect; d0, d3 to
-; d7, a1, a4 and a5 clobbered.
-ymxr_bnarm:     moveq   #7,d5
-                and.b   FX_ASEL(a3),d5          ; the running prescaler
-                beq.s   .far
-                tst.b   FX_AOK(a3)
+; switch (ymxr_mpf), as at G 0. A branch of the arming enters it, a3 the
+; record and d6 the effect, and it ends at the arming's end
+; (ymxr_armdone): d0, d3 to d7, a1, a4 and a5 clobbered, d1 kept.
+ymxr_bnarm:     tst.b   FX_AOK(a3)
                 beq.s   .far                    ; the anchor unknown
+                moveq   #7,d5                   ; the running prescaler, not
+                and.b   FX_ASEL(a3),d5          ; 0 at an arming
                 moveq   #0,d4
                 move.b  FX_AC(a3),d4
                 subq.b  #1,d4                   ; the count, 256 for 0
@@ -2182,9 +3050,11 @@ ymxr_bnarm:     moveq   #7,d5
                 sub.w   d5,d0
                 cmp.w   d7,d0
                 bcs.s   .far                    ; T less P' below G: the hook
-                move.l  WS_LEFT(a0),d3
-                or.l    #$FF000000,d3
-                add.l   WS_NEXT(a0),d3          ; a
+                move.l  WS_LEFT(a0),d3          ; a: minus the frames to the
+                swap    d3                      ; next event, the low 24 bits
+                ext.w   d3                      ; with the sign of bit 23,
+                swap    d3                      ; and that event's frame
+                add.l   WS_NEXT(a0),d3
                 sub.l   FX_AS(a3),d3            ; r
                 cmp.l   #65535,d3
                 bhi.s   .far
@@ -2194,24 +3064,23 @@ ymxr_bnarm:     moveq   #7,d5
 .c:             sub.l   FX_AO(a3),d3            ; C
                 sub.l   d7,d3                   ; less G
                 ble.s   .exact
-                move.l  d3,d0                   ; C - G modulo T: its high
-                clr.w   d0                      ; word's remainder, then
-                swap    d0                      ; the low word's, where the
-                cmp.w   d4,d0                   ; high word is T or more
-                bcs.s   .one
-                divu    d4,d0
-                move.w  d3,d0
-                bra.s   .rem
-.one:           move.l  d3,d0
-.rem:           divu    d4,d0
-                clr.w   d0
+                move.l  d3,d0                   ; C - G modulo T, in one
+                divu    d4,d0                   ; division where the
+                bvs.s   .two                    ; quotient is a word
+.rem:           clr.w   d0
                 swap    d0
                 beq.s   .exact                  ; a tick at C - G
                 sub.l   d4,d0
                 add.l   d7,d0
                 add.l   d7,d0
                 bpl.s   .exact                  ; the next at most 2 G on
-.far:           rts
+.far:           bra.w   ymxr_armdone
+.two:           clr.w   d0                      ; otherwise the high word's
+                swap    d0                      ; remainder, then the low
+                divu    d4,d0                   ; word's
+                move.w  d3,d0
+                divu    d4,d0
+                bra.s   .rem
 .part:          move.l  d3,d0                   ; L with a fraction
                 movem.l d1-d2,-(sp)
                 bsr.w   ymxr_mtimes             ; d1 its cycles, d2.w the
@@ -2240,15 +3109,22 @@ ymxr_bnarm:     moveq   #7,d5
                 sub.l   d3,d0                   ; PD'
                 bcc.s   .pd
                 neg.l   d0                      ; past the first pass: the
-                movem.l d1/d3/d5,-(sp)          ; loop
-                move.l  FX_AR(a3),d3
-                add.l   a5,d3
-                sub.l   a1,d3                   ; E + 1 - RR
-                move.l  d4,d5
+                movea.l d1,a4                   ; loop, d1 and d3 in a4 and
+                move.l  FX_AR(a3),d1            ; a5, P' in the high word of
+                add.l   a5,d1                   ; d5 and T in the low
+                sub.l   a1,d1
+                movea.l d3,a5
+                move.l  d1,d3                   ; E + 1 - RR
+                swap    d5
+                move.w  d4,d5
                 bsr.w   ymxr_mloop
-                movem.l (sp)+,d1/d3/d5
-                bcc.s   .pd
-.out:           rts
+                bcs.s   .out
+                exg     a4,d1
+                exg     a5,d3
+                clr.w   d5
+                swap    d5
+                bra.s   .pd
+.out:           bra.w   ymxr_armdone
 .early:         neg.l   d3                      ; C - G at most 0: m T less
                 add.l   d3,d0                   ; C - G
                 bcs.s   .out
@@ -2282,7 +3158,7 @@ ymxr_bnarm:     moveq   #7,d5
                 lsl.b   #3,d6
                 move.b  d6,(a6)+                ; the effect's offset
                 move.b  d4,(a6)+                ; the threshold
-                rts
+                bra.w   ymxr_armdone
                 .endif
 
 ; The model at init (ymxr_bring), a6 and a0 the workspace and a3 the
@@ -2292,24 +3168,13 @@ ymxr_bnarm:     moveq   #7,d5
 ; once has a marker before its last row, in the column the handler writes
 ; last; and the next event 65,535 frames past frame 0, the count one more
 ; for frame 0's advance. G, the header's word at 22 up to 32,767, and
-; the wait's bound: 2G and a tick's 75, up to 65,535 MFP cycles, at 6.75
-; MFP cycles a pass of the shorter loop (ymxr_pnhalt), and the tests and
-; their counts clear (#473, decision 1). d0 to d2 and a1 to a3 clobbered.
+; the tests and their counts clear (#473, decision 1). d0 to d2 and a1 to a3 clobbered.
 ymxr_minit:     moveq   #0,d0
                 move.w  22(a3),d0               ; G
                 cmp.w   #32767,d0
                 bls.s   .g
                 move.w  #32767,d0
 .g:             move.w  d0,WS_G(a0)
-                beq.s   .gb
-                add.l   d0,d0
-                add.l   #75,d0
-                cmp.l   #65535,d0
-                bls.s   .gw
-                move.l  #65535,d0
-.gw:            mulu    #9710,d0                ; 65,536 over 6.75
-                swap    d0
-.gb:            move.w  d0,WS_GB(a0)
                 clr.l   WS_NEARM(a0)            ; the tests and the counts
                 clr.l   WS_NACT(a0)
                 lea     ymxr_clpast(pc),a1
@@ -2391,13 +3256,13 @@ ymxr_minit:     moveq   #0,d0
 ymxr_btest:     move.w  d4,d5
                 add.w   d5,d5
                 add.w   d5,d5
-                move.l  .tests(pc,d5.w),(a6)+
+                move.l  ymxr_btests(pc,d5.w),(a6)+
                 move.l  a6,d5
                 subq.l  #2,d5                   ; the length's byte
                 rts
 ; Each effect's timer: its control register, as ymxr_timers lists it, a
 ; byte for the length and the timer's bits.
-.tests:         dc.w    $FA19,$000F
+ymxr_btests:    dc.w    $FA19,$000F
                 dc.w    $FA1D,$000F
                 dc.w    $FA1B,$000F
                 dc.w    $FA1D,$00F0             ; Timer C's, bits 6 to 4
@@ -2416,10 +3281,12 @@ ymxr_btlen:     move.l  a1,-(sp)
 ; The tests of ymxr_bxsel where a recut joins the list: a branch to \1
 ; where the recut and the running cut are of cut 0, and where the recut's
 ; class has a writer without a testing entry. d0 clobbered.
+                .if     (FX_CUT&1)|(FX_CRUN-FX_CUT-1)
+                .error  "FX_CUT and FX_CRUN are not one word"
+                .endif
                 .macro  BXROOM  res
-                move.b  FX_CRUN(a3),d0
-                or.b    FX_CUT(a3),d0
-                beq.s   \res                    ; cut 0 to cut 0
+                tst.w   FX_CUT(a3)              ; the recut's and the
+                beq.s   \res                    ; running cut, cut 0
                 move.b  FX_SHAPE(a3),d0
                 cmp.b   #4,d0
                 blt.s   \res                    ; not a counted kind
@@ -2434,6 +3301,52 @@ ymxr_btlen:     move.l  a1,-(sp)
 .day\~:
                 .endm
 
+; BXROOM and the class of the recut (JCLASS) in d0 in one pass over the
+; record's fields.
+                .macro  BXJOIN  res
+                tst.w   FX_CUT(a3)              ; the recut's and the
+                beq.s   \res                    ; running cut, cut 0
+                moveq   #7,d0
+                move.b  FX_SHAPE(a3),d1
+                cmp.b   #4,d1
+                blt.s   \res                    ; not a counted kind
+                tst.b   FX_RUN(a3)
+                bne.s   .jd\~                   ; a mapping's: ymxr_pxk
+                cmp.b   #4,d1
+                beq.s   .jk\~
+                cmp.b   #7,d1
+                bne.s   .jd\~
+.jk\~:          tst.b   FX_BLOOK(a3)            ; the lookup instance moves
+                bne.s   \res                    ; to cnt
+                .if     YMXR_DEFER
+                tst.b   FX_PENDING(a3)
+                bne.s   .jd\~                   ; ymxr_bxrecut
+                .endif
+                moveq   #-1,d0                  ; cnt: ymxr_blcnt
+.jd\~:
+                .endm
+
+; The class of a recut that joins the list, past BXROOM, in d0: -1, cnt,
+; where ymxr_brecut's .listed calls ymxr_blcnt, a shape of 4 or 7 through
+; the identity without a deferred start pending; and 7 otherwise, where
+; ymxr_brecut dispatches the recut. BXROOM has left a shape of 4 or more
+; and the lookup instance clear on shapes 4 and 7 through the identity.
+                .macro  JCLASS
+                moveq   #7,d0
+                .if     YMXR_DEFER
+                tst.b   FX_PENDING(a3)
+                bne.s   .jw\~                   ; ymxr_bxrecut
+                .endif
+                tst.b   FX_RUN(a3)
+                bne.s   .jw\~                   ; a mapping's: ymxr_pxk
+                cmp.b   #4,FX_SHAPE(a3)
+                beq.s   .jc\~
+                cmp.b   #7,FX_SHAPE(a3)
+                bne.s   .jw\~
+.jc\~:          moveq   #-1,d0                  ; cnt: ymxr_blcnt
+.jw\~:
+                .endm
+
 ; The frame being prepared less s, s the frame of the start the record a3
 ; follows (FX_FSTART, s + 1), in d1: n is the frame of the next event
 ; (WS_NEXT) plus the low 24 bits of WS_LEFT, minus the frames to it, at a
@@ -2444,6 +3357,30 @@ ymxr_btlen:     move.l  a1,-(sp)
                 add.l   WS_NEXT(a0),d1          ; n
                 sub.l   FX_FSTART(a3),d1
                 addq.l  #1,d1
+                .endm
+
+; XC_FAR is 1 where the last entry of FX_XC is more than 127 bytes past
+; the record's first byte, as in the record of a core with the deferred
+; start and the lookup. The indexed mode d8(An,Xn) has a displacement of
+; -128 to 127, and rmac assembles a displacement past that range as its
+; low byte without an error, so there the writes of an entry (ymxr_bxsel,
+; ymxr_bxrun) move a3 to FX_XC and back.
+XC_FAR          equ     (FX_XC+XN_MOST-1)>127
+
+; The delta d1, 0 to 15, of the entry d0 of the list of the record a3,
+; entry 1 or later, into its nibble of FX_XDD: entries 1, 3 and 5 write
+; the high nibble of their byte and clear the low one, and entries 2, 4
+; and 6 add the low nibble. \base is the offset of a3 in the record, 0,
+; or FX_XC where XC_FAR is 1. d0 and d1 clobbered.
+                .macro  XNIB    base
+                subq.b  #1,d0                   ; the byte, and the nibble
+                lsr.b   #1,d0
+                bcs.s   .lo\~
+                lsl.b   #4,d1
+                move.b  d1,FX_XDD-\base(a3,d0.w)
+                bra.s   .nb\~
+.lo\~:          or.b    d1,FX_XDD-\base(a3,d0.w)
+.nb\~:
                 .endm
 
 ; The recuts of a followed source (#473, decision 18), at a recut
@@ -2464,23 +3401,18 @@ ymxr_btlen:     move.l  a1,-(sp)
 ; FX_XR $FF. A first recut 65,536 frames or more past the start ends the
 ; following, FX_MARK 0, and the select keeps its value. A later entry is
 ; a recut whose writer reads the timer at play (BTEST), which ymxr_bxsel
-; leaves to the list where the list has room, its frame less s written
-; there. a3 the record; d0, d1 and a4 clobbered.
+; appends where the list has room. a3 the record; d0, d1 and a4
+; clobbered.
 ymxr_bfol:      move.b  FX_MARK(a3),d0
                 ble.s   .out                    ; a start's control byte
                 cmp.b   #MARK_RECUTS,d0
-                beq.s   .add                    ; a later entry (ymxr_bxsel)
+                beq.s   .out                    ; listed (ymxr_bxsel)
+                cmp.b   #MARK_STOP,d0           ; stopped, halted, or a row
+                bcc.s   .out                    ; of pass 3b (ymxr_mnew)
                 movea.l FX_FIRST(a3),a4
                 cmpa.l  FX_FROM(a3),a4
                 beq.s   .on
 .out:           rts                             ; another source's start
-.add:           moveq   #0,d0                   ; the entry's kept cut, after
-                move.b  FX_XN(a3),d0            ; its frame less s
-                bmi.s   .out                    ; a start in its frame
-                and.b   #XN_LIST-1,d0           ; a start's recuts
-                move.b  FX_CUT(a3),FX_XC(a3,d0.w)
-                addq.b  #1,FX_XN(a3)
-                rts
 .on:
                 .if     YMXR_DEFER
                 cmp.b   #MARK_SWITCH,d0
@@ -2489,6 +3421,7 @@ ymxr_bfol:      move.b  FX_MARK(a3),d0
                 addq.l  #1,d1                   ; and P0: AS + 1, AO and AR
                 move.l  d1,FX_FSTART(a3)
                 move.l  FX_AO(a3),FX_FPH(a3)
+                clr.w   FX_FPHF(a3)
                 move.l  FX_AR(a3),d1
                 not.l   d1
                 move.l  d1,FX_FSTOP(a3)
@@ -2503,9 +3436,8 @@ ymxr_bfol:      move.b  FX_MARK(a3),d0
                 rts
 .first:         subq.b  #1,d0
                 bne.s   .again
-                .if     YMXR_DEFER
                 clr.l   FX_FPH(a3)              ; a start's: tick 0 at its
-                .endif                          ; play call
+                clr.w   FX_FPHF(a3)             ; play call
                 moveq   #0,d0                   ; the cut whose F
                 cmp.b   #4,FX_SHAPE(a3)         ; is P0 on rule 1's shapes,
                 blt.s   .row                    ; and cut 0, row 0, below
@@ -2536,15 +3468,19 @@ ymxr_bfol:      move.b  FX_MARK(a3),d0
                 st      FX_XR(a3)
                 move.l  (sp)+,d1
 .listed:        move.b  #MARK_RECUTS,FX_MARK(a3)
-                move.w  d1,FX_XD(a3)            ; the first entry
+                move.w  d1,FX_XD(a3)            ; the first entry, and the
+                move.w  d1,FX_XE(a3)            ; last
                 move.b  FX_CUT(a3),FX_XC(a3)
                 move.b  #1,FX_XN(a3)
                 rts
 
 ; The select a recut reads where the record a3 lists recuts (effect.S,
-; _xunset), d2 the row's control byte, in d0: 7 where the recut joins the
-; list, its frame less s in the next entry and its writer reading the
-; timer at play; otherwise the list resolved first (ymxr_bres), and the
+; _xunset), d2 the row's control byte, in d0. Where the recut joins the
+; list, its frame less s goes into FX_XE and the frames past the last
+; entry into the entry's nibble of FX_XDD, its kept cut into the entry of
+; FX_XC, and its writer reads the timer at play; d0 is then -1 where cnt
+; recuts the source (ymxr_blcnt), and 7 where ymxr_brecut dispatches the
+; recut. Otherwise the list is resolved first (ymxr_bres), and d0 is the
 ; select in the record, in d3 too where the row resets the timer, as the
 ; select before the reset. A resolve comes first where the row resets the
 ; timer, whose stop the frame's code makes before the recut; where the
@@ -2553,32 +3489,21 @@ ymxr_bfol:      move.b  FX_MARK(a3),d0
 ; class has a writer without a testing entry: a source of shape below 4,
 ; and the lookup instance of a source of shape 4 or 7 through the
 ; identity, which moves to cnt (ymxr_brecut, .fmove); 65,536 frames or
-; more past the start; and after another source's start. A start the
-; model has not read, FX_XN XN_START, on a running timer becomes a list
-; where the recut joins it (decision 19, lazy-events.md): s + 1 into
-; FX_FSTART, its first row into FX_FROM where FX_FROM is another row,
-; with FX_FSTOP below 0 (ymxr_mrows), its cut into FX_XR, and XN_LIST
-; into FX_XN, which the resolve reads as the start (ymxr_bres). A start
-; on a stopped timer, select 0, resolves first. d1 clobbered.
+; more past the start, or 16 or more past the last entry; and after
+; another source's start. A start the model has not read, FX_XN
+; XN_START, on a running timer becomes a list where the recut joins it
+; (decision 19, lazy-events.md): s + 1 into FX_FSTART, its first row
+; into FX_FROM where FX_FROM is another row, with FX_FSTOP below 0
+; (ymxr_mrows), its cut into FX_XR, and XN_LIST plus the entry into
+; FX_XN, which the resolve reads as the start (ymxr_bres). A start on a
+; stopped timer, select 0, resolves first. d1 clobbered.
 ymxr_bxsel:     move.l  FX_FIRST(a3),d0
                 cmp.l   FX_FROM(a3),d0
                 bne.w   .other                  ; another source's start, or
                 tst.b   d2                      ; a start not read
                 bpl.s   .open
                 btst    #6,d2
-                bne.s   .res                    ; the timer's reset
-.open:          cmp.b   #XN_MOST,FX_XN(a3)
-                bcc.w   .full                   ; full, or a start not read
-.room:          BXROOM  .res
-                XDAY
-                cmp.l   #65535,d1
-                bhi.s   .res
-                moveq   #XN_LIST-1,d0           ; the entry's frame less s
-                and.b   FX_XN(a3),d0            ; (ymxr_bfol)
-                add.w   d0,d0
-                move.w  d1,FX_XD(a3,d0.w)
-                moveq   #7,d0
-                rts
+                beq.s   .open                   ; and the timer's reset:
 .res:           bsr.w   ymxr_bres
                 move.b  FX_SELECT(a3),d0
                 tst.b   d2
@@ -2587,24 +3512,45 @@ ymxr_bxsel:     move.l  FX_FIRST(a3),d0
                 beq.s   .kept
                 move.b  d0,d3                   ; the select before the reset
 .kept:          rts
+.open:          move.b  FX_XN(a3),d1
+                bmi.w   .raw                    ; a start not read
+                and.b   #XN_LIST-1,d1           ; the entries, also of a
+                cmp.b   #XN_MOST,d1             ; start's recuts
+                bcc.s   .res                    ; full
+                BXJOIN  .res
+                swap    d0                      ; the class in the high word
+                XDAY
+                cmp.l   #65535,d1
+                bhi.s   .res
+                sub.w   FX_XE(a3),d1            ; the frames past the last
+                cmp.w   #15,d1                  ; entry
+                bhi.w   .res
+                add.w   d1,FX_XE(a3)            ; the last entry's frame
+                move.w  #XN_LIST-1,d0           ; less s
+                and.b   FX_XN(a3),d0
+                .if     XC_FAR
+                lea     FX_XC(a3),a3            ; a3 at FX_XC
+                move.b  FX_CUT-FX_XC(a3),0(a3,d0.w) ; the entry's kept cut
+                XNIB    FX_XC
+                lea     -FX_XC(a3),a3
+                .else
+                move.b  FX_CUT(a3),FX_XC(a3,d0.w)   ; the entry's kept cut
+                XNIB    0
+                .endif
+                addq.b  #1,FX_XN(a3)
+                swap    d0
+                rts
 .other:         tst.b   FX_XN(a3)
-                bpl.s   .res                    ; another source's start
+                bpl.s   .hres                   ; another source's start
                 cmp.l   FX_XD(a3),d0            ; a start not read: its
-                bne.s   .res                    ; first row in FX_XD
+                bne.s   .hres                   ; first row in FX_XD
                 tst.b   d2
                 bpl.s   .from
                 btst    #6,d2
-                bne.s   .res                    ; the timer's reset
+                bne.s   .hres                   ; the timer's reset
 .from:          move.l  d0,FX_FROM(a3)          ; its first row, and no stop
                 st      FX_FSTOP(a3)            ; row yet (ymxr_mrows)
                 bra.s   .head
-.full:          move.b  FX_XN(a3),d1
-                bmi.s   .raw                    ; a start not read
-                cmp.b   #XN_LIST,d1
-                bcs.s   .res                    ; full
-                cmp.b   #XN_LIST+XN_MOST,d1
-                bcs.w   .room                   ; a start's recuts
-                bra.s   .res                    ; full
 .raw:           cmp.l   FX_XD(a3),d0            ; its first row in FX_FROM
                 beq.s   .head
 .hres:          bra.w   .res
@@ -2625,9 +3571,11 @@ ymxr_bxsel:     move.l  FX_FIRST(a3),d0
                 bhi.w   .res
                 move.l  d0,FX_FSTART(a3)
                 move.b  FX_CRUN(a3),FX_XR(a3)   ; row F the first tick reads
-                move.w  d1,FX_XD(a3)            ; the recut's frame less s
-                move.b  #XN_LIST,FX_XN(a3)
-                moveq   #7,d0
+                move.w  d1,FX_XD(a3)            ; the recut's frame less
+                move.w  d1,FX_XE(a3)            ; s, first and last, and
+                move.b  FX_CUT(a3),FX_XC(a3)    ; its kept cut
+                move.b  #XN_LIST+1,FX_XN(a3)
+                JCLASS
                 rts
 
 ; A select the row writes without a start where the record a3 lists
@@ -2636,32 +3584,43 @@ ymxr_bxsel:     move.l  FX_FIRST(a3),d0
 ; longer (rule 3 of stage 2c): the list gains an entry XC_SELECT. A
 ; select of 0 stops the timer, and the list is resolved, for the running
 ; cut, as at a stop; so it is where the list is full, 65,536 frames or
-; more past the start, and after another source's start. The recuts of
+; more past the start or 16 or more past the last entry, and after
+; another source's start. The recuts of
 ; a start the model has not read, XN_LIST plus the entries (ymxr_bxsel),
 ; are a list as any other. d1 kept; d0 clobbered.
 ymxr_bxrun:     move.l  FX_FIRST(a3),d0
                 cmp.l   FX_FROM(a3),d0
-                bne.w   ymxr_bres               ; another source's start
+                bne.s   ymxr_bres               ; another source's start
                 tst.b   d1
-                beq.w   ymxr_bres               ; a stop
+                beq.s   ymxr_bres               ; a stop
                 moveq   #XN_LIST-1,d0
                 and.b   FX_XN(a3),d0            ; the entries
                 cmp.b   #XN_MOST,d0
-                bcc.w   ymxr_bres               ; full
+                bcc.s   ymxr_bres               ; full
                 move.l  d1,-(sp)
                 XDAY
                 cmp.l   #65535,d1
                 bhi.s   .far
+                sub.w   FX_XE(a3),d1            ; the frames past the last
+                cmp.w   #15,d1                  ; entry
+                bhi.s   .far
+                add.w   d1,FX_XE(a3)
                 moveq   #XN_LIST-1,d0
                 and.b   FX_XN(a3),d0
+                .if     XC_FAR
+                lea     FX_XC(a3),a3            ; a3 at FX_XC
+                move.b  #XC_SELECT,0(a3,d0.w)
+                XNIB    FX_XC
+                lea     -FX_XC(a3),a3
+                .else
                 move.b  #XC_SELECT,FX_XC(a3,d0.w)
-                add.w   d0,d0
-                move.w  d1,FX_XD(a3,d0.w)
+                XNIB    0
+                .endif
                 addq.b  #1,FX_XN(a3)
                 move.l  (sp)+,d1
                 rts
 .far:           move.l  (sp)+,d1
-                bra.w   ymxr_bres
+                                        ; ymxr_bres follows
 
 ; The frames past the last entry a resolve steps k across, at most
 ; (ymxr_bres): past them one division needs fewer cycles.
@@ -2706,7 +3665,9 @@ XD_STEPS        equ     4
 ; has not read, XN_LIST plus the entries (ymxr_bxsel), T is computed
 ; first, for the select and the count as ymxr_mone computes it under
 ; FX_KEY, and FPH is 0, as ymxr_bfol writes it for the first entry of a
-; start's following. Every register kept.
+; start's following. Each entry's frame less s goes first into a word on
+; the stack: FX_XD plus the nibbles of FX_XDD up to the entry. Every
+; register kept.
 ymxr_bres:      movem.l d0-d7/a1-a2/a4-a5,-(sp)
                 move.l  FX_FIRST(a3),d0
                 tst.b   FX_XN(a3)
@@ -2746,17 +3707,36 @@ ymxr_bstl       equ     *
                 move.w  #256,d2
 .tcount:        mulu    d2,d1
                 move.w  d1,FX_T(a3)
-.tkey0:
-                .if     YMXR_DEFER
-                clr.l   FX_FPH(a3)              ; tick 0 at its play call
-                .endif
-.tkey:          moveq   #-1,d4                  ; L over T: Lq at 4(sp), -1
-                move.l  d4,-(sp)                ; before its division, and
-                move.l  d4,-(sp)                ; Lr.f at (sp)
-                moveq   #XN_LIST-1,d6
+.tkey0:         clr.l   FX_FPH(a3)              ; tick 0 at its play call
+                clr.w   FX_FPHF(a3)
+.tkey:          lea     -2*XN_MOST(sp),sp       ; each entry's frame
+                movea.l sp,a4                   ; less s, a word, out of
+                moveq   #XN_LIST-1,d6           ; FX_XD and the nibbles
                 and.b   FX_XN(a3),d6
                 subq.w  #1,d6                   ; the entries less 1
-                lea     FX_XD(a3),a4
+                move.w  FX_XD(a3),d0
+                move.w  d0,(a4)+
+                move.w  d6,d1
+                beq.s   .unp
+                lea     FX_XDD(a3),a5
+                moveq   #0,d2
+.un:            move.b  (a5),d2
+                lsr.b   #4,d2                   ; the high nibble
+                add.w   d2,d0
+                move.w  d0,(a4)+
+                subq.w  #1,d1
+                beq.s   .unp
+                moveq   #15,d2
+                and.b   (a5)+,d2                ; the low nibble
+                add.w   d2,d0
+                move.w  d0,(a4)+
+                subq.w  #1,d1
+                bne.s   .un
+.unp:           movea.l sp,a4
+                moveq   #-1,d4                  ; L over T: Lq at 4(sp), -1
+                move.l  d4,-(sp)                ; before its division, and
+                move.l  d4,-(sp)                ; Lr.f at (sp)
+                movea.l d4,a2                   ; kq, -1 before a division
                 lea     FX_XC(a3),a5
                 move.l  FX_FSTOP(a3),d5         ; P, P0 at first: in
                 not.l   d5                      ; FX_FSTOP complemented, or
@@ -2785,7 +3765,8 @@ ymxr_bstl       equ     *
                 beq.s   .p0
                 bsr.w   ymxr_xrows              ; F (cut.S)
                 move.l  d0,d5
-.p0:            movea.w #-1,a2                  ; kq, -1 before a division
+.p0:            movea.l WS_TUNE(a0),a1          ; the cut index
+                adda.l  TF_CUTS(a1),a1
 .entry:         moveq   #0,d0
                 move.w  (a4)+,d0                ; d, the frames less s
                 move.l  a2,d1
@@ -2835,9 +3816,7 @@ ymxr_bstl       equ     *
                 moveq   #0,d2                   ; f
                 bra.s   .y
 .frac:          bsr.w   ymxr_mtimes             ; d L and f
-.y:
-                .if     YMXR_DEFER
-                move.l  FX_FPH(a3),d3           ; Y, d L - FPH
+.y:             move.l  FX_FPH(a3),d3           ; Y, d L - FPH
                 beq.s   .yt
                 bmi.s   .early
                 sub.l   d3,d1
@@ -2845,10 +3824,12 @@ ymxr_bstl       equ     *
                 moveq   #0,d3                   ; Y below 0: k 0
                 bra.w   .lost
 .early:         sub.l   d3,d1
-                bcs.s   .yt
+                bcs.s   .yf
                 moveq   #-1,d1                  ; Y 2^32 or more
                 bra.w   .wide
-                .endif
+.yf:            sub.w   FX_FPHF(a3),d2          ; and FPH's fraction after
+                bcc.s   .yt                     ; a row of pass 3b
+                subq.l  #1,d1
 .yt:            moveq   #0,d3
                 move.w  FX_T(a3),d3
                 swap    d1
@@ -2889,11 +3870,13 @@ ymxr_bstl       equ     *
 .live:          cmp.b   #XC_SELECT,d0
                 beq.s   .next                   ; a select on a counting timer
                 move.b  d0,FX_CRUN(a3)          ; the recut, left in
-                move.l  FX_ROWS(a3),d1
-                subq.l  #1,d1                   ; L', R - 1 under cut 0
-                tst.b   d0                      ; and F', row 0
-                beq.s   .rows
-                bsr.w   ymxr_xrows              ; F' and L' (cut.S)
+                beq.s   .whole
+                lsl.w   #3,d0                   ; F' and L' out of the cut
+                move.l  -2(a1,d0.w),d1          ; index at a1, as
+                move.l  -6(a1,d0.w),d0          ; ymxr_xrows reads them
+                bra.s   .rows
+.whole:         move.l  FX_ROWS(a3),d1
+                subq.l  #1,d1                   ; L', R - 1 under cut 0, and
 .rows:          move.l  d5,d2
                 add.l   d3,d2                   ; p
                 cmp.l   d0,d2
@@ -2917,9 +3900,11 @@ ymxr_bstl       equ     *
                 moveq   #0,d0
                 move.w  FX_T(a3),d0
                 bsr.w   ymxr_mfq                ; k
+                movea.l WS_TUNE(a0),a1          ; the cut index again
+                adda.l  TF_CUTS(a1),a1          ; (ymxr_mfq)
 .lost:          movea.w #-1,a2                  ; kq and r.f unknown
                 bra.w   .k
-.done:          addq.l  #8,sp                   ; L over T
+.done:          lea     8+(2*XN_MOST)(sp),sp    ; L over T, the frames
                 move.l  (sp)+,d2                ; n
                 tst.l   d4
                 bne.s   .follow
@@ -2946,9 +3931,7 @@ ymxr_bstl       equ     *
                 bra.s   .ph
 .low:           move.l  d4,d3
                 mulu    d0,d3
-.ph:
-                .if     YMXR_DEFER
-                move.l  FX_FPH(a3),d0           ; + FPH
+.ph:            move.l  FX_FPH(a3),d0           ; + FPH
                 beq.s   .dl
                 bmi.s   .before
                 add.l   d0,d3
@@ -2956,8 +3939,9 @@ ymxr_bstl       equ     *
                 bra.s   .dl
 .before:        add.l   d0,d3
                 bcc.s   .zero                   ; D below 0
-                .endif
-.dl:            tst.w   WS_G(a0)
+.dl:            move.l  d3,d5                   ; D and its fraction
+                move.w  FX_FPHF(a3),d6          ; (ymxr_mqf)
+                tst.w   WS_G(a0)
                 bne.w   .near
                 moveq   #0,d0                   ; q, D over L rounded down,
                 move.w  WS_LW(a0),d0            ; in one division where L is
@@ -2973,6 +3957,7 @@ ymxr_bstl       equ     *
 .slow:          cmp.l   WS_L(a0),d3
                 bcs.s   .zero
 .mfq:           bsr.w   ymxr_mfq
+                bsr.w   ymxr_mqf
                 bra.s   .got
 .far:           move.l  #$7FFF0000,d3
                 bra.s   .got
@@ -2986,14 +3971,14 @@ ymxr_bstl       equ     *
                 move.l  d3,FX_FHALT(a3)
                 move.b  #3,FX_MARK(a3)
                 cmp.l   d2,d3
-                bgt.w   .event
+                bgt.s   .event
 .hnow:          move.l  d3,d0                   ; its test where it is near
                 sub.l   d2,d0                   ; frame n (#473, decision 1)
                 move.l  a3,d1
                 bsr.w   ymxr_mhnow
                 clr.b   FX_SELECT(a3)           ; the halt in frame n or
-                clr.b   FX_MARK(a3)             ; before it
-                bra.w   .out
+                bset    #4,FX_MARK(a3)          ; before it, MARK_DONE
+                bra.s   .out
 .near:          move.l  a1,-(sp)                ; q by the near rule
                 bsr.w   ymxr_mqn
                 movea.l (sp)+,a1
@@ -3062,303 +4047,6 @@ ymxr_brest:     bsr.w   ymxr_bres
 .out:           rts
                 .endif
 
-; A start in frame n - 1 of a source that plays once, whose row resets
-; the timer and the place, followed from it: the record a2 (ymxr_mfol),
-; and with the lookup at the first read, n then s + 1 in FX_FSTART
-; (ymxr_bres).
-; FX_T is T, the prescaler times the count. The row that stops the timer
-; is R - 1, or where WS_EARLY is set a marker before it (ymxr_mrows,
-; which reads FX_FSTOP where FX_FROM is the source's first row, and R is
-; that row + 1), and under a cut 1 to 127 the counted kind's row L,
-; where R is L - F + 1 and FX_FSTOP is then below 0; its tick is D = R T
-; past the start's play call, and the halt is in the first frame whose
-; play call comes after it, n + q with q D over L rounded down
-; (ymxr_mfq). FX_T, FX_RLIM, FX_RQ and FX_Q keep their values while the
-; select and the count are those of FX_KEY: an R of at most FX_RLIM
-; halts in frame n, and an R of FX_RQ in frame n + FX_Q, without D.
-; Where WS_EARLY is clear, init writes a nop in place of the branch to
-; the marker's test (ymxr_minit). The routine jumps to a5 with q in d3.l
-; and FX_FROM the source's first row; or to a4 where the start ends the
-; following: the timer stopped after the row, or the halt in frame n,
-; which sets the select to 0. FX_MARK is then 0. A D of 2^32 cycles or
-; more, a halt 1,747 seconds past the start at the least, is $7FFF0000
-; frames, as in ymxr_mfq, and the select keeps its value; only a source
-; of one column past 83,886 rows at the longest period has such a D
-; (SPEC.md 8.8). Where G is not 0, q comes by the near rule
-; (ymxr_mnear), the record's bit of WS_NEARH is set where the halt is near
-; the start of its frame and clear otherwise, and FX_RLIM and FX_RQ keep
-; an R whose halt is not near (#473, decision 1). d0, d1, d3 and a1
-; clobbered.
-ymxr_mone:      tst.b   WS_NEARH(a0)
-                beq.s   .key0
-                move.l  a2,d1
-                bsr.w   ymxr_meff
-                bclr    d1,WS_NEARH(a0)
-.key0:          move.l  (a2),d0                 ; the select and the count
-                and.l   #$FFFF00,d0             ; against FX_KEY
-                cmp.l   FX_KEY(a2),d0
-                bne.s   .key
-.rows:          movea.l FX_FIRST(a2),a1         ; R in the header of the
-                tst.b   FX_SHAPE(a2)            ; general handler's source
-                bne.s   .shaped
-                move.l  DT_ROWS-DT_PAYLOAD(a1),d3
-ymxr_mrow       equ     *                       ; bra.s .marker where
-.last:          nop                             ; WS_EARLY is set (ymxr_minit)
-.lim:           cmp.l   FX_RLIM(a2),d3
-                ble.s   .now                    ; at most FX_RLIM
-                cmp.l   FX_RQ(a2),d3
-                bne.s   .full
-                move.l  a1,FX_FROM(a2)          ; FX_RQ
-                moveq   #0,d3
-                move.b  FX_Q(a2),d3
-                jmp     (a5)
-.now:           clr.b   FX_SELECT(a2)           ; the halt in frame n
-.off:           clr.b   FX_MARK(a2)
-                jmp     (a4)
-.key:           moveq   #7,d1                   ; T for the new key: the
-                and.b   FX_SELECT(a2),d1        ; prescaler times the count
-                beq.s   .off                    ; the timer stopped
-                move.l  d0,FX_KEY(a2)
-                moveq   #-1,d0                  ; none yet
-                move.l  d0,FX_RLIM(a2)
-                move.l  d0,FX_RQ(a2)
-                moveq   #0,d0
-                add.w   d1,d1
-                lea     ymxr_mpre-2(pc),a1
-                move.w  (a1,d1.w),d1            ; the prescaler
-                move.b  FX_COUNT(a2),d0         ; the count, 0 for 256
-                bne.s   .count
-                move.w  #256,d0
-.count:         mulu    d0,d1
-                move.w  d1,FX_T(a2)
-                bra.s   .rows
-.shaped:        move.l  FX_ROWS(a2),d3
-                .if     YMXR_MAP
-                tst.b   FX_CRUN(a2)
-                bne.w   .cut
-                .endif
-                bra.s   .last
-ymxr_mmarker    equ     *
-.marker:        subq.l  #1,d3                   ; R - 1, or a marker before
-                bsr.w   ymxr_mrows              ; it
-                movea.l FX_FIRST(a2),a1
-                move.l  d3,FX_FSTOP(a2)
-                move.l  a1,FX_FROM(a2)
-                addq.l  #1,d3
-                bra.s   .lim
-.full:          move.l  a1,FX_FROM(a2)
-                movea.l d3,a1                   ; R
-                moveq   #0,d1
-                move.w  FX_T(a2),d1
-                move.l  d3,d0                   ; D = R T
-                swap    d0
-                tst.w   d0
-                beq.s   .word
-                mulu    d1,d0
-                swap    d0
-                tst.w   d0
-                bne.s   .far                    ; 2^32 cycles or more
-                mulu    d1,d3
-                add.l   d0,d3
-                bcc.s   .tq
-.far:           move.l  #$7FFF0000,d3
-                jmp     (a5)
-.word:          mulu    d1,d3
-.tq:            tst.w   WS_G(a0)
-                bne.w   .near
-                moveq   #0,d0                   ; q, D over L rounded down: a
-                move.w  WS_LW(a0),d0            ; whole L below 65,536
-                beq.s   .slow                   ; divides D
-                cmp.l   d0,d3
-                bcs.s   .rlim                   ; D below L
-                move.l  d3,d1
-                divu    d0,d1
-                bvs.s   .mfq
-                moveq   #0,d3
-                move.w  d1,d3
-                bra.s   .rq
-.slow:          cmp.l   WS_L(a0),d3
-                bcs.s   .rlim                   ; D below L
-.mfq:           move.l  a1,-(sp)                ; and otherwise ymxr_mfq
-                bsr.w   ymxr_mfq
-                movea.l (sp)+,a1
-                tst.l   d3
-                beq.s   .rlim
-.rq:            cmp.l   #255,d3                 ; R and q, the last so far,
-                bhi.s   .later                  ; where q is a byte
-                move.l  a1,FX_RQ(a2)
-                move.b  d3,FX_Q(a2)
-.later:         jmp     (a5)
-.rlim:          move.l  a1,FX_RLIM(a2)          ; the largest R so far
-                bra.w   .now
-.near:          move.l  a1,-(sp)                ; R
-                bsr.w   ymxr_mqn
-                movea.l (sp)+,a1
-                tst.l   d0
-                beq.s   .nf
-                move.l  a2,d1                   ; near the start of its frame
-                bsr.w   ymxr_mhset
-                tst.l   d3
-                bne.s   .later
-                bra.w   .now
-.nf:            tst.l   d3
-                beq.s   .rlim
-                bra.w   .rq
-                .if     YMXR_MAP
-.cut:           cmp.b   #4,FX_SHAPE(a2)         ; under a cut 1 to 127 the
-                blt.w   .last                   ; counted kind, from row F to
-                moveq   #0,d1                   ; the tick that reads row L:
-                move.b  FX_CRUN(a2),d1          ; R is L - F + 1 (cut.S)
-                movea.l WS_TUNE(a0),a1
-                adda.l  TF_CUTS(a1),a1
-                lsl.w   #3,d1
-                move.l  -2(a1,d1.w),d3          ; L
-                sub.l   -6(a1,d1.w),d3          ; less F
-                addq.l  #1,d3
-                movea.l FX_FIRST(a2),a1
-                st      FX_FSTOP(a2)            ; below 0: ymxr_mrows scans
-                bra.w   .lim
-                .endif
-
-; The prescaler of each select, 1 to 7.
-ymxr_mpre:      dc.w    4,10,16,50,64,100,200
-
-; The row whose tick stops the timer of the source the record a2 starts
-; at row 0, where WS_EARLY is set (ymxr_mone), d3.l R - 1 on entry, a1
-; FX_FIRST, and on return the row: R - 1 for a counted source; and
-; otherwise the first row whose marker is set, in the column the handler
-; writes last, FX_FSTOP where the following before is of this source and
-; FX_FSTOP is 0 or more: a start under a cut, the list of recuts and its
-; resolve write it below 0 (ymxr_mone, ymxr_bfol, ymxr_bres), and init
-; writes 0 into FX_FROM (SPEC.md 3.2.2). d0.w kept; d1 and a1 clobbered.
-ymxr_mrows:     moveq   #0,d1
-                move.b  FX_SHAPE(a2),d1
-                cmp.b   #3,d1
-                bhi.s   .done                   ; counted
-                tst.b   d1
-                beq.s   .marked                 ; the general handler
-                lsl.w   #2,d1                   ; two or three columns: the
-                movea.l FX_FIRST-4(a2,d1.w),a1  ; place of the last
-.marked:        move.l  FX_FIRST(a2),d1
-                cmp.l   FX_FROM(a2),d1
-                bne.s   .scan
-                move.l  FX_FSTOP(a2),d3
-                bmi.s   .scan
-.done:          rts
-.scan:          move.l  a1,-(sp)                ; row 0
-                move.l  a1,d1
-                btst    #0,d1
-                beq.s   .even
-                tst.b   (a1)+                   ; at an odd address, alone
-                bmi.s   .found
-.even:          move.l  #$80808080,d3           ; the marker of four rows a
-.long:          move.l  (a1)+,d1                ; read
-                and.l   d3,d1
-                beq.s   .long
-                subq.l  #4,a1
-.byte:          tst.b   (a1)+
-                bpl.s   .byte
-.found:         move.l  a1,d3
-                sub.l   (sp)+,d3
-                subq.l  #1,d3
-                rts
-
-; q, d3.l in D and out q, for D of L or more (ymxr_mone): D over L rounded
-; down, the frames from frame n's play call to the first play call after a
-; tick D cycles past frame n - 1's. A whole L below 65,536, d0.l, divides
-; in one step where D's high word is below L, and otherwise in two, D's
-; high word and then the remainder and D's low word. Otherwise, d0.l 0,
-; q0, D over L + 1 rounded down, D and the divisor halved until the
-; divisor is a word and the divisor rounded up, is at most q, and q is the
-; last m from q0 up whose m L, in 1/65,536 of a cycle, is at most D. There
-; a D within L + 1 of 2^32, or a q0 of 65,535 or more, is $7FFF0000
-; frames, and the select keeps its value. d0, d1 and a1 clobbered.
-ymxr_mfq:       tst.w   d0
-                beq.s   .slow
-                move.l  d3,d1                   ; D's high word over L, then
-                clr.w   d1                      ; the remainder and D's low
-                swap    d1                      ; word
-                cmp.w   d0,d1
-                bcs.s   .one
-                divu    d0,d1
-                movea.w d1,a1
-                move.w  d3,d1
-                divu    d0,d1
-                move.w  a1,d3
-                swap    d3
-                move.w  d1,d3
-                rts
-.one:           move.l  d3,d1                   ; a quotient below 65,536
-                divu    d0,d1
-                moveq   #0,d3
-                move.w  d1,d3
-                rts
-.slow:          movea.l d3,a1                   ; D
-                move.l  WS_L(a0),d0
-                addq.l  #1,d0                   ; L + 1, and D + L + 1 below
-                move.l  d3,d1                   ; 2^32, above each m L the
-                add.l   d0,d1                   ; steps reach
-                bcs.s   .far
-                move.l  d3,d1
-.half:          cmp.l   #$FFFF,d0
-                bls.s   .div
-                lsr.l   #1,d1
-                addq.l  #1,d0
-                lsr.l   #1,d0
-                bra.s   .half
-.div:           divu    d0,d1                   ; q0
-                bvs.s   .far
-                addq.w  #1,d1                   ; m, q0 + 1
-                bcs.s   .far
-                moveq   #0,d0
-                move.w  d1,d0
-                move.l  d2,-(sp)                ; m L: d1 its cycles and d3.w
-                bsr.w   ymxr_mtimes             ; its fraction
-                move.w  d2,d3
-                move.l  (sp)+,d2
-.up:            cmp.l   a1,d1                   ; m L at most D: m one more
-                bhi.s   .last
-                bcs.s   .next
-                tst.w   d3
-                bne.s   .last
-.next:          addq.l  #1,d0
-                add.w   WS_LF(a0),d3
-                bcc.s   .whole
-                addq.l  #1,d1
-.whole:         add.l   WS_L(a0),d1
-                bra.s   .up
-.last:          subq.l  #1,d0
-                move.l  d0,d3
-                rts
-.far:           move.l  #$7FFF0000,d3
-                rts
-
-; r frames, d0.l r below 65,536: d1.l the cycles and d2.w the fraction.
-; d3 clobbered.
-ymxr_mtimes:    moveq   #0,d2
-                move.w  WS_LF(a0),d2
-                move.l  WS_L(a0),d1
-                swap    d1
-                tst.w   d1
-                bne.s   .long
-                swap    d1
-                mulu    d0,d1                   ; r times L, a word
-                tst.w   d2
-                bne.s   .fraction
-                rts
-.long:          mulu    d0,d1                   ; r times L's high word
-                swap    d1
-                clr.w   d1
-                move.w  WS_L+2(a0),d3
-                mulu    d0,d3                   ; and its low word
-                add.l   d3,d1
-.fraction:      mulu    d0,d2                   ; and the fraction
-                move.l  d2,d3
-                clr.w   d3
-                swap    d3
-                add.l   d3,d1
-                rts
-
 ; The advance's routines that append a start's writes to the frame's code
 ; at a6 (emits.S).
 ;
@@ -3422,7 +4110,7 @@ ymxr_eat:
                 move.w  d6,d5
                 move.l  d1,-(sp)
                 move.l  FX_ROWS(a3),d1
-                bsr.w   ymxr_erow
+                bsr.s   ymxr_erow
                 move.l  (sp)+,d1
                 rts
 .zero:          ECALL   ymxr_pw0
@@ -3624,7 +4312,7 @@ ymxr_elk:       btst    #5,d2
                 cmp.b   #1,FX_SHAPE(a3)
                 beq.s   .zero
                 ECALL   ymxr_pk
-                bsr.w   ymxr_elrow              ; the row, read at play
+                bsr.s   ymxr_elrow              ; the row, read at play
                 bra.s   .values
 .zero:          ECALL   ymxr_pk0
 .values:        move.b  FX_TARGET(a3),FX_BSEL(a3)
@@ -3865,7 +4553,7 @@ ymxr_widereset: move.w  d3,d4
                 lea     WS_FX(a0),a3
                 adda.w  d4,a3                   ; the effect's record
                 cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
-                beq.w   .moves                  ; row 0 and moves no place
+                beq.s   .moves                  ; row 0 and moves no place
                 move.w  d3,d5
                 bsr.w   ymxr_brun               ; a5 the running handler
                 bsr.w   ymxr_kindof             ; d0 the lookup kind, d1 the
@@ -3981,6 +4669,51 @@ BCSOME_READ     equ     BCSOME_SIZE-6
 ymxr_bcopywide: cmp.l   #-7,d0
                 beq.s   ymxr_bcopystart
                 bra.w   ymxr_widestart
+ymxr_bcfx:      dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3   ; each record past
+                                                        ; WS_FX
+; One column's values of a start of copy from frame (ymxr_bcopystart),
+; those of EWDATA (emits.S) where the loop cell is the place at row 0:
+; the register the map names for the slot, then the column's place, a4
+; and FV_STRIDE bytes a column, as the place and as the loop cell, and
+; into the effect's record. a2 the target's row of the map, a5 the
+; handler, a3 the record; d4 and d5 clobbered.
+                .if     FV_STRIDE<>14
+                .error  "BCDATA multiplies by 14 as 16 less 2"
+                .endif
+                .macro  BCDATA  ptr,first,at
+                move.b  \at(a2),d4              ; the register it selects
+                move.w  d4,(a6)+
+                moveq   #0,d5
+                move.b  \at+1(a2),d5            ; the column this slot writes,
+                move.w  d5,d4                   ; 14 bytes a column from
+                lsl.w   #4,d5                   ; column 0: 16 times it less
+                add.w   d4,d4                   ; 2 times it
+                sub.w   d4,d5
+                add.l   a4,d5                   ; the place at row 0, kept for
+                move.l  d5,\first(a3)           ; the place's reset
+                .if     YMXR_PCREL
+                sub.w   a5,d5
+                sub.w   #\ptr,d5
+                move.w  d5,(a6)+                ; the place and the loop cell
+                move.w  d5,(a6)+
+                .else
+                move.l  d5,(a6)+
+                move.l  d5,(a6)+
+                .endif
+                .endm
+; This effect's handler of the kind of table a5, in the bank of an armed
+; start. d4 clobbered.
+                .macro  BCINST
+                move.w  d6,d4
+                add.w   d4,d4
+                adda.w  (a5,d4.w),a5
+                .if     YMXR_DEFER
+                tst.b   WS_ARMING(a0)
+                beq.s   .bank\~
+                adda.w  FX_ABANK-ARMOFF(a3),a5
+.bank\~:
+                .endif
+                .endm
 
 ; A start of copy from frame on effect d4, as ymxr_copystart makes it: the
 ; call of ymxr_pw0 and its values appended to the frame's code at a6, the
@@ -3994,9 +4727,9 @@ ymxr_bcopywide: cmp.l   #-7,d0
 ymxr_bcopystart:
                 movem.l d6/a2,-(sp)             ; the effect, and the slot
                 move.w  d4,d6
-                mulu    #FX_SIZE,d4
+                add.w   d4,d4
                 lea     WS_FX(a0),a3
-                adda.w  d4,a3                   ; the effect's record
+                adda.w  ymxr_bcfx(pc,d4.w),a3   ; the effect's record
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)
                 beq.s   .rec
@@ -4018,11 +4751,14 @@ ymxr_bcopystart:
 ; place, the loop cell and the last row's place, all one row.
                 move.b  d5,FX_BSEL(a3)
                 lea     ymxr_at_counted(pc),a5
-                bsr.w   .instance
+                BCINST
                 move.l  a5,(a6)+                ; the handler
                 move.l  #(TICKC_CELL<<16)|((-BW_BLOCK)&$FFFF),(a6)+
                 move.w  d5,(a6)+                ; the register
-                mulu    #FV_STRIDE,d5
+                move.w  d5,d4                   ; FV_STRIDE times it, 16
+                lsl.w   #4,d5                   ; less 2 times it
+                add.w   d4,d4
+                sub.w   d4,d5
                 adda.w  d5,a4                   ; its frame value
                 move.l  a4,FX_FIRST(a3)
                 move.l  a4,d5
@@ -4055,12 +4791,12 @@ ymxr_bcopystart:
                 cmp.b   #21,d5
                 bhi.w   .two
                 lea     ymxr_at_countedthree(pc),a5 ; setVoice and setBuzzer
-                bsr.w   .instance
+                BCINST
                 move.l  a5,(a6)+
                 move.l  #(TWCT_CELLS<<16)|((-3*BW_BLOCK)&$FFFF),(a6)+
-                EWDATA  TWCT_PTR3,FX_FIRST3,4
-                EWDATA  TWCT_PTR2,FX_FIRST2,2
-                EWDATA  TWCT_PTR1,FX_FIRST,0
+                BCDATA  TWCT_PTR3,FX_FIRST3,4
+                BCDATA  TWCT_PTR2,FX_FIRST2,2
+                BCDATA  TWCT_PTR1,FX_FIRST,0
                 move.w  #LOOPW,(a6)+
                 move.w  #TWCT_LASTP,(a6)+
                 .if     YMXR_PCREL
@@ -4069,11 +4805,11 @@ ymxr_bcopystart:
                 move.b  #6,FX_SHAPE(a3)
                 bra.s   .last
 .two:           lea     ymxr_at_envelope(pc),a5 ; setTone, setNoise and
-                bsr.w   .instance               ; setEnvelope
+                BCINST                          ; setEnvelope
                 move.l  a5,(a6)+
                 move.l  #(TWC_CELLS<<16)|((-2*BW_BLOCK)&$FFFF),(a6)+
-                EWDATA  TWC_PTR2,FX_FIRST2,2
-                EWDATA  TWC_PTR1,FX_FIRST,0
+                BCDATA  TWC_PTR2,FX_FIRST2,2
+                BCDATA  TWC_PTR1,FX_FIRST,0
                 move.w  #LOOPW,(a6)+
                 move.w  #TWC_LASTP,(a6)+
                 .if     YMXR_PCREL
@@ -4093,18 +4829,6 @@ ymxr_bcopystart:
                 move.w  (a2,d6.w),(a6)+         ; timer
                 movem.l (sp)+,d6/a2
                 moveq   #1,d0                   ; NZ: several columns' return
-                rts
-; This effect's handler of the kind of table a5, in the bank of an
-; armed start. d4 clobbered.
-.instance:      move.w  d6,d4
-                add.w   d4,d4
-                adda.w  (a5,d4.w),a5
-                .if     YMXR_DEFER
-                tst.b   WS_ARMING(a0)
-                beq.s   .bank
-                adda.w  FX_ABANK-ARMOFF(a3),a5
-.bank:
-                .endif
                 rts
 
 ; ymxr_cxon of the buffered player, at the advance: the test of one
@@ -4285,7 +5009,7 @@ ymxr_bkone:     tst.b   FX_RUN(a3)
                 moveq   #4,d5                   ; counted, of one column
                 cmp.l   #-5,d0
                 beq.w   ymxr_bkcnt
-                bra.w   ymxr_bkwide             ; two or three columns
+                bra.s   ymxr_bkwide             ; two or three columns
 
 ; The record of a start through a mapping (ymxr_bkstart), d5 the shape
 ; and d3 the loop row, and the registers ymxr_bkstart saved back.
@@ -4419,13 +5143,14 @@ ymxr_bkcnt:     move.w  d5,-(sp)                ; the shape
                 move.l  a4,d3
                 moveq   #0,d0
                 move.b  FX_CRUN(a3),d0
+                beq.w   .whole
                 movea.l WS_TUNE(a0),a4
                 adda.l  TF_CUTS(a4),a4
                 lsl.w   #3,d0
                 move.l  -2(a4,d0.w),d1          ; L
                 move.l  -6(a4,d0.w),d0          ; F
                 movea.l d3,a4
-                btst    #5,d2
+.rows:          btst    #5,d2
                 bne.s   .zero
                 cmp.b   #1,FX_SHAPE(a3)
                 beq.s   .zero
@@ -4471,6 +5196,9 @@ ymxr_bkcnt:     move.w  d5,-(sp)                ; the shape
                 bpl.s   .done
                 EMARK   a4                      ; a source that plays once
 .done:          rts
+.whole:         move.l  DT_ROWS-DT_PAYLOAD(a4),d1
+                subq.l  #1,d1                   ; L, R - 1, and F 0 under
+                bra.w   .rows                   ; cut 0 (effect.S, _xnow)
 
 ; The loop word and the loop cell of cnt, appended at a6, under the cut
 ; F to L, d0 and d1, of the source a4, d3 the place at row 0: LOOPW and
@@ -4561,7 +5289,7 @@ PNC_VALUES      equ     4+4+4+2+4+2
                 .endif
 ymxr_bkc:       move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
                 BTEST   ymxr_pnc,ymxr_pnct,PNC_VALUES
-                moveq   #0,d0
+ymxr_bkc1:      moveq   #0,d0
                 move.b  FX_CRUN(a3),d0
                 movea.l WS_TUNE(a0),a4
                 adda.l  TF_CUTS(a4),a4
@@ -4991,37 +5719,120 @@ ymxr_bvec:      move.l  a1,-(sp)
                 movea.l (sp)+,a1
                 rts
 
+; A recut the list has (ymxr_bxsel) under cnt, from ymxr_brecut: the
+; writer with the testing entry (BTEST), as the list has a recut before
+; this one, and the lookup instance clear (BXROOM); then as ymxr_bkc.
+ymxr_blcnt:
+                .if     YMXR_DEFER
+                adda.w  FX_BBANK(a3),a5         ; cnt in the bank it runs in
+                .endif
+                move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
+                move.l  #$4EAC0000+((ymxr_pnct-ymxr_bbase)&$FFFF),(a6)+
+                move.w  d4,d5
+                add.w   d5,d5
+                add.w   d5,d5
+                lea     ymxr_btests(pc),a4
+                move.l  (a4,d5.w),(a6)+         ; the test's values
+                move.b  #PNC_VALUES,-2(a6)
+                bra.w   ymxr_bkc1
+
+; The move of a source of one column through the identity to cnt
+; (ymxr_brecut, .fmove): after the call of ymxr_pn, which .fmove appends,
+; the values ymxr_pn reads, as ymxr_bkcnt appends a start's: ymxr_erow's,
+; of the running handler out of the model before the move, and F and L of
+; the kept cut; then the handler, the running register (FX_BSEL), the
+; place at row F, the loop word and the loop cell (ymxr_bkloop), the last
+; row's place and the vector. The record then has cnt's shape, 4 for a
+; counted source and 7 otherwise, and the identity's handler. With the
+; deferred start the instance is in the running bank where a start is
+; pending (ymxr_bkbank), and FX_BBANK is 0 otherwise (ymxr_bkzero). a3
+; the record, d4 the effect and a5 cnt in bank 0; d0, d1, d4, d5, a4 and
+; a5 clobbered.
+ymxr_bkmv:      move.l  d3,-(sp)
+                .if     YMXR_DEFER
+                bsr.w   ymxr_bkbank
+                .endif
+                move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
+                moveq   #0,d0
+                move.b  FX_CRUN(a3),d0
+                movea.l WS_TUNE(a0),a4
+                adda.l  TF_CUTS(a4),a4
+                lsl.w   #3,d0
+                move.l  -2(a4,d0.w),d1          ; L
+                move.l  -6(a4,d0.w),d0          ; F
+                movea.l FX_FIRST(a3),a4         ; row 0
+                movem.l d0-d1,-(sp)
+                move.l  DT_ROWS-DT_PAYLOAD(a4),d1   ; R
+                move.w  d4,d5
+                bsr.w   ymxr_erow
+                movem.l (sp)+,d0-d1
+                move.l  d0,(a6)+                ; F
+                move.l  d1,(a6)+                ; L
+                move.l  a5,(a6)+                ; the handler
+                clr.b   (a6)+
+                move.b  FX_BSEL(a3),(a6)+       ; the running register
+                move.l  a4,d3
+                .if     YMXR_PCREL
+                sub.l   a5,d3
+                sub.w   #TICKC_PTR,d3
+                .endif
+                move.l  d3,d5                   ; the place at row 0
+                add.l   d0,d5                   ; and at row F
+                .if     YMXR_PCREL
+                move.w  d5,(a6)+
+                .else
+                move.l  d5,(a6)+
+                .endif
+                bsr.w   ymxr_bkloop
+                add.w   d1,d3
+                move.w  d3,(a6)+                ; the last row's place
+                lea     ymxr_timers(pc),a5
+                lsl.w   #3,d4
+                move.w  (a5,d4.w),(a6)+         ; the vector
+                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
+                cmp.b   #4,FX_SHAPE(a3)         ; a counted source's shape,
+                beq.s   .shape                  ; and a marked one's 7
+                move.b  #7,FX_SHAPE(a3)
+.shape:         sf      FX_LOK(a3)
+                sf      FX_BLOOK(a3)
+                .if     YMXR_DEFER
+                bsr.w   ymxr_bkzero
+                .endif
+                move.l  (sp)+,d3
+                rts
+
 ; ymxr_recut of the buffered player (effect.S, _xunset), the same
 ; classes: the square's handler under a cut of its two rows and the
 ; one-row source's under any cut run on (.fkeep); a source of one column
-; through the identity moves to cnt in bank 0 (.fone), through ymxr_pwk,
-; and where cnt runs is recut in it through ymxr_pnc (ymxr_bkc); a marked
-; source of two or three columns through the identity moves to env or
-; cwide in bank 0 (.fwide), through ymxr_pwk; a source another counted
-; kind already runs is recut in its handler through ymxr_pxk (.within);
-; and every other moves to the counted lookup kind of its columns through
-; ymxr_plk (.general). The place is the running row where the cut
-; includes it and row F where it excludes it. The model's handler is the
-; running one (ymxr_brun), its first register FX_BSEL, and the registers
-; of several columns those of the target's row of the map with that first
-; register (ymxr_bmap). Before a class moves the running cut, the record
-; of a source following follows lists the recut (ymxr_bfol), and a recut
-; after the first entry, or of a source that plays once and that the
-; model does not follow, calls the testing entry of ymxr_pnc or
-; ymxr_pxk, which reads the timer at play (BTEST). a3 the record, d4 the
-; effect and a5 its cnt (effect.S, CNTOF). d0, d1, d4, d5, a4 and a5
-; clobbered.
+; through the identity moves to cnt in bank 0 (.fone), through ymxr_pn
+; (ymxr_bkmv), and where cnt runs is recut in it through ymxr_pnc
+; (ymxr_bkc); a marked source of two or three columns through the
+; identity moves to env or cwide in bank 0 (.fwide), through ymxr_pwk; a
+; source another counted kind already runs is recut in its handler
+; through ymxr_pxk (.within); and every other moves to the counted lookup
+; kind of its columns through ymxr_plk (.general). The place is the
+; running row where the cut includes it and row F where it excludes it.
+; The model's handler is the running one (ymxr_brun), its first register
+; FX_BSEL, and the registers of several columns those of the target's row
+; of the map with that first register (ymxr_bmap). Before a class moves
+; the running cut, the record of a source following follows lists the
+; recut (ymxr_bfol), and a recut after the first entry, or of a source
+; that plays once and that the model does not follow, calls the testing
+; entry of ymxr_pnc or ymxr_pxk, which reads the timer at play (BTEST).
+; a3 the record, d4 the effect and a5 its cnt (effect.S, CNTOF). d0, d1,
+; d4, d5, a4 and a5 clobbered.
 ymxr_brecut:
                 .if     YMXR_DEFER
                 tst.b   FX_PENDING(a3)
                 bne.w   ymxr_bxrecut
 ymxr_brecut0:
                 .endif
-                lea     ymxr_park(pc),a4
+                cmp.b   #MARK_RECUTS,FX_MARK(a3)
+                beq.s   .listed
+.cut:           lea     ymxr_park(pc),a4
                 cmpa.l  FX_FIRST(a3),a4
                 beq.w   .none                   ; no source to cut yet
-                move.b  FX_CRUN(a3),d0
-                or.b    FX_CUT(a3),d0
+                tst.w   FX_CUT(a3)              ; FX_CUT and FX_CRUN,
                 beq.w   .none                   ; cut 0 to cut 0
                 move.b  FX_SHAPE(a3),d5
                 bmi.s   .fwhole
@@ -5042,6 +5853,19 @@ ymxr_brecut0:
                 bcs.w   .fwide                  ; two or three columns, 2 or 3
 .fkind:         cmp.b   #4,d5                   ; a counted kind, shape 4 to
                 blt.w   .general                ; 10, already: .within
+                bra.w   .within
+; A recut the list has (ymxr_bxsel), of shape 4 to 10, which the class's
+; writer with a testing entry recuts: cnt where the shape is 4 or 7
+; through the identity, and .within otherwise.
+.listed:        tst.b   FX_XN(a3)
+                bmi.s   .cut                    ; a start in its frame
+                move.b  FX_SHAPE(a3),d5
+                tst.b   FX_RUN(a3)
+                bne.w   .within
+                cmp.b   #4,d5
+                beq.w   ymxr_blcnt
+                cmp.b   #7,d5
+                beq.w   ymxr_blcnt
                 bra.w   .within
 .fwhole:        moveq   #0,d0                   ; a square's cut of rows 0
                 move.b  FX_CUT(a3),d0           ; and 1, and cut 0, its whole
@@ -5066,30 +5890,11 @@ ymxr_brecut0:
                 .endif
                 tst.b   FX_BLOOK(a3)
                 beq.w   ymxr_bkc
-.fmove:         movem.l d2-d3/d6-d7/a1-a2,-(sp)
-                move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
-                moveq   #11,d7                  ; cnt
-                bsr.w   ymxr_bkind
                 .if     YMXR_DEFER
-                bsr.w   ymxr_bkbank
+                suba.w  FX_BBANK(a3),a5         ; cnt in bank 0
                 .endif
-                movea.l FX_FIRST(a3),a4         ; row 0
-                move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
-                bsr.w   ymxr_xcut               ; F and L
-                bsr.w   ymxr_bloop
-                ECALL   ymxr_pwk
-                bsr.w   ymxr_bfl
-                lea     FX_BSEL(a3),a1          ; the running register
-                bsr.w   ymxr_ekput
-                cmp.b   #4,FX_SHAPE(a3)         ; a counted source's shape,
-                beq.s   .fshape                 ; and a marked one's 7
-                move.b  #7,FX_SHAPE(a3)
-.fshape:        sf      FX_LOK(a3)
-                sf      FX_BLOOK(a3)
-                .if     YMXR_DEFER
-                bsr.w   ymxr_bkzero
-                .endif
-                bra.w   .back
+.fmove:         ECALL   ymxr_pn
+                bra.w   ymxr_bkmv
 .fwide:         movem.l d2-d3/d6-d7/a1-a2,-(sp)
                 move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
                 moveq   #14,d7                  ; env, and cwide for three
@@ -5178,7 +5983,7 @@ ymxr_brecut0:
                 move.w  d0,d7
                 bsr.w   ymxr_bkind              ; a2 and a5
                 .if     YMXR_DEFER
-                bsr.w   ymxr_bkbank
+                bsr.s   ymxr_bkbank
                 .endif
                 movem.l d4/d6,-(sp)
                 move.w  d7,d2                   ; the kind
@@ -5217,7 +6022,7 @@ ymxr_brecut0:
                 st      FX_LOK(a3)
 .gcache:        st      FX_BLOOK(a3)
                 .if     YMXR_DEFER
-                bsr.w   ymxr_bkzero
+                bsr.s   ymxr_bkzero
                 .endif
 .back:          movem.l (sp)+,d2-d3/d6-d7/a1-a2
                 rts
@@ -5313,11 +6118,11 @@ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
                 movem.l (sp)+,d2-d3/d6/a1-a2/a5
                 rts
 .none:          move.b  #$FE,FX_PENDING(a3)
-                bra.w   .recut
+                bra.s   .recut
 .other:         movea.l a3,a2
                 cmp.b   #$82,FX_PENDING(a3)
                 bne.s   .end
-                bsr.w   .n
+                bsr.s   .n
                 bsr.w   ymxr_mleft              ; a second recut in the frame
 .end:           bsr.w   ymxr_mend               ; E and RR before the recut
                 move.l  d0,d3
@@ -5330,7 +6135,7 @@ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
                 move.w  (sp),d4
                 movea.l 22(sp),a5               ; the cnt
                 bra.w   .entry
-.frame:         bsr.w   .n
+.frame:         bsr.s   .n
                 bsr.w   ymxr_mpfs
                 movea.l a3,a2
                 ELOCK
@@ -5339,7 +6144,7 @@ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
                 bsr.w   ymxr_brecut0
                 cmp.b   #$FF,FX_PENDING(a3)
                 bne.w   .place                  ; the switch unpredictable
-                bsr.w   .n
+                bsr.s   .n
                 bsr.w   ymxr_bxfix
                 bsr.w   ymxr_mpfs
                 bra.w   .place
@@ -5398,9 +6203,9 @@ ymxr_bxplace:   btst    #7,FX_ACUT(a3)
 .f:             move.l  d0,d3
 .row:           move.l  d3,FX_APLACE-ARMOFF(a3)
                 move.b  FX_SHAPE(a3),d5
-                bmi.w   .done                   ; a square
+                bmi.s   .done                   ; a square
                 cmp.b   #1,d5
-                beq.w   .done                   ; one row, at row 0
+                beq.s   .done                   ; one row, at row 0
                 bsr.w   ymxr_kindof
                 tst.b   FX_BLOOK(a3)
                 bne.s   .look
@@ -5545,21 +6350,120 @@ ymxr_bxreset:   cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
                 rts
                 .endif
 
+; The bytes of a slot of the subtune, in d3: FRAME_MAX's terms for the
+; paths of its frames (equates.S, SB_FRAME). An effect's longest
+; path is the word of ymxr_sbe at the tune's deferred start, lookup and
+; cut, bits 4 to 6 of its effects byte, in the second half where it syncs
+; a voice; the near tests count where G, the word at 22 of the header a3,
+; is not 0, and a3 0 is G 0. a1, d0 and d1 clobbered.
+ymxr_bslot:     movea.l WS_TUNE(a6),a1
+                moveq   #$70,d0
+                and.b   TF_EFFECTS(a1),d0
+                lsr.b   #3,d0                   ; bits 4 to 6, in words
+                tst.b   TF_SYNC(a1)
+                bpl.s   .longest
+                add.w   #16,d0
+.longest:       move.w  ymxr_sbe(pc,d0.w),d1
+                moveq   #SB_FRAME,d3
+                moveq   #15,d0
+                and.b   TF_EFFECTS(a1),d0       ; the effects the tune runs
+.count:         lsr.b   #1,d0
+                bcc.s   .next
+                add.w   d1,d3
+                tst.b   d0
+.next:          bne.s   .count
+                tst.b   TF_SYNC(a1)
+                bpl.s   .claims
+                add.w   #SB_SYNC,d3
+.claims:        btst    #5,TF_SYNC(a1)          ; a claim list
+                beq.s   .copy
+                add.w   #SB_CLAIMS,d3
+.copy:
+                .if     YMXR_MAP
+                tst.b   TF_EFFECTS(a1)          ; copy from frame
+                bpl.s   .near
+                add.w   #FX_COPY,d3
+.near:
+                .endif
+                move.l  a3,d0
+                beq.s   .end
+                tst.w   22(a3)
+                beq.s   .end
+                add.w   #FX_NEAR,d3
+.end:           moveq   #SB_END,d0
+                cmp.w   d0,d3
+                bcc.s   .done
+                move.w  d0,d3
+.done:          rts
+; An effect's longest path, FX_LONGEST's terms where the subtune has the
+; deferred start \df, the lookup \lk, the cut \ct and a sync of a voice
+; \sy, each 0 or 1: the stop, a recut with the cut, the start or with the
+; lookup the remap, the count, the select or with a sync the sync at a
+; start, and the windows of a pending start; or an arming in place of
+; them; and the drop of a pending start.
+                .macro  SBE     df,lk,ct,sy
+                .if     YMXR_MAP
+sbp\~           equ     12+(\ct*FX_RECUT)+FX_REMAP+6+6+(\sy*10)+(\df*((\lk*SB_PENDL)+(\ct*SB_PENDC)))
+sba\~           equ     \df*((\lk*SB_ARML)+((1-\lk)*FX_ARM))
+                .else
+sbp\~           equ     12+FX_START+6+6+(\sy*10)
+sba\~           equ     \df*FX_ARM
+                .endif
+                .if     sbp\~>sba\~
+                dc.w    sbp\~+(\df*FX_DROP)
+                .else
+                dc.w    sba\~+(\df*FX_DROP)
+                .endif
+                .endm
+ymxr_sbe:       SBE     0,0,0,0
+                SBE     1,0,0,0
+                SBE     0,1,0,0
+                SBE     1,1,0,0
+                SBE     0,0,1,0
+                SBE     1,0,1,0
+                SBE     0,1,1,0
+                SBE     1,1,1,0
+                SBE     0,0,0,1
+                SBE     1,0,0,1
+                SBE     0,1,0,1
+                SBE     1,1,0,1
+                SBE     0,0,1,1
+                SBE     1,0,1,1
+                SBE     0,1,1,1
+                SBE     1,1,1,1
+; The last word, every path, is FX_LONGEST, so a slot of a subtune is
+; FRAME_MAX at most.
+                .if     YMXR_MAP
+SB_EVERY        equ     12+FX_RECUT+FX_REMAP+6+16+SB_PENDL+SB_PENDC+FX_DROP
+                .else
+SB_EVERY        equ     12+FX_START+6+16+FX_DROP
+                .endif
+                .if     SB_EVERY<>FX_LONGEST
+                .error  "an effect's longest path in ymxr_sbe is other than FX_LONGEST"
+                .endif
+
 ; The ring at init, a3 the host's header, or 0 for the ring of two slots
-; in the workspace, a6 the workspace: the indices and busy 0; in each
+; in the workspace, a6 the workspace: the indices and busy 0; the ring
+; divided into slots of the subtune's bytes (ymxr_bslot), and in each
 ; slot its register block's address, the word 56, a count of 0 and the
 ; index of the slot after it; the claims the frames leave as init leaves
 ; them; with the lookup each record's effect (FX_BFX); and the addresses
 ; of the header and the ring written into the immediates of the play call
-; and the advance; then the model (ymxr_minit), a0 set to the workspace.
-; d0 -1 for a ring of fewer than two slots, and 0 otherwise. d0 to d2 and
+; and the advance; the advance's branch at ymxr_bhpl (play.S); then the
+; model (ymxr_minit), a0 set to the workspace. The ring in the workspace
+; is two slots of the subtune's bytes, within its 2 FRAME_MAX.
+; d0 -1 for a ring of fewer than two slots, and 0 otherwise. d0 to d3 and
 ; a1 to a4 clobbered.
-ymxr_bring:     move.l  a3,d0
+ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
+                move.l  a3,d0
                 bne.s   .host
                 lea     WS_BUF+BF_HEAD(a6),a3
                 lea     WS_BUF+BF_RING(a6),a2
                 move.l  a2,(a3)
-                move.l  #2*FRAME_MAX,4(a3)
+                moveq   #0,d0
+                move.w  d3,d0
+                add.l   d0,d0                   ; two slots
+                move.l  d0,4(a3)
                 clr.l   16(a3)                  ; L0
                 clr.l   20(a3)
 .host:          clr.l   8(a3)                   ; the indices
@@ -5568,7 +6472,7 @@ ymxr_bring:     move.l  a3,d0
                 cmp.l   #32766,d0               ; 32,766 bytes, the reach of a
                 bls.s   .fits                   ; word's index
                 move.l  #32766,d0
-.fits:          divu    #FRAME_MAX,d0
+.fits:          divu    d3,d0
                 cmp.w   #2,d0
                 bcs.w   .small
                 move.w  d0,d2
@@ -5577,13 +6481,13 @@ ymxr_bring:     move.l  a3,d0
 .slot:          lea     BS_MARK(a2),a4
                 move.l  a4,BS_BLOCK(a2)
                 move.w  #56,(a4)
-                add.w   #FRAME_MAX,d1
+                add.w   d3,d1
                 subq.w  #1,d2
                 bne.s   .on
                 moveq   #0,d1                   ; the last slot's next is the
 .on:            move.w  d1,BS_NEXT(a2)          ; first
                 clr.w   BS_COUNT(a2)
-                lea     FRAME_MAX(a2),a2
+                adda.w  d3,a2
                 tst.w   d1
                 bne.s   .slot
                 move.b  WS_CLAIM+CL_CLAIMS(a6),WS_BUF+BF_CLAIMS(a6)
@@ -5623,12 +6527,89 @@ ymxr_bring:     move.l  a3,d0
                 bra.s   .site
 .first:         move.l  (a3),(a4,d0.w)
                 bra.s   .site
-.sited:         movea.l a6,a0                   ; the model's workspace
+.sited:         move.w  #BHPL_MODEL,d0          ; the advance's branch to the
+                tst.l   WS_ROWS(a6)             ; model's pass, or to the end
+                bne.s   .rows                   ; of the tune where the
+                move.w  #BHPL_END,d0            ; subtune has no row (play.S)
+.rows:          move.w  d0,ymxr_bhpl-ymxr_base(a4)
+                movea.l a6,a0                   ; the model's workspace
                 bsr.w   ymxr_minit
                 moveq   #0,d0
                 rts
 .small:         moveq   #-1,d0
                 rts
+
+; The row d3 a start's place is at (SPEC.md 1.8.4), out of the values
+; at a2 after a writer's call: the running handler; R, negated where the
+; running handler is a square; and the running handler's place at row 0
+; where it is not a square. The row is the place against the place at
+; row 0, or 1 where bit 7 of a square's immediate marks the marker,
+; modulo R. A writer calls it inside the start's window. a1 and d3 to
+; d5 clobbered; a2 past the values.
+ymxr_prow:      movea.l (a2)+,a1
+                move.l  (a2)+,d4
+                bmi.s   .half
+                .if     YMXR_PCREL
+                move.w  TICK_PTR(a1),d3
+                ext.l   d3
+                lea     TICK_PTR(a1),a1
+                add.l   a1,d3
+                .else
+                move.l  TICK_PTR(a1),d3
+                .endif
+                sub.l   (a2)+,d3
+                bra.s   .mod
+.half:          neg.l   d4
+                moveq   #0,d3
+                tst.b   SQ_VAL(a1)
+                bpl.s   .in
+                moveq   #1,d3
+.mod:           cmp.l   d4,d3
+                bcc.w   ymxr_rem
+.in:            rts
+                .if     YMXR_MAP
+; The move of a running source between the identity's handler and a
+; lookup instance (lookup_remap.S, ymxr_remap), which reads the
+; registers, the loop cells and the places a tick moves, so it runs at
+; play: ymxr_move, with the running handler, the handler it moves to,
+; the offsets of their descriptors from ymxr_bbase and the vector's
+; word address after the call. d0 to d5, a1 and a2 clobbered.
+ymxr_pmv:       movea.l (sp)+,a2
+                movem.l d7/a4-a6,-(sp)
+                movea.l a4,a1                   ; ymxr_bbase
+                movea.l (a2)+,a5                ; the running handler
+                movea.l (a2)+,a4                ; the handler it moves to
+                move.w  (a2)+,d0
+                move.w  (a2)+,d1
+                movea.w (a2)+,a6                ; the vector
+                move.l  a2,-(sp)                ; the return, past the values
+                lea     (a1,d0.w),a2            ; the descriptors
+                adda.w  d1,a1
+                bsr.w   ymxr_move
+                movea.l (sp)+,a2
+                movem.l (sp)+,d7/a4-a6
+                jmp     (a2)
+
+; The fill of a fallback page of the lookup (lookup_pages.S, ymxr_lfill
+; and ymxr_page), at play with interrupts as they are, as the player
+; without the ring fills it at the frame: the page's address, then the
+; transformation and the fill kind, a byte each. Play runs the frames in
+; their order, so the instance reads the page the frame before this one
+; aimed it at, which the advance kept apart from this page. d0, d1, d5, a1
+; and a2 clobbered.
+ymxr_pfill:     movea.l (sp)+,a1
+                move.l  a4,-(sp)
+                movea.l (a1)+,a4                ; the page
+                moveq   #0,d0
+                move.b  (a1)+,d0                ; the transformation
+                move.b  (a1)+,d5                ; the fill kind
+                move.l  a1,-(sp)                ; the return, past the values
+                bsr.w   ymxr_tab
+                bsr.w   ymxr_fill
+                movea.l (sp)+,a1
+                movea.l (sp)+,a4
+                jmp     (a1)
+                .endif
 
 ; The immediates init writes: an immediate's offset from the core's
 ; first byte, then the header's field it addresses, or -1 for the ring's
@@ -5639,7 +6620,6 @@ ymxr_bsites:    dc.w    ymxr_bsy1+2-ymxr_base,12
                 dc.w    ymxr_bsy4+2-ymxr_base,12
                 dc.w    ymxr_bsy5+2-ymxr_base,12
                 dc.w    ymxr_bri1+2-ymxr_base,8
-                dc.w    ymxr_bri2+2-ymxr_base,8
                 dc.w    ymxr_bri3+2-ymxr_base,8
                 dc.w    ymxr_bri4+4-ymxr_base,8
                 dc.w    ymxr_bri5+2-ymxr_base,8

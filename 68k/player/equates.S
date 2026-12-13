@@ -226,13 +226,17 @@ FX_BBANK        equ     138
 FX_ANCHOR       equ     140
 FX_FSTART       equ     164
 FX_XD           equ     168
-FX_XC           equ     176
-FX_XN           equ     180
-FX_XR           equ     181
+FX_XE           equ     170
+FX_XDD          equ     172
+FX_XC           equ     175
+FX_XN           equ     182
+FX_XR           equ     183
 FX_FPH          equ     184
-FX_SIZE         equ     188
-WS_TRANS        equ     2808
-WS_BASE         equ     2812
+FX_FPHF         equ     188
+FX_ROWF         equ     190
+FX_SIZE         equ     192
+WS_TRANS        equ     2824
+WS_BASE         equ     2828
                 .if     ((FX_BLOOK+ARMOFF)<(FX_MODEL+28))|((FX_BFX+ARMOFF)>=FX_AMARK)
                 .error  "the armed start's model overlaps the record"
                 .endif
@@ -279,12 +283,17 @@ FX_BFX          equ     58
 FX_MODEL        equ     60
 FX_FSTART       equ     88
 FX_XD           equ     92
-FX_XC           equ     100
-FX_XN           equ     104
-FX_XR           equ     105
-FX_SIZE         equ     108
-WS_TRANS        equ     2488
-WS_BASE         equ     2492
+FX_XE           equ     94
+FX_XDD          equ     96
+FX_XC           equ     99
+FX_XN           equ     106
+FX_XR           equ     107
+FX_FPH          equ     108
+FX_FPHF         equ     112
+FX_ROWF         equ     114
+FX_SIZE         equ     116
+WS_TRANS        equ     2520
+WS_BASE         equ     2524
                 .else
 FX_SIZE         equ     56
 WS_TRANS        equ     2280
@@ -315,8 +324,12 @@ FX_BBANK        equ     58              ; the bank the running handler is
 FX_MODEL        equ     60              ; in, 0 or BANK, and the model; a
 FX_ANCHOR       equ     88              ; byte the arming's EMARK writes
 FX_AMARK        equ     FX_MODEL+ARMOFF ; is inside the anchor (FX_AMARK)
-FX_SIZE         equ     114
-WS_BASE         equ     2512
+FX_FSTART       equ     114
+FX_FPH          equ     118
+FX_FPHF         equ     122
+FX_ROWF         equ     124
+FX_SIZE         equ     126
+WS_BASE         equ     2560
                 .else
 FX_SIZE         equ     64
 WS_BASE         equ     2312
@@ -324,8 +337,12 @@ WS_BASE         equ     2312
                 .else
                 .if     YMXR_BUFFERED
 FX_MODEL        equ     20              ; past FX_ROWS, the model of the
-FX_SIZE         equ     48              ; timer's ticks
-WS_BASE         equ     2248
+FX_FSTART       equ     48              ; timer's ticks
+FX_FPH          equ     52
+FX_FPHF         equ     56
+FX_ROWF         equ     58
+FX_SIZE         equ     60
+WS_BASE         equ     2296
                 .else
 FX_SIZE         equ     20              ; up to FX_ROWS, which a place's
 WS_BASE         equ     2136            ; reset on a counted source reads
@@ -358,13 +375,24 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; that T whose halt came later, FX_Q frames on, at most 255. FX_RLIM and
 ; FX_RQ are -1 before the first under a key. With the lookup, FX_FSTART
 ; after them is s + 1, s the frame of the followed start, and the list of
-; the recuts follows (#473, decision 18; buffer.S, ymxr_bfol): for each
-; entry its frame less s, a word in FX_XD, and its cut in FX_XC,
-; XC_SELECT for a select that restarts the timer and XC_ARM for an
-; arming; FX_XN, the entries, up to XN_MOST; and FX_XR, the cut whose row
-; F the first tick reads, or $FF where FX_FSTOP has that row
-; complemented. With the deferred start FX_FPH is the cycles from frame
-; s's play call to tick 0, 0 after a start; the first entry writes it.
+; the recuts follows (#473, decision 18; buffer.S, ymxr_bfol): the first
+; entry's frame less s, a word in FX_XD, and the last entry's in FX_XE;
+; for each later entry its frame less that of the entry before, 0 to 15,
+; a nibble in FX_XDD, the second entry's in the high nibble of its first
+; byte; for each entry its cut in FX_XC, XC_SELECT for a select that
+; restarts the timer and XC_ARM for an arming; FX_XN, the entries, up to
+; XN_MOST; and FX_XR, the cut whose row F the first tick reads, or $FF
+; where FX_FSTOP has that row complemented. FX_FPH and FX_FPHF are the
+; cycles from frame s's play call to tick 0 and their fraction, 0 after a
+; start; with the deferred start the first entry writes FX_FPH.
+; A row of pass 3b, which writes the timer of a followed source without a
+; start (effect.S, ETAKE), makes FX_MARK MARK_ROW until the pass of the
+; next frame, FX_ROWF the row's flags and FX_FPH, FX_FPHF and FX_FHALT
+; the timer at the row (buffer.S, ymxr_mat); that pass makes it 3, a
+; following from the row with FX_FSTART the frame after the row, or
+; MARK_STOP, a timer the row stops, FX_FPH its main counter and FX_FHALT
+; its place (ymxr_mnew). A halt adds MARK_DONE to the mark of the
+; following, which then records a timer the halt stopped.
 ; MARK_RECUTS with FX_XN XN_START is a start the model has not read
 ; (#473, decision 19; emits.S, EHEAD): FX_FSTART and FX_FHALT are WS_NEXT
 ; and WS_LEFT at the start, the first long of FX_XD its source's first
@@ -375,9 +403,15 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; the resolve computes T first.
 MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
+MARK_STOP       equ     6
+MARK_ROW        equ     7
+MARK_DONE       equ     $10
+ROW_START       equ     8
+ROW_COUNT       equ     $10
+ROW_STOP        equ     2
 XC_SELECT       equ     $FF
 XC_ARM          equ     $FE
-XN_MOST         equ     4
+XN_MOST         equ     7
 XN_START        equ     $FF
 XN_LIST         equ     $40
 FX_MARK         equ     FX_MODEL
@@ -419,10 +453,10 @@ FX_ACTL         equ     FX_ANCHOR+23
                 .if     (FX_ANCHOR+24)<>FX_FSTART
                 .error  "the anchor of rule 4 is apart from FX_FSTART"
                 .endif
-                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+(2*XN_MOST))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
+                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+2)<>FX_XE)|((FX_XE+2)<>FX_XDD)|((FX_XDD+(XN_MOST/2))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
                 .error  "the list of the recuts is apart from FX_FSTART"
                 .endif
-                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+4)<>FX_FPH)|((FX_FPH+4)<>FX_SIZE)
+                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)|((FX_FPH+4)<>FX_FPHF)
                 .error  "FX_FPH is apart from the list of the recuts or the record's end"
                 .endif
                 .if     FX_AMARK>=FX_BBANK
@@ -438,8 +472,8 @@ FX_AR           equ     FX_ANCHOR+12
 FX_PF           equ     FX_ANCHOR+16
 FX_PD           equ     FX_ANCHOR+20
 FX_ACTL         equ     FX_ANCHOR+24
-                .if     (FX_ANCHOR+26)<>FX_SIZE
-                .error  "the anchor of rule 4 is apart from the record's end"
+                .if     (FX_ANCHOR+26)<>FX_FSTART
+                .error  "the anchor of rule 4 is apart from FX_FSTART"
                 .endif
                 .if     FX_AMARK<>(FX_ANCHOR+4)
                 .error  "the arming's mark is apart from its byte"
@@ -450,15 +484,15 @@ FX_ACTL         equ     FX_ANCHOR+24
                 .if     (FX_MODEL+28)<>FX_FSTART
                 .error  "the model of the timer's ticks is apart from FX_FSTART"
                 .endif
-                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+(2*XN_MOST))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
+                .if     ((FX_FSTART+4)<>FX_XD)|((FX_XD+2)<>FX_XE)|((FX_XE+2)<>FX_XDD)|((FX_XDD+(XN_MOST/2))<>FX_XC)|((FX_XC+XN_MOST)<>FX_XN)
                 .error  "the list of the recuts is apart from FX_FSTART"
                 .endif
-                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+4)<>FX_SIZE)
-                .error  "the list of the recuts is apart from the record's end"
+                .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)
+                .error  "the list of the recuts is apart from FX_FPH"
                 .endif
                 .else
-                .if     (FX_MODEL+28)<>FX_SIZE
-                .error  "the model of the timer's ticks is apart from the record's end"
+                .if     (FX_MODEL+28)<>FX_FSTART
+                .error  "the model of the timer's ticks is apart from FX_FSTART"
                 .endif
                 .endif
                 .endif
@@ -613,6 +647,31 @@ FX_COPY         equ     0
 FX_NEAR         equ     8*6
 FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
 
+; A slot of a subtune (buffer.S, ymxr_bslot): FRAME_MAX's terms for the
+; paths of the subtune's frames. SB_FRAME is BS_CODE and the
+; frame's last instruction; SB_SYNC the writes of the frame's sync where
+; the tune syncs a voice; SB_CLAIMS the call of the register block and
+; eight entries of the claim list where the tune has one; FX_COPY where a
+; row starts copy from frame; FX_NEAR where G is not 0; and an effect's
+; longest path (ymxr_sbe) for each effect the tune runs. A slot is
+; SB_END bytes at least, the frame of the end of the tune.
+SB_FRAME        equ     BS_CODE+2
+SB_END          equ     BS_CODE+4
+SB_SYNC         equ     40+36
+SB_CLAIMS       equ     4+(8*6)
+; With the deferred start and the lookup, the window of a pending start
+; round a remap, and round a recut with the armed handler's places; an
+; arming through a mapping after a remap (FX_LONGEST's terms).
+                .if     YMXR_DEFER&YMXR_MAP
+SB_PENDL        equ     FX_REHOOK
+SB_PENDC        equ     FX_REHOOK+FX_XPL
+SB_ARML         equ     FX_REMAP+FX_REHOOK+FX_LOOK+24
+                .else
+SB_PENDL        equ     0
+SB_PENDC        equ     0
+SB_ARML         equ     0
+                .endif
+
 ; The ring's block (BINARIES.md 2.12), past the claims block: a ring
 ; header of 24 bytes, which init writes where the host passes none; the
 ; claims as the frames the advance wrote leave them, which the select
@@ -626,13 +685,14 @@ FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
 ; $FF, plus 2 for each start the next advance reads and 1 where the count
 ; reaches the event; the figures of an event near the start of a frame
 ; (#473, decision 1; buffer.S, ymxr_mnear): G in MFP cycles, the header's
-; word at 22; the wait's bound in passes of its loop; the tests of the
-; frame being prepared, bit e a halt of effect e and bit 4 + e its switch;
-; the halts and the switches the model put near the start of their frame,
-; bit e effect e; and the waits, the acts past the bound and the armings
-; that perform their start at play, a count each, which the play call
-; adds to; two spare bytes; and the ring of two slots behind the header of
-; the workspace.
+; word at 22; a spare word; the tests of the frame being prepared, bit e
+; a halt of effect e and bit 4 + e its switch; the halts and the switches
+; the model put near the start of their frame, bit e effect e; the
+; effects whose cell writes the timer or the vector after the first test
+; of the frame being prepared, bit e effect e (#473, decision 28;
+; ymxr_bnset); the acts of the tests and the armings that perform their
+; start at play, a count each, which the play call adds to; two spare
+; bytes; and the ring of two slots behind the header of the workspace.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     24
@@ -644,11 +704,10 @@ BF_L            equ     32
 BF_NEXT         equ     36
 BF_LEFT         equ     40
 BF_G            equ     44
-BF_GB           equ     46
 BF_NEARM        equ     48
 BF_NEARH        equ     49
 BF_NEARS        equ     50
-BF_NWAIT        equ     51
+BF_NEARW        equ     51
 BF_NACT         equ     52
 BF_NARM         equ     53
 BF_RING         equ     56
@@ -660,11 +719,10 @@ WS_LEFT         equ     WS_BUF+BF_LEFT
 WS_EARLY        equ     WS_BUF+BF_EARLY
 WS_LW           equ     WS_BUF+BF_LW
 WS_G            equ     WS_BUF+BF_G
-WS_GB           equ     WS_BUF+BF_GB
 WS_NEARM        equ     WS_BUF+BF_NEARM
 WS_NEARH        equ     WS_BUF+BF_NEARH
 WS_NEARS        equ     WS_BUF+BF_NEARS
-WS_NWAIT        equ     WS_BUF+BF_NWAIT
+WS_NEARW        equ     WS_BUF+BF_NEARW
 WS_NACT         equ     WS_BUF+BF_NACT
 WS_NARM         equ     WS_BUF+BF_NARM
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE

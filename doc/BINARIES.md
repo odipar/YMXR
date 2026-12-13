@@ -301,8 +301,8 @@ Thirty-two of the sixty-four, those without the lean tick, have a twin
 with `-buf` before `.bin`, assembled with the ring, `YMXR_BUFFERED=1`
 (2.12). Its flags word is the original plus 128: `YMXR_sndh-buf.bin`
 reads 132, and `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217.
-`YMXR_sndh-buf.bin` is 3,376 bytes larger than `YMXR_sndh.bin`, and
-`YMXR_sndh-defer-map-buf.bin` 14,218 bytes larger than
+`YMXR_sndh-buf.bin` is 5,020 bytes larger than `YMXR_sndh.bin`, and
+`YMXR_sndh-defer-map-buf.bin` 16,910 bytes larger than
 `YMXR_sndh-defer-map.bin`. A tool writes a buffered core linked for the
 set, or with `-carried` the whole core (LINKER.md).
 
@@ -335,14 +335,14 @@ sets effects bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 12 | 4 | `YMXS` |
 | 16 | 2 | the descriptor's version, 1 |
 | 18 | 2 | the highest bound tune version this core reads: 9, and 11 with the lookup in (2.1) |
-| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,564, 3,892 with the deferred start in, 4,840 with the lookup in, 4,984 with the lookup in and ticks that read an absolute address, 5,752 with the deferred start and the lookup in, and 5,944 with those and ticks that read an absolute address |
+| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,612, 3,940 with the deferred start in, 4,872 with the lookup in, 5,016 with the lookup in and ticks that read an absolute address, 5,768 with the deferred start and the lookup in, and 5,960 with those and ticks that read an absolute address |
 | 22 | 2 | flags, the word of 2.3 |
 | 24 | 2 | where the core's state byte is (2.4) |
 | 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in and in a buffered core, unsigned, and 0 in every other core |
 | 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
-| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of a slot of the ring (2.12): 600, and 632 with the deferred start in |
+| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of the largest slot of the ring (2.12): 600, and 632 with the deferred start in |
 | 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,116, 1,188 with ticks that read an absolute address, 1,412 with the deferred start in, and 1,508 with the deferred start in and ticks that read an absolute address |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
@@ -519,7 +519,7 @@ and the ring's bytes, which the host provides and keeps from init to exit:
 | offset | bytes | field of the header |
 |---|---|---|
 | 0 | 4 | the address of the ring's first byte, even |
-| 4 | 4 | the ring's bytes: 2 `FRAME_MAX` or more; the slots are the bytes up to 32,766 divided by `FRAME_MAX`, rounded down |
+| 4 | 4 | the ring's bytes: 2 S or more, S the bytes of a slot (below); the slots are the bytes up to 32,766 divided by S, rounded down |
 | 8 | 2 | the read index: the offset of the slot play runs next |
 | 10 | 2 | the write index: the offset of the slot the advance writes next |
 | 12 | 1 | busy: -1 while an advance runs, 0 otherwise |
@@ -532,11 +532,56 @@ The host writes the address, the bytes, L and G before init; init writes
 0 to bytes 8 to 15. L and its fraction both 0 are L0, 2,457,600 MFP
 cycles over the tune's rate. G 0 leaves the tests of events near the
 start of a frame out (below). Init with a ring of fewer than two slots
-reports -1 (2.7 step 6). Init without a ring uses one of two slots in
-the workspace, with L0 and G 0.
+reports -1 (2.7 step 6). Init without a ring uses two slots of S in the
+workspace, within its 2 `FRAME_MAX` bytes, with L0 and G 0.
 
-A slot is `FRAME_MAX` bytes, at the ring's first byte plus a multiple of
-`FRAME_MAX`:
+A slot is S bytes, at the ring's first byte plus a multiple of S. Init
+computes S, the bytes of the subtune's largest frame, from bytes 8 and
+10 of its bound tune (1.1) and G:
+
+1. S is 40, plus the longest path of an effect for each of bits 0 to 3
+   of byte 8 that is set, an effect the tune runs: the word of the table
+   below in the core's column and row i, i bits 4 to 6 of byte 8, plus 8
+   where bit 7 of byte 10 is set.
+2. Where bit 7 of byte 10 is set, a tune that syncs a voice, S is 76
+   more, and where bit 5 is set, a claim list, 52 more.
+3. In a core with the lookup in, where bit 7 of byte 8 is set, copy
+   from frame, S is 236 more.
+4. Where G is other than 0, S is 48 more.
+5. S is 42 at least, the slot of the end of the tune.
+
+The columns are the core without the lookup, either ticks; the same
+with the deferred start in; the core with the lookup in and ticks that
+read a row through the program counter; the same with ticks that read
+an absolute address; the core with the deferred start and the lookup
+in, ticks through the program counter; and the same with ticks that
+read an absolute address. The raster monitor and callbacks leave the
+words as they are.
+
+| i | without the lookup | the deferred start | the lookup | the lookup, absolute | both | both, absolute |
+|---|---|---|---|---|---|---|
+| 0 | 86 | 86 | 98 | 104 | 98 | 104 |
+| 1 | 86 | 98 | 98 | 104 | 106 | 112 |
+| 2 | 86 | 86 | 98 | 104 | 98 | 104 |
+| 3 | 86 | 98 | 98 | 104 | 188 | 206 |
+| 4 | 86 | 86 | 156 | 174 | 156 | 174 |
+| 5 | 86 | 98 | 156 | 174 | 206 | 230 |
+| 6 | 86 | 86 | 156 | 174 | 156 | 174 |
+| 7 | 86 | 98 | 156 | 174 | 230 | 254 |
+| 8 | 96 | 96 | 108 | 114 | 108 | 114 |
+| 9 | 96 | 104 | 108 | 114 | 116 | 122 |
+| 10 | 96 | 96 | 108 | 114 | 108 | 114 |
+| 11 | 96 | 104 | 108 | 114 | 188 | 206 |
+| 12 | 96 | 96 | 166 | 184 | 166 | 184 |
+| 13 | 96 | 104 | 166 | 184 | 216 | 240 |
+| 14 | 96 | 96 | 166 | 184 | 166 | 184 |
+| 15 | 96 | 104 | 166 | 184 | 240 | 264 |
+
+`FRAME_MAX`, at 36 of the descriptor and at 40 with the lookup in (2.2),
+is the largest S: four effects at row 15, a sync of a voice, a claim
+list, copy from frame where the lookup is in, and G other than 0.
+
+The slot's fields:
 
 | offset | bytes | field of the slot |
 |---|---|---|
@@ -593,15 +638,16 @@ a recut. Where the frames after it depend on the read, the advance reads
 a model of the ticks: each timer's select, the running handler, and the
 time of the next tick of each source whose end is an event, a source
 that plays once, a cut's source and the running source of an armed
-start, counted at L a frame. An event the model puts within G MFP
-cycles of a frame's start gets a test in that frame's code, which waits
-for the tick at play, and past the wait's bound performs the event.
+start, counted at L a frame from its start or from the last row that
+changed its timer. An event the model puts within G MFP cycles of a
+frame's start gets a test in that frame's code. Where the tick has not
+performed the event, play performs it, up to G MFP cycles early, and a
+switch performed so aims the timer's vector at a routine of the core
+until the timer's tick, which makes the installer's writes.
 
 A host that writes a value byte of the block of the slot at the read
 index before the play call makes play write that value to the chip
 (buffered.md).
-
-`FRAME_MAX` is at 36 of the descriptor, at 40 with the lookup in (2.2).
 
 Note: play writes the operands and timers of a frame the advance ran
 earlier in the frame than the core without the ring. A tick that comes
@@ -995,25 +1041,26 @@ the prescaler 200, the count 140 and 28,000.
 **4.11 The ring.** On a file of a buffered core the tool sets bit 3 of
 the flags, with `-fill` or without it. The ring of 2.12 is the program's
 BSS: the stub's header of the ring has the BSS's address, rounded up to
-even, and the field at 30. The data is G of each subtune, a word, in
-MFP cycles: 0 where its bound tune starts no effect, bits 0 to 3 of byte
-8 clear; 506 where it starts one and bit 7 of byte 10 is set, a tune
-that syncs a voice; 102 otherwise. Before init of 4.7 step 2 the stub
-writes the header's frame length: from the VBL, the PAL VBL, 49,100 and
-15,729 / 65,536 MFP cycles; from Timer C, the field at 34 and 0; in a
-mixed-rate program, 0 and 0, 2,457,600 over each subtune's rate (2.12).
-It writes G of subtune `s`, the data's word `s` - 1, to the header's word
-at 22. Init is called with `d1.l` and `d2.l` both `YMXR`, `a0` to `a3`
--1, no callbacks, and `a4` the header; the stub keeps the `a0` init
-returns, the advance, or -1 where init reports -1. Step 4 of 4.6 calls
-the advance with `d0.w` 0, which fills the ring, where the kept address
-is 0 or above. A tool reports the first condition met:
+even, and the field at 30: 5 slots of the largest S of the file's subtunes
+(2.12), each at its G, or the ring `-fill` sets (tools.md 13.1). The data
+is G of each subtune, a word, in MFP cycles: 0 where its bound tune starts
+no effect, bits 0 to 3 of byte 8 clear; 506 where it starts one and bit 7
+of byte 10 is set, a tune that syncs a voice; 102 otherwise. Before init
+of 4.7 step 2 the stub writes the header's frame length: from the VBL, the
+PAL VBL, 49,100 and 15,729 / 65,536 MFP cycles; from Timer C, the field at
+34 and 0; in a mixed-rate program, 0 and 0, 2,457,600 over each subtune's
+rate (2.12). It writes G of subtune `s`, the data's word `s` - 1, to the
+header's word at 22. Init is called with `d1.l` and `d2.l` both `YMXR`,
+`a0` to `a3` -1, no callbacks, and `a4` the header; the stub keeps the
+`a0` init returns, the advance, or -1 where init reports -1. Step 4 of 4.6
+calls the advance with `d0.w` 0, which fills the ring, where the kept
+address is 0 or above. A tool reports the first condition met:
 
 | condition | reported as |
 |---|---|
 | `-fill` is passed, and the flags word F of the core under the file has bit 7 clear | `-fill needs an SNDH file on a buffered core, and the core's flags read F: -buffered writes one` |
-| `-fillNf` is passed, and N + 1 slots of M bytes, the core's `FRAME_MAX`, are B bytes, above 32,766; K is 32,766 / M less 1, rounded down | `-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes, and a ring is 32766 at most: K frames` |
-| the ring's bytes B are under L, two slots of the core's `FRAME_MAX`, or above 32,766 | `-fillB: the ring is L to 32766 bytes, two slots at least` |
+| `-fillNf` is passed, and N + 1 slots of M bytes, the largest S of the file's subtunes (2.12), are B bytes, above 32,766; K is 32,766 / M less 1, rounded down | `-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes, and a ring is 32766 at most: K frames` |
+| the ring's bytes B are under L, two slots of the largest S of the file's subtunes, or above 32,766 | `-fillB: the ring is L to 32766 bytes, two slots at least` |
 | the SNDH file's bytes B are odd | `the SNDH file is B bytes, odd: the program's data, G a subtune, would begin on an odd address` |
 
 ---
@@ -1034,7 +1081,7 @@ A call clobbers `d0` to `d5` and `a0` to `a5` and keeps `d6`, `d7` and
 and then reads the next.
 
 **5.2 What a host provides.** The workspace: `YMXR_FIXED` bytes, 2,196 to
-2,520 by the player's switches and 3,564 to 5,944 in a buffered core
+2,520 by the player's switches and 3,612 to 5,960 in a buffered core
 (2.2), then the bound tune's field at 12 bytes, on a long. Before init the
 host keeps, and after stop restores, what the player writes (5.3): of each
 implicit timer in the claims byte, the vector, the nibble of the control

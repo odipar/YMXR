@@ -185,7 +185,8 @@ const PrgBssAt = 10
 // Filled is the program around file with its key loop filling a ring
 // through the advance of the file's buffered core (BINARIES.md 4.11): of
 // ring bytes, or where ring is -N, N frames ahead, N + 1 slots of the
-// core's FRAME_MAX bytes, and where ring is 0, FillFrames frames ahead.
+// largest S of the subtunes (#473, decision 29; LargestSlot), and where
+// ring is 0, FillFrames frames ahead at that slot.
 // The program's data is a word a subtune, its G (#473, decision 12), and
 // on a stub of one rate Timer C is the timer of NearestTimer and the
 // frame's length at 34 its MFP cycles. On a core without the ring and
@@ -205,7 +206,8 @@ func Filled(prg, file []byte, ring int) ([]byte, error) {
 	if ring == 0 {
 		ring = -FillFrames
 	}
-	slot := ymxr.GetWord(prg, core+FrameAt(flags))
+	subtunes := ymxr.GetWord(prg, Header+stubSubtunesAt)
+	slot := LargestSlot(prg, core, subtunes)
 	bytes := ring
 	if ring < 0 {
 		bytes = (1 - ring) * slot
@@ -223,7 +225,6 @@ func Filled(prg, file []byte, ring int) ([]byte, error) {
 		return nil, fmt.Errorf("the SNDH file is %d bytes, odd: the program's data, G a"+
 			" subtune, would begin on an odd address", len(file))
 	}
-	subtunes := ymxr.GetWord(prg, Header+stubSubtunesAt)
 	out := make([]byte, len(prg)+2*subtunes)
 	copy(out, prg[:len(prg)-4])
 	copy(out[len(out)-4:], prg[len(prg)-4:])
