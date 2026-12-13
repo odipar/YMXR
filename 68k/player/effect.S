@@ -571,7 +571,12 @@ q\{ct}:         bra.w   \{tick}_done
                 move.w  d3,d1
                 bra.w   \{tick}_start
 \{tick}_look:   lea     \fx(a0),a3              ; the record, the effect's
-                lea     \lk(pc),a5              ; instance of the general
+                .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP&YMXR_PERF
+                lea     \tick(pc),a5            ; instance of the general
+                adda.w  #\lk-\tick,a5           ; (past the reach of a
+                .else                           ; displacement with the
+                lea     \lk(pc),a5              ; monitor in)
+                .endif
                 move.b  ymxr_htab+(LOOK_KINDS*((\fx-WS_FX)/FX_SIZE))(pc),d5 ; lookup kind, the page byte
                 move.w  #\vector,d1             ; of its page 0 and the vector
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
