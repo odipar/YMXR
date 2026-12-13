@@ -12586,6 +12586,7 @@ def near_runs(names):
                 del marks[:]
                 if said:
                     meter.start()
+                shared_was = other.byte(0xFFFFFA1D)
                 then = other.call("play", a0=BUFFERED_WS, sr=sr)
                 if said:
                     spent = meter.stop()
@@ -12651,6 +12652,21 @@ def near_runs(names):
                 frame_mine = shared_free(theirs[cut:], pending)
                 frame_theirs = shared_free(calls[1], pending)
                 n["shared"] += frame_mine == frame_theirs and theirs[cut:] != calls[1]
+                # the bits shared_free leaves out: those of a timer whose
+                # switch is to come keep their value from before the call,
+                # since the late routine writes the switch's select at the
+                # timer's tick, up to G past the call (#473, decision 28)
+                kept_bits = 0
+                for e in pending:
+                    if TIMER[e]["ctrl"] == 0xFFFFFA1D:
+                        kept_bits |= 0x0F << TIMER[e]["shift"]
+                for a_, v_ in theirs[cut:] if kept_bits else ():
+                    if a_ == 0xFFFFFA1D and (v_ ^ shared_was) & kept_bits:
+                        wrote = "frame %d: $FFFFFA1D written %02X, the bits %02X of a switch" \
+                            " to come %02X before the call" % (frame, v_, kept_bits,
+                                                               shared_was & kept_bits)
+                if wrote:
+                    break
                 multiset = came or any(latched == e for _, e, _ in acting)
                 if came:
                     n["multisets"] += 1
