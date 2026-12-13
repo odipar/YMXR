@@ -11032,7 +11032,10 @@ class TickModel:
     where it is stopped: a read of another state is the warning of the
     tools (#473, decision 17), reported and not a failure. A read of a
     select by the frame code outside a resolve, in a record that lists
-    recuts or a start the model has not read, fails."""
+    recuts or a start the model has not read, fails, but in the frame of
+    that start: there the select is the one the start wrote, the timer's
+    at the frame's play call, and a resolve leaves the start to a later
+    read (buffer.S, ymxr_bsts)."""
 
     FIELDS = ("FX_SELECT", "FX_MARK", "FX_SHAPE", "FX_T", "FX_FROM", "FX_FIRST", "FX_FSTOP",
               "FX_FHALT", "FX_FPH", "FX_FPHF")
@@ -11121,13 +11124,25 @@ class TickModel:
         def left(mu, address, size, data):
             self.inside = False
 
+        def started(e):
+            # a start the model has not read, FX_XN XN_START, in its frame:
+            # s out of FX_FHALT and FX_FSTART (select), the frame prepared
+            if not self.lazy:
+                return False
+            r = select[e] - self.at["FX_SELECT"]
+            if m.byte(r + self.at["FX_XN"]) != 0xFF:
+                return False
+            s = ((m.long(r + self.at["FX_FHALT"]) | 0xFF000000)
+                 + m.long(r + self.at["FX_FSTART"])) & 0xFFFFFFFF
+            return s == len(self.first) - 1
+
         def access(mu, kind, address, size, value, e):
             if not self.inside or self.suspended:
                 return
             if self.first[-1][e] is None:
                 self.first[-1][e] = "w" if kind == UC_MEM_WRITE else m.byte(address)
             if kind != UC_MEM_WRITE and self.recuts is not None \
-                    and m.byte(select[e] + mark) == self.recuts:
+                    and m.byte(select[e] + mark) == self.recuts and not started(e):
                 pc = mu.reg_read(UC_M68K_REG_PC) - CODE
                 if not lists[0] <= pc < lists[1]:
                     self.unresolved.append((len(self.first) - 1, e, pc))
@@ -11721,7 +11736,10 @@ class TickModel:
         to the next (play_at), L apart, L as the header defines it (#473,
         decision 11), and a timer's ticks are the model's moved on by its
         shift. A halt is the model's to 1/65,536 of a cycle. A frame's ticks
-        of an effect begin at its edge."""
+        of an effect begin at its edge. A switch the ticks perform is in the
+        model's frame: the next head's pending byte 0 and its switch in the
+        frame after, but where the model left the start pending, $FE, a
+        switch it does not predict (buffer.S, ymxr_mpf)."""
         slack = 1
 
         def same(stops, lasts):
@@ -11731,7 +11749,8 @@ class TickModel:
             begin, end = self.edge(f, e), self.edge(f + 1, e)
             halts, self.halts[e] = self.halts[e], []
             performs, self.performs[e] = self.performs[e], []
-            if performs and f + 1 < len(self.heads):
+            if performs and f + 1 < len(self.heads) \
+                    and self.heads[f + 1][e]["FX_PENDING"] != 0xFE:
                 now = self.heads[f + 1][e]
                 if now["FX_PENDING"] or now["FX_PF"] != f + 1:
                     return "frame %d, effect %d: a switch, and in the next frame's head the" \

@@ -4852,9 +4852,13 @@ ymxr_bcopystart:
 ; frame, as ymxr_cxon makes them (copy.S), with whether the timer counts
 ; out of the select in the effect's record under the select mask the
 ; claims set (sync.S, SBUSY), each column's value out of ymxr_afv, and the
-; handler ymxr_xback keeps out of the model (ymxr_brun). The writes of
-; the handler's slots and of the vector are appended to the frame's code
-; at a6: a slot's move.l #$RR00VV00,d16(a4) a column, then move.l
+; handler ymxr_xback keeps out of the model (ymxr_brun). Where the record
+; has a start pending the aim is left out, as in ymxr_cxon: the model
+; clears FX_PENDING at the switch it predicts, and $FE, a switch it does
+; not predict, stays until a row reads the record (ymxr_mpf), after a
+; tick may have switched the timer to another source. The writes of the
+; handler's slots and of the vector are appended to the frame's code at
+; a6: a slot's move.l #$RR00VV00,d16(a4) a column, then move.l
 ; #entry,vector.w. a0 the workspace; d3 and a2 kept; d0 to d2, d4, d5, a1
 ; and a3 to a5 clobbered.
 ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
@@ -4901,7 +4905,12 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 bcs.s   .tone
                 cmp.b   #20,d0
                 bcs.w   .out
-.tone:          tst.b   FX_RUN(a1)              ; the identity
+.tone:
+                .if     YMXR_DEFER
+                tst.b   FX_PENDING(a1)          ; a start pending: its switch
+                bne.w   .out                    ; to come, or $FE
+                .endif
+                tst.b   FX_RUN(a1)              ; the identity
                 bne.w   .out
                 moveq   #0,d1
                 move.b  FX_SHAPE(a1),d1
