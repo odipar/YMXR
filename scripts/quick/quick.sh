@@ -20,10 +20,11 @@ if [ "${STATIC:-1}" = 1 ]; then
   t0=$(date +%s)
   s1=$(sh $W/s3/tools/cores473.sh $T 2>&1 | tail -1)
   s2=$(sh $W/s3/tools/bvar.sh $T 2>&1 | grep -ci 'fail\|error')
-  sh $W/s3/tools/reachall.sh $T > /dev/null; s3=$?
+  sh $W/quick/tools/farall.sh $T > $L/far.log 2>&1; s3=$(tail -1 $L/far.log)
+  case "$s3" in "far 0 in 96 cores"*) ;; *) bad=$((bad+1));; esac
   s4=$(sh $W/pad/padall.sh $T | grep -c 'padfar 0')
   s5=$(sh $W/quick/tools/disp8all.sh $T 2>&1 | tail -1)
-  echo "static $(( $(date +%s) - t0 ))s: $s1; bvar failing $s2; reachall $s3; padfar 0 in $s4 of 32; disp8: $s5"
+  echo "static $(( $(date +%s) - t0 ))s: $s1; bvar failing $s2; $s3; padfar 0 in $s4 of 32; disp8: $s5"
   # The tables of the 32 buffered cores, cut as the build cuts them, where
   # the tree has the build's classes (r3/cutbuf.sh)
   if [ -f $T/target/classes/org/ymxr/Pieces.class ]; then
