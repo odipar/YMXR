@@ -86,13 +86,16 @@ that kind too, of a source of one to three columns, counted or not. It
 does not follow such a start after a source that loops, whose place it
 does not count. On a few test tunes the frame code reads the select
 before the frame writes it, and the model answers that read otherwise.
-The rig's `-ticked` run plays each tune against the plain player with
-the ticks fired and reports a read that the model answers otherwise. A
-tool that writes a file of the buffered core plays each subtune on a
-model of the ticks without a 68000 and writes a warning that names such
-a subtune and the frames of those reads, and the file as without the
-warning (tools.md 12.5). On the kit, the rig's cases of a deferred
-start, and the probes and the rows of ym/ticked, the tools' model counts
+The rig and the tools leave out a recut's read of a select other than 0
+of a start the model has not read: the recut joins the list, whose code
+reads the timer at play, or the list resolves first, so the frame writes
+as the plain player's. The rig's `-ticked` run plays each tune against
+the plain player with the ticks fired and reports a read that the model
+answers otherwise. A tool that writes a file of the buffered core plays
+each subtune on a model of the ticks without a 68000 and writes a
+warning that names such a subtune and the frames of those reads, and the
+file as without the warning (tools.md 12.5). On the kit, the rig's cases
+of a deferred start and the tunes of ym/ticked, the tools' model counts
 the reads of the rig and answers otherwise at the same frames.
 
 ## Against the core without the ring

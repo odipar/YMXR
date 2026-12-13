@@ -11032,12 +11032,14 @@ class TickModel:
     Each read of a select by the frame code before the frame writes it, in
     every effect whose timer is claimed, is against the timer's state, 0
     where it is stopped: a read of another state is the warning of the
-    tools (#473, decision 17), reported and not a failure. A read of a
-    select by the frame code outside a resolve, in a record that lists
-    recuts or a start the model has not read, fails, but in the frame of
-    that start: there the select is the one the start wrote, the timer's
-    at the frame's play call, and a resolve leaves the start to a later
-    read (buffer.S, ymxr_bsts)."""
+    tools (#473, decision 17), reported and not a failure. A recut's read
+    of a select other than 0 of a start the model has not read is left out
+    (ymxr_bxhead): the recut's testing entry reads the timer at play. A
+    read of a select by the frame code outside a resolve, in a record that
+    lists recuts or a start the model has not read, fails, but in the
+    frame of that start: there the select is the one the start wrote, the
+    timer's at the frame's play call, and a resolve leaves the start to a
+    later read (buffer.S, ymxr_bsts)."""
 
     FIELDS = ("FX_SELECT", "FX_MARK", "FX_SHAPE", "FX_T", "FX_FROM", "FX_FIRST", "FX_FSTOP",
               "FX_FHALT", "FX_FPH", "FX_FPHF")
@@ -11124,6 +11126,12 @@ class TickModel:
         select = [BUFFERED_WS + self.at["WS_FX"] + e * self.at["FX_SIZE"]
                   + self.at["FX_SELECT"] for e in range(4)]
         mark = self.at["FX_MARK"] - self.at["FX_SELECT"]
+        # a recut's read of the select of a start the model has not read
+        # (buffer.S, ymxr_bxhead): where the select is other than 0 the
+        # recut joins the list, whose testing entry reads the timer at
+        # play, or the list resolves first; the read is left out, and the
+        # frame's next access to the select is its first
+        head = symbols.get("ymxr_bxhead")
 
         def left(mu, address, size, data):
             self.inside = False
@@ -11143,7 +11151,9 @@ class TickModel:
         def access(mu, kind, address, size, value, e):
             if not self.inside or self.suspended:
                 return
-            if self.first[-1][e] is None:
+            if self.first[-1][e] is None and not (
+                    kind != UC_MEM_WRITE and m.byte(address) & 7
+                    and mu.reg_read(UC_M68K_REG_PC) - CODE == head):
                 self.first[-1][e] = "w" if kind == UC_MEM_WRITE else m.byte(address)
             if kind != UC_MEM_WRITE and self.recuts is not None \
                     and m.byte(select[e] + mark) == self.recuts and not started(e):

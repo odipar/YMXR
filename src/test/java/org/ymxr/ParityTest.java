@@ -1009,14 +1009,17 @@ final class ParityTest {
     }
 
     /** The warning of the buffered core's model of the ticks in both trees
-     *  (tools.md 7.2, 12.5, 13.1): six of the ten probes of ym/ticked with
-     *  reads it answers otherwise, the same lines from each tool that
-     *  writes a buffered file, at the lengths of a frame of the SNDH file
-     *  and of a program; the probes of a deferred start without one; and
-     *  a file of the core without the ring without one. */
+     *  (tools.md 7.2, 12.5, 13.1): w1 of ym/ticked, a remap after the halt
+     *  of a start the model does not follow, with reads it answers
+     *  otherwise, and the ten probes after it without one, the same line
+     *  from each tool that writes a buffered file, at the lengths of a
+     *  frame of the SNDH file and of a program; the probes of a deferred
+     *  start, of copy from frame beside one and of a resolve past the halt
+     *  without one; and a file of the core without the ring without one. */
     @Test
     void theWarningOfTheTicksIsTheSameInBothTrees() throws Exception {
-        byte[] probes = Files.readAllBytes(Path.of("ym/ticked/probes.json"));
+        byte[] probes = concat(Files.readAllBytes(Path.of("ym/ticked/warned.json")),
+                Files.readAllBytes(Path.of("ym/ticked/probes.json")));
         byte[] tunes = both("ymxs-to-ymxr", probes, "-silent");
         List<Ran> runs = new ArrayList<>();
         runs.add(same("ymxs-to-sndh", probes, "-buffered"));
@@ -1030,16 +1033,20 @@ final class ParityTest {
             assertEquals(0, ran.exit(), ran.said());
             List<String> warned = ran.said().lines()
                     .filter(one -> one.contains(": warning: tune ")).toList();
-            assertEquals(6, warned.size(), ran.said());
+            assertEquals(1, warned.size(), ran.said());
             assertTrue(warned.get(0).endsWith(": warning: tune 1: the buffered core's model"
                     + " of the ticks answers reads of a select otherwise than the timer:"
-                    + " Timer A in frames 1, 13, 25, 37, 49 and 245 more"), warned.get(0));
+                    + " Timer A in frames 3, 15, 27, 39, 51 and 245 more"), warned.get(0));
         }
         assertFalse(same("ymxs-to-sndh", probes, "-silent").said().contains("warning"),
                 "the core without the ring");
         byte[] deferred = Files.readAllBytes(Path.of("ym/ticked/deferred-probes.json"));
         assertFalse(same("ymxs-to-sndh", deferred, "-buffered", "-silent").said()
                 .contains("warning"), "the probes of a deferred start");
+        byte[] copies = concat(Files.readAllBytes(Path.of("ym/ticked/copies.json")),
+                Files.readAllBytes(Path.of("ym/ticked/resolves.json")));
+        assertFalse(same("ymxs-to-sndh", copies, "-buffered", "-silent").said()
+                .contains("model of the ticks"), "copy from frame and a resolve past the halt");
     }
 
     /** A ring of frames, {@code -fillNf}, in both trees (tools.md 13.1):

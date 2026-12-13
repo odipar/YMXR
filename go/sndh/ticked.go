@@ -13,15 +13,20 @@ package sndh
 // the rig's model of the MFP: each timer counts in MFP cycles, the play
 // calls are L apart, and a tick at the instant of a play call comes after
 // it. The buffered core's side is the record of each effect as the core's
-// advance computes it: the following of a source that plays once, the
-// rows that change its timer without a start (pass 3b), the lists of the
-// recuts and their resolves (decisions 18 and 19), and the switch of a
-// deferred start, at the tick of the plain player that performs it. A read
-// counts as the rig's -ticked check counts it: the first access of a
-// frame's code to the select of an effect the tune has claimed, before the
-// frame's play call, where that access is a read; the model answers it
-// otherwise where the select it reads and the timer's control register
-// differ in whether the timer counts.
+// advance computes it: the following of a source that plays once, the rows
+// that change its timer without a start (pass 3b), the lists of the recuts
+// and their resolves (decisions 18 and 19), the switch of a deferred
+// start, at the tick of the plain player that performs it, and the test of
+// copy from frame, which starts again in a frame where a start is pending
+// in the player without the ring. A read counts as the rig's -ticked check
+// counts it: the first access of a frame's code to the select of an effect
+// the tune has claimed, before the frame's play call, where that access is
+// a read; the model answers it otherwise where the select it reads and the
+// timer's control register differ in whether the timer counts. A recut's
+// read of a select other than 0 of a start the model has not read is left
+// out, and the frame's next access is then its first: the recut joins the
+// list, whose testing entry reads the timer at play, or the list resolves
+// first (buffer.S, ymxr_bxhead).
 //
 // The model runs TickedFrames frames, or the first pass and one pass of
 // the loop where those are more. A tool that writes a file of a buffered
@@ -858,6 +863,7 @@ type following struct {
 	first              [4]int
 	dirty              bool
 	xnew, xon          int
+	xpend              int
 	some               [4]bool
 	d3                 int
 }
@@ -1104,7 +1110,8 @@ func (f *following) resolve(e int, n int64) {
 		r.mark = 0
 		return
 	}
-	if r.xn >= xnList {
+	listed := r.xn >= xnList
+	if listed {
 		if key := int64(r.sel)<<16 | int64(r.count); key != r.key {
 			r.key = key
 			r.period = periodOf(r)
@@ -1203,7 +1210,14 @@ func (f *following) resolve(e int, n int64) {
 	r.fhalt = r.fstart + q
 	r.mark = 3
 	if r.fhalt <= n {
-		r.sel = 0
+		// the halt in frame n or before it clears the select: a write of
+		// the frame's code, but in the resolve of the recuts of a start
+		// the model has not read, which the reads leave out (ymxr_bstl)
+		if listed {
+			r.sel = 0
+		} else {
+			f.write(e, 0)
+		}
 		r.mark |= markDone
 		return
 	}
@@ -1515,7 +1529,14 @@ func (f *following) recutRead(e, k int, n int64) int {
 		r.from = r.first
 		r.fstop = -1
 	}
-	v := f.read(e)
+	// the select of a start the model has not read (ymxr_bxhead): other
+	// than 0, the recut joins the list, whose testing entry reads the
+	// timer at play, or the list resolves first, so the read is left out
+	// of the reads, and 0 is a read
+	v := r.sel
+	if v&7 == 0 {
+		v = f.read(e)
+	}
 	if v&7 == 0 || !room(r) {
 		return f.resolved(e, k, n)
 	}
@@ -1738,6 +1759,11 @@ func (f *following) effect(e, row int, n int64) {
 	}
 	f.some[e] = true
 	f.d3 = 0
+	if f.defers && f.mapped && (r.pending == 0 || r.pending == 0xFE) {
+		// the row's read of the record, where the switch has come, no
+		// start is armed or the model does not predict the switch (BCSOME)
+		f.xpend &^= 1 << e
+	}
 	deferred := f.deferE[e]
 	if k&0xC0 == 0xC0 {
 		if (f.mapE[e] || f.cutE[e]) && r.mark != markRecuts {
@@ -1866,6 +1892,9 @@ func (f *following) pend(e int, drop bool) {
 	if drop {
 		f.rec[e].pending = 0
 		f.rec[e].armed = nil
+		if f.mapped {
+			f.xpend &^= 1 << e
+		}
 	}
 }
 
@@ -1889,6 +1918,9 @@ func (f *following) arm(e, s, k, count int, n int64) bool {
 		r.count = count
 	}
 	f.write(e, k&7)
+	if f.mapped {
+		f.xpend |= 1 << e
+	}
 	r.armed = &armed{source: s, control: k, cut: r.cut, mapping: r.mapping}
 	if r.pending == 0 {
 		r.pending = 0x80
@@ -1985,6 +2017,12 @@ func (f *following) copyTest(n int64) {
 	}
 	if f.xnew&0x80 != 0 {
 		f.xnew &= 0x7F
+		return
+	}
+	if f.defers && f.mapped && f.xpend != 0 {
+		// a start pending in the player without the ring: the four
+		// tested again, and no effect aimed in the frame
+		f.xnew = 0x0F
 		return
 	}
 	e := bits.Len(uint(f.xnew&0x0F)) - 1

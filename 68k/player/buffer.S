@@ -3606,6 +3606,7 @@ ymxr_bxsel:     move.l  FX_FIRST(a3),d0
                 beq.s   .head
 .hres:          bra.w   .res
 .head:          moveq   #7,d0
+ymxr_bxhead     equ     *                       ; (the rig: a start not read)
                 and.b   FX_SELECT(a3),d0
                 beq.s   .hres                   ; on a stopped timer
                 BXROOM  .hres
