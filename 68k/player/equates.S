@@ -691,8 +691,11 @@ SB_ARML         equ     0
 ; effects whose cell writes the timer or the vector after the first test
 ; of the frame being prepared, bit e effect e (#473, decision 28;
 ; ymxr_bnset); the acts of the tests and the armings that perform their
-; start at play, a count each, which the play call adds to; two spare
-; bytes; and the ring of two slots behind the header of the workspace.
+; start at play, a count each, which the play call adds to; the effects
+; whose deferred start the player without the ring keeps pending, bit e
+; effect e, from the arming to the effect's first row after the switch
+; (buffer.S, ymxr_bcxon); a spare byte; and the ring of two slots behind
+; the header of the workspace.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     24
@@ -710,6 +713,7 @@ BF_NEARS        equ     50
 BF_NEARW        equ     51
 BF_NACT         equ     52
 BF_NARM         equ     53
+BF_XPEND        equ     54
 BF_RING         equ     56
 BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
 WS_LF           equ     WS_BUF+BF_LF
@@ -725,6 +729,7 @@ WS_NEARS        equ     WS_BUF+BF_NEARS
 WS_NEARW        equ     WS_BUF+BF_NEARW
 WS_NACT         equ     WS_BUF+BF_NACT
 WS_NARM         equ     WS_BUF+BF_NARM
+WS_XPEND        equ     WS_BUF+BF_XPEND
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE

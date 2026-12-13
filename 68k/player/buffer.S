@@ -3183,16 +3183,17 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
 ; MFP_CLOCK over the tune's rate; WS_EARLY set where a source that plays
 ; once has a marker before its last row, in the column the handler writes
 ; last; and the next event 65,535 frames past frame 0, the count one more
-; for frame 0's advance. G, the header's word at 22 up to 32,767, and
-; the tests and their counts clear (#473, decision 1). d0 to d2 and a1 to a3 clobbered.
+; for frame 0's advance. G, the header's word at 22 up to 32,767; the
+; tests and their counts clear (#473, decision 1), and WS_XPEND with them
+; (ymxr_bcxon). d0 to d2 and a1 to a3 clobbered.
 ymxr_minit:     moveq   #0,d0
                 move.w  22(a3),d0               ; G
                 cmp.w   #32767,d0
                 bls.s   .g
                 move.w  #32767,d0
 .g:             move.w  d0,WS_G(a0)
-                clr.l   WS_NEARM(a0)            ; the tests and the counts
-                clr.l   WS_NACT(a0)
+                clr.l   WS_NEARM(a0)            ; the tests and the counts,
+                clr.l   WS_NACT(a0)             ; and WS_XPEND
                 lea     ymxr_clpast(pc),a1
                 move.l  ymxr_bnend(pc),(a1)     ; the frame's last instruction
                 move.l  16(a3),WS_L(a0)         ; the host's frame length
@@ -4656,9 +4657,22 @@ ymxr_bcput:     move.l  d6,-(sp)
 ; of the effect, as ymxr_csome makes it (copy.S, CSOME), with the
 ; vector's write back to the handler the record names appended to the
 ; frame's code at a6, move.l #handler,vector.w. Init writes the effect's
-; read at BCSOME_READ and a bsr.w over it (play.S, ymxr_copysites).
+; read at BCSOME_READ and a bsr.w over it (play.S, ymxr_copysites). With
+; the deferred start the row reads the record as the player without the
+; ring reads it (deferred.S, ymxr_pend): where FX_PENDING is 0, the
+; model's switch has come or no start is armed, and where it is $FE the
+; model does not predict the switch, so the effect's bit of WS_XPEND is
+; cleared (ymxr_bcxon); a start the model has yet to switch keeps it.
                 .macro  BCSOME  i,vector
                 st      WS_CDIRTY(a0)
+                .if     YMXR_DEFER&YMXR_MAP
+                move.b  WS_FX+(\i*FX_SIZE)+FX_PENDING(a0),d2
+                beq.s   .xc\~                   ; switched, or none armed
+                addq.b  #2,d2                   ; $FE
+                bne.s   .xp\~
+.xc\~:          bclr    #\i,WS_XPEND(a0)
+.xp\~:
+                .endif
                 btst    #\i,ymxr_xon(pc)
                 beq.s   .k\~
                 move.w  #$21FC,(a6)+            ; move.l #handler,vector.w
@@ -4847,20 +4861,25 @@ ymxr_bcopystart:
                 moveq   #1,d0                   ; NZ: several columns' return
                 rts
 
-; ymxr_cxon of the buffered player, at the advance: the test of one
-; effect a frame and the aim of its vector at its handler of copy from
-; frame, as ymxr_cxon makes them (copy.S), with whether the timer counts
-; out of the select in the effect's record under the select mask the
-; claims set (sync.S, SBUSY), each column's value out of ymxr_afv, and the
-; handler ymxr_xback keeps out of the model (ymxr_brun). Where the record
-; has a start pending the aim is left out, as in ymxr_cxon: the model
-; clears FX_PENDING at the switch it predicts, and $FE, a switch it does
-; not predict, stays until a row reads the record (ymxr_mpf), after a
-; tick may have switched the timer to another source. The writes of the
-; handler's slots and of the vector are appended to the frame's code at
-; a6: a slot's move.l #$RR00VV00,d16(a4) a column, then move.l
-; #entry,vector.w. a0 the workspace; d3 and a2 kept; d0 to d2, d4, d5, a1
-; and a3 to a5 clobbered.
+; ymxr_cxon of the buffered player, at the advance: the test of one effect
+; a frame and the aim of its vector at its handler of copy from frame, as
+; ymxr_cxon makes them (copy.S), with whether the timer counts out of the
+; select in the effect's record under the select mask the claims set
+; (sync.S, SBUSY), each column's value out of ymxr_afv, and the handler
+; ymxr_xback keeps out of the model (ymxr_brun). Where the record has a
+; start pending the aim is left out, as in ymxr_cxon: the model clears
+; FX_PENDING at the switch it predicts, and $FE, a switch it does not
+; predict, stays until a row reads the record (ymxr_mpf), after a tick may
+; have switched the timer to another source. The player without the ring
+; reads the records again in each frame where a record has FX_PENDING set,
+; from the arming to the effect's first row after the switch, and the read
+; starts the tests again and aims no effect in the frame (play.S,
+; ymxr_cregs); WS_XPEND has a bit for each such effect (deferred.S,
+; ymxr_arm and ymxr_pend; BCSOME), and the frames with a bit set do the
+; same here. The writes of the handler's slots and of the vector are
+; appended to the frame's code at a6: a slot's move.l #$RR00VV00,d16(a4) a
+; column, then move.l #entry,vector.w. a0 the workspace; d3 and a2 kept;
+; d0 to d2, d4, d5, a1 and a3 to a5 clobbered.
 ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 bne.s   .some
                 rts
@@ -4868,7 +4887,15 @@ ymxr_bcxon:     move.b  ymxr_xnew(pc),d0        ; the effects to test
                 bclr    #7,(a5)                 ; set where the frame read
                 beq.s   .test                   ; the records
                 rts
-.test:          movem.l d3/a2,-(sp)             ; the block's count, the slot
+.test:
+                .if     YMXR_DEFER&YMXR_MAP
+                tst.b   WS_XPEND(a0)            ; a start pending in the
+                beq.s   .find0                  ; player without the ring:
+                move.b  #$0F,(a5)               ; the four tested again
+                rts
+.find0:
+                .endif
+                movem.l d3/a2,-(sp)             ; the block's count, the slot
                 moveq   #3,d4
 .find:          btst    d4,d0
                 dbne    d4,.find

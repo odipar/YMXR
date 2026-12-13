@@ -20,9 +20,10 @@ ymxr_take:      COPYARM a3
 ; the installer and the hook as the frame above writes them.
 
 ; A row that acts on an effect with a start pending (SPEC.md 4.8): where
-; d5 is 1 the start is dropped, and ymxr_pdrop and the effect's
-; installer appended. d4 the effect, kept. Z where no start is pending
-; after it. a3 the record; a5 clobbered.
+; d5 is 1 the start is dropped, ymxr_pdrop and the effect's installer
+; appended, and with the lookup the effect's bit of WS_XPEND cleared. d4
+; the effect, kept. Z where no start is pending after it. a3 the record;
+; a5 clobbered.
 ymxr_pend:      add.w   d4,d4
                 lea     WS_FX(a0),a3
                 adda.w  ymxr_afx(pc,d4.w),a3    ; its record
@@ -36,6 +37,9 @@ ymxr_pend:      add.w   d4,d4
                 lsr.w   #3,d4
                 move.l  a5,(a6)+
                 clr.b   FX_PENDING(a3)
+                .if     YMXR_MAP
+                bclr    d4,WS_XPEND(a0)         ; dropped (ymxr_bcxon)
+                .endif
 .done:          tst.b   FX_PENDING(a3)
                 rts
 ; Each effect's record past WS_FX, in reach of ymxr_arm's index.
@@ -90,6 +94,7 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 move.w  d4,FX_ABANK(a3)
 .live:          move.b  d2,FX_ACTL(a3)
                 .if     YMXR_MAP
+                bset    d6,WS_XPEND(a0)         ; armed (buffer.S, ymxr_bcxon)
                 move.b  FX_MAP(a3),FX_AMAP(a3)
                 sf      FX_LOK(a3)              ; the cache, until a remap
                 move.b  FX_CUT(a3),FX_ACUT(a3)  ; the kept cut, and bit 7
