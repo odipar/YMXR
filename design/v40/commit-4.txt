@@ -1,0 +1,26 @@
+The buffered core against the plain player, part 4: the aim of copy from frame (#473)
+
+The player without the ring reads the effects' records again in each
+frame where a record has FX_PENDING set, from the arming to the effect's
+first row after the switch (play.S, ymxr_cregs). The read starts the
+test of the effects again and aims no effect in that frame. The buffered
+core cleared its pending byte at the switch the model predicts and could
+aim an effect up to 4 frames before the plain player: the handler
+differed in 1,250 to 2,500 calls a run on probes of copy from frame
+beside a pending start, with the same writes.
+
+WS_XPEND, the spare byte 54 of the ring's header, has a bit for each such
+effect: ymxr_arm sets it, ymxr_pend clears it where a row drops the
+start, and BCSOME clears it at a row of the effect where the model's
+FX_PENDING is 0 or $FE, as the plain player's row settles the record.
+ymxr_bcxon starts the test of the effects again and returns before an
+aim in a frame with a bit set. So the buffered core aims each effect in the frame
+the plain player aims it, and the rig's copy check stays exact.
+
+84 bytes more in each of the 8 buffered cores with the deferred start
+and the lookup; the workspace and YMXR_FIXED keep their size. The
+advance over 56 tunes: 2,422 cycles on average, 11,478 at most, the same
+verdict against decision 2's bound. The ticks of copy from frame cost
+what the plain player's cost. BINARIES.md 2.1: 16,688 bytes.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

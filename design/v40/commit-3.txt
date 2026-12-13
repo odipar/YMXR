@@ -1,0 +1,28 @@
+The buffered core against the plain player, part 3: an aim over a pending start (#473)
+
+The core: the aim of copy from frame (buffer.S, ymxr_bcxon) leaves out
+an effect with a start pending, under YMXR_DEFER, as the plain player's
+ymxr_cxon does. The model clears FX_PENDING at the switch it predicts;
+$FE, a switch it does not predict, stays until a row reads the record.
+Without the test a probe (copy from frame on Timer A, a new count that
+clears the anchor, then a deferred start of a loop) had the buffered
+core aim Timer A at its handler of copy from frame over the handler of
+the loop a tick had installed, and in frame 6 a tick wrote R8 0 where the
+plain player writes 7. 8 bytes more in each of the 8 buffered cores with
+the deferred start and the lookup; the advance the same on average over
+56 tunes.
+
+The rig's TickModel, two rules:
+
+- A read of FX_SELECT by the frame code, in a record that lists recuts,
+  counts as resolved where the record has a start the model has not read
+  (FX_XN $FF) in the frame of that start: the select there is the
+  start's, which is the timer's. A probe of copy from frame failed in
+  frame 0 without it, and plays as the plain player.
+- The check of a switch's frame is left out where the next frame's head
+  has FX_PENDING $FE, a switch the model does not predict.
+
+BINARIES.md 2.1: YMXR_sndh-defer-map-buf.bin is 16,604 bytes larger
+than its twin.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

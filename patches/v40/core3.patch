@@ -1,0 +1,193 @@
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ r4/68k/test/emu/test_ymxr.py core2/68k/test/emu/test_ymxr.py
+--- r4/68k/test/emu/test_ymxr.py	2026-12-13 11:57:54
++++ core2/68k/test/emu/test_ymxr.py	2026-12-13 12:07:04
+@@ -392,12 +392,14 @@
+ 
+ class Parted(pickle.Pickler):
+     """The pickler of an item's result under -j: a model is written as the
+-    counts TickModel.summary reads of it (Counts), and Unicorn's error with
+-    its code, which its arguments leave out."""
++    counts TickModel.summary reads of it (Counts) and its copies_later
++    (copies_later), and Unicorn's error with its code, which its arguments
++    leave out."""
+ 
+     def reducer_override(self, obj):
+         if isinstance(obj, TickModel):
+-            return Counts, ({name: getattr(obj, name) for name in Counts.NAMES},)
++            return Counts, (dict({name: getattr(obj, name) for name in Counts.NAMES},
++                                 copies_later=getattr(obj, "copies_later", 0)),)
+         if isinstance(obj, UcError):
+             return UcError, (obj.errno,) + obj.args
+         return NotImplemented
+@@ -10786,8 +10788,9 @@
+     shutil.rmtree(work, ignore_errors=True)
+     return ("%d tunes, %d left out: no advance reads or writes the chip, the MFP or a timer's"
+             " vector, the ring's indices and busy byte as 0.33.0 has them, and the largest"
+-            " slot is %d bytes of FRAME_MAX's %d; %s"
+-            % (played, left, largest, buffered[1]["FRAME_MAX"],
++            " slot is %d bytes of FRAME_MAX's %d; %d calls whose aim of copy from frame comes"
++            " before the plain player's (copy_later); %s"
++            % (played, left, largest, buffered[1]["FRAME_MAX"], copies_later(models),
+                TickModel.summary(models, ticked=False)))
+ 
+ 
+@@ -10815,16 +10818,95 @@
+     return values.hex(), aimed
+ 
+ 
+-def copy_differs(tune, one, plain, other, buffered):
++def copy_later(one, plain, other, buffered, e, aimed):
++    """Whether the buffered machine other may have aimed effect e at its
++    handler of copy from frame, the entry and slots aimed (copy_state),
++    where the plain machine one has not (#473, 0.40.0). The plain player
++    reads the records again in each frame where a record has FX_PENDING
++    set (play.S, ymxr_cregs), and keeps it after the tick that performs a
++    start until the effect's next row: its aim (copy.S, ymxr_cxon) comes
++    after that frame, in the frame its bit of ymxr_xnew selects. The
++    buffered core reads the records again at the model's switch. So with
++    the deferred start, where effect e's record has a start the tick
++    performed (the vector at FX_ARMED, the start in the mirror at ARMOFF),
++    or another record has FX_PENDING set and e's is 0, or e's bit of the
++    plain machine's ymxr_xnew is set, the aim passes where it is the one
++    ymxr_cxon makes of the plain machine's state with FX_PENDING left out:
++    the entry, each slot's register and value, and e the owner of each
++    register on the buffered machine."""
++    if "ymxr_arm" not in plain:
++        return False
++    def at(name):
++        return equate(name, plain)
++    record = [BUFFERED_WS + at("WS_FX") + f * at("FX_SIZE") for f in range(4)]
++    used = one.byte(BUFFERED_WS + at("WS_EFFECTS"))
++    pending = [used >> f & 1 and one.byte(record[f] + at("FX_PENDING")) for f in range(4)]
++    performed = pending[e] and one.long(TIMER[e]["vector"]) == one.long(record[e]
++                                                                          + at("FX_ARMED"))
++    xon = one.byte(CODE + plain["ymxr_xon"])
++    if pending[e] and not performed:
++        return False
++    if not (performed or any(pending) or one.byte(CODE + plain["ymxr_xnew"]) >> e & 1):
++        return False
++    if not used >> e & 1:
++        return False
++    timer = CODE + plain["ymxr_timers"] + 8 * e
++    if not one.mu.mem_read(0xFFFF0000 | one.word(timer + 2), 1)[0] & one.byte(timer + 6):
++        return False
++    r = record[e] + (at("ARMOFF") if performed else 0)
++    target = one.byte(r + at("FX_TARGET"))
++    if target >= 25:
++        return False
++    if one.byte(one.long(BUFFERED_WS + at("WS_TUNE")) + at("TF_SYNC")) & 0x80 \
++            and not (6 <= target < 14 or target >= 20):
++        return False
++    if one.byte(record[e] + (at("FX_AMAP") if performed else at("FX_RUN"))):
++        return False
++    shape = one.byte(r + at("FX_SHAPE"))
++    if not 4 <= shape <= 6:
++        return False
++    fv, cown = CODE + plain["ymxr_fv"], CODE + plain["ymxr_cown"]
++    slots = ""
++    for c in range(shape - 3):
++        place = one.long(r + at("FX_FIRST") + 4 * c)
++        if not 0 <= place - fv <= 13 * at("FV_STRIDE"):
++            return False
++        register = one.byte(place + 1)
++        owner = one.byte(cown + register)
++        if owner and owner - 1 != e and xon >> (owner - 1) & 1:
++            return False
++        if other.byte(CODE + buffered["ymxr_cown"] + register) != e + 1:
++            return False
++        slots += "%02x00%02x00" % (register, one.byte(place))
++    return aimed == (6 - shape, slots)
++
++
++def copy_differs(tune, one, plain, other, buffered, model=None):
+     """copy_state of the plain machine one and the buffered machine other,
+-    where they differ in a tune that copies from frame, or None."""
++    where they differ in a tune that copies from frame, or None. An effect
++    aimed on the buffered machine alone passes where copy_later allows it,
++    and the call adds 1 to the model's copies_later."""
+     if not tune.effects & 0x80:
+         return None
+     first, then = copy_state(one, plain), copy_state(other, buffered)
+-    return None if first == then else "the frame values and the handlers of copy from" \
+-        " frame %r against %r" % (first, then)
++    if first == then:
++        return None
++    if first[0] == then[0] and all(
++            a == b or a is None and copy_later(one, plain, other, buffered, e, b)
++            for e, (a, b) in enumerate(zip(first[1], then[1]))):
++        if model is not None:
++            model.copies_later = getattr(model, "copies_later", 0) + 1
++        return None
++    return "the frame values and the handlers of copy from frame %r against %r" % (
++        first, then)
+ 
+ 
++def copies_later(models):
++    """The calls copy_differs passed through copy_later, in the runs of
++    models."""
++    return sum(getattr(model, "copies_later", 0) for model in models)
++
++
+ def advance_tune(name, path, work, plain, buffered, pair, most, models):
+     """advance_runs of one tune, the pair buffered_pair returns, most
+     frames at most: the largest slot. Each run's model of the ticks
+@@ -10856,7 +10938,7 @@
+         assert (first, one.psg, one.mfp) == (then, other.psg, other.mfp), \
+             "%s frame %d: %r against %r" % (name, at, (first, one.psg[:6], one.mfp[:6]),
+                                             (then, other.psg[:6], other.mfp[:6]))
+-        copied = copy_differs(tune, one, plain[1], other, buffered[1])
++        copied = copy_differs(tune, one, plain[1], other, buffered[1], model)
+         assert copied is None, "%s frame %d: %s" % (name, at, copied)
+         wrote = model.follow()
+         assert wrote is None, "%s %s" % (name, wrote)
+@@ -12139,7 +12221,7 @@
+                         frame, (first, expected[:6], one.mfp[:6]),
+                         (then, other.psg[:6], other.mfp[:6]))
+                     break
+-                copied = copy_differs(tune, one, plain[1], other, buffered[1])
++                copied = copy_differs(tune, one, plain[1], other, buffered[1], model)
+                 if copied:
+                     wrote = "frame %d: %s" % (frame, copied)
+                     break
+@@ -12218,11 +12300,12 @@
+             " play as the plain player, %d syncs with the plain player's gaps, %d of them at"
+             " a start, no advance reads or writes the chip, the MFP or a timer's vector, and"
+             " no play call finds the ring empty; %d frames past the end of a tune report -1"
+-            " and leave every register as it is%s; %s" % (
++            " and leave every register as it is%s; %d calls whose aim of copy from frame comes"
++            " before the plain player's (copy_later); %s" % (
+                 played, left, ticks, patched, synced, started, past,
+                 "; the play calls of the stub's Timer C, the header's L %s" % (
+                     "L0" if HOST_C[0] else "0") if HOST_C is not None else "",
+-                TickModel.summary(models)))
++                copies_later(models), TickModel.summary(models)))
+ 
+ 
+ class CallCycles:
+@@ -12730,7 +12813,7 @@
+                     by_effect[e] += 1
+                 if wrote:
+                     break
+-                copied = copy_differs(tune, one, r, other, s)
++                copied = copy_differs(tune, one, r, other, s, model)
+                 if copied:
+                     wrote = "frame %d: %s" % (frame, copied)
+                     break
+@@ -12855,14 +12938,15 @@
+             " %d of them near and more than G after the call, %d outside the frame and G"
+             " past its call, %d runs ended there; each frame and each tick play as the"
+             " plain player whose event's ticks came up to G earlier, and the core's count"
+-            " of acts is the rig's; %d frames past the end of a tune report -1; %s" % (
++            " of acts is the rig's; %d frames past the end of a tune report -1; %d calls"
++            " whose aim of copy from frame comes before the plain player's (copy_later); %s" % (
+                 G, ", the odd calls G / 2 late" if late else "",
+                 ", every second act's tick latched" if acts else "",
+                 played, left, ticks, n["tested"], n["acting"], n["performed"], n["latched"],
+                 n["before"], n["level6"], n["routines"],
+                 ", ".join(str(x) for x in by_effect), n["late"], n["shared"], n["tails"],
+                 n["started"], n["multisets"], n["calm"], n["once"], late_halts, past_band,
+-                outside, n["explained"], past, TickModel.summary(models)))
++                outside, n["explained"], past, copies_later(models), TickModel.summary(models)))
+ 
+ 
+ # The cycles past decision 2's bound that a tune of -split counts as

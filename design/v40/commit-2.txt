@@ -1,0 +1,16 @@
+The buffered core against the plain player, part 2: $FFFFFA1D (#473)
+
+Decision 28's case of the shared control register: a frame that writes
+Timer D's bits of $FFFFFA1D while Timer C's late routine is pending keeps
+C's select from before the call, and the late routine writes the
+switch's select at C's tick, up to G past the call. -ticked -near
+compared the register with C's bits left out. It now compares those bits
+with the register before the call, so a frame that writes another select
+of a timer whose switch is to come fails the run. A probe of the case
+passes at G 102, 506 and 2,048, with and without -defer.
+
+tools.md: the -ticked row reads the comparison, and the -advance row the
+installer and the stop the rig runs in each player under -defer (part
+1).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

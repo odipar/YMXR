@@ -1,0 +1,133 @@
+--- a/68k/test/emu/test_ymxr.py	2026-12-13 10:51:10
++++ b/68k/test/emu/test_ymxr.py	2026-12-13 10:59:33
+@@ -12308,8 +12308,12 @@
+     -neara the first such frame is called at level 6, the event to come. A
+     test of a switch whose installer's writes the call makes at play (the
+     frame's row writes the effect's timer or vector, or the frame tests its
+-    halt) ends the tune's run, which the run counts: the timer's ticks
+-    then come where the model does not put them (#473, decision 28).
++    halt) has the plain machine's ticks of the event at the call, as a
++    halt's, the installer's writes with them: the timer restarts at the
++    call on both machines, up to G before the switch's tick, and where the
++    frame's writes do not start it again the model's later ticks of the
++    timer move by as much (the model's shift). The run reports the most
++    cycles they move by (#473, decision 28).
+ 
+     Where an arming's tail is ymxr_ptailn, the tick of its effect within G
+     before the call fires on the buffered machine at its time and on the
+@@ -12335,6 +12339,7 @@
+     work = tempfile.mkdtemp(prefix="ymxr-near")
+     G, late, acts = NEAR
+     played, ticks, failed, left, past = 0, 0, [], 0, 0
++    farthest = 0.0                      # a switch made at play: its tick less the call
+     n = dict(tested=0, acting=0, performed=0, latched=0, before=0, level6=0, late=0,
+              routines=0, multisets=0, tails=0, started=0, calm=0, explained=0, once=0,
+              shared=0)
+@@ -12473,12 +12478,6 @@
+                         wrote = "frame %d, effect %d: the %s to come on one machine alone" % (
+                             frame, e, "halt" if k == "h" else "switch")
+                 if wrote:
+-                    break
+-                if any(k == "s" and v for k, e, v in acting):
+-                    e = next(e for k, e, v in acting if k == "s" and v)
+-                    explained.append("%s: frame %d, effect %d, the switch's writes at play"
+-                                     % (name, frame, e))
+-                    n["once"] += 1
+                     break
+                 first_psg, first_mfp = [], []
+                 came = None
+@@ -12531,7 +12530,8 @@
+                 # the plain machine's ticks of each event, the first latched
+                 event_psg, event_mfp, later, last = [], [], {}, {}
+                 halts, runs_all = {}, 0
+-                for k, e, _ in acting:
++                moved = {}                  # by effect, a switch whose writes the call makes
++                for k, e, v in acting:
+                     runs, time = 0, 0.0
+                     while to_come(one, k, e):
+                         if runs == 32:
+@@ -12540,12 +12540,15 @@
+                         if latched == e and runs == 0:
+                             assert tr.fire_next(e, at + 1)
+                             time = tr.now
+-                        elif k == "h":
+-                            # the tick's time before it moves to the call
++                        elif k == "h" or v:
++                            # the tick's time before it moves to the call:
++                            # a halt's, or a switch's whose installer's
++                            # writes the call makes at play, which restart
++                            # the timer at the call on both machines
+                             time = time + tr.period(e) if runs else tr.phase[e]
+                             if not tr.live(e) or time > at + G:
+-                                wrote = "frame %d, effect %d: the halt's tick past G" % (
+-                                    frame, e)
++                                wrote = "frame %d, effect %d: the %s's tick past G" % (
++                                    frame, e, "halt" if k == "h" else "switch")
+                                 break
+                             tr.fire_now(e, at)
+                         else:
+@@ -12558,10 +12561,16 @@
+                         runs += 1
+                         ticks += 1
+                         into[e] += 1
+-                        last[e] = max(last.get(e, 0.0), time)
++                        # a switch made at play: the timer's ticks after
++                        # it come past the call, each moved by as much as
++                        # the switch's tick
++                        last[e] = at if k == "s" and v else max(last.get(e, 0.0), time)
+                         event_psg += one.psg
+-                        if k == "s" and not to_come(one, k, e) and not (latched == e
+-                                                                        and runs == 1):
++                        if k == "s" and v and not to_come(one, k, e):
++                            moved[e] = time
++                            n["once"] += 1
++                        if k == "s" and not v and not to_come(one, k, e) \
++                                and not (latched == e and runs == 1):
+                             later[e] = timer_writes(e, one.mfp)
+                             event_mfp += [w for w in one.mfp if w not in later[e]]
+                         else:
+@@ -12720,14 +12729,22 @@
+                         " %r %r" % (frame, calls[0][:6], calls[1][:6])
+                     break
+                 past += first == 0xFFFFFFFF and every == 1
+-                restarts = list(tb.restarts)
++                restarts, shifts = list(tb.restarts), list(model.shift)
+                 tb.now = at
+                 tb.apply(other.mfp)
+                 tr.now = at
++                again = list(tr.restarts)
+                 tr.apply(calls[1])
+                 if came:
+                     tr.apply(late_mfp)
+                 model.started(frame, at, restarts)
++                # a switch made at play whose timer the frame's writes do
++                # not start again: the timer's later ticks come before the
++                # model's by the switch's tick less the call
++                for e, time in moved.items():
++                    farthest = max(farthest, time - at)
++                    if tr.restarts[e] == again[e]:
++                        model.shift[e] = shifts[e] + int(round((at - time) * 65536))
+                 wrote = model.follow([tr.period(e) for e in range(4)])
+                 if wrote:
+                     break
+@@ -12832,7 +12849,8 @@
+             " D, B and C %s, %d timeouts of them, %d frames whose shared control register"
+             " differs by a select to come; %d armings whose tail tests the count, %d starts"
+             " made at play, %d frames compared as multisets; %d calls kept on time for an"
+-            " arming's hook; %d switches with the writes at play, %d halts of a late start,"
++            " arming's hook; %d switches with the writes at play, their timer's later ticks"
++            " up to %.1f cycles before the model's; %d halts of a late start,"
+             " %d of them near and more than G after the call, %d outside the frame and G"
+             " past its call, %d runs ended there; each frame and each tick play as the"
+             " plain player whose event's ticks came up to G earlier, and the core's count"
+@@ -12842,8 +12860,8 @@
+                 played, left, ticks, n["tested"], n["acting"], n["performed"], n["latched"],
+                 n["before"], n["level6"], n["routines"],
+                 ", ".join(str(x) for x in by_effect), n["late"], n["shared"], n["tails"],
+-                n["started"], n["multisets"], n["calm"], n["once"], late_halts, past_band,
+-                outside, n["explained"], past, TickModel.summary(models)))
++                n["started"], n["multisets"], n["calm"], n["once"], farthest, late_halts,
++                past_band, outside, n["explained"], past, TickModel.summary(models)))
+ 
+ 
+ # The cycles past decision 2's bound that a tune of -split counts as

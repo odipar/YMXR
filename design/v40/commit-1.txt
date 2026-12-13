@@ -1,0 +1,33 @@
+The buffered core against the plain player, part 1 (#473)
+
+The rig:
+
+- -advance with -defer: the rig stops the buffered core's play call at
+  the frame code, ymxr_bframe, and runs there what a tick runs: the
+  installer of a switch the model makes in that frame, and the stop of a
+  timer the model has stopped. It runs both on the core without the ring
+  as before. Without it the buffered core kept its timers as its frames
+  left them, and the two cores wrote different bytes of $FFFA1D, the
+  control register of Timers C and D: counted.ymxr in frame 6,
+  four-timers.ymxr in frame 100.
+- TickModel follows a deferred start of a source that plays once where
+  the model's timer is stopped at the start, so the start's halt is in
+  start_halts and a recut moves it. Without it p11 of the probes failed
+  -advance -defer -map in frame 2: the rig left the timer counting on the
+  core without the ring.
+
+The core, each change with the same writes:
+
+- The start test of the advance (decision 5): at a start the control
+  byte comes before FX_MARK, and with the lookup one test of FX_MARK
+  serves every row without a start; ymxr_mat resolves a list of recuts
+  before it reads a row. 14 to 320 bytes less in each buffered core.
+- ymxr_syncenv writes the displacement of the call of the frame code's
+  writer as two words from ymxr_bbase in every buffered core, each
+  immediate a signed word. 6 bytes more in 28 buffered cores, and 20
+  cycles more at a sync's start.
+
+BINARIES.md 2.1: the sizes of two buffered cores, 5,012 and 16,596 bytes
+over their twins.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

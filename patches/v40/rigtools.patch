@@ -1,0 +1,745 @@
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/doc/tools.md rigtools/doc/tools.md
+--- /Users/rapido/git/YMXR-473-r4/doc/tools.md	2026-12-13 10:51:11
++++ rigtools/doc/tools.md	2026-12-13 10:52:54
+@@ -943,14 +943,22 @@
+ number of bytes, 1 or more: F`, F the flag, and `frames` for `bytes` in
+ the form with `f`. A ring N frames ahead over 32,766 bytes is exit 1:
+ `-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes, and a ring
+-is 32766 at most: K frames`, M that S and K the most frames. On tune files
+-and multi files the warning of 12.5 is at the L the stub writes
+-(BINARIES.md 4.11): the VBL's, 49,100.24 MFP cycles, where bit 1 of the
+-flags word is set; the field at 34 where a program of one rate plays from
+-Timer C; L0 of each subtune's rate in a mixed-rate program; and both of
+-the first two where `-pal` set bit 2, a subtune's frames those at either.
+-A program around an SNDH file has no warning: the tool that wrote the file
+-warns at L0.
++is 32766 at most: K frames`, M that S and K the most frames. The warning
++of 12.5 is at the L the stub writes (BINARIES.md 4.11): the VBL's,
++49,100.24 MFP cycles, where bit 1 of the flags word is set; the field at
++34 where a program of one rate plays from Timer C; L0 of each subtune's
++rate in a mixed-rate program; and both of the first two where `-pal` set
++bit 2, a subtune's frames those at either. On an SNDH file the tool reads
++each subtune back out of its bound tune (BINARIES.md 1.2, 2.5): the rate;
++the effects byte and the marks of byte 10; the table and each source at
++their offsets, a source counted where bit 31 of its entry is set; in
++version 11 the cuts; and the claim list, the claims the tool that wrote
++the file filled in among them. The core of the model is the core as
++carried that the flags word selects (12.1) where the file's core is that
++core byte for byte but the offsets a tool patches, the fields at 28 and 32
++and with the lookup in the field at 36 (BINARIES.md 2.2), and the core
++linked for those subtunes otherwise. A bound tune outside the layout of
++BINARIES.md 1.2 leaves the warning out.
+ 
+ **13.2 Errors**, each exit 1: those of 12.2 where the tool links the SNDH
+ file; the lines of BINARIES.md 4's tag reader for a file outside the
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/go/help/ymxr-prg.txt rigtools/go/help/ymxr-prg.txt
+--- /Users/rapido/git/YMXR-473-r4/go/help/ymxr-prg.txt	2026-12-12 19:11:34
++++ rigtools/go/help/ymxr-prg.txt	2026-12-13 08:34:16
+@@ -7,7 +7,11 @@
+ Reads an SNDH file of ymxr-sndh on standard input, or tune files and
+ multi files, named or on standard input, which it links as ymxr-sndh
+ does. It writes a TOS program around the SNDH file, which lists the
+-subtunes and plays the one a key selects.
++subtunes and plays the one a key selects. On a buffered core a warning
++names each subtune whose reads of a select the core's model of the ticks
++answers otherwise than the timer at the program's frame, and the frames:
++of the tunes it links, and of an SNDH file each subtune read back out of
++its bound tune.
+ 
+ flags:
+   -rROWS      play ROWS rows and stop; 0, the default, plays until SPACE
+@@ -36,10 +40,7 @@
+   -callbacks  the core with the room after each handler's rte for a
+               jmp to a host's callback (BINARIES.md 2.11)
+   -buffered   the core with the ring, which an advance fills ahead of
+-              play (BINARIES.md 2.12); a warning names each subtune
+-              whose reads of a select the core's model of the ticks
+-              answers otherwise than the timer at the program's frame,
+-              and the frames
++              play (BINARIES.md 2.12)
+   -lazy       claim each implicit timer at the end of the call before the
+               first row that runs its effect, an entry of the claim list
+   -restore[G] restore each implicit timer at a Stop followed by G frames
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/go/internal/cli/ymxrprg/ymxrprg.go rigtools/go/internal/cli/ymxrprg/ymxrprg.go
+--- /Users/rapido/git/YMXR-473-r4/go/internal/cli/ymxrprg/ymxrprg.go	2026-12-12 19:11:34
++++ rigtools/go/internal/cli/ymxrprg/ymxrprg.go	2026-12-13 08:38:15
+@@ -22,7 +22,10 @@
+ // YMXR or YMXM, and every file where several are named, is a tune file or
+ // a multi file, linked as ymxr-sndh links it at the flags of that tool;
+ // one file of another kind is the SNDH file, and a flag of ymxr-sndh
+-// beside it is a wrong call.
++// beside it is a wrong call. On a buffered core the warning of the ticks
++// is at the L the stub writes, of the tunes the tool links and of the
++// subtunes of the SNDH file read back out of its bound tunes alike
++// (tools.md 13.1).
+ func Main() {
+ 	help.Of("ymxr-prg", os.Args[1:])
+ 	t, args := tool.Of("ymxr-prg", os.Args[1:], append(slices.Clone(flags.Rows),
+@@ -76,6 +79,10 @@
+ 	made(said, file, prg, rows, asked)
+ 	if read.Tunes != nil {
+ 		flags.Warn(t, file, read.Tunes, options, prg)
++	} else {
++		for _, one := range sndh.ProgramWarnings(file, prg) {
++			fmt.Fprintln(os.Stderr, t.Named()+": warning: "+one)
++		}
+ 	}
+ 	rowed := "until a key stops it"
+ 	if rows != 0 {
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/go/sndh/export_test.go rigtools/go/sndh/export_test.go
+--- /Users/rapido/git/YMXR-473-r4/go/sndh/export_test.go	1970-01-01 01:00:00
++++ rigtools/go/sndh/export_test.go	2026-12-13 08:30:14
+@@ -0,0 +1,4 @@
++package sndh
++
++// CarriedAt is carriedAt, for the tests of package sndh_test.
++var CarriedAt = carriedAt
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/go/sndh/ticked.go rigtools/go/sndh/ticked.go
+--- /Users/rapido/git/YMXR-473-r4/go/sndh/ticked.go	2026-12-13 00:55:11
++++ rigtools/go/sndh/ticked.go	2026-12-13 08:28:19
+@@ -30,14 +30,18 @@
+ // Ticked is the same model.
+ 
+ import (
++	"bytes"
+ 	"fmt"
+ 	"math"
+ 	"math/bits"
++	"runtime"
++	"slices"
+ 	"sort"
+ 	"strings"
+ 
+ 	"github.com/odipar/dtx/go/dtx"
+ 
++	"github.com/odipar/ymxr/go/binaries"
+ 	"github.com/odipar/ymxr/go/ymxr"
+ )
+ 
+@@ -277,6 +281,149 @@
+ 		lengths[i] = frameLengths(tune.FrameRate, prg)
+ 	}
+ 	return TickedWarnings(tunes, lengths, core), nil
++}
++
++// ProgramWarnings is the warnings of prg, the program around file, an SNDH
++// file the input of ymxr-prg is (tools.md 13.1): each subtune read back out
++// of its bound tune (TunesOf), its claims as the file lists them, on the
++// core as carried where the file's core is that core byte for byte but the
++// offsets a tool patches, and otherwise on the core linked for those
++// subtunes, at the lengths the stub writes. Empty where the core is not
++// buffered, and where a bound tune is outside the layout of BINARIES.md
++// 1.2.
++func ProgramWarnings(file, prg []byte) []string {
++	at := CoreAt(file, even(ymxr.GetWord(file, 2)+2))
++	flags := ymxr.GetWord(file, at+CoreFlagsAt)
++	if flags&CoreBuffered == 0 {
++		return nil
++	}
++	mapped := flags&coreMap != 0
++	defers := flags&coreDefer != 0
++	tunes, err := TunesOf(file)
++	if err != nil {
++		return nil
++	}
++	core := LinkedCore(mapped, defers, tunes)
++	if carriedAt(file, at, flags) {
++		core = CarriedCore(mapped, defers)
++	}
++	lengths := make([][]int64, len(tunes))
++	for i, tune := range tunes {
++		lengths[i] = frameLengths(tune.FrameRate, prg)
++	}
++	return TickedWarnings(tunes, lengths, core)
++}
++
++// TunesOf is the subtunes of an SNDH file, each read back out of its bound
++// tune as the model reads a tune (BINARIES.md 1.2, 2.5, 3.1): the rate;
++// the effects byte, with the marks of byte 10; the table, out of the image
++// at the offsets of the fields at 16 and 20; the sources, each counted
++// where bit 31 of its index entry is set; in version 11 the cuts; and the
++// claim list, the claims a tool filled in among them. The transformations
++// are left out: the model does not read them. A read past the file's end
++// is an error.
++func TunesOf(file []byte) (tunes []ymxr.File, err error) {
++	defer func() {
++		if r := recover(); r != nil {
++			wrong, ok := r.(runtime.Error)
++			if !ok || !(strings.Contains(wrong.Error(), "index out of range") ||
++				strings.Contains(wrong.Error(), "slice bounds out of range")) {
++				panic(r)
++			}
++			tunes, err = nil, fmt.Errorf("a bound tune runs past the file's %d bytes",
++				len(file))
++		}
++	}()
++	core := CoreAt(file, even(ymxr.GetWord(file, 2)+2))
++	table := core + ymxr.GetLong(file, core+coreTableAt)
++	for i := range ymxr.GetWord(file, table) {
++		tune, err := boundOf(file, core+ymxr.GetLong(file, table+2+4*i))
++		if err != nil {
++			return nil, err
++		}
++		tunes = append(tunes, tune)
++	}
++	return tunes, nil
++}
++
++// boundOf is the bound tune at at of file, read back (TunesOf).
++func boundOf(file []byte, at int) (ymxr.File, error) {
++	if !bytes.Equal(file[at:at+len(BoundMagic)], BoundMagic) {
++		return ymxr.File{}, fmt.Errorf("no bound tune at %d", at)
++	}
++	version := ymxr.GetWord(file, at+4)
++	marks := int(file[at+SyncAt])
++	effects := int(file[at+8])
++	if marks&SyncMark != 0 {
++		effects |= ymxr.Syncs
++	}
++	if marks&LengthMark != 0 {
++		effects |= ymxr.Lengths
++	}
++	if marks&ClaimMark != 0 {
++		effects |= ymxr.ClaimList
++	}
++	image := at + int(int32(ymxr.GetLong(file, at+ImageAt)))
++	packed := file[image+ymxr.GetLong(file, at+BoundTableAt):]
++	table, err := dtx.Read(packed)
++	if err != nil {
++		return ymxr.File{}, err
++	}
++	index := at + BoundIndex(version)
++	count := int(file[at+9])
++	var sources []*dtx.Table
++	var counted []bool
++	for s := range count {
++		entry := ymxr.GetLong(file, index+4*s)
++		counted = append(counted, entry&ymxr.Counted != 0)
++		source, err := dtx.Read(file[at+entry&^ymxr.Counted:])
++		if err != nil {
++			return ymxr.File{}, err
++		}
++		sources = append(sources, source)
++	}
++	var cuts []ymxr.Cut
++	if version == ymxr.VersionCut {
++		from := at + int(int32(ymxr.GetLong(file, at+BoundCutsAt)))
++		for k := range ymxr.GetWord(file, from) {
++			cuts = append(cuts, ymxr.Cut{First: ymxr.GetLong(file, from+2+8*k),
++				Last: ymxr.GetLong(file, from+6+8*k)})
++		}
++	}
++	var claims ymxr.Claims
++	if marks&ClaimMark != 0 {
++		from := index + 4*count
++		claims.Init = int(file[from+2])
++		for k := range ymxr.GetWord(file, from) {
++			entry := from + ymxr.ClaimHead + ymxr.ClaimEntryBytes*k
++			claims.Entries = append(claims.Entries, ymxr.ClaimEntry{
++				Row: ymxr.GetLong(file, entry), Effect: int(file[entry+4]),
++				Restore: file[entry+5] != 0})
++		}
++	}
++	return ymxr.File{Version: version, FrameRate: ymxr.GetWord(file, at+6), Effects: effects,
++		Packed: packed, Table: table, Sources: sources, Counted: counted, Cuts: cuts,
++		Claims: claims}, nil
++}
++
++// carriedAt is whether the core at at is the buffered core as carried that
++// its flags word flags selects, byte for byte but the offsets a tool
++// patches: the fields at 28 and 32, and with the lookup in the field at 36
++// (BINARIES.md 2.2).
++func carriedAt(file []byte, at, flags int) bool {
++	core, err := binaries.Read(binaries.Named(flags&coreMonitor != 0, false,
++		flags&corePcrel != 0, flags&coreDefer != 0, flags&coreMap != 0,
++		flags&CoreCallbacks != 0, true))
++	if err != nil || at+len(core) > len(file) {
++		return false
++	}
++	read := slices.Clone(file[at : at+len(core)])
++	patched := CorePagesAt
++	if flags&coreMap != 0 {
++		patched += 4
++	}
++	clear(read[coreTableAt:patched])
++	return bytes.Equal(read, core)
+ }
+ 
+ // frameLengths is the lengths a frame of a subtune at rate may have, in
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/go/sndh/ticked_test.go rigtools/go/sndh/ticked_test.go
+--- /Users/rapido/git/YMXR-473-r4/go/sndh/ticked_test.go	2026-12-13 00:55:11
++++ rigtools/go/sndh/ticked_test.go	2026-12-13 08:34:40
+@@ -8,6 +8,7 @@
+ // the tools build for the tune alone.
+ 
+ import (
++	"fmt"
+ 	"os"
+ 	"path/filepath"
+ 	"reflect"
+@@ -272,5 +273,157 @@
+ 				t.Errorf("%q", one)
+ 			}
+ 		}
++	}
++}
++
++// kitFiles is the name and the bytes of each tune of the kit but the one of
++// a version past the readers'.
++func kitFiles(t *testing.T) ([]string, [][]byte) {
++	t.Helper()
++	names, err := filepath.Glob("../../doc/conformance/tunes/*.ymxr")
++	if err != nil {
++		t.Fatal(err)
++	}
++	sort.Strings(names)
++	names = slices.DeleteFunc(names, func(name string) bool {
++		return filepath.Base(name) == "wrong-version.ymxr"
++	})
++	var files [][]byte
++	for _, name := range names {
++		file, err := os.ReadFile(name)
++		if err != nil {
++			t.Fatal(err)
++		}
++		files = append(files, file)
++	}
++	return names, files
++}
++
++// programOf is the program around file of ymxr-prg, from the clock asked,
++// or with pal the clock the display selects.
++func programOf(file []byte, asked sndh.Asked, pal bool) ([]byte, error) {
++	prg, err := sndh.ProgramPAL(file, 0, asked, pal)
++	if err != nil {
++		return nil, err
++	}
++	return sndh.Filled(prg, file, 0)
++}
++
++// A program around an SNDH file reads each subtune back out of its bound
++// tune (tools.md 13.1): of each tune of the kit, on the buffered core
++// linked and as carried, with the claims of -lazy filled in and without,
++// the rate, the effects but the mark of version 14, the table, the
++// sources, the cuts and the claims of the tune file as the tool binds it,
++// the core as carried read as that core, and the warning of the ticks of a
++// program around the tune file; but four-timers, which claims Timer C at
++// 60 Hz: a program around it is an error.
++func TestAProgramAroundAnSndhFileReadsItsSubtunesBack(t *testing.T) {
++	names, files := kitFiles(t)
++	if len(files) != 28 {
++		t.Fatalf("the kit has %d tunes", len(files))
++	}
++	marks := 0xFF | ymxr.Syncs | ymxr.Lengths | ymxr.ClaimList
++	for i, file := range files {
++		base := filepath.Base(names[i])
++		read, err := ymxr.Read(file)
++		if err != nil {
++			t.Fatal(err)
++		}
++		for _, fill := range []ymxr.Fill{ymxr.NoFill, {Lazy: true}} {
++			want, err := ymxr.Filled(read, fill)
++			if err != nil {
++				t.Fatal(err)
++			}
++			for _, link := range []bool{true, false} {
++				made, err := sndh.Of([][]byte{file}, sndh.Options{Title: base, Link: link,
++					Fill: fill, Buffered: true})
++				if err != nil {
++					t.Fatal(err)
++				}
++				tunes, err := sndh.TunesOf(made)
++				if err != nil || len(tunes) != 1 {
++					t.Fatalf("%s: %d subtunes, %v", base, len(tunes), err)
++				}
++				header := ymxr.GetWord(made, 2) + 2
++				core := sndh.CoreAt(made, header+header&1)
++				flags := ymxr.GetWord(made, core+sndh.CoreFlagsAt)
++				if !link && !sndh.CarriedAt(made, core, flags) {
++					t.Errorf("%s, fill %+v: the core as carried read as linked", base, fill)
++				}
++				got := tunes[0]
++				if got.FrameRate != want.FrameRate || got.Effects != want.Effects&marks ||
++					!reflect.DeepEqual(got.Table, want.Table) ||
++					!reflect.DeepEqual(got.Sources, want.Sources) ||
++					fmt.Sprint(got.Counted, got.Cuts, got.Claims) !=
++						fmt.Sprint(want.Counted, want.Cuts, want.Claims) {
++					t.Errorf("%s, fill %+v, linked %v: read back as another tune", base,
++						fill, link)
++				}
++				prg, err := programOf(made, sndh.AskedChosen, false)
++				if base == "four-timers.ymxr" && err != nil {
++					continue
++				}
++				if err != nil {
++					t.Fatal(err)
++				}
++				said, err := sndh.Warnings(made, [][]byte{file}, fill, link, prg)
++				if err != nil {
++					t.Fatal(err)
++				}
++				if got := sndh.ProgramWarnings(made, prg); !reflect.DeepEqual(got, said) {
++					t.Errorf("%s: %q, and around the tune file %q", base, got, said)
++				}
++			}
++		}
++	}
++}
++
++// A program around an SNDH file of the probes p1 to p10 warns as a program
++// around their tune files, at the L of the stub (tools.md 13.1): from Timer
++// C, from the VBL, and from either where -pal leaves the clock to the
++// display, on the core linked and as carried, the file's core read as the
++// one it is; and leaves the warning out on a core without the ring.
++func TestAProgramAroundAnSndhFileWarnsAsAroundItsTunes(t *testing.T) {
++	files := tickedFiles(t, "probes.json")
++	for _, link := range []bool{true, false} {
++		made, err := sndh.Of(files, sndh.Options{Title: "probes", Link: link, Buffered: true})
++		if err != nil {
++			t.Fatal(err)
++		}
++		header := ymxr.GetWord(made, 2) + 2
++		core := sndh.CoreAt(made, header+header&1)
++		flags := ymxr.GetWord(made, core+sndh.CoreFlagsAt)
++		if flags&16 == 0 || sndh.CarriedAt(made, core, flags) == link {
++			t.Errorf("linked %v: the core of flags %d read as carried %v", link, flags, !link)
++		}
++		for _, clock := range []struct {
++			asked sndh.Asked
++			pal   bool
++		}{{sndh.AskedChosen, false}, {sndh.AskedVBL, false}, {sndh.AskedChosen, true}} {
++			prg, err := programOf(made, clock.asked, clock.pal)
++			if err != nil {
++				t.Fatal(err)
++			}
++			said, err := sndh.Warnings(made, files, ymxr.NoFill, link, prg)
++			if err != nil {
++				t.Fatal(err)
++			}
++			got := sndh.ProgramWarnings(made, prg)
++			if len(said) != 6 || !reflect.DeepEqual(got, said) {
++				t.Errorf("linked %v, clock %+v: %q, and around the tune files %q", link,
++					clock, got, said)
++			}
++		}
++	}
++	made, err := sndh.Of(files, sndh.Options{Title: "probes", Link: true})
++	if err != nil {
++		t.Fatal(err)
++	}
++	prg, err := programOf(made, sndh.AskedChosen, false)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if got := sndh.ProgramWarnings(made, prg); got != nil {
++		t.Errorf("the core without the ring: %q", got)
+ 	}
+ }
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/src/main/java/org/ymxr/Prg.java rigtools/src/main/java/org/ymxr/Prg.java
+--- /Users/rapido/git/YMXR-473-r4/src/main/java/org/ymxr/Prg.java	2026-12-12 19:11:34
++++ rigtools/src/main/java/org/ymxr/Prg.java	2026-12-13 08:26:33
+@@ -690,6 +690,9 @@
+      * named, is a tune file or a multi file, linked as {@code ymxr-sndh}
+      * links it at the flags of that tool; one file of another kind is the
+      * SNDH file, and a flag of {@code ymxr-sndh} beside it is a wrong call.
++     * On a buffered core the warning of the ticks is at the L the stub
++     * writes, of the tunes the tool links and of the subtunes of the SNDH
++     * file read back out of its bound tunes alike (tools.md 13.1).
+      */
+     public static void main(String[] args) {
+         Help.of("ymxr-prg", args);
+@@ -739,10 +742,9 @@
+             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
+         }
+         made(report, sndh, prg, rows, asked);
+-        if (read != null) {
+-            Ticked.print("ymxr-prg", Ticked.warnings(sndh, read.tunes(), call.fill(),
+-                    call.link(), prg));
+-        }
++        Ticked.print("ymxr-prg", read != null
++                ? Ticked.warnings(sndh, read.tunes(), call.fill(), call.link(), prg)
++                : Ticked.warnings(sndh, prg));
+         tool.report(Report.count(prg.length, "byte", "bytes") + ", "
+                 + (rows == 0 ? "until a key stops it" : Report.count(rows, "row", "rows")));
+         Out.write(tool, prg);
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/src/main/java/org/ymxr/Ticked.java rigtools/src/main/java/org/ymxr/Ticked.java
+--- /Users/rapido/git/YMXR-473-r4/src/main/java/org/ymxr/Ticked.java	2026-12-13 00:55:11
++++ rigtools/src/main/java/org/ymxr/Ticked.java	2026-12-13 08:30:55
+@@ -3,6 +3,7 @@
+ import java.util.ArrayList;
+ import java.util.Arrays;
+ import java.util.List;
++import org.dtx.Dtx;
+ import org.dtx.Table;
+ import org.jspecify.annotations.Nullable;
+ 
+@@ -271,6 +272,124 @@
+             lengths.add(lengths(tune.frameRate(), prg));
+         }
+         return warnings(tunes, lengths, core);
++    }
++
++    /**
++     * The warnings of {@code prg}, the program around {@code sndh}, an SNDH
++     * file the input of {@code ymxr-prg} is (tools.md 13.1): each subtune
++     * read back out of its bound tune ({@link #tunes}), its claims as the
++     * file lists them, on the core as carried where the file's core is
++     * that core byte for byte but the offsets a tool patches, and otherwise
++     * on the core linked for those subtunes, at the lengths the stub
++     * writes. Empty where the core is not buffered, and where a bound tune
++     * is outside the layout of BINARIES.md 1.2.
++     */
++    static List<String> warnings(byte[] sndh, byte[] prg) {
++        int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
++        int flags = Tune.getWord(sndh, at + Sndh.CORE_FLAGS_AT);
++        if ((flags & Sndh.CORE_BUFFERED) == 0) {
++            return List.of();
++        }
++        boolean mapped = (flags & Sndh.CORE_MAP) != 0;
++        boolean defers = (flags & Sndh.CORE_DEFER) != 0;
++        List<TuneFile> tunes;
++        try {
++            tunes = tunes(sndh);
++        } catch (IllegalArgumentException | IndexOutOfBoundsException wrong) {
++            return List.of();
++        }
++        Core core = carried(sndh, at, flags) ? Core.carried(mapped, defers)
++                : Core.linked(mapped, defers, tunes);
++        List<long[]> lengths = new ArrayList<>();
++        for (TuneFile tune : tunes) {
++            lengths.add(lengths(tune.frameRate(), prg));
++        }
++        return warnings(tunes, lengths, core);
++    }
++
++    /**
++     * The subtunes of an SNDH file, each read back out of its bound tune as
++     * the model reads a tune (BINARIES.md 1.2, 2.5, 3.1): the rate; the
++     * effects byte, with the marks of byte 10; the table, out of the image
++     * at the offsets of the fields at 16 and 20; the sources, each counted
++     * where bit 31 of its index entry is set; in version 11 the cuts; and
++     * the claim list, the claims a tool filled in among them. The
++     * transformations are left out: the model does not read them.
++     */
++    static List<TuneFile> tunes(byte[] sndh) {
++        int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
++        int table = core + Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT);
++        List<TuneFile> out = new ArrayList<>();
++        for (int i = 0; i < Tune.getWord(sndh, table); i++) {
++            out.add(bound(sndh, core + Tune.getLong(sndh, table + 2 + 4 * i)));
++        }
++        return out;
++    }
++
++    /** The bound tune at {@code at} of {@code sndh}, read back ({@link
++     *  #tunes}). */
++    private static TuneFile bound(byte[] sndh, int at) {
++        if (!Arrays.equals(sndh, at, at + Bound.MAGIC.length, Bound.MAGIC, 0,
++                Bound.MAGIC.length)) {
++            throw new IllegalArgumentException("no bound tune at " + at);
++        }
++        int version = Tune.getWord(sndh, at + 4);
++        int marks = sndh[at + Bound.SYNC_AT] & 0xFF;
++        int effects = (sndh[at + 8] & 0xFF)
++                | ((marks & Bound.SYNC_MARK) != 0 ? Columns.SYNCS : 0)
++                | ((marks & Bound.LENGTH_MARK) != 0 ? Columns.LENGTHS : 0)
++                | ((marks & Bound.CLAIM_MARK) != 0 ? Columns.CLAIMS : 0);
++        int image = at + Tune.getLong(sndh, at + Bound.IMAGE_AT);
++        byte[] packed = Arrays.copyOfRange(sndh, image + Tune.getLong(sndh, at + Bound.TABLE_AT),
++                sndh.length);
++        int index = at + Bound.indexAt(version);
++        int count = sndh[at + 9] & 0xFF;
++        List<Table> sources = new ArrayList<>();
++        List<Boolean> counted = new ArrayList<>();
++        for (int s = 0; s < count; s++) {
++            int entry = Tune.getLong(sndh, index + 4 * s);
++            counted.add((entry & Tune.COUNTED) != 0);
++            sources.add(Dtx.read(Arrays.copyOfRange(sndh, at + (entry & ~Tune.COUNTED),
++                    sndh.length)));
++        }
++        List<TuneFile.Cut> cuts = new ArrayList<>();
++        if (version == Tune.CUT) {
++            int from = at + Tune.getLong(sndh, at + Bound.CUTS_AT);
++            for (int k = 0; k < Tune.getWord(sndh, from); k++) {
++                cuts.add(new TuneFile.Cut(Tune.getLong(sndh, from + 2 + 8 * k) & 0xFFFFFFFFL,
++                        Tune.getLong(sndh, from + 6 + 8 * k) & 0xFFFFFFFFL));
++            }
++        }
++        Claims claims = Claims.NONE;
++        if ((marks & Bound.CLAIM_MARK) != 0) {
++            int from = index + 4 * count;
++            List<Claims.Entry> entries = new ArrayList<>();
++            for (int k = 0; k < Tune.getWord(sndh, from); k++) {
++                int entry = from + Claims.HEAD + Claims.ENTRY * k;
++                entries.add(new Claims.Entry(Tune.getLong(sndh, entry), sndh[entry + 4],
++                        sndh[entry + 5] != 0));
++            }
++            claims = new Claims(sndh[from + 2] & 0xFF, entries);
++        }
++        return new TuneFile(version, Tune.getWord(sndh, at + 6), effects, packed,
++                Dtx.read(packed), sources, counted, List.of(), cuts, claims);
++    }
++
++    /** Whether the core at {@code at} is the buffered core as carried that
++     *  its flags word {@code flags} selects, byte for byte but the offsets
++     *  a tool patches: the fields at 28 and 32, and with the lookup in the
++     *  field at 36 (BINARIES.md 2.2). */
++    static boolean carried(byte[] sndh, int at, int flags) {
++        byte[] core = Binaries.carried(Binaries.binary((flags & Sndh.CORE_MONITOR) != 0, false,
++                (flags & Sndh.CORE_PCREL) != 0, (flags & Sndh.CORE_DEFER) != 0,
++                (flags & Sndh.CORE_MAP) != 0, (flags & Sndh.CORE_CALLBACKS) != 0, true).name());
++        if (at + core.length > sndh.length) {
++            return false;
++        }
++        byte[] read = Arrays.copyOfRange(sndh, at, at + core.length);
++        Arrays.fill(read, Sndh.CORE_TABLE_AT, (flags & Sndh.CORE_MAP) != 0
++                ? Sndh.CORE_PAGES_AT + 4 : Sndh.CORE_PAGES_AT, (byte) 0);
++        return Arrays.equals(read, core);
+     }
+ 
+     /** The lengths a frame of a subtune at {@code rate} may have, in
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/src/test/java/org/ymxr/ParityTest.java rigtools/src/test/java/org/ymxr/ParityTest.java
+--- /Users/rapido/git/YMXR-473-r4/src/test/java/org/ymxr/ParityTest.java	2026-12-12 19:11:34
++++ rigtools/src/test/java/org/ymxr/ParityTest.java	2026-12-13 08:35:04
+@@ -1012,8 +1012,10 @@
+      *  (tools.md 7.2, 12.5, 13.1): six of the ten probes of ym/ticked with
+      *  reads it answers otherwise, the same lines from each tool that
+      *  writes a buffered file, at the lengths of a frame of the SNDH file
+-     *  and of a program; the probes of a deferred start without one; and
+-     *  a file of the core without the ring without one. */
++     *  and of a program, and from {@code ymxr-prg} around an SNDH file of
++     *  the core linked and as carried; the probes of a deferred start
++     *  without one; and a file of the core without the ring without one,
++     *  and a program around it. */
+     @Test
+     void theWarningOfTheTicksIsTheSameInBothTrees() throws Exception {
+         byte[] probes = Files.readAllBytes(Path.of("ym/ticked/probes.json"));
+@@ -1026,6 +1028,11 @@
+         runs.add(same("ymxr-sndh", tunes, "-buffered", "-silent"));
+         runs.add(same("ymxr-prg", tunes, "-buffered", "-silent"));
+         runs.add(same("ymxr-prg", tunes, "-buffered", "-tc", "-silent"));
++        byte[] linked = both("ymxr-sndh", tunes, "-buffered", "-silent");
++        byte[] carried = both("ymxr-sndh", tunes, "-buffered", "-carried", "-silent");
++        runs.add(same("ymxr-prg", linked, "-silent"));
++        runs.add(same("ymxr-prg", linked, "-vbl", "-silent"));
++        runs.add(same("ymxr-prg", carried, "-pal", "-silent"));
+         for (Ran ran : runs) {
+             assertEquals(0, ran.exit(), ran.said());
+             List<String> warned = ran.said().lines()
+@@ -1037,6 +1044,8 @@
+         }
+         assertFalse(same("ymxs-to-sndh", probes, "-silent").said().contains("warning"),
+                 "the core without the ring");
++        assertFalse(same("ymxr-prg", both("ymxr-sndh", tunes, "-silent"), "-silent").said()
++                .contains("warning"), "a program around the core without the ring");
+         byte[] deferred = Files.readAllBytes(Path.of("ym/ticked/deferred-probes.json"));
+         assertFalse(same("ymxs-to-sndh", deferred, "-buffered", "-silent").said()
+                 .contains("warning"), "the probes of a deferred start");
+diff -ruN --exclude=target --exclude=.git --exclude=dist --exclude=__pycache__ /Users/rapido/git/YMXR-473-r4/src/test/java/org/ymxr/TickedTest.java rigtools/src/test/java/org/ymxr/TickedTest.java
+--- /Users/rapido/git/YMXR-473-r4/src/test/java/org/ymxr/TickedTest.java	2026-12-13 00:55:11
++++ rigtools/src/test/java/org/ymxr/TickedTest.java	2026-12-13 08:34:28
+@@ -209,4 +209,104 @@
+                     buffered ? "the buffered core" : "the core without the ring");
+         }
+     }
++
++    /** The program around {@code sndh} of {@code ymxr-prg}, from the clock
++     *  {@code asked}, or with {@code pal} the clock the display selects. */
++    private static byte[] program(byte[] sndh, Sndh.Asked asked, boolean pal) {
++        return Prg.filled(Prg.of(sndh, 0, asked, pal), sndh, 0);
++    }
++
++    /**
++     * A program around an SNDH file reads each subtune back out of its
++     * bound tune (tools.md 13.1): of each tune of the kit, on the buffered
++     * core linked and as carried, with the claims of {@code -lazy} filled
++     * in and without, the rate, the effects but the mark of version 14, the
++     * table, the sources, the cuts and the claims of the tune file as the
++     * tool binds it, the core as carried read as that core, and the
++     * warning of the ticks of a program around the tune file; but
++     * four-timers, which claims Timer C at 60 Hz: a program around it is
++     * an error.
++     */
++    @Test
++    void aProgramAroundAnSndhFileReadsItsSubtunesBack() throws IOException {
++        List<Path> kit;
++        try (Stream<Path> listed = Files.list(KIT)) {
++            kit = listed.filter(p -> p.toString().endsWith(".ymxr")
++                    && !p.getFileName().toString().equals("wrong-version.ymxr")).sorted().toList();
++        }
++        assertEquals(28, kit.size(), "the kit");
++        int marks = 0xFF | Columns.SYNCS | Columns.LENGTHS | Columns.CLAIMS;
++        for (Path path : kit) {
++            String name = path.getFileName().toString();
++            List<byte[]> files = List.of(Files.readAllBytes(path));
++            for (Claims.Fill fill : List.of(Claims.Fill.NONE, new Claims.Fill(true, -1))) {
++                TuneFile want = Sndh.filled(TuneFile.read(files.get(0)), fill);
++                for (boolean link : List.of(true, false)) {
++                    byte[] sndh = Sndh.of(files, new Sndh.Options(name, null, null, false,
++                            false, Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, link, null, fill,
++                            false, true));
++                    List<TuneFile> read = Ticked.tunes(sndh);
++                    assertEquals(1, read.size(), name);
++                    TuneFile got = read.get(0);
++                    String where = name + ", " + fill + ", linked " + link;
++                    int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
++                    assertTrue(link || Ticked.carried(sndh, core,
++                            Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT)), where);
++                    assertEquals(want.frameRate(), got.frameRate(), where);
++                    assertEquals(want.effects() & marks, got.effects(), where);
++                    assertEquals(want.table(), got.table(), where);
++                    assertEquals(want.sources(), got.sources(), where);
++                    assertEquals(want.counted(), got.counted(), where);
++                    assertEquals(want.cuts(), got.cuts(), where);
++                    assertEquals(want.claims(), got.claims(), where);
++                    if (name.equals("four-timers.ymxr")) {
++                        continue;
++                    }
++                    byte[] prg = program(sndh, Sndh.Asked.CHOSEN, false);
++                    assertEquals(Ticked.warnings(sndh, files, fill, link, prg),
++                            Ticked.warnings(sndh, prg), where);
++                }
++            }
++        }
++    }
++
++    /**
++     * A program around an SNDH file of the probes p1 to p10 warns as a
++     * program around their tune files, at the L of the stub (tools.md
++     * 13.1): from Timer C, from the VBL, and from either where {@code -pal}
++     * leaves the clock to the display, on the core linked and as carried,
++     * the file's core read as the one it is; and leaves the warning out on
++     * a core without the ring.
++     */
++    @Test
++    void aProgramAroundAnSndhFileWarnsAsAroundItsTunes() throws IOException {
++        List<byte[]> files = files("probes.json");
++        for (boolean link : List.of(true, false)) {
++            byte[] sndh = Sndh.of(files, new Sndh.Options("probes", null, null, false, false,
++                    Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, link, null, Claims.Fill.NONE, false,
++                    true));
++            int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
++            int flags = Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT);
++            assertTrue((flags & Sndh.CORE_MAP) != 0, "the core with the lookup");
++            assertEquals(!link, Ticked.carried(sndh, core, flags), "linked " + link);
++            for (Sndh.Asked asked : List.of(Sndh.Asked.CHOSEN, Sndh.Asked.VBL)) {
++                for (boolean pal : List.of(false, true)) {
++                    if (asked == Sndh.Asked.VBL && pal) {
++                        continue;
++                    }
++                    byte[] prg = program(sndh, asked, pal);
++                    List<String> said = Ticked.warnings(sndh, files, Claims.Fill.NONE, link,
++                            prg);
++                    assertEquals(6, said.size(), "linked " + link + ", " + asked + ", " + pal);
++                    assertEquals(said, Ticked.warnings(sndh, prg),
++                            "linked " + link + ", " + asked + ", " + pal);
++                }
++            }
++        }
++        byte[] sndh = Sndh.of(files, new Sndh.Options("probes", null, null, false, false,
++                Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, null, Claims.Fill.NONE, false,
++                false));
++        assertEquals(List.of(), Ticked.warnings(sndh, program(sndh, Sndh.Asked.CHOSEN, false)),
++                "the core without the ring");
++    }
+ }

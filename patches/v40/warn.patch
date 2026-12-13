@@ -1,0 +1,474 @@
+--- a/68k/player/buffer.S
++++ b/68k/player/buffer.S
+@@ -3571,6 +3571,7 @@
+                 beq.s   .head
+ .hres:          bra.w   .res
+ .head:          moveq   #7,d0
++ymxr_bxhead     equ     *                       ; (the rig: a start not read)
+                 and.b   FX_SELECT(a3),d0
+                 beq.s   .hres                   ; on a stopped timer
+                 BXROOM  .hres
+--- a/68k/test/emu/test_ymxr.py
++++ b/68k/test/emu/test_ymxr.py
+@@ -11030,9 +11030,11 @@
+     Each read of a select by the frame code before the frame writes it, in
+     every effect whose timer is claimed, is against the timer's state, 0
+     where it is stopped: a read of another state is the warning of the
+-    tools (#473, decision 17), reported and not a failure. A read of a
+-    select by the frame code outside a resolve, in a record that lists
+-    recuts or a start the model has not read, fails."""
++    tools (#473, decision 17), reported and not a failure. A recut's read
++    of a select other than 0 of a start the model has not read is left out
++    (ymxr_bxhead): the recut's testing entry reads the timer at play. A
++    read of a select by the frame code outside a resolve, in a record that
++    lists recuts or a start the model has not read, fails."""
+ 
+     FIELDS = ("FX_SELECT", "FX_MARK", "FX_SHAPE", "FX_T", "FX_FROM", "FX_FIRST", "FX_FSTOP",
+               "FX_FHALT", "FX_FPH", "FX_FPHF")
+@@ -11117,6 +11119,12 @@
+         select = [BUFFERED_WS + self.at["WS_FX"] + e * self.at["FX_SIZE"]
+                   + self.at["FX_SELECT"] for e in range(4)]
+         mark = self.at["FX_MARK"] - self.at["FX_SELECT"]
++        # a recut's read of the select of a start the model has not read
++        # (buffer.S, ymxr_bxhead): where the select is other than 0 the
++        # recut joins the list, whose testing entry reads the timer at
++        # play, or the list resolves first; the read is left out, and the
++        # frame's next access to the select is its first
++        head = symbols.get("ymxr_bxhead")
+ 
+         def left(mu, address, size, data):
+             self.inside = False
+@@ -11124,7 +11132,9 @@
+         def access(mu, kind, address, size, value, e):
+             if not self.inside or self.suspended:
+                 return
+-            if self.first[-1][e] is None:
++            if self.first[-1][e] is None and not (
++                    kind != UC_MEM_WRITE and m.byte(address) & 7
++                    and mu.reg_read(UC_M68K_REG_PC) - CODE == head):
+                 self.first[-1][e] = "w" if kind == UC_MEM_WRITE else m.byte(address)
+             if kind != UC_MEM_WRITE and self.recuts is not None \
+                     and m.byte(select[e] + mark) == self.recuts:
+--- a/doc/buffered.md
++++ b/doc/buffered.md
+@@ -82,15 +82,18 @@
+ control column or a count, a stop, and a start whose row leaves the
+ timer or the place as it is (SPEC.md 4.3, 1.8.4). On a few test tunes
+ the frame code reads the select before the frame writes it, and the
+-model answers that read otherwise. The rig's `-ticked` run plays each
+-tune against the plain player with the ticks fired and reports a read
+-that the model answers otherwise. A tool that writes a file of the
+-buffered core plays each subtune on a model of the ticks without a 68000
+-and writes a warning that names such a subtune and the frames of those
+-reads, and the file as without the warning (tools.md 12.5). On the kit,
+-the rig's cases of a deferred start, and the probes and the rows of
+-ym/ticked, the tools' model counts the reads of the rig and answers
+-otherwise at the same frames.
++model answers that read otherwise. The rig and the tools leave out a
++recut's read of a select other than 0 of a start the model has not read:
++the recut joins the list, whose code reads the timer at play, or the
++list resolves first, so the frame writes as the plain player's. The
++rig's `-ticked` run plays each tune against the plain player with the
++ticks fired and reports a read that the model answers otherwise. A tool
++that writes a file of the buffered core plays each subtune on a model of
++the ticks without a 68000 and writes a warning that names such a subtune
++and the frames of those reads, and the file as without the warning
++(tools.md 12.5). On the kit, the rig's cases of a deferred start, and
++the probes and the rows of ym/ticked, the tools' model counts the reads
++of the rig and answers otherwise at the same frames.
+ 
+ ## Against the core without the ring
+ 
+--- a/doc/tools.md
++++ b/doc/tools.md
+@@ -887,17 +887,21 @@
+ select of an effect whose timer the subtune has claimed, where that
+ access reads the select before the frame's play call; the model answers
+ the read otherwise where the select it reads and the timer's control
+-register differ in whether the timer counts. Each subtune with such
+-reads is a line on standard error after the report and before the
+-summary line, `<tool>: warning: the buffered core's model of the ticks
+-answers reads of a select otherwise than the timer: <timers>`, with
+-`tune N: ` before `the` where the file has several subtunes: <timers> is
+-`Timer X in <frames>` for each timer with such reads, A, D, B and C in
+-that order, joined by `; `, and <frames> is `frame F` for one frame and
+-otherwise `frames F1, F2 and F3`, the first five and then `and N more`,
+-the frames numbered from 0. `-silent` leaves the lines. The file and the
+-exit are those without the warning. The 68000 rig's `-ticked` run without
+-`-hostc` and `-near` (17.1) reports the same reads at the same L.
++register differ in whether the timer counts. A recut's read of a select
++other than 0 of a start the model has not read is left out, and the
++frame's next access is then its first: the recut joins the list, whose
++code reads the timer at play, or the list resolves first (buffered.md).
++Each subtune with such reads is a line on standard error after the report
++and before the summary line, `<tool>: warning: the buffered core's model
++of the ticks answers reads of a select otherwise than the timer:
++<timers>`, with `tune N: ` before `the` where the file has several
++subtunes: <timers> is `Timer X in <frames>` for each timer with such
++reads, A, D, B and C in that order, joined by `; `, and <frames> is
++`frame F` for one frame and otherwise `frames F1, F2 and F3`, the first
++five and then `and N more`, the frames numbered from 0. `-silent` leaves
++the lines. The file and the exit are those without the warning. The 68000
++rig's `-ticked` run without `-hostc` and `-near` (17.1) reports the same
++reads at the same L.
+ 
+ ---
+ 
+@@ -1189,7 +1193,7 @@
+ | `-stub` | each tune, at 50 Hz alone, through `ymxr-sndh` and then `ymxr-prg` twice, 600 rows each: one program playing from Timer C, which the file's clock tag names, and one from the VBL, which `-vbl` names. Both run under Hatari, and the writes the frame procedure makes are one stream in one order under either clock, over the same frames but for the phase of the first row and the last. A tick's writes are counted apart: an effect's handler writes the chip from its timer, which the two clocks interleave among the rows differently. Then the same tune at 60 Hz, a rate no multiple of the operating system's clock: the tool arms 240 ticks a second (BINARIES.md 4.10), and the gaps between the in-service bit the stub's handler clears read that period on Hatari's MFP, 4.167 ms, against the 5 ms of the 200 Hz clock |
+ | `-ring` | the buffered core against the core without the ring (BINARIES.md 2.12): each tune, at 50 Hz, through `ymxr-prg -vbl` with 500 rows, run under Hatari for 900 VBLs three times: on the linked core without the ring; on the buffered core with `-fill`, a ring 4 frames ahead the key loop fills, with the PAL VBL's length and the subtune's G in the header; and with `-fill1f`, two slots of the largest S of the file's subtunes (13.1), a ring a frame ahead. The trace has the chip and the MFP. A write from the handlers of the linked core, from `ymxr_handlers` to the start code or to the core's end, is a tick write, and every other write a frame write; frames count from the program's first write. Each buffered run writes the frame writes of the run without the ring, the same registers and values in the same order and frame, and the tick writes are counted: play writes a start's operands and timers earlier in the frame than the core without the ring, so a tick between the two points reads the other row. A run that names no tune plays the kit's `chambers`, `claims`, `counted`, `envelope`, `envelope-counted`, `preempt` and `plays-once`, and the dumps `Turrican - world 4-3` and `Synergy Credits`; `-abs`, `-cb` and `-perf` select the other buffered cores, and a tune's effects the deferred start and the lookup |
+ | `-advance` | the buffered player against the player without the ring in the emulated 68000, with no tick fired: the conformance kit's tunes, the fixtures, `ym/square-sync` and `ym/rhyme` where the folder is there, with `-corpus` a spread of the corpus, or the tunes named. For each tune, on a ring 4 frames ahead: advances fill the ring and the next returns 0; each play call writes the chip and the MFP as the other's call does and reports what it reports; on the empty ring a play call with busy set leaves the chip, the MFP and the read index as they are, and with busy clear runs the advance and plays its frame; then the advance two frames every other frame to the tune's end. Without a header, init uses a ring of two slots in the workspace. On either ring init divides the bytes into slots of S, the tune's slot at the ring's G (BINARIES.md 2.12), and every frame fits a slot. No advance reads or writes the chip, the MFP or a timer's vector. A tune whose init reports -1 on the player without the ring is left out; `-abs`, `-defer` and `-map` select the players. With `-defer`, before the code of the frame where the model of the ticks makes the switch of a start, the rig runs the installer of the start in each player through a spare vector, and stops in each player a timer the model has stopped, as the tick leaves the timers |
+-| `-ticked` | the runs of `-advance` with the ticks fired, the advance once a frame and two frames every other frame: each play call and each tick writes the chip and the MFP as the player without the ring does, and a value the rig writes into the register block of the next frame reaches the chip at play. Each read the model answers otherwise than the ticks fired is listed with the model's halt and the timer's, and fails the tune; the rig reads the next tick, the period and the main counter after each row that changes a followed timer against the timer's, and then its ticks and its halt; the warning of the tools (12.5) lists the same reads at the same L. With `-hostc` the play calls come where the program stub's Timer C handler makes them, with `-lengthL` L apart, and with `-near` the events near the start of a frame are tested at play, G 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the player without the ring whose ticks of the event came up to G earlier, and the core's count of acts against the rig's; the bits of `$FFFFFA1D` of a timer whose switch is to come keep their value from before the call until the late routine writes the switch's select at the timer's tick, up to G past the call; with `-nearj` the odd calls come G / 2 late, and with `-neara` every second call that acts finds the event's tick latched, at level 6 |
++| `-ticked` | the runs of `-advance` with the ticks fired, the advance once a frame and two frames every other frame: each play call and each tick writes the chip and the MFP as the player without the ring does, and a value the rig writes into the register block of the next frame reaches the chip at play. Each read the model answers otherwise than the ticks fired is listed with the model's halt and the timer's, and fails the tune; the rig reads the next tick, the period and the main counter after each row that changes a followed timer against the timer's, and then its ticks and its halt; the warning of the tools (12.5) lists the same reads at the same L, both without a recut's read of a select other than 0 of a start the model has not read. With `-hostc` the play calls come where the program stub's Timer C handler makes them, with `-lengthL` L apart, and with `-near` the events near the start of a frame are tested at play, G 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the player without the ring whose ticks of the event came up to G earlier, and the core's count of acts against the rig's; the bits of `$FFFFFA1D` of a timer whose switch is to come keep their value from before the call until the late routine writes the switch's select at the timer's tick, up to G past the call; with `-nearj` the odd calls come G / 2 late, and with `-neara` every second call that acts finds the event's tick latched, at level 6 |
+ | `-split` | the cycles of the buffered core's two parts in the emulated 68000, with no tick fired: the tunes of `-advance` or the tunes named, for up to 3,000 frames, each frame the advance for one frame, play on the buffered player and play on the player without the ring. A line reads the play call without the ring, the advance and the buffered play call, each on average and at most, and the two together over the call without the ring. F is the least cost over the call without the ring of a frame without code and without a register write; a tune whose two calls cost more than F and 25% of the call without the ring on average, or F and 40% at most, is past the bound: within 100 cycles or 10% of the bound past it, the larger, the run lists the tune within the tolerance, and further past it the run fails. Last, a line of each tune as performance.md reads it, its core cell the run's switches, `-periodQ` of `YMXR_FLAGS` among them, or `plain`; performance.md's tables of a buffered core read each line they have, the frames exactly and the cycles within 5%. With `-near` the run prints the play call at most and on average in the frames whose code begins with a test |
+ | `-mixed-clock` | a 50/60 Hz set on the SNDH play entries at 300 callbacks a second and in a program under Hatari. The rig checks each rate, the change of subtune and the row limit |
+ | `-clock` | the stub's Timer C handler under Hatari's profiler: `Circus Attractions 2` in a program at 50 Hz and at 60 Hz, a row every third tick and every fourth, 1,000 VBLs each; each run measures the handler's cycles a tick and the routine around the play call's a row, which performance.md's section on the program's clock reads within a cycle, and the two runs together solve for a tick without a row, which it reads as one of two figures |
+--- a/go/sndh/ticked.go
++++ b/go/sndh/ticked.go
+@@ -21,7 +21,11 @@
+ // frame's code to the select of an effect the tune has claimed, before the
+ // frame's play call, where that access is a read; the model answers it
+ // otherwise where the select it reads and the timer's control register
+-// differ in whether the timer counts.
++// differ in whether the timer counts. A recut's read of a select other than
++// 0 of a start the model has not read is left out, and the frame's next
++// access is then its first: the recut joins the list, whose testing entry
++// reads the timer at play, or the list resolves first (buffer.S,
++// ymxr_bxhead).
+ //
+ // The model runs TickedFrames frames, or the first pass and one pass of
+ // the loop where those are more. A tool that writes a file of a buffered
+@@ -1499,7 +1503,14 @@
+ 		r.from = r.first
+ 		r.fstop = -1
+ 	}
+-	v := f.read(e)
++	// the select of a start the model has not read (ymxr_bxhead): other
++	// than 0, the recut joins the list, whose testing entry reads the
++	// timer at play, or the list resolves first, so the read is left out
++	// of the reads, and 0 is a read
++	v := r.sel
++	if v&7 == 0 {
++		v = f.read(e)
++	}
+ 	if v&7 == 0 || !room(r) {
+ 		return f.resolved(e, k, n)
+ 	}
+--- a/go/sndh/ticked_test.go
++++ b/go/sndh/ticked_test.go
+@@ -48,13 +48,15 @@
+ var deferredReads = []int{125, 125, 250, 125, 250, 125, 125, 125, 125, 125, 125, 125, 125,
+ 	250, 375, 875, 375, 500, 875, 750}
+ 
+-// probeReads is the rig's reads of a select in p1 to p14.
+-var probeReads = []int{500, 500, 500, 500, 750, 1000, 750, 750, 500, 500, 1000, 750, 1000,
++// probeReads is the rig's reads of a select in p1 to p14, a recut's read
++// of a select other than 0 of a start the model has not read left out.
++var probeReads = []int{250, 250, 250, 250, 500, 500, 500, 750, 500, 500, 500, 750, 1000,
+ 	1000}
+ 
+-// probeFirst is the first frame of each probe the rig answers otherwise,
+-// all on Timer A, one every 12 frames after it; 0 where it answers none.
+-var probeFirst = []int{1, 1, 2, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0}
++// warnedReads is the rig's reads of a select in u1, a recut after the halt
++// of a start the model does not follow, and the first frame of those it
++// answers otherwise, on Timer A, one every 12 frames after it.
++const warnedReads, warnedFirst = 500, 1
+ 
+ // rowReads is the rig's reads of a select in q1 to q12, the rows of pass
+ // 3b.
+@@ -183,24 +185,46 @@
+ 	}
+ }
+ 
+-func TestTheProbesHaveTheReadsOfTheRigAndTheReadsItAnswersOtherwise(t *testing.T) {
++func TestTheProbesHaveTheReadsOfTheRigAndAnswerEachAsTheTimer(t *testing.T) {
+ 	tunes := append(tickedTunes(t, "probes.json"), tickedTunes(t, "deferred-probes.json")...)
+ 	if len(tunes) != len(probeReads) {
+ 		t.Fatalf("%d probes", len(tunes))
+ 	}
+ 	for i, tune := range tunes {
+ 		run := tickedRun(t, tune)
+-		var want []sndh.TickedRead
+-		if probeFirst[i] != 0 {
+-			want = everyTwelfth(probeFirst[i])
++		if run.Reads != probeReads[i] || len(run.Otherwise) != 0 {
++			t.Errorf("p%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
++				run.Reads, len(run.Otherwise), probeReads[i])
+ 		}
+-		if run.Reads != probeReads[i] || !reflect.DeepEqual(run.Otherwise, want) {
+-			t.Errorf("p%d: %d reads, %d otherwise; the rig's %d, %d otherwise", i+1,
+-				run.Reads, len(run.Otherwise), probeReads[i], len(want))
+-		}
++	}
++}
++
++// A recut's read of a select other than 0 of a start the model has not
++// read is left out (buffer.S, ymxr_bxhead): p1 recuts its start under the
++// cut (0, 2) after the halt, the select 4, and warns of no read.
++func TestARecutOfAStartTheModelHasNotReadWarnsOfNoRead(t *testing.T) {
++	tunes := tickedTunes(t, "probes.json")[:1]
++	lengths := [][]int64{{sndh.LengthOf(50)}}
++	if got := sndh.TickedWarnings(tunes, lengths, tickedCore(tunes[0])); len(got) != 0 {
++		t.Errorf("%q", got)
+ 	}
+ }
+ 
++// A recut after the halt of a start the model does not follow, the place
++// left as it is (u1): the frame code reads the select the start wrote, and
++// the read remains in the warning.
++func TestARecutOfAStartTheModelDoesNotFollowWarns(t *testing.T) {
++	tunes := tickedTunes(t, "warned.json")
++	if len(tunes) != 1 {
++		t.Fatalf("%d tunes", len(tunes))
++	}
++	run := tickedRun(t, tunes[0])
++	if run.Reads != warnedReads || !reflect.DeepEqual(run.Otherwise, everyTwelfth(warnedFirst)) {
++		t.Errorf("u1: %d reads, %d otherwise; the rig's %d, %d otherwise", run.Reads,
++			len(run.Otherwise), warnedReads, len(everyTwelfth(warnedFirst)))
++	}
++}
++
+ // A row that changes the timer of a source that plays once without a
+ // start, and a start whose row leaves the timer or the place as it is: the
+ // model follows the timer from the row (pass 3b), and answers each read as
+@@ -238,10 +262,10 @@
+ 			t.Errorf("%q, not %q", got, said+one.want)
+ 		}
+ 	}
+-	tunes := tickedTunes(t, "probes.json")[2:4]
++	tunes := append(tickedTunes(t, "warned.json"), tickedTunes(t, "probes.json")[3])
+ 	lengths := [][]int64{{sndh.LengthOf(50)}, {sndh.LengthOf(50)}}
+ 	core := tickedCore(tunes[0])
+-	want := said + "Timer A in frames 2, 14, 26, 38, 50 and 245 more"
++	want := said + "Timer A in frames 1, 13, 25, 37, 49 and 245 more"
+ 	if got := sndh.TickedWarnings(tunes, lengths, core); !reflect.DeepEqual(got,
+ 		[]string{"tune 1: " + want}) {
+ 		t.Errorf("%q", got)
+@@ -254,9 +278,9 @@
+ 
+ // An SNDH file warns on a buffered core alone.
+ func TestAFileWarnsOnABufferedCoreAlone(t *testing.T) {
+-	files := tickedFiles(t, "probes.json")[:1]
++	files := tickedFiles(t, "warned.json")
+ 	for _, buffered := range []bool{false, true} {
+-		file, err := sndh.Of(files, sndh.Options{Title: "p1", Link: true, Buffered: buffered})
++		file, err := sndh.Of(files, sndh.Options{Title: "u1", Link: true, Buffered: buffered})
+ 		if err != nil {
+ 			t.Fatal(err)
+ 		}
+--- a/src/main/java/org/ymxr/Ticked.java
++++ b/src/main/java/org/ymxr/Ticked.java
+@@ -29,7 +29,10 @@
+  * effect the tune has claimed, before the frame's play call, where that
+  * access is a read; the model answers it otherwise where the select it
+  * reads and the timer's control register differ in whether the timer
+- * counts.
++ * counts. A recut's read of a select other than 0 of a start the model
++ * has not read is left out, and the frame's next access is then its
++ * first: the recut joins the list, whose testing entry reads the timer at
++ * play, or the list resolves first (buffer.S, ymxr_bxhead).
+  *
+  * <p>The model runs {@link #FRAMES} frames, or the first pass and one
+  * pass of the loop where those are more. A tool that writes a file of a
+@@ -1480,7 +1483,11 @@
+                 r.from = r.first;
+                 r.fstop = -1;
+             }
+-            int v = read(e);
++            // the select of a start the model has not read (ymxr_bxhead):
++            // other than 0, the recut joins the list, whose testing entry
++            // reads the timer at play, or the list resolves first, so the
++            // read is left out of the reads, and 0 is a read
++            int v = (r.sel & 7) != 0 ? r.sel : read(e);
+             if ((v & 7) == 0 || !room(r)) {
+                 return resolved(e, k, n);
+             }
+--- a/src/test/java/org/ymxr/ParityTest.java
++++ b/src/test/java/org/ymxr/ParityTest.java
+@@ -1009,14 +1009,17 @@
+     }
+ 
+     /** The warning of the buffered core's model of the ticks in both trees
+-     *  (tools.md 7.2, 12.5, 13.1): six of the ten probes of ym/ticked with
+-     *  reads it answers otherwise, the same lines from each tool that
+-     *  writes a buffered file, at the lengths of a frame of the SNDH file
+-     *  and of a program; the probes of a deferred start without one; and
+-     *  a file of the core without the ring without one. */
++     *  (tools.md 7.2, 12.5, 13.1): u1 of ym/ticked, a recut after the halt
++     *  of a start the model does not follow, with reads it answers
++     *  otherwise, and the ten probes after it without one, the same line
++     *  from each tool that writes a buffered file, at the lengths of a
++     *  frame of the SNDH file and of a program; the probes of a deferred
++     *  start without one; and a file of the core without the ring without
++     *  one. */
+     @Test
+     void theWarningOfTheTicksIsTheSameInBothTrees() throws Exception {
+-        byte[] probes = Files.readAllBytes(Path.of("ym/ticked/probes.json"));
++        byte[] probes = concat(Files.readAllBytes(Path.of("ym/ticked/warned.json")),
++                Files.readAllBytes(Path.of("ym/ticked/probes.json")));
+         byte[] tunes = both("ymxs-to-ymxr", probes, "-silent");
+         List<Ran> runs = new ArrayList<>();
+         runs.add(same("ymxs-to-sndh", probes, "-buffered"));
+@@ -1030,7 +1033,7 @@
+             assertEquals(0, ran.exit(), ran.said());
+             List<String> warned = ran.said().lines()
+                     .filter(one -> one.contains(": warning: tune ")).toList();
+-            assertEquals(6, warned.size(), ran.said());
++            assertEquals(1, warned.size(), ran.said());
+             assertTrue(warned.get(0).endsWith(": warning: tune 1: the buffered core's model"
+                     + " of the ticks answers reads of a select otherwise than the timer:"
+                     + " Timer A in frames 1, 13, 25, 37, 49 and 245 more"), warned.get(0));
+--- a/src/test/java/org/ymxr/TickedTest.java
++++ b/src/test/java/org/ymxr/TickedTest.java
+@@ -53,14 +53,19 @@
+     private static final int[] DEFERRED_READS = {125, 125, 250, 125, 250, 125, 125, 125, 125,
+         125, 125, 125, 125, 250, 375, 875, 375, 500, 875, 750};
+ 
+-    /** The rig's reads of a select in p1 to p14. */
+-    private static final int[] PROBE_READS = {500, 500, 500, 500, 750, 1000, 750, 750, 500,
+-        500, 1000, 750, 1000, 1000};
++    /** The rig's reads of a select in p1 to p14, a recut's read of a
++     *  select other than 0 of a start the model has not read left out. */
++    private static final int[] PROBE_READS = {250, 250, 250, 250, 500, 500, 500, 750, 500,
++        500, 500, 750, 1000, 1000};
+ 
+-    /** The first frame of each probe the rig answers otherwise, all on
+-     *  Timer A, one every 12 frames after it; 0 where it answers none. */
+-    private static final int[] PROBE_FIRST = {1, 1, 2, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0};
++    /** The rig's reads of a select in u1, a recut after the halt of a
++     *  start the model does not follow. */
++    private static final int WARNED_READS = 500;
+ 
++    /** The first frame of u1 the rig answers otherwise, on Timer A, one
++     *  every 12 frames after it. */
++    private static final int WARNED_FIRST = 1;
++
+     /** The rig's reads of a select in q1 to q12, the rows of pass 3b. */
+     private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
+ 
+@@ -142,7 +147,7 @@
+     }
+ 
+     @Test
+-    void theProbesHaveTheReadsOfTheRigAndTheReadsItAnswersOtherwise() throws IOException {
++    void theProbesHaveTheReadsOfTheRigAndAnswerEachAsTheTimer() throws IOException {
+         List<TuneFile> tunes = new ArrayList<>(tunes("probes.json"));
+         tunes.addAll(tunes("deferred-probes.json"));
+         assertEquals(PROBE_READS.length, tunes.size(), "p1 to p14");
+@@ -150,11 +155,33 @@
+             Ticked.Run run = run(tunes.get(i));
+             String named = "p" + (i + 1);
+             assertEquals(PROBE_READS[i], run.reads(), named + ": the reads");
+-            assertEquals(PROBE_FIRST[i] == 0 ? List.of() : everyTwelfth(PROBE_FIRST[i]),
+-                    run.otherwise(), named);
++            assertEquals(List.of(), run.otherwise(), named);
+         }
+     }
+ 
++    /** A recut's read of a select other than 0 of a start the model has
++     *  not read is left out (buffer.S, ymxr_bxhead): p1 recuts its start
++     *  under the cut (0, 2) after the halt, the select 4, and warns of no
++     *  read. */
++    @Test
++    void aRecutOfAStartTheModelHasNotReadWarnsOfNoRead() throws IOException {
++        List<TuneFile> tunes = tunes("probes.json").subList(0, 1);
++        assertEquals(List.of(), Ticked.warnings(tunes,
++                List.of(new long[] {Ticked.length(50)}), core(tunes.get(0))));
++    }
++
++    /** A recut after the halt of a start the model does not follow, the
++     *  place left as it is (u1): the frame code reads the select the start
++     *  wrote, and the read remains in the warning. */
++    @Test
++    void aRecutOfAStartTheModelDoesNotFollowWarns() throws IOException {
++        List<TuneFile> tunes = tunes("warned.json");
++        assertEquals(1, tunes.size(), "u1");
++        Ticked.Run run = run(tunes.get(0));
++        assertEquals(WARNED_READS, run.reads(), "u1: the reads");
++        assertEquals(everyTwelfth(WARNED_FIRST), run.otherwise(), "u1");
++    }
++
+     /** A row that changes the timer of a source that plays once without a
+      *  start, and a start whose row leaves the timer or the place as it
+      *  is: the model follows the timer from the row (pass 3b), and
+@@ -185,12 +212,13 @@
+         assertEquals(said + "Timer A in frames 1, 2 and 3; Timer C in frames 4 and 5",
+                 Ticked.warning(List.of(new Ticked.Read(1, 0), new Ticked.Read(2, 0),
+                         new Ticked.Read(3, 0), new Ticked.Read(4, 3), new Ticked.Read(5, 3))));
+-        List<TuneFile> tunes = tunes("probes.json").subList(2, 4);
++        List<TuneFile> tunes = new ArrayList<>(tunes("warned.json"));
++        tunes.add(tunes("probes.json").get(3));
+         List<long[]> lengths = List.of(new long[] {Ticked.length(50)},
+                 new long[] {Ticked.length(50)});
+-        assertEquals(List.of("tune 1: " + said + "Timer A in frames 2, 14, 26, 38, 50 and 245"
++        assertEquals(List.of("tune 1: " + said + "Timer A in frames 1, 13, 25, 37, 49 and 245"
+                 + " more"), Ticked.warnings(tunes, lengths, core(tunes.get(0))));
+-        assertEquals(List.of(said + "Timer A in frames 2, 14, 26, 38, 50 and 245 more"),
++        assertEquals(List.of(said + "Timer A in frames 1, 13, 25, 37, 49 and 245 more"),
+                 Ticked.warnings(tunes.subList(0, 1), lengths, core(tunes.get(0))));
+     }
+ 
+@@ -198,9 +226,9 @@
+      *  same with the warning as without it. */
+     @Test
+     void aFileWarnsOnABufferedCoreAlone() throws IOException {
+-        List<byte[]> files = files("probes.json").subList(0, 1);
++        List<byte[]> files = files("warned.json");
+         for (boolean buffered : List.of(false, true)) {
+-            Sndh.Options options = new Sndh.Options("p1", null, null, false, false,
++            Sndh.Options options = new Sndh.Options("u1", null, null, false, false,
+                     Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, null, Claims.Fill.NONE, false,
+                     buffered);
+             byte[] sndh = Sndh.of(files, options);
+--- a/ym/ticked/README.md
++++ b/ym/ticked/README.md
+@@ -11,6 +11,7 @@
+ |---|---|
+ | `probes.json` | p1 to p10: starts of a source that plays once, recut, remapped and restarted around the halt, on the core with the lookup |
+ | `deferred-probes.json` | p11 to p14: the same around a deferred start, on the core with the lookup and the deferred start |
++| `warned.json` | u1: a recut after the halt of a start that leaves the place as it is, a start the model does not follow, on the core with the lookup: the reads of the warning |
+ | `deferred-starts.json` | the twenty cases of the rig's check `deferred`, one at 200 Hz |
+ | `rows.json` | q1 to q12: rows that change the timer of a source that plays once without a start, and starts whose row leaves the timer or the place as it is, on the core with the lookup |
+ 
+--- a/ym/ticked/warned.json
++++ b/ym/ticked/warned.json
+@@ -0,0 +1,38 @@
++{
++ "format": "ymxs",
++ "version": 8,
++ "tunes": [
++  {
++   "title": "u1 a recut after the halt of a start that leaves the place",
++   "composer": "",
++   "writer": "68k/test/emu/test_ymxr.py",
++   "rate": 50,
++   "rows": 12,
++   "repeat": 0,
++   "sources": [
++    {
++     "name": "fall",
++     "repeat": null,
++     "values": [15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]
++    }
++   ],
++   "registers": {
++    "r7": [56, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   },
++   "transformations": [],
++   "timerA": {
++    "shape": [0, 4, -1, 2, -1, -1, -1, -1, -1, -1, -1, -1],
++    "target": [8, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "source": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "prescaler": [50, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "count": [64, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "timerReset": [1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "placeReset": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "deferred": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "mapping": [0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "first": [0, 0, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1],
++    "last": [2, 15, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1]
++   }
++  }
++ ]
++}
