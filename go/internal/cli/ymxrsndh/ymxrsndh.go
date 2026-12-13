@@ -33,6 +33,7 @@ func Main() {
 		read = TunesOfFiles(t, files)
 	}
 	out := Linked(t, options, read, said)
+	flags.Warn(t, out, read.Tunes, options, nil)
 	t.Report(report.Count(len(out), "byte", "bytes") + ", " +
 		report.Count(len(read.Tunes), "subtune", "subtunes"))
 	t.WriteBytes(out)
@@ -242,7 +243,7 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	if buffered {
 		switches = append(switches, "-buffered, the ring the advance fills ahead of play,"+
 			" slots of "+report.Count(ymxr.GetWord(file, at+sndh.FrameAt(flags)), "byte",
-			"bytes"))
+			"bytes")+" at most")
 	}
 	if options.Fill.Lazy {
 		switches = append(switches, "-lazy, each implicit timer claimed at the first row"+

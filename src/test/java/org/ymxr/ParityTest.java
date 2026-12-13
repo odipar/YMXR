@@ -1008,20 +1008,58 @@ final class ParityTest {
         both("ymxr-layout", program);
     }
 
+    /** The warning of the buffered core's model of the ticks in both trees
+     *  (tools.md 7.2, 12.5, 13.1): six of the ten probes of ym/ticked with
+     *  reads it answers otherwise, the same lines from each tool that
+     *  writes a buffered file, at the lengths of a frame of the SNDH file
+     *  and of a program; the probes of a deferred start without one; and
+     *  a file of the core without the ring without one. */
+    @Test
+    void theWarningOfTheTicksIsTheSameInBothTrees() throws Exception {
+        byte[] probes = Files.readAllBytes(Path.of("ym/ticked/probes.json"));
+        byte[] tunes = both("ymxs-to-ymxr", probes, "-silent");
+        List<Ran> runs = new ArrayList<>();
+        runs.add(same("ymxs-to-sndh", probes, "-buffered"));
+        runs.add(same("ymxs-to-prg", probes, "-buffered", "-silent"));
+        runs.add(same("ymxs-to-prg", probes, "-buffered", "-pal", "-silent"));
+        runs.add(same("ymxs-to-prg", probes, "-buffered", "-vbl", "-fill", "-silent"));
+        runs.add(same("ymxr-sndh", tunes, "-buffered", "-silent"));
+        runs.add(same("ymxr-prg", tunes, "-buffered", "-silent"));
+        runs.add(same("ymxr-prg", tunes, "-buffered", "-tc", "-silent"));
+        for (Ran ran : runs) {
+            assertEquals(0, ran.exit(), ran.said());
+            List<String> warned = ran.said().lines()
+                    .filter(one -> one.contains(": warning: tune ")).toList();
+            assertEquals(6, warned.size(), ran.said());
+            assertTrue(warned.get(0).endsWith(": warning: tune 1: the buffered core's model"
+                    + " of the ticks answers reads of a select otherwise than the timer:"
+                    + " Timer A in frames 1, 13, 25, 37, 49 and 245 more"), warned.get(0));
+        }
+        assertFalse(same("ymxs-to-sndh", probes, "-silent").said().contains("warning"),
+                "the core without the ring");
+        byte[] deferred = Files.readAllBytes(Path.of("ym/ticked/deferred-probes.json"));
+        assertFalse(same("ymxs-to-sndh", deferred, "-buffered", "-silent").said()
+                .contains("warning"), "the probes of a deferred start");
+    }
+
     /** A ring of frames, {@code -fillNf}, in both trees (tools.md 13.1):
-     *  four frames ahead are five slots of the core's FRAME_MAX in the stub
-     *  and two bytes more in the BSS, as {@code -fill} and a program on the
-     *  buffered core without {@code -fill}; the data is G a subtune; the
-     *  most frames a ring of 32,766 bytes has fit and one more is exit 1,
-     *  and a wrong number is exit 2. */
+     *  four frames ahead are five slots of the largest S of the subtunes
+     *  (#473, decision 29) in the stub and two bytes more in the BSS, as
+     *  {@code -fill} and a program on the buffered core without {@code
+     *  -fill}; the data is G a subtune; the most frames a ring of 32,766
+     *  bytes has fit and one more is exit 1, and a wrong number is exit
+     *  2. */
     @Test
     void aRingOfFramesIsTheSameInBothTrees() throws Exception {
         byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
                 .getBytes(StandardCharsets.UTF_8);
         byte[] sndh = both("ymxs-to-sndh", json, "-silent", "-buffered");
         int core = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
-        int slot = Tune.getWord(sndh, core
-                + Sndh.frameAt(Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT)));
+        int table = core + Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT);
+        int slot = Sndh.largestSlot(sndh, core, Tune.getWord(sndh, table));
+        assertTrue(slot < Tune.getWord(sndh, core
+                + Sndh.frameAt(Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT))),
+                "S of " + slot + " bytes, under FRAME_MAX");
         byte[] program = both("ymxr-prg", sndh, "-silent", "-fill4f");
         assertEquals(5 * slot, Tune.getLong(program, Prg.HEADER + Prg.STUB_RING_AT));
         assertEquals(5 * slot + 2, Tune.getLong(program, Prg.PRG_BSS_AT));

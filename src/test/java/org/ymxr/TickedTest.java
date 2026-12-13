@@ -1,0 +1,212 @@
+package org.ymxr;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.ymxs.Text;
+import org.ymxs.YMXS.Multi;
+
+/**
+ * The model of the ticks (Ticked) against the 68000 rig's {@code -ticked}
+ * check (tools.md 17): on each tune of the kit, of the rig's cases of a
+ * deferred start, of the probes and of the rows of pass 3b (ym/ticked),
+ * the reads of a select it counts and those it answers otherwise are the
+ * rig's, over the rig's 3,000 frames at L0 of the tune's rate, on the
+ * core the tools build for the tune alone. The figures are those of the
+ * rig at the 68000 source of 0.39.0.
+ */
+final class TickedTest {
+
+    private static final Path KIT = Path.of("doc/conformance/tunes");
+
+    private static final Path TICKED = Path.of("ym/ticked");
+
+    /** The rig's reads of a select in each tune of the kit with any; the
+     *  others have none. */
+    private static final Map<String, Integer> KIT_READS = Map.ofEntries(
+            Map.entry("copy-from-frame.ymxr", 2250),
+            Map.entry("cut.ymxr", 2750),
+            Map.entry("cuts.ymxr", 3000),
+            Map.entry("deferred.ymxr", 314),
+            Map.entry("mapped.ymxr", 2429),
+            Map.entry("sync-copies.ymxr", 5250),
+            Map.entry("sync-even.ymxr", 2252),
+            Map.entry("sync-heads.ymxr", 3004),
+            Map.entry("sync-start-copies.ymxr", 7875),
+            Map.entry("sync-starts.ymxr", 625),
+            Map.entry("sync-targets.ymxr", 6750),
+            Map.entry("sync-volume.ymxr", 2250),
+            Map.entry("sync.ymxr", 4875));
+
+    /** The rig's reads of a select in each case of a deferred start, in
+     *  the order of deferred-starts.json. */
+    private static final int[] DEFERRED_READS = {125, 125, 250, 125, 250, 125, 125, 125, 125,
+        125, 125, 125, 125, 250, 375, 875, 375, 500, 875, 750};
+
+    /** The rig's reads of a select in p1 to p14. */
+    private static final int[] PROBE_READS = {500, 500, 500, 500, 750, 1000, 750, 750, 500,
+        500, 1000, 750, 1000, 1000};
+
+    /** The first frame of each probe the rig answers otherwise, all on
+     *  Timer A, one every 12 frames after it; 0 where it answers none. */
+    private static final int[] PROBE_FIRST = {1, 1, 2, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0};
+
+    /** The rig's reads of a select in q1 to q12, the rows of pass 3b. */
+    private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
+
+    /** The tune file of each structure of a file under ym/ticked, as
+     *  {@code ymxs-to-ymxr} writes it. */
+    private static List<byte[]> files(String name) throws IOException {
+        List<byte[]> out = new ArrayList<>();
+        for (Multi multi : Text.readAll(Files.readString(TICKED.resolve(name)))) {
+            for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
+                Report report = new Report(false);
+                Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, report));
+                out.add(Tune.write(made.columns(), made.sources(), made.rate(),
+                        YmToYmxr.UNIT, 1, Tune.CHOOSE, Tune.packers(Tune.DTX3, false, 0),
+                        report, tune.title()).file());
+            }
+        }
+        return out;
+    }
+
+    /** The same, read. */
+    private static List<TuneFile> tunes(String name) throws IOException {
+        return files(name).stream().map(TuneFile::read).toList();
+    }
+
+    /** The core the tools build for {@code tune} alone, as carried. */
+    private static Ticked.Core core(TuneFile tune) {
+        int effects = tune.effects();
+        boolean mapped = (effects & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
+        return Ticked.Core.carried(mapped, (effects & Columns.DEFERS) != 0);
+    }
+
+    /** The model's run over the rig's frames. */
+    private static Ticked.Run run(TuneFile tune) {
+        Ticked.Run run = Ticked.run(tune, Ticked.length(tune.frameRate()), core(tune),
+                Ticked.FRAMES);
+        assertNotNull(run, "the model reads the tune");
+        return run;
+    }
+
+    /** The reads of Timer A from {@code first}, one every 12 frames, to
+     *  the rig's last frame. */
+    private static List<Ticked.Read> everyTwelfth(int first) {
+        return IntStream.iterate(first, f -> f < Ticked.FRAMES, f -> f + 12)
+                .mapToObj(f -> new Ticked.Read(f, 0)).toList();
+    }
+
+    @Test
+    void theKitHasTheReadsOfTheRigAndAnswersEachAsTheTimer() throws IOException {
+        List<Path> files;
+        try (Stream<Path> at = Files.list(KIT)) {
+            // every tune but the one of a version past the readers'
+            files = at.filter(one -> one.toString().endsWith(".ymxr")
+                    && !one.endsWith("wrong-version.ymxr")).sorted().toList();
+        }
+        assertEquals(28, files.size(), "the kit's tunes");
+        for (Path file : files) {
+            String name = file.getFileName().toString();
+            TuneFile tune = TuneFile.read(Files.readAllBytes(file));
+            Ticked.Run run = run(tune);
+            assertEquals(KIT_READS.getOrDefault(name, 0), run.reads(), name + ": the reads");
+            assertEquals(List.of(), run.otherwise(), name);
+            Ticked.Core linked = Ticked.Core.linked(core(tune).mapped(), core(tune).defers(),
+                    List.of(tune));
+            assertEquals(List.of(), Ticked.warnings(List.of(tune),
+                    List.of(new long[] {Ticked.length(tune.frameRate())}), linked), name);
+        }
+    }
+
+    @Test
+    void theRigsDeferredStartsHaveItsReadsAndAnswerEachAsTheTimer() throws IOException {
+        List<TuneFile> tunes = tunes("deferred-starts.json");
+        assertEquals(DEFERRED_READS.length, tunes.size(), "the cases");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            assertTrue(core(tunes.get(i)).defers(), "case " + (i + 1) + " defers");
+            assertEquals(DEFERRED_READS[i], run.reads(), "case " + (i + 1) + ": the reads");
+            assertEquals(List.of(), run.otherwise(), "case " + (i + 1));
+        }
+    }
+
+    @Test
+    void theProbesHaveTheReadsOfTheRigAndTheReadsItAnswersOtherwise() throws IOException {
+        List<TuneFile> tunes = new ArrayList<>(tunes("probes.json"));
+        tunes.addAll(tunes("deferred-probes.json"));
+        assertEquals(PROBE_READS.length, tunes.size(), "p1 to p14");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            String named = "p" + (i + 1);
+            assertEquals(PROBE_READS[i], run.reads(), named + ": the reads");
+            assertEquals(PROBE_FIRST[i] == 0 ? List.of() : everyTwelfth(PROBE_FIRST[i]),
+                    run.otherwise(), named);
+        }
+    }
+
+    /** A row that changes the timer of a source that plays once without a
+     *  start, and a start whose row leaves the timer or the place as it
+     *  is: the model follows the timer from the row (pass 3b), and
+     *  answers each read as the timer. */
+    @Test
+    void theRowsOfPass3bHaveTheReadsOfTheRigAndAnswerEachAsTheTimer() throws IOException {
+        List<TuneFile> tunes = tunes("rows.json");
+        assertEquals(ROW_READS.length, tunes.size(), "q1 to q12");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            String named = "q" + (i + 1);
+            assertEquals(ROW_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
+    /** The warning lists the first five frames of a timer and a count of
+     *  the rest, a timer after another, and the subtune where the file
+     *  has several (tools.md 7.2). */
+    @Test
+    void theWarningListsTheFramesOfEachTimer() throws IOException {
+        String said = "the buffered core's model of the ticks answers reads of a select"
+                + " otherwise than the timer: ";
+        assertEquals(said + "Timer A in frames 1, 13, 25, 37, 49 and 245 more",
+                Ticked.warning(everyTwelfth(1)));
+        assertEquals(said + "Timer D in frame 3",
+                Ticked.warning(List.of(new Ticked.Read(3, 1))));
+        assertEquals(said + "Timer A in frames 1, 2 and 3; Timer C in frames 4 and 5",
+                Ticked.warning(List.of(new Ticked.Read(1, 0), new Ticked.Read(2, 0),
+                        new Ticked.Read(3, 0), new Ticked.Read(4, 3), new Ticked.Read(5, 3))));
+        List<TuneFile> tunes = tunes("probes.json").subList(2, 4);
+        List<long[]> lengths = List.of(new long[] {Ticked.length(50)},
+                new long[] {Ticked.length(50)});
+        assertEquals(List.of("tune 1: " + said + "Timer A in frames 2, 14, 26, 38, 50 and 245"
+                + " more"), Ticked.warnings(tunes, lengths, core(tunes.get(0))));
+        assertEquals(List.of(said + "Timer A in frames 2, 14, 26, 38, 50 and 245 more"),
+                Ticked.warnings(tunes.subList(0, 1), lengths, core(tunes.get(0))));
+    }
+
+    /** An SNDH file warns on a buffered core alone, and the file is the
+     *  same with the warning as without it. */
+    @Test
+    void aFileWarnsOnABufferedCoreAlone() throws IOException {
+        List<byte[]> files = files("probes.json").subList(0, 1);
+        for (boolean buffered : List.of(false, true)) {
+            Sndh.Options options = new Sndh.Options("p1", null, null, false, false,
+                    Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, null, Claims.Fill.NONE, false,
+                    buffered);
+            byte[] sndh = Sndh.of(files, options);
+            assertEquals(buffered ? 1 : 0,
+                    Ticked.warnings(sndh, files, Claims.Fill.NONE, true, null).size(),
+                    buffered ? "the buffered core" : "the core without the ring");
+        }
+    }
+}

@@ -427,7 +427,12 @@ YMXR_init:
 .nolinkthree:   dbra    d2,.linkthree
                 ENDPIECE three_1
                 PIECE   envelope_1
+                .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP&YMXR_PERF
+                lea     ymxr_tick0(pc),a5       ; ymxr_env0 is past the
+                adda.w  #ymxr_env0-ymxr_tick0,a5 ; reach of a displacement
+                .else
                 lea     ymxr_env0(pc),a5
+                .endif
                 adda.w  d6,a5
                 move.b  ymxr_k_envelope+1(pc),d4
                 moveq   #3,d2

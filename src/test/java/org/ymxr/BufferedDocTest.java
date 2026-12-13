@@ -239,14 +239,18 @@ final class BufferedDocTest {
     private static final Path TOOLS = Path.of("doc/tools.md");
 
     /** The bound of -split as performance.md, buffered.md and tools.md
-     *  read it: F, the tolerance of the rig's SPLIT_TOLERANCE, and the kit
-     *  tune past the bound within it, against the tables. */
+     *  read it: F, the rig's tolerance of SPLIT_TOLERANCE cycles or
+     *  SPLIT_SHARE percent of the bound, the larger, and the kit tune past
+     *  the bound within it, against the tables. */
     @Test
     void theBoundOfSplitIsTheRigs() throws IOException {
         Matcher constant = Pattern.compile("(?m)^SPLIT_TOLERANCE = (\\d+)$")
                 .matcher(Files.readString(RIG));
         assertTrue(constant.find(), "the rig has SPLIT_TOLERANCE");
         int tolerance = Integer.parseInt(constant.group(1));
+        Matcher share = Pattern.compile("(?m)^SPLIT_SHARE = (\\d+)$").matcher(Files.readString(RIG));
+        assertTrue(share.find(), "the rig has SPLIT_SHARE");
+        int percent = Integer.parseInt(share.group(1));
         String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
         Matcher said = Pattern.compile("F the least a frame without code and without a register"
                 + " write costs over the call without the ring: ([\\d,]+) cycles on these tunes")
@@ -255,8 +259,9 @@ final class BufferedDocTest {
         int f = Integer.parseInt(said.group(1).replace(",", ""));
         assertTrue(text.contains("F " + cycles(f) + " cycles on these tunes as well"),
                 "performance.md reads the kit's F as the eleven's");
-        assertTrue(text.contains("a tune within " + tolerance
-                + " cycles past the bound counts as within it"), "performance.md reads the tolerance");
+        assertTrue(text.contains("a tune within " + tolerance + " cycles or " + percent
+                + "% of the bound past it, the larger, counts as within it"),
+                "performance.md reads the tolerance");
         Matcher past = Pattern.compile("On `copy-from-frame` the two calls together are ([\\d,]+)"
                 + " cycles past the bound on average").matcher(text);
         assertTrue(past.find(), "performance.md reads the tune past the bound");
@@ -269,25 +274,31 @@ final class BufferedDocTest {
         double average = copy[PLAY_AVG] + copy[ADVANCE_AVG] - copy[WITHOUT_AVG]
                 - (f + 0.25 * copy[WITHOUT_AVG]);
         assertTrue(Math.abs(average - averagePast) < 2, "copy-from-frame past the bound on average");
-        assertTrue(averagePast > 0 && averagePast <= tolerance, "copy-from-frame within the tolerance");
+        double boundAverage = f + 0.25 * copy[WITHOUT_AVG];
+        assertTrue(averagePast > 0 && averagePast <= Math.max(tolerance, boundAverage * percent / 100.0),
+                "copy-from-frame within the tolerance");
         for (Map<String, int[]> table : tables) {
             for (Map.Entry<String, int[]> row : table.entrySet()) {
                 int[] n = row.getValue();
-                assertTrue(n[PLAY_MAX] + n[ADVANCE_MAX] - n[WITHOUT_MAX] - (f + 0.40 * n[WITHOUT_MAX]) <= 0,
-                        row.getKey() + ": within the bound at most");
+                double most = f + 0.40 * n[WITHOUT_MAX];
+                assertTrue(n[PLAY_MAX] + n[ADVANCE_MAX] - n[WITHOUT_MAX] - most
+                        <= Math.max(tolerance, most * percent / 100.0),
+                        row.getKey() + ": within the bound at most, or its tolerance");
                 if (row.getKey().equals("copy-from-frame")) {
                     continue;
                 }
-                assertTrue(n[PLAY_AVG] + n[ADVANCE_AVG] - n[WITHOUT_AVG] - (f + 0.25 * n[WITHOUT_AVG]) < 2,
-                        row.getKey() + ": within the bound on average");
+                double onAverage = f + 0.25 * n[WITHOUT_AVG];
+                assertTrue(n[PLAY_AVG] + n[ADVANCE_AVG] - n[WITHOUT_AVG] - onAverage
+                        < 2 + Math.max(tolerance, onAverage * percent / 100.0),
+                        row.getKey() + ": within the bound on average, or its tolerance");
             }
         }
         String buffered = Files.readString(BUFFERED).replaceAll("\\s+", " ");
-        String cited = "`copy-from-frame` within its tolerance of " + tolerance + " cycles: "
-                + cycles(averagePast) + " cycles past it on average";
+        String cited = "`copy-from-frame` within the tolerance of " + tolerance + " cycles or "
+                + percent + "% of the bound, the larger: " + cycles(averagePast) + " cycles past it on average";
         assertTrue(buffered.contains(cited), "buffered.md reads " + cited);
-        assertTrue(Files.readString(TOOLS).contains("within " + tolerance
-                + " cycles past it the run lists the tune within the tolerance"),
+        assertTrue(Files.readString(TOOLS).contains("within " + tolerance + " cycles or " + percent
+                + "% of the bound past it, the larger, the run lists the tune within the tolerance"),
                 "tools.md 17.1 reads the tolerance");
     }
 

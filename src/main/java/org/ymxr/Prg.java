@@ -79,8 +79,8 @@ final class Prg {
 
     /** The flag of the ring: {@code -fill} for {@link #FILL_FRAMES}
      *  frames ahead, {@code -fillN} for a ring of N bytes, or
-     *  {@code -fillNf} for N frames ahead, N + 1 slots of the core's
-     *  {@code FRAME_MAX} bytes. */
+     *  {@code -fillNf} for N frames ahead, N + 1 slots of the largest S of
+     *  the subtunes (Sndh#largestSlot). */
     static final String[] FILL = {"-fill"};
 
     /** The suffix of {@code -fillNf}, a ring of N frames ahead. */
@@ -360,8 +360,9 @@ final class Prg {
      * The program around {@code sndh} with its key loop filling a ring
      * through the advance of the file's buffered core (BINARIES.md 4.11):
      * of {@code ring} bytes, or where {@code ring} is -N, N frames ahead,
-     * N + 1 slots of the core's {@code FRAME_MAX} bytes, and where
-     * {@code ring} is 0, {@link #FILL_FRAMES} frames ahead. The program's
+     * N + 1 slots of the largest S of the subtunes (#473, decision 29;
+     * Sndh#largestSlot), and where {@code ring} is 0, {@link #FILL_FRAMES}
+     * frames ahead at that slot. The program's
      * data is a word a subtune, its G (#473, decision 12), and on a stub
      * of one rate Timer C is the timer of {@link #nearest} and the
      * frame's length at 34 its MFP cycles. On a core without the ring and
@@ -385,7 +386,8 @@ final class Prg {
         if (ring == 0) {
             ring = -FILL_FRAMES;
         }
-        int slot = Tune.getWord(prg, core + Sndh.frameAt(flags));
+        int subtunes = Tune.getWord(prg, HEADER + STUB_SUBTUNES_AT);
+        int slot = Sndh.largestSlot(prg, core, subtunes);
         long bytes = ring < 0 ? (long) (1 - ring) * slot : ring;
         if (ring < 0 && bytes > MOST_RING) {
             throw new IllegalArgumentException("-fill" + -ring + FRAMES + ": " + -ring
@@ -402,7 +404,6 @@ final class Prg {
                     + " bytes, odd: the program's data, G a subtune, would begin on an odd"
                     + " address");
         }
-        int subtunes = Tune.getWord(prg, HEADER + STUB_SUBTUNES_AT);
         byte[] out = new byte[prg.length + 2 * subtunes];
         System.arraycopy(prg, 0, out, 0, prg.length - 4);
         System.arraycopy(prg, prg.length - 4, out, out.length - 4, 4);
@@ -449,8 +450,7 @@ final class Prg {
         if ((flags & FLAG_FILL) != 0) {
             int file = prg.length - 4 - sndh.length - 2 * tags.subtunes();
             int core = file + Tune.getLong(prg, HEADER + STUB_CORE_AT);
-            int slot = Tune.getWord(prg, core + Sndh.frameAt(
-                    Tune.getWord(prg, core + Sndh.CORE_FLAGS_AT)));
+            int slot = Sndh.largestSlot(prg, core, tags.subtunes());
             int ring = Tune.getLong(prg, HEADER + STUB_RING_AT);
             report.row("the key loop", "fills a ring of "
                     + Report.count(ring, "byte", "bytes") + ", "
@@ -716,6 +716,7 @@ final class Prg {
             }
         }
         byte[] sndh;
+        Sndh.@Nullable Tunes read = null;
         if (one != null && !Sndh.tunes(one)) {
             for (String flag : flags) {
                 if ((!flag.startsWith("-r") || Sndh.restores(flag))
@@ -727,7 +728,7 @@ final class Prg {
             }
             sndh = one;
         } else {
-            Sndh.Tunes read = files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one))
+            read = files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one))
                     : Sndh.tunes(tool, files);
             sndh = Sndh.linked(tool, call, read, report);
         }
@@ -738,6 +739,10 @@ final class Prg {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
         made(report, sndh, prg, rows, asked);
+        if (read != null) {
+            Ticked.print("ymxr-prg", Ticked.warnings(sndh, read.tunes(), call.fill(),
+                    call.link(), prg));
+        }
         tool.report(Report.count(prg.length, "byte", "bytes") + ", "
                 + (rows == 0 ? "until a key stops it" : Report.count(rows, "row", "rows")));
         Out.write(tool, prg);

@@ -19,7 +19,9 @@ func Main() {
 	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Links, flags.Fills)
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
-	t.WriteBytes(flags.SndhOf(t, multi, args, said))
+	made := flags.MadeWithPacker(t, multi, args, said, nil)
+	made.Warn(t, nil)
+	t.WriteBytes(made.File)
 	for _, note := range said.Unsaid() {
 		t.Note(note)
 	}

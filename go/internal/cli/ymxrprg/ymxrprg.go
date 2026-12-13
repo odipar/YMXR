@@ -48,6 +48,7 @@ func Main() {
 		one = read
 	}
 	var file []byte
+	var read ymxrsndh.Tunes
 	if one != nil && !ymxrsndh.IsTunes(one) {
 		for _, flag := range args {
 			if (!strings.HasPrefix(flag, "-r") || flags.Restores(flag)) &&
@@ -58,7 +59,6 @@ func Main() {
 		}
 		file = one
 	} else {
-		var read ymxrsndh.Tunes
 		if len(files) == 0 {
 			read = ymxrsndh.TunesOf(t, one)
 		} else {
@@ -74,6 +74,9 @@ func Main() {
 		t.Wrong(tool.Wrong, err.Error())
 	}
 	made(said, file, prg, rows, asked)
+	if read.Tunes != nil {
+		flags.Warn(t, file, read.Tunes, options, prg)
+	}
 	rowed := "until a key stops it"
 	if rows != 0 {
 		rowed = report.Count(rows, "row", "rows")
@@ -117,7 +120,7 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 	if flags&sndh.FlagFill != 0 {
 		data := len(prg) - 4 - 2*tags.Subtunes
 		core := data - len(file) + ymxr.GetLong(prg, sndh.Header+sndh.StubCoreAt)
-		slot := ymxr.GetWord(prg, core+sndh.FrameAt(ymxr.GetWord(prg, core+sndh.CoreFlagsAt)))
+		slot := sndh.LargestSlot(prg, core, tags.Subtunes)
 		ring := ymxr.GetLong(prg, sndh.Header+sndh.StubRingAt)
 		said.Row("the key loop", fmt.Sprintf("fills a ring of %s, %s of %d, %s ahead,"+
 			" through the advance of the buffered core", report.Count(ring, "byte", "bytes"),
