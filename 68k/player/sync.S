@@ -805,13 +805,13 @@ ymxr_syncenv:
                 cmpa.l  a2,a5
                 bne.w   ymxr_waimed
                 move.b  #SHAPE_SYNCED,FX_SHAPE(a3)
+; The writer of this handler in two words, each the displacement of a
+; call from ymxr_bbase, a signed word in every core: ymxr_pws less
+; ymxr_pw comes near 32,768 in the cores with the deferred start and the
+; lookup, and passes it with callbacks.
                 movea.l ymxr_scall(pc),a2
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_CALLBACKS
-                sub.w   #ymxr_pw-ymxr_bbase,2(a2) ; the writer of this
-                add.w   #ymxr_pws-ymxr_bbase,2(a2) ; handler, in two words:
-                .else                           ; ymxr_pws is 32,768 bytes
-                add.w   #ymxr_pws-ymxr_pw,2(a2) ; or more past ymxr_pw
-                .endif
+                sub.w   #ymxr_pw-ymxr_bbase,2(a2)
+                add.w   #ymxr_pws-ymxr_bbase,2(a2)
                 moveq   #0,d5
                 move.b  FX_TARGET(a3),d5
                 sub.w   #25,d5                  ; the voice

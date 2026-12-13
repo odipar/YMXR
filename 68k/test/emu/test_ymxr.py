@@ -10755,10 +10755,10 @@ def advance_runs(names):
     returns 0. With no header, init places a ring of two slots in the
     workspace and each play call runs the advance. No advance reads or
     writes the chip, the MFP or a timer's vector, and every slot fits
-    FRAME_MAX. On a core with the deferred start, the plain core runs the
+    FRAME_MAX. On a core with the deferred start, each core runs the
     installer of each switch the model makes, and a timer the model stops
-    is stopped in the plain core, before the frame's play call, as a tick
-    makes them (advance_tune)."""
+    is stopped in each core, before the frame's code, as a tick makes them
+    (advance_tune)."""
     plain, buffered = buffered_builds()
     work = tempfile.mkdtemp(prefix="ymxr-advance")
     played, largest, left = 0, 0, 0
@@ -10837,13 +10837,21 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
     models.append(model)
     mu = other.mu
 
+    # the buffered core's frame code, past the advance a play call on the
+    # empty ring runs (buffer.S, ymxr_bframe)
+    slot_code = CODE + buffered[1]["ymxr_bframe"]
+
     def frame(at):
         said = []
         model.rows(at, said)
         for line in said:
             print("%-40s %s" % (name[:40], line))
-        then = other.call("play", a0=BUFFERED_WS)
-        halted(at)
+        then = other.call("play", a0=BUFFERED_WS, stops=(slot_code,))
+        if then is None:
+            halted(at, True)
+            then = other.go_on("play")
+        else:
+            halted(at, False)
         first = one.call("play", a0=BUFFERED_WS)
         assert (first, one.psg, one.mfp) == (then, other.psg, other.mfp), \
             "%s frame %d: %r against %r" % (name, at, (first, one.psg[:6], one.mfp[:6]),
@@ -10854,18 +10862,33 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
         assert wrote is None, "%s %s" % (name, wrote)
         return first == 0xFFFFFFFF
 
-    def halted(at):
-        # With no tick fired the plain core's timers run on, and a frame
-        # that arms a deferred start reads its control register and the
-        # vector (deferred.S, ymxr_arm and ymxr_pend). After the buffered
-        # core's play call of frame at, which runs the advance where the
-        # ring is empty, and before the plain core's, the plain core runs
-        # the installer of a start it has pending where the model makes
-        # the switch in frame at, through a spare vector, and a timer the
-        # model has stopped, which a tick stops, is stopped in the plain
-        # core's register too. A start the model reads later (#473,
-        # decision 19) stops at the halt the rig computes for it
-        # (TickModel.select), after the followings of the frames before.
+    def install(m, symbols, e, inside):
+        """The installer of effect e on machine m through a spare vector,
+        as the tick that makes the switch runs it; inside, in the play
+        call stopped at its frame code, the installer's writes left out of
+        the call's."""
+        m.mu.mem_write(SPARE, struct.pack(">I", CODE + symbols["ymxr_inst%d" % e]))
+        if not inside:
+            m.interrupt(SPARE)
+            return
+        psg, mfp = len(m.psg), len(m.mfp)
+        m.fire(SPARE)
+        del m.psg[psg:], m.mfp[mfp:]
+
+    def halted(at, inside):
+        # With no tick fired the timers run on, and a frame reads the
+        # control register: the plain core where it arms a deferred start
+        # (deferred.S, ymxr_arm and ymxr_pend), and either core where a
+        # row writes a timer of a shared control register. Before the
+        # frame code of frame at on each core, the core runs the installer
+        # of a start the plain core has pending where the model makes the
+        # switch in frame at, through a spare vector, and a timer the model
+        # has stopped, which a tick stops, is stopped in the core's
+        # register too. The buffered core's play call stops at its frame
+        # code for both, inside true, past the advance that reads the
+        # frame's head where the ring is empty. A start the model reads
+        # later (#473, decision 19) stops at the halt the rig computes for
+        # it (TickModel.select), after the followings of the frames before.
         if not model.defers or not 0 < at < len(model.heads):
             return
         # A timer the tune does not claim at this look is the host's, and
@@ -10880,14 +10903,14 @@ def advance_tune(name, path, work, plain, buffered, pair, most, models):
                                + equate("FX_PENDING", plain[1]))
             if tune.effects >> e & 1 and pending and not now["FX_PENDING"] \
                     and now["FX_PF"] == at:
-                one.mu.mem_write(SPARE, struct.pack(">I", CODE + plain[1]["ymxr_inst%d" % e]))
-                one.interrupt(SPARE)
+                install(one, plain[1], e, False)
+                install(other, buffered[1], e, inside)
             if tune.effects >> e & 1 and not model.select(at, e) & 7 \
                     and (claimed is None or claimed() >> e & 1):
                 ctrl, shift = TIMER[e]["ctrl"], TIMER[e]["shift"]
-                byte = one.mu.mem_read(ctrl, 1)[0]
-                one.mu.mem_write(ctrl, bytes([byte & ~(7 << shift) & 0xFF]))
-
+                for m in (one, other):
+                    byte = m.mu.mem_read(ctrl, 1)[0]
+                    m.mu.mem_write(ctrl, bytes([byte & ~(7 << shift) & 0xFF]))
     filled = 0
     while watch.advance(name):
         filled += 1
@@ -10970,7 +10993,11 @@ class TickModel:
     the tick that reads that row and stops the timer, in MFP cycles from
     frame 0's play call and 1/65,536 of a cycle. Each following is as its
     start sets it, and a recut alone on its running timer refollows it
-    (refollow). With the lookup the core lists such a recut and resolves
+    (refollow). A deferred start (SPEC.md 4.8) on a timer the model has
+    stopped, before the effect's first start or in or past the frame of
+    the halt, begins at once, and the model follows it as a start that is
+    not deferred; on another timer the core can arm it, and the effect's
+    checks pause. With the lookup the core lists such a recut and resolves
     the list at a later read (#473, decision 18; buffer.S, ymxr_bres): the
     rig skips the select of a head whose record lists recuts, reads each
     head a resolve leaves against the refollow, and with the ticks fired
@@ -11228,6 +11255,11 @@ class TickModel:
                                                   or self.rest[e] is not None
                                                   or self.waiting[e])
                 was = self.follows[e]
+                # the model's timer stopped at the row's play call: before
+                # the first start, or in or past the frame of the halt of a
+                # followed start
+                stopped = self.last[e] is None or not self.loose[e] and was is not None \
+                    and self.halt_frame(was[3], self.last[e], e) <= f
                 self.serial[e] += 1
                 if not n and self.once[e] and followed:
                     # a stop of a followed timer, a row of pass 3b: the
@@ -11248,8 +11280,14 @@ class TickModel:
                 self.rest[e] = None
                 self.waiting[e] = False
                 self.loose[e] = False
-                if ctl & 0x88 == 0x88 and self.defers:
+                deferred = ctl & 0x88 == 0x88 and self.defers
+                if deferred:
                     self.deferred += 1
+                if deferred and not (self.once[e] and ctl & 0xE0 == 0xE0 and stopped):
+                    # the core arms a deferred start on a counting timer,
+                    # and the checks of the effect pause; on a timer the
+                    # model has stopped the start begins at once, and the
+                    # model follows it as a start that is not deferred
                     self.loose[e] = True
                 elif self.once[e] and ctl & 0xE0 == 0xE0 and f + 1 == tune.R == tune.RR:
                     # the last row of a tune that plays once: the advance

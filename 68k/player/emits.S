@@ -143,10 +143,15 @@
                 .endm
 
 ; The same where the row sets the control column, d2: its bits 7 to 5
-; the flags (ymxr_mtakek). a3 clobbered.
+; the flags (ymxr_mtakek). With the lookup one test of FX_MARK serves
+; every row without a start, and ymxr_mtakek resolves a start the model
+; has not read at a row that leaves the control column unset. a3
+; clobbered.
                 .macro  ETAKEK  fx
+                .if     YMXR_MAP=0
                 tst.b   d2
                 bpl.s   .e\~
+                .endif
                 tst.b   \fx+FX_MARK(a0)
                 beq.s   .e\~
                 lea     \fx(a0),a3
@@ -167,10 +172,15 @@
                 move.l  \from,FX_XD(a3)
                 .endm
 
-; A start of source d1 with the control byte d2 where the model follows
-; the timer of the record \fx: where it is the gap (ymxr_mtakes), the
-; model reads the timer at the row's frame. a3 and d0 clobbered.
+; A start of source d1 with the control byte d2 below $E0 where the model
+; follows the timer of the record \fx (ymxr_mtakes): at the gap the model
+; reads the timer at the row's frame, and with the lookup a start that
+; leaves the select as it is ends the list of recuts. The control byte
+; comes first: a start of $E0 or more resets the timer and the place,
+; and its EMARK reads it. a3 and d0 clobbered.
                 .macro  ETAKES  fx
+                cmp.b   #$E0,d2
+                bcc.s   .e\~
                 tst.b   \fx+FX_MARK(a0)
                 beq.s   .e\~
                 lea     \fx(a0),a3

@@ -901,9 +901,24 @@ ymxr_pwa:       movea.l (sp)+,a2
 ; follows the timer from there (ymxr_mnew). ymxr_mtakek reads the flags
 ; off the control byte d2, set: its bits 7 to 5, the select, the
 ; timer's reset and the place's reset; ymxr_mtake has them in d0.b, and
-; adds them to a row the model has read. a3 the record; every register
-; kept.
-ymxr_mtakek:    move.l  d0,-(sp)
+; adds them to a row the model has read. With the lookup ymxr_mtakek
+; reads every row without a start that reaches the control column
+; (emits.S, ETAKEK), and where the row leaves the control column unset
+; resolves a start the model has not read, FX_XN XN_START, at the rate
+; it started with (#473, decision 19; ymxr_bres). a3 the record; every
+; register kept.
+ymxr_mtakek:
+                .if     YMXR_MAP
+                tst.b   d2
+                bmi.s   .set
+                cmp.b   #MARK_RECUTS,FX_MARK(a3)
+                bne.s   .back
+                tst.b   FX_XN(a3)
+                bmi.w   ymxr_bres
+.back:          rts
+.set:
+                .endif
+                move.l  d0,-(sp)
                 moveq   #-32,d0                 ; bits 7 to 5
                 and.b   d2,d0
                 bsr.s   ymxr_mtake
@@ -919,17 +934,17 @@ ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
 .or:            or.b    d0,FX_ROWF(a3)
 .out:           rts
 
-; A start of source d1, the control byte d2 (emits.S, ETAKES): where the
-; source plays once and its loop cell is 0, and the row leaves bit 6 or
-; bit 5 of the control byte clear, the gap, a row of pass 3b with the
-; flags ROW_START and, where the row sets the control column, its bits
-; 7 to 5 (ymxr_mtake). a3 the record; d0 clobbered.
-ymxr_mtakes:    cmp.b   #$E0,d2
-                bcc.s   .back
-                move.w  d1,d0
+; A start of source d1, the control byte d2 below $E0, on the record a3
+; whose FX_MARK is not 0 (emits.S, ETAKES; ymxr_banchor): where the
+; source plays once and its loop cell is 0, the gap, a row of pass 3b
+; with the flags ROW_START and, where the row sets the control column,
+; its bits 7 to 5 (ymxr_mtake). With the lookup a start of another source
+; whose row leaves the select as it is ends the list of recuts with the
+; select the list resolves (ymxr_bres). d0 clobbered.
+ymxr_mtakes:    move.w  d1,d0
                 lsl.w   #3,d0
                 tst.l   WS_SOURCES-4(a0,d0.w)   ; the loop cell
-                bne.s   .back
+                bne.s   .other
                 moveq   #ROW_START,d0
                 tst.b   d2
                 bpl.w   ymxr_mtake
@@ -937,6 +952,13 @@ ymxr_mtakes:    cmp.b   #$E0,d2
                 and.b   d2,d0
                 or.b    #ROW_START,d0
                 bra.w   ymxr_mtake
+.other:
+                .if     YMXR_MAP
+                tst.b   d2
+                bmi.s   .back
+                cmp.b   #MARK_RECUTS,FX_MARK(a3)
+                beq.w   ymxr_bres
+                .endif
 .back:          rts
 
 ; The timer of the record a3 at the play call of frame r, the frame being
@@ -2688,11 +2710,10 @@ ymxr_mq:        moveq   #0,d0
 ; The anchor of a start at the frame (effect.S, _now), a3 the record and
 ; d2 the control byte: where the row resets the timer and the place (bits
 ; 7, 6 and 5), frame n, tick 0 at its play call and row 0, or under a
-; cut 1 to 127 its F; otherwise the anchor is clear, and with the lookup
-; a start whose row leaves the select as it is ends the list of recuts
-; with the select the list resolves (ymxr_bres). The start's path writes
-; bank 0 into FX_BBANK once its writes are appended, which read the
-; running handler's bank. d0 clobbered.
+; cut 1 to 127 its F; otherwise the anchor is clear, and where FX_MARK is
+; not 0 the gap and the end of a list of recuts follow (ymxr_mtakes). The
+; start's path writes bank 0 into FX_BBANK once its writes are appended,
+; which read the running handler's bank. d0 clobbered.
 ymxr_banchor:   cmp.b   #$E0,d2
                 bcs.s   .off
                 move.l  WS_LEFT(a0),d0          ; n: minus the frames to the
@@ -2718,13 +2739,8 @@ ymxr_banchor:   cmp.b   #$E0,d2
                 st      FX_AOK(a3)
                 rts
 .off:           sf      FX_AOK(a3)
-                .if     YMXR_MAP
-                tst.b   d2
-                bmi.s   .kept
-                cmp.b   #MARK_RECUTS,FX_MARK(a3)
-                beq.w   ymxr_bres
-.kept:
-                .endif
+                tst.b   FX_MARK(a3)
+                bne.w   ymxr_mtakes
                 rts
                 .endif
 
