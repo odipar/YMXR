@@ -211,15 +211,38 @@ sndh_play:
 ; The advance, from the host's main loop: d0.w the most frames, 0 for as
 ; many as the ring has room for, each appended to the ring where it has
 ; room, while the tune plays; d0.l the frames appended. Every other
-; register is preserved.
+; register is preserved. A host's loop calls the advance at every pass,
+; and the ring is full at nearly every pass, so the test of the ring comes
+; before the save of the registers the advance writes: a tick waits for
+; the instruction it lands in to finish, and the test saves two registers
+; and runs instructions of 16 cycles at most, where the save of fourteen
+; is 120 cycles and their restore 124. Busy is -1 from the test on, as in
+; the advance (BINARIES.md 2.12).
 sndh_advance:
+                move.l  a0,-(sp)
+                move.l  d1,-(sp)
+                lea     sndh_state(pc),a0
+                btst    #0,(a0)
+                beq.s   .none
+                movea.l ymxr_bri1+2(pc),a0      ; the header's read index
+                st      4(a0)                   ; busy, at 12 of the header
+                move.w  2(a0),d1                ; the write index
+                movea.l ymxr_bfr1+2(pc),a0      ; the ring's first byte
+                move.w  BS_NEXT(a0,d1.w),d1     ; the slot after the write
+                movea.l ymxr_bri1+2(pc),a0      ; index's, which is the read
+                cmp.w   (a0),d1                 ; index's where the ring is
+                bne.s   .room                   ; full
+                sf      4(a0)                   ; busy
+.none:          move.l  (sp)+,d1
+                movea.l (sp)+,a0
+                moveq   #0,d0
+                rts
+.room:          move.l  (sp)+,d1
+                movea.l (sp)+,a0
                 movem.l d1-d7/a0-a6,-(sp)
                 moveq   #0,d7
                 move.w  d0,d7                   ; 0 counts down from 2^32
                 moveq   #0,d6
-                lea     sndh_state(pc),a6
-                btst    #0,(a6)
-                beq.s   .done
 .frame:         bsr     sndh_workspace
                 movea.l a1,a0
                 bsr     YMXR_advance            ; keeps d6, d7 and a6

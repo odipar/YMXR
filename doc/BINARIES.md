@@ -301,8 +301,8 @@ Thirty-two of the sixty-four, those without the lean tick, have a twin
 with `-buf` before `.bin`, assembled with the ring, `YMXR_BUFFERED=1`
 (2.12). Its flags word is the original plus 128: `YMXR_sndh-buf.bin`
 reads 132, and `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217.
-`YMXR_sndh-buf.bin` is 5,084 bytes larger than `YMXR_sndh.bin`, and
-`YMXR_sndh-defer-map-buf.bin` 16,778 bytes larger than
+`YMXR_sndh-buf.bin` is 5,132 bytes larger than `YMXR_sndh.bin`, and
+`YMXR_sndh-defer-map-buf.bin` 16,826 bytes larger than
 `YMXR_sndh-defer-map.bin`. A tool writes a buffered core linked for the
 set, or with `-carried` the whole core (LINKER.md).
 
@@ -605,8 +605,11 @@ needs no lock between the two.
 
 The advance is entered with `d0.w` the most frames, 0 for as many as the
 ring has room for, and returns `d0.l`, the frames it wrote; every other
-register is kept. Where the state byte has bit 0 clear it returns 0. For
-each frame, with busy -1:
+register is kept. Where the state byte has bit 0 clear it returns 0. A
+call where the ring is full saves two registers and runs instructions of
+16 cycles at most: a host's loop calls the advance at every pass, and a
+tick that lands in the call waits for one of them to finish. For each
+frame, with busy -1:
 
 1. Where the ring is full: stop.
 2. Where the tune has played its last row and plays once: where the end
