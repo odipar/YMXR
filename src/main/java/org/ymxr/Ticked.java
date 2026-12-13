@@ -844,7 +844,10 @@ final class Ticked {
             this.mapped = core.mapped();
             this.defers = core.defers();
             for (int e = 0; e < 4; e++) {
+                // before its first start a timer is stopped at place 0,
+                // its count unknown, FPH 0 (ymxr_minit)
                 rec[e] = new Record();
+                rec[e].mark = MARK_STOP;
                 mapE[e] = mapped && (song.effects & Columns.MAPS) != 0
                         && (core.map() & 1 << e) != 0;
                 cutE[e] = mapped && song.cutAt >= 0 && (song.effects & Columns.CUTS) != 0
@@ -1223,12 +1226,11 @@ final class Ticked {
         }
 
         /** A start of source s with the control byte k below 0xE0, a row
-         *  of pass 3b where s is one column, not counted, and plays once:
-         *  the gap (ETAKES, ymxr_mtakes). */
+         *  of pass 3b where s plays once, of one to three columns, counted
+         *  or not: the gap (ETAKES, ymxr_mtakes). */
         void gapStart(int e, int s, int k, long n) {
             Source source = song.sources[s];
             if (k >= 0xE0 || rec[e].mark == 0 || source == null || source.columns() == null
-                    || source.columns().length != 1 || source.counted()
                     || source.repeat() != source.rows()) {
                 return;
             }
@@ -1347,7 +1349,10 @@ final class Ticked {
          *  the place. A counting timer has mark 3 from the row's frame,
          *  O = phi - T, J the rows from the place to the row that stops
          *  the timer, and the halt; a stopped timer has MARK_STOP, the
-         *  count in FPH and the place in FHALT. */
+         *  count in FPH and the place in FHALT. Before the first start,
+         *  source 0, the timer stays stopped at its place; a row that
+         *  starts it there, or a select that starts a stopped timer at a
+         *  count no row has written, FPH 0, ends the following. */
         void fresh(Record r, long n) {
             int f = r.rowf;
             r.mark = 0;
@@ -1392,6 +1397,9 @@ final class Ticked {
                         w = count;
                     }
                     if (sel != 0) {
+                        if (w == 0) {
+                            return;
+                        }
                         w = PRESCALER[sel] * (w & 0xFFFF);
                         fr = 0;
                         counting = true;
@@ -1408,6 +1416,14 @@ final class Ticked {
                     }
                     place = Long.remainderUnsigned(place & 0xFFFFFFFFL, rows);
                 }
+            }
+            if (r.first == 0) {
+                if (!counting) {
+                    r.mark = MARK_STOP;
+                    r.fph = w;
+                    r.fhalt = place;
+                }
+                return;
             }
             long[] fl = last(r);
             if ((f & 0x20) != 0 || place < fl[0] || place > fl[1]) {

@@ -392,7 +392,10 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; following from the row with FX_FSTART the frame after the row, or
 ; MARK_STOP, a timer the row stops, FX_FPH its main counter and FX_FHALT
 ; its place (ymxr_mnew). A halt adds MARK_DONE to the mark of the
-; following, which then records a timer the halt stopped.
+; following, which then records a timer the halt stopped. Init writes
+; MARK_STOP, the place 0 and FX_FPH 0, a count no row has written, with
+; FX_FROM the parked first row: a timer stopped before its first start
+; (buffer.S, ymxr_minit).
 ; MARK_RECUTS with FX_XN XN_START is a start the model has not read
 ; (#473, decision 19; emits.S, EHEAD): FX_FSTART and FX_FHALT are WS_NEXT
 ; and WS_LEFT at the start, the first long of FX_XD its source's first

@@ -936,16 +936,28 @@ ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
 
 ; A start of source d1, the control byte d2 below $E0, on the record a3
 ; whose FX_MARK is not 0 (emits.S, ETAKES; ymxr_banchor): where the
-; source plays once and its loop cell is 0, the gap, a row of pass 3b
-; with the flags ROW_START and, where the row sets the control column,
-; its bits 7 to 5 (ymxr_mtake). With the lookup a start of another source
-; whose row leaves the select as it is ends the list of recuts with the
-; select the list resolves (ymxr_bres). d0 clobbered.
+; source plays once, its loop cell 0, the gap, a row of pass 3b with the
+; flags ROW_START and, where the row sets the control column, its bits 7
+; to 5 (ymxr_mtake). A source of two or three columns, or a counted one,
+; has a tag of -3 to -7 in the loop cell's place and its loop cell in
+; WS_WIDE (init.S); copy from frame's tag is -8, in the core with the
+; lookup (copy.S). With the lookup a start of another source whose row
+; leaves the select as it is ends the list of recuts with the select the
+; list resolves (ymxr_bres). d0 clobbered.
 ymxr_mtakes:    move.w  d1,d0
                 lsl.w   #3,d0
-                tst.l   WS_SOURCES-4(a0,d0.w)   ; the loop cell
+                tst.l   WS_SOURCES-4(a0,d0.w)   ; the loop cell, or a tag
+                beq.s   .once
+                cmp.l   #-3,WS_SOURCES-4(a0,d0.w)
+                bgt.s   .other                  ; a cell, a square, one row
+                .if     YMXR_MAP
+                cmp.l   #-7,WS_SOURCES-4(a0,d0.w)
+                blt.s   .other                  ; copy from frame (3.1.7)
+                .endif
+                add.w   #WS_WIDE-8,d0           ; the loop cell beside the
+                tst.l   0(a0,d0.w)              ; tag
                 bne.s   .other
-                moveq   #ROW_START,d0
+.once:          moveq   #ROW_START,d0
                 tst.b   d2
                 bpl.w   ymxr_mtake
                 moveq   #-32,d0                 ; bits 7 to 5
@@ -1160,7 +1172,11 @@ ymxr_mlastw:    moveq   #0,d0
 ; frame n + q, q (phi + (J - 1) T) over L rounded down by the near rule
 ; (ymxr_mqn), or $7FFF0000 frames past 2^32 cycles; FX_MARK 3. A stopped
 ; timer has MARK_STOP, c in FX_FPH and the place in FX_FHALT. Another
-; source's start leaves FX_MARK 0. Every register kept.
+; source's start leaves FX_MARK 0. Before the first start, the source
+; parked (init.S), the timer stays stopped at its place, and a row that
+; starts it leaves FX_MARK 0; so does a select that starts a stopped
+; timer at a count no row has written, c 0 (ymxr_minit). Every register
+; kept.
 ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
                 movea.l a2,a3
                 movea.l d2,a4                   ; n
@@ -1238,6 +1254,8 @@ ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
                 move.l  d1,d4
 .rs1:           tst.b   d0
                 beq.s   .place
+                tst.l   d4                      ; a count no row has written
+                beq.w   .out
                 bsr.w   .pre
                 mulu    d4,d0
                 move.l  d0,d4
@@ -1267,7 +1285,13 @@ ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
                 clr.w   d0
                 swap    d0
                 move.l  d0,d5
-.cut:           bsr.w   ymxr_mlast              ; F and the last row
+.cut:           lea     ymxr_park(pc),a1        ; before the first start
+                cmpa.l  FX_FIRST(a3),a1
+                bne.s   .cuts
+                btst    #0,d7
+                beq.w   .stopped
+                bra.w   .out
+.cuts:          bsr.w   ymxr_mlast              ; F and the last row
                 btst    #5,d7
                 bne.s   .first
                 cmp.l   d0,d5
@@ -3185,7 +3209,11 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
 ; last; and the next event 65,535 frames past frame 0, the count one more
 ; for frame 0's advance. G, the header's word at 22 up to 32,767; the
 ; tests and their counts clear (#473, decision 1), and WS_XPEND with them
-; (ymxr_bcxon). d0 to d2 and a1 to a3 clobbered.
+; (ymxr_bcxon). Each record's timer is stopped at place 0 before its first
+; start: FX_MARK MARK_STOP, FX_FROM the parked first row that init writes
+; into FX_FIRST, and FX_FPH 0, a count no row has written, so the gap
+; follows a first start below $E0 (ymxr_mtakes). d0 to d2 and a1 to a3
+; clobbered.
 ymxr_minit:     moveq   #0,d0
                 move.w  22(a3),d0               ; G
                 cmp.w   #32767,d0
@@ -3194,6 +3222,12 @@ ymxr_minit:     moveq   #0,d0
 .g:             move.w  d0,WS_G(a0)
                 clr.l   WS_NEARM(a0)            ; the tests and the counts,
                 clr.l   WS_NACT(a0)             ; and WS_XPEND
+                lea     WS_FX+FX_MARK(a0),a1    ; each timer stopped
+                moveq   #3,d0
+.fx:            move.b  #MARK_STOP,(a1)
+                move.l  FX_FIRST-FX_MARK(a1),FX_FROM-FX_MARK(a1)
+                lea     FX_SIZE(a1),a1
+                dbra    d0,.fx
                 lea     ymxr_clpast(pc),a1
                 move.l  ymxr_bnend(pc),(a1)     ; the frame's last instruction
                 move.l  16(a3),WS_L(a0)         ; the host's frame length
@@ -4478,6 +4512,8 @@ ymxr_lwmap      equ     *
                 move.l  (sp),d2                 ; the model (emits.S, EMARK),
                 cmp.b   #$E0,d2                 ; d2 the row's control byte,
                 bcc.s   .head                   ; past an arming
+                cmp.b   #MARK_ROW,FX_MARK(a3)   ; a start of the gap
+                beq.s   .armed
                 clr.b   FX_MARK(a3)
                 bra.s   .armed
 .head:          EHEAD   FX_FIRST(a3)

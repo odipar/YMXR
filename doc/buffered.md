@@ -80,17 +80,20 @@ other, the most the start moved on a VBL and a Timer C host.
 The model follows the timer of a source that plays once from its start
 and from each row after it that changes the timer: a row that sets the
 control column or a count, a stop, and a start whose row leaves the
-timer or the place as it is (SPEC.md 4.3, 1.8.4). On a few test tunes
-the frame code reads the select before the frame writes it, and the
-model answers that read otherwise. The rig's `-ticked` run plays each
-tune against the plain player with the ticks fired and reports a read
-that the model answers otherwise. A tool that writes a file of the
-buffered core plays each subtune on a model of the ticks without a 68000
-and writes a warning that names such a subtune and the frames of those
-reads, and the file as without the warning (tools.md 12.5). On the kit,
-the rig's cases of a deferred start, and the probes and the rows of
-ym/ticked, the tools' model counts the reads of the rig and answers
-otherwise at the same frames.
+timer or the place as it is (SPEC.md 4.3, 1.8.4). Before its first start
+a timer is stopped at place 0, so the model follows a first start of
+that kind too, of a source of one to three columns, counted or not. It
+does not follow such a start after a source that loops, whose place it
+does not count. On a few test tunes the frame code reads the select
+before the frame writes it, and the model answers that read otherwise.
+The rig's `-ticked` run plays each tune against the plain player with
+the ticks fired and reports a read that the model answers otherwise. A
+tool that writes a file of the buffered core plays each subtune on a
+model of the ticks without a 68000 and writes a warning that names such
+a subtune and the frames of those reads, and the file as without the
+warning (tools.md 12.5). On the kit, the rig's cases of a deferred
+start, and the probes and the rows of ym/ticked, the tools' model counts
+the reads of the rig and answers otherwise at the same frames.
 
 ## Against the core without the ring
 

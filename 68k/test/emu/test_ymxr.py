@@ -11013,10 +11013,12 @@ class TickModel:
     the control column clear, the gap. The model follows the timer from
     the row (follow_rows): with the ticks fired, the next tick, the period
     and the main counter after the row are the timer's, and the ticks and
-    the halt are checked as a start's. After a stop of a handler of a
-    source that loops, the record's select is the timer's. A row of pass
-    3b on a timer the model does not follow pauses the effect's checks
-    until a start of another source.
+    the halt are checked as a start's. Before its first start each timer
+    is stopped at place 0, so the model follows the gap of a first start
+    as well. After a stop of a handler of a source that loops, the
+    record's select is the timer's. A row of pass 3b on a timer the model
+    does not follow pauses the effect's checks until a start of another
+    source.
     A deferred start (bits 7 and 3 of the control column, SPEC.md 4.8)
     pauses them too, and on a core with the deferred start each switch the
     installer makes is in the frame the model's pass makes it in: in the
@@ -11088,7 +11090,9 @@ class TickModel:
         # ("stop", the main counter); each effect's place where a row
         # stopped its timer, and whether a row waits for its head
         self.rowing, self.after = [], {}
-        self.rest = [None] * 4
+        # before its first start each timer is stopped at place 0
+        # (buffer.S, ymxr_minit)
+        self.rest = [0] * 4
         self.idle = [False] * 4
         self.serial = [0] * 4           # each effect's starts and rows
         self.waiting = [False] * 4
@@ -11577,7 +11581,9 @@ class TickModel:
                     self.loose[e] = True
                 continue
             if mark == self.MARK_STOP:
-                if after is not None and (after[0] != "stop" or after[1] != record["FX_FPH"]):
+                # FX_FPH 0: a count no row has written (ymxr_minit)
+                if after is not None and (after[0] != "stop" or record["FX_FPH"]
+                                          and after[1] != record["FX_FPH"]):
                     return "frame %d, effect %d: a row the model stops, the main counter %d," \
                            " and the timer's %r" % (f, e, record["FX_FPH"], after)
                 if on:

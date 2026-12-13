@@ -866,7 +866,9 @@ func newFollowing(s *song, length int64, core TickedCore) *following {
 	f := &following{song: s, length: length, mapped: core.Mapped, defers: core.Defers,
 		next: 65535, dirty: true, first: [4]int{accessNone, accessNone, accessNone, accessNone}}
 	for e := 0; e < 4; e++ {
-		f.rec[e] = &record{fstop: -1, xr: 0xFF, key: -1}
+		// before its first start a timer is stopped at place 0, its
+		// count unknown, fph 0 (ymxr_minit)
+		f.rec[e] = &record{mark: markStop, fstop: -1, xr: 0xFF, key: -1}
 		f.mapE[e] = f.mapped && s.effects&ymxr.Maps != 0 && core.Map&(1<<e) != 0
 		f.cutE[e] = f.mapped && s.cutAt >= 0 && s.effects&ymxr.Cuts != 0 &&
 			core.Cut&(1<<e) != 0
@@ -1249,12 +1251,12 @@ func (f *following) controlRow(e, k int, n int64) {
 }
 
 // gapStart is a start of source s with the control byte k below 0xE0, a row
-// of pass 3b where s is one column, not counted, and plays once: the gap
-// (ETAKES, ymxr_mtakes).
+// of pass 3b where s plays once, of one to three columns, counted or not:
+// the gap (ETAKES, ymxr_mtakes).
 func (f *following) gapStart(e, s, k int, n int64) {
 	source := f.song.sources[s]
 	if k >= 0xE0 || f.rec[e].mark == 0 || source == nil || source.columns == nil ||
-		len(source.columns) != 1 || source.counted || source.repeat != source.rows {
+		source.repeat != source.rows {
 		return
 	}
 	flags := rowStart
@@ -1376,7 +1378,10 @@ func (f *following) atRow(r *record, counting int) {
 // the stop, the reset or the select, the count, then the place. A
 // counting timer has mark 3 from the row's frame, O = phi - T, J the rows
 // from the place to the row that stops the timer, and the halt; a stopped
-// timer has markStop, the count in fph and the place in fhalt.
+// timer has markStop, the count in fph and the place in fhalt. Before the
+// first start, source 0, the timer stays stopped at its place; a row that
+// starts it there, or a select that starts a stopped timer at a count no
+// row has written, fph 0, ends the following.
 func (f *following) fresh(r *record, n int64) {
 	flags := r.rowf
 	r.mark = 0
@@ -1414,6 +1419,9 @@ func (f *following) fresh(r *record, n int64) {
 			w = int64(count)
 		}
 		if sel != 0 {
+			if w == 0 {
+				return
+			}
 			w, fr, counting = int64(ymxr.Prescaler[sel])*(w&0xFFFF), 0, true
 		}
 	case flags&rowCount != 0 && !counting:
@@ -1427,6 +1435,14 @@ func (f *following) fresh(r *record, n int64) {
 			}
 			place = int64(uint64(uint32(place)) % uint64(rows))
 		}
+	}
+	if r.first == 0 {
+		if !counting {
+			r.mark = markStop
+			r.fph = w
+			r.fhalt = place
+		}
+		return
 	}
 	fl := f.last(r)
 	if flags&0x20 != 0 || place < fl[0] || place > fl[1] {
