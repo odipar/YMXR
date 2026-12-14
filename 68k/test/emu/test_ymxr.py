@@ -83,6 +83,14 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        plain player, each tick at the
                                        cycle of each player's writes; N
                                        lines of a failing tune
+       test_ymxr.py -masked [tunes]    the longest stretch at an interrupt
+                                       mask of 6 or more in each frame,
+                                       the buffered player against the
+                                       plain player, each tick at the
+                                       cycle of each player's writes; a
+                                       frame fails where the buffered
+                                       player's is longer by more than
+                                       MASKED_SLACK cycles
        test_ymxr.py -split [tunes]     the cycles of the buffered player's
                                        advance and play call against the
                                        plain play call, on the same tunes
@@ -203,8 +211,8 @@ from unicorn.m68k_const import (UC_CPU_M68K_M68000, UC_M68K_REG_D0,
                                 UC_M68K_REG_D4,
                                 UC_M68K_REG_D5, UC_M68K_REG_D6, UC_M68K_REG_D7,
                                 UC_M68K_REG_A0, UC_M68K_REG_A1, UC_M68K_REG_A2,
-                                UC_M68K_REG_A3, UC_M68K_REG_A6,
-                                UC_M68K_REG_A7,
+                                UC_M68K_REG_A3, UC_M68K_REG_A4, UC_M68K_REG_A5,
+                                UC_M68K_REG_A6, UC_M68K_REG_A7,
                                 UC_M68K_REG_PC, UC_M68K_REG_SR)
 
 def spawned(argv, **kw):
@@ -445,6 +453,11 @@ HATARI_ENV.setdefault("SDL_VIDEODRIVER", "dummy")
 HATARI_ENV.setdefault("SDL_AUDIODRIVER", "dummy")
 # The rows the program is asked to play before it stops (bin/ymxr-prg -r).
 STUB_FRAMES = 2000
+
+# The cycles by which a frame's longest stretch at an interrupt mask of 6
+# or more in the buffered player passes the plain player's of the same
+# frame before -masked fails the frame.
+MASKED_SLACK = 64
 
 # The frames a run of -stub plays from each clock, where the row stream is
 # read rather than the tune.
@@ -2003,6 +2016,8 @@ class Machine:
         # -timed (TimedTicks): the timers' time at a read, a function of
         # each MFP write, and a function run at each restart of a run
         self.clock, self.on_mfp, self.between = None, None, None
+        # -masked: the stretches at an interrupt mask of 6 or more (Levels)
+        self.levels = None
         mu.hook_add(UC_HOOK_MEM_READ, self._count, begin=0xFFFFFA1E, end=0xFFFFFA25)
 
     def _register(self, mu, access, address, size, value, data):
@@ -2293,6 +2308,8 @@ class Machine:
         it: the instruction there is translated afresh, and the cycle
         counter settles it once."""
         while True:
+            if self.levels is not None:
+                self.levels.sync(at)
             self._start(at, until, count)
             if self.restart is None:
                 return
@@ -12454,6 +12471,8 @@ class TimedTicks:
         if c.pending is not None:
             c._settle(m.returned_at)
         c.cycles += 20
+        if m.levels is not None:
+            m.levels.sync()
         self.ticks.append((i, tuple(m.psg[psg:]), tuple(m.mfp[mfp:]), before))
         del m.psg[psg:], m.mfp[mfp:], m.timed[timed:]
         self.soonest()
@@ -12676,6 +12695,222 @@ def timed_runs(names):
             " writing as the plain player's, and between two writes of a call to a chip"
             " register the same count of ticks that write it" % (
                 played, left, ticks[0], ticks[1], inside[0], inside[1]))
+
+
+class Levels:
+    """-masked: the stretches of machine m's run at an interrupt mask of
+    6 or more, as the cycle counter of TimedTicks counts them, the MFP's
+    interrupts masked: each from the instruction after the one that
+    raises the mask, or a tick's handler, to the end of the instruction
+    that lowers it, the rte's cycles with a tick's. The mask is read off
+    the status register at each start of a run and at a tick's end, and
+    is computed from each instruction that writes the register before it
+    runs, as a hook must not read the register (DTX's counter). The
+    longest stretch of the tune is kept, and the longest since the last
+    frame with the cycles of each instruction in it by its address."""
+
+    def __init__(self, m):
+        self.m, self.c = m, m.counter
+        self.mask, self.since, self.start = 0, None, None
+        self.longest, self.at = 0, None
+        self.after = None               # (the writer's address, its mask)
+        self.parts = None
+        self.most = (0, None, {})       # the frame's: cycles, start, parts
+        m.levels = self
+
+    def set(self, mask, at):
+        if mask >= 6 and self.mask < 6:
+            self.since, self.start, self.parts = self.c.cycles, at, {}
+        elif mask < 6 and self.mask >= 6 and self.since is not None:
+            n = self.c.cycles - self.since
+            if n > self.longest:
+                self.longest, self.at = n, self.start
+            if n > self.most[0]:
+                self.most = (n, self.start, self.parts)
+            self.since, self.parts = None, None
+        self.mask = mask
+
+    def frame(self):
+        """The longest stretch since the last call, its cycles, its start
+        and its parts, and the count of the next frame started."""
+        most, self.most = self.most, (0, None, {})
+        return most
+
+    def sync(self, at=None):
+        """The mask off the status register, outside a hook, before the
+        instruction at at."""
+        self.after = None
+        self.set(self.m.mu.reg_read(UC_M68K_REG_SR) >> 8 & 7, at)
+
+    def step(self, next_pc, done=None, n=0):
+        """From the counter's settle, before the instruction at next_pc,
+        the instruction at done settled at n cycles: done's cycles in the
+        stretch it ran in, the mask a writer of the register left, once it
+        ran, and the mask the one at next_pc leaves, where it writes the
+        register."""
+        if self.parts is not None and done is not None:
+            self.parts[done] = self.parts.get(done, 0) + n
+        if self.after is not None and self.after[0] != next_pc:
+            self.set(self.after[1], next_pc)
+            self.after = None
+        if next_pc is None:
+            return
+        op = self.m.word(next_pc)
+        if writes_sr(op):
+            self.after = (next_pc, self.written(op, next_pc))
+
+    def written(self, op, at):
+        """The mask the instruction op at at leaves, from the registers and
+        memory before it runs."""
+        mu, m = self.m.mu, self.m
+        if op in (0x007C, 0x027C, 0x0A7C, 0x4E72):
+            v = m.word(at + 2) >> 8 & 7
+            return {0x007C: self.mask | v, 0x027C: self.mask & v,
+                    0x0A7C: self.mask ^ v, 0x4E72: v}[op]
+        if op == 0x4E73:
+            return m.word(mu.reg_read(UC_M68K_REG_A7)) >> 8 & 7
+        mode, reg = op >> 3 & 7, op & 7
+        an = [UC_M68K_REG_A0, UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3,
+              UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6, UC_M68K_REG_A7]
+        dn = [UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3,
+              UC_M68K_REG_D4, UC_M68K_REG_D5, UC_M68K_REG_D6, UC_M68K_REG_D7]
+        if mode == 0:
+            v = mu.reg_read(dn[reg])
+        elif mode in (2, 3):
+            v = m.word(mu.reg_read(an[reg]))
+        elif mode == 4:
+            v = m.word(mu.reg_read(an[reg]) - 2)
+        elif mode == 5:
+            v = m.word(mu.reg_read(an[reg]) + ((m.word(at + 2) ^ 0x8000) - 0x8000))
+        elif mode == 7 and reg == 4:
+            v = m.word(at + 2)
+        else:
+            raise AssertionError("a move to the status register of mode %d at %x"
+                                 % (mode, at))
+        return v >> 8 & 7
+
+    def label(self, at, symbols):
+        """The global label of the core before address at and the bytes
+        past it, or "outside the core"."""
+        at -= CODE
+        if not 0 <= at < len(self.m.code):
+            return "outside the core"
+        name, v = max(((k, v) for k, v in symbols.items() if k in symbols.text and v <= at
+                       and not k.startswith(".")), key=lambda q: q[1], default=("$0", 0))
+        return "%s+%d" % (name, at - v)
+
+    def where(self, symbols, at=-1):
+        """The start of the longest stretch of the tune, or at, as the
+        global label before it and the bytes past it."""
+        at = self.at if at == -1 else at
+        return "-" if at is None else self.label(at, symbols)
+
+    def parts_of(self, stretch, symbols, most=6):
+        """The cycles of a stretch of frame() by the global label of each
+        instruction, the largest first, `most` of them: code outside the
+        core as one, and the rte of a tick and the exception, which the
+        counter adds between instructions, as "between"."""
+        n, _, parts = stretch
+        by = {}
+        for at, k in parts.items():
+            name = self.label(at, symbols).split("+")[0]
+            by[name] = by.get(name, 0) + k
+        rest = n - sum(by.values())
+        if rest:
+            by["between"] = rest
+        return ", ".join("%s %d" % one for one in sorted(by.items(), key=lambda q: -q[1])[:most])
+
+
+def masked_runs(names):
+    """-masked: the plain player and the buffered player each with its
+    ticks at the CPU cycle of its writes (TimedTicks), the advance once a
+    frame, and the longest stretch of each machine at an interrupt mask
+    of 6 or more in each frame (Levels): in the plain player the frame
+    code's windows and the handlers, in the buffered player also the
+    advance. A frame is the advance, the play call and the ticks up to the
+    next frame. A tune fails where the buffered player's longest stretch
+    of a frame is longer than the plain player's of the same frame by
+    more than MASKED_SLACK cycles; the count of such frames follows, the
+    count of the frames longer by MASKED_SLACK or less, and the frame
+    where the buffered player's is longest past the plain player's, each
+    stretch by label."""
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    plain, buffered = buffered_builds()
+    work = tempfile.mkdtemp(prefix="ymxr-masked")
+    most = buffered_frames()
+
+    def tune_run(path, work, builds):
+        plain, buffered = builds
+        name = os.path.basename(path)
+        pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
+        if isinstance(pair, str):
+            print("%-40s left out: %s" % (name[:40], pair))
+            return (0, 1, [0, 0], 0, 0), [], builds
+        tune, one, other = pair
+        plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
+        watch = Advances(other, buffered[1])
+        timed, levels = [], []
+        for m, (_, symbols) in ((one, plain), (other, buffered)):
+            timers = Timers.of_machine(m, tune.effects, claims_of(
+                m, BUFFERED_WS, symbols, tune.claim_list is not None))
+            timers.apply(m.mfp)
+            timed.append(TimedTicks(test_dtx, m, timers))
+            levels.append(Levels(m))
+        clocks = host_length(tune.rate) / 65536.0
+        while watch.advance(name):
+            pass
+        for one in levels:
+            one.frame()
+        over, within, worst = 0, 0, None
+        for frame in range(most):
+            watch.advance(name)
+            for t in timed:
+                t.play()
+            for t in timed:
+                t.after(clocks)
+            pair = [one.frame() for one in levels]
+            if pair[1][0] > pair[0][0]:
+                if pair[1][0] - pair[0][0] > MASKED_SLACK:
+                    over += 1
+                else:
+                    within += 1
+                if worst is None or pair[1][0] - pair[0][0] > worst[2][0] - worst[1][0]:
+                    worst = (frame, pair[0], pair[1])
+        longest = [one.longest for one in levels]
+        print("%-40s interrupts masked: %d cycles at most by the plain player (%s), %d by"
+              " the buffered player (%s); %d of %d frames longer in the buffered player by"
+              " more than %d cycles, %d by %d or less" % (
+                  name[:40], longest[0], levels[0].where(plain[1]), longest[1],
+                  levels[1].where(buffered[1]), over, most, MASKED_SLACK, within,
+                  MASKED_SLACK))
+        if worst is not None:
+            frame, p, b = worst
+            for who, one, stretch, symbols in (("buffered", levels[1], b, buffered[1]),
+                                               ("plain", levels[0], p, plain[1])):
+                print("%-40s   frame %d, the %s player: %d (%s): %s" % (
+                    name[:40], frame, who, stretch[0], one.where(symbols, stretch[1]),
+                    one.parts_of(stretch, symbols)))
+        return (1, 0, longest, over, most), [name] if over else [], builds
+
+    builds = plain, buffered
+    starts = buffered_starts(names, work, builds) if JOBS > 1 else None
+    played, left, longest, over, frames, failed = 0, 0, [0, 0], 0, 0, []
+    for run in in_parts(lambda n, work: tune_run(names[n], work, starts[n] if starts else builds),
+                        range(len(names)), work, None if starts else 1):
+        (p, l, k, o, f), failing, builds = run
+        played, left = played + p, left + l
+        longest = [max(longest[0], k[0]), max(longest[1], k[1])]
+        over, frames = over + o, frames + f
+        failed += failing
+    shutil.rmtree(work, ignore_errors=True)
+    if failed:
+        raise SystemExit("-masked: %d of %d frames: %s" % (over, frames, ", ".join(failed)))
+    return ("%d tunes, %d left out, %d frames, the advance once a frame, each tick at its MFP"
+            " cycle: the buffered player masks the MFP's interrupts %d cycles at most, the plain"
+            " player %d, and in each frame at most %d cycles longer than the plain player" % (
+                played, left, frames, longest[1], longest[0], MASKED_SLACK))
 
 
 class CallCycles:
@@ -13747,6 +13982,7 @@ def main():
     for flag, run in (("-advance", advance_runs),
                       ("-ticked", ticked_runs if NEAR is None else near_runs),
                       ("-timed", timed_runs),
+                      ("-masked", masked_runs),
                       ("-split", split_runs)):
         if flag in sys.argv:
             print(run(buffered_names(args, wide)))
@@ -14528,7 +14764,13 @@ class CyclesOn:
                     rig.spent[name] += counter.cycles - before
             if pending[0] in rig.hits:
                 rig.hits[pending[0]] += 1
-        self.counter._settle = settle
+
+        def settled(next_pc):
+            done, before = counter.pending, counter.cycles
+            settle(next_pc)
+            if m.levels is not None:
+                m.levels.step(next_pc, done and done[0], counter.cycles - before)
+        self.counter._settle = settled
 
     def _settle(self, at):
         if self.counter:
