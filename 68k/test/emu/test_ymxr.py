@@ -9084,7 +9084,11 @@ def link(core, table, blocks_out):
     for at, width, moves in fields:
         by = sum(c * lost.get(name, 0) for name, c in moves.items())
         if by:
-            form = ">b" if width == 1 else ">h"
+            # the word at 26, where the handlers begin, is an offset from
+            # the core's first byte and unsigned (BINARIES.md 2.2), past
+            # 32,767 in a buffered core with the lookup; every other field
+            # is a signed displacement, and one out of its range is an error
+            form = ">b" if width == 1 else ">H" if at == 26 else ">h"
             moved[at:at + width] = struct.pack(form, struct.unpack(form, core[at:at + width])[0] - by)
     kept = set(one[0].rsplit("_", 1)[0] for one in pieces) - set(blocks_out)
     for at, prefix in masks:
