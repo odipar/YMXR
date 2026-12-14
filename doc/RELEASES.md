@@ -77,6 +77,19 @@ over the kit, the frames whose buffered stretch is longer by more than
 64 cycles fall from 10,510 to 0 with the lookup and the deferred start,
 and from 1,250 to 0 without either.
 
+A deferred start armed at play tests whether the tick that ends the
+running pass has come. The model put the switch's tick before the play
+call, and the timer starts at the select, 310 MFP cycles later: where
+that tick came while the arming masked it, the call made the start at
+play and the latched tick ran the new handler, and on the kit's
+sync-copies the drum came one tick early. With the deferred start each
+effect of a buffered core counts its passes: a tick that ends a pass
+adds 1, a start sets the count to 0, and the arming compares the count
+with the pass the advance computes for the switch's tick. A tick that
+ends a pass costs 46 cycles more, 38 in a tune of one effect, and drops
+the level before its end of interrupt, so a tick of a faster timer can
+nest there as in a step.
+
 A select of another mode on a running timer restarts its prescaler. A
 real MFP runs the count on from its value at the write, and Hatari
 restarts it from the count kept at the timer's last start, timeout, stop
@@ -90,19 +103,22 @@ was, and every later frame came one VBL late.
 
 The 64 cores without the ring are 32 bytes larger than in 0.39.0, and
 the 16 with the deferred start and without the lookup 48. The buffered
-cores are 240 to 244 bytes larger, 112 to 116 with the lookup, 458 to
-462 with the deferred start and 544 to 554 with both, and the program
-stubs 8. The slot of a sync and each entry of copy from frame grow by 2
-bytes: `FRAME_MAX` is 602 and 634 without the lookup, and 1,126 to 1,518
-with it.
+cores are 240 to 244 bytes larger, 112 to 116 with the lookup, 102 to
+530 with the deferred start and 278 to 838 with both, except the two
+absolute cores with both and the callbacks, 238 and 3,278 bytes smaller
+as the lookup's padding moves. The program stubs are 8 bytes larger. The
+slot of a sync and each entry of copy from frame grow by 2 bytes:
+`FRAME_MAX` is 602 and 634 without the lookup, and 1,126 to 1,518 with
+it.
 
 The rig: -timed fires each tick at the cycle of the writes around it,
 -masked compares the longest stretch of each frame at a mask of 6 or
-more in the two players, -ring pairs frame writes by play call, and
--advance with -defer runs a switch's installer and a stopped timer's
-stop in both players. A read of the status register at a stop keeps the
-condition codes, which Unicorn 2.1.4 returned from an earlier state
-there.
+more in the two players, -ring pairs frame writes by play call, -neart
+latches an effect's tick at every second arming that tests its pass
+count, and -advance with -defer runs a switch's installer and a stopped
+timer's stop in both players. A read of the status register at a stop
+keeps the condition codes, which Unicorn 2.1.4 returned from an earlier
+state there.
 
 ### 0.39.0, 2026-12-13
 
