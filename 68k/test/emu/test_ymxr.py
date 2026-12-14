@@ -10653,6 +10653,30 @@ RING_VBLS = RING_ROWS + 400
 # that leaves the handlers out leaves out the start code's.
 RING_PAST = ("ymxr_widereset", "ymxr_widestart", "ymxr_rem", "ymxr_k_effect",
              "ymxr_end")
+# A frame write of $DF to ISRB marks a play call: the SNDH file's play
+# entry writes it before the core reads the ring (YMXR_sndh.S). The
+# installers write it too, from the handlers' span, as tick writes.
+RING_MARK = (0xFFFFFA11, 0xDF)
+
+
+def ring_calls(writes, first, last, at):
+    """The writes of a -ring run by play call: the frame writes and the
+    tick writes before the first play call, each (frame, register, value)
+    with frames counted from the first write; and for each play call its
+    frame writes and tick writes, from its mark to the next, each (frames
+    since the mark, register, value), and the frame of its mark."""
+    zero = writes[0][0]
+    head, calls = ([], []), []
+    for f, reg, value, pc, _ in writes:
+        tick = first <= pc - at < last
+        if not tick and (reg, value) == RING_MARK:
+            calls.append(([], [], f))
+        if calls:
+            frame, ticks, marked = calls[-1]
+            (ticks if tick else frame).append((f - marked, reg, value))
+        else:
+            head[tick].append((f - zero, reg, value))
+    return head, [(frame, ticks, marked - zero) for frame, ticks, marked in calls]
 
 
 def ring_runs(names):
@@ -10663,18 +10687,33 @@ def ring_runs(names):
     two slots, a frame ahead. The stub writes the PAL VBL's length and the
     subtune's G into the ring's header. The runs trace the chip and the
     MFP. A write from the tick handlers is a tick write, and every other
-    write a frame write; frames count from the program's first write. Each
-    buffered run writes the frame writes of the run without the ring: the
-    same registers and values in the same order, each in the same frame.
-    A tune that differs is named with its first frame write that differs,
-    and the rest are read.
+    write a frame write. A frame write of $DF to ISRB marks each play call
+    (RING_MARK). The writes before the first play call pair by frame,
+    frames counted from the program's first write, and the writes from
+    each mark to the next pair by play call, each at its frame past the
+    mark. Each buffered run writes the frame writes of the run without the
+    ring: the same registers and values in the same order, at the same
+    frame, and each play call at the frame of its twin. A tune that
+    differs is named with its first frame write that differs, and the
+    rest are read.
+
+    Two differences at the start are reported, as the tick writes are,
+    and each is allowed. The first play call can come a frame later, where
+    the buffered start runs past a VBL that the start without the ring
+    does not; every later play call then moves with it. A play call on the
+    empty ring writes the mark alone where the run without the ring plays
+    a frame: the pairing leaves it out, every later play call comes a
+    frame later, the buffered run plays a frame fewer, the last frame of
+    the run without the ring is unpaired, and the stop after the buffered
+    run's last frame is not compared. A play call on the empty ring once
+    the buffered run has played two frames is an error.
 
     The tick writes are counted and not required to match: the buffered
     play call writes the handlers' operands and the timers earlier in the
     frame than the frame procedure does, so a tick that comes between the
     two points reads the row after the start in one run and the row
     before it in the other. The line of a tune reports the tick writes
-    each run makes and the frames whose tick writes differ."""
+    each run makes and the play calls whose tick writes differ."""
     work = tempfile.mkdtemp(prefix="ymxr-ring")
     failed = []
     # -perf, -abs and -cb select the core, of the eight buffered cores
@@ -10722,32 +10761,80 @@ def ring_runs(names):
             writes, at = under_hatari(work, program, RING_VBLS,
                                       "psg_write,video_vbl,mfp_write")
             assert writes, "%s, %s: the run wrote no register" % (name, kind)
-            zero = writes[0][0]
-            frame, tick = [], []
-            for f, reg, value, pc, _ in writes:
-                (tick if first <= pc - at < last else frame).append((f - zero, reg, value))
-            played[kind] = frame, tick
-        base, ticks = played["plain"]
-        said = ["%d frame writes, %d tick writes" % (len(base), len(ticks))]
+            played[kind] = ring_calls(writes, first, last, at)
+        (base_head, base_head_ticks), base = played["plain"]
+        said = ["%d play calls, %d frame writes, %d tick writes"
+                % (len(base), len(base_head) + sum(len(c[0]) for c in base),
+                   len(base_head_ticks) + sum(len(c[1]) for c in base))]
         for kind in ("-fill", "least"):
-            got, tick = played[kind]
-            if got != base:
-                n = next((i for i, (a, b) in enumerate(zip(base, got)) if a != b),
-                         min(len(base), len(got)))
-                one = base[n] if n < len(base) else None
-                other = got[n] if n < len(got) else None
-                said.append("%s: frame write %d of %d and %d differs, %s against %s"
-                            % (kind, n, len(base), len(got), one, other))
+            (head, head_ticks), got = played[kind]
+            # A play call that writes the mark alone, where the run without
+            # the ring plays a frame, is a play call on the empty ring: it is
+            # left out of the pairing, and the run plays a frame fewer.
+            paired, empty = [], []
+            for n, call in enumerate(got):
+                if (call[0] == [(0,) + RING_MARK] and len(paired) < len(base)
+                        and base[len(paired)][0] != call[0]):
+                    empty.append((n + 1, len(paired)))
+                    continue
+                paired.append(call)
+            # the frames the first play call comes after its place in the
+            # run without the ring: a start that runs past a VBL moves it
+            shift = got[0][2] - base[0][2] if got and base else 0
+            differs = None
+            if head != base_head:
+                n = next((i for i, (a, b) in enumerate(zip(base_head, head)) if a != b),
+                         min(len(base_head), len(head)))
+                differs = "frame write %d before the first play call differs, %s against %s" % (
+                    n, base_head[n] if n < len(base_head) else None,
+                    head[n] if n < len(head) else None)
+            elif len(got) != len(base):
+                differs = "%d play calls against %d" % (len(got), len(base))
+            elif any(before > 1 for _, before in empty):
+                differs = "play call %d on the empty ring after %d frames" % next(
+                    (n, before) for n, before in empty if before > 1)
+            else:
+                for i, call in enumerate(paired):
+                    one = base[i][0]
+                    # each play call at its frame in the run without the
+                    # ring, moved by the shift and a frame for each play call
+                    # on the empty ring before it
+                    at = base[i][2] + shift + sum(1 for _, before in empty if before <= i)
+                    if call[2] != at:
+                        differs = "play call %d at frame %d against %d" % (i + 1, call[2], at)
+                        break
+                    # the last frame the run plays, where it plays fewer, is
+                    # followed by the stop, which the run without the ring
+                    # makes a frame later
+                    other = call[0][:len(one)] if empty and i == len(paired) - 1 else call[0]
+                    if other != one:
+                        n = next((j for j, (a, b) in enumerate(zip(one, other)) if a != b),
+                                 min(len(one), len(other)))
+                        differs = "play call %d, frame write %d of %d and %d differs, %s against %s" % (
+                            i + 1, n, len(one), len(other), one[n] if n < len(one) else None,
+                            other[n] if n < len(other) else None)
+                        break
+            if differs:
+                said.append("%s: %s" % (kind, differs))
                 failed.append(name)
                 continue
-            if tick == ticks:
+            notes = []
+            if shift:
+                notes.append("the first play call %d frame%s %s" % (
+                    abs(shift), "" if abs(shift) == 1 else "s", "later" if shift > 0 else "earlier"))
+            if empty:
+                notes.append("%d play call%s on the empty ring at the start (%s), the last %d of"
+                             " the run without the ring unpaired"
+                             % (len(empty), "" if len(empty) == 1 else "s",
+                                ", ".join(str(n) for n, _ in empty), len(empty)))
+            moved = sum(1 for i, call in enumerate(paired) if call[1] != base[i][1]) \
+                + (head_ticks != base_head_ticks)
+            if not moved and not notes:
                 said.append("%s same" % kind)
                 continue
-            frames = set(f for f, _, _ in ticks) | set(f for f, _, _ in tick)
-            moved = sum(1 for f in frames if [w for w in ticks if w[0] == f]
-                        != [w for w in tick if w[0] == f])
-            said.append("%s: frame writes same, %d tick writes, %d frames of ticks differ"
-                        % (kind, len(tick), moved))
+            said.append("%s: %sframe writes same, %d tick writes, %d play calls of ticks differ"
+                        % (kind, "".join(x + "; " for x in notes),
+                           len(head_ticks) + sum(len(c[1]) for c in got), moved))
         print("%-32s %s" % (name, "; ".join(said)))
     if failed:
         raise SystemExit("-ring: %s differ, the files in %s" % (", ".join(sorted(set(failed))),
