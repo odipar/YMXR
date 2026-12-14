@@ -2005,6 +2005,15 @@ class Machine:
         self._tick_in = Batch(mu, (UC_M68K_REG_PC, UC_M68K_REG_SR, UC_M68K_REG_A7))
         self._tick_sp = Batch(mu, (UC_M68K_REG_A7, UC_M68K_REG_SR))
         self._tick_out = Batch(mu, (UC_M68K_REG_A7, UC_M68K_REG_SR, UC_M68K_REG_PC))
+        # the registers a tick's handler leaves, the context of the CPU a
+        # tick returns to, and the one around a read of SR (status)
+        self._tick_regs = Batch(mu, (UC_M68K_REG_D0, UC_M68K_REG_D1, UC_M68K_REG_D2,
+                                     UC_M68K_REG_D3, UC_M68K_REG_D4, UC_M68K_REG_D5,
+                                     UC_M68K_REG_D6, UC_M68K_REG_D7, UC_M68K_REG_A0,
+                                     UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3,
+                                     UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6))
+        self._stopped = mu.context_save()
+        self._status = mu.context_save()
         # the video address counter, which moves while the chip fetches
         # pixels: the raster monitor waits for it, and a value that never
         # moved would run the wait to its ceiling
@@ -2358,9 +2367,14 @@ class Machine:
         """One tick through its vector, run to the handler's rte, on the
         stack and the registers as they are: the frame the handler
         returns through is pushed below the stack pointer it finds, so a
-        tick inside a stopped call leaves the call as it was."""
+        tick inside a stopped call leaves the call as it was. The run goes
+        on from the CPU's context saved before the tick, with the data and
+        address registers the handler leaves: A7, PC and the status
+        register are as the run stopped, with exact condition codes. The
+        condition codes in the frame are those of a read of SR (status)."""
         mu = self.mu
         handler = self.long(vector)
+        mu.context_update(self._stopped)
         pc, sr, sp = self._tick_in.read()
         mu.mem_write(sp - 6, struct.pack(">HI", sr, pc))
         self._tick_sp.write(sp - 6, 0x2600)
@@ -2371,7 +2385,9 @@ class Machine:
             raise AssertionError("a tick stopped: %s at pc %x" % (bad, mu.reg_read(UC_M68K_REG_PC)))
         assert self.rte_at, "the tick did not reach its rte"
         self.returned_at, self.rte_at = self.rte_at, None
-        self._tick_out.write(sp, sr, pc)
+        left = self._tick_regs.read()
+        mu.context_restore(self._stopped)
+        self._tick_regs.write(*left)
         assert not self.stray, "a tick wrote outside its memory: " + repr(self.stray[:4])
 
     def interrupt(self, vector):
@@ -2411,6 +2427,52 @@ class Machine:
 
     def long(self, at):
         return int.from_bytes(self._read(at, 4), "big")
+
+    def status(self):
+        """The status register, the condition codes left as they were
+        (status)."""
+        return status(self.mu, self._status)
+
+
+def status(mu, context):
+    """The status register of machine mu, read with the condition codes
+    left as they were. After a run stops inside a translation block,
+    Unicorn's read of SR returns wrong condition codes and leaves them for
+    the instructions after the stop (flags_check), so the read comes
+    between a save of the CPU's context into context and its restore. The
+    mask bits read are exact, and the condition codes read are not."""
+    mu.context_update(context)
+    sr = mu.reg_read(UC_M68K_REG_SR)
+    mu.context_restore(context)
+    return sr
+
+
+def flags_check():
+    """The condition codes across a stop and a read of the status register
+    (status): a run stopped after an and.w that clears Z, before a bra.w to
+    a beq, and resumed. The beq falls through to the moveq that sets d2;
+    under Unicorn 2.1.4 a plain read of SR at the stop sets Z, and the beq
+    branches past it."""
+    mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
+    mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
+    mu.mem_map(0x1000, 0x1000)
+    # moveq #0,d1; move.b #$82,d1; bpl.w; and.w #$7F,d1; bra.w; beq.s; moveq #1,d2
+    mu.mem_write(0x1000, bytes.fromhex("7200123c00826a0000020241007f6000000267027401"))
+    stop, end = 0x100E, 0x1016
+    stopped = []
+
+    def at(uc, address, size, data):
+        if address == stop and not stopped:
+            stopped.append(address)
+            uc.emu_stop()
+    mu.hook_add(UC_HOOK_CODE, at)
+    mu.emu_start(0x1000, end)
+    assert stopped and mu.reg_read(UC_M68K_REG_PC) == stop, "the check did not stop at its bra.w"
+    status(mu, mu.context_save())
+    mu.emu_start(stop, end)
+    if mu.reg_read(UC_M68K_REG_D2) != 1:
+        raise SystemExit("Unicorn: Z changed across a stop and a read of the status register"
+                         " through status()")
 
 
 class Batch:
@@ -2937,14 +2999,14 @@ def inside(code, symbols, bound, tune, workspace):
             m.call("play", a0=workspace, at=address,
                    until=None if kind in (None, "aim", "aim end") else
                    (lambda mu: mu.reg_read(UC_M68K_REG_A3) == record))
-            level = (m.mu.reg_read(UC_M68K_REG_SR) >> 8) & 7
+            level = (m.status() >> 8) & 7
             if kind in ("window", "window counted once", "window one", "square",
                         "wide end", "aim end"):
                 assert level == 7, \
                     "frame %d: effect %d's %s boundary is at level %d, not inside its window" % (
                         f, i, kind, level)
                 m.window_end()
-                level = (m.mu.reg_read(UC_M68K_REG_SR) >> 8) & 7
+                level = (m.status() >> 8) & 7
             assert level < 6, "frame %d: effect %d's boundary at %x is at level %d" % (
                 f, i, address, level)
             model.begin()
@@ -12454,8 +12516,7 @@ class TimedTicks:
         if not self.firing:
             return
         self.firing = False
-        sr = self.m.mu.reg_read(UC_M68K_REG_SR)
-        self.m.mu.reg_write(UC_M68K_REG_SR, sr)
+        sr = self.m.status()
         self.masked = sr & 0x0700 >= 0x0600
         if not self.masked:
             now = self.now()
@@ -12744,7 +12805,7 @@ class Levels:
         """The mask off the status register, outside a hook, before the
         instruction at at."""
         self.after = None
-        self.set(self.m.mu.reg_read(UC_M68K_REG_SR) >> 8 & 7, at)
+        self.set(self.m.status() >> 8 & 7, at)
 
     def step(self, next_pc, done=None, n=0):
         """From the counter's settle, before the instruction at next_pc,
@@ -13792,6 +13853,7 @@ def split_runs(names):
 
 
 def main():
+    flags_check()
     if "-mixed-clock" in sys.argv:
         print(mixed_clock())
         return
