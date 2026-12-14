@@ -494,7 +494,7 @@ measures it against the linked core.
 
 The blocks of its core each tune of the conformance kit keeps, the core
 it links, and the bytes of that core linked for it: the plain core, of
-15,060 bytes, the core with the deferred start in, of 20,006 bytes, the
+15,060 bytes, the core with the deferred start in, of 20,022 bytes, the
 core with the lookup in, of 34,244 bytes, or the core with the lookup
 and the deferred start in, of 47,242 bytes.
 
@@ -514,7 +514,7 @@ and the deferred start in, of 47,242 bytes.
 | `counted.ymxr` | plain | square, square1, counted, counted0, counted1, counted2, counted3, several, effect0, effect1, effect2, effect3, effects | 6,756 |
 | `cut.ymxr` | the lookup | counted, counted0, effect0, effects, map0, cut, cut0 | 7,298 |
 | `cuts.ymxr` | the lookup and the deferred start | counted, counted0, effect0, effect2, effects, map0, defer0, cut, cut0, align | 10,540 |
-| `deferred.ymxr` | the deferred start | effect0, effect3, effects, defer0, defer3 | 4,848 |
+| `deferred.ymxr` | the deferred start | effect0, effect3, effects, defer0, defer3 | 4,856 |
 | `envelope-counted.ymxr` | plain | envelope, envelope0, several, effect0, effects | 4,340 |
 | `envelope.ymxr` | plain | two, two0, several, effect0, effects | 4,324 |
 | `fine-zero.ymxr` | plain | none | 1,354 |
@@ -535,13 +535,13 @@ effects, keeps a handler of two or three columns on each and the start of
 several columns, and links 6,718. `mapped.ymxr` keeps 4 lookup instances
 of 3 kinds and links 15,218 bytes of 47,242: the 36 instances and the 7
 loops of init it leaves out are 11,804 bytes, and the gaps it keeps are
-390 bytes shorter than in the core. `sync-volume.ymxr` keeps 2 lookup
+378 bytes shorter than in the core. `sync-volume.ymxr` keeps 2 lookup
 instances of 1 kind and links 16,228 bytes of 47,242: the 38 instances and
 the 9 loops of init it leaves out are 12,452 bytes, and the gaps it keeps
-are 292 bytes shorter than in the core. `sync-start-copies.ymxr` keeps 1
+are 280 bytes shorter than in the core. `sync-start-copies.ymxr` keeps 1
 lookup instance of 1 kind and links 21,386 bytes of 47,242: the 39
 instances and the 9 loops of init it leaves out are 12,684 bytes, and the
-gaps it keeps are 178 bytes shorter than in the core.
+gaps it keeps are 166 bytes shorter than in the core.
 
 ## The check
 

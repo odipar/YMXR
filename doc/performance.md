@@ -893,28 +893,29 @@ writes the rate into the effect's installer, and writes one word into the
 running handler, at the head of its last row's path: a `bra.s` to its
 stub, or a `nop` where the stub follows the word. The tick that reads the
 last row runs the stub and the installer, which writes the word back,
-stops the timer where the start sets the timer's reset, writes the count,
-the vector and the select, and returns; the next tick runs the armed
-handler. A stop with a start pending writes the word back and drops the
-start, since a set inits one loaded player for each subtune: a word left
-in place sends the next subtune's tick at its last row into the installer
-of the start armed before.
+stops the timer where the start sets the timer's reset, writes the count
+and the vector, reads the data register just before it writes the select
+(SPEC.md 1.9), and returns; the next tick runs the armed handler. A stop
+with a start pending writes the word back and drops the start, since a set
+inits one loaded player for each subtune: a word left in place sends the
+next subtune's tick at its last row into the installer of the start armed
+before.
 
 | the tick that reads the last row | cycles |
 |---|---|
 | today's, to row `RR` | 56 |
 | today's, the timer stopped | 82 |
-| the switch on Timer A or B | 142 |
-| the same, with `timerReset` | 172 |
-| the switch on Timer C or D, whose control register is shared | 202 |
-| the same, with `timerReset` | 232 |
+| the switch on Timer A or B | 154 |
+| the same, with `timerReset` | 184 |
+| the switch on Timer C or D, whose control register is shared | 214 |
+| the same, with `timerReset` | 244 |
 
 On Timer C or D the installer reads, masks and writes the control
 register at level 7, as the frame procedure does: a tick of the other
 timer of the pair nests inside the installer and writes the register too.
 The rig counts the tick whole, 26 cycles more than the table on the
-general handler's path and 44 on a square's: 168 and 258 on the
-conformance kit's `deferred`, and 186, 216 and 246 on Synergy Credits with
+general handler's path and 44 on a square's: 180 and 270 on the
+conformance kit's `deferred`, and 198, 228 and 258 on Synergy Credits with
 every start deferred.
 
 A square's stub tests the row it wrote: the tick that writes row 0 after
@@ -936,15 +937,15 @@ target, source or control column through a test of the pending start,
 about 50 cycles a start and 22 a stop or a retune.
 
 The second bank, the installers, the stubs and the stop's write-back make
-the player 19,302 bytes against 14,356, and 19,140 against 14,014 where a
+the player 19,318 bytes against 14,356, and 19,156 against 14,014 where a
 tick reads an absolute address. Each handler gains a stub: an instance of
 the wide handler is 106 bytes against 102, and of the marked shape of two
 columns 98 against 94.
 
 The lookup in, `YMXR_MAP=1`, makes the player 33,522 bytes against 14,356,
 and 32,970 against 14,014 where a tick reads an absolute address. With the
-deferred start in as well, 46,520 against 19,302, and 45,958 against
-19,140.
+deferred start in as well, 46,520 against 19,318, and 45,958 against
+19,156.
 
 ## A cut
 

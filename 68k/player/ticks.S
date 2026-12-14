@@ -668,15 +668,22 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_run:
 \{name}_cnt:    move.b  #0,\data.w              ; +3: the count
 \{name}_vec:    move.l  #$12345678,\vector.w    ; +2: the armed handler
+; The data register read just before the select's write, as at the
+; effect's select (effect.S): Hatari restarts a select of another mode on
+; a running timer from the count it kept at the last start, timeout, stop
+; or read, so the read makes the restart come from the live count, as on
+; the chip.
                 .if     \shared
                 move.w  d0,-(sp)                ; the other timer's bits kept, at
                 ori.w   #$0700,sr               ; level 7 as the frame keeps them:
                 move.b  \ctrl.w,d0              ; a tick of the other timer nests
                 and.b   #\keep,d0               ; otherwise between read and write
 \{name}_sel:    or.b    #0,d0                   ; +3: the select, shifted
+                tst.b   \data.w
                 move.b  d0,\ctrl.w
                 move.w  (sp)+,d0                ; rte restores the level
                 .else
+                tst.b   \data.w
 \{name}_sel:    move.b  #0,\ctrl.w              ; +3: the select
                 .endif
 \{name}_rest:
