@@ -831,15 +831,11 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 EMB     d1,\data
                 .else
-                beq.s   \{tick}_done
+                beq.w   \{tick}_done
                 move.b  d1,\data.w            ; the count, the timer running on
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
-                .if     YMXR_BUFFERED
                 bra.w   \{tick}_done
-                .else
-                bra.s   \{tick}_done
-                .endif
 .set\~:
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 sf      \fx+FX_AOK(a0)          ; a select written alone
@@ -908,15 +904,22 @@ q\{ct}:         bra.w   \{tick}_done
                 EMB     d1,\ctrl
                 .endif
                 .else
+; The data register read just before the write. On the MC68901 a read
+; leaves the timer as it is and costs its cycles alone. Hatari restarts
+; a select of another mode on a running timer from the count it kept at
+; the last start, timeout, stop or read, so the read makes the restart
+; come from the live count, as on the chip.
                 .if     \shared
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  \ctrl.w,d0
                 and.b   #\keep,d0
                 or.b    d1,d0
+                tst.b   \data.w
                 move.b  d0,\ctrl.w
                 move.w  (sp)+,sr
                 .else
+                tst.b   \data.w
                 move.b  d1,\ctrl.w
                 .endif
                 .endif

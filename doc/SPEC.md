@@ -344,10 +344,14 @@ bits 2 to 0 and 0 in bits 7 to 3. Timers C and D share one, C's select in
 bits 6 to 4 and D's in bits 2 to 0: at interrupt level 7 the player reads
 the register, keeps the four bits of the other timer, writes the select
 to its three bits and 0 to the fourth bit of its four, and writes the
-byte back. A select of 0 stops a timer; a row stops one through the
-source column (1.8.3). YMXS, SPEC.md 3.3.5 and 3.4.1 define what a select
-or a count written to a running or a stopped timer does; 4.3 fixes the
-order of the two writes.
+byte back. Just before the write of the byte the player reads the timer's
+data register. The read leaves the timer as it is; an emulation that
+restarts a running timer under a select of another mode from the count
+of the timer's last read restarts it from the running count, as the chip
+does. A select of 0 stops a timer; a row stops one through the source
+column (1.8.3). YMXS, SPEC.md 3.3.5 and 3.4.1 define what a select or a
+count written to a running or a stopped timer does; 4.3 fixes the order
+of the two writes.
 
 ### 1.10 Mapping
 
