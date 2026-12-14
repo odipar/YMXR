@@ -40,6 +40,70 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.40.0, 2026-12-14
+
+<https://github.com/odipar/YMXR/releases/tag/v0.40.0>, built from the
+commit tagged `v0.40.0`.
+
+The buffered core plays as the player without the ring in three cases
+where 0.39.0 played otherwise (#473). With the deferred start and the
+lookup, the aim of copy from frame leaves out an effect with a start
+pending, as the plain player's aim does: on a probe 0.39.0 wrote R8 0
+from a tick where the plain player writes 7. The same cores aim copy
+from frame in the frame where the plain player aims it, where 0.39.0
+aimed up to 4 frames sooner with the same writes. Init writes each
+effect's record as a timer stopped at place 0, so the model of the ticks
+follows a first start of a timer: of 22 probes that wrote otherwise than
+the plain player, 21 play as it, and the tools warn of the one left, a
+start after a source that loops. The tools' warning skips a recut's read
+of a select, which leaves the writes as they are.
+
+A sync tick that comes late inverts its voice for a half period, heard
+as a crack where a tune syncs a voice by Timer B close to the sync
+interval. The SNDH advance saved fourteen registers before it tested the
+ring, and a host's main loop, which calls it at each pass, ran mostly
+inside a MOVEM of 120 cycles and a restore of 124: Timer B's ticks came
+up to 124 cycles late, against about 28 in the plain player's loop. The
+advance now tests the ring first and returns where the ring is full,
+with no instruction over 16 cycles.
+
+In each frame the buffered core keeps the interrupt mask at 6 or more at
+most 64 cycles longer than the plain player in the same frame. A claim's
+restore, a start through the row's place or under a cut, and a synced
+start's first count read before their windows, and the arming of a
+deferred start at play writes its handler and installer at the call's
+level where no hook of the effect is in place. Under the rig's -masked,
+over the kit, the frames whose buffered stretch is longer by more than
+64 cycles fall from 10,510 to 0 with the lookup and the deferred start,
+and from 1,250 to 0 without either.
+
+A select of another mode on a running timer restarts its prescaler. A
+real MFP runs the count on from its value at the write, and Hatari
+restarts it from the count kept at the timer's last start, timeout, stop
+or read of the data register. Both players and the deferred start's
+installer now read the data register just before such a select, 12
+cycles, so in Hatari the restart comes from the live count, as on the
+chip (SPEC.md 1.9.4). The program stub calls the advance right after
+init, at level 7, so with the default ring of 4 frames no play call
+finds the ring empty after a start: such a play call left the chip as it
+was, and every later frame came one VBL late.
+
+The 64 cores without the ring are 32 bytes larger than in 0.39.0, and
+the 16 with the deferred start and without the lookup 48. The buffered
+cores are 240 to 244 bytes larger, 112 to 116 with the lookup, 458 to
+462 with the deferred start and 544 to 554 with both, and the program
+stubs 8. The slot of a sync and each entry of copy from frame grow by 2
+bytes: `FRAME_MAX` is 602 and 634 without the lookup, and 1,126 to 1,518
+with it.
+
+The rig: -timed fires each tick at the cycle of the writes around it,
+-masked compares the longest stretch of each frame at a mask of 6 or
+more in the two players, -ring pairs frame writes by play call, and
+-advance with -defer runs a switch's installer and a stopped timer's
+stop in both players. A read of the status register at a stop keeps the
+condition codes, which Unicorn 2.1.4 returned from an earlier state
+there.
+
 ### 0.39.0, 2026-12-13
 
 <https://github.com/odipar/YMXR/releases/tag/v0.39.0>, built from the
