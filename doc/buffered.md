@@ -263,11 +263,12 @@ subtunes, by default and with `-fill`, `-fillN` a ring of N bytes and
 `-fillNf` a ring N frames ahead (tools.md 13.1). The program's data is G
 of each subtune. Before each init the stub writes L, the PAL VBL's or the
 length of its Timer C, and the subtune's G into the header; it calls the
-advance with `d0.w` 0 from its key loop, which fills the ring between the
-play calls (BINARIES.md 4.6 step 4, 4.11). At a rate whose frame Timer C
-does not count exactly, the tools arm Timer C at the whole frame length
-nearest the rate: 28,000 MFP cycles at 88 Hz, 0.26% slow (BINARIES.md
-4.10).
+advance with `d0.w` 0 after each init, which fills the ring before the
+first tick, and again from its key loop, which fills the ring between the
+play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). At a rate whose
+frame Timer C does not count exactly, the tools arm Timer C at the whole
+frame length nearest the rate: 28,000 MFP cycles at 88 Hz, 0.26% slow
+(BINARIES.md 4.10).
 
 ## Timing
 

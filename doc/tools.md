@@ -934,7 +934,7 @@ from Timer C and counts rows played toward `-rROWS`. Timer C callbacks
 with no row leave the count as it is. On a file of a buffered core the
 tool sets bit 3 of the flags word, the stub's field at 30 to the ring's
 bytes, the program's BSS to those bytes and 2, and the program's data to G
-of each subtune (BINARIES.md 4.11): the program's key loop then fills the
+of each subtune (BINARIES.md 4.11): each start and the key loop fill the
 ring through the advance of the core. The ring is 4 frames ahead, 5 slots
 of S, the largest slot of the file's subtunes (BINARIES.md 2.12), where
 the call has no `-fill`, or `-fill` alone; `-fillN` sets a ring of N

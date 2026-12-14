@@ -952,7 +952,8 @@ at 16.
 2. Call the core's exit, then its init with `d0.w` = `s`; the program
    leaves init's result unread. With bit 3 of the flags set, init is
    called with the ring of 4.11, its header's frame length and G written
-   first.
+   first, and where the address init returns is 0 or above, the advance
+   is called with `d0.w` 0, which fills the ring before the first tick.
 3. *Done* (4.8) is 0, and the rows left are `rows`.
 4. Where bit 1 of the flags is set, or bit 2 is set with bit 1 of the
    shifter's resolution at $FF8260 clear and bit 1 of the sync mode at
@@ -1055,9 +1056,10 @@ PAL VBL, 49,100 and 15,729 / 65,536 MFP cycles; from Timer C, the field at
 rate (2.12). It writes G of subtune `s`, the data's word `s` - 1, to the
 header's word at 22. Init is called with `d1.l` and `d2.l` both `YMXR`,
 `a0` to `a3` -1, no callbacks, and `a4` the header; the stub keeps the
-`a0` init returns, the advance, or -1 where init reports -1. Step 4 of 4.6
-calls the advance with `d0.w` 0, which fills the ring, where the kept
-address is 0 or above. A tool reports the first condition met:
+`a0` init returns, the advance, or -1 where init reports -1. Where the
+kept address is 0 or above, step 2 of 4.7 calls the advance with `d0.w` 0,
+which fills the ring before the first tick, and step 4 of 4.6 calls it at
+each pass of the key loop. A tool reports the first condition met:
 
 | condition | reported as |
 |---|---|
