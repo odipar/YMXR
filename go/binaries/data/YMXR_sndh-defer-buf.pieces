@@ -164,7 +164,7 @@ piece synced_7 25552 25556
 piece sync_8 25556 26376
 piece synced_11 26376 26392
 piece sync_10 26392 26544
-piece synced_4 26544 28154
+piece synced_4 26544 28218
 mask 25066 effect
 mask 25068 square
 mask 25070 one
@@ -801,19 +801,19 @@ field 27574 2 effect0_1..synced3_1+1 effect0_2..countedthree3_1+2 defer0_2..sync
 field 27576 2 effect0_1..synced3_1+1 effect0_2..countedthree3_1+2 defer0_2..sync_10+1
 field 27578 2 effect0_1..synced3_1+1 effect0_2..countedthree3_1+2 defer0_2..sync_10+1
 field 27646 2 copy_5..synced3_1+1 effect0_2..countedthree3_1+2 defer0_2..sync_10+1
-field 27676 2 synced_2..sync_10-1
-field 27768 2 sync_3..sync_10-1
-field 27786 2 copy_5..synced3_1+1 effect0_2..countedthree3_1+2 defer0_2..sync_10+1
-field 27792 2 effects_9..sync_10-1
-field 27924 2 several_1..sync_10-1
-field 27942 2 effect0_1..synced3_1-1 effect0_2..countedthree3_1-2 defer0_2..sync_10-1
-field 27946 2 effects_7..synced3_1-1 effect0_2..countedthree3_1-2 defer0_2..sync_10-1
-field 27954 2 synced_6..sync_10-1
-field 27978 2 synced_6..sync_10-1
+field 27678 2 synced_2..sync_10-1
+field 27780 2 sync_3..sync_10-1
+field 27798 2 copy_5..synced3_1+1 effect0_2..countedthree3_1+2 defer0_2..sync_10+1
+field 27804 2 effects_9..sync_10-1
 field 27988 2 several_1..sync_10-1
-field 28006 2 several_1..sync_10-1
-field 28016 2 several_1..sync_10-1
-field 28034 2 effects_7..synced3_1-1 effect0_2..countedthree3_1-2 defer0_2..sync_10-1
-field 28040 2 synced_6..sync_10-1
-field 28070 2 effects_7..synced3_1-1 effect0_2..countedthree3_1-2 defer0_2..sync_10-1
-field 28080 2 synced_6..sync_10-1
+field 28006 2 effect0_1..synced3_1-1 effect0_2..countedthree3_1-2 defer0_2..sync_10-1
+field 28010 2 effects_7..synced3_1-1 effect0_2..countedthree3_1-2 defer0_2..sync_10-1
+field 28018 2 synced_6..sync_10-1
+field 28042 2 synced_6..sync_10-1
+field 28052 2 several_1..sync_10-1
+field 28070 2 several_1..sync_10-1
+field 28080 2 several_1..sync_10-1
+field 28098 2 effects_7..synced3_1-1 effect0_2..countedthree3_1-2 defer0_2..sync_10-1
+field 28104 2 synced_6..sync_10-1
+field 28134 2 effects_7..synced3_1-1 effect0_2..countedthree3_1-2 defer0_2..sync_10-1
+field 28144 2 synced_6..sync_10-1

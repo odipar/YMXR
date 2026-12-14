@@ -301,8 +301,8 @@ Thirty-two of the sixty-four, those without the lean tick, have a twin
 with `-buf` before `.bin`, assembled with the ring, `YMXR_BUFFERED=1`
 (2.12). Its flags word is the original plus 128: `YMXR_sndh-buf.bin`
 reads 132, and `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217.
-`YMXR_sndh-buf.bin` is 5,170 bytes larger than `YMXR_sndh.bin`, and
-`YMXR_sndh-defer-map-buf.bin` 16,978 bytes larger than
+`YMXR_sndh-buf.bin` is 5,232 bytes larger than `YMXR_sndh.bin`, and
+`YMXR_sndh-defer-map-buf.bin` 17,130 bytes larger than
 `YMXR_sndh-defer-map.bin`. A tool writes a buffered core linked for the
 set, or with `-carried` the whole core (LINKER.md).
 
@@ -335,15 +335,15 @@ sets effects bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 12 | 4 | `YMXS` |
 | 16 | 2 | the descriptor's version, 1 |
 | 18 | 2 | the highest bound tune version this core reads: 9, and 11 with the lookup in (2.1) |
-| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,612, 3,940 with the deferred start in, 4,872 with the lookup in, 5,016 with the lookup in and ticks that read an absolute address, 5,768 with the deferred start and the lookup in, and 5,960 with those and ticks that read an absolute address |
+| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,616, 3,944 with the deferred start in, 4,892 with the lookup in, 5,036 with the lookup in and ticks that read an absolute address, 5,788 with the deferred start and the lookup in, and 5,980 with those and ticks that read an absolute address |
 | 22 | 2 | flags, the word of 2.3 |
 | 24 | 2 | where the core's state byte is (2.4) |
 | 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in and in a buffered core, unsigned, and 0 in every other core |
 | 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
-| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of the largest slot of the ring (2.12): 600, and 632 with the deferred start in |
-| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,116, 1,188 with ticks that read an absolute address, 1,412 with the deferred start in, and 1,508 with the deferred start in and ticks that read an absolute address |
+| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of the largest slot of the ring (2.12): 602, and 634 with the deferred start in |
+| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,126, 1,198 with ticks that read an absolute address, 1,422 with the deferred start in, and 1,518 with the deferred start in and ticks that read an absolute address |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
 12 to 37 in a buffered core, and 12 to 41 in a buffered core with the
@@ -543,10 +543,10 @@ computes S, the bytes of the subtune's largest frame, from bytes 8 and
    of byte 8 that is set, an effect the tune runs: the word of the table
    below in the core's column and row i, i bits 4 to 6 of byte 8, plus 8
    where bit 7 of byte 10 is set.
-2. Where bit 7 of byte 10 is set, a tune that syncs a voice, S is 76
+2. Where bit 7 of byte 10 is set, a tune that syncs a voice, S is 78
    more, and where bit 5 is set, a claim list, 52 more.
 3. In a core with the lookup in, where bit 7 of byte 8 is set, copy
-   from frame, S is 236 more.
+   from frame, S is 244 more.
 4. Where G is other than 0, S is 48 more.
 5. S is 42 at least, the slot of the end of the tune.
 
@@ -1086,7 +1086,7 @@ A call clobbers `d0` to `d5` and `a0` to `a5` and keeps `d6`, `d7` and
 and then reads the next.
 
 **5.2 What a host provides.** The workspace: `YMXR_FIXED` bytes, 2,196 to
-2,520 by the player's switches and 3,612 to 5,960 in a buffered core
+2,520 by the player's switches and 3,616 to 5,980 in a buffered core
 (2.2), then the bound tune's field at 12 bytes, on a long. Before init the
 host keeps, and after stop restores, what the player writes (5.3): of each
 implicit timer in the claims byte, the vector, the nibble of the control

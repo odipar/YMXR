@@ -125,7 +125,7 @@ piece synced_7 20420 20424
 piece sync_8 20424 21124
 piece synced_11 21124 21140
 piece sync_10 21140 21292
-piece synced_4 21292 22756
+piece synced_4 21292 22818
 mask 19920 effect
 mask 19922 square
 mask 19924 one
@@ -661,16 +661,16 @@ field 22310 2 effect0_1..sync_10+1
 field 22312 2 effect0_1..sync_10+1
 field 22314 2 effect0_1..sync_10+1
 field 22382 2 copy_5..sync_10+1
-field 22412 2 synced_2..sync_10-1
-field 22498 2 sync_3..sync_10-1
-field 22536 2 several_1..sync_10-1
-field 22554 2 effect0_1..sync_10-1
-field 22558 2 effects_7..sync_10-1
-field 22566 2 synced_6..sync_10-1
-field 22590 2 several_1..sync_10-1
-field 22608 2 several_1..sync_10-1
-field 22618 2 several_1..sync_10-1
-field 22636 2 effects_7..sync_10-1
-field 22642 2 synced_6..sync_10-1
-field 22672 2 effects_7..sync_10-1
-field 22682 2 synced_6..sync_10-1
+field 22414 2 synced_2..sync_10-1
+field 22510 2 sync_3..sync_10-1
+field 22598 2 several_1..sync_10-1
+field 22616 2 effect0_1..sync_10-1
+field 22620 2 effects_7..sync_10-1
+field 22628 2 synced_6..sync_10-1
+field 22652 2 several_1..sync_10-1
+field 22670 2 several_1..sync_10-1
+field 22680 2 several_1..sync_10-1
+field 22698 2 effects_7..sync_10-1
+field 22704 2 synced_6..sync_10-1
+field 22734 2 effects_7..sync_10-1
+field 22744 2 synced_6..sync_10-1

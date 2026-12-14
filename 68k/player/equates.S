@@ -555,7 +555,7 @@ BS_CODE         equ     BS_NEXT+2
 ; reads the row at play (62), a count (6) and the select (6), or in a
 ; tune that syncs a voice the sync at a start in its place (16); the
 ; writes of the frame's sync, the first words of four handlers of a
-; target of a sync (40) and the sync of three voices (36); the call of
+; target of a sync (42) and the sync of three voices (36); the call of
 ; the register block before a row's claims (4) and each of the eight
 ; entries a row of the claim list can have (6); and the code's last
 ; instruction (2). The rig checks every frame against it (-advance).
@@ -571,7 +571,7 @@ FX_START        equ     62
 ;
 ; With the deferred start, an arming in place of the reset's stop, the
 ; start, the count and the select (deferred.S, ymxr_arm): ymxr_parm and
-; the vector (6), the start of a counted source of three columns at the
+; its word (6), the start of a counted source of three columns at the
 ; place, the call, the place and ymxr_pw's values (54), and ymxr_ptail's
 ; values with the test of a last-row tick near the play call (30); and a
 ; drop before a start, ymxr_pdrop's call and the installer (8).
@@ -638,9 +638,9 @@ FX_LONGEST      equ     12+FX_START+6+16+FX_DROP
 ; twelve registers that the handlers of copy from frame of four effects
 ; write (6), the aim of one effect's handler of three columns, its slots
 ; and its vector (32), and the frame values in the first words of four
-; handlers of a target of a sync (4).
+; handlers of a target of a sync (6).
                 .if     YMXR_MAP
-FX_COPY         equ     (4*8)+(14*6)+(12*6)+32+(4*4)
+FX_COPY         equ     (4*8)+(14*6)+(12*6)+32+(4*6)
                 .else
 FX_COPY         equ     0
                 .endif
@@ -648,7 +648,7 @@ FX_COPY         equ     0
 ; (#473, decision 1; buffer.S, ymxr_bnmove): a halt and a switch of each
 ; effect, a call and a word each (6).
 FX_NEAR         equ     8*6
-FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
+FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+42+36+4+(8*6)+2+FX_COPY+FX_NEAR
 
 ; A slot of a subtune (buffer.S, ymxr_bslot): FRAME_MAX's terms for the
 ; paths of the subtune's frames. SB_FRAME is BS_CODE and the
@@ -660,7 +660,7 @@ FRAME_MAX       equ     BS_CODE+(4*FX_LONGEST)+40+36+4+(8*6)+2+FX_COPY+FX_NEAR
 ; SB_END bytes at least, the frame of the end of the tune.
 SB_FRAME        equ     BS_CODE+2
 SB_END          equ     BS_CODE+4
-SB_SYNC         equ     40+36
+SB_SYNC         equ     42+36
 SB_CLAIMS       equ     4+(8*6)
 ; With the deferred start and the lookup, the window of a pending start
 ; round a remap, and round a recut with the armed handler's places; an
