@@ -762,6 +762,9 @@ final class Ticked {
     private static final int MARK_STOP = 6;
     /** The mark of a row of pass 3b until the pass of the next frame. */
     private static final int MARK_ROW = 7;
+    /** The mark of a start of a source that loops whose row resets the
+     *  timer and the place. */
+    private static final int MARK_LOOP = 8;
     /** The bit of the mark of a following whose timer has halted. */
     private static final int MARK_DONE = 0x10;
     /** The flags of a row of pass 3b: a start of the gap, a count, a
@@ -1242,11 +1245,17 @@ final class Ticked {
 
         /** A start of source s with the control byte k below 0xE0, a row
          *  of pass 3b where s plays once, of one to three columns, counted
-         *  or not: the gap (ETAKES, ymxr_mtakes). */
+         *  or not: the gap (ETAKES, ymxr_mtakes). Under MARK_LOOP a start
+         *  of a source that loops makes the mark 0. */
         void gapStart(int e, int s, int k, long n) {
             Source source = song.sources[s];
-            if (k >= 0xE0 || rec[e].mark == 0 || source == null || source.columns() == null
-                    || source.repeat() != source.rows()) {
+            if (k >= 0xE0 || rec[e].mark == 0) {
+                return;
+            }
+            if (source == null || source.columns() == null || source.repeat() != source.rows()) {
+                if (rec[e].mark == MARK_LOOP) {
+                    rec[e].mark = 0;
+                }
                 return;
             }
             timerRow(e, ROW_START | ((k & 0x80) != 0 ? k & 0xE0 : 0), n);
@@ -1262,6 +1271,26 @@ final class Ticked {
             return new long[] {0, song.rowsOf(r.first) - 1};
         }
 
+        /** The row whose tick ends a pass of the running source, and its
+         *  loop row, of a source that loops (ymxr_mend): rows 1 and 0 of
+         *  a square, row 0 of a source of one row, under a running cut 1
+         *  to 127 its L and the cut's loop row (cut.S, ymxr_xpass), and
+         *  R - 1 and RR otherwise. */
+        long[] end(Record r) {
+            if (r.shape == SQUARE) {
+                return new long[] {1, 0};
+            }
+            if (r.shape == 1) {
+                return new long[] {0, 0};
+            }
+            long rr = song.sources[r.first].repeat();
+            if (mapped && r.crun != 0) {
+                long[] fl = song.cuts[r.crun - 1];
+                return new long[] {fl[1], fl[0] <= rr && rr <= fl[1] ? rr : fl[0]};
+            }
+            return new long[] {song.rowsOf(r.first) - 1, rr};
+        }
+
         /** The timer of effect e at the play call of frame n, at a row of
          *  pass 3b (ymxr_mat): where it counts, the cycles to its next
          *  tick in FPH and FPHF, in 1 / 65,536 of a cycle, and the row
@@ -1269,7 +1298,10 @@ final class Ticked {
          *  FPH and the place in FHALT. The mark is then MARK_ROW until
          *  the pass of frame n + 1; another source's start and every
          *  mark other than 1, 3 and those of a stopped timer leave the
-         *  mark 0. */
+         *  mark 0. MARK_LOOP counts as mark 1 at a start of a source
+         *  that plays once, its place folded into the loop past the
+         *  first pass; at a row without such a start it leaves the mark
+         *  0. */
         void at(int e, int flags, long n) {
             Record r = rec[e];
             int m = r.mark & 0xFF;
@@ -1302,7 +1334,26 @@ final class Ticked {
             long p;
             long j;
             long o;
-            if (m == 1) {
+            long[] loop = {};
+            if (m == MARK_LOOP) {
+                if ((flags & ROW_START) == 0) {
+                    r.mark = 0;
+                    return;
+                }
+                long key = (long) r.sel << 16 | r.count;
+                if (key != r.key) {
+                    if ((r.sel & 7) == 0) {
+                        r.mark = 0;
+                        return;
+                    }
+                    r.key = key;
+                    r.period = periodOf(r);
+                }
+                p = r.shape >= 4 && r.shape != SQUARE ? last(r)[0] : 0;
+                loop = end(r);
+                j = loop[0] - p + 1;
+                o = 0;
+            } else if (m == 1) {
                 long[] fl;
                 if (r.shape >= 4 && r.shape != SQUARE) {
                     fl = last(r);
@@ -1332,11 +1383,12 @@ final class Ticked {
                 long t = (long) r.period * 65536;
                 long y = ra * length - o;
                 long k = y <= 0 || t == 0 ? 0 : (y - 1) / t;
-                if (y <= 0 || k < j) {
+                if (y <= 0 || k < j || m == MARK_LOOP) {
                     long phi = (k + 1) * t - y;
                     r.fph = phi >> 16;
                     r.fphf = (int) (phi & 0xFFFF);
-                    r.fhalt = p + k;
+                    r.fhalt = y <= 0 || k < j ? p + k
+                            : loop[1] + (p + k - loop[1]) % (loop[0] + 1 - loop[1]);
                     atRow(r, 1);
                     return;
                 }
@@ -1582,9 +1634,15 @@ final class Ticked {
             }
         }
 
-        /** A recut of a source the model follows, listed (ymxr_bfol). */
+        /** A recut of a source the model follows, listed (ymxr_bfol); a
+         *  recut of a source that loops makes the mark 0. */
         void follow(int e, long n) {
             Record r = rec[e];
+            if (r.mark == MARK_LOOP) {
+                r.mark = 0;
+                r.fstop = -1;
+                return;
+            }
             if ((r.mark != 1 && r.mark != 3 && r.mark != SWITCHED) || r.first != r.from) {
                 return;
             }
@@ -1671,11 +1729,18 @@ final class Ticked {
             return columns > 1 ? columns : 0;
         }
 
-        /** A start of source s (emits.S, EMARK and EHEAD). */
+        /** A start of source s (emits.S, EMARK and EHEAD; buffer.S,
+         *  ymxr_mlstart). */
         void start(int e, int s, int k, long n) {
             Record r = rec[e];
             r.first = s;
             r.shape = shape(r, s);
+            Source source = song.sources[s];
+            if (k >= 0xE0 && !song.playsOnce(s) && source != null && source.columns() != null) {
+                r.mark = MARK_LOOP;
+                r.fstart = n + 1;
+                r.from = s;
+            }
             if (song.playsOnce(s)) {
                 if (k >= 0xE0) {
                     if (mapped) {

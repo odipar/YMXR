@@ -797,6 +797,9 @@ const (
 	// markRow is the mark of a row of pass 3b until the pass of the next
 	// frame.
 	markRow = 7
+	// markLoop is the mark of a start of a source that loops whose row
+	// resets the timer and the place.
+	markLoop = 8
 	// markDone is the bit of the mark of a following whose timer has
 	// halted.
 	markDone = 0x10
@@ -1266,11 +1269,17 @@ func (f *following) controlRow(e, k int, n int64) {
 
 // gapStart is a start of source s with the control byte k below 0xE0, a row
 // of pass 3b where s plays once, of one to three columns, counted or not:
-// the gap (ETAKES, ymxr_mtakes).
+// the gap (ETAKES, ymxr_mtakes). Under markLoop a start of a source that
+// loops makes the mark 0.
 func (f *following) gapStart(e, s, k int, n int64) {
 	source := f.song.sources[s]
-	if k >= 0xE0 || f.rec[e].mark == 0 || source == nil || source.columns == nil ||
-		source.repeat != source.rows {
+	if k >= 0xE0 || f.rec[e].mark == 0 {
+		return
+	}
+	if source == nil || source.columns == nil || source.repeat != source.rows {
+		if f.rec[e].mark == markLoop {
+			f.rec[e].mark = 0
+		}
 		return
 	}
 	flags := rowStart
@@ -1290,13 +1299,37 @@ func (f *following) last(r *record) [2]int64 {
 	return [2]int64{0, int64(f.song.rowsOf(r.first) - 1)}
 }
 
+// end is the row whose tick ends a pass of the running source, and its
+// loop row, of a source that loops (ymxr_mend): rows 1 and 0 of a square,
+// row 0 of a source of one row, under a running cut 1 to 127 its L and
+// the cut's loop row (cut.S, ymxr_xpass), and R - 1 and RR otherwise.
+func (f *following) end(r *record) [2]int64 {
+	switch r.shape {
+	case shapeSquare:
+		return [2]int64{1, 0}
+	case 1:
+		return [2]int64{0, 0}
+	}
+	rr := int64(f.song.sources[r.first].repeat)
+	if f.mapped && r.crun != 0 {
+		fl := f.song.cuts[r.crun-1]
+		if fl[0] <= rr && rr <= fl[1] {
+			return [2]int64{fl[1], rr}
+		}
+		return [2]int64{fl[1], fl[0]}
+	}
+	return [2]int64{int64(f.song.rowsOf(r.first) - 1), rr}
+}
+
 // at is the timer of effect e at the play call of frame n, at a row of
 // pass 3b (ymxr_mat): where it counts, the cycles to its next tick in fph
 // and fphf, in 1 / 65,536 of a cycle, and the row that tick reads in
 // fhalt; where it is stopped, the count in fph and the place in fhalt.
 // The mark is then markRow until the pass of frame n + 1; another
 // source's start and every mark other than 1, 3 and those of a stopped
-// timer leave the mark 0.
+// timer leave the mark 0. markLoop counts as mark 1 at a start of a
+// source that plays once, its place folded into the loop past the first
+// pass; at a row without such a start it leaves the mark 0.
 func (f *following) at(e, flags int, n int64) {
 	r := f.rec[e]
 	m := r.mark & 0xFF
@@ -1326,7 +1359,27 @@ func (f *following) at(e, flags int, n int64) {
 		}
 	}
 	var p, j, o int64
+	var loop *[2]int64
 	switch m {
+	case markLoop:
+		if flags&rowStart == 0 {
+			r.mark = 0
+			return
+		}
+		if key := int64(r.sel)<<16 | int64(r.count); key != r.key {
+			if r.sel&7 == 0 {
+				r.mark = 0
+				return
+			}
+			r.key = key
+			r.period = periodOf(r)
+		}
+		if r.shape >= 4 && r.shape != shapeSquare {
+			p = f.last(r)[0]
+		}
+		ends := f.end(r)
+		loop = &ends
+		j = ends[0] - p + 1
 	case 1:
 		var fl [2]int64
 		if r.shape >= 4 && r.shape != shapeSquare {
@@ -1359,11 +1412,14 @@ func (f *following) at(e, flags int, n int64) {
 		if y > 0 && t != 0 {
 			k = (y - 1) / t
 		}
-		if y <= 0 || k < j {
+		if y <= 0 || k < j || loop != nil {
 			phi := (k+1)*t - y
 			r.fph = phi >> 16
 			r.fphf = int(phi & 0xFFFF)
 			r.fhalt = p + k
+			if y > 0 && k >= j {
+				r.fhalt = loop[1] + (p+k-loop[1])%(loop[0]+1-loop[1])
+			}
 			f.atRow(r, 1)
 			return
 		}
@@ -1603,9 +1659,15 @@ func (f *following) stop(e int, n int64) {
 	}
 }
 
-// follow lists a recut of a source the model follows (ymxr_bfol).
+// follow lists a recut of a source the model follows (ymxr_bfol); a
+// recut of a source that loops makes the mark 0.
 func (f *following) follow(e int, n int64) {
 	r := f.rec[e]
+	if r.mark == markLoop {
+		r.mark = 0
+		r.fstop = -1
+		return
+	}
 	if (r.mark != 1 && r.mark != 3 && r.mark != markSwitched) || r.first != r.from {
 		return
 	}
@@ -1709,12 +1771,18 @@ func (f *following) shapeOf(r *record, s int) int {
 	return 0
 }
 
-// start is a start of source s (emits.S, EMARK and EHEAD).
+// start is a start of source s (emits.S, EMARK and EHEAD; buffer.S,
+// ymxr_mlstart).
 func (f *following) start(e, s, k int, n int64) {
 	r := f.rec[e]
 	r.first = s
 	r.shape = f.shapeOf(r, s)
 	if !f.song.playsOnce(s) {
+		if one := f.song.sources[s]; k >= 0xE0 && one != nil && one.columns != nil {
+			r.mark = markLoop
+			r.fstart = n + 1
+			r.from = s
+		}
 		return
 	}
 	switch {

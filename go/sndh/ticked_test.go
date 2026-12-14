@@ -58,6 +58,11 @@ var probeReads = []int{250, 250, 250, 250, 500, 500, 500, 750, 500, 500, 500, 75
 // answers otherwise, on Timer A, one every 12 frames after it.
 const warnedReads, warnedFirst = 750, 3
 
+// loopReads is the rig's reads of a select in s12 and s2, a remap and a select
+// after the halt of a start without the place's reset, after a source that
+// loops and after no source.
+var loopReads = []int{750, 500}
+
 // copyReads is the rig's reads of a select in c4, c4p and c4b, copy from
 // frame beside a deferred start.
 var copyReads = []int{500, 250, 1000}
@@ -218,10 +223,11 @@ func TestARecutOfAStartTheModelHasNotReadWarnsOfNoRead(t *testing.T) {
 	}
 }
 
-// A remap after the halt of a start of a source that plays once after a
-// source that loops, whose place the model does not count (w1): the start
-// leaves the place as it is, the model does not follow it, and the frame
-// code's read of the select remains in the warning.
+// A remap after the halt of a start of a source that plays once whose row
+// leaves the place as it is, after a source that loops and a row that writes
+// the count alone (w1): a row that writes the count alone ends the model's
+// count, the model does not follow the start, and the frame code's read of the
+// select remains in the warning.
 func TestARemapAfterAStartTheModelDoesNotFollowWarns(t *testing.T) {
 	tunes := tickedTunes(t, "warned.json")
 	if len(tunes) != 1 {
@@ -231,6 +237,27 @@ func TestARemapAfterAStartTheModelDoesNotFollowWarns(t *testing.T) {
 	if run.Reads != warnedReads || !reflect.DeepEqual(run.Otherwise, everyTwelfth(warnedFirst)) {
 		t.Errorf("w1: %d reads, %d otherwise; the rig's %d, %d otherwise", run.Reads,
 			len(run.Otherwise), warnedReads, len(everyTwelfth(warnedFirst)))
+	}
+}
+
+// A start of a source that plays once whose row leaves the place as it is,
+// after a start of a source that loops whose row resets the timer and the
+// place (s12): the model counts the place of the loop from its start and
+// follows the start (buffer.S, ymxr_mlstart); s2 has the same start after no
+// source.
+func TestAStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
+	t *testing.T) {
+	tunes := tickedTunes(t, "loops.json")
+	if len(tunes) != len(loopReads) {
+		t.Fatalf("%d tunes of s12 and s2", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		named := []string{"s12", "s2"}[i]
+		if run.Reads != loopReads[i] || len(run.Otherwise) != 0 {
+			t.Errorf("%s: %d reads, %d otherwise; the rig's %d, 0 otherwise", named,
+				run.Reads, len(run.Otherwise), loopReads[i])
+		}
 	}
 }
 

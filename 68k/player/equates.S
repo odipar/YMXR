@@ -419,10 +419,19 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; start's recuts instead (ymxr_bxsel): FX_XN XN_LIST plus the entries,
 ; FX_FSTART s + 1, FX_FROM the first row and FX_XR the start's cut, and
 ; the resolve computes T first.
+; MARK_LOOP is a start of a source that loops whose row resets the timer
+; and the place (buffer.S, ymxr_mlstart): FX_FSTART s + 1, s the frame of
+; the start, and FX_FROM the source's first row; tick 1 reads row P, as
+; under FX_MARK 1. A start of a source that plays once whose row leaves
+; the place as it is is a row of pass 3b, and the model reads the place
+; there, folded into the loop (ymxr_mat). A row that writes the timer
+; without a start, a start of a source that loops whose control byte is
+; below $E0, and a recut make FX_MARK 0 (ymxr_mtakes).
 MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
 MARK_STOP       equ     6
 MARK_ROW        equ     7
+MARK_LOOP       equ     8
 MARK_DONE       equ     $10
 ROW_START       equ     8
 ROW_COUNT       equ     $10

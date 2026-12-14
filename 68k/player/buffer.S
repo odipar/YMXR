@@ -1149,15 +1149,17 @@ ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
 .out:           rts
 
 ; A start of source d1, the control byte d2 below $E0, on the record a3
-; whose FX_MARK is not 0 (emits.S, ETAKES; ymxr_banchor): where the
-; source plays once, its loop cell 0, the gap, a row of pass 3b with the
-; flags ROW_START and, where the row sets the control column, its bits 7
-; to 5 (ymxr_mtake). A source of two or three columns, or a counted one,
-; has a tag of -3 to -7 in the loop cell's place and its loop cell in
-; WS_WIDE (init.S); copy from frame's tag is -8, in the core with the
-; lookup (copy.S). With the lookup a start of another source whose row
-; leaves the select as it is ends the list of recuts with the select the
-; list resolves (ymxr_bres). d0 clobbered.
+; whose FX_MARK is not 0 (emits.S, ETAKES; ymxr_banchor): where the source
+; plays once, its loop cell 0, the gap, a row of pass 3b with the flags
+; ROW_START and, where the row sets the control column, its bits 7 to 5
+; (ymxr_mtake). A source of two or three columns, or a counted one, has a
+; tag of -3 to -7 in the loop cell's place and its loop cell in WS_WIDE
+; (init.S); copy from frame's tag is -8, in the core with the lookup
+; (copy.S). Under MARK_LOOP a start of a source that loops makes FX_MARK
+; 0: the model counts the place from a start that resets the timer and the
+; place alone (ymxr_mlstart). With the lookup a start of another source
+; whose row leaves the select as it is ends the list of recuts with the
+; select the list resolves (ymxr_bres). d0 clobbered.
 ymxr_mtakes:    move.w  d1,d0
                 lsl.w   #3,d0
                 tst.l   WS_SOURCES-4(a0,d0.w)   ; the loop cell, or a tag
@@ -1178,7 +1180,8 @@ ymxr_mtakes:    move.w  d1,d0
                 and.b   d2,d0
                 or.b    #ROW_START,d0
                 bra.w   ymxr_mtake
-.other:
+.other:         cmp.b   #MARK_LOOP,FX_MARK(a3)
+                beq.s   .end
                 .if     YMXR_MAP
                 tst.b   d2
                 bmi.s   .back
@@ -1186,6 +1189,8 @@ ymxr_mtakes:    move.w  d1,d0
                 beq.w   ymxr_bres
                 .endif
 .back:          rts
+.end:           clr.b   FX_MARK(a3)
+                rts
 
 ; The timer of the record a3 at the play call of frame r, the frame being
 ; prepared, d0.b the row's flags. With the lookup a list resolves first
@@ -1196,13 +1201,19 @@ ymxr_mtakes:    move.w  d1,d0
 ; WS_EARLY is set FX_FSTOP, and R - 1 otherwise. A following of FX_MARK
 ; 3 counts from frame a, FX_FSTART a + 1, tick i O + i T past its play
 ; call, O FX_FPH and FX_FPHF, J -FX_FSTOP and P the row that stops the
-; timer less J, plus 1 (ymxr_mlast). k is the ticks before frame r's
-; play call, Y over T rounded up less 1, Y = (r - a) L - O, or 0 where Y
-; is 0 or less. Where k is below J the timer counts: the next tick is
-; phi past the play call, T - (Y mod T) or T - Y where k is 0, and reads
-; row P + k, in FX_FPH and FX_FPHF and in FX_FHALT; FX_ROWF bit 0 set.
-; Where the following has halted (MARK_DONE) or k is J or more, the
-; timer is stopped at row P + J - 1 with the count, FX_FPH, of FX_KEY;
+; timer less J, plus 1 (ymxr_mlast). A start of a source that loops,
+; MARK_LOOP, counts as FX_MARK 1, with T of the record's select and count
+; and J the ticks to E, the row whose tick ends a pass (ymxr_mend), at a
+; start of a source that plays once (ROW_START); a row without one makes
+; FX_MARK 0. k is the ticks before frame r's play call, Y over T rounded
+; up less 1, Y = (r - a) L - O, or 0 where Y is 0 or less. Where k is
+; below J the timer counts: the next tick is phi past the play call, T -
+; (Y mod T) or T - Y where k is 0, and reads row P + k, in FX_FPH and
+; FX_FPHF and in FX_FHALT; FX_ROWF bit 0 set. Under MARK_LOOP a k of J or
+; more is a later pass: the row is P + k past RR modulo the loop's rows,
+; E + 1 - RR, plus RR (ymxr_rem). Where the following has halted
+; (MARK_DONE) or k is J or more, the timer is stopped at row P + J - 1
+; with the count, FX_FPH, of FX_KEY;
 ; under MARK_STOP at the place and the count a row left. A stop of a
 ; stopped timer leaves the record as it is. Another source's start, a
 ; following of 65,536 frames or more, and every other mark, a switch's
@@ -1232,7 +1243,7 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
 .live:          cmp.b   #1,d0
                 beq.s   .one
                 cmp.b   #3,d0
-                bne.w   .off
+                bne.w   .loop
                 move.l  FX_FSTOP(a3),d6         ; J
                 neg.l   d6
                 bsr.w   ymxr_mlast
@@ -1295,9 +1306,9 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
                 clr.w   d0
                 swap    d0
                 cmp.l   d6,d3
-                bcc.s   .halted
+                bcc.w   .past
                 add.l   d3,d5                   ; p = P + k
-                sub.l   d0,d4
+.phi:           sub.l   d0,d4
                 subq.l  #1,d4                   ; phi
                 neg.w   d2
                 bra.s   .run
@@ -1333,6 +1344,54 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
 .back:          rts
 .off:           clr.b   FX_MARK(a3)
                 rts
+.loop:          cmp.b   #MARK_LOOP,d0
+                bne.s   .off
+                btst    #3,d7                   ; ROW_START
+                beq.s   .off
+                move.l  (a3),d1                 ; T of the select and the
+                and.l   #$FFFF00,d1             ; count, as at ymxr_mone
+                cmp.l   FX_KEY(a3),d1
+                beq.s   .lp
+                moveq   #7,d0
+                and.b   FX_SELECT(a3),d0
+                beq.s   .off                    ; the timer stopped
+                move.l  d1,FX_KEY(a3)
+                moveq   #-1,d1                  ; none yet
+                move.l  d1,FX_RLIM(a3)
+                move.l  d1,FX_RQ(a3)
+                add.w   d0,d0
+                lea     ymxr_mpre-2(pc),a1
+                move.w  (a1,d0.w),d0            ; the prescaler
+                moveq   #0,d1
+                move.b  FX_COUNT(a3),d1         ; the count, 0 for 256
+                bne.s   .lc
+                move.w  #256,d1
+.lc:            mulu    d1,d0
+                move.w  d0,FX_T(a3)
+.lp:            moveq   #0,d5                   ; P, as under FX_MARK 1
+                cmp.b   #4,FX_SHAPE(a3)
+                blt.s   .le
+                bsr.w   ymxr_mlast
+                move.l  d0,d5
+.le:            movea.l a3,a2
+                bsr.w   ymxr_mend               ; E, and RR into a2
+                movea.l d1,a2
+                move.l  d0,d1
+                bra.w   .j
+.past:          cmp.b   #MARK_LOOP,FX_MARK(a3)
+                bne.w   .halted
+                movem.l d0/d4,-(sp)             ; a later pass: P + k past
+                add.l   d5,d3                   ; RR modulo E + 1 - RR, E
+                add.l   d6,d5                   ; P + J - 1
+                move.l  a2,d4
+                sub.l   d4,d3
+                sub.l   d4,d5
+                move.l  d5,d4
+                bsr.w   ymxr_rem
+                add.l   a2,d3
+                move.l  d3,d5                   ; p
+                movem.l (sp)+,d0/d4
+                bra.w   .phi
 
 ; Row F of the running cut in d0 and the row that stops the timer in d1:
 ; under a cut 1 to 127 on shapes 4 to 10 the cut's F and L; otherwise 0
@@ -2884,6 +2943,8 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
 .back:          move.l  a4,d4
                 rts
 
+                .endif
+
 ; The running source of the record a2: in d0 the row whose tick ends it,
 ; and in d1 RR, R where the source plays once (RR at R). A square ends at
 ; row 1, its marker, and a source of one row at each tick; every other at
@@ -2931,6 +2992,8 @@ ymxr_mend:      movea.l FX_FIRST(a2),a1
                 moveq   #0,d1
 .loop:          subq.l  #1,d0                   ; R - 1
                 rts
+
+                .if     YMXR_DEFER
 
 ; The first tick that reads E, the last row of a source that repeats, at
 ; or after a time D cycles past such a tick (ymxr_mpf, ymxr_bnarm): d0.l
@@ -3018,10 +3081,15 @@ ymxr_mq:        moveq   #0,d0
 ; clear, and where FX_MARK is not 0 the gap and the end of a list of
 ; recuts follow (ymxr_mtakes). The start's path writes bank 0 into
 ; FX_BBANK once its writes are appended, which read the running handler's
-; bank. d0 clobbered.
+; bank. A start that sets the anchor goes on at ymxr_mlstart. d0
+; clobbered.
 ymxr_banchor:   cmp.b   #$E0,d2
-                bcs.s   .off
-                move.l  WS_LEFT(a0),d0          ; n: minus the frames to the
+                bcc.s   .on
+                sf      FX_AOK(a3)
+                tst.b   FX_MARK(a3)
+                bne.w   ymxr_mtakes
+                rts
+.on:            move.l  WS_LEFT(a0),d0          ; n: minus the frames to the
                 swap    d0                      ; next event, the low 24 bits
                 ext.w   d0                      ; with the sign of bit 23
                 swap    d0
@@ -3042,15 +3110,32 @@ ymxr_banchor:   cmp.b   #$E0,d2
                 .endif
                 move.l  d0,FX_AR(a3)
                 st      FX_AOK(a3)
-                .if     YMXR_DEFER
                 sf      FX_APASS(a3)
                 .endif
-                rts
-.off:           sf      FX_AOK(a3)
-                tst.b   FX_MARK(a3)
-                bne.w   ymxr_mtakes
-                rts
+
+; A start of source d1 whose control byte d2 is $E0 or more, on the
+; record a3 (emits.S, ETAKES; ymxr_banchor): the model counts the place
+; of a source that loops from the start, FX_MARK MARK_LOOP, FX_FROM the
+; source's first row and FX_FSTART s + 1, s the frame (equates.S). The
+; start of a source that plays once writes its mark after it (EMARK); a
+; start of copy from frame, whose tag is -8, leaves the record as it is.
+; d0 clobbered.
+ymxr_mlstart:   move.w  d1,d0
+                lsl.w   #3,d0
+                .if     YMXR_MAP
+                cmp.l   #-7,WS_SOURCES-4(a0,d0.w)
+                blt.s   .out                    ; copy from frame (3.1.7)
                 .endif
+                move.l  WS_SOURCES-8(a0,d0.w),FX_FROM(a3)
+                move.b  #MARK_LOOP,FX_MARK(a3)
+                move.l  WS_LEFT(a0),d0          ; s: minus the frames to the
+                swap    d0                      ; next event, the low 24 bits
+                ext.w   d0                      ; with the sign of bit 23
+                swap    d0
+                add.l   WS_NEXT(a0),d0
+                addq.l  #1,d0
+                move.l  d0,FX_FSTART(a3)
+.out:           rts
 
 ; The near rule (#473, decision 1), for an event D cycles past a play
 ; call, D in d0.l, and q, D over L rounded down, in d3.l. Where G is 0
@@ -3745,12 +3830,15 @@ XC_FAR          equ     (FX_XC+XN_MOST-1)>127
 ; FX_XR $FF. A first recut 65,536 frames or more past the start ends the
 ; following, FX_MARK 0, and the select keeps its value. A later entry is
 ; a recut whose writer reads the timer at play (BTEST), which ymxr_bxsel
-; appends where the list has room. a3 the record; d0, d1 and a4
+; appends where the list has room. A recut of a source that loops,
+; MARK_LOOP, makes FX_MARK 0 (ymxr_mlstart). a3 the record; d0, d1 and a4
 ; clobbered.
 ymxr_bfol:      move.b  FX_MARK(a3),d0
                 ble.s   .out                    ; a start's control byte
                 cmp.b   #MARK_RECUTS,d0
                 beq.s   .out                    ; listed (ymxr_bxsel)
+                cmp.b   #MARK_LOOP,d0
+                beq.s   .end
                 cmp.b   #MARK_STOP,d0           ; stopped, halted, or a row
                 bcc.s   .out                    ; of pass 3b (ymxr_mnew)
                 movea.l FX_FIRST(a3),a4
@@ -3775,7 +3863,7 @@ ymxr_bfol:      move.b  FX_MARK(a3),d0
                 XDAY                            ; d1 the frame less s
                 cmp.l   #65535,d1
                 bls.s   .first
-                clr.b   FX_MARK(a3)             ; the following ends
+.end:           clr.b   FX_MARK(a3)             ; the following ends
                 st      FX_FSTOP(a3)
                 rts
 .first:         subq.b  #1,d0
@@ -5882,7 +5970,6 @@ ymxr_bkind:     move.w  d7,d5
 ; + 1 where the source plays once (cut.S, ymxr_xpass). It comes here,
 ; nearer cut.S, since the build pads each piece by 512 bytes to cut a
 ; core's table, and a bsr.w across the pad reaches 32,255 bytes at most.
-                .if     YMXR_DEFER
 ymxr_mcut:      movem.l d3/d6/a3-a4,-(sp)
                 movea.l a2,a3
                 bsr.w   ymxr_xhead              ; a4 the source's first row
@@ -5897,7 +5984,6 @@ ymxr_mcut:      movem.l d3/d6/a3-a4,-(sp)
                 addq.l  #1,d1
 .rr:            movem.l (sp)+,d3/d6/a3-a4
                 rts
-                .endif
 
 ; The rows of a start through a mapping under the running cut out of the
 ; source a4: F and L in d0 and d1 (ymxr_xcut), the loop row in d3

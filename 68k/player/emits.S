@@ -177,14 +177,19 @@
 ; reads the timer at the row's frame, and with the lookup a start that
 ; leaves the select as it is ends the list of recuts. The control byte
 ; comes first: a start of $E0 or more resets the timer and the place,
-; and its EMARK reads it. a3 and d0 clobbered.
+; the model counts the place of a source that loops from it
+; (ymxr_mlstart), and the EMARK of a source that plays once reads it. a3
+; and d0 clobbered.
                 .macro  ETAKES  fx
                 cmp.b   #$E0,d2
-                bcc.s   .e\~
+                bcc.s   .l\~
                 tst.b   \fx+FX_MARK(a0)
                 beq.s   .e\~
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtakes
+                bra.s   .e\~
+.l\~:           lea     \fx(a0),a3
+                bsr.w   ymxr_mlstart
 .e\~:
                 .endm
 
