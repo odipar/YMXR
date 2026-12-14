@@ -346,8 +346,9 @@ ymxr_lcalls:    dc.w    ymxr_tick3_lcall-ymxr_frame+2,ymxr_tick2_lcall-ymxr_fram
 ; frame values and its tag -8; bit 2 of d5, a tag among the sources, so
 ; each effect's start keeps the test of the shapes; and those calls aimed
 ; here. A set inits one loaded copy for each subtune, so each write is
-; made on every init. a6 the workspace; d5 the bits of the shapes. Every
-; other register kept.
+; made on every init; with the deferred start, in each handler of copy
+; from frame, the address of its effect's pass count (ticks.S, PASSEND).
+; a6 the workspace; d5 the bits of the shapes. Every other register kept.
 ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 lea     ymxr_xback(pc),a1
                 moveq   #4-1,d0
@@ -360,6 +361,17 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 moveq   #4-1,d0                 ; the owners, the aimed and
 .cl:            clr.l   (a1)+                   ; those to test
                 dbra    d0,.cl
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                lea     ymxr_cx0_pass+2(pc),a1  ; in each handler, the
+                moveq   #0,d1                   ; address of its effect's
+.np:            move.w  d1,d0                   ; pass count
+                bsr.w   ymxr_npass
+                move.l  a3,(a1)
+                lea     CX_SIZE(a1),a1
+                addq.w  #1,d1
+                cmp.w   #4,d1
+                bne.s   .np
+                .endif
                 lea     ymxr_regs(pc),a1
                 .if     YMXR_BUFFERED
                 move.l  #$47EA0000|BS_WORDS,(a1) ; lea BS_WORDS(a2),a3, the
@@ -460,7 +472,12 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 .if     YMXR_NEST
                 move.w  #$2500,sr
                 .endif
-                COUNT   PERF_ONEROW,PERF_DROP
+                .if     YMXR_BUFFERED&YMXR_DEFER
+; Each tick ends a pass, as at the counted handler, and adds 1 to the
+; effect's pass count (ticks.S, PASSEND), whose address init writes.
+\{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
+                .endif
+                COUNT   PERF_ONEROW+PERF_PASSI,PERF_DROP
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif

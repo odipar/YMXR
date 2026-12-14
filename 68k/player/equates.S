@@ -44,6 +44,19 @@ PERF_SWITCH     equ     150     ; the marker, a pending start performed
 ; paths that write a row's value, and an end of interrupt on all five.
 PERF_DROP       equ     16*YMXR_NEST
 PERF_END        equ     16*(1-YMXR_AEOI)
+; With the deferred start in a buffered core, the end of a pass adds 1 to
+; the effect's pass count (ticks.S, PASSEND), and a branch to the tail
+; that adds it: 30 cycles on the loop's path and the halt's, and the
+; tail's drop of the level (PERF_DROP). The handler of copy from frame
+; adds 20 on every tick, and a square 10 on a tick of row 0 and 28 on one
+; of row 1, which the monitor counts as 20 on each.
+                .if     YMXR_BUFFERED&YMXR_DEFER
+PERF_PASS       equ     30
+PERF_PASSI      equ     20
+                .else
+PERF_PASS       equ     0
+PERF_PASSI      equ     0
+                .endif
 
 ; The bound tune (BINARIES.md).
 TF_VERSION      equ     4
@@ -234,6 +247,7 @@ FX_XR           equ     183
 FX_FPH          equ     184
 FX_FPHF         equ     188
 FX_ROWF         equ     190
+FX_APASS        equ     191
 FX_SIZE         equ     192
 WS_TRANS        equ     2824
 WS_BASE         equ     2828
@@ -328,6 +342,7 @@ FX_FSTART       equ     114
 FX_FPH          equ     118
 FX_FPHF         equ     122
 FX_ROWF         equ     124
+FX_APASS        equ     125
 FX_SIZE         equ     126
 WS_BASE         equ     2560
                 .else
@@ -443,6 +458,10 @@ FX_RQ           equ     FX_MODEL+24
 ; that advance, then $FF, or $FE where the model cannot predict the
 ; switch and the start stays pending; the pass of frame FX_PF makes the
 ; record the armed start's and clears FX_PENDING (buffer.S, ymxr_mperf).
+; FX_APASS is the effect's pass count (WS_NPASS) after tick 0, modulo
+; 256: 0 at a start that sets the anchor and at the switch, which set the
+; count to 0, and the passes that end at the ticks an anchor's move
+; passes over added (ymxr_mpfs).
                 .if     YMXR_MAP
 FX_AS           equ     FX_ANCHOR
 FX_AO           equ     FX_ANCHOR+4
@@ -682,23 +701,30 @@ SB_ARML         equ     0
 ; the tune; the model's figures (buffer.S, ymxr_mfol): the fraction of a
 ; frame's length in 1/65,536 of a cycle; L as a word where it is a whole
 ; number of cycles below 65,536, and 0 otherwise; a byte set where a
-; source that plays once has a marker before its last row; a spare byte;
-; a frame's length in MFP cycles; the frame of the next event; minus the
-; frames to that frame, in the low 24 bits of a long, whose high byte is
-; $FF, plus 2 for each start the next advance reads and 1 where the count
-; reaches the event; the figures of an event near the start of a frame
-; (#473, decision 1; buffer.S, ymxr_mnear): G in MFP cycles, the header's
-; word at 22; a spare word; the tests of the frame being prepared, bit e
-; a halt of effect e and bit 4 + e its switch; the halts and the switches
-; the model put near the start of their frame, bit e effect e; the
-; effects whose cell writes the timer or the vector after the first test
-; of the frame being prepared, bit e effect e (#473, decision 28;
-; ymxr_bnset); the acts of the tests and the armings that perform their
-; start at play, a count each, which the play call adds to; the effects
+; source that plays once has a marker before its last row; the effects
 ; whose deferred start the player without the ring keeps pending, bit e
 ; effect e, from the arming to the effect's first row after the switch
-; (buffer.S, ymxr_bcxon); a spare byte; and the ring of two slots behind
-; the header of the workspace.
+; (buffer.S, ymxr_bcxon); a frame's length in MFP cycles; the frame of
+; the next event; minus the frames to that frame, in the low 24 bits of a
+; long, whose high byte is $FF, plus 2 for each start the next advance
+; reads and 1 where the count reaches the event; the figures of an event
+; near the start of a frame (#473, decision 1; buffer.S, ymxr_mnear): G
+; in MFP cycles, the header's word at 22; two of the pass counts; the
+; tests of the frame being prepared, bit e a halt of effect e and bit 4 +
+; e its switch; the halts and the switches the model put near the start
+; of their frame, bit e effect e; the effects whose cell writes the timer
+; or the vector after the first test of the frame being prepared, bit e
+; effect e (#473, decision 28; ymxr_bnset); the acts of the tests and
+; the armings that perform their start at play, a count each, which the
+; play call adds to; the other two pass counts; and the ring of two slots
+; behind the header of the workspace.
+;
+; A pass count is a byte an effect, which the end of each pass adds 1 to
+; and each start sets to 0 (ticks.S, PASSEND), at WS_NPASS plus bits 5
+; and 2 of the effect's vector as bits 3 and 0, (vector >> 2) & 9: 9 for
+; effect 0 at $134, 0 for effect 1 at $110, 8 for effect 2 at $120 and 1
+; for effect 3 at $114, so a writer that has the vector's address
+; reaches the count without a table.
 WS_BUF          equ     WS_BASE+CL_SIZE
 BF_HEAD         equ     0
 BF_CLAIMS       equ     24
@@ -706,19 +732,23 @@ BF_ENDED        equ     25
 BF_LF           equ     26
 BF_LW           equ     28
 BF_EARLY        equ     30
+BF_XPEND        equ     31
 BF_L            equ     32
 BF_NEXT         equ     36
 BF_LEFT         equ     40
 BF_G            equ     44
+BF_NPASS        equ     46              ; and 47, 54 and 55
 BF_NEARM        equ     48
 BF_NEARH        equ     49
 BF_NEARS        equ     50
 BF_NEARW        equ     51
 BF_NACT         equ     52
 BF_NARM         equ     53
-BF_XPEND        equ     54
 BF_RING         equ     56
 BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
+                .if     ((BF_NPASS+2)<>BF_NEARM)|((BF_NARM+1)<>(BF_NPASS+8))|((BF_NPASS+10)<>BF_RING)
+                .error  "the pass counts are apart from the bytes they are at"
+                .endif
 WS_LF           equ     WS_BUF+BF_LF
 WS_L            equ     WS_BUF+BF_L
 WS_NEXT         equ     WS_BUF+BF_NEXT
@@ -733,6 +763,7 @@ WS_NEARW        equ     WS_BUF+BF_NEARW
 WS_NACT         equ     WS_BUF+BF_NACT
 WS_NARM         equ     WS_BUF+BF_NARM
 WS_XPEND        equ     WS_BUF+BF_XPEND
+WS_NPASS        equ     WS_BUF+BF_NPASS
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE

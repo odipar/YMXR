@@ -205,6 +205,31 @@
                 .endif
                 .endm
 
+; The end of a path that ends a pass, the loop's or the halt's, which
+; COUNT counts as \cycles. With the deferred start in a buffered core, a
+; branch to the pass tail of the effect \inst in this bank, the general
+; handler's (TICK), which adds 1 to the effect's pass count before its
+; end of interrupt, so ymxr_ptailn reads whether the tick that ends the
+; running pass has come (buffer.S). A label of the second bank is past
+; ymxr_bank1, and the handlers of the first come before it. Otherwise
+; the end of interrupt, and the rte at \at.
+                .macro  PASSEND inst,eoi,eoir,at,cycles
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                COUNT   \cycles+PERF_PASS,PERF_DROP
+                .if     ^^defined ymxr_bank1
+                bra.w   \{inst}_pass1
+                .else
+                bra.w   \{inst}_pass0
+                .endif
+                .else
+                COUNT   \cycles,0
+                .if     YMXR_AEOI=0
+                move.b  #\eoi,\eoir.w
+                .endif
+                RETURN  \at
+                .endif
+                .endm
+
 ; A tick (SPEC.md 5): the place's row to the target, the place advanced;
 ; on the marker, the place to row RR, or the timer stopped. No register
 ; is used: the place is the write's operand, stepped in place. The
@@ -246,6 +271,38 @@
                 .else                           ; place's address
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                COUNT   PERF_LOOP+PERF_PASS,PERF_DROP
+                bra.w   \{name}_pass            ; as every kind's (PASSEND)
+\{name}_halt:   andi.b  #\keep,\ctrl.w
+                move.b  #255-(1<<\bit),(\ier+4).w ; and the latched tick
+                                                ; dropped, as below
+                COUNT   PERF_STOP+PERF_PASS,PERF_DROP
+; The effect's pass tail in this bank, which the halt above and every
+; other handler of the effect reach at the end of a pass (PASSEND): the
+; level dropped as the step's path drops it, where init writes the drop
+; or two nops; then 1 added to the effect's pass count, a byte of
+; WS_NPASS whose address init writes, and the end of interrupt. Every
+; write to the chip comes before the tail, and the in-service bit masks
+; this timer and every lower one until the end of interrupt, so a tick
+; of a higher timer can nest in the tail, where without the drop it
+; comes after the rte. A tick of another effect leaves this count as it
+; is.
+                .if     ^^defined ymxr_bank1
+\{inst}_pass1:
+                .else
+\{inst}_pass0:
+                .endif
+\{name}_pass:
+                .if     YMXR_NEST
+\{name}_psr:    move.w  #$2500,sr
+                .endif
+\{name}_padd:   addq.b  #1,($12345678).l        ; +2 the pass count's address
+                .if     YMXR_AEOI=0
+                move.b  #\eoi,\eoir.w
+                .endif
+                RETURN  \{name}_x2
+                .else
                 COUNT   PERF_LOOP,0
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -263,6 +320,7 @@
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x3
+                .endif
                 .if     YMXR_DEFER
 ; A start pending on the timer writes one word at the head of the last
 ; row's path, a bra.s here, so the source ends at its last row and the
@@ -322,18 +380,10 @@
                 .else                           ; place's address
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
-                COUNT   PERF_LOOP,0
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x2
+                PASSEND \inst,\eoi,\eoir,\{name}_x2,PERF_LOOP
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
-                COUNT   PERF_STOP,0
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x3
+                PASSEND \inst,\eoi,\eoir,\{name}_x3,PERF_STOP
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
@@ -546,18 +596,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_loop3:  move.l  #0,($12345678).l
                 .endif
                 .endif
-\{name}_lend:   COUNT   PERF_LOOP,0
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x2
+\{name}_lend:   PASSEND \inst,\eoi,\eoir,\{name}_x2,PERF_LOOP
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
-                COUNT   PERF_STOP,0
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x3
+                PASSEND \inst,\eoi,\eoir,\{name}_x3,PERF_STOP
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
@@ -583,7 +625,13 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 move.w  #$2500,sr
                 .endif
 \{name}_tog:    eori.b  #$0F,($12345678).l      ; +3 the two rows' difference,
-\{name}_after:  COUNT   PERF_SQ,PERF_DROP       ; +4 the row's address
+                .if     YMXR_BUFFERED&YMXR_DEFER ; +4 the row's address
+; Row 0 next, bit 7 clear: the tick wrote row 1, the end of a pass, and
+; adds 1 to the effect's pass count, whose address init writes (PASSEND).
+                bmi.s   \{name}_after
+\{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
+                .endif
+\{name}_after:  COUNT   PERF_SQ+PERF_PASSI,PERF_DROP
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -618,14 +666,19 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_NEST
                 move.w  #$2500,sr
                 .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                PASSEND \inst,\eoi,\eoir,\{name}_x1,PERF_ONEROW+PERF_DROP
+                .else
                 COUNT   PERF_ONEROW,PERF_DROP
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
+                .endif
                 .if     YMXR_DEFER
 ; A start pending on the timer writes a bra.s here over the first word
-; after the row's write: the one row is the last (SPEC.md 4.8).
+; after the row's write: the one row is the last (SPEC.md 4.8), and each
+; tick ends a pass.
 \{name}_hook:   bra.w   \inst
                 .endif
                 .endm
@@ -673,9 +726,14 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_DEFER
 \{p}_HOOK       equ     \{name}_hook-\name
                 .endif
-\{p}_X1         equ     \{name}_x1-\name     ; the three ends
+\{p}_X1         equ     \{name}_x1-\name     ; the three ends, of which
+                .if     YMXR_BUFFERED&YMXR_DEFER ; the loop's and the halt's
+\{p}_X2         equ     \{p}_X1              ; are the tail's (PASSEND),
+\{p}_X3         equ     \{p}_X1              ; and the list names the
+                .else                           ; first three times
 \{p}_X2         equ     \{name}_x2-\name
 \{p}_X3         equ     \{name}_x3-\name
+                .endif
                 .endm
 
 ; An effect's installer, which the hook of 4.8 branches to at the tick
@@ -687,6 +745,11 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; register lands between the read and the write of it.
                 .macro  INSTALL name,ctrl,data,keep,ier,bit,shift,shared,vector,eoi,eoir
 \name:
+                .if     YMXR_BUFFERED
+; The effect's pass count to 0, the start's (PASSEND); init writes its
+; address.
+\{name}_zero:   clr.b   ($12345678).l           ; +2 the pass count's address
+                .endif
 \{name}_back:   move.w  #$4E71,($12345678).l    ; +2 the word, +4 its address
 \{name}_skip:   bra.s   \{name}_run             ; a nop where the start sets
                 andi.b  #\keep,\ctrl.w          ; timerReset: the timer stopped

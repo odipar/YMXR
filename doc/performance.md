@@ -371,6 +371,13 @@ five equal those of the first five. A tune
 running two or more effects keeps the drop, since a faster timer waits
 behind a slower one without it.
 
+In a buffered core with the deferred start, the end of every path that
+ends a pass drops the level too (68k/player/ticks.S, PASSEND), after the
+path's writes to the chip and before the pass count's add and the end of
+interrupt; init writes the nops there as well for a tune of one effect.
+The in-service bit masks that timer and every lower one until the end of
+interrupt, so a faster timer nests there as it nests in a step.
+
 A tune whose sources are of other shapes pays 2 to 4 cycles a frame for the
 vector each start now writes, and a tune of squares 3 to 22 for the two
 values and the difference each start patches, against the 343 to 500 its

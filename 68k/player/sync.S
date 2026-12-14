@@ -892,7 +892,7 @@ ymxr_pws1:      movea.l (a2)+,a1                ; the handler
 ; also at TWC_SEL1 and the coarse at TWC_SEL2; the frame values of the
 ; start into writes 4 and 5; the first place, its loop cell and the last
 ; row's place; the second at TWS_P2 and its loop cell; the loop word and
-; the entries of copy from frame; then the vector. d0, a1 and a2
+; the entries of copy from frame; then the vector. d0, d1, a1 and a2
 ; clobbered.
 ymxr_pwsc:      movea.l (sp)+,a2
                 move.w  sr,-(sp)

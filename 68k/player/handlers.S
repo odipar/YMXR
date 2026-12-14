@@ -617,11 +617,13 @@ ymxr_w_lg1_1 equ     ymxr_refat+2
 ; Monitor halt for lookup kinds: one per effect, with lookup-cycle
 ; counts.
                 .if     YMXR_PERF
-                LHALT   ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5
-                LHALT   ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4
-                LHALT   ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0
-                LHALT   ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5
-LHALT_X1        equ     ymxr_lhalt0_x1-ymxr_lhalt0    ; the end
+                LHALT   ymxr_lhalt0,$DF,$FFFFFA0F,$FFFFFA19,$F0,$FFFFFA07,5,ymxr_inst0
+                LHALT   ymxr_lhalt1,$EF,$FFFFFA11,$FFFFFA1D,$F0,$FFFFFA09,4,ymxr_inst1
+                LHALT   ymxr_lhalt2,$FE,$FFFFFA0F,$FFFFFA1B,$F0,$FFFFFA07,0,ymxr_inst2
+                LHALT   ymxr_lhalt3,$DF,$FFFFFA11,$FFFFFA1D,$0F,$FFFFFA09,5,ymxr_inst3
+                .if     (YMXR_BUFFERED&YMXR_DEFER)=0  ; the end, which is the
+LHALT_X1        equ     ymxr_lhalt0_x1-ymxr_lhalt0    ; general handler's tail
+                .endif                                ; otherwise (PASSEND)
 LHALT_SIZE      equ     ymxr_lhalt1-ymxr_lhalt0
                 .endif
 
@@ -1213,7 +1215,17 @@ TICK_SR         equ     ymxr_tick0_sr-ymxr_tick0      ; the level it drops
 TICK_SIZE       equ     ymxr_e_effect0_2-ymxr_tick0
 TICK_X1         equ     ymxr_tick0_x1-ymxr_tick0      ; the three ends (RETURN)
 TICK_X2         equ     ymxr_tick0_x2-ymxr_tick0
+                .if     YMXR_BUFFERED&YMXR_DEFER
+TICK_X3         equ     TICK_X2         ; the halt's end is the tail's
+                .else
 TICK_X3         equ     ymxr_tick0_x3-ymxr_tick0
+                .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+TICK_PASSA      equ     ymxr_tick0_padd-ymxr_tick0+2  ; the pass count's address
+                .if     YMXR_NEST
+TICK_PSR        equ     ymxr_tick0_psr-ymxr_tick0     ; the level the tail drops
+                .endif
+                .endif
 
 ; The counted handler, the same way: the register it selects, the place,
 ; the address of the place, the last row's place and the address of the
@@ -1230,8 +1242,13 @@ TICKC_LAST      equ     ymxr_cnt0_mark-ymxr_cnt0
 TICKC_ONCEW     equ     $6000|(ymxr_cnt0_halt-ymxr_cnt0_mark-2)
 TICKC_SIZE      equ     ymxr_e_counted0_1-ymxr_cnt0
 TICKC_X1        equ     ymxr_cnt0_x1-ymxr_cnt0
-TICKC_X2        equ     ymxr_cnt0_x2-ymxr_cnt0
+                .if     YMXR_BUFFERED&YMXR_DEFER
+TICKC_X2        equ     TICKC_X1        ; the loop's end and the halt's
+TICKC_X3        equ     TICKC_X1        ; are the tail's (PASSEND), and
+                .else                   ; the list names the first three
+TICKC_X2        equ     ymxr_cnt0_x2-ymxr_cnt0 ; times
 TICKC_X3        equ     ymxr_cnt0_x3-ymxr_cnt0
+                .endif
 
 ; A square's handler, the same way: the register it selects, the row it
 ; is at, the two rows' difference, and the address of the row it
@@ -1243,6 +1260,9 @@ SQ_PTR          equ     ymxr_sq0_tog-ymxr_sq0+4
 SQ_SR           equ     ymxr_sq0_sel-ymxr_sq0+8
 SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
 SQ_X1           equ     ymxr_sq0_x1-ymxr_sq0          ; the end
+                .if     YMXR_BUFFERED&YMXR_DEFER
+SQ_PASSA        equ     ymxr_sq0_pass-ymxr_sq0+2      ; the pass count's
+                .endif                                ; address
 
 ; A one-row source's handler: the register it selects and the row it
 ; writes, both immediates a start puts there, those two fields alone.
@@ -1250,7 +1270,9 @@ ONE_SEL         equ     ymxr_one0_sel-ymxr_one0+2
 ONE_VAL         equ     ymxr_one0_sel-ymxr_one0+4
 ONE_SR          equ     ymxr_one0_sel-ymxr_one0+8
 ONE_SIZE        equ     ymxr_e_one0_1-ymxr_one0
-ONE_X1          equ     ymxr_one0_x1-ymxr_one0
+                .if     (YMXR_BUFFERED&YMXR_DEFER)=0  ; the end, which is the
+ONE_X1          equ     ymxr_one0_x1-ymxr_one0        ; general handler's
+                .endif                                ; tail otherwise
 
                 TWAT    TW2,ymxr_two0
                 TWAT    TW3,ymxr_three0
@@ -1366,6 +1388,9 @@ SQ_HMASK        equ     ymxr_sq0_htog-ymxr_sq0+3
 SQ_HPTR         equ     ymxr_sq0_htog-ymxr_sq0+4
 ONE_LAST        equ     ymxr_one0_end-ymxr_one0
 ONE_HOOK        equ     ymxr_one0_hook-ymxr_one0
+                .if     YMXR_BUFFERED
+INST_NPASS      equ     ymxr_inst0_zero-ymxr_inst0+2  ; the pass count's address
+                .endif
 INST_BACKW      equ     ymxr_inst0_back-ymxr_inst0+2
 INST_BACKA      equ     ymxr_inst0_back-ymxr_inst0+4
 INST_SKIP       equ     ymxr_inst0_skip-ymxr_inst0
