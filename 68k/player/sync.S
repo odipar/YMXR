@@ -611,13 +611,14 @@ ymxr_sreads:    dc.w    s_0-ymxr_frame+2,s_1-ymxr_frame+2,s_2-ymxr_frame+2
 ; The start of several columns of a tune that syncs a voice: init aims
 ; each effect's call of ymxr_widestart and the arming's here for such a
 ; tune alone, so every other tune runs the start it ran before. A start
-; on a target of a sync, the record's or, where a deferred start is armed,
-; the mirror's (4.8), runs the counted handler of two columns with the
+; on a target of a sync runs the counted handler of two columns with the
 ; sync at its head, whose offsets are TWC_'s, at every shape of source of
 ; two columns: copy from frame's frame values, or the source's rows, R out
-; of its header. Every other start goes on to ymxr_widestart, or in a
-; tune that copies from frame to ymxr_copywide. The registers are those
-; of ymxr_widestart; a2, a3, d4 and d5 clobbered before it.
+; of its header. Such a start is not deferred (SPEC.md rule 2(k)): an
+; arming reads the target of the mirror (4.8), which is below 25, and
+; goes on with every other start to ymxr_widestart, or in a tune that
+; copies from frame to ymxr_copywide. The registers are those of
+; ymxr_widestart; a2, a3, d4 and d5 clobbered before it.
 ymxr_syncwide:  move.w  d4,d5
                 mulu    #FX_SIZE,d5
                 lea     WS_FX(a0),a3
@@ -977,8 +978,8 @@ ymxr_scopy:     move.w  d6,d4
                 movea.l FX_FIRST2(a3),a2
                 move.b  (a2),TWS_W5(a5)
                 .if     YMXR_DEFER
-                tst.b   WS_ARMING(a0)           ; an armed start (4.8)
-                bne.s   .level
+                tst.b   WS_ARMING(a0)           ; an armed start, which
+                bne.s   .level                  ; rule 2(k) excludes (4.8)
                 .endif
                 lea     ymxr_timers(pc),a2
                 lsl.w   #3,d6                   ; the effect's, eight bytes a

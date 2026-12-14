@@ -14,10 +14,11 @@ ymxr_take:      COPYARM a3
 ; (FX_SELECT) is other than 0, the running handler is the model's, in the
 ; bank FX_BBANK (buffer.S, ymxr_erow), and the pass of the model in the
 ; frame the switch comes before (FX_PF) makes the record the armed
-; start's (ymxr_take; buffer.S, ymxr_mperf). An arming appends a window to
-; the frame's code: ymxr_parm, the start's writer at the bank FX_BBANK
-; does not name and at the place FX_APLACE, and ymxr_ptail, which writes
-; the installer and the hook as the frame above writes them.
+; start's (ymxr_take; buffer.S, ymxr_mperf). An arming appends to the
+; frame's code ymxr_parm, a writer of an armed start at the bank
+; FX_BBANK does not name and at the place FX_APLACE, and ymxr_ptail,
+; which writes the installer and the hook as the frame above writes them
+; (buffer.S, ymxr_parm).
 
 ; A row that acts on an effect with a start pending (SPEC.md 4.8): where
 ; d5 is 1 the start is dropped, ymxr_pdrop and the effect's installer
@@ -179,7 +180,7 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
 ; equates so the local labels around them stay in scope
 ymxr_arm_look1  equ     *
                 bsr.w   ymxr_lstart
-                ECALL   ymxr_parm
+                bsr.w   ymxr_eparm
                 bsr.w   .vector
                 move.w  (a5),d1                 ; the vector, for the start
                 move.w  6(sp),d3
@@ -193,15 +194,14 @@ ymxr_arm_look2  equ     *
                 bra.w   .armed
 .ident:
                 .endif
-; The window's head, then the start's writer and its values, the
-; handler in the bank FX_ABANK and the place at FX_APLACE. a1 is the
-; effect's timer in ymxr_timers up to the window's end (.single).
-                ECALL   ymxr_parm
+; The arming's head, then the writer of an armed start and its values,
+; the handler in the bank FX_ABANK and the place at FX_APLACE. a1 is the
+; effect's timer in ymxr_timers up to the arming's end (.single).
+                bsr.w   ymxr_eparm
                 lea     ymxr_timers(pc),a1
                 move.w  d6,d5
                 lsl.w   #3,d5
-                adda.w  d5,a1
-                move.w  (a1),(a6)+              ; its vector's word address
+                adda.w  d5,a1                   ; its vector's word address
                 tst.l   d0
                 bmi.s   .shaped
 ; the general handler: the target, the place and the loop cell
@@ -243,7 +243,7 @@ ymxr_arm_look2  equ     *
 ; a square: its register, the two rows' difference, the marker, and the
 ; row the place is at; with the lookup the two rows' entries through the
 ; armed mapping, and row 0's, which the switch makes the record's
-                ECALL   ymxr_ps0
+                ECALL   ymxr_ps0a
                 lea     ymxr_at_square(pc),a5
                 AHANDLER
                 move.b  FX_TARGET(a3),(a6)+
@@ -290,7 +290,7 @@ ymxr_arm_look2  equ     *
                 bne.s   .wide
 ; a source of one row, with the lookup its entry through the armed
 ; mapping
-                ECALL   ymxr_pone
+                ECALL   ymxr_ponea
                 lea     ymxr_at_one(pc),a5
                 AHANDLER
                 move.b  FX_TARGET(a3),(a6)+
@@ -330,7 +330,7 @@ ymxr_arm_wide   equ     *
                 bsr.w   ymxr_widestart
                 sf      WS_ARMING(a0)
                 lea     -ARMOFF(a3),a3          ; the record, past its mirror
-; The window's end: the installer's count, select and skip, and on the
+; The arming's end: the installer's count, select and skip, and on the
 ; first arming the hook, which the next advance's pass reads (buffer.S,
 ; ymxr_mpf).
 .armed:         ECALL   ymxr_ptail
@@ -425,21 +425,38 @@ ymxr_armdone    equ     *
                 rts
                 .if     YMXR_MAP
 ; under a cut 1 to 127: the counted kind of its columns (buffer.S,
-; ymxr_bkarm), which appends the window's head
+; ymxr_bkarm), which appends the arming's head
 .xarm:          move.w  2(sp),d1                ; the source
                 move.w  d6,d4
                 st      WS_ARMING(a0)
                 bsr.w   ymxr_bkarm
                 sf      WS_ARMING(a0)
                 bra.w   .armed
-; The vector's word address appended, out of the effect's timer, a5.
+; The effect's timer, a5.
 .vector:        lea     ymxr_timers(pc),a5
                 move.w  d6,d5
                 lsl.w   #3,d5
                 adda.w  d5,a5
-                move.w  (a5),(a6)+
                 rts
                 .endif
+
+; The head of an arming appended at a6 (buffer.S, ymxr_parm):
+; the call and the effect's offset in ymxr_timers, bit 0 set where the
+; record a3 arms in bank 1 and bit 1 where G is other than 0. d6 the
+; effect; a6 past the code, every other register kept.
+ymxr_eparm:     ECALL   ymxr_parm
+                move.w  d0,-(sp)
+                move.w  d6,d0
+                lsl.w   #3,d0
+                tst.w   FX_ABANK(a3)
+                beq.s   .b0
+                addq.w  #1,d0                   ; bank 1
+.b0:            tst.w   WS_G(a0)
+                beq.s   .g0
+                addq.w  #2,d0                   ; G
+.g0:            move.w  d0,(a6)+
+                move.w  (sp)+,d0
+                rts
 
 ; The stop's write-back of a hook (ticks.S, UNHOOK), the effect d1 and
 ; a6 the workspace: where the word at the site of the installer's last
