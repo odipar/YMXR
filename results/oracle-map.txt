@@ -1,0 +1,126 @@
+chambers.ymxr                            waited 0 writes, 0 cycles; 0 of 0 writes late, the most 0; 0 calls of another count of MFP writes
+circus.ymxr                              waited 0 writes, 0 cycles; 0 of 0 writes late, the most 0; 0 calls of another count of MFP writes
+claims.ymxr                              waited 8998 writes, 2155678 cycles; 20 of 21006 writes late, the most 129; 0 calls of another count of MFP writes
+copy-from-frame.ymxr                     waited 7500 writes, 2330250 cycles; 2250 of 13500 writes late, the most 141; 0 calls of another count of MFP writes
+counted.ymxr                             waited 2793 writes, 692800 cycles; 0 of 3724 writes late, the most 0; 0 calls of another count of MFP writes
+cut.ymxr                                 waited 3 writes, 948 cycles; 0 of 4 writes late, the most 0; 0 calls of another count of MFP writes
+cuts.ymxr                                waited 6 writes, 2824 cycles; 0 of 8 writes late, the most 0; 0 calls of another count of MFP writes
+deferred.ymxr                            waited 691 writes, 288624 cycles; 0 of 880 writes late, the most 0; 0 calls of another count of MFP writes
+envelope-counted.ymxr                    waited 282 writes, 103494 cycles; 0 of 376 writes late, the most 0; 0 calls of another count of MFP writes
+envelope.ymxr                            waited 282 writes, 96162 cycles; 0 of 376 writes late, the most 0; 0 calls of another count of MFP writes
+fine-zero.ymxr                           waited 0 writes, 0 cycles; 0 of 0 writes late, the most 0; 0 calls of another count of MFP writes
+four-timers.ymxr                         waited 938 writes, 149552 cycles; 33 of 1371 writes late, the most 24; 0 calls of another count of MFP writes
+mapped.ymxr                              waited 2064 writes, 1012062 cycles; 0 of 2814 writes late, the most 0; 0 calls of another count of MFP writes
+plays-once.ymxr                          waited 0 writes, 0 cycles; 0 of 0 writes late, the most 0; 0 calls of another count of MFP writes
+preempt.ymxr                             waited 1738 writes, 174732 cycles; 0 of 2314 writes late, the most 0; 0 calls of another count of MFP writes
+retune.ymxr                              waited 130 writes, 19750 cycles; 0 of 140 writes late, the most 0; 0 calls of another count of MFP writes
+sync-copies.ymxr                         waited 9 writes, 6244 cycles; 0 of 12 writes late, the most 0; 0 calls of another count of MFP writes
+sync-even.ymxr                           waited 748 writes, 381480 cycles; 0 of 1122 writes late, the most 0; 0 calls of another count of MFP writes
+sync-heads.ymxr                          waited 9 writes, 5920 cycles; 0 of 12 writes late, the most 0; 0 calls of another count of MFP writes
+sync-start-copies.ymxr                   waited 3 writes, 2078 cycles; 0 of 4 writes late, the most 0; 0 calls of another count of MFP writes
+sync-starts.ymxr                         waited 6000 writes, 2955500 cycles; 250 of 8500 writes late, the most 33; 0 calls of another count of MFP writes
+sync-targets.ymxr                        waited 15 writes, 8468 cycles; 0 of 22 writes late, the most 0; 0 calls of another count of MFP writes
+sync-volume.ymxr                         waited 8 writes, 4698 cycles; 0 of 10 writes late, the most 0; 0 calls of another count of MFP writes
+sync.ymxr                                waited 5 writes, 3036 cycles; 1 of 8 writes late, the most 45; 0 calls of another count of MFP writes
+synergy.ymxr                             waited 583 writes, 49474 cycles; 1 of 588 writes late, the most 140; 0 calls of another count of MFP writes
+turrican-2.ymxr                          waited 24 writes, 2982 cycles; 0 of 36 writes late, the most 0; 0 calls of another count of MFP writes
+turrican.ymxr                            waited 760 writes, 93896 cycles; 0 of 1140 writes late, the most 0; 0 calls of another count of MFP writes
+voices.ymxr                              waited 716 writes, 291488 cycles; 0 of 954 writes late, the most 0; 0 calls of another count of MFP writes
+Big - Samantha Fox Strip Poker 6.ym      waited 0 writes, 0 cycles; 0 of 0 writes late, the most 0; 0 calls of another count of MFP writes
+Chambers of Shaolin 5 - you blew it!.ym  waited 0 writes, 0 cycles; 0 of 0 writes late, the most 0; 0 calls of another count of MFP writes
+Circus Attractions  2.ym                 waited 0 writes, 0 cycles; 0 of 0 writes late, the most 0; 0 calls of another count of MFP writes
+DBA 2.ym                                 waited 344 writes, 26706 cycles; 1 of 348 writes late, the most 6; 0 calls of another count of MFP writes
+DBA 5.ym                                 waited 27 writes, 4230 cycles; 0 of 28 writes late, the most 0; 0 calls of another count of MFP writes
+Digidrum preempt, built.ym               waited 1738 writes, 174732 cycles; 0 of 2314 writes late, the most 0; 0 calls of another count of MFP writes
+Retrigger retune, built.ym               waited 130 writes, 19750 cycles; 0 of 140 writes late, the most 0; 0 calls of another count of MFP writes
+Synergy Credits.ym                       waited 583 writes, 49474 cycles; 1 of 588 writes late, the most 140; 0 calls of another count of MFP writes
+Turrican - world 4-3.ym                  waited 760 writes, 93896 cycles; 0 of 1140 writes late, the most 0; 0 calls of another count of MFP writes
+Turrican 2 - world completed 1.ym        waited 24 writes, 2982 cycles; 0 of 36 writes late, the most 0; 0 calls of another count of MFP writes
+capture.ym                               waited 0 writes, 0 cycles; 0 of 0 writes late, the most 0; 0 calls of another count of MFP writes
+square-sync.ymxr                         waited 3 writes, 1878 cycles; 0 of 4 writes late, the most 0; 0 calls of another count of MFP writes
+a-fade-on-setr8.ymxr                     waited 375 writes, 86086 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+a-fade-of-setvoicea-s-volume.ymxr        waited 375 writes, 209250 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+a-mapped-square-and-its-remap.ymxr       waited 375 writes, 99500 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+a-mapped-source-of-one-row-and-its-remap waited 375 writes, 90500 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+a-source-remapped-from-the-identity-to-t waited 375 writes, 71750 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+a-remap-on-an-idle-timer-and-on-a-stoppe waited 875 writes, 179586 cycles; 0 of 1250 writes late, the most 0; 0 calls of another count of MFP writes
+an-8-bit-sample-on-setr10-through-256-en waited 375 writes, 158750 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+the-coarse-nibble-of-settonea.ymxr       waited 500 writes, 226250 cycles; 0 of 625 writes late, the most 0; 0 calls of another count of MFP writes
+the-shape-of-setbuzzer.ymxr              waited 375 writes, 208250 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+the-volume-of-setnoisea.ymxr             waited 375 writes, 193250 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+the-high-byte-of-setenvelope.ymxr        waited 750 writes, 271750 cycles; 0 of 875 writes late, the most 0; 0 calls of another count of MFP writes
+a-table-of-10-entries-on-setr9.ymxr      waited 375 writes, 86086 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+setr7-through-a-transformation.ymxr      waited 500 writes, 189750 cycles; 0 of 625 writes late, the most 0; 0 calls of another count of MFP writes
+a-start-through-t-on-settonea-the-target waited 875 writes, 422000 cycles; 0 of 1125 writes late, the most 0; 0 calls of another count of MFP writes
+a-start-through-t-on-setvoicea-the-targe waited 875 writes, 450250 cycles; 0 of 1125 writes late, the most 0; 0 calls of another count of MFP writes
+a-counted-source-on-setr7-remapped-from- waited 3 writes, 954 cycles; 0 of 4 writes late, the most 0; 0 calls of another count of MFP writes
+starts-through-a-new-mapping-with-placer waited 625 writes, 167586 cycles; 0 of 750 writes late, the most 0; 0 calls of another count of MFP writes
+a-remap-and-a-retune-with-timerreset-on- waited 1125 writes, 220086 cycles; 0 of 1500 writes late, the most 0; 0 calls of another count of MFP writes
+a-remap-and-a-retune-with-timerreset-on- waited 1125 writes, 225836 cycles; 0 of 1500 writes late, the most 0; 0 calls of another count of MFP writes
+a-place-s-reset-on-a-mapped-square-loop- waited 2000 writes, 643836 cycles; 125 of 2500 writes late, the most 26; 0 calls of another count of MFP writes
+one-transformation-through-the-mirror-an waited 1125 writes, 558000 cycles; 0 of 1250 writes late, the most 0; 0 calls of another count of MFP writes
+a-transformation-of-32-entries-through-t waited 1125 writes, 558000 cycles; 0 of 1250 writes late, the most 0; 0 calls of another count of MFP writes
+squares-and-a-loop-started-through-a-new waited 375 writes, 99500 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+starts-with-placereset-clear-while-a-sou waited 375 writes, 209250 cycles; 0 of 500 writes late, the most 0; 0 calls of another count of MFP writes
+remaps-on-timers-c-and-d-which-share-a-c waited 1250 writes, 272172 cycles; 0 of 1750 writes late, the most 0; 0 calls of another count of MFP writes
+a-remap-and-a-retune-with-timerreset-on- waited 1125 writes, 326760 cycles; 0 of 1500 writes late, the most 0; 0 calls of another count of MFP writes
+a-stop-row-with-the-mapping-column-set-t waited 875 writes, 181836 cycles; 0 of 1250 writes late, the most 0; 0 calls of another count of MFP writes
+a-remap-in-the-row-that-sets-the-target- waited 750 writes, 387750 cycles; 0 of 1000 writes late, the most 0; 0 calls of another count of MFP writes
+a-marked-source-on-setenvelope-through-t waited 875 writes, 294000 cycles; 0 of 1000 writes late, the most 0; 0 calls of another count of MFP writes
+counted-sources-of-two-columns-on-setton waited 1250 writes, 642750 cycles; 0 of 1500 writes late, the most 0; 0 calls of another count of MFP writes
+sources-that-play-once-on-seven-lookup-k waited 4500 writes, 2289750 cycles; 0 of 6000 writes late, the most 0; 0 calls of another count of MFP writes
+sources-that-play-once-on-seven-lookup-k waited 2625 writes, 1262750 cycles; 0 of 3500 writes late, the most 0; 0 calls of another count of MFP writes
+four-sources-through-256-entries-remappe waited 12 writes, 5142 cycles; 0 of 16 writes late, the most 0; 0 calls of another count of MFP writes
+mapped-nodefer.ymxr                      waited 2066 writes, 971714 cycles; 0 of 2816 writes late, the most 0; 0 calls of another count of MFP writes
+sync-volume-nodefer.ymxr                 waited 9 writes, 4104 cycles; 0 of 12 writes late, the most 0; 0 calls of another count of MFP writes
+cuts-nodefer.ymxr                        waited 7 writes, 3314 cycles; 1 of 10 writes late, the most 22; 0 calls of another count of MFP writes
+fallbacks.ymxr                           waited 6 writes, 1898 cycles; 0 of 8 writes late, the most 0; 0 calls of another count of MFP writes
+copy-from-frame-on-a-register-of-each-ki waited 12 writes, 3944 cycles; 0 of 16 writes late, the most 0; 0 calls of another count of MFP writes
+copy-from-frame-on-targets-of-two-and-th waited 12 writes, 4260 cycles; 0 of 16 writes late, the most 0; 0 calls of another count of MFP writes
+copy-from-frame-replaced-and-replacing-a waited 8 writes, 3712 cycles; 1 of 12 writes late, the most 188; 0 calls of another count of MFP writes
+copy-from-frame-beside-a-mapped-source-i waited 6 writes, 1884 cycles; 0 of 8 writes late, the most 0; 0 calls of another count of MFP writes
+copy-from-frame-through-transformations- waited 12 writes, 5190 cycles; 0 of 16 writes late, the most 0; 0 calls of another count of MFP writes
+a-cut-past-row-0-that-excludes-the-repea waited 2170 writes, 595248 cycles; 0 of 2671 writes late, the most 0; 0 calls of another count of MFP writes
+starts-at-the-running-row-inside-a-cut-a waited 2004 writes, 586504 cycles; 0 of 2672 writes late, the most 0; 0 calls of another count of MFP writes
+a-source-that-plays-once-under-a-cut-sta waited 1500 writes, 259172 cycles; 0 of 2000 writes late, the most 0; 0 calls of another count of MFP writes
+a-square-one-row-and-a-counted-source-un waited 1670 writes, 479958 cycles; 0 of 2171 writes late, the most 0; 0 calls of another count of MFP writes
+a-recut-on-a-stopped-timer-read-by-the-s waited 1670 writes, 473946 cycles; 0 of 2338 writes late, the most 0; 0 calls of another count of MFP writes
+starts-under-the-whole-table-after-a-cut waited 4008 writes, 1086502 cycles; 0 of 5177 writes late, the most 0; 0 calls of another count of MFP writes
+deferred-starts-under-a-cut-at-1-of-the- waited 501 writes, 276264 cycles; 0 of 668 writes late, the most 0; 0 calls of another count of MFP writes
+deferred-starts-between-a-cut-and-the-wh waited 1336 writes, 707124 cycles; 0 of 1670 writes late, the most 0; 0 calls of another count of MFP writes
+recuts-while-a-start-is-pending-the-hook waited 1500 writes, 520068 cycles; 0 of 2000 writes late, the most 0; 0 calls of another count of MFP writes
+sources-of-two-and-three-columns-under-a waited 3668 writes, 1837194 cycles; 0 of 4835 writes late, the most 0; 0 calls of another count of MFP writes
+starts-through-a-transformation-under-a- waited 2004 writes, 1155306 cycles; 0 of 2672 writes late, the most 0; 0 calls of another count of MFP writes
+deferred-starts-under-a-cut-through-a-tr waited 1002 writes, 623336 cycles; 0 of 1336 writes late, the most 0; 0 calls of another count of MFP writes
+recuts-on-the-timers-that-share-a-contro waited 1002 writes, 305610 cycles; 0 of 1336 writes late, the most 0; 0 calls of another count of MFP writes
+a-recut-that-lengthens-a-followed-source waited 750 writes, 215500 cycles; 0 of 1000 writes late, the most 0; 0 calls of another count of MFP writes
+a-recut-that-shortens-a-followed-source- waited 1500 writes, 302000 cycles; 0 of 2000 writes late, the most 0; 0 calls of another count of MFP writes
+deferred-starts-under-a-cut-at-1-of-the- waited 2001 writes, 620688 cycles; 0 of 2668 writes late, the most 0; 0 calls of another count of MFP writes
+deferred-starts-between-a-cut-and-the-wh waited 2505 writes, 730458 cycles; 0 of 3340 writes late, the most 0; 0 calls of another count of MFP writes
+recuts-while-a-start-is-pending-the-hook waited 3003 writes, 782010 cycles; 0 of 4004 writes late, the most 0; 0 calls of another count of MFP writes
+deferred-starts-under-a-cut-through-a-tr waited 2505 writes, 1400796 cycles; 0 of 3340 writes late, the most 0; 0 calls of another count of MFP writes
+cut.ymxr                                 frame 1, Timer A: a tick writes R8=0 $FA0F=223 against R8=2 $FA0F=223
+cuts.ymxr                                frame 2, Timer A: a tick writes R8=15 $FA0F=223 against R8=15 $FA1F=100 $FA19=1 $FA0F=223
+sync-copies.ymxr                         frame 4, Timer A: a tick writes R0=2 R1=0 R1=15 R0=200 R1=1 $FA0F=223 against R0=2 R1=0 R1=15 R0=0 R1=2 $FA0F=223
+sync-heads.ymxr                          frame 6, Timer A: a tick writes R0=2 R1=0 R1=15 R0=200 R1=1 $FA0F=223 against R0=2 R1=0 R1=15 R0=180 R1=1 $FA0F=223
+sync-start-copies.ymxr                   frame 1, Timer A: a tick writes R0=2 R1=0 R1=15 R0=200 R1=1 $FA0F=223 against R0=2 R1=0 R1=15 R0=180 R1=1 $FA0F=223
+sync-targets.ymxr                        frame 10, Timer A: a tick writes R0=2 R1=0 R1=15 R0=200 R1=1 $FA0F=223 against R0=2 R1=0 R1=15 R0=180 R1=1 $FA0F=223
+sync-volume.ymxr                         frame 6, R0: 614 ticks of Timer A before the call's write R0=180, against 612
+sync.ymxr                                frame 3, Timer A: a tick writes R2=100 R3=0 $FA0F=223 against R2=90 R3=0 $FA0F=223
+synergy.ymxr                             frame 469, Timer D: 0 ticks before the call's write $FA1D=84, against 1
+wrong-version.ymxr                       left out: the binder rejects it
+DBA 2.ym                                 frame 1413, Timer A: a tick writes R9=13 $FA0F=223 against R9=12 $FA0F=223
+DBA 5.ym                                 frame 108, Timer A: a tick writes R9=10 $FA0F=223 against R9=13 $FA0F=223
+Synergy Credits.ym                       frame 469, Timer D: 0 ticks before the call's write $FA1D=84, against 1
+square-sync.ymxr                         frame 156, Timer A: a tick writes R0=2 R1=0 R1=15 R0=213 R1=0 $FA0F=223 against R0=2 R1=0 R1=15 R0=201 R1=0 $FA0F=223
+a-counted-source-on-setr7-remapped-from- frame 6, Timer A: a tick writes R7=254 $FA0F=223 against R7=193 $FA0F=223
+four-sources-through-256-entries-remappe frame 16, Timer B: a tick writes R2=13 $FA0F=254 against R2=18 $FA0F=254
+sync-volume-nodefer.ymxr                 frame 6, R0: 614 ticks of Timer A before the call's write R0=180, against 612
+cuts-nodefer.ymxr                        frame 2, Timer A: a tick writes R8=5 $FA0F=223 against R8=8 $FA0F=223
+fallbacks.ymxr                           frame 47, Timer A: a tick writes R8=15 $FA0F=223 against R8=9 $FA0F=223
+copy-from-frame-on-a-register-of-each-ki frame 0, Timer A: a tick writes R0=0 $FA0F=223 against R0=100 $FA0F=223
+copy-from-frame-on-targets-of-two-and-th frame 0, Timer A: a tick writes R0=0 R1=0 $FA0F=223 against R0=10 R1=1 $FA0F=223
+copy-from-frame-replaced-and-replacing-a frame 0, Timer A: a tick writes R8=0 $FA0F=223 against R8=20 $FA0F=223
+copy-from-frame-beside-a-mapped-source-i frame 8, Timer A: a tick writes R9=131 $FA0F=223 against R9=134 $FA0F=223
+copy-from-frame-through-transformations- frame 0, Timer D: a tick writes R2=0 R9=0 R3=0 $FA11=239 against R2=40 R9=0 R3=5 $FA11=239
+-timed: cut.ymxr, cuts.ymxr, sync-copies.ymxr, sync-heads.ymxr, sync-start-copies.ymxr, sync-targets.ymxr, sync-volume.ymxr, sync.ymxr, synergy.ymxr, DBA 2.ym, DBA 5.ym, Synergy Credits.ym, square-sync.ymxr, a-counted-source-on-setr7-remapped-from-the-identity-after-the-target-alone.ymxr, four-sources-through-256-entries-remapped-in-one-row.ymxr, sync-volume-nodefer.ymxr, cuts-nodefer.ymxr, fallbacks.ymxr, copy-from-frame-on-a-register-of-each-kind-of-handler.ymxr, copy-from-frame-on-targets-of-two-and-three-registers.ymxr, copy-from-frame-replaced-and-replacing-at-the-frame-and-deferred-and-recut.ymxr, copy-from-frame-beside-a-mapped-source-its-timer-remapped-to-mapping-0.ymxr, copy-from-frame-through-transformations-remapped-deferred-and-beside-a-mapped-source.ymxr

@@ -1,0 +1,36 @@
+the run's files are in /var/folders/t8/b22gljys0ddcrbtbcv1s0byh0000gr/T/ymxr-run-oavbxho7
+claims.ymxr                              frame 514, Timer A: 10 ticks before the call's write $FA1F=90, against 11
+copy-from-frame.ymxr                     frame 2, Timer D: a tick writes R2=90 R9=12 R3=1 $FA11=239 against R2=100 R9=15 R3=1 $FA11=239
+cut.ymxr                                 frame 11, Timer A: 3377 ticks before the call's write $FA19=0, against 3378
+cuts.ymxr                                frame 2, Timer A: a tick writes R8=15 $FA0F=223 against R8=15 $FA1F=100 $FA19=1 $FA0F=223
+four-timers.ymxr                         frame 95, Timer C: 0 ticks before the call's write $FA1D=55, against 1
+mapped.ymxr                              frame 6, Timer B: 41 ticks before the call's write $FA1B=0, against 42
+sync-copies.ymxr                         frame 5, Timer C: a tick writes R4=2 R5=0 R5=15 R4=50 R5=2 $FA11=223 against R4=2 R5=0 R5=15 R4=90 R5=0 $FA11=223
+sync-heads.ymxr                          frame 6, Timer A: a tick writes R0=2 R1=0 R1=15 R0=200 R1=1 $FA0F=223 against R0=2 R1=0 R1=15 R0=180 R1=1 $FA0F=223
+sync-start-copies.ymxr                   frame 1, Timer A: a tick writes R0=2 R1=0 R1=15 R0=200 R1=1 $FA0F=223 against R0=2 R1=0 R1=15 R0=180 R1=1 $FA0F=223
+sync-starts.ymxr                         frame 4: the call writes R0=130 R1=1 against R0=120 R1=128
+sync-targets.ymxr                        frame 10, Timer A: a tick writes R0=2 R1=0 R1=15 R0=200 R1=1 $FA0F=223 against R0=2 R1=0 R1=15 R0=180 R1=1 $FA0F=223
+sync-volume.ymxr                         frame 9, Timer A: 980 ticks before the call's write $FA19=0, against 982
+sync.ymxr                                frame 10, Timer A: 1104 ticks before the call's write $FA19=0, against 1105
+synergy.ymxr                             frame 49, Timer D: 3 ticks before the call's write $FA25=230, against 4
+wrong-version.ymxr                       left out: the binder rejects it
+DBA 2.ym                                 frame 485, Timer A: 7 ticks before the call's write $FA1F=131, against 8
+DBA 5.ym                                 frame 363, Timer A: a tick writes R9=13 $FA0F=223 against R9=14 $FA0F=223
+Synergy Credits.ym                       frame 49, Timer D: 3 ticks before the call's write $FA25=230, against 4
+square-sync.ymxr                         frame 528, Timer A: a tick writes R0=2 R1=0 R1=15 R0=63 R1=0 $FA0F=223 against R0=2 R1=0 R1=15 R0=60 R1=0 $FA0F=223
+a-counted-source-on-setr7-remapped-from- frame 6, Timer A: a tick writes R7=254 $FA0F=223 against R7=193 $FA0F=223
+a-place-s-reset-on-a-mapped-square-loop- frame 15, Timer D: 69 ticks before the call's write $FA1D=85, against 70
+one-transformation-through-the-mirror-an frame 6, Timer A: 59 ticks before the call's write $FA1F=100, against 58
+a-transformation-of-32-entries-through-t frame 6, Timer A: 59 ticks before the call's write $FA1F=100, against 58
+counted-sources-of-two-columns-on-setton frame 12, Timer D: a tick writes R8=11 R6=7 $FA11=239 against R8=3 R6=7 $FA11=239
+sources-that-play-once-on-seven-lookup-k frame 9, Timer B: 48 ticks before the call's write $FA1B=0, against 49
+four-sources-through-256-entries-remappe frame 16, Timer C: a tick writes R4=18 $FA11=223 against R4=13 $FA11=223
+mapped-nodefer.ymxr                      frame 6, Timer B: 41 ticks before the call's write $FA1B=0, against 42
+sync-volume-nodefer.ymxr                 frame 9, Timer A: 980 ticks before the call's write $FA19=0, against 982
+cuts-nodefer.ymxr                        frame 2, Timer A: 1 ticks before the call's write $FA19=1, against 0
+copy-from-frame-on-a-register-of-each-ki frame 0, Timer A: a tick writes R0=0 $FA0F=223 against R0=100 $FA0F=223
+copy-from-frame-on-targets-of-two-and-th frame 0, Timer A: a tick writes R0=0 R1=0 $FA0F=223 against R0=10 R1=1 $FA0F=223
+copy-from-frame-replaced-and-replacing-a frame 0, Timer A: a tick writes R8=0 $FA0F=223 against R8=20 $FA0F=223
+copy-from-frame-beside-a-mapped-source-i frame 2, Timer B: a tick writes R10=31 $FA0F=254 against R10=9 $FA0F=254
+copy-from-frame-through-transformations- frame 0, Timer A: a tick writes R13=15 $FA0F=223 against R13=12 $FA0F=223
+-timed: claims.ymxr, copy-from-frame.ymxr, cut.ymxr, cuts.ymxr, four-timers.ymxr, mapped.ymxr, sync-copies.ymxr, sync-heads.ymxr, sync-start-copies.ymxr, sync-starts.ymxr, sync-targets.ymxr, sync-volume.ymxr, sync.ymxr, synergy.ymxr, DBA 2.ym, DBA 5.ym, Synergy Credits.ym, square-sync.ymxr, a-counted-source-on-setr7-remapped-from-the-identity-after-the-target-alone.ymxr, a-place-s-reset-on-a-mapped-square-loop-and-counted-source-three-effects.ymxr, one-transformation-through-the-mirror-and-through-the-plain-fill.ymxr, a-transformation-of-32-entries-through-the-mirror-and-through-the-plain-fill.ymxr, counted-sources-of-two-columns-on-settonea-and-setnoisea-through-t-a-remap-a-place-s-reset-and-a-remap-from-the-identity.ymxr, sources-that-play-once-on-seven-lookup-kinds-and-loop-on-five-two-effects.ymxr, four-sources-through-256-entries-remapped-in-one-row.ymxr, mapped-nodefer.ymxr, sync-volume-nodefer.ymxr, cuts-nodefer.ymxr, copy-from-frame-on-a-register-of-each-kind-of-handler.ymxr, copy-from-frame-on-targets-of-two-and-three-registers.ymxr, copy-from-frame-replaced-and-replacing-at-the-frame-and-deferred-and-recut.ymxr, copy-from-frame-beside-a-mapped-source-its-timer-remapped-to-mapping-0.ymxr, copy-from-frame-through-transformations-remapped-deferred-and-beside-a-mapped-source.ymxr
