@@ -272,13 +272,22 @@ frame length nearest the rate: 28,000 MFP cycles at 88 Hz, 0.26% slow
 
 ## Timing
 
-Play writes the operands and timers of a frame the advance ran earlier
-in the frame than the core without the ring. A tick that comes between
-the two points reads the row after a start on one core and the row before
-it on the other: each frame's chip writes are the same, and a tick's
-writes can land in the frame before or after. Both orders are within
+Play writes the operands and timers of a frame the advance ran at other
+points in the call than the core without the ring. A tick that comes
+between the two points falls after a write on one core and before it on
+the other. Where the write is an operand, the tick reads the row after a
+start on one core and the row before it on the other, and its writes
+land in the frame before or after. Where the write is a timer's, the
+ticks of that timer before its next write can be one more on one core,
+and its source is then a row apart: the frame's writes of the source's
+row differ, as on `sync-starts`, and so does the row its last tick
+leaves in a register until the next write to it. Both orders are within
 SPEC.md 4.2.1, under which a tick falls between any two operations of a
-frame.
+frame. The rig's `-timed` and `-ring` runs report them against the core
+without the ring. Writes at that core's cycles would cost the advance a
+count of that core's cycles through each frame and the play call a wait
+before each write, and a write that play makes after that core's cycle
+would stay late.
 
 ## A period multiple
 
