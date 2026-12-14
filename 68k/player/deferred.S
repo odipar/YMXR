@@ -444,24 +444,29 @@ ymxr_armdone    equ     *
 ; The stop's write-back of a hook (ticks.S, UNHOOK), the effect d1 and
 ; a6 the workspace: where the word at the site of the installer's last
 ; hook is the branch the window wrote (buffer.S, ymxr_ptail), the start is
-; pending, and the word the hook replaced is written back. d0, d1 and a3
-; clobbered.
+; pending, a3 is the site and d0 the word the hook replaced; otherwise a3
+; is ymxr_bunw, a word the player does not read. The caller writes d0 at
+; a3 in the window of a restore (play.S, ymxr_restore0). The play call
+; alone writes a branch at a site, and a tick between the test and the
+; write writes the same word back (ticks.S, INSTALL), so the write leaves
+; the site as a test inside the window leaves it. d1 clobbered.
 ymxr_bunhook:   move.l  a2,-(sp)
                 lea     ymxr_timers(pc),a3
                 lsl.w   #3,d1
                 adda.w  4(a3,d1.w),a3           ; the installer
                 lsr.w   #3,d1
                 mulu    #FX_SIZE,d1
-                movea.l INST_BACKA(a3),a2       ; the site of its last hook
-                move.l  a2,d0
                 lea     WS_FX+FX_HOOKW(a6),a2
                 move.w  (a2,d1.w),d1            ; the branch the window wrote
-                movea.l d0,a2
+                movea.l INST_BACKA(a3),a2       ; the site of its last hook
+                move.w  INST_BACKW(a3),d0
                 cmp.w   (a2),d1
-                bne.s   .no
-                move.w  INST_BACKW(a3),(a2)
-.no:            movea.l (sp)+,a2
+                beq.s   .site
+                lea     ymxr_bunw(pc),a2
+.site:          movea.l a2,a3
+                movea.l (sp)+,a2
                 rts
+ymxr_bunw:      dc.w    0
 
 ; Each shape's hook from -1 (ymxr_bshapes): the offset of the word in
 ; the handler and the branch.

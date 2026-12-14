@@ -132,6 +132,7 @@
 ; reads the installer (deferred.S, ymxr_bunhook). d0 and d1 clobbered.
                 moveq   #\i,d1
                 bsr.w   ymxr_bunhook
+                move.w  d0,(a3)
                 clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
                 .else
                 tst.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
@@ -141,6 +142,31 @@
                 clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
 .no\~:
                 .endif
+                .endif
+                .endm
+
+; UNHOOK in two parts around the window of a restore (play.S,
+; ymxr_restore0): UNHOOKP before the window and UNHOOKW in it. In the
+; buffered player UNHOOKP reads the installer into d2 and d3 (deferred.S,
+; ymxr_bunhook) and UNHOOKW writes the word; in the player without the
+; ring UNHOOKW is UNHOOK. d0 to d3 clobbered.
+                .macro  UNHOOKP i
+                .if     YMXR_DEFER
+                .if     YMXR_BUFFERED
+                moveq   #\i,d1
+                bsr.w   ymxr_bunhook
+                move.l  a3,d2
+                move.w  d0,d3
+                clr.b   \i*FX_SIZE+WS_FX+FX_PENDING(a6)
+                .endif
+                .endif
+                .endm
+                .macro  UNHOOKW i
+                .if     YMXR_DEFER&YMXR_BUFFERED
+                movea.l d2,a3
+                move.w  d3,(a3)
+                .else
+                UNHOOK  \i
                 .endif
                 .endm
 
