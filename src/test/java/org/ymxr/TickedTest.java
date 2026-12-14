@@ -61,6 +61,11 @@ final class TickedTest {
      *  start the model does not follow. */
     private static final int WARNED_READS = 750;
 
+    /** The rig's reads of a select in s12 and s2, a remap and a select
+     *  after the halt of a start without the place's reset, after a
+     *  source that loops and after no source. */
+    private static final int[] LOOP_READS = {750, 500};
+
     /** The first frame of w1 the rig answers otherwise, on Timer A, one
      *  every 12 frames after it. */
     private static final int WARNED_FIRST = 3;
@@ -178,9 +183,10 @@ final class TickedTest {
     }
 
     /** A remap after the halt of a start of a source that plays once
-     *  after a source that loops, whose place the model does not count
-     *  (w1): the start leaves the place as it is, the model does not
-     *  follow it, and the frame code's read of the select remains in the
+     *  whose row leaves the place as it is, after a source that loops
+     *  and a row that writes the count alone (w1): a row that writes the
+     *  count alone ends the model's count, the model does not follow the
+     *  start, and the frame code's read of the select remains in the
      *  warning. */
     @Test
     void aRemapAfterAStartTheModelDoesNotFollowWarns() throws IOException {
@@ -189,6 +195,24 @@ final class TickedTest {
         Ticked.Run run = run(tunes.get(0));
         assertEquals(WARNED_READS, run.reads(), "w1: the reads");
         assertEquals(everyTwelfth(WARNED_FIRST), run.otherwise(), "w1");
+    }
+
+    /** A start of a source that plays once whose row leaves the place as
+     *  it is, after a start of a source that loops whose row resets the
+     *  timer and the place (s12): the model counts the place of the loop
+     *  from its start and follows the start (buffer.S, ymxr_mlstart); s2
+     *  has the same start after no source. */
+    @Test
+    void aStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
+            throws IOException {
+        List<TuneFile> tunes = tunes("loops.json");
+        assertEquals(LOOP_READS.length, tunes.size(), "s12 and s2");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            String named = i == 0 ? "s12" : "s2";
+            assertEquals(LOOP_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
     }
 
     /** Copy from frame beside a deferred start, on the core with the
