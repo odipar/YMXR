@@ -79,6 +79,10 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        plain player with the ticks fired,
                                        the advance once a frame and two
                                        frames every other frame
+       test_ymxr.py -timed[N] [tunes]  the buffered player against the
+                                       plain player, each tick at the
+                                       cycle of each player's writes; N
+                                       lines of a failing tune
        test_ymxr.py -split [tunes]     the cycles of the buffered player's
                                        advance and play call against the
                                        plain play call, on the same tunes
