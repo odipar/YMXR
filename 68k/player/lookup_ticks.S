@@ -64,11 +64,7 @@
                 .else                           ; place's address
 \{name}_loop:   move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
-                COUNT   PERF_LOOP,0
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x2
+                PASSEND \inst,\eoi,\eoir,\{name}_x2,PERF_LOOP
 \{name}_halt:   bra.w   \halt                   ; a source that plays once
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst
@@ -142,11 +138,7 @@
 \{name}_loop3:  move.l  #0,($12345678).l
                 .endif
                 .endif
-                COUNT   PERF_LOOP,0
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x2
+                PASSEND \inst,\eoi,\eoir,\{name}_x2,PERF_LOOP
 \{name}_halt:   bra.w   \halt
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst
@@ -165,15 +157,12 @@
                 ds.b    (\page-(*+\key))&255
                 .endm
 
-; Halt a lookup instance at the end of a source.
-                .macro  LHALT   name,eoi,eoir,ctrl,keep,ier,bit
+; Halt a lookup instance at the end of a source, of the effect whose
+; installer is \inst.
+                .macro  LHALT   name,eoi,eoir,ctrl,keep,ier,bit,inst
 \name:          andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
-                COUNT   PERF_STOP,0
-                .if     YMXR_AEOI=0
-                move.b  #\eoi,\eoir.w
-                .endif
-                RETURN  \{name}_x1
+                PASSEND \inst,\eoi,\eoir,\{name}_x1,PERF_STOP
                 .endm
 
 ; Link the instances of a lookup kind the player has at init, in bank d6,
@@ -332,8 +321,12 @@ KD_SIZE         equ     32
 \{p}_KEYA       equ     \{name}_key-\name-4     ; the key write's destination
 \{p}_PAGE       equ     \{name}_key-\name+2
 \{p}_SIZE       equ     \{name}_end-\name
-\{p}_X1         equ     \{name}_x1-\name     ; the two ends
+\{p}_X1         equ     \{name}_x1-\name     ; the two ends, of which
+                .if     YMXR_BUFFERED&YMXR_DEFER ; the loop's is the tail's
+\{p}_X2         equ     \{p}_X1              ; (PASSEND), and the list
+                .else                           ; names the first twice
 \{p}_X2         equ     \{name}_x2-\name
+                .endif
                 .if     YMXR_NEST
 \{p}_SR         equ     \{name}_sr-\name
                 .endif
@@ -397,8 +390,10 @@ LOOK_KINDS      equ     10
 ; page read e * LOOK_STRIDE past effect 0's modulo 256, matching effect
 ; e's pages. A step of 128 puts two effects on one residue, so such an
 ; instance has two bytes after its last instruction where its code is
-; 128 bytes (TICKWL).
-LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(42*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)
+; 128 bytes (TICKWL). With the deferred start in a buffered core, the
+; loop's path ends in a bra.w to the pass tail (ticks.S, PASSEND) in
+; place of an end of interrupt and an rte.
+LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(42*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)))
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2
                 .else

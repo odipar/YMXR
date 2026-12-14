@@ -1,11 +1,11 @@
 package sndh_test
 
 // The model of the ticks (ticked.go) against the 68000 rig's -ticked check
-// (tools.md 17), as TickedTest in the Java tree: on each tune of the kit,
-// of the rig's cases of a deferred start and of the probes (ym/ticked),
-// the reads of a select it counts and those it answers otherwise are the
-// rig's, over the rig's 3,000 frames at L0 of the tune's rate, on the core
-// the tools build for the tune alone.
+// (tools.md 17), as TickedTest in the Java tree: on each tune of the kit
+// and of ym/ticked, the reads of a select it counts and those it answers
+// otherwise are the rig's, over the rig's 3,000 frames at L0 of the tune's
+// rate, on the core the tools build for the tune alone. The figures are
+// those of the rig at the same 68000 source.
 
 import (
 	"os"
@@ -33,10 +33,10 @@ var kitReads = map[string]int{
 	"cuts.ymxr":              3000,
 	"deferred.ymxr":          314,
 	"mapped.ymxr":            2429,
-	"sync-copies.ymxr":       5250,
+	"sync-copies.ymxr":       4950,
 	"sync-even.ymxr":         2252,
 	"sync-heads.ymxr":        3004,
-	"sync-start-copies.ymxr": 7875,
+	"sync-start-copies.ymxr": 7750,
 	"sync-starts.ymxr":       625,
 	"sync-targets.ymxr":      6750,
 	"sync-volume.ymxr":       2250,
@@ -48,13 +48,23 @@ var kitReads = map[string]int{
 var deferredReads = []int{125, 125, 250, 125, 250, 125, 125, 125, 125, 125, 125, 125, 125,
 	250, 375, 875, 375, 500, 875, 750}
 
-// probeReads is the rig's reads of a select in p1 to p14.
-var probeReads = []int{500, 500, 500, 500, 750, 1000, 750, 750, 500, 500, 1000, 750, 1000,
+// probeReads is the rig's reads of a select in p1 to p14, a recut's read
+// of a select other than 0 of a start the model has not read left out.
+var probeReads = []int{250, 250, 250, 250, 500, 500, 500, 750, 500, 500, 500, 750, 1000,
 	1000}
 
-// probeFirst is the first frame of each probe the rig answers otherwise,
-// all on Timer A, one every 12 frames after it; 0 where it answers none.
-var probeFirst = []int{1, 1, 2, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0}
+// warnedReads is the rig's reads of a select in w1, a remap after the halt
+// of a start the model does not follow, and the first frame of those it
+// answers otherwise, on Timer A, one every 12 frames after it.
+const warnedReads, warnedFirst = 750, 3
+
+// copyReads is the rig's reads of a select in c4, c4p and c4b, copy from
+// frame beside a deferred start.
+var copyReads = []int{500, 250, 1000}
+
+// resolveReads is the rig's reads of a select in s15, a remap after the
+// halt of a recut of a lookup kind.
+const resolveReads = 751
 
 // rowReads is the rig's reads of a select in q1 to q12, the rows of pass
 // 3b.
@@ -183,21 +193,80 @@ func TestTheRigsDeferredStartsHaveItsReadsAndAnswerEachAsTheTimer(t *testing.T) 
 	}
 }
 
-func TestTheProbesHaveTheReadsOfTheRigAndTheReadsItAnswersOtherwise(t *testing.T) {
+func TestTheProbesHaveTheReadsOfTheRigAndAnswerEachAsTheTimer(t *testing.T) {
 	tunes := append(tickedTunes(t, "probes.json"), tickedTunes(t, "deferred-probes.json")...)
 	if len(tunes) != len(probeReads) {
 		t.Fatalf("%d probes", len(tunes))
 	}
 	for i, tune := range tunes {
 		run := tickedRun(t, tune)
-		var want []sndh.TickedRead
-		if probeFirst[i] != 0 {
-			want = everyTwelfth(probeFirst[i])
+		if run.Reads != probeReads[i] || len(run.Otherwise) != 0 {
+			t.Errorf("p%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), probeReads[i])
 		}
-		if run.Reads != probeReads[i] || !reflect.DeepEqual(run.Otherwise, want) {
-			t.Errorf("p%d: %d reads, %d otherwise; the rig's %d, %d otherwise", i+1,
-				run.Reads, len(run.Otherwise), probeReads[i], len(want))
+	}
+}
+
+// A recut's read of a select other than 0 of a start the model has not
+// read is left out (buffer.S, ymxr_bxhead): p1 recuts its start under the
+// cut (0, 2) after the halt, the select 4, and warns of no read.
+func TestARecutOfAStartTheModelHasNotReadWarnsOfNoRead(t *testing.T) {
+	tunes := tickedTunes(t, "probes.json")[:1]
+	lengths := [][]int64{{sndh.LengthOf(50)}}
+	if got := sndh.TickedWarnings(tunes, lengths, tickedCore(tunes[0])); len(got) != 0 {
+		t.Errorf("%q", got)
+	}
+}
+
+// A remap after the halt of a start of a source that plays once after a
+// source that loops, whose place the model does not count (w1): the start
+// leaves the place as it is, the model does not follow it, and the frame
+// code's read of the select remains in the warning.
+func TestARemapAfterAStartTheModelDoesNotFollowWarns(t *testing.T) {
+	tunes := tickedTunes(t, "warned.json")
+	if len(tunes) != 1 {
+		t.Fatalf("%d tunes", len(tunes))
+	}
+	run := tickedRun(t, tunes[0])
+	if run.Reads != warnedReads || !reflect.DeepEqual(run.Otherwise, everyTwelfth(warnedFirst)) {
+		t.Errorf("w1: %d reads, %d otherwise; the rig's %d, %d otherwise", run.Reads,
+			len(run.Otherwise), warnedReads, len(everyTwelfth(warnedFirst)))
+	}
+}
+
+// Copy from frame beside a deferred start, on the core with the lookup and
+// the deferred start: a read in the frame of a start the model has not
+// read (c4), a start the model leaves pending, FX_PENDING $FE (c4p), and an
+// aim while another timer has a start pending (c4b). The test of copy from
+// frame starts again and aims no effect in a frame where a start is pending
+// in the player without the ring (WS_XPEND), so the frame code reads the
+// select where the rig reads it.
+func TestCopiesBesideADeferredStartHaveTheReadsOfTheRig(t *testing.T) {
+	tunes := tickedTunes(t, "copies.json")
+	if len(tunes) != len(copyReads) {
+		t.Fatalf("%d tunes of c4, c4p and c4b", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if !tickedCore(tune).Defers || run.Reads != copyReads[i] || len(run.Otherwise) != 0 {
+			t.Errorf("tune %d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), copyReads[i])
 		}
+	}
+}
+
+// A remap after the halt of a recut of a lookup kind (s15): the resolve of
+// the recuts finds the halt in the frame or before it and writes the
+// select, the frame's first access to it in each pass but the first.
+func TestAResolvePastTheHaltWritesTheSelect(t *testing.T) {
+	tunes := tickedTunes(t, "resolves.json")
+	if len(tunes) != 1 {
+		t.Fatalf("%d tunes", len(tunes))
+	}
+	run := tickedRun(t, tunes[0])
+	if run.Reads != resolveReads || len(run.Otherwise) != 0 {
+		t.Errorf("s15: %d reads, %d otherwise; the rig's %d, 0 otherwise", run.Reads,
+			len(run.Otherwise), resolveReads)
 	}
 }
 
@@ -238,10 +307,10 @@ func TestTheWarningListsTheFramesOfEachTimer(t *testing.T) {
 			t.Errorf("%q, not %q", got, said+one.want)
 		}
 	}
-	tunes := tickedTunes(t, "probes.json")[2:4]
+	tunes := append(tickedTunes(t, "warned.json"), tickedTunes(t, "probes.json")[3])
 	lengths := [][]int64{{sndh.LengthOf(50)}, {sndh.LengthOf(50)}}
 	core := tickedCore(tunes[0])
-	want := said + "Timer A in frames 2, 14, 26, 38, 50 and 245 more"
+	want := said + "Timer A in frames 3, 15, 27, 39, 51 and 245 more"
 	if got := sndh.TickedWarnings(tunes, lengths, core); !reflect.DeepEqual(got,
 		[]string{"tune 1: " + want}) {
 		t.Errorf("%q", got)
@@ -254,9 +323,9 @@ func TestTheWarningListsTheFramesOfEachTimer(t *testing.T) {
 
 // An SNDH file warns on a buffered core alone.
 func TestAFileWarnsOnABufferedCoreAlone(t *testing.T) {
-	files := tickedFiles(t, "probes.json")[:1]
+	files := tickedFiles(t, "warned.json")
 	for _, buffered := range []bool{false, true} {
-		file, err := sndh.Of(files, sndh.Options{Title: "p1", Link: true, Buffered: buffered})
+		file, err := sndh.Of(files, sndh.Options{Title: "w1", Link: true, Buffered: buffered})
 		if err != nil {
 			t.Fatal(err)
 		}

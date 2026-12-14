@@ -82,22 +82,6 @@
                 .endm
                 .endif
 
-; A row that changes the timer of the record \fx, where the record is of
-; a start the model has not read (emits.S, EMARK): the start resolved
-; first, at the rate it started with (#473, decision 19; buffer.S,
-; ymxr_bres). a3 clobbered.
-                .macro  ECOUNT  fx
-                .if     YMXR_BUFFERED&YMXR_MAP
-                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
-                bne.s   .c\~
-                tst.b   \fx+FX_XN(a0)
-                bpl.s   .c\~
-                lea     \fx(a0),a3
-                bsr.w   ymxr_bres
-.c\~:
-                .endif
-                .endm
-
 ; One effect: the target kept, the source started or stopped, the timer's
 ; count and select written, with the timer's and the place's reset. Its
 ; frame code is pieces: the head, \{eff}_1, up to the branch that tells
@@ -125,9 +109,10 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_count:
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
-                ECOUNT  \fx
                 .if     YMXR_BUFFERED
-                ETAKE   \fx,ROW_COUNT           ; a row of pass 3b
+                ETAKE   \fx,ROW_COUNT           ; a row of pass 3b, which
+                                                ; resolves a start the model
+                                                ; has not read first
                 .if     YMXR_DEFER
                 ENEAR   \fx                     ; a write of the timer
                 ANEW    \fx                     ; a new count, the anchor
@@ -172,24 +157,16 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_set:    beq.w   \{tick}_stop            ; below (4.8)
 ; a start: the source as init resolved it, the handler aimed at its rows
 \{tick}_now:
-                .if     YMXR_BUFFERED
-                ETAKES  \fx                     ; the gap, pass 3b
-                .endif
+; The gap of pass 3b, and with the lookup a start whose row leaves the
+; select as it is, which ends the list of recuts with the select the list
+; resolves (buffer.S, ymxr_mtakes); with the deferred start ymxr_banchor
+; tests them after the anchor's test of the control byte.
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 lea     \fx(a0),a3              ; the anchor of a start at
                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
                 .endif
-                .if     YMXR_BUFFERED&YMXR_MAP&(YMXR_DEFER=0)
-; A start whose row leaves the select as it is ends the list of recuts
-; with the select the list resolves (buffer.S, ymxr_bres); with the
-; deferred start ymxr_banchor ends it.
-                tst.b   d2
-                bmi.s   .nsel\~
-                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
-                bne.s   .nsel\~
-                lea     \fx(a0),a3
-                bsr.w   ymxr_bres
-.nsel\~:
+                .if     YMXR_BUFFERED&(YMXR_DEFER=0)
+                ETAKES  \fx
                 .endif
 \{tick}_nowb:
                 .if     YMXR_MAP
@@ -803,28 +780,20 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_stop:
                 .if     YMXR_BUFFERED
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
-                ETAKE   \fx,ROW_STOP            ; a row of pass 3b
+; A row of pass 3b, which resolves the list of recuts or a start the
+; model has not read first, for the running cut (buffer.S, ymxr_mat).
 ; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
-; reset sets it at _sel, after its stop at _rstop. A stop resolves the
-; list of recuts for the running cut, and ends a start the model has not
-; read (buffer.S, ymxr_bstop).
-                .if     YMXR_MAP
-                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
-                bne.s   .ssel\~
-                lea     \fx(a0),a3
-                bsr.w   ymxr_bstop
-.ssel\~:
-                .endif
+; reset sets it at _sel, after its stop at _rstop.
+                ETAKE   \fx,ROW_STOP
                 clr.b   \fx+FX_SELECT(a0)
                 .else
                 andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
                 move.b  #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
                 .endif
 ; the count and the select of the row: a row without a start resolves a
-; start the model has not read first (ECOUNT), and a start goes on at
-; _rated
+; start the model has not read first (emits.S, ETAKEK), and a start goes
+; on at _rated
 \{tick}_rate:
-                ECOUNT  \fx
                 .if     YMXR_BUFFERED
                 ETAKEK  \fx                     ; a row of pass 3b
                 .endif
@@ -862,15 +831,11 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 EMB     d1,\data
                 .else
-                beq.s   \{tick}_done
+                beq.w   \{tick}_done
                 move.b  d1,\data.w            ; the count, the timer running on
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
-                .if     YMXR_BUFFERED
                 bra.w   \{tick}_done
-                .else
-                bra.s   \{tick}_done
-                .endif
 .set\~:
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 sf      \fx+FX_AOK(a0)          ; a select written alone
@@ -881,10 +846,10 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_sel
 .put\~:
                 .if     YMXR_BUFFERED
-                cmp.b   #MARK_ROW,\fx+FX_MARK(a0)    ; a count of a row of
-                bne.s   .pn\~                   ; pass 3b
+; A count of a row of pass 3b, which ymxr_mnew reads where FX_MARK is
+; MARK_ROW; ymxr_mat writes FX_ROWF before it makes a row MARK_ROW, so the
+; bit is set without a test (buffer.S).
                 bset    #4,\fx+FX_ROWF(a0)
-.pn\~:
                 EMB     d1,\data
                 .else
                 move.b  d1,\data.w
@@ -902,7 +867,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; Where the record lists recuts, the select joins the list as a restart
 ; (buffer.S, ymxr_bxrun). A start the model has not read, FX_XN XN_START,
 ; stays as it is: the select of the start's row is the start's, and a row
-; without a start resolved it at _rate (ECOUNT).
+; without a start resolved it at _rate (ETAKEK).
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 bne.s   .sl\~
                 tst.b   \fx+FX_XN(a0)
@@ -939,15 +904,22 @@ q\{ct}:         bra.w   \{tick}_done
                 EMB     d1,\ctrl
                 .endif
                 .else
+; The data register read just before the write. On the MC68901 a read
+; leaves the timer as it is and costs its cycles alone. Hatari restarts
+; a select of another mode on a running timer from the count it kept at
+; the last start, timeout, stop or read, so the read makes the restart
+; come from the live count, as on the chip.
                 .if     \shared
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  \ctrl.w,d0
                 and.b   #\keep,d0
                 or.b    d1,d0
+                tst.b   \data.w
                 move.b  d0,\ctrl.w
                 move.w  (sp)+,sr
                 .else
+                tst.b   \data.w
                 move.b  d1,\ctrl.w
                 .endif
                 .endif

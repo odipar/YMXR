@@ -160,7 +160,7 @@ final class Sndh {
 
     /** S's term where the subtune syncs a voice, the writes of a frame's
      *  sync: {@code SB_SYNC}. */
-    static final int SLOT_SYNC = 76;
+    static final int SLOT_SYNC = 78;
 
     /** S's term where the subtune has a claim list, the call of the
      *  register block and eight of its entries: {@code SB_CLAIMS}. */
@@ -168,7 +168,7 @@ final class Sndh {
 
     /** S's term where the subtune copies from frame on a core with the
      *  lookup, the writes of copy from frame: {@code FX_COPY}. */
-    static final int SLOT_COPY = 236;
+    static final int SLOT_COPY = 244;
 
     /** S's term where G is other than 0, the tests of the events near a
      *  frame's start: {@code FX_NEAR}. */

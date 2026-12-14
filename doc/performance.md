@@ -371,6 +371,13 @@ five equal those of the first five. A tune
 running two or more effects keeps the drop, since a faster timer waits
 behind a slower one without it.
 
+In a buffered core with the deferred start, the end of every path that
+ends a pass drops the level too (68k/player/ticks.S, PASSEND), after the
+path's writes to the chip and before the pass count's add and the end of
+interrupt; init writes the nops there as well for a tune of one effect.
+The in-service bit masks that timer and every lower one until the end of
+interrupt, so a faster timer nests there as it nests in a step.
+
 A tune whose sources are of other shapes pays 2 to 4 cycles a frame for the
 vector each start now writes, and a tune of squares 3 to 22 for the two
 values and the difference each start patches, against the 343 to 500 its
@@ -723,9 +730,9 @@ value, a period 32,768 more than the row's, which the kit's `envelope`
 tune does on its first source's last two rows, 800 and then 33,696, its
 928 with the marker.
 
-The player is 14,324 bytes, 1,224 of them the counted shapes' twelve
+The player is 14,356 bytes, 1,224 of them the counted shapes' twelve
 instances, four each of one, two and three columns. Where a tick reads an
-absolute address, 13,982 bytes and 1,320, instances of 110 bytes against
+absolute address, 14,014 bytes and 1,320, instances of 110 bytes against
 the marked shape's 102 for two columns.
 
 ## A tick of a target of a sync
@@ -854,7 +861,7 @@ reports -1 for one further off (BINARIES.md 1.5), and the layouts put a
 tune's DTX1 tables before its image and a set's subtunes before the
 images, so the rows of the tune a host loads are beside the player at any
 length of image. A host that places them further off assembles this build,
-which is 13,982 bytes against 14,324. Two figures move against each other:
+which is 14,014 bytes against 14,356. Two figures move against each other:
 a place is a word where it was a long, which shortens a timer's handlers
 by 48 bytes, and a start does the arithmetic that turns a row's address
 into a displacement, 38 bytes more of the timer's frame code. The init and
@@ -893,28 +900,29 @@ writes the rate into the effect's installer, and writes one word into the
 running handler, at the head of its last row's path: a `bra.s` to its
 stub, or a `nop` where the stub follows the word. The tick that reads the
 last row runs the stub and the installer, which writes the word back,
-stops the timer where the start sets the timer's reset, writes the count,
-the vector and the select, and returns; the next tick runs the armed
-handler. A stop with a start pending writes the word back and drops the
-start, since a set inits one loaded player for each subtune: a word left
-in place sends the next subtune's tick at its last row into the installer
-of the start armed before.
+stops the timer where the start sets the timer's reset, writes the count
+and the vector, reads the data register just before it writes the select
+(SPEC.md 1.9), and returns; the next tick runs the armed handler. A stop
+with a start pending writes the word back and drops the start, since a set
+inits one loaded player for each subtune: a word left in place sends the
+next subtune's tick at its last row into the installer of the start armed
+before.
 
 | the tick that reads the last row | cycles |
 |---|---|
 | today's, to row `RR` | 56 |
 | today's, the timer stopped | 82 |
-| the switch on Timer A or B | 142 |
-| the same, with `timerReset` | 172 |
-| the switch on Timer C or D, whose control register is shared | 202 |
-| the same, with `timerReset` | 232 |
+| the switch on Timer A or B | 154 |
+| the same, with `timerReset` | 184 |
+| the switch on Timer C or D, whose control register is shared | 214 |
+| the same, with `timerReset` | 244 |
 
 On Timer C or D the installer reads, masks and writes the control
 register at level 7, as the frame procedure does: a tick of the other
 timer of the pair nests inside the installer and writes the register too.
 The rig counts the tick whole, 26 cycles more than the table on the
-general handler's path and 44 on a square's: 168 and 258 on the
-conformance kit's `deferred`, and 186, 216 and 246 on Synergy Credits with
+general handler's path and 44 on a square's: 180 and 270 on the
+conformance kit's `deferred`, and 198, 228 and 258 on Synergy Credits with
 every start deferred.
 
 A square's stub tests the row it wrote: the tick that writes row 0 after
@@ -936,15 +944,15 @@ target, source or control column through a test of the pending start,
 about 50 cycles a start and 22 a stop or a retune.
 
 The second bank, the installers, the stubs and the stop's write-back make
-the player 19,270 bytes against 14,324, and 19,108 against 13,982 where a
+the player 19,318 bytes against 14,356, and 19,156 against 14,014 where a
 tick reads an absolute address. Each handler gains a stub: an instance of
 the wide handler is 106 bytes against 102, and of the marked shape of two
 columns 98 against 94.
 
-The lookup in, `YMXR_MAP=1`, makes the player 33,490 bytes against 14,324,
-and 32,938 against 13,982 where a tick reads an absolute address. With the
-deferred start in as well, 46,488 against 19,270, and 45,926 against
-19,108.
+The lookup in, `YMXR_MAP=1`, makes the player 33,522 bytes against 14,356,
+and 32,970 against 14,014 where a tick reads an absolute address. With the
+deferred start in as well, 46,520 against 19,318, and 45,958 against
+19,156.
 
 ## A cut
 
@@ -1045,14 +1053,14 @@ which starts four sources: 9,772 cycles, four through a transformation,
 two of them under a cut, and 9,562, four of two and three columns under a
 cut.
 
-The player with the lookup in is 33,490 bytes against 21,966 in release
-0.15.0, before the cut, and 32,938 against 23,256 where a tick reads an
-absolute address; with the deferred start in as well, 46,488 against
-35,908, and 45,926 against 37,954. Of the 11,524 bytes it is longer than in
+The player with the lookup in is 33,522 bytes against 21,966 in release
+0.15.0, before the cut, and 32,970 against 23,256 where a tick reads an
+absolute address; with the deferred start in as well, 46,520 against
+35,908, and 45,958 against 37,954. Of the 11,556 bytes it is longer than in
 that release, 3,264 are the cut's blocks, which a link leaves out of the
 player of a song that cuts no source (LINKER.md): 2,744 of routines and
 130 of each effect's frame code. With the deferred start in, the blocks
-are 3,740 of the 10,580. The blocks of copy from frame, which a link keeps
+are 3,740 of the 10,612. The blocks of copy from frame, which a link keeps
 only for a song that copies from frame, are 2,816 bytes of the rest, and
 2,926 with the deferred start in (Copy from frame). The blocks of the sync
 and of the handler of its targets, which a link keeps only for a song that

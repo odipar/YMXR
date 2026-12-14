@@ -31,8 +31,9 @@
 ; (BINARIES.md 4.11). Before each init the program writes into the ring's
 ; header the frame's length of the clock it plays from, the PAL VBL's
 ; 49,100.24 MFP cycles or the length at +34, and the subtune's G; it
-; passes the header to init with the magic, and its key loop calls the
-; advance init returns, which fills the ring ahead of play.
+; passes the header to init with the magic and calls the advance init
+; returns, which fills the ring before the first tick, and its key loop
+; calls the advance again to keep the ring ahead of play.
 ;
 ; The machine is claimed under Supexec: the VBL vector, the four
 ; timers' vectors and the enable, mask and control registers kept, every
@@ -631,7 +632,13 @@ start:
                 jsr     (a5)                    ; init
                 lea     advance(pc),a1
                 move.l  a0,(a1)
-                movem.l (sp)+,d1-d2/a0-a5
+; The advance fills the ring at once, at level 7, so that the ring is full
+; at the first tick after the start (BINARIES.md 4.7 step 2).
+                move.l  a0,d0
+                bmi.s   .filled
+                moveq   #0,d0
+                jsr     (a0)                    ; the advance
+.filled:        movem.l (sp)+,d1-d2/a0-a5
 .inited:
                 lea     done(pc),a0
                 clr.b   (a0)

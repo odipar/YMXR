@@ -156,9 +156,9 @@ func G(bytes []byte, core, subtune int) int {
 const (
 	SlotFrame  = 40
 	SlotEnd    = 42
-	SlotSync   = 76
+	SlotSync   = 78
 	SlotClaims = 52
-	SlotCopy   = 236
+	SlotCopy   = 244
 	SlotNear   = 48
 )
 

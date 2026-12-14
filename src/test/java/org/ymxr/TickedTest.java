@@ -18,12 +18,11 @@ import org.ymxs.YMXS.Multi;
 
 /**
  * The model of the ticks (Ticked) against the 68000 rig's {@code -ticked}
- * check (tools.md 17): on each tune of the kit, of the rig's cases of a
- * deferred start, of the probes and of the rows of pass 3b (ym/ticked),
- * the reads of a select it counts and those it answers otherwise are the
- * rig's, over the rig's 3,000 frames at L0 of the tune's rate, on the
- * core the tools build for the tune alone. The figures are those of the
- * rig at the 68000 source of 0.39.0.
+ * check (tools.md 17): on each tune of the kit and of ym/ticked, the reads
+ * of a select it counts and those it answers otherwise are the rig's, over
+ * the rig's 3,000 frames at L0 of the tune's rate, on the core the tools
+ * build for the tune alone. The figures are those of the rig at the same
+ * 68000 source.
  */
 final class TickedTest {
 
@@ -39,10 +38,10 @@ final class TickedTest {
             Map.entry("cuts.ymxr", 3000),
             Map.entry("deferred.ymxr", 314),
             Map.entry("mapped.ymxr", 2429),
-            Map.entry("sync-copies.ymxr", 5250),
+            Map.entry("sync-copies.ymxr", 4950),
             Map.entry("sync-even.ymxr", 2252),
             Map.entry("sync-heads.ymxr", 3004),
-            Map.entry("sync-start-copies.ymxr", 7875),
+            Map.entry("sync-start-copies.ymxr", 7750),
             Map.entry("sync-starts.ymxr", 625),
             Map.entry("sync-targets.ymxr", 6750),
             Map.entry("sync-volume.ymxr", 2250),
@@ -53,13 +52,26 @@ final class TickedTest {
     private static final int[] DEFERRED_READS = {125, 125, 250, 125, 250, 125, 125, 125, 125,
         125, 125, 125, 125, 250, 375, 875, 375, 500, 875, 750};
 
-    /** The rig's reads of a select in p1 to p14. */
-    private static final int[] PROBE_READS = {500, 500, 500, 500, 750, 1000, 750, 750, 500,
-        500, 1000, 750, 1000, 1000};
+    /** The rig's reads of a select in p1 to p14, a recut's read of a
+     *  select other than 0 of a start the model has not read left out. */
+    private static final int[] PROBE_READS = {250, 250, 250, 250, 500, 500, 500, 750, 500,
+        500, 500, 750, 1000, 1000};
 
-    /** The first frame of each probe the rig answers otherwise, all on
-     *  Timer A, one every 12 frames after it; 0 where it answers none. */
-    private static final int[] PROBE_FIRST = {1, 1, 2, 0, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0};
+    /** The rig's reads of a select in w1, a remap after the halt of a
+     *  start the model does not follow. */
+    private static final int WARNED_READS = 750;
+
+    /** The first frame of w1 the rig answers otherwise, on Timer A, one
+     *  every 12 frames after it. */
+    private static final int WARNED_FIRST = 3;
+
+    /** The rig's reads of a select in c4, c4p and c4b, copy from frame
+     *  beside a deferred start. */
+    private static final int[] COPY_READS = {500, 250, 1000};
+
+    /** The rig's reads of a select in s15, a remap after the halt of a
+     *  recut of a lookup kind. */
+    private static final int RESOLVE_READS = 751;
 
     /** The rig's reads of a select in q1 to q12, the rows of pass 3b. */
     private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
@@ -142,7 +154,7 @@ final class TickedTest {
     }
 
     @Test
-    void theProbesHaveTheReadsOfTheRigAndTheReadsItAnswersOtherwise() throws IOException {
+    void theProbesHaveTheReadsOfTheRigAndAnswerEachAsTheTimer() throws IOException {
         List<TuneFile> tunes = new ArrayList<>(tunes("probes.json"));
         tunes.addAll(tunes("deferred-probes.json"));
         assertEquals(PROBE_READS.length, tunes.size(), "p1 to p14");
@@ -150,9 +162,66 @@ final class TickedTest {
             Ticked.Run run = run(tunes.get(i));
             String named = "p" + (i + 1);
             assertEquals(PROBE_READS[i], run.reads(), named + ": the reads");
-            assertEquals(PROBE_FIRST[i] == 0 ? List.of() : everyTwelfth(PROBE_FIRST[i]),
-                    run.otherwise(), named);
+            assertEquals(List.of(), run.otherwise(), named);
         }
+    }
+
+    /** A recut's read of a select other than 0 of a start the model has
+     *  not read is left out (buffer.S, ymxr_bxhead): p1 recuts its start
+     *  under the cut (0, 2) after the halt, the select 4, and warns of no
+     *  read. */
+    @Test
+    void aRecutOfAStartTheModelHasNotReadWarnsOfNoRead() throws IOException {
+        List<TuneFile> tunes = tunes("probes.json").subList(0, 1);
+        assertEquals(List.of(), Ticked.warnings(tunes,
+                List.of(new long[] {Ticked.length(50)}), core(tunes.get(0))));
+    }
+
+    /** A remap after the halt of a start of a source that plays once
+     *  after a source that loops, whose place the model does not count
+     *  (w1): the start leaves the place as it is, the model does not
+     *  follow it, and the frame code's read of the select remains in the
+     *  warning. */
+    @Test
+    void aRemapAfterAStartTheModelDoesNotFollowWarns() throws IOException {
+        List<TuneFile> tunes = tunes("warned.json");
+        assertEquals(1, tunes.size(), "w1");
+        Ticked.Run run = run(tunes.get(0));
+        assertEquals(WARNED_READS, run.reads(), "w1: the reads");
+        assertEquals(everyTwelfth(WARNED_FIRST), run.otherwise(), "w1");
+    }
+
+    /** Copy from frame beside a deferred start, on the core with the
+     *  lookup and the deferred start: a read in the frame of a start the
+     *  model has not read (c4), a start the model leaves pending,
+     *  FX_PENDING $FE (c4p), and an aim while another timer has a start
+     *  pending (c4b). The test of copy from frame starts again and aims no
+     *  effect in a frame where a start is pending in the player without
+     *  the ring (WS_XPEND), so the frame code reads the select where the
+     *  rig reads it. */
+    @Test
+    void theCopiesBesideADeferredStartHaveTheReadsOfTheRig() throws IOException {
+        List<TuneFile> tunes = tunes("copies.json");
+        assertEquals(COPY_READS.length, tunes.size(), "c4, c4p and c4b");
+        for (int i = 0; i < tunes.size(); i++) {
+            assertTrue(core(tunes.get(i)).defers(), "tune " + (i + 1));
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(COPY_READS[i], run.reads(), "tune " + (i + 1) + ": the reads");
+            assertEquals(List.of(), run.otherwise(), "tune " + (i + 1));
+        }
+    }
+
+    /** A remap after the halt of a recut of a lookup kind (s15): the
+     *  resolve of the recuts finds the halt in the frame or before it and
+     *  writes the select, the frame's first access to it in each pass but
+     *  the first. */
+    @Test
+    void aResolvePastTheHaltWritesTheSelect() throws IOException {
+        List<TuneFile> tunes = tunes("resolves.json");
+        assertEquals(1, tunes.size(), "s15");
+        Ticked.Run run = run(tunes.get(0));
+        assertEquals(RESOLVE_READS, run.reads(), "s15: the reads");
+        assertEquals(List.of(), run.otherwise(), "s15");
     }
 
     /** A row that changes the timer of a source that plays once without a
@@ -185,12 +254,13 @@ final class TickedTest {
         assertEquals(said + "Timer A in frames 1, 2 and 3; Timer C in frames 4 and 5",
                 Ticked.warning(List.of(new Ticked.Read(1, 0), new Ticked.Read(2, 0),
                         new Ticked.Read(3, 0), new Ticked.Read(4, 3), new Ticked.Read(5, 3))));
-        List<TuneFile> tunes = tunes("probes.json").subList(2, 4);
+        List<TuneFile> tunes = new ArrayList<>(tunes("warned.json"));
+        tunes.add(tunes("probes.json").get(3));
         List<long[]> lengths = List.of(new long[] {Ticked.length(50)},
                 new long[] {Ticked.length(50)});
-        assertEquals(List.of("tune 1: " + said + "Timer A in frames 2, 14, 26, 38, 50 and 245"
+        assertEquals(List.of("tune 1: " + said + "Timer A in frames 3, 15, 27, 39, 51 and 245"
                 + " more"), Ticked.warnings(tunes, lengths, core(tunes.get(0))));
-        assertEquals(List.of(said + "Timer A in frames 2, 14, 26, 38, 50 and 245 more"),
+        assertEquals(List.of(said + "Timer A in frames 3, 15, 27, 39, 51 and 245 more"),
                 Ticked.warnings(tunes.subList(0, 1), lengths, core(tunes.get(0))));
     }
 
@@ -198,9 +268,9 @@ final class TickedTest {
      *  same with the warning as without it. */
     @Test
     void aFileWarnsOnABufferedCoreAlone() throws IOException {
-        List<byte[]> files = files("probes.json").subList(0, 1);
+        List<byte[]> files = files("warned.json");
         for (boolean buffered : List.of(false, true)) {
-            Sndh.Options options = new Sndh.Options("p1", null, null, false, false,
+            Sndh.Options options = new Sndh.Options("w1", null, null, false, false,
                     Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, null, Claims.Fill.NONE, false,
                     buffered);
             byte[] sndh = Sndh.of(files, options);

@@ -333,8 +333,9 @@ ymxr_clkey:     cmpa.l  WS_CLAIM+CL_END(a0),a1
 
 ; Each effect's claim (ticks.S, KEEP) and restore (ticks.S, RESTORE), a6
 ; the workspace, each a piece of the effect's claims block. A restore drops
-; a pending start, as the stop does (SPEC.md 4.8). d0 to d3 and a3
-; clobbered.
+; a pending start, as the stop does (SPEC.md 4.8); the buffered player
+; reads the installer before the window (ticks.S, UNHOOKP). d0 to d3 and
+; a3 clobbered.
                 PIECE   claim0_1
 ymxr_claim0:    KEEP    0,$FFFFFA19,$F0,$134,$FFFFFA07,5,ymxr_tick0
                 rts
@@ -352,34 +353,38 @@ ymxr_claim3:    KEEP    3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,ymxr_tick3
                 rts
                 ENDPIECE claim3_1
                 PIECE   claim0_2
-ymxr_restore0:  move.w  sr,-(sp)
+ymxr_restore0:  UNHOOKP 0
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 0,$FFFFFA19,$F0,$134,$FFFFFA07,5,$FFFFFA1F
-                UNHOOK  0
+                UNHOOKW 0
                 move.w  (sp)+,sr
                 rts
                 ENDPIECE claim0_2
                 PIECE   claim1_2
-ymxr_restore1:  move.w  sr,-(sp)
+ymxr_restore1:  UNHOOKP 1
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 1,$FFFFFA1D,$F0,$110,$FFFFFA09,4,$FFFFFA25
-                UNHOOK  1
+                UNHOOKW 1
                 move.w  (sp)+,sr
                 rts
                 ENDPIECE claim1_2
                 PIECE   claim2_2
-ymxr_restore2:  move.w  sr,-(sp)
+ymxr_restore2:  UNHOOKP 2
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 2,$FFFFFA1B,$F0,$120,$FFFFFA07,0,$FFFFFA21
-                UNHOOK  2
+                UNHOOKW 2
                 move.w  (sp)+,sr
                 rts
                 ENDPIECE claim2_2
                 PIECE   claim3_2
-ymxr_restore3:  move.w  sr,-(sp)
+ymxr_restore3:  UNHOOKP 3
+                move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 RESTORE 3,$FFFFFA1D,$0F,$114,$FFFFFA09,5,$FFFFFA23
-                UNHOOK  3
+                UNHOOKW 3
                 move.w  (sp)+,sr
                 rts
                 ENDPIECE claim3_2

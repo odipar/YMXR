@@ -611,13 +611,14 @@ ymxr_sreads:    dc.w    s_0-ymxr_frame+2,s_1-ymxr_frame+2,s_2-ymxr_frame+2
 ; The start of several columns of a tune that syncs a voice: init aims
 ; each effect's call of ymxr_widestart and the arming's here for such a
 ; tune alone, so every other tune runs the start it ran before. A start
-; on a target of a sync, the record's or, where a deferred start is armed,
-; the mirror's (4.8), runs the counted handler of two columns with the
+; on a target of a sync runs the counted handler of two columns with the
 ; sync at its head, whose offsets are TWC_'s, at every shape of source of
 ; two columns: copy from frame's frame values, or the source's rows, R out
-; of its header. Every other start goes on to ymxr_widestart, or in a
-; tune that copies from frame to ymxr_copywide. The registers are those
-; of ymxr_widestart; a2, a3, d4 and d5 clobbered before it.
+; of its header. Such a start is not deferred (SPEC.md rule 2(k)): an
+; arming reads the target of the mirror (4.8), which is below 25, and
+; goes on with every other start to ymxr_widestart, or in a tune that
+; copies from frame to ymxr_copywide. The registers are those of
+; ymxr_widestart; a2, a3, d4 and d5 clobbered before it.
 ymxr_syncwide:  move.w  d4,d5
                 mulu    #FX_SIZE,d5
                 lea     WS_FX(a0),a3
@@ -805,13 +806,13 @@ ymxr_syncenv:
                 cmpa.l  a2,a5
                 bne.w   ymxr_waimed
                 move.b  #SHAPE_SYNCED,FX_SHAPE(a3)
+; The writer of this handler in two words, each the displacement of a
+; call from ymxr_bbase, a signed word in every core: ymxr_pws less
+; ymxr_pw comes near 32,768 in the cores with the deferred start and the
+; lookup, and passes it with callbacks.
                 movea.l ymxr_scall(pc),a2
-                .if     YMXR_DEFER&YMXR_MAP&YMXR_CALLBACKS
-                sub.w   #ymxr_pw-ymxr_bbase,2(a2) ; the writer of this
-                add.w   #ymxr_pws-ymxr_bbase,2(a2) ; handler, in two words:
-                .else                           ; ymxr_pws is 32,768 bytes
-                add.w   #ymxr_pws-ymxr_pw,2(a2) ; or more past ymxr_pw
-                .endif
+                sub.w   #ymxr_pw-ymxr_bbase,2(a2)
+                add.w   #ymxr_pws-ymxr_bbase,2(a2)
                 moveq   #0,d5
                 move.b  FX_TARGET(a3),d5
                 sub.w   #25,d5                  ; the voice
@@ -891,7 +892,7 @@ ymxr_pws1:      movea.l (a2)+,a1                ; the handler
 ; also at TWC_SEL1 and the coarse at TWC_SEL2; the frame values of the
 ; start into writes 4 and 5; the first place, its loop cell and the last
 ; row's place; the second at TWS_P2 and its loop cell; the loop word and
-; the entries of copy from frame; then the vector. d0, a1 and a2
+; the entries of copy from frame; then the vector. d0, d1, a1 and a2
 ; clobbered.
 ymxr_pwsc:      movea.l (sp)+,a2
                 move.w  sr,-(sp)
@@ -977,8 +978,8 @@ ymxr_scopy:     move.w  d6,d4
                 movea.l FX_FIRST2(a3),a2
                 move.b  (a2),TWS_W5(a5)
                 .if     YMXR_DEFER
-                tst.b   WS_ARMING(a0)           ; an armed start (4.8)
-                bne.s   .level
+                tst.b   WS_ARMING(a0)           ; an armed start, which
+                bne.s   .level                  ; rule 2(k) excludes (4.8)
                 .endif
                 lea     ymxr_timers(pc),a2
                 lsl.w   #3,d6                   ; the effect's, eight bytes a
@@ -1531,18 +1532,18 @@ ymxr_slots:     ds.b    4*SLOT
 ; The buffered player reads the shape SHAPE_SYNCED in the effect's
 ; record for its handler of a target of a sync running (buffer.S,
 ; ymxr_bshapes) and makes the stretch at play: it appends the call of
-; ymxr_pfirst to the frame's code at a6, each slot's address and two
-; words after it and 0 after the last, or no call where no slot is
-; filled. In a tune that copies from frame the call is of ymxr_pfirstc,
-; and each slot has the offset of the voice's fine frame value from
-; ymxr_bbase and the two frame values after it, which go into
-; ymxr_afv as well. Where the model has a start pending on the timer, the
-; slot's address has bit 0 set, and the vector, the current length's
-; word and the row's come before the immediate, and the call is of
-; ymxr_pfirstp, or ymxr_pfirstcp: the vector read at play picks the row's
-; while it names this handler, the start not performed, as the frame
-; above, and the current one otherwise (#473, decision 19). a1, a2 and
-; a4 kept.
+; ymxr_pfirst to the frame's code at a6, the slots' bytes after it, each
+; slot as a slot of ymxr_slots in the player without the ring, and 0
+; after the last, or no call where no slot is filled. In a tune that
+; copies from frame the call is of ymxr_pfirstc, and each slot has the
+; address of the voice's fine frame value and the two frame values,
+; which go into ymxr_afv as well; otherwise a slot ends at SLOT_FV.
+; Where the model has a start pending on the timer, the slot's address
+; has bit 0 set, and the vector, the current length's word and the row's
+; come before the immediate, and the call is of ymxr_pfirstp, or
+; ymxr_pfirstcp: the vector read at play picks the row's while it names
+; this handler, the start not performed, as the frame above, and the
+; current one otherwise (#473, decision 19). a1, a2 and a4 kept.
 ymxr_sfirst:
                 .if     YMXR_BUFFERED
                 move.l  d6,-(sp)
@@ -1554,7 +1555,8 @@ ymxr_sfirst:
 .rows:
                 .endif
                 ECALL   ymxr_pfirst
-.called:        move.l  a6,d6                   ; past the call
+.called:        clr.w   (a6)+                   ; the slots' bytes, below
+                move.l  a6,d6                   ; past them
                 lea     WS_FX(a0),a3            ; the effect's record
                 moveq   #0,d2                   ; the effect
 .each:          btst    d2,WS_EFFECTS(a0)
@@ -1590,8 +1592,9 @@ ymxr_sfirst:
                 bpl.s   .next                   ; voice's frame values
                 moveq   #0,d1
                 move.b  40(a5,d0.w),d1          ; ymxr_sfvat
-                add.w   #ymxr_fv-ymxr_bbase,d1
-                move.w  d1,(a6)+
+                lea     ymxr_fv(pc),a5
+                adda.w  d1,a5
+                move.l  a5,(a6)+                ; SLOT_FV
                 lea     ymxr_sfv(pc),a5
                 add.w   d0,d0
                 move.b  (a5,d0.w),d1            ; the fine
@@ -1611,9 +1614,13 @@ ymxr_sfirst:
                 bne.w   .each
                 cmpa.l  d6,a6
                 bne.s   .slots
-                subq.l  #4,a6                   ; no slot: no call
+                subq.l  #6,a6                   ; no slot: no call
                 bra.s   .done
-.slots:         clr.l   (a6)+
+.slots:         move.l  a6,d0
+                sub.l   d6,d0
+                movea.l d6,a5
+                move.w  d0,-2(a5)               ; the slots' bytes
+                clr.l   (a6)+
 .done:          lea     ymxr_sfv(pc),a3
                 move.l  (sp)+,d6
                 rts
@@ -1624,11 +1631,11 @@ ymxr_sfirst:
 .pend:          bset    #0,-1(a6)
                 move.l  a5,-(sp)
                 movea.l d6,a5
-                move.w  #(ymxr_pfirstp-ymxr_bbase)&$FFFF,-2(a5)
+                move.w  #(ymxr_pfirstp-ymxr_bbase)&$FFFF,-4(a5)
                 .if     YMXR_MAP
                 tst.b   WS_EFFECTS(a0)          ; copy from frame
                 bpl.s   .vec
-                move.w  #(ymxr_pfirstcp-ymxr_bbase)&$FFFF,-2(a5)
+                move.w  #(ymxr_pfirstcp-ymxr_bbase)&$FFFF,-4(a5)
 .vec:
                 .endif
                 lea     ymxr_timers(pc),a5
@@ -1646,25 +1653,45 @@ ymxr_sfirst:
                 .endif
 
 ; The stretch of ymxr_sfirst at play, which the frame's code calls with
-; each slot after the call, the address of the handler's first word,
-; that word and the immediate the tick writes it from, and 0 after the
-; last slot: the writes in one window at level 7. d0, a1 and a2
-; clobbered.
+; the slots' bytes after the call, then each slot, and 0 after the last:
+; the writes in one window at level 7, with the instructions of the
+; window of the player without the ring, the first slot out of registers
+; and the rest out of the list, so that the window is as long. d0 to d2,
+; d5, a1 and a2 clobbered.
 ymxr_pfirst:    movea.l (sp)+,a2
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-.slot:          move.l  (a2)+,d0
-                beq.s   .end
-                movea.l d0,a1
-                move.w  (a2)+,(a1)
-                move.w  (a2)+,TWS_ROWL-TWS_FIRST(a1)
-                bra.s   .slot
-.end:           move.w  (sp)+,sr
+                movem.l d6-d7/a3/a6,-(sp)
+                move.w  (a2)+,d7                ; the slots' bytes
+                lea     (a2,d7.w),a6            ; past the last slot
+                movea.l (a2)+,a3                ; the first slot's first word
+                move.w  (a2)+,d0
+                move.w  (a2)+,d1
+                move.w  sr,d6
+                cmp.w   #SLOT_R+2,d7
+                bne.s   .many
+                move.w  d6,d7
+                or.w    #$0700,d7
+                move.w  d7,sr
+                move.w  d0,(a3)
+                move.w  d1,TWS_ROWL-TWS_FIRST(a3)
+                move.w  d6,sr
+                bra.s   .done
+.many:          ori.w   #$0700,sr
+                move.w  d0,(a3)
+                move.w  d1,TWS_ROWL-TWS_FIRST(a3)
+.slot:          movea.l (a2)+,a3
+                move.w  (a2)+,(a3)
+                move.w  (a2)+,TWS_ROWL-TWS_FIRST(a3)
+                cmpa.l  a6,a2
+                bne.s   .slot
+                move.w  d6,sr
+.done:          movem.l (sp)+,d6-d7/a3/a6
+                addq.l  #4,a2                   ; the 0 after the last
                 jmp     (a2)
                 .if     YMXR_DEFER
 ; The same where the model has a start pending: a slot whose address has
 ; bit 0 set has the vector and two first words (ymxr_ppend).
 ymxr_pfirstp:   movea.l (sp)+,a2
+                addq.l  #2,a2                   ; past the slots' bytes
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
 .slot:          move.l  (a2)+,d0
@@ -1701,28 +1728,60 @@ ymxr_ppend:     subq.l  #1,a1                   ; the first word's address
                 .endif
                 .if     YMXR_MAP
 ; The same in a tune that copies from frame, with each slot's frame
-; values after its two words: the fine frame value's offset from
-; ymxr_bbase at a4, the fine and the coarse, into the frame values
-; and the immediates of writes 4 and 5. d0, a1 and a2 clobbered.
+; values after its two words: the address of the fine frame value, then
+; the fine and the coarse, into the frame values and the immediates of
+; writes 4 and 5. d0 to d2, d5, a1 and a2 clobbered.
 ymxr_pfirstc:   movea.l (sp)+,a2
-                move.w  sr,-(sp)
-                ori.w   #$0700,sr
-.slot:          move.l  (a2)+,d0
-                beq.s   .end
-                movea.l d0,a1
-                move.w  (a2)+,(a1)
-                move.w  (a2)+,TWS_ROWL-TWS_FIRST(a1)
-                move.w  (a2)+,d0                ; the fine frame value
-                move.b  (a2),TWS_W4-TWS_FIRST(a1)
-                move.b  (a2)+,(a4,d0.w)
-                move.b  (a2),TWS_W5-TWS_FIRST(a1)
-                move.b  (a2)+,FV_STRIDE(a4,d0.w)
-                bra.s   .slot
-.end:           move.w  (sp)+,sr
+                movem.l d6-d7/a3/a5-a6,-(sp)
+                move.w  (a2)+,d7                ; the slots' bytes
+                lea     (a2,d7.w),a6            ; past the last slot
+                movea.l (a2)+,a3                ; the first slot's first word
+                move.w  (a2)+,d0
+                move.w  (a2)+,d1
+                movea.l (a2)+,a5                ; its fine frame value
+                move.b  (a2)+,d2
+                move.b  (a2)+,d5
+                move.w  sr,d6
+                cmp.w   #SLOT,d7
+                bne.s   .many
+                move.w  d6,d7
+                or.w    #$0700,d7
+                move.w  d7,sr
+                move.w  d0,(a3)
+                move.w  d1,TWS_ROWL-TWS_FIRST(a3)
+                move.b  d2,(a5)
+                move.b  d5,FV_STRIDE(a5)
+                move.b  d2,TWS_W4-TWS_FIRST(a3)
+                move.b  d5,TWS_W5-TWS_FIRST(a3)
+                move.w  d6,sr
+                bra.s   .done
+.many:          ori.w   #$0700,sr
+                move.w  d0,(a3)
+                move.w  d1,TWS_ROWL-TWS_FIRST(a3)
+                move.b  d2,(a5)
+                move.b  d5,FV_STRIDE(a5)
+                move.b  d2,TWS_W4-TWS_FIRST(a3)
+                move.b  d5,TWS_W5-TWS_FIRST(a3)
+.cslot:         movea.l (a2)+,a3
+                move.w  (a2)+,(a3)
+                move.w  (a2)+,TWS_ROWL-TWS_FIRST(a3)
+                movea.l (a2)+,a5
+                move.b  (a2),(a5)
+                move.b  (a2)+,TWS_W4-TWS_FIRST(a3)
+                move.b  (a2),FV_STRIDE(a5)
+                move.b  (a2)+,TWS_W5-TWS_FIRST(a3)
+                cmpa.l  a6,a2
+                bne.s   .cslot
+                move.w  d6,sr
+.done:          movem.l (sp)+,d6-d7/a3/a5-a6
+                addq.l  #4,a2                   ; the 0 after the last
                 jmp     (a2)
                 .if     YMXR_DEFER
-; The same where the model has a start pending (ymxr_pfirstp).
+; The same where the model has a start pending (ymxr_pfirstp). a3
+; kept.
 ymxr_pfirstcp:  movea.l (sp)+,a2
+                addq.l  #2,a2                   ; past the slots' bytes
+                move.l  a3,-(sp)
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
 .slot:          move.l  (a2)+,d0
@@ -1732,15 +1791,16 @@ ymxr_pfirstcp:  movea.l (sp)+,a2
                 bcs.s   .pend
                 move.w  (a2)+,(a1)
 .imm:           move.w  (a2)+,TWS_ROWL-TWS_FIRST(a1)
-                move.w  (a2)+,d0                ; the fine frame value
+                movea.l (a2)+,a3                ; the fine frame value
                 move.b  (a2),TWS_W4-TWS_FIRST(a1)
-                move.b  (a2)+,(a4,d0.w)
+                move.b  (a2)+,(a3)
                 move.b  (a2),TWS_W5-TWS_FIRST(a1)
-                move.b  (a2)+,FV_STRIDE(a4,d0.w)
+                move.b  (a2)+,FV_STRIDE(a3)
                 bra.s   .slot
 .pend:          bsr.w   ymxr_ppend
                 bra.s   .imm
 .end:           move.w  (sp)+,sr
+                movea.l (sp)+,a3
                 jmp     (a2)
                 .endif
                 .endif

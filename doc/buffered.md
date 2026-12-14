@@ -80,17 +80,23 @@ other, the most the start moved on a VBL and a Timer C host.
 The model follows the timer of a source that plays once from its start
 and from each row after it that changes the timer: a row that sets the
 control column or a count, a stop, and a start whose row leaves the
-timer or the place as it is (SPEC.md 4.3, 1.8.4). On a few test tunes
-the frame code reads the select before the frame writes it, and the
-model answers that read otherwise. The rig's `-ticked` run plays each
-tune against the plain player with the ticks fired and reports a read
-that the model answers otherwise. A tool that writes a file of the
-buffered core plays each subtune on a model of the ticks without a 68000
-and writes a warning that names such a subtune and the frames of those
-reads, and the file as without the warning (tools.md 12.5). On the kit,
-the rig's cases of a deferred start, and the probes and the rows of
-ym/ticked, the tools' model counts the reads of the rig and answers
-otherwise at the same frames.
+timer or the place as it is (SPEC.md 4.3, 1.8.4). Before its first start
+a timer is stopped at place 0, so the model follows a first start of
+that kind too, of a source of one to three columns, counted or not. It
+does not follow such a start after a source that loops, whose place it
+does not count. On a few test tunes the frame code reads the select
+before the frame writes it, and the model answers that read otherwise.
+The rig and the tools leave out a recut's read of a select other than 0
+of a start the model has not read: the recut joins the list, whose code
+reads the timer at play, or the list resolves first, so the frame writes
+as the plain player's. The rig's `-ticked` run plays each tune against
+the plain player with the ticks fired and reports a read that the model
+answers otherwise. A tool that writes a file of the buffered core plays
+each subtune on a model of the ticks without a 68000 and writes a
+warning that names such a subtune and the frames of those reads, and the
+file as without the warning (tools.md 12.5). On the kit, the rig's cases
+of a deferred start and the tunes of ym/ticked, the tools' model counts
+the reads of the rig and answers otherwise at the same frames.
 
 ## Against the core without the ring
 
@@ -257,11 +263,12 @@ subtunes, by default and with `-fill`, `-fillN` a ring of N bytes and
 `-fillNf` a ring N frames ahead (tools.md 13.1). The program's data is G
 of each subtune. Before each init the stub writes L, the PAL VBL's or the
 length of its Timer C, and the subtune's G into the header; it calls the
-advance with `d0.w` 0 from its key loop, which fills the ring between the
-play calls (BINARIES.md 4.6 step 4, 4.11). At a rate whose frame Timer C
-does not count exactly, the tools arm Timer C at the whole frame length
-nearest the rate: 28,000 MFP cycles at 88 Hz, 0.26% slow (BINARIES.md
-4.10).
+advance with `d0.w` 0 after each init, which fills the ring before the
+first tick, and again from its key loop, which fills the ring between the
+play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). At a rate whose
+frame Timer C does not count exactly, the tools arm Timer C at the whole
+frame length nearest the rate: 28,000 MFP cycles at 88 Hz, 0.26% slow
+(BINARIES.md 4.10).
 
 ## Timing
 
@@ -290,6 +297,6 @@ The rig of tools.md 17.1 has these modes for the buffered core:
 |---|---|
 | `-advance` | in the emulated 68000, on the kit's tunes, the fixtures and ym/square-sync, and with `-corpus` a spread of the corpus, the advance and the play call on a ring of a header and on the ring of the workspace against the core without the ring, each frame's chip and MFP writes, init's slot against S (BINARIES.md 2.12), and each frame within its slot |
 | `-ticked` | the same with the ticks fired, the advance once a frame and two frames every other frame; it reports each read the model answers otherwise than the plain player, and the tools warn of the same reads (tools.md 12.5) |
-| `-near` | with `-ticked`, G in the ring's header, 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the plain player whose ticks of the event came up to G earlier; with `-nearj` the odd calls come G / 2 late, and with `-neara` every second call that acts finds the event's tick latched |
+| `-near` | with `-ticked`, G in the ring's header, 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the plain player whose ticks of the event came up to G earlier; with `-nearj` the odd calls come G / 2 late, with `-neara` every second call that acts finds the event's tick latched, and with `-neart` every second call whose arming's tail tests the effect's pass count finds that effect's tick latched |
 | `-split` | the cycles of the advance and of the play call against the plain play call, for performance.md |
 | `-ring` | under Hatari, through `ymxr-prg -vbl`, the chip and MFP writes of the buffered core against the core without the ring, the key loop filling a ring 4 frames ahead and one of two slots |

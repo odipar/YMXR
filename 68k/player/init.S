@@ -268,12 +268,13 @@ YMXR_init:
 ; A tune that runs one effect has no second timer to nest inside a tick,
 ; so the level that tick drops buys it no safety: two nops are where the
 ; drop would be. A tune running two or more keeps the drop. The word is
-; written into the general handler, the square's and the one-row
-; source's of every effect: a timer the tune does not run is left
-; unclaimed, and its handlers do not run. Every handler's word is
-; written on every init: a set inits one loaded copy for each subtune,
-; and a subtune that ran one effect alone left its nops where the next,
-; running that effect beside another, needs the drop.
+; written into the general handler, the square's and the one-row source's
+; of every effect, and into the general handler's pass tail in a buffered
+; core with the deferred start: a timer the tune does not run is left
+; unclaimed, and its handlers do not run. Every handler's word is written
+; on every init: a set inits one loaded copy for each subtune, and a
+; subtune that ran one effect alone left its nops where the next, running
+; that effect beside another, needs the drop.
                 move.l  #$46FC2500,d3           ; move.w #$2500,sr, the drop,
                 move.b  WS_EFFECTS(a6),d0       ; which a handler keeps unless
                 and.b   #$0F,d0                 ; its effect runs alone
@@ -308,6 +309,9 @@ YMXR_init:
                 bsr     ymxr_link
                 .if     YMXR_NEST
                 move.l  d3,TICK_SR(a5)
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                move.l  d3,TICK_PSR(a5)         ; and in the pass tail
+                .endif
                 .endif
                 .if     YMXR_CALLBACKS
                 bsr     ymxr_ends3
@@ -343,10 +347,10 @@ YMXR_init:
                 .if     YMXR_NEST
                 move.l  d3,ONE_SR(a5)
                 .endif
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends3
-                dc.w    ONE_X1,0
-                .endif
+                .if     YMXR_CALLBACKS&((YMXR_BUFFERED&YMXR_DEFER)=0)
+                bsr     ymxr_ends3              ; its end, which is the
+                dc.w    ONE_X1,0                ; general handler's tail
+                .endif                          ; otherwise (PASSEND)
                 lea     ONE_SIZE(a5),a5
 .noone:         dbra    d2,.one
                 ENDPIECE one_1
@@ -369,6 +373,12 @@ YMXR_init:
                 .endif
                 .if     YMXR_DEFER
                 move.l  a3,SQ_HPTR(a5)
+                .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                moveq   #3,d0                   ; the pass count of effect
+                sub.w   d2,d0                   ; 3 - d2 (ticks.S, SQUARE)
+                bsr.w   ymxr_npass
+                move.l  a3,SQ_PASSA(a5)
                 .endif
                 .if     YMXR_CALLBACKS
                 bsr     ymxr_ends3
@@ -588,6 +598,22 @@ YMXR_init:
                 .if     YMXR_DEFER
                 sf      WS_ARMING(a6)
                 .endif
+                .if     YMXR_BUFFERED&YMXR_DEFER
+; In each installer the player keeps, an effect's where it keeps its
+; deferred start, the address of the effect's pass count, which the
+; start sets to 0 (ticks.S, INSTALL).
+                moveq   #3,d2
+.npass:         btst    d2,ymxr_k_defer+1(pc)
+                beq.s   .nonpass
+                move.w  d2,d0
+                lsl.w   #3,d0
+                lea     ymxr_timers(pc),a5
+                adda.w  4(a5,d0.w),a5           ; the effect's installer
+                move.w  d2,d0
+                bsr.w   ymxr_npass
+                move.l  a3,INST_NPASS(a5)
+.nonpass:       dbra    d2,.npass
+                .endif
                 ENDPIECE effects_4
 
 ; With callbacks, the ends of the handlers outside the loops above, in
@@ -619,7 +645,7 @@ YMXR_init:
                 cmp.w   #4,d2
                 bne.s   .xinst
                 .endif
-                .if     YMXR_CALLBACKS&YMXR_MAP&YMXR_PERF
+                .if     YMXR_CALLBACKS&YMXR_MAP&YMXR_PERF&((YMXR_BUFFERED&YMXR_DEFER)=0)
                 lea     ymxr_tick0(pc),a5       ; the halts are past the
                 adda.w  #ymxr_lhalt0-ymxr_tick0,a5 ; reach of a displacement
                 moveq   #0,d2
@@ -1178,7 +1204,25 @@ ymxr_kept:      and.w   #$FF,d0
 ; a5 a tick handler: its operands linked, its place parked and its loop
 ; word the halt's, so a tick before the first start stops the timer.
                 PIECE   effects_6
+                .if     YMXR_BUFFERED&YMXR_DEFER
+; The address of the pass count of effect d0 in a3, at the bits of its
+; vector (equates.S, WS_NPASS), a6 the workspace. d0 clobbered.
+ymxr_npass:     lsl.w   #3,d0
+                lea     ymxr_timers(pc),a3
+                move.w  (a3,d0.w),d0            ; the vector
+                lsr.w   #2,d0
+                and.w   #9,d0
+                lea     WS_NPASS(a6),a3
+                adda.w  d0,a3
+                rts
+                .endif
 ymxr_link:
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                moveq   #3,d0                   ; the pass count of effect
+                sub.w   d2,d0                   ; 3 - d2, in the tail every
+                bsr.s   ymxr_npass              ; handler of the effect in
+                move.l  a3,TICK_PASSA(a5)       ; the bank ends a pass in
+                .endif                          ; (ticks.S, PASSEND)
                 lea     TICK_PTR(a5),a3
                 move.l  a3,TICK_STEP(a5)
                 move.l  a3,TICK_LOOPW(a5)
