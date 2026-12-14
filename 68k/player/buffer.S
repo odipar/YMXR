@@ -3119,7 +3119,8 @@ ymxr_banchor:   cmp.b   #$E0,d2
 ; source's first row and FX_FSTART s + 1, s the frame (equates.S). The
 ; start of a source that plays once writes its mark after it (EMARK); a
 ; start of copy from frame, whose tag is -8, leaves the record as it is.
-; d0 clobbered.
+; FX_FSTOP goes below 0, so ymxr_mrows scans the source for its marker
+; where FX_FROM is the source's first row. d0 clobbered.
 ymxr_mlstart:   move.w  d1,d0
                 lsl.w   #3,d0
                 .if     YMXR_MAP
@@ -3127,6 +3128,7 @@ ymxr_mlstart:   move.w  d1,d0
                 blt.s   .out                    ; copy from frame (3.1.7)
                 .endif
                 move.l  WS_SOURCES-8(a0,d0.w),FX_FROM(a3)
+                st      FX_FSTOP(a3)
                 move.b  #MARK_LOOP,FX_MARK(a3)
                 move.l  WS_LEFT(a0),d0          ; s: minus the frames to the
                 swap    d0                      ; next event, the low 24 bits
