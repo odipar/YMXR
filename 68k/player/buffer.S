@@ -327,9 +327,29 @@ ymxr_pcut:      move.l  (a2)+,d4                ; F
 ; handler's address, its register in a word's low byte, its place at row
 ; F, its loop word, its loop cell, the last row's place and the vector's
 ; word address.
+; ymxr_pn reads the row before the window (ymxr_prowo), and the window
+; reads the place again: where a tick moved it, the row is read in the
+; window.
 ymxr_pn:        movea.l (sp)+,a2
+                move.l  a2,d2                   ; the values, for a second read
+                bsr.w   ymxr_prowo
+                move.l  d4,d1                   ; below 0 for a square
+                bsr.s   ymxr_pcut
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
+                tst.l   d1
+                bpl.s   .place
+                cmp.b   (a1),d0                 ; a square's immediate
+                beq.s   ymxr_pn1
+                bra.s   .moved
+.place:
+                .if     YMXR_PCREL
+                cmp.w   (a1),d0
+                .else
+                cmp.l   (a1),d0
+                .endif
+                beq.s   ymxr_pn1
+.moved:         movea.l d2,a2
                 bsr.w   ymxr_prow
                 bsr.s   ymxr_pcut
                 bra.s   ymxr_pn1
@@ -374,6 +394,23 @@ ymxr_pn1:       movea.l (a2)+,a1
 .on\~:
                 .endm
 
+; PTEST before the window, at the level of the call: where the timer's
+; bits are 0 the entry returns past the values and leaves every field as
+; it is, as PTEST in a window before every tick of the frame. The test
+; is one byte read, so a tick comes before it or after it. Where the bits
+; are not 0, PTEST tests them again in the window.
+                .macro  PTESTO
+                movea.w (a2),a1                 ; the control register
+                move.b  (a1),d0
+                and.b   3(a2),d0                ; the timer's bits
+                bne.s   .run\~
+                move.b  2(a2),d1                ; the length of the values
+                ext.w   d1
+                lea     4(a2,d1.w),a2
+                jmp     (a2)
+.run\~:
+                .endm
+
 ; A recut on cnt where cnt runs (ymxr_brecut): the handler's address, its
 ; place at row F and L - F, its loop word, its loop cell and the last
 ; row's place. The place stays at the running row where F to L includes
@@ -381,6 +418,7 @@ ymxr_pn1:       movea.l (a2)+,a1
 ; their values. ymxr_pnct, the testing entry, has the test's values
 ; (PTEST) before them.
 ymxr_pnct:      movea.l (sp)+,a2
+                PTESTO
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 PTEST
@@ -1846,6 +1884,7 @@ ymxr_pla:       movea.l (sp)+,a2
 ; where F to L includes its row, and to row F otherwise. ymxr_pxkt, the
 ; testing entry, has the test's values (PTEST) before them.
 ymxr_pxkt:      movea.l (sp)+,a2
+                PTESTO
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 PTEST
