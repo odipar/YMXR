@@ -194,11 +194,28 @@ PT_ZERO         equ     ymxr_tick0_pz-ymxr_tick0_pt
 ; A square: the handler's address, its register and the two rows'
 ; difference, a byte each, the marker and the first row, a byte each,
 ; of which an odd row selects the marker, and the vector's word address.
+; The row is read before the window (ymxr_prowo), and the window reads
+; the place again: where a tick moved it, the row is read in the window.
 ymxr_ps:        movea.l (sp)+,a2
+                move.l  a2,d2                   ; the values, for a second read
+                bsr.w   ymxr_prowo
                 move.w  sr,d1
                 ori.w   #$0700,sr
+                tst.l   d4
+                bpl.s   .place
+                cmp.b   (a1),d0                 ; a square's immediate
+                beq.s   .row
+                bra.s   .moved
+.place:
+                .if     YMXR_PCREL
+                cmp.w   (a1),d0
+                .else
+                cmp.l   (a1),d0
+                .endif
+                beq.s   .row
+.moved:         movea.l d2,a2
                 bsr.w   ymxr_prow
-                movea.l (a2)+,a1
+.row:           movea.l (a2)+,a1
                 move.b  (a2)+,SQ_SEL(a1)
                 move.b  (a2)+,SQ_MASK(a1)
                 btst    #0,d3
@@ -6655,6 +6672,36 @@ ymxr_prow:      movea.l (a2)+,a1
                 moveq   #1,d3
 .mod:           cmp.l   d4,d3
                 bcc.w   ymxr_rem
+.in:            rts
+; ymxr_prow before a window, the place read once (ymxr_ps): a1 the
+; address of the running handler's place, or of a square's immediate, d0
+; the word, long or byte read there, and d4 below 0 for a square. d3 and
+; d5 clobbered; a2 past the values.
+ymxr_prowo:     movea.l (a2)+,a1
+                move.l  (a2)+,d4
+                bmi.s   .half
+                lea     TICK_PTR(a1),a1
+                .if     YMXR_PCREL
+                move.w  (a1),d0
+                move.w  d0,d3
+                ext.l   d3
+                add.l   a1,d3
+                .else
+                move.l  (a1),d0
+                move.l  d0,d3
+                .endif
+                sub.l   (a2)+,d3
+                cmp.l   d4,d3
+                bcc.w   ymxr_rem
+                rts
+.half:          lea     SQ_VAL(a1),a1
+                moveq   #0,d3
+                move.b  (a1),d0
+                bpl.s   .in
+                moveq   #1,d3
+                add.l   d4,d3                   ; R is 1: row 0
+                beq.s   .in
+                moveq   #1,d3
 .in:            rts
                 .if     YMXR_MAP
 ; The move of a running source between the identity's handler and a
