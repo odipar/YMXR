@@ -108,6 +108,16 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        L in the ring's header, the host's
                                        frame length in MFP cycles, and the
                                        play calls of -ticked L apart
+       test_ymxr.py -passcost          with -ticked, the cycles of each
+                                       tick on the buffered core over the
+                                       plain core's, by the path that ends
+                                       a pass and by whether the effect
+                                       counts its passes, against
+                                       performance.md
+       test_ymxr.py -kdefer            with -advance, -ticked and -split,
+                                       ymxr_k_defer on both cores as a
+                                       link writes it: the effects whose
+                                       rows defer a start
        test_ymxr.py -near[j|a|t][G]    with -ticked or -split, G in the
                                        ring's header, 2048 unless G sets
                                        it (#473, decision 28): each test
@@ -705,6 +715,13 @@ CB_ON = "-dYMXR_CALLBACKS=1"
 # Each tune played on the player ymxr-sndh links for it
 # (doc/LINKER.md), where the run's other checks are left out.
 LINKED = "-linked" in sys.argv
+# -kdefer writes ymxr_k_defer on both cores of a buffered check as a link
+# writes it: the effects whose rows defer a start (doc/LINKER.md), where
+# the assembled core has every effect's bit.
+KDEFER = "-kdefer" in sys.argv
+# -passcost costs each tick of -ticked on both cores, by the path that
+# ends a pass and by whether the effect counts its passes (pass_read).
+PASS_COST = "-passcost" in sys.argv
 # -lazy and -restore[G] fill in the claims of the implicit timers of each
 # tune the rig binds, through ymxr-bind and ymxr-sndh (doc/claims.md 4.3).
 FILLS = [a for a in sys.argv[1:] if a == "-lazy" or a.startswith("-restore")]
@@ -10579,6 +10596,22 @@ def slot_bytes(tune, buffered, near):
     return max(size, equate("SB_END", symbols))
 
 
+def defer_mask(m, symbols, tune):
+    """ymxr_k_defer written on machine m as a link writes it, under
+    -kdefer: bit i where the tune defers a start, bit 4 of its effects,
+    and a row sets effect i's control column with bit 7 and the bit that
+    defers the start, bit 3 (SPEC.md 3.3, doc/LINKER.md)."""
+    if "ymxr_k_defer" not in symbols:
+        return
+    mask = 0
+    if tune.effects & 0x10:
+        for i in range(4):
+            c = EFFECT + 4 * i + 2
+            if any(len(row) > c and row[c] & 0x88 == 0x88 for row in tune.rows):
+                mask |= 1 << i
+    m.mu.mem_write(CODE + symbols["ymxr_k_defer"], struct.pack(">H", mask))
+
+
 def buffered_pair(path, work, plain, buffered, frames):
     """A tune on the plain core and on the buffered core, each a code and
     its symbols, after init of both: the tune read back and the two
@@ -10611,9 +10644,13 @@ def buffered_pair(path, work, plain, buffered, frames):
     AREA_AFTER = PCREL and path in _FALLBACK.values()
     try:
         one = Machine(plain[0], plain[1], bound)
+        if KDEFER:
+            defer_mask(one, plain[1], tune)
         if one.call("init", a0=FILE, a1=BUFFERED_WS) != 0:
             return "the plain core's init reports -1"
         other = Machine(buffered[0], buffered[1], bound)
+        if KDEFER:
+            defer_mask(other, buffered[1], tune)
     finally:
         AREA_AFTER = False
     head, near = 0, NEAR[0] if NEAR is not None and frames else 0
@@ -12326,6 +12363,84 @@ def buffered_starts(names, work, builds):
     return starts
 
 
+# The paths of a tick that ends a pass on a buffered core with the
+# deferred start (-passcost), each the label of an instruction the path
+# runs: the general handler's halt, which runs into the tail, the tail
+# every other path that ends a pass branches to (68k/player/ticks.S,
+# PASSEND), a square's test of the end of a pass, copy from frame's add,
+# and the installer's clear of the count at a deferred start (INSTALL). A
+# tick that runs a halt is a halt's, before the tail it reaches.
+PASS_PATHS = (("halt", r"ymxr_tick\d+b?_halt$"), ("tail", r"ymxr_tick\d+b?_psr$"),
+              ("square", r"ymxr_sq\d+b?_ptest$"), ("copy", r"ymxr_cx\d+_pass$"),
+              ("start", r"ymxr_inst\d+_zero$"))
+
+
+def pass_paths(m):
+    """Hooks on machine m that list in m.paths each path of PASS_PATHS
+    an instruction of m runs."""
+    m.paths = []
+    for name, at in m.symbols.items():
+        for path, pattern in PASS_PATHS:
+            if re.match(pattern, name):
+                def hit(mu, address, size, data, path=path):
+                    m.paths.append(path)
+                m.mu.hook_add(UC_HOOK_CODE, hit, begin=CODE + at, end=CODE + at)
+    m.mu.ctl_flush_tb()
+
+
+def pass_path(paths):
+    """The path of PASS_PATHS a tick ran, the first it lists among
+    paths, or "within" for a tick within a pass."""
+    return next((path for path, _ in PASS_PATHS if path in paths), "within")
+
+
+def pass_read(costs):
+    """-passcost's figures against performance.md: costs is a set of
+    cycles over the plain core's by (path, whether the effect counts its
+    passes, whether the tune runs one effect). The lines of the run, a
+    line each path the run's ticks leave unmeasured among them, and each
+    figure the section reads otherwise than the run."""
+    def of(path, counts, alone=None):
+        return set().union(*[spent for (p, c, a), spent in costs.items()
+                             if p == path and c == counts and alone in (None, a)])
+    lines = ["%s on an effect that %s, %s: %s more cycles" % (
+        path, "counts its passes" if counts else "branches past the add",
+        "one effect" if alone else "two or more", ", ".join(map(str, sorted(spent))))
+        for (path, counts, alone), spent in sorted(costs.items())]
+    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    said = " ".join(text.split())
+    m = re.search(r"A tick that ends a pass there costs (\d+) cycles more than in the core"
+                  r" without the ring, against (\d+) on an effect that counts its passes and"
+                  r" (\d+) in a tune of one effect; a halt (\d+) more, against (\d+); a"
+                  r" square's tick of row 1 (\d+) more, against (\d+); and a tick of copy"
+                  r" from frame (\d+) more, against (\d+)\. A deferred start runs on an effect"
+                  r" that counts its passes, and its tick costs (\d+) cycles more, the clear of"
+                  r" the count\.", said)
+    if not m:
+        return lines, ["performance.md has no figures of a tick that ends a pass"]
+    read = [int(g) for g in m.groups()]
+    stale = []
+    for name, spent, figure in (
+            ("the tail past the add", of("tail", False), {read[0]}),
+            ("the tail counted", of("tail", True, False), {read[1]}),
+            ("the tail counted in a tune of one effect", of("tail", True, True), {read[2]}),
+            ("a halt past the add", of("halt", False), {read[3]}),
+            ("a halt counted", of("halt", True, False), {read[4]}),
+            ("a square past the add", of("square", False), {read[5]}),
+            ("a square counted", of("square", True), {read[5], read[6]}),
+            ("a tick of copy from frame past the add", of("copy", False), {read[7]}),
+            ("a tick of copy from frame counted", of("copy", True), {read[8]}),
+            ("a tick that makes a deferred start", of("start", True) | of("start", False),
+             {read[9]}),
+            ("a tick within a pass", of("within", False) | of("within", True), {0})):
+        if spent and spent != figure:
+            stale.append("performance.md reads %s as %s more cycles, and the rig counts %s" % (
+                name, sorted(figure), sorted(spent)))
+        elif not spent:
+            lines.append("%s: unmeasured" % name)
+    return lines, stale
+
+
 def ticked_runs(names):
     """The buffered player against the plain player with the ticks fired
     (-ticked), checks 1, 2 and 4 of #473. For each tune, two runs on a ring
@@ -12374,7 +12489,7 @@ def ticked_runs(names):
         the cores it leaves (buffered_starts)."""
         plain, buffered = builds
         played, ticks, patched, failed, left, synced, started = 0, 0, 0, [], 0, 0, 0
-        models, past = [], 0
+        models, past, costs = [], 0, {}
         name = os.path.basename(path)
         for every in (1, 2):
             pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
@@ -12385,9 +12500,15 @@ def ticked_runs(names):
             tune, one, other = pair
             plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
             played += every == 1
-            if tune.syncs:
+            costing = PASS_COST and HOST_C is None and every == 1
+            if tune.syncs or costing:
                 for m in (one, other):
                     CyclesOn(test_dtx).attach(m)
+            if costing:
+                pass_paths(other)
+                mask = other.word(CODE + buffered[1]["ymxr_k_defer"]) \
+                    if tune.effects & 0x10 and "ymxr_k_defer" in buffered[1] else 0
+                alone = bin(tune.effects & 0x0F).count("1") == 1
             watch = Advances(other, buffered[1])
             if HOST_C is None:
                 model = TickModel(other, buffered[1], tune)
@@ -12455,8 +12576,19 @@ def ticked_runs(names):
                     break
                 fired = [0, 0, 0, 0]
                 for i in timers.due(clocks):
+                    if costing:
+                        for m in (one, other):
+                            m.counter._settle(None)
+                        before = [m.counter.cycles for m in (one, other)]
+                        other.paths = []
                     one.interrupt(TIMER[i]["vector"])
                     other.interrupt(TIMER[i]["vector"])
+                    if costing:
+                        for m in (one, other):
+                            m.counter._settle(None)
+                        spent = [m.counter.cycles - b for m, b in zip((one, other), before)]
+                        costs.setdefault((pass_path(other.paths), bool(mask >> i & 1), alone),
+                                         set()).add(spent[1] - spent[0])
                     ticks += 1
                     fired[i] += 1
                     if (one.psg, one.mfp) != (other.psg, other.mfp):
@@ -12491,17 +12623,25 @@ def ticked_runs(names):
                 print("%-40s the advance every %d frames, %s" % (name[:40], every, wrote))
                 break
         return (played, ticks, patched, left, synced, started, past), failed, models, \
-            (plain, buffered)
+            (plain, buffered), costs
     builds = plain, buffered
     starts = buffered_starts(names, work, builds) if JOBS > 1 else None
+    costs = {}
     for run in in_parts(lambda n, work: tune_run(names[n], work, starts[n] if starts else builds),
                         range(len(names)), work, None if starts else 1):
-        added, failing, its, builds = run
+        added, failing, its, builds, spent = run
         played, ticks, patched, left, synced, started, past = (
             a + b for a, b in zip((played, ticks, patched, left, synced, started, past), added))
         failed += failing
         models += its
+        for key, one in spent.items():
+            costs.setdefault(key, set()).update(one)
     shutil.rmtree(work, ignore_errors=True)
+    if PASS_COST:
+        lines, stale = pass_read(costs)
+        for line in lines:
+            print("-passcost: " + line)
+        failed += stale
     if failed:
         raise SystemExit("-ticked: %s" % ", ".join(failed))
     return ("%d tunes, %d left out, %d ticks, the advance once a frame and two frames every"

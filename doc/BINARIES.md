@@ -302,7 +302,7 @@ with `-buf` before `.bin`, assembled with the ring, `YMXR_BUFFERED=1`
 (2.12). Its flags word is the original plus 128: `YMXR_sndh-buf.bin`
 reads 132, and `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217.
 `YMXR_sndh-buf.bin` is 5,704 bytes larger than `YMXR_sndh.bin`, and
-`YMXR_sndh-defer-map-buf.bin` 17,828 bytes larger than
+`YMXR_sndh-defer-map-buf.bin` 17,884 bytes larger than
 `YMXR_sndh-defer-map.bin`. A tool writes a buffered core linked for the
 set, or with `-carried` the whole core (LINKER.md).
 
@@ -502,7 +502,8 @@ register it writes. The `jmp` is 12 cycles, so a tick with a callback
 costs 12 cycles more than one without, and the callback's cycles. Note:
 a handler with the level drop (performance.md) ends at level 5, where a
 tick of any timer can nest inside the callback; in a buffered core with
-the deferred start, so does every path that ends a pass.
+the deferred start, so does every path that ends a pass of an effect
+that counts its passes (performance.md).
 
 **2.12 Buffered cores.** In a buffered core, whose flags word sets bit 7
 (2.3), an *advance* runs the frame procedure of SPEC.md 4 ahead of play,

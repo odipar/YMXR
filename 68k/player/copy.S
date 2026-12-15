@@ -347,7 +347,9 @@ ymxr_lcalls:    dc.w    ymxr_tick3_lcall-ymxr_frame+2,ymxr_tick2_lcall-ymxr_fram
 ; each effect's start keeps the test of the shapes; and those calls aimed
 ; here. A set inits one loaded copy for each subtune, so each write is
 ; made on every init; with the deferred start, in each handler of copy
-; from frame, the address of its effect's pass count (ticks.S, PASSEND).
+; from frame, the address of its effect's pass count (ticks.S, PASSEND),
+; and the add where the effect counts its passes (init.S, ymxr_counts),
+; or a bra.s past it.
 ; a6 the workspace; d5 the bits of the shapes. Every other register kept.
 ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 lea     ymxr_xback(pc),a1
@@ -367,7 +369,12 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 .np:            move.w  d1,d0                   ; pass count
                 bsr.w   ymxr_npass
                 move.l  a3,(a1)
-                lea     CX_SIZE(a1),a1
+                move.w  #CX_PADDW,-2(a1)        ; and the add where the
+                move.w  d1,d0                   ; effect counts its passes,
+                bsr.w   ymxr_counts             ; or a bra.s past it
+                bne.s   .npcount
+                move.w  #CX_PSKIP,-2(a1)
+.npcount:       lea     CX_SIZE(a1),a1
                 addq.w  #1,d1
                 cmp.w   #4,d1
                 bne.s   .np
@@ -475,7 +482,11 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 .if     YMXR_BUFFERED&YMXR_DEFER
 ; Each tick ends a pass, as at the counted handler, and adds 1 to the
 ; effect's pass count (ticks.S, PASSEND), whose address init writes.
+; Init writes the add's first word where the effect counts its passes
+; (CX_PADDW; init.S, ymxr_counts), and a bra.s past the add for any other
+; effect (CX_PSKIP).
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
+\{name}_peoi:
                 .endif
                 COUNT   PERF_ONEROW+PERF_PASSI,PERF_DROP
                 .if     YMXR_AEOI=0
@@ -490,6 +501,13 @@ ymxr_cx3:       CXH     ymxr_cx3,$DF,$FFFFFA11,$077
 CX_SIZE         equ     ymxr_cx1-ymxr_cx0
 CX_W3           equ     ymxr_cx0_w3-ymxr_cx0
 CX_X1           equ     ymxr_cx0_x1-ymxr_cx0          ; the end
+                .if     YMXR_BUFFERED&YMXR_DEFER
+; The two words init writes at the head of the add to the pass count:
+; the add's first word, addq.b #1,(xxx).l, where the effect counts its
+; passes, and a bra.s past the add for any other effect.
+CX_PADDW        equ     $5239
+CX_PSKIP        equ     $6000|(ymxr_cx0_peoi-ymxr_cx0_pass-2)
+                .endif
                 .if     YMXR_PERF
 CX_E3           equ     ymxr_cx0_e3-ymxr_cx0
 CX_ESTEP        equ     ymxr_cx0_e2-ymxr_cx0_e3
