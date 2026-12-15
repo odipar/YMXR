@@ -2756,10 +2756,14 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 moveq   #3,d5
 .fx:
                 .if     YMXR_DEFER
-                move.b  FX_PENDING(a2),d0       ; a deferred start (stage 4)
-                bne.w   .pend
-.marked:
-                .endif
+                move.w  FX_PENDING(a2),d0       ; and FX_MARK, the low byte
+                cmp.w   #MARK_STOP,d0           ; a stopped timer, as each
+                beq.s   .next                   ; timer no row starts is
+                bgt.s   .rest
+                tst.w   d0
+                beq.s   .next                   ; not followed
+                bmi.w   .pend                   ; a deferred start (stage 4)
+                .else
 .mark:          move.b  FX_MARK(a2),d0
                 beq.s   .next                   ; not followed
                 .if     YMXR_MAP=0
@@ -2767,6 +2771,8 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 .endif
                 cmp.b   #MARK_STOP,d0
                 bcc.s   .rest
+                .endif
+.read:
                 .if     YMXR_MAP
                 cmp.b   #MARK_RECUTS,d0         ; a list of recuts, or a
                 beq.s   .next                   ; start: its readers resolve
@@ -2781,30 +2787,28 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 bcc.s   .next
                 move.l  d0,d4
                 bra.s   .next
-                .if     YMXR_MAP=0
-.follow:        move.l  d3,d0
-                add.l   d2,d3
-                move.l  d3,FX_FHALT(a2)         ; n + q
-                move.b  #1,FX_MARK(a2)
-                bra.s   .least
-.start:         move.l  d2,FX_FSTART(a2)        ; a start in frame n - 1
-                lea     .now(pc),a4
-                lea     .follow(pc),a5
-                bra.w   ymxr_mone
-.now:           moveq   #0,d0                   ; the halt in frame n
-                move.l  a2,d1
-                bsr.w   ymxr_mhnow
-                bra.s   .next
-                .endif
 .halt:          move.l  a2,d1                   ; its test where it is near
                 bsr.w   ymxr_mhnow              ; frame n (#473, decision 1)
                 clr.b   FX_SELECT(a2)
                 bset    #4,FX_MARK(a2)          ; MARK_DONE (ymxr_mat)
                 bra.s   .next
-.rest:          cmp.b   #MARK_ROW,d0            ; stopped or halted, or a
+.rest:
+                .if     YMXR_DEFER&(YMXR_MAP=0)
+                tst.b   d0
+                bmi.s   .start
+                .endif
+                cmp.b   #MARK_ROW,d0            ; stopped or halted, or a
                 bne.s   .next                   ; row of pass 3b
                 bsr.w   ymxr_mnew
+                .if     YMXR_DEFER
+.marked:        move.b  FX_MARK(a2),d0          ; a switch or a row read
+                beq.s   .next
+                cmp.b   #MARK_STOP,d0
+                bcs.s   .read
+                bra.s   .rest
+                .else
                 bra.s   .mark
+                .endif
 .off:           clr.b   FX_MARK(a2)
 .next:          lea     FX_SIZE(a2),a2
                 dbra    d5,.fx
@@ -2816,6 +2820,21 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
                 neg.l   d4
                 move.l  d4,WS_LEFT(a0)
                 bra.w   ymxr_bmodeled
+                .if     YMXR_MAP=0
+.follow:        move.l  d3,d0
+                add.l   d2,d3
+                move.l  d3,FX_FHALT(a2)         ; n + q
+                move.b  #1,FX_MARK(a2)
+                bra.w   .least
+.start:         move.l  d2,FX_FSTART(a2)        ; a start in frame n - 1
+                lea     .now(pc),a4
+                lea     .follow(pc),a5
+                bra.w   ymxr_mone
+.now:           moveq   #0,d0                   ; the halt in frame n
+                move.l  a2,d1
+                bsr.w   ymxr_mhnow
+                bra.w   .next
+                .endif
                 .if     YMXR_DEFER
 ; A start armed in frame n - 1 (FX_PENDING $80): its switch predicted,
 ; or where it comes after frame n, left to the next pass, $81 (ymxr_mpf).
@@ -2825,10 +2844,10 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 ; the switch in frame FX_PF, an event, and from that frame on the record
 ; the armed start's (ymxr_mperf). Otherwise ($FE) the start stays pending
 ; in the model.
-.pend:          cmp.b   #$FE,d0                 ; d0 FX_PENDING
+.pend:          cmp.w   #$FE00,d0               ; FX_PENDING the high byte
                 bcc.s   .due                    ; predicted, or unpredictable
-                cmp.b   #$80,d0
-                bne.s   .left
+                cmp.w   #$8100,d0
+                bcc.s   .left
                 bsr.s   ymxr_mpf                ; $81: d4 1, the next pass
                 bra.s   .due
 .left:          bsr.w   ymxr_mleft
