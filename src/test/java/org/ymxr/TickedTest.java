@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -80,6 +81,13 @@ final class TickedTest {
 
     /** The rig's reads of a select in q1 to q12, the rows of pass 3b. */
     private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
+
+    /** The rig's reads of a select in e1 to e6, a marker before the last
+     *  row of the fall. */
+    private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500};
+
+    /** The row of the fall whose marker e1 to e6 set, before its last. */
+    private static final int MARKED = 5;
 
     /** The tune file of each structure of a file under ym/ticked, as
      *  {@code ymxs-to-ymxr} writes it. */
@@ -262,6 +270,44 @@ final class TickedTest {
             assertEquals(ROW_READS[i], run.reads(), named + ": the reads");
             assertEquals(List.of(), run.otherwise(), named);
         }
+    }
+
+    /** A row of pass 3b, the gap and a remap on the fall with the marker
+     *  of row 5 set, which ends the pass at that row (SPEC.md 3.2.2): the
+     *  model follows the timer from the place to the first marked row,
+     *  answers each read as the timer, and e5 and e6 read the select after
+     *  that row's halt, before the last row's. */
+    @Test
+    void aMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers()
+            throws IOException {
+        List<byte[]> files = files("markers.json");
+        assertEquals(MARKER_READS.length, files.size(), "e1 to e6");
+        byte[] fall = new byte[16];
+        for (int row = 0; row < 15; row++) {
+            fall[row] = (byte) (15 - row);
+        }
+        fall[15] = (byte) 0x80;
+        for (int i = 0; i < files.size(); i++) {
+            String named = "e" + (i + 1);
+            byte[] file = files.get(i);
+            int at = find(file, fall, 0);
+            assertTrue(at > 0 && find(file, fall, at + 1) < 0, named + ": the fall once");
+            file[at + MARKED] |= (byte) 0x80;
+            Ticked.Run run = run(TuneFile.read(file));
+            assertEquals(MARKER_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
+    /** The first place of {@code part} in {@code file} from {@code from},
+     *  or -1. */
+    private static int find(byte[] file, byte[] part, int from) {
+        for (int at = from; at + part.length <= file.length; at++) {
+            if (Arrays.equals(file, at, at + part.length, part, 0, part.length)) {
+                return at;
+            }
+        }
+        return -1;
     }
 
     /** The warning lists the first five frames of a timer and a count of

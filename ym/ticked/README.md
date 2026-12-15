@@ -17,6 +17,7 @@ plays.
 | `resolves.json` | s15: a remap after the halt of a recut of a lookup kind, whose resolve of the recuts writes the select, on the core with the lookup |
 | `deferred-starts.json` | the twenty cases of the rig's check `deferred`, one at 200 Hz |
 | `rows.json` | q1 to q12: rows that change the timer of a source that plays once without a start, and starts whose row leaves the timer or the place as it is, on the core with the lookup |
+| `markers.json` | e1 to e6: a select, the gap and a remap on the fall, a source that plays once, with bit 7 of its row 5 set in the tune file after the converter writes it, a marker before the last row (SPEC.md 3.2.2); e5 and e6 on the core with the lookup |
 
 The rig plays each at `-ticked` and reports the reads of a select where
 the buffered core's model of the ticks and the timer differ.

@@ -8,6 +8,7 @@ package sndh_test
 // those of the rig at the same 68000 source.
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -74,6 +75,13 @@ const resolveReads = 751
 // rowReads is the rig's reads of a select in q1 to q12, the rows of pass
 // 3b.
 var rowReads = []int{0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0}
+
+// markerReads is the rig's reads of a select in e1 to e6, a marker before
+// the last row of the fall.
+var markerReads = []int{0, 0, 0, 0, 500, 500}
+
+// marked is the row of the fall whose marker e1 to e6 set, before its last.
+const marked = 5
 
 // tickedFiles is the tune file of each structure of a file under
 // ym/ticked, as ymxs-to-ymxr writes it.
@@ -311,6 +319,39 @@ func TestTheRowsOfPass3bHaveTheReadsOfTheRigAndAnswerEachAsTheTimer(t *testing.T
 		if run.Reads != rowReads[i] || len(run.Otherwise) != 0 {
 			t.Errorf("q%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), rowReads[i])
+		}
+	}
+}
+
+// A row of pass 3b, the gap and a remap on the fall with the marker of row
+// 5 set, which ends the pass at that row (SPEC.md 3.2.2): the model
+// follows the timer from the place to the first marked row, answers each
+// read as the timer, and e5 and e6 read the select after that row's halt,
+// before the last row's.
+func TestAMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers(t *testing.T) {
+	files := tickedFiles(t, "markers.json")
+	if len(files) != len(markerReads) {
+		t.Fatalf("%d tunes of e1 to e6", len(files))
+	}
+	fall := make([]byte, 16)
+	for row := range 15 {
+		fall[row] = byte(15 - row)
+	}
+	fall[15] = 0x80
+	for i, file := range files {
+		at := bytes.Index(file, fall)
+		if at <= 0 || bytes.Index(file[at+1:], fall) >= 0 {
+			t.Fatalf("e%d: the fall at %d, and not once", i+1, at)
+		}
+		file[at+marked] |= 0x80
+		tune, err := ymxr.Read(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run := tickedRun(t, tune)
+		if run.Reads != markerReads[i] || len(run.Otherwise) != 0 {
+			t.Errorf("e%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), markerReads[i])
 		}
 	}
 }

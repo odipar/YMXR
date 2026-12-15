@@ -1420,6 +1420,36 @@ ymxr_mlastw:    moveq   #0,d0
 .r:             subq.l  #1,d1
                 rts
 
+; The row that stops the timer of the record a3 from the place d5, where
+; WS_EARLY is set (ymxr_mnew), d1 R - 1 on entry (ymxr_mlast): the first
+; row from d5 to R - 2 whose marker, bit 7 in the column the handler
+; writes last, is set (SPEC.md 3.2.2), and otherwise R - 1, which is also
+; the row of a counted source, a square and a source of one row, as
+; ymxr_mrows has them. d0 and a1 clobbered.
+ymxr_mstop:     moveq   #0,d0
+                move.b  FX_SHAPE(a3),d0
+                cmp.b   #3,d0
+                bhi.s   .last                   ; counted, or a square
+                movea.l FX_FIRST(a3),a1
+                tst.b   d0
+                beq.s   .col                    ; the general handler
+                lsl.w   #2,d0                   ; the last column of two
+                movea.l FX_FIRST-4(a3,d0.w),a1  ; or three
+.col:           move.l  d1,d0
+                sub.l   d5,d0                   ; the rows d5 to R - 2
+                ble.s   .last
+                adda.l  d5,a1
+                subq.l  #1,d0
+.row:           tst.b   (a1)+
+                dbmi    d0,.row
+                bmi.s   .found
+                sub.l   #$10000,d0              ; the next 65,536 rows
+                bpl.s   .row
+.last:          rts
+.found:         subq.l  #1,d1                   ; R - 2 less the rows after
+                sub.l   d0,d1                   ; the marked one
+                rts
+
 ; The pass after a row of pass 3b (ymxr_mscan), the record a2 and n, the
 ; frame after the row's, in d2. The row's flags, FX_ROWF: bit 7 a select,
 ; bit 6 the timer's reset, bit 5 the place's reset, bit 4 a count written
@@ -1438,18 +1468,18 @@ ymxr_mlastw:    moveq   #0,d0
 ; place is then row F of the running cut where the row resets the place
 ; or the place is outside the cut (ymxr_mlast); at a start of the gap,
 ; bit 3, the place is first modulo R of the new source, and FX_FROM its
-; first row. A counting timer has its
-; following from frame r: FX_FSTART n, O = phi - T, T the period of the
-; select and the count, J the row that stops the timer less the place,
-; plus 1, FX_FSTOP -J, FX_KEY the select and the count, and the halt in
-; frame n + q, q (phi + (J - 1) T) over L rounded down by the near rule
-; (ymxr_mqn), or $7FFF0000 frames past 2^32 cycles; FX_MARK 3. A stopped
-; timer has MARK_STOP, c in FX_FPH and the place in FX_FHALT. Another
-; source's start leaves FX_MARK 0. Before the first start, the source
-; parked (init.S), the timer stays stopped at its place, and a row that
-; starts it leaves FX_MARK 0; so does a select that starts a stopped
-; timer at a count no row has written, c 0 (ymxr_minit). Every register
-; kept.
+; first row. A counting timer has its following from frame r:
+; FX_FSTART n, O = phi - T, T the period of the select and the count, J
+; the row that stops the timer (ymxr_mlast, and ymxr_mstop where WS_EARLY
+; is set) less the place, plus 1, FX_FSTOP -J, FX_KEY the select and the
+; count, and the halt in frame n + q, q (phi + (J - 1) T) over L rounded
+; down by the near rule (ymxr_mqn), or $7FFF0000 frames past 2^32 cycles;
+; FX_MARK 3. A stopped timer has MARK_STOP, c in FX_FPH and the place in
+; FX_FHALT. Another source's start leaves FX_MARK 0. Before the first
+; start, the source parked (init.S), the timer stays stopped at its
+; place, and a row that starts it leaves FX_MARK 0; so does a select that
+; starts a stopped timer at a count no row has written, c 0 (ymxr_minit).
+; Every register kept.
 ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
                 movea.l a2,a3
                 movea.l d2,a4                   ; n
@@ -1574,7 +1604,10 @@ ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
 .first:         move.l  d0,d5
 .in:            btst    #0,d7
                 beq.w   .stopped
-                sub.l   d5,d1                   ; J
+                tst.b   WS_EARLY(a0)
+                beq.s   .j
+                bsr.w   ymxr_mstop
+.j:             sub.l   d5,d1                   ; J
                 addq.l  #1,d1
                 movea.l d1,a5
                 moveq   #7,d0                   ; T

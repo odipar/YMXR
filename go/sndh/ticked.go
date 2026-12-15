@@ -987,6 +987,31 @@ func (f *following) rowsTo(r *record, last int) int {
 	return last
 }
 
+// stopFrom is the row that stops the timer of r from place, where
+// WS_EARLY is set (buffer.S, ymxr_mstop): the first row from the place to
+// the row before last whose marker is set in the column of the running
+// handler, and otherwise last, also the row of a counted source and a
+// square (rowsTo).
+func (f *following) stopFrom(r *record, place, last int64) int64 {
+	if r.shape > 3 || r.shape < 0 {
+		return last
+	}
+	source := f.song.sources[r.first]
+	if source == nil || source.columns == nil {
+		return last
+	}
+	column := source.columns[0]
+	if r.shape > 0 && len(source.columns) > 1 {
+		column = source.columns[min(markerOf(r.target), len(source.columns)-1)]
+	}
+	for row := place; row < last; row++ {
+		if column[row]&0x80 != 0 {
+			return row
+		}
+	}
+	return last
+}
+
 // one is the following of the start of r from frame n (ymxr_mone): q, or
 // -1 where the following ends; a halt in frame n leaves the select 0 and
 // the mark 1 with markDone.
@@ -1525,7 +1550,11 @@ func (f *following) fresh(r *record, n int64) {
 		r.fhalt = place
 		return
 	}
-	j := fl[1] - place + 1
+	stop := fl[1]
+	if f.early {
+		stop = f.stopFrom(r, place, fl[1])
+	}
+	j := stop - place + 1
 	t := ymxr.Prescaler[sel] * count
 	r.period = t
 	r.fph = w - int64(t)

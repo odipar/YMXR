@@ -962,6 +962,30 @@ final class Ticked {
             return last;
         }
 
+        /** The row that stops the timer of r from {@code place}, where
+         *  WS_EARLY is set (buffer.S, ymxr_mstop): the first row from the
+         *  place to the row before {@code last} whose marker is set in the
+         *  column of the running handler, and otherwise {@code last}, also
+         *  the row of a counted source and a square (rowsTo). */
+        long stopFrom(Record r, long place, long last) {
+            if (r.shape > 3 || r.shape < 0) {
+                return last;
+            }
+            Source source = song.sources[r.first];
+            if (source == null || source.columns() == null) {
+                return last;
+            }
+            byte[][] columns = source.columns();
+            byte[] column = r.shape > 0 && columns.length > 1
+                    ? columns[Math.min(marker(r.target), columns.length - 1)] : columns[0];
+            for (long row = place; row < last; row++) {
+                if ((column[(int) row] & 0x80) != 0) {
+                    return row;
+                }
+            }
+            return last;
+        }
+
         /** The following of the start of r from frame n (ymxr_mone): q,
          *  or -1 where the following ends; a halt in frame n leaves the
          *  select 0 and the mark 1 with {@link #MARK_DONE}. */
@@ -1503,7 +1527,7 @@ final class Ticked {
                 r.fhalt = place;
                 return;
             }
-            long j = fl[1] - place + 1;
+            long j = (early ? stopFrom(r, place, fl[1]) : fl[1]) - place + 1;
             int t = PRESCALER[sel] * count;
             r.period = t;
             r.fph = w - t;
