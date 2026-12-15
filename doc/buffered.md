@@ -80,7 +80,9 @@ other, the most the start moved on a VBL and a Timer C host.
 The model follows the timer of a source that plays once from its start
 and from each row after it that changes the timer: a row that sets the
 control column or a count, a stop, and a start whose row leaves the
-timer or the place as it is (SPEC.md 4.3, 1.8.4). Before its first start
+timer or the place as it is (SPEC.md 4.3, 1.8.4). A count alone equal to
+the one the counting timer reloads leaves the ticks as they are (SPEC.md
+1.9), and the model follows on as before the row. Before its first start
 a timer is stopped at place 0, so the model follows a first start of
 that kind too, of a source of one to three columns, counted or not. The
 model counts the ticks to the row that stops the timer: for a source the
@@ -95,7 +97,7 @@ cut (SPEC.md 4.8), and the model predicts that tick from the timer it
 follows. On an effect that defers a start the model therefore follows
 each row and each recut on a source that loops; a linked core marks the
 effects that do (LINKER.md), and a carried core every effect of a tune
-that defers a start. On another effect a row that writes the timer
+that defers a start. On another effect a row that changes the timer
 without a start, a recut, or a start of another source that loops whose
 row leaves the timer or the place as it is ends the count on a source
 that loops, and a start after it is not followed. On a few test tunes

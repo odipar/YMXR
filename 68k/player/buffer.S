@@ -1159,6 +1159,30 @@ ymxr_mtakek:
                 bsr.s   ymxr_mtake
 .kept:          move.l  (sp)+,d0
                 rts
+; A count alone (emits.S, ECOUNT), before the row writes it. Where the
+; timer counts through a source that loops, on an effect that defers a
+; start and has none pending, the pass of frame r + 1 reads the timer
+; (ymxr_mtread): the record keeps the following, its mark and its count in
+; FX_FHALT, unused under such a mark, and FX_ROWF has ROW_UNREAD.
+; Otherwise the count is a row as the others are. d0 clobbered.
+ymxr_mtcount:   moveq   #ROW_COUNT,d0
+                .if     YMXR_DEFER
+                btst    #3,FX_MARK(a3)
+                beq.s   ymxr_mtake
+                tst.b   FX_DEFERS(a3)
+                beq.s   ymxr_mtake
+                tst.b   FX_PENDING(a3)
+                bne.s   ymxr_mtake
+                tst.b   FX_SELECT(a3)           ; stopped
+                beq.s   ymxr_mtake
+                move.b  FX_MARK(a3),FX_FHALT(a3)
+                move.b  FX_COUNT(a3),FX_FHALT+1(a3)
+                move.b  #ROW_COUNT+ROW_UNREAD,FX_ROWF(a3)
+                move.b  #MARK_ROW,FX_MARK(a3)
+                addq.b  #4,WS_LEFT(a0)
+                sf      FX_AOK(a3)
+                rts
+                .endif
 ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
                 beq.s   .or
                 btst    #5,FX_MARK(a3)          ; MARK_LATE
@@ -1827,6 +1851,33 @@ ymxr_mstop:     moveq   #0,d0
                 sub.l   d0,d1                   ; the marked one
                 rts
 
+                .if     YMXR_DEFER
+; The timer of the record a3 at frame r, a4 less 1, under the following
+; and the count ymxr_mtcount kept (ymxr_mat), and the row's flags d7 with
+; bit 0 set where the timer counts; Z where the model does not follow it.
+; WS_NEXT is r and WS_LEFT 0 frames meanwhile. a3 and a4 kept.
+ymxr_mtread:    move.l  a4,-(sp)
+                move.w  d7,-(sp)
+                move.l  WS_NEXT(a0),-(sp)
+                move.l  WS_LEFT(a0),-(sp)
+                move.b  FX_COUNT(a3),-(sp)
+                subq.l  #1,a4
+                move.l  a4,WS_NEXT(a0)
+                move.l  #$FF000000,WS_LEFT(a0)
+                move.b  FX_FHALT(a3),FX_MARK(a3)
+                move.b  FX_FHALT+1(a3),FX_COUNT(a3)
+                moveq   #ROW_COUNT,d0
+                bsr.w   ymxr_mat
+                move.b  (sp)+,FX_COUNT(a3)
+                move.l  (sp)+,WS_LEFT(a0)
+                move.l  (sp)+,WS_NEXT(a0)
+                move.w  (sp)+,d7
+                movea.l (sp)+,a4
+                or.b    FX_ROWF(a3),d7
+                tst.b   FX_MARK(a3)
+                rts
+                .endif
+
 ; The pass after a row of pass 3b (ymxr_mscan), the record a2 and n, the
 ; frame after the row's, in d2. The row's flags, FX_ROWF: bit 7 a select,
 ; bit 6 the timer's reset, bit 5 the place's reset, bit 4 a count written
@@ -1865,6 +1916,13 @@ ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
                 movea.l a2,a3
                 movea.l d2,a4                   ; n
                 move.b  FX_ROWF(a3),d7
+                .if     YMXR_DEFER
+                bclr    #2,d7                   ; ROW_UNREAD
+                beq.s   .read
+                bsr.w   ymxr_mtread
+                beq.w   .out                    ; not followed
+.read:
+                .endif
                 clr.b   FX_MARK(a3)
                 move.l  FX_FIRST(a3),d0
                 cmp.l   FX_FROM(a3),d0
@@ -5343,28 +5401,45 @@ ymxr_elkind:    movem.l d2/d6-d7/a1,-(sp)
                 move.w  KD_ONCEW(a2),(a6)+      ; a source that plays once
                 bra.s   .last
 .loop:          move.w  #LOOPW,(a6)+
-.last:          move.l  a6,-(sp)                ; the last row's place, below
-                tst.w   KD_LASTP(a2)
-                beq.s   .map
-                addq.l  #2,a6
-.map:           moveq   #0,d3                   ; the model: the lookup
+.last:          moveq   #0,d3                   ; the model: the lookup
                 move.b  FX_TARGET(a3),d3        ; instance, its first register
                 st      FX_BLOOK(a3)            ; the target where it is one
                 tst.w   KD_COLS(a2)             ; column
                 bne.s   .wide
                 move.b  d3,FX_BSEL(a3)
-                lsl.w   #8,d3                   ; one column: the target at
-                move.w  d3,-(sp)                ; column 0, as a row of the
-                movea.l sp,a1                   ; map has it
-                bra.s   .cols
-.wide:          lsl.w   #3,d3
+                movea.l a6,a1                   ; the last row's place, below
+                tst.w   KD_LASTP(a2)
+                beq.s   .sel1
+                addq.l  #2,a6
+.sel1:          move.w  d3,(a6)+                ; the register
+                move.l  a4,FX_FIRST(a3)         ; its place at row 0, and its
+                .if     YMXR_PCREL              ; loop cell, or 0 where the
+                move.w  a4,d3                   ; source plays once, as the
+                sub.w   a5,d3                   ; loop below has them
+                sub.w   KD_PTR(a2),d3
+                move.w  d3,(a6)+
+                move.l  d7,d2
+                beq.s   .loop1
+                sub.w   a5,d2
+                sub.w   KD_PTR(a2),d2
+.loop1:         move.w  d2,(a6)+
+                .else
+                move.l  a4,(a6)+
+                move.l  d7,(a6)+
+                .endif
+                bra.s   .placed
+.wide:          move.l  a6,-(sp)                ; the last row's place, below
+                tst.w   KD_LASTP(a2)
+                beq.s   .map
+                addq.l  #2,a6
+.map:           lsl.w   #3,d3
 ; The map, which ymxr_copylook aims at ymxr_wcopy while it runs
 ; (copy.S), as at ymxr_lwmap of the player without the ring.
 ymxr_lwmap      equ     *
                 lea     ymxr_wide-(14*8)(pc),a1
                 adda.w  d3,a1                   ; the target's row of the map
                 move.b  (a1),FX_BSEL(a3)        ; and its first register
-                subq.l  #2,sp                   ; (SPEC.md 2.1)
+                                                ; (SPEC.md 2.1)
 .cols:          swap    d1                      ; the stride
                 move.w  KD_COLS(a2),d4
                 moveq   #0,d6                   ; four bytes a column
@@ -5396,9 +5471,8 @@ ymxr_lwmap      equ     *
                 addq.w  #4,d6
                 dbra    d4,.col
                 swap    d1
-                addq.l  #2,sp
                 movea.l (sp)+,a1
-                tst.w   KD_LASTP(a2)            ; counted: the last row's
+.placed:        tst.w   KD_LASTP(a2)            ; counted: the last row's
                 beq.s   .vec                    ; place, R - 1 past the first
                 move.l  FX_FIRST(a3),d3         ; place at row 0
                 .if     YMXR_PCREL

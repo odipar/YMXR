@@ -433,7 +433,7 @@ class Counts:
     adds up (in_parts)."""
     NAMES = ("followed", "refollowed", "counted", "halted", "selects", "resolved", "gaps",
              "later", "reads", "wrong", "deferred", "performed", "read_later", "ended_unread",
-             "rowed", "zero", "rowed_timed")
+             "rowed", "zero", "rowed_timed", "same")
 
     def __init__(self, counts):
         self.__dict__.update(counts)
@@ -11362,6 +11362,9 @@ class TickModel:
         # ("stop", the main counter); each effect's place where a row
         # stopped its timer, and whether a row waits for its head
         self.rowing, self.after = [], {}
+        # each count alone the model reads as no row, (frame, effect,
+        # select, count): the timer counts and reloads this count already
+        self.again = []
         # before its first start each timer is stopped at place 0
         # (buffer.S, ymxr_minit)
         self.rest = [0] * 4
@@ -11380,7 +11383,7 @@ class TickModel:
             if self.defers and tune.effects & 0x10 else 0
         self.tracks = [bool(mask & 1 << e) for e in range(4)]
         self.frame = None
-        self.rowed = self.zero = self.rowed_timed = 0
+        self.rowed = self.zero = self.rowed_timed = self.same = 0
         self.performs = [[] for _ in range(4)]  # the times of the frame's switches
         # the starts the model reads later, by (effect, s + 1): each
         # (frame, rows, T, halt, cut, shape) and each resolve's record
@@ -11556,6 +11559,14 @@ class TickModel:
             src, ctl, count = row[c + 1], row[c + 2], row[c + 3]
             x = row[tune.cut_at + e] if tune.cut_at is not None else 0
             cut = x & 0x80
+            if count and not (src | ctl) & 0x80 and f < len(self.heads):
+                # a count alone that the timer reloads already (emits.S,
+                # ECOUNT) leaves its ticks and the following as they are
+                record = self.heads[f][e]
+                if record["FX_SELECT"] & 7 and record["FX_COUNT"] == count \
+                        and not record.get("FX_PENDING"):
+                    self.again.append((f, e, record["FX_SELECT"] & 7, count))
+                    count = 0
             if cut and src != 0x80:
                 # a recut, or a start's cut column; a stop leaves the kept
                 # cut as it is
@@ -11896,6 +11907,16 @@ class TickModel:
         from the row on, and a stopped timer's main counter is not checked.
         A failure's text, or None."""
         t = self.timers
+        again, self.again = self.again, []
+        for f, e, select, count in again:
+            if f != self.frame or t is None or not t.mode[e]:
+                continue
+            now = t.pending[e] if t.pending[e] is not None else t.count[e]
+            if t.mode[e] & 7 != select or now != count:
+                return "frame %d, effect %d: a count the model reads as the timer's, the select" \
+                       " %d and the count %d, and the timer's %d and %d" % (
+                           f, e, select, count, t.mode[e] & 7, now)
+            self.same += 1
         for f, e, _, _, _ in self.rowing:
             if f == self.frame and (f, e) not in self.after and t is not None \
                     and (self.late or self.play_at(f) == f * self.L):
@@ -12196,6 +12217,9 @@ class TickModel:
             " starts and rows change a timer the model does not follow" % (
                 b[0], b[3], ", %d of them against the timer's next tick" % b[1] if ticked
                 else "", b[2], b[4])
+        same = sum(one.same for one in models)
+        if same:
+            rows += ", and %d counts alone are the count their timer reloads" % same
         if not ticked:
             return ("the model of the ticks follows %d starts of a source that plays once as"
                     " the starts set it and refollows %d resolves of recuts; %s%s" % (

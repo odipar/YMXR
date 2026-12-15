@@ -416,6 +416,11 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; MARK_STOP, the place 0 and FX_FPH 0, a count no row has written, with
 ; FX_FROM the parked first row: a timer stopped before its first start
 ; (buffer.S, ymxr_minit).
+; A count alone, other than the one the timer reloads, on a source that
+; loops and an effect that defers a start adds ROW_UNREAD to FX_ROWF:
+; FX_FHALT has the mark of the following in its first byte and the count
+; before the row in its second, and the pass of the next frame reads the
+; timer at the row from them (buffer.S, ymxr_mtcount and ymxr_mtread).
 ; MARK_RECUTS with FX_XN XN_START is a start the model has not read
 ; (#473, decision 19; emits.S, EHEAD): FX_FSTART and FX_FHALT are WS_NEXT
 ; and WS_LEFT at the start, the first long of FX_XD its source's first
@@ -459,6 +464,7 @@ MARK_DONE       equ     $10
 MARK_LATE       equ     $20
 ROW_START       equ     8
 ROW_COUNT       equ     $10
+ROW_UNREAD      equ     4
 ROW_STOP        equ     2
 XC_SELECT       equ     $FF
 XC_ARM          equ     $FE
