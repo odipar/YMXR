@@ -307,6 +307,15 @@ advance a count of that core's cycles through each frame and the play
 call a wait before each write, and a write that play makes after that
 core's cycle would stay late.
 
+In a tune that copies from frame the play call sets the frame values of
+the row before it writes the register block, and the core without the
+ring sets each as it writes its register, two orders SPEC.md 4.4 allows.
+A tick of copy from frame that comes between the two writes the row's
+value on the buffered core and the value before it on the other, and the
+next tick writes the row's value on both. In the order of the core
+without the ring each register write would be in the slot's code, and a
+host could not change it in the block.
+
 ## A period multiple
 
 `-periodQ` with Q 2 or 4 packs the tables at a period of Q times the
@@ -327,7 +336,7 @@ switches:
 |---|---|
 | `-advance` | in the emulated 68000, on the kit's tunes, the fixtures and ym/square-sync, and with `-corpus` a spread of the corpus, the advance and the play call on a ring of a header and on the ring of the workspace against the core without the ring, each frame's chip and MFP writes, init's slot against S (BINARIES.md 2.12), and each frame within its slot |
 | `-ticked` | the same with the ticks fired, the advance once a frame and two frames every other frame; it reports each read the model answers otherwise than the plain player, and the tools warn of the same reads (tools.md 12.5) |
-| `-timed` | each tick at the cycle of each player's writes, the advance once a frame. Where a frame's ticks and writes come in another order than in the core without the ring, or with other values, that core plays the frame again, each tick between the two writes of the call where the buffered core had it. The frame passes where the two then write the same, an order SPEC.md 4.2.1 allows, and is otherwise a fault, reported with the tick, its writes and its place among the writes of the call in each core. After the tunes of `-ticked` it plays tunes whose tick comes a few cycles earlier in the play call each frame, while the rows start, stop, retune, remap or recut its timer, so a tick comes between the writes of each of these. `-timedN` lists the first N allowed orders of each tune |
+| `-timed` | each tick at the cycle of each player's writes, the advance once a frame. Where a frame's ticks and writes come in another order than in the core without the ring, or with other values, that core plays the frame again, each tick between the two writes of the call where the buffered core had it and with the frame values that core had set (SPEC.md 4.4). The frame passes where the two then write the same, an order SPEC.md 4.2.1 allows, and is otherwise a fault, reported with the tick, its writes and its place among the writes of the call in each core. After the tunes of `-ticked` it plays tunes whose tick comes a few cycles earlier in the play call each frame, while the rows start, stop, retune, remap or recut its timer or set the registers it copies from frame, so a tick comes between the writes of each of these. `-timedN` lists the first N allowed orders of each tune |
 | `-near` | with `-ticked`, G in the ring's header, 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the plain player whose ticks of the event came up to G earlier; with `-nearj` the odd calls come G / 2 late, with `-neara` every second call that acts finds the event's tick latched, and with `-neart` every second call whose arming's tail tests the effect's pass count finds that effect's tick latched |
 | `-split` | the cycles of the advance and of the play call against the plain play call, for performance.md |
 | `-ring` | under Hatari, through `ymxr-prg -vbl`, the chip and MFP writes of the buffered core against the core without the ring, the key loop filling a ring 4 frames ahead and one of two slots |

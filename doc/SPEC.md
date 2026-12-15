@@ -1396,9 +1396,16 @@ register an effect runs on is written as any other where the row sets its
 column; rule 1 leaves such a column unset. A register copy from frame runs
 on at this step is left to the ticks: the row sets its frame value
 (3.1.7), the register keeps its value, and the next tick writes the frame
-value (5.1). Each register whose column the row sets has the row's value
-as its frame value from its step, or from the operation of 4.4.1 where
-that operation sets it (YMXS, SPEC.md 3.8.3).
+value (5.1).
+
+Each register whose column the row sets has the row's value as its frame
+value after the operations of 4.3 and no later than its place in the
+order above, or from the operation of 4.4.1 where that operation sets it
+(YMXS, SPEC.md 3.8.3). A player sets the frame values of a row one after
+another, each as it writes the register or before the first register
+write, and a tick falls between any two of these operations (4.2.1). So
+a tick between two register writes reads, for a register later in the
+order, the row's value or the one before it.
 
 Note: on a 68000 the two bytes of a write are one `movep.w`.
 

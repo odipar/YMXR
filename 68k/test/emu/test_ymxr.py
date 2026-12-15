@@ -3554,12 +3554,12 @@ def sweep_cases():
     three times in two frames: the tick inside the call reads another row,
     and the last row comes in the middle of a frame.
 
-    The rows of the tune of copy from frame set the register its ticks
-    write and, past row 0, that register alone. The buffered player
-    writes the frame values of a row before the row's register writes, and
-    SPEC.md 3.1.7 has each from the step of its register, so under a row
-    that sets a register the player writes first as well, a tick between
-    the two writes the new value on the buffered player alone."""
+    Under copy from frame one tune has rows that set the register of the
+    ticks alone, and the other rows that set R8 and R9, one of which the
+    ticks write and the call the other. The buffered player sets the frame
+    values of a row before it writes a register, an order of SPEC.md 4.4,
+    so a tick between the two writes R9 of the row before the call writes
+    R8 of it (PlacedTicks)."""
     if _SWEEPS:
         return _SWEEPS
     one, two = ("one", [1, 2, 3, 4, 5], 0), ("two", [11, 12, 13, 14, 15], 0)
@@ -3677,6 +3677,10 @@ def sweep_cases():
              {"A": through(start(0), start(1), start(0), start(1))},
              dict(copies=True, registers={"r7": [56, -1, -1, -1, -1, -1],
                                           "r8": [3, -1, 5, -1, 9, -1]})),
+            ("copy from frame on two registers", [],
+             {"A": through(start(0), start(0, 9))},
+             dict(copies=True, registers={"r7": [56, -1, -1, -1], "r8": [3, 4, 5, 6],
+                                          "r9": [7, 8, 9, 10]})),
         ]
     for title, sources, timers, *more in cases:
         rows, repeat, longer = next(iter(timers.values()))[1:]
@@ -12981,10 +12985,22 @@ class TimedTicks:
     ticks due before the next frame fire at their times, each after the
     rte of the one before. Each frame leaves the call's writes in order and
     each tick: its effect, its chip writes, its MFP writes, and how many of
-    the call's writes come before it."""
+    the call's writes come before it. In a core that copies from frame it
+    leaves the call's stores of frame values too, and those before each
+    tick inside the call."""
 
     def __init__(self, module, m, timers):
         CyclesOn(module).attach(m)
+        # the call's stores of frame values, in order: each the key (the
+        # handler's immediate or not, the register), the address, the value
+        # and the count of the call's writes before it; and the keys of
+        # those before each tick inside the call
+        self.values, self.seen = [], []
+        if "ymxr_cx0" in m.symbols:
+            for name, size in (("ymxr_fv", 14 * m.symbols["FV_STRIDE"]),
+                               ("ymxr_cx0", 4 * m.symbols["CX_SIZE"])):
+                at = CODE + m.symbols[name]
+                m.mu.hook_add(UC_HOOK_MEM_WRITE, self.valued, at, begin=at, end=at + size - 1)
         self.m, self.timers, self.c = m, timers, m.counter
         self.base, self.at = 0.0, 0     # the time at a count of cycles
         self.next = None                # the soonest tick's time
@@ -12997,6 +13013,17 @@ class TimedTicks:
         m.clock, m.on_mfp, m.between = self.now, self.wrote, self.between
         m.mu.hook_add(UC_HOOK_CODE, self.code)
         self.soonest()
+
+    def valued(self, mu, access, address, size, value, low):
+        """A store of a byte to the frame values at ymxr_fv, whose stride
+        is FV_STRIDE, or to an immediate of a handler of copy from frame,
+        two bytes past its register, by the call."""
+        if not self.calling or self.m.rte_at is not None or size != 1:
+            return
+        immediate = low != CODE + self.m.symbols["ymxr_fv"]
+        register = mu.mem_read(address - 2, 1)[0] if immediate \
+            else (address - low) // self.m.symbols["FV_STRIDE"]
+        self.values.append(((immediate, register), address, value & 0xFF, len(self.m.timed)))
 
     def now(self):
         return self.base + (self.c.cycles - self.at) * MFP_PER_CPU
@@ -13051,6 +13078,7 @@ class TimedTicks:
             i = self.timers.fire_soonest(now + 1e-6)
             if i is not None:
                 self.inside += 1
+                self.seen.append({key for key, *_ in self.values})
                 self.fire(i, now, len(self.m.timed))
 
     def fire(self, i, time, before):
@@ -13076,7 +13104,7 @@ class TimedTicks:
         if c.pending is not None:
             c._settle(None)
         self.base, self.at = 0.0, c.cycles
-        self.ticks, self.changes = [], {}
+        self.ticks, self.changes, self.values, self.seen = [], {}, [], []
         self.calling, self.masked, self.wrote_sr = True, False, False
         try:
             return self.m.call("play", a0=BUFFERED_WS)
@@ -13109,14 +13137,16 @@ class TimedTicks:
         """A frame, the call and the ticks up to the next, as a Play."""
         result = self.play()
         inside = len(self.ticks)
-        return Play(result, self.after(clocks), self.ticks, inside, self.changes)
+        return Play(result, self.after(clocks), self.ticks, inside, self.changes, self.values,
+                    self.seen)
 
 
 # A frame a player played (TimedTicks.frame): the call's result, its writes,
 # each tick as (effect, chip writes, MFP writes, the count of the call's
-# writes before it), how many of the ticks fell inside the call, and the
-# bits the MFP writes of the call change.
-Play = collections.namedtuple("Play", "result writes ticks inside changes")
+# writes before it), how many of the ticks fell inside the call, the bits
+# the MFP writes of the call change, the call's stores of frame values and
+# the keys of those before each tick inside the call.
+Play = collections.namedtuple("Play", "result writes ticks inside changes values seen")
 
 
 def same_play(one, other):
@@ -13130,12 +13160,20 @@ class PlacedTicks(TimedTicks):
     (SPEC.md 4.2.1). Between two writes of the call a tick has a place at
     the first instruction at an interrupt mask under 6, and one after each
     store to a vector or to the player's code, which has the operands of
-    the ticks."""
+    the ticks.
+
+    From step 4 of the frame on a frame value can become the row's at any
+    point before its register's write (SPEC.md 4.4), so each tick of a
+    placed play reads the frame values the other play's tick had: the
+    stores this player makes later in the call are made before the tick
+    (early)."""
 
     def __init__(self, module, m, timers):
         super().__init__(module, m, timers)
         self.due = None         # in a placed play, the ticks to come, each
                                 # with the count of places it passes over
+                                # and the frame values set before it
+        self.row = []           # the frame's stores of frame values
         self.stores = self.passed = 0
         self.spot = None        # the place the call stopped at last
         m.mu.hook_add(UC_HOOK_MEM_WRITE, self.stored, begin=0, end=CODE + m.size - 1)
@@ -13178,16 +13216,28 @@ class PlacedTicks(TimedTicks):
             return
         self.spot = len(self.m.timed), self.stores
         while self.due and self.due[0][0][3] == self.spot[0]:
-            (i, *_), over = self.due[0]
+            (i, *_), over, seen = self.due[0]
             if self.passed < over:
                 self.passed += 1
                 return
             self.passed = 0
             self.due.pop(0)
             if self.timers.live(i):
+                self.early(seen)
                 self.fire(i, self.now(), self.spot[0])
             else:
                 self.ticks.append((i, None, None, self.spot[0]))
+
+    def early(self, seen):
+        """The row's frame values of the keys in seen, each the call has yet
+        to store, stored now, where the call has made the writes before its
+        step 4: those before its first store of a frame value."""
+        if not self.row or len(self.m.timed) < self.row[0][3]:
+            return
+        done = {key for key, *_ in self.values}
+        for key, address, value, _ in self.row:
+            if key in seen and key not in done:
+                self.m.mu.mem_write(address, bytes([value]))
 
     def again(self, past):
         """The frame of past (PastFrame) played from the machine as it is,
@@ -13195,11 +13245,11 @@ class PlacedTicks(TimedTicks):
         timer, and one between two writes the call makes in one window at
         interrupt level 7, is in the Play with None for its writes."""
         ticks, inside = past.play.ticks, past.play.inside
-        self.due = [(ticks[n], past.over.get(n, 0)) for n in range(inside)]
-        self.passed, self.spot = 0, None
+        self.due = [(ticks[n], past.over.get(n, 0), past.play.seen[n]) for n in range(inside)]
+        self.passed, self.spot, self.row = 0, None, past.row
         try:
             result = self.play()
-            late = [tick for tick, _ in self.due]
+            late = [tick for tick, *_ in self.due]
         finally:
             self.due = None
         past.placed = inside - len(late)
@@ -13209,7 +13259,7 @@ class PlacedTicks(TimedTicks):
                 self.alone(i, self.now(), before)
             else:
                 self.ticks.append((i, None, None, before))
-        return Play(result, writes, self.ticks, past.placed, self.changes)
+        return Play(result, writes, self.ticks, past.placed, self.changes, self.values, self.seen)
 
     def keep(self):
         """The machine at the end of a frame, for back."""
@@ -13303,12 +13353,13 @@ class PlacedTicks(TimedTicks):
 
 
 class PastFrame:
-    """A frame of -timed: the plain player at its start (PlacedTicks.keep),
-    the buffered player's Play of it and timers after it, and the count of
-    places each tick of a placed play passes over, by its number."""
+    """A frame of -timed: the plain player at its start (PlacedTicks.keep)
+    and its stores of the row's frame values, the buffered player's Play of
+    it and timers after it, and the count of places each tick of a placed
+    play passes over, by its number."""
 
-    def __init__(self, start, play, timers):
-        self.start, self.play, self.timers = start, play, timers
+    def __init__(self, start, row, play, timers):
+        self.start, self.row, self.play, self.timers = start, row, play, timers
         self.over, self.placed = {}, 0
 
 
@@ -13463,7 +13514,7 @@ def timed_runs(names):
             start = placing.keep()
             played, play = placing.frame(clocks), other.frame(clocks)
             ticks += len(play.ticks)
-            past.append(PastFrame(start, play, other.timers.keep()))
+            past.append(PastFrame(start, played.values, play, other.timers.keep()))
             if not same_play(played, play):
                 lines = timed_lines(tune.effects, played, play)
                 wrong = placing.placed(past)
