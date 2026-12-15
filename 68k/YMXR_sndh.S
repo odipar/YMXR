@@ -327,7 +327,12 @@ sndh_init:
 ; the rte back where an earlier one wrote a jmp.
                 .if     YMXR_CALLBACKS
                 PIECE   effects_11
+                .if     YMXR_BUFFERED
+                lea     YMXR_init(pc),a3        ; in two steps: ymxr_jumps is
+                lea     ymxr_jumps-YMXR_init(a3),a3 ; past 32,767 bytes from
+                .else                           ; here, which rmac wraps
                 lea     ymxr_jumps(pc),a3
+                .endif
                 moveq   #-1,d0
                 move.l  d0,(a3)
                 move.l  d0,4(a3)

@@ -237,6 +237,7 @@ FX_BSEL         equ     101
 FX_BFX          equ     102
 FX_MODEL        equ     104
 FX_AMARK        equ     FX_MODEL+ARMOFF
+FX_DEFERS       equ     137             ; set where the effect defers a start
 FX_BBANK        equ     138
 FX_ANCHOR       equ     140
 FX_FSTART       equ     164
@@ -423,17 +424,29 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; the resolve computes T first.
 ; MARK_LOOP is a start of a source that loops whose row resets the timer
 ; and the place (buffer.S, ymxr_mlstart): FX_FSTART s + 1, s the frame of
-; the start, and FX_FROM the source's first row; tick 1 reads row P, as
-; under FX_MARK 1. A start of a source that plays once whose row leaves
-; the place as it is is a row of pass 3b, and the model reads the place
-; there, folded into the loop (ymxr_mat). A row that writes the timer
-; without a start, a start of a source that loops whose control byte is
-; below $E0, and a recut make FX_MARK 0 (ymxr_mtakes).
+; the start, and FX_FROM the value of FX_FIRST, row 0 of the column the
+; handler writes first; tick 1 reads row P, as under FX_MARK 1. A
+; start of a source that plays once whose row leaves the place as it is is
+; a row of pass 3b, and the model reads the place there, folded into the
+; loop (ymxr_mat). MARK_LROW is the following of a source that loops from
+; such a row: the fields of FX_MARK 3, J the rows from the place to the end
+; of the pass, FX_RLIM the place complemented, and FX_FHALT unused.
+; MARK_LSWITCH is a source that loops after the switch of a deferred start,
+; which the anchor below follows (ymxr_mperf).
+; Bit 3 is set in these three marks alone. On an effect that defers a
+; start, FX_DEFERS, every row on such a source is a row of pass 3b; on
+; another a row that writes the timer without a start, a start of another
+; source that loops whose control byte is below $E0, and a recut make
+; FX_MARK 0 (ymxr_mtakes, ymxr_bfol). Init sets FX_DEFERS where the tune
+; defers a start, bit 4 of the effects used, and the effect's bit of
+; ymxr_k_defer is 1 (init.S, ymxr_counts).
 MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
 MARK_STOP       equ     6
 MARK_ROW        equ     7
 MARK_LOOP       equ     8
+MARK_LROW       equ     9
+MARK_LSWITCH    equ     10
 MARK_DONE       equ     $10
 ROW_START       equ     8
 ROW_COUNT       equ     $10
@@ -459,8 +472,9 @@ FX_RQ           equ     FX_MODEL+24
 ; the timer and the place (bits 7, 6 and 5) and at the switch: the frame
 ; FX_AS; the offset FX_AO in MFP cycles from that frame's play call of
 ; tick 0, a period before the tick that reads row FX_AR; and FX_AOK set
-; while the phase is known. A count the row writes to the running timer
-; without such a start clears FX_AOK. The arming keeps the count and the
+; while the phase is known. A row of pass 3b clears FX_AOK, and an arming
+; after it derives the anchor from the following of the timer
+; (ymxr_manch). The arming keeps the count and the
 ; select of the running timer in FX_AC and FX_ASEL, and the start's
 ; control byte in FX_ACTL. The next advance computes FX_PD, the offset
 ; from frame FX_AS of the tick that reads the last row of the running
@@ -492,7 +506,7 @@ FX_ACTL         equ     FX_ANCHOR+23
                 .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)|((FX_FPH+4)<>FX_FPHF)
                 .error  "FX_FPH is apart from the list of the recuts or the record's end"
                 .endif
-                .if     FX_AMARK>=FX_BBANK
+                .if     ((FX_AMARK+1)<>FX_DEFERS)|((FX_DEFERS+1)<>FX_BBANK)
                 .error  "the arming's mark is apart from its byte"
                 .endif
                 .else
@@ -505,6 +519,7 @@ FX_AR           equ     FX_ANCHOR+12
 FX_PF           equ     FX_ANCHOR+16
 FX_PD           equ     FX_ANCHOR+20
 FX_ACTL         equ     FX_ANCHOR+24
+FX_DEFERS       equ     FX_ANCHOR+25    ; set where the effect defers a start
                 .if     (FX_ANCHOR+26)<>FX_FSTART
                 .error  "the anchor of rule 4 is apart from FX_FSTART"
                 .endif

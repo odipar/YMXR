@@ -8,6 +8,7 @@ package sndh_test
 // those of the rig at the same 68000 source.
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -63,9 +64,13 @@ const warnedReads, warnedFirst = 750, 3
 // loops and after no source.
 var loopReads = []int{750, 500}
 
-// copyReads is the rig's reads of a select in c4, c4p and c4b, copy from
-// frame beside a deferred start.
-var copyReads = []int{500, 250, 1000}
+// copyReads is the rig's reads of a select in c4, c4p, c4b and c5, copy
+// from frame beside a deferred start.
+var copyReads = []int{500, 500, 1000, 1126}
+
+// columnReads is the rig's reads of a select in h1 to h6, sources of two
+// columns on setNoiseA and copy from frame on syncToneC.
+var columnReads = []int{0, 376, 376, 376, 751, 751}
 
 // resolveReads is the rig's reads of a select in s15, a remap after the
 // halt of a recut of a lookup kind.
@@ -74,6 +79,26 @@ const resolveReads = 751
 // rowReads is the rig's reads of a select in q1 to q12, the rows of pass
 // 3b.
 var rowReads = []int{0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0}
+
+// gapReads is the rig's reads of a select in g1 to g7, the gap to a square
+// or a source of one row.
+var gapReads = []int{375, 375, 375, 375, 375, 187, 375}
+
+// gapFirst is the first frame of g7 the rig answers otherwise, on Timer A,
+// one every 16 frames after it.
+const gapFirst = 11
+
+// deferredRowReads is the rig's reads of a select in d1 to d14, a deferred
+// start after a row of pass 3b or a recut.
+var deferredRowReads = []int{563, 563, 563, 563, 751, 563, 751, 563, 563, 751, 563, 751,
+	938, 564}
+
+// markerReads is the rig's reads of a select in e1 to e8, a marker before
+// the last row of the fall.
+var markerReads = []int{0, 0, 0, 0, 500, 500, 376, 751}
+
+// marked is the row of the fall whose marker e1 to e8 set, before its last.
+const marked = 5
 
 // tickedFiles is the tune file of each structure of a file under
 // ym/ticked, as ymxs-to-ymxr writes it.
@@ -140,8 +165,14 @@ func tickedRun(t *testing.T, tune ymxr.File) sndh.TickedRun {
 // everyTwelfth is the reads of Timer A from first, one every 12 frames, to
 // the rig's last frame.
 func everyTwelfth(first int) []sndh.TickedRead {
+	return every(first, 12)
+}
+
+// every is the reads of Timer A from first, one every rows frames, to the
+// rig's last frame.
+func every(first, rows int) []sndh.TickedRead {
 	var out []sndh.TickedRead
-	for f := first; f < sndh.TickedFrames; f += 12 {
+	for f := first; f < sndh.TickedFrames; f += rows {
 		out = append(out, sndh.TickedRead{Frame: f})
 	}
 	return out
@@ -263,21 +294,41 @@ func TestAStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 
 // Copy from frame beside a deferred start, on the core with the lookup and
 // the deferred start: a read in the frame of a start the model has not
-// read (c4), a start the model leaves pending, FX_PENDING $FE (c4p), and an
-// aim while another timer has a start pending (c4b). The test of copy from
-// frame starts again and aims no effect in a frame where a start is pending
-// in the player without the ring (WS_XPEND), so the frame code reads the
-// select where the rig reads it.
+// read (c4), one deferred start and two after a rate change, which the
+// model follows on copy from frame (c4p, c5), and an aim while another
+// timer has a start pending (c4b). The test of copy from frame starts again
+// and aims no effect in a frame where a start is pending in the player
+// without the ring (WS_XPEND), so the frame code reads the select where the
+// rig reads it.
 func TestCopiesBesideADeferredStartHaveTheReadsOfTheRig(t *testing.T) {
 	tunes := tickedTunes(t, "copies.json")
 	if len(tunes) != len(copyReads) {
-		t.Fatalf("%d tunes of c4, c4p and c4b", len(tunes))
+		t.Fatalf("%d tunes of c4, c4p, c4b and c5", len(tunes))
 	}
 	for i, tune := range tunes {
 		run := tickedRun(t, tune)
 		if !tickedCore(tune).Defers || run.Reads != copyReads[i] || len(run.Otherwise) != 0 {
 			t.Errorf("tune %d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), copyReads[i])
+		}
+	}
+}
+
+// A target whose first register's place is past the source's first row: the
+// second column on setNoiseA (h1 to h4), and the frame value of register 4
+// for copy from frame on syncToneC (h5, h6). h1 defers no start, and the
+// others defer two.
+func TestColumnsHaveTheReadsOfTheRig(t *testing.T) {
+	tunes := tickedTunes(t, "columns.json")
+	if len(tunes) != len(columnReads) {
+		t.Fatalf("%d tunes of h1 to h6", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if tickedCore(tune).Defers != (i > 0) || run.Reads != columnReads[i] ||
+			len(run.Otherwise) != 0 {
+			t.Errorf("h%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), columnReads[i])
 		}
 	}
 }
@@ -311,6 +362,83 @@ func TestTheRowsOfPass3bHaveTheReadsOfTheRigAndAnswerEachAsTheTimer(t *testing.T
 		if run.Reads != rowReads[i] || len(run.Otherwise) != 0 {
 			t.Errorf("q%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), rowReads[i])
+		}
+	}
+}
+
+// The gap from a source that plays once to a square and to a source of one
+// row, and back, and a first start of a square whose row leaves the timer
+// and the place as they are (g1 to g6): the model counts the place of the
+// source that loops from the row, and answers each read as the timer. The
+// gap from a square to a square (g7) ends the model's count in a tune whose
+// starts are each at the frame, and the read of the select after the halt
+// remains in the warning.
+func TestTheGapToASquareHasTheReadsOfTheRigAndAnswersEachAsTheTimer(t *testing.T) {
+	tunes := tickedTunes(t, "gaps.json")
+	if len(tunes) != len(gapReads) {
+		t.Fatalf("%d tunes of g1 to g7", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		var want []sndh.TickedRead
+		if i == 6 {
+			want = every(gapFirst, 16)
+		}
+		if run.Reads != gapReads[i] || !slices.Equal(run.Otherwise, want) {
+			t.Errorf("g%d: %d reads, %d otherwise; the rig's %d, %d otherwise", i+1,
+				run.Reads, len(run.Otherwise), gapReads[i], len(want))
+		}
+	}
+}
+
+// A deferred start after a row of pass 3b, a recut or a switch: the model
+// derives the start's anchor from the timer it follows, and answers each
+// read as the timer.
+func TestADeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
+	t *testing.T) {
+	tunes := tickedTunes(t, "deferred-rows.json")
+	if len(tunes) != len(deferredRowReads) {
+		t.Fatalf("%d tunes of d1 to d14", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if !tickedCore(tune).Defers || run.Reads != deferredRowReads[i] ||
+			len(run.Otherwise) != 0 {
+			t.Errorf("d%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), deferredRowReads[i])
+		}
+	}
+}
+
+// A row of pass 3b, the gap and a remap on the fall with the marker of row
+// 5 set, which ends the pass at that row (SPEC.md 3.2.2): the model
+// follows the timer from the place to the first marked row, answers each
+// read as the timer, and e5 and e6 read the select after that row's halt,
+// before the last row's.
+func TestAMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers(t *testing.T) {
+	files := tickedFiles(t, "markers.json")
+	if len(files) != len(markerReads) {
+		t.Fatalf("%d tunes of e1 to e8", len(files))
+	}
+	fall := make([]byte, 16)
+	for row := range 15 {
+		fall[row] = byte(15 - row)
+	}
+	fall[15] = 0x80
+	for i, file := range files {
+		at := bytes.Index(file, fall)
+		if at <= 0 || bytes.Index(file[at+1:], fall) >= 0 {
+			t.Fatalf("e%d: the fall at %d, and not once", i+1, at)
+		}
+		file[at+marked] |= 0x80
+		tune, err := ymxr.Read(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		run := tickedRun(t, tune)
+		if run.Reads != markerReads[i] || len(run.Otherwise) != 0 {
+			t.Errorf("e%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), markerReads[i])
 		}
 	}
 }

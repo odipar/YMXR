@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
@@ -70,9 +71,13 @@ final class TickedTest {
      *  every 12 frames after it. */
     private static final int WARNED_FIRST = 3;
 
-    /** The rig's reads of a select in c4, c4p and c4b, copy from frame
-     *  beside a deferred start. */
-    private static final int[] COPY_READS = {500, 250, 1000};
+    /** The rig's reads of a select in c4, c4p, c4b and c5, copy from
+     *  frame beside a deferred start. */
+    private static final int[] COPY_READS = {500, 500, 1000, 1126};
+
+    /** The rig's reads of a select in h1 to h6, sources of two columns on
+     *  setNoiseA and copy from frame on syncToneC. */
+    private static final int[] COLUMN_READS = {0, 376, 376, 376, 751, 751};
 
     /** The rig's reads of a select in s15, a remap after the halt of a
      *  recut of a lookup kind. */
@@ -80,6 +85,26 @@ final class TickedTest {
 
     /** The rig's reads of a select in q1 to q12, the rows of pass 3b. */
     private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
+
+    /** The rig's reads of a select in g1 to g7, the gap to a square or a
+     *  source of one row. */
+    private static final int[] GAP_READS = {375, 375, 375, 375, 375, 187, 375};
+
+    /** The first frame of g7 the rig answers otherwise, on Timer A, one
+     *  every 16 frames after it. */
+    private static final int GAP_FIRST = 11;
+
+    /** The rig's reads of a select in d1 to d14, a deferred start after a
+     *  row of pass 3b or a recut. */
+    private static final int[] DEFERRED_ROW_READS = {563, 563, 563, 563, 751, 563, 751, 563,
+            563, 751, 563, 751, 938, 564};
+
+    /** The rig's reads of a select in e1 to e8, a marker before the last
+     *  row of the fall. */
+    private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500, 376, 751};
+
+    /** The row of the fall whose marker e1 to e8 set, before its last. */
+    private static final int MARKED = 5;
 
     /** The tune file of each structure of a file under ym/ticked, as
      *  {@code ymxs-to-ymxr} writes it. */
@@ -120,7 +145,13 @@ final class TickedTest {
     /** The reads of Timer A from {@code first}, one every 12 frames, to
      *  the rig's last frame. */
     private static List<Ticked.Read> everyTwelfth(int first) {
-        return IntStream.iterate(first, f -> f < Ticked.FRAMES, f -> f + 12)
+        return every(first, 12);
+    }
+
+    /** The reads of Timer A from {@code first}, one every {@code rows}
+     *  frames, to the rig's last frame. */
+    private static List<Ticked.Read> every(int first, int rows) {
+        return IntStream.iterate(first, f -> f < Ticked.FRAMES, f -> f + rows)
                 .mapToObj(f -> new Ticked.Read(f, 0)).toList();
     }
 
@@ -217,21 +248,37 @@ final class TickedTest {
 
     /** Copy from frame beside a deferred start, on the core with the
      *  lookup and the deferred start: a read in the frame of a start the
-     *  model has not read (c4), a start the model leaves pending,
-     *  FX_PENDING $FE (c4p), and an aim while another timer has a start
-     *  pending (c4b). The test of copy from frame starts again and aims no
-     *  effect in a frame where a start is pending in the player without
-     *  the ring (WS_XPEND), so the frame code reads the select where the
-     *  rig reads it. */
+     *  model has not read (c4), one deferred start and two after a rate
+     *  change, which the model follows on copy from frame (c4p, c5), and an
+     *  aim while another timer has a start pending (c4b). The test of copy
+     *  from frame starts again and aims no effect in a frame where a start
+     *  is pending in the player without the ring (WS_XPEND), so the frame
+     *  code reads the select where the rig reads it. */
     @Test
     void theCopiesBesideADeferredStartHaveTheReadsOfTheRig() throws IOException {
         List<TuneFile> tunes = tunes("copies.json");
-        assertEquals(COPY_READS.length, tunes.size(), "c4, c4p and c4b");
+        assertEquals(COPY_READS.length, tunes.size(), "c4, c4p, c4b and c5");
         for (int i = 0; i < tunes.size(); i++) {
             assertTrue(core(tunes.get(i)).defers(), "tune " + (i + 1));
             Ticked.Run run = run(tunes.get(i));
             assertEquals(COPY_READS[i], run.reads(), "tune " + (i + 1) + ": the reads");
             assertEquals(List.of(), run.otherwise(), "tune " + (i + 1));
+        }
+    }
+
+    /** A target whose first register's place is past the source's first
+     *  row: the second column on setNoiseA (h1 to h4), and the frame value
+     *  of register 4 for copy from frame on syncToneC (h5, h6). h1 defers
+     *  no start, and the others defer two. */
+    @Test
+    void theColumnsHaveTheReadsOfTheRig() throws IOException {
+        List<TuneFile> tunes = tunes("columns.json");
+        assertEquals(COLUMN_READS.length, tunes.size(), "h1 to h6");
+        for (int i = 0; i < tunes.size(); i++) {
+            assertEquals(i > 0, core(tunes.get(i)).defers(), "h" + (i + 1));
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(COLUMN_READS[i], run.reads(), "h" + (i + 1) + ": the reads");
+            assertEquals(List.of(), run.otherwise(), "h" + (i + 1));
         }
     }
 
@@ -262,6 +309,80 @@ final class TickedTest {
             assertEquals(ROW_READS[i], run.reads(), named + ": the reads");
             assertEquals(List.of(), run.otherwise(), named);
         }
+    }
+
+    /** The gap from a source that plays once to a square and to a source
+     *  of one row, and back, and a first start of a square whose row
+     *  leaves the timer and the place as they are (g1 to g6): the model
+     *  counts the place of the source that loops from the row, and answers
+     *  each read as the timer. The gap from a square to a square (g7) ends
+     *  the model's count in a tune whose starts are each at the frame, and
+     *  the read of the select after the halt remains in the warning. */
+    @Test
+    void theGapToASquareHasTheReadsOfTheRigAndAnswersEachAsTheTimer() throws IOException {
+        List<TuneFile> tunes = tunes("gaps.json");
+        assertEquals(GAP_READS.length, tunes.size(), "g1 to g7");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            String named = "g" + (i + 1);
+            assertEquals(GAP_READS[i], run.reads(), named + ": the reads");
+            assertEquals(i < 6 ? List.of() : every(GAP_FIRST, 16), run.otherwise(), named);
+        }
+    }
+
+    /** A deferred start after a row of pass 3b, a recut or a switch: the
+     *  model derives the start's anchor from the timer it follows, and
+     *  answers each read as the timer. */
+    @Test
+    void aDeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
+            throws IOException {
+        List<TuneFile> tunes = tunes("deferred-rows.json");
+        assertEquals(DEFERRED_ROW_READS.length, tunes.size(), "d1 to d14");
+        for (int i = 0; i < tunes.size(); i++) {
+            String named = "d" + (i + 1);
+            assertTrue(core(tunes.get(i)).defers(), named + " defers");
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(DEFERRED_ROW_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
+    /** A row of pass 3b, the gap and a remap on the fall with the marker
+     *  of row 5 set, which ends the pass at that row (SPEC.md 3.2.2): the
+     *  model follows the timer from the place to the first marked row,
+     *  answers each read as the timer, and e5 and e6 read the select after
+     *  that row's halt, before the last row's. */
+    @Test
+    void aMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers()
+            throws IOException {
+        List<byte[]> files = files("markers.json");
+        assertEquals(MARKER_READS.length, files.size(), "e1 to e8");
+        byte[] fall = new byte[16];
+        for (int row = 0; row < 15; row++) {
+            fall[row] = (byte) (15 - row);
+        }
+        fall[15] = (byte) 0x80;
+        for (int i = 0; i < files.size(); i++) {
+            String named = "e" + (i + 1);
+            byte[] file = files.get(i);
+            int at = find(file, fall, 0);
+            assertTrue(at > 0 && find(file, fall, at + 1) < 0, named + ": the fall once");
+            file[at + MARKED] |= (byte) 0x80;
+            Ticked.Run run = run(TuneFile.read(file));
+            assertEquals(MARKER_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
+    /** The first place of {@code part} in {@code file} from {@code from},
+     *  or -1. */
+    private static int find(byte[] file, byte[] part, int from) {
+        for (int at = from; at + part.length <= file.length; at++) {
+            if (Arrays.equals(file, at, at + part.length, part, 0, part.length)) {
+                return at;
+            }
+        }
+        return -1;
     }
 
     /** The warning lists the first five frames of a timer and a count of
