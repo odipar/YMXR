@@ -3432,18 +3432,27 @@ ymxr_bnend:     move.w  #$4ED5,(a6)+            ; jmp (a5), as ymxr_clpast
 ; PD', the cycles from G before the play call to the first tick from there
 ; on that reads E, is m T less C - G, or a later pass of the loop
 ; (ymxr_mloop). Where PD' is at most 2 G: the anchor at frame a, FX_PD the
-; tick's cycles past the play call, 0 where it comes before it, FX_PF a +
-; 1 and FX_PENDING $FF; the call's target written over ymxr_ptail's, 24
-; bytes before a6; and the effect's offset in ymxr_timers and m_s
-; appended, the effect's pass count once that tick has run (ticks.S,
+; tick's cycles past the play call, FX_PF a + 1 and FX_PENDING $FF. Where
+; the tick comes B cycles before the play call, the call makes the start
+; (ymxr_ptailn): a start that resets the timer (bit 6) starts it there,
+; and FX_PD is 0; under any other the timer runs on from the tick, and
+; FX_PD is less than 0 by B times the start's prescaler over P', rounded
+; down, a word since B is below T. A start that keeps the prescaler has
+; the model's ticks at an early and a late call. A start that changes it
+; has them at a call r L past frame AS's; at a call W cycles later its
+; ticks are W less W times the start's prescaler over P' past the model's,
+; and a whole count at the start's prescaler more where a tick comes in
+; the W cycles. The call's target is written over ymxr_ptail's, 24 bytes
+; before a6, and the effect's offset in ymxr_timers and m_s are appended:
+; m_s is the effect's pass count once that tick has run (ticks.S,
 ; PASSEND), modulo 256: FX_APASS, the count after tick 0, plus 1 for the
-; pass of tick m, plus n, the passes of the loop past it, 0 where the
-; tick is tick m and D over P rounded up otherwise, D the cycles from
-; tick m to G before the play call and P a pass of the loop. Otherwise the
-; record is as the arming left it, and the next advance's pass computes
-; the switch (ymxr_mpf), as at G 0. A branch of the arming enters it, a3
-; the record and d6 the effect, and it ends at the arming's end
-; (ymxr_armdone): d0, d3 to d7, a1, a4 and a5 clobbered, d1 kept.
+; pass of tick m, plus n, the passes of the loop past it, 0 where the tick
+; is tick m and D over P rounded up otherwise, D the cycles from tick m to
+; G before the play call and P a pass of the loop. Otherwise the record is
+; as the arming left it, and the next advance's pass computes the switch
+; (ymxr_mpf), as at G 0. A branch of the arming enters it, a3 the record
+; and d6 the effect, and it ends at the arming's end (ymxr_armdone): d0,
+; d3 to d7, a1, a4 and a5 clobbered, d1 kept.
 ymxr_bnarm:     tst.b   FX_AOK(a3)
                 beq.s   .far                    ; the anchor unknown
                 moveq   #7,d5                   ; the running prescaler, not
@@ -3543,11 +3552,10 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 neg.l   d3
 .first:         suba.l  a1,a1                   ; n 0, the tick tick m
 .pd:            sub.l   d7,d0                   ; PD' less G, from the play
-                bcc.s   .after                  ; call
-                moveq   #0,d0                   ; before it
-.after:         cmp.l   d7,d0
+                bcs.s   .before                 ; call
+                cmp.l   d7,d0
                 bhi.s   .out                    ; more than G after it
-                move.l  d0,FX_PD(a3)
+.at:            move.l  d0,FX_PD(a3)
                 move.w  a1,d4                   ; m_s
                 add.b   FX_APASS(a3),d4
                 addq.b  #1,d4
@@ -3571,6 +3579,21 @@ ymxr_bnarm:     tst.b   FX_AOK(a3)
                 move.b  d6,(a6)+                ; the effect's offset
                 move.b  d4,(a6)+                ; m_s
                 bra.w   ymxr_armdone
+.before:        moveq   #0,d4                   ; the timer reset at the call
+                btst    #6,FX_ACTL(a3)
+                bne.s   .minus
+                neg.l   d0                      ; B
+                moveq   #7,d4                   ; at the start's prescaler
+                and.b   FX_SELECT(a3),d4
+                add.w   d4,d4
+                lea     ymxr_mpre-2(pc),a5
+                mulu    (a5,d4.w),d0
+                divu    d5,d0                   ; over P'
+                moveq   #0,d4
+                move.w  d0,d4
+.minus:         move.l  d4,d0
+                neg.l   d0
+                bra.s   .at
                 .endif
 
 ; The model at init (ymxr_bring), a6 and a0 the workspace and a3 the
