@@ -1286,31 +1286,32 @@ a value, cut a source, copy from frame and sync a voice, on
 | mapped | -defer -map | 3,000 | 2,295 | 6,292 | 407 | 1,628 | 2,649 | 7,808 |
 | cut | -defer -map | 3,000 | 1,981 | 2,784 | 384 | 556 | 2,346 | 3,410 |
 | cuts | -defer -map | 3,000 | 3,367 | 5,400 | 554 | 1,114 | 4,143 | 6,254 |
-| copy-from-frame | -defer -map | 3,000 | 3,360 | 4,904 | 632 | 1,178 | 3,929 | 5,924 |
-| sync | -defer -map | 3,000 | 4,249 | 6,842 | 517 | 1,390 | 4,495 | 7,492 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,107 | 2,044 | 6,545 | 10,696 |
+| copy-from-frame | -defer -map | 3,000 | 3,360 | 4,904 | 632 | 1,178 | 3,943 | 5,936 |
+| sync | -defer -map | 3,000 | 4,249 | 6,842 | 517 | 1,390 | 4,498 | 7,492 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,107 | 2,044 | 6,550 | 10,690 |
 
 On each of the seven, the buffered play call is under the call without
 the ring, on average and at most. The advance is over the call without
-the ring by 12 to 776 cycles on average and by 626 to 1,516 at most.
-`cut`, `copy-from-frame`, `sync` and `sync-copies` are within the bound
-of `-split`, F 366 cycles on these tunes as well. The run allows a
-tolerance past it: a tune within 100 cycles or 10% of the bound past it,
-the larger, counts as within it (tools.md 17.1), and `cuts` has a
-tolerance of 153 cycles on average. The three others are within the
-tolerance. The cycles of the two calls together past the bound:
+the ring by 17 to 776 cycles on average and by 626 to 1,516 at most.
+`cut`, `sync` and `sync-copies` are within the bound of `-split`, F 366
+cycles on these tunes as well. The run allows a tolerance past it: a
+tune within 100 cycles or 10% of the bound past it, the larger, counts
+as within it (tools.md 17.1), and `cuts` has a tolerance of 153 cycles
+on average. The four others are within the tolerance. The cycles of the
+two calls together past the bound:
 
 | tune | on average | at most |
 |---|---|---|
 | deferred | 91 | within |
 | mapped | within | 223 |
 | cuts | 122 | within |
+| copy-from-frame | 8 | within |
 
 This core is a carried one, and its model follows each row and each
 recut on a source that loops on every effect of a tune that defers a
 start. A linked core follows them only on the effects that defer a start
 (buffered.md, The ticks between the two calls): with a link's masks the
-same three tunes are past the bound and within the tolerance.
+same four tunes are past the bound and within the tolerance.
 
 ## A period multiple
 
