@@ -3469,6 +3469,37 @@ def copy_cases():
     return _COPY_TUNES
 
 
+_NEAR_STARTS = []
+
+
+def near_starts():
+    """A tune whose deferred starts leave the timer running and change its
+    prescaler, as (title, tune file) in a list: under -near the tick that
+    reads the last row of the running source comes within G before the
+    play call that arms each, so the call makes the start (buffer.S,
+    ymxr_ptailn), and the count the timer has left counts on at the new
+    prescaler, 200 for 10 on Timer A and 10 for 50 on Timer B. Each start
+    is of a source that plays once, whose halt comes a frame later where
+    the model puts the first tick a period past the call, on Timer A, and
+    a frame earlier where it leaves the prescaler out, on Timer B; and the
+    deferred start of Timer A after its halt starts at the frame, the
+    timer stopped."""
+    if _NEAR_STARTS:
+        return _NEAR_STARTS
+    title = "deferred starts that change the prescaler of a running timer near a frame"
+    tune = effects_tune(title, 24, [("one row", [11], 0), ("fall", [15, 12, 9, 6], None),
+                                    ("long fall", [15 - k % 16 for k in range(51)], None)],
+                        {"A": {0: ("start", 1, 8, 10, 250, 1, 1, 0),
+                               1: ("start", 2, 8, 200, 100, 0, 1, 1),
+                               3: ("start", 1, 8, 10, 250, 1, 1, 1)},
+                         "B": {0: ("start", 1, 9, 50, 100, 1, 1, 0),
+                               4: ("start", 3, 9, 10, 200, 0, 1, 1)}})
+    at, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune)
+    assert version == WRITTEN, "%s: ymxs-to-ymxr wrote version %d" % (title, version)
+    _NEAR_STARTS.append((title, at))
+    return _NEAR_STARTS
+
+
 def copying(code, symbols):
     """Check copy from frame tick by tick and every frame against the
     reader's record (SPEC.md 3.1.7, 4.4, 5.1), on the tunes of
@@ -10508,11 +10539,11 @@ def buffered_names(args, wide):
     """The tunes of a check of the buffered player: the tunes named, or the
     conformance kit's, the fixtures under ym/test, the hard sync of
     ym/square-sync and the songs of ym/rhyme where the folder is there, and
-    with -corpus a spread of the corpus after them. With -map, the fixtures of mapped_tunes, the
-    twins of UNDEFERRED, the tune of fallback_tune and the fixtures of
-    copy_cases and of cut_cases, a deferring one's twin, after them, and a
-    name that is not a path selects the one of them of that file name, with
-    or without .ymxr."""
+    with -corpus a spread of the corpus after them. With -map, the fixtures
+    of mapped_tunes, the twins of UNDEFERRED, the tune of fallback_tune and
+    the fixtures of copy_cases, of near_starts and of cut_cases, a deferring
+    one's twin, after them, and a name that is not a path selects the one of
+    them of that file name, with or without .ymxr."""
     made = []
     if MAP:
         work = tempfile.mkdtemp(prefix="ymxr-undeferred")
@@ -10521,6 +10552,7 @@ def buffered_names(args, wide):
         made += [undeferred(os.path.join(kit, one), work) for one in UNDEFERRED]
         made.append(fallback_tune())
         made += [at for _, at in copy_cases()]
+        made += [at for _, at in near_starts()]
         cuts = cut_cases()
         made += [at for _, at, _ in cuts]
         made += [undeferred(at, work) for _, at, deferred in cuts if deferred]
@@ -11285,13 +11317,13 @@ class TickModel:
         self.defers = "FX_PF" in symbols
         # with decision 19 a start the model reads later (lazy)
         self.lazy = "ymxr_bstq" in symbols
-        self.fields = self.FIELDS + (("FX_PENDING", "FX_PF") if self.defers else ()) \
+        self.fields = self.FIELDS + (("FX_PENDING", "FX_PF", "FX_AR") if self.defers else ()) \
             + (("FX_XN", "FX_FSTART", "FX_COUNT") if self.lazy else ()) \
             + (("FX_CRUN",) if "FX_CRUN" in symbols else ())
         self.at = {f: equate(f, symbols) for f in self.fields + ("FX_SIZE", "WS_FX", "WS_L",
                                                                  "WS_LF", "WS_EARLY")}
         # each field's offset and size, from the first field's offset
-        sizes = [(f, self.at[f], 4 if f in self.LONGS + ("FX_PF", "FX_FSTART") else 2
+        sizes = [(f, self.at[f], 4 if f in self.LONGS + ("FX_PF", "FX_AR", "FX_FSTART") else 2
                   if f in self.WORDS else 1) for f in self.fields]
         low = min(at for _, at, _ in sizes)
         self.layout = (low, max(at + size for _, at, size in sizes) - low,
@@ -12173,7 +12205,8 @@ class NearModel(TickModel):
     (rule), a frame's ticks of an effect begin past the last tick of the
     effect its call performs (edge), and a timer that a frame's writes
     start at a late call has its ticks past the model's by its shift
-    (started). A near halt of such a start more than G after its frame's
+    (started), as has one whose prescaler a start made at play changes
+    (at_play). A near halt of such a start more than G after its frame's
     play call counts in past_band, and one that falls outside the core's
     frame and G past its call goes into outside."""
 
@@ -12188,6 +12221,7 @@ class NearModel(TickModel):
         self.times = [[] for _ in range(4)]     # the halts since the last check
         self.late_halts = 0
         self.past_band = 0              # a near halt past G after its frame's call
+        self.at_plays = 0               # the halts of the starts made at play
         self.outside = []               # (frame, effect, shift in cycles, halt's frame)
 
     def play_at(self, f):
@@ -12211,12 +12245,62 @@ class NearModel(TickModel):
     def halt_frame(self, last, base, e=None):
         h, near = self.rule(last, base)
         if e is not None and self.shift[e]:
-            self.late_halts += 1
-            t = last + self.shift[e]
-            self.past_band += near and t > self.play_at(h) + self.G
-            if not self.play_at(h - 1) <= t <= self.play_at(h) + (self.G if near else -1):
-                self.outside.append((base, e, self.shift[e] / 65536.0, h))
+            self.late_halt(last, base, e, self.shift[e], h, near)
         return h
+
+    def late_halt(self, last, base, e, shift, h, near):
+        """Count the halt at last of a start of effect e in frame base
+        whose ticks come shift past the model's, the model's halt in frame
+        h: in past_band and in outside."""
+        self.late_halts += 1
+        t = last + shift
+        self.past_band += near and t > self.play_at(h) + self.G
+        if not self.play_at(h - 1) <= t <= self.play_at(h) + (self.G if near else -1):
+            self.outside.append((base, e, shift / 65536.0, h))
+
+    def at_play(self, f, e, was, restarts):
+        """After a deferred start of effect e that frame f's call makes at
+        play (buffer.S, ymxr_ptailn), was the timer's control field before
+        the call and restarts the count of its starts: where the source
+        plays once, the model's halt in the next head against the halt of a
+        call f times L past frame 0's. The first tick is a period past that
+        call where the start resets the timer, and otherwise the rest of
+        the running period at the start's prescaler; the rows from FX_AR to
+        the row that stops the timer follow. A call later than that starts
+        the timer later, or leaves it another rest to count at the start's
+        prescaler, and the halt is then a late start's (late_halt). A
+        failure's text, or None."""
+        if f + 1 >= len(self.heads) or not self.once[e]:
+            return None
+        t, record = self.timers, self.heads[f + 1][e]
+        if not t.mode[e] or record["FX_PENDING"] or record["FX_PF"] != f + 1:
+            return None
+        n, T = self.source[e], record["FX_T"]
+        late = (self.play_at(f) - f * self.L) / 65536.0
+        next_tick = t.phase[e] - t.now
+        if t.restarts[e] != restarts:
+            first = T
+        else:
+            scale = PRESCALER[t.mode[e] & 7] / PRESCALER[was & 7]
+            whole = PRESCALER[was & 7] * t.count[e]
+            rest = next_tick / scale + late
+            first = (rest - whole if rest > whole else rest) * scale
+        shape, cut = record["FX_SHAPE"], record.get("FX_CRUN", 0)
+        F = self.tune.cuts[cut - 1][0] if cut and 4 <= shape <= 10 else 0
+        rows = F + self.stop_row(n, shape, cut) - record["FX_AR"]
+        last = f * self.L + int(round((first + rows * T) * 65536))
+        # the core's times of the tick and of the rest are whole cycles
+        frames = {self.rule(last + off * 65536, f)[0] for off in (-2, 0, 2)}
+        if record["FX_FHALT"] not in frames:
+            return "frame %d, effect %d: a start made at play, the model's halt in frame %d," \
+                   " and for a first tick at %.1f, %d rows past it and T %d the halt in frame" \
+                   " %d" % (f, e, record["FX_FHALT"], first, rows, T, self.rule(last, f)[0])
+        self.at_plays += 1
+        shift = int(round((late + next_tick - first) * 65536))
+        if shift:
+            h, near = self.rule(last, f)
+            self.late_halt(last, f, e, shift, h, near)
+        return None
 
     def started(self, f, wait, restarts):
         """After frame f's writes, wait cycles past its play call, at a tick
@@ -13250,9 +13334,15 @@ def near_runs(names):
     the call leaves, the plain machine runs it after its call, and the two
     write alike.
 
+    A deferred start the call makes at play, of a source that plays once,
+    has the model's halt checked against the halt of a call on time
+    (NearModel.at_play).
+
     A start whose writes come late has its halt measured against the core's
-    frame and G past its call (NearModel.outside); a failure after such a
-    halt ends the tune's run without failing it, and the run reports it.
+    frame and G past its call (NearModel.outside), and so has a start made
+    at play that changes the prescaler of a timer it leaves running; a
+    failure after such a halt ends the tune's run without failing it, and
+    the run reports it.
 
     The run prints the play call's cycles in the frames with a test
     (near_cost): where the event is done, where the tests act with one
@@ -13415,7 +13505,7 @@ def near_runs(names):
                     n["once"] += 1
                     break
                 first_psg, first_mfp = [], []
-                came = None
+                came, made = None, kept and kept[0]
                 caught = kept[0] if kept is not None and kept[4] else None
                 if kept is not None and caught is None:
                     e, m_s = armt
@@ -13659,9 +13749,13 @@ def near_runs(names):
                         " %r %r" % (frame, calls[0][:6], calls[1][:6])
                     break
                 past += first == 0xFFFFFFFF and every == 1
-                restarts = list(tb.restarts)
+                restarts, fields = list(tb.restarts), list(tb.mode)
                 tb.now = at
                 tb.apply(other.mfp)
+                if came:
+                    wrote = model.at_play(frame, made, fields[made], restarts[made])
+                    if wrote:
+                        break
                 tr.now = at
                 tr.apply(calls[1])
                 if came:
@@ -13799,8 +13893,8 @@ def near_runs(names):
             " before a latched tick, %d calls at level 6; %d late routines, of effects A,"
             " D, B and C %s, %d timeouts of them, %d frames whose shared control register"
             " differs by a select to come; %d armings whose tail tests the pass count, %d of"
-            " their ticks latched at the call, %d starts made at play, %d frames compared as"
-            " multisets; %d calls kept on time for an"
+            " their ticks latched at the call, %d starts made at play, the halts of %d of them"
+            " the model's, %d frames compared as multisets; %d calls kept on time for an"
             " arming's hook; %d switches with the writes at play, %d halts of a late start,"
             " %d of them near and more than G after the call, %d outside the frame and G"
             " past its call, %d runs ended there; each frame and each tick play as the"
@@ -13812,7 +13906,8 @@ def near_runs(names):
                 played, left, ticks, n["tested"], n["acting"], n["performed"], n["latched"],
                 n["before"], n["level6"], n["routines"],
                 ", ".join(str(x) for x in by_effect), n["late"], n["shared"], n["tails"],
-                n["caught"], n["started"], n["multisets"], n["calm"], n["once"], late_halts,
+                n["caught"], n["started"], sum(one.at_plays for one in models),
+                n["multisets"], n["calm"], n["once"], late_halts,
                 past_band, outside, n["explained"], past, TickModel.summary(models)))
 
 
