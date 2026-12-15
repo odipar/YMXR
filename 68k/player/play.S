@@ -500,7 +500,27 @@ ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1
                 .error  "ymxr_ccols ends at SHAPE_SYNCED"
                 .endif
                 .endif
-ymxr_cread:     sf      WS_CDIRTY(a0)
+                .if     YMXR_BUFFERED
+; The record a3 with a list of recuts, which the model resolves
+; (buffer.S), and one with a start pending, whose select is the running
+; timer's.
+ymxr_cres:      bsr.w   ymxr_bres
+                bra.s   .sel
+                .if     YMXR_DEFER
+.pend:          cmp.b   #MARK_RECUTS,d5
+                bne.s   .asel
+                bsr.w   ymxr_bres
+.asel:          tst.b   FX_ASEL(a4)
+                beq.s   .next
+                tst.b   6(a5)
+                bne.s   .rec
+                bra.s   .next
+                .endif
+ymxr_cread      equ     *
+                .else
+ymxr_cread:
+                .endif
+                sf      WS_CDIRTY(a0)
                 moveq   #0,d3
                 lea     WS_FX+FX_SIZE+FX_SIZE+FX_SIZE(a0),a4    ; effect 3's
                 lea     ymxr_timers+8+8+8(pc),a5                ; record, timer
@@ -509,33 +529,19 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 beq.s   .next
                 .if     YMXR_BUFFERED
                 movea.l a4,a3
-.sel:
                 .if     YMXR_DEFER
                 move.w  FX_PENDING(a4),d5       ; and FX_MARK, the low byte
                 cmp.w   #$100,d5
                 bcc.s   .pend
-                .endif
-                tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
-                beq.s   .next
-                tst.b   6(a5)                   ; the mask, 0 where the timer
-                beq.s   .next                   ; is unclaimed
-                .if     YMXR_DEFER
                 cmp.b   #MARK_RECUTS,d5
                 .else
                 cmp.b   #MARK_RECUTS,FX_MARK(a4)
                 .endif
-                bne.s   .rec
-                bsr.w   ymxr_bres               ; the recuts it lists resolved
-                bra.s   .sel                    ; (buffer.S)
-                .if     YMXR_DEFER
-.pend:          cmp.b   #MARK_RECUTS,d5         ; a start pending: the running
-                bne.s   .asel                   ; timer's select
-                bsr.w   ymxr_bres
-.asel:          tst.b   FX_ASEL(a4)
+                beq.s   ymxr_cres
+.sel:           tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
                 beq.s   .next
-                tst.b   6(a5)
-                beq.s   .next
-                .endif
+                tst.b   6(a5)                   ; the mask, 0 where the timer
+                beq.s   .next                   ; is unclaimed
                 .else
                 movea.w 2(a5),a3                ; the timer's control register
                 move.b  (a3),d5
