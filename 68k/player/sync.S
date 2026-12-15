@@ -744,6 +744,12 @@ ymxr_syncwide:  move.w  d4,d5
                 lea     FV_STRIDE(a4),a2        ; and the coarse's
                 move.l  a4,FX_FIRST(a3)
                 move.l  a2,FX_FIRST2(a3)
+                .if     YMXR_DEFER
+                tst.b   FX_DEFERS(a3)           ; the model follows the start
+                beq.s   .left                   ; from its first column's
+                move.l  a4,FX_FROM(a3)          ; place (ymxr_bcopystart)
+.left:
+                .endif
                 move.l  a4,d0
                 move.l  a2,d4
                 .if     YMXR_PCREL

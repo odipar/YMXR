@@ -1053,10 +1053,13 @@ final class ParityTest {
         byte[] deferred = Files.readAllBytes(Path.of("ym/ticked/deferred-probes.json"));
         assertFalse(same("ymxs-to-sndh", deferred, "-buffered", "-silent").said()
                 .contains("warning"), "the probes of a deferred start");
-        byte[] copies = concat(Files.readAllBytes(Path.of("ym/ticked/copies.json")),
+        byte[] copies = concat(concat(
+                Files.readAllBytes(Path.of("ym/ticked/copies.json")),
+                Files.readAllBytes(Path.of("ym/ticked/columns.json"))),
                 Files.readAllBytes(Path.of("ym/ticked/resolves.json")));
         assertFalse(same("ymxs-to-sndh", copies, "-buffered", "-silent").said()
-                .contains("model of the ticks"), "copy from frame and a resolve past the halt");
+                .contains("model of the ticks"),
+                "copy from frame, two columns and a resolve past the halt");
     }
 
     /** A ring of frames, {@code -fillNf}, in both trees (tools.md 13.1):

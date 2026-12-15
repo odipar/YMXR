@@ -424,8 +424,8 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; the resolve computes T first.
 ; MARK_LOOP is a start of a source that loops whose row resets the timer
 ; and the place (buffer.S, ymxr_mlstart): FX_FSTART s + 1, s the frame of
-; the start, and FX_FROM the source's first row, or the place of the first
-; column of copy from frame; tick 1 reads row P, as under FX_MARK 1. A
+; the start, and FX_FROM the value of FX_FIRST, row 0 of the column the
+; handler writes first; tick 1 reads row P, as under FX_MARK 1. A
 ; start of a source that plays once whose row leaves the place as it is is
 ; a row of pass 3b, and the model reads the place there, folded into the
 ; loop (ymxr_mat). MARK_LROW is the following of a source that loops from

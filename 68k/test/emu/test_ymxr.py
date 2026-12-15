@@ -11252,9 +11252,10 @@ class TickModel:
     the gap is a square or one of one row after a source that plays once;
     on an effect that defers a start it is every source, whose recut alone
     is a row of pass 3b where it loops. A following of a source that loops
-    has the next tick and the period alone: the timer has no halt. After a stop of a handler of a source that loops, the record's
-    select is the timer's. A row of pass 3b on a timer the model does not
-    follow pauses the effect's checks until a start of another source.
+    has the next tick and the period alone: the timer has no halt. After a
+    stop of a handler of a source that loops, the record's select is the
+    timer's. A row of pass 3b on a timer the model does not follow pauses
+    the effect's checks until a start of another source.
     A deferred start (bits 7 and 3 of the control column, SPEC.md 4.8)
     pauses them too, until a row of pass 3b after the switch, which the
     model follows from the anchor. On a core with the deferred start each

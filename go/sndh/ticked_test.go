@@ -68,6 +68,10 @@ var loopReads = []int{750, 500}
 // from frame beside a deferred start.
 var copyReads = []int{500, 500, 1000, 1126}
 
+// columnReads is the rig's reads of a select in h1 to h6, sources of two
+// columns on setNoiseA and copy from frame on syncToneC.
+var columnReads = []int{0, 376, 376, 376, 751, 751}
+
 // resolveReads is the rig's reads of a select in s15, a remap after the
 // halt of a recut of a lookup kind.
 const resolveReads = 751
@@ -306,6 +310,25 @@ func TestCopiesBesideADeferredStartHaveTheReadsOfTheRig(t *testing.T) {
 		if !tickedCore(tune).Defers || run.Reads != copyReads[i] || len(run.Otherwise) != 0 {
 			t.Errorf("tune %d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), copyReads[i])
+		}
+	}
+}
+
+// A target whose first register's place is past the source's first row: the
+// second column on setNoiseA (h1 to h4), and the frame value of register 4
+// for copy from frame on syncToneC (h5, h6). h1 defers no start, and the
+// others defer two.
+func TestColumnsHaveTheReadsOfTheRig(t *testing.T) {
+	tunes := tickedTunes(t, "columns.json")
+	if len(tunes) != len(columnReads) {
+		t.Fatalf("%d tunes of h1 to h6", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if tickedCore(tune).Defers != (i > 0) || run.Reads != columnReads[i] ||
+			len(run.Otherwise) != 0 {
+			t.Errorf("h%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), columnReads[i])
 		}
 	}
 }

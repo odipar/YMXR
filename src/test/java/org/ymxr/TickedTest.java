@@ -75,6 +75,10 @@ final class TickedTest {
      *  frame beside a deferred start. */
     private static final int[] COPY_READS = {500, 500, 1000, 1126};
 
+    /** The rig's reads of a select in h1 to h6, sources of two columns on
+     *  setNoiseA and copy from frame on syncToneC. */
+    private static final int[] COLUMN_READS = {0, 376, 376, 376, 751, 751};
+
     /** The rig's reads of a select in s15, a remap after the halt of a
      *  recut of a lookup kind. */
     private static final int RESOLVE_READS = 751;
@@ -259,6 +263,22 @@ final class TickedTest {
             Ticked.Run run = run(tunes.get(i));
             assertEquals(COPY_READS[i], run.reads(), "tune " + (i + 1) + ": the reads");
             assertEquals(List.of(), run.otherwise(), "tune " + (i + 1));
+        }
+    }
+
+    /** A target whose first register's place is past the source's first
+     *  row: the second column on setNoiseA (h1 to h4), and the frame value
+     *  of register 4 for copy from frame on syncToneC (h5, h6). h1 defers
+     *  no start, and the others defer two. */
+    @Test
+    void theColumnsHaveTheReadsOfTheRig() throws IOException {
+        List<TuneFile> tunes = tunes("columns.json");
+        assertEquals(COLUMN_READS.length, tunes.size(), "h1 to h6");
+        for (int i = 0; i < tunes.size(); i++) {
+            assertEquals(i > 0, core(tunes.get(i)).defers(), "h" + (i + 1));
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(COLUMN_READS[i], run.reads(), "h" + (i + 1) + ": the reads");
+            assertEquals(List.of(), run.otherwise(), "h" + (i + 1));
         }
     }
 

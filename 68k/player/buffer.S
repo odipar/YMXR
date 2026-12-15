@@ -1480,12 +1480,29 @@ ymxr_mlast:
                 rts
                 .endif
 ymxr_mlastw:    moveq   #0,d0
-                movea.l FX_FIRST(a3),a1
-                move.l  DT_ROWS-DT_PAYLOAD(a1),d1
-                cmp.b   #1,FX_SHAPE(a3)         ; the general handler, a
-                ble.s   .r                      ; square or one row
                 move.l  FX_ROWS(a3),d1
+                cmp.b   #1,FX_SHAPE(a3)         ; the general handler, a
+                bgt.s   .r                      ; square or one row: the
+                movea.l FX_FIRST(a3),a1         ; header
+                move.l  DT_ROWS-DT_PAYLOAD(a1),d1
 .r:             subq.l  #1,d1
+                rts
+
+; The first row of the running source of the record a3 in a1, with its
+; header before it: FX_FIRST, or on shapes 2, 5 and 8, two columns, the
+; lower of FX_FIRST and FX_FIRST2, since the map of setNoiseA to
+; setNoiseC lists the second column first (cut.S, ymxr_xhead). Every
+; other register kept.
+ymxr_mhead:     movem.l d0-d1,-(sp)
+                move.b  FX_SHAPE(a3),d0
+                move.l  #$124,d1                ; a bit for each of the three
+                movea.l FX_FIRST(a3),a1
+                btst    d0,d1
+                beq.s   .first
+                cmpa.l  FX_FIRST2(a3),a1
+                bls.s   .first
+                movea.l FX_FIRST2(a3),a1
+.first:         movem.l (sp)+,d0-d1
                 rts
 
 ; J in d6 and P in d5 of a following from a row or a resolve, FX_MARK 3 or
@@ -1723,7 +1740,7 @@ ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
 .first:         move.l  d0,d5
 .in:            btst    #0,d7
                 beq.w   .stopped
-                movea.l FX_FIRST(a3),a1
+                bsr.w   ymxr_mhead
                 move.l  DT_REPEAT-DT_PAYLOAD(a1),d0
                 cmp.l   DT_ROWS-DT_PAYLOAD(a1),d0
                 beq.s   .ends
@@ -3045,8 +3062,11 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 move.l  d1,FX_KEY(a2)           ; none (ymxr_mone)
 .kt:
                 .endif
-                move.l  DT_REPEAT-DT_PAYLOAD(a5),d1     ; a5 FX_FIRST
-                cmp.l   DT_ROWS-DT_PAYLOAD(a5),d1
+                exg     a2,a3
+                bsr.w   ymxr_mhead
+                exg     a2,a3
+                move.l  DT_REPEAT-DT_PAYLOAD(a1),d1
+                cmp.l   DT_ROWS-DT_PAYLOAD(a1),d1
                 beq.s   .once
                 move.l  a5,FX_FROM(a2)          ; the source loops: the
                 move.b  #MARK_LSWITCH,FX_MARK(a2)   ; anchor for a row or a
@@ -3137,7 +3157,10 @@ ymxr_mend:      movea.l FX_FIRST(a2),a1
                 move.l  FX_ROWS(a2),d0          ; R in the record
                 bra.s   .rr
 .header:        move.l  DT_ROWS-DT_PAYLOAD(a1),d0
-.rr:            move.l  DT_REPEAT-DT_PAYLOAD(a1),d1
+.rr:            exg     a2,a3
+                bsr.w   ymxr_mhead
+                exg     a2,a3
+                move.l  DT_REPEAT-DT_PAYLOAD(a1),d1
                 cmp.l   DT_ROWS-DT_PAYLOAD(a1),d1
                 bne.s   .loop                   ; the source repeats
                 move.l  d0,d1                   ; RR at R
@@ -3287,7 +3310,9 @@ ymxr_banchor:   cmp.b   #$E0,d2
 ; record a3 (emits.S, ETAKES; ymxr_banchor): the model counts the place
 ; of a source that loops from the start, FX_MARK MARK_LOOP, FX_FROM the
 ; source's first row and FX_FSTART s + 1, s the frame (equates.S). The
-; start of a source that plays once writes its mark after it (EMARK); a
+; start of a source that plays once writes its mark after it (EMARK). A
+; target of two columns whose second the handler writes first, setNoiseA
+; to setNoiseC, has the place of that column in FX_FROM, as FX_FIRST has. A
 ; start of copy from frame, whose tag is -8, is followed on an effect that
 ; defers a start, with the place of its first column in FX_FROM
 ; (ymxr_bcopystart), and leaves the record as it is on another. FX_FSTOP
@@ -3307,7 +3332,17 @@ ymxr_mlstart:   move.w  d1,d0
                 .endif
                 .endif
                 move.l  WS_SOURCES-8(a0,d0.w),FX_FROM(a3)
-                st      FX_FSTOP(a3)
+                cmp.b   #22,FX_TARGET(a3)       ; setNoiseA to setNoiseC: the
+                bcs.s   .from                   ; second column, whose place
+                cmp.b   #24,FX_TARGET(a3)       ; is FX_FIRST, a stride on
+                bhi.s   .from
+                add.w   #WS_WIDE-4,d0
+                move.w  0(a0,d0.w),d0
+                swap    d0
+                clr.w   d0
+                swap    d0
+                add.l   d0,FX_FROM(a3)
+.from:          st      FX_FSTOP(a3)
                 move.b  #MARK_LOOP,FX_MARK(a3)
                 move.l  WS_LEFT(a0),d0          ; s: minus the frames to the
                 swap    d0                      ; next event, the low 24 bits
@@ -4386,11 +4421,11 @@ ymxr_bstl       equ     *
                 bcs.s   .ffol                   ; a following's
                 tst.b   d0                      ; a start's: J the start's
                 bne.s   .scut                   ; halt
-                movea.l FX_FIRST(a3),a1         ; R under cut 0
-                move.l  DT_ROWS-DT_PAYLOAD(a1),d4
+                move.l  FX_ROWS(a3),d4          ; R under cut 0
                 tst.b   FX_SHAPE(a3)
-                beq.s   .p0
-                move.l  FX_ROWS(a3),d4
+                bne.s   .p0
+                movea.l FX_FIRST(a3),a1
+                move.l  DT_ROWS-DT_PAYLOAD(a1),d4
                 bra.s   .p0
 .scut:          bsr.w   ymxr_xrows              ; F and L (cut.S)
                 move.l  d0,d5
@@ -5929,7 +5964,7 @@ ymxr_bkloop:    move.l  DT_REPEAT-DT_PAYLOAD(a4),d5     ; RR
                 tst.b   FX_MARK(a3)
                 bne.s   .pw\~                   ; followed
                 move.l  a1,-(sp)
-                movea.l FX_FIRST(a3),a1
+                bsr.w   ymxr_mhead
                 move.l  DT_REPEAT-DT_PAYLOAD(a1),d5
                 cmp.l   DT_ROWS-DT_PAYLOAD(a1),d5
                 movea.l (sp)+,a1
