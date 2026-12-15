@@ -140,21 +140,26 @@
 ; count is a row of pass 3b, and one other than the record's clears the
 ; anchor of rule 4 (buffer.S, ymxr_mpf). a3 and d0 clobbered.
                 .macro  ECOUNT  fx
+                .if     YMXR_DEFER
                 cmp.b   \fx+FX_COUNT(a0),d1
                 bne.s   .new\~
                 tst.b   \fx+FX_SELECT(a0)
                 beq.s   .row\~
-                .if     YMXR_DEFER
                 tst.b   \fx+FX_PENDING(a0)
-                bne.s   .row\~
-                .endif
-                bra.s   .on\~
-.new\~:
-                .if     YMXR_DEFER
-                sf      \fx+FX_AOK(a0)
-                .endif
+                beq.s   .on\~
+                bra.s   .row\~
+.new\~:         sf      \fx+FX_AOK(a0)
 .row\~:         tst.b   \fx+FX_MARK(a0)
                 beq.s   .on\~
+                .else
+                tst.b   \fx+FX_MARK(a0)
+                beq.s   .on\~
+                cmp.b   \fx+FX_COUNT(a0),d1
+                bne.s   .row\~
+                tst.b   \fx+FX_SELECT(a0)
+                bne.s   .on\~
+.row\~:
+                .endif
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtcount
 .on\~:

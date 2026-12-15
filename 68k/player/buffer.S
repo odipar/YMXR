@@ -1159,22 +1159,26 @@ ymxr_mtakek:
                 bsr.s   ymxr_mtake
 .kept:          move.l  (sp)+,d0
                 rts
-; A count alone (emits.S, ECOUNT), before the row writes it. Where the
-; timer counts through a source that loops, on an effect that defers a
-; start and has none pending, the pass of frame r + 1 reads the timer
-; (ymxr_mtread): the record keeps the following, its mark and its count in
-; FX_FHALT, unused under such a mark, and FX_ROWF has ROW_UNREAD.
-; Otherwise the count is a row as the others are. d0 clobbered.
-ymxr_mtcount:   moveq   #ROW_COUNT,d0
+; A count alone (emits.S, ECOUNT), before the row writes it. On a source
+; that loops it makes FX_MARK 0 on an effect that defers no start, as
+; ymxr_mat does. On one that does, with the timer counting and no start
+; pending, the pass of frame r + 1 reads the timer (ymxr_mtread): the
+; record keeps the following, its mark and its count in FX_FHALT, unused
+; under such a mark, and FX_ROWF has ROW_UNREAD. Otherwise the count is a
+; row as the others are. d0 clobbered.
+ymxr_mtcount:   btst    #3,FX_MARK(a3)
+                beq.s   .row
                 .if     YMXR_DEFER
-                btst    #3,FX_MARK(a3)
-                beq.s   ymxr_mtake
                 tst.b   FX_DEFERS(a3)
-                beq.s   ymxr_mtake
-                tst.b   FX_PENDING(a3)
-                bne.s   ymxr_mtake
+                bne.s   .defers
+                .endif
+                clr.b   FX_MARK(a3)
+                rts
+                .if     YMXR_DEFER
+.defers:        tst.b   FX_PENDING(a3)
+                bne.s   .row
                 tst.b   FX_SELECT(a3)           ; stopped
-                beq.s   ymxr_mtake
+                beq.s   .row
                 move.b  FX_MARK(a3),FX_FHALT(a3)
                 move.b  FX_COUNT(a3),FX_FHALT+1(a3)
                 move.b  #ROW_COUNT+ROW_UNREAD,FX_ROWF(a3)
@@ -1183,6 +1187,7 @@ ymxr_mtcount:   moveq   #ROW_COUNT,d0
                 sf      FX_AOK(a3)
                 rts
                 .endif
+.row:           moveq   #ROW_COUNT,d0
 ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
                 beq.s   .or
                 btst    #5,FX_MARK(a3)          ; MARK_LATE
@@ -3638,15 +3643,17 @@ ymxr_banchor:   cmp.b   #$E0,d2
 ymxr_mlstart:   move.w  d1,d0
                 lsl.w   #3,d0
                 .if     YMXR_MAP
-                cmp.l   #-7,WS_SOURCES-4(a0,d0.w)
+                cmp.b   #-8,WS_SOURCES-1(a0,d0.w)
+                bne.s   .on
+                tst.b   WS_SOURCES-4(a0,d0.w)   ; an address that ends in -8
+                bpl.s   .on
                 .if     YMXR_DEFER
-                bge.s   .on
                 tst.b   FX_DEFERS(a3)           ; copy from frame (3.1.7)
                 beq.s   .out
-.on:
                 .else
-                blt.s   .out                    ; copy from frame (3.1.7)
+                bra.s   .out                    ; copy from frame (3.1.7)
                 .endif
+.on:
                 .endif
                 move.l  WS_SOURCES-8(a0,d0.w),FX_FROM(a3)
                 cmp.b   #22,FX_TARGET(a3)       ; setNoiseA to setNoiseC: the
@@ -5332,11 +5339,11 @@ ymxr_elk:       btst    #5,d2
                 bsr.s   ymxr_elrow              ; the row, read at play
                 bra.s   .values
 .zero:          ECALL   ymxr_pk0
-.values:        move.b  FX_TARGET(a3),FX_BSEL(a3)
+.values:        move.b  FX_TARGET(a3),d3
+                move.b  d3,FX_BSEL(a3)
                 st      FX_BLOOK(a3)
                 move.l  a5,(a6)+
                 move.w  d5,(a6)+                ; the page byte
-                move.b  FX_TARGET(a3),d3
                 move.w  d3,(a6)+
                 move.l  a4,FX_FIRST(a3)         ; the place at row 0
                 .if     YMXR_PCREL
@@ -5420,8 +5427,8 @@ ymxr_elkind:    movem.l d2/d6-d7/a1,-(sp)
                 move.w  d3,(a6)+
                 move.l  d7,d2
                 beq.s   .loop1
-                sub.w   a5,d2
-                sub.w   KD_PTR(a2),d2
+                sub.w   a4,d2                   ; as far past the place at
+                add.w   d3,d2                   ; row 0 as the cell is
 .loop1:         move.w  d2,(a6)+
                 .else
                 move.l  a4,(a6)+
