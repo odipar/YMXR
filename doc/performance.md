@@ -1254,20 +1254,20 @@ The eleven tunes under `ym/test`, on `YMXR_sndh-buf.bin` and
 | Big - Samantha Fox Strip Poker 6 | plain | 3,000 | 1,086 | 2,998 | 200 | 498 | 1,264 | 3,178 |
 | Chambers of Shaolin 5 - you blew it! | plain | 3,000 | 1,172 | 3,830 | 245 | 522 | 1,342 | 3,986 |
 | Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 342 | 498 | 1,318 | 1,952 |
-| DBA 2 | plain | 3,000 | 1,489 | 4,116 | 321 | 738 | 1,677 | 4,326 |
-| DBA 5 | plain | 3,000 | 1,586 | 3,784 | 325 | 714 | 1,775 | 4,012 |
-| Digidrum preempt, built | plain | 3,000 | 1,646 | 4,066 | 344 | 724 | 1,904 | 4,866 |
-| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 311 | 534 | 1,573 | 2,990 |
-| Synergy Credits | plain | 3,000 | 1,959 | 4,586 | 418 | 1,044 | 2,165 | 4,804 |
-| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 298 | 808 | 1,838 | 4,580 |
+| DBA 2 | plain | 3,000 | 1,490 | 4,116 | 321 | 738 | 1,684 | 4,326 |
+| DBA 5 | plain | 3,000 | 1,587 | 3,796 | 325 | 714 | 1,780 | 4,022 |
+| Digidrum preempt, built | plain | 3,000 | 1,647 | 4,078 | 344 | 724 | 1,918 | 4,966 |
+| Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 311 | 534 | 1,574 | 2,990 |
+| Synergy Credits | plain | 3,000 | 1,963 | 4,610 | 418 | 1,044 | 2,172 | 4,824 |
+| Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 298 | 808 | 1,856 | 4,580 |
 | Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 484 | 832 | 1,652 | 4,294 |
 | capture | plain | 3,000 | 1,290 | 3,698 | 267 | 498 | 1,457 | 3,842 |
 
 On each of the eleven, the buffered play call is under the call without
 the ring, on average and at most: it runs the slot's code and writes the
 register block, and the frame procedure and DTX's advance run in the
-advance. The advance is over the call without the ring by 134 to 293
-cycles on average and by 128 to 800 at most: it writes the frame's
+advance. The advance is over the call without the ring by 134 to 311
+cycles on average and by 128 to 888 at most: it writes the frame's
 register writes into the slot's block and its other writes as code, where
 the core without the ring writes the chip and the MFP, and runs the model
 of the ticks (BINARIES.md 2.12). The bound of `-split` (tools.md 17.1) is
@@ -1282,23 +1282,37 @@ a value, cut a source, copy from frame and sync a voice, on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,314 | 3,996 | 251 | 868 | 1,671 | 4,480 |
-| mapped | -defer -map | 3,000 | 2,293 | 6,256 | 393 | 1,406 | 2,613 | 7,768 |
-| cut | -defer -map | 3,000 | 1,980 | 2,772 | 378 | 490 | 2,258 | 3,434 |
-| cuts | -defer -map | 3,000 | 3,362 | 5,400 | 488 | 866 | 3,847 | 5,596 |
-| copy-from-frame | -defer -map | 3,000 | 3,351 | 4,892 | 576 | 1,022 | 4,037 | 6,076 |
-| sync | -defer -map | 3,000 | 4,248 | 6,842 | 493 | 1,170 | 4,493 | 7,114 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,005 | 1,906 | 5,993 | 8,858 |
+| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 268 | 1,026 | 1,853 | 4,952 |
+| mapped | -defer -map | 3,000 | 2,295 | 6,292 | 407 | 1,628 | 3,241 | 10,708 |
+| cut | -defer -map | 3,000 | 1,981 | 2,784 | 384 | 556 | 2,374 | 3,640 |
+| cuts | -defer -map | 3,000 | 3,367 | 5,400 | 554 | 1,114 | 6,010 | 8,012 |
+| copy-from-frame | -defer -map | 3,000 | 3,360 | 4,904 | 632 | 1,178 | 4,333 | 6,476 |
+| sync | -defer -map | 3,000 | 4,249 | 6,842 | 517 | 1,390 | 4,788 | 7,444 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,107 | 2,044 | 7,313 | 13,268 |
 
-On each of the seven, the buffered play call is under the call without the
-ring, on average and at most. The advance is over the call without the
-ring on six of them, by 245 to 686 cycles on average and by 196 to 1,512
-at most, and under it on `sync-copies`, by 540 cycles on average and 434
-at most. On `copy-from-frame` the two calls together are 59 cycles past
-the bound on average, F 366 cycles on these tunes as well; on `mapped`
-they are 50 cycles past it at most. Both are within the tolerance of
-`-split`: a tune within 100 cycles or 10% of the bound past it, the
-larger, counts as within it (tools.md 17.1).
+On each of the seven, the buffered play call is under the call without
+the ring, on average and at most. The advance is over the call without
+the ring by 393 to 2,643 cycles on average and by 602 to 4,416 at most.
+`cut` and `sync` are within the bound of `-split`, F 366 cycles on these
+tunes as well. The five others are past it, and past its tolerance: a
+tune within 100 cycles or 10% of the bound past it, the larger, counts as
+within it (tools.md 17.1). The cycles of the two calls together past the
+bound:
+
+| tune | on average | at most |
+|---|---|---|
+| deferred | 111 | within |
+| mapped | 412 | 3,101 |
+| cuts | 1,989 | 1,200 |
+| copy-from-frame | 399 | 422 |
+| sync-copies | within | 1,381 |
+
+This core is a carried one, and its model follows each row and each recut
+on a source that loops on every effect of a tune that defers a start. A
+linked core follows them only on the effects that defer a start
+(buffered.md, The ticks between the two calls): with a link's masks
+`sync-copies` is within the bound as well, and the four others are past
+it.
 
 ## A period multiple
 
@@ -1368,13 +1382,13 @@ cores of A buffered core:
 | Big - Samantha Fox Strip Poker 6 | -period4 | 3,000 | 834 | 2,544 | 200 | 498 | 1,012 | 2,672 |
 | Chambers of Shaolin 5 - you blew it! | -period4 | 3,000 | 1,007 | 7,670 | 245 | 522 | 1,178 | 7,846 |
 | Circus Attractions  2 | -period4 | 3,000 | 1,009 | 2,462 | 342 | 498 | 1,163 | 2,590 |
-| DBA 2 | -period4 | 3,000 | 1,303 | 8,118 | 321 | 738 | 1,491 | 8,332 |
-| DBA 5 | -period4 | 3,000 | 1,402 | 7,070 | 325 | 714 | 1,590 | 7,314 |
-| Digidrum preempt, built | -period4 | 3,000 | 1,347 | 5,176 | 344 | 724 | 1,605 | 6,104 |
-| Retrigger retune, built | -period4 | 3,000 | 1,152 | 4,248 | 311 | 534 | 1,313 | 4,408 |
-| Synergy Credits | -period4 | 3,000 | 1,668 | 8,006 | 418 | 1,044 | 1,874 | 8,194 |
-| Turrican - world 4-3 | -period4 | 3,000 | 1,212 | 11,234 | 298 | 808 | 1,506 | 11,402 |
-| Turrican 2 - world completed 1 | -period4 | 3,000 | 1,307 | 6,012 | 484 | 832 | 1,442 | 6,248 |
+| DBA 2 | -period4 | 3,000 | 1,304 | 8,118 | 321 | 738 | 1,498 | 8,332 |
+| DBA 5 | -period4 | 3,000 | 1,403 | 7,082 | 325 | 714 | 1,596 | 7,324 |
+| Digidrum preempt, built | -period4 | 3,000 | 1,348 | 5,176 | 344 | 724 | 1,620 | 6,204 |
+| Retrigger retune, built | -period4 | 3,000 | 1,152 | 4,248 | 311 | 534 | 1,314 | 4,408 |
+| Synergy Credits | -period4 | 3,000 | 1,673 | 8,018 | 418 | 1,044 | 1,882 | 8,220 |
+| Turrican - world 4-3 | -period4 | 3,000 | 1,213 | 11,234 | 298 | 808 | 1,524 | 11,402 |
+| Turrican 2 - world completed 1 | -period4 | 3,000 | 1,308 | 6,024 | 484 | 832 | 1,442 | 6,402 |
 | capture | -period4 | 3,000 | 1,056 | 7,168 | 267 | 498 | 1,223 | 7,320 |
 
 On each of the eleven the buffered play call counts the cycles of a Q of

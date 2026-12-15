@@ -20,24 +20,24 @@
 <text x="760.0" y="318.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">8,000</text>
 <text x="496.0" y="332.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">68000 cycles</text>
 <text x="224.0" y="99.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">deferred</text>
-<path d="M232.0,86.0h82.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-82.7z" fill="#257de0"><title>deferred: without the ring, on average 1,314 cycles</title></path>
-<path d="M232.0,97.0h12.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-12.6z" fill="#f47230"><title>deferred: the buffered play call, on average 251 cycles</title></path>
+<path d="M232.0,86.0h82.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-82.8z" fill="#257de0"><title>deferred: without the ring, on average 1,315 cycles</title></path>
+<path d="M232.0,97.0h13.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-13.7z" fill="#f47230"><title>deferred: the buffered play call, on average 268 cycles</title></path>
 <text x="224.0" y="131.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">mapped</text>
-<path d="M232.0,118.0h147.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-147.3z" fill="#257de0"><title>mapped: without the ring, on average 2,293 cycles</title></path>
-<path d="M232.0,129.0h21.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-21.9z" fill="#f47230"><title>mapped: the buffered play call, on average 393 cycles</title></path>
+<path d="M232.0,118.0h147.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-147.5z" fill="#257de0"><title>mapped: without the ring, on average 2,295 cycles</title></path>
+<path d="M232.0,129.0h22.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-22.9z" fill="#f47230"><title>mapped: the buffered play call, on average 407 cycles</title></path>
 <text x="224.0" y="163.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">cut</text>
-<path d="M232.0,150.0h126.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-126.7z" fill="#257de0"><title>cut: without the ring, on average 1,980 cycles</title></path>
-<path d="M232.0,161.0h20.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-20.9z" fill="#f47230"><title>cut: the buffered play call, on average 378 cycles</title></path>
+<path d="M232.0,150.0h126.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-126.7z" fill="#257de0"><title>cut: without the ring, on average 1,981 cycles</title></path>
+<path d="M232.0,161.0h21.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-21.3z" fill="#f47230"><title>cut: the buffered play call, on average 384 cycles</title></path>
 <text x="224.0" y="195.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">cuts</text>
-<path d="M232.0,182.0h217.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-217.9z" fill="#257de0"><title>cuts: without the ring, on average 3,362 cycles</title></path>
-<path d="M232.0,193.0h28.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-28.2z" fill="#f47230"><title>cuts: the buffered play call, on average 488 cycles</title></path>
+<path d="M232.0,182.0h218.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-218.2z" fill="#257de0"><title>cuts: without the ring, on average 3,367 cycles</title></path>
+<path d="M232.0,193.0h32.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-32.6z" fill="#f47230"><title>cuts: the buffered play call, on average 554 cycles</title></path>
 <text x="224.0" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">copy-from-frame</text>
-<path d="M232.0,214.0h217.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-217.2z" fill="#257de0"><title>copy-from-frame: without the ring, on average 3,351 cycles</title></path>
-<path d="M232.0,225.0h34.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-34.0z" fill="#f47230"><title>copy-from-frame: the buffered play call, on average 576 cycles</title></path>
+<path d="M232.0,214.0h217.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-217.8z" fill="#257de0"><title>copy-from-frame: without the ring, on average 3,360 cycles</title></path>
+<path d="M232.0,225.0h37.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-37.7z" fill="#f47230"><title>copy-from-frame: the buffered play call, on average 632 cycles</title></path>
 <text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">sync</text>
-<path d="M232.0,246.0h276.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-276.4z" fill="#257de0"><title>sync: without the ring, on average 4,248 cycles</title></path>
-<path d="M232.0,257.0h28.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-28.5z" fill="#f47230"><title>sync: the buffered play call, on average 493 cycles</title></path>
+<path d="M232.0,246.0h276.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-276.4z" fill="#257de0"><title>sync: without the ring, on average 4,249 cycles</title></path>
+<path d="M232.0,257.0h30.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-30.1z" fill="#f47230"><title>sync: the buffered play call, on average 517 cycles</title></path>
 <text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">sync-copies</text>
 <path d="M232.0,278.0h427.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-427.2z" fill="#257de0"><title>sync-copies: without the ring, on average 6,533 cycles</title></path>
-<path d="M232.0,289.0h62.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-62.3z" fill="#f47230"><title>sync-copies: the buffered play call, on average 1,005 cycles</title></path>
+<path d="M232.0,289.0h69.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-69.1z" fill="#f47230"><title>sync-copies: the buffered play call, on average 1,107 cycles</title></path>
 </svg>
