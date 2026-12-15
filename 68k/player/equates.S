@@ -49,7 +49,9 @@ PERF_END        equ     16*(1-YMXR_AEOI)
 ; that adds it: 30 cycles on the loop's path and the halt's, and the
 ; tail's drop of the level (PERF_DROP). The handler of copy from frame
 ; adds 20 on every tick, and a square 10 on a tick of row 0 and 28 on one
-; of row 1, which the monitor counts as 20 on each.
+; of row 1, which the monitor counts as 20 on each. The monitor counts
+; these on every effect, the effects whose ticks branch past the add
+; among them (init.S, ymxr_counts).
                 .if     YMXR_BUFFERED&YMXR_DEFER
 PERF_PASS       equ     30
 PERF_PASSI      equ     20

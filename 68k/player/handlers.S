@@ -1224,6 +1224,10 @@ TICK_X3         equ     ymxr_tick0_x3-ymxr_tick0
 TICK_PASSA      equ     ymxr_tick0_padd-ymxr_tick0+2  ; the pass count's address
                 .if     YMXR_NEST
 TICK_PSR        equ     ymxr_tick0_psr-ymxr_tick0     ; the level the tail drops
+; The long init writes there for an effect other than those that count
+; their passes (init.S, ymxr_counts): a bra.s past the add to the end of
+; interrupt, and a nop.
+TICK_PSKIP      equ     ($6000|(ymxr_tick0_peoi-ymxr_tick0_psr-2))<<16|$4E71
                 .endif
                 .endif
 
@@ -1262,7 +1266,14 @@ SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
 SQ_X1           equ     ymxr_sq0_x1-ymxr_sq0          ; the end
                 .if     YMXR_BUFFERED&YMXR_DEFER
 SQ_PASSA        equ     ymxr_sq0_pass-ymxr_sq0+2      ; the pass count's
-                .endif                                ; address
+                                                      ; address
+; The test of the end of a pass, and the two words init writes there: the
+; bmi.s past the add where the effect counts its passes (init.S,
+; ymxr_counts), and a bra.s past it for any other effect.
+SQ_PTEST        equ     ymxr_sq0_ptest-ymxr_sq0
+SQ_PTESTW       equ     $6B00|(ymxr_sq0_after-ymxr_sq0_pass)
+SQ_PSKIP        equ     $6000|(ymxr_sq0_after-ymxr_sq0_pass)
+                .endif
 
 ; A one-row source's handler: the register it selects and the row it
 ; writes, both immediates a start puts there, those two fields alone.

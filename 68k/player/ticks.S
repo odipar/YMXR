@@ -287,7 +287,10 @@
 ; this timer and every lower one until the end of interrupt, so a tick
 ; of a higher timer can nest in the tail, where without the drop it
 ; comes after the rte. A tick of another effect leaves this count as it
-; is.
+; is. ymxr_ptailn reads an effect's count at an arming of the effect's
+; deferred start alone: init writes the drop where the effect counts its
+; passes (init.S, ymxr_counts), and a bra.s over the drop and the add to
+; the end of interrupt for any other effect (TICK_PSKIP).
                 .if     ^^defined ymxr_bank1
 \{inst}_pass1:
                 .else
@@ -298,6 +301,7 @@
 \{name}_psr:    move.w  #$2500,sr
                 .endif
 \{name}_padd:   addq.b  #1,($12345678).l        ; +2 the pass count's address
+\{name}_peoi:
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -628,7 +632,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_BUFFERED&YMXR_DEFER ; +4 the row's address
 ; Row 0 next, bit 7 clear: the tick wrote row 1, the end of a pass, and
 ; adds 1 to the effect's pass count, whose address init writes (PASSEND).
-                bmi.s   \{name}_after
+; Init writes the bmi.s where the effect counts its passes (SQ_PTESTW;
+; init.S, ymxr_counts), and a bra.s past the add for any other effect
+; (SQ_PSKIP).
+\{name}_ptest:  bmi.s   \{name}_after
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
                 .endif
 \{name}_after:  COUNT   PERF_SQ+PERF_PASSI,PERF_DROP

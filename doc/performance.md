@@ -378,6 +378,19 @@ interrupt; init writes the nops there as well for a tune of one effect.
 The in-service bit masks that timer and every lower one until the end of
 interrupt, so a faster timer nests there as it nests in a step.
 
+An arming reads the pass count of its effect alone. An effect counts its
+passes where the tune defers a start and, in a linked core (LINKER.md),
+the effect's rows defer one; init writes the drop and the add there. On
+every other effect init writes a `bra.s` over the drop and the add, over
+a square's add and over copy from frame's, and its ticks end at the level
+of the interrupt as in the core without the ring. A tick that ends a pass
+there costs 20 cycles more than in the core without the ring, against 46
+on an effect that counts its passes and 38 in a tune of one effect; a
+halt 10 more, against 36; a square's tick of row 1 10 more, against 28;
+and a tick of copy from frame 10 more, against 20. A deferred start runs
+on an effect that counts its passes, and its tick costs 20 cycles more,
+the clear of the count.
+
 A tune whose sources are of other shapes pays 2 to 4 cycles a frame for the
 vector each start now writes, and a tune of squares 3 to 22 for the two
 values and the difference each start patches, against the 343 to 500 its

@@ -310,7 +310,14 @@ YMXR_init:
                 .if     YMXR_NEST
                 move.l  d3,TICK_SR(a5)
                 .if     YMXR_BUFFERED&YMXR_DEFER
-                move.l  d3,TICK_PSR(a5)         ; and in the pass tail
+                moveq   #3,d0                   ; and in the pass tail of
+                sub.w   d2,d0                   ; effect 3 - d2 where it
+                bsr.w   ymxr_counts             ; counts its passes, or a
+                bne.s   .tcount                 ; bra.s past the add
+                move.l  #TICK_PSKIP,TICK_PSR(a5)
+                bra.s   .tdone
+.tcount:        move.l  d3,TICK_PSR(a5)
+.tdone:
                 .endif
                 .endif
                 .if     YMXR_CALLBACKS
@@ -379,6 +386,13 @@ YMXR_init:
                 sub.w   d2,d0                   ; 3 - d2 (ticks.S, SQUARE)
                 bsr.w   ymxr_npass
                 move.l  a3,SQ_PASSA(a5)
+                move.w  #SQ_PTESTW,SQ_PTEST(a5) ; its test where the effect
+                moveq   #3,d0                   ; counts its passes, or a
+                sub.w   d2,d0                   ; bra.s past the add
+                bsr.w   ymxr_counts
+                bne.s   .sqcount
+                move.w  #SQ_PSKIP,SQ_PTEST(a5)
+.sqcount:
                 .endif
                 .if     YMXR_CALLBACKS
                 bsr     ymxr_ends3
@@ -1205,6 +1219,17 @@ ymxr_kept:      and.w   #$FF,d0
 ; word the halt's, so a tick before the first start stops the timer.
                 PIECE   effects_6
                 .if     YMXR_BUFFERED&YMXR_DEFER
+; Whether effect d0 counts its passes (ticks.S, PASSEND): Z clear where
+; the tune defers a start, bit 4 of the effects used, and the effect's
+; bit of ymxr_k_defer is 1, the effects whose branches init aims at the
+; deferred start's piece: every effect in the carried core, and in a
+; linked core each effect whose rows defer a start (doc/LINKER.md); Z set
+; otherwise. ymxr_ptailn reads an effect's count at an arming of the
+; effect's deferred start alone. a6 the workspace.
+ymxr_counts:    btst    #4,WS_EFFECTS(a6)
+                beq.s   .none
+                btst    d0,ymxr_k_defer+1(pc)
+.none:          rts
 ; The address of the pass count of effect d0 in a3, at the bits of its
 ; vector (equates.S, WS_NPASS), a6 the workspace. d0 clobbered.
 ymxr_npass:     lsl.w   #3,d0
