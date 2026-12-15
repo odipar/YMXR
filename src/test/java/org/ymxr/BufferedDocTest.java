@@ -78,6 +78,26 @@ final class BufferedDocTest {
         return tables;
     }
 
+    /** performance.md's table of the tunes past the bound of -split: tune
+     *  to the cycles past it on average and at most, 0 where the cell
+     *  reads within. */
+    private static Map<String, int[]> pastTheBound() throws IOException {
+        Map<String, int[]> past = new LinkedHashMap<>();
+        Matcher rows = Pattern.compile("(?m)^\\| tune \\| on average \\| at most \\|\n\\|[-|]+\\|\n"
+                + "((?:\\|.*\\|\n)+)").matcher(Files.readString(PERFORMANCE));
+        assertTrue(rows.find(), "performance.md has a table of the tunes past the bound");
+        for (String line : rows.group(1).split("\n")) {
+            String[] cells = line.substring(1, line.length() - 1).split("\\|");
+            int[] beyond = new int[2];
+            for (int i = 0; i < 2; i++) {
+                String cell = cells[i + 1].trim();
+                beyond[i] = cell.equals("within") ? 0 : Integer.parseInt(cell.replace(",", ""));
+            }
+            past.put(cells[0].trim(), beyond);
+        }
+        return past;
+    }
+
     private static String cycles(int n) {
         return String.format(Locale.ROOT, "%,d", n);
     }
@@ -131,12 +151,11 @@ final class BufferedDocTest {
                         + " cycles against " + cycles(synergy[WITHOUT_AVG]) + " on Synergy Credits",
                 cycles(sync[PLAY_AVG]) + " cycles against " + cycles(sync[WITHOUT_AVG])
                         + " on average on `sync`",
-                "On `sync-copies` the advance is under the call without the ring as well: "
+                "The advance is over the call without the ring on each of them: "
                         + cycles(copies[ADVANCE_AVG]) + " cycles against "
-                        + cycles(copies[WITHOUT_AVG]) + " on average")) {
+                        + cycles(copies[WITHOUT_AVG]) + " on average on `sync-copies`")) {
             assertTrue(prose.contains(cited), "buffered.md reads " + cited);
         }
-        assertTrue(copies[ADVANCE_AVG] < copies[WITHOUT_AVG], "sync-copies: the advance on average");
         assertTrue(prose.contains("under a third of the call without the ring"));
         for (Map.Entry<String, int[]> row : tables.get(0).entrySet()) {
             int[] n = row.getValue();
@@ -154,17 +173,14 @@ final class BufferedDocTest {
         }
     }
 
-    /** The least and the most of a figure over the rows, the advance
-     *  less the call without the ring, of rows the filter keeps. */
-    private static int[] over(Map<String, int[]> table, int advance, int without, boolean above) {
+    /** The least and the most of the advance less the call without the
+     *  ring over the rows. */
+    private static int[] over(Map<String, int[]> table, int advance, int without) {
         int least = Integer.MAX_VALUE;
         int most = Integer.MIN_VALUE;
         for (int[] n : table.values()) {
-            int d = n[advance] - n[without];
-            if (d > 0 == above) {
-                least = Math.min(least, Math.abs(d));
-                most = Math.max(most, Math.abs(d));
-            }
+            least = Math.min(least, n[advance] - n[without]);
+            most = Math.max(most, n[advance] - n[without]);
         }
         return new int[] {least, most};
     }
@@ -174,29 +190,16 @@ final class BufferedDocTest {
     void thePerformanceProseReadsItsTables() throws IOException {
         List<Map<String, int[]>> tables = tables();
         String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
-        int[] avg = over(tables.get(0), ADVANCE_AVG, WITHOUT_AVG, true);
-        int[] most = over(tables.get(0), ADVANCE_MAX, WITHOUT_MAX, true);
-        String eleven = "The advance is over the call without the ring by " + cycles(avg[0]) + " to "
-                + cycles(avg[1]) + " cycles on average and by " + cycles(most[0]) + " to "
-                + cycles(most[1]) + " at most";
-        assertTrue(text.contains(eleven), "performance.md reads " + eleven);
-        assertEquals(tables.get(0).size(), tables.get(0).values().stream()
-                .filter(n -> n[ADVANCE_AVG] > n[WITHOUT_AVG] && n[ADVANCE_MAX] > n[WITHOUT_MAX]).count(),
-                "the advance is over the call without the ring on each of the eleven");
-        Map<String, int[]> kit = tables.get(1);
-        avg = over(kit, ADVANCE_AVG, WITHOUT_AVG, true);
-        most = over(kit, ADVANCE_MAX, WITHOUT_MAX, true);
-        int[] copies = Objects.requireNonNull(kit.get("sync-copies"));
-        String seven = "The advance is over the call without the ring on six of them, by "
-                + cycles(avg[0]) + " to " + cycles(avg[1]) + " cycles on average and by "
-                + cycles(most[0]) + " to " + cycles(most[1]) + " at most, and under it on"
-                + " `sync-copies`, by " + cycles(copies[WITHOUT_AVG] - copies[ADVANCE_AVG])
-                + " cycles on average and " + cycles(copies[WITHOUT_MAX] - copies[ADVANCE_MAX])
-                + " at most";
-        assertTrue(text.contains(seven), "performance.md reads " + seven);
-        assertEquals(6, kit.values().stream()
-                .filter(n -> n[ADVANCE_AVG] > n[WITHOUT_AVG] && n[ADVANCE_MAX] > n[WITHOUT_MAX]).count(),
-                "the advance is over the call without the ring on six of the seven");
+        for (Map<String, int[]> table : tables) {
+            int[] avg = over(table, ADVANCE_AVG, WITHOUT_AVG);
+            int[] most = over(table, ADVANCE_MAX, WITHOUT_MAX);
+            String cited = "The advance is over the call without the ring by " + cycles(avg[0])
+                    + " to " + cycles(avg[1]) + " cycles on average and by " + cycles(most[0])
+                    + " to " + cycles(most[1]) + " at most";
+            assertTrue(text.contains(cited), "performance.md reads " + cited);
+            assertTrue(avg[0] > 0 && most[0] > 0,
+                    "the advance is over the call without the ring on each tune of the table");
+        }
     }
 
     /** performance.md, A period multiple: the eleven at a Q of 4 against
@@ -240,8 +243,8 @@ final class BufferedDocTest {
 
     /** The bound of -split as performance.md, buffered.md and tools.md
      *  read it: F, the rig's tolerance of SPLIT_TOLERANCE cycles or
-     *  SPLIT_SHARE percent of the bound, the larger, and the kit tune past
-     *  the bound within it, against the tables. */
+     *  SPLIT_SHARE percent of the bound, the larger, and the cycles past
+     *  the bound of each kit tune past the tolerance, against the tables. */
     @Test
     void theBoundOfSplitIsTheRigs() throws IOException {
         Matcher constant = Pattern.compile("(?m)^SPLIT_TOLERANCE = (\\d+)$")
@@ -262,41 +265,52 @@ final class BufferedDocTest {
         assertTrue(text.contains("a tune within " + tolerance + " cycles or " + percent
                 + "% of the bound past it, the larger, counts as within it"),
                 "performance.md reads the tolerance");
-        Matcher past = Pattern.compile("On `copy-from-frame` the two calls together are ([\\d,]+)"
-                + " cycles past the bound on average").matcher(text);
-        assertTrue(past.find(), "performance.md reads the tune past the bound");
-        int averagePast = Integer.parseInt(past.group(1).replace(",", ""));
+        Map<String, int[]> past = pastTheBound();
         List<Map<String, int[]>> tables = tables();
-        int[] copy = Objects.requireNonNull(tables.get(1).get("copy-from-frame"));
+        assertTrue(tables.get(1).keySet().containsAll(past.keySet()),
+                "performance.md's tunes past the bound are the kit's");
         // The tables round each average, so the bound on average is read
         // within 2 cycles; at most the table's two figures may come from
         // two frames, so their sum is the most the frame of both is.
-        double average = copy[PLAY_AVG] + copy[ADVANCE_AVG] - copy[WITHOUT_AVG]
-                - (f + 0.25 * copy[WITHOUT_AVG]);
-        assertTrue(Math.abs(average - averagePast) < 2, "copy-from-frame past the bound on average");
-        double boundAverage = f + 0.25 * copy[WITHOUT_AVG];
-        assertTrue(averagePast > 0 && averagePast <= Math.max(tolerance, boundAverage * percent / 100.0),
-                "copy-from-frame within the tolerance");
         for (Map<String, int[]> table : tables) {
             for (Map.Entry<String, int[]> row : table.entrySet()) {
                 int[] n = row.getValue();
-                double most = f + 0.40 * n[WITHOUT_MAX];
-                assertTrue(n[PLAY_MAX] + n[ADVANCE_MAX] - n[WITHOUT_MAX] - most
-                        <= Math.max(tolerance, most * percent / 100.0),
-                        row.getKey() + ": within the bound at most, or its tolerance");
-                if (row.getKey().equals("copy-from-frame")) {
-                    continue;
+                int[] beyond = past.getOrDefault(row.getKey(), new int[2]);
+                double boundAverage = f + 0.25 * n[WITHOUT_AVG];
+                double average = n[PLAY_AVG] + n[ADVANCE_AVG] - n[WITHOUT_AVG] - boundAverage;
+                double allowedAverage = Math.max(tolerance, boundAverage * percent / 100.0);
+                if (beyond[0] == 0) {
+                    assertTrue(average < 2 + allowedAverage,
+                            row.getKey() + ": within the bound on average, or its tolerance");
+                } else {
+                    assertTrue(Math.abs(average - beyond[0]) < 2 && beyond[0] > allowedAverage,
+                            row.getKey() + ": past the bound on average");
                 }
-                double onAverage = f + 0.25 * n[WITHOUT_AVG];
-                assertTrue(n[PLAY_AVG] + n[ADVANCE_AVG] - n[WITHOUT_AVG] - onAverage
-                        < 2 + Math.max(tolerance, onAverage * percent / 100.0),
-                        row.getKey() + ": within the bound on average, or its tolerance");
+                double boundMost = f + 0.40 * n[WITHOUT_MAX];
+                double most = n[PLAY_MAX] + n[ADVANCE_MAX] - n[WITHOUT_MAX] - boundMost;
+                double allowedMost = Math.max(tolerance, boundMost * percent / 100.0);
+                if (beyond[1] == 0) {
+                    assertTrue(most <= allowedMost,
+                            row.getKey() + ": within the bound at most, or its tolerance");
+                } else {
+                    assertTrue(beyond[1] < most + 1 && beyond[1] > allowedMost,
+                            row.getKey() + ": past the bound at most");
+                }
             }
         }
+        int[] cuts = Objects.requireNonNull(past.get("cuts"));
+        int[] mapped = Objects.requireNonNull(past.get("mapped"));
+        assertEquals(past.values().stream().mapToInt(n -> n[0]).max().orElseThrow(), cuts[0],
+                "cuts is the furthest past the bound on average");
         String buffered = Files.readString(BUFFERED).replaceAll("\\s+", " ");
-        String cited = "`copy-from-frame` within the tolerance of " + tolerance + " cycles or "
-                + percent + "% of the bound, the larger: " + cycles(averagePast) + " cycles past it on average";
+        String cited = "on `cut` and `sync`. The five others are past it and its tolerance of "
+                + tolerance + " cycles or " + percent + "% of the bound, the larger: `cuts` by "
+                + cycles(cuts[0]) + " cycles on average, the most of the five, and `mapped` by "
+                + cycles(mapped[1]) + " at most";
         assertTrue(buffered.contains(cited), "buffered.md reads " + cited);
+        assertEquals(5, past.size(), "the tunes past the bound");
+        assertTrue(!past.containsKey("cut") && !past.containsKey("sync"),
+                "cut and sync are within the bound");
         assertTrue(Files.readString(TOOLS).contains("within " + tolerance + " cycles or " + percent
                 + "% of the bound past it, the larger, the run lists the tune within the tolerance"),
                 "tools.md 17.1 reads the tolerance");

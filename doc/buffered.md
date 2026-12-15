@@ -123,15 +123,15 @@ no tick fired, and the tables there list every value.
 
 An interrupt that calls play leaves room for the costliest play call. On
 each of the eleven tunes of `ym/test` the buffered play call at most is
-under a third of the call without the ring: 1,044 cycles against 4,586
+under a third of the call without the ring: 1,044 cycles against 4,610
 on Synergy Credits.
 
 ![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
 
 The buffered core moves the work out of the play call; it does not
 remove it. A frame on average costs more in all, the buffered play call
-and the advance together, than the call without the ring: 418 and 2,165
-cycles against 1,959 on Synergy Credits. The advance writes the frame's
+and the advance together, than the call without the ring: 418 and 2,172
+cycles against 1,963 on Synergy Credits. The advance writes the frame's
 register writes into the slot's block and its other writes as code, and
 runs the model of the ticks; play then runs the code and writes the
 block.
@@ -140,13 +140,14 @@ block.
 
 On each of the seven tunes of the kit, which defer a start, map a value,
 cut a source, copy from frame and sync a voice, the buffered play call is
-under the call without the ring, on average and at most: 493 cycles
-against 4,248 on average on `sync`. On `sync-copies` the advance is under
-the call without the ring as well: 5,993 cycles against 6,533 on average.
-The two calls together are within the bound of `-split` on each tune,
-`copy-from-frame` within the tolerance of 100 cycles or 10% of the bound,
-the larger: 59 cycles past it on average, and `mapped` 50 cycles past it
-at most (performance.md, A buffered core).
+under the call without the ring, on average and at most: 517 cycles
+against 4,249 on average on `sync`. The advance is over the call without
+the ring on each of them: 7,313 cycles against 6,533 on average on
+`sync-copies`. The two calls together are within the bound of `-split` on
+`cut` and `sync`. The five others are past it and its tolerance of 100
+cycles or 10% of the bound, the larger: `cuts` by 1,989 cycles on
+average, the most of the five, and `mapped` by 3,101 at most
+(performance.md, A buffered core).
 
 ## The ring
 
@@ -309,8 +310,8 @@ would stay late.
 `-periodQ` with Q 2 or 4 packs the tables at a period of Q times the
 column count, so a column refills every Q periods (tools.md 4.10). Under
 `-buffered` the refills run in the advance, and the play call is the
-same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 1,874
-cycles on average against 2,165, and 8,194 at most against 4,804
+same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 1,882
+cycles on average against 2,172, and 8,220 at most against 4,824
 (performance.md, A period multiple).
 
 ## Tests
