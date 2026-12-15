@@ -81,8 +81,11 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        frames every other frame
        test_ymxr.py -timed[N] [tunes]  the buffered player against the
                                        plain player, each tick at the
-                                       cycle of each player's writes; N
-                                       lines of a failing tune
+                                       cycle of each player's writes: a
+                                       frame in another order passes
+                                       where SPEC.md 4.2.1 allows it and
+                                       is a fault otherwise; N lines of
+                                       each tune's allowed orders
        test_ymxr.py -masked [tunes]    the longest stretch at an interrupt
                                        mask of 6 or more in each frame,
                                        the buffered player against the
@@ -94,10 +97,11 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
        test_ymxr.py -split [tunes]     the cycles of the buffered player's
                                        advance and play call against the
                                        plain play call, on the same tunes
-       test_ymxr.py -jN                with -ticked, -advance and -split,
-                                       the tunes N at a time, each in a
-                                       forked process, and the output of
-                                       a run of one process
+       test_ymxr.py -jN                with -ticked, -timed, -masked,
+                                       -advance and -split, the tunes N
+                                       at a time, each in a forked
+                                       process, and the output of a run
+                                       of one process
        test_ymxr.py -hostc[l][200]     with -ticked, the play calls of the
                                        program stub from Timer C, at the
                                        timer of BINARIES.md 4.10, or at
@@ -197,10 +201,12 @@ real-ST program under -xpatch. With YMXR_CACHE a folder keeps the output
 of each tool and each assembly, under a hash of their inputs, for the runs
 after it.
 """
+import collections
 import copy
 import ctypes
 import hashlib
 import io
+import itertools
 import json, os
 import pickle
 from collections import Counter
@@ -2608,6 +2614,17 @@ class Timers:
                         {0xFFFFFA13: m.byte(0xFFFFFA13), 0xFFFFFA15: m.byte(0xFFFFFA15)})
         timers.claims = claims
         return timers
+
+    KEPT = ("mode", "count", "pending", "phase", "ier", "imr", "left")
+
+    def keep(self):
+        """The timers as they are, for back."""
+        return {name: copy.copy(getattr(self, name)) for name in self.KEPT}
+
+    def back(self, kept):
+        """The timers as keep found them, or another machine's."""
+        for name, value in kept.items():
+            setattr(self, name, copy.copy(value))
 
     def claimed(self, i):
         """Whether effect i's timer is the player's: every timer of the
@@ -12913,19 +12930,203 @@ class TimedTicks:
     def after(self, clocks):
         """The ticks due from the end of the call to the next frame, at
         clocks; the call's writes are m.timed until the first."""
-        m, c, t = self.m, self.c, self.timers
+        c, t = self.c, self.timers
         if c.pending is not None:
             c._settle(None)
-        writes = [w for _, _, w in m.timed]
+        writes = [w for _, _, w in self.m.timed]
         end = self.now()
         for i in t.due(clocks):
-            time = max(t.now, end)
-            m._tick_out.write(STACK + 0x8000, 0x2000, DONE)
-            m.psg, m.mfp, m.stray, m.timed = [], [], [], []
-            self.fire(i, time, len(writes))
+            self.alone(i, max(t.now, end), len(writes))
             end = self.now()
         self.soonest()
         return writes
+
+    def alone(self, i, time, before):
+        """Effect i's tick at time, after the call and its `before`
+        writes."""
+        m = self.m
+        m._tick_out.write(STACK + 0x8000, 0x2000, DONE)
+        m.psg, m.mfp, m.stray, m.timed = [], [], [], []
+        self.fire(i, time, before)
+
+    def frame(self, clocks):
+        """A frame, the call and the ticks up to the next, as a Play."""
+        result = self.play()
+        inside = len(self.ticks)
+        return Play(result, self.after(clocks), self.ticks, inside, self.changes)
+
+
+# A frame a player played (TimedTicks.frame): the call's result, its writes,
+# each tick as (effect, chip writes, MFP writes, the count of the call's
+# writes before it), how many of the ticks fell inside the call, and the
+# bits the MFP writes of the call change.
+Play = collections.namedtuple("Play", "result writes ticks inside changes")
+
+
+def same_play(one, other):
+    """Whether two plays of a frame make the same writes in one order."""
+    return one[:3] == other[:3]
+
+
+class PlacedTicks(TimedTicks):
+    """-timed's plain player: TimedTicks, and a frame played again with each
+    tick where another play of the frame has it among the call's writes
+    (SPEC.md 4.2.1). Between two writes of the call a tick has a place at
+    the first instruction at an interrupt mask under 6, and one after each
+    store to a vector or to the player's code, which has the operands of
+    the ticks."""
+
+    def __init__(self, module, m, timers):
+        super().__init__(module, m, timers)
+        self.due = None         # in a placed play, the ticks to come, each
+                                # with the count of places it passes over
+        self.stores = self.passed = 0
+        self.spot = None        # the place the call stopped at last
+        m.mu.hook_add(UC_HOOK_MEM_WRITE, self.stored, begin=0, end=CODE + m.size - 1)
+
+    def stored(self, mu, access, address, size, value, data):
+        if self.m.rte_at is None:
+            self.stores += 1
+
+    def code(self, mu, address, size, data):
+        """In a placed play, a stop at each place between the two writes of
+        the next tick; the mask is read outside the run (between)."""
+        if self.due is None:
+            super().code(mu, address, size, data)
+            return
+        if not self.calling or self.m.rte_at is not None or not self.due \
+                or len(self.m.timed) != self.due[0][0][3]:
+            return
+        if self.masked:
+            if not self.wrote_sr:
+                self.wrote_sr = writes_sr(self.m.word(address))
+                return
+        elif self.spot == (len(self.m.timed), self.stores):
+            return
+        if reads_flags(self.m.word(address)):
+            return                      # the instruction after it
+        self.wrote_sr = False
+        self.firing = True
+        self.m.restart = address
+        mu.emu_stop()
+
+    def between(self, at):
+        if self.due is None:
+            super().between(at)
+            return
+        if not self.firing:
+            return
+        self.firing = False
+        self.masked = self.m.status() & 0x0700 >= 0x0600
+        if self.masked:
+            return
+        self.spot = len(self.m.timed), self.stores
+        while self.due and self.due[0][0][3] == self.spot[0]:
+            (i, *_), over = self.due[0]
+            if self.passed < over:
+                self.passed += 1
+                return
+            self.passed = 0
+            self.due.pop(0)
+            if self.timers.live(i):
+                self.fire(i, self.now(), self.spot[0])
+            else:
+                self.ticks.append((i, None, None, self.spot[0]))
+
+    def again(self, past):
+        """The frame of past (PastFrame) played from the machine as it is,
+        each tick where past.play has it: the Play. A tick of a stopped
+        timer, and one between two writes the call makes in one window at
+        interrupt level 7, is in the Play with None for its writes."""
+        ticks, inside = past.play.ticks, past.play.inside
+        self.due = [(ticks[n], past.over.get(n, 0)) for n in range(inside)]
+        self.passed, self.spot = 0, None
+        try:
+            result = self.play()
+            late = [tick for tick, _ in self.due]
+        finally:
+            self.due = None
+        past.placed = inside - len(late)
+        writes = [w for _, _, w in self.m.timed]
+        for i, _, _, before in late + ticks[inside:]:
+            if before == len(writes) and self.timers.live(i):
+                self.alone(i, self.now(), before)
+            else:
+                self.ticks.append((i, None, None, before))
+        return Play(result, writes, self.ticks, past.placed, self.changes)
+
+    def keep(self):
+        """The machine at the end of a frame, for back."""
+        m = self.m
+        return ([(low, bytes(m.mu.mem_read(low, high - low + 1)))
+                 for low, high, _ in m.mu.mem_regions()], m.select, list(m.regs),
+                self.timers.keep())
+
+    def back(self, kept):
+        """The machine as keep found it, its code translated again."""
+        m = self.m
+        memory, m.select, regs, timers = kept
+        for low, data in memory:
+            m.mu.mem_write(low, data)
+        m.mu.ctl_flush_tb()
+        m.regs = list(regs)
+        m.stale, self.c.pending = False, None
+        self.follow(timers)
+
+    def follow(self, timers):
+        """The timers as another machine's, from keep of Timers."""
+        self.timers.back(timers)
+        self.soonest()
+
+    def replay(self, past, n):
+        """The frames of past from the n-th on, played again from the start
+        of the n-th: None where each is its play, and otherwise the first
+        that differs."""
+        self.back(past[n].start)
+        for k in range(n, len(past)):
+            if k > n:
+                past[k].start = self.keep()
+            play = self.again(past[k])
+            if not same_play(play, past[k].play):
+                return play
+            self.follow(past[k].timers)
+        return None
+
+    def placed(self, past):
+        """The last frame of past played again with each tick where its play
+        has it: None where that play comes back, and otherwise the play
+        with each tick at the first place between its two writes.
+        Where that play differs, one tick moves to another place between
+        its two writes, in the last frame and then in each frame before it,
+        since a tick on either side of a start can write the same and
+        leave the next tick another row."""
+        first = self.replay(past, len(past) - 1)
+        if first is None:
+            return None
+        for n in reversed(range(len(past))):
+            one = past[n]
+            before = one.over
+            for tick in range(one.play.inside):
+                for over in itertools.count():
+                    if over == before.get(tick, 0):
+                        continue
+                    one.over = {**before, tick: over}
+                    if self.replay(past, n) is None:
+                        return None
+                    if one.placed <= tick:
+                        break           # past the last place of the call
+            one.over = before
+        return first
+
+
+class PastFrame:
+    """A frame of -timed: the plain player at its start (PlacedTicks.keep),
+    the buffered player's Play of it and timers after it, and the count of
+    places each tick of a placed play passes over, by its number."""
+
+    def __init__(self, start, play, timers):
+        self.start, self.play, self.timers = start, play, timers
+        self.over, self.placed = {}, 0
 
 
 def timed_text(writes):
@@ -12936,27 +13137,115 @@ def timed_text(writes):
 
 
 TIMER_NAMES = "ADBC"
-# -timed's failing lines a tune before its run stops: 1, or the count
-# after -timed (-timed8)
-TIMED_LINES = 1
+# -timed's lines a tune for the orders SPEC.md 4.2.1 allows: 0, or the
+# count after -timed (-timed8)
+TIMED_LINES = 0
+# the frames -timed goes back to for a tick's place (PlacedTicks.placed)
+TIMED_PAST = 8
+
+
+def timed_acts(i, play):
+    """The places of the MFP writes of a play's call that act on effect i's
+    timer: its control and data registers, and IERA, IERB, IMRA or IMRB
+    where the write changes its bit."""
+    t = TIMER[i]
+    marks = set()
+    for k, w in enumerate(play.writes):
+        if w[0] != "mfp":
+            continue
+        bits = play.changes.get(k)
+        if w[1] in (t["ctrl"], t["data"]) or bits is not None and bits[0] in (
+                t["ier"], t["ier"] + 12) and bits[1] & 1 << t["bit"]:
+            marks.add(k)
+    return marks
+
+
+def timed_lines(effects, plain, buffered):
+    """Where the order of two plays of a frame differs, in words: the
+    writes of the call, and of each effect the first tick that writes other
+    values or is on the other side of a write that meets it. A write meets
+    a tick where it acts on the tick's timer or is to a chip register the
+    tick writes. A tick of one play alone is a line where a write that
+    meets it comes after it; otherwise the other play has it past the
+    frame's end."""
+    lines = write_lines(plain, buffered)
+    for i in range(4):
+        if not effects & 1 << i:
+            continue
+        sides = []
+        for play in (plain, buffered):
+            acts, side = timed_acts(i, play), []
+            for e, psg, mfp, before in play.ticks:
+                if e == i:
+                    meets = [k for k, w in enumerate(play.writes)
+                             if k in acts or w[0] == "psg" and any(w[1] == r for r, _ in psg)]
+                    side.append((psg, mfp, sum(k < before for k in meets), len(meets), before))
+            sides.append(side)
+        for n, (a, b) in enumerate(itertools.zip_longest(*sides)):
+            if a and b and a[:3] == b[:3] or not (a and b) and (a or b)[2] == (a or b)[3]:
+                continue
+            lines.append("Timer %s, tick %d: %s, against %s in the plain player%s" % (
+                TIMER_NAMES[i], n + 1, tick_text(buffered, b and (i, b[0], b[1], b[4])),
+                tick_text(plain, a and (i, a[0], a[1], a[4])),
+                ", a store to the tick's operands between the two"
+                if a and b and a[4] == b[4] else ""))
+            break
+    return lines
+
+
+def fault_lines(placed, buffered):
+    """A fault in words: the first tick of the placed play that differs
+    from the buffered player's, and the writes of the call."""
+    lines = []
+    for n, (a, b) in enumerate(zip(placed.ticks, buffered.ticks)):
+        if a != b:
+            lines.append("Timer %s, tick %d: %s, against %s in the plain player" % (
+                TIMER_NAMES[b[0]], sum(e == b[0] for e, *_ in buffered.ticks[:n + 1]),
+                tick_text(buffered, b), tick_text(placed, a)))
+            break
+    return lines + write_lines(placed, buffered)
+
+
+def write_lines(plain, buffered):
+    """The writes of two plays' calls from the first that differs, in
+    words, in a list."""
+    if (plain.result, plain.writes) == (buffered.result, buffered.writes):
+        return []
+    k = next((k for k, (a, b) in enumerate(zip(plain.writes, buffered.writes)) if a != b),
+             min(len(plain.writes), len(buffered.writes)))
+    return ["the call's writes from write %d on: %s, against %s in the plain player" % (
+        k + 1, timed_text(buffered.writes[k:]) or "none", timed_text(plain.writes[k:]) or "none")]
+
+
+def tick_text(play, tick):
+    """A tick's writes and its place among the writes of the call."""
+    if not tick:
+        return "none"
+    _, psg, mfp, before = tick
+    said = "none" if psg is None else timed_text(
+        [("psg",) + w for w in psg] + [("mfp",) + w for w in mfp])
+    said += " at %d of %d writes" % (before, len(play.writes))
+    if before:
+        said += ", after " + timed_text(play.writes[before - 1:before])
+    if before < len(play.writes):
+        said += (" and" if before else ",") + " before " + timed_text(play.writes[before:before + 1])
+    return said
 
 
 def timed_runs(names):
-    """-timed: each tick at the CPU cycle of each player's writes, the
-    buffered player against the plain player, the advance once a frame
-    (TimedTicks): the timers of each machine run from the writes of that
-    machine. The play calls of a frame write as -ticked compares them, and
-    the run compares the ticks against the writes of the call in two
-    ways. Each effect: between two MFP writes of a call that act on its
-    timer (its control and data registers, and IERA, IERB, IMRA or IMRB
-    where the write changes its bit), each machine has the same number of
-    the effect's ticks, and the n-th writes as the plain player's n-th.
-    Each chip register: between two writes of a call to it, each machine
-    has the same number of ticks that write it. The ticks after the last
-    such write of a frame count on into the next frame. A failure's line
-    names the frame and the timer or the register; with -timedN the run
-    of a tune lists N lines before it stops, each count begun again after
-    a line."""
+    """-timed: the buffered player with each tick at the CPU cycle of its
+    writes, the advance once a frame (TimedTicks), against the plain
+    player. The timers of the two are at the same counts at the start of
+    each frame. The plain player plays the frame with each tick at the
+    cycle of its writes. Where that play makes the writes of the call and
+    of the ticks in another order than the buffered player, or other
+    writes, the plain player plays the frame again, with each tick between
+    the two writes of the call where the buffered player had it
+    (PlacedTicks). Where that play makes the buffered player's writes,
+    SPEC.md 4.2.1 allows the order and the frame passes; -timedN lists the
+    first N such frames of a tune. Otherwise the frame is a fault: the run
+    reports the tick, its writes and its place among the writes of the
+    call in each player, and goes on to the next tune."""
     sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
     import test_dtx
     with_movep(test_dtx)
@@ -12964,157 +13253,69 @@ def timed_runs(names):
     work = tempfile.mkdtemp(prefix="ymxr-timed")
     most = buffered_frames()
 
-    def acts(i, writes, changes):
-        """The places of the MFP writes of a call that act on effect i's
-        timer (timed_runs)."""
-        t = TIMER[i]
-        marks = []
-        for k, w in enumerate(writes):
-            if w[0] != "mfp":
-                continue
-            bits = changes.get(k)
-            if w[1] in (t["ctrl"], t["data"]) or bits is not None and bits[0] in (
-                    t["ier"], t["ier"] + 12) and bits[1] & 1 << t["bit"]:
-                marks.append(k)
-        return marks
-
     def tune_run(path, work, builds):
         plain, buffered = builds
         name = os.path.basename(path)
         pair = buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD)
         if isinstance(pair, str):
             print("%-40s left out: %s" % (name[:40], pair))
-            return (0, 1, [0, 0], 0, 0), [], builds
+            return (0, 1, 0, 0, 0), [], builds
         tune, one, other = pair
         plain, buffered = (one.code, one.symbols), (other.code, other.symbols)
         watch = Advances(other, buffered[1])
         timed = []
-        for m, (_, symbols) in ((one, plain), (other, buffered)):
+        for ticks, m, (_, symbols) in ((PlacedTicks, one, plain), (TimedTicks, other, buffered)):
             timers = Timers.of_machine(m, tune.effects, claims_of(
                 m, BUFFERED_WS, symbols, tune.claim_list is not None))
             timers.apply(m.mfp)
-            timed.append(TimedTicks(test_dtx, m, timers))
+            timed.append(ticks(test_dtx, m, timers))
+        placing, other = timed
         clocks = host_length(tune.rate) / 65536.0
         while watch.advance(name):
             pass
-        # each effect's ticks on each machine since the last MFP write of a
-        # call that acts on its timer, and of those the ticks of the side
-        # with more past the pairs compared; each chip register's ticks
-        # since the last write of a call to it, and their effects
-        count = [[0, 0] for _ in range(4)]
-        waiting = [[[], []] for _ in range(4)]
-        per = {}
-        lines, ticks = [], [0, 0]
+        past = collections.deque(maxlen=TIMED_PAST)
+        faults, orders, listed, ticks = [], 0, 0, 0
         for frame in range(most):
             watch.advance(name)
-            results, writes = [], []
-            for t in timed:
-                results.append(t.play())
-                writes.append([w for _, _, w in t.m.timed])
-            if results[0] != results[1] or writes[0] != writes[1]:
-                k = next((k for k, (a, b) in enumerate(zip(*writes)) if a != b),
-                         min(len(writes[0]), len(writes[1])))
-                lines.append("frame %d: the call writes %s against %s" % (
-                    frame, timed_text(writes[0][k:]), timed_text(writes[1][k:])))
-                break
-            changes = timed[0].changes
-            for t in timed:
-                t.after(clocks)
-            for n, t in enumerate(timed):
-                ticks[n] += len(t.ticks)
-            for i in range(4):
-                if not tune.effects & 1 << i:
-                    continue
-                seen = [[(frame, psg, mfp, k) for e, psg, mfp, k in t.ticks if e == i]
-                        for t in timed]
-                for mark in acts(i, writes[0], changes) + [None]:
-                    for n in range(2):
-                        upto = [x for x in seen[n] if mark is None or x[3] <= mark]
-                        seen[n] = seen[n][len(upto):]
-                        waiting[i][n] += upto
-                        count[i][n] += len(upto)
-                    pairs = min(len(waiting[i][0]), len(waiting[i][1]))
-                    wrote = None
-                    for (f, p0, m0, _), (_, p1, m1, _) in zip(waiting[i][0], waiting[i][1]):
-                        if (p0, m0) != (p1, m1):
-                            wrote = "frame %d, Timer %s: a tick writes %s against %s" % (
-                                f, TIMER_NAMES[i],
-                                timed_text([("psg",) + w for w in p0] + [("mfp",) + w for w in m0]),
-                                timed_text([("psg",) + w for w in p1] + [("mfp",) + w for w in m1]))
-                            break
-                    waiting[i] = [waiting[i][0][pairs:], waiting[i][1][pairs:]]
-                    if not wrote and mark is not None and count[i][0] != count[i][1]:
-                        wrote = "frame %d, Timer %s: %d ticks before the call's write %s," \
-                            " against %d" % (frame, TIMER_NAMES[i], count[i][0],
-                                             timed_text([writes[0][mark]]), count[i][1])
-                    if wrote:
-                        lines.append(wrote)
-                        waiting[i], count[i] = [[], []], [0, 0]
-                        if len(lines) >= TIMED_LINES:
-                            break
-                    elif mark is not None:
-                        count[i] = [0, 0]
-                if len(lines) >= TIMED_LINES:
+            start = placing.keep()
+            played, play = placing.frame(clocks), other.frame(clocks)
+            ticks += len(play.ticks)
+            past.append(PastFrame(start, play, other.timers.keep()))
+            if not same_play(played, play):
+                lines = timed_lines(tune.effects, played, play)
+                wrong = placing.placed(past)
+                if wrong is not None:
+                    faults = ["fault, frame %d: %s" % (frame, line)
+                              for line in fault_lines(wrong, play)]
                     break
-            # the order of each chip register's writes: between two writes
-            # of the call to it, the same count of ticks that write it
-            written = {r for t in timed for _, psg, _, _ in t.ticks for r, _ in psg}
-            for r in sorted(written | set(per)):
-                if len(lines) >= TIMED_LINES:
-                    break
-                seen = [[(e, k) for e, psg, _, k in t.ticks if any(q == r for q, _ in psg)]
-                        for t in timed]
-                marks = [k for k, w in enumerate(writes[0]) if w[0] == "psg" and w[1] == r]
-                for mark in marks + [None]:
-                    now = per.setdefault(r, [[], []])
-                    for n in range(2):
-                        upto = [e for e, k in seen[n] if mark is None or k <= mark]
-                        seen[n] = seen[n][len(upto):]
-                        now[n] += upto
-                    if mark is None:
-                        break
-                    if len(now[0]) != len(now[1]):
-                        lines.append("frame %d, R%d: %d ticks of Timer %s before the call's"
-                                     " write R%d=%d, against %d" % (
-                                         frame, r, len(now[0]),
-                                         "".join(sorted({TIMER_NAMES[e] for e in now[0] + now[1]})),
-                                         r, writes[0][mark][2], len(now[1])))
-                        if len(lines) >= TIMED_LINES:
-                            break
-                    del per[r]
-                if r in per and not any(per[r]):
-                    del per[r]
-            if len(lines) >= TIMED_LINES:
-                break
-        if not lines and watch.empty:
-            lines.append("%d play calls found the ring empty" % watch.empty)
-        failed = []
-        if lines:
-            failed.append(name)
-            for line in lines:
-                print("%-40s %s" % (name[:40], line))
-        return (1, 0, ticks, timed[0].inside, timed[1].inside), failed, (plain, buffered)
+                orders += bool(lines)
+                for line in lines[:TIMED_LINES - listed]:
+                    listed += 1
+                    print("%-40s allowed, frame %d: %s" % (name[:40], frame, line))
+            placing.follow(past[-1].timers)
+        if not faults and watch.empty:
+            faults.append("%d play calls found the ring empty" % watch.empty)
+        for line in faults:
+            print("%-40s %s" % (name[:40], line))
+        return (1, 0, ticks, other.inside, orders), [name] if faults else [], (plain, buffered)
 
     builds = plain, buffered
     starts = buffered_starts(names, work, builds) if JOBS > 1 else None
-    played, left, ticks, inside, failed = 0, 0, [0, 0], [0, 0], []
+    played, left, ticks, inside, orders, moved, failed = 0, 0, 0, 0, 0, 0, []
     for run in in_parts(lambda n, work: tune_run(names[n], work, starts[n] if starts else builds),
                         range(len(names)), work, None if starts else 1):
-        (p, l, k, a, b), failing, builds = run
-        played, left = played + p, left + l
-        ticks = [ticks[0] + k[0], ticks[1] + k[1]]
-        inside = [inside[0] + a, inside[1] + b]
+        (p, l, k, n, o), failing, builds = run
+        played, left, ticks, inside = played + p, left + l, ticks + k, inside + n
+        orders, moved = orders + o, moved + bool(o)
         failed += failing
     shutil.rmtree(work, ignore_errors=True)
     if failed:
         raise SystemExit("-timed: %s" % ", ".join(failed))
-    return ("%d tunes, %d left out, the advance once a frame, %d ticks of the plain player and"
-            " %d of the buffered player, each at its MFP cycle against the CPU cycles of the"
-            " writes, %d and %d of them inside a play call: between two writes of a call that"
-            " act on an effect's timer each machine has the same ticks of the effect, each"
-            " writing as the plain player's, and between two writes of a call to a chip"
-            " register the same count of ticks that write it" % (
-                played, left, ticks[0], ticks[1], inside[0], inside[1]))
+    return ("%d tunes, %d left out, the advance once a frame, %d ticks of the buffered player,"
+            " each at its MFP cycle against the CPU cycles of the writes, %d of them inside a"
+            " play call: the plain player with each tick at the same place among the writes of"
+            " its call makes the same writes; in %d frames of %d tunes a tick is at another"
+            " place than at the plain player's cycles, each an order SPEC.md 4.2.1 allows" % (played, left, ticks, inside, orders, moved))
 
 
 class Levels:
@@ -14364,7 +14565,7 @@ def main():
         if near_flag is not None or hostc is not None:
             raise SystemExit("-timed runs without -near and -hostc")
         global TIMED_LINES
-        TIMED_LINES = int(said or 1)
+        TIMED_LINES = int(said or 0)
         sys.argv.append("-timed")
     drawn = next((a for a in argv if a.startswith("-generated")), None)
     seeded = next((a for a in argv if a.startswith("-seed")), None)
