@@ -866,27 +866,26 @@ type following struct {
 	song           *song
 	length         int64
 	mapped, defers bool
-	// tracks is a tune that defers a start, on a core with the deferred
-	// start: the model follows each row of a source that loops.
-	tracks             bool
-	rec                [4]*record
-	mapE, cutE, deferE [4]bool
-	early              bool
-	next               int64
-	leftHi             int
-	claims             int
-	first              [4]int
-	dirty              bool
-	xnew, xon          int
-	xpend              int
-	some               [4]bool
-	d3                 int
+	rec            [4]*record
+	mapE, cutE     [4]bool
+	// deferE is each effect that defers a start (FX_DEFERS): the model
+	// follows each row of it on a source that loops.
+	deferE    [4]bool
+	early     bool
+	next      int64
+	leftHi    int
+	claims    int
+	first     [4]int
+	dirty     bool
+	xnew, xon int
+	xpend     int
+	some      [4]bool
+	d3        int
 }
 
 func newFollowing(s *song, length int64, core TickedCore) *following {
 	f := &following{song: s, length: length, mapped: core.Mapped, defers: core.Defers,
-		tracks: core.Defers && s.effects&ymxr.Defers != 0,
-		next:   65535, dirty: true, first: [4]int{accessNone, accessNone, accessNone, accessNone}}
+		next: 65535, dirty: true, first: [4]int{accessNone, accessNone, accessNone, accessNone}}
 	for e := 0; e < 4; e++ {
 		// before its first start a timer is stopped at place 0, its
 		// count unknown, fph 0 (ymxr_minit)
@@ -1307,17 +1306,17 @@ func (f *following) controlRow(e, k int, n int64) {
 
 // gapStart is a start of source s with the control byte k below 0xE0, the
 // gap (ETAKES, ymxr_mtakes): a row of pass 3b where s plays once, where s
-// is a square or a source of one row after a source that plays once, and in
-// a tune that defers a start where s is any source but copy from frame.
-// Another start after a source that loops makes the mark 0.
+// is a square or a source of one row after a source that plays once, and on
+// an effect that defers a start where s is any source. Another start after
+// a source that loops makes the mark 0.
 func (f *following) gapStart(e, s, k int, n int64) {
 	source := f.song.sources[s]
 	r := f.rec[e]
 	if k >= 0xE0 || r.mark == 0 {
 		return
 	}
-	if source == nil || source.columns == nil || source.repeat != source.rows &&
-		!f.tracks && (loops(r) || !small(source)) {
+	if !f.deferE[e] && (source == nil || source.columns == nil ||
+		source.repeat != source.rows && (loops(r) || !small(source))) {
 		if loops(r) {
 			r.mark = 0
 		}
@@ -1381,7 +1380,7 @@ func (f *following) end(r *record) [2]int64 {
 // The mark is then markRow until the pass of frame n + 1; another
 // source's start leaves the mark 0. markLoop counts as mark 1 and
 // markLoopRow as mark 3, the place folded into the loop past the first
-// pass, at a start and in a tune that defers one at every row; another row
+// pass, at a start and on an effect that defers one at every row; another row
 // leaves the mark 0. After a switch the timer counts from the anchor.
 func (f *following) at(e, flags int, n int64) {
 	r := f.rec[e]
@@ -1415,7 +1414,7 @@ func (f *following) at(e, flags int, n int64) {
 	var loop [2]int64
 	looped := loops(r)
 	after := m == markSwitched || m == markLoopSwitched
-	if looped && !after && flags&rowStart == 0 && !f.tracks {
+	if looped && !after && flags&rowStart == 0 && !f.deferE[e] {
 		r.mark = 0
 		return
 	}
@@ -1753,12 +1752,12 @@ func (f *following) stop(e int, n int64) {
 }
 
 // follow lists a recut of a source the model follows (ymxr_bfol); a
-// recut of a source that loops is a row of pass 3b in a tune that defers a
-// start, and makes the mark 0 in another.
+// recut of a source that loops is a row of pass 3b on an effect that defers
+// a start, and makes the mark 0 on another.
 func (f *following) follow(e int, n int64) {
 	r := f.rec[e]
 	if loops(r) {
-		if f.tracks {
+		if f.deferE[e] {
 			if f.timerRow(e, 0, n); r.mark == markRow {
 				return
 			}
@@ -1880,7 +1879,8 @@ func (f *following) start(e, s, k int, n int64) {
 	r.first = s
 	r.shape = f.shapeOf(r, s)
 	if !f.song.playsOnce(s) {
-		if one := f.song.sources[s]; k >= 0xE0 && one != nil && one.columns != nil {
+		if one := f.song.sources[s]; k >= 0xE0 &&
+			(f.deferE[e] || one != nil && one.columns != nil) {
 			r.mark = markLoop
 			r.fstart = n + 1
 			r.from = s

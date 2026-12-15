@@ -841,12 +841,11 @@ final class Ticked {
         final long length;
         final boolean mapped;
         final boolean defers;
-        /** A tune that defers a start, on a core with the deferred start:
-         *  the model follows each row of a source that loops. */
-        final boolean tracks;
         final Record[] rec = new Record[4];
         final boolean[] mapE = new boolean[4];
         final boolean[] cutE = new boolean[4];
+        /** Each effect that defers a start (FX_DEFERS): the model
+         *  follows each row of it on a source that loops. */
         final boolean[] deferE = new boolean[4];
         final boolean early;
         long next = 65535;
@@ -865,7 +864,6 @@ final class Ticked {
             this.length = length;
             this.mapped = core.mapped();
             this.defers = core.defers();
-            this.tracks = defers && (song.effects & Columns.DEFERS) != 0;
             for (int e = 0; e < 4; e++) {
                 // before its first start a timer is stopped at place 0,
                 // its count unknown, FPH 0 (ymxr_minit)
@@ -1284,18 +1282,18 @@ final class Ticked {
         /** A start of source s with the control byte k below 0xE0, the gap
          *  (ETAKES, ymxr_mtakes): a row of pass 3b where s plays once,
          *  where s is a square or a source of one row after a source that
-         *  plays once, and in a tune that defers a start where s is any
-         *  source but copy from frame. Another start after a source that
-         *  loops makes the mark 0. */
+         *  plays once, and on an effect that defers a start where s is
+         *  any source. Another start after a source that loops makes the
+         *  mark 0. */
         void gapStart(int e, int s, int k, long n) {
             Source source = song.sources[s];
             Record r = rec[e];
             if (k >= 0xE0 || r.mark == 0) {
                 return;
             }
-            if (source == null || source.columns() == null
-                    || source.repeat() != source.rows() && !tracks
-                            && (loops(r) || !small(source))) {
+            if (!deferE[e] && (source == null || source.columns() == null
+                    || source.repeat() != source.rows()
+                            && (loops(r) || !small(source)))) {
                 if (loops(r)) {
                     r.mark = 0;
                 }
@@ -1354,7 +1352,7 @@ final class Ticked {
          *  the pass of frame n + 1; another source's start leaves the
          *  mark 0. MARK_LOOP counts as mark 1 and MARK_LROW as mark 3,
          *  the place folded into the loop past the first pass, at a start
-         *  and in a tune that defers one at every row; another row leaves
+         *  and on an effect that defers one at every row; another row leaves
          *  the mark 0. After a switch the timer counts from the anchor. */
         void at(int e, int flags, long n) {
             Record r = rec[e];
@@ -1391,7 +1389,7 @@ final class Ticked {
             long[] loop = {};
             boolean looped = loops(r);
             boolean after = m == SWITCHED || m == MARK_LSWITCH;
-            if (looped && !after && (flags & ROW_START) == 0 && !tracks) {
+            if (looped && !after && (flags & ROW_START) == 0 && !deferE[e]) {
                 r.mark = 0;
                 return;
             }
@@ -1719,12 +1717,12 @@ final class Ticked {
         }
 
         /** A recut of a source the model follows, listed (ymxr_bfol); a
-         *  recut of a source that loops is a row of pass 3b in a tune that
-         *  defers a start, and makes the mark 0 in another. */
+         *  recut of a source that loops is a row of pass 3b on an effect
+         *  that defers a start, and makes the mark 0 on another. */
         void follow(int e, long n) {
             Record r = rec[e];
             if (loops(r)) {
-                if (tracks) {
+                if (deferE[e]) {
                     timerRow(e, 0, n);
                     if (r.mark == MARK_ROW) {
                         return;
@@ -1827,13 +1825,15 @@ final class Ticked {
         }
 
         /** A start of source s (emits.S, EMARK and EHEAD; buffer.S,
-         *  ymxr_mlstart). */
+         *  ymxr_mlstart). The model follows copy from frame on an effect
+         *  that defers a start. */
         void start(int e, int s, int k, long n) {
             Record r = rec[e];
             r.first = s;
             r.shape = shape(r, s);
             Source source = song.sources[s];
-            if (k >= 0xE0 && !song.playsOnce(s) && source != null && source.columns() != null) {
+            if (k >= 0xE0 && !song.playsOnce(s)
+                    && (deferE[e] || source != null && source.columns() != null)) {
                 r.mark = MARK_LOOP;
                 r.fstart = n + 1;
                 r.from = s;

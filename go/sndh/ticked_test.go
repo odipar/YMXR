@@ -64,9 +64,9 @@ const warnedReads, warnedFirst = 750, 3
 // loops and after no source.
 var loopReads = []int{750, 500}
 
-// copyReads is the rig's reads of a select in c4, c4p and c4b, copy from
-// frame beside a deferred start.
-var copyReads = []int{500, 250, 1000}
+// copyReads is the rig's reads of a select in c4, c4p, c4b and c5, copy
+// from frame beside a deferred start.
+var copyReads = []int{500, 500, 1000, 1126}
 
 // resolveReads is the rig's reads of a select in s15, a remap after the
 // halt of a recut of a lookup kind.
@@ -290,15 +290,16 @@ func TestAStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 
 // Copy from frame beside a deferred start, on the core with the lookup and
 // the deferred start: a read in the frame of a start the model has not
-// read (c4), a start the model leaves pending, FX_PENDING $FE (c4p), and an
-// aim while another timer has a start pending (c4b). The test of copy from
-// frame starts again and aims no effect in a frame where a start is pending
-// in the player without the ring (WS_XPEND), so the frame code reads the
-// select where the rig reads it.
+// read (c4), one deferred start and two after a rate change, which the
+// model follows on copy from frame (c4p, c5), and an aim while another
+// timer has a start pending (c4b). The test of copy from frame starts again
+// and aims no effect in a frame where a start is pending in the player
+// without the ring (WS_XPEND), so the frame code reads the select where the
+// rig reads it.
 func TestCopiesBesideADeferredStartHaveTheReadsOfTheRig(t *testing.T) {
 	tunes := tickedTunes(t, "copies.json")
 	if len(tunes) != len(copyReads) {
-		t.Fatalf("%d tunes of c4, c4p and c4b", len(tunes))
+		t.Fatalf("%d tunes of c4, c4p, c4b and c5", len(tunes))
 	}
 	for i, tune := range tunes {
 		run := tickedRun(t, tune)

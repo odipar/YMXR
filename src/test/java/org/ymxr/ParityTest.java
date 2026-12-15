@@ -1013,9 +1013,11 @@ final class ParityTest {
      *  of a start the model does not follow, with reads it answers
      *  otherwise, and the ten probes after it without one, the same line
      *  from each tool that writes a buffered file, at the lengths of a
-     *  frame of the SNDH file and of a program; the probes of a deferred
-     *  start, of copy from frame beside one and of a resolve past the halt
-     *  without one; and a file of the core without the ring without one. */
+     *  frame of the SNDH file and of a program; the gap from a square to a
+     *  square, g7, with a warning, and the gaps before it and the deferred
+     *  starts after a row without one; the probes of a deferred start, of
+     *  copy from frame beside one and of a resolve past the halt without
+     *  one; and a file of the core without the ring without one. */
     @Test
     void theWarningOfTheTicksIsTheSameInBothTrees() throws Exception {
         byte[] probes = concat(Files.readAllBytes(Path.of("ym/ticked/warned.json")),
@@ -1040,6 +1042,14 @@ final class ParityTest {
         }
         assertFalse(same("ymxs-to-sndh", probes, "-silent").said().contains("warning"),
                 "the core without the ring");
+        byte[] rows = concat(Files.readAllBytes(Path.of("ym/ticked/gaps.json")),
+                Files.readAllBytes(Path.of("ym/ticked/deferred-rows.json")));
+        List<String> gap = same("ymxs-to-sndh", rows, "-buffered", "-silent").said().lines()
+                .filter(one -> one.contains("model of the ticks")).toList();
+        assertEquals(1, gap.size(), gap.toString());
+        assertTrue(gap.get(0).endsWith("tune 7: the buffered core's model of the ticks"
+                + " answers reads of a select otherwise than the timer: Timer A in frames"
+                + " 11, 27, 43, 59, 75 and 182 more"), gap.get(0));
         byte[] deferred = Files.readAllBytes(Path.of("ym/ticked/deferred-probes.json"));
         assertFalse(same("ymxs-to-sndh", deferred, "-buffered", "-silent").said()
                 .contains("warning"), "the probes of a deferred start");

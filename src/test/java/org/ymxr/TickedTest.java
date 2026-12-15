@@ -71,9 +71,9 @@ final class TickedTest {
      *  every 12 frames after it. */
     private static final int WARNED_FIRST = 3;
 
-    /** The rig's reads of a select in c4, c4p and c4b, copy from frame
-     *  beside a deferred start. */
-    private static final int[] COPY_READS = {500, 250, 1000};
+    /** The rig's reads of a select in c4, c4p, c4b and c5, copy from
+     *  frame beside a deferred start. */
+    private static final int[] COPY_READS = {500, 500, 1000, 1126};
 
     /** The rig's reads of a select in s15, a remap after the halt of a
      *  recut of a lookup kind. */
@@ -244,16 +244,16 @@ final class TickedTest {
 
     /** Copy from frame beside a deferred start, on the core with the
      *  lookup and the deferred start: a read in the frame of a start the
-     *  model has not read (c4), a start the model leaves pending,
-     *  FX_PENDING $FE (c4p), and an aim while another timer has a start
-     *  pending (c4b). The test of copy from frame starts again and aims no
-     *  effect in a frame where a start is pending in the player without
-     *  the ring (WS_XPEND), so the frame code reads the select where the
-     *  rig reads it. */
+     *  model has not read (c4), one deferred start and two after a rate
+     *  change, which the model follows on copy from frame (c4p, c5), and an
+     *  aim while another timer has a start pending (c4b). The test of copy
+     *  from frame starts again and aims no effect in a frame where a start
+     *  is pending in the player without the ring (WS_XPEND), so the frame
+     *  code reads the select where the rig reads it. */
     @Test
     void theCopiesBesideADeferredStartHaveTheReadsOfTheRig() throws IOException {
         List<TuneFile> tunes = tunes("copies.json");
-        assertEquals(COPY_READS.length, tunes.size(), "c4, c4p and c4b");
+        assertEquals(COPY_READS.length, tunes.size(), "c4, c4p, c4b and c5");
         for (int i = 0; i < tunes.size(); i++) {
             assertTrue(core(tunes.get(i)).defers(), "tune " + (i + 1));
             Ticked.Run run = run(tunes.get(i));

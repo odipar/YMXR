@@ -11250,10 +11250,9 @@ class TickModel:
     Before its first start each timer is stopped at place 0, so the model
     follows the gap of a first start as well. The source plays once, or at
     the gap is a square or one of one row after a source that plays once;
-    in a tune that defers a start it is every source but copy from frame,
-    whose recut alone is a row of pass 3b where it loops. A following of a
-    source that loops has the next tick and the period alone: the timer has
-    no halt. After a stop of a handler of a source that loops, the record's
+    on an effect that defers a start it is every source, whose recut alone
+    is a row of pass 3b where it loops. A following of a source that loops
+    has the next tick and the period alone: the timer has no halt. After a stop of a handler of a source that loops, the record's
     select is the timer's. A row of pass 3b on a timer the model does not
     follow pauses the effect's checks until a start of another source.
     A deferred start (bits 7 and 3 of the control column, SPEC.md 4.8)
@@ -11336,13 +11335,17 @@ class TickModel:
         self.idle = [False] * 4
         self.serial = [0] * 4           # each effect's starts and rows
         self.waiting = [False] * 4
-        # the last start's source repeats, copy from frame excepted; the
-        # model counts its place; and a deferred start pauses the checks
+        # the last start's source repeats, copy from frame on an effect that
+        # defers a start alone; the model counts its place; and a deferred
+        # start pauses the checks
         self.repeats = [False] * 4
         self.ring = [False] * 4
         self.armed = [False] * 4
-        # in a tune that defers a start the model follows every source
-        self.tracks = self.defers and bool(tune.effects & 0x10)
+        # on an effect that defers a start, FX_DEFERS, the model follows
+        # every source
+        mask = m.word(CODE + symbols["ymxr_k_defer"]) \
+            if self.defers and tune.effects & 0x10 else 0
+        self.tracks = [bool(mask & 1 << e) for e in range(4)]
         self.frame = None
         self.rowed = self.zero = self.rowed_timed = 0
         self.performs = [[] for _ in range(4)]  # the times of the frame's switches
@@ -11525,7 +11528,7 @@ class TickModel:
                 # cut as it is
                 self.cut[e] = x & 0x7F
             # a source whose rows without a start the model follows
-            tracked = self.once[e] or self.repeats[e] and self.tracks
+            tracked = self.once[e] or self.repeats[e] and self.tracks[e]
             # a deferred start the model has switched, which it follows on
             # from the anchor
             resumed = False
@@ -11560,23 +11563,22 @@ class TickModel:
                 self.source[e] = n
                 source = tune.sources[n] if 0 < n < len(tune.sources) else None
                 self.once[e] = source is not None and source[2] == source[1]
-                self.repeats[e] = source is not None and source[3] is not None \
-                    and not self.once[e]
+                self.repeats[e] = source is not None and not self.once[e] \
+                    and (source[3] is not None or self.tracks[e])
                 self.stop[e] = source is None
                 self.follows[e] = None
                 self.rest[e] = None
                 self.waiting[e] = False
                 self.loose[e] = False
                 self.ring[e] = self.armed[e] = False
-                # the gap the model follows: to a source that plays once; in
-                # a tune that defers a start to any other; and otherwise to
-                # a square and a source of one row after a source that plays
-                # once
-                small = self.repeats[e] and not tune.counted[n] and len(source[3]) == 1 \
-                    and source[2] == 0 and source[1] <= 2
-                gap = ctl & 0xE0 != 0xE0 and source is not None and source[3] is not None \
-                    and (followed or ring) and (self.once[e] or self.tracks
-                                                or small and not ring)
+                # the gap the model follows: to a source that plays once; on
+                # an effect that defers a start to any other; and otherwise
+                # to a square and a source of one row after a source that
+                # plays once
+                small = self.repeats[e] and not tune.counted[n] and source[3] is not None \
+                    and len(source[3]) == 1 and source[2] == 0 and source[1] <= 2
+                gap = ctl & 0xE0 != 0xE0 and source is not None and (followed or ring) \
+                    and (self.once[e] or self.tracks[e] or small and not ring)
                 deferred = ctl & 0x88 == 0x88 and self.defers
                 if deferred:
                     self.deferred += 1
@@ -11609,7 +11611,7 @@ class TickModel:
                 # a recut alone: a stopped timer keeps its cut and its place
                 if self.follows[e] is not None:
                     self.refollow(f, e)
-            elif self.repeats[e] and self.tracks and cut and not ctl & 0x80 and not count \
+            elif self.repeats[e] and self.tracks[e] and cut and not ctl & 0x80 and not count \
                     and (ring or resumed):
                 # a recut alone of a source that loops, a row of pass 3b
                 self.serial[e] += 1

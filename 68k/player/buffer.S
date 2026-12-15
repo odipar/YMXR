@@ -1154,28 +1154,22 @@ ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
 ; column, its bits 7 to 5 (ymxr_mtake). The model follows the gap to a
 ; source that plays once, its loop cell 0; to a square or a source of one
 ; row, tag -1 or -2, where the running source plays once or the timer is
-; stopped; and in a tune that defers a start, bit 4 of WS_EFFECTS, to
-; every source but copy from frame, since the switch of a deferred start
-; comes at the end of a pass of a source that loops as well. A source of
-; two or three columns, or a counted one, has a tag of -3 to -7 in the
-; loop cell's place and its loop cell in WS_WIDE (init.S); copy from
-; frame's tag is -8, in the core with the lookup (copy.S). Another start
-; after a source that loops, bit 3 of FX_MARK, makes FX_MARK 0. With the
-; lookup another start whose row leaves the select as it is ends the list
-; of recuts with the select the list resolves (ymxr_bres). d0 clobbered.
+; stopped; and on an effect that defers a start, FX_DEFERS, to every
+; source, since the switch of a deferred start comes at the end of a pass
+; of a source that loops as well. A source of two or three columns, or a
+; counted one, has a tag of -3 to -7 in the loop cell's place and its loop
+; cell in WS_WIDE (init.S); copy from frame's tag is -8, in the core with
+; the lookup (copy.S). Another start after a source that loops, bit 3 of
+; FX_MARK, makes FX_MARK 0. With the lookup another start whose row leaves
+; the select as it is ends the list of recuts with the select the list
+; resolves (ymxr_bres). d0 clobbered.
 ymxr_mtakes:    move.w  d1,d0
                 lsl.w   #3,d0
                 tst.l   WS_SOURCES-4(a0,d0.w)   ; the loop cell, or a tag
                 beq.s   .once
                 .if     YMXR_DEFER
-                btst    #4,WS_EFFECTS(a0)       ; a tune that defers a start
-                beq.s   .kinds
-                .if     YMXR_MAP
-                cmp.l   #-7,WS_SOURCES-4(a0,d0.w)
-                blt.s   .other                  ; copy from frame (3.1.7)
-                .endif
-                bra.s   .once
-.kinds:
+                tst.b   FX_DEFERS(a3)           ; an effect that defers a
+                bne.s   .once                   ; start
                 .endif
                 cmp.l   #-3,WS_SOURCES-4(a0,d0.w)
                 bgt.s   .small                  ; a cell, a square, one row
@@ -1223,7 +1217,7 @@ ymxr_mtakes:    move.w  d1,d0
 ; that loops, bit 3 of FX_MARK, has J the ticks to E, the row whose tick
 ; ends a pass: MARK_LOOP counts as FX_MARK 1, with T of the record's
 ; select and count (.rate), and MARK_LROW as FX_MARK 3. The model follows
-; it through a start of another source (ROW_START), and in a tune that
+; it through a start of another source (ROW_START), and on an effect that
 ; defers a start through every row; another row makes FX_MARK 0. k is the
 ; ticks before frame r's play call, Y over T rounded up less 1, Y = (r -
 ; a) L - O, or 0 where Y is 0 or less. Where k is below J the timer
@@ -1375,8 +1369,8 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
                 btst    #3,d7                   ; ROW_START
                 .if     YMXR_DEFER
                 bne.s   .loops
-                btst    #4,WS_EFFECTS(a0)       ; or any row of a tune that
-                .endif                          ; defers a start
+                tst.b   FX_DEFERS(a3)           ; or any row of an effect
+                .endif                          ; that defers a start
                 beq.s   .off
 .loops:         cmp.b   #MARK_LROW,d0
                 beq.s   .lrow
@@ -3294,14 +3288,23 @@ ymxr_banchor:   cmp.b   #$E0,d2
 ; of a source that loops from the start, FX_MARK MARK_LOOP, FX_FROM the
 ; source's first row and FX_FSTART s + 1, s the frame (equates.S). The
 ; start of a source that plays once writes its mark after it (EMARK); a
-; start of copy from frame, whose tag is -8, leaves the record as it is.
-; FX_FSTOP goes below 0, so ymxr_mrows scans the source for its marker
-; where FX_FROM is the source's first row. d0 clobbered.
+; start of copy from frame, whose tag is -8, is followed on an effect that
+; defers a start, with the place of its first column in FX_FROM
+; (ymxr_bcopystart), and leaves the record as it is on another. FX_FSTOP
+; goes below 0, so ymxr_mrows scans the source for its marker where
+; FX_FROM is the source's first row. d0 clobbered.
 ymxr_mlstart:   move.w  d1,d0
                 lsl.w   #3,d0
                 .if     YMXR_MAP
                 cmp.l   #-7,WS_SOURCES-4(a0,d0.w)
+                .if     YMXR_DEFER
+                bge.s   .on
+                tst.b   FX_DEFERS(a3)           ; copy from frame (3.1.7)
+                beq.s   .out
+.on:
+                .else
                 blt.s   .out                    ; copy from frame (3.1.7)
+                .endif
                 .endif
                 move.l  WS_SOURCES-8(a0,d0.w),FX_FROM(a3)
                 st      FX_FSTOP(a3)
@@ -3782,6 +3785,14 @@ ymxr_minit:     moveq   #0,d0
                 moveq   #3,d0
 .fx:            move.b  #MARK_STOP,(a1)
                 move.l  FX_FIRST-FX_MARK(a1),FX_FROM-FX_MARK(a1)
+                .if     YMXR_DEFER
+                moveq   #3,d1                   ; and whether effect 3 - d0
+                sub.w   d0,d1                   ; defers a start, as init.S,
+                btst    #4,WS_EFFECTS(a0)       ; ymxr_counts tests it
+                beq.s   .nodefer
+                btst    d1,ymxr_k_defer+1(pc)
+.nodefer:       sne     FX_DEFERS-FX_MARK(a1)
+                .endif
                 lea     FX_SIZE(a1),a1
                 dbra    d0,.fx
                 lea     ymxr_clpast(pc),a1
@@ -4011,8 +4022,8 @@ XC_FAR          equ     (FX_XC+XN_MOST-1)>127
 ; keeps its value. A later entry is a recut whose writer reads the timer
 ; at play (BTEST), which ymxr_bxsel appends where the list has room. A
 ; recut of a source that loops, bit 3 of FX_MARK, is a row of pass 3b
-; without a flag in a tune that defers a start, the place and the anchor
-; from the timer (ymxr_mat, ymxr_mnew), and in another it ends the
+; without a flag on an effect that defers a start, the place and the
+; anchor from the timer (ymxr_mat, ymxr_mnew), and on another it ends the
 ; following. a3 the record; d0, d1 and a4 clobbered.
 ymxr_bfol:      move.b  FX_MARK(a3),d0
                 ble.s   .out                    ; a start's control byte
@@ -4046,7 +4057,7 @@ ymxr_bfol:      move.b  FX_MARK(a3),d0
                 bls.s   .first
 .loops:
                 .if     YMXR_DEFER
-                btst    #4,WS_EFFECTS(a0)       ; in a tune that defers a
+                tst.b   FX_DEFERS(a3)           ; on an effect that defers a
                 beq.s   .end                    ; start a row of pass 3b
                 moveq   #0,d0                   ; without a flag
                 bsr.w   ymxr_mtake
@@ -5467,7 +5478,16 @@ ymxr_bcopystart:
                 sub.w   d4,d5
                 .endif
                 move.w  d5,(a6)+
-.aimed:         lea     ymxr_timers(pc),a2
+.aimed:
+                .if     YMXR_DEFER
+                tst.b   WS_ARMING(a0)
+                bne.s   .left
+                tst.b   FX_DEFERS(a3)           ; the model follows the
+                beq.s   .left                   ; start (ymxr_mlstart) from
+                move.l  FX_FIRST(a3),FX_FROM(a3) ; its first column's place
+.left:
+                .endif
+                lea     ymxr_timers(pc),a2
                 lsl.w   #3,d6                   ; the effect's, eight bytes a
                 move.w  (a2,d6.w),(a6)+         ; timer
                 movem.l (sp)+,d6/a2
