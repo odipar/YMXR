@@ -37,12 +37,18 @@ class ReachTest {
     private static final Pattern LINE = Pattern.compile(
             "^\\s*(?:\\d+\\s+)?([0-9A-F]{8})\\s+[0-9A-Fx]+\\s+[@-]?\\s*(.*)$");
 
-    /** A symbol table entry: the name, its value in 16 hex digits, a type. */
+    /** A symbol table entry: the name, its value in 16 hex digits, a type.
+     *  A name after a dot is a local label: the table has one entry for
+     *  each place that uses the name, in any order, so the name alone has
+     *  no single value. */
     private static final Pattern SYMBOL = Pattern.compile(
-            "\\b([A-Za-z_]\\w*) ([0-9A-F]{16})\\s+[a-z]");
+            "(?<![.\\w])([A-Za-z_]\\w*) ([0-9A-F]{16})\\s+[a-z]");
 
-    /** A PC-relative operand of a label, an offset of digits beside it. */
-    private static final Pattern PCREL = Pattern.compile("([A-Za-z_]\\w*)(?:[+-]\\d+)?\\(pc");
+    /** A PC-relative operand of a label, an offset of digits beside it. A
+     *  local label is left out: it is between the same two labels as the
+     *  operand. */
+    private static final Pattern PCREL = Pattern.compile(
+            "(?<![.\\w])([A-Za-z_]\\w*)(?:[+-]\\d+)?\\(pc");
 
     /** A word branch to a label. */
     private static final Pattern BRANCH = Pattern.compile(

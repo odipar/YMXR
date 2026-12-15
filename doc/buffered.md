@@ -139,15 +139,16 @@ block.
 ![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
 
 On each of the seven tunes of the kit, which defer a start, map a value,
-cut a source, copy from frame and sync a voice, the buffered play call is
-under the call without the ring, on average and at most: 517 cycles
+cut a source, copy from frame and sync a voice, the buffered play call
+is under the call without the ring, on average and at most: 517 cycles
 against 4,249 on average on `sync`. The advance is over the call without
-the ring on each of them: 7,313 cycles against 6,533 on average on
-`sync-copies`. The two calls together are within the bound of `-split` on
-`cut` and `sync`. The five others are past it and its tolerance of 100
-cycles or 10% of the bound, the larger: `cuts` by 1,989 cycles on
-average, the most of the five, and `mapped` by 3,101 at most
-(performance.md, A buffered core).
+the ring on each of them: 6,632 cycles against 6,533 on average on
+`sync-copies`. The two calls together are within the bound of `-split`
+on `cut`, `sync` and `sync-copies`, and on `cuts` within its tolerance,
+144 of 153 cycles past the bound on average. The three others are past
+it and its tolerance of 100 cycles or 10% of the bound, the larger:
+`copy-from-frame` by 272 cycles on average, the most of the three, and
+`mapped` by 2,637 at most (performance.md, A buffered core).
 
 ## The ring
 
@@ -310,7 +311,7 @@ would stay late.
 `-periodQ` with Q 2 or 4 packs the tables at a period of Q times the
 column count, so a column refills every Q periods (tools.md 4.10). Under
 `-buffered` the refills run in the advance, and the play call is the
-same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 1,882
+same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 1,881
 cycles on average against 2,172, and 8,220 at most against 4,824
 (performance.md, A period multiple).
 

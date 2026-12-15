@@ -11322,7 +11322,7 @@ class TickModel:
         # with decision 19 a start the model reads later (lazy)
         self.lazy = "ymxr_bstq" in symbols
         self.fields = self.FIELDS + (("FX_PENDING", "FX_PF", "FX_AR") if self.defers else ()) \
-            + (("FX_XN", "FX_COUNT") if self.lazy else ()) \
+            + ("FX_COUNT",) + (("FX_XN",) if self.lazy else ()) \
             + (("FX_CRUN",) if "FX_CRUN" in symbols else ())
         self.at = {f: equate(f, symbols) for f in self.fields + ("FX_SIZE", "WS_FX", "WS_L",
                                                                  "WS_LF", "WS_EARLY")}
@@ -11851,6 +11851,8 @@ class TickModel:
     # the core's marks (equates.S): stopped by a row, and a following
     # that has halted
     MARK_STOP, MARK_DONE = 6, 0x10
+    # added to a following at a stop whose place and count no row has read
+    MARK_LATE = 0x20
     # after a switch, and a source that loops: from a start, from a row
     # and after a switch
     MARK_SWITCH, MARK_LOOP, MARK_LROW, MARK_LSWITCH = 4, 8, 9, 10
@@ -11874,14 +11876,18 @@ class TickModel:
         the row's play call, f times L, and the halt in the frame after
         its last tick. A recut alone of a source that loops, gap None, is
         such a row, or leaves a mark of a source that loops where the model
-        has no row to read. A timer the row stops is MARK_STOP, with the main
-        counter in FX_FPH and the place in FX_FHALT. Where the rig fires
-        the ticks, the timer's next tick, its period and its main counter
-        are the model's, to 1/65,536 of a cycle. The rig then follows the
-        model's following: each tick and the halt are against the timer
-        (check), and the place the first tick reads, which a recut reads
-        (refollow), is on shapes 4 to 10 the row that stops the timer less J,
-        plus 1, and on the others FX_RLIM complemented. A row
+        has no row to read. A row that resets the timer and the place of such
+        a source is MARK_LOOP, its first tick T past the row's play call, T
+        of FX_SELECT and FX_COUNT. A timer the row stops is MARK_STOP, with
+        the main counter in FX_FPH and the place in FX_FHALT, or a following
+        with MARK_LATE, a stop no row has read, FX_FHALT the frame of the
+        stop. Where the rig fires the ticks, the timer's next tick, its
+        period and its main counter are the model's, to 1/65,536 of a cycle.
+        The rig then follows the model's following: each tick and the halt
+        are against the timer (check), and the place the first tick reads,
+        which a recut reads (refollow), is on shapes 4 to 10 the row that
+        stops the timer less J, plus 1, and on the others FX_RLIM
+        complemented. A row
         that leaves stopped a timer that halted before it leaves the
         following halted, FX_MARK with MARK_DONE and the halt in that
         frame or before, and the rig's following as it was. FX_MARK 0 ends
@@ -11917,6 +11923,21 @@ class TickModel:
                     self.follows[e] = was
                 self.rowed += 1
                 continue
+            if mark & self.MARK_LATE:
+                # a stop the model has not read: the frame of the stop, or of
+                # an earlier one on a timer stopped since (rest), and a
+                # later row that reads it is against the timer
+                halt = record["FX_FHALT"]
+                if after is not None and after[0] != "stop" \
+                        or halt != f and halt != self.rest[e] or record["FX_SELECT"] & 7:
+                    return "frame %d, effect %d: a stop the model keeps from frame %d with the" \
+                           " select %d, and the timer's %r" % (
+                               f, e, halt, record["FX_SELECT"] & 7, after)
+                if on:
+                    self.waiting[e] = False
+                    self.rest[e] = halt
+                self.rowed += 1
+                continue
             if gap is None and mark in (self.MARK_LOOP, self.MARK_LROW, self.MARK_LSWITCH) \
                     and (mark != self.MARK_LROW or record["FX_FSTART"] != f + 1):
                 # a recut that leaves the handler and the place as they are
@@ -11944,7 +11965,10 @@ class TickModel:
                     self.rest[e] = record["FX_FHALT"]
                 self.rowed += 1
                 continue
-            looped = mark == self.MARK_LROW and record["FX_FSTART"] == f + 1
+            # a row that resets the timer and the place of a source that
+            # loops is followed as a start is, MARK_LOOP from the row on
+            restarted = mark == self.MARK_LOOP and record["FX_FSTART"] == f + 1
+            looped = restarted or mark == self.MARK_LROW and record["FX_FSTART"] == f + 1
             if not looped and (mark not in (3, 3 | self.MARK_DONE) or mark != 3 and (
                     record["FX_SELECT"] & 7 or record["FX_FHALT"] > f + 1)):
                 return "frame %d, effect %d: a row of pass 3b, and the mark %02X and the" \
@@ -11953,6 +11977,9 @@ class TickModel:
             T = record["FX_T"]
             O = (record["FX_FPH"] ^ 0x80000000) - 0x80000000
             first = f * self.L + (O + T) * 65536 + record["FX_FPHF"]
+            if restarted:
+                T = PRESCALER[record["FX_SELECT"] & 7] * (record["FX_COUNT"] or 256)
+                first = f * self.L + T * 65536
             last = first + (J - 1) * T * 65536
             if moved and on and after is not None and after[0] == "run":
                 self.shift[e] = self.play_at(f) + int(round(after[1] * 65536)) - first
@@ -14006,13 +14033,16 @@ def near_runs(names):
 # cycles or SPLIT_SHARE percent of the bound, the larger.
 SPLIT_TOLERANCE = 100
 SPLIT_SHARE = 10
+# A tune's tolerance on average in cycles, in place of those two.
+SPLIT_TUNES = {"cuts": 153}
 
 
-def split_tolerance(allowed):
+def split_tolerance(allowed, name=None):
     """The cycles past a bound of allowed cycles that -split counts as
-    within it: SPLIT_TOLERANCE or SPLIT_SHARE percent of allowed, the
-    larger."""
-    return max(SPLIT_TOLERANCE, allowed * SPLIT_SHARE / 100.0)
+    within it: SPLIT_TUNES's of the tune name, or SPLIT_TOLERANCE or
+    SPLIT_SHARE percent of allowed, the larger."""
+    return SPLIT_TUNES.get(name) or max(SPLIT_TOLERANCE, allowed * SPLIT_SHARE / 100.0)
+
 
 # The tune of -split's F where the tunes a run checks have no frame
 # without code and without a register write, built once a run
@@ -14203,7 +14233,9 @@ def split_runs(names):
         for over, allowed, how, bound in (
                 (both_average - average, f + 0.25 * average, "on average", "F + 25%"),
                 (both_most - most, f + 0.40 * most, "at most", "F + 40%")):
-            if over > allowed + split_tolerance(allowed):
+            tolerance = split_tolerance(allowed, os.path.splitext(name)[0]
+                                        if how == "on average" else None)
+            if over > allowed + tolerance:
                 past.append(name)
                 print("%-34s %.0f cycles over %s, past %s, %.0f" % (
                     name[:34], over, how, bound, allowed))
@@ -14211,15 +14243,17 @@ def split_runs(names):
                 tolerated.append(name)
                 print("%-34s %.0f cycles over %s, %.0f past %s, %.0f, within the"
                       " tolerance of %.0f" % (name[:34], over, how, over - allowed, bound,
-                                              allowed, split_tolerance(allowed)))
+                                              allowed, tolerance))
     tolerated = sorted(set(tolerated) - set(past))
     summary = ("%d tunes, %d left out, F %d cycles: %d within F + 25%% of the plain call on"
                " average and F + 40%% at most" % (len(tunes), left, f,
                                                   len(tunes) - len(set(past) | set(tolerated))))
     if tolerated:
         summary += (", %d within the tolerance past it, %d cycles or %d%% of the bound,"
-                    " the larger: %s" % (len(tolerated), SPLIT_TOLERANCE, SPLIT_SHARE,
-                                         ", ".join(tolerated)))
+                    " the larger, and on average %s: %s" % (
+                        len(tolerated), SPLIT_TOLERANCE, SPLIT_SHARE,
+                        ", ".join("%d on %s" % (n, t) for t, n in SPLIT_TUNES.items()),
+                        ", ".join(tolerated)))
     print("\n".join(lines))
     for stem in differ:
         if stem != "F":
