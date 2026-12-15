@@ -11861,6 +11861,8 @@ class TickModel:
     # most, and drops what is below 1
     SCALED = 256
 
+    late = False                        # NearModel: the odd frames' calls late
+
     def follow_rows(self):
         """The rows of pass 3b (read_row): after the frame's play call, in
         a run that fires the ticks, the rig's timer of each row of the
@@ -11883,11 +11885,14 @@ class TickModel:
         that leaves stopped a timer that halted before it leaves the
         following halted, FX_MARK with MARK_DONE and the halt in that
         frame or before, and the rig's following as it was. FX_MARK 0 ends
-        the following. A failure's text, or None."""
+        the following. At a late call, and on a timer whose ticks come past
+        the model's, the next tick less the model's is the timer's shift
+        from the row on, and a stopped timer's main counter is not checked.
+        A failure's text, or None."""
         t = self.timers
         for f, e, _, _, _ in self.rowing:
             if f == self.frame and (f, e) not in self.after and t is not None \
-                    and self.play_at(f) == f * self.L:
+                    and (self.late or self.play_at(f) == f * self.L):
                 if t.mode[e]:
                     count = t.pending[e] if t.pending[e] is not None else t.count[e]
                     self.after[(f, e)] = ("run", t.phase[e] - t.now,
@@ -11900,6 +11905,7 @@ class TickModel:
             after = self.after.pop((f, e), None)
             mark = record["FX_MARK"]
             on = serial == self.serial[e]
+            moved = self.late and (self.shift[e] != 0 or self.play_at(f) != f * self.L)
             if mark & self.MARK_DONE and record["FX_FHALT"] <= f:
                 # a timer halted before the row, which the row leaves
                 # stopped: the following as it was
@@ -11930,7 +11936,7 @@ class TickModel:
                 continue
             if mark == self.MARK_STOP:
                 # FX_FPH 0: a count no row has written (ymxr_minit)
-                if after is not None and (after[0] != "stop" or record["FX_FPH"]
+                if after is not None and (after[0] != "stop" or record["FX_FPH"] and not moved
                                           and after[1] != record["FX_FPH"]):
                     return "frame %d, effect %d: a row the model stops, the main counter %d," \
                            " and the timer's %r" % (f, e, record["FX_FPH"], after)
@@ -11948,10 +11954,12 @@ class TickModel:
             O = (record["FX_FPH"] ^ 0x80000000) - 0x80000000
             first = f * self.L + (O + T) * 65536 + record["FX_FPHF"]
             last = first + (J - 1) * T * 65536
+            if moved and on and after is not None and after[0] == "run":
+                self.shift[e] = self.play_at(f) + int(round(after[1] * 65536)) - first
             halt = self.halt_frame(last, f, e)
             if after is not None:
-                if after[0] != "run" or after[2] != T \
-                        or abs(int(round(after[1] * 65536)) - (first - f * self.L)) \
+                if after[0] != "run" or after[2] != T or not moved \
+                        and abs(int(round(after[1] * 65536)) - (first - f * self.L)) \
                         > self.SCALED:
                     return "frame %d, effect %d: a row of pass 3b, the model's next tick" \
                            " %.4f and T %d, and the timer's %r" % (
@@ -12287,7 +12295,8 @@ class NearModel(TickModel):
     effect its call performs (edge), and a timer that a frame's writes
     start at a late call has its ticks past the model's by its shift
     (started), as has one whose prescaler a start made at play changes
-    (at_play). A near halt of such a start more than G after its frame's
+    (at_play) and one a row changes at a late call or after one
+    (follow_rows). A near halt of such a start more than G after its frame's
     play call counts in past_band, and one that falls outside the core's
     frame and G past its call goes into outside."""
 
