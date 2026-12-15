@@ -76,11 +76,24 @@ const resolveReads = 751
 // 3b.
 var rowReads = []int{0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0}
 
-// markerReads is the rig's reads of a select in e1 to e6, a marker before
-// the last row of the fall.
-var markerReads = []int{0, 0, 0, 0, 500, 500}
+// gapReads is the rig's reads of a select in g1 to g7, the gap to a square
+// or a source of one row.
+var gapReads = []int{375, 375, 375, 375, 375, 187, 375}
 
-// marked is the row of the fall whose marker e1 to e6 set, before its last.
+// gapFirst is the first frame of g7 the rig answers otherwise, on Timer A,
+// one every 16 frames after it.
+const gapFirst = 11
+
+// deferredRowReads is the rig's reads of a select in d1 to d14, a deferred
+// start after a row of pass 3b or a recut.
+var deferredRowReads = []int{563, 563, 563, 563, 751, 563, 751, 563, 563, 751, 563, 751,
+	938, 564}
+
+// markerReads is the rig's reads of a select in e1 to e8, a marker before
+// the last row of the fall.
+var markerReads = []int{0, 0, 0, 0, 500, 500, 376, 751}
+
+// marked is the row of the fall whose marker e1 to e8 set, before its last.
 const marked = 5
 
 // tickedFiles is the tune file of each structure of a file under
@@ -148,8 +161,14 @@ func tickedRun(t *testing.T, tune ymxr.File) sndh.TickedRun {
 // everyTwelfth is the reads of Timer A from first, one every 12 frames, to
 // the rig's last frame.
 func everyTwelfth(first int) []sndh.TickedRead {
+	return every(first, 12)
+}
+
+// every is the reads of Timer A from first, one every rows frames, to the
+// rig's last frame.
+func every(first, rows int) []sndh.TickedRead {
 	var out []sndh.TickedRead
-	for f := first; f < sndh.TickedFrames; f += 12 {
+	for f := first; f < sndh.TickedFrames; f += rows {
 		out = append(out, sndh.TickedRead{Frame: f})
 	}
 	return out
@@ -323,6 +342,50 @@ func TestTheRowsOfPass3bHaveTheReadsOfTheRigAndAnswerEachAsTheTimer(t *testing.T
 	}
 }
 
+// The gap from a source that plays once to a square and to a source of one
+// row, and back, and a first start of a square whose row leaves the timer
+// and the place as they are (g1 to g6): the model counts the place of the
+// source that loops from the row, and answers each read as the timer. The
+// gap from a square to a square (g7) ends the model's count in a tune whose
+// starts are each at the frame, and the read of the select after the halt
+// remains in the warning.
+func TestTheGapToASquareHasTheReadsOfTheRigAndAnswersEachAsTheTimer(t *testing.T) {
+	tunes := tickedTunes(t, "gaps.json")
+	if len(tunes) != len(gapReads) {
+		t.Fatalf("%d tunes of g1 to g7", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		var want []sndh.TickedRead
+		if i == 6 {
+			want = every(gapFirst, 16)
+		}
+		if run.Reads != gapReads[i] || !slices.Equal(run.Otherwise, want) {
+			t.Errorf("g%d: %d reads, %d otherwise; the rig's %d, %d otherwise", i+1,
+				run.Reads, len(run.Otherwise), gapReads[i], len(want))
+		}
+	}
+}
+
+// A deferred start after a row of pass 3b, a recut or a switch: the model
+// derives the start's anchor from the timer it follows, and answers each
+// read as the timer.
+func TestADeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
+	t *testing.T) {
+	tunes := tickedTunes(t, "deferred-rows.json")
+	if len(tunes) != len(deferredRowReads) {
+		t.Fatalf("%d tunes of d1 to d14", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if !tickedCore(tune).Defers || run.Reads != deferredRowReads[i] ||
+			len(run.Otherwise) != 0 {
+			t.Errorf("d%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), deferredRowReads[i])
+		}
+	}
+}
+
 // A row of pass 3b, the gap and a remap on the fall with the marker of row
 // 5 set, which ends the pass at that row (SPEC.md 3.2.2): the model
 // follows the timer from the place to the first marked row, answers each
@@ -331,7 +394,7 @@ func TestTheRowsOfPass3bHaveTheReadsOfTheRigAndAnswerEachAsTheTimer(t *testing.T
 func TestAMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers(t *testing.T) {
 	files := tickedFiles(t, "markers.json")
 	if len(files) != len(markerReads) {
-		t.Fatalf("%d tunes of e1 to e6", len(files))
+		t.Fatalf("%d tunes of e1 to e8", len(files))
 	}
 	fall := make([]byte, 16)
 	for row := range 15 {

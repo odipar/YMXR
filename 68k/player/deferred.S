@@ -88,8 +88,9 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 moveq   #7,d5                   ; the model's select, 0 where
                 and.b   FX_SELECT(a3),d5        ; the timer is stopped
                 beq.w   .stopped
-                move.b  FX_COUNT(a3),FX_AC(a3)  ; the running rate, for the
-                move.b  d5,FX_ASEL(a3)          ; model (buffer.S, ymxr_mpf)
+                bsr.w   ymxr_manch              ; the anchor, and the running
+                move.b  FX_COUNT(a3),FX_AC(a3)  ; rate, for the model
+                move.b  d5,FX_ASEL(a3)          ; (buffer.S, ymxr_mpf)
                 move.w  #BANK,d4                ; the bank the running
                 sub.w   FX_BBANK(a3),d4         ; handler is not in
                 move.w  d4,FX_ABANK(a3)

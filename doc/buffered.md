@@ -88,22 +88,28 @@ marker ends, under cut 0, the first row from the place whose marker is
 set, the last row at the latest (SPEC.md 3.2.2). After a start of a
 source that loops whose row resets the timer and the place, the model
 counts the place from that start and follows a start of that kind after
-it. A row that writes the timer without a start, a recut, or a start of
-a source that loops whose row leaves the timer or the place as it is
-ends the count, and a start after it is not followed. On a few test
-tunes the frame code reads the select before the frame writes it, and
-the model answers that read otherwise. The rig and the tools leave out a
-recut's read of a select other than 0 of a start the model has not read:
-the recut joins the list, whose code reads the timer at play, or the
-list resolves first, so the frame writes as the plain player's. The
-rig's `-ticked` run plays each tune against the plain player with the
-ticks fired and reports a read that the model answers otherwise. A tool
-that writes a file of the buffered core plays each subtune on a model of
-the ticks without a 68000 and writes a warning that names such a subtune
-and the frames of those reads, and the file as without the warning
-(tools.md 12.5). On the kit, the rig's cases of a deferred start and the
-tunes of ym/ticked, the tools' model counts the reads of the rig and
-answers otherwise at the same frames.
+it. After a source that plays once the model follows a start of that
+kind of a square or of a source of one row in the same way. A deferred
+start is pending until the tick that reads the last row of the running
+cut (SPEC.md 4.8), and the model predicts that tick from the timer it
+follows. In a tune that defers a start the model therefore follows each
+row and each recut on a source that loops, copy from frame excepted. In
+another tune a row that writes the timer without a start, a recut, or a
+start of another source that loops whose row leaves the timer or the
+place as it is ends the count on a source that loops, and a start after
+it is not followed. On a few test tunes the frame code reads the select
+before the frame writes it, and the model answers that read otherwise.
+The rig and the tools leave out a recut's read of a select other than 0
+of a start the model has not read: the recut joins the list, whose code
+reads the timer at play, or the list resolves first, so the frame writes
+as the plain player's. The rig's `-ticked` run plays each tune against
+the plain player with the ticks fired and reports a read that the model
+answers otherwise. A tool that writes a file of the buffered core plays
+each subtune on a model of the ticks without a 68000 and writes a
+warning that names such a subtune and the frames of those reads, and the
+file as without the warning (tools.md 12.5). On the kit, the rig's cases
+of a deferred start and the tunes of ym/ticked, the tools' model counts
+the reads of the rig and answers otherwise at the same frames.
 
 ## Against the core without the ring
 

@@ -82,11 +82,24 @@ final class TickedTest {
     /** The rig's reads of a select in q1 to q12, the rows of pass 3b. */
     private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
 
-    /** The rig's reads of a select in e1 to e6, a marker before the last
-     *  row of the fall. */
-    private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500};
+    /** The rig's reads of a select in g1 to g7, the gap to a square or a
+     *  source of one row. */
+    private static final int[] GAP_READS = {375, 375, 375, 375, 375, 187, 375};
 
-    /** The row of the fall whose marker e1 to e6 set, before its last. */
+    /** The first frame of g7 the rig answers otherwise, on Timer A, one
+     *  every 16 frames after it. */
+    private static final int GAP_FIRST = 11;
+
+    /** The rig's reads of a select in d1 to d14, a deferred start after a
+     *  row of pass 3b or a recut. */
+    private static final int[] DEFERRED_ROW_READS = {563, 563, 563, 563, 751, 563, 751, 563,
+            563, 751, 563, 751, 938, 564};
+
+    /** The rig's reads of a select in e1 to e8, a marker before the last
+     *  row of the fall. */
+    private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500, 376, 751};
+
+    /** The row of the fall whose marker e1 to e8 set, before its last. */
     private static final int MARKED = 5;
 
     /** The tune file of each structure of a file under ym/ticked, as
@@ -128,7 +141,13 @@ final class TickedTest {
     /** The reads of Timer A from {@code first}, one every 12 frames, to
      *  the rig's last frame. */
     private static List<Ticked.Read> everyTwelfth(int first) {
-        return IntStream.iterate(first, f -> f < Ticked.FRAMES, f -> f + 12)
+        return every(first, 12);
+    }
+
+    /** The reads of Timer A from {@code first}, one every {@code rows}
+     *  frames, to the rig's last frame. */
+    private static List<Ticked.Read> every(int first, int rows) {
+        return IntStream.iterate(first, f -> f < Ticked.FRAMES, f -> f + rows)
                 .mapToObj(f -> new Ticked.Read(f, 0)).toList();
     }
 
@@ -272,6 +291,42 @@ final class TickedTest {
         }
     }
 
+    /** The gap from a source that plays once to a square and to a source
+     *  of one row, and back, and a first start of a square whose row
+     *  leaves the timer and the place as they are (g1 to g6): the model
+     *  counts the place of the source that loops from the row, and answers
+     *  each read as the timer. The gap from a square to a square (g7) ends
+     *  the model's count in a tune whose starts are each at the frame, and
+     *  the read of the select after the halt remains in the warning. */
+    @Test
+    void theGapToASquareHasTheReadsOfTheRigAndAnswersEachAsTheTimer() throws IOException {
+        List<TuneFile> tunes = tunes("gaps.json");
+        assertEquals(GAP_READS.length, tunes.size(), "g1 to g7");
+        for (int i = 0; i < tunes.size(); i++) {
+            Ticked.Run run = run(tunes.get(i));
+            String named = "g" + (i + 1);
+            assertEquals(GAP_READS[i], run.reads(), named + ": the reads");
+            assertEquals(i < 6 ? List.of() : every(GAP_FIRST, 16), run.otherwise(), named);
+        }
+    }
+
+    /** A deferred start after a row of pass 3b, a recut or a switch: the
+     *  model derives the start's anchor from the timer it follows, and
+     *  answers each read as the timer. */
+    @Test
+    void aDeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
+            throws IOException {
+        List<TuneFile> tunes = tunes("deferred-rows.json");
+        assertEquals(DEFERRED_ROW_READS.length, tunes.size(), "d1 to d14");
+        for (int i = 0; i < tunes.size(); i++) {
+            String named = "d" + (i + 1);
+            assertTrue(core(tunes.get(i)).defers(), named + " defers");
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(DEFERRED_ROW_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
     /** A row of pass 3b, the gap and a remap on the fall with the marker
      *  of row 5 set, which ends the pass at that row (SPEC.md 3.2.2): the
      *  model follows the timer from the place to the first marked row,
@@ -281,7 +336,7 @@ final class TickedTest {
     void aMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers()
             throws IOException {
         List<byte[]> files = files("markers.json");
-        assertEquals(MARKER_READS.length, files.size(), "e1 to e6");
+        assertEquals(MARKER_READS.length, files.size(), "e1 to e8");
         byte[] fall = new byte[16];
         for (int row = 0; row < 15; row++) {
             fall[row] = (byte) (15 - row);

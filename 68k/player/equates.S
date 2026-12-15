@@ -424,14 +424,23 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; the start, and FX_FROM the source's first row; tick 1 reads row P, as
 ; under FX_MARK 1. A start of a source that plays once whose row leaves
 ; the place as it is is a row of pass 3b, and the model reads the place
-; there, folded into the loop (ymxr_mat). A row that writes the timer
-; without a start, a start of a source that loops whose control byte is
-; below $E0, and a recut make FX_MARK 0 (ymxr_mtakes).
+; there, folded into the loop (ymxr_mat). MARK_LROW is the following of a
+; source that loops from such a row: the fields of FX_MARK 3, J the rows
+; from the place to the end of the pass, FX_RLIM the place complemented,
+; and FX_FHALT unused. MARK_LSWITCH is a source that loops after the
+; switch of a deferred start, which the anchor below follows (ymxr_mperf).
+; Bit 3 is set in these three marks alone. In a tune that defers a start,
+; bit 4 of WS_EFFECTS, every row on such a source is a row of pass 3b; in
+; another a row that writes the timer without a start, a start of another
+; source that loops whose control byte is below $E0, and a recut make
+; FX_MARK 0 (ymxr_mtakes, ymxr_bfol).
 MARK_RECUTS     equ     2
 MARK_SWITCH     equ     4
 MARK_STOP       equ     6
 MARK_ROW        equ     7
 MARK_LOOP       equ     8
+MARK_LROW       equ     9
+MARK_LSWITCH    equ     10
 MARK_DONE       equ     $10
 ROW_START       equ     8
 ROW_COUNT       equ     $10
@@ -457,8 +466,9 @@ FX_RQ           equ     FX_MODEL+24
 ; the timer and the place (bits 7, 6 and 5) and at the switch: the frame
 ; FX_AS; the offset FX_AO in MFP cycles from that frame's play call of
 ; tick 0, a period before the tick that reads row FX_AR; and FX_AOK set
-; while the phase is known. A count the row writes to the running timer
-; without such a start clears FX_AOK. The arming keeps the count and the
+; while the phase is known. A row of pass 3b clears FX_AOK, and an arming
+; after it derives the anchor from the following of the timer
+; (ymxr_manch). The arming keeps the count and the
 ; select of the running timer in FX_AC and FX_ASEL, and the start's
 ; control byte in FX_ACTL. The next advance computes FX_PD, the offset
 ; from frame FX_AS of the tick that reads the last row of the running

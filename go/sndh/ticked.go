@@ -800,6 +800,12 @@ const (
 	// markLoop is the mark of a start of a source that loops whose row
 	// resets the timer and the place.
 	markLoop = 8
+	// markLoopRow is the mark of the following of a source that loops,
+	// from a row of pass 3b.
+	markLoopRow = 9
+	// markLoopSwitched is the mark of a source that loops after a deferred
+	// start's switch, which the anchor follows.
+	markLoopSwitched = 10
 	// markDone is the bit of the mark of a following whose timer has
 	// halted.
 	markDone = 0x10
@@ -847,16 +853,22 @@ type record struct {
 	pending                                       int
 	armed                                         *armed
 	aok                                           bool
-	as                                            int64
+	as, ar                                        int64
+	ao                                            float64
 	acount                                        int
+	// place is the row the first tick of a following from a row reads.
+	place int64
 }
 
 // following is the buffered core's model of the ticks and its frame
 // code's accesses to each select (buffer.S, effect.S, deferred.S).
 type following struct {
-	song               *song
-	length             int64
-	mapped, defers     bool
+	song           *song
+	length         int64
+	mapped, defers bool
+	// tracks is a tune that defers a start, on a core with the deferred
+	// start: the model follows each row of a source that loops.
+	tracks             bool
 	rec                [4]*record
 	mapE, cutE, deferE [4]bool
 	early              bool
@@ -873,7 +885,8 @@ type following struct {
 
 func newFollowing(s *song, length int64, core TickedCore) *following {
 	f := &following{song: s, length: length, mapped: core.Mapped, defers: core.Defers,
-		next: 65535, dirty: true, first: [4]int{accessNone, accessNone, accessNone, accessNone}}
+		tracks: core.Defers && s.effects&ymxr.Defers != 0,
+		next:   65535, dirty: true, first: [4]int{accessNone, accessNone, accessNone, accessNone}}
 	for e := 0; e < 4; e++ {
 		// before its first start a timer is stopped at place 0, its
 		// count unknown, fph 0 (ymxr_minit)
@@ -1292,18 +1305,21 @@ func (f *following) controlRow(e, k int, n int64) {
 	}
 }
 
-// gapStart is a start of source s with the control byte k below 0xE0, a row
-// of pass 3b where s plays once, of one to three columns, counted or not:
-// the gap (ETAKES, ymxr_mtakes). Under markLoop a start of a source that
-// loops makes the mark 0.
+// gapStart is a start of source s with the control byte k below 0xE0, the
+// gap (ETAKES, ymxr_mtakes): a row of pass 3b where s plays once, where s
+// is a square or a source of one row after a source that plays once, and in
+// a tune that defers a start where s is any source but copy from frame.
+// Another start after a source that loops makes the mark 0.
 func (f *following) gapStart(e, s, k int, n int64) {
 	source := f.song.sources[s]
-	if k >= 0xE0 || f.rec[e].mark == 0 {
+	r := f.rec[e]
+	if k >= 0xE0 || r.mark == 0 {
 		return
 	}
-	if source == nil || source.columns == nil || source.repeat != source.rows {
-		if f.rec[e].mark == markLoop {
-			f.rec[e].mark = 0
+	if source == nil || source.columns == nil || source.repeat != source.rows &&
+		!f.tracks && (loops(r) || !small(source)) {
+		if loops(r) {
+			r.mark = 0
 		}
 		return
 	}
@@ -1312,6 +1328,18 @@ func (f *following) gapStart(e, s, k int, n int64) {
 		flags |= k & 0xE0
 	}
 	f.timerRow(e, flags, n)
+}
+
+// loops is whether the model counts the place of a source that loops.
+func loops(r *record) bool {
+	return r.mark == markLoop || r.mark == markLoopRow || r.mark == markLoopSwitched
+}
+
+// small is a square or a source of one row: one column, at most two rows,
+// repeating to row 0 and not counted.
+func small(source *tickedSource) bool {
+	return len(source.columns) == 1 && !source.counted && source.repeat == 0 &&
+		source.rows <= 2
 }
 
 // last is row F of the running cut and the row that stops the timer
@@ -1351,10 +1379,10 @@ func (f *following) end(r *record) [2]int64 {
 // and fphf, in 1 / 65,536 of a cycle, and the row that tick reads in
 // fhalt; where it is stopped, the count in fph and the place in fhalt.
 // The mark is then markRow until the pass of frame n + 1; another
-// source's start and every mark other than 1, 3 and those of a stopped
-// timer leave the mark 0. markLoop counts as mark 1 at a start of a
-// source that plays once, its place folded into the loop past the first
-// pass; at a row without such a start it leaves the mark 0.
+// source's start leaves the mark 0. markLoop counts as mark 1 and
+// markLoopRow as mark 3, the place folded into the loop past the first
+// pass, at a start and in a tune that defers one at every row; another row
+// leaves the mark 0. After a switch the timer counts from the anchor.
 func (f *following) at(e, flags int, n int64) {
 	r := f.rec[e]
 	m := r.mark & 0xFF
@@ -1384,27 +1412,46 @@ func (f *following) at(e, flags int, n int64) {
 		}
 	}
 	var p, j, o int64
-	var loop *[2]int64
-	switch m {
-	case markLoop:
-		if flags&rowStart == 0 {
+	var loop [2]int64
+	looped := loops(r)
+	after := m == markSwitched || m == markLoopSwitched
+	if looped && !after && flags&rowStart == 0 && !f.tracks {
+		r.mark = 0
+		return
+	}
+	if looped || after && r.mark&markDone == 0 {
+		if r.sel&7 == 0 {
 			r.mark = 0
 			return
 		}
 		if key := int64(r.sel)<<16 | int64(r.count); key != r.key {
-			if r.sel&7 == 0 {
-				r.mark = 0
-				return
-			}
 			r.key = key
 			r.period = periodOf(r)
 		}
+	}
+	if looped {
+		loop = f.end(r)
+	}
+	switch m {
+	case markSwitched, markLoopSwitched:
+		if r.mark&markDone != 0 {
+			r.key = int64(r.count)
+		}
+		r.fstart = r.as + 1
+		p = r.ar
+		ends := loop[0]
+		if !looped {
+			if ends = f.last(r)[1]; f.early {
+				ends = f.stopFrom(r, p, ends)
+			}
+		}
+		j = ends - p + 1
+		o = int64(math.Floor(r.ao*65536 + 0.5))
+	case markLoop:
 		if r.shape >= 4 && r.shape != shapeSquare {
 			p = f.last(r)[0]
 		}
-		ends := f.end(r)
-		loop = &ends
-		j = ends[0] - p + 1
+		j = loop[0] - p + 1
 	case 1:
 		var fl [2]int64
 		if r.shape >= 4 && r.shape != shapeSquare {
@@ -1417,9 +1464,9 @@ func (f *following) at(e, flags int, n int64) {
 		}
 		p = fl[0]
 		j = fl[1] - p + 1
-	case 3:
+	case 3, markLoopRow:
 		j = -r.fstop
-		p = f.last(r)[1] - j + 1
+		p = f.firstRow(r)
 		o = r.fph*65536 + int64(r.fphf)
 	default:
 		r.mark = 0
@@ -1437,7 +1484,7 @@ func (f *following) at(e, flags int, n int64) {
 		if y > 0 && t != 0 {
 			k = (y - 1) / t
 		}
-		if y <= 0 || k < j || loop != nil {
+		if y <= 0 || k < j || looped {
 			phi := (k+1)*t - y
 			r.fph = phi >> 16
 			r.fphf = int(phi & 0xFFFF)
@@ -1457,6 +1504,17 @@ func (f *following) at(e, flags int, n int64) {
 	f.atRow(r, 0)
 }
 
+// firstRow is the row the first tick of the following of r reads, from a
+// row or a resolve (ymxr_mrow1): on the counted shapes the row the cut or
+// the source ends at less J, plus 1, and otherwise the row's, since a marker
+// before the last row can stop the timer.
+func (f *following) firstRow(r *record) int64 {
+	if r.shape >= 4 && r.shape != shapeSquare {
+		return f.last(r)[1] + r.fstop + 1
+	}
+	return r.place
+}
+
 // atRow is the record at a row of pass 3b, counting 1 where the timer
 // counts.
 func (f *following) atRow(r *record, counting int) {
@@ -1472,8 +1530,9 @@ func (f *following) atRow(r *record, counting int) {
 // n - 1, at the pass of frame n (ymxr_mnew), in the order of SPEC.md 4.3:
 // the stop, the reset or the select, the count, then the place. A
 // counting timer has mark 3 from the row's frame, O = phi - T, J the rows
-// from the place to the row that stops the timer, and the halt; a stopped
-// timer has markStop, the count in fph and the place in fhalt. Before the
+// from the place to the row that stops the timer, and the halt; on a
+// source that loops it has markLoopRow, J the rows from the place to the
+// end of the pass, and no halt; a stopped timer has markStop, the count in fph and the place in fhalt. Before the
 // first start, source 0, the timer stays stopped at its place; a row that
 // starts it there, or a select that starts a stopped timer at a count no
 // row has written, fph 0, ends the following.
@@ -1550,11 +1609,12 @@ func (f *following) fresh(r *record, n int64) {
 		r.fhalt = place
 		return
 	}
-	stop := fl[1]
-	if f.early {
+	stop, once := fl[1], f.song.playsOnce(r.first)
+	if f.early && once {
 		stop = f.stopFrom(r, place, fl[1])
 	}
 	j := stop - place + 1
+	r.place = place
 	t := ymxr.Prescaler[sel] * count
 	r.period = t
 	r.fph = w - int64(t)
@@ -1562,6 +1622,10 @@ func (f *following) fresh(r *record, n int64) {
 	r.fstart = n
 	r.key = int64(r.sel)<<16 | int64(r.count)
 	r.fstop = -j
+	if !once {
+		r.mark = markLoopRow
+		return
+	}
 	q := int64(far)
 	if d := (j - 1) * int64(t); d < 1<<32 {
 		if d += w; d < 1<<32 {
@@ -1689,21 +1753,38 @@ func (f *following) stop(e int, n int64) {
 }
 
 // follow lists a recut of a source the model follows (ymxr_bfol); a
-// recut of a source that loops makes the mark 0.
+// recut of a source that loops is a row of pass 3b in a tune that defers a
+// start, and makes the mark 0 in another.
 func (f *following) follow(e int, n int64) {
 	r := f.rec[e]
-	if r.mark == markLoop {
+	if loops(r) {
+		if f.tracks {
+			if f.timerRow(e, 0, n); r.mark == markRow {
+				return
+			}
+		}
 		r.mark = 0
 		r.fstop = -1
+		r.aok = false
 		return
 	}
 	if (r.mark != 1 && r.mark != 3 && r.mark != markSwitched) || r.first != r.from {
 		return
 	}
+	if r.mark == markSwitched {
+		// from the anchor: frame AS + 1, AO, and AR complemented
+		o := int64(math.Floor(r.ao*65536 + 0.5))
+		r.fstart = r.as + 1
+		r.fph = o >> 16
+		r.fphf = int(o & 0xFFFF)
+		r.fstop = ^r.ar
+		r.xr = 0xFF
+	}
 	d := day(r, n)
 	if d > 65535 {
 		r.mark = 0
 		r.fstop = -1
+		r.aok = false
 		return
 	}
 	switch r.mark {
@@ -1714,16 +1795,8 @@ func (f *following) follow(e int, n int64) {
 		}
 		r.fph = 0
 		r.fphf = 0
-	case markSwitched:
-		r.fph = 0
-		r.fphf = 0
 	case 3:
-		end := int64(f.song.rowsOf(r.first) - 1)
-		if r.crun != 0 {
-			end = f.song.cuts[r.crun-1][1]
-		}
-		p0 := end + r.fstop + 1
-		r.fstop = ^p0
+		r.fstop = ^f.firstRow(r)
 		r.xr = 0xFF
 	}
 	r.mark = markRecuts
@@ -2009,6 +2082,10 @@ func (f *following) arm(e, s, k, count int, n int64) bool {
 		if f.read(e)&7 == 0 {
 			return false
 		}
+		if (r.mark == 3 || r.mark == markLoopRow) && r.first == r.from {
+			// the anchor out of the following (ymxr_manch)
+			r.aok = true
+		}
 		r.acount = r.count
 	}
 	if count != 0 || k&0x10 != 0 {
@@ -2198,13 +2275,16 @@ func (f *following) switchTo(e int, n int64, now float64, place int64) {
 		r.period = t
 		r.key = -1
 	}
-	if !f.song.playsOnce(r.first) || r.shape == shapeSquare || r.shape == 1 {
+	r.ao = ao
+	r.ar = place
+	if !f.song.playsOnce(r.first) {
+		r.from = r.first
+		r.mark = markLoopSwitched
 		return
 	}
-	rows := f.song.rowsOf(r.first)
-	end := int64(rows - 1)
-	if f.early && 0 <= r.shape && r.shape <= 3 {
-		end = int64(f.rowsTo(r, rows-1))
+	end := int64(f.song.rowsOf(r.first) - 1)
+	if f.early {
+		end = f.stopFrom(r, place, end)
 	}
 	if place > end {
 		return

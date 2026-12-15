@@ -765,6 +765,12 @@ final class Ticked {
     /** The mark of a start of a source that loops whose row resets the
      *  timer and the place. */
     private static final int MARK_LOOP = 8;
+    /** The mark of the following of a source that loops, from a row of
+     *  pass 3b. */
+    private static final int MARK_LROW = 9;
+    /** The mark of a source that loops after a deferred start's switch,
+     *  which the anchor follows. */
+    private static final int MARK_LSWITCH = 10;
     /** The bit of the mark of a following whose timer has halted. */
     private static final int MARK_DONE = 0x10;
     /** The flags of a row of pass 3b: a start of the gap, a count, a
@@ -821,7 +827,11 @@ final class Ticked {
         @Nullable Armed armed;
         boolean aok;
         long as;
+        double ao;
+        long ar;
         int acount;
+        /** The row the first tick of a following from a row reads. */
+        long place;
     }
 
     /** The buffered core's model of the ticks and its frame code's
@@ -831,6 +841,9 @@ final class Ticked {
         final long length;
         final boolean mapped;
         final boolean defers;
+        /** A tune that defers a start, on a core with the deferred start:
+         *  the model follows each row of a source that loops. */
+        final boolean tracks;
         final Record[] rec = new Record[4];
         final boolean[] mapE = new boolean[4];
         final boolean[] cutE = new boolean[4];
@@ -852,6 +865,7 @@ final class Ticked {
             this.length = length;
             this.mapped = core.mapped();
             this.defers = core.defers();
+            this.tracks = defers && (song.effects & Columns.DEFERS) != 0;
             for (int e = 0; e < 4; e++) {
                 // before its first start a timer is stopped at place 0,
                 // its count unknown, FPH 0 (ymxr_minit)
@@ -1267,22 +1281,39 @@ final class Ticked {
             }
         }
 
-        /** A start of source s with the control byte k below 0xE0, a row
-         *  of pass 3b where s plays once, of one to three columns, counted
-         *  or not: the gap (ETAKES, ymxr_mtakes). Under MARK_LOOP a start
-         *  of a source that loops makes the mark 0. */
+        /** A start of source s with the control byte k below 0xE0, the gap
+         *  (ETAKES, ymxr_mtakes): a row of pass 3b where s plays once,
+         *  where s is a square or a source of one row after a source that
+         *  plays once, and in a tune that defers a start where s is any
+         *  source but copy from frame. Another start after a source that
+         *  loops makes the mark 0. */
         void gapStart(int e, int s, int k, long n) {
             Source source = song.sources[s];
-            if (k >= 0xE0 || rec[e].mark == 0) {
+            Record r = rec[e];
+            if (k >= 0xE0 || r.mark == 0) {
                 return;
             }
-            if (source == null || source.columns() == null || source.repeat() != source.rows()) {
-                if (rec[e].mark == MARK_LOOP) {
-                    rec[e].mark = 0;
+            if (source == null || source.columns() == null
+                    || source.repeat() != source.rows() && !tracks
+                            && (loops(r) || !small(source))) {
+                if (loops(r)) {
+                    r.mark = 0;
                 }
                 return;
             }
             timerRow(e, ROW_START | ((k & 0x80) != 0 ? k & 0xE0 : 0), n);
+        }
+
+        /** Whether the model counts the place of a source that loops. */
+        static boolean loops(Record r) {
+            return r.mark == MARK_LOOP || r.mark == MARK_LROW || r.mark == MARK_LSWITCH;
+        }
+
+        /** A square or a source of one row: one column, at most two rows,
+         *  repeating to row 0 and not counted. */
+        static boolean small(Source source) {
+            return source.columns() != null && source.columns().length == 1
+                    && !source.counted() && source.repeat() == 0 && source.rows() <= 2;
         }
 
         /** Row F of the running cut and the row that stops the timer
@@ -1320,12 +1351,11 @@ final class Ticked {
          *  tick in FPH and FPHF, in 1 / 65,536 of a cycle, and the row
          *  that tick reads in FHALT; where it is stopped, the count in
          *  FPH and the place in FHALT. The mark is then MARK_ROW until
-         *  the pass of frame n + 1; another source's start and every
-         *  mark other than 1, 3 and those of a stopped timer leave the
-         *  mark 0. MARK_LOOP counts as mark 1 at a start of a source
-         *  that plays once, its place folded into the loop past the
-         *  first pass; at a row without such a start it leaves the mark
-         *  0. */
+         *  the pass of frame n + 1; another source's start leaves the
+         *  mark 0. MARK_LOOP counts as mark 1 and MARK_LROW as mark 3,
+         *  the place folded into the loop past the first pass, at a start
+         *  and in a tune that defers one at every row; another row leaves
+         *  the mark 0. After a switch the timer counts from the anchor. */
         void at(int e, int flags, long n) {
             Record r = rec[e];
             int m = r.mark & 0xFF;
@@ -1359,22 +1389,36 @@ final class Ticked {
             long j;
             long o;
             long[] loop = {};
-            if (m == MARK_LOOP) {
-                if ((flags & ROW_START) == 0) {
+            boolean looped = loops(r);
+            boolean after = m == SWITCHED || m == MARK_LSWITCH;
+            if (looped && !after && (flags & ROW_START) == 0 && !tracks) {
+                r.mark = 0;
+                return;
+            }
+            if (looped || after && (r.mark & MARK_DONE) == 0) {
+                long key = (long) r.sel << 16 | r.count;
+                if ((r.sel & 7) == 0) {
                     r.mark = 0;
                     return;
                 }
-                long key = (long) r.sel << 16 | r.count;
                 if (key != r.key) {
-                    if ((r.sel & 7) == 0) {
-                        r.mark = 0;
-                        return;
-                    }
                     r.key = key;
                     r.period = periodOf(r);
                 }
-                p = r.shape >= 4 && r.shape != SQUARE ? last(r)[0] : 0;
+            }
+            if (looped) {
                 loop = end(r);
+            }
+            if (after) {
+                if ((r.mark & MARK_DONE) != 0) {
+                    r.key = r.count;
+                }
+                r.fstart = r.as + 1;
+                p = r.ar;
+                j = (looped ? loop[0] : early ? stopFrom(r, p, last(r)[1]) : last(r)[1]) - p + 1;
+                o = Math.round(r.ao * 65536);
+            } else if (m == MARK_LOOP) {
+                p = r.shape >= 4 && r.shape != SQUARE ? last(r)[0] : 0;
                 j = loop[0] - p + 1;
                 o = 0;
             } else if (m == 1) {
@@ -1390,9 +1434,9 @@ final class Ticked {
                 p = fl[0];
                 j = fl[1] - p + 1;
                 o = 0;
-            } else if (m == 3) {
+            } else if (m == 3 || m == MARK_LROW) {
                 j = -r.fstop;
-                p = last(r)[1] - j + 1;
+                p = firstRow(r);
                 o = r.fph * 65536 + r.fphf;
             } else {
                 r.mark = 0;
@@ -1407,7 +1451,7 @@ final class Ticked {
                 long t = (long) r.period * 65536;
                 long y = ra * length - o;
                 long k = y <= 0 || t == 0 ? 0 : (y - 1) / t;
-                if (y <= 0 || k < j || m == MARK_LOOP) {
+                if (y <= 0 || k < j || looped) {
                     long phi = (k + 1) * t - y;
                     r.fph = phi >> 16;
                     r.fphf = (int) (phi & 0xFFFF);
@@ -1421,6 +1465,14 @@ final class Ticked {
             int count = (int) (r.key & 0xFF);
             r.fph = count == 0 ? 256 : count;
             atRow(r, 0);
+        }
+
+        /** The row the first tick of the following of r reads, from a row
+         *  or a resolve (ymxr_mrow1): on the counted shapes the row the cut
+         *  or the source ends at less J, plus 1, and otherwise the row's,
+         *  since a marker before the last row can stop the timer. */
+        long firstRow(Record r) {
+            return r.shape >= 4 && r.shape != SQUARE ? last(r)[1] + r.fstop + 1 : r.place;
         }
 
         /** The record at a row of pass 3b, {@code counting} 1 where the
@@ -1439,7 +1491,9 @@ final class Ticked {
          *  SPEC.md 4.3: the stop, the reset or the select, the count, then
          *  the place. A counting timer has mark 3 from the row's frame,
          *  O = phi - T, J the rows from the place to the row that stops
-         *  the timer, and the halt; a stopped timer has MARK_STOP, the
+         *  the timer, and the halt; on a source that loops it has
+         *  MARK_LROW, J the rows from the place to the end of the pass,
+         *  and no halt; a stopped timer has MARK_STOP, the
          *  count in FPH and the place in FHALT. Before the first start,
          *  source 0, the timer stays stopped at its place; a row that
          *  starts it there, or a select that starts a stopped timer at a
@@ -1527,7 +1581,9 @@ final class Ticked {
                 r.fhalt = place;
                 return;
             }
-            long j = (early ? stopFrom(r, place, fl[1]) : fl[1]) - place + 1;
+            boolean once = song.playsOnce(r.first);
+            long j = (early && once ? stopFrom(r, place, fl[1]) : fl[1]) - place + 1;
+            r.place = place;
             int t = PRESCALER[sel] * count;
             r.period = t;
             r.fph = w - t;
@@ -1535,6 +1591,10 @@ final class Ticked {
             r.fstart = n;
             r.key = (long) r.sel << 16 | r.count;
             r.fstop = -j;
+            if (!once) {
+                r.mark = MARK_LROW;
+                return;
+            }
             long d = (j - 1) * t;
             long q;
             if (d >= 1L << 32) {
@@ -1659,34 +1719,47 @@ final class Ticked {
         }
 
         /** A recut of a source the model follows, listed (ymxr_bfol); a
-         *  recut of a source that loops makes the mark 0. */
+         *  recut of a source that loops is a row of pass 3b in a tune that
+         *  defers a start, and makes the mark 0 in another. */
         void follow(int e, long n) {
             Record r = rec[e];
-            if (r.mark == MARK_LOOP) {
+            if (loops(r)) {
+                if (tracks) {
+                    timerRow(e, 0, n);
+                    if (r.mark == MARK_ROW) {
+                        return;
+                    }
+                }
                 r.mark = 0;
                 r.fstop = -1;
+                r.aok = false;
                 return;
             }
             if ((r.mark != 1 && r.mark != 3 && r.mark != SWITCHED) || r.first != r.from) {
                 return;
             }
+            if (r.mark == SWITCHED) {
+                // from the anchor: frame AS + 1, AO, and AR complemented
+                long o = Math.round(r.ao * 65536);
+                r.fstart = r.as + 1;
+                r.fph = o >> 16;
+                r.fphf = (int) (o & 0xFFFF);
+                r.fstop = ~r.ar;
+                r.xr = 0xFF;
+            }
             long d = day(r, n);
             if (d > 65535) {
                 r.mark = 0;
                 r.fstop = -1;
+                r.aok = false;
                 return;
             }
             if (r.mark == 1) {
                 r.xr = r.shape >= 4 && r.shape != SQUARE ? r.crun : 0;
                 r.fph = 0;
                 r.fphf = 0;
-            } else if (r.mark == SWITCHED) {
-                r.fph = 0;
-                r.fphf = 0;
             } else if (r.mark == 3) {
-                long end = r.crun != 0 ? song.cuts[r.crun - 1][1] : song.rowsOf(r.first) - 1;
-                long p0 = end + r.fstop + 1;
-                r.fstop = ~p0;
+                r.fstop = ~firstRow(r);
                 r.xr = 0xFF;
             }
             r.mark = RECUTS;
@@ -1960,6 +2033,10 @@ final class Ticked {
                 if ((v & 7) == 0) {
                     return false;
                 }
+                if ((r.mark == 3 || r.mark == MARK_LROW) && r.first == r.from) {
+                    // the anchor out of the following (ymxr_manch)
+                    r.aok = true;
+                }
                 r.acount = r.count;
             }
             r.count = count != 0 || (k & 0x10) != 0 ? count : r.count;
@@ -2140,13 +2217,16 @@ final class Ticked {
                 r.period = t;
                 r.key = -1;
             }
-            if (!song.playsOnce(r.first) || r.shape == SQUARE || r.shape == 1) {
+            r.ao = ao;
+            r.ar = place;
+            if (!song.playsOnce(r.first)) {
+                r.from = r.first;
+                r.mark = MARK_LSWITCH;
                 return;
             }
-            int rows = song.rowsOf(r.first);
-            long end = rows - 1;
-            if (early && 0 <= r.shape && r.shape <= 3) {
-                end = rowsTo(r, rows - 1);
+            long end = song.rowsOf(r.first) - 1;
+            if (early) {
+                end = stopFrom(r, place, end);
             }
             if (place > end) {
                 return;
