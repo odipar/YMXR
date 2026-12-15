@@ -142,6 +142,15 @@
 .e\~:
                 .endm
 
+; The same of a stop (buffer.S, ymxr_mtstop).
+                .macro  ETSTOP  fx
+                tst.b   \fx+FX_MARK(a0)
+                beq.s   .e\~
+                lea     \fx(a0),a3
+                bsr.w   ymxr_mtstop
+.e\~:
+                .endm
+
 ; The same where the row sets the control column, d2: its bits 7 to 5
 ; the flags (ymxr_mtakek). With the lookup one test of FX_MARK serves
 ; every row without a start, and ymxr_mtakek resolves a start the model
@@ -154,6 +163,13 @@
                 .endif
                 tst.b   \fx+FX_MARK(a0)
                 beq.s   .e\~
+                .if     YMXR_MAP
+                tst.b   d2
+                bmi.s   .s\~
+                cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
+                bne.s   .e\~
+.s\~:
+                .endif
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtakek
 .e\~:

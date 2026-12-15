@@ -139,7 +139,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_rstop:
                 .if     YMXR_BUFFERED
                 .if     YMXR_DEFER
-                sf      \fx+FX_AOK(a0)          ; a start below sets it again
+                sf      \fx+FX_AOK(a0)          ; an arming derives it
                 .endif
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
                 .else
@@ -784,7 +784,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; model has not read first, for the running cut (buffer.S, ymxr_mat).
 ; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
 ; reset sets it at _sel, after its stop at _rstop.
-                ETAKE   \fx,ROW_STOP
+                ETSTOP  \fx
                 clr.b   \fx+FX_SELECT(a0)
                 .else
                 andi.b  #\keep,\ctrl.w          ; select 0: the timer stops

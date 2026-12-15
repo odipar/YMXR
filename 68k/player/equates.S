@@ -433,6 +433,12 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; of the pass, FX_RLIM the place complemented, and FX_FHALT unused.
 ; MARK_LSWITCH is a source that loops after the switch of a deferred start,
 ; which the anchor below follows (ymxr_mperf).
+; A stop adds MARK_LATE to the mark of a following on a counting timer:
+; the record keeps the following, FX_FHALT is the frame of the stop and
+; FX_ROWF the select before it, until a later row resolves the stop to
+; MARK_STOP (buffer.S, ymxr_mtstop and ymxr_mlate). A row that resets the
+; timer and the place of a source that loops, on an effect that defers a
+; start, makes the mark MARK_LOOP as a start does (ymxr_mtakek).
 ; Bit 3 is set in these three marks alone. On an effect that defers a
 ; start, FX_DEFERS, every row on such a source is a row of pass 3b; on
 ; another a row that writes the timer without a start, a start of another
@@ -448,6 +454,7 @@ MARK_LOOP       equ     8
 MARK_LROW       equ     9
 MARK_LSWITCH    equ     10
 MARK_DONE       equ     $10
+MARK_LATE       equ     $20
 ROW_START       equ     8
 ROW_COUNT       equ     $10
 ROW_STOP        equ     2
@@ -468,15 +475,15 @@ FX_RQ           equ     FX_MODEL+24
                 .if     YMXR_DEFER
 ; Rule 4 of stage 4 (#473; buffer.S, ymxr_mpf): a deferred start
 ; continues the phase of the running source. The anchor is the phase of
-; the source the running handler reads, set at a start whose row resets
-; the timer and the place (bits 7, 6 and 5) and at the switch: the frame
-; FX_AS; the offset FX_AO in MFP cycles from that frame's play call of
-; tick 0, a period before the tick that reads row FX_AR; and FX_AOK set
-; while the phase is known. A row of pass 3b clears FX_AOK, and an arming
-; after it derives the anchor from the following of the timer
-; (ymxr_manch). The arming keeps the count and the
-; select of the running timer in FX_AC and FX_ASEL, and the start's
-; control byte in FX_ACTL. The next advance computes FX_PD, the offset
+; the source the running handler reads: the frame FX_AS; the offset FX_AO
+; in MFP cycles from that frame's play call of tick 0, a period before
+; the tick that reads row FX_AR; and FX_AOK set while the record has
+; those three. The switch and a recut alone of a source that loops set
+; them (ymxr_mperf, ymxr_mrecut); a start and a row of pass 3b clear
+; FX_AOK, and an arming after one derives them from the following of the
+; timer (ymxr_manch). The arming keeps the count and the select of the
+; running timer in FX_AC and FX_ASEL, and the start's control byte in
+; FX_ACTL. The next advance computes FX_PD, the offset
 ; from frame FX_AS of the tick that reads the last row of the running
 ; source, and FX_PF, the first frame whose play call comes after that
 ; tick, the frame of the switch. FX_PENDING is $80 from the arming to
@@ -484,9 +491,9 @@ FX_RQ           equ     FX_MODEL+24
 ; switch and the start stays pending; the pass of frame FX_PF makes the
 ; record the armed start's and clears FX_PENDING (buffer.S, ymxr_mperf).
 ; FX_APASS is the effect's pass count (WS_NPASS) after tick 0, modulo
-; 256: 0 at a start that sets the anchor and at the switch, which set the
-; count to 0, and the passes that end at the ticks an anchor's move
-; passes over added (ymxr_mpfs).
+; 256: 0 at a start that resets the timer and the place and at the
+; switch, which set the count to 0, and the passes that end at the ticks
+; an anchor's move passes over added (ymxr_mpfs).
                 .if     YMXR_MAP
 FX_AS           equ     FX_ANCHOR
 FX_AO           equ     FX_ANCHOR+4
