@@ -144,7 +144,9 @@
 
 ; The same of a stop (buffer.S, ymxr_mtstop).
                 .macro  ETSTOP  fx
-                tst.b   \fx+FX_MARK(a0)
+                move.b  \fx+FX_MARK(a0),d0
+                beq.s   .e\~
+                cmp.b   #MARK_STOP,d0
                 beq.s   .e\~
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtstop

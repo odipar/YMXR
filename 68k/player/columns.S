@@ -123,13 +123,16 @@ k\{col}:
 ; The frame value of register \rn, in \dn, to the register's immediate
 ; (copy.S, ymxr_cptr): the value of the move.l of the handler of copy from
 ; frame that writes the register, or ymxr_cspare. a5 clobbered. The
-; buffered player appends the write to the frame's code (buffer.S,
-; ymxr_bcput); d4, d5 and a5 clobbered.
+; buffered player appends the write to the frame's code where the
+; register has an owner (buffer.S, ymxr_bcput); d4, d5 and a5 clobbered.
                 .macro  CPUT    rn,dn
                 .if     YMXR_BUFFERED
+                move.b  ymxr_cown+\rn(pc),d5    ; its owner
+                beq.s   .co\~
                 move.b  \dn,d4
                 moveq   #\rn,d5
                 bsr.w   ymxr_bcput
+.co\~:
                 .else
                 movea.l \rn*4+ymxr_cptr(pc),a5
                 move.b  \dn,(a5)

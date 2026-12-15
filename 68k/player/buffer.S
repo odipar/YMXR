@@ -1181,11 +1181,8 @@ ymxr_mtake:     cmp.b   #MARK_ROW,FX_MARK(a3)
 ; start that resets the timer and the place replaces the record. A stop
 ; of a stopped timer leaves the record as it is; a list of recuts and a
 ; row of the same frame go on at ymxr_mtake. d0 clobbered.
-ymxr_mtstop:    move.b  FX_MARK(a3),d0
-                cmp.b   #MARK_LSWITCH,d0        ; halted, or stopped before
+ymxr_mtstop:    cmp.b   #MARK_LSWITCH,d0        ; halted, or stopped before
                 bhi.s   .back                   ; this row
-                cmp.b   #MARK_STOP,d0
-                beq.s   .back
                 cmp.b   #MARK_ROW,d0
                 beq.s   .row
                 .if     YMXR_MAP
@@ -5584,7 +5581,6 @@ ymxr_afv:       dcb.b   14,0
 ymxr_bcput:     move.l  d6,-(sp)
                 lea     ymxr_cown(pc),a5
                 move.b  (a5,d5.w),d6            ; the owner, the effect plus 1
-                beq.s   .out
                 subq.b  #1,d6
                 btst    d6,ymxr_xon(pc)
                 beq.s   .out                    ; its vector elsewhere
@@ -5613,6 +5609,8 @@ ymxr_bcput:     move.l  d6,-(sp)
                 .macro  BCSOME  i,vector
                 st      WS_CDIRTY(a0)
                 .if     YMXR_DEFER&YMXR_MAP
+                tst.b   WS_XPEND(a0)            ; every bit clear
+                beq.s   .xp\~
                 move.b  WS_FX+(\i*FX_SIZE)+FX_PENDING(a0),d2
                 beq.s   .xc\~                   ; switched, or none armed
                 addq.b  #2,d2                   ; $FE
@@ -5650,22 +5648,18 @@ ymxr_bcfx:      dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3   ; each record past
                                                         ; WS_FX
 ; One column's values of a start of copy from frame (ymxr_bcopystart),
 ; those of EWDATA (emits.S) where the loop cell is the place at row 0:
-; the register the map names for the slot, then the column's place, a4
-; and FV_STRIDE bytes a column, as the place and as the loop cell, and
-; into the effect's record. a2 the target's row of the map, a5 the
+; the register the map names for the slot, then the place of the column
+; of its number, a4 and FV_STRIDE bytes a column (ymxr_bc14), as the place
+; and as the loop cell, and into the effect's record. a2 the target's row of the map, a5 the
 ; handler, a3 the record; d4 and d5 clobbered.
                 .if     FV_STRIDE<>14
-                .error  "BCDATA multiplies by 14 as 16 less 2"
+                .error  "ymxr_bcopystart reads a column each 14 bytes"
                 .endif
                 .macro  BCDATA  ptr,first,at
                 move.b  \at(a2),d4              ; the register it selects
                 move.w  d4,(a6)+
                 moveq   #0,d5
-                move.b  \at+1(a2),d5            ; the column this slot writes,
-                move.w  d5,d4                   ; 14 bytes a column from
-                lsl.w   #4,d5                   ; column 0: 16 times it less
-                add.w   d4,d4                   ; 2 times it
-                sub.w   d4,d5
+                move.b  ymxr_bc14(pc,d4.w),d5   ; its column's offset
                 add.l   a4,d5                   ; the place at row 0, kept for
                 move.l  d5,\first(a3)           ; the place's reset
                 .if     YMXR_PCREL
@@ -5720,9 +5714,7 @@ ymxr_bcopystart:
                 move.l  d0,FX_ROWS(a3)          ; R, one row
                 sf      FX_BLOOK(a3)
                 lea     ymxr_fv(pc),a4          ; row 0 of the column of each
-                move.l  a4,d0                   ; register, the loop cell
-                moveq   #FV_STRIDE,d1           ; a column a frame value apart
-                moveq   #0,d5
+                moveq   #0,d5                   ; register, the loop cell
                 move.b  FX_TARGET(a3),d5
                 cmp.w   #14,d5
                 bcc.s   .wide
@@ -5758,9 +5750,8 @@ ymxr_bcopystart:
 ; A target of several registers: the counted handler of its columns, a
 ; column the register of the map at its frame value (copy.S, ymxr_wcopy).
 .wide:          move.w  d5,d4
-                sub.w   #14,d4
                 lsl.w   #3,d4
-                lea     ymxr_wcopy(pc),a2
+                lea     ymxr_wcopy-(14*8)(pc),a2
                 adda.w  d4,a2                   ; the target's row of the map
                 move.b  (a2),FX_BSEL(a3)        ; and its first register
                 cmp.b   #20,d5                  ; setEnvelope: two registers
@@ -5783,6 +5774,8 @@ ymxr_bcopystart:
                 .endif
                 move.b  #6,FX_SHAPE(a3)
                 bra.s   .last
+ymxr_bc14       equ     *                       ; 14 times 0 to 13
+                dc.b    0,14,28,42,56,70,84,98,112,126,140,154,168,182
 .two:           lea     ymxr_at_envelope(pc),a5 ; setTone, setNoise and
                 BCINST                          ; setEnvelope
                 move.l  a5,(a6)+

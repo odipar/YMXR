@@ -491,6 +491,15 @@ ymxr_cregs:     move.l  a6,-(sp)
                 .endif
                 move.w  ymxr_cmask-ymxr_fv(a6),d3
                 bra.w   ymxr_csteps
+                .if     YMXR_BUFFERED
+; The columns less 1 of the handler of each FX_SHAPE, 0 to SHAPE_SYNCED,
+; and -1 for a source of one row.
+ymxr_ccols:     dc.b    0,-1,1,2,0,1,2,0,1,2,1
+                .even
+                .if     SHAPE_SYNCED<>10
+                .error  "ymxr_ccols ends at SHAPE_SYNCED"
+                .endif
+                .endif
 ymxr_cread:     sf      WS_CDIRTY(a0)
                 moveq   #0,d3
                 lea     WS_FX+FX_SIZE+FX_SIZE+FX_SIZE(a0),a4    ; effect 3's
@@ -499,32 +508,41 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
 .fx:            btst    d4,WS_EFFECTS(a0)
                 beq.s   .next
                 .if     YMXR_BUFFERED
-                .if     YMXR_MAP
-                cmp.b   #MARK_RECUTS,FX_MARK(a4)
-                bne.s   .sel
-                movea.l a4,a3                   ; the recuts it lists
-                bsr.w   ymxr_bres               ; resolved (buffer.S)
+                movea.l a4,a3
 .sel:
-                .endif
                 .if     YMXR_DEFER
-                move.b  FX_SELECT(a4),d5        ; the select, 0 where stopped,
-                tst.b   FX_PENDING(a4)          ; and where a start is pending
-                beq.s   .run                    ; the running timer's
-                move.b  FX_ASEL(a4),d5
-.run:           tst.b   d5
-                .else
-                tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
+                move.w  FX_PENDING(a4),d5       ; and FX_MARK, the low byte
+                cmp.w   #$100,d5
+                bcc.s   .pend
                 .endif
+                tst.b   FX_SELECT(a4)           ; the select, 0 where stopped
                 beq.s   .next
                 tst.b   6(a5)                   ; the mask, 0 where the timer
                 beq.s   .next                   ; is unclaimed
+                .if     YMXR_DEFER
+                cmp.b   #MARK_RECUTS,d5
+                .else
+                cmp.b   #MARK_RECUTS,FX_MARK(a4)
+                .endif
+                bne.s   .rec
+                bsr.w   ymxr_bres               ; the recuts it lists resolved
+                bra.s   .sel                    ; (buffer.S)
+                .if     YMXR_DEFER
+.pend:          cmp.b   #MARK_RECUTS,d5         ; a start pending: the running
+                bne.s   .asel                   ; timer's select
+                bsr.w   ymxr_bres
+.asel:          tst.b   FX_ASEL(a4)
+                beq.s   .next
+                tst.b   6(a5)
+                beq.s   .next
+                .endif
                 .else
                 movea.w 2(a5),a3                ; the timer's control register
                 move.b  (a3),d5
                 and.b   6(a5),d5                ; its select, 0 where stopped
                 beq.s   .next
-                .endif
                 movea.l a4,a3
+                .endif
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a4)
                 beq.s   .rec
@@ -535,7 +553,18 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 bne.s   .rec
                 lea     ARMOFF(a4),a3           ; the start a tick performed
                 .endif
-.rec:           move.b  FX_SHAPE(a3),d5         ; the handler's columns: 0, 4
+.rec:
+                .if     YMXR_BUFFERED
+                moveq   #0,d5                   ; the handler's columns less
+                move.b  FX_SHAPE(a3),d5         ; 1, below 0 for a square and
+                bmi.s   .next                   ; a source of one row, which
+                move.b  ymxr_ccols(pc,d5.w),d5  ; are never copy from frame
+                beq.s   .one
+                bmi.s   .next
+                subq.b  #1,d5
+                beq.s   .two
+                .else
+                move.b  FX_SHAPE(a3),d5         ; the handler's columns: 0, 4
                 beq.s   .one                    ; and 7 one, 2, 5 and 8 two, 3,
                 cmp.b   #4,d5                   ; 6 and 9 three, the counted
                 beq.s   .one                    ; ones under a cut among them;
@@ -547,16 +576,13 @@ ymxr_cread:     sf      WS_CDIRTY(a0)
                 beq.s   .two
                 cmp.b   #8,d5
                 beq.s   .two
-                .if     YMXR_BUFFERED
-                cmp.b   #SHAPE_SYNCED,d5
-                beq.s   .two
-                .endif
                 cmp.b   #3,d5
                 beq.s   .three
                 cmp.b   #6,d5
                 beq.s   .three
                 cmp.b   #9,d5
                 bne.s   .next
+                .endif
 .three:         move.l  FX_FIRST3(a3),d5
                 bsr.w   ymxr_cbit
 .two:           move.l  FX_FIRST2(a3),d5
