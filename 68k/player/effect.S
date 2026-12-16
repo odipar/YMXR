@@ -765,12 +765,18 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_pend
                 bra.w   \{tick}_stop
 ; a row that leaves the source column unset leaves a pending start
-; pending, and reads the record a switch has made
+; pending, and reads the record a switch has made; the buffered player's
+; model reads the row's control byte (buffer.S, ymxr_mprow)
 \{tick}_retune: tst.b   \fx+FX_PENDING(a0)
                 beq.w   \{tick}_rate
+                .if     YMXR_BUFFERED
+                lea     \fx(a0),a3
+                bsr.w   ymxr_mprow
+                .else
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 moveq   #0,d5
                 bsr.w   ymxr_pend
+                .endif
                 bra.w   \{tick}_rate
                 EENDPIECE defer,_1,\fx
                 .endif

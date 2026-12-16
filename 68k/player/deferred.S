@@ -38,6 +38,7 @@ ymxr_pend:      add.w   d4,d4
                 lsr.w   #3,d4
                 move.l  a5,(a6)+
                 clr.b   FX_PENDING(a3)
+                sf      FX_ARATE(a3)
                 .if     YMXR_MAP
                 bclr    d4,WS_XPEND(a0)         ; dropped (ymxr_bcxon)
                 .endif
@@ -91,10 +92,15 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 bsr.w   ymxr_manch              ; the anchor, and the running
                 move.b  FX_COUNT(a3),FX_AC(a3)  ; rate, for the model
                 move.b  d5,FX_ASEL(a3)          ; (buffer.S, ymxr_mpf)
+                tst.b   FX_ARATE(a3)            ; the record's count another
+                beq.s   .rate                   ; than the running timer's,
+                move.b  FX_KEY+2(a3),FX_AC(a3)  ; which FX_KEY has
+.rate:
                 move.w  #BANK,d4                ; the bank the running
                 sub.w   FX_BBANK(a3),d4         ; handler is not in
                 move.w  d4,FX_ABANK(a3)
 .live:          move.b  d2,FX_ACTL(a3)
+                move.b  #1,FX_ARATE(a3)         ; the record's rate the start's
                 .if     YMXR_MAP
                 bset    d6,WS_XPEND(a0)         ; armed (buffer.S, ymxr_bcxon)
                 move.b  FX_MAP(a3),FX_AMAP(a3)

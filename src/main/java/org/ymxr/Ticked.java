@@ -830,6 +830,16 @@ final class Ticked {
         double ao;
         long ar;
         int acount;
+        /** The count of the pending start, once a row has written the
+         *  running timer's rate. */
+        int acn;
+        /** Whose rate {@code sel} and {@code count} are: 0 the running
+         *  timer's, 1 the pending start's, and -1 from a row that writes
+         *  the rate while the start is pending, where {@code acn} is the
+         *  start's count. At the switch it stays -1, with {@code count}
+         *  the count the row kept and {@code key} the running rate, until
+         *  a later row writes the count (equates.S, FX_ARATE). */
+        int arate;
         /** The row the first tick of a following from a row reads. */
         long place;
     }
@@ -1276,7 +1286,7 @@ final class Ticked {
          *  its following (emits.S, ECOUNT). */
         boolean again(int e, int count) {
             Record r = rec[e];
-            return r.count == count && r.sel != 0 && r.pending == 0;
+            return r.count == count && r.sel != 0 && r.arate == 0;
         }
 
         /** A row of pass 3b that sets the control column k: its bits 7 to
@@ -1401,7 +1411,7 @@ final class Ticked {
                 r.mark = 0;
                 return;
             }
-            if (looped || after && (r.mark & MARK_DONE) == 0) {
+            if (r.arate == 0 && (looped || after && (r.mark & MARK_DONE) == 0)) {
                 long key = (long) r.sel << 16 | r.count;
                 if ((r.sel & 7) == 0) {
                     r.mark = 0;
@@ -1416,7 +1426,7 @@ final class Ticked {
                 loop = end(r);
             }
             if (after) {
-                if ((r.mark & MARK_DONE) != 0) {
+                if ((r.mark & MARK_DONE) != 0 && r.arate == 0) {
                     r.key = r.count;
                 }
                 r.fstart = r.as + 1;
@@ -1505,6 +1515,22 @@ final class Ticked {
          *  starts it there, or a select that starts a stopped timer at a
          *  count no row has written, FPH 0, ends the following. */
         void fresh(Record r, long n) {
+            if (r.arate == 0) {
+                following(r, n);
+            } else if ((r.rowf & (0x40 | ROW_COUNT)) != 0) {
+                following(r, n);
+                r.arate = 0;
+            } else {
+                // the record's count is another than the running timer's
+                // (ymxr_mnewr)
+                int kept = r.count;
+                r.count = (int) (r.key & 0xFF);
+                following(r, n);
+                r.count = kept;
+            }
+        }
+
+        private void following(Record r, long n) {
             int f = r.rowf;
             r.mark = 0;
             if (r.first != r.from && (f & ROW_START) == 0) {
@@ -1877,12 +1903,9 @@ final class Ticked {
                 if (count != 0) {
                     if (!again(e, count)) {
                         ecount(e, n);
-                        timerRow(e, ROW_COUNT, n);
+                        countRow(e, n);
                     }
-                    if (defers && r.count != count) {
-                        r.aok = false;
-                    }
-                    r.count = count;
+                    count(r, count);
                 }
                 return;
             }
@@ -1973,15 +1996,18 @@ final class Ticked {
                     }
                     read(e);
                 }
-                if (defer && r.pending != 0) {
-                    pend(e, false);
+                if (defer && r.pending != 0 && (k & 0x80) != 0) {
+                    pendRow(r);
+                    if ((k & 7) == 0) {
+                        r.pending = 0xFE;
+                    }
                 }
                 ecount(e, n);
                 controlRow(e, k, n);
             }
             if ((k & 0x80) != 0) {
                 if ((k & 0x40) != 0) {
-                    r.count = count != 0 || (k & 0x10) != 0 ? count : r.count;
+                    count(r, count != 0 || (k & 0x10) != 0 ? count : r.count);
                 } else {
                     if (defers) {
                         r.aok = false;
@@ -1990,18 +2016,46 @@ final class Ticked {
                         if (r.mark == MARK_ROW) {
                             r.rowf |= ROW_COUNT;
                         }
-                        r.count = count;
+                        count(r, count);
                     }
                 }
                 select(e, k & 7, k, n);
             } else if (count != 0) {
                 if (!again(e, count)) {
-                    timerRow(e, ROW_COUNT, n);
+                    countRow(e, n);
                 }
-                if (defers && r.count != count) {
-                    r.aok = false;
-                }
-                r.count = count;
+                count(r, count);
+            }
+        }
+
+        /** A count the row writes without a control byte, other than the
+         *  one the counting timer reloads (emits.S, ECOUNT). */
+        void countRow(int e, long n) {
+            Record r = rec[e];
+            if (r.pending != 0) {
+                pendRow(r);
+                return;
+            }
+            timerRow(e, ROW_COUNT, n);
+            r.aok = false;
+        }
+
+        /** The count the row writes: the running timer's where a start is
+         *  pending. */
+        void count(Record r, int count) {
+            r.count = count;
+            if (r.pending != 0) {
+                r.acount = count;
+            }
+        }
+
+        /** A row that writes the running timer's rate while a start is
+         *  pending, before its writes: the record keeps the count of the
+         *  start (ymxr_mprow). */
+        void pendRow(Record r) {
+            if (r.arate >= 0) {
+                r.acn = r.count;
+                r.arate = -1;
             }
         }
 
@@ -2024,6 +2078,7 @@ final class Ticked {
             if (drop) {
                 rec[e].pending = 0;
                 rec[e].armed = null;
+                rec[e].arate = 0;
                 if (mapped) {
                     xpend &= ~(1 << e);
                 }
@@ -2049,8 +2104,9 @@ final class Ticked {
                     // the anchor out of the following (ymxr_manch)
                     r.aok = true;
                 }
-                r.acount = r.count;
+                r.acount = r.arate == 0 ? r.count : (int) (r.key & 0xFF);
             }
+            r.arate = 1;
             r.count = count != 0 || (k & 0x10) != 0 ? count : r.count;
             write(e, k & 7);
             if (mapped) {
@@ -2214,6 +2270,15 @@ final class Ticked {
             r.armed = null;
             r.mark = 0;
             dirty = true;
+            int kept = r.count;
+            boolean rate = r.arate < 0;
+            r.arate = 0;
+            if (rate) {
+                // a row wrote the rate while the start was pending, whose
+                // count and select are the start's (ymxr_mperfr)
+                r.count = r.acn;
+                r.sel = a.control() & 7;
+            }
             if ((r.sel & 7) == 0) {
                 r.aok = false;
                 return;
@@ -2229,6 +2294,12 @@ final class Ticked {
                 r.period = t;
                 r.key = -1;
             }
+            if (rate) {
+                r.period = t;
+                r.key = (long) r.sel << 16 | r.count;
+                r.count = kept;
+                r.arate = -1;
+            }
             r.ao = ao;
             r.ar = place;
             if (!song.playsOnce(r.first)) {
@@ -2236,7 +2307,7 @@ final class Ticked {
                 r.mark = MARK_LSWITCH;
                 return;
             }
-            long end = song.rowsOf(r.first) - 1;
+            long end = last(r)[1];
             if (early) {
                 end = stopFrom(r, place, end);
             }

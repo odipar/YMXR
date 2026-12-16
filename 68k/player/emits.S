@@ -136,21 +136,23 @@
 ; A count the row writes without a control byte, d1, on the record \fx. A
 ; counting timer that reloads this count already keeps its ticks, and the
 ; record its following: the select is other than 0 and the count is the
-; record's, with the start in the record and none pending. Every other
-; count is a row of pass 3b, and one other than the record's clears the
-; anchor of rule 4 (buffer.S, ymxr_mpf). a3 and d0 clobbered.
+; record's, with FX_ARATE 0, the record's rate the running timer's. Every
+; other count is a row of pass 3b, or with a start pending a row of
+; ymxr_mprow, and clears the anchor of rule 4 (buffer.S, ymxr_mtcount).
+; a3 and d0 clobbered.
                 .macro  ECOUNT  fx
                 .if     YMXR_DEFER
                 cmp.b   \fx+FX_COUNT(a0),d1
                 bne.s   .new\~
                 tst.b   \fx+FX_SELECT(a0)
-                beq.s   .row\~
-                tst.b   \fx+FX_PENDING(a0)
+                beq.s   .new\~
+                tst.b   \fx+FX_ARATE(a0)
                 beq.s   .on\~
-                bra.s   .row\~
-.new\~:         sf      \fx+FX_AOK(a0)
-.row\~:         tst.b   \fx+FX_MARK(a0)
-                beq.s   .on\~
+.new\~:         tst.w   \fx+FX_PENDING(a0)      ; and FX_MARK, the low byte
+                bne.s   .row\~
+                sf      \fx+FX_AOK(a0)
+                bra.s   .on\~
+.row\~:
                 .else
                 tst.b   \fx+FX_MARK(a0)
                 beq.s   .on\~

@@ -93,6 +93,10 @@ const gapFirst = 11
 var deferredRowReads = []int{563, 563, 563, 563, 751, 563, 751, 563, 563, 751, 563, 751,
 	938, 564}
 
+// pendingRowReads is the rig's reads of a select in n1 to n5, rows that
+// write the timer while a deferred start is pending.
+var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250}
+
 // markerReads is the rig's reads of a select in e1 to e8, a marker before
 // the last row of the fall.
 var markerReads = []int{0, 0, 0, 0, 500, 500, 376, 751}
@@ -406,6 +410,27 @@ func TestADeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 			len(run.Otherwise) != 0 {
 			t.Errorf("d%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), deferredRowReads[i])
+		}
+	}
+}
+
+// A row that writes the running timer's count or select while a deferred
+// start is pending (SPEC.md 4.8), the rows after its switch, and a switch
+// to a cut's rows: the model keeps the count of the start apart from the
+// running timer's, ends a source that plays once at the cut's last row, and
+// answers each read as the timer.
+func TestARowWhileAStartIsPendingHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
+	t *testing.T) {
+	tunes := tickedTunes(t, "pending-rows.json")
+	if len(tunes) != len(pendingRowReads) {
+		t.Fatalf("%d tunes of n1 to n5", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if !tickedCore(tune).Defers || run.Reads != pendingRowReads[i] ||
+			len(run.Otherwise) != 0 {
+			t.Errorf("n%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), pendingRowReads[i])
 		}
 	}
 }
