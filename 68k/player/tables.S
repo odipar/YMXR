@@ -117,6 +117,33 @@ ymxr_wide:      dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
                 AT      envelope,ymxr_env
                 AT      countedthree,ymxr_cwide
                 ENDPIECE several_3
+                .if     YMXR_MAP
+; The targets of several registers as copy from frame reads them: a
+; register and the column of copy from frame that writes it, which is the
+; register, FV_STRIDE bytes a column, one slot a column and eight bytes a
+; target, from target 14, in the order of ymxr_wide.
+; The table is in copy.S, and on the buffered core here, within a word of
+; ymxr_lwmap: ymxr_copylook (copy.S) writes the distance there as a word.
+                .macro  WCOPY
+ymxr_wcopy      equ     *
+                dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
+                dc.b    2,2,  3,3,  0,0,  0,0   ; 15 setToneB:     R2 R3
+                dc.b    4,4,  5,5,  0,0,  0,0   ; 16 setToneC:     R4 R5
+                dc.b    0,0,  8,8,  1,1,  0,0   ; 17 setVoiceA:    R0 R1 R8
+                dc.b    2,2,  9,9,  3,3,  0,0   ; 18 setVoiceB:    R2 R3 R9
+                dc.b    4,4, 10,10, 5,5,  0,0   ; 19 setVoiceC:    R4 R5 R10
+                dc.b   11,11, 12,12, 0,0, 0,0   ; 20 setEnvelope:  R11 R12
+                dc.b   11,11, 12,12, 13,13, 0,0 ; 21 setBuzzer:    R11 R12 R13
+                dc.b    8,8,  6,6,  0,0,  0,0   ; 22 setNoiseA:    R6 R8
+                dc.b    9,9,  6,6,  0,0,  0,0   ; 23 setNoiseB:    R6 R9
+                dc.b   10,10, 6,6,  0,0,  0,0   ; 24 setNoiseC:    R6 R10
+                .endm
+                .if     YMXR_BUFFERED
+                PIECE   copy_5
+                WCOPY
+                ENDPIECE copy_5
+                .endif
+                .endif
 ; The handler of a target of a sync, a piece of its kind's block.
                 PIECE   synced_2
                 AT      synced,ymxr_syn
