@@ -79,6 +79,13 @@ program: 0 for a subtune that runs no effect, 506 MFP cycles for one
 that syncs a voice, and 102 for any other, the most the start moved on a
 VBL and a Timer C host.
 
+The model has the rows of a frame at the frame's start. A play call that
+comes late, or a timer whose ticks come early or late, can put a tick on
+the other side of a row than the model has it. Where the row writes the
+effect of that timer, the model is a tick off on the effect until a
+start at the frame resets the timer and the place. A deferred start
+before then can begin at another tick than the plain player's.
+
 The model follows the timer of a source that plays once from its start
 and from each row after it that changes the timer: a row that sets the
 control column or a count, a stop, and a start whose row leaves the

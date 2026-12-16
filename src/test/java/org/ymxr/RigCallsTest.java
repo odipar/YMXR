@@ -663,6 +663,34 @@ final class RigCallsTest {
         });
     }
 
+    /** The rig's three tunes of a play call that comes at the tick of a
+     *  switch, its late_calls: in the first the rows after the switch read
+     *  the timer that tick started; in the second the call comes after a
+     *  tick the model has after the row, and the run ends there
+     *  (buffered.md); in the third the row starts that timer again. The
+     *  first and the third run go on to their last frame. */
+    @TestFactory
+    Stream<DynamicTest> theRigFollowsTheTimersOfALateCall() {
+        return played(List.of(
+                List.of("a-count-after-a-deferred-start-that-resets-the-timer-at-a-late-call"),
+                List.of("a-count-past-a-tick-that-comes-before-a-late-call"),
+                List.of("a-start-past-a-tick-that-comes-before-a-late-call")), "", tune -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer",
+                    "-neara102", "-frames120", "-j1"));
+            argv.addAll(tune);
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            int ended = argv.getLast().contains("a-count-past") ? 1 : 0;
+            assertTrue(said.startsWith("0\n")
+                            && said.contains(": 1 tunes, 0 left out")
+                            && Pattern.compile("[1-9][0-9]* of them latched").matcher(said).find()
+                            && said.contains(" " + ended + " runs ended there"),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not follow the timers:\n" + said);
+        });
+    }
+
     /** The rig's tunes of a row that drops a pending deferred start
      *  (ym/ticked/dropped-starts.json), with the ticks fired: the buffered
      *  player performs every later deferred start as the player without the

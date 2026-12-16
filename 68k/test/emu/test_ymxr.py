@@ -3630,6 +3630,46 @@ def near_switches():
     return _NEAR_SWITCHES
 
 
+_LATE_CALLS = []
+
+
+def late_calls():
+    """Three tunes for a call that comes at the tick of a switch, under
+    -neara, as (title, tune file) in a list. A deferred start of Timer A
+    resets the timer and the place, and has its switch 96 cycles past the
+    play call of the second row after it. In the first tune the row after
+    the switch sets another count, against the timer the latched tick
+    started. In the second a row of Timer D sets another count in the frame
+    of the switch, where a tick of Timer D comes 48 cycles past the play
+    call: a call at the switch's tick comes after that tick, the model has
+    the row before it, and the run ends there (NearModel.slip). In the
+    third that row starts a source that plays once and resets the timer and
+    the place: the tick is the last of the source before it."""
+    if _LATE_CALLS:
+        return _LATE_CALLS
+
+    def start(source, target, tr, pr, deferred=0):
+        return ("start", source, target, 200, 82, tr, pr, deferred)
+    rate = ("retune", 200, 83, 0, 0)
+    sources = [("six", [1, 2, 3, 4, 5, 6], 0), ("six two", [10, 11, 12, 13, 14, 15], 0),
+               ("once", [15, 14, 13, 12, 11, 10, 9, 8], None)]
+    switches, late, again = {}, {}, {}
+    for k in range(0, 36, 6):
+        switches.update({k: start(1, 8, 1, 1), k + 1: start(2, 8, 1, 1, 1)})
+        late.update({k + 1: start(1, 10, 1, 1), k + 2: rate})
+        again.update({k + 1: start(3, 10, 1, 1), k + 2: start(3, 10, 1, 1)})
+    for title, timers in (
+            ("a count after a deferred start that resets the timer at a late call",
+             {"A": {**switches, **{k + 3: rate for k in range(0, 36, 6)}}}),
+            ("a count past a tick that comes before a late call", {"A": switches, "D": late}),
+            ("a start past a tick that comes before a late call", {"A": switches, "D": again})):
+        used = sources if "start past" in title else sources[:2]
+        at, version = built(re.sub(r"[^a-z0-9]+", "-", title),
+                            effects_tune(title, 36, used, timers))
+        assert version == WRITTEN, "%s: ymxs-to-ymxr wrote version %d" % (title, version)
+        _LATE_CALLS.append((title, at))
+    return _LATE_CALLS
+
 
 def pending_rows():
     """The tunes of ym/ticked/pending-rows.json, as (title, tune file) in a
@@ -10873,10 +10913,10 @@ def buffered_names(args, wide, swept=False):
     with -corpus a spread of the corpus after them. With -map, the fixtures
     of mapped_tunes, the twins of UNDEFERRED, the tune of fallback_tune and
     the fixtures of copy_cases, of near_starts, of near_switches, of
-    pending_rows, of dropped_starts and of cut_cases, a deferring one's twin, after them;
-    where swept is set, the tunes of sweep_cases after those. A name that
-    is not a path selects the one of the made tunes of that file name, with
-    or without .ymxr."""
+    late_calls, of pending_rows, of dropped_starts and of cut_cases, a
+    deferring one's twin, after them; where swept is set, the tunes of
+    sweep_cases after those. A name that is not a path selects the one of
+    the made tunes of that file name, with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -10889,6 +10929,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in copy_cases()]
         made += [at for _, at in near_starts()]
         made += [at for _, at in near_switches()]
+        made += [at for _, at in late_calls()]
         made += [at for _, at in pending_rows()]
         made += [at for _, at in dropped_starts()]
         cuts = cut_cases()
@@ -12725,8 +12766,8 @@ class NearModel(TickModel):
         self.G = G * 65536
         self.late = late                # the odd frames' calls G / 2 late
         self.calm = set()               # the frames whose call comes on time
-        self.ends = {}                  # by frame, by effect, past the last
-                                        # tick of the effect its call performs
+        self.ends = {}                  # by frame, by effect, the call, or
+                                        # past the last tick it performs
         self.clock = 0                  # the play call the timers' times are from
         self.times = [[] for _ in range(4)]     # the halts since the last check
         self.late_halts = 0
@@ -12754,7 +12795,8 @@ class NearModel(TickModel):
         it before. The model's ticks are the timer's less its shift, against
         f times L; SLACK is the fraction the anchor drops at a change of the
         prescaler. From that row the model counts one tick more or one less
-        than the timer, so its next event of e is a tick off."""
+        than the timer, so its next event of e is a tick off, until a start
+        at the frame resets the timer and the place."""
         row, ticked, t = self.row_of(f), self.ticked, self.timers
         self.ticked = {}
         for e in range(4) if row is not None else ():
@@ -12762,7 +12804,10 @@ class NearModel(TickModel):
             if not any(row[c:c + 4]) and not (self.tune.cut_at is not None
                                               and row[self.tune.cut_at + e]):
                 continue
-            past = self.lateness(f) - self.shift[e] / 65536.0
+            if row[c + 1] > 0x80 and row[c + 2] & 0xE8 == 0xE0:
+                self.slipped = [x for x in self.slipped if x[1] != e]
+                continue
+            past = self.lateness(f) + at - self.shift[e] / 65536.0
             if past > 0 and ticked.get(e, past + SLACK) < past + SLACK \
                     or past < 0 and t.live(e) and t.phase[e] - at < SLACK - past:
                 self.slipped.append((f, e))
@@ -14090,7 +14135,8 @@ def near_runs(names):
     effect, its timer's next tick within G, and the frame without an
     arming's tick kept, has that tick latched: the ticks before it fire on
     both machines, the call comes at the tick, at level 6, and A drops and
-    runs it; the plain machine has the tick before its call. Without
+    runs it; the plain machine has the tick before its call. A frame with a
+    tick before that one on an effect of an arming keeps its call. Without
     -neara the first such frame is called at level 6, the event to come.
 
     Where the frame's row writes the effect's timer or vector, or the frame
@@ -14312,7 +14358,8 @@ def near_runs(names):
                     gone += 1
                     e = acting[0][1]
                     if acts and gone % 2 == 0 and len(acting) == 1 and not kept \
-                            and tb.live(e) and tb.phase[e] < G and tr.phase[e] == tb.phase[e]:
+                            and tb.live(e) and tb.phase[e] < G and tr.phase[e] == tb.phase[e] \
+                            and not any(tb.live(i) and tb.phase[i] < tb.phase[e] for i in armt):
                         latched, at, sr = e, tb.phase[e], 0x2600
                     elif not level6 and not acts:
                         level6, sr = True, 0x2600
@@ -14330,7 +14377,8 @@ def near_runs(names):
                     one.interrupt(TIMER[i]["vector"])
                     other.interrupt(TIMER[i]["vector"])
                     ticks += 1
-                    fired[i] += 1
+                    into[i] += 1
+                    model.ticked[i] = at - tb.now
                     n["before"] += 1
                     if (one.psg, one.mfp) != (other.psg, other.mfp):
                         wrote = "frame %d, a tick of effect %d before the latched tick: %r" \
@@ -14344,7 +14392,9 @@ def near_runs(names):
                 # the plain machine's ticks of each event, the first latched
                 event_psg, event_mfp, later, last = [], [], {}, {}
                 halts, runs_all = {}, 0
-                moved = {}                  # by effect, a switch whose writes the call makes
+                # by effect, the tick of a switch whose writes the call
+                # makes: from the test, or the latched tick at its time
+                moved = {}
                 for k, e, v in acting:
                     runs, time = 0, 0.0
                     # the last cycle of the event's tick: G past the call,
@@ -14382,9 +14432,9 @@ def near_runs(names):
                         # makes come past the call
                         last[e] = at if k == "s" and v else max(last.get(e, 0.0), time)
                         event_psg += one.psg
-                        if k == "s" and v and not to_come(one, k, e):
+                        if k == "s" and (v or latched == e) and not to_come(one, k, e):
                             moved[e] = time
-                            n["once"] += 1
+                            n["once"] += v
                         if k == "s" and not v and not to_come(one, k, e) \
                                 and not (latched == e and runs == 1):
                             later[e] = timer_writes(e, one.mfp)
@@ -14444,7 +14494,10 @@ def near_runs(names):
                 for e, time in halts.items():
                     if model.times[e]:
                         model.times[e][-1] = model.clock + int(round(time * 65536))
-                model.ends[frame] = {e: int(t * 65536) + 1 for e, t in last.items()}
+                # the frame's ticks begin at its call, and past the last
+                # tick of an effect the call performs
+                model.ends[frame] = {e: max(int(at * 65536), int(last.get(e, -1) * 65536) + 1)
+                                     for e in range(4)}
                 if fired_was is not None and not wrote:
                     wrote = model.check(frame - 1, fired_was)
                 if wrote:
