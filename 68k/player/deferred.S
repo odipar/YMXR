@@ -60,8 +60,9 @@ ymxr_afx:       dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3
 ; above does, into the window below. d1 the count column, d2 the control
 ; byte, d3 the source, d4 the effect. Z where the start is pending; NZ
 ; where the model's timer is stopped, with the source in d1 for a start
-; at the frame. d0, d3 to d5 and a3 to a5 clobbered; a2 kept, and a6
-; past the code appended.
+; at the frame and FX_AOK clear: the timer can have halted after a
+; switch, whose anchor the record has. d0, d3 to d5 and a3 to a5
+; clobbered; a2 kept, and a6 past the code appended.
 ;
 ; With the lookup the arming captures the row's mapping and cut, as the
 ; frame above does. A square and a source of one row through a
@@ -426,7 +427,8 @@ ymxr_armdone    equ     *
 .done:          movem.l (sp)+,d3/d6-d7/a1
                 moveq   #0,d0
                 rts
-.stopped:       movem.l (sp)+,d3/d6-d7/a1
+.stopped:       sf      FX_AOK(a3)              ; an arming derives it
+                movem.l (sp)+,d3/d6-d7/a1
                 move.w  d3,d1                   ; the source
                 moveq   #1,d0
                 rts

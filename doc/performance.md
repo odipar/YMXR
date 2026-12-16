@@ -1282,7 +1282,7 @@ a value, cut a source, copy from frame and sync a voice, on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 268 | 1,026 | 1,836 | 4,984 |
+| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 268 | 1,026 | 1,837 | 4,984 |
 | mapped | -defer -map | 3,000 | 2,295 | 6,292 | 407 | 1,628 | 2,649 | 7,808 |
 | cut | -defer -map | 3,000 | 1,981 | 2,784 | 384 | 556 | 2,346 | 3,410 |
 | cuts | -defer -map | 3,000 | 3,367 | 5,400 | 554 | 1,114 | 4,165 | 6,254 |
@@ -1302,7 +1302,7 @@ two calls together past the bound:
 
 | tune | on average | at most |
 |---|---|---|
-| deferred | 95 | 20 |
+| deferred | 96 | 20 |
 | mapped | within | 223 |
 | cuts | 144 | within |
 | copy-from-frame | 8 | within |
