@@ -247,35 +247,55 @@ final class Ticked {
     }
 
     /**
-     * The warnings of {@code sndh}, an SNDH file the tool wrote around
-     * {@code tuneFiles} with the claims {@code fill} fills in, its core
-     * linked where {@code link} is set; with {@code prg} the program
-     * around it, whose stub writes the frame's length. Empty where the
-     * core is not buffered. A subtune of an SNDH file plays at L0 of its
-     * rate; in a program the stub writes L: the VBL's from the VBL, the
-     * field at 34 from Timer C on a stub of one rate, L0 on a stub of
-     * several rates, and both of the first two where {@code -pal} leaves
-     * the clock to the display (BINARIES.md 4.11).
+     * The warnings of {@code sndh}, an SNDH file; with {@code prg} the
+     * program around it, whose stub writes the frame's length. The subtunes,
+     * their claims and the core's paths are read from the file. Empty where
+     * the core is not buffered, and where a subtune does not read. A subtune
+     * of an SNDH file plays at L0 of its rate; in a program the stub writes
+     * L: the VBL's from the VBL, the field at 34 from Timer C on a stub of
+     * one rate, L0 on a stub of several rates, and both of the first two
+     * where {@code -pal} leaves the clock to the display (BINARIES.md 4.11).
      */
-    static List<String> warnings(byte[] sndh, List<byte[]> tuneFiles, Claims.Fill fill,
-                                 boolean link, byte @Nullable [] prg) {
+    static List<String> warnings(byte[] sndh, byte @Nullable [] prg) {
         int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
         int flags = Tune.getWord(sndh, at + Sndh.CORE_FLAGS_AT);
         if ((flags & Sndh.CORE_BUFFERED) == 0) {
             return List.of();
         }
-        boolean mapped = (flags & Sndh.CORE_MAP) != 0;
-        boolean defers = (flags & Sndh.CORE_DEFER) != 0;
         List<TuneFile> tunes = new ArrayList<>();
-        for (byte[] file : tuneFiles) {
-            tunes.add(Sndh.filled(TuneFile.read(file), fill));
-        }
-        Core core = link ? Core.linked(mapped, defers, tunes) : Core.carried(mapped, defers);
         List<long[]> lengths = new ArrayList<>();
-        for (TuneFile tune : tunes) {
-            lengths.add(lengths(tune.frameRate(), prg));
+        Core core;
+        try {
+            int table = at + Tune.getLong(sndh, at + Sndh.CORE_TABLE_AT);
+            for (int i = 0; i < Tune.getWord(sndh, table); i++) {
+                TuneFile tune = Bound.read(sndh,
+                        (long) at + Tune.getLong(sndh, table + 2 + 4 * i));
+                tunes.add(tune);
+                lengths.add(lengths(tune.frameRate(), prg));
+            }
+            core = core(sndh, at, flags, tunes);
+        } catch (IllegalArgumentException | IllegalStateException
+                | IndexOutOfBoundsException unread) {
+            return List.of();
         }
         return warnings(tunes, lengths, core);
+    }
+
+    /** The core at {@code at} of {@code sndh}: as carried where its bytes
+     *  past the descriptor are those of the carried core of its flags word,
+     *  and otherwise linked for {@code tunes}. The SNDH writer fills in the
+     *  descriptor's offsets. */
+    static Core core(byte[] sndh, int at, int flags, List<TuneFile> tunes) {
+        boolean mapped = (flags & Sndh.CORE_MAP) != 0;
+        boolean defers = (flags & Sndh.CORE_DEFER) != 0;
+        byte[] carried = Binaries.core((flags & Sndh.CORE_MONITOR) != 0,
+                (flags & Sndh.CORE_LEAN) != 0, (flags & Sndh.CORE_PCREL) != 0, defers, mapped,
+                (flags & Sndh.CORE_CALLBACKS) != 0, true);
+        int from = Sndh.CORE_PAGES_AT + 4;
+        return at + carried.length <= sndh.length
+                && Arrays.equals(sndh, at + from, at + carried.length,
+                        carried, from, carried.length)
+                ? Core.carried(mapped, defers) : Core.linked(mapped, defers, tunes);
     }
 
     /** The lengths a frame of a subtune at {@code rate} may have, in

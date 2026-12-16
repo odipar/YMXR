@@ -35,6 +35,7 @@ package sndh
 // Ticked is the same model.
 
 import (
+	"bytes"
 	"fmt"
 	"math"
 	"math/bits"
@@ -43,6 +44,7 @@ import (
 
 	"github.com/odipar/dtx/go/dtx"
 
+	"github.com/odipar/ymxr/go/binaries"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
@@ -246,42 +248,58 @@ func TickedWarnings(tunes []ymxr.File, lengths [][]int64, core TickedCore) []str
 	return out
 }
 
-// Warnings is the warnings of file, an SNDH file a tool wrote around
-// tuneFiles with the claims fill fills in, its core linked where link is
-// set; with prg the program around it, whose stub writes the frame's
-// length. Empty where the core is not buffered. A subtune of an SNDH file
-// plays at L0 of its rate; in a program the stub writes L: the VBL's from
-// the VBL, the field at 34 from Timer C on a stub of one rate, L0 on a
-// stub of several rates, and both of the first two where -pal leaves the
-// clock to the display (BINARIES.md 4.11).
-func Warnings(file []byte, tuneFiles [][]byte, fill ymxr.Fill, link bool, prg []byte) ([]string, error) {
+// Warnings is the warnings of file, an SNDH file; with prg the program
+// around it, whose stub writes the frame's length. The subtunes, their
+// claims and the core's paths are read from the file. Empty where the core
+// is not buffered, and an error where a subtune does not read. A subtune of
+// an SNDH file plays at L0 of its rate; in a program the stub writes L: the
+// VBL's from the VBL, the field at 34 from Timer C on a stub of one rate,
+// L0 on a stub of several rates, and both of the first two where -pal
+// leaves the clock to the display (BINARIES.md 4.11).
+func Warnings(file, prg []byte) ([]string, error) {
 	at := CoreAt(file, even(ymxr.GetWord(file, 2)+2))
 	flags := ymxr.GetWord(file, at+CoreFlagsAt)
 	if flags&CoreBuffered == 0 {
 		return nil, nil
 	}
-	mapped := flags&coreMap != 0
-	defers := flags&coreDefer != 0
-	var tunes []ymxr.File
-	for _, one := range tuneFiles {
-		tune, err := ymxr.Read(one)
-		if err == nil {
-			tune, err = ymxr.Filled(tune, fill)
-		}
+	table := at + ymxr.GetLong(file, at+coreTableAt)
+	if table+2 > len(file) || table+2+4*ymxr.GetWord(file, table) > len(file) {
+		return nil, fmt.Errorf("the subtune table at %d is outside the file", table)
+	}
+	tunes := make([]ymxr.File, ymxr.GetWord(file, table))
+	lengths := make([][]int64, len(tunes))
+	for i := range tunes {
+		tune, err := ReadBound(file, at+ymxr.GetLong(file, table+2+4*i))
 		if err != nil {
 			return nil, err
 		}
-		tunes = append(tunes, tune)
-	}
-	core := CarriedCore(mapped, defers)
-	if link {
-		core = LinkedCore(mapped, defers, tunes)
-	}
-	lengths := make([][]int64, len(tunes))
-	for i, tune := range tunes {
+		tunes[i] = tune
 		lengths[i] = frameLengths(tune.FrameRate, prg)
 	}
+	core, err := coreOf(file, at, flags, tunes)
+	if err != nil {
+		return nil, err
+	}
 	return TickedWarnings(tunes, lengths, core), nil
+}
+
+// coreOf is the core at at of file: as carried where its bytes past the
+// descriptor are those of the carried core of its flags word, and otherwise
+// linked for tunes. The SNDH writer fills in the descriptor's offsets.
+func coreOf(file []byte, at, flags int, tunes []ymxr.File) (TickedCore, error) {
+	mapped := flags&coreMap != 0
+	defers := flags&coreDefer != 0
+	carried, err := binaries.Read(binaries.Named(flags&coreMonitor != 0, flags&coreLean != 0,
+		flags&corePcrel != 0, defers, mapped, flags&CoreCallbacks != 0, true))
+	if err != nil {
+		return TickedCore{}, err
+	}
+	from := CorePagesAt + 4
+	if at+len(carried) <= len(file) &&
+		bytes.Equal(file[at+from:at+len(carried)], carried[from:]) {
+		return CarriedCore(mapped, defers), nil
+	}
+	return LinkedCore(mapped, defers, tunes), nil
 }
 
 // frameLengths is the lengths a frame of a subtune at rate may have, in

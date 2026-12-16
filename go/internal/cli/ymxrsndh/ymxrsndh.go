@@ -33,7 +33,7 @@ func Main() {
 		read = TunesOfFiles(t, files)
 	}
 	out := Linked(t, options, read, said)
-	flags.Warn(t, out, read.Tunes, options, nil)
+	flags.Warn(t, out, nil)
 	t.Report(report.Count(len(out), "byte", "bytes") + ", " +
 		report.Count(len(read.Tunes), "subtune", "subtunes"))
 	t.WriteBytes(out)

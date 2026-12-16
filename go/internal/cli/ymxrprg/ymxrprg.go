@@ -48,7 +48,6 @@ func Main() {
 		one = read
 	}
 	var file []byte
-	var read ymxrsndh.Tunes
 	if one != nil && !ymxrsndh.IsTunes(one) {
 		for _, flag := range args {
 			if (!strings.HasPrefix(flag, "-r") || flags.Restores(flag)) &&
@@ -59,6 +58,7 @@ func Main() {
 		}
 		file = one
 	} else {
+		var read ymxrsndh.Tunes
 		if len(files) == 0 {
 			read = ymxrsndh.TunesOf(t, one)
 		} else {
@@ -74,9 +74,7 @@ func Main() {
 		t.Wrong(tool.Wrong, err.Error())
 	}
 	made(said, file, prg, rows, asked)
-	if read.Tunes != nil {
-		flags.Warn(t, file, read.Tunes, options, prg)
-	}
+	flags.Warn(t, file, prg)
 	rowed := "until a key stops it"
 	if rows != 0 {
 		rowed = report.Count(rows, "row", "rows")

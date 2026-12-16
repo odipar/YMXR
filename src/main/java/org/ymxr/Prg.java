@@ -716,7 +716,6 @@ final class Prg {
             }
         }
         byte[] sndh;
-        Sndh.@Nullable Tunes read = null;
         if (one != null && !Sndh.tunes(one)) {
             for (String flag : flags) {
                 if ((!flag.startsWith("-r") || Sndh.restores(flag))
@@ -728,9 +727,9 @@ final class Prg {
             }
             sndh = one;
         } else {
-            read = files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one))
-                    : Sndh.tunes(tool, files);
-            sndh = Sndh.linked(tool, call, read, report);
+            sndh = Sndh.linked(tool, call,
+                    files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one))
+                            : Sndh.tunes(tool, files), report);
         }
         byte[] prg;
         try {
@@ -739,10 +738,7 @@ final class Prg {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
         made(report, sndh, prg, rows, asked);
-        if (read != null) {
-            Ticked.print("ymxr-prg", Ticked.warnings(sndh, read.tunes(), call.fill(),
-                    call.link(), prg));
-        }
+        Ticked.print("ymxr-prg", Ticked.warnings(sndh, prg));
         tool.report(Report.count(prg.length, "byte", "bytes") + ", "
                 + (rows == 0 ? "until a key stops it" : Report.count(rows, "row", "rows")));
         Out.write(tool, prg);

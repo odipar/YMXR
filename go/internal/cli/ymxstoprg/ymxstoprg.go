@@ -37,8 +37,7 @@ func Run(plain dtx.Packer) {
 	pal := flags.PalOf(t, args)
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
-	made := flags.MadeWithPacker(t, multi, args, said, plain)
-	file := made.File
+	file := flags.SndhWithPacker(t, multi, args, said, plain)
 	prg, err := sndh.ProgramPAL(file, rows, flags.AskedOf(t, args), pal)
 	if err == nil {
 		prg, err = sndh.Filled(prg, file, flags.FillOfRing(t, args))
@@ -51,7 +50,7 @@ func Run(plain dtx.Packer) {
 		rowed = report.Count(rows, "row", "rows")
 	}
 	said.Row("the program", report.Count(len(prg), "byte", "bytes")+", "+rowed)
-	made.Warn(t, prg)
+	flags.Warn(t, file, prg)
 	t.WriteBytes(prg)
 	for _, note := range said.Unsaid() {
 		t.Note(note)

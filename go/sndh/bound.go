@@ -584,3 +584,78 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	}
 	return bound, nil
 }
+
+// ReadBound is the tune of the bound tune at at of file, an SNDH file or a
+// bound tune written alone: its rate, its effects, its claim list as the
+// file has it, its sources and its cuts, and its table unpacked from the
+// image (BINARIES.md 1.2). The version is the bound tune's. The packed
+// table and the transformations are left empty, and a tune file of version
+// 14 reads as one of version 13, whose rows are the same.
+//
+// It is an error where at is not a bound tune, or an offset or a table of
+// it is outside the file.
+func ReadBound(file []byte, at int) (ymxr.File, error) {
+	if at < 0 || at+BoundIndexAt+8 > len(file) ||
+		string(file[at:at+4]) != string(BoundMagic) {
+		return ymxr.File{}, fmt.Errorf("no bound tune at %d", at)
+	}
+	header := file[at:]
+	version := ymxr.GetWord(header, 4)
+	if version < ymxr.Oldest || version > ymxr.VersionCut {
+		return ymxr.File{}, fmt.Errorf("no bound tune at %d", at)
+	}
+	count := int(header[ymxr.CountAt])
+	index := at + BoundIndex(version)
+	if index+4*count > len(file) {
+		return ymxr.File{}, fmt.Errorf("the source index at %d is outside the file", index)
+	}
+	table, err := tableAt(file, at+signed(header, ImageAt)+ymxr.GetLong(header, BoundTableAt))
+	if err != nil {
+		return ymxr.File{}, err
+	}
+	tune := ymxr.File{Version: version, FrameRate: ymxr.GetWord(header, ymxr.FrameRateAt),
+		Effects: int(header[ymxr.EffectsAt]), Table: table}
+	for i := 0; i < count; i++ {
+		entry := ymxr.GetLong(file, index+4*i)
+		source, err := tableAt(file, at+entry&^ymxr.Counted)
+		if err != nil {
+			return ymxr.File{}, err
+		}
+		tune.Sources = append(tune.Sources, source)
+		tune.Counted = append(tune.Counted, entry&ymxr.Counted != 0)
+	}
+	if version == ymxr.VersionCut {
+		if tune.Cuts, err = ymxr.ReadCuts(file, at+signed(header, BoundCutsAt)); err != nil {
+			return ymxr.File{}, err
+		}
+	}
+	marks := header[SyncAt]
+	if marks&SyncMark != 0 {
+		tune.Effects |= ymxr.Syncs
+	}
+	if marks&LengthMark != 0 {
+		tune.Effects |= ymxr.Lengths
+	}
+	if marks&ClaimMark != 0 {
+		claims, err := ymxr.ReadClaims(file, index+4*count)
+		if err != nil {
+			return ymxr.File{}, err
+		}
+		tune = tune.WithClaims(claims)
+	}
+	return tune, nil
+}
+
+// tableAt is the table at at of file, which runs to the file's end or
+// short of it.
+func tableAt(file []byte, at int) (*dtx.Table, error) {
+	if at < 0 || at > len(file) {
+		return nil, fmt.Errorf("%d is outside the file", at)
+	}
+	return dtx.Read(file[at:])
+}
+
+// signed is the signed long at at of b.
+func signed(b []byte, at int) int {
+	return int(int32(ymxr.GetLong(b, at)))
+}

@@ -100,8 +100,10 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
             throw new IllegalArgumentException("not a YMXR file");
         }
         List<byte[]> transformations = maps ? transformations(file) : List.of();
-        List<Cut> cutList = cuts ? cuts(file) : List.of();
-        Claims claims = version == Tune.CLAIM ? claims(file) : Claims.NONE;
+        List<Cut> cutList = cuts ? cuts(file, Tune.getLong(file, Tune.CUTS_AT) & 0xFFFFFFFFL)
+                : List.of();
+        Claims claims = version == Tune.CLAIM
+                ? claims(file, Tune.getLong(file, Tune.CLAIMS_AT) & 0xFFFFFFFFL) : Claims.NONE;
         int index = Tune.indexAt(version);
         int count = file[Tune.COUNT_AT] & 0xFF;
         // SPEC.md 3.3.4: each offset of the header is read against the
@@ -201,14 +203,14 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
     }
 
     /**
-     * Reads the version 16 claim list in validation order: its first four
-     * bytes, the entries' bytes, the claims at init, then each entry in
-     * order, its effect, its change and its place after the entry before
-     * it (SPEC.md 3.3.4, 3.6).
+     * Reads the claim list at {@code at}, that of a tune file of version 16
+     * or of a bound tune, in validation order: its first four bytes, the
+     * entries' bytes, the claims at init, then each entry in order, its
+     * effect, its change and its place after the entry before it (SPEC.md
+     * 3.3.4, 3.6).
      */
-    private static Claims claims(byte[] file) {
-        long at = Tune.getLong(file, Tune.CLAIMS_AT) & 0xFFFFFFFFL;
-        if (at + Claims.HEAD > file.length) {
+    static Claims claims(byte[] file, long at) {
+        if (at < 0 || at + Claims.HEAD > file.length) {
             throw new IllegalArgumentException("the claim list at " + at
                     + " is outside the file");
         }
@@ -315,13 +317,12 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
     }
 
     /**
-     * Reads the version 11 cut index in validation order: the word U, its
-     * count, the 8U bytes after it, then each cut's two rows in number
-     * order (SPEC.md 3.3.4, 3.5).
+     * Reads the cut index at {@code at}, that of a tune file or of a bound
+     * tune, in validation order: the word U, its count, the 8U bytes after
+     * it, then each cut's two rows in number order (SPEC.md 3.3.4, 3.5).
      */
-    private static List<Cut> cuts(byte[] file) {
-        long at = Tune.getLong(file, Tune.CUTS_AT) & 0xFFFFFFFFL;
-        if (at + 2 > file.length) {
+    static List<Cut> cuts(byte[] file, long at) {
+        if (at < 0 || at + 2 > file.length) {
             throw new IllegalArgumentException("the cut index at " + at
                     + " is outside the file");
         }

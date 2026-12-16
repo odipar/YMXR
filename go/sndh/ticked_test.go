@@ -524,6 +524,125 @@ func TestTheWarningListsTheFramesOfEachTimer(t *testing.T) {
 	}
 }
 
+// w2, whose source halts between L0 of 88 Hz and the 28,000 MFP cycles of a
+// program's frame from Timer C: the model answers each read as the timer at
+// L0, and the remap's otherwise in the program.
+func TestAHaltBetweenTheTwoLengthsWarnsInTheProgramAlone(t *testing.T) {
+	files := tickedFiles(t, "lengths.json")
+	file, err := sndh.Of(files, sndh.Options{Title: "w2", Link: true, Buffered: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	said, err := sndh.Warnings(file, nil)
+	if err != nil || len(said) != 0 {
+		t.Errorf("the SNDH file: %q, %v", said, err)
+	}
+	prg, err := sndh.Program(file, 0, sndh.AskedChosen)
+	if err == nil {
+		prg, err = sndh.Filled(prg, file, -sndh.FillFrames)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	said, err = sndh.Warnings(file, prg)
+	if err != nil || len(said) != 1 ||
+		!strings.HasSuffix(said[0], "Timer A in frames 3, 15, 27, 39, 51 and 245 more") {
+		t.Errorf("the program: %q, %v", said, err)
+	}
+}
+
+// A subtune reads out of an SNDH file as its tune file (ReadBound): each
+// tune of the kit alone, and each set of ym/ticked, whose subtunes share an
+// image and sources, with the claims of a fill.
+func TestASubtuneReadsAsItsTuneFile(t *testing.T) {
+	fill := ymxr.Fill{Lazy: true, Gap: 50}
+	var sets [][][]byte
+	names, err := filepath.Glob("../../doc/conformance/tunes/*.ymxr")
+	if err != nil || len(names) < 28 {
+		t.Fatal(names, err)
+	}
+	for _, name := range names {
+		if filepath.Base(name) == "wrong-version.ymxr" {
+			continue
+		}
+		file, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sets = append(sets, [][]byte{file})
+	}
+	for _, name := range []string{"gaps.json", "copies.json", "deferred-rows.json"} {
+		sets = append(sets, tickedFiles(t, name))
+	}
+	for n, files := range sets {
+		file, err := sndh.Of(files, sndh.Options{Title: "a set", Link: n%2 == 0, Fill: fill,
+			Buffered: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		core := sndh.CoreAt(file, (ymxr.GetWord(file, 2)+3)&^1)
+		table := core + ymxr.GetLong(file, core+28)
+		for i, one := range files {
+			want, err := ymxr.Read(one)
+			if err == nil {
+				want, err = ymxr.Filled(want, fill)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := sndh.ReadBound(file, core+ymxr.GetLong(file, table+2+4*i))
+			if err != nil {
+				t.Fatalf("set %d, subtune %d: %v", n+1, i+1, err)
+			}
+			// the mark of version 14, and of an empty claim list, is left out
+			want.Effects &^= ymxr.Evens
+			want = want.WithClaims(want.Claims)
+			want.Version, want.Packed, want.Transformations = sndh.BoundVersion(want), nil, nil
+			if len(want.Claims.Entries) == 0 {
+				want.Claims.Entries, got.Claims.Entries = nil, nil
+			}
+			if len(want.Cuts) == 0 {
+				want.Cuts, got.Cuts = nil, nil
+			}
+			if len(want.Sources) == 0 {
+				want.Sources, got.Sources, want.Counted, got.Counted = nil, nil, nil, nil
+			}
+			if !reflect.DeepEqual(want, got) {
+				t.Errorf("set %d, subtune %d reads otherwise than its tune file", n+1, i+1)
+			}
+		}
+	}
+}
+
+// An SNDH file with a subtune that does not read is an error, which a tool
+// leaves without a warning: an offset of the subtune table past the file, a
+// bound tune without its magic, an image whose table has another magic than
+// DTX, and a file cut short past its core.
+func TestASubtuneThatDoesNotReadHasNoWarning(t *testing.T) {
+	file, err := sndh.Of(tickedFiles(t, "warned.json"), sndh.Options{Title: "w1", Link: true,
+		Buffered: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	core := sndh.CoreAt(file, (ymxr.GetWord(file, 2)+3)&^1)
+	table := core + ymxr.GetLong(file, core+28)
+	tune := core + ymxr.GetLong(file, table+2)
+	packed := tune + ymxr.GetLong(file, tune+sndh.ImageAt) +
+		ymxr.GetLong(file, tune+sndh.BoundTableAt)
+	for _, at := range []int{table, table + 2, tune, packed} {
+		broken := slices.Clone(file)
+		broken[at] = 0x7F
+		if said, err := sndh.Warnings(broken, nil); err == nil || len(said) != 0 {
+			t.Errorf("byte %d: %q, %v", at, said, err)
+		}
+	}
+	for end := table; end < packed+64; end++ {
+		if said, err := sndh.Warnings(file[:end], nil); err == nil || len(said) != 0 {
+			t.Errorf("%d bytes: %q, %v", end, said, err)
+		}
+	}
+}
+
 // An SNDH file warns on a buffered core alone.
 func TestAFileWarnsOnABufferedCoreAlone(t *testing.T) {
 	files := tickedFiles(t, "warned.json")
@@ -532,7 +651,7 @@ func TestAFileWarnsOnABufferedCoreAlone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		said, err := sndh.Warnings(file, files, ymxr.NoFill, true, nil)
+		said, err := sndh.Warnings(file, nil)
 		if err != nil {
 			t.Fatal(err)
 		}

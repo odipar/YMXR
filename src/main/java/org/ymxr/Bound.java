@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.dtx.Dtx;
 import org.dtx.Packager;
+import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -609,5 +610,66 @@ final class Bound {
             System.arraycopy(tables[i], 0, bound, sourceAt[i], tables[i].length);
         }
         return bound;
+    }
+
+    /**
+     * The tune of the bound tune at {@code at} of {@code file}, an SNDH file
+     * or a bound tune written alone: its rate, its effects, its claim list
+     * as the file has it, its sources and its cuts, and its table unpacked
+     * from the image (BINARIES.md 1.2). The version is the bound tune's.
+     * The packed table and the transformations are left empty, and a tune
+     * file of version 14 reads as one of version 13, whose rows are the
+     * same.
+     *
+     * @throws IllegalArgumentException where {@code at} is not a bound tune,
+     *     or an offset or a table of it is outside the file
+     */
+    static TuneFile read(byte[] file, long at) {
+        byte[] header = part(file, at, INDEX_AT + 8);
+        int version = header.length < INDEX_AT + 8 ? 0 : Tune.getWord(header, 4);
+        if (version < Tune.OLDEST || version > Tune.CUT
+                || !Arrays.equals(Arrays.copyOf(header, 4), MAGIC)) {
+            throw new IllegalArgumentException("no bound tune at " + at);
+        }
+        int count = header[Tune.COUNT_AT] & 0xFF;
+        byte[] index = part(file, at + indexAt(version), 4 * count);
+        if (index.length < 4 * count) {
+            throw new IllegalArgumentException("the source index at " + (at + indexAt(version))
+                    + " is outside the file");
+        }
+        Table table = Dtx.read(part(file, at + Tune.getLong(header, IMAGE_AT)
+                + (Tune.getLong(header, TABLE_AT) & 0xFFFFFFFFL), file.length));
+        List<Table> sources = new ArrayList<>();
+        List<Boolean> counted = new ArrayList<>();
+        for (int i = 0; i < count; i++) {
+            int entry = Tune.getLong(index, 4 * i);
+            long from = at + (entry & ~Tune.COUNTED);
+            Dtx.Header shape = Dtx.header(part(file, from, Dtx.HEADER));
+            // a column at most a byte past its values (DTX, SPEC.md 2.2)
+            sources.add(Dtx.read(part(file, from, shape.length()
+                    + (long) shape.columns() * (shape.rows() * (long) shape.width() + 1))));
+            counted.add((entry & Tune.COUNTED) != 0);
+        }
+        int marks = header[SYNC_AT];
+        boolean claims = (marks & CLAIM_MARK) != 0;
+        return new TuneFile(version, Tune.getWord(header, Tune.FRAME_RATE_AT),
+                header[Tune.EFFECTS_AT] & 0xFF
+                        | ((marks & SYNC_MARK) != 0 ? Columns.SYNCS : 0)
+                        | ((marks & LENGTH_MARK) != 0 ? Columns.LENGTHS : 0)
+                        | (claims ? Columns.CLAIMS : 0),
+                new byte[0], table, sources, counted, List.of(),
+                version == Tune.CUT
+                        ? TuneFile.cuts(file, at + Tune.getLong(header, CUTS_AT)) : List.of(),
+                claims ? TuneFile.claims(file, at + indexAt(version) + 4 * count)
+                        : Claims.NONE);
+    }
+
+    /** The {@code bytes} bytes of {@code file} at {@code at}, or those up to
+     *  its end where that is nearer. */
+    private static byte[] part(byte[] file, long at, long bytes) {
+        if (at < 0 || at > file.length) {
+            throw new IllegalArgumentException(at + " is outside the file");
+        }
+        return Arrays.copyOfRange(file, (int) at, (int) Math.min(file.length, at + bytes));
     }
 }

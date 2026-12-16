@@ -1260,7 +1260,7 @@ func Read(file []byte) (File, error) {
 	}
 	var cuts []Cut
 	if cutting {
-		read, err := readCuts(file)
+		read, err := ReadCuts(file, GetLong(file, CutsAt))
 		if err != nil {
 			return File{}, err
 		}
@@ -1268,7 +1268,7 @@ func Read(file []byte) (File, error) {
 	}
 	var claims Claims
 	if version == VersionClaim {
-		read, err := readClaims(file)
+		read, err := ReadClaims(file, GetLong(file, ClaimsAt))
 		if err != nil {
 			return File{}, err
 		}
@@ -1403,13 +1403,12 @@ func Read(file []byte) (File, error) {
 		Claims: claims}, nil
 }
 
-// readClaims reads the version 16 claim list in validation order: its
-// first four bytes, the entries' bytes, the claims at init, then each
-// entry in order, its effect, its change and its place after the entry
-// before it (SPEC.md 3.3.4, 3.6).
-func readClaims(file []byte) (Claims, error) {
-	at := GetLong(file, ClaimsAt)
-	if at+ClaimHead > len(file) {
+// ReadClaims reads the claim list at at, that of a tune file of version 16
+// or of a bound tune, in validation order: its first four bytes, the
+// entries' bytes, the claims at init, then each entry in order, its effect,
+// its change and its place after the entry before it (SPEC.md 3.3.4, 3.6).
+func ReadClaims(file []byte, at int) (Claims, error) {
+	if at < 0 || at+ClaimHead > len(file) {
 		return Claims{}, fmt.Errorf("the claim list at %d is outside the file", at)
 	}
 	n := GetWord(file, at)
@@ -1501,12 +1500,11 @@ func setOrClear(set bool) string {
 	return "clear"
 }
 
-// readCuts reads the version 11 cut index in validation order: the word
-// U, its count, the 8U bytes after it, then each cut's two rows in number
-// order (SPEC.md 3.3.4, 3.5).
-func readCuts(file []byte) ([]Cut, error) {
-	at := GetLong(file, CutsAt)
-	if at+2 > len(file) {
+// ReadCuts reads the cut index at at, that of a tune file or of a bound
+// tune, in validation order: the word U, its count, the 8U bytes after it,
+// then each cut's two rows in number order (SPEC.md 3.3.4, 3.5).
+func ReadCuts(file []byte, at int) ([]Cut, error) {
+	if at < 0 || at+2 > len(file) {
 		return nil, fmt.Errorf("the cut index at %d is outside the file", at)
 	}
 	count := GetWord(file, at)

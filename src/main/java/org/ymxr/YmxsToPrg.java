@@ -37,8 +37,7 @@ public final class YmxsToPrg {
         int ring = Prg.fill(tool, flags);
         boolean pal = Ymxs.pal(tool, flags);
         Multi multi = Ymxs.read(tool, files);
-        YmxsToSndh.Made made = YmxsToSndh.made(tool, multi, flags, report);
-        byte[] sndh = made.sndh();
+        byte[] sndh = YmxsToSndh.sndh(tool, multi, flags, report);
         byte[] program;
         try {
             program = Prg.filled(Prg.of(sndh, rows, Ymxs.asked(tool, flags), pal), sndh,
@@ -48,7 +47,7 @@ public final class YmxsToPrg {
         }
         report.row("the program", Report.count(program.length, "byte", "bytes") + ", "
                 + (rows == 0 ? "until a key stops it" : Report.count(rows, "row", "rows")));
-        Ticked.print("ymxs-to-prg", made.warnings(program));
+        Ticked.print("ymxs-to-prg", Ticked.warnings(sndh, program));
         Out.write(tool, program);
         for (String note : report.unsaid()) {
             System.err.println("  " + note);

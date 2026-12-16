@@ -1,5 +1,6 @@
 package org.ymxr;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -13,6 +14,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
+import org.dtx.Dtx;
+import org.dtx.Dtx1;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Text;
 import org.ymxs.YMXS.Multi;
@@ -118,13 +121,18 @@ final class TickedTest {
     /** The tune file of each structure of a file under ym/ticked, as
      *  {@code ymxs-to-ymxr} writes it. */
     private static List<byte[]> files(String name) throws IOException {
+        return files(name, Tune.DTX3);
+    }
+
+    /** The same, the table packed as {@code variant}. */
+    private static List<byte[]> files(String name, Tune.Variant variant) throws IOException {
         List<byte[]> out = new ArrayList<>();
         for (Multi multi : Text.readAll(Files.readString(TICKED.resolve(name)))) {
             for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
                 Report report = new Report(false);
                 Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, report));
                 out.add(Tune.write(made.columns(), made.sources(), made.rate(),
-                        YmToYmxr.UNIT, 1, Tune.CHOOSE, Tune.packers(Tune.DTX3, false, 0),
+                        YmToYmxr.UNIT, 1, Tune.CHOOSE, Tune.packers(variant, false, 0),
                         report, tune.title()).file());
             }
         }
@@ -235,6 +243,28 @@ final class TickedTest {
         Ticked.Run run = run(tunes.get(0));
         assertEquals(WARNED_READS, run.reads(), "w1: the reads");
         assertEquals(everyTwelfth(WARNED_FIRST), run.otherwise(), "w1");
+    }
+
+    /** w2, whose source halts between L0 of 88 Hz and the 28,000 MFP cycles
+     *  of a program's frame from Timer C: the model answers each read as the
+     *  timer at L0, and the remap's otherwise in the program. */
+    @Test
+    void aHaltBetweenTheTwoLengthsWarnsInTheProgramAlone() throws IOException {
+        List<byte[]> files = files("lengths.json");
+        assertEquals(1, files.size(), "w2");
+        TuneFile tune = TuneFile.read(files.get(0));
+        Ticked.Run run = run(tune);
+        assertEquals(WARNED_READS, run.reads(), "w2: the reads");
+        assertEquals(List.of(), run.otherwise(), "w2 at L0");
+        run = Ticked.run(tune, 28000L * 65536, core(tune), Ticked.FRAMES);
+        assertNotNull(run, "the model reads w2");
+        assertEquals(WARNED_READS, run.reads(), "w2: the reads of the program");
+        assertEquals(everyTwelfth(WARNED_FIRST), run.otherwise(), "w2 in the program");
+        byte[] sndh = buffered(files, true, Claims.Fill.NONE);
+        assertEquals(List.of(), Ticked.warnings(sndh, null), "the SNDH file");
+        byte[] prg = Prg.filled(Prg.of(sndh, 0, Sndh.Asked.CHOSEN, false), sndh, -4);
+        assertEquals(28000, Tune.getLong(prg, Prg.HEADER + Prg.STUB_LENGTH_AT));
+        assertEquals(1, Ticked.warnings(sndh, prg).size(), "the program");
     }
 
     /** A start of a source that plays once whose row leaves the place as
@@ -467,8 +497,110 @@ final class TickedTest {
                     buffered);
             byte[] sndh = Sndh.of(files, options);
             assertEquals(buffered ? 1 : 0,
-                    Ticked.warnings(sndh, files, Claims.Fill.NONE, true, null).size(),
+                    Ticked.warnings(sndh, null).size(),
                     buffered ? "the buffered core" : "the core without the ring");
+        }
+    }
+
+    /** The SNDH file of {@code files} on a buffered core. */
+    private static byte[] buffered(List<byte[]> files, boolean link, Claims.Fill fill) {
+        return Sndh.of(files, new Sndh.Options("a set", null, null, false, false,
+                Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, link, null, fill, false, true));
+    }
+
+    /** Whether each subtune of {@code sndh} reads as its tune file with the
+     *  claims {@code fill} fills in, and the core as it was linked. */
+    private static void reads(byte[] sndh, List<byte[]> files, boolean link,
+                              Claims.Fill fill, String named) {
+        int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
+        int table = at + Tune.getLong(sndh, at + Sndh.CORE_TABLE_AT);
+        List<TuneFile> tunes = new ArrayList<>();
+        for (int i = 0; i < files.size(); i++) {
+            String one = named + ", subtune " + (i + 1);
+            TuneFile want = Sndh.filled(TuneFile.read(files.get(i)), fill);
+            TuneFile got = Bound.read(sndh, at + Tune.getLong(sndh, table + 2 + 4 * i));
+            assertEquals(Bound.layout(want), got.version(), one);
+            assertEquals(want.frameRate(), got.frameRate(), one);
+            // the mark of version 14, and of an empty claim list, is left out
+            int marks = Columns.EVENS | (want.claims().empty() ? Columns.CLAIMS : 0);
+            assertEquals(want.effects() & ~marks, got.effects(), one);
+            assertArrayEquals(Dtx1.write(want.table()), Dtx1.write(got.table()), one);
+            assertEquals(want.sources().size(), got.sources().size(), one);
+            for (int s = 0; s < want.sources().size(); s++) {
+                assertArrayEquals(Dtx1.write(want.sources().get(s)),
+                        Dtx1.write(got.sources().get(s)), one + ", source " + (s + 1));
+            }
+            assertEquals(want.counted(), got.counted(), one);
+            assertEquals(want.cuts(), got.cuts(), one);
+            assertEquals(want.claims(), got.claims(), one);
+            tunes.add(want);
+        }
+        int flags = Tune.getWord(sndh, at + Sndh.CORE_FLAGS_AT);
+        boolean mapped = (flags & Sndh.CORE_MAP) != 0;
+        boolean defers = (flags & Sndh.CORE_DEFER) != 0;
+        assertEquals(link ? Ticked.Core.linked(mapped, defers, tunes)
+                : Ticked.Core.carried(mapped, defers), Ticked.core(sndh, at, flags, tunes),
+                named);
+    }
+
+    /** A subtune reads out of an SNDH file as its tune file (Bound.read):
+     *  each tune of the kit alone, those of 50 Hz as a set, and each set of
+     *  ym/ticked, whose subtunes share an image and sources, linked and
+     *  carried, with the claims of the fills, under DTX3, DTX4 and DTX5. */
+    @Test
+    void aSubtuneReadsAsItsTuneFile() throws IOException {
+        Claims.Fill lazy = new Claims.Fill(true, 50);
+        List<Path> kit;
+        try (Stream<Path> at = Files.list(KIT)) {
+            kit = at.filter(one -> one.toString().endsWith(".ymxr")
+                    && !one.endsWith("wrong-version.ymxr")).sorted().toList();
+        }
+        List<byte[]> set = new ArrayList<>();
+        for (Path one : kit) {
+            List<byte[]> file = List.of(Files.readAllBytes(one));
+            for (Claims.Fill fill : List.of(Claims.Fill.NONE, lazy)) {
+                reads(buffered(file, true, fill), file, true, fill, one.toString());
+            }
+            if (TuneFile.read(file.get(0)).frameRate() == 50) {
+                set.add(file.get(0));
+            }
+        }
+        assertTrue(set.size() > 20, "the kit's tunes of 50 Hz");
+        reads(buffered(set, true, lazy), set, true, lazy, "the kit");
+        reads(buffered(set, false, Claims.Fill.NONE), set, false, Claims.Fill.NONE, "the kit");
+        for (String name : List.of("gaps.json", "copies.json", "deferred-rows.json")) {
+            for (Tune.Variant variant : List.of(Tune.DTX3,
+                    new Tune.Variant(Dtx.DTX4, 0), new Tune.Variant(Dtx.DTX5, 0))) {
+                List<byte[]> files = files(name, variant);
+                for (boolean link : List.of(true, false)) {
+                    reads(buffered(files, link, lazy), files, link, lazy,
+                            name + " under " + variant);
+                }
+            }
+        }
+    }
+
+    /** An SNDH file with a subtune that does not read has no warning: an
+     *  offset of the subtune table past the file, a bound tune without its
+     *  magic, an image whose table has another magic than DTX, and a file
+     *  cut short past its core. */
+    @Test
+    void aSubtuneThatDoesNotReadHasNoWarning() throws IOException {
+        byte[] sndh = buffered(files("warned.json"), true, Claims.Fill.NONE);
+        assertEquals(1, Ticked.warnings(sndh, null).size(), "w1");
+        int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
+        int table = at + Tune.getLong(sndh, at + Sndh.CORE_TABLE_AT);
+        int tune = at + Tune.getLong(sndh, table + 2);
+        int packed = tune + Tune.getLong(sndh, tune + Bound.IMAGE_AT)
+                + Tune.getLong(sndh, tune + Bound.TABLE_AT);
+        for (int byteAt : new int[] {table + 2, tune, packed}) {
+            byte[] broken = sndh.clone();
+            broken[byteAt] = 0x7F;
+            assertEquals(List.of(), Ticked.warnings(broken, null), "byte " + byteAt);
+        }
+        for (int end = table; end < packed + 64; end++) {
+            assertEquals(List.of(), Ticked.warnings(Arrays.copyOf(sndh, end), null),
+                    end + " bytes");
         }
     }
 }
