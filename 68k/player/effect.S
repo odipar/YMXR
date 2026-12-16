@@ -110,13 +110,12 @@ q\{ct}:         bra.w   \{tick}_done
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
                 .if     YMXR_BUFFERED
-                ETAKE   \fx,ROW_COUNT           ; a row of pass 3b, which
+                ECOUNT  \fx                     ; a row of pass 3b, which
                                                 ; resolves a start the model
                                                 ; has not read first
                 .if     YMXR_DEFER
                 ENEAR   \fx                     ; a write of the timer
-                ANEW    \fx                     ; a new count, the anchor
-                .endif                          ; cleared (buffer.S)
+                .endif
                 EMB     d1,\data
                 .else
                 move.b  d1,\data.w              ; the count, the timer running on
@@ -825,10 +824,7 @@ q\{ct}:         bra.w   \{tick}_done
 .live\~:        tst.b   d1
                 .if     YMXR_BUFFERED
                 beq.w   \{tick}_done
-                ETAKE   \fx,ROW_COUNT           ; a row of pass 3b
-                .if     YMXR_DEFER
-                ANEW    \fx
-                .endif
+                ECOUNT  \fx
                 EMB     d1,\data
                 .else
                 beq.w   \{tick}_done

@@ -161,8 +161,10 @@ FX_FIRST3       equ     12              ; handler of several writes, and the
                                         ; third
 FX_ROWS         equ     16              ; R of the running source, where it
                                         ; has several columns or is counted
+                .if     (YMXR_BUFFERED=0)|(YMXR_DEFER=0)
 FX_PENDING      equ     20              ; a byte: a deferred start is armed
                                         ; and the running handler hooked
+                .endif
 FX_HOOKW        equ     22              ; the word the hook wrote over
 FX_ARMED        equ     24              ; the handler the armed start aims at
 FX_HOOK         equ     28              ; the hooked word's address
@@ -236,8 +238,8 @@ FX_BLOOK        equ     100
 FX_BSEL         equ     101
 FX_BFX          equ     102
 FX_MODEL        equ     104
-FX_AMARK        equ     FX_MODEL+ARMOFF
-FX_DEFERS       equ     137             ; set where the effect defers a start
+FX_AMARK        equ     FX_MODEL+1+ARMOFF
+FX_DEFERS       equ     136             ; set where the effect defers a start
 FX_BBANK        equ     138
 FX_ANCHOR       equ     140
 FX_FSTART       equ     164
@@ -340,7 +342,7 @@ WS_BASE         equ     2284
 FX_BBANK        equ     58              ; the bank the running handler is
 FX_MODEL        equ     60              ; in, 0 or BANK, and the model; a
 FX_ANCHOR       equ     88              ; byte the arming's EMARK writes
-FX_AMARK        equ     FX_MODEL+ARMOFF ; is inside the anchor (FX_AMARK)
+FX_AMARK        equ     FX_MODEL+1+ARMOFF ; is inside the anchor (FX_AMARK)
 FX_FSTART       equ     114
 FX_FPH          equ     118
 FX_FPHF         equ     122
@@ -414,6 +416,11 @@ WS_BASE         equ     2136            ; reset on a counted source reads
 ; MARK_STOP, the place 0 and FX_FPH 0, a count no row has written, with
 ; FX_FROM the parked first row: a timer stopped before its first start
 ; (buffer.S, ymxr_minit).
+; A count alone, other than the one the timer reloads, on a source that
+; loops and an effect that defers a start adds ROW_UNREAD to FX_ROWF:
+; FX_FHALT has the mark of the following in its first byte and the count
+; before the row in its second, and the pass of the next frame reads the
+; timer at the row from them (buffer.S, ymxr_mtcount and ymxr_mtread).
 ; MARK_RECUTS with FX_XN XN_START is a start the model has not read
 ; (#473, decision 19; emits.S, EHEAD): FX_FSTART and FX_FHALT are WS_NEXT
 ; and WS_LEFT at the start, the first long of FX_XD its source's first
@@ -457,14 +464,21 @@ MARK_DONE       equ     $10
 MARK_LATE       equ     $20
 ROW_START       equ     8
 ROW_COUNT       equ     $10
+ROW_UNREAD      equ     4
 ROW_STOP        equ     2
 XC_SELECT       equ     $FF
 XC_ARM          equ     $FE
 XN_MOST         equ     7
 XN_START        equ     $FF
 XN_LIST         equ     $40
+                .if     YMXR_DEFER
+FX_PENDING      equ     FX_MODEL        ; with FX_MARK a word, which the pass
+FX_MARK         equ     FX_MODEL+1      ; reads at once (buffer.S, ymxr_mscan)
+FX_Q            equ     20
+                .else
 FX_MARK         equ     FX_MODEL
 FX_Q            equ     FX_MODEL+1
+                .endif
 FX_T            equ     FX_MODEL+2
 FX_FSTOP        equ     FX_MODEL+4
 FX_FHALT        equ     FX_MODEL+8
@@ -513,12 +527,12 @@ FX_ACTL         equ     FX_ANCHOR+23
                 .if     ((FX_XN+1)<>FX_XR)|((FX_XN+2)<>FX_FPH)|((FX_FPH+4)<>FX_FPHF)
                 .error  "FX_FPH is apart from the list of the recuts or the record's end"
                 .endif
-                .if     ((FX_AMARK+1)<>FX_DEFERS)|((FX_DEFERS+1)<>FX_BBANK)
+                .if     ((FX_DEFERS+1)<>FX_AMARK)|((FX_AMARK+1)<>FX_BBANK)
                 .error  "the arming's mark is apart from its byte"
                 .endif
                 .else
 FX_AS           equ     FX_ANCHOR
-FX_AC           equ     FX_ANCHOR+5
+FX_AC           equ     FX_ANCHOR+4
 FX_ASEL         equ     FX_ANCHOR+6
 FX_AOK          equ     FX_ANCHOR+7
 FX_AO           equ     FX_ANCHOR+8
@@ -530,7 +544,7 @@ FX_DEFERS       equ     FX_ANCHOR+25    ; set where the effect defers a start
                 .if     (FX_ANCHOR+26)<>FX_FSTART
                 .error  "the anchor of rule 4 is apart from FX_FSTART"
                 .endif
-                .if     FX_AMARK<>(FX_ANCHOR+4)
+                .if     FX_AMARK<>(FX_ANCHOR+5)
                 .error  "the arming's mark is apart from its byte"
                 .endif
                 .endif

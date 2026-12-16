@@ -79,9 +79,9 @@ final class BufferedDocTest {
         return tables;
     }
 
-    /** performance.md's table of the tunes past the bound of -split: tune
-     *  to the cycles past it on average and at most, 0 where the cell
-     *  reads within. */
+    /** performance.md's table of the tunes past the bound of -split and
+     *  within its tolerance: tune to the cycles past it on average and at
+     *  most, 0 where the cell reads within. */
     private static Map<String, int[]> pastTheBound() throws IOException {
         Map<String, int[]> past = new LinkedHashMap<>();
         Matcher rows = Pattern.compile("(?m)^\\| tune \\| on average \\| at most \\|\n\\|[-|]+\\|\n"
@@ -246,7 +246,7 @@ final class BufferedDocTest {
      *  read it: F, the rig's tolerance of SPLIT_TOLERANCE cycles or
      *  SPLIT_SHARE percent of the bound, the larger, or SPLIT_TUNES's on
      *  average of a tune, and the cycles past the bound of each kit tune
-     *  past the tolerance, against the tables. */
+     *  within the tolerance, against the tables. */
     @Test
     void theBoundOfSplitIsTheRigs() throws IOException {
         Matcher constant = Pattern.compile("(?m)^SPLIT_TOLERANCE = (\\d+)$")
@@ -288,11 +288,10 @@ final class BufferedDocTest {
                 double allowedAverage = row.getKey().equals("cuts") ? ofCuts
                         : Math.max(tolerance, boundAverage * percent / 100.0);
                 if (beyond[0] == 0) {
-                    assertTrue(average < 2 + allowedAverage,
-                            row.getKey() + ": within the bound on average, or its tolerance");
+                    assertTrue(average < 2, row.getKey() + ": within the bound on average");
                 } else {
-                    assertTrue(Math.abs(average - beyond[0]) < 2 && beyond[0] > allowedAverage,
-                            row.getKey() + ": past the bound on average");
+                    assertTrue(Math.abs(average - beyond[0]) < 2 && beyond[0] <= allowedAverage,
+                            row.getKey() + ": within the tolerance on average");
                 }
                 double boundMost = f + 0.40 * n[WITHOUT_MAX];
                 double most = n[PLAY_MAX] + n[ADVANCE_MAX] - n[WITHOUT_MAX] - boundMost;
@@ -301,34 +300,27 @@ final class BufferedDocTest {
                     assertTrue(most <= allowedMost,
                             row.getKey() + ": within the bound at most, or its tolerance");
                 } else {
-                    assertTrue(beyond[1] < most + 1 && beyond[1] > allowedMost,
-                            row.getKey() + ": past the bound at most");
+                    assertTrue(beyond[1] < most + 1 && beyond[1] <= allowedMost,
+                            row.getKey() + ": within the tolerance at most");
                 }
             }
         }
-        int[] n = Objects.requireNonNull(tables.get(1).get("cuts"));
-        Matcher read = Pattern.compile("`cuts` has a tolerance of " + ofCuts
-                + " cycles on average, and is (\\d+) past the bound").matcher(text);
-        assertTrue(read.find(), "performance.md reads the tolerance of cuts");
-        int beyondCuts = Integer.parseInt(read.group(1));
-        assertTrue(Math.abs(n[PLAY_AVG] + n[ADVANCE_AVG] - n[WITHOUT_AVG] - f
-                - 0.25 * n[WITHOUT_AVG] - beyondCuts) < 2, "cuts past the bound on average");
-        int[] copies = Objects.requireNonNull(past.get("copy-from-frame"));
+        assertTrue(text.contains("`cuts` has a tolerance of " + ofCuts + " cycles on average"),
+                "performance.md reads the tolerance of cuts");
+        assertEquals(Set.of("deferred", "mapped", "cuts", "copy-from-frame"), past.keySet(),
+                "the tunes within the tolerance");
+        int[] deferred = Objects.requireNonNull(past.get("deferred"));
+        int[] cuts = Objects.requireNonNull(past.get("cuts"));
         int[] mapped = Objects.requireNonNull(past.get("mapped"));
-        assertEquals(past.values().stream().mapToInt(p -> p[0]).max().orElseThrow(), copies[0],
-                "copy-from-frame is the furthest past the bound on average");
-        assertEquals(past.values().stream().mapToInt(p -> p[1]).max().orElseThrow(), mapped[1],
-                "mapped is the furthest past the bound at most");
+        int[] copies = Objects.requireNonNull(past.get("copy-from-frame"));
         String buffered = Files.readString(BUFFERED).replaceAll("\\s+", " ");
-        String cited = "on `cut`, `sync` and `sync-copies`, and on `cuts` within its tolerance, "
-                + beyondCuts + " of " + ofCuts + " cycles past the bound on average. The three"
-                + " others are past it and its tolerance of " + tolerance + " cycles or " + percent
-                + "% of the bound, the larger: `copy-from-frame` by " + cycles(copies[0])
-                + " cycles on average, the most of the three, and `mapped` by "
+        String cited = "on `cut`, `sync` and `sync-copies`. The four others are within the"
+                + " tolerance past it, " + tolerance + " cycles or " + percent + "% of the bound,"
+                + " the larger, and on `cuts` " + ofCuts + " cycles on average: `deferred` is "
+                + cycles(deferred[0]) + " cycles past the bound on average, `cuts` "
+                + cycles(cuts[0]) + ", `copy-from-frame` " + cycles(copies[0]) + ", and `mapped` "
                 + cycles(mapped[1]) + " at most";
         assertTrue(buffered.contains(cited), "buffered.md reads " + cited);
-        assertEquals(Set.of("deferred", "mapped", "copy-from-frame"), past.keySet(),
-                "the tunes past the bound");
         assertTrue(Files.readString(TOOLS).contains("within " + tolerance + " cycles or " + percent
                 + "% of the bound past it, the larger, or on `cuts` within " + ofCuts
                 + " cycles on average, the run lists the tune within the tolerance"),

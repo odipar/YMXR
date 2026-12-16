@@ -42,7 +42,7 @@
 <text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Digidrum preempt, built</text>
 <path d="M232.0,246.0h285.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-285.9z" fill="#257de0"><title>Digidrum preempt, built: without the ring, on average 1,647 cycles</title></path>
 <path d="M232.0,257.0h60.5v9.0h-60.5z" fill="#f47230"><title>Digidrum preempt, built: the buffered play call, on average 344 cycles</title></path>
-<path d="M294.5,257.0h330.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-330.2z" fill="#00b894"><title>Digidrum preempt, built: the advance, on average 1,899 cycles</title></path>
+<path d="M294.5,257.0h330.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-330.0z" fill="#00b894"><title>Digidrum preempt, built: the advance, on average 1,898 cycles</title></path>
 <text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Retrigger retune, built</text>
 <path d="M232.0,278.0h244.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-244.7z" fill="#257de0"><title>Retrigger retune, built: without the ring, on average 1,413 cycles</title></path>
 <path d="M232.0,289.0h54.7v9.0h-54.7z" fill="#f47230"><title>Retrigger retune, built: the buffered play call, on average 311 cycles</title></path>

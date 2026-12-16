@@ -287,12 +287,7 @@ ymxr_copylook:  move.w  d3,d0
                 movem.l a1-a2,-(sp)
                 .if     YMXR_BUFFERED           ; the registers, then the
                 lea     ymxr_wcopy-(14*8)(pc),a2        ; map past the reach
-                .if     YMXR_DEFER              ; of pc, and with the
-                move.l  a2,a1                   ; deferred start past
-                adda.l  #ymxr_lwmap+2-ymxr_wcopy+(14*8),a1      ; a word
-                .else
-                lea     ymxr_lwmap+2-ymxr_wcopy+(14*8)(a2),a1
-                .endif
+                lea     ymxr_lwmap+2-ymxr_wcopy+(14*8)(a2),a1   ; of pc
                 .else
                 lea     ymxr_lwmap+2(pc),a1     ; the map, the registers
                 lea     ymxr_wcopy-(14*8)(pc),a2
@@ -305,12 +300,7 @@ ymxr_copylook:  move.w  d3,d0
                 movem.l a1-a2,-(sp)
                 .if     YMXR_BUFFERED           ; and ymxr_wide again
                 lea     ymxr_wide-(14*8)(pc),a2
-                .if     YMXR_DEFER
-                move.l  a2,a1
-                adda.l  #ymxr_lwmap+2-ymxr_wide+(14*8),a1
-                .else
                 lea     ymxr_lwmap+2-ymxr_wide+(14*8)(a2),a1
-                .endif
                 .else
                 lea     ymxr_lwmap+2(pc),a1     ; and ymxr_wide again
                 lea     ymxr_wide-(14*8)(pc),a2

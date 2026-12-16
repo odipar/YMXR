@@ -120,15 +120,6 @@
                 bset    #(\fx-WS_FX)/FX_SIZE,WS_NEARW(a0)
                 .endm
 
-; A count the row writes to the running timer, d1, other than the count
-; in the record \fx: the anchor of rule 4 cleared (buffer.S, ymxr_mpf).
-                .macro  ANEW    fx
-                cmp.b   \fx+FX_COUNT(a0),d1
-                beq.s   .a\~
-                sf      \fx+FX_AOK(a0)
-.a\~:
-                .endm
-
 ; A row of pass 3b, which writes the timer of the record \fx without a
 ; start, where the model follows it: the model reads the timer at the
 ; row's frame (buffer.S, ymxr_mtake), \flags the row's flags. a3 the
@@ -142,9 +133,43 @@
 .e\~:
                 .endm
 
+; A count the row writes without a control byte, d1, on the record \fx. A
+; counting timer that reloads this count already keeps its ticks, and the
+; record its following: the select is other than 0 and the count is the
+; record's, with the start in the record and none pending. Every other
+; count is a row of pass 3b, and one other than the record's clears the
+; anchor of rule 4 (buffer.S, ymxr_mpf). a3 and d0 clobbered.
+                .macro  ECOUNT  fx
+                .if     YMXR_DEFER
+                cmp.b   \fx+FX_COUNT(a0),d1
+                bne.s   .new\~
+                tst.b   \fx+FX_SELECT(a0)
+                beq.s   .row\~
+                tst.b   \fx+FX_PENDING(a0)
+                beq.s   .on\~
+                bra.s   .row\~
+.new\~:         sf      \fx+FX_AOK(a0)
+.row\~:         tst.b   \fx+FX_MARK(a0)
+                beq.s   .on\~
+                .else
+                tst.b   \fx+FX_MARK(a0)
+                beq.s   .on\~
+                cmp.b   \fx+FX_COUNT(a0),d1
+                bne.s   .row\~
+                tst.b   \fx+FX_SELECT(a0)
+                bne.s   .on\~
+.row\~:
+                .endif
+                lea     \fx(a0),a3
+                bsr.w   ymxr_mtcount
+.on\~:
+                .endm
+
 ; The same of a stop (buffer.S, ymxr_mtstop).
                 .macro  ETSTOP  fx
-                tst.b   \fx+FX_MARK(a0)
+                move.b  \fx+FX_MARK(a0),d0
+                beq.s   .e\~
+                cmp.b   #MARK_STOP,d0
                 beq.s   .e\~
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtstop

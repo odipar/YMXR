@@ -80,7 +80,9 @@ other, the most the start moved on a VBL and a Timer C host.
 The model follows the timer of a source that plays once from its start
 and from each row after it that changes the timer: a row that sets the
 control column or a count, a stop, and a start whose row leaves the
-timer or the place as it is (SPEC.md 4.3, 1.8.4). Before its first start
+timer or the place as it is (SPEC.md 4.3, 1.8.4). A count alone equal to
+the one the counting timer reloads leaves the ticks as they are (SPEC.md
+1.9), and the model follows on as before the row. Before its first start
 a timer is stopped at place 0, so the model follows a first start of
 that kind too, of a source of one to three columns, counted or not. The
 model counts the ticks to the row that stops the timer: for a source the
@@ -95,7 +97,7 @@ cut (SPEC.md 4.8), and the model predicts that tick from the timer it
 follows. On an effect that defers a start the model therefore follows
 each row and each recut on a source that loops; a linked core marks the
 effects that do (LINKER.md), and a carried core every effect of a tune
-that defers a start. On another effect a row that writes the timer
+that defers a start. On another effect a row that changes the timer
 without a start, a recut, or a start of another source that loops whose
 row leaves the timer or the place as it is ends the count on a source
 that loops, and a start after it is not followed. On a few test tunes
@@ -142,13 +144,13 @@ On each of the seven tunes of the kit, which defer a start, map a value,
 cut a source, copy from frame and sync a voice, the buffered play call
 is under the call without the ring, on average and at most: 517 cycles
 against 4,249 on average on `sync`. The advance is over the call without
-the ring on each of them: 6,632 cycles against 6,533 on average on
+the ring on each of them: 6,550 cycles against 6,533 on average on
 `sync-copies`. The two calls together are within the bound of `-split`
-on `cut`, `sync` and `sync-copies`, and on `cuts` within its tolerance,
-144 of 153 cycles past the bound on average. The three others are past
-it and its tolerance of 100 cycles or 10% of the bound, the larger:
-`copy-from-frame` by 272 cycles on average, the most of the three, and
-`mapped` by 2,637 at most (performance.md, A buffered core).
+on `cut`, `sync` and `sync-copies`. The four others are within the
+tolerance past it, 100 cycles or 10% of the bound, the larger, and on
+`cuts` 153 cycles on average: `deferred` is 91 cycles past the bound on
+average, `cuts` 122, `copy-from-frame` 8, and `mapped` 223 at most
+(performance.md, A buffered core).
 
 ## The ring
 

@@ -1256,7 +1256,7 @@ The eleven tunes under `ym/test`, on `YMXR_sndh-buf.bin` and
 | Circus Attractions  2 | plain | 3,000 | 1,164 | 1,824 | 342 | 498 | 1,318 | 1,952 |
 | DBA 2 | plain | 3,000 | 1,490 | 4,116 | 321 | 738 | 1,684 | 4,326 |
 | DBA 5 | plain | 3,000 | 1,587 | 3,796 | 325 | 714 | 1,780 | 4,022 |
-| Digidrum preempt, built | plain | 3,000 | 1,647 | 4,078 | 344 | 724 | 1,899 | 4,562 |
+| Digidrum preempt, built | plain | 3,000 | 1,647 | 4,078 | 344 | 724 | 1,898 | 4,566 |
 | Retrigger retune, built | plain | 3,000 | 1,413 | 2,830 | 311 | 534 | 1,574 | 2,990 |
 | Synergy Credits | plain | 3,000 | 1,963 | 4,610 | 418 | 1,044 | 2,172 | 4,824 |
 | Turrican - world 4-3 | plain | 3,000 | 1,545 | 4,412 | 298 | 808 | 1,831 | 4,580 |
@@ -1267,7 +1267,7 @@ On each of the eleven, the buffered play call is under the call without
 the ring, on average and at most: it runs the slot's code and writes the
 register block, and the frame procedure and DTX's advance run in the
 advance. The advance is over the call without the ring by 134 to 286
-cycles on average and by 128 to 484 at most: it writes the frame's
+cycles on average and by 128 to 488 at most: it writes the frame's
 register writes into the slot's block and its other writes as code, where
 the core without the ring writes the chip and the MFP, and runs the model
 of the ticks (BINARIES.md 2.12). The bound of `-split` (tools.md 17.1) is
@@ -1282,37 +1282,36 @@ a value, cut a source, copy from frame and sync a voice, on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 268 | 1,026 | 1,850 | 4,946 |
-| mapped | -defer -map | 3,000 | 2,295 | 6,292 | 407 | 1,628 | 2,928 | 10,244 |
-| cut | -defer -map | 3,000 | 1,981 | 2,784 | 384 | 556 | 2,346 | 3,418 |
-| cuts | -defer -map | 3,000 | 3,367 | 5,400 | 554 | 1,114 | 4,165 | 6,262 |
-| copy-from-frame | -defer -map | 3,000 | 3,360 | 4,904 | 632 | 1,178 | 4,206 | 6,204 |
-| sync | -defer -map | 3,000 | 4,249 | 6,842 | 517 | 1,390 | 4,529 | 7,552 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,107 | 2,044 | 6,632 | 10,884 |
+| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 268 | 1,026 | 1,833 | 4,946 |
+| mapped | -defer -map | 3,000 | 2,295 | 6,292 | 407 | 1,628 | 2,649 | 7,808 |
+| cut | -defer -map | 3,000 | 1,981 | 2,784 | 384 | 556 | 2,346 | 3,410 |
+| cuts | -defer -map | 3,000 | 3,367 | 5,400 | 554 | 1,114 | 4,143 | 6,254 |
+| copy-from-frame | -defer -map | 3,000 | 3,360 | 4,904 | 632 | 1,178 | 3,943 | 5,936 |
+| sync | -defer -map | 3,000 | 4,249 | 6,842 | 517 | 1,390 | 4,498 | 7,492 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,107 | 2,044 | 6,550 | 10,690 |
 
 On each of the seven, the buffered play call is under the call without
 the ring, on average and at most. The advance is over the call without
-the ring by 99 to 846 cycles on average and by 634 to 3,952 at most.
+the ring by 17 to 776 cycles on average and by 626 to 1,516 at most.
 `cut`, `sync` and `sync-copies` are within the bound of `-split`, F 366
 cycles on these tunes as well. The run allows a tolerance past it: a
 tune within 100 cycles or 10% of the bound past it, the larger, counts
-as within it (tools.md 17.1). `cuts` has a tolerance of 153 cycles on
-average, and is 144 past the bound. The three others are past it and its
-tolerance. The cycles of the two calls together past the bound, with a
-cell within the tolerance read as within:
+as within it (tools.md 17.1), and `cuts` has a tolerance of 153 cycles
+on average. The four others are within the tolerance. The cycles of the
+two calls together past the bound:
 
 | tune | on average | at most |
 |---|---|---|
-| deferred | 108 | within |
-| mapped | within | 2,637 |
-| copy-from-frame | 272 | within |
+| deferred | 91 | within |
+| mapped | within | 223 |
+| cuts | 122 | within |
+| copy-from-frame | 8 | within |
 
 This core is a carried one, and its model follows each row and each
 recut on a source that loops on every effect of a tune that defers a
 start. A linked core follows them only on the effects that defer a start
-(buffered.md, The ticks between the two calls): with a link's masks
-`mapped` is within the bound on average and past it at most, and the six
-others are as here.
+(buffered.md, The ticks between the two calls): with a link's masks the
+same four tunes are past the bound and within the tolerance.
 
 ## A period multiple
 
@@ -1384,10 +1383,10 @@ cores of A buffered core:
 | Circus Attractions  2 | -period4 | 3,000 | 1,009 | 2,462 | 342 | 498 | 1,163 | 2,590 |
 | DBA 2 | -period4 | 3,000 | 1,304 | 8,118 | 321 | 738 | 1,498 | 8,332 |
 | DBA 5 | -period4 | 3,000 | 1,403 | 7,082 | 325 | 714 | 1,596 | 7,324 |
-| Digidrum preempt, built | -period4 | 3,000 | 1,348 | 5,176 | 344 | 724 | 1,601 | 5,800 |
-| Retrigger retune, built | -period4 | 3,000 | 1,152 | 4,248 | 311 | 534 | 1,314 | 4,408 |
+| Digidrum preempt, built | -period4 | 3,000 | 1,348 | 5,176 | 344 | 724 | 1,599 | 5,804 |
+| Retrigger retune, built | -period4 | 3,000 | 1,152 | 4,248 | 311 | 534 | 1,313 | 4,408 |
 | Synergy Credits | -period4 | 3,000 | 1,673 | 8,018 | 418 | 1,044 | 1,881 | 8,220 |
-| Turrican - world 4-3 | -period4 | 3,000 | 1,213 | 11,234 | 298 | 808 | 1,498 | 11,402 |
+| Turrican - world 4-3 | -period4 | 3,000 | 1,213 | 11,234 | 298 | 808 | 1,499 | 11,402 |
 | Turrican 2 - world completed 1 | -period4 | 3,000 | 1,308 | 6,024 | 484 | 832 | 1,441 | 6,402 |
 | capture | -period4 | 3,000 | 1,056 | 7,168 | 267 | 498 | 1,223 | 7,320 |
 

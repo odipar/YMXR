@@ -1271,6 +1271,14 @@ final class Ticked {
             r.rowf |= flags;
         }
 
+        /** Whether a count alone is the one the counting timer of effect e
+         *  reloads already: the row changes no tick, and the record keeps
+         *  its following (emits.S, ECOUNT). */
+        boolean again(int e, int count) {
+            Record r = rec[e];
+            return r.count == count && r.sel != 0 && r.pending == 0;
+        }
+
         /** A row of pass 3b that sets the control column k: its bits 7 to
          *  5 the flags (ETAKEK). */
         void controlRow(int e, int k, long n) {
@@ -1867,8 +1875,10 @@ final class Ticked {
             int m = song.mappingAt >= 0 ? song.at(row, song.mappingAt + e) : 0;
             if (((tc | s | k | m | x) & 0x80) == 0) {
                 if (count != 0) {
-                    ecount(e, n);
-                    timerRow(e, ROW_COUNT, n);
+                    if (!again(e, count)) {
+                        ecount(e, n);
+                        timerRow(e, ROW_COUNT, n);
+                    }
                     if (defers && r.count != count) {
                         r.aok = false;
                     }
@@ -1985,7 +1995,9 @@ final class Ticked {
                 }
                 select(e, k & 7, k, n);
             } else if (count != 0) {
-                timerRow(e, ROW_COUNT, n);
+                if (!again(e, count)) {
+                    timerRow(e, ROW_COUNT, n);
+                }
                 if (defers && r.count != count) {
                     r.aok = false;
                 }

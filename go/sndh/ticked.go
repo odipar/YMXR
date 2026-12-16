@@ -1296,6 +1296,14 @@ func (f *following) timerRow(e, flags int, n int64) {
 	r.rowf |= flags
 }
 
+// again is whether a count alone is the one the counting timer of effect e
+// reloads already: the row changes no tick, and the record keeps its
+// following (emits.S, ECOUNT).
+func (f *following) again(e, count int) bool {
+	r := f.rec[e]
+	return r.count == count && r.sel != 0 && r.pending == 0
+}
+
 // controlRow is a row of pass 3b that sets the control column k: its bits
 // 7 to 5 the flags (ETAKEK).
 func (f *following) controlRow(e, k int, n int64) {
@@ -1918,8 +1926,10 @@ func (f *following) effect(e, row int, n int64) {
 	}
 	if (tc|src|k|m|x)&0x80 == 0 {
 		if count != 0 {
-			f.ecount(e, n)
-			f.timerRow(e, rowCount, n)
+			if !f.again(e, count) {
+				f.ecount(e, n)
+				f.timerRow(e, rowCount, n)
+			}
 			if f.defers && r.count != count {
 				r.aok = false
 			}
@@ -2035,7 +2045,9 @@ func (f *following) effect(e, row int, n int64) {
 		}
 		f.selects(e, k&7, k, n)
 	} else if count != 0 {
-		f.timerRow(e, rowCount, n)
+		if !f.again(e, count) {
+			f.timerRow(e, rowCount, n)
+		}
 		if f.defers && r.count != count {
 			r.aok = false
 		}
