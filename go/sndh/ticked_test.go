@@ -88,14 +88,19 @@ var gapReads = []int{375, 375, 375, 375, 375, 187, 375}
 // one every 16 frames after it.
 const gapFirst = 11
 
-// deferredRowReads is the rig's reads of a select in d1 to d16, a deferred
-// start after a row of pass 3b or a recut, or after the halt of a switch.
+// deferredRowReads is the rig's reads of a select in d1 to d17, a deferred
+// start after a row of pass 3b or a recut, or after the halt of a switch,
+// and a switch to a square under a cut.
 var deferredRowReads = []int{563, 563, 563, 563, 751, 563, 751, 563, 563, 751, 563, 751,
-	938, 564, 834, 750}
+	938, 564, 834, 750, 375}
 
 // pendingRowReads is the rig's reads of a select in n1 to n5, rows that
 // write the timer while a deferred start is pending.
 var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250}
+
+// droppedReads is the rig's reads of a select in m1 to m5, rows that drop
+// a deferred start before its switch.
+var droppedReads = []int{1625, 2000, 1500, 1875, 1750}
 
 // markerReads is the rig's reads of a select in e1 to e8, a marker before
 // the last row of the fall.
@@ -402,7 +407,7 @@ func TestADeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 	t *testing.T) {
 	tunes := tickedTunes(t, "deferred-rows.json")
 	if len(tunes) != len(deferredRowReads) {
-		t.Fatalf("%d tunes of d1 to d16", len(tunes))
+		t.Fatalf("%d tunes of d1 to d17", len(tunes))
 	}
 	for i, tune := range tunes {
 		run := tickedRun(t, tune)
@@ -431,6 +436,24 @@ func TestARowWhileAStartIsPendingHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 			len(run.Otherwise) != 0 {
 			t.Errorf("n%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), pendingRowReads[i])
+		}
+	}
+}
+
+// A start and a stop that drop a deferred start before its switch (SPEC.md
+// 4.8): the model follows the running timer on, has the halt of the source
+// a later row starts, and answers each read as the timer.
+func TestAStartDroppedBeforeItsSwitchLeavesTheTimerFollowed(t *testing.T) {
+	tunes := tickedTunes(t, "dropped-starts.json")
+	if len(tunes) != len(droppedReads) {
+		t.Fatalf("%d tunes of m1 to m5", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if !tickedCore(tune).Defers || run.Reads != droppedReads[i] ||
+			len(run.Otherwise) != 0 {
+			t.Errorf("m%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), droppedReads[i])
 		}
 	}
 }

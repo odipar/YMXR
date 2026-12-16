@@ -663,6 +663,27 @@ final class RigCallsTest {
         });
     }
 
+    /** The rig's tunes of a row that drops a pending deferred start
+     *  (ym/ticked/dropped-starts.json), with the ticks fired: the buffered
+     *  player performs every later deferred start as the player without the
+     *  ring does, the one after the halt of a source among them. */
+    @Test
+    void theRigPlaysOnAfterADroppedStart() throws Exception {
+        theRigRuns();
+        theDtxRigIsThere();
+        List<String> argv = List.of("-ticked", "-map", "-defer", "-frames120", "-j1",
+                "m1-a-start-of-a-source-that-plays-once-drops-a-pending-start",
+                "m2-a-start-of-a-source-that-loops-and-a-stop-drop-one",
+                "m3-a-start-after-the-stop-and-rows-that-wrote-the-rate-before-the-drop",
+                "m4-a-drop-of-the-second-of-two-beside-a-source-that-plays-once"
+                        + "-and-after-a-switch",
+                "m5-a-cut-a-recut-while-a-start-is-pending-and-a-start-that-resets-both");
+        String said = rigWith(argv);
+        assertTrue(said.startsWith("0\n") && said.contains("\n5 tunes, 0 left out"),
+                () -> RIG + " " + String.join(" ", argv)
+                        + " does not play on after the drop:\n" + said);
+    }
+
     /** The tune a counted run reads: 182 frames, so the whole tune plays in
      *  seconds, and a source on Timer D, so the bound image has the table of
      *  a source beside the tune's. performance.md has its row. */

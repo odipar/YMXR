@@ -1254,6 +1254,7 @@ ymxr_mtstop:    cmp.b   #MARK_LSWITCH,d0        ; halted, or stopped before
                 or.b    #MARK_LATE,d0
                 move.b  d0,FX_MARK(a3)
                 move.b  FX_SELECT(a3),FX_ROWF(a3)
+ymxr_mtlate     equ     *                       ; ymxr_pstop enters here
                 move.l  WS_LEFT(a0),d0          ; r: minus the frames to the
                 swap    d0                      ; next event, the low 24 bits
                 ext.w   d0                      ; with the sign of bit 23
@@ -1544,8 +1545,8 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
 .switch:        move.l  FX_AS(a3),d1            ; from the anchor: a + 1
                 addq.l  #1,d1
                 move.l  d1,FX_FSTART(a3)
-                tst.b   FX_ARATE(a3)            ; FX_KEY has the running
-                bne.s   .sanch                  ; rate (ymxr_mperfr)
+                move.b  FX_ARATE(a3),d1
+                bne.s   .skept
                 btst    #4,FX_MARK(a3)
                 bne.s   .shalt
                 bsr.s   .rate
@@ -1592,6 +1593,13 @@ ymxr_mrate      equ     *
                 move.w  d0,FX_T(a3)
 .lp:            moveq   #1,d0
 .lr:            rts
+                .if     YMXR_DEFER
+.skept:         addq.b  #1,d1                   ; FX_KEY has the running
+                beq.s   .sanch                  ; rate (ymxr_mperfr), or the
+                bsr.w   ymxr_mdrop              ; row that dropped a start
+                bne.s   .sanch                  ; left the set-up to here
+                bra.w   .off
+                .endif
 .past:          btst    #3,FX_MARK(a3)
                 beq.w   .halted
                 movem.l d0/d4,-(sp)             ; a later pass: P + k past
@@ -3469,6 +3477,31 @@ ymxr_mentry:    moveq   #0,d0
                 move.w  FX_PF+2(a2),d1
                 rts
                 .endif
+
+; The set-up of the record a3 after a drop (deferred.S, ymxr_pend), at the
+; first row that reads the timer (ymxr_mat), d1 FX_ARATE plus 1. The
+; arming left the following of the timer in the anchor. The record is then
+; as after a switch whose rate a row wrote (ymxr_mperfr): FX_MARK
+; MARK_SWITCH, or MARK_LSWITCH on a source that loops, FX_KEY the running
+; rate, with no R of ymxr_mone under it, and FX_ARATE -1. Z where the
+; model did not predict the switch of the dropped start: the timer is not
+; followed. d0, d1 and a1 clobbered.
+ymxr_mdrop:     subq.b  #DROP_LOST+1,d1
+                beq.s   .back
+                clr.l   FX_KEY(a3)
+                move.b  FX_ASEL(a3),FX_KEY+1(a3)
+                move.b  FX_AC(a3),FX_KEY+2(a3)
+                moveq   #-1,d0
+                move.l  d0,FX_RLIM(a3)
+                move.l  d0,FX_RQ(a3)
+                st      FX_ARATE(a3)
+                bsr.w   ymxr_mhead
+                move.l  DT_REPEAT-DT_PAYLOAD(a1),d0
+                cmp.l   DT_ROWS-DT_PAYLOAD(a1),d0
+                beq.s   .once
+                move.b  #MARK_LSWITCH,FX_MARK(a3)
+.once:          moveq   #1,d0                   ; followed
+.back:          rts
 
 ; ymxr_mperf where a row wrote the rate while the start was pending
 ; (ymxr_mprow): the switch at the count of the start, FX_ACN, and its

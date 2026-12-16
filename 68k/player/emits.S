@@ -139,12 +139,13 @@
 ; record's, with FX_ARATE 0, the record's rate the running timer's. Every
 ; other count is a row of pass 3b, or with a start pending a row of
 ; ymxr_mprow, and clears the anchor of rule 4 (buffer.S, ymxr_mtcount).
-; a3 and d0 clobbered.
+; The rig leaves the read of the select at .alike out of its count. a3 and
+; d0 clobbered.
                 .macro  ECOUNT  fx
                 .if     YMXR_DEFER
                 cmp.b   \fx+FX_COUNT(a0),d1
                 bne.s   .new\~
-                tst.b   \fx+FX_SELECT(a0)
+.alike\~:       tst.b   \fx+FX_SELECT(a0)
                 beq.s   .new\~
                 tst.b   \fx+FX_ARATE(a0)
                 beq.s   .on\~
@@ -158,7 +159,7 @@
                 beq.s   .on\~
                 cmp.b   \fx+FX_COUNT(a0),d1
                 bne.s   .row\~
-                tst.b   \fx+FX_SELECT(a0)
+.alike\~:       tst.b   \fx+FX_SELECT(a0)
                 bne.s   .on\~
 .row\~:
                 .endif

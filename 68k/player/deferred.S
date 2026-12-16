@@ -22,9 +22,12 @@ ymxr_take:      COPYARM a3
 
 ; A row that acts on an effect with a start pending (SPEC.md 4.8): where
 ; d5 is 1 the start is dropped, ymxr_pdrop and the effect's installer
-; appended, and with the lookup the effect's bit of WS_XPEND cleared. d4
-; the effect, kept. Z where no start is pending after it. a3 the record;
-; a5 clobbered.
+; appended, and with the lookup the effect's bit of WS_XPEND cleared. The
+; model follows the running timer on: FX_MARK is MARK_SWITCH, and the
+; first row that reads the timer sets up the record, by FX_ARATE 1 less
+; FX_PENDING (buffer.S, ymxr_mdrop); a start that resets the timer and
+; the place replaces it first. d4 the effect, kept. Z where no start is
+; pending after it. a3 the record; d5 and a5 clobbered.
 ymxr_pend:      add.w   d4,d4
                 lea     WS_FX(a0),a3
                 adda.w  ymxr_afx(pc,d4.w),a3    ; its record
@@ -37,13 +40,19 @@ ymxr_pend:      add.w   d4,d4
                 adda.w  4(a5,d4.w),a5           ; the effect's installer
                 lsr.w   #3,d4
                 move.l  a5,(a6)+
-                clr.b   FX_PENDING(a3)
-                sf      FX_ARATE(a3)
+                sub.b   FX_PENDING(a3),d5       ; FX_ARATE: DROP_LOST where
+                move.b  d5,FX_ARATE(a3)         ; FX_PENDING is $FE
+                move.w  #MARK_SWITCH,FX_PENDING(a3)     ; 0, and FX_MARK
                 .if     YMXR_MAP
                 bclr    d4,WS_XPEND(a0)         ; dropped (ymxr_bcxon)
                 .endif
 .done:          tst.b   FX_PENDING(a3)
                 rts
+; The same of a stop, d5 1: the stop kept as ymxr_mtstop keeps one. d0
+; clobbered.
+ymxr_pstop:     bsr.s   ymxr_pend
+                move.b  #MARK_SWITCH+MARK_LATE,FX_MARK(a3)
+                bra.w   ymxr_mtlate
 ; Each effect's record past WS_FX, in reach of ymxr_arm's index.
 ymxr_afx:       dc.w    0,FX_SIZE,FX_SIZE*2,FX_SIZE*3
 ; The effect's handler of the table at a5, in the bank FX_ABANK,

@@ -148,7 +148,7 @@ final class Ticked {
             return null;
         }
         Plain plain = new Plain(song, length);
-        Following model = new Following(song, length, core);
+        Following model = new Following(song, length, core, plain);
         List<Read> out = new ArrayList<>();
         int reads = 0;
         for (int f = 0; f < frames; f++) {
@@ -849,6 +849,9 @@ final class Ticked {
     private static final class Following {
         final Song song;
         final long length;
+        /** The player without the ring, at the play call of the frame
+         *  being prepared. */
+        final Plain plain;
         final boolean mapped;
         final boolean defers;
         final Record[] rec = new Record[4];
@@ -869,9 +872,10 @@ final class Ticked {
         final boolean[] some = new boolean[4];
         int d3;
 
-        Following(Song song, long length, Core core) {
+        Following(Song song, long length, Core core, Plain plain) {
             this.song = song;
             this.length = length;
+            this.plain = plain;
             this.mapped = core.mapped();
             this.defers = core.defers();
             for (int e = 0; e < 4; e++) {
@@ -1831,7 +1835,9 @@ final class Ticked {
             r.crun = r.cut;
         }
 
-        /** The handler a start of source s selects (lookup_kinds.S). */
+        /** The handler a start of source s selects (lookup_kinds.S): under
+         *  a cut 1 to 127 a counted one, for a square and a source of one
+         *  row as well (cut.S, ymxr_kone). */
         int shape(Record r, int s) {
             Source source = song.sources[s];
             if (source == null || source.columns() == null) {
@@ -1842,7 +1848,8 @@ final class Ticked {
             if (r.target >= Columns.SYNC_TARGET && song.syncs) {
                 return 10;
             }
-            if (columns == 1 && !counted && source.repeat() == 0 && source.rows() <= 2) {
+            if (r.crun == 0 && columns == 1 && !counted && source.repeat() == 0
+                    && source.rows() <= 2) {
                 return source.rows() == 2 ? SQUARE : 1;
             }
             if (r.crun != 0) {
@@ -1938,7 +1945,7 @@ final class Ticked {
                 }
                 if (source == 0) {
                     if (defer && r.pending != 0) {
-                        pend(e, true);
+                        pend(e, true, n);
                     }
                     timerRow(e, ROW_STOP, n);
                     if (mapped && r.mark == RECUTS) {
@@ -1950,7 +1957,7 @@ final class Ticked {
                 } else {
                     if (defer) {
                         if (r.pending != 0) {
-                            pend(e, (k & 0x88) != 0x88);
+                            pend(e, (k & 0x88) != 0x88, n);
                         }
                         if ((k & 0x88) == 0x88) {
                             if ((m & 0x80) != 0 && mapE[e]) {
@@ -2073,16 +2080,39 @@ final class Ticked {
         }
 
         /** A row that acts on an effect with a start pending (ymxr_pend):
-         *  the start dropped where {@code drop} is set. */
-        void pend(int e, boolean drop) {
+         *  the start dropped where {@code drop} is set, and the running
+         *  timer followed from frame n's play call. */
+        void pend(int e, boolean drop, long n) {
             if (drop) {
+                rec[e].arate = 0;
+                if (rec[e].pending == 0xFF) {
+                    dropped(e, n);
+                }
                 rec[e].pending = 0;
                 rec[e].armed = null;
-                rec[e].arate = 0;
                 if (mapped) {
                     xpend &= ~(1 << e);
                 }
             }
+        }
+
+        /** The running timer of effect e where frame n drops the start
+         *  pending on it (ymxr_mdrop): the record as after a switch, the
+         *  anchor at frame n's play call, tick 1 the timer's next tick, and
+         *  the key the running rate, since the record's count is the
+         *  start's. */
+        void dropped(int e, long n) {
+            Record r = rec[e];
+            Timers timers = plain.timers;
+            int count = timers.pending[e] >= 0 ? timers.pending[e] : timers.count[e];
+            int select = timers.mode[e] & 7;
+            r.period = PRESCALER[select] * count;
+            r.key = (long) select << 16 | count & 0xFF;
+            r.arate = -1;
+            r.as = n;
+            r.ao = timers.phase[e] - r.period;
+            r.ar = plain.fx[e].place;
+            r.mark = song.playsOnce(r.first) ? SWITCHED : MARK_LSWITCH;
         }
 
         /** A deferred start (ymxr_arm): whether it is armed; false where the
