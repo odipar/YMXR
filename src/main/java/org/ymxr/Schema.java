@@ -510,8 +510,8 @@ final class Schema {
     /**
      * The rate the rows leave each effect (rule 4(e)): the kept select and
      * count, each OPEN where the rows leave it open, after a deferred start
-     * or at the repeat row, whether the timer is known to be counting, and
-     * whether it is idle.
+     * or at the repeat row, the rate a deferred start can still set,
+     * whether the timer is known to be counting, and whether it is idle.
      */
     private static final class Rate {
 
@@ -522,6 +522,17 @@ final class Schema {
         final boolean[] counting = new boolean[4];
         /** IDLE, RUNS or MIXED. */
         final int[] idle = new int[4];
+        /** The select and the count of the last deferred start, which the
+         *  tick of its switch sets (4.8), NONE after a start at its frame
+         *  and OPEN where the passes differ. The rows leave that tick open,
+         *  so both remain to the next start. */
+        final int[] pendingSelect = new int[4];
+        final int[] pendingCount = new int[4];
+
+        Rate() {
+            Arrays.fill(pendingSelect, NONE);
+            Arrays.fill(pendingCount, NONE);
+        }
 
         /**
          * A start on effect {@code i} at the select {@code now} and the
@@ -531,29 +542,40 @@ final class Schema {
          * counts at the rate of the effect before it, apart from the rate
          * a row keeps, so a deferred start opens the select and the count
          * and clears the flag: the next row that sets a rate sets both
-         * columns (4.8).
+         * columns (4.8). {@code pends} is whether the start can be pending
+         * after its row: a deferred start on an idle timer is performed at
+         * its frame.
          */
-        void start(int i, boolean deferred, int now, int rate, boolean repeats) {
+        void start(int i, boolean deferred, boolean pends, int now, int rate,
+                   boolean repeats) {
             select[i] = deferred ? OPEN : now;
             count[i] = deferred ? OPEN : rate;
+            pendingSelect[i] = pends ? now : NONE;
+            pendingCount[i] = pends ? rate : NONE;
             counting[i] = !deferred && repeats;
             idle[i] = RUNS;
         }
 
         /** A change on effect {@code i}: on a timer that runs, the select
-         *  and the count it has. A change on an idle timer sets the values
-         *  YMXS keeps and leaves the timer idle, and the row leaves the
-         *  rate columns unset (YMXS, SPEC.md 4.3). */
+         *  and the count it has, each OPEN where a deferred start can still
+         *  set another: the timer counts at the change's until the switch
+         *  and at the start's from it. A change on an idle timer sets the
+         *  values YMXS keeps and leaves the timer idle, and the row leaves
+         *  the rate columns unset (YMXS, SPEC.md 4.3). */
         void change(int i, Change change) {
             if (idle[i] == IDLE) {
                 return;
             }
             if (change.prescaler().isPresent()) {
-                select[i] = select(change.prescaler().get());
+                select[i] = known(select(change.prescaler().get()), pendingSelect[i]);
             }
             if (change.count().isPresent()) {
-                count[i] = change.count().getAsInt();
+                count[i] = known(change.count().getAsInt(), pendingCount[i]);
             }
+        }
+
+        private static int known(int value, int pending) {
+            return pending == NONE || pending == value ? value : OPEN;
         }
 
         /** A stop on effect {@code i}: the timer is idle. */
@@ -568,7 +590,9 @@ final class Schema {
          *  the flag there, and the timer MIXED where it is idle before the
          *  repeat row and started after the last row, or the other way. A
          *  value equal to it keeps its value: the second pass starts from
-         *  that value, as the first does. */
+         *  that value, as the first does. The rate of a deferred start
+         *  before the repeat row or after it remains, OPEN where the two
+         *  differ. */
         void wrap(Rate last) {
             for (int i = 0; i < 4; i++) {
                 if (select[i] != last.select[i]) {
@@ -577,6 +601,8 @@ final class Schema {
                 if (count[i] != last.count[i]) {
                     count[i] = OPEN;
                 }
+                pendingSelect[i] = either(pendingSelect[i], last.pendingSelect[i]);
+                pendingCount[i] = either(pendingCount[i], last.pendingCount[i]);
                 if (counting[i] != last.counting[i]) {
                     counting[i] = false;
                 }
@@ -584,6 +610,10 @@ final class Schema {
                     idle[i] = MIXED;
                 }
             }
+        }
+
+        private static int either(int one, int other) {
+            return one == NONE || one == other ? other : other == NONE ? one : OPEN;
         }
     }
 
@@ -687,7 +717,9 @@ final class Schema {
                     Tunes.Kept first = Passes.of(passes.first().get(f), one.getKey());
                     switch (one.getValue()) {
                         case Start start -> {
-                            last.start(i, start.deferred(),
+                            // Idle in the first pass, the timer can run
+                            // in the loop.
+                            last.start(i, start.deferred(), start.deferred(),
                                     select(first.prescaler().orElseThrow()),
                                     first.count().orElseThrow(),
                                     Tunes.repeats(tune, start.source()));
@@ -1023,7 +1055,8 @@ final class Schema {
                 relies.add(new Rely(f, i, timer, Field.COUNT, counts.get(0), counts.get(1),
                         "the count the timer keeps", at));
             }
-            rate.start(i, deferred, now, value, Tunes.repeats(tune, start.source()));
+            rate.start(i, deferred, deferred && rate.idle[i] != IDLE, now, value,
+                    Tunes.repeats(tune, start.source()));
             if (deferred) {
                 // A deferred start preserves current ticks until
                 // the boundary; frame rows alone do not determine

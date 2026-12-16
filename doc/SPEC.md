@@ -1823,15 +1823,18 @@ while the effect runs** (YMXS, SPEC.md 4.3).
 - 4(d) A deferred start sets the control column, bit 3 at 1 (4.8). Until
   the tick that performs it the timer counts at the rate of the effect
   before it, so the next row that sets a rate column of the effect sets
-  both.
-- 4(e) A writer reads the rows in order with three values an effect: the
+  both. That row can come before the tick or after it, so a rate it sets
+  is known to a later row only where it equals the start's (4(e)).
+- 4(e) A writer reads the rows in order with five values an effect: the
   kept select and the kept count, each a value of 1.9 or *open*, which
-  differs from every value, 0 at row 0; and whether the timer is
-  *counting*, false at row 0. A control column it writes has the set
-  bit, bit 6 the operation's `timerReset`, bit 5 its `placeReset`, bit 3
-  a start's `deferred`, bit 4 where the row writes a count of 0 (rule 5),
-  and bits 2 to 0 the operation's select; a count column it writes is the
-  operation's count.
+  differs from every value, 0 at row 0; the *pending* select and the
+  pending count, the rate the tick of a deferred start can still set,
+  each a value of 1.9, open or *none*, none at row 0; and whether the
+  timer is *counting*, false at row 0. A control column it writes has
+  the set bit, bit 6 the operation's `timerReset`, bit 5 its
+  `placeReset`, bit 3 a start's `deferred`, bit 4 where the row writes a
+  count of 0 (rule 5), and bits 2 to 0 the operation's select; a count
+  column it writes is the operation's count.
   - the select and the count of a start are those of the prescaler and
     the count the timer keeps after its row, each open where it differs
     between the passes (2(l)). A start writes both columns where it sets
@@ -1839,22 +1842,24 @@ while the effect runs** (YMXS, SPEC.md 4.3).
     is not counting, or where its select differs from the kept select or
     its count from the kept count, and leaves both unset otherwise. A
     start with `deferred` clear then makes the kept select and count the
-    start's, and counting true where its source repeats and false where it
-    plays once; a deferred start opens the kept select and count and makes
-    counting false (4(d)).
+    start's, the pending two none, and counting true where its source
+    repeats and false where it plays once; a deferred start opens the kept
+    select and count, makes the pending two the start's, or none where the
+    timer is idle before its row, and makes counting false (4(d)).
   - a change on a running timer of the tune writes the count column
     where it has a count that differs from the kept count, and the
     control column where it sets `timerReset` or `placeReset`, where it
     has a prescaler whose select differs from the kept select, or where it
     writes a count of 0, with the kept select where it has no prescaler.
-    It then makes the kept select and count those it has, and leaves
-    counting as it is. A change on an idle timer leaves both columns
-    unset and the three values as they are: the timer stays idle, and the
-    next start writes the values it keeps (YMXS, SPEC.md 4.3). A change
-    that writes the control column at a row where the timer runs in one
-    pass and is idle in the other, where the kept select is open, or,
-    with `timerReset` and no count, where the kept count is open, is an
-    error of the writer (6.5).
+    It then makes the kept select the one it has, or opens it where the
+    pending select is open or another select, makes the kept count the
+    one it has by the same rule, and leaves counting as it is. A change on
+    an idle timer leaves both columns unset and the five values as they
+    are: the timer stays idle, and the next start writes the values it
+    keeps (YMXS, SPEC.md 4.3). A change that writes the control column at
+    a row where the timer runs in one pass and is idle in the other, where
+    the kept select is open, or, with `timerReset` and no count, where the
+    kept count is open, is an error of the writer (6.5).
   - a stop leaves both columns unset (rule 3(c)) and makes counting
     false.
   - the repeat row opens the kept select where its value before the
@@ -1867,6 +1872,12 @@ while the effect runs** (YMXS, SPEC.md 4.3).
     for the kept select and count the last start or change on a running
     timer, for counting the last start or stop; where no row sets it, it
     is its value at row 0.
+  - at the repeat row a pending select remains where its value after row
+    R - 1 is equal to it or none, becomes that value where it is none, and
+    is opened otherwise; the pending count follows the same rule. Their
+    values after row R - 1 are those the last start of rows 0 to R - 1
+    leaves, where a deferred start on an idle timer makes them its rate:
+    the timer can run at that row in the loop.
 
 **Rule 5: a row that sets a count of 0 sets bit 4 of the control column
 with it.** A row that leaves the control column unset sets a count of 1

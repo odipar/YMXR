@@ -267,6 +267,82 @@ final class KeptTest {
                 .getMessage());
     }
 
+    /** The control and the count column of Timer A in each row. */
+    private static List<List<Integer>> rates(List<Row> rows) {
+        byte[][] column = columns(tune(rows, rows.size()));
+        List<List<Integer>> out = new ArrayList<>();
+        for (int row = 0; row < rows.size(); row++) {
+            out.add(List.of(column(column, 2, row) & 0xFF, column(column, 3, row) & 0xFF));
+        }
+        return out;
+    }
+
+    /** A deferred start of source {@code source} on setR8 at the rate, both
+     *  resets set. */
+    private static Start later(int source, Prescaler prescaler, int count) {
+        return Tunes.starting(source, Tunes.setting(Register.R8), prescaler, count, true, true,
+                true, Map.of(), Tunes.whole(TWELVE));
+    }
+
+    private static Change rate(Prescaler prescaler, int count) {
+        return new Change(Optional.of(prescaler), OptionalInt.of(count), Map.of(),
+                Optional.empty(), false, false);
+    }
+
+    /** A change while a start can be pending sets the running timer, and
+     *  the tick of the switch then sets the rate of the start (SPEC.md 4.8),
+     *  so a change to the same rate after it is written again, the field
+     *  that equals the start's left out. A start at its frame ends that. */
+    @Test
+    void aChangeToTheRateOfAChangeBeforeTheSwitchIsWritten() {
+        int by4 = select(BY_4);
+        int by10 = select(BY_10);
+        assertEquals(List.of(List.of(0xE0 | by4, 100), List.of(0xE8 | by4, 200),
+                List.of(0x80 | by4, 60), List.of(0, 60), List.of(0, 60),
+                List.of(0xE0 | by4, 60), List.of(0, 0)), rates(List.of(
+                        row(Timer.A, struck(1, BY_4, 100)),
+                        row(Timer.A, later(2, BY_4, 200)),
+                        row(Timer.A, rate(BY_4, 60)),
+                        row(Timer.A, rate(BY_4, 60)),
+                        row(Timer.A, bend(60)),
+                        row(Timer.A, struck(1, BY_4, 60)),
+                        row(Timer.A, rate(BY_4, 60)))), "the count");
+        assertEquals(List.of(List.of(0xE0 | by4, 100), List.of(0xE8 | by10, 100),
+                List.of(0x80 | by4, 100), List.of(0x80 | by4, 0), List.of(0x80 | by10, 0),
+                List.of(0, 0)), rates(List.of(
+                        row(Timer.A, struck(1, BY_4, 100)),
+                        row(Timer.A, later(2, BY_10, 100)),
+                        row(Timer.A, rate(BY_4, 100)),
+                        row(Timer.A, rate(BY_4, 100)),
+                        row(Timer.A, rate(BY_10, 100)),
+                        row(Timer.A, rate(BY_10, 100)))), "the prescaler");
+    }
+
+    /** A change that leaves its prescaler and sets the timer's reset after
+     *  a change of another prescaler than the pending start's is an error:
+     *  the select depends on the tick of the switch. After a deferred start
+     *  on a stopped timer, which starts at its frame, it is the start's. */
+    @Test
+    void aResetAtAPrescalerTheSwitchCanSetIsAnError() {
+        Change reset = new Change(Optional.empty(), OptionalInt.of(50), Map.of(),
+                Optional.empty(), true, false);
+        IllegalArgumentException error = assertThrows(IllegalArgumentException.class,
+                () -> rates(List.of(
+                        row(Timer.A, struck(1, BY_4, 100)),
+                        row(Timer.A, later(2, BY_10, 100)),
+                        row(Timer.A, rate(BY_4, 100)),
+                        row(Timer.A, reset))));
+        assertEquals("row 3: Timer A changes the effect at the prescaler it counts at, which"
+                + " the rows leave open, and the control column of a row has one select",
+                error.getMessage());
+        int by4 = select(BY_4);
+        assertEquals(List.of(List.of(0xE8 | select(BY_10), 100), List.of(0x80 | by4, 100),
+                List.of(0xC0 | by4, 50)), rates(List.of(
+                        row(Timer.A, later(2, BY_10, 100)),
+                        row(Timer.A, rate(BY_4, 100)),
+                        row(Timer.A, reset))), "a first start");
+    }
+
     /** A change on an idle timer sets the values YMXS keeps and leaves the
      *  timer idle, so the row leaves the rate columns unset, since a select
      *  written there starts the timer (SPEC.md 4.3 step 5); the start after

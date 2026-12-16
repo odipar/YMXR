@@ -327,6 +327,74 @@ func TestAPartOfAnotherRegisterThanTheLastIsAnError(t *testing.T) {
 	}
 }
 
+// later is a deferred start of source number source on setR8 at the rate,
+// both resets set.
+func later(source int, prescaler ymxs.Prescaler, count int) ymxs.Start {
+	return ymxs.Starting(source, ymxs.Setting(ymxs.R8), prescaler, count, true, true, true,
+		nil, ymxs.Whole(twelve))
+}
+
+// retuned is a change of the prescaler and the count.
+func retuned(prescaler ymxs.Prescaler, count int) ymxs.Change {
+	return ymxs.Change{Prescaler: &prescaler, Count: &count}
+}
+
+// onA is the rows of the operations, all on Timer A.
+func onA(operations ...ymxs.Operation) []ymxs.Row {
+	var out []ymxs.Row
+	for _, one := range operations {
+		out = append(out, alone(ymxs.TimerA, one))
+	}
+	return out
+}
+
+// expectRates verifies the control and the count column of Timer A in each
+// row.
+func expectRates(t *testing.T, what string, rows []ymxs.Row, want [][2]byte) {
+	t.Helper()
+	column := madeOf(t, keptOf(rows, len(rows))).Columns.Column
+	for row := range rows {
+		expectByte(t, fmt.Sprintf("%s, row %d, the control column", what, row),
+			cell(column, 2, row), want[row][0])
+		expectByte(t, fmt.Sprintf("%s, row %d, the count column", what, row),
+			cell(column, 3, row), want[row][1])
+	}
+}
+
+// A change while a start can be pending sets the running timer, and the
+// tick of the switch then sets the rate of the start (SPEC.md 4.8), so a
+// change to the same rate after it is written again, the field that equals
+// the start's left out. A start at its frame ends that.
+func TestAChangeToTheRateOfAChangeBeforeTheSwitchIsWritten(t *testing.T) {
+	four, ten := selectOf(by4), selectOf(by10)
+	expectRates(t, "the count", onA(strike(1, by4, 100), later(2, by4, 200),
+		retuned(by4, 60), retuned(by4, 60), bend(60), strike(1, by4, 60), retuned(by4, 60)),
+		[][2]byte{{0xE0 | four, 100}, {0xE8 | four, 200}, {0x80 | four, 60}, {0, 60},
+			{0, 60}, {0xE0 | four, 60}, {0, 0}})
+	expectRates(t, "the prescaler", onA(strike(1, by4, 100), later(2, by10, 100),
+		retuned(by4, 100), retuned(by4, 100), retuned(by10, 100), retuned(by10, 100)),
+		[][2]byte{{0xE0 | four, 100}, {0xE8 | ten, 100}, {0x80 | four, 100}, {0x80 | four, 0},
+			{0x80 | ten, 0}, {0, 0}})
+}
+
+// A change that leaves its prescaler and sets the timer's reset after a
+// change of another prescaler than the pending start's is an error: the
+// select depends on the tick of the switch. After a deferred start on a
+// stopped timer, which starts at its frame, it is the start's.
+func TestAResetAtAPrescalerTheSwitchCanSetIsAnError(t *testing.T) {
+	reset := bend(50)
+	reset.TimerReset = true
+	rows := onA(strike(1, by4, 100), later(2, by10, 100), retuned(by4, 100), reset)
+	want := "row 3: Timer A changes the effect at the prescaler it counts at, which the rows" +
+		" leave open, and the control column of a row has one select"
+	if got := lineOf(t, keptOf(rows, len(rows))); got != want {
+		t.Errorf("the line is %q, not %q", got, want)
+	}
+	expectRates(t, "a first start", onA(later(2, by10, 100), retuned(by4, 100), reset),
+		[][2]byte{{0xE8 | selectOf(by10), 100}, {0x80 | selectOf(by4), 100},
+			{0xC0 | selectOf(by4), 50}})
+}
+
 // A change on an idle timer sets the values YMXS keeps and leaves the timer
 // idle, so the row leaves the rate columns unset, since a select written
 // there starts the timer (SPEC.md 4.3 step 5); the start after it writes
