@@ -1136,8 +1136,7 @@ final class Sndh {
         Report report = new Report(tool.reports());
         Tunes read = files.isEmpty() ? tunes(tool, tool.bytes()) : tunes(tool, files);
         byte[] sndh = linked(tool, call, read, report);
-        Ticked.print("ymxr-sndh", Ticked.warnings(sndh, read.tunes(), call.fill(), call.link(),
-                null));
+        Ticked.print("ymxr-sndh", Ticked.warnings(sndh, null));
         tool.report(Report.count(sndh.length, "byte", "bytes") + ", "
                 + Report.count(read.tunes().size(), "subtune", "subtunes"));
         Out.write(tool, sndh);

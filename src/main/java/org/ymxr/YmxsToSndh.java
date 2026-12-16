@@ -40,28 +40,16 @@ public final class YmxsToSndh {
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.TAGS, Sndh.LINKS, Sndh.FILLS);
         Report report = new Report(tool.reports());
         Multi multi = Ymxs.read(tool, files);
-        Made made = made(tool, multi, flags, report);
-        Ticked.print("ymxs-to-sndh", made.warnings(null));
-        Out.write(tool, made.sndh());
+        byte[] sndh = sndh(tool, multi, flags, report);
+        Ticked.print("ymxs-to-sndh", Ticked.warnings(sndh, null));
+        Out.write(tool, sndh);
         for (String note : report.unsaid()) {
             System.err.println("  " + note);
         }
     }
 
-    /** The SNDH file of a multi, and what the warning of a buffered core
-     *  reads: the tune files under it, the claims filled in and whether
-     *  the core is linked. */
-    record Made(byte[] sndh, List<byte[]> tunes, Claims.Fill fill, boolean link) {
-
-        /** The warnings of the file, or of {@code prg} around it where it
-         *  is not null (Ticked). */
-        List<String> warnings(byte @Nullable [] prg) {
-            return Ticked.warnings(sndh, tunes, fill, link, prg);
-        }
-    }
-
     /** The SNDH file of the multi, as the flags ask for it. */
-    static Made made(Tool tool, Multi multi, List<String> flags, Report report) {
+    static byte[] sndh(Tool tool, Multi multi, List<String> flags, Report report) {
         @Nullable String title = null;
         @Nullable String composer = null;
         @Nullable String writer = null;
@@ -117,9 +105,9 @@ public final class YmxsToSndh {
         }
         List<byte[]> tunes = Ymxs.tuneFiles(tool, multi, Ymxs.Packing.of(tool, flags), report);
         try {
-            return new Made(Sndh.of(tunes, new Sndh.Options(title, composer,
+            return Sndh.of(tunes, new Sndh.Options(title, composer,
                     tunes.size() > 1 ? names : null, monitor, lean, ticks, asked, link,
-                    writer, fill, callbacks, buffered)), tunes, fill, link);
+                    writer, fill, callbacks, buffered));
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }

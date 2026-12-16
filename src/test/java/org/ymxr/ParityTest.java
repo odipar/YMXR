@@ -1065,6 +1065,44 @@ final class ParityTest {
                 "copy from frame, two columns and a resolve past the halt");
     }
 
+    /** The warning of the ticks around an SNDH file in both trees (tools.md
+     *  13.1): the lines {@code ymxr-prg} writes around its tune files, at
+     *  each clock, the core linked and carried, for w1 and the probes after
+     *  it; and for w2 a warning in the program and none in the SNDH file,
+     *  whose frame is L0 of 88 Hz. */
+    @Test
+    void theWarningAroundAnSndhFileIsThatOfItsTunes() throws Exception {
+        byte[] probes = concat(Files.readAllBytes(Path.of("ym/ticked/warned.json")),
+                Files.readAllBytes(Path.of("ym/ticked/probes.json")));
+        byte[] tunes = both("ymxs-to-ymxr", probes, "-silent");
+        for (String core : List.of("-link", "-carried")) {
+            byte[] sndh = both("ymxr-sndh", tunes, "-buffered", core, "-silent");
+            for (String clock : List.of("-vbl", "-tc", "-pal")) {
+                List<String> around = ticks(same("ymxr-prg", sndh, clock, "-silent"));
+                assertEquals(1, around.size(), core + " " + clock);
+                assertEquals(ticks(same("ymxr-prg", tunes, "-buffered", core, clock,
+                        "-silent")), around, core + " " + clock);
+            }
+        }
+        byte[] lengths = Files.readAllBytes(Path.of("ym/ticked/lengths.json"));
+        assertEquals(List.of(), ticks(same("ymxs-to-sndh", lengths, "-buffered", "-silent")),
+                "w2 at L0");
+        byte[] sndh = both("ymxs-to-sndh", lengths, "-buffered", "-silent");
+        assertEquals(List.of("ymxr-prg: warning: the buffered core's model of the ticks"
+                + " answers reads of a select otherwise than the timer: Timer A in frames 3,"
+                + " 15, 27, 39, 51 and 245 more"), ticks(same("ymxr-prg", sndh, "-silent")),
+                "w2 at 28,000 MFP cycles a frame");
+        byte[] plain = both("ymxs-to-sndh", lengths, "-silent");
+        assertEquals(List.of(), ticks(same("ymxr-prg", plain, "-silent")),
+                "the core without the ring");
+    }
+
+    /** The lines of a run with the warning of the ticks. */
+    private static List<String> ticks(Ran ran) {
+        assertEquals(0, ran.exit(), ran.said());
+        return ran.said().lines().filter(one -> one.contains("model of the ticks")).toList();
+    }
+
     /** A ring of frames, {@code -fillNf}, in both trees (tools.md 13.1):
      *  four frames ahead are five slots of the largest S of the subtunes
      *  (#473, decision 29) in the stub and two bytes more in the BSS, as

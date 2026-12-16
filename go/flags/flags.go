@@ -441,32 +441,11 @@ func SndhOf(t *tool.Tool, multi ymxs.Multi, args []string,
 	return SndhWithPacker(t, multi, args, said, nil)
 }
 
-// SndhWithPacker writes the same SNDH with the supplied plain packer.
-func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.Report,
-	plain dtx.Packer) []byte {
-	return MadeWithPacker(t, multi, args, said, plain).File
-}
-
-// Made is an SNDH file of a multi, and what the warning of a buffered core
-// reads: the tune files under it and the options it was written at.
-type Made struct {
-	File    []byte
-	Tunes   [][]byte
-	Options sndh.Options
-}
-
-// Warn writes the warnings of the file, or of prg around it where prg is
-// not nil (Warn).
-func (m Made) Warn(t *tool.Tool, prg []byte) {
-	Warn(t, m.File, m.Tunes, m.Options, prg)
-}
-
-// Warn writes the warnings of file, a file of a buffered core the options
-// wrote around tunes, or of prg around it where prg is not nil
-// (sndh.Warnings), on standard error after the tool's name and "warning:
-// ", as YMXS's warnings are (tools.md 7.2).
-func Warn(t *tool.Tool, file []byte, tunes [][]byte, options sndh.Options, prg []byte) {
-	warnings, err := sndh.Warnings(file, tunes, options.Fill, options.Link, prg)
+// Warn writes the warnings of file, an SNDH file, or of prg around it where
+// prg is not nil (sndh.Warnings), on standard error after the tool's name
+// and "warning: ", as YMXS's warnings are (tools.md 7.2).
+func Warn(t *tool.Tool, file, prg []byte) {
+	warnings, err := sndh.Warnings(file, prg)
 	if err != nil {
 		return
 	}
@@ -475,10 +454,9 @@ func Warn(t *tool.Tool, file []byte, tunes [][]byte, options sndh.Options, prg [
 	}
 }
 
-// MadeWithPacker is the SNDH file of SndhWithPacker and what its warning
-// reads.
-func MadeWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.Report,
-	plain dtx.Packer) Made {
+// SndhWithPacker writes the same SNDH with the supplied plain packer.
+func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.Report,
+	plain dtx.Packer) []byte {
 	options := sndh.Options{Asked: AskedOf(t, args), Link: true, Fill: FillOf(t, args)}
 	title, composer, writer := "", "", ""
 	for _, flag := range args {
@@ -539,5 +517,5 @@ func MadeWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
-	return Made{File: file, Tunes: tunes, Options: options}
+	return file
 }
