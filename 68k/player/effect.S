@@ -762,8 +762,14 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.w   \{tick}_stop
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 moveq   #1,d5
+                .if     YMXR_BUFFERED
+                bsr.w   ymxr_pstop
+                ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
+                bra.w   \{tick}_stopped
+                .else
                 bsr.w   ymxr_pend
                 bra.w   \{tick}_stop
+                .endif
 ; a row that leaves the source column unset leaves a pending start
 ; pending, and reads the record a switch has made; the buffered player's
 ; model reads the row's control byte (buffer.S, ymxr_mprow)
@@ -790,6 +796,7 @@ q\{ct}:         bra.w   \{tick}_done
 ; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
 ; reset sets it at _sel, after its stop at _rstop.
                 ETSTOP  \fx
+\{tick}_stopped:
                 clr.b   \fx+FX_SELECT(a0)
                 .else
                 andi.b  #\keep,\ctrl.w          ; select 0: the timer stops

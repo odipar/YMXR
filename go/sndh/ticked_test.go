@@ -97,6 +97,10 @@ var deferredRowReads = []int{563, 563, 563, 563, 751, 563, 751, 563, 563, 751, 5
 // write the timer while a deferred start is pending.
 var pendingRowReads = []int{1125, 1250, 1500, 1500, 1250}
 
+// droppedReads is the rig's reads of a select in m1 to m5, rows that drop
+// a deferred start before its switch.
+var droppedReads = []int{1625, 2000, 1500, 1875, 1750}
+
 // markerReads is the rig's reads of a select in e1 to e8, a marker before
 // the last row of the fall.
 var markerReads = []int{0, 0, 0, 0, 500, 500, 376, 751}
@@ -431,6 +435,24 @@ func TestARowWhileAStartIsPendingHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 			len(run.Otherwise) != 0 {
 			t.Errorf("n%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
 				run.Reads, len(run.Otherwise), pendingRowReads[i])
+		}
+	}
+}
+
+// A start and a stop that drop a deferred start before its switch (SPEC.md
+// 4.8): the model follows the running timer on, has the halt of the source
+// a later row starts, and answers each read as the timer.
+func TestAStartDroppedBeforeItsSwitchLeavesTheTimerFollowed(t *testing.T) {
+	tunes := tickedTunes(t, "dropped-starts.json")
+	if len(tunes) != len(droppedReads) {
+		t.Fatalf("%d tunes of m1 to m5", len(tunes))
+	}
+	for i, tune := range tunes {
+		run := tickedRun(t, tune)
+		if !tickedCore(tune).Defers || run.Reads != droppedReads[i] ||
+			len(run.Otherwise) != 0 {
+			t.Errorf("m%d: %d reads, %d otherwise; the rig's %d, 0 otherwise", i+1,
+				run.Reads, len(run.Otherwise), droppedReads[i])
 		}
 	}
 }

@@ -3551,7 +3551,26 @@ def near_starts():
     return _NEAR_STARTS
 
 
-_PENDING_ROWS = []
+# The tunes of a file of ym/ticked, by its name, each built once a run.
+_TICKED = {}
+
+
+def ticked_tunes(name):
+    """The tunes of ym/ticked/<name>.json, as (title, tune file) in a list."""
+    if name not in _TICKED:
+        with open(os.path.join(ROOT, "ym", "ticked", name + ".json")) as f:
+            text = f.read()
+        at, tunes = 0, []
+        while text[at:].strip():
+            tune, end = json.JSONDecoder().raw_decode(text[at:])
+            at += end + 1
+            title = tune["tunes"][0]["title"]
+            path, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune)
+            assert version == (CUT if "cut" in title else MAPPED), \
+                "%s: ymxs-to-ymxr wrote version %d" % (title, version)
+            tunes.append((title, path))
+        _TICKED[name] = tunes
+    return _TICKED[name]
 
 
 def pending_rows():
@@ -3567,20 +3586,21 @@ def pending_rows():
     pending, a recut between two counts, a source that plays once under a
     cut of its first rows, and the gap. Each timer remaps after the last
     halt, which reads the select."""
-    if _PENDING_ROWS:
-        return _PENDING_ROWS
-    with open(os.path.join(ROOT, "ym", "ticked", "pending-rows.json")) as f:
-        text = f.read()
-    at = 0
-    while text[at:].strip():
-        tune, end = json.JSONDecoder().raw_decode(text[at:])
-        at += end + 1
-        title = tune["tunes"][0]["title"]
-        path, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune)
-        assert version == (CUT if "cut" in title else MAPPED), \
-            "%s: ymxs-to-ymxr wrote version %d" % (title, version)
-        _PENDING_ROWS.append((title, path))
-    return _PENDING_ROWS
+    return ticked_tunes("pending-rows")
+
+
+def dropped_starts():
+    """The tunes of ym/ticked/dropped-starts.json, as (title, tune file) in
+    a list: a row that drops a deferred start before its switch, and a
+    deferred start after the halt of the source that row or a later one
+    started. The model follows the running timer on from the anchor of the
+    dropped start (buffer.S, ymxr_mdrop), so it has the halt, and the last
+    start is a start at the frame. The tunes drop the start by a start of
+    a source that plays once or loops and by a stop, after a row that
+    wrote the rate, beside a running source that plays once, after a
+    switch, and under a cut and a recut. Timer D of the last tune drops it
+    by a start that resets the timer and the place."""
+    return ticked_tunes("dropped-starts")
 
 
 # The tunes of sweep_cases, each built once a run, and the frame length of
@@ -10794,10 +10814,11 @@ def buffered_names(args, wide, swept=False):
     ym/square-sync and the songs of ym/rhyme where the folder is there, and
     with -corpus a spread of the corpus after them. With -map, the fixtures
     of mapped_tunes, the twins of UNDEFERRED, the tune of fallback_tune and
-    the fixtures of copy_cases, of near_starts, of pending_rows and of
-    cut_cases, a deferring one's twin, after them; where swept is set, the tunes of sweep_cases
-    after those. A name that is not a path selects the one of the made
-    tunes of that file name, with or without .ymxr."""
+    the fixtures of copy_cases, of near_starts, of pending_rows, of
+    dropped_starts and of cut_cases, a deferring one's twin, after them;
+    where swept is set, the tunes of sweep_cases after those. A name that
+    is not a path selects the one of the made tunes of that file name,
+    with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
         return args
     made = []
@@ -10810,6 +10831,7 @@ def buffered_names(args, wide, swept=False):
         made += [at for _, at in copy_cases()]
         made += [at for _, at in near_starts()]
         made += [at for _, at in pending_rows()]
+        made += [at for _, at in dropped_starts()]
         cuts = cut_cases()
         made += [at for _, at, _ in cuts]
         made += [undeferred(at, work) for _, at, deferred in cuts if deferred]
@@ -11678,6 +11700,13 @@ class TickModel:
         # play, or the list resolves first; the read is left out, and the
         # frame's next access to the select is its first
         head = symbols.get("ymxr_bxhead")
+        # the model's accesses for the record's following, left out in the
+        # same way: a count alone, a stop and the resolve of a kept stop
+        # (ymxr_mtcount to ymxr_mlate), and the test of a count equal to
+        # the record's (emits.S, ECOUNT), which changes no tick of a
+        # counting timer and leaves the count of a stopped one as it is
+        follows = range(symbols.get("ymxr_mtcount", 0), symbols.get("ymxr_mtakes", 0))
+        alike = {at for label, at in symbols.items() if label.startswith(".alike")}
 
         def left(mu, address, size, data):
             self.inside = False
@@ -11697,13 +11726,14 @@ class TickModel:
         def access(mu, kind, address, size, value, e):
             if not self.inside or self.suspended:
                 return
+            pc = mu.reg_read(UC_M68K_REG_PC) - CODE
+            if pc in follows or pc in alike:
+                return
             if self.first[-1][e] is None and not (
-                    kind != UC_MEM_WRITE and m.byte(address) & 7
-                    and mu.reg_read(UC_M68K_REG_PC) - CODE == head):
+                    kind != UC_MEM_WRITE and m.byte(address) & 7 and pc == head):
                 self.first[-1][e] = "w" if kind == UC_MEM_WRITE else m.byte(address)
             if kind != UC_MEM_WRITE and self.recuts is not None \
                     and m.byte(select[e] + mark) == self.recuts and not started(e):
-                pc = mu.reg_read(UC_M68K_REG_PC) - CODE
                 if not lists[0] <= pc < lists[1]:
                     self.unresolved.append((len(self.first) - 1, e, pc))
         m.mu.hook_add(UC_HOOK_CODE, left, begin=CODE + symbols["ymxr_bread"],
@@ -12195,9 +12225,13 @@ class TickModel:
             mark = record["FX_MARK"]
             on = serial == self.serial[e]
             moved = self.late and (self.shift[e] != 0 or self.play_at(f) != f * self.L)
-            if mark & self.MARK_DONE and record["FX_FHALT"] <= f:
+            if mark & self.MARK_DONE and (record["FX_FHALT"] <= f
+                                          or mark == self.MARK_DONE + 1):
                 # a timer halted before the row, which the row leaves
-                # stopped: the following as it was
+                # stopped: the following as it was; FX_FHALT is unwritten
+                # where the halt came in the frame after the start
+                # (buffer.S, ymxr_mone), and a row that reads a counting
+                # timer makes the mark 3
                 if after is not None and after[0] != "stop":
                     return "frame %d, effect %d: a row of pass 3b the model leaves halted," \
                            " and the timer's %r" % (f, e, after)

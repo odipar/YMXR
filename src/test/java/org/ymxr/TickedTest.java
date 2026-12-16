@@ -103,6 +103,10 @@ final class TickedTest {
      *  while a deferred start is pending. */
     private static final int[] PENDING_ROW_READS = {1125, 1250, 1500, 1500, 1250};
 
+    /** The rig's reads of a select in m1 to m5, rows that drop a deferred
+     *  start before its switch. */
+    private static final int[] DROPPED_READS = {1625, 2000, 1500, 1875, 1750};
+
     /** The rig's reads of a select in e1 to e8, a marker before the last
      *  row of the fall. */
     private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500, 376, 751};
@@ -366,6 +370,23 @@ final class TickedTest {
             assertTrue(core(tunes.get(i)).defers(), named + " defers");
             Ticked.Run run = run(tunes.get(i));
             assertEquals(PENDING_ROW_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
+    /** A start and a stop that drop a deferred start before its switch
+     *  (SPEC.md 4.8): the model follows the running timer on, has the halt
+     *  of the source a later row starts, and answers each read as the
+     *  timer. */
+    @Test
+    void aStartDroppedBeforeItsSwitchLeavesTheTimerFollowed() throws IOException {
+        List<TuneFile> tunes = tunes("dropped-starts.json");
+        assertEquals(DROPPED_READS.length, tunes.size(), "m1 to m5");
+        for (int i = 0; i < tunes.size(); i++) {
+            String named = "m" + (i + 1);
+            assertTrue(core(tunes.get(i)).defers(), named + " defers");
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(DROPPED_READS[i], run.reads(), named + ": the reads");
             assertEquals(List.of(), run.otherwise(), named);
         }
     }

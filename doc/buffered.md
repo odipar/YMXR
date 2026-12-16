@@ -97,26 +97,29 @@ cut (SPEC.md 4.8), and the model predicts that tick from the timer it
 follows. The count and the select of a row while the start is pending
 are the running timer's, so the model predicts the tick again from that
 row, and the start keeps the count and the select of the row that armed
-it. On an effect that defers a start the model therefore follows each
-row and each recut on a source that loops; a linked core marks the
-effects that do (LINKER.md), and a carried core every effect of a tune
-that defers a start. On another effect a row that changes the timer
-without a start, a recut, or a start of another source that loops whose
-row leaves the timer or the place as it is ends the count on a source
-that loops, and a start after it is not followed. On a few test tunes
-the frame code reads the select before the frame writes it, and the
-model answers that read otherwise. The rig and the tools leave out a
-recut's read of a select other than 0 of a start the model has not read:
-the recut joins the list, whose code reads the timer at play, or the
-list resolves first, so the frame writes as the plain player's. The
-rig's `-ticked` run plays each tune against the plain player with the
-ticks fired and reports a read that the model answers otherwise. A tool
-that writes a file of the buffered core plays each subtune on a model of
-the ticks without a 68000 and writes a warning that names such a subtune
-and the frames of those reads, and the file as without the warning
-(tools.md 12.5). On the kit, the rig's cases of a deferred start and the
-tunes of ym/ticked, the tools' model counts the reads of the rig and
-answers otherwise at the same frames.
+it. A start at the frame or a stop drops the pending start, and the
+model follows the running timer on from that row. On an effect that
+defers a start the model therefore follows each row and each recut on a
+source that loops; a linked core marks the effects that do (LINKER.md),
+and a carried core every effect of a tune that defers a start. On
+another effect a row that changes the timer without a start, a recut, or
+a start of another source that loops whose row leaves the timer or the
+place as it is ends the count on a source that loops, and a start after
+it is not followed. On a few test tunes the frame code reads the select
+before the frame writes it, and the model answers that read otherwise.
+The rig and the tools leave out a recut's read of a select other than 0
+of a start the model has not read: the recut joins the list, whose code
+reads the timer at play, or the list resolves first, so the frame writes
+as the plain player's. They leave out the model's reads of a select as
+well, at a count alone and at a stop. The rig's `-ticked` run plays each
+tune against the plain player with the ticks fired and reports a read
+that the model answers otherwise. A tool that writes a file of the
+buffered core plays each subtune on a model of the ticks without a 68000
+and writes a warning that names such a subtune and the frames of those
+reads, and the file as without the warning (tools.md 12.5). On the kit,
+the rig's cases of a deferred start and the tunes of ym/ticked, the
+tools' model counts the reads of the rig and answers otherwise at the
+same frames.
 
 ## Against the core without the ring
 
@@ -151,7 +154,7 @@ the ring on each of them: 6,555 cycles against 6,533 on average on
 `sync-copies`. The two calls together are within the bound of `-split`
 on `cut`, `sync` and `sync-copies`. The four others are within the
 tolerance past it, 100 cycles or 10% of the bound, the larger, and on
-`cuts` 153 cycles on average: `deferred` is 96 cycles past the bound on
+`cuts` 153 cycles on average: `deferred` is 100 cycles past the bound on
 average, `cuts` 144, `copy-from-frame` 8, and `mapped` 223 at most
 (performance.md, A buffered core).
 

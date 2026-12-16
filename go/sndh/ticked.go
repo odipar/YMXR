@@ -138,7 +138,7 @@ func Ticked(tune ymxr.File, length int64, core TickedCore, frames int) (TickedRu
 		return TickedRun{}, false
 	}
 	plain := newPlain(song, length)
-	model := newFollowing(song, length, core)
+	model := newFollowing(song, length, core, plain)
 	var run TickedRun
 	for f := 0; f < frames; f++ {
 		row := -1
@@ -872,8 +872,11 @@ type record struct {
 // following is the buffered core's model of the ticks and its frame
 // code's accesses to each select (buffer.S, effect.S, deferred.S).
 type following struct {
-	song           *song
-	length         int64
+	song   *song
+	length int64
+	// plain is the player without the ring, at the play call of the frame
+	// being prepared.
+	plain          *plain
 	mapped, defers bool
 	rec            [4]*record
 	mapE, cutE     [4]bool
@@ -892,9 +895,9 @@ type following struct {
 	d3        int
 }
 
-func newFollowing(s *song, length int64, core TickedCore) *following {
-	f := &following{song: s, length: length, mapped: core.Mapped, defers: core.Defers,
-		next: 65535, dirty: true, first: [4]int{accessNone, accessNone, accessNone, accessNone}}
+func newFollowing(s *song, length int64, core TickedCore, plain *plain) *following {
+	f := &following{song: s, length: length, plain: plain, mapped: core.Mapped,
+		defers: core.Defers, next: 65535, dirty: true, first: [4]int{accessNone, accessNone, accessNone, accessNone}}
 	for e := 0; e < 4; e++ {
 		// before its first start a timer is stopped at place 0, its
 		// count unknown, fph 0 (ymxr_minit)
@@ -1986,7 +1989,7 @@ func (f *following) effect(e, row int, n int64) {
 		}
 		if source == 0 {
 			if deferred && r.pending != 0 {
-				f.pend(e, true)
+				f.pend(e, true, n)
 			}
 			f.timerRow(e, rowStop, n)
 			if f.mapped && r.mark == markRecuts {
@@ -1998,7 +2001,7 @@ func (f *following) effect(e, row int, n int64) {
 		} else {
 			if deferred {
 				if r.pending != 0 {
-					f.pend(e, k&0x88 != 0x88)
+					f.pend(e, k&0x88 != 0x88, n)
 				}
 				if k&0x88 == 0x88 {
 					if m&0x80 != 0 && f.mapE[e] {
@@ -2125,15 +2128,42 @@ func (f *following) anchor(e, k int, n int64) {
 }
 
 // pend is a row that acts on an effect with a start pending (ymxr_pend):
-// the start dropped where drop is set.
-func (f *following) pend(e int, drop bool) {
+// the start dropped where drop is set, and the running timer followed from
+// frame n's play call.
+func (f *following) pend(e int, drop bool, n int64) {
 	if drop {
+		f.rec[e].arate = 0
+		if f.rec[e].pending == 0xFF {
+			f.dropped(e, n)
+		}
 		f.rec[e].pending = 0
 		f.rec[e].armed = nil
-		f.rec[e].arate = 0
 		if f.mapped {
 			f.xpend &^= 1 << e
 		}
+	}
+}
+
+// dropped is the running timer of effect e where frame n drops the start
+// pending on it (ymxr_mdrop): the record as after a switch, the anchor at
+// frame n's play call, tick 1 the timer's next tick, and the key the
+// running rate, since the record's count is the start's.
+func (f *following) dropped(e int, n int64) {
+	r, timers := f.rec[e], f.plain.timers
+	count := timers.pending[e]
+	if count < 0 {
+		count = timers.count[e]
+	}
+	sel := timers.mode[e] & 7
+	r.period = ymxr.Prescaler[sel] * count
+	r.key = int64(sel)<<16 | int64(count&0xFF)
+	r.arate = -1
+	r.as = n
+	r.ao = timers.phase[e] - float64(r.period)
+	r.ar = f.plain.fx[e].place
+	r.mark = markLoopSwitched
+	if f.song.playsOnce(r.first) {
+		r.mark = markSwitched
 	}
 }
 
