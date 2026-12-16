@@ -106,9 +106,21 @@ ymxr_xon:       dc.b    0
 ymxr_xnew:      dc.b    0
 ymxr_cspare:    dc.w    0
 
-                .if     YMXR_BUFFERED=0
-                WCOPY
-                .endif
+; The targets of several registers as copy from frame reads them: a
+; register and the column of copy from frame that writes it, which is the
+; register, FV_STRIDE bytes a column, one slot a column and eight bytes a
+; target, from target 14, in the order of ymxr_wide.
+ymxr_wcopy:     dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
+                dc.b    2,2,  3,3,  0,0,  0,0   ; 15 setToneB:     R2 R3
+                dc.b    4,4,  5,5,  0,0,  0,0   ; 16 setToneC:     R4 R5
+                dc.b    0,0,  8,8,  1,1,  0,0   ; 17 setVoiceA:    R0 R1 R8
+                dc.b    2,2,  9,9,  3,3,  0,0   ; 18 setVoiceB:    R2 R3 R9
+                dc.b    4,4, 10,10, 5,5,  0,0   ; 19 setVoiceC:    R4 R5 R10
+                dc.b   11,11, 12,12, 0,0, 0,0   ; 20 setEnvelope:  R11 R12
+                dc.b   11,11, 12,12, 13,13, 0,0 ; 21 setBuzzer:    R11 R12 R13
+                dc.b    8,8,  6,6,  0,0,  0,0   ; 22 setNoiseA:    R6 R8
+                dc.b    9,9,  6,6,  0,0,  0,0   ; 23 setNoiseB:    R6 R9
+                dc.b   10,10, 6,6,  0,0,  0,0   ; 24 setNoiseC:    R6 R10
 
 ; The start of a source the start's tag sends past the shapes of one
 ; column, in a tune that copies from frame: copy from frame's tag, -8,
