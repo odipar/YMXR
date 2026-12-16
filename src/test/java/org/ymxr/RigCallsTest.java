@@ -637,6 +637,32 @@ final class RigCallsTest {
                 () -> RIG + " -kit does not play the kit:\n" + said);
     }
 
+    /** The rig's tune of switches that play performs before their tick, in
+     *  a frame whose row writes the same timer, at the two values of G the
+     *  tools write for a tune with effects: each later tick of the timer
+     *  comes at the same time on both players, and each run goes on to its
+     *  last frame. The rig's near_switches builds the tune, and buffered.md
+     *  has the rule. */
+    @TestFactory
+    Stream<DynamicTest> theRigPerformsTheSwitchesOfAPlayCall() {
+        return played(List.of(List.of("-near102"), List.of("-near506")), "", near -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-map", "-defer"));
+            argv.addAll(near);
+            argv.addAll(List.of("-frames120", "-j1",
+                    "deferred-switches-just-past-a-call-whose-row-writes-the-timer"));
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n")
+                            && said.contains(": 1 tunes, 0 left out")
+                            && Pattern.compile("[1-9][0-9]* switches with the writes at play")
+                                    .matcher(said).find()
+                            && said.contains(" 0 runs ended there"),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not perform the switches:\n" + said);
+        });
+    }
+
     /** The tune a counted run reads: 182 frames, so the whole tune plays in
      *  seconds, and a source on Timer D, so the bound image has the table of
      *  a source beside the tune's. performance.md has its row. */
@@ -649,6 +675,13 @@ final class RigCallsTest {
         return Path.of(named == null || named.isEmpty() ? "../DTX" : named);
     }
 
+    /** Skip the test where that checkout has no rig. */
+    private static void theDtxRigIsThere() {
+        Path rig = dtxRepo().resolve("68k/test/emu/test_dtx.py");
+        Assumptions.assumeTrue(Files.isRegularFile(rig),
+                "no DTX rig at " + rig + ": DTX_REPO names the checkout");
+    }
+
     /**
      * The rig's {@code -refill} over one tune, whole: the play call, DTX's
      * advance and the parts of a refill counted, and the tune's row of
@@ -658,9 +691,7 @@ final class RigCallsTest {
     @Test
     void theRigCountsAWholeTuneAgainstTheDocument() throws Exception {
         theRigRuns();
-        Path rig = dtxRepo().resolve("68k/test/emu/test_dtx.py");
-        Assumptions.assumeTrue(Files.isRegularFile(rig),
-                "no DTX rig at " + rig + ": DTX_REPO names the checkout");
+        theDtxRigIsThere();
         Path packager = dtxRepo().resolve("target/classes/org/dtx/Packager.class");
         Assumptions.assumeTrue(Files.isRegularFile(packager),
                 "DTX's classes are not built at " + packager);
