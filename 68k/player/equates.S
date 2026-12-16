@@ -469,6 +469,7 @@ MARK_LROW       equ     9
 MARK_LSWITCH    equ     10
 MARK_DONE       equ     $10
 MARK_LATE       equ     $20
+DROP_LOST       equ     3
 ROW_START       equ     8
 ROW_COUNT       equ     $10
 ROW_UNREAD      equ     4
@@ -528,7 +529,10 @@ FX_RQ           equ     FX_MODEL+24
 ; (buffer.S, ymxr_mperfr), until a later row of pass 3b writes the count.
 ; A start that resets the timer leaves it: the timer runs at FX_COUNT, and
 ; FX_KEY has that count before the next read of it (ymxr_mrate and
-; ymxr_mone).
+; ymxr_mone). A row that drops the pending start makes it 1 less
+; FX_PENDING, DROP_LOST where the model did not predict the switch, and
+; FX_MARK MARK_SWITCH: the running rate is in FX_ASEL and FX_AC until a
+; row that reads the timer has put it in FX_KEY (buffer.S, ymxr_mdrop).
                 .if     YMXR_MAP
 FX_AS           equ     FX_ANCHOR
 FX_AO           equ     FX_ANCHOR+4
