@@ -151,7 +151,7 @@ the ring on each of them: 6,555 cycles against 6,533 on average on
 `sync-copies`. The two calls together are within the bound of `-split`
 on `cut`, `sync` and `sync-copies`. The four others are within the
 tolerance past it, 100 cycles or 10% of the bound, the larger, and on
-`cuts` 153 cycles on average: `deferred` is 95 cycles past the bound on
+`cuts` 153 cycles on average: `deferred` is 96 cycles past the bound on
 average, `cuts` 144, `copy-from-frame` 8, and `mapped` 223 at most
 (performance.md, A buffered core).
 
