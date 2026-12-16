@@ -953,8 +953,8 @@ and multi files the warning of 12.5 is at the L the stub writes
 flags word is set; the field at 34 where a program of one rate plays from
 Timer C; L0 of each subtune's rate in a mixed-rate program; and both of
 the first two where `-pal` set bit 2, a subtune's frames those at either.
-A program around an SNDH file has no warning: the tool that wrote the file
-warns at L0.
+On an SNDH file of a buffered core the warning is at the same L, and the
+tool reads the subtunes and the core's paths from the file.
 
 **13.2 Errors**, each exit 1: those of 12.2 where the tool links the SNDH
 file; the lines of BINARIES.md 4's tag reader for a file outside the
