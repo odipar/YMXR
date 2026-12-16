@@ -629,11 +629,13 @@ frame, with busy -1:
 Play executes one frame: where the ring is empty and busy is -1, it
 returns with the chip and the timers as they are; where it is empty
 otherwise, it runs the advance for one frame and executes that frame. It
-runs the slot's code, writes the block to the chip where the code has not
-written it, and moves the read index to the slot's next. The code of the
-slot of the end of the tune returns -1 (2.9) and leaves the read index at
-that slot. Exit empties the ring and restores the timers play has claimed
-(5.3).
+runs the slot's code, which in a tune that copies from frame sets the
+row's frame values, writes the block to the chip where the code has not
+written it, and moves the read index to the slot's next. So the frame
+values are set before the first register write, one of the two orders of
+SPEC.md 4.4. The code of the slot of the end of the tune returns -1 (2.9)
+and leaves the read index at that slot. Exit empties the ring and
+restores the timers play has claimed (5.3).
 
 Where the plain frame reads state the ticks change, the slot's code
 makes the read at play where the frame's writes alone depend on it: the
