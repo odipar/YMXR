@@ -572,10 +572,16 @@ const (
 
 // rates is the rate the rows leave each effect (SPEC.md 6, rule 4(e)): the
 // kept select and count, each open where the rows leave it open, after a
-// deferred start or at the repeat row, whether the timer is known to be
-// counting, and whether it is idle.
+// deferred start or at the repeat row, the rate a deferred start can still
+// set, whether the timer is known to be counting, and whether it is idle.
 type rates struct {
 	selects, count [4]int
+
+	// pendingSelect and pendingCount are the rate of the last deferred start,
+	// which the tick of its switch sets (4.8), none after a start at its
+	// frame and open where the passes differ. The rows leave that tick
+	// open, so both remain to the next start.
+	pendingSelect, pendingCount [4]int
 
 	// counting is whether the timer is known to be counting: a start sets
 	// it where the source it runs repeats, and a stop clears it.
@@ -591,29 +597,44 @@ type rates struct {
 // deferred start the timer counts at the rate of the effect before it,
 // apart from the rate a row keeps, so a deferred start opens the select and
 // the count and clears the flag: the next row that sets a rate sets both
-// columns (4.8).
-func (r *rates) start(i int, deferred bool, now, rate int, repeats bool) {
+// columns (4.8). pends is whether the start can be pending after its row: a
+// deferred start on an idle timer is performed at its frame.
+func (r *rates) start(i int, deferred, pends bool, now, rate int, repeats bool) {
 	r.selects[i], r.count[i], r.counting[i] = now, rate, repeats
 	if deferred {
 		r.selects[i], r.count[i], r.counting[i] = open, open, false
+	}
+	r.pendingSelect[i], r.pendingCount[i] = none, none
+	if pends {
+		r.pendingSelect[i], r.pendingCount[i] = now, rate
 	}
 	r.idle[i] = running
 }
 
 // change is a change on effect i: on a timer that runs, the select and the
-// count it has. A change on an idle timer sets the values YMXS keeps and
-// leaves the timer idle, and the row leaves the rate columns unset (YMXS,
-// SPEC.md 4.3).
+// count it has, each open where a deferred start can still set another: the
+// timer counts at the change's until the switch and at the start's from it.
+// A change on an idle timer sets the values YMXS keeps and leaves the timer
+// idle, and the row leaves the rate columns unset (YMXS, SPEC.md 4.3).
 func (r *rates) change(i int, change ymxs.Change) {
 	if r.idle[i] == idle {
 		return
 	}
 	if change.Prescaler != nil {
-		r.selects[i] = selectOf(*change.Prescaler)
+		r.selects[i] = known(selectOf(*change.Prescaler), r.pendingSelect[i])
 	}
 	if change.Count != nil {
-		r.count[i] = *change.Count
+		r.count[i] = known(*change.Count, r.pendingCount[i])
 	}
+}
+
+// known is the value of a change, or open where a deferred start can still
+// set another, pending.
+func known(value, pending int) int {
+	if pending == none || pending == value {
+		return value
+	}
+	return open
 }
 
 // stop is a stop on effect i: the timer is idle.
@@ -627,7 +648,9 @@ func (r *rates) stop(i int) {
 // last, the flag cleared where it differs from the flag there, and the
 // timer mixed where it is idle before the repeat row and started after the
 // last row, or the other way. A value equal to it keeps its value: the
-// second pass starts from that value, as the first does.
+// second pass starts from that value, as the first does. The rate of a
+// deferred start before the repeat row or after it remains, open where the
+// two differ.
 func (r *rates) wrap(last rates) {
 	for i := range r.selects {
 		if r.selects[i] != last.selects[i] {
@@ -636,6 +659,8 @@ func (r *rates) wrap(last rates) {
 		if r.count[i] != last.count[i] {
 			r.count[i] = open
 		}
+		r.pendingSelect[i] = either(r.pendingSelect[i], last.pendingSelect[i])
+		r.pendingCount[i] = either(r.pendingCount[i], last.pendingCount[i])
 		if r.counting[i] != last.counting[i] {
 			r.counting[i] = false
 		}
@@ -643,6 +668,18 @@ func (r *rates) wrap(last rates) {
 			r.idle[i] = mixed
 		}
 	}
+}
+
+// either is the rate of the deferred start before the repeat row or after
+// it, open where the two differ.
+func either(one, other int) int {
+	switch {
+	case one == none || one == other:
+		return other
+	case other == none:
+		return one
+	}
+	return open
 }
 
 // field is a column a start leaves unset where its value differs between
@@ -730,6 +767,8 @@ func keptOf(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int,
 		out.target[i] = open
 		out.pending[i] = none
 		out.cutPending[i] = none
+		out.rate.pendingSelect[i], out.rate.pendingCount[i] = none, none
+		out.last.pendingSelect[i], out.last.pendingCount[i] = none, none
 		out.claimed[i] = claimed[timers[i]]
 	}
 	for f, row := range rows {
@@ -738,7 +777,8 @@ func keptOf(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int,
 			first := passes.first[f][one.Timer]
 			switch o := one.Operation.(type) {
 			case ymxs.Start:
-				out.last.start(i, o.Deferred, selectOf(*first.Prescaler), *first.Count,
+				// Idle in the first pass, the timer can run in the loop.
+				out.last.start(i, o.Deferred, o.Deferred, selectOf(*first.Prescaler), *first.Count,
 					ymxs.RepeatsOf(tune, o.Source))
 				for _, after := range passes.after(f, one.Timer) {
 					out.maps[i] = out.maps[i] || !isIdentity(after.PartsOf(after.Target))
@@ -1118,7 +1158,8 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 		k.relies = append(k.relies, rely{f: f, i: i, timer: timer, field: countField,
 			first: counts[0], loop: counts[1], name: "the count the timer keeps", at: at})
 	}
-	k.rate.start(i, deferred, now, value, ymxs.RepeatsOf(k.tune, start.Source))
+	k.rate.start(i, deferred, deferred && k.rate.idle[i] != idle, now, value,
+		ymxs.RepeatsOf(k.tune, start.Source))
 	if deferred {
 		// A deferred start preserves current ticks until the boundary; frame
 		// rows alone do not determine when it is installed.

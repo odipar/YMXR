@@ -109,6 +109,15 @@ its row count modulo R of the source started (YMXS, SPEC.md 3.5.3,
 version 6). A structure of version 5 reads as version 6, and a tune file
 of version 8 as version 9.
 
+A change of the rate after a deferred start sets the timer, and the tick
+that performs the start then sets the start's rate. The rows leave that
+tick open, so up to the next start the schema counts a prescaler or a
+count of a change as open where it differs from the start's, and the next
+change writes it again, even where the two changes are equal (SPEC.md 6,
+rule 4(e)). A change with `timerReset` or `placeReset` that leaves out an
+open prescaler, or with `timerReset` that leaves out an open count, is an
+error; one that sets both fields converts.
+
 A deferred start captures its row's mapping. A change of the mapping
 while it is pending changes the running effect and the kept mapping; the
 pending start retains its snapshot. At the source boundary it installs
