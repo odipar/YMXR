@@ -3253,10 +3253,12 @@ def cut_cases():
     counted one and a square, remaps under a cut to and from the identity,
     and recuts of a lookup instance, beside a timer that maps a source under
     the whole table; deferred starts under a cut through a transformation
-    and of two columns, recut while pending; the timers that share a
-    control register; and a source that plays once, which following
-    follows, recut on its running timer to a longer cut and to a shorter
-    one, then recut after its halt (#473, stage 2c's rule 2). The third
+    and of two columns, recut while pending; deferred starts through a
+    transformation under the whole table, of marked sources, a counted one
+    and a square, recut after the switch; the timers that share a control
+    register; and a source that plays once, which following follows, recut
+    on its running timer to a longer cut and to a shorter one, then recut
+    after its halt (#473, stage 2c's rule 2). The third
     and the last retune an idle timer and the fifth recuts one, which
     YMXS's check of the writing rules warns of (YMXS, SPEC.md 6.3), and
     every other follows the rules."""
@@ -3358,6 +3360,16 @@ def cut_cases():
                 3: recut(0, 2), 9: start(1, (2, 5), deferred=1, mapping=[1])},
           "B": {0: start(3, target=15), 2: start(4, (1, 3), target=15, pr=0, deferred=1),
                 3: recut(0, 2)}}, maps[:2]),
+        ("deferred starts through a transformation under the whole table, each recut after its"
+         " switch, and a second one", [loop, keys, square, tone, tones],
+         {"A": {0: start(1, rate=quick), 2: start(1, deferred=1, mapping=[1]),
+                5: recut(0, 5), 8: start(1, deferred=1, mapping=[2]), 15: recut(2, 4)},
+          "B": {0: start(1, target=9, rate=quick),
+                2: start(2, target=9, deferred=1, mapping=[3]), 5: recut(1, 3)},
+          "C": {0: start(4, target=16, rate=quick),
+                2: start(5, target=16, deferred=1, mapping=[0, 1]), 5: recut(0, 2)},
+          "D": {0: start(1, target=10, rate=quick),
+                2: start(3, target=10, deferred=1, mapping=[1]), 5: recut(1, 1)}}, maps),
         ("recuts on the timers that share a control register", [loop, six],
          {"C": {0: start(1, (3, 7), target=9), 4: recut(2, 4)},
           "D": {0: start(2, (1, 5), target=10, rate=quick), 3: recut(0, 2), 6: recut(3, 5)}}),

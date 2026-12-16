@@ -6515,8 +6515,10 @@ ymxr_brecut0:
                 move.w  d4,d6                   ; the effect
                 moveq   #0,d4                   ; bank 0
                 .if     YMXR_DEFER
-                tst.w   FX_BBANK(a3)            ; or the bank a start
-                beq.s   .gbank                  ; pending leaves running
+                tst.b   FX_PENDING(a3)          ; or the bank a start
+                beq.s   .gbank                  ; pending leaves running, as
+                tst.w   FX_BBANK(a3)            ; ymxr_bkbank picks a5's
+                beq.s   .gbank
                 moveq   #1,d4
 .gbank:
                 .endif
