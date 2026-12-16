@@ -88,10 +88,10 @@ var gapReads = []int{375, 375, 375, 375, 375, 187, 375}
 // one every 16 frames after it.
 const gapFirst = 11
 
-// deferredRowReads is the rig's reads of a select in d1 to d14, a deferred
-// start after a row of pass 3b or a recut.
+// deferredRowReads is the rig's reads of a select in d1 to d16, a deferred
+// start after a row of pass 3b or a recut, or after the halt of a switch.
 var deferredRowReads = []int{563, 563, 563, 563, 751, 563, 751, 563, 563, 751, 563, 751,
-	938, 564}
+	938, 564, 834, 750}
 
 // pendingRowReads is the rig's reads of a select in n1 to n5, rows that
 // write the timer while a deferred start is pending.
@@ -395,14 +395,14 @@ func TestTheGapToASquareHasTheReadsOfTheRigAndAnswersEachAsTheTimer(t *testing.T
 	}
 }
 
-// A deferred start after a row of pass 3b, a recut or a switch: the model
-// derives the start's anchor from the timer it follows, and answers each
-// read as the timer.
+// A deferred start after a row of pass 3b, a recut, a switch or the halt of
+// a switch's source: the model derives the start's anchor from the timer it
+// follows, and answers each read as the timer.
 func TestADeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 	t *testing.T) {
 	tunes := tickedTunes(t, "deferred-rows.json")
 	if len(tunes) != len(deferredRowReads) {
-		t.Fatalf("%d tunes of d1 to d14", len(tunes))
+		t.Fatalf("%d tunes of d1 to d16", len(tunes))
 	}
 	for i, tune := range tunes {
 		run := tickedRun(t, tune)

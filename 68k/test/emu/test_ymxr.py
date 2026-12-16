@@ -3255,10 +3255,11 @@ def cut_cases():
     the whole table; deferred starts under a cut through a transformation
     and of two columns, recut while pending; deferred starts through a
     transformation under the whole table, of marked sources, a counted one
-    and a square, recut after the switch; the timers that share a control
-    register; and a source that plays once, which following follows, recut
-    on its running timer to a longer cut and to a shorter one, then recut
-    after its halt (#473, stage 2c's rule 2). The third
+    and a square, recut after the switch; deferred starts after the halt of a
+    source a deferred switch started, with a recut after each second one; the
+    timers that share a control register; and a source that plays once, which
+    following follows, recut on its running timer to a longer cut and to a
+    shorter one, then recut after its halt (#473, stage 2c's rule 2). The third
     and the last retune an idle timer and the fifth recuts one, which
     YMXS's check of the writing rules warns of (YMXS, SPEC.md 6.3), and
     every other follows the rules."""
@@ -3270,6 +3271,8 @@ def cut_cases():
     square = ("square", [15, 0], 0)
     held = ("one row", [11], 0)
     counted = ("counted", [200, 150, 100, 50, 25], 1)
+    wave = ("wave", [1, 3, 5, 7, 9], 0)
+    brief = ("brief", [6, 7, 8, 9, 1, 2, 3], None)
     slow, quick = (200, 200), (50, 100)
 
     tone = ("tone", [[10, 1], [20, 2], [30, 3], [40, 4], [50, 5]], 0)
@@ -3370,6 +3373,19 @@ def cut_cases():
                 2: start(5, target=16, deferred=1, mapping=[0, 1]), 5: recut(0, 2)},
           "D": {0: start(1, target=10, rate=quick),
                 2: start(3, target=10, deferred=1, mapping=[1]), 5: recut(1, 1)}}, maps),
+        ("a deferred start after a deferred switch to a source that has halted, then another"
+         " and a recut", [wave, brief],
+         {"A": {0: start(1, rate=(50, 90)), 2: start(2, rate=(50, 90), deferred=1),
+                3: start(1, rate=(50, 60), deferred=1), 9: start(1, rate=(50, 90), deferred=1),
+                15: recut(0, 2)},
+          "B": {0: start(1, target=9, rate=(50, 60)),
+                2: start(2, (0, 2), target=9, rate=(50, 120), tr=0, deferred=1),
+                9: start(1, target=9, rate=(50, 90), deferred=1),
+                10: start(1, target=9, rate=(50, 90), deferred=1), 11: recut(4, 4)},
+          "D": {0: start(1, target=10, rate=(50, 60)),
+                2: start(2, target=10, rate=(50, 120), tr=0, deferred=1),
+                9: start(1, target=10, rate=(50, 90), deferred=1),
+                10: start(2, target=10, rate=(50, 90), deferred=1), 11: recut(4, 4)}}),
         ("recuts on the timers that share a control register", [loop, six],
          {"C": {0: start(1, (3, 7), target=9), 4: recut(2, 4)},
           "D": {0: start(2, (1, 5), target=10, rate=quick), 3: recut(0, 2), 6: recut(3, 5)}}),
