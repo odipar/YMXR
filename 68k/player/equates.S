@@ -528,7 +528,8 @@ FX_RQ           equ     FX_MODEL+24
 ; (buffer.S, ymxr_mperfr), until a later row of pass 3b writes the count.
 ; A start that resets the timer leaves it: the timer runs at FX_COUNT, and
 ; FX_KEY has that count before the next read of it (ymxr_mrate and
-; ymxr_mone).
+; ymxr_mone). A switch whose frame tests it leaves in FX_ACN the count the
+; timer ran at, which the test of that frame has (ymxr_bnmove).
                 .if     YMXR_MAP
 FX_AS           equ     FX_ANCHOR
 FX_AO           equ     FX_ANCHOR+4

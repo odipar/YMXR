@@ -759,18 +759,21 @@ ymxr_pstart:    movem.l a2-a3/a5,-(sp)
 ; a value of the test in its high byte, and the effect's offset in
 ; ymxr_timers in its low byte. A switch's test: the vector against the
 ; armed handler, the installer's INST_VEC, as the player without the ring
-; reads it (deferred.S, ymxr_pend); its value other than 0 where the
-; frame writes the effect's timer or vector. A halt's test: the timer's
-; select bits against 0; its value the count. Where the tick has not yet
-; performed the event, the call performs it at once (ymxr_pnact), and the
-; play call does not wait for the tick (#473, decision 28). d0 to d5, a1
-; and a2 clobbered.
-ymxr_pnswitch:  movea.l (sp),a1
-                move.b  (a1)+,d3                ; at once, or 0
+; reads it (deferred.S, ymxr_pend); ymxr_pnatonce where the frame writes
+; the effect's timer or vector, its value the count the running timer
+; reloads, and otherwise ymxr_pnswitch, its value 0. A halt's test: the
+; timer's select bits against 0; its value the count. Where the tick has
+; not yet performed the event, the call performs it at once (ymxr_pnact),
+; and the play call does not wait for the tick (#473, decision 28). d0 to
+; d5, a1 and a2 clobbered.
+ymxr_pnatonce:  moveq   #-1,d5                  ; a switch at once
+                bra.s   ymxr_pnsw
+ymxr_pnswitch:  moveq   #1,d5                   ; a switch
+ymxr_pnsw:      movea.l (sp),a1
+                move.b  (a1)+,d3                ; the count, or 0
                 moveq   #0,d4
                 move.b  (a1)+,d4                ; the effect's offset
                 move.l  a1,(sp)
-                moveq   #1,d5                   ; a switch
                 lea     ymxr_timers-ymxr_bbase(a4),a1
                 move.w  4(a1,d4.w),d0
                 lea     0(a1,d0.w),a2           ; the installer
@@ -797,8 +800,8 @@ ymxr_pnhalt:    movea.l (sp),a1
                 rts
 
 ; Z where the event is performed: d5 0, a halt, the select bits d1 of the
-; control register at a2 all 0; d5 1, a switch, the vector at a2 the
-; armed handler d1. d2 clobbered.
+; control register at a2 all 0; d5 1 or -1, a switch, the vector at a2
+; the armed handler d1. d2 clobbered.
 ymxr_pntest:    tst.b   d5
                 bne.s   .switch
                 move.b  (a2),d2
@@ -826,11 +829,15 @@ ymxr_pntest:    tst.b   d5
 ; runs before the switch's, and at the switch's timeout makes the
 ; installer's writes and aims the vector at the armed handler, so the
 ; timer's ticks come where the model puts them. Where the switch's tick
-; came, the installer's writes are made at play. A test's value other
-; than 0 makes the switch's writes at play, before the frame's, with the
-; run. Where the timer's tick performs the event before a run, the call
-; leaves the event to it. Each act adds 1 to WS_NACT. d5 the kind, 0 a
-; halt and 1 a switch, d3 the test's value; a1 the timer's entry of
+; came, the installer's writes are made at play. A switch at once has its
+; writes made at play, before the frame's, with the run, and each run
+; before the timer's tick first starts the timer on the count it reloads
+; (.now), as a timeout at the call leaves it: a start without the timer's
+; reset leaves the timer running, and the timeout to come is then a
+; period past the call and not a second tick (#479). Where the timer's
+; tick performs the event before a run, the call leaves the event to it.
+; Each act adds 1 to WS_NACT. d5 the kind, 0 a halt, 1 a switch and -1 a
+; switch at once, d3 the test's value; a1 the timer's entry of
 ; ymxr_timers, d4 its offset; a2 and d1 the test's (ymxr_pntest). d0 to
 ; d3 and a1 clobbered.
 ymxr_pnact:     move.w  sr,-(sp)
@@ -853,8 +860,8 @@ ymxr_pnmask     equ     *                       ; (the rig: the writes of A)
                 swap    d7
                 move.w  INST_SKIP(a6),d7        ; its skip, kept
                 swap    d7
-                tst.b   d7
-                bne.s   .runs                   ; at once
+                tst.b   d5
+                bmi.s   .runs                   ; at once
                 move.w  #INST_PLAYW,d0
                 tst.b   7(a1)
                 bpl.s   .skip
@@ -876,7 +883,12 @@ ymxr_pndrop     equ     *                       ; (the rig: the acknowledge)
                 beq.s   .run                    ; the tick that came
                 subq.b  #1,d6                   ; a run's timeout
                 bra.s   .again
-.ahead:         addq.b  #1,d6
+.ahead:
+                .if     YMXR_DEFER
+                tst.b   d5
+                bmi.w   .now
+                .endif
+                addq.b  #1,d6
 .run:           bset    #8,d6                   ; a run made
                 pea     .ticked(pc)
                 move.w  sr,-(sp)
@@ -899,8 +911,8 @@ ymxr_pnload     equ     *
                 swap    d7
                 move.w  d7,INST_SKIP(a6)        ; the skip back
                 swap    d7
-                tst.b   d7
-                bne.s   .done                   ; at once: the writes made
+                tst.b   d5
+                bmi.s   .done                   ; at once: the writes made
                 tst.b   d6
                 beq.s   .came
                 lea     ymxr_pntab(pc),a5
@@ -941,6 +953,23 @@ ymxr_pnback     equ     *
                 movem.l (sp)+,d6-d7/a3/a5-a6
                 move.w  (sp)+,sr
                 rts
+                .if     YMXR_DEFER
+.now:           movea.w 2(a1),a5                ; at once: the timer as a
+                move.b  (a5),d0                 ; timeout at the call leaves
+                move.b  3(a3),d2                ; it, stopped,
+ymxr_pnstop     equ     *
+                and.b   d2,(a5)
+                movea.w (a3),a5
+ymxr_pnfall     equ     *
+                move.b  2(a3),(a5)              ; its latched tick dropped,
+                movea.w 4(a3),a5
+ymxr_pncount    equ     *
+                move.b  d7,(a5)                 ; the running count loaded
+                movea.w 2(a1),a5
+ymxr_pnstart    equ     *
+                move.b  d0,(a5)                 ; and the select
+                bra.w   .run
+                .endif
 
 ; Each effect's registers beside ymxr_timers, 8 bytes an effect: the
 ; pending register and the byte that drops the timer's latched tick, the
@@ -3497,6 +3526,7 @@ ymxr_mperf:     tst.b   FX_ARATE(a2)
                 bne.s   .copy
                 addq.w  #4,d1
                 bsr.w   ymxr_bnset
+                move.b  FX_AC(a2),FX_ACN(a2)    ; the running count (ymxr_bnmove)
                 .if     (FX_FIRST2<>(FX_FIRST+4))|(FX_FIRST3<>(FX_FIRST+8))|(FX_ROWS<>(FX_FIRST+12))
                 .error  "the four longs the switch copies by movem are apart"
                 .endif
@@ -4076,11 +4106,13 @@ ymxr_bnset:     tst.b   WS_NEARM(a0)
 ; (ymxr_bnset): the frame's code, from BS_CODE of the slot a2 to a6, moved
 ; up 6 bytes a test, and the tests at its head, the switches first, each
 ; the call of ymxr_pnswitch or ymxr_pnhalt, the test's value and the
-; effect's offset in ymxr_timers. A switch's value is $FF where the
-; frame writes the effect's timer or vector, or tests its halt (#473,
-; decision 28; WS_NEARW), and 0 otherwise; a halt's is the count in the
-; effect's record. WS_NEARM and WS_NEARW cleared and the frame's last
-; instruction written back, then made here.
+; effect's offset in ymxr_timers. A switch's is the call of ymxr_pnatonce
+; where the frame writes the effect's timer or vector, or tests its halt
+; (#473, decision 28; WS_NEARW), its value the count of the running timer
+; from before the switch, which ymxr_mperf leaves in FX_ACN, and 0
+; otherwise; a halt's is the count in the effect's record. WS_NEARM and
+; WS_NEARW cleared and the frame's last instruction written back, then
+; made here.
 ymxr_bnmove:    movem.l d0-d2/a1/a3,-(sp)
                 lea     ymxr_clpast(pc),a1
                 move.l  ymxr_bnend(pc),(a1)
@@ -4107,16 +4139,21 @@ ymxr_bnmove:    movem.l d0-d2/a1/a3,-(sp)
                 and.b   d0,d2
                 or.b    d2,WS_NEARW(a0)         ; a halt tested: the switch at once
                 moveq   #4,d1
+                lea     WS_FX+FX_ACN(a0),a3
 .switch:        btst    d1,d0
                 beq.s   .sn
                 move.l  #$4EAC0000+((ymxr_pnswitch-ymxr_bbase)&$FFFF),(a1)+
                 move.w  d1,d2
                 subq.w  #4,d2
+                clr.b   (a1)+
                 btst    d2,WS_NEARW(a0)
-                sne     (a1)+
-                lsl.w   #3,d2
+                beq.s   .sv
+                move.w  #(ymxr_pnatonce-ymxr_bbase)&$FFFF,-3(a1)
+                move.b  (a3),-1(a1)
+.sv:            lsl.w   #3,d2
                 move.b  d2,(a1)+
-.sn:            addq.w  #1,d1
+.sn:            lea     FX_SIZE(a3),a3
+                addq.w  #1,d1
                 cmp.w   #8,d1
                 bne.s   .switch
                 .endif

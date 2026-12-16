@@ -70,12 +70,14 @@ not wait for the tick. A switch performed so aims the timer's vector at
 a routine of the core, which makes the switch's writes of the timer at
 the timer's tick, so the timer's later ticks come where the model puts
 them. Where the frame writes the effect's timer or vector after the
-test, play makes the switch's writes, and the timer's later ticks come
-up to G MFP cycles early. G is the most the play call's start moves over
-the frames in the ring, which a host writes in the header. The tools
-write G of each subtune into a program: 0 for a subtune that runs no
-effect, 506 MFP cycles for one that syncs a voice, and 102 for any
-other, the most the start moved on a VBL and a Timer C host.
+test, play makes the switch's writes and starts the timer on the count
+it reloads, as a timeout at the call leaves it. The timer's later ticks
+then come up to G MFP cycles early, until a start resets the timer. G is
+the most the play call's start moves over the frames in the ring, which
+a host writes in the header. The tools write G of each subtune into a
+program: 0 for a subtune that runs no effect, 506 MFP cycles for one
+that syncs a voice, and 102 for any other, the most the start moved on a
+VBL and a Timer C host.
 
 The model follows the timer of a source that plays once from its start
 and from each row after it that changes the timer: a row that sets the
@@ -342,6 +344,6 @@ switches:
 | `-advance` | in the emulated 68000, on the kit's tunes, the fixtures and ym/square-sync, and with `-corpus` a spread of the corpus, the advance and the play call on a ring of a header and on the ring of the workspace against the core without the ring, each frame's chip and MFP writes, init's slot against S (BINARIES.md 2.12), and each frame within its slot |
 | `-ticked` | the same with the ticks fired, the advance once a frame and two frames every other frame; it reports each read the model answers otherwise than the plain player, and the tools warn of the same reads (tools.md 12.5) |
 | `-timed` | each tick at the cycle of each player's writes, the advance once a frame. Where a frame's ticks and writes come in another order than in the core without the ring, or with other values, that core plays the frame again, each tick between the two writes of the call where the buffered core had it and with the frame values that core had set (SPEC.md 4.4). The frame passes where the two then write the same, an order SPEC.md 4.2.1 allows, and is otherwise a fault, reported with the tick, its writes and its place among the writes of the call in each core. After the tunes of `-ticked` it plays tunes whose tick comes a few cycles earlier in the play call each frame, while the rows start, stop, retune, remap or recut its timer or set the registers it copies from frame, so a tick comes between the writes of each of these. `-timedN` lists the first N allowed orders of each tune |
-| `-near` | with `-ticked`, G in the ring's header, 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the plain player whose ticks of the event came up to G earlier; with `-nearj` the odd calls come G / 2 late, with `-neara` every second call that acts finds the event's tick latched, and with `-neart` every second call whose arming's tail tests the effect's pass count finds that effect's tick latched |
+| `-near` | with `-ticked`, G in the ring's header, 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the plain player whose ticks of the event came up to G earlier; where play makes a switch's writes, the rig checks the timer's later ticks too, each at the same time on both players and up to G before the model's; with `-nearj` the odd calls come G / 2 late, with `-neara` every second call that acts finds the event's tick latched, and with `-neart` every second call whose arming's tail tests the effect's pass count finds that effect's tick latched |
 | `-split` | the cycles of the advance and of the play call against the plain play call, for performance.md |
 | `-ring` | under Hatari, through `ymxr-prg -vbl`, the chip and MFP writes of the buffered core against the core without the ring, the key loop filling a ring 4 frames ahead and one of two slots |
