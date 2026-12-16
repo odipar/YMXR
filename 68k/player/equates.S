@@ -533,6 +533,8 @@ FX_RQ           equ     FX_MODEL+24
 ; FX_PENDING, DROP_LOST where the model did not predict the switch, and
 ; FX_MARK MARK_SWITCH: the running rate is in FX_ASEL and FX_AC until a
 ; row that reads the timer has put it in FX_KEY (buffer.S, ymxr_mdrop).
+; ymxr_mone). A switch whose frame tests it leaves in FX_ACN the count the
+; timer ran at, which the test of that frame has (ymxr_bnmove).
                 .if     YMXR_MAP
 FX_AS           equ     FX_ANCHOR
 FX_AO           equ     FX_ANCHOR+4
