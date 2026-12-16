@@ -1874,7 +1874,9 @@ func (f *following) recutRunning(e int, n int64) {
 	r.crun = r.cut
 }
 
-// shapeOf is the handler a start of source s selects (lookup_kinds.S).
+// shapeOf is the handler a start of source s selects (lookup_kinds.S):
+// under a cut 1 to 127 a counted one, for a square and a source of one row
+// as well (cut.S, ymxr_kone).
 func (f *following) shapeOf(r *record, s int) int {
 	source := f.song.sources[s]
 	if source == nil || source.columns == nil {
@@ -1884,7 +1886,8 @@ func (f *following) shapeOf(r *record, s int) int {
 	if r.target >= ymxr.SyncTarget && f.song.syncs {
 		return 10
 	}
-	if columns == 1 && !source.counted && source.repeat == 0 && source.rows <= 2 {
+	if r.crun == 0 && columns == 1 && !source.counted && source.repeat == 0 &&
+		source.rows <= 2 {
 		if source.rows == 2 {
 			return shapeSquare
 		}

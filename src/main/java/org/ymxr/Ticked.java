@@ -1835,7 +1835,9 @@ final class Ticked {
             r.crun = r.cut;
         }
 
-        /** The handler a start of source s selects (lookup_kinds.S). */
+        /** The handler a start of source s selects (lookup_kinds.S): under
+         *  a cut 1 to 127 a counted one, for a square and a source of one
+         *  row as well (cut.S, ymxr_kone). */
         int shape(Record r, int s) {
             Source source = song.sources[s];
             if (source == null || source.columns() == null) {
@@ -1846,7 +1848,8 @@ final class Ticked {
             if (r.target >= Columns.SYNC_TARGET && song.syncs) {
                 return 10;
             }
-            if (columns == 1 && !counted && source.repeat() == 0 && source.rows() <= 2) {
+            if (r.crun == 0 && columns == 1 && !counted && source.repeat() == 0
+                    && source.rows() <= 2) {
                 return source.rows() == 2 ? SQUARE : 1;
             }
             if (r.crun != 0) {

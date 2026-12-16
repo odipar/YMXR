@@ -94,10 +94,11 @@ final class TickedTest {
      *  every 16 frames after it. */
     private static final int GAP_FIRST = 11;
 
-    /** The rig's reads of a select in d1 to d16, a deferred start after a
-     *  row of pass 3b or a recut, or after the halt of a switch. */
+    /** The rig's reads of a select in d1 to d17, a deferred start after a
+     *  row of pass 3b or a recut, or after the halt of a switch, and a
+     *  switch to a square under a cut. */
     private static final int[] DEFERRED_ROW_READS = {563, 563, 563, 563, 751, 563, 751, 563,
-            563, 751, 563, 751, 938, 564, 834, 750};
+            563, 751, 563, 751, 938, 564, 834, 750, 375};
 
     /** The rig's reads of a select in n1 to n5, rows that write the timer
      *  while a deferred start is pending. */
@@ -340,12 +341,14 @@ final class TickedTest {
 
     /** A deferred start after a row of pass 3b, a recut, a switch or the
      *  halt of a switch's source: the model derives the start's anchor from
-     *  the timer it follows, and answers each read as the timer. */
+     *  the timer it follows, and answers each read as the timer. After a
+     *  switch to a square under a cut of its second row the place is that
+     *  row. */
     @Test
     void aDeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
             throws IOException {
         List<TuneFile> tunes = tunes("deferred-rows.json");
-        assertEquals(DEFERRED_ROW_READS.length, tunes.size(), "d1 to d16");
+        assertEquals(DEFERRED_ROW_READS.length, tunes.size(), "d1 to d17");
         for (int i = 0; i < tunes.size(); i++) {
             String named = "d" + (i + 1);
             assertTrue(core(tunes.get(i)).defers(), named + " defers");
