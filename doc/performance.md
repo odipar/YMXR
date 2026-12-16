@@ -233,32 +233,32 @@ at the screen's rate, and the row lands where the frame procedure runs.
 YMX 0.10.1 measured its player the same way, painting the background red
 while a call runs and reading the palette writes back from a cycle-exact
 Hatari. So the two players were read by one method, on the same dumps, each
-over a `VBLS=2300` run: 2,019 calls of YMX and 2,020 of YMXR. YMX is a
+over a `VBLS=2300` run: 2,019 calls of YMX and 2,040 of YMXR. YMX is a
 design document now, and its rows are in this document alone, measured on
-the player of its 0.10.1 release; YMXR's are this release's, `ym/cost.sh`
-over the two tunes under TOS 2.06. `test_ymxr.py -cost` measures them again
-over the first 2,020 calls, under the operating system `TOS` names: a tick's
-entry and `rte` fall inside a call or outside it by where the tick lands,
-and where it lands moves with the operating system and the build of Hatari,
-so an average there reads within 2 cycles of the table and a single call
-within 64.
+the player of its 0.10.1 release; YMXR's are of its 0.40.0 release,
+`ym/cost.sh` over the two tunes under TOS 2.06 and Hatari 2.6.1.
+`test_ymxr.py -cost` measures them again over the first 2,040 calls, under
+the operating system `TOS` names: a tick's entry and `rte` fall inside a
+call or outside it by where the tick lands, and where it lands moves with
+the operating system and the build of Hatari, so an average there reads
+within 2 cycles of the table and a single call within 64.
 
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
 | Synergy Credits | YMX 0.10.1 | 2330 | 3680 | 4716 |
-| Synergy Credits | YMXR | 1932 | 3528 | 4528 |
+| Synergy Credits | YMXR | 1966 | 3592 | 4572 |
 | Turrican - world 4-3 | YMX 0.10.1 | 1897 | 3360 | 4284 |
-| Turrican - world 4-3 | YMXR | 1573 | 3584 | 4560 |
+| Turrican - world 4-3 | YMXR | 1585 | 3608 | 4572 |
 
 These figures and the rig's are two samples: the rig counts every frame
 of the tune in 68000 cycles with no wait state, and these are the first
-2,020 calls on a machine that stalls the processor while the shifter
+2,040 calls on a machine that stalls the processor while the shifter
 fetches. Synergy Credits' costliest frame is its 5,347th, past the end of
 this run.
 
 YMXR costs a sixth less on average on Turrican - world 4-3 and a sixth less
-on Synergy Credits, and at their worst 6 per cent more on Turrican - world
-4-3 and 4 per cent less on Synergy Credits, and the figures have two
+on Synergy Credits, and at their worst 7 per cent more on Turrican - world
+4-3 and 3 per cent less on Synergy Credits, and the figures have two
 causes. The frame procedure here tests the fourteen register columns and
 writes the ones they admit, reads the effects' columns and enters and leaves
 the call, where YMX writes its fourteen registers unconditionally, one
@@ -281,11 +281,11 @@ smaller of the two, twelve units against fifteen. A refill parses at most
 one operation a unit, so its unit count bounds the parse: YMX's worst frame
 parses twelve operations of twelve, and Turrican - world 4-3's heaviest
 refill here fourteen of fifteen. On Synergy Credits the run ends before
-YMXR's costliest frame, so its 4,528 at most is not that frame, which the
+YMXR's costliest frame, so its 4,572 at most is not that frame, which the
 rig counts at 5,074. Both players pad this tune to unit 2, YMX by
 duplicating a frame and YMXR by an unset row (SPEC.md 6, rule 6). At `-k1`
 YMXR packs it at unit 1: the refill is thirty units, and a run of the same
-length reads 5,560 at most.
+length reads 5,600 at most.
 
 YMX alone writes its register columns unconditionally, dense, with the
 effects behind one bit. Counted by the rig against the player as it is,
@@ -857,8 +857,8 @@ the counted handler saves the same 12 as the general one.
 The raster monitor reads this build as it reads the others, and the bar
 it burns for the ticks is the figure that moves. Under Hatari over 420
 calls of Turrican - world 4-3 on a `-perf-abs` core, against the same run
-on the core the tools choose: the call costs 1,483 cycles on average
-against 1,484, and a tick 156 against 144, so the bar is 2.47 lines on
+on the core the tools choose: the call costs 1,531 cycles on average
+against 1,532, and a tick 156 against 144, so the bar is 2.47 lines on
 average and 32.00 at most against 2.24 and 28.87. `ym/cost.py` reads the
 colour writes back.
 

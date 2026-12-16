@@ -8281,6 +8281,9 @@ def clock():
 # monitor's paragraph on where a row's writes land.
 COST_TUNES = ("Synergy Credits", "Turrican - world 4-3")
 FIRST_TUNE = "DBA 2"
+# The tune of performance.md's paragraph on the absolute address under the
+# raster monitor.
+ABS_TUNE = "Turrican - world 4-3"
 
 
 
@@ -8300,10 +8303,8 @@ def cost_program(file, work, name, flags):
 
 
 def cost_run(work, vbls, kinds):
-    """COST.PRG under Hatari for `vbls` VBLs, as ym/cost.sh runs it but with
-    both floppy drives off, which starts the program sooner and fits more
-    calls into the run: what the program printed, and the trace of
-    `kinds`."""
+    """COST.PRG under Hatari for `vbls` VBLs, as ym/cost.sh runs it: what
+    the program printed, and the trace of `kinds`."""
     r = spawned([HATARI, "--tos", TOS, "--machine", "st", "--cpuclock", "8",
                         "--cpu-exact", "on", "--compatible", "on", "--memsize", "4",
                         *HATARI_FLAGS,
@@ -8316,27 +8317,65 @@ def cost_run(work, vbls, kinds):
     return r.stdout.decode(errors="replace"), os.path.join(work, "trace.txt")
 
 
-def calls(ym, vbls, first, unit=None):
-    """The first `first` play calls of a raster monitor run (ym/cost.py):
-    the calls the run made, and those first calls on average, at the 99th
-    in a hundred and at most. An operating system that boots sooner starts
-    the tune sooner and fits more calls into the run, so the figures are
-    of the first calls and not of the run."""
+def monitor_run(ym, vbls, first, unit=None, flags=()):
+    """A raster monitor run (ym/cost.py) of at least `first` play calls: the
+    cycles of each call and of each tick, and the scanlines of each bar, in
+    the run's order."""
     sys.path.insert(0, os.path.join(ROOT, "ym"))
     import cost as raster
     work = tempfile.mkdtemp(prefix="ymxr68")
-    flags = ["-k%d" % unit] if unit else []
-    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")] + flags,
+    r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")] + (["-k%d" % unit] if unit else []),
                        stdin=open(ym, "rb"), capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
-    cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-perf"])
+    cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-perf", *flags])
     _, trace = cost_run(work, vbls, "video_color")
-    work_cycles, _, _ = raster.spans(raster.read(trace))
+    work_cycles, ticks, bars = raster.spans(raster.read(trace))
+    assert len(work_cycles) >= first, "the run of %s makes %d calls, not %d" % (
+        os.path.basename(ym), len(work_cycles), first)
+    return work_cycles, ticks, [bar / raster.LINE for bar in bars]
+
+
+def calls(ym, vbls, first, unit=None):
+    """The first `first` play calls of a raster monitor run: the calls the
+    run made, and those first calls on average, at the 99th in a hundred
+    and at most. An operating system that boots sooner starts the tune
+    sooner and fits more calls into the run, so the figures are of the
+    first calls and not of the run."""
+    work_cycles, _, _ = monitor_run(ym, vbls, first, unit)
     made = len(work_cycles)
-    assert made >= first, "the run of %s makes %d calls, not %d" % (
-        os.path.basename(ym), made, first)
     work_cycles = sorted(work_cycles[:first])
     return made, int(sum(work_cycles) / first), work_cycles[int(first * 0.99)], work_cycles[-1]
+
+
+def absolute_runs(said, vbls, average_within):
+    """performance.md's paragraph on the raster monitor of a core whose ticks
+    read an absolute address, against a run of that core and a run of the
+    core the tools choose: the first calls, as many as the paragraph
+    counts, on average within the bound of the table, and a tick and the
+    bar to the digits the paragraph has. The figures that differ, and a
+    line of the two runs."""
+    m = re.search(r"Under Hatari over ([\d,]+) calls of %s on a `-perf-abs` core, against the"
+                  r" same run on the core the tools choose: the call costs ([\d,]+) cycles on"
+                  r" average against ([\d,]+), and a tick (\d+) against (\d+), so the bar is"
+                  r" ([\d.]+) lines on average and ([\d.]+) at most against ([\d.]+) and"
+                  r" ([\d.]+)\." % re.escape(ABS_TUNE), said)
+    assert m, "performance.md has no raster monitor run of an absolute address"
+    counted = int(m.group(1).replace(",", ""))
+    stale, read = [], []
+    for what, flags, call, tick, bar, most in (
+            ("an absolute address", ["-abs"], m.group(2), m.group(4), m.group(6), m.group(7)),
+            ("the core the tools choose", [], m.group(3), m.group(5), m.group(8), m.group(9))):
+        work, ticks, bars = monitor_run(os.path.join(ROOT, "ym", "test", ABS_TUNE + ".ym"), vbls,
+                                        counted, flags=flags)
+        average = sum(work[:counted]) / counted
+        bars = bars[:counted]
+        got = ("%.0f" % (sum(ticks) / len(ticks)), "%.2f" % (sum(bars) / counted), "%.2f" % max(bars))
+        line = "%.0f cycles a call, %s a tick, %s and %s lines" % ((average,) + got)
+        if abs(average - int(call.replace(",", ""))) > average_within or got != (tick, bar, most):
+            stale.append("performance.md reads %s cycles a call, %s a tick, %s and %s lines on %s,"
+                         " and the run measures %s" % (call, tick, bar, most, what, line))
+        read.append("%s on %s %s" % (ABS_TUNE, what, line))
+    return stale, read
 
 
 def first_writes(ym, frames):
@@ -8376,7 +8415,9 @@ def monitor_runs():
     the section names, their first calls, as many as the section counts,
     on average, at the 99th in a hundred and at most against the table's
     YMXR rows; Synergy Credits packed at unit 1 over a run of the same
-    length against its figure at most; and on DBA 2, the least cycles from
+    length against its figure at most; Turrican - world 4-3 on a core whose
+    ticks read an absolute address and on the core the tools choose, against
+    the paragraph that compares the two; and on DBA 2, the least cycles from
     the VBL to the frame procedure's first chip write, against the raster
     monitor's paragraph. A run reads the table within the bounds the
     section names, since a tick's entry and rte fall inside a call or
@@ -8419,6 +8460,9 @@ def monitor_runs():
         stale.append("performance.md reads %s at most for Synergy Credits at unit 1, and the run"
                      " measures %d" % (unit.group(1), most))
     read.append("Synergy Credits at unit 1 %d at most" % most)
+    differs, runs = absolute_runs(said, vbls, average_within)
+    stale += differs
+    read += runs
     lands = re.search(r"Measured on %s over ([\d,]+) frames, the call's first register write"
                       r" is at least ([\d,]+) cycles after the VBL" % FIRST_TUNE, said)
     assert lands, "performance.md has no first write on " + FIRST_TUNE

@@ -11,14 +11,15 @@
 # write an end of interrupt, so what comes back is that core's
 # cost against the plain one's (BINARIES.md, performance.md).
 #
-# performance.md's figures are a VBLS=2300 run, which plays 2,020 calls.
+# performance.md's figures are a VBLS=2300 run, which plays 2,040 calls.
 # Hatari boots with fast boot: TOS 2.06 then skips its test of the memory,
 # which with fast boot off in the emulator's configuration leaves no call
-# in such a run. Both floppy drives are on and empty, so a disk the
-# emulator's configuration lists is left out. Where SDL_VIDEODRIVER and
-# SDL_AUDIODRIVER are unset or empty, it runs headless and silent, with
-# SDL's dummy video and audio drivers; it quits with no confirmation and
-# opens a dialog only for a fatal message.
+# in such a run. Both floppy drives are off, as in test_ymxr.py -cost: with
+# a drive on, the figures of one tune under TOS 2.06 move with the length
+# of the program's title. Where SDL_VIDEODRIVER and SDL_AUDIODRIVER are
+# unset or empty, it runs headless and silent, with SDL's dummy video and
+# audio drivers; it quits with no confirmation and opens a dialog only for a
+# fatal message.
 set -e
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 HATARI=${HATARI:-hatari}
@@ -49,7 +50,7 @@ for tune in "$@"; do
         --machine st --cpuclock 8 --cpu-exact on --compatible on \
         --memsize 4 --sound off --conout 2 --fast-forward on \
         --disable-video 1 --run-vbls "$VBLS" --fast-boot on \
-        --disk-a "" --disk-b "" --confirm-quit off --alert-level fatal \
+        --drive-a off --drive-b off --confirm-quit off --alert-level fatal \
         --log-level fatal \
         --trace video_color --trace-file trace.txt COST.PRG \
         </dev/null >/dev/null 2>&1)
