@@ -99,6 +99,10 @@ final class TickedTest {
     private static final int[] DEFERRED_ROW_READS = {563, 563, 563, 563, 751, 563, 751, 563,
             563, 751, 563, 751, 938, 564};
 
+    /** The rig's reads of a select in n1 to n5, rows that write the timer
+     *  while a deferred start is pending. */
+    private static final int[] PENDING_ROW_READS = {1125, 1250, 1500, 1500, 1250};
+
     /** The rig's reads of a select in e1 to e8, a marker before the last
      *  row of the fall. */
     private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500, 376, 751};
@@ -343,6 +347,25 @@ final class TickedTest {
             assertTrue(core(tunes.get(i)).defers(), named + " defers");
             Ticked.Run run = run(tunes.get(i));
             assertEquals(DEFERRED_ROW_READS[i], run.reads(), named + ": the reads");
+            assertEquals(List.of(), run.otherwise(), named);
+        }
+    }
+
+    /** A row that writes the running timer's count or select while a
+     *  deferred start is pending (SPEC.md 4.8), the rows after its switch,
+     *  and a switch to a cut's rows: the model keeps the count of the
+     *  start apart from the running timer's, ends a source that plays once
+     *  at the cut's last row, and answers each read as the timer. */
+    @Test
+    void aRowWhileAStartIsPendingHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
+            throws IOException {
+        List<TuneFile> tunes = tunes("pending-rows.json");
+        assertEquals(PENDING_ROW_READS.length, tunes.size(), "n1 to n5");
+        for (int i = 0; i < tunes.size(); i++) {
+            String named = "n" + (i + 1);
+            assertTrue(core(tunes.get(i)).defers(), named + " defers");
+            Ticked.Run run = run(tunes.get(i));
+            assertEquals(PENDING_ROW_READS[i], run.reads(), named + ": the reads");
             assertEquals(List.of(), run.otherwise(), named);
         }
     }

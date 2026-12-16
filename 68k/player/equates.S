@@ -168,6 +168,13 @@ FX_PENDING      equ     20              ; a byte: a deferred start is armed
 FX_HOOKW        equ     22              ; the word the hook wrote over
 FX_ARMED        equ     24              ; the handler the armed start aims at
 FX_HOOK         equ     28              ; the hooked word's address
+                .if     YMXR_BUFFERED
+; The buffered core keeps that address in the installer.
+FX_ACN          equ     28              ; a byte: the count of a pending start,
+                                        ; from a row that writes the rate on
+FX_ARATE        equ     29              ; a byte: whose rate the record has
+                                        ; (below)
+                .endif
 ARMOFF          equ     32              ; the mirror: the armed start's target,
                                         ; shape, places at row 0 and R, at
                                         ; the offsets above plus ARMOFF
@@ -508,6 +515,20 @@ FX_RQ           equ     FX_MODEL+24
 ; 256: 0 at a start that resets the timer and the place and at the
 ; switch, which set the count to 0, and the passes that end at the ticks
 ; an anchor's move passes over added (ymxr_mpfs).
+;
+; While a start is pending, the count and the select a row writes are the
+; running timer's, and the start keeps the ones of its row (SPEC.md 4.8).
+; Such a row makes FX_PENDING $83, and the next pass predicts the switch
+; at the new rate (buffer.S, ymxr_mprow and ymxr_mprate). FX_ARATE is 0
+; where FX_SELECT and FX_COUNT are the running timer's; 1 from an arming
+; on, where they are the pending start's; and -1 from a row that writes
+; the rate while the start is pending: FX_ACN is then the count of the
+; start, whose select is in FX_ACTL. At the switch it stays -1, with
+; FX_COUNT the count the row kept and FX_KEY the running select and count
+; (buffer.S, ymxr_mperfr), until a later row of pass 3b writes the count.
+; A start that resets the timer leaves it: the timer runs at FX_COUNT, and
+; FX_KEY has that count before the next read of it (ymxr_mrate and
+; ymxr_mone).
                 .if     YMXR_MAP
 FX_AS           equ     FX_ANCHOR
 FX_AO           equ     FX_ANCHOR+4

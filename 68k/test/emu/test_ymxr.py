@@ -3523,6 +3523,38 @@ def near_starts():
     return _NEAR_STARTS
 
 
+_PENDING_ROWS = []
+
+
+def pending_rows():
+    """The tunes of ym/ticked/pending-rows.json, as (title, tune file) in a
+    list: deferred starts with a row that writes the running timer before
+    the tick of the switch. The count and the select of such a row are the
+    running timer's (SPEC.md 4.8), so the switch comes at another tick,
+    which the model predicts again (buffer.S, ymxr_mprate), and after it
+    the timer runs at the start's count until a row writes one. The tunes
+    have counts shorter and longer than the one before, a prescaler, the
+    timer's reset and the place's, a row and a start after the switch, a
+    running source that plays once, a start replaced and one dropped while
+    pending, a recut between two counts, a source that plays once under a
+    cut of its first rows, and the gap. Each timer remaps after the last
+    halt, which reads the select."""
+    if _PENDING_ROWS:
+        return _PENDING_ROWS
+    with open(os.path.join(ROOT, "ym", "ticked", "pending-rows.json")) as f:
+        text = f.read()
+    at = 0
+    while text[at:].strip():
+        tune, end = json.JSONDecoder().raw_decode(text[at:])
+        at += end + 1
+        title = tune["tunes"][0]["title"]
+        path, version = built(re.sub(r"[^a-z0-9]+", "-", title), tune)
+        assert version == (CUT if "cut" in title else MAPPED), \
+            "%s: ymxs-to-ymxr wrote version %d" % (title, version)
+        _PENDING_ROWS.append((title, path))
+    return _PENDING_ROWS
+
+
 # The tunes of sweep_cases, each built once a run, and the frame length of
 # each by its path, in MFP cycles.
 _SWEEPS = []
@@ -10734,8 +10766,8 @@ def buffered_names(args, wide, swept=False):
     ym/square-sync and the songs of ym/rhyme where the folder is there, and
     with -corpus a spread of the corpus after them. With -map, the fixtures
     of mapped_tunes, the twins of UNDEFERRED, the tune of fallback_tune and
-    the fixtures of copy_cases, of near_starts and of cut_cases, a deferring
-    one's twin, after them; where swept is set, the tunes of sweep_cases
+    the fixtures of copy_cases, of near_starts, of pending_rows and of
+    cut_cases, a deferring one's twin, after them; where swept is set, the tunes of sweep_cases
     after those. A name that is not a path selects the one of the made
     tunes of that file name, with or without .ymxr."""
     if args and all(map(os.path.exists, args)):
@@ -10749,6 +10781,7 @@ def buffered_names(args, wide, swept=False):
         made.append(fallback_tune())
         made += [at for _, at in copy_cases()]
         made += [at for _, at in near_starts()]
+        made += [at for _, at in pending_rows()]
         cuts = cut_cases()
         made += [at for _, at, _ in cuts]
         made += [undeferred(at, work) for _, at, deferred in cuts if deferred]

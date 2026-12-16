@@ -856,6 +856,15 @@ type record struct {
 	as, ar                                        int64
 	ao                                            float64
 	acount                                        int
+	// The count of the pending start, once a row has written the running
+	// timer's rate.
+	acn int
+	// Whose rate sel and count are: 0 the running timer's, 1 the pending
+	// start's, and -1 from a row that writes the rate while the start is
+	// pending, where acn is the start's count. At the switch it stays -1,
+	// with count the count the row kept and key the running rate, until a
+	// later row writes the count (equates.S, FX_ARATE).
+	arate int
 	// place is the row the first tick of a following from a row reads.
 	place int64
 }
@@ -1301,7 +1310,7 @@ func (f *following) timerRow(e, flags int, n int64) {
 // following (emits.S, ECOUNT).
 func (f *following) again(e, count int) bool {
 	r := f.rec[e]
-	return r.count == count && r.sel != 0 && r.pending == 0
+	return r.count == count && r.sel != 0 && r.arate == 0
 }
 
 // controlRow is a row of pass 3b that sets the control column k: its bits
@@ -1426,7 +1435,7 @@ func (f *following) at(e, flags int, n int64) {
 		r.mark = 0
 		return
 	}
-	if looped || after && r.mark&markDone == 0 {
+	if r.arate == 0 && (looped || after && r.mark&markDone == 0) {
 		if r.sel&7 == 0 {
 			r.mark = 0
 			return
@@ -1441,7 +1450,7 @@ func (f *following) at(e, flags int, n int64) {
 	}
 	switch m {
 	case markSwitched, markLoopSwitched:
-		if r.mark&markDone != 0 {
+		if r.mark&markDone != 0 && r.arate == 0 {
 			r.key = int64(r.count)
 		}
 		r.fstart = r.as + 1
@@ -1544,6 +1553,23 @@ func (f *following) atRow(r *record, counting int) {
 // starts it there, or a select that starts a stopped timer at a count no
 // row has written, fph 0, ends the following.
 func (f *following) fresh(r *record, n int64) {
+	switch {
+	case r.arate == 0:
+		f.following(r, n)
+	case r.rowf&(0x40|rowCount) != 0:
+		f.following(r, n)
+		r.arate = 0
+	default:
+		// the record's count is another than the running timer's
+		// (ymxr_mnewr)
+		kept := r.count
+		r.count = int(r.key & 0xFF)
+		f.following(r, n)
+		r.count = kept
+	}
+}
+
+func (f *following) following(r *record, n int64) {
 	flags := r.rowf
 	r.mark = 0
 	if r.first != r.from && flags&rowStart == 0 {
@@ -1928,12 +1954,9 @@ func (f *following) effect(e, row int, n int64) {
 		if count != 0 {
 			if !f.again(e, count) {
 				f.ecount(e, n)
-				f.timerRow(e, rowCount, n)
+				f.countRow(e, n)
 			}
-			if f.defers && r.count != count {
-				r.aok = false
-			}
-			r.count = count
+			r.writeCount(count)
 		}
 		return
 	}
@@ -2021,8 +2044,11 @@ func (f *following) effect(e, row int, n int64) {
 			}
 			f.read(e)
 		}
-		if deferred && r.pending != 0 {
-			f.pend(e, false)
+		if deferred && r.pending != 0 && k&0x80 != 0 {
+			r.pendRow()
+			if k&7 == 0 {
+				r.pending = 0xFE
+			}
 		}
 		f.ecount(e, n)
 		f.controlRow(e, k, n)
@@ -2030,7 +2056,9 @@ func (f *following) effect(e, row int, n int64) {
 	if k&0x80 != 0 {
 		if k&0x40 != 0 {
 			if count != 0 || k&0x10 != 0 {
-				r.count = count
+				r.writeCount(count)
+			} else {
+				r.writeCount(r.count)
 			}
 		} else {
 			if f.defers {
@@ -2040,18 +2068,46 @@ func (f *following) effect(e, row int, n int64) {
 				if r.mark == markRow {
 					r.rowf |= rowCount
 				}
-				r.count = count
+				r.writeCount(count)
 			}
 		}
 		f.selects(e, k&7, k, n)
 	} else if count != 0 {
 		if !f.again(e, count) {
-			f.timerRow(e, rowCount, n)
+			f.countRow(e, n)
 		}
-		if f.defers && r.count != count {
-			r.aok = false
-		}
-		r.count = count
+		r.writeCount(count)
+	}
+}
+
+// countRow is a count the row writes without a control byte, other than
+// the one the counting timer reloads (emits.S, ECOUNT).
+func (f *following) countRow(e int, n int64) {
+	r := f.rec[e]
+	if r.pending != 0 {
+		r.pendRow()
+		return
+	}
+	f.timerRow(e, rowCount, n)
+	r.aok = false
+}
+
+// writeCount is the count the row writes: the running timer's where a start
+// is pending.
+func (r *record) writeCount(count int) {
+	r.count = count
+	if r.pending != 0 {
+		r.acount = count
+	}
+}
+
+// pendRow is a row that writes the running timer's rate while a start is
+// pending, before its writes: the record keeps the count of the start
+// (ymxr_mprow).
+func (r *record) pendRow() {
+	if r.arate >= 0 {
+		r.acn = r.count
+		r.arate = -1
 	}
 }
 
@@ -2074,6 +2130,7 @@ func (f *following) pend(e int, drop bool) {
 	if drop {
 		f.rec[e].pending = 0
 		f.rec[e].armed = nil
+		f.rec[e].arate = 0
 		if f.mapped {
 			f.xpend &^= 1 << e
 		}
@@ -2098,8 +2155,11 @@ func (f *following) arm(e, s, k, count int, n int64) bool {
 			// the anchor out of the following (ymxr_manch)
 			r.aok = true
 		}
-		r.acount = r.count
+		if r.acount = r.count; r.arate != 0 {
+			r.acount = int(r.key & 0xFF)
+		}
 	}
+	r.arate = 1
 	if count != 0 || k&0x10 != 0 {
 		r.count = count
 	}
@@ -2263,6 +2323,14 @@ func (f *following) switchTo(e int, n int64, now float64, place int64) {
 	r.armed = nil
 	r.mark = 0
 	f.dirty = true
+	kept, rate := r.count, r.arate < 0
+	r.arate = 0
+	if rate {
+		// a row wrote the rate while the start was pending, whose count
+		// and select are the start's (ymxr_mperfr)
+		r.count = r.acn
+		r.sel = a.control & 7
+	}
 	if r.sel&7 == 0 {
 		r.aok = false
 		return
@@ -2287,6 +2355,12 @@ func (f *following) switchTo(e int, n int64, now float64, place int64) {
 		r.period = t
 		r.key = -1
 	}
+	if rate {
+		r.period = t
+		r.key = int64(r.sel)<<16 | int64(r.count)
+		r.count = kept
+		r.arate = -1
+	}
 	r.ao = ao
 	r.ar = place
 	if !f.song.playsOnce(r.first) {
@@ -2294,7 +2368,7 @@ func (f *following) switchTo(e int, n int64, now float64, place int64) {
 		r.mark = markLoopSwitched
 		return
 	}
-	end := int64(f.song.rowsOf(r.first) - 1)
+	end := f.last(r)[1]
 	if f.early {
 		end = f.stopFrom(r, place, end)
 	}

@@ -1161,12 +1161,19 @@ ymxr_mtakek:
                 rts
 ; A count alone (emits.S, ECOUNT), before the row writes it. On a source
 ; that loops it makes FX_MARK 0 on an effect that defers no start, as
-; ymxr_mat does. On one that does, with the timer counting and no start
-; pending, the pass of frame r + 1 reads the timer (ymxr_mtread): the
-; record keeps the following, its mark and its count in FX_FHALT, unused
-; under such a mark, and FX_ROWF has ROW_UNREAD. Otherwise the count is a
-; row as the others are. d0 clobbered.
-ymxr_mtcount:   btst    #3,FX_MARK(a3)
+; ymxr_mat does. On one that does, with the timer counting, the pass of
+; frame r + 1 reads the timer (ymxr_mtread): the record keeps the
+; following, its mark and its count in FX_FHALT, unused under such a
+; mark, and FX_ROWF has ROW_UNREAD. With a start pending it is a row of
+; ymxr_mprow. Otherwise the count is a row as the others are. d0
+; clobbered.
+ymxr_mtcount:
+                .if     YMXR_DEFER
+                tst.b   FX_PENDING(a3)
+                bne.w   ymxr_mprowc
+                sf      FX_AOK(a3)
+                .endif
+                btst    #3,FX_MARK(a3)
                 beq.s   .row
                 .if     YMXR_DEFER
                 tst.b   FX_DEFERS(a3)
@@ -1175,16 +1182,13 @@ ymxr_mtcount:   btst    #3,FX_MARK(a3)
                 clr.b   FX_MARK(a3)
                 rts
                 .if     YMXR_DEFER
-.defers:        tst.b   FX_PENDING(a3)
-                bne.s   .row
-                tst.b   FX_SELECT(a3)           ; stopped
+.defers:        tst.b   FX_SELECT(a3)           ; stopped
                 beq.s   .row
                 move.b  FX_MARK(a3),FX_FHALT(a3)
                 move.b  FX_COUNT(a3),FX_FHALT+1(a3)
                 move.b  #ROW_COUNT+ROW_UNREAD,FX_ROWF(a3)
                 move.b  #MARK_ROW,FX_MARK(a3)
                 addq.b  #4,WS_LEFT(a0)
-                sf      FX_AOK(a3)
                 rts
                 .endif
 .row:           moveq   #ROW_COUNT,d0
@@ -1511,6 +1515,8 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
 .switch:        move.l  FX_AS(a3),d1            ; from the anchor: a + 1
                 addq.l  #1,d1
                 move.l  d1,FX_FSTART(a3)
+                tst.b   FX_ARATE(a3)            ; FX_KEY has the running
+                bne.s   .sanch                  ; rate (ymxr_mperfr)
                 btst    #4,FX_MARK(a3)
                 bne.s   .shalt
                 bsr.s   .rate
@@ -1883,6 +1889,63 @@ ymxr_mtread:    move.l  a4,-(sp)
                 rts
                 .endif
 
+                .if     YMXR_DEFER
+; A row that writes the timer of the record a3 with a start pending on it
+; (SPEC.md 4.8), before its writes: the count and the select are the
+; running timer's, so the switch comes at another tick. ymxr_mprow reads
+; the flags off the control byte d2 (effect.S, _retune), and leaves a row
+; that has it unset to ymxr_mprowc, a count alone (ymxr_mtcount). FX_ACN
+; has the count of the start from the first such row on, FX_ROWF the
+; row's flags, as at ymxr_mtake, and FX_PENDING $83 the next pass, which
+; moves the anchor to the row and predicts the switch (ymxr_mprate). A
+; recut of the same row comes first (ymxr_mleft). A switch the model does
+; not predict, $FE, stays so. d0 clobbered.
+ymxr_mprow:     moveq   #-32,d0                 ; bits 7 to 5
+                and.b   d2,d0
+                bmi.s   ymxr_mpflag
+                rts
+ymxr_mprowc:    moveq   #ROW_COUNT,d0
+ymxr_mpflag:    tst.b   FX_ARATE(a3)
+                bmi.s   .kept                   ; a row before has kept it
+                move.b  FX_COUNT(a3),FX_ACN(a3)
+                st      FX_ARATE(a3)
+.kept:          cmp.b   #$FE,FX_PENDING(a3)
+                beq.s   .back
+                .if     YMXR_MAP
+                cmp.b   #$82,FX_PENDING(a3)     ; a recut of this row
+                bne.s   .row
+                movem.l d0-d3/a1-a2/a4-a5,-(sp)
+                bsr.w   ymxr_bxn                ; a2 and d2, n + 1
+                bsr.w   ymxr_mleft
+                movem.l (sp)+,d0-d3/a1-a2/a4-a5
+                cmp.b   #$FF,FX_PENDING(a3)
+                bne.s   .back
+.row:
+                .endif
+                move.b  d0,FX_ROWF(a3)
+                move.b  #$83,FX_PENDING(a3)
+                addq.b  #4,WS_LEFT(a0)
+.back:          rts
+
+; ymxr_mnew where FX_COUNT is another count than the running timer's: a
+; row that writes the count, alone or with the timer's reset, makes
+; FX_COUNT the timer's, and any other is read with FX_KEY's in its place.
+ymxr_mnewr:     move.l  d0,-(sp)
+                moveq   #$40+ROW_COUNT,d0
+                and.b   FX_ROWF(a2),d0
+                bne.s   .wrote
+                move.b  FX_COUNT(a2),d0
+                move.b  FX_KEY+2(a2),FX_COUNT(a2)
+                bsr.s   ymxr_mnew0
+                move.b  d0,FX_COUNT(a2)
+                move.l  (sp)+,d0
+                rts
+.wrote:         move.l  (sp)+,d0
+                bsr.s   ymxr_mnew0              ; ymxr_mat reads FX_ARATE
+                sf      FX_ARATE(a2)
+                rts
+                .endif
+
 ; The pass after a row of pass 3b (ymxr_mscan), the record a2 and n, the
 ; frame after the row's, in d2. The row's flags, FX_ROWF: bit 7 a select,
 ; bit 6 the timer's reset, bit 5 the place's reset, bit 4 a count written
@@ -1916,8 +1979,16 @@ ymxr_mtread:    move.l  a4,-(sp)
 ; place, and a row that starts it leaves FX_MARK 0; so does a select that
 ; starts a stopped timer at a count no row has written, c 0 (ymxr_minit).
 ; With the deferred start the gap clears FX_APASS, as the start's writer
-; clears the pass count (ymxr_paim). Every register kept.
-ymxr_mnew:      movem.l d0-d7/a1-a5,-(sp)
+; clears the pass count (ymxr_paim). Where a row wrote the rate while a
+; start was pending, FX_ARATE other than 0, the count of the timer is
+; FX_KEY's until a row writes one (ymxr_mnewr). Every register kept.
+ymxr_mnew:
+                .if     YMXR_DEFER
+                tst.b   FX_ARATE(a2)
+                bne.s   ymxr_mnewr
+ymxr_mnew0:
+                .endif
+                movem.l d0-d7/a1-a5,-(sp)
                 movea.l a2,a3
                 movea.l d2,a4                   ; n
                 move.b  FX_ROWF(a3),d7
@@ -2899,7 +2970,8 @@ ymxr_mscan:     move.l  WS_NEXT(a0),d2          ; n, the frame of the event
 ; A start armed in frame n - 1 (FX_PENDING $80): its switch predicted,
 ; or where it comes after frame n, left to the next pass, $81 (ymxr_mpf).
 ; A start the pass of frame n - 1 left ($81), or with the lookup whose
-; running source a recut in frame n - 1 moved ($82): its switch predicted
+; running source a recut in frame n - 1 moved ($82), or whose running
+; timer a row of frame n - 1 wrote ($83): its switch predicted
 ; (ymxr_mleft). A start pending whose switch the model predicts ($FF):
 ; the switch in frame FX_PF, an event, and from that frame on the record
 ; the armed start's (ymxr_mperf). Otherwise ($FE) the start stays pending
@@ -3267,27 +3339,97 @@ ymxr_mpass:     cmp.l   #$FFFF,d4
 ; under the running cut before the recut, tick 0 the last tick before it
 ; (ymxr_mpfw), and where the switch is then predictable, row AR is row F
 ; of the new cut where that cut excludes it, and the switch is predicted
-; again under the new cut (ymxr_mpfs). FX_AOK is set while it runs, as it
-; was at that pass or that recut. d0, d1, d3, a1, a4 and a5 clobbered.
-ymxr_mleft:     move.b  FX_AOK(a2),-(sp)
-                st      FX_AOK(a2)
+; again under the new cut (ymxr_mpfs). With $83 a row of frame n - 1
+; wrote the running timer (ymxr_mprate). FX_AOK is set, as it was at that
+; pass, that recut or that row, whose frame can clear it after. d0, d1,
+; d3, a1, a4 and a5 clobbered.
+ymxr_mleft:     st      FX_AOK(a2)
+                cmp.b   #$82,FX_PENDING(a2)
+                bhi.s   ymxr_mprate
                 .if     YMXR_MAP
-                cmp.b   #$81,FX_PENDING(a2)
-                bne.s   .entry
+                beq.s   .entry
                 .endif
                 subq.l  #1,d2
                 bsr.w   ymxr_mpfl
                 addq.l  #1,d2
                 .if     YMXR_MAP
-                bra.s   .back
+                rts
 .entry:         lea     ymxr_mentry(pc),a5
                 bsr.w   ymxr_mpfw
                 cmp.b   #$FF,FX_PENDING(a2)
                 bne.s   .back                   ; the switch unpredictable
                 bsr.w   ymxr_bxfix
-                bsr.w   ymxr_mpfs
+                bra.w   ymxr_mpfs
                 .endif
-.back:          move.b  (sp)+,FX_AOK(a2)
+.back:          rts
+
+; The switch of a start pending, predicted again after a row of frame
+; n - 1 that wrote the running timer (ymxr_mprow), the record a2 and n in
+; d2. The anchor moves to that frame's play call at the rate before the
+; row, tick 0 the last tick before it (ymxr_mpfs), so phi, the cycles
+; from the play call to the next tick, is AO + T. The row's flags,
+; FX_ROWF, change it as at ymxr_mnew: the timer's reset makes phi the new
+; T, and a select without it scales phi by the new prescaler over the
+; old; a count alone leaves it. AO is then phi less the new T, FX_AC and
+; FX_ASEL the rate after the row, and AR row F of the running cut where
+; the row resets the place (ymxr_bxfix). FX_T is the new T and FX_KEY -1,
+; so a start computes its T. A select of 0 leaves the switch
+; unpredictable. d0, d1, d3, a1 and a5 clobbered.
+ymxr_mprate:    bsr.w   ymxr_mpfs
+                cmp.b   #$FF,FX_PENDING(a2)
+                bne.w   .back
+                moveq   #7,d1                   ; P, the prescaler before
+                and.b   FX_ASEL(a2),d1
+                add.w   d1,d1
+                lea     ymxr_mpre-2(pc),a1
+                move.w  (a1,d1.w),d1
+                bsr.s   .t
+                move.l  d0,d3                   ; phi
+                add.l   FX_AO(a2),d3
+                tst.b   FX_ROWF(a2)
+                bpl.s   .count                  ; the select unset
+                moveq   #7,d0
+                and.b   FX_SELECT(a2),d0
+                move.b  d0,FX_ASEL(a2)
+                beq.s   .stop
+                add.w   d0,d0
+                move.w  (a1,d0.w),d0            ; P', the one after
+                cmp.w   d1,d0
+                beq.s   .count
+                mulu    d0,d3                   ; phi P' over P: 256 P' at
+                divu    d1,d3                   ; most, a word
+                move.w  d0,d1
+                clr.w   d0
+                move.w  d3,d0
+                move.l  d0,d3
+.count:         moveq   #$40+ROW_COUNT,d0       ; the count the row wrote
+                and.b   FX_ROWF(a2),d0
+                beq.s   .rate
+                move.b  FX_COUNT(a2),FX_AC(a2)
+.rate:          bsr.s   .t
+                move.w  d0,FX_T(a2)
+                moveq   #-1,d1
+                move.l  d1,FX_KEY(a2)
+                btst    #6,FX_ROWF(a2)
+                beq.s   .phase
+                move.l  d0,d3
+.phase:         sub.l   d0,d3
+                move.l  d3,FX_AO(a2)
+                btst    #5,FX_ROWF(a2)
+                beq.s   .place
+                clr.l   FX_AR(a2)
+                .if     YMXR_MAP
+                bsr.w   ymxr_bxfix
+                .endif
+.place:         bra.w   ymxr_mpfs
+.stop:          move.b  #$FE,FX_PENDING(a2)
+.back:          rts
+; T, the count FX_AC, 0 for 256, times the prescaler d1, into d0.
+.t:             moveq   #0,d0
+                move.b  FX_AC(a2),d0
+                subq.b  #1,d0
+                addq.w  #1,d0
+                mulu    d1,d0
                 rts
                 .if     YMXR_MAP
 
@@ -3299,6 +3441,29 @@ ymxr_mentry:    moveq   #0,d0
                 rts
                 .endif
 
+; ymxr_mperf where a row wrote the rate while the start was pending
+; (ymxr_mprow): the switch at the count of the start, FX_ACN, and its
+; select, in FX_ACTL, which stays the record's. FX_COUNT is then the
+; count the row kept, which a later row without one writes (SPEC.md 4.3
+; step 4), FX_KEY the running rate, with no R of ymxr_mone under it, and
+; FX_ARATE -1.
+ymxr_mperfr:    move.b  FX_COUNT(a2),-(sp)
+                move.b  FX_ACN(a2),FX_COUNT(a2)
+                moveq   #7,d0
+                and.b   FX_ACTL(a2),d0
+                move.b  d0,FX_SELECT(a2)
+                sf      FX_ARATE(a2)
+                bsr.s   ymxr_mperf
+                move.l  (a2),d0
+                and.l   #$FFFF00,d0
+                move.l  d0,FX_KEY(a2)
+                moveq   #-1,d0
+                move.l  d0,FX_RLIM(a2)
+                move.l  d0,FX_RQ(a2)
+                st      FX_ARATE(a2)
+                move.b  (sp)+,FX_COUNT(a2)
+                rts
+
 ; The switch in frame n, at or past FX_PF (ymxr_mscan), the record a2:
 ; the armed start copied into the record (effect.S, COPYARM), and the
 ; anchor at the switch, PD past frame AS's play call, with tick 1 T' past
@@ -3309,16 +3474,20 @@ ymxr_mentry:    moveq   #0,d0
 ; play call comes after it, which the pass then reads (FX_MARK 1, with
 ; the lookup MARK_SWITCH, whose recut reads the anchor, ymxr_bfol). With
 ; the lookup FX_T is T': where FX_T differs, T' goes into FX_T and FX_KEY
-; is -1, so a start computes its T. E is R - 1, or where WS_EARLY is set
+; is -1, so a start computes its T. E is R - 1, or row L of a running cut
+; 1 to 127, or where WS_EARLY is set
 ; the first marked row from row AR on of the general handler's source or
 ; of two or three columns (ymxr_mstop). A source that loops has FX_MARK
 ; MARK_LSWITCH and FX_FROM its first row: a row or a recut after the
 ; switch reads the timer from the anchor (ymxr_mat). A select of 0 stops
 ; the timer at the switch, and the anchor is clear. Where the model put
 ; the switch near the start of frame n, d2, the frame gets its test, and
-; the halt comes by the near rule (#473, decision 1). d0, d1, d3, a1, a4
-; and a5 clobbered.
-ymxr_mperf:     tst.b   WS_NEARS(a0)
+; the halt comes by the near rule (#473, decision 1). Where a row wrote
+; the rate while the start was pending, the start's comes first
+; (ymxr_mperfr). d0, d1, d3, a1, a4 and a5 clobbered.
+ymxr_mperf:     tst.b   FX_ARATE(a2)
+                bmi.s   ymxr_mperfr
+                tst.b   WS_NEARS(a0)
                 beq.s   .copy
                 move.l  a2,d1
                 bsr.w   ymxr_meff
@@ -3347,8 +3516,8 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 move.w  FX_BLOOK+ARMOFF(a2),FX_BLOOK(a2)
                 st      WS_CDIRTY(a0)
                 .endif
-                clr.b   FX_PENDING(a2)
-                clr.b   FX_MARK(a2)
+                clr.w   FX_PENDING(a2)          ; and FX_MARK, the low byte
+                sf      FX_ARATE(a2)
                 moveq   #7,d1
                 and.b   FX_SELECT(a2),d1
                 bne.s   .on
@@ -3399,6 +3568,11 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 beq.s   .r                      ; record's for the others
                 cmp.b   #1,d4
                 beq.w   .back
+                .if     YMXR_MAP
+                moveq   #0,d1
+                move.b  FX_CRUN(a2),d1
+                bne.w   .cut
+                .endif
                 move.l  FX_ROWS(a2),d1
 .r:             subq.l  #1,d1                   ; R - 1
                 tst.b   WS_EARLY(a0)
@@ -3450,6 +3624,13 @@ ymxr_mperf:     tst.b   WS_NEARS(a0)
                 move.b  #MARK_SWITCH,FX_MARK(a2)    ; for a recut (ymxr_bfol)
 .back:          move.l  a4,d4
                 rts
+                .if     YMXR_MAP
+.cut:           movea.l WS_TUNE(a0),a1          ; L of the running cut
+                adda.l  TF_CUTS(a1),a1          ; (cut.S, ymxr_xrows)
+                lsl.w   #3,d1
+                move.l  -2(a1,d1.w),d1
+                bra.s   .e
+                .endif
 
                 .endif
 
@@ -3944,7 +4125,15 @@ ymxr_bnmove:    movem.l d0-d2/a1/a3,-(sp)
 .halt:          btst    d1,d0
                 beq.s   .hn
                 move.l  #$4EAC0000+((ymxr_pnhalt-ymxr_bbase)&$FFFF),(a1)+
+                .if     YMXR_DEFER
+                tst.b   FX_ARATE-FX_COUNT(a3)   ; the running timer's count
+                beq.s   .hc                     ; in FX_KEY (ymxr_mperfr)
+                move.b  FX_KEY+2-FX_COUNT(a3),(a1)+
+                bra.s   .hw
+.hc:
+                .endif
                 move.b  (a3),(a1)+              ; the count
+.hw:
                 move.w  d1,d2
                 lsl.w   #3,d2
                 move.b  d2,(a1)+
@@ -6398,18 +6587,19 @@ ymxr_bxfix:     moveq   #0,d0
 ; model's anchor moves to this frame's play call under the running cut,
 ; tick 0 the last tick before it (ymxr_mpfs), where row AR is the place,
 ; row F of the new cut where that cut excludes the place; then the switch
-; is predicted again under the new cut. Where FX_AOK is set, the next
+; is predicted again under the new cut. The next
 ; advance's pass makes both (ymxr_mleft) out of an entry: FX_PENDING $82,
 ; and E and RR of ymxr_mend before the recut, words in FX_PF, where the
-; pass left the start ($81) the words it wrote. Where FX_AOK is clear
-; the switch is unpredictable, $FE. A second recut in the frame resolves
+; pass left the start ($81) the words it wrote. An unpredictable switch,
+; $FE, stays so. A second recut in the frame resolves
 ; the entry first; where E or RR is past a word the recut moves the
 ; anchor in its frame. a3 the record, d4 the effect and a5 its cnt; d0,
 ; d1, d4, d5, a4 and a5 clobbered.
 ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
                 move.w  d4,-(sp)                ; the effect
-                tst.b   FX_AOK(a3)
-                beq.w   .none
+                cmp.b   #$FE,FX_PENDING(a3)
+                beq.s   .recut
+                st      FX_AOK(a3)              ; the row can have cleared it
                 cmp.b   #$81,FX_PENDING(a3)
                 bne.w   .other                  ; E and RR of the pass
 .entry:         move.b  #$82,FX_PENDING(a3)
@@ -6452,12 +6642,10 @@ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
 .out:           move.w  (sp)+,d4
                 movem.l (sp)+,d2-d3/d6/a1-a2/a5
                 rts
-.none:          move.b  #$FE,FX_PENDING(a3)
-                bra.s   .recut
 .other:         movea.l a3,a2
                 cmp.b   #$82,FX_PENDING(a3)
                 bne.s   .end
-                bsr.s   .n
+                bsr.s   ymxr_bxn
                 bsr.w   ymxr_mleft              ; a second recut in the frame
 .end:           bsr.w   ymxr_mend               ; E and RR before the recut
                 move.l  d0,d3
@@ -6470,7 +6658,7 @@ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
                 move.w  (sp),d4
                 movea.l 22(sp),a5               ; the cnt
                 bra.w   .entry
-.frame:         bsr.s   .n
+.frame:         bsr.s   ymxr_bxn
                 bsr.w   ymxr_mpfs
                 movea.l a3,a2
                 ELOCK
@@ -6479,13 +6667,13 @@ ymxr_bxrecut:   movem.l d2-d3/d6/a1-a2/a5,-(sp)
                 bsr.w   ymxr_brecut0
                 cmp.b   #$FF,FX_PENDING(a3)
                 bne.w   .place                  ; the switch unpredictable
-                bsr.s   .n
+                bsr.s   ymxr_bxn
                 bsr.w   ymxr_bxfix
                 bsr.w   ymxr_mpfs
                 bra.w   .place
 ; n + 1 in d2, n the frame of the advance, as ymxr_banchor reads it, and
 ; the record in a2, for the pass that ymxr_mleft completes
-.n:             move.l  WS_LEFT(a0),d2
+ymxr_bxn:       move.l  WS_LEFT(a0),d2
                 lsl.l   #8,d2
                 asr.l   #8,d2
                 add.l   WS_NEXT(a0),d2

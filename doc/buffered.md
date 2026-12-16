@@ -94,8 +94,11 @@ it. After a source that plays once the model follows a start of that
 kind of a square or of a source of one row in the same way. A deferred
 start is pending until the tick that reads the last row of the running
 cut (SPEC.md 4.8), and the model predicts that tick from the timer it
-follows. On an effect that defers a start the model therefore follows
-each row and each recut on a source that loops; a linked core marks the
+follows. The count and the select of a row while the start is pending
+are the running timer's, so the model predicts the tick again from that
+row, and the start keeps the count and the select of the row that armed
+it. On an effect that defers a start the model therefore follows each
+row and each recut on a source that loops; a linked core marks the
 effects that do (LINKER.md), and a carried core every effect of a tune
 that defers a start. On another effect a row that changes the timer
 without a start, a recut, or a start of another source that loops whose
@@ -144,12 +147,12 @@ On each of the seven tunes of the kit, which defer a start, map a value,
 cut a source, copy from frame and sync a voice, the buffered play call
 is under the call without the ring, on average and at most: 517 cycles
 against 4,249 on average on `sync`. The advance is over the call without
-the ring on each of them: 6,550 cycles against 6,533 on average on
+the ring on each of them: 6,555 cycles against 6,533 on average on
 `sync-copies`. The two calls together are within the bound of `-split`
 on `cut`, `sync` and `sync-copies`. The four others are within the
 tolerance past it, 100 cycles or 10% of the bound, the larger, and on
-`cuts` 153 cycles on average: `deferred` is 91 cycles past the bound on
-average, `cuts` 122, `copy-from-frame` 8, and `mapped` 223 at most
+`cuts` 153 cycles on average: `deferred` is 95 cycles past the bound on
+average, `cuts` 144, `copy-from-frame` 8, and `mapped` 223 at most
 (performance.md, A buffered core).
 
 ## The ring

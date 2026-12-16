@@ -1050,7 +1050,9 @@ final class ParityTest {
         assertTrue(gap.get(0).endsWith("tune 7: the buffered core's model of the ticks"
                 + " answers reads of a select otherwise than the timer: Timer A in frames"
                 + " 11, 27, 43, 59, 75 and 182 more"), gap.get(0));
-        byte[] deferred = Files.readAllBytes(Path.of("ym/ticked/deferred-probes.json"));
+        byte[] deferred = concat(
+                Files.readAllBytes(Path.of("ym/ticked/deferred-probes.json")),
+                Files.readAllBytes(Path.of("ym/ticked/pending-rows.json")));
         assertFalse(same("ymxs-to-sndh", deferred, "-buffered", "-silent").said()
                 .contains("warning"), "the probes of a deferred start");
         byte[] copies = concat(concat(

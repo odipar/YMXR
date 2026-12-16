@@ -1282,17 +1282,17 @@ a value, cut a source, copy from frame and sync a voice, on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 268 | 1,026 | 1,833 | 4,946 |
+| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 268 | 1,026 | 1,836 | 4,984 |
 | mapped | -defer -map | 3,000 | 2,295 | 6,292 | 407 | 1,628 | 2,649 | 7,808 |
 | cut | -defer -map | 3,000 | 1,981 | 2,784 | 384 | 556 | 2,346 | 3,410 |
-| cuts | -defer -map | 3,000 | 3,367 | 5,400 | 554 | 1,114 | 4,143 | 6,254 |
+| cuts | -defer -map | 3,000 | 3,367 | 5,400 | 554 | 1,114 | 4,165 | 6,254 |
 | copy-from-frame | -defer -map | 3,000 | 3,360 | 4,904 | 632 | 1,178 | 3,943 | 5,936 |
-| sync | -defer -map | 3,000 | 4,249 | 6,842 | 517 | 1,390 | 4,498 | 7,492 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,107 | 2,044 | 6,550 | 10,690 |
+| sync | -defer -map | 3,000 | 4,249 | 6,842 | 517 | 1,390 | 4,500 | 7,530 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,107 | 2,044 | 6,555 | 10,690 |
 
 On each of the seven, the buffered play call is under the call without
 the ring, on average and at most. The advance is over the call without
-the ring by 17 to 776 cycles on average and by 626 to 1,516 at most.
+the ring by 22 to 798 cycles on average and by 626 to 1,516 at most.
 `cut`, `sync` and `sync-copies` are within the bound of `-split`, F 366
 cycles on these tunes as well. The run allows a tolerance past it: a
 tune within 100 cycles or 10% of the bound past it, the larger, counts
@@ -1302,9 +1302,9 @@ two calls together past the bound:
 
 | tune | on average | at most |
 |---|---|---|
-| deferred | 91 | within |
+| deferred | 95 | 20 |
 | mapped | within | 223 |
-| cuts | 122 | within |
+| cuts | 144 | within |
 | copy-from-frame | 8 | within |
 
 This core is a carried one, and its model follows each row and each
