@@ -106,7 +106,7 @@ func TestTheTunesOfIssue356AreWarnedOfWhereTheyOverflowTheStack(t *testing.T) {
 		t.Errorf("15,360 ticks a second: %q", got)
 	}
 	if got := loadWarning(slow, pcrelFlag|monitorFlag); !strings.HasPrefix(got,
-		"the ticks use up to 132% of") {
+		"the ticks use up to 110% of") {
 		t.Errorf("15,360 ticks a second with the raster monitor: %q", got)
 	}
 	got := sndh.LoadWarnings([]ymxr.File{fast, slow},

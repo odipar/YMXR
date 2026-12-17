@@ -453,13 +453,16 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 ; register and its frame value, each a move.l whose immediate the frame
 ; writes, entered at the first, the second or the third for three, two or
 ; one columns, so it reads no place, no counter and no loop cell. With the
-; monitor in each entry marks first.
+; monitor in each entry has its cycles before it and marks first.
                 .macro  CXH     name,eoi,eoir,colour
                 .if     YMXR_PERF
+                COST    COST_ONE+(2*COST_COPY)
 \{name}_e3:     MARK    \colour
                 bra.s   \{name}_w3
+                COST    COST_ONE+COST_COPY
 \{name}_e2:     MARK    \colour
                 bra.s   \{name}_w2
+                COST    COST_ONE
 \{name}_e1:     MARK    \colour
                 bra.s   \{name}_w1
                 .endif
@@ -478,16 +481,16 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
 \{name}_peoi:
                 .endif
-                COUNT   PERF_ONEROW+PERF_PASSI,PERF_DROP
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
                 .endm
-ymxr_cx0:       CXH     ymxr_cx0,$DF,$FFFFFA0F,$070
-ymxr_cx1:       CXH     ymxr_cx1,$EF,$FFFFFA11,$007
-ymxr_cx2:       CXH     ymxr_cx2,$FE,$FFFFFA0F,$707
-ymxr_cx3:       CXH     ymxr_cx3,$DF,$FFFFFA11,$077
+ymxr_cx0:       CXH     ymxr_cx0,$DF,$FFFFFA0F,PERF_FX0
+ymxr_cx1:       CXH     ymxr_cx1,$EF,$FFFFFA11,PERF_FX1
+ymxr_cx2:       CXH     ymxr_cx2,$FE,$FFFFFA0F,PERF_FX2
+ymxr_cx3:       CXH     ymxr_cx3,$DF,$FFFFFA11,PERF_FX3
 CX_SIZE         equ     ymxr_cx1-ymxr_cx0
 CX_W3           equ     ymxr_cx0_w3-ymxr_cx0
 CX_X1           equ     ymxr_cx0_x1-ymxr_cx0          ; the end

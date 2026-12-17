@@ -1096,11 +1096,11 @@ XCALL           equ     ymxr_tick0_xcall-ymxr_tick0_reset+2
 ; 68000 serves an interrupt after the instruction it runs, about 20
 ; cycles, then the interrupt's 44, and the head's path from the first
 ; select's slot to write 1 is 104 under Hatari reading a row through the
-; program counter; the raster monitor's mark adds 32. Through an absolute
+; program counter; the raster monitor's mark adds 20. Through an absolute
 ; address the head is 8 cycles longer and the wait the same, so a core has
 ; the same bytes either way. The rig reads the cycles back off Hatari's
 ; trace (68k/test/emu/test_ymxr.py).
-SSTART_CYCLES   equ     168+(32*YMXR_PERF)
+SSTART_CYCLES   equ     168+(20*YMXR_PERF)
 ; SSTART_CYCLES as the loop runs them on the ST's bus, which rounds an
 ; instruction up to whole 4 cycles: the moveq's 4, the dbra's 12 a turn
 ; and 16 to leave, a nop's 4, and 36 from the bsr.w to write 1's bus

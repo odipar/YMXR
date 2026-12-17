@@ -335,15 +335,15 @@ sets effects bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 12 | 4 | `YMXS` |
 | 16 | 2 | the descriptor's version, 1 |
 | 18 | 2 | the highest bound tune version this core reads: 9, and 11 with the lookup in (2.1) |
-| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,616, 3,944 with the deferred start in, 4,892 with the lookup in, 5,036 with the lookup in and ticks that read an absolute address, 5,788 with the deferred start and the lookup in, and 5,980 with those and ticks that read an absolute address |
+| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,616, 3,944 with the deferred start in, 4,892 with the lookup in, 5,036 with the lookup in and ticks that read an absolute address, 5,788 with the deferred start and the lookup in, and 5,980 with those and ticks that read an absolute address. With the raster monitor in, each is 52 bytes more, and 68 more in a buffered core |
 | 22 | 2 | flags, the word of 2.3 |
 | 24 | 2 | where the core's state byte is (2.4) |
 | 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in and in a buffered core, unsigned, and 0 in every other core |
 | 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
-| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of the largest slot of the ring (2.12): 602, and 634 with the deferred start in |
-| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,126, 1,198 with ticks that read an absolute address, 1,422 with the deferred start in, and 1,518 with the deferred start in and ticks that read an absolute address |
+| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of the largest slot of the ring (2.12): 602, and 634 with the deferred start in; 8 more with the raster monitor in |
+| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,126, 1,198 with ticks that read an absolute address, 1,422 with the deferred start in, and 1,518 with the deferred start in and ticks that read an absolute address; 8 more with the raster monitor in |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
 12 to 37 in a buffered core, and 12 to 41 in a buffered core with the
@@ -551,6 +551,7 @@ computes S, the bytes of the subtune's largest frame, from bytes 8 and
    from frame, S is 244 more.
 4. Where G is other than 0, S is 48 more.
 5. S is 42 at least, the slot of the end of the tune.
+6. In a core with the raster monitor in, S is 8 more.
 
 The columns are the core without the lookup, either ticks; the same
 with the deferred start in; the core with the lookup in and ticks that
@@ -558,7 +559,7 @@ read a row through the program counter; the same with ticks that read
 an absolute address; the core with the deferred start and the lookup
 in, ticks through the program counter; and the same with ticks that
 read an absolute address. The raster monitor and callbacks leave the
-words as they are.
+words of this table as they are.
 
 | i | without the lookup | the deferred start | the lookup | the lookup, absolute | both | both, absolute |
 |---|---|---|---|---|---|---|
@@ -593,6 +594,9 @@ The slot's fields:
 | 8 | 28 | the block: n words, each a register in its high byte and its value in its low byte, then room up to 14 |
 | 36 | 2 | the index of the slot after it; the last slot's is 0 |
 | 38 | | the frame's code, which ends `jmp (a5)` |
+
+With the raster monitor in, the code is at 46, and the 8 bytes at 38 are
+the ticks of the frame, a word an effect in eighths of a tick.
 
 Play runs the code with `a0` the workspace, `a3` the slot, `a4` an
 address of the player through which the code calls the player's
@@ -1127,14 +1131,15 @@ A call clobbers `d0` to `d5` and `a0` to `a5` and keeps `d6`, `d7` and
 and then reads the next.
 
 **5.2 What a host provides.** The workspace: `YMXR_FIXED` bytes, 2,196 to
-2,520 by the player's switches and 3,616 to 5,980 in a buffered core
-(2.2), then the bound tune's field at 12 bytes, on a long. Before init the
-host keeps, and after stop restores, what the player writes (5.3): of each
-implicit timer in the claims byte, the vector, the nibble of the control
-register, the enable bit and the mask bit (Terms). The player keeps and
-restores each explicit timer itself, and the host leaves each explicit
-timer as the player sets it from a claim to the restore after it. While a
-tune plays the host has the address of an `rte` in the vector at $60 (2.7
+2,520 by the player's switches and 3,616 to 5,980 in a buffered core,
+and 52 and 68 more with the raster monitor in (2.2), then the bound
+tune's field at 12 bytes, on a long. Before init the host keeps, and
+after stop restores, what the player writes (5.3): of each implicit timer
+in the claims byte, the vector, the nibble of the control register, the
+enable bit and the mask bit (Terms). The player keeps and restores each
+explicit timer itself, and the host leaves each explicit timer as the
+player sets it from a claim to the restore after it. While a tune plays
+the host has the address of an `rte` in the vector at $60 (2.7
 Note). With the lean tick the player keeps the MFP's vector register at
 init and restores it at stop, and the host leaves it alone between. The
 host calls init with bit 3 of the MFP's vector register set, software

@@ -151,15 +151,18 @@ func G(bytes []byte, core, subtune int) int {
 // SB_CLAIMS, the call of the register block and eight of its entries,
 // where the subtune has a claim list; SlotCopy, FX_COPY, the writes of
 // copy from frame, where the subtune copies from frame on a core with the
-// lookup; and SlotNear, FX_NEAR, the tests of the events near a frame's
-// start, where G is other than 0.
+// lookup; SlotNear, FX_NEAR, the tests of the events near a frame's start,
+// where G is other than 0; and SlotMonitor, LOAD_BS, the ticks of the
+// frame, a word an effect, on a core with the raster monitor, whose
+// SB_FRAME and SB_END have it in them.
 const (
-	SlotFrame  = 40
-	SlotEnd    = 42
-	SlotSync   = 78
-	SlotClaims = 52
-	SlotCopy   = 244
-	SlotNear   = 48
+	SlotFrame   = 40
+	SlotEnd     = 42
+	SlotSync    = 78
+	SlotClaims  = 52
+	SlotCopy    = 244
+	SlotNear    = 48
+	SlotMonitor = 8
 )
 
 // An effect's longest path on the buffered cores without the lookup, then
@@ -205,8 +208,8 @@ func Longest(flags int) [16]int {
 // path (Longest) for each effect the subtune runs, bits 0 to 3 of effects,
 // the bound tune's byte 8; SlotSync and SlotClaims where bits 7 and 5 of
 // sync, its byte 10, are set; SlotCopy where bit 7 of effects is set on a
-// core with the lookup; SlotNear where g is other than 0; and SlotEnd
-// where the sum is less.
+// core with the lookup; SlotNear where g is other than 0; SlotEnd where
+// the sum is less; and SlotMonitor on a core with the raster monitor.
 func Slot(flags, effects, sync, g int) int {
 	i := effects >> 4 & 7
 	if sync&0x80 != 0 {
@@ -225,7 +228,11 @@ func Slot(flags, effects, sync, g int) int {
 	if g != 0 {
 		size += SlotNear
 	}
-	return max(size, SlotEnd)
+	size = max(size, SlotEnd)
+	if flags&coreMonitor != 0 {
+		size += SlotMonitor
+	}
+	return size
 }
 
 // SlotOf is S of subtune subtune, from 0, of the file whose buffered core

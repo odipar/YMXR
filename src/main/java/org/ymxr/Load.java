@@ -47,7 +47,7 @@ final class Load extends Ticked.Plain {
      *  through an absolute address. */
     static final int STEP = 64;
     static final int MAPPED = 24;
-    static final int MONITOR = 96;
+    static final int MONITOR = 40;
     static final int ABSOLUTE = 12;
 
     private final TuneFile tune;

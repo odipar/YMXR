@@ -988,8 +988,8 @@ NEAR = None
 # sets of subtunes, and one each of the functions below.
 CHECKS = ("cores", "sets", "switches", "unplaced", "deferred", "cutting", "copying", "mapped",
           "fallbacks", "deferred_sizes", "mapped_sizes", "absolute_sizes", "halves", "voices",
-          "widekept", "envelope", "wholebyte", "outofreach", "sizes", "claims", "program",
-          "tunes")
+          "widekept", "envelope", "wholebyte", "outofreach", "sizes", "claims", "bars",
+          "program", "tunes")
 
 
 def spread(most):
@@ -1991,6 +1991,11 @@ class Machine:
         self.regs = [0] * 16
         self.stray = []
         self.palette = []
+        # each write of the background with the cycles counted before it, a
+        # list where a check reads them (bars), and the turns of the bar
+        # the last play call burnt
+        self.shades = None
+        self.turns = None
         # The image of a bound tune: DTX's init writes the ring's size into
         # the decoder's code where the table has copies (DTX, abi.md 2), so
         # a write there is the reader's, wherever the tune is loaded.
@@ -2054,6 +2059,9 @@ class Machine:
         # pixels: the raster monitor waits for it, and a value that never
         # moved would run the wait to its ceiling
         mu.hook_add(UC_HOOK_MEM_READ, self._beam, begin=VIDEO, end=VIDEO + 1)
+        if "ymxr_bar" in symbols:
+            at = CODE + symbols["ymxr_bar"]
+            mu.hook_add(UC_HOOK_CODE, self._burnt, begin=at, end=at)
         mu.hook_add(UC_HOOK_MEM_READ, self._register, begin=PSG, end=PSG + 1)
         # the timers a read of a data register reads the count of (Timers),
         # where a run fires the ticks
@@ -2092,6 +2100,12 @@ class Machine:
                 end = struct.unpack(">i", tune_bytes[24:28])[0] or end
             if image_at > 0:
                 self.images.append((at + image_at, at + end))
+
+    def _burnt(self, mu, address, size, data):
+        """The head of the raster monitor's bar (68k/player/load.S): d0 its
+        turns, none where it is below 0."""
+        self.turns = max(0, struct.unpack(">h", struct.pack(
+            ">H", mu.reg_read(UC_M68K_REG_D0) & 0xFFFF))[0])
 
     def _beam(self, mu, access, address, size, value, data):
         self.beam = (self.beam + 1) & 0xFF
@@ -2225,6 +2239,8 @@ class Machine:
             # a mark of the raster monitor: the colour, and how many chip
             # writes of the call are before it
             self.palette.append((value & 0xFFFF, len(self.psg)))
+            if self.shades is not None:
+                self.shades.append((value & 0xFFFF, self.counter.cycles))
         elif address < 0x1000 or CODE <= address < CODE + self.size:
             # a vector, or the player patching itself
             if any(at in self.keys for at in range(address, address + size)):
@@ -2256,7 +2272,7 @@ class Machine:
         mu = self.mu
         slot = {"init": 0, "play": 4, "stop": 8, "advance": 12,
                 "core-init": 0, "core-exit": 4, "core-play": 8}[name]
-        self.filling = name == "init"
+        self.filling, self.turns = name == "init", None
         sp = STACK + 0x8000
         mu.mem_write(sp - 4, struct.pack(">I", DONE))
         # the page area init fills, 0 where the tune needs none (5.1)
@@ -5179,6 +5195,177 @@ def sizes(code, symbols):
                                         min(calls), max(calls)))
 
 
+def handler_cycles(m, symbols, i):
+    """The cycles of a tick of effect i as the raster monitor has them: the
+    word before the handler the timer's vector is aimed at, and on a
+    target of a sync the pads of its sync length (68k/player/load.S,
+    LOADSUM)."""
+    handler = m.long(TIMER[i]["vector"])
+    word = m.word(handler - 2)
+    if word & 0x8000:
+        word &= 0x7FFF
+        if m.word(handler + equate("TWC_LAST", symbols)) == equate("TWS_COPYW", symbols):
+            word -= equate("COST_SYNC", symbols) - equate("COST_SYNCC", symbols) \
+                + 2 * equate("COST_ABS", symbols)
+        first = m.word(handler + equate("TWS_FIRST", symbols) & 0xFFFFFFFF)
+        word += 4 * (equate("TWS_D1", symbols) - first & 0xFFFF)
+    return word
+
+
+def placing(defines):
+    """The player of a define set and its symbols, with the place of a tune
+    and the handlers' offsets the checks read set to that player's."""
+    global FILE
+    global TICK_SEL, TICK_PTR, SQ_SEL, SQ_VAL, SQ_MASK, ONE_SEL, ONE_VAL, TW_SEL1, TW_PTR1
+    global TICKC_SEL, TICKC_PTR
+    global TWC_SEL1, TWC_PTR1
+    code, symbols = build(defines)
+    FILE = placed(len(code))
+    TICK_SEL = equate("TICK_SEL", symbols)
+    TICK_PTR = equate("TICK_PTR", symbols)
+    SQ_SEL = equate("SQ_SEL", symbols)
+    SQ_VAL = equate("SQ_VAL", symbols)
+    SQ_MASK = equate("SQ_MASK", symbols)
+    ONE_SEL = equate("ONE_SEL", symbols)
+    ONE_VAL = equate("ONE_VAL", symbols)
+    TW_SEL1 = (equate("TW2_SEL1", symbols), equate("TW3_SEL1", symbols))
+    TW_PTR1 = (equate("TW2_PTR1", symbols), equate("TW3_PTR1", symbols))
+    TICKC_SEL = equate("TICKC_SEL", symbols)
+    TICKC_PTR = equate("TICKC_PTR", symbols)
+    TWC_SEL1 = equate("TWC_SEL1", symbols)
+    TWC_PTR1 = equate("TWC_PTR1", symbols)
+    return code, symbols
+
+
+# The tunes the check of the raster monitor's bar plays, a tune of the kit
+# by its file and one of mapped_tunes, cut_cases and copy_cases by its
+# title, and the frames of each: between them they tick every kind of
+# handler.
+BAR_TUNES = (
+    "counted.ymxr", "envelope.ymxr", "envelope-counted.ymxr", "sync-targets.ymxr", "voices.ymxr",
+    "a fade of setVoiceA's volume", "the high byte of setEnvelope",
+    "a mapped source of one row and its remap",
+    "a transformation of 32 entries through the mirror and through the plain fill",
+    "sources that play once on seven lookup kinds, one effect",
+    "sources of two and three columns under a cut and under the whole table, recut, and a"
+    " place's reset",
+    "a square, one row and a counted source under a cut, recut to the whole table",
+    "starts through a transformation under a cut, remaps under it, and recuts, beside a timer"
+    " that maps a source under the whole table",
+    "deferred starts under a cut, at L + 1 of the running cut and at the cut's first row, and a"
+    " recut between them",
+    "deferred starts through a transformation under the whole table, each recut after its"
+    " switch, and a second one",
+    "a deferred start after a deferred switch to a source that has halted, then another and a"
+    " recut",
+    "copy from frame replaced and replacing, at the frame and deferred, and recut",
+    "copy from frame through transformations, remapped, deferred and beside a mapped source")
+BAR_FRAMES = 400
+BAR_KINDS = 25
+
+# The most the bars of a tune are off the load of its ticks together, a
+# share of that load, the cycles of a bar of no turn, those of a turn
+# (68k/player/ticks.S, BURN), and the most the share of the CPU the bar
+# leaves out is off the share the ticks need, at 50 Hz (load.S).
+BAR_WITHIN = 0.03
+BAR_LEAST = 40
+BAR_TURN = 32
+BAR_SHARE = 0.22
+
+
+def beyond_rig(kind):
+    """The cycles of a tick on the ST past the rig's count of its handler,
+    for a tick that writes a row: the interrupt's entry, 44, the rte, 20,
+    and what the bus adds in rounding an instruction up to 4 cycles
+    (doc/performance.md, The cycles of a tick on the ST)."""
+    if kind.startswith("synced"):
+        return 64 + 44 - 4 * LEAN
+    columns = 3 if "three" in kind else 2 if "wide" in kind or "two columns" in kind else 1
+    written = kind.endswith(("one", "square"))
+    return 64 + 16 + 8 * columns - 4 * written - 4 * LEAN
+
+
+def bars(defines):
+    """The raster monitor's bar (68k/player/load.S), over BAR_TUNES. The
+    cycles before each handler are those of its tick on the ST, at each
+    tick that writes a row. Each frame's bar, from the yellow mark to the
+    background's return, is the load S of the ticks that then ran, less the
+    share of the CPU those ticks need, S (1 - r): within a tick of each
+    effect, with BAR_SHARE of the cycles left out, and within BAR_WITHIN
+    over the tune, with that share. A frame with a deferred
+    start pending is left out, whose ticks after the switch come at another
+    rate."""
+    global PERF, MOST_FRAMES
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    kit = os.path.join(ROOT, "doc", "conformance", "tunes")
+    titled = {one[0]: one[1] for one in mapped_tunes() + cut_cases() + copy_cases()}
+    was, perf, most = list(DEFINES), PERF, MOST_FRAMES
+    MOST_FRAMES = most or BAR_FRAMES
+    kinds, ticks, frames, off, models = set(), 0, 0, 0, []
+    try:
+        PERF = True
+        DEFINES[:] = ["-dYMXR_PERF=1"] + [one for one in defines if one != "-dYMXR_PERF=1"]
+        code, symbols = placing(DEFINES)
+        mark = equate("COST_MARK", symbols)
+        for name in BAR_TUNES:
+            at = titled.get(name, os.path.join(kit, name))
+            charged, burnt = [], []
+            check(at, code, symbols, CyclesOn(test_dtx), perf=True, charged=charged, bars=burnt)
+            loads, each = [0] * len(burnt), [[0] * 4 for _ in burnt]
+            runs = [0] * len(burnt)
+            for f, i, kind, cycles, word in charged:
+                ticks += 1
+                loads[f] += word
+                runs[f] += word + mark
+                each[f][i] = max(each[f][i], word)
+                alone = kind.endswith(" alone")
+                kind = kind.replace(" alone", "")
+                if kind == "pending" or not kind.endswith((" on", "one", "square")) and kind != "on":
+                    continue
+                kinds.add(kind)
+                over = word - (cycles - mark) - beyond_rig(kind)
+                assert over == 0 or alone and not LEAN and over == 8, \
+                    "%s, frame %d: a tick %s of effect %d is %d cycles in the rig, and the" \
+                    " monitor has %d" % (name, f, kind, i, cycles - mark, word)
+            whole = wanted = left = 0
+            models += [load for _, _, _, load in burnt if load is not None]
+            for f, (span, pending, frame, _) in enumerate(burnt):
+                if span is None or pending:
+                    continue
+                out = loads[f] * runs[f] / frame
+                want = max(0, loads[f] - out)
+                most_off = sum(each[f]) + BAR_LEAST + BAR_TURN + BAR_SHARE * out
+                assert abs(span - want) <= most_off, \
+                    "%s, frame %d: the bar is %d cycles, and the ticks of the frame need %d" % (
+                        name, f, span, want)
+                whole += span
+                wanted += want
+                left += out
+                off = max(off, abs(span - want))
+                frames += 1
+            assert abs(whole - wanted) <= BAR_WITHIN * wanted + BAR_LEAST * len(burnt) \
+                + BAR_SHARE * left, \
+                "%s: the bars are %d cycles, and the ticks need %d" % (name, whole, wanted)
+    finally:
+        DEFINES[:], PERF, MOST_FRAMES = was, perf, most
+        placing(DEFINES)
+    assert len(kinds) == BAR_KINDS, "the check of the bar ticks %d kinds, and not %d: %s" % (
+        len(kinds), BAR_KINDS, ", ".join(sorted(kinds)))
+    if PCREL and not LEAN:
+        with open(os.path.join(ROOT, "doc", "performance.md")) as f:
+            text = " ".join(f.read().split())
+        for claim in ("computes it in {:,} cycles where no timer runs, and in {:,} at most over the"
+                      " {} tunes of the rig's check".format(min(models), max(models), len(BAR_TUNES)),
+                      "within a tick of each effect and {} cycles".format(BAR_LEAST + BAR_TURN),
+                      "within {:.0f}% of the share the ticks need".format(100 * BAR_SHARE)):
+            assert claim in text, "performance.md does not read: " + claim
+    return ("the raster monitor's bar: %d ticks, %d kinds of them writing a row at the cycles"
+            " before its handler, and %d frames over %d tunes, each bar within %d cycles of"
+            " the load of its ticks" % (ticks, len(kinds), frames, len(BAR_TUNES), off))
+
+
 # The kit's tunes the check of the claim list's cycles plays, each bound
 # with -lazy -restore2: between them each of the four timers is claimed
 # and restored at the end of a call, claimed first and claimed again after
@@ -5356,6 +5543,13 @@ def vector_of(m, symbols, i):
     return m.long(TIMER[i]["vector"])
 
 
+def bank_of(symbols):
+    """The bytes from a handler of bank 0 to the same one of bank 1
+    (68k/player/handlers.S, BANK): with the raster monitor bank 1 opens
+    with the cycles of its first handler."""
+    return symbols["ymxr_bank1"] + equate("COSTW", symbols) - symbols["ymxr_tick0"]
+
+
 def handler_at(m, symbols, name, i):
     """Resolve effect i's handler by shape name: tick, sq, one, cnt, two,
     three, env or cwide, or a lookup kind.
@@ -5366,7 +5560,7 @@ def handler_at(m, symbols, name, i):
     if "ymxr_bank1" not in symbols:
         # a player without the deferred start has bank 0 alone
         return at
-    bank = symbols["ymxr_bank1"] - symbols["ymxr_tick0"]
+    bank = bank_of(symbols)
     return at + bank if vector_of(m, symbols, i) == at + bank else at
 
 
@@ -5731,7 +5925,7 @@ def pages(m, symbols, model, i, at, name, said):
 
 
 def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
-          ticked=None, spans=None, kinds=None, cuts=None):
+          ticked=None, spans=None, kinds=None, cuts=None, charged=None, bars=None):
     """The tune on the player, against the model frame by frame and tick
     by tick; with kit, each frame against the reader's entry as well,
     and a tune that plays once to the call that reports its end. With
@@ -5749,7 +5943,14 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     kinds, a Counter, each row's operations are added to it as row_kinds
     reads them. With cuts, a list, each start and each recut of a tune of
     version 11 is added to it as (frame, effect, operation, shape), as
-    cut_events reads them."""
+    cut_events reads them. With cycles and charged, a list, each tick is
+    added to it as (frame, effect, kind, cycles, the cycles the raster
+    monitor has for it), as handler_cycles reads them; the kind is
+    "pending" on a tick that performs a pending start and on a square's
+    tick of row 0 before it, and "synced stop" on the stop of a source on
+    a target of a sync. With bars, a list, each call adds the cycles of
+    its yellow bar, whether the row leaves a start pending, the cycles of
+    a frame and those of the load computed before the bar."""
     work = tempfile.mkdtemp()
     file, report = convert(ym, work)
     workspace = WORK + 0x100
@@ -6102,10 +6303,19 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
         image_before = cycles.image if cycles else 0
         decoder_before = cycles.decoder if cycles else 0
         parsed_before = sum(cycles.hits.values()) if cycles else 0
+        m.shades = [] if bars is not None else None
         d0 = m.call("play", a0=workspace)
         if cycles:
             cycles._settle(None)
             cost.append(cycles.cycles - before)
+            if bars is not None:
+                # the bar, from the yellow mark to the write after it, and
+                # the load, from the write before the yellow mark to it
+                colours = [colour for colour, _ in m.shades]
+                yellow = colours.index(PERF_BAR) if PERF_BAR in colours else None
+                load, bar = (None, None) if yellow is None else (
+                    b - a for (_, a), (_, b) in zip(m.shades[yellow - 1:], m.shades[yellow:]))
+                bars.append([bar, False, CPU_CLOCK / tune.rate, load])
             advance.append(cycles.image - image_before)
             if parts and d0 == 0:
                 # the call after the last row of a tune that plays once
@@ -6146,6 +6356,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             held = [dict(model.fx[i]) for i in range(4)]
             cut_row = model.tune.rows[model.row]
         want = model.frame()
+        if bars is not None:
+            bars[-1][1] = any(fx["pending"] for fx in model.fx)
         if listed:
             # each entry of the row at the end of its call: the owner of each
             # timer after the call, and each timer the call restores with
@@ -6270,10 +6482,12 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                     "frame %d: a tick of effect %d syncs for %d steps, not %d" % (
                         f, i, (one - (m.word(CODE + first + 2) - 0x10000)) // pad + 1,
                         fx["first"] + 1)
+            syncs = model.syncing(i)
             want, then = model.tick(i)
             if cycles:
                 cycles._settle(None)
             before = cycles.cycles if cycles else 0
+            counted = handler_cycles(m, symbols, i) if charged is not None else 0
             m.interrupt(TIMER[i]["vector"])
             if cycles:
                 cycles._settle(None)
@@ -6308,6 +6522,12 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                     kind += " alone"        # init took the level's drop out
                 tick_cost.setdefault(kind, set()).add(cycles.cycles - before)
                 tick_cycles += cycles.cycles - before
+                if charged is not None:
+                    if then == "switch" or fx["pending"] and model.square(i):
+                        kind = "pending"
+                    elif syncs and then == "stop":
+                        kind = "synced stop"
+                    charged.append((f, i, kind, cycles.cycles - before, counted))
             ticks += 1
             assert masked(m.psg) == masked(want), "frame %d: tick of effect %d wrote %s, not %s" % (f, i, m.psg, want)
             if ticked is not None:
@@ -8714,9 +8934,6 @@ def clock():
 # monitor's paragraph on where a row's writes land.
 COST_TUNES = ("Synergy Credits", "Turrican - world 4-3")
 FIRST_TUNE = "DBA 2"
-# The tune of performance.md's paragraph on the absolute address under the
-# raster monitor.
-ABS_TUNE = "Turrican - world 4-3"
 
 
 
@@ -8750,7 +8967,7 @@ def cost_run(work, vbls, kinds):
     return r.stdout.decode(errors="replace"), os.path.join(work, "trace.txt")
 
 
-def monitor_run(ym, vbls, first, unit=None, flags=()):
+def monitor_run(ym, vbls, first, unit=None):
     """A raster monitor run (ym/cost.py) of at least `first` play calls: the
     cycles of each call and of each tick, and the scanlines of each bar, in
     the run's order."""
@@ -8760,7 +8977,7 @@ def monitor_run(ym, vbls, first, unit=None, flags=()):
     r = spawned([os.path.join(ROOT, "bin", "ym-to-ymxr")] + (["-k%d" % unit] if unit else []),
                        stdin=open(ym, "rb"), capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
-    cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-perf", *flags])
+    cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-perf"])
     _, trace = cost_run(work, vbls, "video_color")
     work_cycles, ticks, bars = raster.spans(raster.read(trace))
     assert len(work_cycles) >= first, "the run of %s makes %d calls, not %d" % (
@@ -8778,37 +8995,6 @@ def calls(ym, vbls, first, unit=None):
     made = len(work_cycles)
     work_cycles = sorted(work_cycles[:first])
     return made, int(sum(work_cycles) / first), work_cycles[int(first * 0.99)], work_cycles[-1]
-
-
-def absolute_runs(said, vbls, average_within):
-    """performance.md's paragraph on the raster monitor of a core whose ticks
-    read an absolute address, against a run of that core and a run of the
-    core the tools choose: the first calls, as many as the paragraph
-    counts, on average within the bound of the table, and a tick and the
-    bar to the digits the paragraph has. The figures that differ, and a
-    line of the two runs."""
-    m = re.search(r"Under Hatari over ([\d,]+) calls of %s on a `-perf-abs` core, against the"
-                  r" same run on the core the tools choose: the call costs ([\d,]+) cycles on"
-                  r" average against ([\d,]+), and a tick (\d+) against (\d+), so the bar is"
-                  r" ([\d.]+) lines on average and ([\d.]+) at most against ([\d.]+) and"
-                  r" ([\d.]+)\." % re.escape(ABS_TUNE), said)
-    assert m, "performance.md has no raster monitor run of an absolute address"
-    counted = int(m.group(1).replace(",", ""))
-    stale, read = [], []
-    for what, flags, call, tick, bar, most in (
-            ("an absolute address", ["-abs"], m.group(2), m.group(4), m.group(6), m.group(7)),
-            ("the core the tools choose", [], m.group(3), m.group(5), m.group(8), m.group(9))):
-        work, ticks, bars = monitor_run(os.path.join(ROOT, "ym", "test", ABS_TUNE + ".ym"), vbls,
-                                        counted, flags=flags)
-        average = sum(work[:counted]) / counted
-        bars = bars[:counted]
-        got = ("%.0f" % (sum(ticks) / len(ticks)), "%.2f" % (sum(bars) / counted), "%.2f" % max(bars))
-        line = "%.0f cycles a call, %s a tick, %s and %s lines" % ((average,) + got)
-        if abs(average - int(call.replace(",", ""))) > average_within or got != (tick, bar, most):
-            stale.append("performance.md reads %s cycles a call, %s a tick, %s and %s lines on %s,"
-                         " and the run measures %s" % (call, tick, bar, most, what, line))
-        read.append("%s on %s %s" % (ABS_TUNE, what, line))
-    return stale, read
 
 
 def first_writes(ym, frames):
@@ -8848,9 +9034,7 @@ def monitor_runs():
     the section names, their first calls, as many as the section counts,
     on average, at the 99th in a hundred and at most against the table's
     YMXR rows; Synergy Credits packed at unit 1 over a run of the same
-    length against its figure at most; Turrican - world 4-3 on a core whose
-    ticks read an absolute address and on the core the tools choose, against
-    the paragraph that compares the two; and on DBA 2, the least cycles from
+    length against its figure at most; and on DBA 2, the least cycles from
     the VBL to the frame procedure's first chip write, against the raster
     monitor's paragraph. A run reads the table within the bounds the
     section names, since a tick's entry and rte fall inside a call or
@@ -8893,9 +9077,6 @@ def monitor_runs():
         stale.append("performance.md reads %s at most for Synergy Credits at unit 1, and the run"
                      " measures %d" % (unit.group(1), most))
     read.append("Synergy Credits at unit 1 %d at most" % most)
-    differs, runs = absolute_runs(said, vbls, average_within)
-    stale += differs
-    read += runs
     lands = re.search(r"Measured on %s over ([\d,]+) frames, the call's first register write"
                       r" is at least ([\d,]+) cycles after the VBL" % FIRST_TUNE, said)
     assert lands, "performance.md has no first write on " + FIRST_TUNE
@@ -9173,7 +9354,7 @@ def hatari(ym, code, symbols, perf=False):
     # a start runs: its writes are that tick's. The installers follow the
     # banks, and in a core with the lookup they come before bank 1, so the
     # last ends at the first of ymxr_reach and ymxr_bank1 past it.
-    bank = (symbols["ymxr_bank1"] - symbols["ymxr_tick0"]) if "ymxr_bank1" in symbols else None
+    bank = bank_of(symbols) if "ymxr_bank1" in symbols else None
     installers = []
     if bank is not None:
         last = min(symbols[name] for name in ("ymxr_reach", "ymxr_bank1")
@@ -12290,6 +12471,10 @@ class TickModel:
         # counting timer and leaves the count of a stopped one as it is
         follows = range(symbols.get("ymxr_mtcount", 0), symbols.get("ymxr_mtakes", 0))
         alike = {at for label, at in symbols.items() if label.startswith(".alike")}
+        # the raster monitor's read (load.S): a source that has halted has
+        # no row left, so a select the model has yet to resolve counts as
+        # no tick
+        loads = range(symbols.get("ymxr_load", 0), symbols.get("ymxr_loadn", 0))
 
         def left(mu, address, size, data):
             self.inside = False
@@ -12310,7 +12495,7 @@ class TickModel:
             if not self.inside or self.suspended:
                 return
             pc = mu.reg_read(UC_M68K_REG_PC) - CODE
-            if pc in follows or pc in alike:
+            if pc in follows or pc in alike or pc in loads:
                 return
             if self.first[-1][e] is None and not (
                     kind != UC_MEM_WRITE and m.byte(address) & 7 and pc == head):
@@ -13613,6 +13798,17 @@ def ticked_runs(names):
                         frame, (first, expected[:6], one.mfp[:6]),
                         (then, other.psg[:6], other.mfp[:6]))
                     break
+                if first == 0 and one.turns != other.turns:
+                    # the raster monitor's bar: where a source halts before
+                    # the rows the load counts, the plain player reads the
+                    # stopped timer and the buffered one counts on, so the
+                    # two are up to a tick of each effect apart
+                    ticks = sum(handler_cycles(one, plain[1], e) for e in range(4)
+                                if tune.effects >> e & 1)
+                    if abs(one.turns - other.turns) > 1 + ticks // 32:
+                        wrote = "frame %d: the raster monitor's bar of %s turns against %s" % (
+                            frame, one.turns, other.turns)
+                        break
                 copied = copy_differs(tune, one, plain[1], other, buffered[1])
                 if copied:
                     wrote = "frame %d: %s" % (frame, copied)
@@ -15684,24 +15880,7 @@ def main():
     if CB:
         defines += [CB_ON]
     DEFINES[:] = defines
-    code, symbols = build(defines)
-    FILE = placed(len(code))
-    global TICK_SEL, TICK_PTR, SQ_SEL, SQ_VAL, SQ_MASK, ONE_SEL, ONE_VAL, TW_SEL1, TW_PTR1
-    global TICKC_SEL, TICKC_PTR
-    global TWC_SEL1, TWC_PTR1
-    TICK_SEL = equate("TICK_SEL", symbols)
-    TICK_PTR = equate("TICK_PTR", symbols)
-    SQ_SEL = equate("SQ_SEL", symbols)
-    SQ_VAL = equate("SQ_VAL", symbols)
-    SQ_MASK = equate("SQ_MASK", symbols)
-    ONE_SEL = equate("ONE_SEL", symbols)
-    ONE_VAL = equate("ONE_VAL", symbols)
-    TW_SEL1 = (equate("TW2_SEL1", symbols), equate("TW3_SEL1", symbols))
-    TW_PTR1 = (equate("TW2_PTR1", symbols), equate("TW3_PTR1", symbols))
-    TICKC_SEL = equate("TICKC_SEL", symbols)
-    TICKC_PTR = equate("TICKC_PTR", symbols)
-    TWC_SEL1 = equate("TWC_SEL1", symbols)
-    TWC_PTR1 = equate("TWC_PTR1", symbols)
+    code, symbols = placing(defines)
     for flag, run in (("-advance", advance_runs),
                       ("-ticked", ticked_runs if NEAR is None else near_runs),
                       ("-timed", timed_runs),
@@ -15772,14 +15951,17 @@ def main():
                           ("outofreach", lambda: outofreach(code, symbols)),
                           ("sizes", lambda: sizes(code, symbols)),
                           ("claims", lambda: claim_cycles(defines)),
+                          ("bars", lambda: bars(defines)),
                           ("program", program)):
             # the check of sizes counts cycles over 22 runs, the check of
             # switches plays the kit's set through every switch, the check
             # of the claim list's cycles counts seven tunes on two players,
-            # and the check of the program reads the tools' program rather
-            # than the player, so a run makes each where -only names it
+            # the check of the bar counts the cycles of the monitor's
+            # player, and the check of the program reads the tools' program
+            # rather than the player, so a run makes each where -only names
+            # it
             if wanted(name) and (PCREL or name != "outofreach") \
-                    and (name not in ("sizes", "switches", "claims", "program")
+                    and (name not in ("sizes", "switches", "claims", "bars", "program")
                          or only is not None):
                 print("    %s" % run())
     # -onlytunes plays the tunes after the checks -only names, and the

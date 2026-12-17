@@ -174,6 +174,11 @@ final class Sndh {
      *  frame's start: {@code FX_NEAR}. */
     static final int SLOT_NEAR = 48;
 
+    /** S's term on a core with the raster monitor, the ticks of the frame,
+     *  a word an effect: {@code LOAD_BS}, which the core's {@code SB_FRAME}
+     *  and {@code SB_END} have in them. */
+    static final int SLOT_MONITOR = 8;
+
     /** An effect's longest path on the buffered cores without the lookup
      *  and without the deferred start, either ticks. */
     private static final int[] LONGEST = {86, 86, 86, 86, 86, 86, 86, 86,
@@ -230,8 +235,9 @@ final class Sndh {
      * tune's byte 8; {@link #SLOT_SYNC} and {@link #SLOT_CLAIMS} where
      * bits 7 and 5 of {@code sync}, its byte 10, are set; {@link
      * #SLOT_COPY} where bit 7 of {@code effects} is set on a core with the
-     * lookup; {@link #SLOT_NEAR} where {@code g} is other than 0; and
-     * {@link #SLOT_END} where the sum is less.
+     * lookup; {@link #SLOT_NEAR} where {@code g} is other than 0; {@link
+     * #SLOT_END} where the sum is less; and {@link #SLOT_MONITOR} on a core
+     * with the raster monitor.
      */
     static int slot(int flags, int effects, int sync, int g) {
         int i = (effects >> 4 & 7) + ((sync & 0x80) != 0 ? 8 : 0);
@@ -248,7 +254,7 @@ final class Sndh {
         if (g != 0) {
             bytes += SLOT_NEAR;
         }
-        return Math.max(bytes, SLOT_END);
+        return Math.max(bytes, SLOT_END) + ((flags & CORE_MONITOR) != 0 ? SLOT_MONITOR : 0);
     }
 
     /** S of subtune {@code subtune}, from 0, of the file whose buffered

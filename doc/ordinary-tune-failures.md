@@ -21,7 +21,7 @@ is empty for the others.
 | [The number entry timeout depends on the tune rate](#the-number-entry-timeout-depends-on-the-tune-rate) | fails | fixed |
 | [A 50 Hz tune speeds up on a monochrome ST](#a-50-hz-tune-speeds-up-on-a-monochrome-st) | fails | fixed |
 | [Two fast tone effects can stall an 8 MHz ST](#two-fast-tone-effects-can-stall-an-8-mhz-st) | fails | the tools warn of it |
-| [The yellow raster bar undercounts wide effects](#the-yellow-raster-bar-undercounts-wide-effects) | fails | |
+| [The yellow raster bar undercounts wide effects](#the-yellow-raster-bar-undercounts-wide-effects) | fails | fixed |
 | [Shift can stay active after playback ends](#shift-can-stay-active-after-playback-ends) | fails | fixed |
 
 ## A counted sample stops after one tick
@@ -356,7 +356,7 @@ R6 write at 8 MHz, and the `-vbl` build writes all 20 markers.
 **After 0.40.0.** Each tool that writes an SNDH file or a PRG warns of
 the load ([tools.md](tools.md) 12.6), and writes the file for a faster
 machine. `P32.json` has the warning at 119% of the cycles of an 8 MHz ST.
-`P40.json` has it with `-perf` alone, at 132%. With Timer A alone both
+`P40.json` has it with `-perf` alone, at 110%. With Timer A alone both
 export without one. The cycles of each kind of tick on the ST, and the
 stack against the load, are in [performance.md](performance.md).
 
@@ -453,6 +453,17 @@ measured cost, including source width, lookup and addressing mode.
 Compare the counter with measured instruction cycles for row writes,
 wraps and stops. Keep the cycle counts in the raster build.
 
+**After 0.40.0.** Fixed. The ticks count no cycles. The play call computes
+the load of the frame ahead from each running timer's rate and the cycles
+of a tick of its handler, which each handler of the raster build has in
+the word before it, and draws the bar from that
+([load.S](../68k/player/load.S)). The 12 ticks of a frame need 2,208,
+2,976 and 3,744 cycles, and the bars in Hatari are 2,216, 2,952 and 3,688
+cycles where no tick comes in the bar, and 2,293, 3,081 and 3,869 on
+average over 1,240 frames. `test_ymxr.py -onlybars` compares the bar with
+the ticks of 18 tunes, and the word before each handler with the cycles
+of its ticks.
+
 To reproduce, use a looping 128-row waveform with Timer A at divisor
 64 and count 64. Use `setR8`, `setToneA` and `setVoiceA` in separate
 tunes. Export with `-perf -r40` and trace `video_color` under Hatari.
@@ -479,7 +490,9 @@ About 31,900 cycles elapse before the red mark, chiefly while the
 player polls for the display beam. The marks and counter add
 96 cycles per effect tick. With entry and return included, the
 three ticks in the previous section cost 152, 216 and 272 cycles
-without the monitor, so the increases are 63%, 44% and 35%.
+without the monitor, so the increases are 63%, 44% and 35%. After 0.40.0
+a tick's colour costs 40 cycles, and the count in the tick is gone: the
+increases are 26%, 19% and 15%.
 
 ## Shift can stay active after playback ends
 

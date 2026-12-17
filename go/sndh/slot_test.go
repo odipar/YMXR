@@ -77,6 +77,29 @@ func TestTheSlotOfEachTuneOfTheKitIsTheRigs(t *testing.T) {
 	}
 }
 
+// S on a core with the raster monitor is 8 bytes more, the ticks of the
+// frame: FRAME_MAX of a file on each of the two cores is S of the most a
+// subtune runs.
+func TestTheMonitorAddsTheTicksOfTheFrameToASlot(t *testing.T) {
+	var most [2]int
+	for i, monitor := range []bool{false, true} {
+		file, err := sndh.Of([][]byte{tuneOf(t, "counted", 50)},
+			sndh.Options{Title: "Slot", Buffered: true, Monitor: monitor})
+		if err != nil {
+			t.Fatal(err)
+		}
+		core := (ymxr.GetWord(file, 2) + 3) &^ 1
+		flags := ymxr.GetWord(file, core+sndh.CoreFlagsAt)
+		most[i] = ymxr.GetWord(file, core+sndh.FrameAt(flags))
+		if got := sndh.Slot(flags, 0xFF, 0xA0, 1); got != most[i] {
+			t.Fatalf("the largest S is %d, and FRAME_MAX %d", got, most[i])
+		}
+	}
+	if most[1]-most[0] != sndh.SlotMonitor {
+		t.Fatalf("FRAME_MAX is %d, and %d with the raster monitor", most[0], most[1])
+	}
+}
+
 // A program sizes its ring by the largest S of the file's subtunes: of
 // chambers, without an effect at G 0, 42 bytes, and counted, four effects
 // at G 102, 432 bytes on the core without the lookup (ym/slots/kit.txt),
