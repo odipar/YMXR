@@ -140,7 +140,7 @@ final class TickedTest {
     }
 
     /** The same, read. */
-    private static List<TuneFile> tunes(String name) throws IOException {
+    static List<TuneFile> tunes(String name) throws IOException {
         return files(name).stream().map(TuneFile::read).toList();
     }
 

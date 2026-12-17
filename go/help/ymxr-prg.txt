@@ -48,5 +48,8 @@ flags of a tune file or a multi file, as ymxr-sndh reads them:
   -carried    the full core the switches select, in place of the core
               linked for the tunes
 
+A warning names each subtune whose ticks leave the play call less than
+6656 cycles of a frame on an 8 MHz ST, and the frames.
+
 doc/tools.md 13 defines the tool:
 https://github.com/odipar/YMXR/blob/main/doc/tools.md

@@ -249,19 +249,17 @@ func TickedWarnings(tunes []ymxr.File, lengths [][]int64, core TickedCore) []str
 }
 
 // Warnings is the warnings of file, an SNDH file; with prg the program
-// around it, whose stub writes the frame's length. The subtunes, their
-// claims and the core's paths are read from the file. Empty where the core
-// is not buffered, and an error where a subtune does not read. A subtune of
-// an SNDH file plays at L0 of its rate; in a program the stub writes L: the
-// VBL's from the VBL, the field at 34 from Timer C on a stub of one rate,
-// L0 on a stub of several rates, and both of the first two where -pal
-// leaves the clock to the display (BINARIES.md 4.11).
+// around it, whose stub writes the frame's length: those of the load
+// (LoadWarnings), and on a buffered core those of the ticks. The subtunes,
+// their claims and the core's paths are read from the file. An error where
+// a subtune does not read. A subtune of an SNDH file plays at L0 of its
+// rate; in a program the stub writes L: the VBL's from the VBL, the field
+// at 34 from Timer C on a stub of one rate, L0 on a stub of several rates,
+// and both of the first two where -pal leaves the clock to the display
+// (BINARIES.md 4.11).
 func Warnings(file, prg []byte) ([]string, error) {
 	at := CoreAt(file, even(ymxr.GetWord(file, 2)+2))
 	flags := ymxr.GetWord(file, at+CoreFlagsAt)
-	if flags&CoreBuffered == 0 {
-		return nil, nil
-	}
 	table := at + ymxr.GetLong(file, at+coreTableAt)
 	if table+2 > len(file) || table+2+4*ymxr.GetWord(file, table) > len(file) {
 		return nil, fmt.Errorf("the subtune table at %d is outside the file", table)
@@ -276,11 +274,15 @@ func Warnings(file, prg []byte) ([]string, error) {
 		tunes[i] = tune
 		lengths[i] = frameLengths(tune.FrameRate, prg)
 	}
+	if flags&CoreBuffered == 0 {
+		return LoadWarnings(tunes, lengths, flags), nil
+	}
 	core, err := coreOf(file, at, flags, tunes)
 	if err != nil {
 		return nil, err
 	}
-	return TickedWarnings(tunes, lengths, core), nil
+	return append(LoadWarnings(tunes, lengths, flags),
+		TickedWarnings(tunes, lengths, core)...), nil
 }
 
 // coreOf is the core at at of file: as carried where its bytes past the
@@ -303,13 +305,18 @@ func coreOf(file []byte, at, flags int, tunes []ymxr.File) (TickedCore, error) {
 }
 
 // frameLengths is the lengths a frame of a subtune at rate may have, in
-// prg or, where it is nil, in an SNDH file.
+// prg or, where it is nil, in an SNDH file. The stub's field is 0 where
+// its key loop leaves the rows to the play calls, and a frame from Timer C
+// is then L0 on average.
 func frameLengths(rate int, prg []byte) []int64 {
 	if prg == nil || ymxr.GetWord(prg, Header+stubVersionAt) != stubVersion {
 		return []int64{LengthOf(rate)}
 	}
 	flags := ymxr.GetWord(prg, Header+StubFlagsAt)
 	timerC := int64(uint32(ymxr.GetLong(prg, Header+StubLengthAt))) * 65536
+	if timerC == 0 {
+		timerC = LengthOf(rate)
+	}
 	switch {
 	case flags&FlagVBL != 0:
 		return []int64{VBLLength}
@@ -568,6 +575,7 @@ type plain struct {
 	row      int
 	ended    bool
 	switches []tickedSwitch
+	due      func(i int) // a tick of effect i is due, before it runs; or nil
 }
 
 func newPlain(s *song, length int64) *plain {
@@ -792,6 +800,9 @@ func (p *plain) step() {
 		}
 		t.now = t.phase[i]
 		t.phase[i] += t.period(i)
+		if p.due != nil {
+			p.due(i)
+		}
 		p.tick(i)
 		t.now = 0.0
 	}

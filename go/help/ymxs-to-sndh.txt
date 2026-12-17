@@ -50,5 +50,8 @@ flags:
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 
+A warning names each subtune whose ticks leave the play call less than
+6656 cycles of a frame on an 8 MHz ST, and the frames.
+
 doc/tools.md 7 defines the tool:
 https://github.com/odipar/YMXR/blob/main/doc/tools.md

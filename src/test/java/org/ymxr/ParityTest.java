@@ -1097,6 +1097,40 @@ final class ParityTest {
                 "the core without the ring");
     }
 
+    /**
+     * The warning of the load (tools.md 12.6) is the same line in both
+     * trees, from each tool that writes an SNDH file or a program, on the
+     * tunes of ym/load: each but l20, which has one with the raster monitor
+     * or with the rows read through an absolute address.
+     */
+    @Test
+    void theWarningOfTheLoadIsTheSameInBothTrees() throws Exception {
+        byte[] json = Files.readAllBytes(Path.of("ym/load/loads.json"));
+        byte[] tunes = both("ymxs-to-ymxr", json, "-silent");
+        byte[] sndh = both("ymxs-to-sndh", json, "-silent");
+        List<String> plain = loads(same("ymxs-to-sndh", json, "-silent"));
+        assertEquals(19, plain.size(), plain.toString());
+        assertEquals("tune 19: the ticks use up to 119% of the cycles of an 8 MHz ST and leave"
+                + " the play call less than 6656 cycles in frames 0, 1, 2, 3, 4 and 2995 more",
+                plain.get(18));
+        assertEquals(plain, loads(same("ymxr-sndh", tunes, "-silent")));
+        assertEquals(plain, loads(same("ymxs-to-sndh", json, "-silent", "-buffered")));
+        assertEquals(plain, loads(same("ymxs-to-prg", json, "-silent", "-tc")));
+        assertEquals(plain, loads(same("ymxr-prg", tunes, "-silent", "-tc")));
+        assertEquals(plain, loads(same("ymxr-prg", sndh, "-silent", "-tc")));
+        loads(same("ymxr-prg", sndh, "-silent", "-vbl"));
+        assertEquals(20, loads(same("ymxs-to-sndh", json, "-silent", "-perf")).size());
+        assertEquals(20, loads(same("ymxr-prg", tunes, "-silent", "-abs")).size());
+        assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean")).size() < 19);
+    }
+
+    /** The warnings of the load of a run, the tool's name left out. */
+    private static List<String> loads(Ran ran) {
+        assertEquals(0, ran.exit(), ran.said());
+        return ran.said().lines().filter(one -> one.contains("the ticks use up to"))
+                .map(one -> one.substring(one.indexOf("tune "))).toList();
+    }
+
     /** The lines of a run with the warning of the ticks. */
     private static List<String> ticks(Ran ran) {
         assertEquals(0, ran.exit(), ran.said());
