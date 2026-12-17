@@ -12970,7 +12970,7 @@ class HostModel(TickModel):
         self.calls = calls
         self.restarts = [0] * 4
         self.stopped = [None] * 4       # the time of the timer's last halt
-        self.waiting = [[] for _ in range(4)]   # the answers whose halt is to come
+        self.answers = [[] for _ in range(4)]   # the answers whose halt is to come
         self.failures = []
         self.nearest = [None, None]
 
@@ -12990,7 +12990,7 @@ class HostModel(TickModel):
         one = {"frame": f, "effect": e, "text": text, "real": None,
                "model": None if model is None else (model - f * self.L) / 65536.0}
         if timers.mode[e]:
-            self.waiting[e].append(one)
+            self.answers[e].append(one)
         elif self.stopped[e] is not None:
             one["real"] = (self.stopped[e] - self.play_at(f)) / 65536.0
         self.failures.append(one)
@@ -13000,9 +13000,9 @@ class HostModel(TickModel):
         begin, end = self.play_at(f), self.play_at(f + 1)
         for e in range(4):
             for stop in [begin + int(round(now * 65536)) for now in self.halts[e]]:
-                for one in self.waiting[e]:
+                for one in self.answers[e]:
                     one["real"] = (stop - self.play_at(one["frame"])) / 65536.0
-                self.waiting[e] = []
+                self.answers[e] = []
                 self.stopped[e] = stop
                 h = (stop - self.shift[e]) % self.L
                 for k, near in enumerate((min(stop - begin, end - stop), min(h, self.L - h))):
