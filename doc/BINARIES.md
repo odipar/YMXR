@@ -819,7 +819,7 @@ the SNDH file begins at the byte after the stub's last.
 | 10 | 2 | the subtunes: patched from the `##` tag |
 | 12 | 2 | flags: patched; the word of 4.3 |
 | 14 | 2 | the callback rate in Hz, patched from the clock tag |
-| 16 | 4 | the rows to play: patched; 0 plays until a key stops it |
+| 16 | 4 | the rows to play: patched; 0 plays until a key stops it. The program counts the rows left here (4.8) |
 | 20 | 4 | the core's offset from the SNDH file's first byte: patched |
 | 24 | 2 | the prescaler: patched; TCDCR's nibble, 1 to 7, the divisors 4, 10, 16, 50, 64, 100 and 200 (SPEC.md 1.9.2) |
 | 26 | 2 | the timer's count: patched; 1 to 255, or 0 for the 256 the MFP counts |
@@ -922,9 +922,10 @@ at 16.
    cut to the column's width less 7, then spaces to the column's width;
    a row's trailing spaces are dropped, and a carriage return and a line
    feed end it. The name of subtune i is name i of the `!#SN` tag, found
-   by scanning the file from byte 12 in steps of 2 to `HDNS`, over at
-   most 2,049 positions; else the `TITL` text where `TITL` is the first
-   tag; else `subtune`.
+   by reading the tags from byte 16 as 4.5 step 2 does, to `HDNS` or to
+   the core's first byte; else the `TITL` text where `TITL` is the first
+   tag; else `subtune`. Each of `FRMS`, `!#SN`, `TIME` and `HDNS` is at an
+   even address (3.2).
 3. Under Supexec, at interrupt level 7: keep the VBL vector at $70, the
    four timer vectors, IERA, IERB, IMRA, IMRB, TACR, TBCR and TCDCR, then
    write 0 to those seven registers; send $12 to the IKBD, the mouse off;
@@ -935,12 +936,14 @@ at 16.
    are skipped. A byte with bit 7 set is a key released and is skipped.
    SPACE ($39) or ESC ($01): step 6. LEFT ($4B) or UP ($48): start the
    subtune before the one playing, `N` after 1. RIGHT ($4D) or DOWN
-   ($50): start the one after, 1 after `N`. A digit key ($02 to $0B, the
+   ($50): start the one after, 1 after `N`. Each of these keys first sets
+   the number typed and its pause to 0. A digit key ($02 to $0B, the
    figures 1 to 9 and 0): the number typed becomes ten times itself plus
-   the figure where that is at most `N`, else the figure; the pause is 25
-   ticks (4.8), or 0 where ten times the number is above `N`. Once the
-   pause has run out with a number typed, start that subtune where it is
-   1 to `N`, and forget the number otherwise.
+   the figure where that is at most `N`, else the figure; the pause is
+   `rate` / 2 ticks (4.8), rounded up, which is half a second, or 0 where
+   ten times the number is above `N`. Once the pause has run out with a
+   number typed, start that subtune where it is 1 to `N`, and set the
+   number to 0.
 5. Where a tick (4.8) has set *over*, start the subtune after the one
    playing, 1 after `N`. Where a tick has set *done*, step 6; otherwise
    step 4.
@@ -951,14 +954,14 @@ at 16.
 
 **4.7 Start**, with the subtune `s`, at level 7, in order:
 
-1. The subtune playing is `s`; the number typed, its pause and *over*
-   (4.8) are 0.
+1. The subtune playing is `s`, and *over* (4.8) is 0.
 2. Call the core's exit, then its init with `d0.w` = `s`; the program
    leaves init's result unread. With bit 3 of the flags set, init is
    called with the ring of 4.11, its header's frame length and G written
    first, and where the address init returns is 0 or above, the advance
    is called with `d0.w` 0, which fills the ring before the first tick.
-3. *Done* (4.8) is 0, and the rows left are `rows`.
+3. The rows left, *done* (4.8), the number typed and its pause keep
+   their values.
 4. Where bit 1 of the flags is set, or bit 2 is set with bit 1 of the
    shifter's resolution at $FF8260 clear and bit 1 of the sync mode at
    $FF820A set: write the VBL vector with a handler that writes the VBL
@@ -989,9 +992,10 @@ system's clock, which 4.10 falls back to, is $5 and 192, the divisor 64
 and 200 ticks a second.
 
 **4.8 A tick.** Terms: the *accumulator* is a word; the *busy flag* is a
-byte, 0 at load; *over* and *done* are two marks, 0 at start (4.7);
-`ticks` is the field at 28. From the VBL, one tick a frame from the
-second VBL after a start (4.7 step 4). From Timer C, in order:
+byte, 0 at load; *over* and *done* are two marks, 0 at load; the *rows
+left* are the field at 16, `rows` at load; `ticks` is the field at 28.
+From the VBL, one tick a frame from the second VBL after a start (4.7
+step 4). From Timer C, in order:
 
 1. Clear bit 5 of ISRB.
 2. Add `rate` to the accumulator.
@@ -1007,15 +1011,19 @@ The tick, in order:
 1. Where the pause of 4.6 step 4 is above 0, subtract 1.
 2. Where *done* is set, return.
 3. Call the core's play.
-4. Where the rows left are above 0, subtract 1; where they reach 0, set
-   *done* and return.
-5. Where `N` is above 1, read the core's state byte through its field at
-   24; where bit 1 is set, set *over*.
+4. Where `N` is above 1, read the core's state byte through its field at
+   24; where bit 1 is set, set *over* and return.
+5. Where the rows left are above 0, subtract 1; where they reach 0, set
+   *done*.
 
-Version 5 calls the mixed-rate play entry first. It checks the
-clock mark before updating the pause and row count. A call that
-marks the tune ended sets *over* without counting a row. Every
-register is kept.
+In version 5 a tick is one callback: step 3 calls the mixed-rate play
+entry (3.4), and the tick returns there where that entry clears the
+clock's mark. Every register is kept.
+
+Note: the rows left count the rows of every subtune the program plays.
+Step 4 leaves the call that marks a subtune's end out of them. With `N` 1
+each call after the tune's last row counts, so a tune that plays once ends
+the program after `rows` calls.
 
 **4.9 The playing line**: a carriage return, `playing `, the subtune in
 two digits, `/`, `N` in two digits, two spaces, and the name of 4.6 step

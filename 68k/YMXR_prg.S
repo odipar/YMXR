@@ -555,10 +555,11 @@ saying:
 ; One digit d0.b, 0 to 9, onto the number typed, and the pause started:
 ; half a second in ticks at the clock's rate, which a digit after it has
 ; to arrive in. A set of more than nine needs two digits, and a digit is
-; the whole number where no second follows it. A digit that would put the number past the set starts it again at that
-; digit, so 9 in a set of thirteen is 9 and 1 then 3 is 13. A number no
-; second digit can grow reaches the set at once, so 2 in that set starts
-; its subtune as the key is read.
+; the whole number where no second follows it. A digit that would put the
+; number past the set starts it again at that digit, so 9 in a set of
+; thirteen is 9 and 1 then 3 is 13. A number no second digit can grow
+; reaches the set at once, so 2 in that set starts its subtune as the key
+; is read.
 typed:
                 movem.l d0-d1/a0,-(sp)
                 move.w  pending(pc),d1

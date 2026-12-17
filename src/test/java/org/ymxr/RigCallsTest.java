@@ -624,6 +624,21 @@ final class RigCallsTest {
                         + said);
     }
 
+    /** Exported programs of several subtunes, run whole on the emulated
+     *  68000 with the calls of TOS they make: the row limit over a change of
+     *  subtune, the names of the list, and the digit of a number typed. The
+     *  rig makes the check where -only names it. */
+    @Test
+    void theRigRunsTheProgramsOfSeveralSubtunes() throws Exception {
+        theRigRuns();
+        String said = rigWith(List.of("-onlyprogram"));
+        assertTrue(said.startsWith("0\n")
+                        && said.contains("the program: 25 row limits over a change of subtune,"
+                                + " 16 names in the list")
+                        && said.contains("a digit kept where a subtune ends"),
+                () -> RIG + " -onlyprogram does not run the programs:\n" + said);
+    }
+
     /** The conformance kit's tunes, capped: the player's frames against
      *  the reader's entries, and the tune of another version rejected by
      *  the binder and the reader. */

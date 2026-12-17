@@ -987,7 +987,8 @@ NEAR = None
 # sets of subtunes, and one each of the functions below.
 CHECKS = ("cores", "sets", "switches", "unplaced", "deferred", "cutting", "copying", "mapped",
           "fallbacks", "deferred_sizes", "mapped_sizes", "absolute_sizes", "halves", "voices",
-          "widekept", "envelope", "wholebyte", "outofreach", "sizes", "claims", "tunes")
+          "widekept", "envelope", "wholebyte", "outofreach", "sizes", "claims", "program",
+          "tunes")
 
 
 def spread(most):
@@ -8038,16 +8039,17 @@ def mixed_clock():
             return [(value, cycle) for _, reg, value, pc, cycle in writes
                     if reg == 0 and frame[0] <= pc < frame[1]]
 
-        played = in_program("MIXED.PRG", "-r5")
-        assert [value for value, _ in played[:8]] == rows * 2, played[:8]
+        played = in_program("MIXED.PRG", "-r8")
+        assert [value for value, _ in played] == rows * 2, played
         for rate, at in ((50, 0), (60, 4)):
             # The console writes the playing line as each subtune starts.
             cycles = [cycle for _, cycle in played[at + 1:at + 4]]
             gaps = [right - left for left, right in zip(cycles, cycles[1:])]
             assert all(abs(gap - CPU_CLOCK / rate) < CPU_CLOCK / rate * 0.02 for gap in gaps), \
                 "%d Hz has these row gaps: %s" % (rate, gaps)
-        limited = in_program("LIMIT.PRG", "-r3")
-        assert [value for value, _ in limited] == rows[:3], limited
+        for most in (3, 5):
+            limited = in_program("LIMIT.PRG", "-r%d" % most)
+            assert [value for value, _ in limited] == (rows * 2)[:most], limited
     return "mixed subtunes at 50 and 60 Hz, under an SNDH host and on Timer C under Hatari"
 
 
@@ -8151,6 +8153,230 @@ def evenness(ym, work, code, symbols):
         "the timer ticked every %.3f ms, and %d ticks a second is %.3f" % (
             mean, ticks, 1000.0 / ticks)
     return mean
+
+
+class Program:
+    """An exported program (BINARIES.md 4) run whole on an emulated 68000,
+    with the part of TOS it calls: Getrez, Supexec, Cconws and Pterm0. The
+    VBL and Timer C interrupt it at the levels of the ST, where the MFP's
+    registers read that Timer C runs, and a key reaches it as the byte of
+    the keyboard's ACIA.
+
+    Time is a count of instructions, GAP between two interrupts' slots and
+    SLOTS slots a frame of 50 Hz, so a run is the same on every host. The
+    instructions of a handler are outside the count.
+
+    An interrupt saves the CPU's context, and the handler's rte restores
+    it, since a read of SR inside a translation block returns wrong
+    condition codes (status). A handler of the program keeps every
+    register."""
+
+    BASE, SLOTS, GAP = 0x10000, 60, 50
+
+    def __init__(self, prg):
+        text, data, bss = struct.unpack(">III", prg[2:14])
+        mu = self.mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
+        mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
+        for at, size in ((0, 0x100000), (0xFFFF8000, 0x1000), (0xFFFFF000, 0x1000)):
+            mu.mem_map(at, size)
+        mu.mem_write(self.BASE, bytes(prg[28:28 + text + data]))
+        # the basepage, and the stack with its address past a return's
+        mu.mem_write(0x1000 + 16, struct.pack(">IIIII", self.BASE + text, data,
+                                              self.BASE + text + data, bss, 0))
+        mu.mem_write(0xF0000, struct.pack(">II", 0, 0x1000))
+        mu.reg_write(UC_M68K_REG_SR, 0x2300)
+        mu.reg_write(UC_M68K_REG_A7, 0xF0000)
+        self.pc, self.raised, self.ended = self.BASE, False, False
+        self.slot, self.ticks, self.vbl, self.timer = 0, 0.0, False, False
+        self.said, self.keys, self.select = "", [], 0
+        self.inside, self._status = [], mu.context_save()
+        # each value above 0 the program writes to R0, with its frame
+        self.rows = []
+        mu.hook_add(UC_HOOK_INTR, self._raised)
+        mu.hook_add(UC_HOOK_MEM_WRITE, self._psg, begin=PSG, end=PSG + 3)
+        mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC02)
+
+    @property
+    def frame(self):
+        return self.slot // self.SLOTS
+
+    def _raised(self, mu, number, data):
+        self.raised = True
+        mu.emu_stop()
+
+    def _psg(self, mu, access, address, size, value, data):
+        for lane in range(size):
+            byte = value >> 8 * (size - 1 - lane) & 0xFF
+            if address + lane == PSG:
+                self.select = byte
+            elif address + lane == PSG + 2 and self.select == 0 and byte:
+                self.rows.append((self.frame, byte))
+
+    def _acia(self, mu, access, address, size, value, data):
+        if address == 0xFFFFFC00:
+            mu.mem_write(address, bytes([2 | bool(self.keys)]))
+        elif self.keys:
+            mu.mem_write(address, bytes([self.keys.pop(0)]))
+
+    def _push(self, kind, *values):
+        sp = self.mu.reg_read(UC_M68K_REG_A7) - struct.calcsize(kind)
+        self.mu.mem_write(sp, struct.pack(kind, *values))
+        self.mu.reg_write(UC_M68K_REG_A7, sp)
+
+    def _exception(self):
+        """The trap or the rte the 68000 stopped at, performed."""
+        mu, self.raised = self.mu, False
+        sp = mu.reg_read(UC_M68K_REG_A7)
+        at = struct.unpack(">H", mu.mem_read(self.pc, 2))[0]
+        if at == 0x4E73:
+            self.pc = struct.unpack(">I", mu.mem_read(sp + 2, 4))[0]
+            mu.context_restore(self.inside.pop())
+            assert mu.reg_read(UC_M68K_REG_A7) == sp + 6, "an rte at another stack"
+            return
+        call, value = struct.unpack(">HI", mu.mem_read(sp, 6))
+        self.pc += 2
+        mu.reg_write(UC_M68K_REG_D0, 1)         # Getrez: eighty columns
+        if (at, call) == (0x4E41, 9):
+            text = bytes(mu.mem_read(value, 256))
+            self.said += text[:text.index(0)].decode("latin-1")
+        elif (at, call) == (0x4E41, 0):
+            self.ended = True
+        elif (at, call) == (0x4E4E, 38):
+            self._push(">I", self.pc)
+            self.pc = value
+        else:
+            assert (at, call) == (0x4E4E, 4), "the trap %04x, call %d" % (at, call)
+
+    def _interrupts(self):
+        """The slot's VBL and tick of Timer C, each pending until the level
+        of the 68000 is below its."""
+        mu, self.slot = self.mu, self.slot + 1
+        self.vbl |= self.slot % self.SLOTS == 0
+        control = mu.mem_read(0xFFFFFA1D, 1)[0] >> 4 & 7
+        if control and mu.mem_read(0xFFFFFA09, 1)[0] & mu.mem_read(0xFFFFFA15, 1)[0] & 0x20:
+            count = mu.mem_read(0xFFFFFA23, 1)[0] or 256
+            self.ticks += 2457600.0 / (PRESCALER[control] * count) / (50 * self.SLOTS)
+            self.timer |= self.ticks >= 1
+            self.ticks %= 1
+        for level, pending, vector in ((6, "timer", 0x114), (4, "vbl", 0x70)):
+            sr = status(mu, self._status)
+            if getattr(self, pending) and sr >> 8 & 7 < level:
+                setattr(self, pending, False)
+                self.inside.append(mu.context_save())
+                self._push(">HI", sr, self.pc)
+                mu.reg_write(UC_M68K_REG_SR, 0x2000 | level << 8)
+                self.pc = struct.unpack(">I", mu.mem_read(vector, 4))[0]
+                # the host's handler of a VBL before the program's first
+                if not self.pc:
+                    self.pc = 0x800
+                    mu.mem_write(0x800, b"\x4e\x73")
+
+    def run(self, frames, until=lambda: False):
+        """The program run on for that many frames, to its end, or to the
+        slot until is true at; whether it stopped before the frames did."""
+        last = self.slot + frames * self.SLOTS
+        while self.slot < last and not self.ended and not until():
+            self.mu.emu_start(self.pc, 0xFFFFFFF0, count=self.GAP)
+            self.pc = self.mu.reg_read(UC_M68K_REG_PC)
+            if self.raised:
+                self._exception()
+            else:
+                self._interrupts()
+        return self.slot < last
+
+
+# The keys of the check of the program: a scan code of the IKBD each.
+RIGHT_KEY, DIGIT = 0x4D, {"1": 0x02, "2": 0x03}
+
+
+def program():
+    """Exported programs of several subtunes, run whole (Program): the row
+    limit over a change of subtune, the names of the list, and a digit of a
+    number typed, its pause half a second at every rate and kept where a
+    subtune ends (BINARIES.md 4.6 to 4.8)."""
+    def tune(title, rate, repeat, values):
+        return dict(title=title, composer="", writer="", rate=rate, rows=len(values),
+                    repeat=repeat, sources=[], transformations=[], registers=dict(r0=values))
+
+    def made(tunes, *flags):
+        run = spawned([os.path.join(ROOT, "bin", "ymxs-to-prg"), "-silent", *flags],
+                      input=json.dumps(dict(format="ymxs", version=7, tunes=tunes)).encode(),
+                      capture_output=True)
+        assert run.returncode == 0, run.stderr.decode()
+        return Program(run.stdout)
+
+    first, second = [64, 65, 66, 67], [96, 97, 98, 99]
+    limits = 0
+    for flags in ([], ["-vbl"], ["-buffered"]):
+        for rate in (50, 60)[:1 if flags == ["-vbl"] else 2]:
+            for rows in (3, 4, 5, 8, 11):
+                one = made([tune("First", 50, None, first), tune("Second", rate, None, second)],
+                           "-r%d" % rows, *flags)
+                one.run(100)
+                wrote = [value for _, value in one.rows]
+                assert one.ended and wrote == (first + second + first)[:rows], \
+                    "-r%d %s at 50 and %d Hz: %s, and the program %s" % (
+                        rows, flags, rate, wrote, "ended" if one.ended else "plays on")
+                limits += 1
+    # a set of one has no subtune after its last row: the calls after it
+    # count, so the program ends
+    one = made([tune("One", 50, None, first)], "-r11")
+    one.run(100)
+    assert one.ended and [value for _, value in one.rows] == first, one.rows
+
+    names = ["%s%s" % (pad, text) for text in ("HDNS", "!#SN", "FRMS", "TIME")
+             for pad in ("", "X", "XX", "XXX")]
+    for composer in ("", "HDNS", "an odd one"):
+        one = made([dict(tune(name, 50, 0, first), composer=composer, writer=composer)
+                    for name in names], "-r1")
+        one.run(20)
+        listed = re.findall(r"^  (\d\d)  (.*?) *\r$", one.said, re.M)
+        assert listed == [("%02d" % (i + 1), name) for i, name in enumerate(names)], \
+            "the composer %r: %s" % (composer, listed)
+
+    def typed(rates, rows, repeat, *keys):
+        """The frames from the first key to each subtune after it: twelve
+        cues, the first two reached by RIGHT, then the keys, each the
+        frames after the one before."""
+        one = made([tune("Cue %d" % i, rates[i % len(rates)], repeat, [64 + i] * rows)
+                    for i in range(1, 13)])
+        playing = lambda: one.rows and one.rows[-1][1] - 64
+        assert one.run(100, lambda: playing() == 1), one.rows
+        one.keys.append(RIGHT_KEY)
+        assert one.run(20, lambda: playing() == 2), one.rows
+        from_, seen = one.frame, []
+        for frames, key in keys:
+            one.run(frames)
+            from_ = from_ if seen else one.frame
+            seen.append(key)
+            one.keys.append(key)
+        one.run(60)
+        came = []
+        for frame, value in one.rows:
+            if frame >= from_ and value - 64 != (came[-1][1] if came else 2):
+                came.append((frame - from_, value - 64))
+        return came
+
+    pauses = []
+    for rates in ([50], [60], [200], [50, 200], [200, 50]):
+        # the cues repeat: one digit after half a second, and a second one
+        # inside it
+        alone = typed(rates, 200, 0, (2, DIGIT["1"]))
+        assert [cue for _, cue in alone] == [1] and 24 <= alone[0][0] <= 28, (rates, alone)
+        pauses.append(alone[0][0])
+        pair = typed(rates, 200, 0, (2, DIGIT["1"]), (20, DIGIT["2"]))
+        assert [cue for _, cue in pair] == [12] and 20 <= pair[0][0] <= 23, (rates, pair)
+    # the cues play once, sixteen rows each: the digit is kept past the
+    # start of cue 3, and an arrow drops it
+    alone = typed([50], 16, None, (4, DIGIT["1"]))
+    assert [cue for _, cue in alone][:2] == [3, 1] and 24 <= alone[1][0] <= 30, alone
+    pair = typed([50], 16, None, (4, DIGIT["1"]), (18, DIGIT["2"]))
+    assert [cue for _, cue in pair][:2] == [3, 12] and 18 <= pair[1][0] <= 21, pair
+    arrow = typed([50], 200, 0, (2, DIGIT["1"]), (5, RIGHT_KEY))
+    assert [cue for _, cue in arrow] == [3], arrow
+    return ("the program: %d row limits over a change of subtune, %d names in the list under 3"
+            " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
+            " kept where a subtune ends" % (limits, len(names), min(pauses), max(pauses)))
 
 
 # The tune the program's clock is read on, and the VBLs a run of it lasts:
@@ -15335,13 +15561,16 @@ def main():
                           ("wholebyte", lambda: wholebyte(code, symbols)),
                           ("outofreach", lambda: outofreach(code, symbols)),
                           ("sizes", lambda: sizes(code, symbols)),
-                          ("claims", lambda: claim_cycles(defines))):
+                          ("claims", lambda: claim_cycles(defines)),
+                          ("program", program)):
             # the check of sizes counts cycles over 22 runs, the check of
-            # switches plays the kit's set through every switch, and the
-            # check of the claim list's cycles counts seven tunes on two
-            # players, so a run makes each where -only names it
+            # switches plays the kit's set through every switch, the check
+            # of the claim list's cycles counts seven tunes on two players,
+            # and the check of the program reads the tools' program rather
+            # than the player, so a run makes each where -only names it
             if wanted(name) and (PCREL or name != "outofreach") \
-                    and (name not in ("sizes", "switches", "claims") or only is not None):
+                    and (name not in ("sizes", "switches", "claims", "program")
+                         or only is not None):
                 print("    %s" % run())
     # -onlytunes plays the tunes after the checks -only names, and the
     # other names end the run there
