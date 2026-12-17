@@ -528,7 +528,7 @@ and the ring's bytes, which the host provides and keeps from init to exit:
 | 13 | 3 | 0 |
 | 16 | 4 | L, the time from one play call to the next in MFP cycles, a whole number |
 | 20 | 2 | L's fraction, in 1/65,536 of an MFP cycle |
-| 22 | 2 | G, in MFP cycles, 0 to 32,767 |
+| 22 | 2 | G, in MFP cycles, 0 to 32,767, and below 31 times the shortest period of the tune's timers |
 
 The host writes the address, the bytes, L and G before init; init writes
 0 to bytes 8 to 15. L and its fraction both 0 are L0, 2,457,600 MFP
@@ -655,6 +655,17 @@ frame's start gets a test in that frame's code. Where the tick has not
 performed the event, play performs it, up to G MFP cycles early, and a
 switch performed so aims the timer's vector at a routine of the core
 until the timer's tick, which makes the installer's writes.
+
+To perform the event, play runs the ticks from the call to the event, 31
+at most. With a 32nd, the event's writes of the timer are left out, and
+past it the event is left to a later tick of the timer. For a call L
+after the one before it the ticks are G / T, rounded down, plus 1, where T
+is the timer's period in MFP cycles, the prescaler times the count. So G
+is below 31 times the shortest T of the tune. The G a tool writes (4.11)
+is below that limit: 102 at each period of the MFP, and 506 at a T of 17
+or more. A T of 16 is 52 cycles of the 68000, fewer than the 64 of an
+interrupt's entry and `rte`, so the core without the ring loses ticks
+there as well.
 
 A host that writes a value byte of the block of the slot at the read
 index before the play call makes play write that value to the chip
