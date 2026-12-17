@@ -8158,12 +8158,14 @@ def evenness(ym, work, code, symbols):
 
 class Program:
     """An exported program (BINARIES.md 4) run whole on an emulated 68000,
-    with the part of TOS it calls: Getrez, Supexec, Cconws, Crawcin and
-    Pterm0. The VBL interrupts it at the rate of the display, one of
+    with the part of TOS it calls: Getrez, Supexec, Cconws, Crawcin,
+    Pterm0, Kbdvbase with its keyboard routine, Bconstat and Bconin. The VBL interrupts it at the rate of the display, one of
     DISPLAYS, and each of the four timers where the MFP's registers read
     that it runs, in the MFP's order of priority and not while its bit or
-    that of a timer above it is in service. A key reaches the program as the
-    byte of the keyboard's ACIA.
+    that of a timer above it is in service. A byte of the keyboard waits in
+    its ACIA until TOS's routine reads it: a key pressed is down and goes to
+    the BIOS's buffer, a key released is up, and the bytes of a report are
+    skipped.
 
     Time is a count of instructions, GAP between two interrupts' slots and
     SLOTS slots a fiftieth of a second, so a run is the same on every host.
@@ -8175,6 +8177,12 @@ class Program:
     register."""
 
     BASE, SLOTS, GAP = 0x10000, 60, 50
+
+    # TOS's table of keyboard vectors and the routine at its last one, a trap
+    # the model performs and an rts; the byte of the key click; the bytes
+    # after a report's first, $F6 to $FF
+    VECTORS, IKBDSYS, CONTERM = 0x900, 0x940, 0x484
+    REPORTS = [7, 5, 2, 2, 2, 2, 6, 2, 1, 1]
 
     # a display: the slots a VBL, what Getrez returns, the shifter's
     # resolution and the sync mode
@@ -8220,7 +8228,13 @@ class Program:
         mu.mem_write(0xFFFFFA1D, b"\x51")
         mu.mem_write(0xFFFFFA23, b"\xc0")
         mu.mem_write(0xFFFFFA25, b"\x02")
+        mu.mem_write(self.VECTORS + 32, struct.pack(">I", self.IKBDSYS))
+        mu.mem_write(self.IKBDSYS, b"\x4e\x4f\x4e\x75")
+        mu.mem_write(self.CONTERM, b"\x07")
         self.said, self.keys, self.select, self.waited = "", [], 0, False
+        # the keys TOS has as down, those in the BIOS's buffer, the bytes of
+        # a report still to come, and whether a key clicked
+        self.down, self.buffer, self.report, self.clicked = set(), [], 0, False
         self.inside, self._status = [], mu.context_save()
         # each value above 0 the program writes to R0, with its frame
         self.rows = []
@@ -8235,10 +8249,12 @@ class Program:
 
     @property
     def machine(self):
-        """What the program writes back as it ends: the five vectors, and
-        the MFP's enable, mask, control and data registers."""
+        """What the program writes back as it ends: the five vectors, the
+        byte of the key click, and the MFP's enable, mask, control and data
+        registers."""
         read = lambda at, size: bytes(self.mu.mem_read(at, size))
         return [read(at, 4) for at in (0x70, 0x110, 0x114, 0x120, 0x134)] + [
+            read(self.CONTERM, 1)] + [
             read(0xFFFFFA00 + at, 1)
             for at in (0x07, 0x09, 0x13, 0x15, 0x19, 0x1B, 0x1D, 0x23, 0x25)]
 
@@ -8265,8 +8281,25 @@ class Program:
     def _acia(self, mu, access, address, size, value, data):
         if address == 0xFFFFFC00:
             mu.mem_write(address, bytes([2 | bool(self.keys)]))
-        elif self.keys:
-            mu.mem_write(address, bytes([self.keys.pop(0)]))
+        else:
+            raise AssertionError("the program reads the keyboard's byte, which is TOS's to read")
+
+    def _keyboard(self):
+        """TOS's keyboard routine: the byte in the ACIA read."""
+        assert self.mu.reg_read(UC_M68K_REG_A5) == 0, "ikbdsys called with a5 other than 0"
+        if not self.keys:
+            return
+        byte = self.keys.pop(0)
+        if self.report:
+            self.report -= 1
+        elif byte >= 0xF6:
+            self.report = self.REPORTS[byte - 0xF6]
+        elif byte & 0x80:
+            self.down.discard(byte & 0x7F)
+        else:
+            self.down.add(byte)
+            self.buffer.append(byte)
+            self.clicked |= bool(self.mu.mem_read(self.CONTERM, 1)[0] & 1)
 
     def _push(self, kind, *values):
         sp = self.mu.reg_read(UC_M68K_REG_A7) - struct.calcsize(kind)
@@ -8285,6 +8318,13 @@ class Program:
             return
         call, value = struct.unpack(">HI", mu.mem_read(sp, 6))
         self.pc += 2
+        # a call of TOS keeps d3 to d7 and a3 to a6
+        for register in (UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_A0, UC_M68K_REG_A1,
+                         UC_M68K_REG_A2):
+            mu.reg_write(register, 0x5A5A5A5A)
+        if at == 0x4E4F:
+            self._keyboard()
+            return
         mu.reg_write(UC_M68K_REG_D0, self.getrez)
         if (at, call) == (0x4E41, 9):
             text = bytes(mu.mem_read(value, 256))
@@ -8296,6 +8336,12 @@ class Program:
         elif (at, call) == (0x4E4E, 38):
             self._push(">I", self.pc)
             self.pc = value
+        elif (at, call) == (0x4E4E, 34):
+            mu.reg_write(UC_M68K_REG_D0, self.VECTORS)
+        elif (at, call, value >> 16) == (0x4E4D, 1, 2):
+            mu.reg_write(UC_M68K_REG_D0, 0xFFFFFFFF if self.buffer else 0)
+        elif (at, call, value >> 16) == (0x4E4D, 2, 2):
+            mu.reg_write(UC_M68K_REG_D0, self.buffer.pop(0) << 16)
         else:
             assert (at, call) == (0x4E4E, 4), "the trap %04x, call %d" % (at, call)
 
@@ -8354,13 +8400,16 @@ class Program:
 
 # The keys of the check of the program: a scan code of the IKBD each.
 RIGHT_KEY, DIGIT = 0x4D, {"1": 0x02, "2": 0x03}
+SPACE_KEY, RETURN_KEY, RELEASED = 0x39, 0x1C, 0x80
+MODIFIERS = {"left Shift": 0x2A, "right Shift": 0x36, "Control": 0x1D, "Alternate": 0x38}
 
 
 def program():
     """Exported programs, run whole (Program). Of several subtunes: the row
     limit over a change of subtune, the names of the list, and a digit of a
     number typed, its pause half a second at every rate and kept where a
-    subtune ends. On each display: the rows at the tune's rate, from the
+    subtune ends. A key down as the program starts and released as it plays
+    or ends: TOS reads the release. On each display: the rows at the tune's rate, from the
     clock the claims of the set leave, the message where they leave none,
     and the machine as it was once the program ends (BINARIES.md 4.3 to
     4.10)."""
@@ -8456,6 +8505,32 @@ def program():
     arrow = typed([50], 200, 0, (2, DIGIT["1"]), (5, RIGHT_KEY))
     assert [cue for _, cue in arrow] == [3], arrow
 
+    # a key down as the program starts, and a key typed before it: released
+    # as the tune plays, after a report of the mouse with the byte of SPACE in
+    # it, or with the SPACE that ends the program, the key is up in TOS, no
+    # key clicks, and the click is as it was after the program
+    released = 0
+    for flags in ([], ["-buffered"]):
+        prg = written([tune("Down", 50, 0, first)], *flags)
+        for name, key in list(MODIFIERS.items()) + [("Return", RETURN_KEY)]:
+            for early in (True, False):
+                one = Program(prg)
+                one.down, one.buffer, before = {key}, [SPACE_KEY], one.machine
+                at = "%s down at the start, %s, %s" % (name, "released in the tune" if early
+                                                       else "released at the end", flags)
+                assert not one.run(20) and one.down == {key} and len(one.rows) > 10, at
+                if early:
+                    one.keys += [0xF8, SPACE_KEY, SPACE_KEY, key | RELEASED]
+                    assert not one.run(20) and not one.down, at
+                    one.keys.append(SPACE_KEY)
+                else:
+                    one.keys += [SPACE_KEY, key | RELEASED]
+                one.run(5)
+                assert one.ended and one.down == {SPACE_KEY} and not one.clicked \
+                    and not one.buffer and not one.keys and one.machine == before, \
+                    "%s: %s down, %s" % (at, one.down, one.buffer)
+                released += 1
+
     def rows_of(one):
         """The fiftieths of a second from the first row to the last."""
         return one.rows[-1][0] - one.rows[0][0]
@@ -8506,9 +8581,9 @@ def program():
             (flags, rows_of(one), one.served)
     return ("the program: %d row limits over a change of subtune, %d names in the list under 3"
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
-            " kept where a subtune ends; on three displays %d programs at the rate of the tune"
+            " kept where a subtune ends; %d keys down at the start and released; on three displays %d programs at the rate of the tune"
             " and %d that print the display they need" % (
-                limits, len(names), min(pauses), max(pauses), timed, turned))
+                limits, len(names), min(pauses), max(pauses), released, timed, turned))
 
 
 # The tune the program's clock is read on, and the VBLs a run of it lasts:

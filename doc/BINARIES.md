@@ -930,13 +930,14 @@ C and D, or whose core has the raster monitor, the record of 6.4.
 IKBD's; `N` is the field at 10, `rate` the field at 14, `rows` the field
 at 16.
 
-1. Read the resolution (Getrez): the screen is 40 columns in low
-   resolution and 80 in the others. Clear the screen (`ESC E`) and print
-   `YMXR at $` and the SNDH file's address in eight hexadecimal digits,
-   then `SPACE or ESC ends the program`. Where bit 1 of the flags is set
-   and the display is other than a colour display at 50 Hz (4.7 step 4):
-   print an empty line, `This tune needs a 50 Hz colour display` and `Any
-   key ends the program`, wait for a key (Crawcin) and end the program
+1. Read the address of TOS's keyboard vectors (Kbdvbase) and the
+   resolution (Getrez): the screen is 40 columns in low resolution and
+   80 in the others. Clear the screen (`ESC E`) and print `YMXR at $`
+   and the SNDH file's address in eight hexadecimal digits, then `SPACE
+   or ESC ends the program`. Where bit 1 of the flags is set and the
+   display is other than a colour display at 50 Hz (4.7 step 4): print
+   an empty line, `This tune needs a 50 Hz colour display` and `Any key
+   ends the program`, wait for a key (Crawcin) and end the program
    (Pterm0).
 2. Where `N` is above 1: print `LEFT and RIGHT pick a subtune`, `or type
    its number` and an empty line, then the list: subtune 1 to `N` in
@@ -952,32 +953,37 @@ at 16.
    tag; else `subtune`. Each of `FRMS`, `!#SN`, `TIME` and `HDNS` is at an
    even address (3.2).
 3. Under Supexec, at interrupt level 7: keep the VBL vector at $70, the
-   four timer vectors, IERA, IERB, IMRA, IMRB, TACR, TBCR and TCDCR, then
-   write 0 to those seven registers; send $12 to the IKBD, the mouse off;
-   start subtune 1 (4.7); set level 3; print the playing line (4.9).
-4. Where bit 3 of the flags is set, call the advance (4.11). Read the
-   keyboard at its ACIA ($FFFFFC00, $FFFFFC02). A byte $F6 to
-   $FF opens a report of 7, 5, 2, 2, 2, 2, 6, 2, 1 or 1 bytes more, which
-   are skipped. A byte with bit 7 set is a key released and is skipped.
-   SPACE ($39) or ESC ($01): step 6. LEFT ($4B) or UP ($48): start the
-   subtune before the one playing, `N` after 1. RIGHT ($4D) or DOWN
-   ($50): start the one after, 1 after `N`. Each of these keys first sets
-   the number typed and its pause to 0. A digit key ($02 to $0B, the
-   figures 1 to 9 and 0): the number typed becomes ten times itself plus
-   the figure where that is at most `N`, else the figure; the pause is
-   `rate` / 2 ticks (4.8), rounded up, which is half a second, or 0 where
-   ten times the number is above `N`. Once the pause has run out with a
-   number typed, start that subtune where it is 1 to `N`, and set the
-   number to 0.
+   four timer vectors, IERA, IERB, IMRA, IMRB, TACR, TBCR and TCDCR,
+   then write 0 to those seven registers; keep the byte conterm at $484
+   and clear its bit 0, the key click, a sound of the YM2149; send $12
+   to the IKBD, the mouse off; read the keys in the BIOS's buffer
+   (Bconstat and Bconin, device 2) until it is empty; start subtune 1
+   (4.7); set level 3; print the playing line (4.9).
+4. Where bit 3 of the flags is set, call the advance (4.11). Where bit 0
+   of the keyboard's ACIA at $FFFFFC00 is set, a byte has arrived: call
+   ikbdsys, the vector at 32 of TOS's keyboard vectors, with `a5` at 0,
+   outside an interrupt. TOS then reads every byte: a key released, which
+   ends its repeat or its Shift, and a report of the mouse or a
+   joystick. Then read the next key pressed from the BIOS's buffer, its
+   scan code. SPACE ($39) or ESC ($01): step 6. LEFT ($4B) or UP ($48):
+   start the subtune before the one playing, `N` after 1. RIGHT ($4D) or
+   DOWN ($50): start the one after, 1 after `N`. Each of these keys
+   first sets the number typed and its pause to 0. A digit key ($02 to
+   $0B, the figures 1 to 9 and 0): the number typed becomes ten times
+   itself plus the figure where that is at most `N`, else the figure;
+   the pause is `rate` / 2 ticks (4.8), rounded up, which is half a
+   second, or 0 where ten times the number is above `N`. Once the pause
+   has run out with a number typed, start that subtune where it is 1 to
+   `N`, and set the number to 0.
 5. Where a tick (4.8) has set *over*, start the subtune after the one
    playing, 1 after `N`. Where a tick has set *done*, step 6; otherwise
    step 4.
-6. At level 7: call the core's exit; read the ACIA until it is empty;
-   send $08 to the IKBD, the mouse reporting; restore the vectors and
-   registers kept in step 3, writing 192 to Timer C's data register
-   before TCDCR, and 2, the count of the serial port's 9,600 baud, to
-   Timer D's where the program played from that timer; leave Supexec and
-   end the program (Pterm0).
+6. At level 7: call the core's exit; call ikbdsys, as in step 4, until
+   the ACIA is empty; send $08 to the IKBD, the mouse reporting; restore
+   the vectors, the registers and conterm kept in step 3, writing 192 to
+   Timer C's data register before TCDCR, and 2, the count of the serial
+   port's 9,600 baud, to Timer D's where the program played from that
+   timer; leave Supexec and end the program (Pterm0).
 
 **4.7 Start**, with the subtune `s`, at level 7, in order:
 
