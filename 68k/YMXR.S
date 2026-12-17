@@ -116,9 +116,9 @@ ymxr_base:      bra.w   YMXR_init
 
 ; Handler and offset macros. Without lookups, expand both here; with
 ; lookups, expand them after the lookup routines below. This keeps
-; handlers, installers and padding together from ymxr_handlers for reach
-; measurement. Offsets follow their labels because rmac requires prior
-; definitions.
+; handlers and padding, and outside the buffered core the installers,
+; together from ymxr_handlers for reach measurement. Offsets follow
+; their labels because rmac requires prior definitions.
                 .include "player/handlers.S"
 
                 .if     YMXR_MAP=0
@@ -147,17 +147,21 @@ ymxr_base:      bra.w   YMXR_init
 ; program counter. The page area begins at ymxr_end, so the bytes from
 ; ymxr_handlers to ymxr_end come off the reach a tune has past the core.
 ; The lookup instances are padded to their pages' offsets modulo 256 from
-; ymxr_ref, so the bytes from ymxr_ref to the handlers change that
-; padding. The buffered player's code goes before ymxr_ref, where it moves
-; the handlers and ymxr_end by the same bytes, but for the pass counts of
-; the deferred start in the handlers of copy from frame and in the ticks
-; (ticks.S, PASSEND). A run of the rig with -map fails where the buffered
+; ymxr_ref. In the buffered core those offsets begin at the first
+; instance's page read (handlers.S, FB_AT0), so the bytes from ymxr_ref to
+; the handlers leave that padding as it is. The buffered player's code and
+; its installers, which read no row and no page, go before ymxr_handlers,
+; but for the pass counts of the deferred start in the ticks (ticks.S,
+; PASSEND). A run of the rig with -map fails where the buffered
 ; core's bytes from ymxr_handlers to its end are more than the plain
 ; core's (buffered_builds). The rig builds the buffered cores without the
 ; lean tick, the ones the tools carry (BINARIES.md 2.1).
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                INSTALLERS
+                .endif
                 SYNCED
                 HANDLERS
                 HANDLEQU

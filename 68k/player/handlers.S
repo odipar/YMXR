@@ -171,6 +171,22 @@ ymxr_lhalt1     equ     ymxr_tick1_halt
 ymxr_lhalt2     equ     ymxr_tick2_halt
 ymxr_lhalt3     equ     ymxr_tick3_halt
 ymxr_look:
+; Each effect's reference past ymxr_ref (lookup_ref.S), LOOK_STRIDE modulo
+; 256 past the one before it. In the buffered core effect 0's is at the
+; page read of the first instance, so the gap before that instance is 0
+; bytes in each bank.
+                .if     YMXR_BUFFERED
+FB_AT0          equ     (ymxr_look+COSTW+KEY_LT-ymxr_ref)&255
+                .else
+FB_AT0          equ     0
+                .endif
+FB_AT1          equ     (FB_AT0+LOOK_STRIDE)&255
+FB_AT2          equ     (FB_AT1+LOOK_STRIDE)&255
+FB_AT3          equ     (FB_AT2+LOOK_STRIDE)&255
+ymxr_ref0       equ     ymxr_ref+FB_AT0
+ymxr_ref1       equ     ymxr_ref+FB_AT1
+ymxr_ref2       equ     ymxr_ref+FB_AT2
+ymxr_ref3       equ     ymxr_ref+FB_AT3
                 PIECE   lt0_1
                 LPAD    KEY_LT,ymxr_ref0
                 ENDPIECE lt0_1
@@ -614,7 +630,9 @@ ymxr_w_lg1_1 equ     ymxr_refat+2
                 ENDPIECE lg1_2
 
                 .if     YMXR_DEFER
-                INSTALLERS
+                .if     YMXR_BUFFERED=0         ; before ymxr_handlers
+                INSTALLERS                      ; otherwise (YMXR.S)
+                .endif
                 PIECE   align_1
                 ds.b    (ymxr_tick0-COSTW-*)&255
                 ENDPIECE align_1
