@@ -1638,6 +1638,40 @@ final class ParityTest {
     }
 
     /**
+     * A structure with a byte order mark at its start (YMXS, json.md 1.3,
+     * csv.md 1.2), in both trees: each tool that reads one writes what it
+     * writes without the mark, from standard input and from a file named,
+     * and ymxs-check writes the text it read. A CSV file as a spreadsheet
+     * saves it, with the mark, commas at the end of each line and carriage
+     * returns, reads as the file it opened.
+     */
+    @Test
+    void aFileASpreadsheetOrAnEditorSavedReadsTheSameInBothTrees() throws Exception {
+        byte[] mark = "\uFEFF".getBytes(StandardCharsets.UTF_8);
+        byte[] structure = json(YmxsTest.several());
+        byte[] marked = concat(mark, structure);
+        String named = Files.write(scratch.resolve("marked.ymxs"), marked).toString();
+        for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg")) {
+            byte[] written = both(tool, structure, "-silent");
+            assertTrue(written.length > 0, tool + " reads the structure");
+            assertArrayEquals(written, both(tool, marked, "-silent"), tool + " skips the mark");
+            assertArrayEquals(written, both(tool, new byte[0], "-silent", named),
+                    tool + " skips the mark of a file named");
+        }
+        assertArrayEquals(both("ymxs-merge", structure, "-silent"),
+                both("ymxs-merge", marked, "-silent"), "ymxs-merge skips the mark");
+        assertArrayEquals(marked, both("ymxs-check", marked, "-silent"),
+                "ymxs-check writes the text it read");
+        byte[] csv = both("ymxs-json-to-csv", structure, "-silent");
+        assertArrayEquals(csv, both("ymxs-json-to-csv", marked, "-silent"),
+                "ymxs-json-to-csv skips the mark");
+        String saved = new String(csv, StandardCharsets.UTF_8).replace("\n", ",,\r\n");
+        assertArrayEquals(both("ymxs-csv-to-json", csv, "-silent"),
+                both("ymxs-csv-to-json", concat(mark, saved.getBytes(StandardCharsets.UTF_8)),
+                        "-silent"), "ymxs-csv-to-json reads the file a spreadsheet saved");
+    }
+
+    /**
      * The tune files named, and a multi file, linked by ymxr-sndh and
      * ymxr-prg in both trees. ymxr-prg reads ymxr-sndh's flags beside a
      * tune file, and writes the program of the SNDH file ymxr-sndh writes
