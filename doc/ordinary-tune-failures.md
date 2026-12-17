@@ -6,21 +6,23 @@ conversions. The proposed changes below are for follow-up.
 
 Each section describes a failure at 0.14.0 and ends with the result of
 the same reproduction at YMXR 0.20.0 and YMXS 0.11.0. The program shell,
-[YMXR_prg.S](../68k/YMXR_prg.S), is the same file at both releases.
+[YMXR_prg.S](../68k/YMXR_prg.S), is the same file at both releases. A
+failure run again after 0.40.0 has that result last, and the third column
+is empty for the others.
 
-| failure | at 0.20.0 |
-|---|---|
-| [A counted sample stops after one tick](#a-counted-sample-stops-after-one-tick) | the converter reports it |
-| [A two-column source reads its first column twice](#a-two-column-source-reads-its-first-column-twice) | the converter reports it |
-| [A UTF-8 signature blocks ordinary file imports](#a-utf-8-signature-blocks-ordinary-file-imports) | fails |
-| [A PRG row limit restarts at each subtune](#a-prg-row-limit-restarts-at-each-subtune) | fails |
-| [A title can hide the subtune names](#a-title-can-hide-the-subtune-names) | fails |
-| [Automatic advance discards a digit](#automatic-advance-discards-a-digit) | fails |
-| [The number entry timeout depends on the tune rate](#the-number-entry-timeout-depends-on-the-tune-rate) | fails |
-| [A 50 Hz tune speeds up on a monochrome ST](#a-50-hz-tune-speeds-up-on-a-monochrome-st) | fails |
-| [Two fast tone effects can stall an 8 MHz ST](#two-fast-tone-effects-can-stall-an-8-mhz-st) | fails |
-| [The yellow raster bar undercounts wide effects](#the-yellow-raster-bar-undercounts-wide-effects) | fails |
-| [Shift can stay active after playback ends](#shift-can-stay-active-after-playback-ends) | fails |
+| failure | at 0.20.0 | after 0.40.0 |
+|---|---|---|
+| [A counted sample stops after one tick](#a-counted-sample-stops-after-one-tick) | the converter reports it | |
+| [A two-column source reads its first column twice](#a-two-column-source-reads-its-first-column-twice) | the converter reports it | |
+| [A UTF-8 signature blocks ordinary file imports](#a-utf-8-signature-blocks-ordinary-file-imports) | fails | |
+| [A PRG row limit restarts at each subtune](#a-prg-row-limit-restarts-at-each-subtune) | fails | fixed |
+| [A title can hide the subtune names](#a-title-can-hide-the-subtune-names) | fails | fixed |
+| [Automatic advance discards a digit](#automatic-advance-discards-a-digit) | fails | fixed |
+| [The number entry timeout depends on the tune rate](#the-number-entry-timeout-depends-on-the-tune-rate) | fails | fixed |
+| [A 50 Hz tune speeds up on a monochrome ST](#a-50-hz-tune-speeds-up-on-a-monochrome-st) | fails | |
+| [Two fast tone effects can stall an 8 MHz ST](#two-fast-tone-effects-can-stall-an-8-mhz-st) | fails | the tools warn of it |
+| [The yellow raster bar undercounts wide effects](#the-yellow-raster-bar-undercounts-wide-effects) | fails | |
+| [Shift can stay active after playback ends](#shift-can-stay-active-after-playback-ends) | fails | |
 
 ## A counted sample stops after one tick
 
@@ -116,10 +118,10 @@ set wrote 126. With `-r3` or `-r4`, both sets stopped after the requested
 number of rows in the first subtune. Go and Java emitted identical
 programs, and 0.13.0 reproduced the same output bytes.
 
-In [YMXR_prg.S](../68k/YMXR_prg.S), automatic advance calls `start`,
-which resets `rows_left` to the original limit. The limit therefore
-never reaches zero where every subtune ends before it. The tool
-documents `-rROWS` as the number of rows the program plays in
+In the program of 0.20.0, [YMXR_prg.S](../68k/YMXR_prg.S), automatic
+advance calls `start`, which resets `rows_left` to the original limit. The
+limit therefore never reaches zero where every subtune ends before it. The
+tool documents `-rROWS` as the number of rows the program plays in
 [tools.md, section 13](tools.md#13-ymxr-prg).
 
 **At 0.20.0.** The same. In a 375-VBL run whose first row plays at
@@ -127,10 +129,11 @@ VBL 239, the 50/50 Hz set writes 110 tune rows and the 50/60 Hz set
 120. With `-r3` and `-r4` both sets stop after the requested number of
 rows.
 
-**Proposed fix.** Initialize the row budget once per program run and
-preserve it when changing subtunes. Count only rows that the player
-writes. Add regression cases for two four-row subtunes at 50/50 and
-50/60 Hz, with a limit before, at, and beyond the first subtune's end.
+**After 0.40.0.** Fixed. The program counts down one limit over the whole
+run, and leaves the call that marks a subtune's end out of it. Both sets
+write the eight rows at `-r8` and end. `test_ymxr.py -onlyprogram` runs
+two four-row subtunes at 50/50 and 50/60 Hz, with limits before, at and
+past the end of each subtune.
 
 To reproduce, create the two versions of the set and open the PRGs in
 Hatari. The first tune writes R0 values 64 through 67 and the second
@@ -165,18 +168,20 @@ in the SNDH `!#SN` table. The standalone program in Hatari lists
 `HDNS Intro` for both subtunes. The same set with `Intro` or
 `XHDNS Intro` as its first title lists `Outro` correctly.
 
-The `names` routine in [YMXR_prg.S](../68k/YMXR_prg.S) checks every even
-offset for `!#SN` and `HDNS`. The first title starts at offset 20, so the
-letters `HDNS` there end the search. The fallback uses the file title for
-every subtune.
+The `names` routine of 0.20.0 in [YMXR_prg.S](../68k/YMXR_prg.S) checks
+every even offset for `!#SN` and `HDNS`. The first title starts at offset
+20, so the letters `HDNS` there end the search. The fallback uses the file
+title for every subtune.
 
 **At 0.20.0.** The same. The program lists `HDNS Intro` for both
 subtunes. With `XHDNS Intro` or `Intro` as the first title it lists
 `Outro` second. The first title starts at offset 20.
 
-**Proposed fix.** Read the tag block from one tag boundary to the next,
-using each field's length or terminator. Bound the search by the start
-of the core. Test titles containing `HDNS` and `!#SN` at both alignments.
+**After 0.40.0.** Fixed. The program reads the tag block from one tag to
+the next by each tag's length or zero byte, as far as the core. It lists
+`Outro` second in the three sets. `test_ymxr.py -onlyprogram` reads the
+list with `HDNS`, `!#SN`, `FRMS` and `TIME` in titles and composers, at
+even and odd offsets.
 
 ## Automatic advance discards a digit
 
@@ -186,19 +191,20 @@ includes 10, 11, and 12. If the cue ends after 16 rows, the player
 advances to cues 3 and 4. With the same cue set to repeat, the pause
 ends and the player selects cue 1.
 
-In [YMXR_prg.S](../68k/YMXR_prg.S), automatic advance calls `start`,
-which clears both the digit and its timeout. The key loop therefore
-loses the digit before it can select the subtune.
+In the program of 0.20.0, [YMXR_prg.S](../68k/YMXR_prg.S), automatic
+advance calls `start`, which clears both the digit and its timeout. The
+key loop therefore loses the digit before it can select the subtune.
 
 **At 0.20.0.** The same, with the keys sent through Hatari's command
 FIFO. In the set of one-shot cues the player advances from cue 2
 through cues 3 to 12, and the digit is lost. In the repeating set it
 selects cue 1 when the pause ends.
 
-**Proposed fix.** Preserve the digit and the time left on its timeout
-when a tune ends. Clear them when a manual selection starts a tune.
-Test both a single digit and a two-digit selection that spans a change
-of cue.
+**After 0.40.0.** Fixed. The digit and the time left on its timeout keep
+their values when a tune ends, and a manual selection clears them. In the
+set of one-shot cues the player starts cue 3 and then selects cue 1.
+`test_ymxr.py -onlyprogram` types one digit and a pair over a change of
+cue.
 
 ## The number entry timeout depends on the tune rate
 
@@ -207,16 +213,17 @@ In a set of twelve repeating cues, select cue 2 and type `1` and `2`
 at 200 Hz it selects cue 1 and then cue 2. Both cues repeat, so this
 happens during one manual selection.
 
-The key loop in [YMXR_prg.S](../68k/YMXR_prg.S) waits 25 played rows
-after the first digit. This is 500 ms at 50 Hz and 125 ms at 200 Hz.
+The key loop of 0.20.0 in [YMXR_prg.S](../68k/YMXR_prg.S) waits 25 played
+rows after the first digit. This is 500 ms at 50 Hz and 125 ms at 200 Hz.
 
 **At 0.20.0.** The same: with cue 2 at 50 Hz the player selects cue
 12, and with cue 2 at 200 Hz cue 1 and then cue 2.
 
-**Proposed fix.** Measure the pause in elapsed time. Use the playback
-clock before it is divided down to the tune rate, with the timeout
-scaled to the clock frequency. Preserve the time left across automatic
-advance. Test digit pairs on both rates with the same interval.
+**After 0.40.0.** Fixed. The pause is half the rate of the clock the
+program plays from, counted in that clock's ticks, so it is half a second
+at each rate. The player selects cue 12 with cue 2 at 50 Hz and at 200 Hz.
+`test_ymxr.py -onlyprogram` types one digit and a pair at 50, 60 and
+200 Hz.
 
 ## Reproduce the subtune menu failures
 

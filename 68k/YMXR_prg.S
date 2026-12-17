@@ -82,11 +82,6 @@ RIGHT           equ     $4D
 UP              equ     $48
 DOWN            equ     $50
 
-; The frames a number typed waits for a digit after it, at the tune's
-; rate: half a second at 50 Hz. A set of more than nine needs two digits,
-; and a digit is the whole number where no second follows it.
-PAUSE           equ     25
-
 ; The bytes a line is built in, wide enough for the longest line either
 ; kind makes: a name of LIST_WIDE and the six columns before it, or a
 ; name of eighty columns less the words before it.
@@ -320,7 +315,9 @@ play:
                 cmp.w   subtunes(pc),d0
                 bls.s   .pick
                 moveq   #1,d0
-.pick:          move.w  #$2700,sr
+.pick:          lea     pending(pc),a0          ; an arrow drops a number
+                clr.l   (a0)                    ; half typed, and its pause
+                move.w  #$2700,sr
                 bsr     start
                 move.w  #$2300,sr
                 bsr     saying
@@ -376,23 +373,44 @@ play:
 ; ---------------------------------------------------------- the subtunes
 
 ; a0 the SNDH file's '!#SN' tag, or 0 where the file has none. d0 is
-; clobbered. The tag
-; block runs from 'SNDH' at offset 12 to 'HDNS' (BINARIES.md 3), and
-; every tag this reads is at an even address: the block pads before
-; FRMS, the names follow it, and it pads again before TIME, 4 + 2 bytes
-; a subtune, which 'HDNS' follows.
+; clobbered. The tag block is read a tag at a time from the first, at 16
+; (BINARIES.md 3.2): FRMS is a long a subtune and TIME a word, and every
+; other tag, and a pad, ends at its zero byte, so the letters of a tag
+; inside a title are text. The tags this reads are at even addresses.
+; HDNS ends the block, and the core's first byte ends the search.
 names:
+                move.l  a1,-(sp)
                 lea     sndh(pc),a0
-                lea     12(a0),a0
-                move.w  #2048,d0
-.look:          cmpi.l  #'!#SN',(a0)
+                movea.l a0,a1
+                adda.l  core(pc),a1
+                lea     16(a0),a0
+.tag:           cmpa.l  a1,a0
+                bcc.s   .none
+                move.w  a0,d0
+                btst    #0,d0
+                bne.s   .text
+                move.l  (a0),d0
+                cmp.l   #'!#SN',d0
                 beq.s   .found
-                cmpi.l  #'HDNS',(a0)
+                cmp.l   #'HDNS',d0
                 beq.s   .none
-                addq.l  #2,a0
-                dbra    d0,.look
+                cmp.l   #'FRMS',d0
+                beq.s   .longs
+                cmp.l   #'TIME',d0
+                beq.s   .words
+.text:          tst.b   (a0)+
+                bne.s   .text
+                bra.s   .tag
+.longs:         move.w  subtunes(pc),d0
+                add.w   d0,d0
+                bra.s   .counts
+.words:         move.w  subtunes(pc),d0
+.counts:        add.w   d0,d0
+                lea     4(a0,d0.w),a0
+                bra.s   .tag
 .none:          suba.l  a0,a0
-.found:         rts
+.found:         movea.l (sp)+,a1
+                rts
 
 ; a0 the name of subtune d0.w, 0 up, or 0 where the file has none to
 ; give. d0 and d1 are clobbered.
@@ -534,11 +552,14 @@ saying:
                 movem.l (sp)+,d0-d3/a0-a2
                 rts
 
-; One digit d0.b, 0 to 9, onto the number typed, and the pause started.
-; A digit that would put the number past the set starts it again at that
-; digit, so 9 in a set of thirteen is 9 and 1 then 3 is 13. A number no
-; second digit can grow reaches the set at once, so 2 in that set starts
-; its subtune as the key is read.
+; One digit d0.b, 0 to 9, onto the number typed, and the pause started:
+; half a second in ticks at the clock's rate, which a digit after it has
+; to arrive in. A set of more than nine needs two digits, and a digit is
+; the whole number where no second follows it. A digit that would put the
+; number past the set starts it again at that digit, so 9 in a set of
+; thirteen is 9 and 1 then 3 is 13. A number no second digit can grow
+; reaches the set at once, so 2 in that set starts its subtune as the key
+; is read.
 typed:
                 movem.l d0-d1/a0,-(sp)
                 move.w  pending(pc),d1
@@ -549,7 +570,10 @@ typed:
                 move.w  d0,d1
 .keep:          lea     pending(pc),a0
                 move.w  d1,(a0)
-                move.w  #PAUSE,waiting-pending(a0)
+                move.w  rate(pc),d0
+                addq.w  #1,d0
+                lsr.w   #1,d0
+                move.w  d0,waiting-pending(a0)
                 mulu    #10,d1
                 cmp.w   subtunes(pc),d1
                 bls.s   .wait
@@ -583,12 +607,12 @@ ikbd:           btst    #1,$FFFFFC00.w
 
 ; d0.w the subtune: the one playing stopped, this one started and its
 ; clock armed, at level 7: the VBL or Timer C, as clock below reads the
-; flags word and the display.
+; flags word and the display. The rows left to play, their mark and a
+; number half typed keep their values, since a subtune that ends starts
+; the next one.
 start:
                 lea     playing(pc),a0
                 move.w  d0,(a0)
-                clr.w   pending-playing(a0)     ; a key that picks a subtune
-                clr.w   waiting-playing(a0)     ; drops a number half typed
                 lea     over(pc),a0
                 clr.b   (a0)
                 bsr     clock
@@ -640,9 +664,6 @@ start:
                 jsr     (a0)                    ; the advance
 .filled:        movem.l (sp)+,d1-d2/a0-a5
 .inited:
-                lea     done(pc),a0
-                clr.b   (a0)
-                move.l  rows(pc),rows_left-done(a0)
                 btst    #0,vbled(pc)
                 beq.s   .timer
                 lea     vbl_first(pc),a0
@@ -711,64 +732,52 @@ vbl:
                 bsr     tick
                 rte
 
-; One row from the core. The rows asked for run out and the program is
-; done; a tune that plays its last row does not end the program, and the
-; core's play leaves every register as it is after that row, so a subtune
-; that ends leaves the keys to pick another. Every register kept. A core
-; with the raster monitor in paints the call itself (the player,
+; One call of the core's play, and the program's counts. The rows asked
+; for, counted down in the descriptor, run out and the program is done; a
+; tune that plays its last row does not end the program, and the core's
+; play leaves every register as it is after that row, so a subtune that
+; ends leaves the keys to pick another. Every register kept. A core with
+; the raster monitor in paints the call itself (the player,
 ; doc/performance.md) on the screen this program clears every run.
+;
+; The call after a tune's last row plays no row: bit 1 of the core's state
+; byte marks it (BINARIES.md 2.4). In a set it sets over and is left out of
+; the rows. The key loop reads the mark and starts the next subtune, since
+; starting one calls the core's exit and init and arms the clock, which no
+; handler does to itself. A set of one has no next, so its tune goes quiet
+; where it ends, and every call counts as a row, which ends the program.
 tick:
                 movem.l d0-d7/a0-a6,-(sp)
-                .if     ^^defined YMXR_MIXED
-                move.b  done(pc),d0
+                lea     waiting(pc),a0          ; the pause after a digit,
+                tst.w   (a0)                    ; which the key loop reads
+                beq.s   .paused
+                subq.w  #1,(a0)
+.paused:        move.b  done(pc),d0
                 bne.s   .done
                 lea     sndh(pc),a1
                 jsr     8(a1)
+                .if     ^^defined YMXR_MIXED
                 adda.l  core(pc),a1
                 tst.b   -2(a1)                  ; the clock called play
                 beq.s   .done
-                move.w  24(a1),d0
-                btst    #1,(a1,d0.w)             ; the tune ended on the prior row
-                bne.s   .over
-                .endif
-                lea     waiting(pc),a0          ; the pause after a digit,
-                tst.w   (a0)                    ; which the key loop reads
-                beq.s   .counted
-                subq.w  #1,(a0)
-.counted:
-                .if     ^^defined YMXR_MIXED
-                .else
-                move.b  done(pc),d0
-                bne.s   .done
-                lea     sndh(pc),a1
-                jsr     8(a1)
-                .endif
-                lea     rows_left(pc),a0
-                move.l  (a0),d0
-                beq.s   .ended                  ; no count asked for
-                subq.l  #1,d0
-                move.l  d0,(a0)
-                bne.s   .ended
-                lea     done(pc),a0
-                st      (a0)
-                bra.s   .done
-; A tune that played its last row and does not repeat is marked by bit 1
-; of the core's state byte (BINARIES.md 2). The key loop reads the mark
-; and starts the next subtune, since starting one calls the core's exit
-; and init and arms the clock, which no handler does to itself. A set of
-; one has no next, so its tune goes quiet where it ends.
-.ended:
-                .if     ^^defined YMXR_MIXED
-                bra.s   .done
                 .else
                 move.w  subtunes(pc),d0
                 cmp.w   #1,d0
-                bls.s   .done
+                bls.s   .row
                 adda.l  core(pc),a1
+                .endif
                 move.w  24(a1),d0
                 btst    #1,(a1,d0.w)
-                beq.s   .done
-                .endif
+                bne.s   .over
+.row:           lea     rows(pc),a0
+                move.l  (a0),d0
+                beq.s   .done                   ; no count asked for
+                subq.l  #1,d0
+                move.l  d0,(a0)
+                bne.s   .done
+                lea     done(pc),a0
+                st      (a0)
+                bra.s   .done
 .over:          lea     over(pc),a0
                 st      (a0)
 .done:          movem.l (sp)+,d0-d7/a0-a6
@@ -832,7 +841,6 @@ ring_head:      dc.l    0,0                     ; the ring's first byte and
                 dc.w    0,0                     ; cycles and 1/65,536, and G
 advance:        dc.l    -1                      ; the advance init returned
 gs:             dc.l    0                       ; the program's data
-rows_left:      dc.l    0
 accumulated:    dc.w    0
 playing:        dc.w    1
 pending:        dc.w    0
