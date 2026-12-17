@@ -353,10 +353,12 @@ final class PlayerTest {
         assertEquals(Prg.STUB_TICKS_AT, row(said, "the timer's rate").getValue());
         assertEquals(Prg.STUB_RING_AT, row(said, "the ring's bytes").getValue());
         assertEquals(Prg.STUB_LENGTH_AT, row(said, "the frame's length").getValue());
-        Map<String, Integer> bits = flags(binaries, "4. The program stub", 4);
-        assertEquals(Prg.FLAG_VBL, 1 << row(bits, "the clock tag is `!V`").getValue());
+        Map<String, Integer> bits = flags(binaries, "4. The program stub", 5);
+        assertEquals(Prg.FLAG_VBL, 1 << row(bits, "the VBL is asked for").getValue());
         assertEquals(Prg.FLAG_PAL, 1 << row(bits, "`-pal` is passed").getValue());
         assertEquals(Prg.FLAG_FILL, 1 << row(bits, "the file's core is buffered").getValue());
+        assertEquals(Prg.FLAG_TIMER_D, 1 << row(bits, "the `FLAG` letters contain `c`")
+                .getValue());
     }
 
     @Test

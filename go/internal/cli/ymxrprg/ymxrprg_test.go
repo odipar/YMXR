@@ -47,7 +47,10 @@ func TestTheClockLeftToTheDisplayIsReportedAsBothClocks(t *testing.T) {
 		{"chambers", sndh.AskedChosen, true, "the VBL on a 50 Hz colour display, otherwise" +
 			" Timer C, 150 ticks a second and a row every 3"},
 		{"chambers", sndh.AskedChosen, false, "Timer C, 150 ticks a second and a row every 3"},
-		{"chambers", sndh.AskedVBL, true, "the VBL, the file's clock tag"},
+		{"chambers", sndh.AskedVBL, true, "the VBL on a 50 Hz colour display, otherwise" +
+			" Timer C, 150 ticks a second and a row every 3"},
+		{"chambers", sndh.AskedVBL, false, "the VBL on a 50 Hz colour display alone," +
+			" the file's clock tag"},
 	} {
 		want := "  it plays from          " + one.row
 		if got := plays(t, one.name, one.asked, one.pal); got != want {

@@ -724,7 +724,7 @@ func mixedRate(rates []int) (int, error) {
 		for _, one := range rates {
 			common = common && rate%one == 0
 		}
-		if common && TimerFor(rate).Ticks == rate {
+		if timer := TimerFor(rate); common && timer.Ticks == rate && exact(timer) {
 			return rate, nil
 		}
 	}

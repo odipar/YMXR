@@ -3,6 +3,7 @@ package sndh_test
 import (
 	"bytes"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/odipar/ymxr/go/sndh"
@@ -58,24 +59,94 @@ func TestTheClockLeftToTheDisplaySetsBitTwo(t *testing.T) {
 	}
 }
 
-// -pal on a file whose set plays from the VBL leaves bit 1 the clock and
-// the program as without it: a set that claims Timer C, and a clock tag of
-// !V.
-func TestTheClockLeftToTheDisplayKeepsTheVblAFileNames(t *testing.T) {
-	claimed := sndhOf(t, sndh.AskedChosen, tuneOf(t, "four-timers", 50))
-	tagged := sndhOf(t, sndh.AskedVBL, tuneOf(t, "chambers", 50))
-	for _, file := range [][]byte{claimed, tagged} {
-		plain, err := sndh.Program(file, 0, sndh.AskedChosen)
+// The frame timer of a set that claims Timer C is Timer D, at 50 Hz beside
+// the VBL of a colour display and at another rate alone; and a set that
+// claims the two plays from the VBL alone, or is an error.
+func TestTheFrameTimerIsOneTheSetLeavesFree(t *testing.T) {
+	for _, one := range []struct {
+		flag string
+		rate int
+		want int
+	}{
+		{"y", 50, 0}, {"abdy", 50, 0}, {"y", 60, 0}, {"abdy", 60, 0},
+		{"cy", 50, sndh.FlagPAL | sndh.FlagTimerD}, {"cy", 60, sndh.FlagTimerD},
+		{"abcy", 50, sndh.FlagPAL | sndh.FlagTimerD}, {"abcy", 60, sndh.FlagTimerD},
+		{"cdy", 50, sndh.FlagVBL}, {"abcdy", 50, sndh.FlagVBL},
+	} {
+		prg, err := sndh.Program(flagged(t, one.flag, one.rate), 0, sndh.AskedChosen)
 		if err != nil {
 			t.Fatal(err)
 		}
-		pal, err := sndh.ProgramPAL(file, 0, sndh.AskedChosen, true)
+		if got := stubFlags(prg); got != one.want {
+			t.Fatalf("%s at %d Hz: the flags read %d, and not %d", one.flag, one.rate, got,
+				one.want)
+		}
+	}
+	for _, asked := range []sndh.Asked{sndh.AskedChosen, sndh.AskedVBL} {
+		if _, err := sndh.Program(flagged(t, "cdy", 60), 0, asked); err == nil {
+			t.Fatal("Timers C and D claimed at 60 Hz make a program")
+		}
+	}
+}
+
+// flagged is an SNDH file at a rate with the FLAG letters named, its clock
+// tag !V where they claim Timer C and TC otherwise, as the writer sets it.
+func flagged(t *testing.T, letters string, rate int) []byte {
+	t.Helper()
+	file := sndhOf(t, sndh.AskedChosen, tuneOf(t, "four-timers", rate))
+	at := bytes.Index(file, []byte("~abcdy"))
+	if at < 0 {
+		t.Fatal("no FLAG of four timers")
+	}
+	for i := range 6 {
+		file[at+1+i] = 0
+	}
+	copy(file[at+1:], letters)
+	if !strings.Contains(letters, "c") {
+		copy(file[bytes.Index(file, []byte("!V")):], "TC")
+	}
+	return file
+}
+
+// A core with the raster monitor waits for the beam, so its program plays
+// from the VBL alone with Timer C claimed too, and from a timer where the
+// caller selects one; and it is an error at another rate than 50 Hz.
+func TestTheRasterMonitorPlaysFromTheVblAlone(t *testing.T) {
+	watched := func(rate int) []byte {
+		file, err := sndh.Of([][]byte{tuneOf(t, "four-timers", rate)}, sndh.Options{Monitor: true})
 		if err != nil {
 			t.Fatal(err)
 		}
-		if stubFlags(pal) != sndh.FlagVBL || !bytes.Equal(plain, pal) {
-			t.Fatalf("-pal writes the flags %d and a program other than without it",
-				stubFlags(pal))
+		copy(file[bytes.Index(file, []byte("~abcdy"))+1:], "cy\x00\x00\x00")
+		return file
+	}
+	for pal, want := range map[bool]int{false: sndh.FlagVBL, true: sndh.FlagPAL | sndh.FlagTimerD} {
+		prg, err := sndh.ProgramPAL(watched(50), 0, sndh.AskedChosen, pal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stubFlags(prg); got != want {
+			t.Fatalf("-pal %v: the flags read %d, and not %d", pal, got, want)
+		}
+	}
+	_, err := sndh.Program(watched(60), 0, sndh.AskedChosen)
+	if err == nil || err.Error() != "the raster monitor needs the VBL, a 50 Hz clock, and the set"+
+		" plays at 60 Hz" {
+		t.Fatalf("the raster monitor at 60 Hz reads %v", err)
+	}
+}
+
+// -pal on a file whose clock tag is !V and whose set leaves Timer C free:
+// the caller's clock is over the tag's, so bit 2 is set and bit 1 clear.
+func TestTheClockLeftToTheDisplayIsOverTheClockTag(t *testing.T) {
+	file := sndhOf(t, sndh.AskedVBL, tuneOf(t, "chambers", 50))
+	for pal, want := range map[bool]int{false: sndh.FlagVBL, true: sndh.FlagPAL} {
+		prg, err := sndh.ProgramPAL(file, 0, sndh.AskedChosen, pal)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := stubFlags(prg); got != want {
+			t.Fatalf("-pal %v: the flags read %d, and not %d", pal, got, want)
 		}
 	}
 }
@@ -96,33 +167,33 @@ func TestTheClockLeftToTheDisplayRequiresFiftyHertz(t *testing.T) {
 	}
 }
 
-// The timer of a buffered core (#473, decision 16): the timer of TimerFor
-// where its ticks are a multiple of the rate, and otherwise the count
-// nearest the rate's frame, within 0.5% of it at each rate of 1 to 400. At
-// 88 Hz the frame is 28,000 MFP cycles, against 27,927.27.
-func TestTheTimerOfABufferedCoreIsTheWholeFrameNearest(t *testing.T) {
-	for _, rate := range []int{50, 60, 100, 200} {
-		if got, want := sndh.NearestTimer(rate), sndh.TimerFor(rate); got != want {
-			t.Fatalf("at %d Hz the timer is %+v, and TimerFor's %+v", rate, got, want)
-		}
-		if got := sndh.FrameLength(sndh.NearestTimer(rate), rate); got*rate != sndh.MfpClock {
-			t.Fatalf("at %d Hz a frame is %d MFP cycles", rate, got)
+// The frame timer of each rate of 1 to 400: the ticks are a multiple of
+// the rate, and the frame is the nearest to the rate's that the MFP counts
+// at 400 ticks a second or fewer, within 0.41% of it. At 88 Hz it is 27,904
+// MFP cycles, against 27,927.27.
+func TestTheFrameTimerTicksEvenlyAtEachRate(t *testing.T) {
+	for rate, want := range map[int]sndh.Timer{
+		50:  {Prescaler: 5, Count: 256, Ticks: 150},
+		56:  {Prescaler: 5, Count: 98, Ticks: 392},
+		60:  {Prescaler: 5, Count: 160, Ticks: 240},
+		88:  {Prescaler: 5, Count: 218, Ticks: 176},
+		200: {Prescaler: 5, Count: 192, Ticks: 200},
+		600: {Prescaler: 3, Count: 256, Ticks: 600},
+	} {
+		if got := sndh.TimerFor(rate); got != want {
+			t.Fatalf("at %d Hz the timer is %+v, and not %+v", rate, got, want)
 		}
 	}
-	timer := sndh.NearestTimer(88)
-	if timer != (sndh.Timer{Prescaler: 7, Count: 140, Ticks: 88}) {
-		t.Fatalf("at 88 Hz the timer is %+v", timer)
-	}
-	if got := sndh.FrameLength(timer, 88); got != 28000 {
+	if got := sndh.FrameLength(sndh.TimerFor(88), 88); got != 27904 {
 		t.Fatalf("at 88 Hz a frame is %d MFP cycles", got)
 	}
 	for rate := 1; rate <= 400; rate++ {
-		timer := sndh.NearestTimer(rate)
-		if timer.Ticks%rate != 0 || timer.Count < 1 || timer.Count > 256 {
+		timer := sndh.TimerFor(rate)
+		if timer.Ticks%rate != 0 || timer.Ticks > 400 || timer.Count < 1 || timer.Count > 256 {
 			t.Fatalf("at %d Hz the timer is %+v", rate, timer)
 		}
 		length := sndh.FrameLength(timer, rate)
-		if off := length*rate - sndh.MfpClock; off*off > sndh.MfpClock*sndh.MfpClock/40000 {
+		if off := length*rate - sndh.MfpClock; max(off, -off)*10000 > 41*sndh.MfpClock {
 			t.Fatalf("at %d Hz a frame is %d MFP cycles", rate, length)
 		}
 	}

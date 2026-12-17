@@ -130,8 +130,8 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 		case flags&sndh.FlagVBL != 0:
 			said.Row("the frame", sndh.VBLFrame)
 		case flags&sndh.FlagPAL != 0:
-			said.Row("the frame", fmt.Sprintf("%s from the VBL, %d from Timer C",
-				sndh.VBLFrame, length))
+			said.Row("the frame", fmt.Sprintf("%s from the VBL, %d from Timer %s",
+				sndh.VBLFrame, length, sndh.TimerOf(flags)))
 		default:
 			said.Row("the frame", fmt.Sprintf("%d MFP cycles", length))
 		}
@@ -151,7 +151,7 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 func from(prg []byte, tags sndh.Tagged, flags int, asked sndh.Asked) string {
 	if flags&sndh.FlagVBL == 0 {
 		ticks := ymxr.GetWord(prg, sndh.Header+sndh.StubTicksAt)
-		at := fmt.Sprintf("Timer C, %s a second and a row every %d",
+		at := fmt.Sprintf("Timer %s, %s a second and a row every %d", sndh.TimerOf(flags),
 			report.Count(ticks, "tick", "ticks"), ticks/tags.Rate)
 		if flags&sndh.FlagPAL != 0 {
 			return "the VBL on a 50 Hz colour display, otherwise " + at
@@ -161,11 +161,12 @@ func from(prg []byte, tags sndh.Tagged, flags int, asked sndh.Asked) string {
 		}
 		return at
 	}
+	alone := "the VBL on a 50 Hz colour display alone, "
 	if asked == sndh.AskedVBL {
-		return "the VBL, asked for"
+		return alone + "asked for"
 	}
-	if tags.Clock == sndh.ClockVBL {
-		return "the VBL, the file's clock tag"
+	if !sndh.Free(tags.Flag) {
+		return alone + "the set claims Timers C and D"
 	}
-	return "the VBL, the set claims Timer C"
+	return alone + "the file's clock tag"
 }

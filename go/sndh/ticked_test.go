@@ -524,9 +524,9 @@ func TestTheWarningListsTheFramesOfEachTimer(t *testing.T) {
 	}
 }
 
-// w2, whose source halts between L0 of 88 Hz and the 28,000 MFP cycles of a
-// program's frame from Timer C: the model answers each read as the timer at
-// L0, and the remap's otherwise in the program.
+// w2, whose source halts between L0 of 108 Hz and the 22,784 MFP cycles of
+// a program's frame from Timer C: the model answers each read as the timer
+// at L0, and the remap's otherwise in the program.
 func TestAHaltBetweenTheTwoLengthsWarnsInTheProgramAlone(t *testing.T) {
 	files := tickedFiles(t, "lengths.json")
 	file, err := sndh.Of(files, sndh.Options{Title: "w2", Link: true, Buffered: true})

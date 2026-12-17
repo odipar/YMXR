@@ -109,8 +109,8 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        program stub from Timer C, at the
                                        timer of BINARIES.md 4.10, or at
                                        200 Hz with 200; with -ticked and
-                                       -split, the header's L 0, or L0
-                                       with l
+                                       -split, the header's L 0, or with
+                                       l the timer's frame, L0 with l200
        test_ymxr.py -lengthL           with -advance, -ticked and -split,
                                        L in the ring's header, the host's
                                        frame length in MFP cycles, and the
@@ -969,9 +969,10 @@ MOST_FRAMES = None
 # 2,457,600 over the tune's rate (#473, decision 11).
 HOST_LENGTH = None
 # -hostc: the play calls of -ticked placed as the program stub's Timer C
-# handler places them (HostC), and the header's L 0, or L0 with -hostcl;
-# None without -hostc, or (whether L0 is written, whether Timer C runs at
-# 200 Hz for every rate, as with -hostc200).
+# handler places them (HostC), and the header's L 0, or the length of the
+# handler's frame with -hostcl, L0 with -hostcl200; None without -hostc, or
+# (whether L is written, whether Timer C runs at 200 Hz for every rate, as
+# with -hostc200).
 HOST_C = None
 # -near: the events near the start of a frame (#473, decisions 1 and 28),
 # None, or (G in MFP cycles, whether the odd frames' calls come G / 2 late
@@ -8157,14 +8158,16 @@ def evenness(ym, work, code, symbols):
 
 class Program:
     """An exported program (BINARIES.md 4) run whole on an emulated 68000,
-    with the part of TOS it calls: Getrez, Supexec, Cconws and Pterm0. The
-    VBL and Timer C interrupt it at the levels of the ST, where the MFP's
-    registers read that Timer C runs, and a key reaches it as the byte of
-    the keyboard's ACIA.
+    with the part of TOS it calls: Getrez, Supexec, Cconws, Crawcin and
+    Pterm0. The VBL interrupts it at the rate of the display, one of
+    DISPLAYS, and each of the four timers where the MFP's registers read
+    that it runs, in the MFP's order of priority and not while its bit or
+    that of a timer above it is in service. A key reaches the program as the
+    byte of the keyboard's ACIA.
 
     Time is a count of instructions, GAP between two interrupts' slots and
-    SLOTS slots a frame of 50 Hz, so a run is the same on every host. The
-    instructions of a handler are outside the count.
+    SLOTS slots a fiftieth of a second, so a run is the same on every host.
+    The instructions of a handler are outside the count.
 
     An interrupt saves the CPU's context, and the handler's rte restores
     it, since a read of SR inside a translation block returns wrong
@@ -8173,7 +8176,20 @@ class Program:
 
     BASE, SLOTS, GAP = 0x10000, 60, 50
 
-    def __init__(self, prg):
+    # a display: the slots a VBL, what Getrez returns, the shifter's
+    # resolution and the sync mode
+    DISPLAYS = {"colour at 50 Hz": (60, 1, 1, 2), "colour at 60 Hz": (50, 1, 1, 0),
+                "monochrome": (42, 2, 2, 2)}
+
+    # a timer, the highest priority first: its vector, its data and control
+    # registers and where its prescaler is, its enable register, with the
+    # pending, in-service and mask registers 4, 8 and 12 past it, and its bit
+    TIMERS = {"A": (0x134, 0xFFFFFA1F, 0xFFFFFA19, 0, 0xFFFFFA07, 0x20),
+              "B": (0x120, 0xFFFFFA21, 0xFFFFFA1B, 0, 0xFFFFFA07, 0x01),
+              "C": (0x114, 0xFFFFFA23, 0xFFFFFA1D, 4, 0xFFFFFA09, 0x20),
+              "D": (0x110, 0xFFFFFA25, 0xFFFFFA1D, 0, 0xFFFFFA09, 0x10)}
+
+    def __init__(self, prg, display="colour at 50 Hz"):
         text, data, bss = struct.unpack(">III", prg[2:14])
         mu = self.mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
         mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
@@ -8187,18 +8203,52 @@ class Program:
         mu.reg_write(UC_M68K_REG_SR, 0x2300)
         mu.reg_write(UC_M68K_REG_A7, 0xF0000)
         self.pc, self.raised, self.ended = self.BASE, False, False
-        self.slot, self.ticks, self.vbl, self.timer = 0, 0.0, False, False
-        self.said, self.keys, self.select = "", [], 0
+        self.slot, self.vbl = 0, False
+        self.vbls, self.getrez, resolution, sync = self.DISPLAYS[display]
+        mu.mem_write(0xFFFF8260, bytes([resolution]))
+        mu.mem_write(0xFFFF820A, bytes([sync]))
+        self.ticks = dict.fromkeys(self.TIMERS, 0.0)
+        self.pending = {0xFFFFFA07: 0, 0xFFFFFA09: 0}
+        self.service = {0xFFFFFA07: 0, 0xFFFFFA09: 0}
+        self.served = dict.fromkeys(self.TIMERS, 0)
+        # the host's handlers, an rte each, its masks and its two clocks
+        for i, at in enumerate([0x70] + [timer[0] for timer in self.TIMERS.values()]):
+            mu.mem_write(0x800 + 2 * i, b"\x4e\x73")
+            mu.mem_write(at, struct.pack(">I", 0x800 + 2 * i))
+        mu.mem_write(0xFFFFFA13, b"\x1e")
+        mu.mem_write(0xFFFFFA15, b"\x70")
+        mu.mem_write(0xFFFFFA1D, b"\x51")
+        mu.mem_write(0xFFFFFA23, b"\xc0")
+        mu.mem_write(0xFFFFFA25, b"\x02")
+        self.said, self.keys, self.select, self.waited = "", [], 0, False
         self.inside, self._status = [], mu.context_save()
         # each value above 0 the program writes to R0, with its frame
         self.rows = []
         mu.hook_add(UC_HOOK_INTR, self._raised)
         mu.hook_add(UC_HOOK_MEM_WRITE, self._psg, begin=PSG, end=PSG + 3)
         mu.hook_add(UC_HOOK_MEM_READ, self._acia, begin=0xFFFFFC00, end=0xFFFFFC02)
+        mu.hook_add(UC_HOOK_MEM_WRITE, self._mfp, begin=0xFFFFFA0B, end=0xFFFFFA11)
 
     @property
     def frame(self):
         return self.slot // self.SLOTS
+
+    @property
+    def machine(self):
+        """What the program writes back as it ends: the five vectors, and
+        the MFP's enable, mask, control and data registers."""
+        read = lambda at, size: bytes(self.mu.mem_read(at, size))
+        return [read(at, 4) for at in (0x70, 0x110, 0x114, 0x120, 0x134)] + [
+            read(0xFFFFFA00 + at, 1)
+            for at in (0x07, 0x09, 0x13, 0x15, 0x19, 0x1B, 0x1D, 0x23, 0x25)]
+
+    def _mfp(self, mu, access, address, size, value, data):
+        """A pending or an in-service register written: a 0 clears a bit."""
+        for lane in range(size):
+            at, byte = address + lane, value >> 8 * (size - 1 - lane) & 0xFF
+            for bits, past in ((self.pending, 4), (self.service, 8)):
+                if at - past in bits:
+                    bits[at - past] &= byte
 
     def _raised(self, mu, number, data):
         self.raised = True
@@ -8235,10 +8285,12 @@ class Program:
             return
         call, value = struct.unpack(">HI", mu.mem_read(sp, 6))
         self.pc += 2
-        mu.reg_write(UC_M68K_REG_D0, 1)         # Getrez: eighty columns
+        mu.reg_write(UC_M68K_REG_D0, self.getrez)
         if (at, call) == (0x4E41, 9):
             text = bytes(mu.mem_read(value, 256))
             self.said += text[:text.index(0)].decode("latin-1")
+        elif (at, call) == (0x4E41, 7):
+            self.waited = True
         elif (at, call) == (0x4E41, 0):
             self.ended = True
         elif (at, call) == (0x4E4E, 38):
@@ -8248,28 +8300,43 @@ class Program:
             assert (at, call) == (0x4E4E, 4), "the trap %04x, call %d" % (at, call)
 
     def _interrupts(self):
-        """The slot's VBL and tick of Timer C, each pending until the level
-        of the 68000 is below its."""
+        """The slot's VBL and ticks, each pending until the level of the
+        68000 is below its, and a tick until its timer is served."""
         mu, self.slot = self.mu, self.slot + 1
-        self.vbl |= self.slot % self.SLOTS == 0
-        control = mu.mem_read(0xFFFFFA1D, 1)[0] >> 4 & 7
-        if control and mu.mem_read(0xFFFFFA09, 1)[0] & mu.mem_read(0xFFFFFA15, 1)[0] & 0x20:
-            count = mu.mem_read(0xFFFFFA23, 1)[0] or 256
-            self.ticks += 2457600.0 / (PRESCALER[control] * count) / (50 * self.SLOTS)
-            self.timer |= self.ticks >= 1
-            self.ticks %= 1
-        for level, pending, vector in ((6, "timer", 0x114), (4, "vbl", 0x70)):
-            sr = status(mu, self._status)
-            if getattr(self, pending) and sr >> 8 & 7 < level:
-                setattr(self, pending, False)
-                self.inside.append(mu.context_save())
-                self._push(">HI", sr, self.pc)
-                mu.reg_write(UC_M68K_REG_SR, 0x2000 | level << 8)
-                self.pc = struct.unpack(">I", mu.mem_read(vector, 4))[0]
-                # the host's handler of a VBL before the program's first
-                if not self.pc:
-                    self.pc = 0x800
-                    mu.mem_write(0x800, b"\x4e\x73")
+        self.vbl |= self.slot % self.vbls == 0
+        read = lambda at: mu.mem_read(at, 1)[0]
+        for name, (_, data, control, shift, enable, bit) in self.TIMERS.items():
+            prescaler = read(control) >> shift & 7
+            if prescaler:
+                self.ticks[name] += 2457600.0 / (PRESCALER[prescaler] * (read(data) or 256)) / (
+                    50 * self.SLOTS)
+                if self.ticks[name] >= 1 and read(enable) & bit:
+                    self.pending[enable] |= bit
+                self.ticks[name] %= 1
+        for name, (vector, _, _, _, enable, bit) in self.TIMERS.items():
+            if self.service[enable] & bit:
+                break
+            if self.pending[enable] & read(enable + 12) & bit:
+                if self._interrupt(6, vector):
+                    self.served[name] += 1
+                    self.pending[enable] &= ~bit
+                    self.service[enable] |= bit
+                    mu.mem_write(enable + 8, bytes([self.service[enable]]))
+                break
+        if self.vbl and self._interrupt(4, 0x70):
+            self.vbl = False
+
+    def _interrupt(self, level, vector):
+        """The handler at a vector entered, where the 68000's level is below
+        the interrupt's; whether it was."""
+        mu, sr = self.mu, status(self.mu, self._status)
+        if sr >> 8 & 7 >= level:
+            return False
+        self.inside.append(mu.context_save())
+        self._push(">HI", sr, self.pc)
+        mu.reg_write(UC_M68K_REG_SR, 0x2000 | level << 8)
+        self.pc = struct.unpack(">I", mu.mem_read(vector, 4))[0]
+        return True
 
     def run(self, frames, until=lambda: False):
         """The program run on for that many frames, to its end, or to the
@@ -8290,20 +8357,34 @@ RIGHT_KEY, DIGIT = 0x4D, {"1": 0x02, "2": 0x03}
 
 
 def program():
-    """Exported programs of several subtunes, run whole (Program): the row
+    """Exported programs, run whole (Program). Of several subtunes: the row
     limit over a change of subtune, the names of the list, and a digit of a
     number typed, its pause half a second at every rate and kept where a
-    subtune ends (BINARIES.md 4.6 to 4.8)."""
-    def tune(title, rate, repeat, values):
+    subtune ends. On each display: the rows at the tune's rate, from the
+    clock the claims of the set leave, the message where they leave none,
+    and the machine as it was once the program ends (BINARIES.md 4.3 to
+    4.10)."""
+    def tune(title, rate, repeat, values, timers=""):
+        """A tune of R0's values, and on each timer named a source of two
+        volumes at 75 ticks a second."""
+        once = lambda value: [value] + [-1] * (len(values) - 1)
+        effect = dict(shape=once(0), target=once(8), source=once(1), prescaler=once(200),
+                      count=once(164), timerReset=once(1), placeReset=once(1),
+                      deferred=once(0), mapping=once(0), first=once(0), last=once(1))
         return dict(title=title, composer="", writer="", rate=rate, rows=len(values),
-                    repeat=repeat, sources=[], transformations=[], registers=dict(r0=values))
+                    repeat=repeat, transformations=[], registers=dict(r0=values),
+                    sources=[dict(name="two", repeat=0, values=[15, 0])] if timers else [],
+                    **{"timer" + timer: effect for timer in timers})
 
-    def made(tunes, *flags):
+    def written(tunes, *flags):
         run = spawned([os.path.join(ROOT, "bin", "ymxs-to-prg"), "-silent", *flags],
                       input=json.dumps(dict(format="ymxs", version=7, tunes=tunes)).encode(),
                       capture_output=True)
         assert run.returncode == 0, run.stderr.decode()
-        return Program(run.stdout)
+        return run.stdout
+
+    def made(tunes, *flags):
+        return Program(written(tunes, *flags))
 
     first, second = [64, 65, 66, 67], [96, 97, 98, 99]
     limits = 0
@@ -8374,9 +8455,60 @@ def program():
     assert [cue for _, cue in pair][:2] == [3, 12] and 18 <= pair[1][0] <= 21, pair
     arrow = typed([50], 200, 0, (2, DIGIT["1"]), (5, RIGHT_KEY))
     assert [cue for _, cue in arrow] == [3], arrow
+
+    def rows_of(one):
+        """The fiftieths of a second from the first row to the last."""
+        return one.rows[-1][0] - one.rows[0][0]
+
+    # a tune of 101 rows on each display: the second and more its rows last
+    # at its rate, the clock that plays them, and the machine after them
+    values, needs = [64 + i for i in range(101)], "This tune needs a 50 Hz colour display"
+    timed, turned = 0, 0
+    for claims, free in (("", "C"), ("AD", "C"), ("C", "D"), ("ABC", "D"), ("CD", None),
+                         ("ABCD", None)):
+        for rate in (50,) if not free else (50, 60, 88, 56) if claims in ("", "C") else (50, 60):
+            for flags in ([], ["-buffered"], ["-pal"], ["-vbl"])[:4 if rate == 50 else 2]:
+                prg = written([tune("One", rate, 0, values, claims)], "-r101", *flags)
+                for display in Program.DISPLAYS:
+                    one = Program(prg, display)
+                    before = one.machine
+                    at = "%s claimed, %d Hz, %s, %s" % (claims or "none", rate, display, flags)
+                    one.run(200)
+                    # Timer D's count reads as the live count, so an effect
+                    # on that timer leaves it
+                    last = -1 if "D" in claims else None
+                    assert one.ended and one.machine[:last] == before[:last], at
+                    fifty = display == "colour at 50 Hz"
+                    if not fifty and (flags == ["-vbl"] or not free):
+                        assert needs in one.said and one.waited and not one.rows, at
+                        turned += 1
+                        continue
+                    assert needs not in one.said and not one.waited, at
+                    assert [value for _, value in one.rows] == values, at
+                    assert abs(rows_of(one) - 100 * 50.0 / rate) <= 1, "%s: 100 rows last %d" \
+                        " fiftieths of a second" % (at, rows_of(one))
+                    vbl = fifty and rate == 50 and ("C" in claims or flags in (["-pal"], ["-vbl"]))
+                    for timer, ticks in one.served.items():
+                        assert (ticks > 0) == (timer in claims or timer == free and not vbl), \
+                            "%s: Timer %s ticks %d times" % (at, timer, ticks)
+                    timed += 1
+    # a set whose subtunes claim different timers: the frame timer is outside
+    # the claims of both, and keeps its rate over a change of subtune
+    for flags in ([], ["-buffered"]):
+        one = Program(written([tune("First", 50, 0, values, "C"),
+                               tune("Second", 50, 0, values, "A")], "-r101", *flags),
+                      "monochrome")
+        assert one.run(100, lambda: len(one.rows) == 30), flags
+        one.keys.append(RIGHT_KEY)
+        one.run(200)
+        assert one.ended and [value for _, value in one.rows] == values[:30] + values[:71] \
+            and 99 <= rows_of(one) <= 102 and one.served["D"] > 200 and not one.served["B"], \
+            (flags, rows_of(one), one.served)
     return ("the program: %d row limits over a change of subtune, %d names in the list under 3"
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
-            " kept where a subtune ends" % (limits, len(names), min(pauses), max(pauses)))
+            " kept where a subtune ends; on three displays %d programs at the rate of the tune"
+            " and %d that print the display they need" % (
+                limits, len(names), min(pauses), max(pauses), timed, turned))
 
 
 # The tune the program's clock is read on, and the VBLs a run of it lasts:
@@ -11238,14 +11370,19 @@ BUFFERED_LATER = ("the lookup is in the core with -map", "a cut is in the core w
 def host_length(rate, path=None):
     """L in 1/65,536 of a cycle: -length's; the frame length of a tune of
     sweep_cases at path; with -hostc 0, what a host that leaves the header's
-    L as 0 writes; or L0, 2,457,600 over the rate rounded down, as the
-    player computes it where the header's L is 0."""
+    L as 0 writes, and with -hostcl what the program stub writes, the MFP
+    cycles its timer counts a frame (BINARIES.md 4.10); or L0, 2,457,600
+    over the rate rounded down, as the player computes it where the header's
+    L is 0."""
     if HOST_LENGTH is not None:
         return int(HOST_LENGTH * 65536)
     if path in SWEEP_LENGTH:
         return int(SWEEP_LENGTH[path] * 65536)
     if HOST_C is not None and not HOST_C[0]:
         return 0
+    if HOST_C is not None and not HOST_C[1]:
+        nibble, count, ticks = stub_timer(rate)
+        return PRESCALER[nibble] * count * (ticks // rate) * 65536
     return MFP_CLOCK * 65536 // rate
 
 
@@ -12904,21 +13041,18 @@ class TickModel:
 
 
 def stub_timer(rate):
-    """The timer the program stub arms for a rate (BINARIES.md 4.10):
-    TCDCR's nibble, the count, 1 to 256, and ticks, the ticks a second the
-    two make. ticks is the rate times 1, 2 and on up to 400, the first
-    that divides 2,457,600 into a prescaler's divisor times a count, the
-    prescalers in the order of their nibbles; where none does, the
-    operating system's clock, $5, 192 and 200."""
-    for ticks in range(rate, 401, rate):
-        if MFP_CLOCK % ticks:
-            continue
-        of = MFP_CLOCK // ticks
-        for nibble in range(1, 8):
-            count = of // PRESCALER[nibble]
-            if count * PRESCALER[nibble] == of and 1 <= count <= 256:
-                return nibble, count, ticks
-    return 5, 192, 200
+    """The timer the program stub arms for a rate (BINARIES.md 4.10): the
+    prescaler's nibble, the count, 1 to 256, and ticks, the ticks a second.
+    ticks is the rate times 1, 2 and on up to 400, or the rate alone above
+    that; the timer is the one whose ticks a row are nearest 2,457,600 over
+    the rate, the lowest ticks first among equals, then the prescalers in
+    the order of their nibbles, then the lower count."""
+    _, ticks, nibble, count = min(
+        (abs(count * PRESCALER[nibble] * ticks - MFP_CLOCK), ticks, nibble, count)
+        for ticks in range(rate, max(rate, 400) + 1, rate)
+        for nibble in range(1, 8)
+        for count in range(1, 257))
+    return nibble, count, ticks
 
 
 class HostC:
@@ -12970,7 +13104,7 @@ class HostModel(TickModel):
         self.calls = calls
         self.restarts = [0] * 4
         self.stopped = [None] * 4       # the time of the timer's last halt
-        self.waiting = [[] for _ in range(4)]   # the answers whose halt is to come
+        self.answers = [[] for _ in range(4)]   # the answers whose halt is to come
         self.failures = []
         self.nearest = [None, None]
 
@@ -12990,7 +13124,7 @@ class HostModel(TickModel):
         one = {"frame": f, "effect": e, "text": text, "real": None,
                "model": None if model is None else (model - f * self.L) / 65536.0}
         if timers.mode[e]:
-            self.waiting[e].append(one)
+            self.answers[e].append(one)
         elif self.stopped[e] is not None:
             one["real"] = (self.stopped[e] - self.play_at(f)) / 65536.0
         self.failures.append(one)
@@ -13000,9 +13134,9 @@ class HostModel(TickModel):
         begin, end = self.play_at(f), self.play_at(f + 1)
         for e in range(4):
             for stop in [begin + int(round(now * 65536)) for now in self.halts[e]]:
-                for one in self.waiting[e]:
+                for one in self.answers[e]:
                     one["real"] = (stop - self.play_at(one["frame"])) / 65536.0
-                self.waiting[e] = []
+                self.answers[e] = []
                 self.stopped[e] = stop
                 h = (stop - self.shift[e]) % self.L
                 for k, near in enumerate((min(stop - begin, end - stop), min(h, self.L - h))):
@@ -13500,7 +13634,8 @@ def ticked_runs(names):
             " and leave every register as it is%s; %s" % (
                 played, left, ticks, patched, synced, started, past,
                 "; the play calls of the stub's Timer C, the header's L %s" % (
-                    "L0" if HOST_C[0] else "0") if HOST_C is not None else "",
+                    "0" if not HOST_C[0] else "L0" if HOST_C[1] else "the timer's frame")
+                if HOST_C is not None else "",
                 TickModel.summary(models)))
 
 

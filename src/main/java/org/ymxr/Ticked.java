@@ -253,9 +253,9 @@ final class Ticked {
      * subtunes, their claims and the core's paths are read from the file.
      * Empty where a subtune does not read. A subtune of an SNDH file plays
      * at L0 of its rate; in a program the stub writes L: the VBL's from the
-     * VBL, the field at 34 from Timer C on a stub of one rate, L0 on a stub
-     * of several rates, and both of the first two where {@code -pal} leaves
-     * the clock to the display (BINARIES.md 4.11).
+     * VBL, the frame timer's on a stub of one rate, L0 on a stub of several
+     * rates, and both of the first two where the display selects the clock
+     * (BINARIES.md 4.11).
      */
     static List<String> warnings(byte[] sndh, byte @Nullable [] prg) {
         int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
@@ -303,24 +303,21 @@ final class Ticked {
     }
 
     /** The lengths a frame of a subtune at {@code rate} may have, in
-     *  {@code prg} or, where it is null, in an SNDH file. The stub's field
-     *  is 0 where its key loop leaves the rows to the play calls, and a
-     *  frame from Timer C is then L0 on average. */
+     *  {@code prg} or, where it is null, in an SNDH file. */
     private static long[] lengths(int rate, byte @Nullable [] prg) {
         if (prg == null
                 || Tune.getWord(prg, Prg.HEADER + Prg.STUB_VERSION_AT) != Prg.STUB_VERSION) {
             return new long[] {length(rate)};
         }
         int flags = Tune.getWord(prg, Prg.HEADER + Prg.STUB_FLAGS_AT);
-        long field = Tune.getLong(prg, Prg.HEADER + Prg.STUB_LENGTH_AT) & 0xFFFFFFFFL;
-        long timerC = field != 0 ? field * 65536 : length(rate);
+        long timer = Prg.length(Prg.timer(rate), rate) * 65536L;
         if ((flags & Prg.FLAG_VBL) != 0) {
             return new long[] {VBL_LENGTH};
         }
         if ((flags & Prg.FLAG_PAL) != 0) {
-            return new long[] {VBL_LENGTH, timerC};
+            return new long[] {VBL_LENGTH, timer};
         }
-        return new long[] {timerC};
+        return new long[] {timer};
     }
 
     /** Each warning on standard error, after the tool's name and

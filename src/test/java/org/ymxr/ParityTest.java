@@ -982,8 +982,8 @@ final class ParityTest {
             Ran wrapper = same("ymxr-prg", sndh, "-vbl");
             for (Ran run : List.of(writer, wrapper)) {
                 assertEquals(1, run.exit(), run.said());
-                assertTrue(run.said().contains("-vbl requires every subtune in a set"
-                        + " to play at 50 Hz"), run.said());
+                assertTrue(run.said().contains("-vbl requires every subtune"
+                        + (run == writer ? " in a set" : "") + " to play at 50 Hz"), run.said());
             }
         }
     }
@@ -1069,7 +1069,7 @@ final class ParityTest {
      *  13.1): the lines {@code ymxr-prg} writes around its tune files, at
      *  each clock, the core linked and carried, for w1 and the probes after
      *  it; and for w2 a warning in the program and none in the SNDH file,
-     *  whose frame is L0 of 88 Hz. */
+     *  whose frame is L0 of 108 Hz. */
     @Test
     void theWarningAroundAnSndhFileIsThatOfItsTunes() throws Exception {
         byte[] probes = concat(Files.readAllBytes(Path.of("ym/ticked/warned.json")),
@@ -1091,7 +1091,7 @@ final class ParityTest {
         assertEquals(List.of("ymxr-prg: warning: the buffered core's model of the ticks"
                 + " answers reads of a select otherwise than the timer: Timer A in frames 3,"
                 + " 15, 27, 39, 51 and 245 more"), ticks(same("ymxr-prg", sndh, "-silent")),
-                "w2 at 28,000 MFP cycles a frame");
+                "w2 at 22,784 MFP cycles a frame");
         byte[] plain = both("ymxs-to-sndh", lengths, "-silent");
         assertEquals(List.of(), ticks(same("ymxr-prg", plain, "-silent")),
                 "the core without the ring");
@@ -1211,11 +1211,55 @@ final class ParityTest {
     }
 
     /**
+     * The frame timer in both trees (BINARIES.md 4.3, 4.10): the program
+     * and its report, or the error, of a set that claims Timer C, or that
+     * and Timer D, at 50, 60 and 88 Hz, with each clock of the caller.
+     */
+    @Test
+    void theFrameTimerIsTheSameInBothTrees() throws Exception {
+        byte[] four = Files.readAllBytes(Path.of("doc/conformance/tunes/four-timers.ymxr"));
+        for (int rate : new int[] {50, 60, 88}) {
+            Tune.putWord(four, Tune.FRAME_RATE_AT, rate);
+            for (boolean monitor : new boolean[] {false, true}) {
+                byte[] sndh = monitor ? both("ymxr-sndh", four, "-silent", "-perf")
+                        : both("ymxr-sndh", four, "-silent");
+                for (String letters : List.of("abcdy", "cdy", "cy")) {
+                    theFrameTimerOf(sndh, letters, rate, monitor);
+                }
+            }
+        }
+    }
+
+    /** One set of the test above, its {@code FLAG} letters written over
+     *  the file's, with each clock of the caller. */
+    private static void theFrameTimerOf(byte[] sndh, String letters, int rate, boolean monitor)
+            throws Exception {
+        int at = Prg.find(sndh, "~", 0, sndh.length) + 1;
+        for (int i = 0; i < 6; i++) {
+            sndh[at + i] = (byte) (i < letters.length() ? letters.charAt(i) : 0);
+        }
+        int timer = letters.equals("cy") ? Prg.FLAG_TIMER_D : 0;
+        for (String[] clock : new String[][] {{}, {"-pal"}, {"-vbl"}, {"-tc"}}) {
+            Ran ran = same("ymxr-prg", sndh, clock);
+            String asked = clock.length == 0 ? "" : clock[0];
+            boolean made = rate == 50 ? !asked.equals("-tc")
+                    : asked.isEmpty() && timer != 0 && !monitor;
+            assertEquals(made ? 0 : 1, ran.exit(), ran.said());
+            if (made) {
+                boolean vbl = asked.equals("-vbl") || timer == 0
+                        || monitor && asked.isEmpty();
+                assertEquals(vbl ? Prg.FLAG_VBL : rate == 50 ? Prg.FLAG_PAL | timer : timer,
+                        Tune.getWord(both("ymxr-prg", sndh, clock),
+                                Prg.HEADER + Prg.STUB_FLAGS_AT));
+            }
+        }
+    }
+
+    /**
      * {@code -pal} in both trees (tools.md 13.1): the program and its
-     * report from a file that leaves the stub Timer C, the clock a file
-     * names left as it is, a rate other than 50 Hz, the two clocks it is
-     * passed with, and the two SNDH writers, which report {@code -pal} as
-     * not a flag of the tool.
+     * report from a file whose clock tag is TC and from one whose tag is
+     * !V, a rate other than 50 Hz, the two clocks it is passed with, and the
+     * two SNDH writers, which report {@code -pal} as not a flag of the tool.
      */
     @Test
     void theClockLeftToTheDisplayIsTheSameInBothTrees() throws Exception {
@@ -1226,7 +1270,10 @@ final class ParityTest {
         assertEquals(Prg.FLAG_PAL, Tune.getWord(both("ymxr-prg", sndh, "-pal"),
                 Prg.HEADER + Prg.STUB_FLAGS_AT));
         byte[] vbl = both("ymxr-sndh", fifty, "-silent", "-vbl");
-        assertArrayEquals(both("ymxr-prg", vbl, "-silent"), both("ymxr-prg", vbl, "-pal"));
+        assertEquals(Prg.FLAG_VBL, Tune.getWord(both("ymxr-prg", vbl, "-silent"),
+                Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals(Prg.FLAG_PAL, Tune.getWord(both("ymxr-prg", vbl, "-pal"),
+                Prg.HEADER + Prg.STUB_FLAGS_AT));
         Version12.Tune fade = YmxsTest.fade();
         byte[] json = org.ymxs.Text.write(Version12.multi(fade))
                 .getBytes(StandardCharsets.UTF_8);

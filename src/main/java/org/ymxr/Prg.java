@@ -22,18 +22,18 @@ import org.ymxs.tool.Tool;
  *  offset  bytes  what it is
  *  0       4      bra.w to the program
  *  4       4      YMXT
- *  8       2      the descriptor's version, 4, or 5 for a mixed-rate file
+ *  8       2      the descriptor's version, 6, or 5 for a mixed-rate file
  *  10      2      the subtunes, patched here from the '##' tag
  *  12      2      flags, patched here
  *  14      2      the rate, rows a second, patched here from the clock tag
  *  16      4      the rows to play, patched here; 0 plays on until a key stops it
  *  20      4      the core's offset from the SNDH file's first byte, patched here
- *  24      2      the prescaler, TCDCR's nibble, patched here
+ *  24      2      the frame timer's prescaler, 1 to 7, patched here
  *  26      2      the timer's count, 1 to 255 or 0 for 256, patched here
  *  28      2      the timer's rate, the ticks a row is counted against
  *  30      4      the ring's bytes where flag bit 3 is set, patched here
- *  34      4      the frame's length from Timer C in MFP cycles where flag
- *                 bit 3 is set, patched here
+ *  34      4      the frame's length from the frame timer in MFP cycles
+ *                 where flag bit 3 is set, patched here
  * </pre>
  *
  * <p>Where flag bit 3 is set, the program's data is a word a subtune, its
@@ -43,7 +43,7 @@ final class Prg {
 
     static final byte[] STUB_MAGIC = {'Y', 'M', 'X', 'T'};
     static final int STUB_MAGIC_AT = 4;
-    static final int STUB_VERSION = 4;
+    static final int STUB_VERSION = 6;
     static final int MIXED_STUB_VERSION = 5;
     static final int STUB_VERSION_AT = 8;
     static final int STUB_SUBTUNES_AT = 10;
@@ -58,19 +58,25 @@ final class Prg {
     static final int STUB_LENGTH_AT = 34;
     static final int STUB_DESCRIPTOR = 38;
 
-    /** Flag bit 1: play from the VBL. Set where the clock tag names the
-     *  VBL, where the `FLAG` letters claim Timer C, since the stub then
-     *  has no timer to play from, or where the VBL is asked for; a file
-     *  that names the VBL itself is at 50 Hz, or there is no program.
-     *  Clear, the stub plays from Timer C, or reads the display where
-     *  {@link #FLAG_PAL} is set. */
+    /** Flag bit 1: play from the VBL alone. On another display than colour
+     *  at 50 Hz the program prints the display it needs and ends. Set where
+     *  the VBL is asked for, where the clock tag names the VBL and Timer C
+     *  is free or the core has the raster monitor, which waits for the beam,
+     *  and where the set claims Timers C and D; the set plays at 50 Hz. */
     static final int FLAG_VBL = 2;
 
     /** Flag bit 2: play from the VBL on a colour display at 50 Hz and from
-     *  Timer C on another, read as the stub starts a subtune. Set where
-     *  {@code -pal} is passed and {@link #FLAG_VBL} is clear; the set
-     *  plays at 50 Hz. */
+     *  the frame timer on another, read as the stub starts a subtune. Set
+     *  where {@code -pal} is passed or the set claims Timer C, and
+     *  {@link #FLAG_VBL} is clear; the set plays at 50 Hz. */
     static final int FLAG_PAL = 4;
+
+    /** Flag bit 4: the frame timer is Timer D, and Timer C where it is
+     *  clear. Set where the set claims Timer C. Timer D ranks below every
+     *  timer of the MFP, so a row comes after a tick of an effect; from
+     *  Timer A or B it can come inside one of Timer C, whose in-service bit
+     *  play clears (BINARIES.md 4.3). */
+    static final int FLAG_TIMER_D = 16;
 
     /** Flag bit 3: the program's key loop fills a ring through the
      *  advance of a buffered core (BINARIES.md 2.12, 4.11), of the bytes
@@ -102,8 +108,8 @@ final class Prg {
     static final String VBL_FRAME = "49,100.24 MFP cycles";
 
     /** The timer the stub arms for a rate (BINARIES.md 4.10): the
-     *  prescaler, TCDCR's nibble; the count, 1 to 256; and the ticks a
-     *  second the two make, which a row is counted against. */
+     *  prescaler, 1 to 7; the count, 1 to 256; and the ticks a second, a
+     *  multiple of the rate, which a row is counted against. */
     record Timer(int prescaler, int count, int ticks) {
     }
 
@@ -116,70 +122,48 @@ final class Prg {
      *  operating system's clock. */
     static final int MOST_TICKS = 400;
 
-    /** The operating system's clock, which the stub arms where the MFP
-     *  counts no multiple of the rate: 2,457,600 / 64 / 192. */
+    /** The operating system's clock, 2,457,600 / 64 / 192: the callbacks of
+     *  a set of mixed rates where the MFP counts no common multiple. */
     static final Timer OS_CLOCK = new Timer(5, 192, 200);
 
     /**
-     * The timer for a rate: the lowest multiple of the rate the MFP
-     * counts exactly, so a row lands every few ticks and the count
-     * returns to zero, and the operating system's clock where it counts
-     * none. A
-     * tune at 50 Hz is 150 ticks a second and a row every third, one at
-     * 60 Hz is 240 and a row every fourth.
+     * The timer for a rate: of the multiples of the rate up to
+     * {@link #MOST_TICKS}, or of the rate alone where it is above that, the
+     * prescaler and the count whose ticks a row are nearest 2,457,600 over
+     * the rate. A row lands every few ticks, the same number each time.
+     * Among equals the lowest multiple is first, then the lowest prescaler,
+     * then the lower count. A tune at 50 Hz is 150 ticks a second and a row
+     * every third, one at 60 Hz is 240 and a row every fourth; at 88 Hz,
+     * which the MFP counts no multiple of, a row is two ticks of 64 times
+     * 218 cycles, 88.07 rows a second.
      */
     static Timer timer(int rate) {
-        for (int k = 1; rate > 0 && k * rate <= MOST_TICKS; k++) {
-            int ticks = k * rate;
-            if (MFP_CLOCK % ticks != 0) {
-                continue;
-            }
-            int of = MFP_CLOCK / ticks;
-            for (int nibble = 1; nibble <= 7; nibble++) {
-                int count = of / DIVISOR[nibble];
-                if (count * DIVISOR[nibble] == of && count >= 1 && count <= 256) {
-                    return new Timer(nibble, count, ticks);
-                }
-            }
-        }
-        return OS_CLOCK;
-    }
-
-    /**
-     * The timer of a buffered core for a rate (#473, decision 16): the
-     * timer of {@link #timer} where its ticks are a multiple of the rate,
-     * so each frame is 2,457,600 over the rate MFP cycles; otherwise, at
-     * the fewest ticks a frame that a count of 1 to 256 reaches, the
-     * prescaler and the count whose frame is nearest 2,457,600 over the
-     * rate, the prescalers in the order of SPEC.md 1.9.2 and the lower
-     * count first among equals. At 88 Hz: the prescaler 200 and the count
-     * 140, a frame of 28,000 MFP cycles.
-     */
-    static Timer nearest(int rate) {
-        Timer exact = timer(rate);
-        if (rate <= 0 || exact.ticks() % rate == 0) {
-            return exact;
-        }
-        for (int k = 1; ; k++) {
-            Timer best = null;
-            long off = -1;
+        Timer best = OS_CLOCK;
+        long off = Long.MAX_VALUE;
+        for (int k = 1; k == 1 || k * rate <= MOST_TICKS; k++) {
             for (int nibble = 1; nibble <= 7; nibble++) {
                 long per = (long) k * DIVISOR[nibble] * rate;
                 for (long count = MFP_CLOCK / per; count <= MFP_CLOCK / per + 1; count++) {
-                    if (count < 1 || count > 256) {
-                        continue;
-                    }
                     long apart = Math.abs(count * per - MFP_CLOCK);
-                    if (off < 0 || apart < off) {
+                    if (count >= 1 && count <= 256 && apart < off) {
                         best = new Timer(nibble, (int) count, k * rate);
                         off = apart;
                     }
                 }
             }
-            if (best != null) {
-                return best;
-            }
         }
+        return best;
+    }
+
+    /** Whether the MFP counts the ticks of a timer exactly. */
+    static boolean exact(Timer timer) {
+        return (long) DIVISOR[timer.prescaler()] * timer.count() * timer.ticks() == MFP_CLOCK;
+    }
+
+    /** Whether the {@code FLAG} letters leave the program a timer for its
+     *  rows: Timer C or Timer D. */
+    static boolean free(String flag) {
+        return flag.indexOf('c') < 0 || flag.indexOf('d') < 0;
     }
 
     /** The MFP cycles of a frame of a timer at a rate: the prescaler's
@@ -216,8 +200,9 @@ final class Prg {
      *
      * @param rows the rows to play, 0 to play on until a key stops it
      * @throws IllegalArgumentException where the file is not an SNDH file
-     *     around this player's core, or the file names the VBL at a rate
-     *     other than 50
+     *     around this player's core, or the set claims Timers C and D at a
+     *     rate other than 50 Hz, or plays at one on a core with the raster
+     *     monitor
      */
     static byte[] of(byte[] sndh, long rows) {
         return of(sndh, rows, Sndh.Asked.CHOSEN);
@@ -246,8 +231,8 @@ final class Prg {
 
     /**
      * The same, with {@code pal} the clock left to the display: the VBL
-     * on a colour display at 50 Hz, Timer C on another, where the file
-     * leaves the stub Timer C (BINARIES.md 4.3).
+     * on a colour display at 50 Hz, and on another a timer the set leaves
+     * free (BINARIES.md 4.3).
      *
      * @throws IllegalArgumentException where {@code pal} is set and a
      *     subtune plays at a rate other than 50 Hz
@@ -275,9 +260,10 @@ final class Prg {
         if (mixed != (Tune.getWord(stub, STUB_VERSION_AT) == MIXED_STUB_VERSION)) {
             throw new IllegalArgumentException("the program stub and SNDH file use different clocks");
         }
-        Sndh.checkVbl(asked, tags.subtunes(), tags.rate(), mixed);
-        if (pal && (mixed || tags.rate() != 50)) {
-            throw new IllegalArgumentException("-pal requires every subtune to play at 50 Hz");
+        boolean fifty = !mixed && tags.rate() == 50;
+        if ((pal || asked == Sndh.Asked.VBL) && !fifty) {
+            throw new IllegalArgumentException((pal ? "-pal" : "-vbl")
+                    + " requires every subtune to play at 50 Hz");
         }
         if (mixed && (!tags.clock().equals(Sndh.TIMER_C_CLOCK)
                 || tags.flag().indexOf('c') >= 0)) {
@@ -286,30 +272,29 @@ final class Prg {
         if (mixed && tags.rate() != Tune.getWord(sndh, entries + Sndh.CLOCK_RATE_AT)) {
             throw new IllegalArgumentException("the SNDH callback rate differs from the clock tag");
         }
-        // The file leaves the stub the VBL where its clock tag names the
-        // VBL and where its set claims Timer C; a clock asked for is
-        // over either (BINARIES.md 4.3).
-        boolean claimed = tags.flag().indexOf('c') >= 0;
-        boolean named = tags.clock().equals(Sndh.VBL_CLOCK) || claimed;
-        if (claimed && asked == Sndh.Asked.TIMER_C) {
+        if (tags.flag().indexOf('c') >= 0 && asked == Sndh.Asked.TIMER_C) {
             throw new IllegalArgumentException("the set claims Timer C and the clock asked"
                     + " for is Timer C: the player's handler has that timer");
         }
-        boolean vbl = asked == Sndh.Asked.VBL
-                || (asked == Sndh.Asked.CHOSEN && named);
-        if (named && asked == Sndh.Asked.CHOSEN && tags.rate() != 50) {
-            String override = tags.subtunes() > 1 ? "" : " or the VBL asked for";
-            throw new IllegalArgumentException("the file plays from the VBL at " + tags.rate()
-                    + " Hz: the stub's VBL is a 50 Hz clock, so this set needs a separate host"
-                    + override);
+        if (!free(tags.flag()) && !fifty) {
+            throw new IllegalArgumentException("the set claims Timers C and D at " + tags.rate()
+                    + " Hz: the program's VBL is a 50 Hz clock, so this set needs a separate"
+                    + " host");
         }
         int core = core(sndh, tags.end() + 4);
+        boolean monitor = (Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT) & Sndh.CORE_MONITOR) != 0
+                && tags.clock().equals(Sndh.VBL_CLOCK);
+        if (monitor && !fifty && asked != Sndh.Asked.TIMER_C) {
+            throw new IllegalArgumentException("the raster monitor needs the VBL, a 50 Hz clock,"
+                    + " and the set plays at " + tags.rate() + " Hz");
+        }
+        int flags = flags(tags, asked, pal, monitor);
         byte[] prg = new byte[HEADER + stub.length + sndh.length + 4];
         Tune.putWord(prg, 0, PRG_MAGIC);
         Tune.putLong(prg, 2, stub.length + sndh.length);
         System.arraycopy(stub, 0, prg, HEADER, stub.length);
         Tune.putWord(prg, HEADER + STUB_SUBTUNES_AT, tags.subtunes());
-        Tune.putWord(prg, HEADER + STUB_FLAGS_AT, vbl ? FLAG_VBL : pal ? FLAG_PAL : 0);
+        Tune.putWord(prg, HEADER + STUB_FLAGS_AT, flags);
         Tune.putWord(prg, HEADER + STUB_RATE_AT, tags.rate());
         Tune.putLong(prg, HEADER + STUB_ROWS_AT, (int) rows);
         Tune.putLong(prg, HEADER + STUB_CORE_AT, core);
@@ -319,6 +304,27 @@ final class Prg {
         Tune.putWord(prg, HEADER + STUB_TICKS_AT, timer.ticks());
         System.arraycopy(sndh, 0, prg, HEADER + stub.length, sndh.length);
         return prg;
+    }
+
+    /**
+     * The clock's bits of the flags word (BINARIES.md 4.3): the VBL alone,
+     * the VBL or the free timer as the display is, or the free timer. A set
+     * at another rate than 50 Hz plays from the timer on every display. With
+     * {@code monitor} the core has the raster monitor and the clock tag
+     * names the VBL.
+     */
+    private static int flags(Tags tags, Sndh.Asked asked, boolean pal, boolean monitor) {
+        int timer = tags.flag().indexOf('c') >= 0 ? FLAG_TIMER_D : 0;
+        if (tags.rate() != 50 || asked == Sndh.Asked.TIMER_C) {
+            return timer;
+        }
+        if (asked == Sndh.Asked.VBL || !free(tags.flag())) {
+            return FLAG_VBL;
+        }
+        if (pal || timer != 0 && !monitor) {
+            return FLAG_PAL | timer;
+        }
+        return tags.clock().equals(Sndh.VBL_CLOCK) ? FLAG_VBL : 0;
     }
 
     /** The ring a {@code -fill} flag sets: its bytes, or for
@@ -364,9 +370,9 @@ final class Prg {
      * Sndh#largestSlot), and where {@code ring} is 0, {@link #FILL_FRAMES}
      * frames ahead at that slot. The program's
      * data is a word a subtune, its G (#473, decision 12), and on a stub
-     * of one rate Timer C is the timer of {@link #nearest} and the
-     * frame's length at 34 its MFP cycles. On a core without the ring and
-     * {@code ring} 0, the program as it is.
+     * of one rate the frame's length at 34 is the MFP cycles of the frame
+     * timer's. On a core without the ring and {@code ring} 0, the program
+     * as it is.
      *
      * @throws IllegalArgumentException where {@code ring} is not 0 and the
      *     core under the file is not buffered, or the ring is under two
@@ -417,11 +423,7 @@ final class Prg {
         Tune.putLong(out, PRG_BSS_AT, (int) bytes + 2);
         if (Tune.getWord(out, HEADER + STUB_VERSION_AT) == STUB_VERSION) {
             int rate = Tune.getWord(out, HEADER + STUB_RATE_AT);
-            Timer timer = nearest(rate);
-            Tune.putWord(out, HEADER + STUB_PRESCALER_AT, timer.prescaler());
-            Tune.putWord(out, HEADER + STUB_COUNT_AT, timer.count() & 0xFF);
-            Tune.putWord(out, HEADER + STUB_TICKS_AT, timer.ticks());
-            Tune.putLong(out, HEADER + STUB_LENGTH_AT, length(timer, rate));
+            Tune.putLong(out, HEADER + STUB_LENGTH_AT, length(timer(rate), rate));
         }
         return out;
     }
@@ -460,7 +462,7 @@ final class Prg {
             if (!mixed) {
                 report.row("the frame", (flags & FLAG_VBL) != 0 ? VBL_FRAME
                         : (flags & FLAG_PAL) != 0 ? VBL_FRAME + " from the VBL, "
-                        + Tune.getLong(prg, HEADER + STUB_LENGTH_AT) + " from Timer C"
+                        + Tune.getLong(prg, HEADER + STUB_LENGTH_AT) + " from Timer " + letter(flags)
                         : Tune.getLong(prg, HEADER + STUB_LENGTH_AT) + " MFP cycles");
             }
             List<String> gs = new ArrayList<>();
@@ -474,24 +476,28 @@ final class Prg {
         report.say("the program: " + Report.count(prg.length, "byte", "bytes"));
     }
 
+    /** The letter of the frame timer of a flags word. */
+    private static char letter(int flags) {
+        return (flags & FLAG_TIMER_D) != 0 ? 'D' : 'C';
+    }
+
     /** The clock the program plays from, and what named it: the caller,
      *  the file's clock tag, or its claims; or the two the display
      *  selects between. */
     private static String from(byte[] prg, Tags tags, int flags, Sndh.Asked asked) {
         if ((flags & FLAG_VBL) == 0) {
             int ticks = Tune.getWord(prg, HEADER + STUB_TICKS_AT);
-            String at = "Timer C, " + Report.count(ticks, "tick", "ticks")
+            String at = "Timer " + letter(flags) + ", " + Report.count(ticks, "tick", "ticks")
                     + " a second and a row every " + ticks / tags.rate();
             if ((flags & FLAG_PAL) != 0) {
                 return "the VBL on a 50 Hz colour display, otherwise " + at;
             }
             return asked == Sndh.Asked.TIMER_C ? at + ", asked for" : at;
         }
-        if (asked == Sndh.Asked.VBL) {
-            return "the VBL, asked for";
-        }
-        return tags.clock().equals(Sndh.VBL_CLOCK) ? "the VBL, the file's clock tag"
-                : "the VBL, the set claims Timer C";
+        return "the VBL on a 50 Hz colour display alone, "
+                + (asked == Sndh.Asked.VBL ? "asked for"
+                : free(tags.flag()) ? "the file's clock tag"
+                : "the set claims Timers C and D");
     }
 
     /**

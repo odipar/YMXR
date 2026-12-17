@@ -18,18 +18,18 @@ import (
 //	offset  bytes  what it is
 //	0       4      bra.w to the program
 //	4       4      YMXT
-//	8       2      the descriptor's version, 4, or 5 for a mixed-rate file
+//	8       2      the descriptor's version, 6, or 5 for a mixed-rate file
 //	10      2      the subtunes, patched here from the '##' tag
 //	12      2      flags, patched here
 //	14      2      the rate, rows a second, patched here from the clock tag
 //	16      4      the rows to play, patched here; 0 plays on until a key stops it
 //	20      4      the core's offset from the SNDH file's first byte, patched here
-//	24      2      the prescaler, TCDCR's nibble, patched here
+//	24      2      the frame timer's prescaler, 1 to 7, patched here
 //	26      2      the timer's count, 1 to 255 or 0 for 256, patched here
 //	28      2      the timer's rate, the ticks a row is counted against
 //	30      4      the ring's bytes where flag bit 3 is set, patched here
-//	34      4      the frame's length from Timer C in MFP cycles where flag
-//	               bit 3 is set, patched here
+//	34      4      the frame's length from the frame timer in MFP cycles
+//	               where flag bit 3 is set, patched here
 //
 // Where flag bit 3 is set, the program's data is a word a subtune, its G
 // (BINARIES.md 4.11).
@@ -38,7 +38,7 @@ var stubMagic = []byte{'Y', 'M', 'X', 'T'}
 
 const (
 	stubMagicAt      = 4
-	stubVersion      = 4
+	stubVersion      = 6
 	mixedStubVersion = 5
 	stubVersionAt    = 8
 	stubSubtunesAt   = 10
@@ -55,8 +55,8 @@ const (
 )
 
 // Timer is the timer the stub arms for a rate (BINARIES.md 4.10): the
-// prescaler, TCDCR's nibble; the count, 1 to 255 or 0 for 256; and the
-// ticks a second the two make, which a row is counted against.
+// prescaler, 1 to 7; the count, 1 to 256; and the ticks a second, a
+// multiple of the rate, which a row is counted against.
 type Timer struct {
 	Prescaler int
 	Count     int
@@ -73,69 +73,42 @@ var divisors = [8]int{0, 4, 10, 16, 50, 64, 100, 200}
 // the operating system's clock.
 const mostTicks = 400
 
-// OSClock is the operating system's clock, which the stub arms where the
-// MFP counts no multiple of the rate: 2,457,600 / 64 / 192.
+// OSClock is the operating system's clock, 2,457,600 / 64 / 192: the
+// callbacks of a set of mixed rates where the MFP counts no common
+// multiple.
 var OSClock = Timer{Prescaler: 5, Count: 192, Ticks: 200}
 
-// TimerFor is the timer for a rate: the lowest multiple of the rate the
-// MFP counts exactly, so a row lands every few ticks and the count
-// returns to zero, and the operating system's clock where it counts
-// none. A tune at
-// 50 Hz is 150 ticks a second and a row every third, one at 60 Hz is 240
-// and a row every fourth.
+// TimerFor is the timer for a rate: of the multiples of the rate up to
+// mostTicks, or of the rate alone where it is above that, the prescaler and
+// the count whose ticks a row are nearest 2,457,600 over the rate. A row
+// lands every few ticks, the same number each time. Among equals the lowest
+// multiple is first, then the lowest prescaler, then the lower count. A
+// tune at 50 Hz is 150 ticks a second and a row every third, one at 60 Hz
+// is 240 and a row every fourth; at 88 Hz, which the MFP counts no multiple
+// of, a row is two ticks of 64 times 218 cycles, 88.07 rows a second.
 func TimerFor(rate int) Timer {
-	for k := 1; rate > 0 && k*rate <= mostTicks; k++ {
-		ticks := k * rate
-		if MfpClock%ticks != 0 {
-			continue
-		}
-		of := MfpClock / ticks
-		for nibble := 1; nibble <= 7; nibble++ {
-			count := of / divisors[nibble]
-			if count*divisors[nibble] == of && count >= 1 && count <= 256 {
-				return Timer{Prescaler: nibble, Count: count, Ticks: ticks}
-			}
-		}
-	}
-	return OSClock
-}
-
-// NearestTimer is the timer of a buffered core for a rate (#473, decision
-// 16): the timer of TimerFor where its ticks are a multiple of the rate,
-// so each frame is 2,457,600 over the rate MFP cycles; otherwise, at the
-// fewest ticks a frame that a count of 1 to 256 reaches, the prescaler
-// and the count whose frame is nearest 2,457,600 over the rate, the
-// prescalers in the order of SPEC.md 1.9.2 and the lower count first
-// among equals. At 88 Hz: the prescaler 200 and the count 140, a frame of
-// 28,000 MFP cycles.
-func NearestTimer(rate int) Timer {
-	exact := TimerFor(rate)
-	if rate <= 0 || exact.Ticks%rate == 0 {
-		return exact
-	}
-	for k := 1; ; k++ {
-		var best Timer
-		off := -1
+	best, off := OSClock, -1
+	for k := 1; k == 1 || k*rate <= mostTicks; k++ {
 		for nibble := 1; nibble <= 7; nibble++ {
 			per := k * divisors[nibble] * rate
 			for count := MfpClock / per; count <= MfpClock/per+1; count++ {
-				if count < 1 || count > 256 {
-					continue
-				}
 				apart := count*per - MfpClock
 				if apart < 0 {
 					apart = -apart
 				}
-				if off < 0 || apart < off {
+				if count >= 1 && count <= 256 && (off < 0 || apart < off) {
 					best = Timer{Prescaler: nibble, Count: count, Ticks: k * rate}
 					off = apart
 				}
 			}
 		}
-		if off >= 0 {
-			return best
-		}
 	}
+	return best
+}
+
+// exact is whether the MFP counts the ticks of a timer exactly.
+func exact(timer Timer) bool {
+	return divisors[timer.Prescaler]*timer.Count*timer.Ticks == MfpClock
 }
 
 // FrameLength is the MFP cycles of a frame of a timer at a rate: the
@@ -144,17 +117,39 @@ func FrameLength(timer Timer, rate int) int {
 	return divisors[timer.Prescaler] * timer.Count * (timer.Ticks / rate)
 }
 
-// FlagVBL is flag bit 1: play from the VBL. Set where the clock tag names
-// the VBL, where the FLAG letters claim Timer C, since the stub then has
-// no timer to play from, or where the VBL is asked for; a file that
-// names the VBL itself is at 50 Hz, or there is no program. Clear, the
-// stub plays from Timer C, or reads the display where FlagPAL is set.
+// FlagVBL is flag bit 1: play from the VBL alone. On another display than
+// colour at 50 Hz the program prints the display it needs and ends. Set
+// where the VBL is asked for, where the clock tag names the VBL and Timer C
+// is free or the core has the raster monitor, which waits for the beam, and
+// where the set claims Timers C and D; the set plays at 50 Hz.
 const FlagVBL = 2
 
 // FlagPAL is flag bit 2: play from the VBL on a colour display at 50 Hz
-// and from Timer C on another, read as the stub starts a subtune. Set
-// where -pal is passed and FlagVBL is clear; the set plays at 50 Hz.
+// and from the frame timer on another, read as the stub starts a subtune.
+// Set where -pal is passed or the set claims Timer C, and FlagVBL is clear;
+// the set plays at 50 Hz.
 const FlagPAL = 4
+
+// FlagTimerD is flag bit 4: the frame timer is Timer D, and Timer C where it
+// is clear. Set where the set claims Timer C. Timer D ranks below every
+// timer of the MFP, so a row comes after a tick of an effect; from Timer A
+// or B it can come inside one of Timer C, whose in-service bit play clears
+// (BINARIES.md 4.3).
+const FlagTimerD = 16
+
+// TimerOf is the letter of the frame timer of a flags word.
+func TimerOf(flags int) string {
+	if flags&FlagTimerD != 0 {
+		return "D"
+	}
+	return "C"
+}
+
+// Free is whether the FLAG letters leave the program a timer for its rows:
+// Timer C or Timer D.
+func Free(flag string) bool {
+	return !strings.Contains(flag, "c") || !strings.Contains(flag, "d")
+}
 
 // FlagFill is flag bit 3: the program's key loop fills a ring through
 // the advance of a buffered core (BINARIES.md 2.12, 4.11), of the bytes at
@@ -188,8 +183,8 @@ const PrgBssAt = 10
 // largest S of the subtunes (#473, decision 29; LargestSlot), and where
 // ring is 0, FillFrames frames ahead at that slot.
 // The program's data is a word a subtune, its G (#473, decision 12), and
-// on a stub of one rate Timer C is the timer of NearestTimer and the
-// frame's length at 34 its MFP cycles. On a core without the ring and
+// on a stub of one rate the frame's length at 34 is the MFP cycles of the
+// frame timer's. On a core without the ring and
 // ring 0 it is the program as it is. It is an error where ring is not 0
 // and the core under the file is not buffered, or the ring is under two
 // slots or over MostRing bytes.
@@ -237,11 +232,7 @@ func Filled(prg, file []byte, ring int) ([]byte, error) {
 	ymxr.PutLong(out, PrgBssAt, bytes+2)
 	if ymxr.GetWord(out, Header+stubVersionAt) == stubVersion {
 		rate := ymxr.GetWord(out, Header+stubRateAt)
-		timer := NearestTimer(rate)
-		ymxr.PutWord(out, Header+stubPrescalerAt, timer.Prescaler)
-		ymxr.PutWord(out, Header+stubCountAt, timer.Count&0xFF)
-		ymxr.PutWord(out, Header+stubTicksAt, timer.Ticks)
-		ymxr.PutLong(out, Header+StubLengthAt, FrameLength(timer, rate))
+		ymxr.PutLong(out, Header+StubLengthAt, FrameLength(TimerFor(rate), rate))
 	}
 	return out, nil
 }
@@ -282,9 +273,9 @@ func Program(sndh []byte, rows int64, asked Asked) ([]byte, error) {
 }
 
 // ProgramPAL is the same, with pal the clock left to the display: the VBL
-// on a colour display at 50 Hz, Timer C on another, where the file leaves
-// the stub Timer C (BINARIES.md 4.3). With pal set, a subtune at a rate
-// other than 50 Hz is an error.
+// on a colour display at 50 Hz, and on another a timer the set leaves free
+// (BINARIES.md 4.3). With pal set, a subtune at a rate other than 50 Hz is
+// an error.
 func ProgramPAL(sndh []byte, rows int64, asked Asked, pal bool) ([]byte, error) {
 	return program(nil, sndh, rows, asked, pal)
 }
@@ -325,11 +316,13 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal bool) ([]byte, erro
 	if mixed != (ymxr.GetWord(stub, stubVersionAt) == mixedStubVersion) {
 		return nil, fmt.Errorf("the program stub and SNDH file use different clocks")
 	}
-	if err := checkVbl(asked, tags.Subtunes, tags.Rate, mixed); err != nil {
-		return nil, err
-	}
-	if pal && (mixed || tags.Rate != 50) {
-		return nil, fmt.Errorf("-pal requires every subtune to play at 50 Hz")
+	fifty := !mixed && tags.Rate == 50
+	if (pal || asked == AskedVBL) && !fifty {
+		flag := "-vbl"
+		if pal {
+			flag = "-pal"
+		}
+		return nil, fmt.Errorf("%s requires every subtune to play at 50 Hz", flag)
 	}
 	if mixed && (tags.Clock != ClockTimerC || strings.ContainsRune(tags.Flag, 'c')) {
 		return nil, fmt.Errorf("mixed-rate subtunes need Timer C for playback")
@@ -337,40 +330,29 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal bool) ([]byte, erro
 	if mixed && tags.Rate != ymxr.GetWord(sndh, entries+clockRateAt) {
 		return nil, fmt.Errorf("the SNDH callback rate differs from the clock tag")
 	}
-	// The file leaves the stub the VBL where its clock tag names the VBL
-	// and where its set claims Timer C; a clock asked for is over
-	// either (BINARIES.md 4.3).
-	claimed := strings.ContainsRune(tags.Flag, 'c')
-	named := tags.Clock == ClockVBL || claimed
-	if claimed && asked == AskedTimerC {
+	if strings.ContainsRune(tags.Flag, 'c') && asked == AskedTimerC {
 		return nil, fmt.Errorf("the set claims Timer C and the clock asked for is Timer" +
 			" C: the player's handler has that timer")
 	}
-	vbl := asked == AskedVBL || (asked == AskedChosen && named)
-	if named && asked == AskedChosen && tags.Rate != 50 {
-		override := ""
-		if tags.Subtunes <= 1 {
-			override = " or the VBL asked for"
-		}
-		return nil, fmt.Errorf("the file plays from the VBL at %d Hz: the stub's VBL is"+
-			" a 50 Hz clock, so this set needs a separate host%s", tags.Rate, override)
+	if !Free(tags.Flag) && !fifty {
+		return nil, fmt.Errorf("the set claims Timers C and D at %d Hz: the program's VBL"+
+			" is a 50 Hz clock, so this set needs a separate host", tags.Rate)
 	}
 	core, err := Core(sndh, tags.End+4)
 	if err != nil {
 		return nil, err
+	}
+	monitor := ymxr.GetWord(sndh, core+CoreFlagsAt)&coreMonitor != 0 && tags.Clock == ClockVBL
+	if monitor && !fifty && asked != AskedTimerC {
+		return nil, fmt.Errorf("the raster monitor needs the VBL, a 50 Hz clock, and the set"+
+			" plays at %d Hz", tags.Rate)
 	}
 	prg := make([]byte, Header+len(stub)+len(sndh)+4)
 	ymxr.PutWord(prg, 0, PrgMagic)
 	ymxr.PutLong(prg, 2, len(stub)+len(sndh))
 	copy(prg[Header:], stub)
 	ymxr.PutWord(prg, Header+stubSubtunesAt, tags.Subtunes)
-	flags := 0
-	if vbl {
-		flags |= FlagVBL
-	} else if pal {
-		flags |= FlagPAL
-	}
-	ymxr.PutWord(prg, Header+StubFlagsAt, flags)
+	ymxr.PutWord(prg, Header+StubFlagsAt, clockFlags(tags, asked, pal, monitor))
 	ymxr.PutWord(prg, Header+stubRateAt, tags.Rate)
 	ymxr.PutLong(prg, Header+stubRowsAt, int(rows))
 	ymxr.PutLong(prg, Header+stubCoreAt, core)
@@ -380,6 +362,29 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal bool) ([]byte, erro
 	ymxr.PutWord(prg, Header+stubTicksAt, timer.Ticks)
 	copy(prg[Header+len(stub):], sndh)
 	return prg, nil
+}
+
+// clockFlags is the clock's bits of the flags word (BINARIES.md 4.3): the
+// VBL alone, the VBL or the free timer as the display is, or the free
+// timer. A set at another rate than 50 Hz plays from the timer on every
+// display. With monitor the core has the raster monitor and the clock tag
+// names the VBL.
+func clockFlags(tags Tagged, asked Asked, pal, monitor bool) int {
+	timer := 0
+	if strings.ContainsRune(tags.Flag, 'c') {
+		timer = FlagTimerD
+	}
+	switch {
+	case tags.Rate != 50 || asked == AskedTimerC:
+		return timer
+	case asked == AskedVBL || !Free(tags.Flag):
+		return FlagVBL
+	case pal || timer != 0 && !monitor:
+		return FlagPAL | timer
+	case tags.Clock == ClockVBL:
+		return FlagVBL
+	}
+	return 0
 }
 
 // CheckStub reads the stub's descriptor against what this patches.

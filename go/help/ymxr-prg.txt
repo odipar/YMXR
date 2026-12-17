@@ -12,10 +12,13 @@ subtunes and plays the one a key selects.
 flags:
   -rROWS      play ROWS rows and stop; 0, the default, plays until SPACE
               or ESC
-  -pal        play from the VBL on a 50 Hz colour display, and from
-              Timer C on another
-  -vbl        play from the VBL
-  -tc         play from Timer C
+  -pal        play from the VBL on a 50 Hz colour display, and on
+              another from Timer C, or Timer D where the tunes claim
+              Timer C; the default where they claim Timer C
+  -vbl        play from the VBL alone: on another display than 50 Hz
+              colour the program prints that it needs one, and ends
+  -tc         play from Timer C, the default where the tunes leave it
+              free
   -fill[N]    the buffered core, and a key loop that fills a ring of N
               bytes through its advance; 4 frames ahead where N is
               absent, as on a buffered core without -fill

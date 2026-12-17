@@ -938,49 +938,51 @@ flag of `ymxr-sndh` beside an SNDH file is a wrong call (3.2). The output
 is the program of BINARIES.md 4 around the SNDH file: the stub patched
 with the subtune count, the rate of the clock tag and the FLAG letters
 read from the tags, ROWS from `-rROWS`, 0 by default, and the core's
-offset. The program plays from the clock the file's tag names, Timer C or
-the VBL, and from the clock passed where `-vbl` or `-tc` names one
-(BINARIES.md 4.3). `-pal` sets bit 2 of the flags word where bit 1 is
-clear: the program then reads the display at each start, and plays from
-the VBL on a colour display at 50 Hz and from Timer C on another
-(BINARIES.md 4.7). Where the clock tag is `!V` or the FLAG letters have
-`c`, bit 1 is set and `-pal` leaves the program as it is. Two or three of
-`-vbl`, `-tc` and `-pal` together are exit 2, with the line `X and Y name
-two clocks`, X and Y the first two of them in that order. It plays ROWS
-rows and stops, the rows of every subtune counted, or plays on until SPACE
-or ESC for ROWS 0; lists the subtunes; selects one on LEFT, RIGHT, UP,
-DOWN or a typed number, whose second digit comes within half a second of
-the first; and starts the next subtune where a subtune that plays once has
-ended. The `-vbl` override requires every subtune in a set to play at 50
-Hz; `-pal` requires the same of a set and of a single tune. A mixed-rate
-program runs from Timer C and counts rows played toward `-rROWS`. Timer C
-callbacks with no row leave the count as it is. On a file of a buffered
-core the tool sets bit 3 of the flags word, the stub's field at 30 to the
-ring's bytes, the program's BSS to those bytes and 2, and the program's
-data to G of each subtune (BINARIES.md 4.11): each start and the key loop
-fill the ring through the advance of the core. The ring is 4 frames ahead,
-5 slots of S, the largest slot of the file's subtunes (BINARIES.md 2.12),
-where the call has no `-fill`, or `-fill` alone; `-fillN` sets a ring of N
-bytes, and `-fillNf` a ring N frames ahead, N + 1 slots of S. On a stub of
-one rate the tool writes the timer of BINARIES.md 4.10 that counts each
-frame as the same number of MFP cycles, and that number at 34. On tune
-files and multi files `-fill[N]` selects the buffered core as `-buffered`
-does; an SNDH file needs one. `-fill` with a number that is not one, or
-below 1, is exit 2: `-fill reads a number of bytes: F` and `-fill reads a
-number of bytes, 1 or more: F`, F the flag, and `frames` for `bytes` in
-the form with `f`. A ring N frames ahead over 32,766 bytes is exit 1:
-`-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes, and a ring
-is 32766 at most: K frames`, M that S and K the most frames. On tune files
-and multi files the warning of 12.5 is at the L the stub writes
+offset. The program plays the rows at the rate of the clock tag on every
+display (BINARIES.md 4.3). A set at another rate than 50 Hz plays from the
+*frame timer*, Timer C, and Timer D where the FLAG letters have `c`. A set
+at 50 Hz plays from Timer C where it leaves that timer free, and otherwise
+from the VBL on a colour display at 50 Hz and from the frame timer on
+another, read at each start (BINARIES.md 4.7). `-tc` names Timer C, and
+`-pal` the VBL or the frame timer as the display is. `-vbl` names the VBL
+alone, as a clock tag of `!V` does where Timer C is free or the core has
+the raster monitor of `-perf`: on another display than colour at 50 Hz the
+program prints `This tune needs a 50 Hz colour display` and ends at a key,
+and so does a set that claims Timers C and D. Two or three of `-vbl`,
+`-tc` and `-pal` together are exit 2, with the line `X and Y name two
+clocks`, X and Y the first two of them in that order. It plays ROWS rows
+and stops, the rows of every subtune counted, or plays on until SPACE or
+ESC for ROWS 0; lists the subtunes; selects one on LEFT, RIGHT, UP, DOWN
+or a typed number, whose second digit comes within half a second of the
+first; and starts the next subtune where a subtune that plays once has
+ended. `-vbl` and `-pal` each require every subtune to play at 50 Hz, a
+single tune's included. A mixed-rate program runs from Timer C and counts
+rows played toward `-rROWS`. Timer C callbacks with no row leave the count
+as it is. On a file of a buffered core the tool sets bit 3 of the flags
+word, the stub's field at 30 to the ring's bytes, the program's BSS to
+those bytes and 2, and the program's data to G of each subtune
+(BINARIES.md 4.11): each start and the key loop fill the ring through the
+advance of the core. The ring is 4 frames ahead, 5 slots of S, the largest
+slot of the file's subtunes (BINARIES.md 2.12), where the call has no
+`-fill`, or `-fill` alone; `-fillN` sets a ring of N bytes, and `-fillNf`
+a ring N frames ahead, N + 1 slots of S. On a stub of one rate the tool
+writes the MFP cycles of a frame of the timer at 34 (BINARIES.md 4.10). On
+tune files and multi files `-fill[N]` selects the buffered core as
+`-buffered` does; an SNDH file needs one. `-fill` with a number that is
+not one, or below 1, is exit 2: `-fill reads a number of bytes: F` and
+`-fill reads a number of bytes, 1 or more: F`, F the flag, and `frames`
+for `bytes` in the form with `f`. A ring N frames ahead over 32,766 bytes
+is exit 1: `-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes,
+and a ring is 32766 at most: K frames`, M that S and K the most frames. On
+tune files and multi files the warning of 12.5 is at the L the stub writes
 (BINARIES.md 4.11): the VBL's, 49,100.24 MFP cycles, where bit 1 of the
-flags word is set; the field at 34 where a program of one rate plays from
-Timer C; L0 of each subtune's rate in a mixed-rate program; and both of
-the first two where `-pal` set bit 2, a subtune's frames those at either.
-The warning of 12.6 is at the same L, at the shorter of the two where
-`-pal` set bit 2, and from Timer C at L0 where the field at 34 is 0. On an
-SNDH file the two warnings are at the same L, its subtunes read from the
-file. The model is that of the cores of this version, and a core with
-other bytes than the carried one is read as linked for the file's
+flags word is set; the frame timer's where a program of one rate plays
+from it; L0 of each subtune's rate in a mixed-rate program; and both of
+the first two where bit 2 is set, a subtune's frames those at either. The
+warning of 12.6 is at the same L, at the shorter of the two where bit 2 is
+set. On an SNDH file the two warnings are at the same L, its subtunes read
+from the file. The model is that of the cores of this version, and a core
+with other bytes than the carried one is read as linked for the file's
 subtunes. The tool leaves the warnings out where a subtune of the file is
 outside the layout of BINARIES.md 1.2.
 
@@ -994,14 +996,14 @@ this reads`, `not an SNDH file: no HDNS ends its tags`, `the SNDH file has
 no core: no YMXS past its tags`, `the core begins at C, and the entry
 triple reaches R`, `the core begins at C and the file ends B bytes on,
 short of the core's descriptor, 36 bytes`); `rows N does not fit a long`
-for ROWS outside 0 to 4,294,967,295; and `the file plays from the VBL at H
-Hz: the stub's VBL is a 50 Hz clock, so this set needs a separate host or
-the VBL asked for` where the clock tag is `!V` or the FLAG letters have
-`c`, the rate is other than 50, and the clock is left to the file. With
-several subtunes the line ends at `separate host`. A `-vbl` override on a
-set with another rate reports the line of BINARIES.md 4.5, and `-pal` on a
-file with a subtune at a rate other than 50 Hz, a mixed-rate file
-included, `-pal requires every subtune to play at 50 Hz`. The tool reports
+for ROWS outside 0 to 4,294,967,295; `the set claims Timers C and D at H
+Hz: the program's VBL is a 50 Hz clock, so this set needs a separate host`
+where the FLAG letters have `c` and `d` and the rate is other than 50;
+`the raster monitor needs the VBL, a 50 Hz clock, and the set plays at H
+Hz` where the core has the raster monitor, the clock tag is `!V`, the rate
+is other than 50 and `-tc` is absent; and on a file with a subtune at a
+rate other than 50 Hz, a mixed-rate file included, `-vbl requires every
+subtune to play at 50 Hz`, or the same line with `-pal`. The tool reports
 `the set claims Timer C and the clock asked for is Timer C: the player's
 handler has that timer` where `-tc` is passed and the FLAG letters have
 `c`; and the lines of BINARIES.md 4.11 for the ring.
@@ -1010,20 +1012,22 @@ handler has that timer` where `-tc` is passed and the FLAG letters have
 Hz, FLAG <letters>`; the heading `the stub: B bytes, patched` with the
 rows `the subtunes`, N; `the rows to play`, `0, until a key stops it` or
 ROWS; `it plays from`, one of `Timer C, T ticks a second and a row every
-K`, T the stub's field at 28 and K T divided by the rate (BINARIES.md
-4.10), the same with `, asked for` after it where `-tc` named the clock,
-the same after `the VBL on a 50 Hz colour display, otherwise ` where
-`-pal` set bit 2, `the VBL, asked for`, `the VBL, the file's clock tag`
-and `the VBL, the set claims Timer C`; `the key loop`, `fills a ring of B
-bytes, N slots of M, K frames ahead, through the advance of the buffered
-core`, M the largest slot of the file's subtunes (13.1), where bit 3 is
-set, and then `the frame`, `L MFP cycles`, L the field at 34, from Timer
-C, `49,100.24 MFP cycles` from the VBL, and `49,100.24 MFP cycles from the
-VBL, L from Timer C` where `-pal` set bit 2, in a program of one rate, and
-`G of the subtunes`, `G1, G2 MFP cycles`, the words of the data in order;
-`the screen`, `cleared before the banner`; the heading `the program: B
-bytes`. The summary line is `ymxr-prg: B bytes, until a key stops it` or
-`ymxr-prg: B bytes, ROWS rows`.
+K`, or `Timer D` in place of `Timer C` as the frame timer is, T the stub's
+field at 28 and K T divided by the rate (BINARIES.md 4.10), the same with
+`, asked for` after it where `-tc` named the clock, the same after `the
+VBL on a 50 Hz colour display, otherwise ` where bit 2 is set, and where
+bit 1 is set `the VBL on a 50 Hz colour display alone, ` and one of `asked
+for`, `the file's clock tag` and `the set claims Timers C and D`; `the key
+loop`, `fills a ring of B bytes, N slots of M, K frames ahead, through the
+advance of the buffered core`, M the largest slot of the file's subtunes
+(13.1), where bit 3 is set, and then `the frame`, `L MFP cycles`, L the
+field at 34, from the frame timer, `49,100.24 MFP cycles` from the VBL,
+and `49,100.24 MFP cycles from the VBL, L from Timer C` where bit 2 is
+set, with the frame timer in place of Timer C, in a program of one rate,
+and `G of the subtunes`, `G1, G2 MFP cycles`, the words of the data in
+order; `the screen`, `cleared before the banner`; the heading `the
+program: B bytes`. The summary line is `ymxr-prg: B bytes, until a key
+stops it` or `ymxr-prg: B bytes, ROWS rows`.
 
 ---
 
@@ -1222,7 +1226,7 @@ figure are read exactly.
 | `-stub` | each tune, at 50 Hz alone, through `ymxr-sndh` and then `ymxr-prg` twice, 600 rows each: one program playing from Timer C, which the file's clock tag names, and one from the VBL, which `-vbl` names. Both run under Hatari, and the writes the frame procedure makes are one stream in one order under either clock, over the same frames but for the phase of the first row and the last. A tick's writes are counted apart: an effect's handler writes the chip from its timer, which the two clocks interleave among the rows differently. Then the same tune at 60 Hz, a rate no multiple of the operating system's clock: the tool arms 240 ticks a second (BINARIES.md 4.10), and the gaps between the in-service bit the stub's handler clears read that period on Hatari's MFP, 4.167 ms, against the 5 ms of the 200 Hz clock |
 | `-ring` | the buffered core against the core without the ring (BINARIES.md 2.12): each tune, at 50 Hz, through `ymxr-prg -vbl` with 500 rows, run under Hatari for 900 VBLs three times: on the linked core without the ring; on the buffered core with `-fill`, a ring 4 frames ahead the key loop fills, with the PAL VBL's length and the subtune's G in the header; and with `-fill1f`, two slots of the largest S of the file's subtunes (13.1), a ring a frame ahead. The trace has the chip and the MFP. A write from the handlers of the linked core, from `ymxr_handlers` to the start code or to the core's end, is a tick write, and every other write a frame write. A frame write of $DF to ISRB marks each play call: the writes before the first play call pair by frame, frames counted from the program's first write, and the writes from each mark to the next by play call, at their frame past the mark. Each buffered run writes the frame writes of the run without the ring, the same registers and values in the same order and frame, and each play call at the frame of its twin. Two differences at the start are reported and allowed: the first play call a frame later, where the buffered start runs past a VBL, every later play call moving with it; and a play call on the empty ring, the mark alone where the run without the ring plays a frame, which the pairing leaves out, every later play call a frame later, and the run without the ring's last frame and the buffered run's stop not compared. A play call on the empty ring after the buffered run has played two frames is an error. The tick writes are counted: play writes a start's operands and timers earlier in the frame than the core without the ring, so a tick between the two points reads the other row. A run that names no tune plays the kit's `chambers`, `claims`, `counted`, `envelope`, `envelope-counted`, `preempt` and `plays-once`, and the dumps `Turrican - world 4-3` and `Synergy Credits`; `-abs`, `-cb` and `-perf` select the other buffered cores, and a tune's effects the deferred start and the lookup |
 | `-advance` | the buffered player against the player without the ring in the emulated 68000, with no tick fired: the conformance kit's tunes, the fixtures, `ym/square-sync` and `ym/rhyme` where the folder is there, with `-corpus` a spread of the corpus, or the tunes named. For each tune, on a ring 4 frames ahead: advances fill the ring and the next returns 0; each play call writes the chip and the MFP as the other's call does and reports what it reports; on the empty ring a play call with busy set leaves the chip, the MFP and the read index as they are, and with busy clear runs the advance and plays its frame; then the advance two frames every other frame to the tune's end. Without a header, init uses a ring of two slots in the workspace. On either ring init divides the bytes into slots of S, the tune's slot at the ring's G (BINARIES.md 2.12), and every frame fits a slot. No advance reads or writes the chip, the MFP or a timer's vector. A tune whose init reports -1 on the player without the ring is left out; `-abs`, `-defer` and `-map` select the players. With `-defer`, before the code of the frame where the model of the ticks makes the switch of a start, the rig runs the installer of the start in each player through a spare vector, and stops in each player a timer the model has stopped, as the tick leaves the timers |
-| `-ticked` | the runs of `-advance` with the ticks fired, the advance once a frame and two frames every other frame: each play call and each tick writes the chip and the MFP as the player without the ring does, and a value the rig writes into the register block of the next frame reaches the chip at play. Each read the model answers otherwise than the ticks fired is listed with the model's halt and the timer's, and fails the tune; the rig reads the next tick, the period and the main counter after each row that changes a followed timer against the timer's, and then its ticks and its halt; the warning of the tools (12.5) lists the same reads at the same L, both without a recut's read of a select other than 0 of a start the model has not read. With `-hostc` the play calls come where the program stub's Timer C handler makes them, with `-lengthL` L apart, and with `-near` the events near the start of a frame are tested at play, G 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the player without the ring whose ticks of the event came up to G earlier, and the core's count of acts against the rig's; the timer's ticks after a switch whose writes play makes come at the same time on both players, up to G before the model's; the bits of `$FFFFFA1D` of a timer whose switch is to come keep their value from before the call until the late routine writes the switch's select at the timer's tick, up to G past the call; with `-nearj` the odd calls come G / 2 late, with `-neara` every second call that acts finds the event's tick latched, at level 6, and with `-neart` every second call whose arming's tail tests the effect's pass count finds that effect's tick latched |
+| `-ticked` | the runs of `-advance` with the ticks fired, the advance once a frame and two frames every other frame: each play call and each tick writes the chip and the MFP as the player without the ring does, and a value the rig writes into the register block of the next frame reaches the chip at play. Each read the model answers otherwise than the ticks fired is listed with the model's halt and the timer's, and fails the tune; the rig reads the next tick, the period and the main counter after each row that changes a followed timer against the timer's, and then its ticks and its halt; the warning of the tools (12.5) lists the same reads at the same L, both without a recut's read of a select other than 0 of a start the model has not read. With `-hostc` the play calls come where the program stub's timer handler makes them, the header's L 0, or with `-hostcl` the timer's frame, with `-lengthL` L apart, and with `-near` the events near the start of a frame are tested at play, G 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the player without the ring whose ticks of the event came up to G earlier, and the core's count of acts against the rig's; the timer's ticks after a switch whose writes play makes come at the same time on both players, up to G before the model's; the bits of `$FFFFFA1D` of a timer whose switch is to come keep their value from before the call until the late routine writes the switch's select at the timer's tick, up to G past the call; with `-nearj` the odd calls come G / 2 late, with `-neara` every second call that acts finds the event's tick latched, at level 6, and with `-neart` every second call whose arming's tail tests the effect's pass count finds that effect's tick latched |
 | `-split` | the cycles of the buffered core's two parts in the emulated 68000, with no tick fired: the tunes of `-advance` or the tunes named, for up to 3,000 frames, each frame the advance for one frame, play on the buffered player and play on the player without the ring. A line reads the play call without the ring, the advance and the buffered play call, each on average and at most, and the two together over the call without the ring. F is the least cost over the call without the ring of a frame without code and without a register write; a tune whose two calls cost more than F and 25% of the call without the ring on average, or F and 40% at most, is past the bound: within 100 cycles or 10% of the bound past it, the larger, or on `cuts` within 153 cycles on average, the run lists the tune within the tolerance, and further past it the run fails. Last, a line of each tune as performance.md reads it, its core cell the run's switches, `-periodQ` of `YMXR_FLAGS` among them, or `plain`; performance.md's tables of a buffered core read each line they have, the frames exactly and the cycles within 5%. With `-near` the run prints the play call at most and on average in the frames whose code begins with a test |
 | `-mixed-clock` | a 50/60 Hz set on the SNDH play entries at 300 callbacks a second and in a program under Hatari. The rig checks each rate, the change of subtune and the row limit |
 | `-clock` | the stub's Timer C handler under Hatari's profiler: `Circus Attractions 2` in a program at 50 Hz and at 60 Hz, a row every third tick and every fourth, 1,000 VBLs each; each run measures the handler's cycles a tick and the routine around the play call's a row, which performance.md's section on the program's clock reads within a cycle, and the two runs together solve for a tick without a row, which it reads as one of two figures |

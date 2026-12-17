@@ -815,26 +815,43 @@ the SNDH file begins at the byte after the stub's last.
 |---|---|---|
 | 0 | 4 | `bra.w` to the program (4.6) |
 | 4 | 4 | `YMXT` |
-| 8 | 2 | the descriptor's version, 4 for one rate or 5 for a mixed-rate file |
+| 8 | 2 | the descriptor's version, 6 for one rate or 5 for a mixed-rate file |
 | 10 | 2 | the subtunes: patched from the `##` tag |
 | 12 | 2 | flags: patched; the word of 4.3 |
 | 14 | 2 | the callback rate in Hz, patched from the clock tag |
 | 16 | 4 | the rows to play: patched; 0 plays until a key stops it. The program counts the rows left here (4.8) |
 | 20 | 4 | the core's offset from the SNDH file's first byte: patched |
-| 24 | 2 | the prescaler: patched; TCDCR's nibble, 1 to 7, the divisors 4, 10, 16, 50, 64, 100 and 200 (SPEC.md 1.9.2) |
+| 24 | 2 | the prescaler: patched; the frame timer's, 1 to 7, the divisors 4, 10, 16, 50, 64, 100 and 200 (SPEC.md 1.9.2) |
 | 26 | 2 | the timer's count: patched; 1 to 255, or 0 for the 256 the MFP counts |
-| 28 | 2 | the timer's rate, `ticks`: patched; the ticks a second the prescaler and the count make, which a row is counted against (4.8) |
+| 28 | 2 | the timer's rate, `ticks`: patched; a multiple of the callback rate, which a row is counted against (4.8, 4.10) |
 | 30 | 4 | the ring's bytes: patched where bit 3 of the flags is set (4.11), 0 otherwise |
-| 34 | 4 | the frame's length from Timer C in MFP cycles: patched where bit 3 of the flags is set and the version is 4 (4.10), 0 otherwise |
+| 34 | 4 | the frame's length from the frame timer in MFP cycles: patched where bit 3 of the flags is set and the version is 6 (4.10), 0 otherwise |
 
 **4.3 The flags word:**
 
 | bit | set by the tool where | the stub then |
 |---|---|---|
 | 0 | this version writes 0 | reads it as 0: the screen is cleared on every run (4.6 step 1) |
-| 1 | the clock tag is `!V`, the `FLAG` letters contain `c`, or the VBL is asked for | plays from the VBL; with bits 1 and 2 clear, from Timer C (4.7) |
-| 2 | `-pal` is passed and bit 1 is clear | reads the display at each start: plays from the VBL on a colour display at 50 Hz, and from Timer C on another (4.7 step 4) |
+| 1 | the VBL is asked for, the `FLAG` letters contain both `c` and `d`, or the clock is left to the file, its clock tag is `!V` and Timer C is free or bit 0 of the core's flags word is set, the raster monitor (2.3); the rate is 50 Hz | plays from the VBL on a colour display at 50 Hz, and on another prints the display it needs and ends (4.6 step 1) |
+| 2 | `-pal` is passed, or the clock is left to the file and the `FLAG` letters contain `c`; the rate is 50 Hz and bit 1 is clear | reads the display at each start: plays from the VBL on a colour display at 50 Hz, and from the frame timer on another (4.7 step 4) |
 | 3 | the file's core is buffered (2.12) | fills a ring of the bytes at 30 through the core's advance (4.11) |
+| 4 | the `FLAG` letters contain `c` and bit 1 is clear | uses Timer D as the *frame timer*, and Timer C where the bit is clear: it plays from that timer where bits 1 and 2 are clear, and on the displays of bit 2 other than colour at 50 Hz |
+
+A program plays from a clock of the tune's rate alone: the VBL where the
+rate is 50 Hz and the display is a colour display at 50 Hz, and a timer
+otherwise.
+
+Note: the operating system's clock runs on Timer C, and the program stops
+that clock. Timer D ranks below every timer of an effect, so a row comes
+after the tick of an effect that is running. Timers A and B rank above
+Timer C: a row from one of them can come inside a tick of an effect on
+Timer C, and play clears the in-service bit of Timer C (2.9 step 1), so
+the next tick of that effect runs inside the one before it and the effect
+reads its rows out of order.
+
+Note: the raster monitor waits for the beam in each play call
+(performance.md). A timer's tick comes at another line of the screen each
+frame, so rows played from one come at uneven times.
 
 **4.4 The program.** A tool with the stub, an SNDH file of F bytes and
 a row count `rows` writes, in order:
@@ -868,9 +885,10 @@ every address in the stub and the file is relative.
    `~` kept, or the whole text where `~` is absent; `FRMS` is 4 + 4`N`
    bytes; `TIME` is 4 + 2`N` bytes; `!#SN` is 4 + 2`N` bytes then `N`
    texts each to its zero byte.
-3. Check the stub. A mixed-rate file uses stub version 5, the `TC`
-   clock and the rate in the clock code. For other files, check the
-   rate where the clock tag is `!V` or the `FLAG` letters contain `c`.
+3. Check the stub, then the clock the caller names. A mixed-rate file
+   uses stub version 5, the `TC` clock and the rate in the clock code.
+   For other files, check the rate where the `FLAG` letters contain
+   both `c` and `d`.
 4. C is where `YMXS` first is from the byte after `HDNS`, less 12;
    R is 2 + the word at 2 where the word at 0 is $6000, else -1.
 
@@ -880,7 +898,7 @@ tags are:
 | condition | reported as |
 |---|---|
 | the stub is under 38 bytes, or its bytes 4 to 7 are other than `YMXT` | `not a program stub: no YMXT at 4` |
-| the stub's field at 8 is V, other than 4 or 5 | `the stub's descriptor is version V, and this writes 4 or 5` |
+| the stub's field at 8 is V, other than 6 or 5 | `the stub's descriptor is version V, and this writes 6 or 5` |
 | the stub's length B is odd | `the stub is B bytes, odd: the SNDH file after it would load on an odd address` |
 | `rows` N is outside 0 to 4,294,967,295 | `rows N does not fit a long` |
 | bytes 12 to 15 of the file are other than `SNDH` | `not an SNDH file: no SNDH at 12` |
@@ -891,19 +909,22 @@ tags are:
 | a tag name or a zero byte is read past the file's end | `not an SNDH file: no HDNS ends its tags` |
 | the tags end and `##` is absent | `the SNDH file's tags have no '##' subtune count` |
 | the tags end and the clock tag is absent | `the SNDH file's tags have no TC or !V rate` |
-| `-vbl` was passed and at least one subtune in the set plays at a rate other than 50 Hz | `-vbl requires every subtune in a set to play at 50 Hz` |
+| `-vbl` was passed and at least one subtune plays at a rate other than 50 Hz | `-vbl requires every subtune to play at 50 Hz` |
 | `-pal` was passed and at least one subtune plays at a rate other than 50 Hz | `-pal requires every subtune to play at 50 Hz` |
-| the clock tag is `!V` or the `FLAG` letters contain `c`, the rate H is other than 50, and the caller leaves the clock to the file | `the file plays from the VBL at H Hz: the stub's VBL is a 50 Hz clock, so this set needs a separate host`, with ` or the VBL asked for` appended for a single tune |
+| `-tc` was passed and the `FLAG` letters contain `c` | `the set claims Timer C and the clock asked for is Timer C: the player's handler has that timer` |
+| the `FLAG` letters contain both `c` and `d` and the rate H is other than 50 | `the set claims Timers C and D at H Hz: the program's VBL is a 50 Hz clock, so this set needs a separate host` |
 | `YMXS` is absent past `HDNS` | `the SNDH file has no core: no YMXS past its tags` |
 | R is before the byte after `HDNS`, or its entry triple does not reach C as defined by 3.1 and 3.4 | `the core begins at C, and the entry triple reaches R` |
 | C plus 36 is past the file, B bytes remaining from C | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
+| bit 0 of the core's flags word is set, the clock tag is `!V` and the rate H is other than 50, with the clock left to the file | `the raster monitor needs the VBL, a 50 Hz clock, and the set plays at H Hz` |
 
 A reader of 6.1 reports a condition of this table that reads the SNDH
-file. The four that read the stub a tool is handed and its `rows`
-argument are the tool's, and so are the two that read the caller's
-clock: a reader of a program whose stub is of an earlier version reports
-the record of 6.5, and one of a file whose clock tag is `!V` at a rate
-other than 50 the record of 6.4.
+file. The four that read the stub a tool is handed and its `rows` argument
+are the tool's, and so are the three that read the caller's clock, the one
+of a set that claims Timers C and D and the one of the raster monitor: a
+reader of a program whose stub is of an earlier version reports the record
+of 6.5, and one of a file at a rate other than 50 whose set claims Timers
+C and D, or whose core has the raster monitor, the record of 6.4.
 
 **4.6 The program**, as the stub runs it under TOS. Scan codes are the
 IKBD's; `N` is the field at 10, `rate` the field at 14, `rows` the field
@@ -912,7 +933,11 @@ at 16.
 1. Read the resolution (Getrez): the screen is 40 columns in low
    resolution and 80 in the others. Clear the screen (`ESC E`) and print
    `YMXR at $` and the SNDH file's address in eight hexadecimal digits,
-   then `SPACE or ESC ends the program`.
+   then `SPACE or ESC ends the program`. Where bit 1 of the flags is set
+   and the display is other than a colour display at 50 Hz (4.7 step 4):
+   print an empty line, `This tune needs a 50 Hz colour display` and `Any
+   key ends the program`, wait for a key (Crawcin) and end the program
+   (Pterm0).
 2. Where `N` is above 1: print `LEFT and RIGHT pick a subtune`, `or type
    its number` and an empty line, then the list: subtune 1 to `N` in
    columns of at most 18 rows, the columns (`N` - 1) / 18 + 1, the rows
@@ -950,7 +975,9 @@ at 16.
 6. At level 7: call the core's exit; read the ACIA until it is empty;
    send $08 to the IKBD, the mouse reporting; restore the vectors and
    registers kept in step 3, writing 192 to Timer C's data register
-   before TCDCR; leave Supexec and end the program (Pterm0).
+   before TCDCR, and 2, the count of the serial port's 9,600 baud, to
+   Timer D's where the program played from that timer; leave Supexec and
+   end the program (Pterm0).
 
 **4.7 Start**, with the subtune `s`, at level 7, in order:
 
@@ -962,14 +989,17 @@ at 16.
    is called with `d0.w` 0, which fills the ring before the first tick.
 3. The rows left, *done* (4.8), the number typed and its pause keep
    their values.
-4. Where bit 1 of the flags is set, or bit 2 is set with bit 1 of the
-   shifter's resolution at $FF8260 clear and bit 1 of the sync mode at
-   $FF820A set: write the VBL vector with a handler that writes the VBL
-   vector with the handler of 4.8 and returns, and stop.
-5. Otherwise: write the Timer C vector with the handler of 4.8; write 0
-   to the accumulator (4.8); write the field at 26 to Timer C's data
-   register; write bits 7 to 4 of TCDCR as the field at 24, bits 3 to 0
-   as they are; clear bit 5 of IPRB; set bit 5 of IERB and of IMRB.
+4. The display is a colour display at 50 Hz where bit 1 of the shifter's
+   resolution at $FF8260 is clear and bit 1 of the sync mode at $FF820A
+   is set. On such a display, where bit 1 or bit 2 of the flags is set:
+   write the VBL vector with a handler that writes the VBL vector with the
+   handler of 4.8 and returns, and stop.
+5. Otherwise, for the frame timer of 4.3, its vector, its registers and
+   its bits those of SPEC.md 2.3: write 0 to the accumulator (4.8); write
+   its vector with the handler of 4.8; write the field at 26 to its data
+   register; write its select bits as the field at 24, the bits of
+   another timer in the same register as they are; clear its pending bit;
+   set its enable bit and its mask bit.
 
 Where init reports -1 (2.7 step 6), the clock is armed as above, each
 tick's play returns at once (2.9), and the program runs until a key or
@@ -983,21 +1013,19 @@ the start of a frame.
 Note: bits 1 and 0 of $FF8260 read 0 in low resolution, 1 in medium and
 2 in high, the monochrome display; bit 1 of $FF820A reads 1 at 50 Hz and
 0 at 60 Hz. The VBL of a display at 60 Hz or in high resolution comes at
-a rate other than 50 Hz, so a program with bit 2 set plays from Timer C
-on it.
+a rate other than 50 Hz.
 
-Note: the two fields make the ticks the field at 28 reads, 2,457,600
-divided by the prescaler's divisor and by the count; the operating
-system's clock, which 4.10 falls back to, is $5 and 192, the divisor 64
-and 200 ticks a second.
+Note: the timer ticks 2,457,600 divided by the prescaler's divisor and by
+the count times a second: the field at 28 where the MFP counts a multiple
+of the rate, and near it otherwise (4.10).
 
 **4.8 A tick.** Terms: the *accumulator* is a word; the *busy flag* is a
 byte, 0 at load; *over* and *done* are two marks, 0 at load; the *rows
 left* are the field at 16, `rows` at load; `ticks` is the field at 28.
 From the VBL, one tick a frame from the second VBL after a start (4.7
-step 4). From Timer C, in order:
+step 4). From the frame timer, in order:
 
-1. Clear bit 5 of ISRB.
+1. Clear the timer's in-service bit.
 2. Add `rate` to the accumulator.
 3. Where the accumulator is below `ticks`, or the busy flag is set,
    return.
@@ -1031,44 +1059,39 @@ two digits, `/`, `N` in two digits, two spaces, and the name of 4.6 step
 padding covers the line before it.
 
 **4.10 The timer for a rate.** A tool writes the fields at 24, 26 and 28
-from the rate R: for `ticks` = R, 2R, 3R and up to 400, the first for
-which 2,457,600 / `ticks` is a whole number and equals a prescaler's
-divisor times a count of 1 to 256, the prescalers read in the order
-SPEC.md 1.9.2 numbers them; the prescaler's nibble goes in the field at
-24, the count in the field at 26 as the MFP reads it, 0 for 256, and
-`ticks` in the field at 28. Where no `ticks` up to 400 meets that, the
-fields are $5, 192 and 200, the operating system's clock, and the
-accumulator of 4.8 spreads the rows over the second.
+from the rate R. A row every k ticks of a prescaler's divisor d and a
+count n of 1 to 256 is a frame of k d n MFP cycles. Of k = 1, 2, 3 and up
+while kR is at most 400, or of k = 1 alone where R is above 400, the timer
+is the one whose frame is nearest 2,457,600 / R; among equals the lowest k
+is first, then the prescalers in the order SPEC.md 1.9.2 numbers them,
+then the lower count. The prescaler goes in the field at 24, the count in
+the field at 26 as the MFP reads it, 0 for 256, and `ticks`, kR, in the
+field at 28. With bit 3 of the flags set, the field at 34 is the frame's
+length, k d n.
 
-A row then lands every `ticks` / R ticks, and the count returns to zero:
-R = 50 is 150 ticks a second and a row every third, R = 60 is 240 and a
-row every fourth, and R = 200 is 200 and a row a tick.
+A row then lands every k ticks, and the accumulator of 4.8 returns to
+zero: R = 50 is 150 ticks a second and a row every third, R = 60 is 240
+and a row every fourth, and R = 200 is 200 and a row a tick. These frames
+are exact, 49,152 MFP cycles at 50 Hz. The MFP counts no multiple of 88 up
+to 400: R = 88 is the divisor 64, the count 218 and a row every second
+tick, a frame of 27,904 MFP cycles and 88.07 rows a second. At each rate
+of 1 to 400 the frame is within 0.41% of 2,457,600 / R.
 
-On a file of a buffered core, with bit 3 of the flags set, a stub of
-version 4 counts each frame as the same number of MFP cycles: where
-`ticks` above is a multiple of R the fields are as above, and otherwise,
-for k = 1, 2 and up, the first k at which a count of 1 to 256 reaches: of
-each prescaler, in the order SPEC.md 1.9.2 numbers them, and each count n,
-the one whose k times the divisor times n is nearest 2,457,600 / R, the
-lower count first among equals; `ticks` is kR. The field at 34 is the
-frame's length, k times the divisor times n: 49,152 at 50 Hz, and at 88 Hz
-the prescaler 200, the count 140 and 28,000.
-
-**4.11 The ring.** On a file of a buffered core the tool sets bit 3 of
-the flags, with `-fill` or without it. The ring of 2.12 is the program's
-BSS: the stub's header of the ring has the BSS's address, rounded up to
-even, and the field at 30: 5 slots of the largest S of the file's subtunes
+**4.11 The ring.** On a file of a buffered core the tool sets bit 3 of the
+flags, with `-fill` or without it. The ring of 2.12 is the program's BSS:
+the stub's header of the ring has the BSS's address, rounded up to even,
+and the field at 30: 5 slots of the largest S of the file's subtunes
 (2.12), each at its G, or the ring `-fill` sets (tools.md 13.1). The data
 is G of each subtune, a word, in MFP cycles: 0 where its bound tune starts
 no effect, bits 0 to 3 of byte 8 clear; 506 where it starts one and bit 7
 of byte 10 is set, a tune that syncs a voice; 102 otherwise. Before init
 of 4.7 step 2 the stub writes the header's frame length: from the VBL, the
-PAL VBL, 49,100 and 15,729 / 65,536 MFP cycles; from Timer C, the field at
-34 and 0; in a mixed-rate program, 0 and 0, 2,457,600 over each subtune's
-rate (2.12). It writes G of subtune `s`, the data's word `s` - 1, to the
-header's word at 22. Init is called with `d1.l` and `d2.l` both `YMXR`,
-`a0` to `a3` -1, no callbacks, and `a4` the header; the stub keeps the
-`a0` init returns, the advance, or -1 where init reports -1. Where the
+PAL VBL, 49,100 and 15,729 / 65,536 MFP cycles; from the frame timer, the
+field at 34 and 0; in a mixed-rate program, 0 and 0, 2,457,600 over each
+subtune's rate (2.12). It writes G of subtune `s`, the data's word `s` -
+1, to the header's word at 22. Init is called with `d1.l` and `d2.l` both
+`YMXR`, `a0` to `a3` -1, no callbacks, and `a4` the header; the stub keeps
+the `a0` init returns, the advance, or -1 where init reports -1. Where the
 kept address is 0 or above, step 2 of 4.7 calls the advance with `d0.w` 0,
 which fills the ring before the first tick, and step 4 of 4.6 calls it at
 each pass of the key loop. A tool reports the first condition met:
@@ -1168,16 +1191,26 @@ with `d0.w` the subtune, 1 to `N`, calls play at the rate of the clock
 tag, and calls exit at the end; it reads the end of a tune that plays once
 in the state byte (2.4). The clock tag names the clock an SNDH host under
 TOS calls play from: `TC` Timer C, and `!V` the VBL, written where the set
-claims Timer C or the VBL is selected (3.2, 3.3 step 5). The `FLAG`
-letters list the timers the set claims. A host that ticks from a timer
-selects one outside those claims. Under `TC` the program of 4 installs a
-Timer C handler where its flags and the display select Timer C (4.3, 4.7),
-and arms the timer at the `ticks` of 4.10. It adds the rate to an
-accumulator on each tick and calls play for each `ticks` the accumulator
-reaches (4.7, 4.8). It restores the vector at exit (4.6 step 6). Under
-`!V` it calls play from the VBL (4.3). A host of a buffered core (2.12)
-also passes a ring's header to init in `a4`, and calls the advance init
-returns in `a0` from its main loop; buffered.md describes the host's side.
+claims Timer C or the VBL is selected (3.2, 3.3 step 5). The host installs
+the clock: an SNDH file writes the vectors and the registers of the timers
+it claims, and leaves the VBL's vector and the other timers to the host.
+
+The rate of the tag is the rate of the rows on every display. A host calls
+play from the VBL where the display's refresh is that rate, and from a
+timer otherwise, under `!V` as under `TC`: the refresh is 50 Hz or 60 Hz on
+a colour display and faster on a monochrome one. The `FLAG` letters list
+the timers the set claims. The host's timer is one outside those claims,
+and Timer D where the set claims Timer C (4.3 Note), at a setting of 4.10,
+which is near any rate, with a play call every k ticks. Where the refresh
+is another rate and the set claims Timers C and D, the host selects what
+it does; the program of 4 prints the display it needs and ends (4.6 step
+1). On each tick that program adds the rate to an accumulator and calls
+play for each `ticks` the accumulator reaches (4.7, 4.8), and it restores
+the vectors at exit (4.6 step 6).
+
+A host of a buffered core (2.12) also passes a ring's header to init in
+`a4`, and calls the advance init returns in `a0` from its main loop;
+buffered.md describes the host's side.
 
 **5.5 A player that reads a row through a displacement.** A tick reads
 its row through a signed word displacement from the instruction that

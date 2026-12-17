@@ -585,7 +585,7 @@ final class Sndh {
         for (int rate = fastest; rate <= Prg.MOST_TICKS; rate++) {
             int candidate = rate;
             if (Arrays.stream(rates).allMatch(one -> candidate % one == 0)
-                    && Prg.timer(rate).ticks() == rate) {
+                    && Prg.timer(rate).ticks() == rate && Prg.exact(Prg.timer(rate))) {
                 return rate;
             }
         }
