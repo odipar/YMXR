@@ -895,6 +895,68 @@ The rig reads these figures back: `-cycles` and `-cycles -abs` its counts,
 Hatari; `-hatari` plays the same tunes on a cycle-exact machine, where the
 MFP fires the ticks.
 
+## The cycles of a tick on the ST
+
+The sections above count a tick by the 68000's table, its interrupt's
+entry and its `rte`, 64 cycles, left out. On the ST a tick also waits on
+the bus and on the interrupt's acknowledge. Under Hatari, cycle-exact at
+8 MHz, a tune with one kind of tick, at a rate above the CPU's, plays one
+tick after another, and the cycles between two writes of one instruction
+are those of a tick:
+
+| a tick of | as it is | lean |
+|---|---|---|
+| a source of one row | 140 | 104 |
+| a square | 164 | 128 |
+| one column | 184 | 148 |
+| two columns | 248 | 212 |
+| three columns | 312 | 276 |
+| one column, counted or under a cut | 204 | 168 |
+| two columns, counted or under a cut | 268 | 232 |
+| three columns, counted or under a cut | 332 | 296 |
+| copy from frame, one column | 192 | 172 |
+| copy from frame, two columns | 256 | 236 |
+| copy from frame, three columns | 320 | 300 |
+| a target of a sync | 440 | 404 |
+| copy from frame on a target of a sync | 300 | 280 |
+
+As it is, a tick that writes a row of a source drops the level, and at
+such a rate the next one enters before its `rte`: those figures are the
+cycles measured and the 20 of the `rte`. Copy from frame is on the
+counted handler, which a start runs until a frame aims the vector at the
+handler of copy from frame (Copy from frame). A target of a sync is at a
+sync length of 1. These add to a tick:
+
+| a tick with | cycles more |
+|---|---|
+| a step of the sync length past the first | 64 |
+| a transformation | 24 |
+| the raster monitor | 96 |
+| a column read through an absolute address | 12 |
+
+A source of one row, a square, and copy from frame on a target of a sync
+read no row, and cost the same on either address. On a tune of one effect
+a source of one row, a square and one column cost 8 cycles less (A tick).
+
+Where the ticks need every cycle, the play call never ends, and where
+they drop the level each enters inside the one before it, until the
+supervisor stack overflows. Under Hatari, played from the VBL as it is,
+the stack against the share of the CPU the ticks need:
+
+| ticks | a second | of the CPU | the stack |
+|---|---|---|---|
+| two columns, one timer | 34,133 | 106% | grows each frame |
+| two columns, one timer | 30,720 | 95% | level |
+| two columns, two timers | 34,133 | 106% | grows each frame |
+| two columns, two timers | 32,337 | 100% | grows each frame |
+| two columns, two timers | 31,508 | 97% | level |
+| one column, two timers | 43,886 | 101% | grows each frame |
+| one column, two timers | 42,372 | 97% | level |
+
+The tools add the figures of this section over each frame of a tune, and
+warn where the ticks leave the play call less than the 6,656 cycles of
+R4.5 (tools.md 12.6).
+
 ## A deferred start
 
 `YMXR_DEFER=1` assembles a player with the deferred start (SPEC.md 4.8)

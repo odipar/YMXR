@@ -41,7 +41,9 @@ summary line absent. A *counted note* is a note of 5.6, written after
 the summary line in every case.
 
 **1.6** A *warning* is a line of YMXS's check (YMXS, doc/tools.md 5),
-written by a tool that reads a structure (7.2).
+written by a tool that reads a structure (7.2), or a line of a model of
+the subtunes, written by a tool that writes an SNDH file or a program
+(12.5, 12.6).
 
 **1.7** An *error* is a fault of the input, of the call, or of a read or
 a write; it is written as `<tool>: ` and its text, ends the invocation,
@@ -504,11 +506,12 @@ volume, fades and key encoding; [ymxs.md](ymxs.md) covers conversion.
 finding of YMXS's check of the writing rules (YMXS, SPEC.md 6.3) is a
 line `<tool>: warning: <finding>`, with `tune N: ` between `warning: `
 and the finding where the multi has more than one tune. `-silent` leaves
-them. On a buffered core `ymxs-to-sndh` and `ymxs-to-prg` write the
-warning of the ticks after the report (12.5, 13.1). A start is written
-with bit 5 of its control column where the structure sets `placeReset`
-(ymxs.md): a start with it clear leaves the place at its number modulo
-the row count of the source it starts (SPEC.md 1.8.4).
+them. After the report `ymxs-to-sndh` and `ymxs-to-prg` write the warning
+of the load (12.6), and on a buffered core the warning of the ticks
+(12.5, 13.1). A start is written with bit 5 of its control column where
+the structure sets `placeReset` (ymxs.md): a start with it clear leaves
+the place at its number modulo the row count of the source it starts
+(SPEC.md 1.8.4).
 
 **7.3 The tune file** of a tune is named by the tune's title (4.6). The
 report per tune: the packing report (4.5), then the row `<title>`,
@@ -903,6 +906,25 @@ the lines. The file and the exit are those without the warning. The 68000
 rig's `-ticked` run without `-hostc` and `-near` (17.1) reports the same
 reads at the same L.
 
+**12.6 The warning of the load.** On every core the tool plays each
+subtune on the plain player's timers of 12.5, over the same frames at the
+same L, and adds the cycles of each tick of a frame on the ST, by the
+kind of its handler, its transformation and its sync length, on the core
+the file has (performance.md, The cycles of a tick on the ST). A frame is
+L x 8,021,247 / 2,457,600 cycles of an 8 MHz ST, rounded down. Each
+subtune with a frame whose ticks leave the play call less than 6,656 of
+them, the most a play call costs (requirements.md R4.5), is a line on
+standard error after the report and before the lines of 12.5, `<tool>:
+warning: the ticks use up to P% of the cycles of an 8 MHz ST and leave
+the play call less than 6656 cycles in <frames>`, with `tune N: ` before
+`the` where the file has several subtunes: P is the largest share of a
+frame, rounded to the nearest whole number, and <frames> is that of 12.5.
+The row after such a frame can come late; where the ticks need every
+cycle of one frame after another the play call never ends, and the
+supervisor stack overflows on a core whose ticks drop the level.
+`-silent` leaves the lines. The file and the exit are those without the
+warning: the file plays on a faster machine.
+
 ---
 
 ## 13. ymxr-prg
@@ -953,11 +975,13 @@ and multi files the warning of 12.5 is at the L the stub writes
 flags word is set; the field at 34 where a program of one rate plays from
 Timer C; L0 of each subtune's rate in a mixed-rate program; and both of
 the first two where `-pal` set bit 2, a subtune's frames those at either.
-On an SNDH file of a buffered core the warning is at the same L, its
-subtunes read from the file. The model is that of the cores of this
-version, and a core with other bytes than the carried one is read as
-linked for the file's subtunes. The tool leaves the warning out where a
-subtune of the file is outside the layout of BINARIES.md 1.2.
+The warning of 12.6 is at the same L, at the shorter of the two where
+`-pal` set bit 2, and from Timer C at L0 where the field at 34 is 0. On
+an SNDH file the two warnings are at the same L, its subtunes read from
+the file. The model is that of the cores of this version, and a core with
+other bytes than the carried one is read as linked for the file's
+subtunes. The tool leaves the warnings out where a subtune of the file is
+outside the layout of BINARIES.md 1.2.
 
 **13.2 Errors**, each exit 1: those of 12.2 where the tool links the SNDH
 file; the lines of BINARIES.md 4's tag reader for a file outside the

@@ -321,23 +321,27 @@ throughout the run and never reaches its first R6 write, and `P40.PRG`
 writes all 20 markers; at 16 MHz `P32.PRG` writes all 20. The tick
 bands of the next section have the widths they had at 0.14.0.
 
-**Proposed fix.** Warn during PRG export when simultaneous effect
-rates exceed the stock ST's cycle budget. Estimate load from the
-chosen handler, source shape and timer rate, including interrupt
-overhead. Include the affected subtune and row in the warning and
-allow export for faster machines. Test the two measured rates and
-the same tune with only one timer.
-
 At 8 MHz the 15,360 Hz control also stalls when exported with
 `-perf`. The plain `-vbl` export writes all 20 markers. The raster
 version keeps writing tone periods but never writes the first frame
 marker. The monitor adds 96 cycles per effect tick, so the two
 handlers and their interrupt overhead require about 9.58 million
-cycles a second at that rate. Include the raster build in the
-combined load warning.
+cycles a second at that rate.
 
 At 0.20.0 the `-perf` build of `P40.json` also never reaches its first
 R6 write at 8 MHz, and the `-vbl` build writes all 20 markers.
+
+**After 0.40.0.** Each tool that writes an SNDH file or a PRG warns of
+the load ([tools.md](tools.md) 12.6), and writes the file for a faster
+machine. `P32.json` has the warning at 119% of the cycles of an 8 MHz ST.
+`P40.json` has it with `-perf` alone, at 132%. With Timer A alone both
+export without one. The cycles of each kind of tick on the ST, and the
+stack against the load, are in [performance.md](performance.md).
+
+The player is the same. At such a load the play call never ends, and the
+ticks, which drop the interrupt level, enter one inside another until the
+supervisor stack overflows. A guard in the ticks would cost every tune
+cycles, and a tune at such a load would still stall.
 
 ## Reproduce the timer issues
 

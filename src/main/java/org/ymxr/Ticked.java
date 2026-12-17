@@ -200,7 +200,7 @@ final class Ticked {
 
     /** {@code frame F}, or {@code frames F1, F2 and F3}, the first
      *  {@link #LISTED} and then {@code and N more}. */
-    private static String listed(List<Integer> frames) {
+    static String listed(List<Integer> frames) {
         if (frames.size() == 1) {
             return "frame " + frames.get(0);
         }
@@ -248,23 +248,21 @@ final class Ticked {
 
     /**
      * The warnings of {@code sndh}, an SNDH file; with {@code prg} the
-     * program around it, whose stub writes the frame's length. The subtunes,
-     * their claims and the core's paths are read from the file. Empty where
-     * the core is not buffered, and where a subtune does not read. A subtune
-     * of an SNDH file plays at L0 of its rate; in a program the stub writes
-     * L: the VBL's from the VBL, the field at 34 from Timer C on a stub of
-     * one rate, L0 on a stub of several rates, and both of the first two
-     * where {@code -pal} leaves the clock to the display (BINARIES.md 4.11).
+     * program around it, whose stub writes the frame's length: those of the
+     * load ({@link Load}), and on a buffered core those of the ticks. The
+     * subtunes, their claims and the core's paths are read from the file.
+     * Empty where a subtune does not read. A subtune of an SNDH file plays
+     * at L0 of its rate; in a program the stub writes L: the VBL's from the
+     * VBL, the field at 34 from Timer C on a stub of one rate, L0 on a stub
+     * of several rates, and both of the first two where {@code -pal} leaves
+     * the clock to the display (BINARIES.md 4.11).
      */
     static List<String> warnings(byte[] sndh, byte @Nullable [] prg) {
         int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
         int flags = Tune.getWord(sndh, at + Sndh.CORE_FLAGS_AT);
-        if ((flags & Sndh.CORE_BUFFERED) == 0) {
-            return List.of();
-        }
         List<TuneFile> tunes = new ArrayList<>();
         List<long[]> lengths = new ArrayList<>();
-        Core core;
+        Core core = null;
         try {
             int table = at + Tune.getLong(sndh, at + Sndh.CORE_TABLE_AT);
             for (int i = 0; i < Tune.getWord(sndh, table); i++) {
@@ -273,12 +271,18 @@ final class Ticked {
                 tunes.add(tune);
                 lengths.add(lengths(tune.frameRate(), prg));
             }
-            core = core(sndh, at, flags, tunes);
+            if ((flags & Sndh.CORE_BUFFERED) != 0) {
+                core = core(sndh, at, flags, tunes);
+            }
         } catch (IllegalArgumentException | IllegalStateException
                 | IndexOutOfBoundsException unread) {
             return List.of();
         }
-        return warnings(tunes, lengths, core);
+        List<String> out = new ArrayList<>(Load.warnings(tunes, lengths, flags));
+        if (core != null) {
+            out.addAll(warnings(tunes, lengths, core));
+        }
+        return out;
     }
 
     /** The core at {@code at} of {@code sndh}: as carried where its bytes
@@ -299,14 +303,17 @@ final class Ticked {
     }
 
     /** The lengths a frame of a subtune at {@code rate} may have, in
-     *  {@code prg} or, where it is null, in an SNDH file. */
+     *  {@code prg} or, where it is null, in an SNDH file. The stub's field
+     *  is 0 where its key loop leaves the rows to the play calls, and a
+     *  frame from Timer C is then L0 on average. */
     private static long[] lengths(int rate, byte @Nullable [] prg) {
         if (prg == null
                 || Tune.getWord(prg, Prg.HEADER + Prg.STUB_VERSION_AT) != Prg.STUB_VERSION) {
             return new long[] {length(rate)};
         }
         int flags = Tune.getWord(prg, Prg.HEADER + Prg.STUB_FLAGS_AT);
-        long timerC = (Tune.getLong(prg, Prg.HEADER + Prg.STUB_LENGTH_AT) & 0xFFFFFFFFL) * 65536;
+        long field = Tune.getLong(prg, Prg.HEADER + Prg.STUB_LENGTH_AT) & 0xFFFFFFFFL;
+        long timerC = field != 0 ? field * 65536 : length(rate);
         if ((flags & Prg.FLAG_VBL) != 0) {
             return new long[] {VBL_LENGTH};
         }
@@ -340,14 +347,14 @@ final class Ticked {
 
     /** A source: its rows, its repeat row and its columns, null for copy
      *  from frame. */
-    private record Source(int rows, int repeat, byte @Nullable [][] columns, boolean counted) {
+    record Source(int rows, int repeat, byte @Nullable [][] columns, boolean counted) {
     }
 
     /** The tune as the model reads it: the table's columns, its rows and
      *  repeat row, the effects byte, the columns of the mappings and the
      *  cuts, the sources from 1, the cuts from 1, copy from frame's source
      *  or -1, and the claim list. */
-    private static final class Song {
+    static final class Song {
         final byte[][] columns;
         final int rows;
         final int repeat;
@@ -523,7 +530,7 @@ final class Ticked {
     }
 
     /** An effect of the plain player (SPEC.md 4). */
-    private static final class Effect {
+    static final class Effect {
         int target;
         int using;
         int source;
@@ -543,7 +550,7 @@ final class Ticked {
 
     /** The plain player of a tune, a frame at a time: its play call, then
      *  the ticks before the next. */
-    private static final class Plain {
+    static class Plain {
         final Song song;
         final double clocks;
         final Timers timers = new Timers();
@@ -655,6 +662,10 @@ final class Ticked {
             }
         }
 
+        /** A tick of effect i is due, before it runs (Load). */
+        void due(int i) {
+        }
+
         void tick(int i) {
             Effect fx = this.fx[i];
             if (!fx.connected) {
@@ -759,6 +770,7 @@ final class Ticked {
                 }
                 timers.now = timers.phase[i];
                 timers.phase[i] += timers.period(i);
+                due(i);
                 tick(i);
                 timers.now = 0.0;
             }
