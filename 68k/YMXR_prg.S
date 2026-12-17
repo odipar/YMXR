@@ -48,22 +48,26 @@
 ; file's address is printed first, so that a trace can be read against
 ; the core's addresses (the rig, 68k/test/emu/test_ymxr.py, -hatari).
 ;
-; The keyboard's ACIA is read directly: its interrupt is off with the
-; MFP's others, so every byte the IKBD sends waits in it, and each report
-; is read whole so that TOS finds no packet half read when it has the
-; keyboard back. A byte of $F6 to $FF opens a report of that many bytes
-; more, which are not keys: a status report 7, an absolute mouse 5, a
-; relative mouse 2, the time 6, both joysticks 2, one joystick 1. A key
-; pressed is a scan code with bit 7 clear; a key released has it set.
+; The keyboard's interrupt is off with the MFP's others, so a byte the
+; IKBD sends waits in its ACIA. The key loop calls TOS's routine for it,
+; ikbdsys of Kbdvbase, outside an interrupt, so a tick comes at its time.
+; TOS then reads each byte: a key released, which ends its repeat or its
+; Shift, and a report of the mouse or a joystick. The loop reads the keys
+; pressed from the BIOS.
 ;
 ; The mouse is turned off at the chip while the program runs and set back
-; to reporting where it moves before the machine is handed back, and what
-; the chip has already sent is read off between the two. So the packets
-; TOS's handler would have read are not sent, rather than read
-; here and lost.
+; to reporting where it moves before the machine is handed back. TOS reads
+; what the chip has already sent between the two.
 
 GEMDOS          equ     1
+BIOS            equ     13
 XBIOS           equ     14
+Bconstat        equ     1
+Bconin          equ     2
+CON             equ     2                       ; the BIOS's device of keys
+Kbdvbase        equ     34
+IKBDSYS         equ     32                      ; its vector of the keyboard
+conterm         equ     $484                    ; bit 0 the key click
 Getrez          equ     4
 Cconws          equ     9
 Crawcin         equ     7
@@ -132,6 +136,11 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 lea     ring_head(pc),a0
                 move.l  d0,(a0)+
                 move.l  ring(pc),(a0)
+                move.w  #Kbdvbase,-(sp)         ; TOS's keyboard vectors
+                trap    #XBIOS
+                addq.l  #2,sp
+                lea     vectors(pc),a0
+                move.l  d0,(a0)
                 move.w  #Getrez,-(sp)           ; forty columns in low
                 trap    #XBIOS                  ; resolution, eighty in the
                 addq.l  #2,sp                   ; other two
@@ -267,6 +276,7 @@ play:
                 move.b  $FFFFFA19.w,(a5)+
                 move.b  $FFFFFA1B.w,(a5)+
                 move.b  $FFFFFA1D.w,(a5)+
+                move.b  conterm.w,(a5)+
                 clr.b   $FFFFFA07.w
                 clr.b   $FFFFFA09.w
                 clr.b   $FFFFFA13.w
@@ -274,35 +284,21 @@ play:
                 clr.b   $FFFFFA19.w
                 clr.b   $FFFFFA1B.w
                 clr.b   $FFFFFA1D.w
-; The keyboard chip is silenced of its mouse: this loop reads the ACIA
-; itself, so a mouse packet it reads is one the operating system's
-; handler does not, and a packet half read leaves that handler mid
-; packet when the program returns.
-                moveq   #$12,d0                 ; the mouse off
+                bclr    #0,conterm.w            ; the click is a sound of the
+                moveq   #$12,d0                 ; YM2149; and the mouse off
                 bsr     ikbd
+.before:        bsr     pressed                 ; the keys pressed before the
+                bne.s   .before                 ; tune are dropped
                 moveq   #1,d0
                 bsr     start
                 move.w  #$2300,sr
                 bsr     saying
-                clr.w   d1                      ; the report's bytes to skip
 .wait:          bsr     fill
                 btst    #0,$FFFFFC00.w
                 beq.w   .read
-                moveq   #0,d0
-                move.b  $FFFFFC02.w,d0
-                tst.w   d1
-                beq.s   .fresh
-                subq.w  #1,d1                   ; inside a report
-                bra.w   .read
-.fresh:         cmp.b   #$F6,d0
-                bcs.s   .key
-                lea     reports(pc),a0
-                sub.b   #$F6,d0
-                and.w   #15,d0
-                move.b  (a0,d0.w),d1
-                bra.w   .read
-.key:           tst.b   d0
-                bmi.w   .read                   ; a key released
+                bsr     heard
+                bsr     pressed
+                beq.w   .read
                 cmp.b   #SPACE,d0
                 beq.w   .stop
                 cmp.b   #ESC,d0
@@ -365,12 +361,10 @@ play:
 .stop:          move.w  #$2700,sr
                 lea     sndh(pc),a0
                 jsr     4(a0)                   ; exit
-; What the chip has already sent is read off before the mouse wakes, so
-; the operating system's handler reads the next packet from its first
-; byte.
+; TOS reads what the chip has already sent before the mouse wakes.
 .drain:         btst    #0,$FFFFFC00.w
                 beq.s   .drained
-                move.b  $FFFFFC02.w,d0
+                bsr     heard
                 bra.s   .drain
 .drained:       moveq   #8,d0                   ; the mouse on, reporting
                 bsr     ikbd                    ; where it moves, as it was
@@ -394,6 +388,7 @@ play:
                 move.b  #2,$FFFFFA25.w          ; and its 9,600 baud, where
 .rated:                                         ; the rows run on Timer D
                 move.b  (a5)+,$FFFFFA1D.w
+                move.b  (a5)+,conterm.w
                 move.w  (sp)+,sr
                 rts
 
@@ -624,6 +619,34 @@ take:
                 move.w  #$2300,sr
                 bsr     saying
 .no:            movem.l (sp)+,d0-d1/a0
+                rts
+
+; The byte in the keyboard's ACIA, read by TOS's routine, which TOS calls
+; with a5 at 0. Every register kept.
+heard:          movem.l d0-d7/a0-a6,-(sp)
+                movea.l vectors(pc),a0
+                movea.l IKBDSYS(a0),a0
+                suba.l  a5,a5
+                jsr     (a0)
+                movem.l (sp)+,d0-d7/a0-a6
+                rts
+
+; d0.b, and the flags of it: the scan code of the next key pressed in the
+; BIOS's buffer, 0 where the buffer is empty.
+pressed:        movem.l d1-d2/a0-a2,-(sp)
+                move.w  #CON,-(sp)
+                move.w  #Bconstat,-(sp)
+                trap    #BIOS
+                addq.l  #4,sp
+                tst.w   d0
+                beq.s   .empty
+                move.w  #CON,-(sp)
+                move.w  #Bconin,-(sp)
+                trap    #BIOS
+                addq.l  #4,sp
+                swap    d0                      ; the scan code, bits 16 to 23
+.empty:         movem.l (sp)+,d1-d2/a0-a2
+                tst.b   d0
                 rts
 
 ; One byte to the keyboard chip, d0.b, once its ACIA accepts one.
@@ -873,9 +896,9 @@ needs:          dc.b    13,10,"This tune needs a 50 Hz colour display",13,10
 plays:          dc.b    "playing ",0
 unnamed:        dc.b    "subtune",0
 digits:         dc.b    "0123456789ABCDEF"
-reports:        dc.b    7,5,2,2,2,2,6,2,1,1     ; the bytes after $F6 to $FF
                 .even
 saved:          dcb.b   28,0
+vectors:        dc.l    0                       ; TOS's keyboard vectors
 ring_head:      dc.l    0,0                     ; the ring's first byte and
                 dc.w    0,0                     ; bytes, the read and write
                 dc.w    0,0                     ; indices, the busy byte, the

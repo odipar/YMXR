@@ -22,7 +22,7 @@ is empty for the others.
 | [A 50 Hz tune speeds up on a monochrome ST](#a-50-hz-tune-speeds-up-on-a-monochrome-st) | fails | fixed |
 | [Two fast tone effects can stall an 8 MHz ST](#two-fast-tone-effects-can-stall-an-8-mhz-st) | fails | the tools warn of it |
 | [The yellow raster bar undercounts wide effects](#the-yellow-raster-bar-undercounts-wide-effects) | fails | |
-| [Shift can stay active after playback ends](#shift-can-stay-active-after-playback-ends) | fails | |
+| [Shift can stay active after playback ends](#shift-can-stay-active-after-playback-ends) | fails | fixed |
 
 ## A counted sample stops after one tick
 
@@ -501,9 +501,16 @@ header's `os_kbshift`, has bit 1 set after the program exits and two
 seconds later. Where the release comes before the program starts or
 after it exits, TOS clears the bit.
 
-**Proposed fix.** Keep the TOS keyboard interrupt active during
-playback and read selections through the BIOS keyboard queue.
-Test modifier keys pressed before entry and released during playback.
+**After 0.40.0.** Fixed. The key loop calls TOS's keyboard routine for
+each byte that arrives, so TOS reads the release, and the loop reads the
+keys pressed from the BIOS ([BINARIES.md](BINARIES.md) 4.6). Before the
+fix Control and Alternate stayed down as Shift did, and a letter key down
+at the start and released during the tune repeated after the program: 36
+characters in two seconds under TOS 1.04 and 2.06, and 46 under EmuTOS.
+Under the same three, both Shift keys, Control and Alternate are now up as
+the program ends, and the repeat of the letter key has ended.
+`test_ymxr.py -onlyprogram` has five keys down at the start, one a run,
+and releases each during the tune and at the end.
 
 To reproduce, export a looping 50 Hz tune with `-r40`. From a TOS
 launcher, wait until bit 1 of `Kbshift(-1)` is set, then start the
