@@ -14,7 +14,7 @@ is empty for the others.
 |---|---|---|
 | [A counted sample stops after one tick](#a-counted-sample-stops-after-one-tick) | the converter reports it | |
 | [A two-column source reads its first column twice](#a-two-column-source-reads-its-first-column-twice) | the converter reports it | |
-| [A UTF-8 signature blocks ordinary file imports](#a-utf-8-signature-blocks-ordinary-file-imports) | fails | |
+| [A UTF-8 signature blocks ordinary file imports](#a-utf-8-signature-blocks-ordinary-file-imports) | fails | fixed |
 | [A PRG row limit restarts at each subtune](#a-prg-row-limit-restarts-at-each-subtune) | fails | fixed |
 | [A title can hide the subtune names](#a-title-can-hide-the-subtune-names) | fails | fixed |
 | [Automatic advance discards a digit](#automatic-advance-discards-a-digit) | fails | fixed |
@@ -105,9 +105,15 @@ with `a row before any table opens`, `ymxs-check` and `ymxs-to-prg`
 exit 1 with a JSON syntax error in Go and Java, and so do the Go
 `ymxs-to-sndh` and `ymxs-to-ymxr`.
 
-**Proposed fix.** Strip one leading U+FEFF when decoding UTF-8 CSV or
-JSON input, in the YMXS and YMXR readers. Keep U+FEFF inside fields and
-cover both forms in the Go and Java command tests.
+**After 0.40.0.** Fixed. The tools read their input through YMXS 0.14.1,
+whose readers skip one byte order mark at the start of a CSV or a JSON
+file. The four calls of the reproduction exit 0 in Go and Java. A CSV
+file that LibreOffice saved failed for another reason: it fills each line
+with commas to the length of the longest, so `### multi` is saved as
+`### multi,,,,,,`. YMXS 0.14.1 reads such a file, and carriage returns at
+the ends of its lines. `ParityTest` runs a marked JSON file through six
+tools, and a CSV file with the mark, the commas and the carriage returns
+through `ymxs-csv-to-json`.
 
 ## A PRG row limit restarts at each subtune
 
