@@ -1150,7 +1150,7 @@ ymxr_pwenda:    move.w  (a2)+,-2(a1,d1.w)       ; the loop word
 ; it started with (#473, decision 19; ymxr_bres). A row that resets the
 ; timer and the place and sets a select other than 0, on a source that
 ; loops and an effect that defers a start, makes the following that of a
-; start (ymxr_mlstart) without a read of the timer; under the near rule,
+; start (ymxr_mlfrom) without a read of the timer; under the near rule,
 ; G other than 0, it is a row as the others are. a3 the record; every
 ; register kept.
 ymxr_mtakek:
@@ -1396,6 +1396,7 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
                 beq.w   .back
 .m:
                 .endif
+                bsr.w   ymxr_mlfirst
                 move.l  FX_FIRST(a3),d1
                 cmp.l   FX_FROM(a3),d1
                 bne.w   .off                    ; another source's start
@@ -1706,6 +1707,7 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
                 cmp.b   #1,FX_MARK(a3)
                 bne.s   .back
 .derive:        movem.l d0-d1/d5-d6/a1,-(sp)
+                bsr.w   ymxr_mlfirst
                 move.l  FX_FROM(a3),d0
                 cmp.l   FX_FIRST(a3),d0
                 bne.s   .out                    ; another source's start
@@ -1747,6 +1749,7 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
 ; start, a stopped timer and a following of 65,536 frames or more leave
 ; FX_MARK 0. Every register but d0, d1, d4, d5, a4 and a5 kept.
 ymxr_mrecut:    movem.l d2-d3/d6/a1,-(sp)
+                bsr.w   ymxr_mlfirst
                 move.l  FX_FIRST(a3),d0
                 cmp.l   FX_FROM(a3),d0
                 bne.w   .off                    ; another source's start
@@ -3863,7 +3866,7 @@ ymxr_mq:        moveq   #0,d0
 ; byte. The anchor is clear, and an arming derives it (ymxr_manch). Where
 ; the row resets the timer and the place (bits 7, 6 and 5), FX_APASS is
 ; 0, as the start's writer sets the pass count (ymxr_paim), and the start
-; goes on at ymxr_mlstart; otherwise, where FX_MARK is not 0, the gap and
+; goes on at ymxr_mlfrom; otherwise, where FX_MARK is not 0, the gap and
 ; the end of a list of recuts follow (ymxr_mtakes). The start's path
 ; writes bank 0 into FX_BBANK once its writes are appended, which read
 ; the running handler's bank. d0 clobbered.
@@ -3874,57 +3877,28 @@ ymxr_banchor:   cmp.b   #$E0,d2
                 bne.w   ymxr_mtakes
                 rts
 .on:            sf      FX_APASS(a3)
-                .endif
 
-; A start of source d1 whose control byte d2 is $E0 or more, on the
-; record a3 (emits.S, ETAKES; ymxr_banchor): the model counts the place
-; of a source that loops from the start, FX_MARK MARK_LOOP, FX_FROM the
-; source's first row and FX_FSTART s + 1, s the frame (equates.S). The
-; start of a source that plays once writes its mark after it (EMARK). A
-; target of two columns whose second the handler writes first, setNoiseA
-; to setNoiseC, has the place of that column in FX_FROM, as FX_FIRST has. A
-; start of copy from frame, whose tag is -8, is followed on an effect that
-; defers a start, with the place of its first column in FX_FROM
-; (ymxr_bcopystart), and leaves the record as it is on another. FX_FSTOP
-; goes below 0, so ymxr_mrows scans the source for its marker where
-; FX_FROM is the source's first row. d0 clobbered.
-ymxr_mlstart:   move.w  d1,d0
-                lsl.w   #3,d0
-                .if     YMXR_MAP
-                cmp.b   #-8,WS_SOURCES-1(a0,d0.w)
-                bne.s   .on
-                tst.b   WS_SOURCES-4(a0,d0.w)   ; an address that ends in -8
-                bpl.s   .on
-                .if     YMXR_DEFER
-                tst.b   FX_DEFERS(a3)           ; copy from frame (3.1.7)
-                beq.s   .out
-                .else
-                bra.s   .out                    ; copy from frame (3.1.7)
-                .endif
-.on:
-                .endif
-                move.l  WS_SOURCES-8(a0,d0.w),FX_FROM(a3)
-                cmp.b   #22,FX_TARGET(a3)       ; setNoiseA to setNoiseC: the
-                bcs.s   .from                   ; second column, whose place
-                cmp.b   #24,FX_TARGET(a3)       ; is FX_FIRST, a stride on
-                bhi.s   .from
-                add.w   #WS_WIDE-4,d0
-                move.w  0(a0,d0.w),d0
-                swap    d0
-                clr.w   d0
-                swap    d0
-                add.l   d0,FX_FROM(a3)
-ymxr_mlfrom     equ     *                       ; ymxr_mtakek enters here
-.from:          st      FX_FSTOP(a3)
-                move.b  #MARK_LOOP,FX_MARK(a3)
-                move.l  WS_LEFT(a0),d0          ; s: minus the frames to the
-                swap    d0                      ; next event, the low 24 bits
-                ext.w   d0                      ; with the sign of bit 23
-                swap    d0
+; The following of the record a3 from a row that resets the timer and the
+; place of a source that loops, or from a start (emits.S, ETAKES): FX_MARK
+; MARK_LOOP, and s + 1 in FX_FSTART, s the frame. d0 clobbered.
+ymxr_mlfrom:    move.b  #MARK_LOOP,FX_MARK(a3)
+                moveq   #-1,d0                  ; minus 1 to 65,535 frames to
+                move.w  WS_LEFT+2(a0),d0        ; the next event
                 add.l   WS_NEXT(a0),d0
                 addq.l  #1,d0
                 move.l  d0,FX_FSTART(a3)
-.out:           rts
+                rts
+                .endif
+
+; The first row of a following of MARK_LOOP, for a reader of the record
+; a3: FX_FROM the value of FX_FIRST, which the start wrote after its mark,
+; and FX_FSTOP below 0, so ymxr_mrows scans a source for its marker. Every
+; other mark leaves the two as they are. Every register kept.
+ymxr_mlfirst:   cmp.b   #MARK_LOOP,FX_MARK(a3)
+                bne.s   .back
+                move.l  FX_FIRST(a3),FX_FROM(a3)
+                st      FX_FSTOP(a3)
+.back:          rts
 
 ; The near rule (#473, decision 1), for an event D cycles past a play
 ; call, D in d0.l, and q, D over L rounded down, in d3.l. Where G is 0
@@ -7824,10 +7798,12 @@ ymxr_bc14       equ     *                       ; 14 times 0 to 13
                 tst.b   WS_ARMING(a0)
                 bne.s   .left
                 tst.b   FX_DEFERS(a3)           ; the model follows the
-                beq.s   .left                   ; start (ymxr_mlstart) from
-                move.l  FX_FIRST(a3),FX_FROM(a3) ; its first column's place
+                bne.s   .left                   ; start on an effect that
+                .endif                          ; defers one alone
+                cmp.b   #MARK_LOOP,FX_MARK(a3)
+                bne.s   .left
+                clr.b   FX_MARK(a3)
 .left:
-                .endif
                 lea     ymxr_timers(pc),a2
                 lsl.w   #3,d6                   ; the effect's, eight bytes a
                 move.w  (a2,d6.w),(a6)+         ; timer

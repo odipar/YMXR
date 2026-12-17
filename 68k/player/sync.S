@@ -745,11 +745,15 @@ ymxr_syncwide:  move.w  d4,d5
                 move.l  a4,FX_FIRST(a3)
                 move.l  a2,FX_FIRST2(a3)
                 .if     YMXR_DEFER
+                tst.b   WS_ARMING(a0)
+                bne.s   .left
                 tst.b   FX_DEFERS(a3)           ; the model follows the start
-                beq.s   .left                   ; from its first column's
-                move.l  a4,FX_FROM(a3)          ; place (ymxr_bcopystart)
+                bne.s   .left                   ; on an effect that defers one
+                .endif                          ; alone (ymxr_bcopystart)
+                cmp.b   #MARK_LOOP,FX_MARK(a3)
+                bne.s   .left
+                clr.b   FX_MARK(a3)
 .left:
-                .endif
                 move.l  a4,d0
                 move.l  a2,d4
                 .if     YMXR_PCREL
