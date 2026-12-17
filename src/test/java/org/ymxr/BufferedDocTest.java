@@ -7,6 +7,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -428,5 +429,42 @@ final class BufferedDocTest {
             described.add(row[0] + " " + row[1]);
         }
         assertEquals(header, described, "the ring's header in buffered.md and BINARIES.md 2.12");
+    }
+
+    /** The limit of G in BINARIES.md 2.12 is the player's: the runs of
+     *  ymxr_pnact less the one its loop ends after, without another test;
+     *  and the G of the tools against it, at the shortest periods of the
+     *  MFP. */
+    @Test
+    void theLimitOfGIsThePlayers() throws IOException {
+        String text = Files.readString(BINARIES).replaceAll("\\s+", " ");
+        String player = Files.readString(Path.of("68k/player/buffer.S"));
+        String act = player.substring(player.indexOf("\nymxr_pnact:"));
+        Matcher runs = Pattern.compile("moveq\\s+#(\\d+),d3\\s+\\.again:").matcher(act);
+        assertTrue(runs.find(), "ymxr_pnact has no count of its runs");
+        int most = Integer.parseInt(runs.group(1));
+        Matcher limit = Pattern.compile("from the call to the event, (\\d+) at most\\. With a"
+                + " (\\d+)nd, .* So G is below (\\d+) times the shortest T of the tune\\. The G a"
+                + " tool writes \\(4\\.11\\) is below that limit: (\\d+) at each period of the MFP,"
+                + " and (\\d+) at a T of (\\d+) or more\\. A T of (\\d+) is (\\d+) cycles of the"
+                + " 68000, fewer than the (\\d+) of an interrupt's entry").matcher(text);
+        assertTrue(limit.find(), "BINARIES.md 2.12 has no limit of G");
+        int[] read = new int[limit.groupCount()];
+        for (int i = 0; i < read.length; i++) {
+            read[i] = Integer.parseInt(limit.group(i + 1));
+        }
+        Map<String, Integer> equates = PlayerTest.equates();
+        int period = Sndh.G_SYNCS / most + 1;
+        long cycles = (long) (period - 1) * Objects.requireNonNull(equates.get("CPU_CLOCK"))
+                / Objects.requireNonNull(equates.get("MFP_CLOCK"));
+        Matcher entry = Pattern.compile("(?m)^ENTRY = (\\d+)").matcher(Files.readString(RIG));
+        assertTrue(entry.find(), "the rig has no ENTRY");
+        assertEquals(List.of(most, most + 1, most, Sndh.G_EFFECTS, Sndh.G_SYNCS, period, period - 1,
+                (int) cycles, Integer.parseInt(entry.group(1))),
+                Arrays.stream(read).boxed().toList(), "BINARIES.md 2.12's limit of G");
+        assertTrue(Sndh.G_EFFECTS < most * 4, "the MFP's shortest period is 4 of its cycles");
+        assertTrue(cycles < read[8], "a period below the limit is shorter than an interrupt");
+        assertTrue(text.contains("0 to 32,767, and below " + most + " times the shortest period"),
+                "the header's G");
     }
 }
