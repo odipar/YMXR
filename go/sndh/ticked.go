@@ -1936,7 +1936,7 @@ func (f *following) shapeOf(r *record, s int) int {
 }
 
 // start is a start of source s (emits.S, EMARK and EHEAD; buffer.S,
-// ymxr_mlstart).
+// ymxr_bcopystart).
 func (f *following) start(e, s, k int, n int64) {
 	r := f.rec[e]
 	r.first = s

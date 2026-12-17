@@ -1396,9 +1396,12 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
                 beq.w   .back
 .m:
                 .endif
-                bsr.w   ymxr_mlfirst
                 move.l  FX_FIRST(a3),d1
-                cmp.l   FX_FROM(a3),d1
+                cmp.b   #MARK_LOOP,d0           ; the first reader of a start
+                bne.s   .from                   ; of a source that loops: its
+                move.l  d1,FX_FROM(a3)          ; first row, and no stop row
+                st      FX_FSTOP(a3)            ; yet (ymxr_mrows)
+.from:          cmp.l   FX_FROM(a3),d1
                 bne.w   .off                    ; another source's start
                 cmp.b   #MARK_STOP,d0
                 beq.w   .stopped
@@ -1707,11 +1710,12 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
                 cmp.b   #1,FX_MARK(a3)
                 bne.s   .back
 .derive:        movem.l d0-d1/d5-d6/a1,-(sp)
-                bsr.w   ymxr_mlfirst
+                cmp.b   #MARK_LOOP,FX_MARK(a3)
+                beq.s   .first
                 move.l  FX_FROM(a3),d0
                 cmp.l   FX_FIRST(a3),d0
                 bne.s   .out                    ; another source's start
-                move.l  FX_FSTART(a3),d0
+.first:         move.l  FX_FSTART(a3),d0
                 subq.l  #1,d0
                 move.l  d0,FX_AS(a3)
                 cmp.b   #MARK_LOOP,FX_MARK(a3)
@@ -1749,11 +1753,12 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
 ; start, a stopped timer and a following of 65,536 frames or more leave
 ; FX_MARK 0. Every register but d0, d1, d4, d5, a4 and a5 kept.
 ymxr_mrecut:    movem.l d2-d3/d6/a1,-(sp)
-                bsr.w   ymxr_mlfirst
+                cmp.b   #MARK_LOOP,FX_MARK(a3)
+                beq.s   .base
                 move.l  FX_FIRST(a3),d0
                 cmp.l   FX_FROM(a3),d0
                 bne.w   .off                    ; another source's start
-                movea.l WS_TUNE(a0),a4
+.base:         movea.l WS_TUNE(a0),a4
                 adda.l  TF_CUTS(a4),a4
                 move.l  FX_ROWS(a3),d6          ; R - 1, the last row under
                 subq.l  #1,d6                   ; cut 0
@@ -1860,6 +1865,7 @@ ymxr_mrecut:    movem.l d2-d3/d6/a1,-(sp)
                 sub.l   d3,d6                   ; J less 1
                 not.l   d6
                 move.l  d6,FX_FSTOP(a3)         ; -J
+                move.l  FX_FIRST(a3),FX_FROM(a3)
                 not.l   d3
                 move.l  d3,FX_RLIM(a3)
                 st      FX_AOK(a3)
@@ -3890,16 +3896,6 @@ ymxr_mlfrom:    move.b  #MARK_LOOP,FX_MARK(a3)
                 rts
                 .endif
 
-; The first row of a following of MARK_LOOP, for a reader of the record
-; a3: FX_FROM the value of FX_FIRST, which the start wrote after its mark,
-; and FX_FSTOP below 0, so ymxr_mrows scans a source for its marker. Every
-; other mark leaves the two as they are. Every register kept.
-ymxr_mlfirst:   cmp.b   #MARK_LOOP,FX_MARK(a3)
-                bne.s   .back
-                move.l  FX_FIRST(a3),FX_FROM(a3)
-                st      FX_FSTOP(a3)
-.back:          rts
-
 ; The near rule (#473, decision 1), for an event D cycles past a play
 ; call, D in d0.l, and q, D over L rounded down, in d3.l. Where G is 0
 ; or q is past a word, d0 is 0. Otherwise, where q is 1 or more and D
@@ -4752,7 +4748,7 @@ ymxr_bfol:      btst    #5,FX_MARK(a3)          ; MARK_LATE
 ; more past the start, or 16 or more past the last entry; and after
 ; another source's start. A start the model has not read, FX_XN
 ; XN_START, on a running timer becomes a list where the recut joins it
-; (decision 19, lazy-events.md): s + 1 into FX_FSTART, its first row
+; (decision 19, lazy-events.md): FX_FSTART is s + 1, its first row goes
 ; into FX_FROM where FX_FROM is another row, with FX_FSTOP below 0
 ; (ymxr_mrows), its cut into FX_XR, and XN_LIST plus the entry into
 ; FX_XN, which the resolve reads as the start (ymxr_bres). A start on a
@@ -4819,18 +4815,13 @@ ymxr_bxhead     equ     *                       ; (the rig: a start not read)
                 and.b   FX_SELECT(a3),d0
                 beq.s   .hres                   ; on a stopped timer
                 BXROOM  .hres
-                move.l  FX_FHALT(a3),d0         ; s + 1: WS_LEFT and WS_NEXT
-                or.l    #$FF000000,d0           ; at the start
-                add.l   FX_FSTART(a3),d0
-                addq.l  #1,d0
                 move.l  WS_LEFT(a0),d1
                 or.l    #$FF000000,d1
                 add.l   WS_NEXT(a0),d1          ; n
-                sub.l   d0,d1
+                sub.l   FX_FSTART(a3),d1        ; less s + 1
                 addq.l  #1,d1                   ; the frame less s
                 cmp.l   #65535,d1
                 bhi.w   .res
-                move.l  d0,FX_FSTART(a3)
                 move.b  FX_CRUN(a3),FX_XR(a3)   ; row F the first tick reads
                 move.w  d1,FX_XD(a3)            ; the recut's frame less
                 move.w  d1,FX_XE(a3)            ; s, first and last, and
@@ -5245,20 +5236,15 @@ ymxr_bstl       equ     *
                 movea.l (sp)+,a1
                 bra.s   .gn
 ; A start the model has not read (FX_XN XN_START; emits.S, EHEAD), d0
-; n: followed from frame s + 1 (ymxr_mone), s + 1 into FX_FSTART, with
+; n: followed from frame s + 1 (ymxr_mone), FX_FSTART (ETAKES), with
 ; the halt in FX_FHALT and FX_MARK 1 (ymxr_bstq), or FX_MARK 0 where the
 ; start ends the following (ymxr_bste). A read in frame s leaves it to a
 ; later read.
 .start:
 ymxr_bsts       equ     *
                 move.l  d0,d2                   ; n
-                move.l  FX_FHALT(a3),d0         ; s: WS_LEFT and WS_NEXT at
-                or.l    #$FF000000,d0           ; the start
-                add.l   FX_FSTART(a3),d0
-                addq.l  #1,d0                   ; s + 1
-                cmp.l   d2,d0
-                bgt.s   .out                    ; frame s
-                move.l  d0,FX_FSTART(a3)
+                cmp.l   FX_FSTART(a3),d2        ; s + 1
+                blt.s   .out                    ; frame s
                 move.l  d2,-(sp)
                 movea.l a3,a2
                 lea     .ended(pc),a4

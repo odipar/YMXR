@@ -204,15 +204,13 @@
                 .endm
 
 ; The head of a followed start with the lookup (EMARK; #473, decision
-; 19): FX_MARK MARK_RECUTS and FX_XN XN_START, WS_NEXT and WS_LEFT in
-; FX_FSTART and FX_FHALT, and \from, the source's first row, in FX_XD;
-; the first read that sets later frames resolves it (buffer.S, ymxr_bres),
+; 19): FX_MARK MARK_RECUTS and FX_XN XN_START, and \from, the source's
+; first row, in FX_XD. FX_FSTART is s + 1 from ETAKES, s the frame. The
+; first read that sets later frames resolves it (buffer.S, ymxr_bres),
 ; and a recut can list the start's recuts first (ymxr_bxsel).
                 .macro  EHEAD   from
                 move.b  #MARK_RECUTS,FX_MARK(a3)
                 st      FX_XN(a3)
-                move.l  WS_NEXT(a0),FX_FSTART(a3)
-                move.l  WS_LEFT(a0),FX_FHALT(a3)
                 move.l  \from,FX_XD(a3)
                 .endm
 

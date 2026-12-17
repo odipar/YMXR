@@ -438,8 +438,8 @@ WS_BASE         equ     2136+LOAD_BASE  ; reset on a counted source reads
 ; before the row in its second, and the pass of the next frame reads the
 ; timer at the row from them (buffer.S, ymxr_mtcount and ymxr_mtread).
 ; MARK_RECUTS with FX_XN XN_START is a start the model has not read
-; (#473, decision 19; emits.S, EHEAD): FX_FSTART and FX_FHALT are WS_NEXT
-; and WS_LEFT at the start, the first long of FX_XD its source's first
+; (#473, decision 19; emits.S, EHEAD): FX_FSTART is s + 1, s the frame of
+; the start, the first long of FX_XD its source's first
 ; row, and the first read that sets later frames resolves it (buffer.S,
 ; ymxr_bres). A recut whose writer reads the timer at play lists the
 ; start's recuts instead (ymxr_bxsel): FX_XN XN_LIST plus the entries,
@@ -447,9 +447,10 @@ WS_BASE         equ     2136+LOAD_BASE  ; reset on a counted source reads
 ; the resolve computes T first.
 ; MARK_LOOP is a start of a source that loops whose row resets the timer
 ; and the place (emits.S, ETAKES): FX_FSTART s + 1, s the frame of the
-; start; tick 1 reads row P, as under FX_MARK 1. The first reader of the
-; record writes FX_FROM, the value of FX_FIRST, row 0 of the column the
-; handler writes first (buffer.S, ymxr_mlfirst). A
+; start; tick 1 reads row P, as under FX_MARK 1. FX_FROM is another
+; source's under this mark, and the reader of the record writes it, the
+; value of FX_FIRST, row 0 of the column the handler writes first
+; (buffer.S, ymxr_mat and ymxr_mrecut). A
 ; start of a source that plays once whose row leaves the place as it is is
 ; a row of pass 3b, and the model reads the place there, folded into the
 ; loop (ymxr_mat). MARK_LROW is the following of a source that loops from

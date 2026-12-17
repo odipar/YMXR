@@ -1895,7 +1895,7 @@ final class Ticked {
         }
 
         /** A start of source s (emits.S, EMARK and EHEAD; buffer.S,
-         *  ymxr_mlstart). The model follows copy from frame on an effect
+         *  ymxr_bcopystart). The model follows copy from frame on an effect
          *  that defers a start. */
         void start(int e, int s, int k, long n) {
             Record r = rec[e];
