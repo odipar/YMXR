@@ -4,15 +4,15 @@
 ; descriptor:
 ;
 ;   +4   'YMXT'
-;   +8   the descriptor's version, 4, and 5 for a mixed-rate file
+;   +8   the descriptor's version, 6, and 5 for a mixed-rate file
 ;   +10  the subtunes, a word
-;   +12  flags, a word: bit 0 is zero; bit 1 plays from the VBL, which
-;        the tool sets where the SNDH file's clock tag names the VBL,
-;        where the set claims Timer C, or where the VBL is asked for;
-;        bit 2, which the tool sets where -pal is passed and bit 1 is
-;        clear, plays from the VBL on a colour display at 50 Hz; with
-;        both clear, or bit 2 on another display, the program plays from
-;        Timer C at the rate
+;   +12  flags, a word: bit 0 is zero; bit 1 plays from the VBL alone,
+;        and the program ends with a message on another display than
+;        colour at 50 Hz; bit 2 plays from the VBL on a colour display at
+;        50 Hz; with both clear, or bit 2 on another display, the program
+;        plays from the frame timer at the rate; bit 4 selects that
+;        timer, which the effects of the set leave free: clear Timer C,
+;        set Timer D
 ;   +14  the rate, a word, rows a second
 ;   +16  the rows to play, a long, 0 to play on until a key stops it
 ;   +20  the core's offset from the SNDH file's first byte, a long
@@ -21,8 +21,8 @@
 ;        counts
 ;   +28  the timer's rate, a word: the ticks a row is counted against
 ;   +30  the ring's bytes, a long, where bit 3 of the flags is set
-;   +34  the frame's length from Timer C in MFP cycles, a long, where bit
-;        3 of the flags is set
+;   +34  the frame's length from the frame timer in MFP cycles, a long,
+;        where bit 3 of the flags is set
 ;
 ; With bit 3 of the flags set, the SNDH file's core is buffered
 ; (BINARIES.md 2.12): the ring of the bytes at +30 is the program's BSS,
@@ -38,8 +38,8 @@
 ; The machine is claimed under Supexec: the VBL vector, the four
 ; timers' vectors and the enable, mask and control registers kept, every
 ; MFP interrupt off and every timer stopped, the core's init called, the
-; rows played from the VBL or Timer C, and the state put back once SPACE
-; or ESC has stopped the program, or the rows patched in have played. A
+; rows played from the VBL or the frame timer, and the state put back once
+; SPACE or ESC has stopped the program, or the rows patched in have played. A
 ; tune that plays its last row stops no program: it goes quiet and the
 ; keys are. 1 to 9 pick a subtune, and the banner offers the keys the
 ; set has, on a separate line since the screen is forty columns. Timer C's
@@ -66,6 +66,7 @@ GEMDOS          equ     1
 XBIOS           equ     14
 Getrez          equ     4
 Cconws          equ     9
+Crawcin         equ     7
 Pterm0          equ     0
 Supexec         equ     38
 P_DBASE         equ     16                      ; the basepage's data address
@@ -107,7 +108,7 @@ stub:           bra.w   main
                 .if     ^^defined YMXR_MIXED
                 dc.w    5
                 .else
-                dc.w    4
+                dc.w    6
                 .endif
 subtunes:       dc.w    1
 flags:          dc.w    0
@@ -119,7 +120,8 @@ counted:        dc.w    192                     ; the count, 0 for 256
 ticked:         dc.w    200                     ; the timer's rate, a row a
                                                 ; count of it
 ring:           dc.l    0                       ; the ring's bytes, flag bit 3
-length:         dc.l    0                       ; Timer C's frame, flag bit 3
+length:         dc.l    0                       ; the frame timer's frame,
+                                                ; flag bit 3
 
 main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 lea     gs(pc),a1               ; subtune, and its BSS: the
@@ -157,6 +159,25 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 move.w  #Cconws,-(sp)
                 trap    #GEMDOS
                 addq.l  #6,sp
+; A program that plays from the VBL alone ends on a display of another
+; rate than its rows': it prints the display it needs and waits for a key.
+                btst    #1,flags+1(pc)
+                beq.s   .shows
+                pea     clock(pc)               ; the shifter is read in
+                move.w  #Supexec,-(sp)          ; supervisor mode
+                trap    #XBIOS
+                addq.l  #6,sp
+                move.b  vbled(pc),d0
+                bne.s   .shows
+                pea     needs(pc)
+                move.w  #Cconws,-(sp)
+                trap    #GEMDOS
+                addq.l  #6,sp
+                move.w  #Crawcin,-(sp)
+                trap    #GEMDOS
+                addq.l  #2,sp
+                bra.w   .out
+.shows:
 ; The set: its number and the name the SNDH file's '!#SN' tag names it by
 ; (BINARIES.md 3), a subtune an entry. A set of one has no list, since the
 ; banner names the tune already. A column has LIST_ROWS entries at most,
@@ -224,7 +245,7 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 move.w  #Supexec,-(sp)
                 trap    #XBIOS
                 addq.l  #6,sp
-                clr.w   -(sp)
+.out:           clr.w   -(sp)
                 trap    #GEMDOS
 
 ; Under Supexec: the machine's state kept, every MFP interrupt and timer
@@ -366,6 +387,12 @@ play:
                 move.b  (a5)+,$FFFFFA19.w
                 move.b  (a5)+,$FFFFFA1B.w
                 move.b  #192,$FFFFFA23.w        ; the system's 200 Hz count
+                btst    #0,vbled(pc)
+                bne.s   .rated
+                btst    #4,flags+1(pc)
+                beq.s   .rated
+                move.b  #2,$FFFFFA25.w          ; and its 9,600 baud, where
+.rated:                                         ; the rows run on Timer D
                 move.b  (a5)+,$FFFFFA1D.w
                 move.w  (sp)+,sr
                 rts
@@ -606,10 +633,10 @@ ikbd:           btst    #1,$FFFFFC00.w
                 rts
 
 ; d0.w the subtune: the one playing stopped, this one started and its
-; clock armed, at level 7: the VBL or Timer C, as clock below reads the
-; flags word and the display. The rows left to play, their mark and a
-; number half typed keep their values, since a subtune that ends starts
-; the next one.
+; clock armed, at level 7: the VBL or the frame timer, as clock below
+; reads the flags word and the display. The rows left to play, their mark
+; and a number half typed keep their values, since a subtune that ends
+; starts the next one.
 start:
                 lea     playing(pc),a0
                 move.w  d0,(a0)
@@ -634,7 +661,7 @@ start:
                 clr.l   (a4)+
                 clr.w   (a4)+
                 .else
-                move.l  length(pc),(a4)+        ; Timer C's
+                move.l  length(pc),(a4)+        ; the frame timer's
                 clr.w   (a4)+
                 btst    #0,vbled(pc)
                 beq.s   .g
@@ -669,37 +696,52 @@ start:
                 lea     vbl_first(pc),a0
                 move.l  a0,VBL.w
                 rts
-.timer:         lea     timer_c(pc),a0          ; Timer C at 200 Hz, and the
-                move.l  a0,$114.w               ; rate's share of its ticks
-                lea     accumulated(pc),a0
+; The frame timer: Timer D where bit 4 of the flags is set, and Timer C
+; otherwise. The count of rows begins again, the vector is written with the
+; handler, the count and the prescaler are written, the other timer's bits
+; of TCDCR as they are, the pending bit is cleared, and the interrupt is
+; enabled and unmasked.
+.timer:         lea     accumulated(pc),a0
                 clr.w   (a0)
+                move.w  prescaler(pc),d0
+                btst    #4,flags+1(pc)
+                bne.s   .timer_d
+                lea     timer_c(pc),a0
+                move.l  a0,$114.w
                 move.b  counted+1(pc),$FFFFFA23.w
-                move.b  prescaler+1(pc),d0      ; the nibble, into bits 7 to 4
                 lsl.b   #4,d0
-                and.b   #$0F,$FFFFFA1D.w
+                andi.b  #$0F,$FFFFFA1D.w
                 or.b    d0,$FFFFFA1D.w
                 bclr    #5,$FFFFFA0D.w
                 bset    #5,$FFFFFA09.w
                 bset    #5,$FFFFFA15.w
                 rts
+.timer_d:       lea     timer_d(pc),a0
+                move.l  a0,$110.w
+                move.b  counted+1(pc),$FFFFFA25.w
+                andi.b  #$F0,$FFFFFA1D.w
+                or.b    d0,$FFFFFA1D.w
+                bclr    #4,$FFFFFA0D.w
+                bset    #4,$FFFFFA09.w
+                bset    #4,$FFFFFA15.w
+                rts
 
-; The clock of a start into vbled: 1 where the program plays from the
-; VBL, where bit 1 of the flags word is set, and where bit 2 is set and
-; the display is colour at 50 Hz: the shifter's resolution low or medium,
-; bit 1 of $FF8260 clear, and bit 1 of the sync mode at $FF820A set; 0
-; for Timer C. Every register kept.
+; The clock of a start into vbled: 1 for the VBL, where bit 1 or bit 2 of
+; the flags word is set and the display is colour at 50 Hz: the shifter's
+; resolution low or medium, bit 1 of $FF8260 clear, and bit 1 of the sync
+; mode at $FF820A set; 0 for the frame timer. Every register kept.
 clock:          move.l  a0,-(sp)
                 lea     vbled(pc),a0
-                move.b  #1,(a0)
+                clr.b   (a0)
                 btst    #1,flags+1(pc)
-                bne.s   .out
+                bne.s   .reads
                 btst    #2,flags+1(pc)
-                beq.s   .timer
-                btst    #1,$FFFF8260.w          ; set in high resolution
-                bne.s   .timer
-                btst    #1,$FFFF820A.w          ; clear at 60 Hz
+                beq.s   .out
+.reads:         btst    #1,$FFFF8260.w          ; set in high resolution
                 bne.s   .out
-.timer:         clr.b   (a0)
+                btst    #1,$FFFF820A.w          ; clear at 60 Hz
+                beq.s   .out
+                move.b  #1,(a0)
 .out:           movea.l (sp)+,a0
                 rts
 
@@ -783,22 +825,20 @@ tick:
 .done:          movem.l (sp)+,d0-d7/a0-a6
                 rts
 
-; Timer C, the descriptor's ticks times a second: the rate counted
+; The frame timer, the descriptor's ticks times a second: the rate counted
 ; against that figure, a row for every one of it the count reaches and
-; the remainder carried. The tool arms the timer at the lowest multiple
-; of the rate the MFP counts exactly (BINARIES.md 4.10), so a row lands
-; every few ticks and the count returns to zero; where the MFP counts no
-; multiple of the rate, the tool arms 200 Hz and a rate that does not
-; divide 200 lands its rows over the second without drift. A rate above
-; the ticks lands more than one row on a tick. The interrupt is
-; ended first and the level lowered so that the effects' timers tick
-; through the row; a tick of this timer that lands inside the row adds
-; its rate to the count and plays no row, and the row's caller, or the
-; next tick, plays what the count has reached. The count is moved in
-; single instructions below the level, which a tick cannot split.
-timer_c:
-                bclr    #5,$FFFFFA11.w
-                move.l  a0,-(sp)
+; the remainder carried. The tool arms the timer at a multiple of the rate
+; (BINARIES.md 4.10), so a row lands every few ticks and the count returns
+; to zero. The interrupt is ended first and the level lowered so that the
+; effects' timers tick through the row; a tick of this timer that lands
+; inside the row adds its rate to the count and plays no row, and the row's
+; caller, or the next tick, plays what the count has reached. The count is
+; moved in single instructions below the level, which a tick cannot split.
+; Timer D has a separate end of interrupt before the handler of Timer C.
+timer_d:        bclr    #4,$FFFFFA11.w
+                bra.s   row_tick
+timer_c:        bclr    #5,$FFFFFA11.w
+row_tick:       move.l  a0,-(sp)
                 move.w  d0,-(sp)
                 lea     accumulated(pc),a0
                 move.w  (a0),d0
@@ -828,6 +868,8 @@ hex:            dc.b    "00000000",13,10
                 dc.b    "SPACE or ESC ends the program",13,10,0
 picks:          dc.b    "LEFT and RIGHT pick a subtune",13,10
                 dc.b    "or type its number",13,10,13,10,0
+needs:          dc.b    13,10,"This tune needs a 50 Hz colour display",13,10
+                dc.b    "Any key ends the program",13,10,0
 plays:          dc.b    "playing ",0
 unnamed:        dc.b    "subtune",0
 digits:         dc.b    "0123456789ABCDEF"

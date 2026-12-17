@@ -328,7 +328,7 @@ final class BufferedDocTest {
     }
 
     /** The figures buffered.md cites from the tools: G of a subtune
-     *  (Sndh), the frame of a PAL VBL and the frame Timer C counts at
+     *  (Sndh), the frame of a PAL VBL and the frame a timer counts at
      *  88 Hz (Prg). */
     @Test
     void theToolsFiguresAreTheTools() throws IOException {
@@ -340,14 +340,14 @@ final class BufferedDocTest {
         assertEquals(Sndh.G_EFFECTS, Integer.parseInt(g.group(2)));
         assertTrue(text.contains("L is the time from one play call to the next: "
                 + Prg.VBL_FRAME + " from a PAL VBL"), "buffered.md cites the VBL's frame");
-        Matcher timer = Pattern.compile("([\\d,]+) MFP cycles at (\\d+) Hz, ([\\d.]+)% slow")
+        Matcher timer = Pattern.compile("([\\d,]+) MFP cycles at (\\d+) Hz, ([\\d.]+)% short")
                 .matcher(text);
-        assertTrue(timer.find(), "buffered.md cites a frame of Timer C");
+        assertTrue(timer.find(), "buffered.md cites a frame of the frame timer");
         int rate = Integer.parseInt(timer.group(2));
-        int length = Prg.length(Prg.nearest(rate), rate);
+        int length = Prg.length(Prg.timer(rate), rate);
         assertEquals(cycles(length), timer.group(1));
         assertEquals(String.format(Locale.ROOT, "%.2f",
-                        100.0 * (length * (double) rate - Prg.MFP_CLOCK) / Prg.MFP_CLOCK),
+                        100.0 * (Prg.MFP_CLOCK - length * (double) rate) / Prg.MFP_CLOCK),
                 timer.group(3));
     }
 

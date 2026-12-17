@@ -19,6 +19,7 @@ import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Pattern;
 import java.util.regex.Matcher;
 import java.util.Map;
@@ -869,27 +870,37 @@ final class BinariesTest {
     }
 
     @Test
-    void theTimerIsTheLowestMultipleOfTheRateTheMfpCounts() {
+    void theFrameTimerTicksEvenlyAtEachRate() throws IOException {
+        double most = 0;
         // 2,457,600 / 64 / 256 is 150, a row every third tick at 50 Hz,
         // and / 64 / 160 is 240, a row every fourth at 60
         assertEquals(new Prg.Timer(5, 256, 150), Prg.timer(50));
         assertEquals(new Prg.Timer(5, 160, 240), Prg.timer(60));
         assertEquals(new Prg.Timer(5, 192, 200), Prg.timer(200), "a row a tick");
         assertEquals(new Prg.Timer(5, 256, 150), Prg.timer(25), "a row every sixth");
-        // 7 and 11 divide no multiple of the MFP's clock under 400
-        assertEquals(Prg.OS_CLOCK, Prg.timer(77));
+        // the MFP counts no multiple of 56 or of 88 up to 400
+        assertEquals(new Prg.Timer(5, 98, 392), Prg.timer(56), "a row every seventh");
+        assertEquals(new Prg.Timer(5, 218, 176), Prg.timer(88), "a row every second");
+        assertEquals(27904, Prg.length(Prg.timer(88), 88));
+        assertEquals(new Prg.Timer(3, 256, 600), Prg.timer(600), "a row a tick above 400");
         for (int rate = 1; rate <= 400; rate++) {
             Prg.Timer timer = Prg.timer(rate);
             assertTrue(timer.count() >= 1 && timer.count() <= 256, rate + ": " + timer);
             assertTrue(timer.prescaler() >= 1 && timer.prescaler() <= 7, rate + ": " + timer);
-            int divisor = Prg.MFP_CLOCK / (timer.count() * timer.ticks());
-            assertEquals(Prg.MFP_CLOCK, divisor * timer.count() * timer.ticks(),
-                    rate + ": the two fields make " + timer.ticks() + " ticks");
-            assertTrue(List.of(4, 10, 16, 50, 64, 100, 200).contains(divisor),
-                    rate + ": the divisor is " + divisor);
-            assertTrue(timer.ticks() % rate == 0 || timer.equals(Prg.OS_CLOCK),
+            assertTrue(timer.ticks() <= Prg.MOST_TICKS && timer.ticks() % rate == 0,
                     rate + ": " + timer.ticks() + " ticks is no multiple of the rate");
+            long off = Math.abs((long) Prg.length(timer, rate) * rate - Prg.MFP_CLOCK);
+            assertTrue(off * 10000 <= 41L * Prg.MFP_CLOCK, rate + ": " + timer);
+            assertEquals(off == 0, Prg.exact(timer), rate + ": " + timer);
+            most = Math.max(most, 100.0 * off / Prg.MFP_CLOCK);
         }
+        String said = Files.readString(Path.of("doc", "BINARIES.md")).replaceAll("\\s+", " ");
+        assertTrue(said.contains("R = 88 is the divisor 64, the count 218 and a row every second"
+                + " tick, a frame of 27,904 MFP cycles and 88.07 rows a second."), "88 Hz");
+        assertEquals("88.07", String.format(Locale.ROOT, "%.2f", Prg.MFP_CLOCK / 27904.0));
+        assertTrue(said.contains("At each rate of 1 to 400 the frame is within "
+                + String.format(Locale.ROOT, "%.2f", Math.ceil(most * 100) / 100)
+                + "% of 2,457,600 / R."), "the furthest frame: " + most);
     }
 
     @Test
@@ -1516,16 +1527,16 @@ final class BinariesTest {
     }
 
     @Test
-    void aSetClaimingTimerCAtAnotherRateMakesNoProgram() throws IOException {
+    void aSetClaimingTimersCAndDAtAnotherRateMakesNoProgram() throws IOException {
         byte[] sndh = Sndh.of(List.of(tune("four-timers")),
                 new Sndh.Options("Four", null, null, false, false));
         IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class,
                 () -> Prg.of(sndh, 0));
-        assertEquals("the file plays from the VBL at 60 Hz: the stub's VBL is a 50 Hz clock,"
-                + " so this set needs a separate host or the VBL asked for", wrong.getMessage());
-        // the VBL asked for is that separate host named
-        assertEquals(Prg.FLAG_VBL, Tune.getWord(Prg.of(sndh, 0, Sndh.Asked.VBL),
-                28 + Prg.STUB_FLAGS_AT));
+        assertEquals("the set claims Timers C and D at 60 Hz: the program's VBL is a 50 Hz"
+                + " clock, so this set needs a separate host", wrong.getMessage());
+        IllegalArgumentException vbl = assertThrows(IllegalArgumentException.class,
+                () -> Prg.of(sndh, 0, Sndh.Asked.VBL));
+        assertEquals("-vbl requires every subtune to play at 50 Hz", vbl.getMessage());
         IllegalArgumentException timer = assertThrows(IllegalArgumentException.class,
                 () -> Prg.of(sndh, 0, Sndh.Asked.TIMER_C));
         assertEquals("the set claims Timer C and the clock asked for is Timer C: the"
@@ -1533,14 +1544,71 @@ final class BinariesTest {
     }
 
     @Test
-    void aSetClaimingTimerCAtFiftyHertzPlaysFromTheVbl() throws IOException {
+    void aSetClaimingTimersCAndDAtFiftyHertzPlaysFromTheVblAlone() throws IOException {
+        assertEquals("abcdy", tags(four(50)).flag());
+        for (String letters : List.of("abcdy", "cdy")) {
+            byte[] sndh = flagged(four(50), letters);
+            byte[] prg = Prg.of(sndh, 0);
+            assertEquals(Prg.FLAG_VBL, Tune.getWord(prg, 28 + Prg.STUB_FLAGS_AT));
+            assertEquals(50, Tune.getWord(prg, 28 + Prg.STUB_RATE_AT));
+            assertEquals("  it plays from          the VBL on a 50 Hz colour display alone, the"
+                    + " set claims Timers C and D", plays(sndh, prg, Sndh.Asked.CHOSEN));
+            assertArrayEquals(prg, Prg.of(sndh, 0, Sndh.Asked.CHOSEN, true),
+                    "-pal changes no byte");
+        }
+    }
+
+    /** The frame timer of a set that claims Timer C is Timer D: at 50 Hz
+     *  beside the VBL of a colour display, and at another rate alone. */
+    @Test
+    void theFrameTimerIsOneTheSetLeavesFree() throws IOException {
+        Map<String, Character> timers = Map.of("y", 'C', "aby", 'C', "abdy", 'C', "cy", 'D',
+                "abcy", 'D');
+        for (Map.Entry<String, Character> one : timers.entrySet()) {
+            boolean claimed = one.getKey().contains("c");
+            int bits = claimed ? Prg.FLAG_TIMER_D : 0;
+            for (int rate : new int[] {50, 60}) {
+                byte[] sndh = flagged(four(rate), one.getKey());
+                byte[] prg = Prg.of(sndh, 0);
+                boolean display = claimed && rate == 50;
+                assertEquals(bits | (display ? Prg.FLAG_PAL : 0),
+                        Tune.getWord(prg, 28 + Prg.STUB_FLAGS_AT), one + " at " + rate);
+                assertEquals("  it plays from          "
+                        + (display ? "the VBL on a 50 Hz colour display, otherwise " : "")
+                        + "Timer " + one.getValue() + (rate == 50
+                        ? ", 150 ticks a second and a row every 3"
+                        : ", 240 ticks a second and a row every 4"),
+                        plays(sndh, prg, Sndh.Asked.CHOSEN));
+            }
+        }
+    }
+
+    /** The kit's tune of four timers at a rate, in an SNDH file. */
+    private static byte[] four(int rate) throws IOException {
+        return four(rate, false);
+    }
+
+    /** The same, {@code monitor} on the core with the raster monitor. */
+    private static byte[] four(int rate, boolean monitor) throws IOException {
         byte[] file = tune("four-timers").clone();
-        Tune.putWord(file, Tune.FRAME_RATE_AT, 50);
-        byte[] sndh = Sndh.of(List.of(file), new Sndh.Options("Four at fifty", null, null, false, false));
-        assertEquals("abcdy", tags(sndh).flag());
-        byte[] prg = Prg.of(sndh, 0);
-        assertEquals(Prg.FLAG_VBL, Tune.getWord(prg, 28 + Prg.STUB_FLAGS_AT), "Timer C claimed");
-        assertEquals(50, Tune.getWord(prg, 28 + Prg.STUB_RATE_AT));
+        Tune.putWord(file, Tune.FRAME_RATE_AT, rate);
+        return Sndh.of(List.of(file), new Sndh.Options("Four", null, null, monitor, false));
+    }
+
+    /** An SNDH file of {@link #four} with the FLAG letters named, its clock
+     *  tag !V where they claim Timer C and TC otherwise, as the writer sets
+     *  it. */
+    private static byte[] flagged(byte[] sndh, String letters) {
+        int at = Prg.find(sndh, "~abcdy", 0, sndh.length) + 1;
+        for (int i = 0; i < 6; i++) {
+            sndh[at + i] = (byte) (i < letters.length() ? letters.charAt(i) : 0);
+        }
+        if (!letters.contains("c")) {
+            int clock = Prg.find(sndh, "!V", 0, sndh.length);
+            sndh[clock] = 'T';
+            sndh[clock + 1] = 'C';
+        }
+        return sndh;
     }
 
     @Test
@@ -1616,25 +1684,41 @@ final class BinariesTest {
         assertArrayEquals(plain, pal, "the flags word alone differs");
     }
 
-    /** {@code -pal} on a file whose set plays from the VBL leaves bit 1 the
-     *  clock and the program as without it: a set that claims Timer C,
-     *  which the writer tags !V, and a tag of !V asked for. */
+    /** {@code -pal} on a file whose clock tag is !V and whose set leaves
+     *  Timer C free: the caller's clock is over the tag's, so bit 2 is set
+     *  and bit 1 clear. */
     @Test
-    void theClockLeftToTheDisplayKeepsTheVblAFileNames() throws IOException {
-        byte[] file = tune("four-timers").clone();
-        Tune.putWord(file, Tune.FRAME_RATE_AT, 50);
-        byte[] claimed = Sndh.of(List.of(file),
-                new Sndh.Options("Four at fifty", null, null, false, false));
+    void theClockLeftToTheDisplayIsOverTheClockTag() throws IOException {
         byte[] tagged = Sndh.of(List.of(tune("chambers")), new Sndh.Options("Tagged", null,
                 null, false, false, Sndh.Ticks.CHOSEN, Sndh.Asked.VBL));
         assertEquals("!V", tags(tagged).clock());
-        for (byte[] sndh : List.of(claimed, tagged)) {
-            byte[] pal = Prg.of(sndh, 0, Sndh.Asked.CHOSEN, true);
-            assertEquals(Prg.FLAG_VBL, Tune.getWord(pal, Prg.HEADER + Prg.STUB_FLAGS_AT));
-            assertArrayEquals(Prg.of(sndh, 0), pal, "-pal leaves the program as it was");
-            assertEquals("  it plays from          the VBL, the file's clock tag",
-                    plays(sndh, pal, Sndh.Asked.CHOSEN));
-        }
+        byte[] vbl = Prg.of(tagged, 0);
+        assertEquals(Prg.FLAG_VBL, Tune.getWord(vbl, Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals("  it plays from          the VBL on a 50 Hz colour display alone, the"
+                + " file's clock tag", plays(tagged, vbl, Sndh.Asked.CHOSEN));
+        byte[] pal = Prg.of(tagged, 0, Sndh.Asked.CHOSEN, true);
+        assertEquals(Prg.FLAG_PAL, Tune.getWord(pal, Prg.HEADER + Prg.STUB_FLAGS_AT));
+    }
+
+    /** A core with the raster monitor waits for the beam, so its program
+     *  plays from the VBL alone with Timer C claimed too, and from a timer
+     *  where the caller selects one; and it is an error at another rate
+     *  than 50 Hz. */
+    @Test
+    void theRasterMonitorPlaysFromTheVblAlone() throws IOException {
+        byte[] watched = flagged(four(50, true), "cy");
+        byte[] prg = Prg.of(watched, 0);
+        assertEquals(Prg.FLAG_VBL, Tune.getWord(prg, Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals("  it plays from          the VBL on a 50 Hz colour display alone, the"
+                + " file's clock tag", plays(watched, prg, Sndh.Asked.CHOSEN));
+        assertEquals(Prg.FLAG_PAL | Prg.FLAG_TIMER_D, Tune.getWord(
+                Prg.of(watched, 0, Sndh.Asked.CHOSEN, true), Prg.HEADER + Prg.STUB_FLAGS_AT));
+        byte[] sixty = flagged(four(60, true), "cy");
+        String line = "the raster monitor needs the VBL, a 50 Hz clock, and the set plays at ";
+        assertEquals(line + "60 Hz", assertThrows(IllegalArgumentException.class,
+                () -> Prg.of(sixty, 0)).getMessage());
+        assertTrue(Files.readString(Path.of("doc/BINARIES.md")).contains(line + "H Hz"),
+                "BINARIES.md 4.5 has the line");
     }
 
     /** {@code -pal} on a set with a subtune at another rate than 50 Hz, a

@@ -12,12 +12,12 @@ import org.ymxs.tool.Tool;
  *
  * <p>The SNDH file {@code ymxs-to-sndh} makes, with the program stub in
  * front of it (doc/BINARIES.md 4): a program that claims the machine under
- * Supexec, plays the tune from the VBL or Timer C, switches subtunes on
+ * Supexec, plays the tune from the VBL or a timer, switches subtunes on
  * the keys 1 to 9, and releases the machine on SPACE or ESC.
  *
  * <p>{@code -rROWS} stops the run after that many rows, 0 to play on
  * until a key stops it, and {@code -pal} plays from the VBL on a colour
- * display at 50 Hz and from Timer C on another. Every other flag is
+ * display at 50 Hz and from a timer on another. Every other flag is
  * {@code ymxs-to-sndh}'s.
  */
 public final class YmxsToPrg {

@@ -249,7 +249,7 @@ returns (BINARIES.md 2.12). The advance is not reentrant: a host calls it
 from the main loop alone, never from the play interrupt.
 
 L is the time from one play call to the next: 49,100.24 MFP cycles from
-a PAL VBL, and from Timer C the prescaler's divisor times the count times
+a PAL VBL, and from a timer the prescaler's divisor times the count times
 the ticks a row. G is the most the play call's start moves over the
 frames in the ring: the host's interrupt latency and the cycles of the
 handlers that run before play.
@@ -296,13 +296,12 @@ a buffered core: 4 frames ahead, five slots of the largest S of the file's
 subtunes, by default and with `-fill`, `-fillN` a ring of N bytes and
 `-fillNf` a ring N frames ahead (tools.md 13.1). The program's data is G
 of each subtune. Before each init the stub writes L, the PAL VBL's or the
-length of its Timer C, and the subtune's G into the header; it calls the
+frame of its timer, and the subtune's G into the header; it calls the
 advance with `d0.w` 0 after each init, which fills the ring before the
 first tick, and again from its key loop, which fills the ring between the
-play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). At a rate whose
-frame Timer C does not count exactly, the tools arm Timer C at the whole
-frame length nearest the rate: 28,000 MFP cycles at 88 Hz, 0.26% slow
-(BINARIES.md 4.10).
+play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). At a rate the MFP
+counts no multiple of, the frame is the nearest a timer counts: 27,904 MFP
+cycles at 88 Hz, 0.08% short (BINARIES.md 4.10).
 
 ## Timing
 

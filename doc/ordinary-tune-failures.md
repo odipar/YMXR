@@ -19,7 +19,7 @@ is empty for the others.
 | [A title can hide the subtune names](#a-title-can-hide-the-subtune-names) | fails | fixed |
 | [Automatic advance discards a digit](#automatic-advance-discards-a-digit) | fails | fixed |
 | [The number entry timeout depends on the tune rate](#the-number-entry-timeout-depends-on-the-tune-rate) | fails | fixed |
-| [A 50 Hz tune speeds up on a monochrome ST](#a-50-hz-tune-speeds-up-on-a-monochrome-st) | fails | |
+| [A 50 Hz tune speeds up on a monochrome ST](#a-50-hz-tune-speeds-up-on-a-monochrome-st) | fails | fixed |
 | [Two fast tone effects can stall an 8 MHz ST](#two-fast-tone-effects-can-stall-an-8-mhz-st) | fails | the tools warn of it |
 | [The yellow raster bar undercounts wide effects](#the-yellow-raster-bar-undercounts-wide-effects) | fails | |
 | [Shift can stay active after playback ends](#shift-can-stay-active-after-playback-ends) | fails | |
@@ -306,6 +306,15 @@ the VBL. For fixed-rate playback on a display with a different
 refresh, use a free MFP timer when one is available. Report a rate
 mismatch where VBL timing is required and the requested rate cannot
 be met. Test 50 Hz rows with Timer C in use on both monitor types.
+
+**After 0.40.0.** Fixed. Where the display is other than a colour
+display at 50 Hz, the program plays the rows from Timer C, or from Timer
+D where an effect claims Timer C. With the Timer C effect the rows play
+at 50 rows a second on both monitors in Hatari, from the VBL on the
+color monitor and from Timer D on the monochrome one. A 50 Hz tune whose
+effects claim Timers C and D, an explicit `-vbl` export and one with
+`-perf` print `This tune needs a 50 Hz colour display` on another
+display and end at a key.
 
 ## Two fast tone effects can stall an 8 MHz ST
 

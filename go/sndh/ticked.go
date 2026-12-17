@@ -253,10 +253,9 @@ func TickedWarnings(tunes []ymxr.File, lengths [][]int64, core TickedCore) []str
 // (LoadWarnings), and on a buffered core those of the ticks. The subtunes,
 // their claims and the core's paths are read from the file. An error where
 // a subtune does not read. A subtune of an SNDH file plays at L0 of its
-// rate; in a program the stub writes L: the VBL's from the VBL, the field
-// at 34 from Timer C on a stub of one rate, L0 on a stub of several rates,
-// and both of the first two where -pal leaves the clock to the display
-// (BINARIES.md 4.11).
+// rate; in a program the stub writes L: the VBL's from the VBL, the frame
+// timer's on a stub of one rate, L0 on a stub of several rates, and both of
+// the first two where the display selects the clock (BINARIES.md 4.11).
 func Warnings(file, prg []byte) ([]string, error) {
 	at := CoreAt(file, even(ymxr.GetWord(file, 2)+2))
 	flags := ymxr.GetWord(file, at+CoreFlagsAt)
@@ -305,25 +304,20 @@ func coreOf(file []byte, at, flags int, tunes []ymxr.File) (TickedCore, error) {
 }
 
 // frameLengths is the lengths a frame of a subtune at rate may have, in
-// prg or, where it is nil, in an SNDH file. The stub's field is 0 where
-// its key loop leaves the rows to the play calls, and a frame from Timer C
-// is then L0 on average.
+// prg or, where it is nil, in an SNDH file.
 func frameLengths(rate int, prg []byte) []int64 {
 	if prg == nil || ymxr.GetWord(prg, Header+stubVersionAt) != stubVersion {
 		return []int64{LengthOf(rate)}
 	}
 	flags := ymxr.GetWord(prg, Header+StubFlagsAt)
-	timerC := int64(uint32(ymxr.GetLong(prg, Header+StubLengthAt))) * 65536
-	if timerC == 0 {
-		timerC = LengthOf(rate)
-	}
+	timer := int64(FrameLength(TimerFor(rate), rate)) * 65536
 	switch {
 	case flags&FlagVBL != 0:
 		return []int64{VBLLength}
 	case flags&FlagPAL != 0:
-		return []int64{VBLLength, timerC}
+		return []int64{VBLLength, timer}
 	}
-	return []int64{timerC}
+	return []int64{timer}
 }
 
 // ------------------------------------------------------------ the tune

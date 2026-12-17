@@ -245,7 +245,7 @@ final class TickedTest {
         assertEquals(everyTwelfth(WARNED_FIRST), run.otherwise(), "w1");
     }
 
-    /** w2, whose source halts between L0 of 88 Hz and the 28,000 MFP cycles
+    /** w2, whose source halts between L0 of 108 Hz and the 22,784 MFP cycles
      *  of a program's frame from Timer C: the model answers each read as the
      *  timer at L0, and the remap's otherwise in the program. */
     @Test
@@ -256,14 +256,14 @@ final class TickedTest {
         Ticked.Run run = run(tune);
         assertEquals(WARNED_READS, run.reads(), "w2: the reads");
         assertEquals(List.of(), run.otherwise(), "w2 at L0");
-        run = Ticked.run(tune, 28000L * 65536, core(tune), Ticked.FRAMES);
+        run = Ticked.run(tune, 22784L * 65536, core(tune), Ticked.FRAMES);
         assertNotNull(run, "the model reads w2");
         assertEquals(WARNED_READS, run.reads(), "w2: the reads of the program");
         assertEquals(everyTwelfth(WARNED_FIRST), run.otherwise(), "w2 in the program");
         byte[] sndh = buffered(files, true, Claims.Fill.NONE);
         assertEquals(List.of(), Ticked.warnings(sndh, null), "the SNDH file");
         byte[] prg = Prg.filled(Prg.of(sndh, 0, Sndh.Asked.CHOSEN, false), sndh, -4);
-        assertEquals(28000, Tune.getLong(prg, Prg.HEADER + Prg.STUB_LENGTH_AT));
+        assertEquals(22784, Tune.getLong(prg, Prg.HEADER + Prg.STUB_LENGTH_AT));
         assertEquals(1, Ticked.warnings(sndh, prg).size(), "the program");
     }
 
