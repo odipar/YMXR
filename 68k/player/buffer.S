@@ -7587,9 +7587,7 @@ ymxr_widereset: move.w  d3,d4
 
 ; Copy from frame (copy.S) at the advance. The routines below go in place
 ; of ymxr_csome, ymxr_copywide, ymxr_copystart and ymxr_cxon, which stay
-; assembled in the buffered core, so the routines below leave the bytes
-; from ymxr_ref to the handlers, and the lookup instances' padding, as
-; they are (YMXR.S).
+; assembled in the buffered core.
 ;
 ; The advance's frame values, a byte a register, R0 to R13: those the
 ; frames the advance wrote leave, which the play calls write into

@@ -283,8 +283,8 @@ padding. The padding puts every lookup handler's page displacement on its
 effect's offset modulo 256. With deferred starts, a second bank copies
 every handler but those of a target of a sync, and begins a multiple of
 256 bytes past the first handler it copies. The frame's routines come
-before the first handler. The page area and the fallbacks of 5.6 follow
-the core's last byte (3.1).
+before the first handler, and so do the installers in a buffered core.
+The page area and the fallbacks of 5.6 follow the core's last byte (3.1).
 
 Each of the thirty-two has a twin with `-cb` before `.bin`, assembled with
 callbacks, `YMXR_CALLBACKS=1` (2.11). Its flags word is the original plus
@@ -302,7 +302,7 @@ with `-buf` before `.bin`, assembled with the ring, `YMXR_BUFFERED=1`
 (2.12). Its flags word is the original plus 128: `YMXR_sndh-buf.bin`
 reads 132, and `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217.
 `YMXR_sndh-buf.bin` is 6,072 bytes larger than `YMXR_sndh.bin`, and
-`YMXR_sndh-defer-map-buf.bin` 19,730 bytes larger than
+`YMXR_sndh-defer-map-buf.bin` 19,760 bytes larger than
 `YMXR_sndh-defer-map.bin`. A tool writes a buffered core linked for the
 set, or with `-carried` the whole core (LINKER.md).
 

@@ -443,7 +443,12 @@ YMXR_init:
 .nolinktwo:     dbra    d2,.linktwo
                 ENDPIECE two_1
                 PIECE   three_1
+                .if     YMXR_BUFFERED&YMXR_DEFER&YMXR_MAP&YMXR_PERF
+                lea     ymxr_tick0(pc),a5       ; ymxr_three0 is past the
+                adda.w  #ymxr_three0-ymxr_tick0,a5 ; reach of a displacement
+                .else
                 lea     ymxr_three0(pc),a5
+                .endif
                 adda.w  d6,a5
                 move.b  ymxr_k_three+1(pc),d4
                 moveq   #3,d2

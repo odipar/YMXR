@@ -1893,6 +1893,15 @@ class Model:
         return FILE + at + TARGETS[fx["using"]][0][1] * stride + fx["place"]
 
 
+def ticks_at(symbols):
+    """The first byte of the handlers and the installers: ymxr_handlers,
+    or the first installer the link keeps where it comes before the
+    handlers (YMXR.S), in a buffered core with the lookup and the deferred
+    start."""
+    return min([symbols[one] for one in ["ymxr_handlers"] + ["ymxr_inst%d" % e for e in range(4)]
+                if one in symbols] or [0])
+
+
 class Machine:
     """Emulated 68000 with chip and MFP writes recorded per call.
 
@@ -2028,10 +2037,10 @@ class Machine:
             for at in sorted(at - 3 for at in self.keys):
                 mu.hook_add(UC_HOOK_CODE, self._key, begin=at, end=at)
             mu.hook_add(UC_HOOK_INTR, self._raised)
-            # the memory before the code and from the handlers on, where a
+            # the memory before the code and from ticks_at on, where a
             # tick runs and a call does not: a block a tick enters there
             # counts its instructions against the tick's count (_block)
-            for begin, end in ((0, CODE - 1), (CODE + symbols.get("ymxr_handlers", 0), 0xFFFFFFFF)):
+            for begin, end in ((0, CODE - 1), (CODE + ticks_at(symbols), 0xFFFFFFFF)):
                 mu.hook_add(UC_HOOK_BLOCK, self._block, begin=begin, end=end)
             self.blocks = {}
             self.runs_left = 0
@@ -9352,12 +9361,13 @@ def hatari(ym, code, symbols, perf=False):
     # With the deferred start in, every handler has a copy in bank 1, BANK
     # bytes on, and each effect an installer, which the tick that performs
     # a start runs: its writes are that tick's. The installers follow the
-    # banks, and in a core with the lookup they come before bank 1, so the
-    # last ends at the first of ymxr_reach and ymxr_bank1 past it.
+    # banks. In a core with the lookup they come before bank 1, and with
+    # the ring as well before the handlers, so the last ends at the first
+    # of ymxr_reach, ymxr_bank1 and ymxr_handlers past it.
     bank = bank_of(symbols) if "ymxr_bank1" in symbols else None
     installers = []
     if bank is not None:
-        last = min(symbols[name] for name in ("ymxr_reach", "ymxr_bank1")
+        last = min(symbols[name] for name in ("ymxr_reach", "ymxr_bank1", "ymxr_handlers")
                    if symbols[name] > symbols["ymxr_inst3"])
         ends = [symbols["ymxr_inst1"], symbols["ymxr_inst2"], symbols["ymxr_inst3"], last]
         installers = [(base + symbols["ymxr_inst%d" % i], base + ends[i]) for i in range(4)]
@@ -11949,7 +11959,7 @@ def ring_runs(names):
             player, symbols = linked_player(tune, defines + ([BUF_ON] if buffered else []))[:2]
             # the handlers and their installers run up to the first label
             # of RING_PAST past them the link keeps
-            spans[buffered] = (player, symbols["ymxr_handlers"],
+            spans[buffered] = (player, ticks_at(symbols),
                                min(symbols[k] for k in RING_PAST if k in symbols
                                    and symbols[k] > symbols["ymxr_handlers"]))
         played = {}

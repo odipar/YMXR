@@ -814,8 +814,8 @@ ymxr_syncenv:
                 move.b  #SHAPE_SYNCED,FX_SHAPE(a3)
 ; The writer of this handler in two words, each the displacement of a
 ; call from ymxr_bbase, a signed word in every core: ymxr_pws less
-; ymxr_pw comes near 32,768 in the cores with the deferred start and the
-; lookup, and passes it with callbacks.
+; ymxr_pw is past 32,767 in the cores with the deferred start and the
+; lookup.
                 movea.l ymxr_scall(pc),a2
                 sub.w   #ymxr_pw-ymxr_bbase,2(a2)
                 add.w   #ymxr_pws-ymxr_bbase,2(a2)

@@ -1,25 +1,19 @@
 ; lookup_ref.S - each effect's reference and each instance's page byte.
 ; The handlers follow it, and lookup_checks.S follows them.
 
-; Each effect's reference: e * LOOK_STRIDE modulo 256 past ymxr_ref, the
-; offset modulo 256 its lookup reads match, and the page a page byte of
-; ymxr_htab selects. Init and the page routines read it out of
+; Each effect's reference: FB_AT0 and e * LOOK_STRIDE modulo 256 past
+; ymxr_ref (handlers.S, ymxr_look), the offset modulo 256 its lookup reads
+; match, and the page a page byte of ymxr_htab selects. Init and the page
+; routines read it out of
 ; ymxr_refat, which a link writes where it picks another reference
 ; (doc/LINKER.md). The pages are in the page area after the player
 ; (ymxr_prefill), each a multiple of 256 bytes from its effect's
 ; reference.
-FB_AT1          equ     (1*LOOK_STRIDE)&255
-FB_AT2          equ     (2*LOOK_STRIDE)&255
-FB_AT3          equ     (3*LOOK_STRIDE)&255
 FB_PAGES        equ     2*(1+YMXR_DEFER)    ; an effect's fallback pages
                 .if     (LOOK_STRIDE&127)=0
                 .error  "two effects read their pages on one residue"
                 .endif
 ymxr_ref:
-ymxr_ref0       equ     ymxr_ref
-ymxr_ref1       equ     ymxr_ref+FB_AT1
-ymxr_ref2       equ     ymxr_ref+FB_AT2
-ymxr_ref3       equ     ymxr_ref+FB_AT3
 ; The page byte of each instance's page 0, ordered by bank, effect, then
 ; kind as in ymxr_kinds; a page 256 bytes past it is 1 more. Init
 ; computes each one from the instance's address and its effect's
