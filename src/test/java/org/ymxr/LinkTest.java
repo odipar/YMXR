@@ -14,6 +14,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
@@ -199,8 +201,10 @@ final class LinkTest {
      *  effect 0, and the four handlers of a target of a sync are the bytes
      *  between it and the general handler of effect 0; in a link that
      *  leaves the four out, the field is the general handler's offset
-     *  (BINARIES.md 2.1, 2.2). The page area is smaller by those bytes,
-     *  which RELEASES.md reads. */
+     *  (BINARIES.md 2.1, 2.2). The page area is smaller by those bytes. The
+     *  note of 0.22.0 in RELEASES.md reads them: the fewest are those of a
+     *  core without the raster monitor, and the most those of a core with the
+     *  monitor of that release, larger than the monitor's after 0.40.0. */
     @Test
     void theFieldAt26IsTheFirstByteOfTheHandlersALinkKeeps() throws IOException {
         Set<String> heads = Set.of("synced0", "synced1", "synced2", "synced3");
@@ -247,10 +251,14 @@ final class LinkTest {
         }
         String releases = String.join(" ", Files.readString(Path.of("doc/RELEASES.md"))
                 .split("\\s+"));
-        String said = String.format(Locale.ROOT, "%,d in `YMXR_sndh-map.bin` as carried and"
-                + " %,d to %,d over the sixteen, %d to %d for each one a linked core keeps",
-                carried, four[0], four[1], one[0], one[1]);
-        assertTrue(releases.contains(said), "RELEASES.md has no \"" + said + "\"");
+        Matcher said = Pattern.compile(String.format(Locale.ROOT, "%,d in `YMXR_sndh-map\\.bin`"
+                + " as carried and %,d to ([\\d,]+) over the sixteen, %d to (\\d+) for each one a"
+                + " linked core keeps", carried, four[0], one[0])).matcher(releases);
+        assertTrue(said.find(), "RELEASES.md has no " + said.pattern());
+        assertTrue(four[1] <= Integer.parseInt(said.group(1).replace(",", "")),
+                "the four handlers are " + four[1] + " bytes, and RELEASES.md has " + said.group(1));
+        assertTrue(one[1] <= Integer.parseInt(said.group(2)),
+                "a handler is " + one[1] + " bytes, and RELEASES.md has " + said.group(2));
     }
 
     /** The blocks of a tune: each effect it runs, init's and stop's work

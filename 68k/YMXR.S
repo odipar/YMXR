@@ -57,19 +57,22 @@
 ;
 ; YMXR_PERF equ 1 assembles the raster monitor in: the play call paints
 ; the background red for as long as its work runs, one scanline to 512
-; cycles, and each tick handler paints a separate colour where the beam
-; is. A tick's band is a few hundred cycles wide and hard to read, so
-; each handler adds a count of what its instructions cost, which the next
-; call burns off as a yellow bar after its work, the register writes among
-; them: the bar shows what the handlers cost the frame, and no chip write
-; moves for the bar. What a tick costs beyond
-; its handler, the 44 cycles the 68000 spends entering an interrupt and
-; the 20 on the rte, is where the tick landed and is not counted
-; here. The call waits for the display to start before it paints, since
-; the VBL fires far above the screen and an unsynced bar lands in the
-; top border; the wait is before the red mark, so it is outside the
-; figures. Each count is an estimate, in turns of ten cycles,
-; and the monitor is for reading a run: with the switch off, the
+; cycles, and then yellow for the cycles the ticks of the frame need, the
+; interrupt's entry and its rte among them, so red and yellow together are
+; the frame's load. No tick counts for the yellow bar. The call computes
+; it after the advance from each running timer's rate, the rows its source
+; has left and the cycles of its handler, a word before the handler
+; (player/load.S). Ticks come inside the bar as well and make it longer,
+; so the call burns the bar shorter by the share of the CPU they need.
+;
+; Each tick combines a colour with the background where the beam is, by an
+; exclusive or at its start and the same one at its end (player/ticks.S,
+; MARK): 40 cycles a tick, which the bar leaves out. The call waits for
+; the display to start before it paints, since the VBL fires far above the
+; screen and an unsynced bar lands in the top border; the wait is before
+; the red mark, so it is outside the figures. Both waits are made of
+; instructions of 4 and 8 cycles, where a tick comes in at most 8 cycles
+; late. The monitor is for reading a run: with the switch off, the
 ; default, no byte and no cycle of it remains.
 
 YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
@@ -107,6 +110,9 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/init.S"
                 .include "player/stop.S"
                 .include "player/play.S"
+                .if     YMXR_PERF
+                .include "player/load.S"
+                .endif
 
 ; Handler and offset macros. Without lookups, expand both here; with
 ; lookups, expand them after the lookup routines below. This keeps
@@ -152,12 +158,6 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"
-; The ticks' counted cost since the last call, with the monitor in: here,
-; before the handlers, both the frame's read of it and the lookup
-; instances' at the end of the player reach it.
-                .if     YMXR_PERF
-ymxr_perf_acc:  dc.w    0
-                .endif
                 SYNCED
                 HANDLERS
                 HANDLEQU

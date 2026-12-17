@@ -624,6 +624,21 @@ final class RigCallsTest {
                         + said);
     }
 
+    /** The raster monitor's bar over 18 tunes, counted with DTX's cycle
+     *  counter: the cycles before each handler against its ticks, and each
+     *  bar against the load of the ticks of its frame. The rig makes the
+     *  check where -only names it. */
+    @Test
+    void theRigReadsTheRasterMonitorsBar() throws Exception {
+        theRigRuns();
+        String said = rigWith(List.of("-onlybars"));
+        assertTrue(said.startsWith("0\n")
+                        && said.contains("25 kinds of them writing a row at the cycles before its"
+                                + " handler")
+                        && said.contains("frames over 18 tunes"),
+                () -> RIG + " -onlybars does not read the raster monitor's bar:\n" + said);
+    }
+
     /** Exported programs of several subtunes, run whole on the emulated
      *  68000 with the calls of TOS they make: the row limit over a change of
      *  subtune, the names of the list, the digit of a number typed, and the

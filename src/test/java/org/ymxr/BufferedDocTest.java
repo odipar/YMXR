@@ -373,10 +373,12 @@ final class BufferedDocTest {
     }
 
     /** The equates of equates.S whose name begins with prefix, each a
-     *  number or a sum of a number and equates above it. */
+     *  number or a sum of a number and equates above it, those the raster
+     *  monitor adds at 0. */
     private static Map<String, Integer> equates(String prefix) throws IOException {
         Pattern equate = Pattern.compile("^(" + prefix + "\\w*)\\s+equ\\s+([\\w+]+)\\s*(;.*)?$");
         Map<String, Integer> out = new HashMap<>();
+        Map<String, Integer> player = PlayerTest.equates();
         for (String line : Files.readString(EQUATES).split("\n")) {
             Matcher m = equate.matcher(line.trim());
             if (!m.matches()) {
@@ -385,7 +387,7 @@ final class BufferedDocTest {
             int sum = 0;
             for (String term : m.group(2).split("\\+")) {
                 sum += term.matches("\\d+") ? Integer.parseInt(term)
-                        : Objects.requireNonNull(out.get(term), line);
+                        : Objects.requireNonNull(out.getOrDefault(term, player.get(term)), line);
             }
             out.put(m.group(1), sum);
         }

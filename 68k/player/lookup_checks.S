@@ -27,7 +27,7 @@
                 HOOKW   LG
                 HOOKW   LH
                 .endif
-                .if     (LOOK_STRIDE<>LB_SIZE)|(LOOK_STRIDE<>LV_SIZE)
+                .if     (LOOK_STRIDE<>(LB_SIZE+COSTW))|(LOOK_STRIDE<>(LV_SIZE+COSTW))
                 .error  "LOOK_STRIDE is apart from the size of the kinds of three columns"
                 .endif
 ; The first register of every kind is at TICK_SEL, where

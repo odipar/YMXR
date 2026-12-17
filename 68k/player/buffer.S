@@ -31,10 +31,7 @@ ymxr_bri5:      move.w  ($12345678).l,d0
 YMXR_play:
                 .if     YMXR_PERF
                 move.w  PERF_COLOUR.w,-(sp)     ; the background, kept
-                move.b  PERF_BEAM.w,d0          ; before a tick can paint
-                move.w  #PERF_SYNC,d1           ; over it; then the wait for
-.beam:          cmp.b   PERF_BEAM.w,d0          ; the display
-                dbne    d1,.beam
+                BEAM                            ; before a tick can paint
                 move.w  #PERF_FRAME,PERF_COLOUR.w
                 .endif
 ymxr_bri3:      move.w  ($12345678).l,d0        ; the read index
@@ -56,14 +53,16 @@ ymxr_bfr2:      lea     ($12345678).l,a3        ; the ring's first byte
                 .endr
 .end:
 ymxr_bri4:      move.w  BS_NEXT(a3),($12345678).l   ; the read index past it
+                .if     YMXR_PERF
+                move.w  (sp),PERF_COLOUR.w      ; the load of the frame
+                bsr.w   ymxr_loadb              ; (load.S), outside the two
+                bra.s   ymxr_bar                ; bands
+                .endif
 ymxr_breturn:
                 .if     YMXR_PERF
-                move.w  #PERF_BAR,PERF_COLOUR.w ; the timers' bar, burnt
-                lea     ymxr_bbase(pc),a0       ; after the writes this call
-                lea     ymxr_perf_acc-ymxr_bbase(a0),a0     ; makes, past
-                move.w  (a0),d0                             ; the reach of pc
-                clr.w   (a0)
-.bar:           dbra    d0,.bar
+                moveq   #0,d0                   ; no frame: no turn
+ymxr_bar:       move.w  #PERF_BAR,PERF_COLOUR.w ; the bar, burnt after the
+                BURN                            ; call's writes
                 move.w  (sp)+,PERF_COLOUR.w
                 .endif
                 moveq   #0,d0
@@ -3563,7 +3562,12 @@ ymxr_mperf:     tst.b   FX_ARATE(a2)
                 .if     (FX_FIRST2<>(FX_FIRST+4))|(FX_FIRST3<>(FX_FIRST+8))|(FX_ROWS<>(FX_FIRST+12))
                 .error  "the four longs the switch copies by movem are apart"
                 .endif
-.copy:          move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)    ; COPYARM, the
+.copy:
+                .if     YMXR_PERF
+                move.b  FX_LOADA(a2),FX_LOADN(a2)
+                sf      FX_LOADA(a2)
+                .endif
+                move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)    ; COPYARM, the
                 movem.l FX_FIRST+ARMOFF(a2),d0-d1/d3/a1     ; four longs
                 movem.l d0-d1/d3/a1,FX_FIRST(a2)            ; from FX_FIRST
                 movea.l d0,a5                               ; to FX_ROWS

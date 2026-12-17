@@ -105,7 +105,7 @@ final class LoadTest {
                 warning(fast, PC));
         assertEquals("null", warning(slow, PC));
         assertTrue(warning(slow, PC | Sndh.CORE_MONITOR)
-                .startsWith("the ticks use up to 132% of"), "15,360 with the raster monitor");
+                .startsWith("the ticks use up to 110% of"), "15,360 with the raster monitor");
         List<long[]> lengths = List.of(new long[] {Ticked.length(50)},
                 new long[] {Ticked.length(50), Ticked.VBL_LENGTH});
         assertEquals(List.of("tune 1: " + warning(fast, PC)),

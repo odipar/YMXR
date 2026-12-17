@@ -56,12 +56,7 @@ YMXR_play:
                 beq     ymxr_over
                 .if     YMXR_PERF
                 move.w  PERF_COLOUR.w,-(sp)     ; the background, kept
-                move.b  PERF_BEAM.w,d0          ; before a tick can paint
-                move.w  #PERF_SYNC,d1           ; over it; then the wait for
-.beam:          cmp.b   PERF_BEAM.w,d0          ; the display, which the
-                dbne    d1,.beam                ; counter marks by moving,
-                                                ; and the ceiling ends where
-                                                ; the counter stops
+                BEAM                            ; before a tick can paint
                 move.w  #PERF_FRAME,PERF_COLOUR.w
                 .endif
                 movea.l WS_STATE+IM_POINTER(a0),a1  ; the row this call
@@ -150,6 +145,9 @@ ymxr_clpast:    move.w  #$4ED5,(a6)+            ; jmp (a5)
 ; The slot is written: its count, and the write index past it, which
 ; play reads; then the rows to the last, and the next row read.
                 move.w  d3,BS_COUNT(a2)
+                .if     YMXR_PERF
+                bsr.w   ymxr_load               ; the ticks of the frame
+                .endif
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
                 subq.l  #1,WS_ROWS(a0)
                 bne.s   .next
@@ -201,14 +199,21 @@ ymxr_next:      move.l  a6,-(sp)
                 lea     WS_STATE(a0),a6
 ymxr_call:      jsr     ($12345678).l           ; the advance's address,
                                                 ; resolved at init
+                .if     YMXR_PERF
+                lea     -WS_STATE(a6),a0        ; the workspace again, and the
+                move.w  4(sp),PERF_COLOUR.w     ; background: the red band ends
+                movea.l (sp)+,a6                ; where the call's work does
+                bra.s   ymxr_loaded
+                .else
                 movea.l (sp)+,a6
+                .endif
 ymxr_return:
                 .if     YMXR_PERF
-                move.w  #PERF_BAR,PERF_COLOUR.w ; the timers' bar, burnt
-                lea     ymxr_perf_acc(pc),a0    ; after the writes this call
-                move.w  (a0),d0                 ; makes, so none of them
-                clr.w   (a0)                    ; moves for it
-.bar:           dbra    d0,.bar
+                move.w  (sp),PERF_COLOUR.w
+ymxr_loaded:    bsr.w   ymxr_load               ; the load of the frame ahead
+                                                ; (load.S), outside the two
+ymxr_bar:       move.w  #PERF_BAR,PERF_COLOUR.w ; bands; then its bar, burnt
+                BURN                            ; after the call's writes
                 move.w  (sp)+,PERF_COLOUR.w
                 .endif
                 moveq   #0,d0
@@ -721,10 +726,6 @@ ymxr_kreads:    dc.w    k_0-ymxr_frame+2,k_1-ymxr_frame+2,k_2-ymxr_frame+2
                 dc.w    k_12-ymxr_frame+2,k_13-ymxr_frame+2
                 ENDPIECE copy_3
                 .endif
-
-                .if     YMXR_PERF&(YMXR_MAP=0)
-ymxr_perf_acc:  dc.w    0                       ; the ticks' counted cost
-                .endif                          ; since the last call
 
 ; The reads' displacement words, one a column, in column order.
 ymxr_reads:

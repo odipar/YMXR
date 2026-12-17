@@ -1,6 +1,7 @@
 package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -859,24 +860,25 @@ final class ConsistencyTest {
     }
 
     /**
-     * The raster monitor's paragraph against what it names: a scanline
+     * The raster monitor's section against what it names: a scanline
      * against ym/cost.py's, the entry and the rte against the section on
-     * the program's clock and the rig's ENTRY, the count's turn against the
-     * player's COUNT macro, and the count's error against A tick's table.
-     * The paragraph read each count as within a twentieth, and a tick of
-     * one row, 64 cycles, counts as 60.
+     * the program's clock and the rig's ENTRY, the cycles of a tick's
+     * colour against the player's COST_MARK and the colours against
+     * ym/cost.py's, and the tunes of the rig's check against its list. The
+     * rig's -onlybars reads the
+     * cycles the call computes the bar in.
      */
     @Test
     void theRasterMonitorReadsTheFiguresItNames() throws IOException {
         String perf = read(PERF);
         String section = perf.substring(perf.indexOf("## The raster monitor"),
                 perf.indexOf("## The program's clock"));
+        String cost = read(Path.of("ym/cost.py"));
+        String rig = read(Path.of("68k/test/emu/test_ymxr.py"));
+        String player = PlayerTest.source();
         Matcher line = wrapped("one scanline to (\\d+) cycles").matcher(section);
         assertTrue(line.find(), "performance.md has no scanline");
-        Matcher tool = Pattern.compile("^LINE = (\\d+)", Pattern.MULTILINE)
-                .matcher(read(Path.of("ym/cost.py")));
-        assertTrue(tool.find(), "ym/cost.py has no scanline");
-        assertEquals(tool.group(1), line.group(1), "the scanline in ym/cost.py");
+        assertEquals(only("^LINE = (\\d+)", cost), line.group(1), "the scanline in ym/cost.py");
         Matcher tick = wrapped("the (\\d+) cycles of the interrupt's entry and the (\\d+) of its"
                 + " `rte`").matcher(section);
         assertTrue(tick.find(), "performance.md has no entry and rte");
@@ -884,36 +886,60 @@ final class ConsistencyTest {
                 .matcher(perf);
         assertTrue(clock.find(), "the program's clock has no entry");
         assertEquals(clock.group(1), tick.group(1), "the entry in the two sections");
-        Matcher rig = Pattern.compile("^ENTRY = (\\d+)", Pattern.MULTILINE)
-                .matcher(read(Path.of("68k/test/emu/test_ymxr.py")));
-        assertTrue(rig.find(), "the rig has no ENTRY");
-        assertEquals(Long.parseLong(rig.group(1)),
+        assertEquals(Long.parseLong(only("^ENTRY = (\\d+)", rig)),
                 Long.parseLong(tick.group(1)) + Long.parseLong(tick.group(2)),
                 "the rig's entry and rte together");
-        Matcher turn = wrapped("in turns of (\\w+) cycles").matcher(section);
-        assertTrue(turn.find(), "performance.md has no turn of the count");
-        Matcher macro = Pattern.compile("add\\.w\\s+#\\(\\\\cycles\\+\\\\drop\\+PERF_END\\+(\\d+)\\)"
-                + "/(\\d+),\\(a0\\)").matcher(PlayerTest.source());
-        assertTrue(macro.find(), "the player's COUNT macro has no turn");
-        int ten = Integer.parseInt(macro.group(2));
-        assertEquals("ten", turn.group(1), "the turn the player counts in");
-        assertEquals(10, ten, "the turn the player counts in");
-        assertEquals(ten / 2, Integer.parseInt(macro.group(1)), "the count rounds to the nearest turn");
-        Matcher within = wrapped("rounded to a turn of (\\w+) and so within (\\d+) cycles of what"
-                + " A tick measures below").matcher(section);
-        assertTrue(within.find(), "performance.md has no bound on a tick's count");
-        String ticks = perf.substring(perf.indexOf("## A tick"));
-        Matcher row = Pattern.compile("^\\| ((?:a|the) [^|]+?) \\| (\\d+) \\| (\\d+) \\|$",
-                Pattern.MULTILINE).matcher(ticks.substring(0, ticks.indexOf("\n## ", 5)));
-        long off = 0;
-        int read = 0;
-        while (row.find()) {
-            long cost = Long.parseLong(row.group(2));
-            off = Math.max(off, Math.abs((cost + ten / 2) / ten * ten - cost));
-            read++;
+        String mark = only("^COST_MARK\\s+equ\\s+(\\d+)", player);
+        Matcher marks = wrapped("puts the background back: (\\d+) cycles a tick").matcher(section);
+        assertTrue(marks.find(), "performance.md has no cycles of a tick's colour");
+        assertEquals(mark, marks.group(1), "the cycles of a tick's colour");
+        Matcher left = wrapped("leaves the (\\d+) cycles of a tick's colour out").matcher(section);
+        assertTrue(left.find(), "performance.md leaves no tick's colour out of the bar");
+        assertEquals(mark, left.group(1), "the cycles the bar leaves out");
+        List<String> colours = new ArrayList<>();
+        for (int effect = 0; effect < 4; effect++) {
+            colours.add("0x" + only("^PERF_FX" + effect + "\\s+equ\\s+\\$(\\w+)", player));
         }
-        assertEquals(5, read, "A tick's table of five paths");
-        assertEquals(off, Long.parseLong(within.group(2)), "the most a tick's count is off");
+        assertEquals(String.join(", ", colours), only("^TICKS = \\((.*)\\)", cost),
+                "the colours of the ticks in ym/cost.py");
+        Matcher tunes = wrapped("over the (\\d+) tunes of the rig's check").matcher(section);
+        assertTrue(tunes.find(), "performance.md has no count of the check's tunes");
+        String list = rig.substring(rig.indexOf("BAR_TUNES = ("), rig.indexOf("BAR_FRAMES = "));
+        Matcher name = Pattern.compile("\"[^\"]+\"(?:\\s+\"[^\"]+\")*").matcher(list);
+        int counted = 0;
+        while (name.find()) {
+            counted++;
+        }
+        assertEquals(counted, Integer.parseInt(tunes.group(1)), "the tunes of the check");
+    }
+
+    /** The colours of the four ticks over black, white and the monitor's
+     *  two colours: apart from one another, from the background and from the
+     *  two, so each band on the screen is one thing. */
+    @Test
+    void theColoursOfTheTicksAreApart() throws IOException {
+        String player = PlayerTest.source();
+        int work = Integer.parseInt(only("^PERF_FRAME\\s+equ\\s+\\$(\\w+)", player), 16);
+        int bar = Integer.parseInt(only("^PERF_BAR\\s+equ\\s+\\$(\\w+)", player), 16);
+        for (int under : new int[] {0x000, 0x777, work, bar}) {
+            Set<Integer> seen = new HashSet<>(List.of(under, work, bar));
+            for (int effect = 0; effect < 4; effect++) {
+                int colour = under ^ Integer.parseInt(
+                        only("^PERF_FX" + effect + "\\s+equ\\s+\\$(\\w+)", player), 16);
+                assertTrue(seen.add(colour), String.format(
+                        "effect %d over %03X is %03X, which is another colour's", effect, under,
+                        colour));
+            }
+        }
+    }
+
+    /** The one group of the one line of a source a pattern finds. */
+    private static String only(String pattern, String source) {
+        Matcher m = Pattern.compile(pattern, Pattern.MULTILINE).matcher(source);
+        assertTrue(m.find(), "no line " + pattern);
+        String found = m.group(1);
+        assertFalse(m.find(), "two lines " + pattern);
+        return found;
     }
 
     /**

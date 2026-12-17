@@ -72,19 +72,26 @@ final class PlayerTest {
      */
     /**
      * Read player equates for the selected deferred and lookup switches.
-     * Follow the active YMXR_PCREL branch, whose default is 1; scan both
-     * sides of unrelated conditions (68k/YMXR.S). An equate is a number,
-     * or a sum of equates read above it.
+     * Follow the active YMXR_PCREL branch, whose default is 1, and the
+     * raster monitor's; scan both sides of unrelated conditions
+     * (68k/YMXR.S). An equate is a number, or a sum of numbers and of
+     * equates read above it.
      */
     static Map<String, Integer> equates(boolean defer, boolean map) throws IOException {
+        return equates(defer, map, false);
+    }
+
+    /** The equates with the raster monitor in or out. */
+    static Map<String, Integer> equates(boolean defer, boolean map, boolean monitor)
+            throws IOException {
         Map<String, Integer> switches = Map.of("YMXR_PCREL", 1, "YMXR_DEFER", defer ? 1 : 0,
-                "YMXR_MAP", map ? 1 : 0);
+                "YMXR_MAP", map ? 1 : 0, "YMXR_PERF", monitor ? 1 : 0);
         Map<String, Integer> out = new HashMap<>();
         // a number alone: CELL_SIZE-2 opens with two hexadecimal digits
         // and is an expression
         Pattern equate = Pattern.compile("^(\\w+)\\s+equ\\s+(\\$[0-9A-Fa-f]+|\\d+)\\s*(;|$)");
         Pattern sum = Pattern.compile("^(\\w+)\\s+equ\\s+"
-                + "([A-Z_][A-Z0-9_]*(?:\\+[A-Z_][A-Z0-9_]*)*)\\s*(;|$)");
+                + "((?:[A-Z_][A-Z0-9_]*|\\d+)(?:\\+(?:[A-Z_][A-Z0-9_]*|\\d+))*)\\s*(;|$)");
         Pattern on = Pattern.compile("^\\.if\\s+(\\w+)(?:=(\\d+))?\\s*(?:;.*)?$");
         // a block a switch decides: whether the assembly reads its first
         // branch, empty for a block on another condition
@@ -129,7 +136,8 @@ final class PlayerTest {
                 int total = 0;
                 boolean known = true;
                 for (String term : s.group(2).split("\\+")) {
-                    Integer one = out.get(term);
+                    Integer one = Character.isDigit(term.charAt(0)) ? Integer.valueOf(term)
+                            : out.get(term);
                     known &= one != null;
                     total += one == null ? 0 : one;
                 }
@@ -303,6 +311,22 @@ final class PlayerTest {
                 {true, true}}) {
             fixed.add(Objects.requireNonNull(equates(one[0], one[1]).get("YMXR_FIXED")));
         }
+        Map<String, Integer> monitor = equates(false, false, true);
+        int more = Objects.requireNonNull(monitor.get("YMXR_FIXED")) - fixed.get(0);
+        int slot = Objects.requireNonNull(monitor.get("LOAD_BS"));
+        for (int one = 1; one < 4; one++) {
+            assertEquals(more + fixed.get(one),
+                    equates((one & 1) != 0, one > 1, true).get("YMXR_FIXED"),
+                    "each workspace with the raster monitor in");
+        }
+        int buffered = more + 2 * slot;
+        assertTrue(binaries.contains("With the raster monitor in, each is " + more
+                + " bytes more, and " + buffered + " more in a buffered core"),
+                "2.2's workspace with the raster monitor");
+        assertTrue(binaries.replaceAll("\\s+", " ").contains("and " + more + " and " + buffered
+                + " more with the raster monitor in (2.2)"), "5.2's workspace with it");
+        assertEquals(2, binaries.split("; " + slot
+                + " more with the raster monitor in \\|", -1).length - 1, "2.2's FRAME_MAX with it");
         List<Integer> read = new java.util.ArrayList<>(fixed);
         read.add(equates(false, false).get("CL_SIZE"));
         assertEquals(read, figures(row(said, "`YMXR_FIXED`").getKey()
@@ -404,49 +428,64 @@ final class PlayerTest {
         assertEquals(Tune.REACH, 32767, "a 16-bit displacement's reach");
     }
 
-    /** Each tick kind as a triple: the text of its row in
-     *  performance.md, the player's equate for what that path
-     *  costs, and the cycles the level drop adds to it, 16 on the
-     *  three paths that write a row's value and none on the two that
-     *  end a source. */
-    private static final List<String> TICKS = List.of(
-            "a row written, the place stepped", "PERF_ON", "16",
-            "the marker, the place to row `RR`", "PERF_LOOP", "0",
-            "the marker, the timer stopped", "PERF_STOP", "0",
-            "a square's two rows, no place stepped", "PERF_SQ", "16",
-            "a source of one row, no place stepped", "PERF_ONEROW", "16");
+    /** The rows of performance.md's lean table, and the cycles the level
+     *  drop adds to each: 16 on the three paths that write a row's value
+     *  and none on the two that end a source. */
+    private static final Map<String, Integer> TICKS = Map.of(
+            "a row written, the place stepped", 16,
+            "the marker, the place to row `RR`", 0,
+            "the marker, the timer stopped", 0,
+            "a square's two rows, no place stepped", 16,
+            "a source of one row, no place stepped", 16);
 
     /** The cycles an end of interrupt written by hand adds to every
-     *  path (68k/player/equates.S, PERF_END). */
+     *  path. */
     private static final int END = 16;
 
     @Test
-    void theMonitorCountsATickAtWhatItCosts() throws IOException {
-        // The raster monitor burns a bar for the ticks' counted cost
-        // (68k/YMXR.S, YMXR_PERF), and a count is the path's cycles with
-        // what the two switches add, rounded to the nearest turn of ten.
-        // The player's figure for a path is its cost with neither
-        // the level dropped nor an end of interrupt written, which is
-        // performance.md's lean column, and the two switches add back
-        // what its other column measures.
-        Map<String, Integer> e = equates();
+    void aLeanTickLeavesOutTheLevelAndTheEndOfInterrupt() throws IOException {
         String said = Files.readString(Path.of("doc/performance.md"));
-        for (int i = 0; i < TICKS.size(); i += 3) {
-            String row = TICKS.get(i);
-            int equate = Objects.requireNonNull(e.get(TICKS.get(i + 1)),
-                    TICKS.get(i + 1) + " is not an equate of the player");
-            int drop = Integer.parseInt(TICKS.get(i + 2));
+        TICKS.forEach((row, drop) -> {
             Matcher m = Pattern.compile("^\\| " + Pattern.quote(row)
                     + " \\| (\\d+) \\| (\\d+) \\|$", Pattern.MULTILINE).matcher(said);
             assertTrue(m.find(), "performance.md's lean table has no row for " + row);
-            int full = Integer.parseInt(m.group(1));
-            int lean = Integer.parseInt(m.group(2));
-            assertEquals(lean, equate, row + " is measured at " + lean
-                    + " cycles with neither switch, and the player has " + equate);
-            assertEquals(full, lean + drop + END, row + " is measured at " + full
-                    + " cycles as it is, and the lean path plus the level and the end"
-                    + " of interrupt is " + (lean + drop + END));
+            assertEquals(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)) + drop + END,
+                    row + ": the lean path, the level and the end of interrupt");
+        });
+    }
+
+    /** The equates of the cycles of a tick in both branches of
+     *  {@code YMXR_AEOI}, the level dropped and the lean tick's. */
+    private static int[] cost(String name) throws IOException {
+        Matcher m = Pattern.compile("^" + name + "\\s+equ\\s+(\\d+)", Pattern.MULTILINE)
+                .matcher(source());
+        assertTrue(m.find(), name + " is not an equate of the player");
+        int first = Integer.parseInt(m.group(1));
+        return new int[] {first, m.find() ? Integer.parseInt(m.group(1)) : first};
+    }
+
+    /** The raster monitor's cycles of a tick (68k/player/ticks.S, COST)
+     *  are the ones the tools' warning adds (Load), which performance.md
+     *  has (LoadTest). */
+    @Test
+    void theMonitorHasTheCyclesOfTheLoad() throws IOException {
+        assertArrayEquals(Load.ONE, cost("COST_ONE"), "a source of one row");
+        assertArrayEquals(Load.SQUARE, cost("COST_SQ"), "a square");
+        assertArrayEquals(Load.MARKED[0], cost("COST_ROW"), "one column");
+        assertArrayEquals(Load.SYNC, cost("COST_SYNC"), "a target of a sync");
+        assertArrayEquals(Load.SYNC_COPIED, cost("COST_SYNCC"), "and copy from frame on one");
+        for (int lean = 0; lean < 2; lean++) {
+            for (int c = 0; c < 3; c++) {
+                assertEquals(Load.MARKED[c][lean], cost("COST_ROW")[lean]
+                        + c * cost("COST_COL")[0], "columns");
+                assertEquals(Load.COUNTED[c][lean], Load.MARKED[c][lean] + cost("COST_CNT")[0],
+                        "counted, or under a cut");
+            }
         }
+        assertEquals(Load.MAPPED, cost("COST_KEY")[0], "a transformation");
+        assertEquals(Load.STEP, cost("COST_STEP")[0], "a step of the sync length");
+        assertEquals(Load.ABSOLUTE, cost("COST_ABS")[0], "an absolute address");
+        assertEquals(Load.MONITOR, cost("COST_MARK")[0], "the monitor's mark");
     }
 
     @Test

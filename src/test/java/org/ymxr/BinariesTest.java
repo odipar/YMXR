@@ -86,7 +86,8 @@ final class BinariesTest {
                 "the bound tune version the core reads");
         assertEquals(PlayerTest.equates(defer, map).get("YMXR_VERSION"), Tune.getWord(core, 18),
                 "the version the player reads");
-        assertEquals(PlayerTest.equates(defer, map).get("YMXR_FIXED"),
+        assertEquals(PlayerTest.equates(defer, map, (flags & Sndh.CORE_MONITOR) != 0)
+                        .get("YMXR_FIXED"),
                 Tune.getWord(core, 20),
                 "the workspace's fixed bytes are the player's");
         assertEquals(flags, Tune.getWord(core, 22), "the flags word");
@@ -213,8 +214,10 @@ final class BinariesTest {
                                 Tune.getWord(core, Sndh.CORE_FLAGS_AT), binary.name());
                         int frame = Tune.getWord(core,
                                 Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT)));
+                        // the raster monitor's ticks of the frame (2.12)
+                        int slot = frame - (monitor ? Sndh.SLOT_MONITOR : 0);
                         assertEquals(frames.computeIfAbsent(pcrel + " " + defer + " " + map,
-                                setting -> frame), frame, binary.name());
+                                setting -> slot), slot, binary.name());
                         assertEquals(0, frame & 1, binary.name() + ": a slot of " + frame);
                         byte[] plain = Binaries.core(monitor, false, pcrel, defer, map,
                                 callbacks);
@@ -1165,6 +1168,16 @@ final class BinariesTest {
             measured.add(Tune.getWord(core, Sndh.CORE_FIXED_AT));
             frames.add(Tune.getWord(core, Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT))));
         }
+        // what the raster monitor adds to the workspace, without the ring and
+        // with it, and to FRAME_MAX
+        measured.add(Tune.getWord(Binaries.core(true, false, true, false, false, false, false),
+                Sndh.CORE_FIXED_AT) - Tune.getWord(plain, Sndh.CORE_FIXED_AT));
+        byte[] watched = Binaries.core(true, false, true, false, false, false, true);
+        measured.add(Tune.getWord(watched, Sndh.CORE_FIXED_AT)
+                - Tune.getWord(twin, Sndh.CORE_FIXED_AT));
+        int slot = Tune.getWord(watched, Sndh.frameAt(Tune.getWord(watched, Sndh.CORE_FLAGS_AT)))
+                - frames.get(0);
+        assertEquals(Sndh.SLOT_MONITOR, slot);
         for (boolean defer : new boolean[] {false, true}) {
             byte[] pcrel = Binaries.core(false, false, true, defer, false, false, true);
             byte[] abs = Binaries.core(false, false, false, defer, false, false, true);
@@ -1174,10 +1187,10 @@ final class BinariesTest {
         }
         assertEquals(measured, figures(fixed.substring(fixed.indexOf("In a buffered core"))),
                 "BINARIES.md 2.2: the ring's block, and the workspace of a buffered core");
-        assertEquals(frames.subList(0, 2),
+        assertEquals(List.of(frames.get(0), frames.get(1), slot),
                 figures(rowOf(binaries, "| 36 | 2 | in a buffered core without the lookup")),
                 "BINARIES.md 2.2: FRAME_MAX without the lookup");
-        assertEquals(frames.subList(2, 6),
+        assertEquals(List.of(frames.get(2), frames.get(3), frames.get(4), frames.get(5), slot),
                 figures(rowOf(binaries, "| 40 | 2 | in a buffered core with the lookup in")),
                 "BINARIES.md 2.2: FRAME_MAX with the lookup in");
         assertEquals(RING_BLOCK, Objects.requireNonNull(PlayerTest.equates().get("BF_RING")),
@@ -1185,8 +1198,8 @@ final class BinariesTest {
         Matcher host = Pattern.compile("by the player's switches and ([\\d,]+) to ([\\d,]+) in a"
                 + " buffered core").matcher(binaries);
         assertTrue(host.find(), "BINARIES.md 5.2 has no workspace of a buffered core");
-        assertEquals(List.of(Collections.min(measured.subList(1, measured.size())),
-                Collections.max(measured.subList(1, measured.size()))),
+        List<Integer> workspaces = measured.subList(1, 1 + settings.length);
+        assertEquals(List.of(Collections.min(workspaces), Collections.max(workspaces)),
                 List.of(Integer.parseInt(host.group(1).replace(",", "")),
                         Integer.parseInt(host.group(2).replace(",", ""))),
                 "BINARIES.md 5.2: the least and the most workspace of a buffered core");

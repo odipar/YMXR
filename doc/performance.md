@@ -157,32 +157,56 @@ emulated 68000. A second measure runs on a cycle-exact machine, and the
 player is built with it: `rmac -dYMXR_PERF=1` puts the raster monitor in
 (`68k/YMXR.S`), and `bin/ymxr-sndh -perf` puts that core in an SNDH file.
 The call paints the background red while its work runs, one scanline to 512
-cycles, and each tick handler paints a separate colour where the beam
-is: effect 0 green, effect 1 blue, effect 2 magenta, effect 3 cyan, four
-colours distinct from the call's red and the bar's yellow, so a reader
-separates every band. A tick's band is a few hundred cycles wide, so each
-handler also adds a count of what its instructions cost, in turns of ten
-cycles, and the next call burns the total off as a yellow bar after its
-work, the register writes among them: the bar leaves every chip write where
-it was and shows what the handlers cost the frame. The call waits for the
-display to start before it paints, since the VBL fires far above the screen
-and an unsynced bar lands in the top border, out of sight; the wait is
-before the red mark, so it is outside the figures, and it is bounded, so a
-call from anywhere runs on. With the switch off, the default, the player is
-byte for byte the player without it.
+cycles, and then burns a yellow bar for the cycles the ticks of the frame
+ahead need, so the red band and the bar together are the load of a frame.
+
+Each tick handler combines a colour with the background where the beam is,
+by an exclusive or at its start, and the same colour again before its end of
+interrupt, which puts the background back: 40 cycles a tick. Over black,
+effect 0 is green, effect 1 blue, effect 2 magenta and effect 3 white; over
+the white of the desktop they are purple, orange, green and black. Over
+those two, over the red band and over the bar, the four are apart from one
+another and from red and yellow. A tick inside another shows the two
+combined.
+
+No tick counts for the bar. The call computes it once a frame, after the
+advance and between the two bands, with the background put back: from each
+running timer's rate, the rows its source has left, and the cycles of a
+tick of its handler (The cycles of a tick on the ST), the interrupt's entry
+and its `rte` among them. The call computes it in 404 cycles where no timer
+runs, and in 4,134 at most over the 18 tunes of the rig's check. The bar
+leaves the 40 cycles of a tick's colour out.
+
+The ticks that come inside the bar make it longer, so the call burns it
+shorter by the share of the CPU the ticks need. For a load of S turns of 32
+cycles that share is S over 4,096, one multiplication: at 50 Hz it is within
+22% of the share the ticks need, which is 3% of the bar at most at a load of
+a tenth of the frame. At another rate R the share is 50/R of that.
+
+The call waits for the display to start before it paints, since the VBL
+fires far above the screen and an unsynced bar lands in the top border, out
+of sight; the wait is before the red mark, so it is outside the figures, and
+it is bounded, so a call from anywhere runs on. The wait and the bar repeat
+instructions of 4 and 8 cycles, so a tick that comes in one starts at most 8
+cycles late. With the switch off, the default, the player is byte for byte
+the player without it.
 
 `ym/cost.sh` builds a program with that core, runs it under Hatari tracing
 the writes to the background, and `ym/cost.py` reads every call's span back:
-the red mark to the yellow one is the call's work, less each tick band
-inside it, and the yellow to the write that puts the desktop's colour back
-is the bar. What the method leaves out: the ticks' counts are estimates,
-each a path's cycles rounded to a turn of ten and so within 4 cycles of what
-A tick measures below; what a tick costs beyond its handler, the 44 cycles
-of the interrupt's entry and the 20 of its `rte`, falls where the tick
-landed, inside the call's work where it landed there and left out where it
-did not; a tick that lands inside the bar is counted in the next call's; and
-the wait moves the call's writes in time, which is why the monitor is a
-build for reading a run rather than one to play a tune with.
+the red mark to the write that puts the background back is the call's work,
+less each tick band inside it, and the yellow mark to the next such write
+is the bar. What the method leaves out: what a tick costs beyond its band,
+the 44 cycles of the interrupt's entry and the 20 of its `rte`, falls where
+the tick landed, inside the call's work where it landed there; and the wait
+moves the call's writes in time, which is why the monitor is a build for
+reading a run rather than one to play a tune with.
+
+The bar is an estimate in three cases: a source that plays once and starts
+past row 0 counts from row 0, one with a marker before its last row counts
+to the last row, and the frame of a deferred start's switch counts at the
+rate before it. Outside the last case, the rig compares each bar with the
+ticks that then come (`-onlybars`), and finds it within a tick of each
+effect and 72 cycles, the 22% aside.
 
 A call writes the row the call before it read, and reads the next once its
 writes are made (68k/YMXR.S), so a row's refill comes after that row's
@@ -853,13 +877,8 @@ second, 1,440 cycles a frame. A handler of two columns saves twice that a
 tick and one of three three times, since each column is a read and a step;
 the counted handler saves the same 12 as the general one.
 
-The raster monitor reads this build as it reads the others, and the bar
-it burns for the ticks is the figure that moves. Under Hatari over 420
-calls of Turrican - world 4-3 on a `-perf-abs` core, against the same run
-on the core the tools choose: the call costs 1,531 cycles on average
-against 1,532, and a tick 156 against 144, so the bar is 2.47 lines on
-average and 32.00 at most against 2.24 and 28.87. `ym/cost.py` reads the
-colour writes back.
+The raster monitor's bar is longer on this build by the same 12 cycles a
+column of a tick (The cycles of a tick on the ST).
 
 A start writes the place it patches behind level 7, so that a tick reads
 a handler once it is made, and in the player as it is the arithmetic
@@ -930,7 +949,7 @@ sync length of 1. These add to a tick:
 |---|---|
 | a step of the sync length past the first | 64 |
 | a transformation | 24 |
-| the raster monitor | 96 |
+| the raster monitor | 40 |
 | a column read through an absolute address | 12 |
 
 A source of one row, a square, and copy from frame on a target of a sync

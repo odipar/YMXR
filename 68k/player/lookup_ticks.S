@@ -9,10 +9,9 @@
 ; page[k + 128] is page[k] with bit 7 set, preserving the marker in N.
 ; Counted sources end on the place of their last row.
 ;
-; Each kind branches to one halt per effect, through a bra.w after its
-; loop that the loop word reaches where the source plays once: the
-; general halt, or LHALT under the monitor for lookup-cycle counts. The
-; key write's source operand is the place at +8, as in TICK.
+; Each kind branches to the general handler's halt of its effect, through
+; a bra.w after its loop that the loop word reaches where the source plays
+; once. The key write's source operand is the place at +8, as in TICK.
                 .macro  LKEY    name,ptr,at,page
                 .if     YMXR_PCREL
 \{name}_\{ptr}: move.b  \{name}_\{at}(pc),($12345678).l ; +2 the place,
@@ -33,6 +32,7 @@
 
 ; The general and the counted lookup instance of one column.
                 .macro  TICKL   name,counted,page,halt,eoi,eoir,ctrl,keep,ier,bit,colour,inst
+                COST    COST_ROW+COST_ABS+COST_KEY+(\counted*COST_CNT)
 \name:
                 MARK    \colour
 \{name}_row:    move.b  #8,YM_SELECT.w          ; +3: the target register
@@ -52,7 +52,7 @@
                 .else
                 addq.l  #1,($12345678).l
                 .endif
-                COUNT   PERF_ON,PERF_DROP
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -64,7 +64,7 @@
                 .else                           ; place's address
 \{name}_loop:   move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
-                PASSEND \inst,\eoi,\eoir,\{name}_x2,PERF_LOOP
+                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x2
 \{name}_halt:   bra.w   \halt                   ; a source that plays once
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst
@@ -75,6 +75,7 @@
 ; transformation; all other columns follow TICKW unchanged (SPEC.md
 ; 1.10.1).
                 .macro  TICKWL  name,columns,counted,look,page,halt,eoi,eoir,ctrl,keep,ier,bit,colour,inst
+                COST    COST_ROW+((\columns-1)*COST_COL)+(\columns*COST_ABS)+COST_KEY+(\counted*COST_CNT)
 \name:
                 MARK    \colour
 \{name}_sel1:   move.b  #8,YM_SELECT.w          ; +3: the first register
@@ -119,7 +120,7 @@
 \{name}_step3:  addq.l  #1,($12345678).l
                 .endif
                 .endif
-                COUNT   PERF_ON,PERF_DROP
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -138,7 +139,7 @@
 \{name}_loop3:  move.l  #0,($12345678).l
                 .endif
                 .endif
-                PASSEND \inst,\eoi,\eoir,\{name}_x2,PERF_LOOP
+                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x2
 \{name}_halt:   bra.w   \halt
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst
@@ -154,15 +155,7 @@
 ; it, has its displacement word on \page modulo 256, so the page byte
 ; selects a page and the key indexes it.
                 .macro  LPAD    key,page
-                ds.b    (\page-(*+\key))&255
-                .endm
-
-; Halt a lookup instance at the end of a source, of the effect whose
-; installer is \inst.
-                .macro  LHALT   name,eoi,eoir,ctrl,keep,ier,bit,inst
-\name:          andi.b  #\keep,\ctrl.w
-                move.b  #255-(1<<\bit),(\ier+4).w
-                PASSEND \inst,\eoi,\eoir,\{name}_x1,PERF_STOP
+                ds.b    (\page-(*+COSTW+\key))&255
                 .endm
 
 ; Link the instances of a lookup kind the player has at init, in bank d6,
@@ -371,7 +364,7 @@ KD_SIZE         equ     32
 ; instance of each kind: the monitor's mark, the select's write, then the
 ; writes of the columns before the key's, then the key's write. rmac
 ; places an instance by these before it has assembled one.
-LOOK_MK         equ     10*YMXR_PERF            ; the monitor's mark
+LOOK_MK         equ     6*YMXR_PERF             ; the monitor's mark
 LOOK_KW         equ     10-(2*YMXR_PCREL)       ; the key's write
 LOOK_RD         equ     8-(2*YMXR_PCREL)        ; a column's read
 KEY_LK          equ     LOOK_MK+6+LOOK_KW+2
@@ -386,14 +379,15 @@ KEY_LG          equ     KEY_LB
 KEY_LH          equ     KEY_LV
 LOOK_KINDS      equ     10
 ; The step between the effects' references modulo 256, the size of a
-; marked instance of three columns: the gap before each instance puts its
+; marked instance of three columns, with the monitor the word of its
+; cycles among them (ticks.S, COST): the gap before each instance puts its
 ; page read e * LOOK_STRIDE past effect 0's modulo 256, matching effect
 ; e's pages. A step of 128 puts two effects on one residue, so such an
 ; instance has two bytes after its last instruction where its code is
 ; 128 bytes (TICKWL). With the deferred start in a buffered core, the
 ; loop's path ends in a bra.w to the pass tail (ticks.S, PASSEND) in
 ; place of an end of interrupt and an rte.
-LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(42*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)))
+LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(20*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)))
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2
                 .else

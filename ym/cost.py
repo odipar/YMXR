@@ -2,13 +2,14 @@
 """The play call's cost, out of a raster monitor run's palette writes.
 
 A player with the monitor in (68k/YMXR.S, YMXR_PERF) paints the
-background red while a call's work runs and yellow while it burns the
-timers' counted cost, and each tick handler paints a separate colour and
-puts back what was there before it. This reads a Hatari trace of the writes
-to the background back: the red mark to the yellow one is the call's
-work, less every tick band inside it, and the yellow to the write that
-puts the desktop's colour back is the bar. doc/performance.md has the
-figures and the method.
+background red while a call's work runs, puts the desktop's colour back
+while it computes the load of the frame ahead, and paints it yellow for
+that load, the bar. Each tick handler combines a colour with the
+background by an exclusive or, and the same one again at its end. This
+reads a Hatari trace of the writes to the background back: the red mark to
+the desktop's colour is the call's work, less every tick band inside it,
+and the yellow mark to the desktop's colour is the bar, the ticks inside it
+among its cycles. doc/performance.md has the figures and the method.
 
     ym/cost.py trace.txt
 """
@@ -18,8 +19,8 @@ import sys
 FRAME = 160256                  # a PAL frame of an ST, in cycles
 LINE = 512                      # a scanline
 WORK = 0x700                    # the call's work
-BAR = 0x770                     # the timers' bar
-TICKS = (0x070, 0x007, 0x707, 0x077)
+BAR = 0x770                     # the load of the frame ahead
+TICKS = (0x473, 0x047, 0x707, 0x777)    # combined with the background
 WRITE = re.compile(r"write col addr=ff8240 col=(\w+) video_cyc_w=(\d+).*pc=([0-9a-f]+)")
 ROM = 0xE00000
 
@@ -42,14 +43,15 @@ def span(at, to):
 
 
 def bands(writes, at, under):
-    """The tick bands from writes[at] on, while they nest under a mark of
-    colour under: (the cycles each band's tick cost, the cycles the
-    outermost bands took together, the write the nesting ends at). A tick
-    marks its colour and puts back the colour it found, so a write of the
-    colour under the top of the nest closes one band."""
+    """The tick bands from writes[at] on, over the colour under: (the
+    cycles each band's tick cost, the cycles the outermost bands took
+    together, the write the bands end at). A tick combines its colour with
+    the one it finds and puts that one back, so a write of the colour under
+    the top of the nest closes one band."""
     own, whole, nest = [], 0, []
     while at < len(writes):
         colour, now = writes[at]
+        top = nest[-1][0] if nest else under
         if nest and colour == (nest[-2][0] if len(nest) > 1 else under):
             _, began, inner = nest.pop()
             took = span(began, now)
@@ -58,11 +60,10 @@ def bands(writes, at, under):
                 nest[-1][2] += took
             else:
                 whole += took            # an outermost band, whole
-        elif colour in TICKS and (nest or (at + 1 < len(writes)
-                                           and writes[at + 1][0] == under)):
+        elif colour ^ top in TICKS:
             nest.append([colour, now, 0])
         else:
-            break                        # the mark this nest is under is over
+            break                        # the colour the bands are over ends
         at += 1
     return own, whole, at
 
@@ -77,13 +78,17 @@ def spans(writes):
         if colour != WORK:
             continue
         own, inside, at = bands(writes, at, WORK)
+        if at == len(writes):
+            break
+        desktop, closed = writes[at]
+        ticks += own
+        own, _, at = bands(writes, at + 1, desktop)
         if at == len(writes) or writes[at][0] != BAR:
             continue                    # no yellow mark: no call to measure
         ticks += own
-        whole = span(opened, writes[at][1])
+        whole = span(opened, closed)
         burnt = writes[at][1]
-        at += 1
-        own, _, at = bands(writes, at, BAR)
+        own, _, at = bands(writes, at + 1, BAR)
         ticks += own
         if whole < FRAME // 2:          # a span over a stop is no call
             work.append(whole - inside)

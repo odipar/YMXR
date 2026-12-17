@@ -1,5 +1,5 @@
 ; ticks.S - the macros of the tick handlers (SPEC.md 5): a timer claimed
-; and released, the raster monitor's mark and count, each shape of
+; and released, the raster monitor's marks and waits, each shape of
 ; handler, the hook of a deferred start and the installer that performs
 ; it. init.S, stop.S, handlers.S and lookup_checks.S expand them.
 
@@ -170,29 +170,65 @@
                 .endif
                 .endm
 
-; The monitor's mark: the background kept on the stack and this handler's
-; colour written.
+; The monitor's mark: this handler's colour on the background by an
+; exclusive or, 20 cycles.
                 .macro  MARK    colour
                 .if     YMXR_PERF
-                move.w  PERF_COLOUR.w,-(sp)
-                move.w  #\colour,PERF_COLOUR.w
+                eori.w  #\colour,PERF_COLOUR.w
                 .endif
                 .endm
 
-; The other end of a mark: this tick's cost counted, in turns of ten
-; cycles, and the background put back. The path's cycles are its kind's
-; figure, the end of interrupt every path writes, and the level the two
-; that write a row's value drop. It is after the write the tick
-; makes and before the end of interrupt, so a nested tick of a higher
-; timer marks and unmarks inside it.
-                .macro  COUNT   cycles,drop
+; The other end of a mark: the same exclusive or, which puts the
+; background back. It is after the write the tick makes and before the end
+; of interrupt, so a nested tick of a higher timer marks and unmarks
+; inside it.
+                .macro  UNMARK  colour
+                MARK    \colour
+                .endm
+
+; The word before a handler's first byte, COSTW bytes: the cycles of a
+; tick of it in the player without the monitor (equates.S), which the play
+; call reads through the timer's vector (load.S). Bit 15 marks a handler
+; of a target of a sync, whose cycles rise with the sync length.
+                .macro  COST    cycles
                 .if     YMXR_PERF
-                move.l  a0,-(sp)
-                lea     ymxr_perf_acc(pc),a0
-                add.w   #(\cycles+\drop+PERF_END+5)/10,(a0)
-                movea.l (sp)+,a0
-                move.w  (sp)+,PERF_COLOUR.w
+                dc.w    \cycles
                 .endif
+                .endm
+
+; The monitor's two waits. Every instruction a wait repeats is 4 or 8
+; cycles, so a tick that comes in one starts at most 8 cycles late: a
+; jmp (an) closes the loop, where a branch that branches is 10 cycles and
+; a dbra 10 or 14.
+;
+; The wait for the display: the low byte of the video address counter
+; moves while the chip fetches pixels, and PERF_SYNC turns of 36 cycles
+; end the wait where the counter stays still. d0, d1, a1 and a2
+; clobbered.
+                .macro  BEAM
+                lea     PERF_BEAM.w,a1
+                lea     .turn\~(pc),a2
+                move.w  #PERF_SYNC,d1
+                move.b  (a1),d0
+.turn\~:        cmp.b   (a1),d0
+                bne.s   .shown\~
+                subq.w  #1,d1
+                bmi.s   .shown\~
+                jmp     (a2)
+.shown\~:
+                .endm
+
+; The bar: d0.w turns of 32 cycles, none where d0 is 0 or below. d0 and
+; a1 clobbered.
+                .macro  BURN
+                lea     .turn\~(pc),a1
+.turn\~:        subq.w  #1,d0
+                bmi.s   .burnt\~
+                nop
+                nop
+                nop
+                jmp     (a1)
+.burnt\~:
                 .endm
 
 ; The end of a handler's path: an rte, and with callbacks four bytes after
@@ -205,24 +241,23 @@
                 .endif
                 .endm
 
-; The end of a path that ends a pass, the loop's or the halt's, which
-; COUNT counts as \cycles. With the deferred start in a buffered core, a
-; branch to the pass tail of the effect \inst in this bank, the general
-; handler's (TICK), which adds 1 to the effect's pass count before its
-; end of interrupt, so ymxr_ptailn reads whether the tick that ends the
-; running pass has come (buffer.S). A label of the second bank is past
-; ymxr_bank1, and the handlers of the first come before it. Otherwise
-; the end of interrupt, and the rte at \at.
-                .macro  PASSEND inst,eoi,eoir,at,cycles
+; The end of a path that ends a pass, the loop's or the halt's. With the
+; deferred start in a buffered core, a branch to the pass tail of the
+; effect \inst in this bank, the general handler's (TICK), which adds 1
+; to the effect's pass count before its end of interrupt, so ymxr_ptailn
+; reads whether the tick that ends the running pass has come (buffer.S).
+; A label of the second bank is past ymxr_bank1, and the handlers of the
+; first come before it. Otherwise the end of interrupt, and the rte at
+; \at.
+                .macro  PASSEND inst,colour,eoi,eoir,at
+                UNMARK  \colour
                 .if     YMXR_BUFFERED&YMXR_DEFER
-                COUNT   \cycles+PERF_PASS,PERF_DROP
                 .if     ^^defined ymxr_bank1
                 bra.w   \{inst}_pass1
                 .else
                 bra.w   \{inst}_pass0
                 .endif
                 .else
-                COUNT   \cycles,0
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -241,6 +276,7 @@
 ; source plays once (TICK_ONCEW), and the move's first word where it
 ; repeats (LOOPW).
                 .macro  TICK    name,eoi,eoir,ctrl,keep,ier,bit,colour,inst
+                COST    COST_ROW+COST_ABS
 \name:
                 MARK    \colour
 \{name}_row:    move.b  #8,YM_SELECT.w          ; +3: the target register
@@ -259,7 +295,7 @@
                 .else
                 addq.l  #1,($12345678).l        ; +2: the place, stepped
                 .endif
-                COUNT   PERF_ON,PERF_DROP
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -272,12 +308,12 @@
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
                 .if     YMXR_BUFFERED&YMXR_DEFER
-                COUNT   PERF_LOOP+PERF_PASS,PERF_DROP
+                UNMARK  \colour
                 bra.w   \{name}_pass            ; as every kind's (PASSEND)
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w ; and the latched tick
                                                 ; dropped, as below
-                COUNT   PERF_STOP+PERF_PASS,PERF_DROP
+                UNMARK  \colour
 ; The effect's pass tail in this bank, which the halt above and every
 ; other handler of the effect reach at the end of a pass (PASSEND): the
 ; level dropped as the step's path drops it, where init writes the drop
@@ -307,7 +343,7 @@
                 .endif
                 RETURN  \{name}_x2
                 .else
-                COUNT   PERF_LOOP,0
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -319,7 +355,7 @@
 ; read a place past the source's last row. The row that stops an effect
 ; drops it the same way (EFFECT, .stop).
                 move.b  #255-(1<<\bit),(\ier+4).w
-                COUNT   PERF_STOP,0
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -351,6 +387,7 @@
 ; patching reads are between a branch and its target, and a label ends
 ; the run a local one belongs to.
                 .macro  TICKC   name,eoi,eoir,ctrl,keep,ier,bit,colour,inst
+                COST    COST_ROW+COST_ABS+COST_CNT
 \name:
                 MARK    \colour
 \{name}_row:    move.b  #8,YM_SELECT.w          ; +3: the target register
@@ -370,7 +407,7 @@
                 .else
                 addq.l  #1,($12345678).l
                 .endif
-                COUNT   PERF_ON,PERF_DROP
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -384,10 +421,10 @@
                 .else                           ; place's address
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
-                PASSEND \inst,\eoi,\eoir,\{name}_x2,PERF_LOOP
+                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x2
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
-                PASSEND \inst,\eoi,\eoir,\{name}_x3,PERF_STOP
+                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x3
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
@@ -511,6 +548,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_c1:     move.l  #$01000000,YM_SELECT.w  ; +2: the coarse register, its 0
                 NOPS    SYNC_STEP2
 \{name}_first:  bra.w   \{name}_w3              ; +2: the sync length's
+                COST    $8000+COST_SYNC+(2*COST_ABS)
 \name:
                 MARK    \colour
 \{name}_sel1:   bra.s   \{name}_ptr1
@@ -535,6 +573,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 dc.w    0
                 .endif
                 .else
+                COST    COST_ROW+((\columns-1)*COST_COL)+(\columns*COST_ABS)+(\counted*COST_CNT)
 \name:
                 MARK    \colour
 \{name}_sel1:   move.b  #8,YM_SELECT.w          ; +3: the first register
@@ -578,7 +617,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_step3:  addq.l  #1,($12345678).l
                 .endif
                 .endif
-                COUNT   PERF_ON,PERF_DROP
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
 \{name}_eoi:    move.b  #\eoi,\eoir.w
                 .endif
@@ -600,10 +639,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_loop3:  move.l  #0,($12345678).l
                 .endif
                 .endif
-\{name}_lend:   PASSEND \inst,\eoi,\eoir,\{name}_x2,PERF_LOOP
+\{name}_lend:   PASSEND \inst,\colour,\eoi,\eoir,\{name}_x2
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w
-                PASSEND \inst,\eoi,\eoir,\{name}_x3,PERF_STOP
+                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x3
                 .if     YMXR_DEFER
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
@@ -621,6 +660,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; and bit 7 tells them apart, the last row of a source being its marker
 ; (3.2). A source of any other shape runs the handler above.
                 .macro  SQUARE  name,eoi,eoir,colour,inst
+                COST    COST_SQ
 \name:
                 MARK    \colour
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
@@ -638,7 +678,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_ptest:  bmi.s   \{name}_after
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
                 .endif
-\{name}_after:  COUNT   PERF_SQ+PERF_PASSI,PERF_DROP
+\{name}_after:  UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -665,6 +705,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; select, and the source's shape picks the handler where the register
 ; does not.
                 .macro  ONEROW  name,eoi,eoir,colour,inst
+                COST    COST_ONE
 \name:
                 MARK    \colour
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
@@ -674,9 +715,9 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 move.w  #$2500,sr
                 .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
-                PASSEND \inst,\eoi,\eoir,\{name}_x1,PERF_ONEROW+PERF_DROP
+                PASSEND \inst,\colour,\eoi,\eoir,\{name}_x1
                 .else
-                COUNT   PERF_ONEROW,PERF_DROP
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -750,7 +791,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; clear, the count, the armed handler and the select. The tick runs at
 ; the timer's level, so no tick of the other timer of a shared control
 ; register lands between the read and the write of it.
-                .macro  INSTALL name,ctrl,data,keep,ier,bit,shift,shared,vector,eoi,eoir
+                .macro  INSTALL name,ctrl,data,keep,ier,bit,shift,shared,vector,eoi,eoir,colour
 \name:
                 .if     YMXR_BUFFERED
 ; The effect's pass count to 0, the start's (PASSEND); init writes its
@@ -783,7 +824,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_sel:    move.b  #0,\ctrl.w              ; +3: the select
                 .endif
 \{name}_rest:
-                COUNT   PERF_SWITCH,0
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif

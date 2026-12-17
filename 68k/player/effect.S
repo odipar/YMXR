@@ -60,6 +60,10 @@
 ; level copied for a reset; FX_USE selects the armed bank's prepared page.
                 .if     YMXR_DEFER
                 .macro  COPYARM rec
+                .if     YMXR_PERF
+                move.b  FX_LOADA(\rec),FX_LOADN(\rec)
+                sf      FX_LOADA(\rec)
+                .endif
                 move.b  FX_SHAPE+ARMOFF(\rec),FX_SHAPE(\rec)
                 move.l  FX_FIRST+ARMOFF(\rec),FX_FIRST(\rec)
                 move.l  FX_FIRST2+ARMOFF(\rec),FX_FIRST2(\rec)
@@ -160,6 +164,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; select as it is, which ends the list of recuts with the select the list
 ; resolves (buffer.S, ymxr_mtakes); with the deferred start ymxr_banchor
 ; tests them after the anchor's test of the control byte.
+                .if     YMXR_PERF
+                move.b  d1,\fx+FX_LOADN(a0)     ; the load's (load.S)
+                .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 lea     \fx(a0),a3              ; the anchor of a start at
                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
@@ -733,6 +740,9 @@ q\{ct}:         bra.w   \{tick}_done
 ; leaves the timer as it is; on a stopped timer it is a start at the
 ; frame. d1 the source.
 \{tick}_defer:  move.w  d1,d3
+                .if     YMXR_PERF
+                move.b  d1,\fx+FX_LOADA(a0)     ; the load's (load.S)
+                .endif
                 .if     YMXR_MAP
                 DREAD   \cm                     ; the mapping column, the
                 bpl.s   .amap\~                 ; kept mapping where the row
@@ -816,6 +826,12 @@ q\{ct}:         bra.w   \{tick}_done
                 READ    \cn
                 tst.b   d2
                 bpl.s   .live\~
+                .if     YMXR_PERF
+                btst    #5,d2                   ; the place's reset without a
+                beq.s   .loaded\~               ; start: the load's (load.S)
+                move.b  \fx+FX_LOADS(a0),\fx+FX_LOADN(a0)
+.loaded\~:
+                .endif
                 btst    #6,d2
                 beq.s   .set\~
 ; the timer's reset: stopped above, the count, then the select. Bit 4

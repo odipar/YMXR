@@ -40,7 +40,7 @@ var (
 const (
 	LoadStep     = 64
 	LoadMapped   = 24
-	LoadMonitor  = 96
+	LoadMonitor  = 40
 	LoadAbsolute = 12
 )
 

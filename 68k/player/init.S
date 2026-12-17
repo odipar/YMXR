@@ -37,6 +37,21 @@ YMXR_init:
                 adda.l  TF_IMAGE(a0),a2
                 move.l  a2,WS_IMAGE(a6)
                 move.b  TF_EFFECTS(a0),WS_EFFECTS(a6)
+                .if     YMXR_PERF
+; A frame's length in eighths of an MFP cycle (load.S): 8 times MFP_CLOCK
+; over the tune's rate, a long over a word in two divisions, the low word
+; of the first 0.
+                move.w  TF_RATE(a0),d1
+                move.l  #(8*MFP_CLOCK)>>16,d2
+                divu    d1,d2
+                move.w  d2,WS_LOADF(a6)
+                clr.w   d2
+                divu    d1,d2
+                move.w  d2,WS_LOADF+2(a6)
+                .if     ((8*MFP_CLOCK)&$FFFF)<>0
+                .error  "8 times MFP_CLOCK has a low word"
+                .endif
+                .endif
                 .if     YMXR_DEFER=0
                 btst    #4,WS_EFFECTS(a6)       ; a tune that defers a start
                 bne     .bad6                   ; needs a core with them
@@ -635,9 +650,8 @@ YMXR_init:
 ; (ymxr_ends): each installer the player keeps, an effect's where it
 ; keeps its deferred start, laid out for a control register of one timer
 ; on effects 0 and 2 and for a shared one on effects 1 and 3 (ticks.S,
-; INSTALL); the monitor's halts of the lookup instances; and the four
-; handlers of copy from frame.
-                .if     YMXR_CALLBACKS&(YMXR_DEFER|(YMXR_MAP&YMXR_PERF))
+; INSTALL); and the four handlers of copy from frame.
+                .if     YMXR_CALLBACKS&YMXR_DEFER
                 PIECE   effects_10
                 .endif
                 .if     YMXR_CALLBACKS&YMXR_DEFER
@@ -659,18 +673,7 @@ YMXR_init:
                 cmp.w   #4,d2
                 bne.s   .xinst
                 .endif
-                .if     YMXR_CALLBACKS&YMXR_MAP&YMXR_PERF&((YMXR_BUFFERED&YMXR_DEFER)=0)
-                lea     ymxr_tick0(pc),a5       ; the halts are past the
-                adda.w  #ymxr_lhalt0-ymxr_tick0,a5 ; reach of a displacement
-                moveq   #0,d2
-.xhalt:         bsr     ymxr_ends
-                dc.w    LHALT_X1,0
-                lea     LHALT_SIZE(a5),a5
-                addq.w  #1,d2
-                cmp.w   #4,d2
-                bne.s   .xhalt
-                .endif
-                .if     YMXR_CALLBACKS&(YMXR_DEFER|(YMXR_MAP&YMXR_PERF))
+                .if     YMXR_CALLBACKS&YMXR_DEFER
                 ENDPIECE effects_10
                 .endif
                 .if     YMXR_CALLBACKS&YMXR_MAP
