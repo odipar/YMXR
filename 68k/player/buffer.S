@@ -1353,6 +1353,19 @@ ymxr_mtakes:    btst    #5,FX_MARK(a3)          ; MARK_LATE
 .end:           clr.b   FX_MARK(a3)
                 rts
 
+; The first row of a following of MARK_LOOP, for a reader of the record
+; a3, \mark its FX_MARK: FX_FROM the value of FX_FIRST, which the start
+; wrote after its mark, and FX_FSTOP below 0, so ymxr_mrows scans a source
+; for its marker. Every other mark leaves the two as they are. Every
+; register kept.
+                .macro  MLFIRST mark
+                cmp.b   #MARK_LOOP,\mark
+                bne.s   .f\~
+                move.l  FX_FIRST(a3),FX_FROM(a3)
+                st      FX_FSTOP(a3)
+.f\~:
+                .endm
+
 ; The timer of the record a3 at the play call of frame r, the frame being
 ; prepared, d0.b the row's flags. With the lookup a list resolves first
 ; (ymxr_bres). A following of FX_MARK 1 counts from frame s, FX_FSTART s
@@ -1396,12 +1409,9 @@ ymxr_mat:       move.b  d0,d7                   ; the flags
                 beq.w   .back
 .m:
                 .endif
+                MLFIRST d0
                 move.l  FX_FIRST(a3),d1
-                cmp.b   #MARK_LOOP,d0           ; the first reader of a start
-                bne.s   .from                   ; of a source that loops: its
-                move.l  d1,FX_FROM(a3)          ; first row, and no stop row
-                st      FX_FSTOP(a3)            ; yet (ymxr_mrows)
-.from:          cmp.l   FX_FROM(a3),d1
+                cmp.l   FX_FROM(a3),d1
                 bne.w   .off                    ; another source's start
                 cmp.b   #MARK_STOP,d0
                 beq.w   .stopped
@@ -1706,16 +1716,17 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
                 cmp.b   #MARK_LROW,FX_MARK(a3)
                 beq.s   .derive
                 cmp.b   #MARK_LOOP,FX_MARK(a3)
-                beq.s   .derive
-                cmp.b   #1,FX_MARK(a3)
+                bne.s   .one
+                move.l  FX_FIRST(a3),FX_FROM(a3)    ; the first row (MLFIRST)
+                st      FX_FSTOP(a3)
+                bra.s   .derive
+.one:           cmp.b   #1,FX_MARK(a3)
                 bne.s   .back
 .derive:        movem.l d0-d1/d5-d6/a1,-(sp)
-                cmp.b   #MARK_LOOP,FX_MARK(a3)
-                beq.s   .first
                 move.l  FX_FROM(a3),d0
                 cmp.l   FX_FIRST(a3),d0
                 bne.s   .out                    ; another source's start
-.first:         move.l  FX_FSTART(a3),d0
+                move.l  FX_FSTART(a3),d0
                 subq.l  #1,d0
                 move.l  d0,FX_AS(a3)
                 cmp.b   #MARK_LOOP,FX_MARK(a3)
@@ -1723,7 +1734,7 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
                 cmp.b   #1,FX_MARK(a3)
                 beq.s   .start
                 move.l  FX_FPH(a3),FX_AO(a3)
-                bsr.s   ymxr_mrow1
+                bsr.w   ymxr_mrow1
                 bra.s   .set
 .start:         bsr.w   ymxr_mrate              ; FX_T
                 clr.l   FX_AO(a3)
@@ -1753,12 +1764,11 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
 ; start, a stopped timer and a following of 65,536 frames or more leave
 ; FX_MARK 0. Every register but d0, d1, d4, d5, a4 and a5 kept.
 ymxr_mrecut:    movem.l d2-d3/d6/a1,-(sp)
-                cmp.b   #MARK_LOOP,FX_MARK(a3)
-                beq.s   .base
+                MLFIRST FX_MARK(a3)
                 move.l  FX_FIRST(a3),d0
                 cmp.l   FX_FROM(a3),d0
                 bne.w   .off                    ; another source's start
-.base:         movea.l WS_TUNE(a0),a4
+                movea.l WS_TUNE(a0),a4
                 adda.l  TF_CUTS(a4),a4
                 move.l  FX_ROWS(a3),d6          ; R - 1, the last row under
                 subq.l  #1,d6                   ; cut 0
@@ -1865,7 +1875,6 @@ ymxr_mrecut:    movem.l d2-d3/d6/a1,-(sp)
                 sub.l   d3,d6                   ; J less 1
                 not.l   d6
                 move.l  d6,FX_FSTOP(a3)         ; -J
-                move.l  FX_FIRST(a3),FX_FROM(a3)
                 not.l   d3
                 move.l  d3,FX_RLIM(a3)
                 st      FX_AOK(a3)
