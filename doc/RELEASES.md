@@ -40,6 +40,120 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.41.0, 2026-12-18
+
+<https://github.com/odipar/YMXR/releases/tag/v0.41.0>, built from the
+commit tagged `v0.41.0`.
+
+The buffered core plays as the player without the ring in seven cases
+where 0.40.0 played otherwise, each found by the rig (#473):
+
+- After a source that loops, a start of a source that plays once under
+  a cut, on a row that leaves the place as it is, follows the place of
+  the loop: s12, the probe the tools of 0.40.0 warned of.
+- A deferred start that play makes on a row that leaves timerReset clear
+  keeps the running timer's phase. The model of 0.40.0 put the switch at
+  the call, and each later tick came up to G before the model's.
+- A row that writes a count or a select while a deferred start is
+  pending moves the predicted switch, and after it the timer runs at the
+  start's count until a later row writes one.
+- A recut after a deferred start through a transformation reads the
+  page of that transformation: on a probe 0.40.0 wrote 252 to R8 where
+  the plain player writes 7.
+- A deferred start after the halt of a source that a deferred switch
+  started moves the model's anchor off the halted source.
+- A deferred start plays after a start at the frame or a stop that
+  dropped a pending one, where 0.40.0 left the timer stopped.
+- A switch within G of the play call starts the timer at the call, on
+  the count it reloads, as a timeout at the call leaves it.
+
+buffered.md defines the timing that differs between the two players and
+SPEC.md 4.2.1 allows: a tick between the two points of a timer write can
+change by one the count of that timer's ticks before its next write.
+SPEC.md 4.4 allows a row's frame values before or after its register
+writes, the order of the buffered player with copy from frame.
+BINARIES.md 2.12 bounds G below 31 times the shortest timer period of a
+tune: at 32 ticks to an event, the play call leaves out the timer's
+reload or the installer's writes.
+
+The advance costs less. A start writes its mark and its frame alone, and
+its first row inline; the arming of a deferred start reads a table of
+four words in place of a multiplication and saves fewer registers; a
+tick that ends a pass counts it only where the tune defers a start, and
+in a linked core only on an effect whose rows defer one. Under `-split
+-defer -map` five of the seven tunes of the kit are within the bound of
+the two calls together, and `deferred` and `cuts` within its tolerance,
+84 and 90 cycles past it on average (performance.md). On the core
+without the lookup `deferred` is 126 cycles past the bound on average,
+26 past the tolerance. In the buffered cores with the lookup the gap
+before the first lookup instance of each bank is 0 bytes, so more of the
+reach is left for sources, pages and a host's callbacks.
+
+The raster monitor's yellow bar is the load of the ticks of the frame.
+Once a frame the play call computes it from each running timer's rate,
+the rows its source has left and the cycles of a tick of its handler, a
+word before each handler: 404 cycles where no timer runs and 4,134 at
+most over 18 tunes, between the red band and the bar, so neither has
+those cycles in it. In three runs whose ticks write 1, 2 or 3 registers,
+the bar in Hatari is 2,293, 3,081 and 3,869 cycles on average, where
+0.40.0's was about 1,530 in each. A tick's colour is two exclusive ors
+with the background, 40 cycles where it was 96. With the monitor a slot
+of a buffered core is 8 bytes more, and the workspace 52 bytes more, 68
+in a buffered core.
+
+An exported program:
+
+- ends two four-row tunes at `-r8` after 8 rows, where 0.40.0 played on;
+- lists each subtune by name where a title has `HDNS` or `!#SN` at an
+  even offset;
+- keeps a digit typed before a subtune's end, and starts its subtune
+  once the pause runs out;
+- waits half a second for a second digit at each rate, where 0.40.0
+  waited 25 rows;
+- plays a tune from a clock of its rate alone: a 50 Hz tune whose
+  effects claim Timer C plays from Timer D on a monochrome display,
+  where 0.40.0 played it from the VBL at 71 rows a second; one whose
+  effects claim Timers C and D, or one exported with `-vbl` or
+  `-perf`, shows a message there;
+- passes each byte of the keyboard to TOS, so a key released while it
+  plays is up after it, and turns the key click off while it plays.
+
+The tools:
+
+- `ymxs-to-ymxr` writes a count or a prescaler that a change sets after
+  a deferred start, where 0.40.0 left it out and the timer ran at the
+  start's rate to the next row that set one.
+- Each tool that writes an SNDH file or a program warns where the ticks
+  leave the play call less than 6,656 cycles of an 8 MHz ST; the file
+  and the exit are as without the warning.
+- `ymxr-prg` makes the warning of the ticks from an SNDH input as from
+  tune files, and `ymxr-sndh`, `ymxs-to-sndh` and `ymxs-to-prg` make it
+  from the file they wrote.
+- The tools read a CSV file that a spreadsheet saved, and a CSV or JSON
+  file with a byte order mark at its start, through YMXS 0.14.1.
+
+A link writes 0, the table's first byte, in the table of the handlers of
+a target of a sync for each handler it leaves out, a `zero` line of the
+library (LINKER.md). It moved such an entry to the next byte it keeps.
+On `sync-volume`, linked with the raster monitor and absolute
+addressing, that byte was the label of the lookup handler effect 1 runs,
+and the player made a sync of voice A at a start of effect 1: five
+writes of R0 and R1 more than the player makes unlinked.
+
+The 32 cores without the ring and without the raster monitor are the
+bytes of 0.40.0. The 32 with the monitor and without the ring are 554 to
+6,162 bytes smaller. The 32 buffered cores are 128 to 2,378 bytes
+larger, except six with the monitor and the lookup, 18 to 2,758 bytes
+smaller. The program stubs are 296 and 298 bytes larger.
+
+The rig: `-timed` sorts a frame that SPEC.md allows from a fault by
+playing the plain player again with each tick at its place on the
+buffered player, `-near` checks the frames after an early switch,
+`-onlybars` reads each bar against the ticks of its frame, and the
+linked players with the raster monitor pass. performance.md has the
+play call counted on this version and the raster monitor's figures
+measured on 0.40.0.
+
 ### 0.40.0, 2026-12-14
 
 <https://github.com/odipar/YMXR/releases/tag/v0.40.0>, built from the
