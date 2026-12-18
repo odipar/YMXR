@@ -104,49 +104,63 @@ condition met of the table below; then reads each tune file as SPEC.md
 
 ## 1. The bound tune
 
-**1.1** A bound tune combines tune metadata, a source index and DTX1
-tables with an image in place of the tune file's table. The packager
-builds that image using the table's unit and, under DTX3, its copies flag
-(DTX, SPEC.md 2.4 to 2.6; abi.md 1). Every unpacked row matches the tune
-file byte for byte. A bound tune of version 10, and of version 11 where
-bit 5 of the effects used is 1, also copies the *transformation block*
-unchanged: the index and entries, bytes O to M - 1 of the tune file. O is
-the header's long at 16; M is the highest of O + 2 + 4T and each P + 2 + E
-(SPEC.md 3.4.2). Index offsets are relative to the block, so moving it
-requires only the bound header's pointer to change. The *list* follows the
-block's byte M - O: the tag `YP`, a byte N, the pages, 0 to 255, then for
-each page its effect, 0 to 3, its form, 0 to 2, and its transformation, 1
-to T, a byte each, the pages of SPEC.md 3.4.4 in that order, the first 255
-where the rules list more. A reader that reads the block through its index
-reads past the list, and a block without the tag after byte M - O has no
-list. A bound tune of version 11 also copies the *cut index* unchanged:
-bytes Q to Q + 8U + 1 of the tune file, Q the header's long at 20 and U
-the word at Q (SPEC.md 3.5.2). A tune file of version 12, 13, 14, 15 or 16
-binds at the layout of version 11 where bit 6 of its effects used is 1, of
-version 10 where bit 5 is 1 and bit 6 is 0, and of version 9 otherwise,
-its effects byte as the tune file has it. Where bit 7 is 1 its source
-index lists the tables, entries 1 to S - 1 of the tune file, and copy from
-frame is source `S` + 1 (SPEC.md 3.1.7). Bit 7 of byte 10 marks a tune
-that syncs a voice, a tune file of version 13, 14 or 15, or of version 16
-with bit 15 of its word at 10 set (SPEC.md 1.12, 3.3), and bit 6 a table
-with the sync length columns, a tune file of version 15, or of version 16
-with bit 14 of that word set (SPEC.md 1.12.2). Bit 5 of byte 10 marks a
-bound tune with a claim list (SPEC.md 3.6), which follows the source index
-byte for byte: the list of a tune file of version 16, or the list a tool
-fills in for the implicit timers of a tune file of any version (tools.md
-4.8). A tool leaves bit 5 clear for an empty list, whose claims at init
-and count of entries are 0.
+**1.1** A bound tune replaces the tune table with a DTX image. Keep the
+metadata, source index and DTX1 tables as specified below. Package the
+image with the table's unit and, for DTX3, its copies flag (DTX,
+SPEC.md 2.4 to 2.6, abi.md 1). Unpacked rows must match byte for byte.
+
+**Version.** Keep versions 7 to 11. For tune file versions 12 to 16,
+select the first matching layout. Copy the effects byte unchanged.
+
+| Effects byte | Bound version |
+|---|---|
+| Bit 6 set | 11 |
+| Bit 5 set and bit 6 clear | 10 |
+| Otherwise | 9 |
+
+**Sources.** `S` is the number of DTX1 tables. With effects bit 7 set,
+omit the tune file's final zero index entry. Its source number
+remains `S` + 1 for copy from frame (SPEC.md 3.1.7).
+
+**Byte 10.** Use these flags independently of the bound version.
+
+| Bit | Set when |
+|---|---|
+| 7 | Sync enabled, tune file versions 13 to 15 or version 16 with bit 15 of the word at 10 set (SPEC.md 1.12) |
+| 6 | Sync length columns present, version 15 or version 16 with bit 14 of that word set |
+| 5 | Nonempty claim list (SPEC.md 3.6) |
+
+Copy the claim list immediately after the source index. Use the version
+16 list or the list generated for implicit timers in any version
+(tools.md 4.8). Omit the list if both initial claims and entry count
+are zero.
+
+**Transformations.** If effects bit 5 is set, copy the
+*transformation block* unchanged, bytes O to M - 1. Read the long at
+16 in the tune file for O. M is the maximum of O + 2 + 4T and all
+P + 2 + E (SPEC.md 3.4.2). Relative offsets permit moving the block
+by changing only the bound header pointer.
+
+Append the *list* at offset M - O within the block. Write `YP`, a byte
+N (0 to 255), then N triples of bytes in SPEC.md 3.4.4 order. Use the
+first 255 pages if more exist. Each triple contains effect (0 to 3),
+form (0 to 2) and transformation (1 to T). An index-only reader skips
+the list. An absent tag means an absent list.
+
+**Cuts.** For bound version 11, copy the *cut index* unchanged, bytes
+Q to Q + 8U + 1. Read Q from the tune file's long at 20 and U from the
+word at Q (SPEC.md 3.5.2).
 
 **1.2 Layout.**
 
 | offset | bytes | what it is |
 |---|---|---|
 | 0 | 4 | `YMXB` |
-| 4 | 2 | the version of the tune file bound (SPEC.md 3.3.5): $0009, $000A for a tune that maps a value, $000B for a tune that cuts a source, and $0007 or $0008 for a tune file of that version; for a tune file of version 12, 13, 14, 15 or 16, the version of its layout (1.1) |
-| 6 | 2 | the frame rate, in Hz, from the tune file |
-| 8 | 1 | effects used, from the tune file |
-| 9 | 1 | `S`, the source count, from the tune file; where bit 7 of the effects used is 1, its count less 1, the tables (1.1) |
-| 10 | 2 | bytes 10 and 11 of the tune file, copied, with bit 7 of byte 10 set for a tune that syncs a voice, bit 6 for a table with the sync length columns, and bit 5 for a bound tune with a claim list (1.1); the player reads those three bits alone. In a tune file bit 5 of byte 10 is 0, and so are bits 7 and 6 in versions 7 to 15: the name is within 8,192 bytes of the start (SPEC.md 3.3) |
+| 4 | 2 | Bound layout `$0007`, `$0008`, `$0009`, `$000A` or `$000B` (1.1) |
+| 6 | 2 | Tune file frame rate in Hz |
+| 8 | 1 | Tune file effects byte |
+| 9 | 1 | `S`, the number of source tables (1.1) |
+| 10 | 2 | Copy bytes 10 and 11. Set byte 10 flags per 1.1. The player reads only these flags. In the tune file, bit 5 is clear, as are bits 7 and 6 through version 15, since the name begins within 8,192 bytes (SPEC.md 3.3). |
 | 12 | 4 | the state block's bytes, unsigned: the format block's field at +4 of the image the table is in |
 | 16 | 4 | where the image begins, signed: past the DTX1 tables in a bound tune written alone (1.3), and past the subtunes in an SNDH file (3.1) |
 | 20 | 4 | where this tune's table is, from the image's first byte, unsigned: the format block's field at +8 for an image of one table, and the offset the packager reports for the table in an image of several (1.4) |
@@ -1194,48 +1208,61 @@ For a buffered core (2.12), pass the ring header in `a4` at init. Call
 the advance returned in `a0` from the main loop. See [buffered
 playback](buffered.md).
 
-**5.5 A player that reads a row through a displacement.** A tick reads
-its row through a signed word displacement from the instruction that
-reads it, 12 cycles less a tick that writes a row than an absolute
-address costs ([performance.md](performance.md)). Every row of every
-source is within 32,767 bytes of the player's handlers: init measures
-each source against them and reports -1 for one further off (1.5 step 5).
-The layouts of 1.3 and 3.1 put a tune's DTX1 tables beside its header and
-a set's subtunes beside the core, so a host that loads one file and
-passes the player a tune inside it meets the requirement. A host that
-loads the player and the tune separately places them within that reach,
-or assembles the player with `YMXR_PCREL=0`, whose ticks read an absolute
-address and reach any offset.
+**5.5 A player that reads a row through a displacement.** A signed word
+displacement from the reading instruction saves 12 cycles per tick
+that writes a row ([performance.md](performance.md)). Keep every source
+row within 32,767 bytes of the handlers. Init reports -1 if a source
+is out of reach (1.5 step 5).
 
-**5.6 The page area.** A tick through a transformation reads its entry
-through a signed word displacement whose low byte is the source's key
-and whose high byte selects a page of 256 bytes, so the page is within
-32,767 bytes of the handler and on an offset modulo 256 the handler
-fixes, one for each effect. Init (1.5 step 6) reads the list of 1.1, P
-pages, the transformation count T, Q the pairs of an effect and a form
-the list names, and the area at `a2`, whose reach R is 32,767 bytes past
-the player's first handler less `a2`. F is the pages of an effect's
-fallback, 2 for each bank of handlers: 2, and 4 with the deferred start
-in. X is the most pages with QT + 255 + 256 X at most R; k is P where P
-is at most X, and otherwise the most k below P with k + F d at most X, d
-the effects of an entry k or later of the list; where none is, the area
-does not fit. The first k entries are the pages filled, and each effect
-of an entry k or later has a fallback. The area begins with a table of T
-bytes for each effect and form the list names, effect 0's first and each
-effect's in the order of the forms: byte n - 1 is the page of
-transformation n, in 256 bytes from the effect's reference, and 0 for a
-transformation outside the pages filled. Past the Q tables, each
-effect's pages filled follow one after another, in the list's order,
-then its F fallback pages, from the least offset at or past QT on the
-effect's offset modulo 256, plus 256 bytes for each page of every effect
-whose offset past QT modulo 256 is lower. The area ends within QT + 255
-+ 256 (k + F d) bytes. A start and a remap read the page byte of their
-transformation in the table of their form and copy no entry; one whose
-table has 0 copies the transformation at the frame into its effect's
-fallback page that no handler reads, two pages a bank, at the costs
-[performance.md](performance.md) lists. Note: the area and a tune's
-sources share the reach (5.5), so a fallback of a tool's file is on the
-core that reads an absolute address.
+Layouts 1.3 and 3.1 place DTX1 tables near the header and subtunes near
+the core. When loading player and tune separately, keep them within
+reach or assemble with `YMXR_PCREL=0` for absolute addressing at any
+offset.
+
+**5.6 The page area.** A tick reads a transformation entry through a
+signed word displacement. The low byte is the key. The high byte
+selects a 256-byte page. Each effect's handler fixes its page offset
+modulo 256. Keep pages within 32,767 bytes of the handler.
+
+**Capacity at init (1.5 step 6)**
+
+| Symbol | Value |
+|---|---|
+| P | Number of pages in the list (1.1) |
+| Q | Number of distinct (effect, form) pairs in the list |
+| T | Transformation count |
+| R | First handler address + 32,767 - `a2` |
+| F | Fallback pages per effect, two per handler bank. Use 2 normally or 4 with deferred starts. |
+
+An empty list needs no area. Otherwise reserve Q × T bytes for tables
+and 255 for alignment. X is the largest integer with
+`Q × T + 255 + 256 × X ≤ R`.
+
+1. Number entries from 0. Try k from P down to 0.
+2. Count the distinct effects d in entries k to P - 1. For k = P, d = 0.
+3. Use the first k with `k + F × d ≤ X`. If none fits, report -1.
+4. Fill the first k pages. Allocate F fallback pages for each of the d
+   effects. The area uses at most `Q × T + 255 + 256 × (k + F × d)` bytes.
+
+**Placement from `a2`**
+
+1. Write one T-byte table per pair, in effect order from 0, then form
+   order. Byte n - 1 selects transformation n's page in units of 256
+   bytes from the effect's reference. Write 0 for an unfilled page.
+2. For each effect find the first offset at or above Q × T with the
+   required remainder modulo 256. Add 256 bytes per page, including
+   fallbacks, of effects with a smaller distance from Q × T to their
+   first aligned offset.
+3. Place each effect's filled pages in list order, then its fallback
+   pages, consecutively from that offset.
+
+At start or remap, read the page byte for the selected form and
+transformation. Use a nonzero page directly. For 0, copy the entries
+during the frame into a fallback page unused by any handler. See
+[performance.md](performance.md) for costs.
+
+Note: the page area and sources share the displacement range (5.5).
+Tools use the absolute-address core for files requiring fallback.
 
 Note: the tools that write the files of this document are
 `bin/ymxr-multi`, `bin/ymxr-bind`, `bin/ymxr-sndh` and `bin/ymxr-prg`,
