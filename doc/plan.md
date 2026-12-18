@@ -4,9 +4,9 @@ What a play call could cost, and what each step saves. performance.md has
 the cost today; every figure below compares with it, and each is marked as
 measured on the rig or counted from the 68000's manual.
 
-Two figures matter. A call is 1,088 to 2,021
-cycles on average by tune, and the costliest frame of a tune is 1,648 to
-5,074. R4.5 budgets 6,656 a frame and binds the costliest frame. Most of
+Two figures matter. A call is 1,098 to 2,035
+cycles on average by tune, and the costliest frame of a tune is 1,658 to
+5,072. R4.5 budgets 6,656 a frame and binds the costliest frame. Most of
 what follows moves the average, and the text points out each step that
 moves the costliest frame.
 
@@ -14,14 +14,14 @@ moves the costliest frame.
 
 ## Where the time is
 
-DTX's advance is 44 to 52 per cent of an average call and 46 to 85 per
-cent of the costliest frame: 3,716 of Turrican - world 4-3's 4,402 and
-2,924 of Synergy Credits' 5,074. A refill parses at most one ST4
+DTX's advance is 44 to 51 per cent of an average call and 46 to 85 per
+cent of the costliest frame: 3,716 of Turrican - world 4-3's 4,412 and
+2,924 of Synergy Credits' 5,072. A refill parses at most one ST4
 operation a unit at about 190 to 260 cycles each, and its window is the
 thirty columns of a table of version 9, fifteen units at unit 2, so
 fifteen operations bound the costliest frame of a tune of that version.
 
-The frame procedure is the rest, 541 to 1,118. A column the row leaves
+The frame procedure is the rest, 551 to 1,132. A column the row leaves
 unset costs 22 cycles and a tone pair 46, and most columns are unset: a
 row sets 0.6 to 13.0 of the fourteen register columns, 3.3 on the median
 tune. Whole groups go unset, and a gate can skip them; over 40,000 rows a
@@ -152,9 +152,9 @@ player (sizes.md), and performance.md has the cost of a call now:
 | a separate tick for a one-row source | 74 a tick | 506 a frame on the kit's retune |
 
 The first four were counted before they were built and each measured at
-its count. Synergy Credits reads 2,021 cycles a call against the 2,469
-this document opened at and 4,228 cycles of ticks against 5,380, so
-6,249 a frame against 7,849. performance.md has the call, and `-cycles`
+its count. Synergy Credits reads 2,035 cycles a call against the 2,469
+this document opened at and 4,250 cycles of ticks against 5,380, so
+6,285 a frame against 7,849. performance.md has the call, and `-cycles`
 reads all three back.
 
 What was left was the costliest frame. A refill parses at most one ST4
@@ -194,5 +194,5 @@ per cent less (performance.md). Release 0.5.0 packed at unit 1, whose
 window is 30 units, and the costliest frame of five of Scavenger's tunes
 passed the budget, DBA 4's at 7,214. The default is unit 2 again, where a
 refill of Turrican 2 - world completed 1 parses fifteen operations at its
-heaviest. The costliest frame of the eleven is Synergy Credits' 5,074,
-1,582 cycles under the budget.
+heaviest. The costliest frame of the eleven is Synergy Credits' 5,072,
+1,584 cycles under the budget.

@@ -15,17 +15,17 @@ idle past the last.
 
 | tune | frames | on average | at most | the advance on average | in the costliest frame |
 |---|---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 432 | 1088 | 2794 | 547 | 2270 |
-| Chambers of Shaolin 5 - you blew it! | 1000 | 1171 | 3820 | 575 | 3128 |
-| Circus Attractions 2 | 8 | 1485 | 1648 | 766 | 766 |
-| DBA 2 | 19444 | 1496 | 4106 | 664 | 3386 |
-| DBA 5 | 22264 | 1590 | 3824 | 740 | 2734 |
-| Digidrum preempt, built | 800 | 1648 | 4022 | 777 | 2424 |
-| Retrigger retune, built | 1200 | 1402 | 2820 | 668 | 2096 |
-| Synergy Credits | 10756 | 2021 | 5074 | 903 | 2924 |
-| Turrican - world 4-3 | 3680 | 1534 | 4402 | 779 | 3716 |
-| Turrican 2 - world completed 1 | 182 | 1401 | 4112 | 697 | 3456 |
-| capture | 1844 | 1286 | 3576 | 663 | 3048 |
+| Big - Samantha Fox Strip Poker 6 | 432 | 1098 | 2804 | 547 | 2270 |
+| Chambers of Shaolin 5 - you blew it! | 1000 | 1181 | 3830 | 575 | 3128 |
+| Circus Attractions 2 | 8 | 1495 | 1658 | 766 | 766 |
+| DBA 2 | 19444 | 1506 | 4116 | 664 | 3386 |
+| DBA 5 | 22264 | 1601 | 3834 | 740 | 2734 |
+| Digidrum preempt, built | 800 | 1661 | 4078 | 777 | 2424 |
+| Retrigger retune, built | 1200 | 1413 | 2830 | 668 | 2096 |
+| Synergy Credits | 10756 | 2035 | 5072 | 903 | 2924 |
+| Turrican - world 4-3 | 3680 | 1547 | 4412 | 779 | 3716 |
+| Turrican 2 - world completed 1 | 182 | 1412 | 4122 | 697 | 3456 |
+| capture | 1844 | 1296 | 3586 | 663 | 3048 |
 
 A table packs at unit 2 and a period of thirty rows, the column count, so
 a refill is fifteen units of two bytes, and a period's thirty turns are one
@@ -72,12 +72,12 @@ its costliest frame.
 Unit 1 packs a table smaller and costs more to decode: Turrican - world 4-3
 packs to 3,332 bytes at `-k1` against 3,600, its advance reads 929 on
 average and 4,136 in the costliest frame against 779 and 3,716, and the
-play call 1,684 on average and 4,878 at most against 1,534 and 4,402.
+play call 1,697 on average and 4,888 at most against 1,547 and 4,412.
 `-k1` packs at unit 1. Five of the eleven tunes of Scavenger's in the
 corpus pass R4.5's budget at unit 1, DBA 4's costliest frame the furthest
-at 7,214, and none of them at unit 2.
+at 7,248, and none of them at unit 2.
 
-The frame procedure is the rest, from 541 to 1,118 cycles on average: the
+The frame procedure is the rest, from 551 to 1,132 cycles on average: the
 fourteen register columns' tests and the writes they admit, the effects'
 columns and the call's entry and exit. The call jumps over an effect the
 tune leaves unused, and two nops replace the jump at the head of its columns
@@ -97,7 +97,7 @@ end, so each row pays for one decoder's copy at most.
 
 R4.5 budgets 6,656 cycles a frame. Every frame of every tune is within it:
 the averages by more than two thirds of it, and the costliest frame of
-every tune by 1,582 cycles or more, Synergy Credits' 5,074 the nearest.
+every tune by 1,584 cycles or more, Synergy Credits' 5,072 the nearest.
 The ticks of a frame come on top of the call, and A tick below counts them.
 
 Release 0.4.22 packed every column at unit 2 through a ring of 960 bytes.
@@ -105,24 +105,23 @@ Its play call, counted the same way on its player, against the table above:
 
 | tune | on average, 0.4.22 | on average | at most, 0.4.22 | at most |
 |---|---|---|---|---|
-| Big - Samantha Fox Strip Poker 6 | 1292 | 1088 | 1924 | 2794 |
-| Chambers of Shaolin 5 - you blew it! | 1367 | 1171 | 3258 | 3820 |
-| Circus Attractions 2 | 1446 | 1485 | 1648 | 1648 |
-| DBA 2 | 1674 | 1496 | 4272 | 4106 |
-| DBA 5 | 1754 | 1590 | 3606 | 3824 |
-| Digidrum preempt, built | 1627 | 1648 | 2762 | 4022 |
-| Retrigger retune, built | 1490 | 1402 | 2220 | 2820 |
-| Synergy Credits | 2030 | 2021 | 5094 | 5074 |
-| Turrican - world 4-3 | 1606 | 1534 | 4532 | 4402 |
-| Turrican 2 - world completed 1 | 1606 | 1401 | 4060 | 4112 |
-| capture | 1414 | 1286 | 3422 | 3576 |
+| Big - Samantha Fox Strip Poker 6 | 1292 | 1098 | 1924 | 2804 |
+| Chambers of Shaolin 5 - you blew it! | 1367 | 1181 | 3258 | 3830 |
+| Circus Attractions 2 | 1446 | 1495 | 1648 | 1658 |
+| DBA 2 | 1674 | 1506 | 4272 | 4116 |
+| DBA 5 | 1754 | 1601 | 3606 | 3834 |
+| Digidrum preempt, built | 1627 | 1661 | 2762 | 4078 |
+| Retrigger retune, built | 1490 | 1413 | 2220 | 2830 |
+| Synergy Credits | 2030 | 2035 | 5094 | 5072 |
+| Turrican - world 4-3 | 1606 | 1547 | 4532 | 4412 |
+| Turrican 2 - world completed 1 | 1606 | 1412 | 4060 | 4122 |
+| capture | 1414 | 1296 | 3422 | 3586 |
 
-The call costs less on average on nine of the eleven, and 21 and 39
-cycles more on Digidrum preempt, built and Circus Attractions 2. Its
-costliest frame is higher on seven, by 52 to 1,260 cycles, lower on
-three, by 20 to 166, and the same on Circus Attractions 2. Under 0.4.22
-the nearest frame to the budget was 1,562 cycles under it, and is 1,582
-under it now.
+The call costs less on average on eight of the eleven, and more on three:
+5 cycles on Synergy Credits, 34 on Digidrum preempt, built and 49 on
+Circus Attractions 2. Its costliest frame is higher on eight, by 10 to
+1,316 cycles, and lower on three, by 22 to 156. Under 0.4.22 the nearest
+frame to the budget was 1,562 cycles under it, and is 1,584 under it now.
 
 A tune needs its bound tune (BINARIES.md 1) and a state block in the
 workspace, the rings among them. The tools of 0.4.22 and of this release
@@ -289,7 +288,7 @@ the call, where YMX writes its fourteen registers unconditionally, one
 included. Fourteen tests and a few writes cost what fourteen writes cost,
 which YMX's measurement found and its design follows; the schema adds the
 effects' columns and the entry. So YMXR's frame procedure costs less on the
-rows that set few columns, 755 on average on that tune, the rig's call there
+rows that set few columns, 768 on average on that tune, the rig's call there
 less its advance, against YMX's 908, and its average is the lower.
 
 The refill is the second cause. YMXR refills fifteen units of two bytes on
@@ -305,7 +304,7 @@ one operation a unit, so its unit count bounds the parse: YMX's worst frame
 parses twelve operations of twelve, and Turrican - world 4-3's heaviest
 refill here fourteen of fifteen. On Synergy Credits the run ends before
 YMXR's costliest frame, so its 4,572 at most is not that frame, which the
-rig counts at 5,074. Both players pad this tune to unit 2, YMX by
+rig counts at 5,072. Both players pad this tune to unit 2, YMX by
 duplicating a frame and YMXR by an unset row (SPEC.md 6, rule 6). At `-k1`
 YMXR packs it at unit 1: the refill is thirty units, and a run of the same
 length reads 5,600 at most.
@@ -347,8 +346,8 @@ moves between them by their difference: 80 cycles, 144 with the entry and
 the `rte`, against the 160 and 146 the two paths of the general handler
 cost. A tune whose effects are all such sources ticks 29.4 times a frame
 on Synergy Credits, 24.8 on DBA 2 and 20.2 on DBA 5, so 735, 620 and 505
-cycles a frame come off those tunes, against a play call of 2,021, 1,496
-and 1,590 (the table above).
+cycles a frame come off those tunes, against a play call of 2,035, 1,506
+and 1,601 (the table above).
 
 A tick drops the interrupt level and writes an end of interrupt because the
 MFP runs in software end-of-interrupt mode, as TOS leaves it, and because a
@@ -1029,8 +1028,8 @@ read the running handler through the vector, 8 or 16 cycles more than
 the build without the deferred start, which reads it at its address as
 version 7 did. On that build the play call of each of the eleven
 fixtures counts the cycles of version 7, and on this build the play call
-of Synergy Credits counts 2,031 cycles on average and 5,106 at most,
-against 2,021 and 5,074. On either build a start with bit 5 at 0, after
+of Synergy Credits counts 2,046 cycles on average and 5,104 at most,
+against 2,035 and 5,072. On either build a start with bit 5 at 0, after
 a source whose handler steps a place, compares the row number with R, 32
 cycles. A tune with bit 4 set runs each row that sets an effect's
 target, source or control column through a test of the pending start,
@@ -1415,19 +1414,19 @@ the bound tune and its state block in bytes as the binder writes them:
 | DBA 2 | 1 | 19,444 | 1,506 | 4,116 | 664 | 3,386 | 12,548 | 5,560 |
 | DBA 2 | 2 | 19,444 | 1,382 | 6,652 | 540 | 5,922 | 12,548 | 5,560 |
 | DBA 2 | 4 | 19,444 | 1,312 | 8,446 | 471 | 7,842 | 12,548 | 5,560 |
-| DBA 5 | 1 | 22,264 | 1,600 | 3,834 | 740 | 2,734 | 19,340 | 5,560 |
+| DBA 5 | 1 | 22,264 | 1,601 | 3,834 | 740 | 2,734 | 19,340 | 5,560 |
 | DBA 5 | 2 | 22,264 | 1,474 | 5,130 | 614 | 4,030 | 19,340 | 5,560 |
 | DBA 5 | 4 | 22,264 | 1,406 | 7,878 | 546 | 6,576 | 19,340 | 5,560 |
-| Digidrum preempt, built | 1 | 800 | 1,660 | 4,066 | 777 | 2,424 | 3,344 | 3,060 |
+| Digidrum preempt, built | 1 | 800 | 1,661 | 4,078 | 777 | 2,424 | 3,344 | 3,060 |
 | Digidrum preempt, built | 2 | 800 | 1,472 | 4,152 | 589 | 2,560 | 2,988 | 4,320 |
 | Digidrum preempt, built | 4 | 800 | 1,364 | 4,782 | 481 | 3,986 | 2,992 | 6,840 |
-| Retrigger retune, built | 1 | 1,200 | 1,412 | 2,830 | 668 | 2,096 | 3,584 | 2,640 |
+| Retrigger retune, built | 1 | 1,200 | 1,413 | 2,830 | 668 | 2,096 | 3,584 | 2,640 |
 | Retrigger retune, built | 2 | 1,200 | 1,243 | 3,222 | 498 | 2,488 | 3,008 | 3,720 |
 | Retrigger retune, built | 4 | 1,200 | 1,152 | 4,248 | 407 | 3,514 | 2,980 | 5,880 |
-| Synergy Credits | 1 | 10,756 | 2,031 | 5,084 | 903 | 2,924 | 12,956 | 4,520 |
+| Synergy Credits | 1 | 10,756 | 2,035 | 5,072 | 903 | 2,924 | 12,956 | 4,520 |
 | Synergy Credits | 2 | 10,756 | 1,871 | 6,282 | 744 | 4,208 | 12,956 | 4,520 |
 | Synergy Credits | 4 | 10,756 | 1,724 | 8,026 | 596 | 7,260 | 11,088 | 7,160 |
-| Turrican - world 4-3 | 1 | 3,680 | 1,546 | 4,412 | 779 | 3,716 | 5,772 | 2,500 |
+| Turrican - world 4-3 | 1 | 3,680 | 1,547 | 4,412 | 779 | 3,716 | 5,772 | 2,500 |
 | Turrican - world 4-3 | 2 | 3,680 | 1,365 | 7,676 | 599 | 6,950 | 5,112 | 3,520 |
 | Turrican - world 4-3 | 4 | 3,680 | 1,218 | 11,234 | 451 | 10,534 | 4,236 | 5,560 |
 | Turrican 2 - world completed 1 | 1 | 182 | 1,412 | 4,122 | 697 | 3,456 | 2,792 | 1,848 |

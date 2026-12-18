@@ -199,7 +199,7 @@ as the comparison. [Performance](performance.md#the-play-call) ·
 | Published Turrican - world 4-3 peak call | Cycles |
 | --- | ---: |
 | DTX advance | 3,716 |
-| Total call | 4,402 |
+| Total call | 4,412 |
 
 - **Score the packing for deadlines.** Give the binder separate
   ceilings for file bytes, workspace and the slowest refill. For each
