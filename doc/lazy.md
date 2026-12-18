@@ -1,22 +1,18 @@
 # Lazy claims
 
-This document is the design of the lazy core of release 0.26.0: a player
-assembled with `YMXR_LAZY=1`, which claims a timer one call before the
-first row that runs the timer's effect, keeps the host's settings of that
-timer at the claim, and restores them at stop. It is the record of that
-release: the claim list of [claims.md](claims.md) replaced the lazy core,
-and `-lazy` fills in claims of the claim list (tools.md 4.8). The sections
-of SPEC.md, BINARIES.md and tools.md it cites are those of release 0.26.0.
+**Historical design for release 0.26.0.** The current `-lazy` option
+fills in a [claim list](claims.md) (tools.md 4.8). The references
+below describe the earlier `YMXR_LAZY=1` core.
 
 ## Why
 
-The default core claims, at init, the timer of every effect the effects
-used byte marks (SPEC.md 4.1 step 6), so the player owns each of those
-timers from init, also where the tune first runs the effect minutes later.
-Timer C is the operating system's 200 Hz clock and Timer D the clock of
-the serial port. The lazy core leaves each timer with the host until the
-call before the first row that runs its effect, and at stop puts back the
-settings the host had at the claim.
+The default core claimed every timer marked in the effects used byte
+at init (SPEC.md 4.1 step 6). That could interrupt the operating
+system's 200 Hz clock on Timer C or the serial clock on Timer D long
+before the first effect.
+
+The lazy core saved and claimed each timer one call before first use.
+It restored the saved settings at stop.
 
 ## The switch
 

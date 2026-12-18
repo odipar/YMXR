@@ -1,22 +1,23 @@
 # DTX4 against DTX3
 
-Ten tunes written as DTX3 and as DTX4 tune files by release 0.28.2 (DTX
-0.13.2, MAAT 0.1.3): the bytes of each file and of its state block at
-each unit and at rings up to 1,024 bytes, then what a play call costs on
-the rig. A DTX3 table packs each live column as an ST4 stream and a DTX4
-table as a MAAT stream (tools.md 4.9); the rest of a tune file is the same
-under both. Two sections add DTX3 under `-copies` and DTX4 under a cap,
-and three multi files of four tunes each, and the last one sums up.
+DTX3 compresses live columns with ST4. DTX4 uses MAAT. The rest of
+the tune file is identical (tools.md 4.9). Compare
+[file size](#the-size-of-the-ten-tunes), [play calls](#the-play-call-over-the-ten-tunes)
+or the [summary](#summary). See [DTX5](dtx5.md) for nested calls.
+
+Release 0.28.2 (DTX 0.13.2, MAAT 0.1.3) produced the ten tune files
+in both formats. The comparison covers file and state block sizes
+at rings up to 1,024 bytes, copies, caps and three multi files of
+four tunes each.
 
 ## The tunes
 
-Nine are demo songs of Rhyme, the tracker, under its `examples/songs`. No
-demo song there syncs a square, so the tenth is `square-sync`, the Rhyme
-song in `ym/square-sync`. The effects are counted from each tune's YMXS: a
-square source runs a SID voice, an envelope source the sync-buzzer, a
-transformation is a volume lookup, and a tune with `syncSteps` syncs a
-square. A sample source is a digidrum, and a wavetable source a waveform
-played through a volume register.
+Nine songs come from RhYMe's `examples/songs`. The tenth,
+`square-sync` in `ym/square-sync`, adds square sync. Counts come from
+the YMXS exports. Square sources produce SID voices, envelope sources
+produce sync buzzers and sample sources produce digidrums. Wavetables
+write volume registers. Transformations select volume lookups and
+`syncSteps` marks square sync.
 
 | tune | rate | rows | timers | square sources | wavetables | digidrums | envelope sources | volume lookups | square sync |
 |---|---|---|---|---|---|---|---|---|---|
@@ -436,22 +437,23 @@ the costliest frame from 4,902 cycles to 3,996 on the writer's ring.
 
 ## Summary
 
-On the writer's ring DTX4 writes the smaller tune files at each unit,
-0.7% to 9.8% smaller over the ten tunes, and state blocks 24.5% to 37.6%
-smaller, because the writer chooses smaller rings under DTX4. Its play
-call is within 2% of DTX3's on the mean, and its p99 is 8.5% to 10.5%
-lower at units 1 and 2 and 1.9% higher at unit 4. At one ring DTX4 is
-smaller the smaller the ring; at 1,024 bytes DTX3 is smaller at units 1
-and 2, and DTX3 with copies is smaller than DTX4 from 512 bytes at each
-unit. A cap lowers the cycles and enlarges the file: a cap of 4 makes
-the DTX4 files 0.7% to 6.0% larger and lowers the p99 by 5.2% on the
-writer's ring, and a cap of 2 makes them 6.7% to 23.1% larger and lowers
-the p99 by 10.1%. A multi file is smaller than its four tune files apart
-under each variant. DTX4 writes the smallest multi file at rings up to
-256, and DTX3 from 1,024, with copies where they were measured. DTX4's
-p99 is below DTX3's for each set at each ring.
+**Writer-selected rings.** Across ten tunes, DTX4 files were 0.7%
+to 9.8% smaller and state blocks 24.5% to 37.6% smaller than DTX3.
+The mean play call differed by at most 2%. DTX4's p99 was 8.5% to
+10.5% lower at units 1 and 2, but 1.9% higher at unit 4.
 
-Some considerations for converting a tune:
+**Equal rings.** Smaller rings favour DTX4. At 1,024 bytes DTX3 was
+smaller at units 1 and 2. With copies, DTX3 was smaller from 512 bytes
+at every unit.
+
+**DTX4 caps on the writer's ring.** A cap of 4 increased file size by
+0.7% to 6.0% and lowered p99 by 5.2%. A cap of 2 increased size by
+6.7% to 23.1% and lowered p99 by 10.1%.
+
+**Sets.** Each multi file was smaller than its four separate files.
+DTX4 produced the smallest sets up to ring 256, DTX3 from 1,024,
+including copies where measured. DTX4 had a lower p99 at every ring
+for each set.
 
 - The writer chooses a ring by the bytes of table and state block, and
   leaves the play call out. Under DTX4 it chooses a ring of half the

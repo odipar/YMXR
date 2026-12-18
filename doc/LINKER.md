@@ -1,22 +1,21 @@
 # The linker
 
-A tool links a player for one song out of blocks, the blocks the song
-runs, where a release ships 32 cores today and a tool picks one by the
-song's effects byte (issue #329). This document defines the blocks, the
-library they come in, the link, and how a linked player is checked.
+By default the SNDH tools link a player for the entire set of
+subtunes. Use `-carried` to include the full core selected by the
+switches. See [the binary layouts](BINARIES.md#2-the-sndh-core) for
+core variants and [player sizes](sizes.md) for the comparison.
 
-The SNDH writers link by default. `-carried` writes the full core
-selected by the switches. A player linked from any of the 32 cores
-leaves out the frame code, the handlers and the timer code of each
-effect the song does not run, and init's and stop's work for the effects
-where the song runs none; each handler of an effect whose rows start no
-source of the handler's kind, with its start in the effect's frame code;
-each lookup instance of an effect that maps no source of the instance's
-kind; the remap and the deferred start of an effect that maps no value
-or defers no start, in both banks of a core with the deferred start; and
-the paths that read the cut column of an effect that cuts no source,
-with the cut's routines where the song cuts none. The plan at the end
-lists what is done and what follows.
+The linker includes code according to the effects in the set.
+
+- An unused effect needs no timer code, frame code or handlers.
+  A set without effects also omits effect setup and cleanup.
+- A handler and its start code apply only to sources of that kind.
+  Lookup code applies only to mapped sources of that kind.
+- Remaps, deferred starts and cuts require their corresponding paths.
+  The selection applies to both banks of a deferred-start core.
+
+The design below records the original 32 cores of issue #329. Read
+the counts and assembly listings in that context.
 
 ## The player today
 

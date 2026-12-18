@@ -1,24 +1,14 @@
-# The YMXR tools as WebAssembly
+# Run YMXR tools in a browser or Node
 
-The sixteen tools, twelve of YMXR and four of YMXS, as one WebAssembly
-module, `ymxr.wasm`, and the scripts that run it in a web page and under
-Node. A run is the tool's executable run once: its flags, standard input
-in, standard output and the exit code out, and standard error a line at
-a time while it runs. [doc/tools.md](../doc/tools.md) defines the tools,
-and its section 20.5 the module.
-
-| file | what it is |
-|---|---|
-| `ymxr.wasm` | the sixteen tools, a WASI command module: the first argument is the tool, the rest its flags |
-| `ymxr.js` | the module's interface in a page: `run`, which runs a tool in a Web Worker |
-| `ymxr-worker.js` | the Web Worker `ymxr.js` starts |
-| `ymxr-wasi.js` | the WASI functions the module imports, for the worker and for Node |
-| `ymxr-node.mjs` | a tool run under Node, as its executable runs |
+The WebAssembly archive contains the sixteen commands in `ymxr.wasm`,
+twelve from YMXR and four from YMXS. Use the same flags and input
+as for the [executables](../doc/tools.md).
 
 ## In a page
 
-Serve the five files as one folder beside the page: a module script and
-a worker load over HTTP, and a page opened from disk loads neither. Then:
+Serve the extracted directory over HTTP alongside your page. The
+example uses `ymxr/`. Keep `ymxr.js`, `ymxr-worker.js`, `ymxr-wasi.js`
+and `ymxr.wasm` together. Use `ymxr-node.mjs` for Node.
 
 ```js
 import { run } from "./ymxr/ymxr.js";
@@ -32,22 +22,20 @@ const { exitCode, output, report } = await run("ymxs-to-sndh", [], json, {
 // and the last line of report says why; 2: the call is wrong
 ```
 
-`run(tool, flags, input, options)` returns a `Promise` of `{ exitCode,
-output, report }`: `output` the bytes of standard output, `report`
-standard error whole. `input` is a `Uint8Array` or a string. The options
-are `onReport`, called with each line of standard error as the tool
-writes it, packing progress among them; `files`, an object of path to
-bytes, for the two tools that read files by name; and `signal`, an
-`AbortSignal` that stops the run and rejects its `Promise` with an
-`AbortError`.
+`run(tool, flags, input, options)` accepts a string or `Uint8Array`.
+The `Promise` resolves to `{ exitCode, output, report }`. Read the
+output bytes from `output` and the complete standard error from `report`.
 
-Runs go to one worker in the order they are asked for. It compiles
-`ymxr.wasm` once and leaves the page's thread free. A large
-`ymxs-to-prg` export passes its column jobs to up to eight workers when
-the host has at least two cores. The Node runner uses worker threads for
-the same jobs. The exporter chooses the ring and assembles the result.
+| Option | Use |
+|---|---|
+| `onReport` | Receive each diagnostic line as it arrives. |
+| `files` | Map input paths to bytes for named files. |
+| `signal` | Cancel with an `AbortSignal`. The `Promise` rejects with `AbortError`. |
 
-The calls a page makes to write a file of a structure:
+One worker compiles the module once and processes calls in order.
+On hosts with at least two cores, a large `ymxs-to-prg` export can
+distribute column jobs across up to eight workers. Node uses worker
+threads. The exporter selects the ring and assembles the result.
 
 | file | call |
 |---|---|
@@ -56,29 +44,19 @@ The calls a page makes to write a file of a structure:
 | tune file, or multi file | `run("ymxs-to-ymxr", flags, json)` |
 | the check of the structure | `run("ymxs-check", [], json)` |
 
-The flags are those of the executables: `-kK`, `-mN`, `-copies[S]`,
-`-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`,
-`-perf`, `-lean`, `-pcrel`, `-abs`, `-vbl`, and `-rROWS` for a program. A
-page checks a structure before writing a file of it with `ymxs-check`,
-YMXS's tool, built into the module from YMXS's source: the structure
-passes through to standard output, each finding is a warning line, and
-text outside the form exits 1 with standard output empty. `ymxs-to-sndh`
-and `ymxs-to-prg` run the same check as they read the structure.
+`ymxs-check` passes valid input through and reports warnings.
+Invalid input produces empty output and exit code 1. `ymxs-to-sndh`
+and `ymxs-to-prg` also check the structure on input. See the
+[flag table](../doc/tools.md#2-the-sixteen-tools) for each command.
 
 ## From .NET in the browser
 
-`runTool(tool, flags, input, onReport)` is `run` with the lines of
-standard error as a fourth argument rather than an option, and `input`
-may be an array of byte values as well as a `Uint8Array`. `stop()` stops
-the run in progress as its signal would, for an interop that passes no
-`AbortSignal`.
+Import `ymxr.js` with `JSHost.ImportAsync` and an absolute URL.
+The runtime resolves relative paths against `_framework/`.
 
-An application on .NET WebAssembly imports `ymxr.js` with
-`JSHost.ImportAsync` and its absolute URL: the runtime resolves a
-relative URL against `_framework/`, the folder of its script. It
-declares the two functions with `[JSImport]`, and reads `exitCode`,
-`output` and `report` as the properties of the object the `Promise`
-resolves to:
+`runTool` accepts the report callback as its fourth argument and
+also accepts a byte array for input. Read `exitCode`, `output` and
+`report` on the returned object. Use `stop()` to cancel.
 
 ```csharp
 [JSImport("runTool", "ymxr")]
@@ -90,10 +68,6 @@ static partial Task<JSObject> RunTool(string tool,
 [JSImport("stop", "ymxr")]
 static partial void Stop();
 ```
-
-An application reads the exit code, the output and each line of standard
-error from the executable's process, so code that runs the executable
-runs the module with the same reading of the three.
 
 ## Under Node
 

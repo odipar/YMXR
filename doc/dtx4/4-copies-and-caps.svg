@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="320" viewBox="0 0 820 320">
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="320" viewBox="0 0 820 320">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title>Copies and a cap: the nine tunes other than Eeyore at unit 2, by ring</title>
-<desc>Two line charts, file bytes and p99 cycles, of DTX3, DTX4, DTX3 under -copies and DTX4 under -cap4 and -cap2 at rings 64 to 1,024, unit 2.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Copies and a cap: the nine tunes other than Eeyore at unit 2, by ring</text>
+<title id="title">Copies and caps at unit 2 for nine tunes excluding Eeyore</title>
+<desc id="description">Two line charts, file bytes and p99 cycles, of DTX3, DTX4, DTX3 under -copies and DTX4 under -cap4 and -cap2 at rings 64 to 1,024, unit 2.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Copies and caps at unit 2 for nine tunes excluding Eeyore</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">file bytes summed, and the p99 of the play call averaged over the nine tunes</text>
 <line x1="12" x2="30" y1="54" y2="54" stroke="#257de0" stroke-width="2.5"/>
 <circle cx="21" cy="54" r="3" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"/>

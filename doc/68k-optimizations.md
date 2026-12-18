@@ -1,15 +1,14 @@
 # 68000 optimization opportunities
 
-Narrowing the PRG register save cut the cost of the routine around
-play by almost half in Hatari. Fast effects need cheaper ticks,
-ordinary tunes need cheaper row reads and refills, and tunes with
-sync, cuts or deferred starts need shorter paths through the frame
-procedure.
+This review covers commit `3e4970c` (0.36.0). Prototype builds used
+temporary copies of the sources. The proposals preserve the tune
+format unless they specify a new bound layout.
 
-The review covers the player, DTX interface, SNDH core, PRG stub and
-mixed-rate clock at commit `3e4970c` (0.36.0). The experiments assembled
-copies of the sources in a temporary directory. The proposals retain
-the tune format unless they specify a new bound layout.
+In Hatari, saving fewer registers almost halved the PRG work around
+play. For ordinary tunes, focus on [row reads](#frame-procedure)
+and [DTX refills](#dtx-refills). For fast effects, examine
+[timer ticks](#timer-ticks). Compare both with the
+[direct play measurements](#direct-play).
 
 ## Priorities
 

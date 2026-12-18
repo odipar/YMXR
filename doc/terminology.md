@@ -1,24 +1,18 @@
-# terminology
+# Chip and format terminology
 
-The terms of the two chips and of the format, one word for each thing
-(requirements.md R0.6 to R0.9). [glossary.md](glossary.md) lists every
-term with the section that defines it. YMXS, SPEC.md 2 defines the range
-of a register, what a volume bit selects and what a write to R13 does,
-and this document cites it.
-
-**Conventions.** A clause is cited by number, 2.3. A bold term is defined
-in the clause that bolds it. A range includes both ends. `Note:` begins
-an informative sentence.
+Use the [glossary](glossary.md) to find a definition. Each clause
+defines the terms in bold (requirements.md R0.6 to R0.9). Ranges
+include both ends. `Note:` introduces informative text. YMXS, SPEC.md 2
+defines register ranges, volume bits and writes to R13.
 
 ---
 
 ## 1. The sound chip
 
-**1.1 The chip.** The **YM2149** is Yamaha's AY-3-8910, clocked at 2 MHz
-on an Atari ST. A **register** is one byte of its settings: a write is the
-one way software changes a register, and a register keeps its value until
-written again. Sixteen registers: fourteen are the sound, and R14 and R15
-are the two I/O ports, which belong to the host.
+**1.1 The chip.** The **YM2149** is Yamaha's AY-3-8910 variant. It
+runs at 2 MHz on an Atari ST. Each **register** keeps one byte until
+the next write. Of the sixteen registers, fourteen control sound.
+The host owns the I/O ports R14 and R15.
 
 | register | bits | what it is |
 |---|---|---|
@@ -191,38 +185,35 @@ advances a table one row and calls a procedure with that row. A frame
 
 ## 4. Frames and ticks
 
-**4.1 A frame.** The clock of the tune is the host, which calls the
-player at the frame rate, fixed for the tune (SPEC.md 3.3). Its table is
-the tune's, its procedure writes the columns the row sets to the two
-chips (SPEC.md 4), and one advance and call is a **frame**. After the end
-of a tune that plays once, a call leaves every register as it is and
-reports -1 (SPEC.md 4).
+**4.1 A frame.** The host calls the player at the tune's fixed frame
+rate (SPEC.md 3.3). One **frame** advances the tune table and applies
+the set columns (SPEC.md 4). After a tune that plays once ends, each
+call reports -1 and preserves the registers.
 
-**4.2 A tick.** The clock of a timer is its interrupt (2.2). Its table is
-a source, its procedure a target, which writes one, two or three registers
-(SPEC.md 2.1, 5), and one advance and call is a **tick**. Note: YMXS,
-SPEC.md 8.5 leaves where a tick falls in a frame to a later version; this
-format fixes it (SPEC.md 4.2.1).
+**4.2 A tick.** Each timer interrupt (2.2) produces a **tick**.
+The player reads a source row and writes one, two or three registers
+through the target (SPEC.md 2.1, 5). Note: YMXS, SPEC.md 8.5 leaves
+the position of a tick within a frame open. SPEC.md 4.2.1 defines it
+for YMXR.
 
-**4.3 Row and frame.** A document about storing or packing values uses
-row (3.2); a document about playing uses frame (4.1).
+**4.3 Row and frame.** Use *row* for stored data and *frame* for
+playback.
 
-**4.4 What each writes.** A frame writes the registers its row sets; a
-tick writes the registers of its target. Under rule 1 of SPEC.md 6 a row
-leaves a register an effect runs on unset, R13 excepted.
+**4.4 What each writes.** A frame writes registers set in its row.
+A tick writes the target registers. While an effect runs, rule 1 of
+SPEC.md 6 reserves those registers for the effect, except R13.
 
 ---
 
 ## 5. Effects
 
-**5.1 An effect.** An **effect** is a source connected to a target on one
-timer, at the rate of its prescaler and count (YMXS, SPEC.md 1.7). Four
-columns encode it: the target column, the source column, the control
-column and the count column (SPEC.md 1.8, 1.9); in version 10 a fifth,
-the mapping column (SPEC.md 1.10). The **effect rate** is the rate of the
-timer (2.2), set by the control column and the count column of the row
-that starts or retunes the effect, and unchanged by a row that leaves
-those columns unset.
+**5.1 An effect.** An **effect** connects a source to a target on
+one timer (YMXS, SPEC.md 1.7). Its base columns select the target,
+source, control and count (SPEC.md 1.8, 1.9). Additional columns can
+select a mapping or cut (SPEC.md 1.10, 1.11).
+
+The **effect rate** is the timer rate (2.2). Control and count set
+it at a start or retune. Leaving both unset preserves the rate.
 
 **5.2 Square wave and SID voice.** A **square wave** is a source of two
 rows, a level and 0, repeating to row 0. A **SID voice** is a square wave

@@ -1,27 +1,20 @@
 # The YMXR format
 
-YMXR encodes YMXS tune data (YMXS, SPEC.md 1) as DTX tables for playback
-on the Atari ST's YM2149 and MC68901, in a tune file of version 9, 10 for
-a tune that maps a value, 11 for a tune that cuts a source, 12 for a tune
-that copies from frame, 13 for a tune that syncs a voice, 15 for a tune
-with a sync length above 1, or 16 for a tune with a claim list (3.3.5,
-3.6). This document defines columns (1), target, source and timer maps
-(2), file layout and the claim list (3), frames (4), ticks (5), writer
-rules and checks (6), reader output (7), and later versions (8).
+YMXR encodes YMXS tunes as DTX tables for the Atari ST. The YM2149
+produces sound. The MC68901 (MFP) supplies the effect timers.
 
-A tune's table is a DTX table (DTX, SPEC.md 1) of one width (R1.1), a
-byte, the width of a register: 41 columns of the 128 R3.4 allows, each one
-byte, so a row is 41 bytes, in version 15 for a tune that maps a value and
-cuts a source; 38 in version 11 for a tune that maps a value; 34 in
-version 10 and in version 11 for a tune that maps none; and columns 0 to
-29, a row of 30 bytes, in versions 7 to 9. In versions 12 to 15 a row is
-30 bytes and 4 more for each of the mapping and the cut columns the tune
-uses, and in version 15 3 more, the sync length columns (3.3.5); a row of
-version 16 is one of version 13, or of version 15 where the header marks
-the sync length columns (3.3.5). YMXS, SPEC.md 2 to 6 define what each
-register reaches, what a target, a source and a rate are, what a frame and
-a tick do with them, and the rules of the structure; this document defines
-the encoding of each and cites the rest.
+| Task | Sections |
+|---|---|
+| Decode a file | [Layout](#33-the-tune-file), [columns](#1-the-columns), [maps](#2-the-maps) |
+| Play a tune | [Frame](#4-the-frame), [tick](#5-the-tick) |
+| Encode and check a tune | [Writer rules](#6-the-rules-a-writer-satisfies) |
+| Compare reader output | [Frame record](#7-what-a-reader-reports) |
+
+[YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md) defines
+the tune, register values and playback rules. Here the file version
+selects a row layout (3.3.5). Every column is one byte (R1.1).
+With mapping, cut and sync length columns, version 15 uses
+41 columns of the 128 R3.4 allows, each one byte, so a row is 41 bytes.
 
 **Conventions.** A clause is cited by number, 4.3 or 1.1.2, and a step
 within one as 4.3 step 2; a rule of section 6 as rule 1 and a condition
@@ -36,27 +29,32 @@ a column where the column is set as 1.1 defines, and otherwise leaves it
 *unset*. In a reported text, `Rn` is a register and each other capital
 letter a decimal figure defined beside the text.
 
-**Roles.** A player performs sections 4 and 5 on the two chips. A reader
-reads a tune file (3.3) and performs section 4 with every register write
-and every effect column recorded in a frame's entry (7.3) in place of the
-chips (R2.4). A writer produces a tune file, satisfying the rules of
-section 6, from a structure free of the errors of YMXS, SPEC.md 1.11. A
-check reads a tune file, alone or beside the recording it encodes, and
-reports the lines of 6.4. The host calls the player once a frame at the
-frame rate (3.3), and owns every timer outside the tune's and every
-register outside R0 to R13. [BINARIES.md](BINARIES.md) 1 defines the bound
-tune a player reads, and [tools.md](tools.md) 15 the player's three calls.
+**Roles.**
 
-**Terms.** A *frame* is one call of the player (4.2); a *tick* one
-interrupt of a timer (5.1); a *row* one step of a table. The *MFP* is the
-MC68901. An *effect* is one of the four groups of columns 14 to 29 (1.8),
-with column 30 + i, its *mapping column*, in version 10 (1.10), and in
-version 11 its *cut column* and, where the tune maps a value, its mapping
-column (1.11), and *effect i* runs on the timer 2.3 assigns it. A *start*
-is a row setting an effect's source column to 1 to 127, a *stop* a row
-setting it to 0 (1.8.3), a *remap* a row setting its mapping column and
-leaving its source column unset (1.10.2), and a *recut* a row setting its
-cut column and leaving its source column unset (1.11.2). The *kept*
+| Role | Operation |
+|---|---|
+| Writer | Encode a valid YMXS structure (YMXS, SPEC.md 1.11) under section 6. |
+| Check | Report the lines of 6.4 for a file alone or with its recording. |
+| Reader | Read a tune file (3.3) and record each frame's register writes and effect columns (4, 7.3, R2.4). |
+| Player | Apply frames and ticks to the chips (4, 5). |
+| Host | Call the player at the frame rate (3.3). Retain timers outside the tune and registers outside R0 to R13. |
+
+See [bound tunes](BINARIES.md#1-the-bound-tune) for the player input
+and [player calls](tools.md#15-the-player) for the host interface.
+
+**Terms.** A *frame* is one player call (4.2). A *tick* is a timer
+interrupt (5.1). A *row* is one table entry. Each *effect i* has a
+group of columns (1.8) and a timer (2.3). The layout can also include
+a *mapping column* (1.10) and a *cut column* (1.11) per effect.
+
+| Operation | Columns set by the row |
+|---|---|
+| *Start* | Source 1 to 127 (1.8.3) |
+| *Stop* | Source 0 (1.8.3) |
+| *Remap* | Mapping set, source unset (1.10.2) |
+| *Recut* | Cut set, source unset (1.11.2) |
+
+The *kept*
 target, select and count of an effect are the values the player keeps of
 the last row that set each (R4.6), 1.10.3 defines the *kept mapping*, and
 1.11.3 the *kept cut* and the *running cut*. A *transformation*, an
@@ -77,17 +75,15 @@ and an *implicit* timer, and 4.1.1 a row that *runs* an effect.
 
 ## 1. The columns
 
-Columns 0 to 13 reach R0 to R13, one a register, in the chip's numbering;
-columns 14 to 29 are the four effects, four columns each, effect i at
-columns 14 + 4i to 17 + 4i; in version 10, columns 30 to 33 are the
-mappings of the four effects, effect i's at column 30 + i (1.10); in
-version 11, the mapping columns at 30 to 33 where the tune maps a value,
-and after them the cuts of the four effects, effect i's at column 30 + i,
-or 34 + i after the mapping columns (1.11); in versions 12 to 15 the same
-groups where the tune uses them; and in version 15 the sync length columns
-of the three voices after them (1.12.2, 3.3.5). A writer writes 0 to a bit
-this section leaves unassigned, a player leaves it unread, and a later
-version assigns it (R6.2, section 8).
+Each row begins with registers R0 to R13, then effects 0 to 3.
+Effect i occupies columns 14 + 4i to 17 + 4i. Append the groups
+present in the selected layout (3.3.5) in this order.
+
+1. Mapping. Column 30 + i selects the mapping for effect i (1.10).
+2. Cut. Use column 34 + i with mappings or 30 + i without them (1.11).
+3. Sync length. Append one column per voice (1.12.2).
+
+Write 0 to unassigned bits. Skip them during playback (R6.2, section 8).
 
 | column | what it reaches |
 |---|---|
@@ -926,67 +922,85 @@ follows (3.3.2).
 | source N begins or ends outside the file | `source N is at A to B, and the file has F bytes` |
 | source N has C other than 1, 2 or 3, or W other than 1 (3.1.3) | `source N is C columns of W bytes, and a source is one, two or three columns of one (SPEC.md 3.1)` |
 
-**3.3.5** The version. A writer writes version 16 where the tune's claim
-list has an entry or a claim at init (3.6); otherwise version 15 where a
-row has a sync length above 1 (1.12.2); otherwise version 13 where a row
-syncs a voice (1.12); otherwise version 12 where a row starts copy from
-frame (3.1.7); otherwise version 11 where a row sets a cut column to a
-cut, 1 to 127 (1.11); version 10 where a row sets a mapping column to a
-transformation, 1 to 127 (1.10), and every cut a row selects is cut 0; and
-version 9 otherwise. Version 10 is version 9 with the four mapping
-columns, bit 5 of the effects used, the long at 16, the source index at 20
-and the transformations (3.4), and a reader of an earlier version reports
-it (3.3.4). Version 11 is version 9 with the four cut columns, bit 6 of
-the effects used, the longs at 16 and 20, the source index at 24 and the
-cut index (3.5), and where a row maps a value, the mapping columns before
-the cut columns, bit 5 and the transformations of version 10. Version 12
-is version 9 with bit 7 of the effects used, the longs at 16 and 20, the
-source index at 24 and index entry S of 0 (3.1.7); where a row maps a
-value, the mapping columns, bit 5 and the transformations of version 10,
-and the long at 16 0 otherwise; and where a row cuts a source, the cut
-columns after them, bit 6 and the cut index of version 11, and the long at
-20 0 otherwise. A clause on the mapping columns, the transformations, the
-cut columns or the cuts of version 11 applies to version 12 where the tune
-uses them. Version 13 is version 12 with bit 7 of the effects used 1 where
-a row starts copy from frame and 0 otherwise, index entry S of 0 and the
-tables of sources 1 to S - 1 where bit 7 is 1 and the tables of sources 1
-to S otherwise, and bit 5 of each coarse column read on every row (1.12);
-a clause on version 12 applies to version 13, and its clauses on copy from
-frame where bit 7 is 1. Version 14 is version 13 with bit 4 of each coarse
-column read on every row, the sync length 2 or 1 (1.12.2); a clause on
-version 13 applies to version 14, and a writer of this version writes
-version 15 in its place. Version 15 is version 13 with the three sync
-length columns after the mapping and the cut columns the tune uses
-(1.12.2); a clause on version 13 applies to version 15. Version 16 is
-version 13, or version 15 where bit 14 of the word at 10 is 1, with the
-claim list (3.6) on a long after the cut index, the transformations, the
-name or the index, the last of them the file has, the long at 24 its
-offset and the source index at 28, and bit 5 of each coarse column read on
-every row where bit 15 of the word at 10 is 1 and left to a later version
-otherwise (8); a clause on version 13 or 15 applies to version 16 as
-bits 15 and 14 mark it. Version 9: its table is DTX3, which a player of
-version 6 or before reads wrongly, and bit 3 of a control column is a
-deferred start (1.9.2), which a player of version 7 reads as 0, whose
-place with bit 5 at 0 continues the count of the rows the running source
-played (4.8). A reader reads versions 7 to 16. A player reads 7 to 9, a
-player with transformation support, which reads cuts too, reads 10 and 11,
-a player with copy from frame reads 12, a player with the sync reads 13 to
-15, and a player with the sync and the claim list reads 16 (4.1). A tune
-file of version 8 reads as version 9: version 8 placed a deferred start
-with bit 5 at 0 at R - 1 of the running source, its last row, modulo R of
-the source started. A tune file of version 7 has bit 3 at 0 in every
-control column, and a start with bit 5 at 0 in it names a source of the
-row count of the one last started, where the modulo of 1.8.4 leaves the
-place as it is. Versions 3 to 6 are tune files whose table is DTX2, and a
-reader of this version reports them (3.3.4); the tools write such a tune
-again from the dump or the structure it was converted from.
+**3.3.5** The version. A writer uses the first matching row.
 
-A tune *maps a value* where a row sets a mapping column to 1 to 127, *cuts
-a source* where a row sets a cut column to 1 to 127, and *copies from
-frame* where a row starts copy from frame (3.1.7), and *syncs a voice*
-where a row syncs a voice at its frame or starts an effect on a target of
-a sync, 25 to 27 (1.12, 2.1). A table has a group of four columns where
-the tune uses it, the mapping columns before the cut columns:
+| Condition | Version |
+|---|---|
+| Claim list entry or claim at init (3.6) | 16 |
+| Sync length above 1 (1.12.2) | 15 |
+| A row syncs a voice (1.12) | 13 |
+| A row starts copy from frame (3.1.7) | 12 |
+| A row selects a cut from 1 to 127 (1.11) | 11 |
+| A row selects a transformation from 1 to 127 and every cut is 0 (1.10) | 10 |
+| Otherwise | 9 |
+
+**Reader and player support.** Readers accept versions 7 to 16. For
+versions 3 to 6 (DTX2), report the error in 3.3.4. Convert the original
+dump or tune structure again. A player needs the following support.
+
+| Version | Player (4.1) |
+|---|---|
+| 7 to 9 | Base player |
+| 10 and 11 | Transformations and cuts |
+| 12 | Copy from frame |
+| 13 to 15 | Sync |
+| 16 | Sync and claim list |
+
+**Versions 7 to 9.** A player for version 6 or earlier misreads a DTX3
+table. In version 7, bit 3 of every control column is 0. A start with
+bit 5 clear selects a source with the same row count as the previous
+source, so the modulo operation in 1.8.4 leaves the place unchanged.
+
+In version 9, bit 3 marks a deferred start (1.9.2). A version 7 player
+reads it as 0. With bit 5 clear, the place continues the running
+source's row count (4.8). Read version 8 as version 9. The original
+version 8 rule used the running source's last row, R - 1, modulo the
+new source's row count for a deferred start with bit 5 clear.
+
+**Versions 10 to 12.** Each extends version 9. The offsets below are
+in bytes. Report an unsupported version as in 3.3.4.
+
+| Version | Long at 16 | Long at 20 | Source index begins at |
+|---|---|---|---|
+| 10 | Transformation index offset | First source index entry if present | 20 |
+| 11 | Transformation index offset or 0 | Cut index offset | 24 |
+| 12 | Transformation index offset or 0 | Cut index offset or 0 | 24 |
+
+- **Mapping (3.4).** A row maps a value when it sets a mapping column
+  to 1 to 127. Include four mapping columns, set bit 5 of the effects
+  used and include the transformations. Version 10 requires mapping.
+- **Cuts (3.5).** A row cuts a source when it sets a cut column to
+  1 to 127. Include four cut columns after any mapping columns, set
+  bit 6 and include the cut index. Version 11 requires cuts.
+- **Copy from frame (3.1.7).** Version 12 requires a row that starts
+  copy from frame. Set bit 7 and write 0 in source index entry S.
+  Apply the version 11 rules for mappings and cuts when used.
+
+**Versions 13 to 15.** A tune syncs a voice when a row syncs it at the
+frame or starts an effect on target 25 to 27 (1.12, 2.1). Version 13
+extends version 12. Read bit 5 of each coarse column on every row.
+Set bit 7 of the effects used only for copy from frame. With bit 7
+set, apply the version 12 copy rules, write 0 in index entry S and
+include source tables 1 to S - 1. Otherwise include tables 1 to S.
+
+Versions 14 and 15 each extend version 13 (1.12.2).
+
+- In version 14, read bit 4 of each coarse column on every row for a
+  sync length of 2 or 1. Writers use version 15 in place of 14.
+- Version 15 adds three sync length columns after any mapping and cut
+  columns.
+
+**Version 16.** Use the version 13 layout, or version 15 if bit 14
+of the word at 10 is set. Read bit 5 of each coarse column on every
+row if bit 15 of that word is set. Otherwise reserve it (8). Apply
+the corresponding sync rules.
+
+Place the claim list (3.6) on a long after the last of the source
+index, name, transformations and cut index present in the file.
+Write its offset at 24. The source index begins at 28.
+
+**Columns by feature.** Each optional group of four columns appears
+only when used. Mapping columns precede cut columns.
 
 | the tune | version | columns | the mapping columns | the cut columns |
 |---|---|---|---|---|
@@ -1228,29 +1242,21 @@ effect (tools.md 4.8).
 
 ### 4.2 A frame
 
-One call of the player, in order:
+Process one host call in this order.
 
-1. Where the tune has ended (4.6): report -1 and end, every register and
-   timer left as it is.
-2. Read the current row, columns 0 to 29, and 30 to 33 in version 10. In
-   version 11 read 30 to 33, and 34 to 37 where the tune maps a value
-   (3.3.5). In versions 12 to 15 read the groups the tune uses, and in
-   version 15 the sync length columns (3.3.5).
-3. For each effect 0 to 3 in order, perform 4.3 on its four columns, and
-   five in version 10 (4.3.1), and in version 11 five or six (4.3.1,
-   4.3.2).
+1. If the tune has ended (4.6), report -1 and return without changing
+   registers or timers.
+2. Read the current row, columns 0 to 29, and 30 to 33 in version 10.
+   For later versions read all additional groups in the layout (3.3.5).
+3. Apply the effect columns in order from effect 0 to 3 (4.3).
+   Include mapping and cut columns when present (4.3.1, 4.3.2).
+   A player processes the effects marked in effects used. A reader
+   processes all four (7.3). A sync at a start occurs here (4.3 step 7).
 4. Write the register columns (4.4).
-5. In version 16, perform the entries of the claim list whose row is the
-   row read (4.1.1).
-6. Where the row is row R - 1 of a tune whose RR is R, the tune has
-   ended (4.6); otherwise the current row is the row after it: n + 1 for
-   row n below R - 1, and row RR after row R - 1 (4.5).
+5. In version 16, perform the claim list entries for this row (4.1.1).
+6. After row n below R - 1, select n + 1. After row R - 1, mark the
+   tune ended if RR equals R (4.6). Otherwise select RR (4.5).
 7. Report 0.
-
-At step 3, a player processes only the effects marked in effects used;
-a reader processes all four (7.3). Register writes follow effect
-operations, other than the writes of a sync at a start, which are its
-effect's (4.3 step 7).
 
 **4.2.1** A tick falls between any two operations of a frame: between two
 steps of 4.2, between two steps of 4.3, between 4.3 and 4.4, and between
@@ -1523,44 +1529,34 @@ SPEC.md 3.9.5).
 
 ### 5.1 A tick
 
-A tick of a timer running an effect, in order (YMXS, SPEC.md 5.2). The
-target is the effect's kept target at its start (4.3 step 3), and 2.1
-names its registers and the column of the source each is written from
-(2.1.1). The tick's mapping is the one a start or a remap sets, and its
-cut the running cut a start or a recut sets (4.3 step 3, 4.3.2), or a
-pending start at step 5, and 2.1.5 defines the byte written through the
-mapping:
+Use the target selected at the start (4.3 step 3), the active
+mapping and the running cut. Starts, remaps and recuts update these
+values (4.3, 4.3.1, 4.3.2). A pending start can replace the effect
+at step 5. For each write, select the register at `$FFFF8800` and
+write the byte at `$FFFF8802`. Use the byte at the place, applying
+2.1.5 to the last value (3.2.2).
 
-1. For each column of the source other than the column 2.1 names for the
-   marker, in column order: write that column's register number to
-   `$FFFF8800`, then the byte at the place in that column to
-   `$FFFF8802`, whole, or the byte 2.1.5 defines for the column of the
-   last value (3.2.2). A source of one column has that column alone, and
-   step 2 writes it.
-2. Write the register number of the marker's column to `$FFFF8800`, then
-   the byte at the place in that column to `$FFFF8802`, whole, or the byte
-   2.1.5 defines for the column of the last value.
-3. Test whether the row is the last of the running cut: under a cut 1 to
-   127, row L of the cut is the last, and the tick leaves bit 7 of the
-   byte written at step 2 untested; under cut 0, where the source is
-   counted (3.1.6), row R - 1 is the last, and where it is any other, a
-   row whose byte written at step 2 has bit 7 set, the marker, is the
-   last.
-4. Where the row is before the last: the place is the row after it, in
-   every column.
-5. Where the row is the last and a start is pending on the timer (4.8):
-   where its bit 6 is 1, stop the timer (2.3.3); write its count to the
-   timer's data register and its select to its control register (1.9.4);
-   from this tick the timer reads its source, on its target, through its
-   mapping, under its cut, at its place, the kept mapping and the kept cut
-   left as they are (1.10.3, 1.11.3), and no start is pending. Where the
-   row is the last and none is pending: for a source that repeats, the
-   place is the loop row of the cut, row RR under cut 0 (1.11.4); for a
-   source that plays once, stop the timer (2.3.3). The timer is idle, the
-   place stays at the last row of the cut, and each register keeps the
-   value written until a row sets it.
-6. Where bit 3 of the vector register `$FFFA17` is 1, software end of
-   interrupt: clear the timer's in-service bit (2.3.2).
+1. Write the source columns in order except the marker column (2.1).
+   For a single column, proceed directly to step 2.
+2. Write the marker column. It can differ from the last value column.
+3. Test for the end of the cut. For cuts 1 to 127, compare the place
+   with L and ignore bit 7. For cut 0 with a counted source (3.1.6),
+   test for row R - 1. Otherwise test bit 7 of the byte written in
+   step 2. A set bit marks the last row.
+4. Before the last row, advance the place in every column.
+5. On the last row, apply the first matching case.
+   - **Pending start** (4.8). If bit 6 is 1, stop the timer (2.3.3).
+     Write the count to its data register, then the select to its
+     control register (1.9.4). Activate the pending source, target,
+     mapping, cut and place. Preserve the kept mapping and kept cut
+     (1.10.3, 1.11.3). Clear the pending start.
+   - **Repeating source.** Move to the cut's loop row, RR for cut 0
+     (1.11.4).
+   - **Source that plays once.** Stop the timer (2.3.3). Leave the
+     place at the last row and each register at its last value until
+     a row sets it.
+6. For software end of interrupt (bit 3 of `$FFFA17` set), clear the
+   timer's in-service bit (2.3.2).
 
 A tick of copy from frame (3.1.7) writes at steps 1 and 2 the frame value
 of the register of each column in place of the byte at the place, R7's

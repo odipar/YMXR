@@ -1,26 +1,21 @@
 # The sync in the player
 
-This document is an account of the sync of a voice as the player writes it
-at a tick of a target of a sync: the tone generator, the five writes and
-the code of the tick that makes them, why write 3 comes 2n steps after
-write 1, the sync length, and why the steps at period 2 are not heard.
-[SPEC.md](SPEC.md) 1.12.3 defines the sync, and YMXS's
-[SPEC.md](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md) 3.9 and
-[square-sync.md](https://github.com/odipar/YMXS/blob/main/doc/square-sync.md)
-the format's side of it. This document is informative: where it and
-SPEC.md differ, SPEC.md is the rule.
+A sync restarts a square wave by changing its tone period. This guide
+follows the five writes at a timer tick. [SPEC.md](SPEC.md) 1.12.3
+defines the operation. For the choice of sync length, see
+[YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#39-a-sync)
+and the [waveforms](https://github.com/odipar/YMXS/blob/main/doc/square-sync.md).
 
 ## The tone generator
 
-A voice of the YM2149 is a counter and a square. At each step, 8 cycles of
-the chip's clock and 32 cycles of an 8 MHz 68000, the count goes up by 1,
-and at a count of the period or more the square turns over and the count
-is 0. A period of 0 counts as 1. A write of the period sets the number the
-next step compares the count with, and leaves the count and the level as
-they are, so a new period alone continues the square from where the old
-one left it. A sync restarts the square through the period: at period 2
-the square turns over at every second step, n times in 2n steps, and the
-count it leaves is the count the row's period starts from.
+Each voice has a counter. One step spans 8 chip cycles, or 32 cycles
+on an 8 MHz 68000. Add 1 to the count at each step. If it reaches or
+exceeds the period, reverse the level and clear the count. Period 0
+counts as 1.
+
+Writing a period changes the next comparison but preserves the count
+and level. At period 2 the square turns over n times in 2n steps. The
+new period begins with the resulting count.
 
 ## The five writes
 

@@ -1,11 +1,9 @@
-# ticked
+# Buffered playback tests
 
-The tunes of the buffered core's check of the ticks (buffered.md, decision
-17): YMXS structures, each a multi of one tune a structure, one structure
-after another. `effects_tune` of the 68000 rig (`68k/test/emu/test_ymxr.py`)
-wrote each from a table of the starts, the recuts and the remaps of its
-timers, and `bin/ymxs-to-ymxr` converts each to the tune file the rig
-plays.
+Each file contains consecutive YMXS structures, one tune per structure.
+The 68000 rig's `effects_tune` builds these cases from timer starts,
+recuts and remaps. `bin/ymxs-to-ymxr` converts each for the buffered
+tick check (buffered.md, decision 17).
 
 | file | what it is |
 |---|---|

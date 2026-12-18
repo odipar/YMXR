@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="360" viewBox="0 0 820 360">
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="360" viewBox="0 0 820 360">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title>The change in file bytes from DTX3 to DTX4, each tune, unit 2, the writer&#39;s ring</title>
-<desc>A bar chart of the percent change in file bytes from DTX3 to DTX4 for each of the ten tunes at unit 2 on the writer&#39;s ring.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">The change in file bytes from DTX3 to DTX4, each tune, unit 2, the writer&#39;s ring</text>
+<title id="title">File size change from DTX3 to DTX4 at unit 2, writer-selected rings</title>
+<desc id="description">A bar chart of the percent change in file bytes from DTX3 to DTX4 for each of the ten tunes at unit 2 on the writer&#39;s ring.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">File size change from DTX3 to DTX4 at unit 2, writer-selected rings</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">below zero DTX4 is smaller; the writer chooses each ring for each variant</text>
 <line x1="475.0" x2="475.0" y1="56" y2="336.0" stroke="#bdbcb6" stroke-width="1"/>
 <text x="12.0" y="73.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Dopaminehufter</text>

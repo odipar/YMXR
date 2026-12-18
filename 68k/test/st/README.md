@@ -1,24 +1,21 @@
-# The patched displacement read on a real ST
+# Which displacement does the 68000 read?
 
-`XPATCH.PRG` counts which displacement a 68000 reads through where the
-instruction just before the read has stored a new one. The 68000 fetches
-an instruction's extension word ahead of the instruction, and a store
-into the displacement of a `move.b d16(pc),d0` by the instruction before
-it reaches the read where that fetch comes after the store. Hatari's
-cycle-exact 68000 reads the new displacement after the stores of cases
-A, H, I and P below; the program counts the same reads on an ST, an STE
-or a Mega STE, and the rig runs it under Hatari against the counts at
-the end of this file.
+`XPATCH.PRG` checks whether a `move.b d16(pc),d0` uses the old or
+new displacement after a nearby store. The 68000 can fetch the
+extension word before the store changes it.
+
+Hatari's cycle-exact 68000 reads the new displacement in cases A, H,
+I and P below. Compare the counts at the end of this file with those
+from an ST, STE or Mega STE.
 
 ## The cases
 
-Each case but Z stores a key into the low byte of the displacement of
-the read that follows the store, and Z stores it onto a spare byte. The
-byte at the new displacement is `N` and the byte at the old one `O`. A
-register is set to the old displacement from an immediate before the
-loop. An iteration first writes the old displacement back from that
-register, then stores the key, then reads, and a case counts the reads
-of `N` (N), of `O` (O) and of any other byte (X) over 50,000 iterations.
+Each iteration restores the old displacement from a register, stores
+the key and reads a byte. Case Z writes the key to a spare byte as a
+control. All other cases write the low byte of the displacement.
+
+Over 50,000 iterations, N counts reads of the new byte `N`, O counts
+reads of the old byte `O` and X counts all other bytes.
 
 | case | the store | where it stores | between it and the read |
 |---|---|---|---|

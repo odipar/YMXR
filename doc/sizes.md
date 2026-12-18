@@ -1,9 +1,9 @@
 # Player sizes
 
-A player linked for a song is the floor, the bytes every song keeps, and
-the blocks of what the song runs (LINKER.md). This document lists where
-those bytes are, what they cost in cycles, and what makes them fewer for
-a few cycles more a call.
+A [linked player](LINKER.md) includes a fixed part, the *floor*,
+plus the blocks needed by the tune. Compare the [floor](#the-floor)
+with the [effect code](#the-work-for-the-effects) to see which bytes
+a different selection of blocks can save.
 
 ## The corpus
 

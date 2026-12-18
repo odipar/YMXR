@@ -1,34 +1,40 @@
 # Writing a tune file
 
-How to produce and check a tune file from a tracker or converter.
-[SPEC.md](SPEC.md) defines the format; this document covers the writer's
-choices and reading order. For a reader, use the
-[conformance kit](conformance/README.md); for a player, SPEC.md 4 and 5.
-
----
+If your tracker exports YMXS, start with the converter. If you need
+direct control over the columns, use the [specification](SPEC.md).
+The examples in sections 3 to 6 use versions 9 and 10. For later
+features, select the layout in SPEC.md 3.3.5.
 
 ## 1. Two routes
 
-**1.1** [YMXS](https://github.com/odipar/YMXS)'s SPEC.md defines tune
-data, chip values, rates and writer rules. SPEC.md here defines an
-encoding of that structure.
+**1.1** [YMXS](https://github.com/odipar/YMXS) defines tune data,
+rates, chip values and writer rules. YMXR encodes that structure.
 
-**1.2** To convert a tune in the structure, emit YMXS JSON and run
-`bin/ymxs-to-ymxr` to encode and pack it ([ymxs.md](ymxs.md)). Read
-sections 4 and 5 for effects and sources.
+**1.2** Export [YMXS JSON](ymxs.md). Check it and pack the result.
 
-**1.3** To write columns directly, read this document and SPEC.md in
-full, then produce the file of section 2.
+```bash
+ymxs-check < tune.json | ymxs-to-ymxr > tune.ymxr
+```
 
----
+**1.3** For direct output, choose the file version before allocating
+columns. Encode the registers, timer operations and sources, then
+pack the table. Check the result using section 8.
 
 ## 2. What a writer produces
 
-**2.1** A tune file (SPEC.md 3.3): the header, the tune's table as a
-DTX3 file, the source index, one DTX1 table a source and, in version 10,
-the transformation index and the transformations (SPEC.md 3.4). The file
-has tables alone; a tool binds it with DTX's reader into the layout a
-player reads (BINARIES.md 1).
+**2.1** A tune file contains a header, a DTX3, DTX4 or DTX5 tune
+table, a source index and one DTX1 table per stored source. Include
+transformations, cuts and a claim list as required by the layout
+(SPEC.md 3.3 to 3.6). Binding adds the DTX reader for playback
+(BINARIES.md 1).
+
+| Feature | Encoding |
+|---|---|
+| Mapping | [Transformations](SPEC.md#34-the-transformations) |
+| Partial source | [Cut index](SPEC.md#35-the-cuts) |
+| Copy from frame | [Source index](SPEC.md#31-the-source-index) |
+| Square sync | [Sync procedure](sync.md) |
+| Explicit timer ownership | [Claim list](SPEC.md#36-the-claim-list) |
 
 ---
 
@@ -106,16 +112,14 @@ tick counts `R` rows (SPEC.md 3.1.6). A counted source on `setR7` sets
 bits 7 and 6 of every row, the directions of the two ports (SPEC.md 6,
 rule 2(f)). A source of two columns on `setEnvelope` is counted as well;
 versions 4 and 5 wrote the marked form in its place, the marker in bit 7
-of R12's column (SPEC.md 2.1.3, 2.1.4). Targets 25 upward are left
-to a later version (SPEC.md 2.1, R6.2).
+of R12's column (SPEC.md 2.1.3, 2.1.4). Targets 25
+to 27 sync voices in later layouts. See SPEC.md 2.1 for the supported targets.
 
-**5.4** A writer writes version 9, or 10 where a row maps a value
-(SPEC.md 3.3.5): its table is DTX3, which a player of version 6 or before
-reads wrongly, bit 3 of a control column is a deferred start, which a
-player of version 7 reads as 0, and version 9 encodes every source of 5.1
-to 5.3. Version 10 adds a mapping column an effect and the
-transformations they number (SPEC.md 1.10, 3.4). Versions 3 to 6 had a
-DTX2 table.
+**5.4** For the features in these examples, use the following rule.
+A writer writes version 9, or 10 where a row maps a value (SPEC.md 3.3.5).
+Version 10 adds one mapping column per effect and the transformations
+(1.10, 3.4). Versions 3 to 6 used DTX2. A version 7 player reads bit 3
+of the control column as 0 and misses deferred starts.
 
 **5.5** The shape of a source sets its sound (SPEC.md 2.2):
 
@@ -168,16 +172,18 @@ key reaches 128; otherwise that bit would conflict with its marker
 (SPEC.md 3.1.6). A writer checks every key against the selected table's
 last entry and preserves marker and port bits in the output
 (SPEC.md 2.1.5).
-A row that sets a mapping column to a transformation, 1 to 127, makes the
-file version 10 (5.4).
+
+In this example, a row that sets a mapping column to a transformation,
+1 to 127, makes the file version 10 (5.4).
 
 ---
 
 ## 6. Packing the table
 
-**6.1** The table goes into the file as a DTX3 file, which DTX's writer
-packs (DTX, SPEC.md 2.4): a constant column is its value, and each live
-column is packed with ST4. Three of its settings reach a player:
+**6.1** These examples use DTX3 with the default period multiple.
+DTX stores a constant column once and compresses a live column with
+ST4. DTX4 and DTX5 use MAAT. See [packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
+for the alternatives. The DTX3 settings below affect playback.
 
 | setting | what it requires |
 |---|---|
@@ -197,10 +203,13 @@ state block stays within the largest (tools.md 4.7).
 
 ## 7. What a reader rejects
 
-A reader rejects a file with a condition of SPEC.md 3.3.4, reports the
-first (SPEC.md 7) and produces an empty record. Among them: a version
-other than 7, 8, 9 and 10, versions 3 to 6 among them, whose table is
-DTX2, and a source other than one, two or three columns of one byte.
+The current reader accepts versions 7 to 16. It reports the first
+error under SPEC.md 3.3.4 and produces an empty record (SPEC.md 7).
+A stored source needs one, two or three columns of one byte.
+
+Earlier readers limited to the layouts in the examples rejected
+a version other than 7, 8, 9 and 10, versions 3 to 6 among them,
+whose table is DTX2.
 
 ---
 
@@ -235,12 +244,10 @@ each, the rejected one's empty.
 
 ## 9. The order to read
 
-1. requirements.md R3, what a tune's data is.
-2. SPEC.md 1, the columns, and 1.1 before the rest of them.
-3. SPEC.md 2, the targets, the sources and the timers.
-4. SPEC.md 3, the bytes of the tune file.
-5. SPEC.md 6, the rules that bind a writer.
-6. SPEC.md 4 and 5, how a player plays a tune.
-
-[glossary.md](glossary.md) lists every term this uses, and
-[terminology.md](terminology.md) describes the machine the terms name.
+Read [requirements](requirements.md) R3, then the
+[column rules](SPEC.md#1-the-columns) starting at 1.1. Use
+[the maps](SPEC.md#2-the-maps) to interpret the columns and
+[the file layout](SPEC.md#33-the-tune-file) to locate the data.
+Check section 6 against the frame and tick procedures in sections
+4 and 5. See the [glossary](glossary.md) for definitions and
+[terminology](terminology.md) for chip behaviour.

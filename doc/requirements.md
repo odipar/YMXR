@@ -1,52 +1,35 @@
-# requirements
+# YMXR requirements
 
-The requirements of this repository and of the format. R0 binds the
-repository: its documents, its comments and its terms. R1 records what
-DTX defines. R2 to R6 bind a writer, a player and a reader of a tune
-(R2.4). A document cites a requirement by number, R3.6, and a requirement
-that rests on DTX or YMXS cites the clause it rests on.
+R0 covers the repository. R1 lists the DTX definitions. R2 to R6
+apply to writers, players and readers (R2.4). References such as
+R3.6 identify individual requirements.
 
 ## R0. The house style and the terms
 
-- **R0.1** `AGENTS.md` defines the rules of prose, for every document,
-  code comment and commit message.
-- **R0.2** A test reads every document and every code comment against a
-  list of phrases struck in review, and names the file and line of each
-  hit.
-- **R0.3** The test walks the tree for documents and for sources, and
-  reads each file it finds. In a source the comments are read and the
-  code is left unread. The five languages are Java, Go,
-  68000 assembly, Python and the shell, and a comment opens differently
-  in each.
-- **R0.4** Striking a phrase adds it to the list, in the same change.
-- **R0.5** Using a struck phrase again removes it from the list, in the
-  same change.
-- **R0.6** [glossary.md](glossary.md) lists every term and names the
-  document that defines it. The terms are the ubiquitous language of
-  this repository.
-- **R0.7** Every document, comment and name uses those terms, one word
-  for each thing.
-- **R0.8** A term that changes in the glossary changes everywhere in the
-  same change.
-- **R0.9** A test reads terminology.md and fails where a term it defines
-  is absent from the glossary.
+- **R0.1** Apply `AGENTS.md` to documents, code comments and commits.
+- **R0.2** Check prose against the phrases struck in review. Report
+  each match with its file and line.
+- **R0.3** Scan every document and source file. In sources check
+  comments only, using the comment syntax of Java, Go, 68000 assembly,
+  Python and shell.
+- **R0.4** Add newly struck phrases to the list in the same change.
+- **R0.5** Remove a phrase from the list in the change that restores it.
+- **R0.6** List each term and its defining document in the
+  [glossary](glossary.md).
+- **R0.7** Use one term for each concept in documents, comments and names.
+- **R0.8** Change a glossary term and all uses together.
+- **R0.9** Check that every term defined in terminology.md appears in
+  the glossary.
 - **R0.10** A test reads the documents for every figure that can be
   recomputed and every reference that can be followed: the figures, the
   citations, the links, the glossary's order and the one wrap width.
-- **R0.11** DTX is the table format, a separate repository: a table of
-  `R` rows and `C` columns, whose columns the format built on it defines.
-  The table is data; DTX's reader defines its compile step and its
-  calling convention (DTX, abi.md).
-- **R0.12** YMXS is the tune data structure, a separate repository: rows
-  of registers and effects, the sources those effects run, one rate a
-  tune, what each register reaches on the two chips, and what a player
-  does with a row and with a tick. SPEC.md here defines one encoding of
-  that structure and cites it.
-- **R0.13** YMXR is one use of DTX and one encoding of YMXS: its columns
-  are the settings of the sound chip and the timers of an Atari ST, and
-  its player writes each row to them. YMXR defines the meaning of each
-  column and how it reaches the hardware; DTX defines the layout, the
-  packing and the unpacking of a row, and YMXS defines a tune.
+- **R0.11** DTX defines tables of `R` rows and `C` columns. Its reader
+  defines compilation and the calling convention (DTX, abi.md).
+- **R0.12** YMXS defines a tune's rate, register and effect rows,
+  sources, chip values and playback at frames and ticks.
+- **R0.13** YMXR encodes YMXS in DTX tables. YMXR defines the column
+  meanings and hardware writes. DTX defines row layout, packing and
+  unpacking.
 
 ## R1. What DTX defines
 

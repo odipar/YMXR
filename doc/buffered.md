@@ -1,21 +1,24 @@
 # The buffered player
 
-A buffered core splits a frame in two calls. The *advance*, which a host
-calls from its main loop, runs the frame procedure of SPEC.md 4 ahead of
-play and writes each frame into a *slot* of a ring: the frame's register
-block and the 68000 code of its other writes. The play call runs one
-slot. The costly part of a frame, the frame procedure and DTX's advance,
-then runs outside the interrupt that calls play. This document describes
-the parts and the host's side; BINARIES.md 2.12 defines the ring's
-header, the slot and the advance's steps byte for byte.
+Use a buffered core when a game or demo shares the VBL or Timer C
+interrupt with music. Prepare frames in the main loop, then apply one
+prepared frame per interrupt.
+
+```mermaid
+flowchart LR
+    main["Host main loop"] --> advance["Advance"]
+    advance -->|write slot| ring["Ring of slots"]
+    ring -->|read slot| play["Play"]
+    irq["Frame interrupt"] --> play
+    play --> chips["MFP and YM2149"]
+```
 
 ## Why
 
-A player called from the VBL or Timer C runs its whole frame inside that
-interrupt, and a demo or a game that shares the interrupt leaves room
-for the costliest frame. On a buffered core the play call runs the
-frame's writes alone, and the advance runs where the host has the time
-(Against the core without the ring, below).
+The interrupt must accommodate the costliest play call. Buffering
+moves the frame procedure and DTX advance into the main loop. It can
+increase total work per frame. Compare [both costs](#against-the-core-without-the-ring)
+before choosing a core. BINARIES.md 2.12 defines the layout.
 
 ## The switch
 
@@ -34,24 +37,23 @@ descriptor records `FRAME_MAX`, the bytes of the largest slot (BINARIES.md
 
 ## A frame in two calls
 
-The advance runs the frame procedure for the next row. Each write of the
-frame to a register of the chip goes into the slot's register block, a
-word of the register and its value; each write to the MFP, a vector, a
-handler or a page of the lookup goes into the slot's code, as the
-instructions play runs. The advance leaves the chip, the MFP, the vectors
-and the handlers as they are. After the frame it moves the write index to
-the next slot.
+**Advance** prepares the next row without changing the chips,
+vectors or handlers. A slot contains a register block (one word per
+register and value pair) and code for writes to the MFP, vectors,
+handlers and lookup pages. Advance then moves the write index.
 
-The play call runs the slot's code, writes the register block to the
-chip, and moves the read index to the next slot. A write whose value
-depends on the state of the timers at play, such as the row of a running
-handler at a start, is code that reads that state as play runs it.
+**Play** executes the slot code, writes the register block to the
+chip and advances the read index. The code reads live timer values
+when needed, for example the row of a running handler at a start.
 
-Where the ring is empty at a play call, play runs the advance for one
-frame and then the frame's slot, so a host that never calls the advance
-plays the tune, and each play call costs the advance and the slot. Where
-the ring is empty while an advance runs, play returns with the chip and
-the timers as they are: the frame comes at the next call.
+| Ring at the play call | Result |
+|---|---|
+| Slot ready | Run the next slot. |
+| Empty, advance idle | Prepare one frame and run it in this call. |
+| Empty, advance running | Leave the chip and timers unchanged. Play the frame on the next call. |
+
+A host that omits advance pays for both preparation and playback
+inside each play call.
 
 ## The ticks between the two calls
 

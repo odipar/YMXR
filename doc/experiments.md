@@ -1,8 +1,10 @@
-# experiments
+# Packing and playback experiments
 
-The corpus through the specification: what it packs to and what a frame
-costs, then what the square's start, the targets of several registers and
-the counted sources sound like.
+Start with [packed size](#what-it-packs-to) or
+[frame cost](#what-a-frame-costs). The listening tests cover
+[square starts](#what-a-square-does-when-it-starts),
+[multiple registers](#the-targets-of-several-registers-heard)
+and [whole-byte values](#a-timer-on-a-whole-byte-heard).
 
 The corpus is the 544 YM files YMX 0.8.3 was tested against, and the rig
 plays every one as the specification reads, 200 frames each. `capture.ym`

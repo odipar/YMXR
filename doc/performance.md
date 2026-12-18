@@ -1,17 +1,27 @@
-# performance
+# Playback costs
 
-What a play call costs, in cycles, measured on the eleven tunes under
-`ym/test` by the rig's cycle counter (tools.md 17): 68000 cycles,
-with no wait state, over every frame of a tune played through its wrap
-once. A tick handler's cost is its instructions, from its vector to its
-`rte`; the 68000 spends 44 cycles more entering an interrupt and 20 on the
-`rte`.
+Use the maximum play call to budget interrupt time. For total CPU
+use, include timer ticks and, with buffering, the advance outside
+the interrupt.
+
+| Question | Results |
+|---|---|
+| How much work occurs in a frame? | [Play call](#the-play-call) |
+| What does the display show? | [Raster monitor](#the-raster-monitor) |
+| What does each interrupt cost? | [Ticks](#a-tick) and [ST cycles](#the-cycles-of-a-tick-on-the-st) |
+| What changes with buffering? | [Buffered core](#a-buffered-core) |
+| How does the refill interval matter? | [Period multiple](#a-period-multiple) |
 
 ## The play call
 
-The call, and the share of it spent in DTX's advance: a turn a row, which
-refills one live column a period's rows out of its ST4 data set, or runs
-idle past the last.
+For all eleven tunes in `ym/test`, the rig counted 68000 cycles
+with no wait state through one wrap (tools.md 17). The handler cost
+covers the instructions from the vector up to `rte`. Allow another
+44 cycles for interrupt entry and 20 for the `rte`.
+
+The last two columns isolate the DTX advance within the play call.
+Each turn refills one live column from its ST4 stream for a period of
+rows, or runs idle after the last column.
 
 | tune | frames | on average | at most | the advance on average | in the costliest frame |
 |---|---|---|---|---|---|

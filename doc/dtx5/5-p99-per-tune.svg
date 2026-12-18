@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="410" viewBox="0 0 820 410">
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="410" viewBox="0 0 820 410">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title>The p99 of the play call of each tune, unit 2, the writer&#39;s ring</title>
-<desc>A bar chart, three bars a tune, of the p99 play call in 68000 cycles under DTX3, DTX4 and DTX5 at unit 2 on the writer&#39;s ring.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">The p99 of the play call of each tune, unit 2, the writer&#39;s ring</text>
+<title id="title">Play call p99 by tune at unit 2, writer-selected rings</title>
+<desc id="description">A bar chart, three bars a tune, of the p99 play call in 68000 cycles under DTX3, DTX4 and DTX5 at unit 2 on the writer&#39;s ring.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Play call p99 by tune at unit 2, writer-selected rings</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">68000 cycles; the cost that at most 1% of a tune&#39;s first 3,000 frames exceed</text>
 <rect x="12" y="49" width="12" height="10" rx="2" fill="#257de0"/>
 <text x="29.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX3</text>

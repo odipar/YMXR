@@ -1,30 +1,38 @@
-# The tools
+# YMXR command guide
 
-Commands, flags, reports and exit codes (1 to 13), pipes (14), player
-calls (15), scripts (16), rigs (17), measurements (18), Java and Go
-implementations (19), releases (20), environment (21), and YMXS's tools
-(22).
+[Choose a tool](#2-the-sixteen-tools) by input and output. For a first
+conversion, see [the examples](../README.md#converting-and-playing).
+Use `-help` for a command's flags.
 
-Terms follow [SPEC.md](SPEC.md) and [BINARIES.md](BINARIES.md). A
-*structure* is a YMXS multi as JSON ([ymxs.md](ymxs.md)); a *dump* is
-YM3!, YM3b, YM5! or YM6!, bare or in an LHA archive.
+| Task | Reference |
+|---|---|
+| Interpret reports and exit codes | [Invocation](#3-an-invocation) |
+| Choose compression and memory use | [Packing](#4-the-packers-flags-the-padding-and-the-fill) |
+| Convert YMXS JSON | [Tune, SNDH and program output](#7-ymxs-to-ymxr-ymxs-to-sndh-and-ymxs-to-prg) |
+| Inspect a file | [Trace and layout](#9-ymxr-trace-and-ymxr-layout) |
+| Select a clock | [SNDH](#12-ymxr-sndh) or [TOS program](#13-ymxr-prg) |
+| Call the player | [Player interface](#15-the-player) |
+| Build or install | [Java and Go](#19-the-two-trees), [release](#20-a-release), [environment](#21-the-environment) |
 
-**Conventions.** A clause is cited by number, 8.3. In a quoted line a
-capital letter is a decimal figure defined beside the line or in the
-clause, and `<x>` a text the clause names; a format is that of C's
-`printf`. `Note:` begins an informative sentence.
+A *structure* is a [YMXS multi](ymxs.md) encoded as JSON. A *dump*
+is YM3!, YM3b, YM5! or YM6!, bare or in an LHA archive. See the
+[format](SPEC.md) and [binary layouts](BINARIES.md) for other terms.
+
+**Conventions.** Numbers such as 8.3 refer to clauses. In quoted lines,
+capital letters denote decimal numbers and `<x>` denotes text defined
+in the clause. Formats use C `printf` syntax. `Note:` marks information.
 
 ---
 
 ## 1. Definitions
 
-**1.1** A *tool* reads one input from standard input, writes one output
-to standard output, and writes lines to standard error. `ymxr-multi`
-reads the files its arguments name (11), and `ymxr-check` reads the files
-and directories its arguments name where it has any (8).
+**1.1** Tools read standard input unless a command accepts named
+files (3.9). They write output to standard output and diagnostics to
+standard error. `ymxr-multi` reads named files (11). `ymxr-check`
+also accepts directories (8).
 
-**1.2** An *invocation* is one execution of a tool with a list of
-arguments and an input; it ends with an exit code (3.6).
+**1.2** An *invocation* runs one tool with arguments and input. It
+returns an exit code (3.6).
 
 **1.3** A *summary line* is `<tool>: ` and a text, written on standard
 error where the invocation completes; each tool's section defines it.
@@ -346,23 +354,26 @@ and restores a timer N times, and a claim list has 65535 entries`, exit 1.
 `-restoreG` with G other than decimal digits, or of more than nine, is a
 wrong call, `not a gap of frames: -restoreG` (3.2).
 
-**4.9 `-dtx3`, `-dtx4`, `-dtx5` and `-capT`.** The variant of the tune's
-table (SPEC.md 3.3.3). Under `-dtx3`, the default, the table is DTX3: each
-live column an ST4 stream (DTX, SPEC.md 2.4). Under `-dtx4` it is DTX4:
-each live column a MAAT stream (DTX, SPEC.md 2.5), and `-copies[S]` is
-ignored. Under `-dtx5` it is DTX5: each live column a MAAT stream of
-format version 3, packed with at most 6 calls open at once, DTX's default,
-and the payload's D the most frames any live column opens, 1 to 6 (DTX,
-SPEC.md 2.6); `-copies[S]` is ignored. Of the three flags the last one named
-applies. T of `-capT`, a decimal integer 0 to 65,535, is the payload's cap
-under `-dtx4` and `-dtx5`: a refill of P rows of the first pass reads at
-most T tokens, a refill of a replayed pass at most twice T, and the refill
-the end of a pass falls inside at most three times T; 0 or `-cap` absent
-sets no cap, and under `-dtx3` `-capT` is ignored. The writer chooses
-among the rings of 4.2 and 4.7 under each variant, each bound at DTX3's
-32,512, by the table and the state block its image defines, which under
-DTX5 has a stack a live column more, 4 bytes for each frame of its
-depth (DTX, abi.md 3). Under `-dtx4` and `-dtx5` the flags report of
+**4.9 `-dtx3`, `-dtx4`, `-dtx5` and `-capT`.** The last variant flag
+selects the tune table (SPEC.md 3.3.3). The default is `-dtx3`.
+
+| Flag | Live column | `-copies[S]` | `-capT` |
+|---|---|---|---|
+| `-dtx3` | ST4 (DTX, SPEC.md 2.4) | Available | Ignored |
+| `-dtx4` | MAAT (DTX, SPEC.md 2.5) | Ignored | Available |
+| `-dtx5` | MAAT format version 3 (DTX, SPEC.md 2.6) | Ignored | Available |
+
+For DTX5, the writer permits at most 6 open calls. D is the greatest
+depth of any live column, 1 to 6. Each live column needs a stack of
+4 bytes per frame of depth in the state block (DTX, abi.md 3).
+
+T is a decimal integer from 0 to 65,535. Omit the flag or use 0 for
+unlimited tokens. A positive cap limits a refill of P rows to T tokens
+on the first pass, twice T on a replayed pass and three times T across
+a pass boundary. For all variants, choose a ring by table and state
+block size (4.2, 4.7), subject to the DTX3 limit of 32,512.
+
+Under `-dtx4` and `-dtx5` the flags report of
 `ym-to-ymxr` (5.3) has the row `-dtxV, the variant`, V 4 or 5, `DTXV,
 asked for, without a cap` or `DTXV, asked for, under a cap of T tokens a
 refill`, under `-dtx5` followed by `, at most 6 calls open at once`, and
@@ -929,62 +940,90 @@ warning: the file plays on a faster machine.
 
 ## 13. ymxr-prg
 
-**13.1** The input is the files named, else standard input (3.9). One file
-whose first four bytes are other than `YMXR` and `YMXM` is an SNDH file of
-section 12. Tune files and multi files, and every file where several are
-named, are linked into an SNDH file as `ymxr-sndh` links them (12.1), at
-the flags of `ymxr-sndh` the call has, its report before this tool's; a
-flag of `ymxr-sndh` beside an SNDH file is a wrong call (3.2). The output
-is the program of BINARIES.md 4 around the SNDH file: the stub patched
-with the subtune count, the rate of the clock tag and the FLAG letters
-read from the tags, ROWS from `-rROWS`, 0 by default, and the core's
-offset. The program plays the rows at the rate of the clock tag on every
-display (BINARIES.md 4.3). A set at another rate than 50 Hz plays from the
-*frame timer*, Timer C, and Timer D where the FLAG letters have `c`. A set
-at 50 Hz plays from Timer C where it leaves that timer free, and otherwise
-from the VBL on a colour display at 50 Hz and from the frame timer on
-another, read at each start (BINARIES.md 4.7). `-tc` names Timer C, and
-`-pal` the VBL or the frame timer as the display is. `-vbl` names the VBL
-alone, as a clock tag of `!V` does where Timer C is free or the core has
-the raster monitor of `-perf`: on another display than colour at 50 Hz the
-program prints `This tune needs a 50 Hz colour display` and ends at a key,
-and so does a set that claims Timers C and D. Two or three of `-vbl`,
-`-tc` and `-pal` together are exit 2, with the line `X and Y name two
-clocks`, X and Y the first two of them in that order. It plays ROWS rows
-and stops, the rows of every subtune counted, or plays on until SPACE or
-ESC for ROWS 0; lists the subtunes; selects one on LEFT, RIGHT, UP, DOWN
-or a typed number, whose second digit comes within half a second of the
-first; and starts the next subtune where a subtune that plays once has
-ended. `-vbl` and `-pal` each require every subtune to play at 50 Hz, a
-single tune's included. A mixed-rate program runs from Timer C and counts
-rows played toward `-rROWS`. Timer C callbacks with no row leave the count
-as it is. On a file of a buffered core the tool sets bit 3 of the flags
-word, the stub's field at 30 to the ring's bytes, the program's BSS to
-those bytes and 2, and the program's data to G of each subtune
-(BINARIES.md 4.11): each start and the key loop fill the ring through the
-advance of the core. The ring is 4 frames ahead, 5 slots of S, the largest
-slot of the file's subtunes (BINARIES.md 2.12), where the call has no
-`-fill`, or `-fill` alone; `-fillN` sets a ring of N bytes, and `-fillNf`
-a ring N frames ahead, N + 1 slots of S. On a stub of one rate the tool
-writes the MFP cycles of a frame of the timer at 34 (BINARIES.md 4.10). On
-tune files and multi files `-fill[N]` selects the buffered core as
-`-buffered` does; an SNDH file needs one. `-fill` with a number that is
-not one, or below 1, is exit 2: `-fill reads a number of bytes: F` and
-`-fill reads a number of bytes, 1 or more: F`, F the flag, and `frames`
-for `bytes` in the form with `f`. A ring N frames ahead over 32,766 bytes
-is exit 1: `-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes,
-and a ring is 32766 at most: K frames`, M that S and K the most frames. On
-tune files and multi files the warning of 12.5 is at the L the stub writes
-(BINARIES.md 4.11): the VBL's, 49,100.24 MFP cycles, where bit 1 of the
-flags word is set; the frame timer's where a program of one rate plays
-from it; L0 of each subtune's rate in a mixed-rate program; and both of
-the first two where bit 2 is set, a subtune's frames those at either. The
-warning of 12.6 is at the same L, at the shorter of the two where bit 2 is
-set. On an SNDH file the two warnings are at the same L, its subtunes read
-from the file. The model is that of the cores of this version, and a core
-with other bytes than the carried one is read as linked for the file's
-subtunes. The tool leaves the warnings out where a subtune of the file is
-outside the layout of BINARIES.md 1.2.
+**13.1 Input and output.** Pass file names or use standard input (3.9).
+For a single file, the first four bytes identify a tune (`YMXR`) or
+multi file (`YMXM`). The tool reads any other single input as SNDH.
+Use only program flags for SNDH input (3.2). For tune files, multi
+files or several inputs, the tool runs the link step of 12.1 first,
+with the supplied `ymxr-sndh` flags, and prints its report.
+
+The output is a TOS program (BINARIES.md 4). The stub uses the subtune
+count, clock rate and FLAG letters from the tags, the core offset and
+the row limit from `-rROWS` (default 0).
+
+**Playback.** Select a subtune from the list with LEFT, RIGHT, UP,
+DOWN or a number. For two digits, type the second within half a second.
+When a subtune plays once, playback continues with the next subtune.
+SPACE or ESC stops playback. A positive row limit stops the program
+after ROWS rows across all subtunes. A callback without a row leaves
+the count unchanged.
+
+**Clock.** A mixed-rate set requires Timer C. For a single rate the
+frame timer is Timer C unless FLAG includes `c`, in which case it is
+Timer D. Choose at most one clock flag. Both `-vbl` and `-pal` require
+every subtune to play at 50 Hz.
+
+| First matching case | Clock |
+|---|---|
+| `-tc` | Timer C, which must be free |
+| Rate other than 50 Hz | Frame timer |
+| `-vbl` or the set claims both C and D | VBL only |
+| `-pal` | Depends on the display |
+| Set claims C, except with both `-perf` and a `!V` tag | Depends on the display |
+| `!V` tag | VBL only |
+| Otherwise | Timer C |
+
+At each start the display check selects the VBL on a 50 Hz colour
+display and the frame timer elsewhere (BINARIES.md 4.3, 4.7). A
+VBL-only program on another display prints `This tune needs a 50 Hz
+colour display` and exits on a key press. Two or more clock flags
+produce exit 2 and `X and Y name two clocks`, with the first two
+flags in the order `-vbl`, `-tc`, `-pal`.
+
+**Buffer.** For tune and multi files, `-fill` with or without a size
+selects the buffered core like `-buffered`. An SNDH input must already
+have that core to use `-fill`. At startup and in the key loop, the
+program fills the ring through the core's advance. S is the largest
+slot size among the subtunes (BINARIES.md 2.12).
+
+| Buffered core | Ring size |
+|---|---|
+| Default or `-fill` | 4 frames ahead, 5 slots of S bytes |
+| `-fillN` | N bytes |
+| `-fillNf` | N frames ahead, N + 1 slots of S bytes |
+
+The tool sets flag bit 3, writes the ring size at offset 30, reserves
+the ring size plus 2 bytes in BSS and writes G for each subtune in
+the data segment (BINARIES.md 4.11). For a single rate it writes the
+MFP cycles per timer frame at offset 34 (BINARIES.md 4.10).
+
+An invalid size F produces exit 2. For `-fillNf`, replace `bytes` with
+`frames` in these messages.
+
+- Non-numeric size - `-fill reads a number of bytes: F`
+- Size below 1 - `-fill reads a number of bytes, 1 or more: F`
+
+A ring over 32,766 bytes with `-fillNf` produces exit 1 and
+`-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes, and a
+ring is 32766 at most: K frames`. M is S and K is the maximum advance
+in frames.
+
+**Warnings.** For tune and multi files, the warning in 12.5 uses the
+stub's frame length L (BINARIES.md 4.11).
+
+| Clock | L |
+|---|---|
+| VBL (bit 1) | 49,100.24 MFP cycles |
+| Frame timer, single rate | Timer frame length |
+| Mixed rates | L0 at each subtune's rate |
+| Display selection (bit 2) | Check both lengths and include frames that qualify at either |
+
+The warning in 12.6 uses the same L, or the shorter length for bit 2.
+For SNDH input, both checks use the same rules and read the subtunes
+from the file. The model uses the current cores and treats any core
+that differs from the carried core as linked for those subtunes.
+The tool skips both warnings if any subtune falls outside the layout
+in BINARIES.md 1.2.
 
 **13.2 Errors**, each exit 1: those of 12.2 where the tool links the SNDH
 file; the lines of BINARIES.md 4's tag reader for a file outside the
@@ -1008,39 +1047,54 @@ subtune to play at 50 Hz`, or the same line with `-pal`. The tool reports
 handler has that timer` where `-tc` is passed and the FLAG letters have
 `c`; and the lines of BINARIES.md 4.11 for the ring.
 
-**13.3 The report:** the heading `the SNDH file: B bytes, N subtunes at H
-Hz, FLAG <letters>`; the heading `the stub: B bytes, patched` with the
-rows `the subtunes`, N; `the rows to play`, `0, until a key stops it` or
-ROWS; `it plays from`, one of `Timer C, T ticks a second and a row every
-K`, or `Timer D` in place of `Timer C` as the frame timer is, T the stub's
-field at 28 and K T divided by the rate (BINARIES.md 4.10), the same with
-`, asked for` after it where `-tc` named the clock, the same after `the
-VBL on a 50 Hz colour display, otherwise ` where bit 2 is set, and where
-bit 1 is set `the VBL on a 50 Hz colour display alone, ` and one of `asked
-for`, `the file's clock tag` and `the set claims Timers C and D`; `the key
-loop`, `fills a ring of B bytes, N slots of M, K frames ahead, through the
-advance of the buffered core`, M the largest slot of the file's subtunes
-(13.1), where bit 3 is set, and then `the frame`, `L MFP cycles`, L the
-field at 34, from the frame timer, `49,100.24 MFP cycles` from the VBL,
-and `49,100.24 MFP cycles from the VBL, L from Timer C` where bit 2 is
-set, with the frame timer in place of Timer C, in a program of one rate,
-and `G of the subtunes`, `G1, G2 MFP cycles`, the words of the data in
-order; `the screen`, `cleared before the banner`; the heading `the
-program: B bytes`. The summary line is `ymxr-prg: B bytes, until a key
-stops it` or `ymxr-prg: B bytes, ROWS rows`.
+**13.3 Report.** The first line is `the SNDH file: B bytes, N subtunes
+at H Hz, FLAG <letters>`. For mixed rates, `Timer C callbacks at H Hz`
+replaces `at H Hz`. The heading `the stub: B bytes, patched` precedes
+these rows.
+
+| Row | Value |
+|---|---|
+| `the subtunes` | N |
+| `the rows to play` | `0, until a key stops it` or ROWS |
+| `it plays from` | Clock description below |
+| `the key loop` (bit 3) | `fills a ring of B bytes, N slots of M, K frames ahead, through the advance of the buffered core`. M is the largest slot size (13.1). |
+| `the frame` (bit 3, single rate) | Frame length below |
+| `G of the subtunes` (bit 3) | `G1, G2 MFP cycles`, in data order |
+| `the screen` | `cleared before the banner` |
+
+The clock description for mixed rates is `Timer C at the subtunes'
+rates`. For a single rate the timer description is `Timer C, T ticks
+a second and a row every K`, with D in place of C for Timer D.
+T is the field at 28 and K is T divided by the rate (BINARIES.md 4.10).
+
+- With `-tc`, append `, asked for`.
+- For bit 2, prefix the timer description with `the VBL on a 50 Hz
+  colour display, otherwise `.
+- For bit 1, use `the VBL on a 50 Hz colour display alone, ` followed
+  by `asked for`, `the file's clock tag` or `the set claims Timers C and D`.
+
+The frame length is `L MFP cycles` for a timer (L at 34),
+`49,100.24 MFP cycles` for the VBL or `49,100.24 MFP cycles from the
+VBL, L from Timer C` for bit 2, with D in place of C for Timer D.
+
+The last heading is `the program: B bytes`. The summary is
+`ymxr-prg: B bytes, until a key stops it` or `ymxr-prg: B bytes, ROWS rows`.
 
 ---
 
 ## 14. The pipe
 
-**14.1** The output of one tool is the input of the next; README.md,
-Converting and playing, lists the calls. Every conversion passes through
-the structure (ymxs.md), and `ym-to-ymxr` writes the bytes `ym-to-ymxs
-| ymxs-to-ymxr` writes.
+**14.1** Pipe standard output to the next command's standard input.
+Both routes below produce the same tune file ([ymxs.md](ymxs.md)).
 
-**14.2** A tool that ends with an error leaves standard output empty, so
-the next tool reads an empty input and reports the error of its format.
-The exit code of a pipe is the shell's.
+```bash
+ym-to-ymxr < tune.ym > direct.ymxr
+ym-to-ymxs < tune.ym | ymxs-to-ymxr > staged.ymxr
+```
+
+**14.2** An input error leaves standard output empty. The next tool
+then reports an empty input in its format. The shell determines the
+pipeline exit code.
 
 **14.3** `bin/ymxr-set` runs these calls over a set of dumps and writes
 the program on standard output (16.6).

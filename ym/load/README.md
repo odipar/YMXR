@@ -1,8 +1,7 @@
-# load
+# Timer load warnings
 
-The tunes of the warning of the load (tools.md 12.6): `loads.json`, a
-YMXS structure of twenty tunes of two rows, each with the ticks of one
-kind at a steady rate.
+[loads.json](loads.json) contains twenty YMXS tunes of two rows each.
+Each uses a steady tick rate to test the load warning (tools.md 12.6).
 
 | tunes | what they are |
 |---|---|

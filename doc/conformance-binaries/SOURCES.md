@@ -1,3 +1,11 @@
+# Binary sources
+
+Match each [binary](files) to its [reference record](records) by
+file name. The command column identifies historical tools where
+the version affects the layout.
+
+| File | Command | Input | Bytes | SHA256 prefix | Coverage |
+|---|---|---|---|---|---|
 | `set.ymxr` | `bin/ymxr-multi -nCircus -nOnce circus.ymxr plays-once.ymxr` | two tunes of the other kit | 884 | 273dfac2c9156b44 | the entries, the names and the tune files of 0.2, and a name of six and one of four, so the names end on an odd byte and tune file 1 is aligned past them |
 | `one.ymxb` | `bin/ymxr-bind < plays-once.ymxr` | `plays-once.ymxr` | 1844 | 22ac741d919320fe | a bound tune written alone: the field at 16 above 0 and the image last (1.3), and a tune of no sources, whose index is empty |
 | `one.snd` | `bin/ymxr-sndh -tOnce` | `plays-once.ymxr` | 8232 | b159684cd4f59f34 | one subtune that plays once, so FRMS reads its row count; no composer and no names, so COMM and !#SN are absent; the clock tag TC |

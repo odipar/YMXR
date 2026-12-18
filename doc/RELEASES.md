@@ -1,49 +1,33 @@
-# RELEASES
-
-This file defines what a release contains, and each one published is listed
-below it.
+# Releases
 
 ## What a release contains
 
-`release/publish.sh` writes `dist/release` (tools.md), and
-`release/manifest.sh` the manifest in it:
+Choose a zip for Windows, macOS or Linux on x64 or arm64, or the
+[WebAssembly package](../wasm/README.md) for a browser or Node.
+Each of the six native packages includes sixteen tools, twelve from
+YMXR and four from YMXS (tools.md 22). The YMXR tools include the
+68000 binaries and DTX's fifty-eight images.
 
-- one zip a platform, over six: Windows, macOS and Linux, each on x64 and
-  arm64. A zip contains the sixteen tools as executables, twelve of YMXR
-  and four of YMXS (tools.md 22), and each of the twelve contains the
-  68000 binaries of BINARIES.md and DTX's fifty-eight images, so one
-  converts a dump and writes a program on a machine where neither this
-  repository nor a toolchain is installed
-- one zip of the sixteen tools as one WebAssembly module, beside the
-  scripts that run it in a web page and under Node (tools.md 20.5 to 20.7)
-- `MANIFEST.txt`: every zip's size and sha256, what it contains, and the
-  source commit the release was built from
+`release/publish.sh` writes `dist/release` using its version argument
+or the version in `pom.xml`. `release/manifest.sh` lists each archive's
+size, SHA256, contents and source commit in `MANIFEST.txt`.
 
-The version names every file. It is read out of `pom.xml`, or is
-the script's one argument.
+The release build uses rmac to assemble `68k/`. Go embeds the files
+from `go/binaries/data`. `BinariesTest` compares them with the assembly
+output. Users of the executables can convert files without an assembler.
 
-The binaries are assembled from `68k/` by rmac on the machine
-that cuts the release, so the caller's machine has an assembler to install
-or not as it pleases. They are committed under `go/binaries/data`: a Go
-module fetched by its import path contains the files a commit has in it,
-and an executable built from one embeds these. `BinariesTest` reads them
-against the assembly the build makes, so one that does not match what rmac
-writes today fails the build.
-
-A player pins a version of this format: a tune file is 9, 10 where a row
-maps a value, 11 where a row cuts a source, 12 where a row starts copy from
-frame, 13 where a row syncs a voice, 15 where a row has a sync length above
-1 and 16 where the tune has a claim list, and a reader reads 14, which
-0.19.0 and 0.20.0 wrote where a row listed a voice among its even syncs
-(SPEC.md 3.3.5), and a bound tune the version of the tune file bound
-(BINARIES.md 1), and a release's number names the tools rather than either.
+Release numbers identify the tools. For tune versions see
+[the file layout](SPEC.md#33-the-tune-file). A bound tune retains the
+tune file version (BINARIES.md 1). The reader also supports version
+14, written by 0.19.0 and 0.20.0 for even syncs.
 
 ## Published
 
+Each release link identifies the Git tag used for the build.
+
 ### 0.41.1, 2026-12-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.41.1>, built from the
-commit tagged `v0.41.1`.
+[`v0.41.1`](https://github.com/odipar/YMXR/releases/tag/v0.41.1)
 
 The raster monitor's yellow bar on a linked player. The load of a frame
 counts a timer where its bit is set in the claims, and only the claims
@@ -61,8 +45,7 @@ with the monitor where a tick comes once a call or more.
 
 ### 0.41.0, 2026-12-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.41.0>, built from the
-commit tagged `v0.41.0`.
+[`v0.41.0`](https://github.com/odipar/YMXR/releases/tag/v0.41.0)
 
 The buffered core plays as the player without the ring in seven cases
 where 0.40.0 played otherwise, each found by the rig (#473):
@@ -175,8 +158,7 @@ measured on 0.40.0.
 
 ### 0.40.0, 2026-12-14
 
-<https://github.com/odipar/YMXR/releases/tag/v0.40.0>, built from the
-commit tagged `v0.40.0`.
+[`v0.40.0`](https://github.com/odipar/YMXR/releases/tag/v0.40.0)
 
 The buffered core plays as the player without the ring in three cases
 where 0.39.0 played otherwise (#473). With the deferred start and the
@@ -255,8 +237,7 @@ state there.
 
 ### 0.39.0, 2026-12-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.39.0>, built from the
-commit tagged `v0.39.0`.
+[`v0.39.0`](https://github.com/odipar/YMXR/releases/tag/v0.39.0)
 
 The buffered core of 0.38.0 (#473), with four changes. A play call whose
 frame begins with a test performs the event at once where the tick has
@@ -328,8 +309,7 @@ at most.
 
 ### 0.38.0, 2026-12-12
 
-<https://github.com/odipar/YMXR/releases/tag/v0.38.0>, built from the
-commit tagged `v0.38.0`.
+[`v0.38.0`](https://github.com/odipar/YMXR/releases/tag/v0.38.0)
 
 A buffered core of a ring of slots (#473), in place of the ring of frame
 commands. The advance runs every frame, the frame procedure, DTX's advance
@@ -377,8 +357,7 @@ of `-split` counts as within it (#473, decision 21): `copy-from-frame` is
 
 ### 0.37.0, 2026-12-09
 
-<https://github.com/odipar/YMXR/releases/tag/v0.37.0>, built from the
-commit tagged `v0.37.0`.
+[`v0.37.0`](https://github.com/odipar/YMXR/releases/tag/v0.37.0)
 
 Smaller tools (#468). A `field` line of a core's table writes a run of
 pieces that follow one another in the table's `piece` lines with one
@@ -393,8 +372,7 @@ The cores are those of 0.36.0, byte for byte.
 
 ### 0.36.0, 2026-12-09
 
-<https://github.com/odipar/YMXR/releases/tag/v0.36.0>, built from the
-commit tagged `v0.36.0`.
+[`v0.36.0`](https://github.com/odipar/YMXR/releases/tag/v0.36.0)
 
 The buffered core with its fixed costs cut (#464), and the address of
 each frame's register block in the ring (#465). Init writes the ring's
@@ -418,8 +396,7 @@ ring, against 1,225 (performance.md, A buffered core).
 
 ### 0.35.0, 2026-12-08
 
-<https://github.com/odipar/YMXR/releases/tag/v0.35.0>, built from the
-commit tagged `v0.35.0`.
+[`v0.35.0`](https://github.com/odipar/YMXR/releases/tag/v0.35.0)
 
 A period multiple (#461), on DTX 0.17.0. `-periodQ`, with Q 1, 2 or 4,
 packs each table at the least period of Q times its column count or
@@ -439,8 +416,7 @@ the same as at a Q of 1 and the advance runs the refills
 
 ### 0.34.0, 2026-12-08
 
-<https://github.com/odipar/YMXR/releases/tag/v0.34.0>, built from the
-commit tagged `v0.34.0`.
+[`v0.34.0`](https://github.com/odipar/YMXR/releases/tag/v0.34.0)
 
 A cheaper buffered core (#459). The advance appends each write of the
 frame procedure as a command inline, keeps the ring's write pointer and
@@ -466,8 +442,7 @@ core).
 
 ### 0.33.0, 2026-12-08
 
-<https://github.com/odipar/YMXR/releases/tag/v0.33.0>, built from the
-commit tagged `v0.33.0`.
+[`v0.33.0`](https://github.com/odipar/YMXR/releases/tag/v0.33.0)
 
 The ring of frame commands (#456), behind the player's switch
 `YMXR_BUFFERED`, off by default. In a buffered core an advance, which a
@@ -496,8 +471,7 @@ buffered core).
 
 ### 0.32.0, 2026-12-07
 
-<https://github.com/odipar/YMXR/releases/tag/v0.32.0>, built from the
-commit tagged `v0.32.0`.
+[`v0.32.0`](https://github.com/odipar/YMXR/releases/tag/v0.32.0)
 
 Callbacks (#452), behind the player's switch `YMXR_CALLBACKS`, off by
 default. With it, each path of a timer handler ends in an `rte` and four
@@ -514,8 +488,7 @@ callbacks are 0.31.0's, byte for byte.
 
 ### 0.31.0, 2026-12-07
 
-<https://github.com/odipar/YMXR/releases/tag/v0.31.0>, built from the
-commit tagged `v0.31.0`.
+[`v0.31.0`](https://github.com/odipar/YMXR/releases/tag/v0.31.0)
 
 DTX 0.16.0 and MAAT 0.3.0. Every live column of a DTX5 table is a MAAT
 stream of format version 3, where a call that is the last token of a
@@ -531,8 +504,7 @@ player is 0.30.0's.
 
 ### 0.30.0, 2026-12-07
 
-<https://github.com/odipar/YMXR/releases/tag/v0.30.0>, built from the
-commit tagged `v0.30.0`.
+[`v0.30.0`](https://github.com/odipar/YMXR/releases/tag/v0.30.0)
 
 DTX 0.15.0 and MAAT 0.2.1. A DTX5 payload has a byte for each live column
 after its stream records, the column's depth: the most calls its stream
@@ -550,8 +522,7 @@ its dump. The 68000 player is 0.29.0's.
 
 ### 0.29.0, 2026-12-06
 
-<https://github.com/odipar/YMXR/releases/tag/v0.29.0>, built from the
-commit tagged `v0.29.0`.
+[`v0.29.0`](https://github.com/odipar/YMXR/releases/tag/v0.29.0)
 
 DTX5 beside DTX3 and DTX4 (tools.md 4.9, SPEC.md 3.3.3). The tools that
 write a tune file pack its table as DTX5 of DTX 0.14.0 under `-dtx5`:
@@ -579,8 +550,7 @@ mean under `-dtx5` against 1,580, 1,930 and 1,490 under `-dtx4`, and
 
 ### 0.28.2, 2026-12-05
 
-<https://github.com/odipar/YMXR/releases/tag/v0.28.2>, built from the
-commit tagged `v0.28.2`.
+[`v0.28.2`](https://github.com/odipar/YMXR/releases/tag/v0.28.2)
 
 DTX 0.13.2 and MAAT 0.1.3: the DTX4 reader's MAAT decoder keeps the
 ring's bytes in `d0` and the offset alone in `d2`, loads a one-byte offset
@@ -597,8 +567,7 @@ rig; the full suite did not run.
 
 ### 0.28.1, 2026-12-05
 
-<https://github.com/odipar/YMXR/releases/tag/v0.28.1>, built from the
-commit tagged `v0.28.1`.
+[`v0.28.1`](https://github.com/odipar/YMXR/releases/tag/v0.28.1)
 
 DTX 0.13.1 and MAAT 0.1.2: under `-dtx4 -capT`, MAAT parses without the
 cap first and writes that stream where every refill keeps the cap, and
@@ -615,8 +584,7 @@ ParityTest and `go test ./...`; the full suite and the rig did not run.
 
 ### 0.28.0, 2026-12-05
 
-<https://github.com/odipar/YMXR/releases/tag/v0.28.0>, built from the
-commit tagged `v0.28.0`.
+[`v0.28.0`](https://github.com/odipar/YMXR/releases/tag/v0.28.0)
 
 DTX4 beside DTX3 (#442; tools.md 4.9, SPEC.md 3.3.3). The tools that write
 a tune file pack its table as DTX3 under `-dtx3`, the default, and as DTX4
@@ -646,8 +614,7 @@ the release branch.
 
 ### 0.27.0, 2026-12-03
 
-<https://github.com/odipar/YMXR/releases/tag/v0.27.0>, built from the
-commit tagged `v0.27.0`.
+[`v0.27.0`](https://github.com/odipar/YMXR/releases/tag/v0.27.0)
 
 Claims and restores (#440; claims.md, SPEC.md 3.6, 4.1.1, tools.md 4.8). A
 tune file of version 16 has a claim list: the claims at init and entries,
@@ -689,8 +656,7 @@ the other 8 are byte for byte the links without the flag. Checks:
 
 ### 0.26.0, 2026-12-03
 
-<https://github.com/odipar/YMXR/releases/tag/v0.26.0>, built from the commit
-tagged `v0.26.0`.
+[`v0.26.0`](https://github.com/odipar/YMXR/releases/tag/v0.26.0)
 
 `-lazy`, a flag of `ymxs-to-sndh`, `ymxr-sndh` and `ymxs-to-prg`, links the
 lazy core (#435; lazy.md, SPEC.md 4.1.1, BINARIES.md 2.3). It claims each
@@ -717,8 +683,7 @@ Checks: `bin/suite`, 456 tests, on the release branch.
 
 ### 0.25.0, 2026-12-01
 
-<https://github.com/odipar/YMXR/releases/tag/v0.25.0>, built from the commit
-tagged `v0.25.0`.
+[`v0.25.0`](https://github.com/odipar/YMXR/releases/tag/v0.25.0)
 
 The player syncs a voice in five writes (#425, #433; SPEC.md 1.12.3,
 sync.md): 2 to the fine register, 0 to the coarse one 28 cycles later, 15
@@ -744,8 +709,7 @@ four cores, and the 9 that sync one link the five writes. Checks:
 
 ### 0.24.2, 2026-11-30
 
-<https://github.com/odipar/YMXR/releases/tag/v0.24.2>, built from the commit
-tagged `v0.24.2`.
+[`v0.24.2`](https://github.com/odipar/YMXR/releases/tag/v0.24.2)
 
 `ym-to-ymxs` writes each operation without the fields its timer keeps
 already, through YMXS's `Tunes.lean` (YMXS, ym.md 8.4; tools.md 6.1), as
@@ -764,8 +728,7 @@ among them, on #431; `bin/suite` ran on 0.24.0.
 
 ### 0.24.1, 2026-11-30
 
-<https://github.com/odipar/YMXR/releases/tag/v0.24.1>, built from the commit
-tagged `v0.24.1`.
+[`v0.24.1`](https://github.com/odipar/YMXR/releases/tag/v0.24.1)
 
 The tools build against YMXS 0.13.1 (#429), whose changes are the
 `ym-to-ymxs` of YMXS and its documents; this repository calls neither. Over
@@ -781,8 +744,7 @@ among them; `bin/suite` ran on 0.24.0, and this release changes no code.
 
 ### 0.24.0, 2026-11-30
 
-<https://github.com/odipar/YMXR/releases/tag/v0.24.0>, built from the commit
-tagged `v0.24.0`.
+[`v0.24.0`](https://github.com/odipar/YMXR/releases/tag/v0.24.0)
 
 `ymxr-prg` and `ymxs-to-prg` read `-pal`: the program plays from the VBL on
 a colour display at 50 Hz and from Timer C on another, and reads the display
@@ -904,8 +866,7 @@ SNDH files. `bin/suite`: 407 tests, 0 skipped.
 
 ### 0.23.0, 2026-11-29
 
-<https://github.com/odipar/YMXR/releases/tag/v0.23.0>, built from the commit
-tagged `v0.23.0`.
+[`v0.23.0`](https://github.com/odipar/YMXR/releases/tag/v0.23.0)
 
 A select that starts the timer of a target of a sync on a whole period syncs
 the voice at once, YMXS's sync at a start (SPEC.md 4.3 step 7; YMXS, SPEC.md
@@ -957,8 +918,7 @@ no effect on a target of a sync link the same SNDH files; `sync-copies`,
 
 ### 0.22.0, 2026-11-29
 
-<https://github.com/odipar/YMXR/releases/tag/v0.22.0>, built from the commit
-tagged `v0.22.0`.
+[`v0.22.0`](https://github.com/odipar/YMXR/releases/tag/v0.22.0)
 
 The handler of a target of a sync uses no register, reads its second place
 in its head, and runs copy from frame on a separate path: a tick of it is 82
@@ -1028,8 +988,7 @@ tests, 0 skipped.
 
 ### 0.21.0, 2026-11-28
 
-<https://github.com/odipar/YMXR/releases/tag/v0.21.0>, built from the commit
-tagged `v0.21.0`.
+[`v0.21.0`](https://github.com/odipar/YMXR/releases/tag/v0.21.0)
 
 A sync keeps a voice's period at 0 for 1 to 16 steps, the row's sync length,
 and a tune with a sync length above 1 converts to a tune file of version 15:
@@ -1100,8 +1059,7 @@ that syncs a voice. A tune that syncs a voice links this release's player,
 
 ### 0.20.0, 2026-11-27
 
-<https://github.com/odipar/YMXR/releases/tag/v0.20.0>, built from the commit
-tagged `v0.20.0`.
+[`v0.20.0`](https://github.com/odipar/YMXR/releases/tag/v0.20.0)
 
 The ticks cost fewer cycles: copy from frame through the identity ticks
 from handlers the frame writes, every handler that steps a place ends a
@@ -1142,8 +1100,7 @@ tests, 0 skipped.
 
 ### 0.19.0, 2026-11-26
 
-<https://github.com/odipar/YMXR/releases/tag/v0.19.0>, built from the commit
-tagged `v0.19.0`.
+[`v0.19.0`](https://github.com/odipar/YMXR/releases/tag/v0.19.0)
 
 A sync keeps a voice's period at 0 for an exact odd or even number of
 steps of the tone generator, and a tune that lists a voice among its even
@@ -1187,8 +1144,7 @@ same. `bin/suite`: 386 tests, 0 skipped.
 
 ### 0.18.0, 2026-11-26
 
-<https://github.com/odipar/YMXR/releases/tag/v0.18.0>, built from the commit
-tagged `v0.18.0`.
+[`v0.18.0`](https://github.com/odipar/YMXR/releases/tag/v0.18.0)
 
 A tune that copies from frame converts to a tune file of version 12, and
 one that syncs a voice to version 13: YMXS 0.9.0's copy from frame and YMXS
@@ -1233,8 +1189,7 @@ skipped.
 
 ### 0.17.0, 2026-11-24
 
-<https://github.com/odipar/YMXR/releases/tag/v0.17.0>, built from the commit
-tagged `v0.17.0`.
+[`v0.17.0`](https://github.com/odipar/YMXR/releases/tag/v0.17.0)
 
 A player linked for a song is smaller, a start and a recut under a cut of
 a source of two or three columns are faster, and a stop writes back the
@@ -1281,8 +1236,7 @@ Issues 364 to 368 are closed.
 
 ### 0.16.0, 2026-11-23
 
-<https://github.com/odipar/YMXR/releases/tag/v0.16.0>, built from the commit
-tagged `v0.16.0`.
+[`v0.16.0`](https://github.com/odipar/YMXR/releases/tag/v0.16.0)
 
 A tune that cuts a source converts to a tune file of version 11: YMXS
 0.8.0's cut on a `Start` and its `Recut`, encoded as a cut column for each
@@ -1321,8 +1275,7 @@ and three columns under a cut (368).
 
 ### 0.15.0, 2026-11-09
 
-<https://github.com/odipar/YMXR/releases/tag/v0.15.0>, built from the commit
-tagged `v0.15.0`.
+[`v0.15.0`](https://github.com/odipar/YMXR/releases/tag/v0.15.0)
 
 The SNDH core's play ends the host's Timer C interrupt before it calls the
 player (BINARIES.md 2.9). A host that calls play from its Timer C handler in
@@ -1348,8 +1301,7 @@ file before. The tune file and the bound tune are 0.14.0's.
 
 ### 0.14.0, 2026-11-06
 
-<https://github.com/odipar/YMXR/releases/tag/v0.14.0>, built from the commit
-tagged `v0.14.0`.
+[`v0.14.0`](https://github.com/odipar/YMXR/releases/tag/v0.14.0)
 
 Multi-tune SNDH files and Atari programs share byte-identical sample and
 wavetable data across subtunes. They also share transformation blocks
@@ -1365,8 +1317,7 @@ Chrome WebAssembly.
 
 ### 0.13.0, 2026-11-06
 
-<https://github.com/odipar/YMXR/releases/tag/v0.13.0>, built from the commit
-tagged `v0.13.0`.
+[`v0.13.0`](https://github.com/odipar/YMXR/releases/tag/v0.13.0)
 
 Large `ymxs-to-prg` exports in WebAssembly pack live columns in up to
 eight workers in the browser and under Node. The writer still chooses
@@ -1380,8 +1331,7 @@ search. The two runs wrote the same PRG.
 
 ### 0.12.0, 2026-11-06
 
-<https://github.com/odipar/YMXR/releases/tag/v0.12.0>, built from the commit
-tagged `v0.12.0`.
+[`v0.12.0`](https://github.com/odipar/YMXR/releases/tag/v0.12.0)
 
 A set can contain subtunes with different frame rates. SNDH files use a
 shared Timer C callback and play each subtune at its frame rate. The
@@ -1398,8 +1348,7 @@ or advances to the next one.
 
 ### 0.11.0, 2026-11-05
 
-<https://github.com/odipar/YMXR/releases/tag/v0.11.0>, built from the commit
-tagged `v0.11.0`.
+[`v0.11.0`](https://github.com/odipar/YMXR/releases/tag/v0.11.0)
 
 `ymxr-sndh`, `ymxs-to-sndh` and `ymxs-to-prg` link the player for the
 subtunes by default. `-carried` writes the full core selected by the
@@ -1425,8 +1374,7 @@ passed on `7920227`. The merge at `62e9f6f` has the same tree.
 
 ### 0.10.1, 2026-11-04
 
-<https://github.com/odipar/YMXR/releases/tag/v0.10.1>, built from the commit
-tagged `v0.10.1`.
+[`v0.10.1`](https://github.com/odipar/YMXR/releases/tag/v0.10.1)
 
 The player fixes two faults, writes two shapes of tick in fewer cycles, and
 starts and remaps a source through a transformation in fewer; every core is
@@ -1488,8 +1436,7 @@ test ./...` and `ParityTest`, `ConformanceTest`, `WriterTest`,
 
 ### 0.10.0, 2026-11-04
 
-<https://github.com/odipar/YMXR/releases/tag/v0.10.0>, built from the commit
-tagged `v0.10.0`.
+[`v0.10.0`](https://github.com/odipar/YMXR/releases/tag/v0.10.0)
 
 A start or a remap through a transformation reads its page byte in a table
 at the frame, and init fills each page a tune maps through once, in an area
@@ -1578,8 +1525,7 @@ Checks: `bin/suite` green, 307 tests and 0 skipped.
 
 ### 0.9.0, 2026-11-03
 
-<https://github.com/odipar/YMXR/releases/tag/v0.9.0>, built from the commit
-tagged `v0.9.0`.
+[`v0.9.0`](https://github.com/odipar/YMXR/releases/tag/v0.9.0)
 
 Cores with deferred-start and lookup support now play tunes using both
 features. A deferred start captures its mapping, while subsequent remaps
@@ -1622,8 +1568,7 @@ Checks: `bin/suite` green, 306 tests and 0 skipped.
 
 ### 0.8.0, 2026-11-03
 
-<https://github.com/odipar/YMXR/releases/tag/v0.8.0>, built from the commit
-tagged `v0.8.0`.
+[`v0.8.0`](https://github.com/odipar/YMXR/releases/tag/v0.8.0)
 
 Optional transformations from YMXS 0.7.0 add lookup tables for source
 values. A row selects a table for its target's last value; each tick
@@ -1689,8 +1634,7 @@ Checks: `bin/suite` green, 306 tests and 0 skipped.
 
 ### 0.7.0, 2026-10-30
 
-<https://github.com/odipar/YMXR/releases/tag/v0.7.0>, built from the commit
-tagged `v0.7.0`.
+[`v0.7.0`](https://github.com/odipar/YMXR/releases/tag/v0.7.0)
 
 A tune file is version 9, and encodes version 6 of YMXS's structure (YMXS
 0.6.0): a deferred start with bit 5 of the control column at 0 places its
@@ -1735,8 +1679,7 @@ Checks: `bin/suite` green, 231 tests and 0 skipped.
 
 ### 0.6.0, 2026-10-29
 
-<https://github.com/odipar/YMXR/releases/tag/v0.6.0>, built from the commit
-tagged `v0.6.0`.
+[`v0.6.0`](https://github.com/odipar/YMXR/releases/tag/v0.6.0)
 
 A tune file is version 8, and encodes version 5 of YMXS's structure (YMXS
 0.5.0): a start can wait for the last row of the source its timer runs,
@@ -1784,8 +1727,7 @@ Checks: `bin/suite` green, 230 tests and 0 skipped.
 
 ### 0.5.1, 2026-10-21
 
-<https://github.com/odipar/YMXR/releases/tag/v0.5.1>, built from the commit
-tagged `v0.5.1`.
+[`v0.5.1`](https://github.com/odipar/YMXR/releases/tag/v0.5.1)
 
 A table packs at unit 2 by default again, and `-k1` packs at unit 1. At
 0.5.0's unit 1 a refill is thirty units of a byte, and the costliest frame
@@ -1832,8 +1774,7 @@ memory a tune uses, and the files packed with ICE! are beside them.
 
 ### 0.5.0, 2026-10-21
 
-<https://github.com/odipar/YMXR/releases/tag/v0.5.0>, built from the commit
-tagged `v0.5.0`.
+[`v0.5.0`](https://github.com/odipar/YMXR/releases/tag/v0.5.0)
 
 A tune file is version 7, its table DTX3 (DTX 0.12.0): a constant column is
 its value, each live column unpacks through a ring of the one size the
@@ -1899,8 +1840,7 @@ ICE! are beside them.
 
 ### 0.4.22, 2026-10-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.22>, built from the commit
-tagged `v0.4.22`.
+[`v0.4.22`](https://github.com/odipar/YMXR/releases/tag/v0.4.22)
 
 The WebAssembly module runs YMXS's `ymxs-check` beside the twelve tools,
 so a page checks a structure before writing a file of it as the desktop
@@ -1929,8 +1869,7 @@ Checks: `bin/suite` green, 206 tests and 0 skipped.
 
 ### 0.4.21, 2026-10-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.21>, built from the commit
-tagged `v0.4.21`.
+[`v0.4.21`](https://github.com/odipar/YMXR/releases/tag/v0.4.21)
 
 `ymxr.js` stops the run in progress through `stop()`, for a page whose
 interop passes no `AbortSignal`, as a .NET page's `[JSImport]` does. The
@@ -1952,8 +1891,7 @@ Checks: `bin/suite` green, 204 tests and 0 skipped.
 
 ### 0.4.20, 2026-10-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.20>, built from the commit
-tagged `v0.4.20`.
+[`v0.4.20`](https://github.com/odipar/YMXR/releases/tag/v0.4.20)
 
 The twelve tools are also one WebAssembly module, which a web page runs
 in a worker, and `ymxr-check` reads a tune file against rule 3. A file
@@ -1991,8 +1929,7 @@ Checks: `bin/suite` green, 204 tests and 0 skipped.
 
 ### 0.4.19, 2026-09-30
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.19>, built from the commit
-tagged `v0.4.19`.
+[`v0.4.19`](https://github.com/odipar/YMXR/releases/tag/v0.4.19)
 
 A start that clears `placeReset` outside rule 3(a) of SPEC.md 6 is written
 with bit 5 of its control column set, so the place is row 0 there. The
@@ -2027,8 +1964,7 @@ Checks: `bin/suite` green, 197 tests and 0 skipped.
 
 ### 0.4.18, 2026-09-30
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.18>, built from the commit
-tagged `v0.4.18`.
+[`v0.4.18`](https://github.com/odipar/YMXR/releases/tag/v0.4.18)
 
 The tools read DTX 0.11.12 and YMXS 0.4.9, a count of 1 reads in the
 singular, and the lines they report read the plain verb. A file a tool
@@ -2067,8 +2003,7 @@ Checks: `bin/suite` green, 195 tests and 0 skipped.
 
 ### 0.4.17, 2026-09-23
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.17>, built from the commit
-tagged `v0.4.17`.
+[`v0.4.17`](https://github.com/odipar/YMXR/releases/tag/v0.4.17)
 
 Every file a tool is built from matches 0.4.16, so the twelve
 executables are that release's bytes and the nine 68000 binaries are
@@ -2103,8 +2038,7 @@ paragraph of performance.md.
 
 ### 0.4.16, 2026-09-23
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.16>, built from the commit
-tagged `v0.4.16`.
+[`v0.4.16`](https://github.com/odipar/YMXR/releases/tag/v0.4.16)
 
 The nine 68000 binaries are 0.4.11's bytes: every file under `68k/` that
 an assembler reads matches 0.4.15, and so does every file the
@@ -2138,8 +2072,7 @@ twelve tools write. One line a tool reports is reworded.
 
 ### 0.4.15, 2026-09-23
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.15>, built from the commit
-tagged `v0.4.15`.
+[`v0.4.15`](https://github.com/odipar/YMXR/releases/tag/v0.4.15)
 
 The nine 68000 binaries are 0.4.11's bytes: a comment in `YMXR_prg.S` is
 the one line under `68k/` that has moved. An SNDH file records how long
@@ -2176,8 +2109,7 @@ converter, the binder and the player, and none of them has moved since
 
 ### 0.4.14, 2026-09-23
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.14>, built from the commit
-tagged `v0.4.14`.
+[`v0.4.14`](https://github.com/odipar/YMXR/releases/tag/v0.4.14)
 
 The nine 68000 binaries are 0.4.11's bytes. The tools read a format they
 could not read before, and performance.md records what the program's
@@ -2208,8 +2140,7 @@ under its default, `-abs`, `-lean`, `-kit`, `-stub` and `-hatari`, 10,
 
 ### 0.4.13, 2026-09-22
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.13>, built from the commit
-tagged `v0.4.13`.
+[`v0.4.13`](https://github.com/odipar/YMXR/releases/tag/v0.4.13)
 
 The nine 68000 binaries are 0.4.11's bytes: no source under `68k/` has
 moved since. What moves is the record `ymxr-layout` writes and the
@@ -2244,8 +2175,7 @@ under its default, `-abs`, `-lean`, `-kit`, `-stub` and `-hatari`, 10,
 
 ### 0.4.12, 2026-09-22
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.12>, built from the commit
-tagged `v0.4.12`.
+[`v0.4.12`](https://github.com/odipar/YMXR/releases/tag/v0.4.12)
 
 The nine 68000 binaries are 0.4.11's bytes: no source under `68k/` moved.
 What moves is `ymxr-layout`, the record it writes, and the checks the
@@ -2289,8 +2219,7 @@ under its default, `-abs`, `-lean`, `-kit`, `-stub` and `-hatari`, 10,
 
 ### 0.4.11, 2026-09-21
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.11>, built from the commit
-tagged `v0.4.11`.
+[`v0.4.11`](https://github.com/odipar/YMXR/releases/tag/v0.4.11)
 
 A twelfth tool, and a program stub of 1,770 bytes whose descriptor is
 version 2; the eight cores are 0.4.10's bytes, no source of the player
@@ -2341,8 +2270,7 @@ under its default, `-abs`, `-lean`, `-kit`, `-stub` and `-hatari`, 10,
 
 ### 0.4.10, 2026-09-20
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.10>, built from the commit
-tagged `v0.4.10`.
+[`v0.4.10`](https://github.com/odipar/YMXR/releases/tag/v0.4.10)
 
 The program stub is 1,760 bytes, 34 fewer than 0.4.9's, and the eight
 cores are 0.4.9's bytes. What moves is the clock a host and a program
@@ -2387,8 +2315,7 @@ back.
 
 ### 0.4.9, 2026-09-19
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.9>, built from the commit
-tagged `v0.4.9`.
+[`v0.4.9`](https://github.com/odipar/YMXR/releases/tag/v0.4.9)
 
 The 68000 binaries are 0.4.8's bytes, every one of the nine: no source
 under `68k/` moved. What moves is one figure a check reckons, and the
@@ -2427,8 +2354,7 @@ documents the tools are read against.
 
 ### 0.4.8, 2026-09-19
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.8>, built from the commit
-tagged `v0.4.8`.
+[`v0.4.8`](https://github.com/odipar/YMXR/releases/tag/v0.4.8)
 
 The player reads a row through the program counter unasked. The eight
 cores move their bytes, four of them change name, and a fifth reader of
@@ -2475,8 +2401,7 @@ the specification moved seven of its clauses.
 
 ### 0.4.7, 2026-09-19
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.7>, built from the commit
-tagged `v0.4.7`.
+[`v0.4.7`](https://github.com/odipar/YMXR/releases/tag/v0.4.7)
 
 The envelope period reaches its whole range. Version 6 of the tune file
 counts a source of several columns, the player runs it on a sixth handler
@@ -2508,8 +2433,7 @@ not reach.
 
 ### 0.4.6, 2026-09-19
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.6>, built from the commit
-tagged `v0.4.6`.
+[`v0.4.6`](https://github.com/odipar/YMXR/releases/tag/v0.4.6)
 
 A structure reaches the mixer. The 68000 binaries are 0.4.5's bytes, and
 the tools write one file differently: a counted source on `setR7` now has
@@ -2543,8 +2467,7 @@ before.
 
 ### 0.4.5, 2026-09-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.5>, built from the commit
-tagged `v0.4.5`.
+[`v0.4.5`](https://github.com/odipar/YMXR/releases/tag/v0.4.5)
 
 A source whose column fills its byte, and a tick that reads its row
 through the program counter. Version 5 of the tune file encodes the
@@ -2585,8 +2508,7 @@ cheaper on every row it writes.
 
 ### 0.4.4, 2026-09-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.4>, built from the commit
-tagged `v0.4.4`.
+[`v0.4.4`](https://github.com/odipar/YMXR/releases/tag/v0.4.4)
 
 `setEnvelope` is a target this version encodes, and the targets of several
 registers are heard as one form. The player is the size 0.4.3 has: the row
@@ -2646,8 +2568,7 @@ a version 3 tune plays as it did and performance.md is as it was.
 
 ### 0.4.3, 2026-09-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.3>, built from the commit
-tagged `v0.4.3`.
+[`v0.4.3`](https://github.com/odipar/YMXR/releases/tag/v0.4.3)
 
 The document checks are one package. Every file a tool is built from is
 as 0.4.2 has it - `go/`, `68k/`, `bin/` and every document - so the player
@@ -2670,8 +2591,7 @@ under `ym/test` convert to the tune files it wrote.
 
 ### 0.4.2, 2026-09-18
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.2>, built from the commit
-tagged `v0.4.2`.
+[`v0.4.2`](https://github.com/odipar/YMXR/releases/tag/v0.4.2)
 
 The style check, and the LHA decoder read from YMXS rather than copied.
 Every file under `68k/` matches v0.4.1, so the player is that
@@ -2698,8 +2618,7 @@ build of the tag before writes, measured.
 
 ### 0.4.1, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.1>, built from the commit
-tagged `v0.4.1`.
+[`v0.4.1`](https://github.com/odipar/YMXR/releases/tag/v0.4.1)
 
 What a tick of a target of several registers writes, and the rig reading
 one on a real MFP. Every file under `68k/` but the rig matches v0.4.0,
@@ -2735,8 +2654,7 @@ of each - are byte for byte 0.4.0's, measured against a build of its tag.
 
 ### 0.4.0, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.4.0>, built from the commit
-tagged `v0.4.0`.
+[`v0.4.0`](https://github.com/odipar/YMXR/releases/tag/v0.4.0)
 
 A target that writes several registers, and the source of several columns
 it runs. Every tune the tools converted before this is the file it was:
@@ -2781,8 +2699,7 @@ stub is at 1,794 bytes.
 
 ### 0.3.27, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.27>, built from the commit
-tagged `v0.3.27`.
+[`v0.3.27`](https://github.com/odipar/YMXR/releases/tag/v0.3.27)
 
 What a reader reports of a file written wrong. Every file under `68k/`
 matches v0.3.26, so the player is that release's and the forty
@@ -2807,8 +2724,7 @@ measured against a build of its tag.
 
 ### 0.3.26, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.26>, built from the commit
-tagged `v0.3.26`.
+[`v0.3.26`](https://github.com/odipar/YMXR/releases/tag/v0.3.26)
 
 The place before the first start on a timer, and two measurements read
 again. The player grew six bytes at init, so the SNDH file and the program
@@ -2841,8 +2757,7 @@ a build of its tag.
 
 ### 0.3.25, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.25>, built from the commit
-tagged `v0.3.25`.
+[`v0.3.25`](https://github.com/odipar/YMXR/releases/tag/v0.3.25)
 
 SPEC.md 8.6 closed, and the play call's figures measured again. The player
 grew four bytes at init, so the SNDH file and the program of every dump are
@@ -2877,8 +2792,7 @@ dump are byte for byte that release's, measured against a build of its tag.
 
 ### 0.3.24, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.24>, built from the commit
-tagged `v0.3.24`.
+[`v0.3.24`](https://github.com/odipar/YMXR/releases/tag/v0.3.24)
 
 A rig that presses the program's keys. Every file under `src/main`, `go/`
 and `68k/` matches v0.3.23, so the tools and the player are that
@@ -2900,8 +2814,7 @@ byte for byte 0.3.23's.
 
 ### 0.3.23, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.23>, built from the commit
-tagged `v0.3.23`.
+[`v0.3.23`](https://github.com/odipar/YMXR/releases/tag/v0.3.23)
 
 YMXS 0.3.6 in the pom and in `go.mod`, so both libraries under this one are
 their newest release: DTX 0.11.7 and YMXS 0.3.6, and ST4 go/v0.1.7 beneath
@@ -2914,8 +2827,7 @@ tune file, a structure, an SNDH file and a program each, are byte for byte
 
 ### 0.3.22, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.22>, built from the commit
-tagged `v0.3.22`.
+[`v0.3.22`](https://github.com/odipar/YMXR/releases/tag/v0.3.22)
 
 DTX 0.11.7 in the pom and in `go.mod`, and a check that reads a citation
 written through a link.
@@ -2934,8 +2846,7 @@ of that tag.
 
 ### 0.3.21, 2026-09-17
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.21>, built from the commit
-tagged `v0.3.21`.
+[`v0.3.21`](https://github.com/odipar/YMXR/releases/tag/v0.3.21)
 
 DTX 0.11.6 in the pom and in `go.mod`, for the ST4 packer that writes a
 copy the offsets cannot reach as literals, and two play scripts that say
@@ -2963,8 +2874,7 @@ of that tag.
 
 ### 0.3.20, 2026-09-16
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.20>, built from the commit
-tagged `v0.3.20`.
+[`v0.3.20`](https://github.com/odipar/YMXR/releases/tag/v0.3.20)
 
 YMXS 0.3.5 in the pom and in `go.mod`, a script that writes a set of dumps
 as one program, and the documents read back against the tree.
@@ -3003,8 +2913,7 @@ file, a structure, an SNDH file and a program each, are byte for byte
 
 ### 0.3.19, 2026-09-16
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.19>, built from the commit
-tagged `v0.3.19`.
+[`v0.3.19`](https://github.com/odipar/YMXR/releases/tag/v0.3.19)
 
 DTX 0.11.5, in the pom and in `go.mod`, so the ST4 under this tune comes
 from ST4 go/v0.1.5 rather than from a commit no release had reached.
@@ -3016,8 +2925,7 @@ chain reads end to end now, each link naming a release: ST4 go/v0.1.5, DTX
 
 ### 0.3.18, 2026-09-16
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.18>, built from the commit
-tagged `v0.3.18`.
+[`v0.3.18`](https://github.com/odipar/YMXR/releases/tag/v0.3.18)
 
 DTX 0.11.4, in the pom and in `go.mod`, for the ST4 decoder that enters on
 an instruction rather than on a branch. A tune file is the bytes 0.3.17
@@ -3036,8 +2944,7 @@ wrote; a bound tune is twelve bytes smaller.
 
 ### 0.3.17, 2026-09-16
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.17>, built from the commit
-tagged `v0.3.17`.
+[`v0.3.17`](https://github.com/odipar/YMXR/releases/tag/v0.3.17)
 
 DTX 0.11.3, in the pom and in `go.mod`, for the ST4 whose search aims two
 moves. A dump converts to the same bytes as under 0.3.16: over the ten
@@ -3054,8 +2961,7 @@ The format is unchanged.
 
 ### 0.3.16, 2026-09-16
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.16>, built from the commit
-tagged `v0.3.16`.
+[`v0.3.16`](https://github.com/odipar/YMXR/releases/tag/v0.3.16)
 
 DTX 0.11.2, in the pom and in `go.mod`, for the ST4 whose search reads what
 its moves save. A dump converts to the same bytes as under 0.3.15: over the
@@ -3074,8 +2980,7 @@ byte 0.3.15's. The format is unchanged.
 
 ### 0.3.15, 2026-09-16
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.15>, built from the commit
-tagged `v0.3.15`.
+[`v0.3.15`](https://github.com/odipar/YMXR/releases/tag/v0.3.15)
 
 DTX 0.11.1, in the pom and in `go.mod`, for the ST4 that packs faster. A
 dump converts to the same bytes as under 0.3.14: over the ten dumps under
@@ -3091,8 +2996,7 @@ format is unchanged.
 
 ### 0.3.14, 2026-09-15
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.14>, built from the commit
-tagged `v0.3.14`.
+[`v0.3.14`](https://github.com/odipar/YMXR/releases/tag/v0.3.14)
 
 The libraries under this one move: DTX 0.11.0 and YMXS 0.3.4, and the Go
 module with them. A dump converts to the same bytes as under 0.3.13: over
@@ -3111,8 +3015,7 @@ The format is unchanged.
 
 ### 0.3.13, 2026-09-15
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.13>, built from the commit
-tagged `v0.3.13`.
+[`v0.3.13`](https://github.com/odipar/YMXR/releases/tag/v0.3.13)
 
 Two tools come out, and one fault is reported rather than written. A dump
 converts to the same bytes as under 0.3.12: over the ten dumps under
@@ -3148,8 +3051,7 @@ YMXS 0.3.2 and DTX 0.10.1 with it.
 
 ### 0.3.12, 2026-09-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.12>, built from the commit
-tagged `v0.3.12`.
+[`v0.3.12`](https://github.com/odipar/YMXR/releases/tag/v0.3.12)
 
 The converters changed; the player did not. A dump converts to the same
 bytes as under 0.3.11 unless its loop is an odd number of frames and
@@ -3183,8 +3085,7 @@ unchanged. YMXS 0.3.2 and DTX 0.10.1 are unchanged.
 
 ### 0.3.11, 2026-09-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.11>, built from the commit
-tagged `v0.3.11`.
+[`v0.3.11`](https://github.com/odipar/YMXR/releases/tag/v0.3.11)
 
 The converters changed; the player did not. A dump with an even number of
 frames and an even loop frame converts to the same bytes as under 0.3.10.
@@ -3227,8 +3128,7 @@ is unchanged. YMXS 0.3.2 and DTX 0.10.1 are unchanged.
 
 ### 0.3.10, 2026-09-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.10>, built from the commit
-tagged `v0.3.10`.
+[`v0.3.10`](https://github.com/odipar/YMXR/releases/tag/v0.3.10)
 
 The player changed; the tools around it did not. A tune file converts to
 the same bytes as under 0.3.9 and reads under 0.3.9. A bound tune and a
@@ -3259,8 +3159,7 @@ are unchanged.
 
 ### 0.3.9, 2026-09-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.9>, built from the commit
-tagged `v0.3.9`.
+[`v0.3.9`](https://github.com/odipar/YMXR/releases/tag/v0.3.9)
 
 Only the program stub changed. The player cores are byte-identical to
 0.3.8, so a tune file and a bound tune convert to the same bytes as
@@ -3280,8 +3179,7 @@ before. YMXS 0.3.2 and DTX 0.10.1 are unchanged.
 
 ### 0.3.8, 2026-09-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.8>, built from the commit
-tagged `v0.3.8`.
+[`v0.3.8`](https://github.com/odipar/YMXR/releases/tag/v0.3.8)
 
 Two changes to what the tools write, and one to the player. YMXS 0.3.2 and
 DTX 0.10.1 are unchanged. A tune file written by 0.3.8 is not
@@ -3324,8 +3222,7 @@ field they skip.
 
 ### 0.3.7, 2026-09-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.7>, built from the commit
-tagged `v0.3.7`.
+[`v0.3.7`](https://github.com/odipar/YMXR/releases/tag/v0.3.7)
 
 The tune data structure is YMXS 0.3.2 and the table format is DTX 0.10.1.
 The 68000 sources are unchanged since 0.3.6, so the five binaries are the
@@ -3345,8 +3242,7 @@ and a dump converts to the file 0.3.6 wrote, byte for byte.
 
 ### 0.3.6, 2026-09-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.6>, built from the commit
-tagged `v0.3.6`.
+[`v0.3.6`](https://github.com/odipar/YMXR/releases/tag/v0.3.6)
 
 The program a tool writes lists its subtunes, walks them and plays on to
 the next. The player and the four cores are unchanged, so a tune file and
@@ -3381,8 +3277,7 @@ with no key pressed.
 
 ### 0.3.5, 2026-09-13
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.5>, built from the commit
-tagged `v0.3.5`.
+[`v0.3.5`](https://github.com/odipar/YMXR/releases/tag/v0.3.5)
 
 A conversion writes fewer bytes, and a player writes fewer MFP registers.
 The 68000 sources are unchanged since 0.3.3, so the five binaries are the
@@ -3424,8 +3319,7 @@ less than a tenth of a per cent.
 
 ### 0.3.4, 2026-09-12
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.4>, built from the commit
-tagged `v0.3.4`.
+[`v0.3.4`](https://github.com/odipar/YMXR/releases/tag/v0.3.4)
 
 Every tool that reads a structure reads it the way `ymxs-check` does. The
 68000 sources are unchanged since 0.3.3, so the five binaries are the same
@@ -3462,8 +3356,7 @@ the corpus in YMXS.
 
 ### 0.3.3, 2026-09-12
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.3>, built from the commit
-tagged `v0.3.3`.
+[`v0.3.3`](https://github.com/odipar/YMXR/releases/tag/v0.3.3)
 
 The 68000 binaries move: the four cores are 38 bytes larger and the program
 stub 8 bytes smaller. The tune file is version 3 and the bound tune is
@@ -3517,8 +3410,7 @@ release's handler in place.
 
 ### 0.3.2, 2026-09-11
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.2>, built from the commit
-tagged `v0.3.2`.
+[`v0.3.2`](https://github.com/odipar/YMXR/releases/tag/v0.3.2)
 
 Three faults in the YMX conversion. The tune file is version 3 and the
 bound tune is version 3, as 0.3.0 set them, so a file of this release plays
@@ -3560,8 +3452,7 @@ a dummy handler at vector `$60`, as 0.3.1 records.
 
 ### 0.3.1, 2026-09-11
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.1>, built from the commit
-tagged `v0.3.1`.
+[`v0.3.1`](https://github.com/odipar/YMXR/releases/tag/v0.3.1)
 
 The pending register written whole, and three documents measured again.
 The tune file is version 3 and the bound tune is version 3, as 0.3.0 set
@@ -3590,8 +3481,7 @@ races the 68000's acknowledge, and the remedy is a dummy handler at vector
 
 ### 0.3.0, 2026-09-11
 
-<https://github.com/odipar/YMXR/releases/tag/v0.3.0>, built from the commit
-tagged `v0.3.0`.
+[`v0.3.0`](https://github.com/odipar/YMXR/releases/tag/v0.3.0)
 
 **The tune file is version 3 and the bound tune is version 3.** A file of
 either older version is rejected by the tools and by the player here, and a
@@ -3620,8 +3510,7 @@ tune at 4.
 
 ### 0.2.0, 2026-09-11
 
-<https://github.com/odipar/YMXR/releases/tag/v0.2.0>, built from the commit
-tagged `v0.2.0`.
+[`v0.2.0`](https://github.com/odipar/YMXR/releases/tag/v0.2.0)
 
 **The tune data structure is YMXS 0.2.0, and `ym-to-ymxs` and
 `ymx-to-ymxs` write version 2.** A row and a frame have one word each
@@ -3642,8 +3531,7 @@ versions are: the tune file's is 2 and the bound tune's is 2.
 
 ### 0.1.2, 2026-09-11
 
-<https://github.com/odipar/YMXR/releases/tag/v0.1.2>, built from the commit
-tagged `v0.1.2`.
+[`v0.1.2`](https://github.com/odipar/YMXR/releases/tag/v0.1.2)
 
 The report three of the tools print where they are not silenced.
 
@@ -3670,8 +3558,7 @@ the one field that moved.
 
 ### 0.1.1, 2026-09-11
 
-<https://github.com/odipar/YMXR/releases/tag/v0.1.1>, built from the commit
-tagged `v0.1.1`.
+[`v0.1.1`](https://github.com/odipar/YMXR/releases/tag/v0.1.1)
 
 A released executable reads a `.ymx` with no other program installed.
 
@@ -3695,8 +3582,7 @@ this release changes the tools only.
 
 ### 0.1.0, 2026-09-11
 
-<https://github.com/odipar/YMXR/releases/tag/v0.1.0>, built from the commit
-tagged `v0.1.0`.
+[`v0.1.0`](https://github.com/odipar/YMXR/releases/tag/v0.1.0)
 
 The first release: the player, the format, the binaries and the thirteen
 tools.

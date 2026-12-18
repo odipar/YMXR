@@ -1,17 +1,15 @@
-# The conformance kit
+# Check a tune reader
 
-**1.** The kit is 29 tunes under `tunes/`, each a `.ymxr` (SPEC.md 3.3)
-beside its `.rows` (3), and a reference record of each (SPEC.md 7): 19,291
-entries, one line each, the first line of each record among them. The kit
-tests the two documents, [SPEC.md](../SPEC.md) and YMXS's `doc/SPEC.md`:
-an implementer who has read them alone writes a reader (2), and a record
-equal to the reference byte for byte shows that the documents define it.
+**1.** The kit has 29 tunes in [tunes](tunes). Each `.ymxr` file
+has an unpacked `.rows` file. Across all reference records, the
+19,291 entries include each record's first line.
 
-**2. What the kit tests.** The reader of SPEC.md 7 and requirements.md
-R2.4 reads a tune file and reports one entry a frame, each write
-recorded in place of the chip; the ticks of section 5 are outside the
-record (YMXS, SPEC.md 7.1), so a reader runs on any machine. The kit
-tests a reader; the rig (7) tests the player against the same record.
+**2. Coverage.** Implement [SPEC.md](../SPEC.md) section 7 using
+that document and the [YMXS specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md).
+Record each frame's register writes and effect columns (R2.4).
+The record excludes ticks. Section 7 below describes the separate
+player check. See [the task](TASK.md) for line counts and
+[the sources](SOURCES.md) for coverage by tune.
 
 **3. The files.**
 
@@ -42,42 +40,26 @@ is `chambers` with the version word $0011. The published music belongs to
 its composers, and the repository's LICENSE excludes it: a copy of the kit
 has the tunes for the exercise alone.
 
-**4. The exercise.** Initial condition: an implementer whose reading
-excludes the three repositories and every implementation of the format,
-of YMXS, of DTX and of ST4.
+**4. Independent implementation.** Choose implementers unfamiliar
+with the three repositories and with implementations of YMXR, YMXS,
+DTX and ST4.
 
-1. Copy `TASK.md`, `tunes/`, `../SPEC.md` and YMXS's `doc/SPEC.md` into a
-   fresh directory, the YMXS copy named `YMXS-SPEC.md`, the name `TASK.md`
-   cites. `MANIFEST.txt`, `SOURCES.md` and the references stay behind:
-   an implementer who can check an answer is outside the exercise.
-2. Name to the implementer the directories of the YMXR, YMXS and DTX
-   repositories, which `TASK.md` rule 2 excludes. Note: a checkout is at
-   a separate path on every machine. An implementer that reads a
-   project's files as it starts - a house style, a memory, a status of
-   the tree - has read something of the family before rule 1 reaches it;
-   the first run listed that in `READ.md` rather than ruling it out, and
-   none of it defines the format.
-3. Where several implementers run at once, each has a directory the
-   others leave alone.
-4. The implementer produces `decode.py`, `READ.md` and `NOTES.md` as
-   `TASK.md` defines.
-5. For each tune `X` with the line count `L` of `TASK.md`, run `python3
-   decode.py tunes/X.ymxr tunes/X.rows L` and compare its output byte for
-   byte with the reference: `bin/ymxr-trace -silent < tunes/X.ymxr`, or
-   the sha256 and bytes `MANIFEST.txt` records for `X.jsonl`. For
-   `wrong-version` the tool's output is empty and its exit is 1; the
-   reference is the empty output.
+1. Prepare a separate directory for each implementer. Copy `TASK.md`,
+   `tunes/`, `../SPEC.md` and the YMXS specification. Name the last
+   file `YMXS-SPEC.md`. Withhold the manifest, sources and references.
+2. Identify the excluded YMXR, YMXS and DTX checkout paths (task
+   rule 2). Record any material already read in `READ.md`.
+3. Collect `decode.py`, `READ.md` and `NOTES.md`.
+4. For each tune X and line count L in the task, run
+   `python3 decode.py tunes/X.ymxr tunes/X.rows L`. Compare the output
+   with `bin/ymxr-trace -silent < tunes/X.ymxr` or the SHA256 and byte
+   count for `X.jsonl` in `MANIFEST.txt`. For `wrong-version` the
+   reference tool exits 1 with empty output.
 
-**5. What passes.** All three:
-
-1. Output: every record byte for byte the reference, the empty record of
-   `wrong-version` included.
-2. Sources: `READ.md` names documents alone; an implementation named
-   there, in this repository, in YMXS, in DTX or on the web, fails the
-   run.
-3. Notes: every entry of `NOTES.md` is marked *leaves output as it is*.
-   An entry marked *decides output* is a sentence the documents lack, a
-   guess that matches the reference included.
+**5. Pass criteria.** Match every byte, including the empty record.
+`READ.md` must list only documents. Each `NOTES.md` entry must be
+marked *leaves output as it is*. An assumption marked *decides output*
+fails even when the bytes match.
 
 **5.1 The first run**, 2026-09-18, against the kit at 13 tunes. The
 implementer wrote a `decode.py` of 177 lines and produced every record

@@ -1,23 +1,20 @@
 # DTX5 against DTX3 and DTX4
 
-The ten tunes of [dtx4.md](dtx4.md) written as DTX3, DTX4 and DTX5 tune
-files, the DTX5 files by release 0.31.0 (DTX 0.16.0, MAAT 0.3.0): the
-bytes of each file and of its state block at each unit and at rings up to
-1,024 bytes, then what a play call costs on the rig. A DTX5 table is
-DTX4's layout with every live column a MAAT stream whose calls may contain
-calls, at most D frames open at once (tools.md 4.9): a call that is the
-last token of a span goes on in the frame of the call around it. The
-writer packs DTX5 with at most 6 calls open at once, and the payload
-records the depth of each column, the most frames its stream has open at
-once, and as D the deepest of them. The rest of a tune file is the same
-under the three variants.
+DTX5 uses the DTX4 layout and permits nested calls in MAAT streams.
+The rest of the tune file stays the same. Compare
+[combined memory](#the-size-of-the-ten-tunes),
+[play calls](#the-play-call-over-the-ten-tunes) or the [summary](#summary).
+
+The test used the ten [DTX4 comparison tunes](dtx4.md), nine RhYMe
+demos and `square-sync`, at rings up to 1,024 bytes. Release 0.31.0
+(DTX 0.16.0, MAAT 0.3.0) produced the DTX5 files.
 
 ## The tunes
 
-The ten of dtx4.md, nine demo songs of Rhyme and `square-sync`, the Rhyme
-song in `ym/square-sync`; dtx4.md lists their rates, rows and effects.
-Under DTX5 at unit 2 on the writer's ring, the depths of the live columns
-are:
+The writer permits at most 6 open calls (tools.md 4.9). A call at
+the end of a span reuses its caller's frame. The payload records the
+maximum depth per live column. D is the greatest of these depths.
+The table uses unit 2 and the writer's ring.
 
 | tune | live columns | D | S, the depths summed | stack bytes, 4 S |
 |---|---|---|---|---|
@@ -221,28 +218,24 @@ call. The five on the same ring cost 0.0% to 0.4% more.
 
 ## Summary
 
-DTX5 costs the least memory, file and state block together, at every
-setting measured but ring 1,024 at unit 1. On the writer's ring the ten
-tunes come to 423,532 bytes at unit 2 under DTX5, against 456,288 under
-DTX4 and 495,648 under DTX3. At one ring the DTX5 files are 1.9% to 16.9%
-smaller than DTX4's, and the state blocks larger by 4 bytes for each frame
-of a column's depth. The play call costs within 1% of DTX4's on the mean
-at one ring, and 2.6% to 3.2% more on the writer's ring, where the rings
-are smaller.
+**Memory.** DTX5 used the least combined file and state block memory
+except at ring 1,024 and unit 1. At unit 2 with writer-selected rings,
+the ten tunes used 423,532 bytes under DTX5, 456,288 under DTX4 and
+495,648 under DTX3.
 
-Some considerations for converting a tune:
+**Equal rings.** DTX5 files were 1.9% to 16.9% smaller than DTX4
+files. The stack adds 4 bytes per frame of column depth. For a short
+tune such as `square-sync` (768 rows, S of 2), DTX5 used more memory
+than DTX4. Mean play costs differed by at most 1% at the same ring.
 
-- The writer chooses a ring by the bytes of table and state block, and
-  leaves the play call out. Under DTX5 it chooses rings of 60 to 144
-  bytes, and a tune on a ring a quarter of DTX4's, as Dopaminehufter and
-  Jazz Type Thing are at unit 2, costs 11.0% and 12.6% more a call on the
-  mean. `-m` with a larger ring lowers the call at the cost of RAM.
-- The stacks cost 4 bytes for each frame of a column's depth, so a short
-  tune with few calls gains least: square-sync, 768 rows and an S of 2,
-  costs more under DTX5 than under DTX4.
-- Where the player shares a frame with other code, the costliest frame
-  bounds the raster time it needs: 8,824 cycles at unit 2 under DTX4 and
-  DTX5, against 9,222 under DTX3.
-- The figures cover ten tunes and the first 3,000 frames of each, with the
-  writer's 6 calls open at once at the most. Dopaminehufter and En Route
-  ran on the `-abs` build.
+**Writer-selected rings.** The writer minimises table and state block
+bytes. It chose 60 to 144 bytes under DTX5. The mean play call cost
+2.6% to 3.2% more than under DTX4. At unit 2, Dopaminehufter and
+Jazz Type Thing used a quarter of the DTX4 ring and cost 11.0% and
+12.6% more per call respectively. A larger ring (`-m`) trades RAM
+for a lower mean.
+
+**Interrupt budget.** At unit 2 the costliest frame was 8,824 cycles
+under DTX4 and DTX5, against 9,222 under DTX3. The comparison covers
+the first 3,000 frames per tune with at most 6 calls open. Dopaminehufter
+and En Route used the `-abs` build.

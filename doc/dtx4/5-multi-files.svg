@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="330" viewBox="0 0 820 330">
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="330" viewBox="0 0 820 330">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title>Multi files of four tunes at unit 2, by ring</title>
-<desc>Three line charts, one a multi file, of its bytes under five variants at rings 64 to 4,096, unit 2.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Multi files of four tunes at unit 2, by ring</text>
+<title id="title">Multi file sizes by ring size at unit 2, four tunes per set</title>
+<desc id="description">File sizes for each multi file under five variants at rings 64 to 4,096, unit 2.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Multi file sizes by ring size at unit 2, four tunes per set</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">file bytes of each multi file; rings 1k, 2k and 4k are 1,024, 2,048 and 4,096 bytes; Effects has Eeyore, left out under -copies</text>
 <line x1="12" x2="30" y1="54" y2="54" stroke="#257de0" stroke-width="2.5"/>
 <circle cx="21" cy="54" r="3" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"/>

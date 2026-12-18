@@ -1,10 +1,10 @@
-# plan
+# Reducing playback cost
 
-What a play call could cost, and what each step saves. performance.md has
-the cost today; every figure below compares with it, and each is marked as
-measured on the rig or counted from the 68000's manual.
+Compare these proposals with [the measured calls](performance.md).
+Each estimate identifies its basis in the rig or the 68000 manual.
+The frame budget applies to the costliest frame.
 
-Two figures matter. A call is 1,098 to 2,035
+A call is 1,098 to 2,035
 cycles on average by tune, and the costliest frame of a tune is 1,658 to
 5,072. R4.5 budgets 6,656 a frame and binds the costliest frame. Most of
 what follows moves the average, and the text points out each step that

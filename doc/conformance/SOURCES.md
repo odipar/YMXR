@@ -1,3 +1,11 @@
+# Tune sources
+
+Use the tune name to find the matching `.ymxr` and `.rows` files in
+[tunes](tunes). For the independent exercise, distribute only the
+files listed in [the instructions](README.md).
+
+| tune | Source | Title | Composer | Flags | Bytes | SHA256 prefix | Coverage |
+|---|---|---|---|---|---|---|---|
 | `chambers` | `Chambers of Shaolin 5 - you blew it!.ym` | Chambers of Shaolin: you blew it. | Jochen Hippel | none | 1132 | 2b4266aae5cd64cd | no effect; R13 once, with both envelope-period-0 bits beside it; a YM6 dump |
 | `circus` | `Circus Attractions  2.ym` | Circus Attractions #2 | Mad Max | none | 448 | 82f00f18d7993471 | four frames, fewer than a period; a YM5 dump |
 | `plays-once` | `Circus Attractions  2.ym` | Circus Attractions #2 | Mad Max | `-r` | 400 | bcef4f5b9d182ba7 | four frames whose RR is R: the frame after the last row reports -1 |

@@ -1,25 +1,17 @@
-# The conformance kit of the binaries
+# Check a binary layout reader
 
-**1.** The kit is eleven files under `files/`, of the four kinds
-[BINARIES.md](../BINARIES.md) defines, and the record of each under
-`records/`: 159 lines over the eleven. The kit tests one document,
-BINARIES.md: an implementer who has read it alone writes a reader (2),
-and a record equal to the reference byte for byte shows that the
-document defines the layouts.
+**1.** The kit contains eleven [files](files) and 159 lines of
+[reference output](records). Use [BINARIES.md](../BINARIES.md) alone
+to implement the reader in section 6.
 
-**2. What the kit tests.** The reader of BINARIES.md 6 reads a multi
-file (0), a bound tune (1), an SNDH file (3) or a TOS program (4) and
-reports its parts, one line of JSON a part: the tags and their values,
-the core's descriptor, the subtune table, each bound tune's fields and
-sources, the images and the workspace, and for a program the PRG
-header, the stub's descriptor and where the SNDH file begins. The
-runtime of those files, the core's three entries (2.7 to 2.9) and the
-program's run (4.6 to 4.9), is outside the record: the rig
-(tools.md) tests the player and the program against a machine.
+**2. Coverage.** Report one JSON line per part. For a multi file,
+bound tune, SNDH file or TOS program, include the applicable tags,
+descriptors, subtune table, tune fields, sources, images and workspace.
+For a program include the PRG header and SNDH offset.
 
-The tune file inside a multi file and the image inside an SNDH file are
-bytes the record names the place and the size of: a reader of this kit
-reads neither the tune format nor DTX.
+Report the location and size of embedded tune files and DTX images.
+Leave their contents opaque. Execution of the core (2.7 to 2.9)
+and program (4.6 to 4.9) belongs to the separate emulation tests.
 
 **3. The files.**
 
@@ -31,45 +23,29 @@ reads neither the tune format nor DTX.
 | `MANIFEST.txt` | `# sha256  bytes  file`, then a line each for every file and every record |
 | `SOURCES.md` | a row a file: its name, the tool call that wrote it, its input, its bytes, the first 16 hexadecimal digits of its sha256, and what it reaches |
 
-The eleven are written from three tunes of the other kit
-(`../conformance/tunes`), `circus`, `plays-once` and `four-timers`, by the
-calls `SOURCES.md` records, with the tools of this repository under nine of
-them, release 0.4.10's under `timers.prg`, whose stub is of the first
-descriptor version, and 0.4.11's under `armed.prg`, whose stub is of the
-later one; `named.ymxr` has names with characters above $7E: the kit has a
-program of each descriptor version and a text the record escapes. The
-published music in those tunes belongs to its composers, and the
-repository's LICENSE excludes it: a copy of the kit has the files for the
-exercise alone.
+[SOURCES.md](SOURCES.md) lists the commands. The inputs come from
+`circus`, `plays-once` and `four-timers` in the [tune kit](../conformance).
+Nine files use the repository tools. `timers.prg` uses release 0.4.10
+and `armed.prg` uses 0.4.11, covering both stub descriptors.
+`named.ymxr` tests escaping characters above $7E. The music belongs
+to its composers and is included only for this exercise.
 
-**4. The exercise.** Initial condition: an implementer whose reading
-excludes the three repositories and every implementation of these
-files, of the tune format, of DTX and of ST4.
+**4. Independent implementation.** Choose implementers unfamiliar with
+the repositories and implementations of these files, YMXR, DTX and ST4.
 
-1. Copy `TASK.md`, `files/` and `../BINARIES.md` into a fresh
-   directory. `MANIFEST.txt`, `SOURCES.md` and `records/` stay behind:
-   an implementer who can check an answer is outside the exercise.
-2. Name to the implementer the directories of the YMXR, YMXS and DTX
-   repositories, which `TASK.md` rule 4 excludes.
-3. Where several implementers run at once, each has a directory the
-   others leave alone.
-4. The implementer produces `layout.py`, `READ.md` and `NOTES.md` as
-   `TASK.md` defines.
-5. For each file `X`, run `python3 layout.py files/X` and compare its
-   output byte for byte with `records/X.jsonl`, which
-   `bin/ymxr-layout -silent < files/X` writes (tools.md 9.5).
+1. Prepare a separate directory for each implementer containing only
+   `TASK.md`, `files/` and `../BINARIES.md`.
+2. Identify the excluded YMXR, YMXS and DTX checkout paths (task rule 4).
+3. Collect `layout.py`, `READ.md` and `NOTES.md`.
+4. Compare `python3 layout.py files/X` with `records/X.jsonl` for each X.
+   Use `bin/ymxr-layout -silent < files/X` (tools.md 9.5).
 
-**5. What passes.** All three:
+**5. Pass criteria.** All records match byte for byte. `READ.md`
+lists only documents. Each `NOTES.md` entry is marked *leaves output
+as it is*. An assumption marked *decides output* fails even if the
+bytes match.
 
-1. Output: every record byte for byte the reference.
-2. Sources: `READ.md` names documents alone; an implementation named
-   there, in this repository, in YMXS, in DTX or on the web, fails the
-   run.
-3. Notes: every entry of `NOTES.md` is marked *leaves output as it is*.
-   An entry marked *decides output* is a sentence the document lacks, a
-   guess that matches the reference included.
-
-**6. The runs.** The log is here, one entry a run.
+**6. Run history.**
 
 **6.1 The first run**, 2026-09-20, against the kit as it is. The
 implementer wrote a `layout.py` of 291 lines and produced the line count

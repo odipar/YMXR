@@ -1,26 +1,32 @@
 # The YMXR binaries
 
-Binary layouts and host calls: multi files (0), bound tunes (1), SNDH
-cores (2), SNDH files (3), program stubs and programs (4), and host
-procedures (5).
+Use [section 5](#5-driving-play-the-hosts-side) to call the player.
+Use [section 6](#6-what-a-reader-reports) to inspect a file.
 
-**Conventions.** A clause is cited by number, 2.7. `Note:` begins an
-informative sentence. A range includes both ends. A field of more than
-one byte is most significant byte first. An offset counts in bytes from
-the first byte of the file or block whose layout the table defines; `$`
-prefixes a hexadecimal figure. An offset is *even* where it divides by 2
-and *on a long* where it divides by 4; even(A) is the least even number
-at or above A, and align(A) the least multiple of 4 at or above A. In a
-reported text, each capital letter is a decimal figure defined beside the
-text, and i an ordinal.
+| Object | Contents |
+|---|---|
+| [Multi file](#0-the-multi-file) | Named tune files in subtune order |
+| [Bound tune](#1-the-bound-tune) | Tune data prepared for the player |
+| [SNDH core](#2-the-sndh-core) | Player and host interface |
+| [SNDH file](#3-the-sndh-file) | Tags, core and subtune data |
+| [TOS program](#4-the-program-stub) | Program stub followed by SNDH |
 
-**Roles.** The player is the program of SPEC.md 4 and 5, called as 5.1
-of this document defines. A tool writes a multi file, a bound tune, an
-SNDH file or a program from tune files and the assembled binaries of 2.1
-and 4.1, and reports an error of this document as its line and exits 1.
-An SNDH host loads an SNDH file on an even address and calls its three
-entries (5.4). The core (2) is a host of the player and provides what 5.2
-lists; the stub (4) is an SNDH host of the core (5.4).
+**Conventions.** Ranges include both ends. Multibyte fields use the
+most significant byte first. Offsets count bytes from the start of
+the file or block in the layout. `$` prefixes hexadecimal values.
+
+- *Even* offsets divide by 2. even(A) rounds A up to a multiple of 2.
+- An offset *on a long* divides by 4. align(A) rounds A up to a
+  multiple of 4. Both functions preserve aligned inputs.
+- In reported text, i is an ordinal. Capital letters denote decimal
+  numbers defined alongside the text. Clause numbers such as 2.7
+  refer to this document. `Note:` introduces informative text.
+
+**Roles.** A tool combines tune files and assembled binaries (2.1,
+4.1). On error it reports the specified line and exits 1. An SNDH host
+loads the file at an even address and calls its three entries (5.4).
+The stub hosts the core. The core provides the player resources in
+5.2 and calls the player (5.1) for playback (SPEC.md 4 and 5).
 
 **Terms.** A *subtune* is one tune of an SNDH file, numbered from 1 in the
 order of the subtune table (2.5); a *set* is the tunes of one SNDH file.
@@ -45,10 +51,9 @@ timers on the MC68901:
 
 ## 0. The multi file
 
-**0.1** A multi file is `N` tune files (SPEC.md 3.3) and a name each:
-the input of the SNDH tool (3.3), whose subtunes are its tunes in order.
-The player reads a bound tune (1) and a reader a tune file (SPEC.md 7); a
-tool reads a multi file (0.4, 3.3).
+**0.1** A multi file pairs N tune files (SPEC.md 3.3) with names.
+The SNDH tool uses this order for subtunes (0.4, 3.3). A reader
+processes a tune file (SPEC.md 7). The player uses a bound tune (1).
 
 **0.2 Layout.**
 

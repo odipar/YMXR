@@ -1,14 +1,12 @@
-# Ordinary tune failures
+# Conversion and playback failures by release
 
-Tested with YMXS 0.7.1 and YMXR 0.14.0, and again with YMXS 0.11.0 and
-YMXR 0.20.0 on 2026-11-27. The inputs are valid tunes and ordinary file
-conversions. The proposed changes below are for follow-up.
+The first tests used YMXS 0.7.1 and YMXR 0.14.0. The comparison on
+2026-11-27 used YMXS 0.11.0 and YMXR 0.20.0. Both releases used the
+same [program shell](../68k/YMXR_prg.S).
 
-Each section describes a failure at 0.14.0 and ends with the result of
-the same reproduction at YMXR 0.20.0 and YMXS 0.11.0. The program shell,
-[YMXR_prg.S](../68k/YMXR_prg.S), is the same file at both releases. A
-failure run again after 0.40.0 has that result last, and the third column
-is empty for the others.
+Each section starts with the original failure on valid input. Read
+the last dated result for that case. A blank final cell means the
+case was not retested after 0.40.0.
 
 | failure | at 0.20.0 | after 0.40.0 |
 |---|---|---|
