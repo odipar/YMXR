@@ -40,6 +40,25 @@ frame, 13 where a row syncs a voice, 15 where a row has a sync length above
 
 ## Published
 
+### 0.41.1, 2026-12-18
+
+<https://github.com/odipar/YMXR/releases/tag/v0.41.1>, built from the
+commit tagged `v0.41.1`.
+
+The raster monitor's yellow bar on a linked player. The load of a frame
+counts a timer where its bit is set in the claims, and only the claims
+block wrote them. A link leaves that block out for a song without a
+claim list, so on such a player, which `ymxr-sndh -perf` and the program
+tools write by default, the bar of 0.41.0 was 0 turns in every frame;
+`-carried` showed it. With the monitor in, init now writes the claims as
+the tune's effects, and the claims block, where a link keeps it, clears
+them and sets them again from the claim list (#517).
+
+The 48 cores with the raster monitor are 10 bytes larger, and play runs
+the same instructions. The other 48 cores and the program stubs are the
+bytes of 0.41.0. The rig requires a bar of a turn or more over a run
+with the monitor where a tick comes once a call or more.
+
 ### 0.41.0, 2026-12-18
 
 <https://github.com/odipar/YMXR/releases/tag/v0.41.0>, built from the
