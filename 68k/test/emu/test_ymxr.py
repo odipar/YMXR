@@ -16043,10 +16043,15 @@ def main():
     # figures alone. A run at a period multiple, the Q of -periodQ in
     # YMXR_FLAGS, reads the play call against the section of performance.md
     # on the period multiple alone, at every Q, since every other table is
-    # of a Q of 1.
+    # of a Q of 1. The documents' figures are of whole tunes packed at the
+    # writer's defaults, so a run with another flag in YMXR_FLAGS, -k1
+    # among them, or with -frames prints its figures alone.
     named = re.search(r"(?:^| )-period(\d+)(?: |$)", os.environ.get("YMXR_FLAGS", ""))
     multiple = int(named.group(1)) if named else 1
-    periodic = not args and wide is None and not kit
+    packing = [flag for flag in os.environ.get("YMXR_FLAGS", "").split()
+               if not re.fullmatch(r"-period\d+", flag)]
+    documented = not packing and MOST_FRAMES is None
+    periodic = not args and wide is None and not kit and documented
     fixtures = periodic and multiple == 1
     stale = []
     wrong = []
@@ -16190,7 +16195,7 @@ def main():
                 # of this tune is a square, whose tick costs the same under
                 # both builds, so the three figures are under -abs too.
                 if stem == "Synergy Credits" and not LEAN and PCREL and DEFER and not MAP \
-                        and multiple == 1:
+                        and multiple == 1 and documented:
                     # the play call of the build with the deferred start,
                     # against the build without it (A deferred start)
                     perf_said = " ".join(open(os.path.join(ROOT, "doc", "performance.md"))
@@ -16206,7 +16211,7 @@ def main():
                                      " %d and %d" % (with_it and with_it.groups(), average,
                                                     max(cost)))
                 if stem == "Synergy Credits" and not LEAN and PCREL and not DEFER and not MAP \
-                        and multiple == 1:
+                        and multiple == 1 and documented:
                     # the costliest frame, counted from the first as 1,
                     # which the section against YMX places past its run
                     perf_said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
