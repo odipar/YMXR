@@ -94,6 +94,15 @@ type Mask struct {
 	At     int
 }
 
+// Zero is a table of four words, each effect's handler of a kind, at the
+// label ymxr_z_<prefix>: a link writes word i with 0, the table's first
+// byte, where it leaves block <prefix>i out. A start compares the running
+// handler with the table.
+type Zero struct {
+	Prefix string
+	At     int
+}
+
 // Twin is a piece of the second bank, Copy, and the piece of the first it
 // copies, First: a link leaves both out or keeps both, at one length, and
 // a field's coefficient for the two is First's.
@@ -112,11 +121,12 @@ type Align struct {
 	Base, Anchor, Add, Word int
 }
 
-// Pieces is the table of a core: its pieces, its masks, its twins, its
-// aligns and its fields, in the core's order.
+// Pieces is the table of a core: its pieces, its masks, its zeros, its
+// twins, its aligns and its fields, in the core's order.
 type Pieces struct {
 	Pieces []Piece
 	Masks  []Mask
+	Zeros  []Zero
 	Twins  []Twin
 	Aligns []Align
 	Fields []Field
@@ -124,8 +134,8 @@ type Pieces struct {
 
 var move = regexp.MustCompile(`^([a-z][a-z0-9]*_[0-9]+)(?:\.\.([a-z][a-z0-9]*_[0-9]+))?([+-][0-9]+)$`)
 
-// ReadPieces is the table in that text: a line a piece, a mask, a twin,
-// an align and a field.
+// ReadPieces is the table in that text: a line a piece, a mask, a zero, a
+// twin, an align and a field.
 func ReadPieces(text string) (Pieces, error) {
 	var table Pieces
 	index := map[string]int{}
@@ -145,6 +155,12 @@ func ReadPieces(text string) (Pieces, error) {
 				return Pieces{}, fmt.Errorf("a line of a table reads %s", line)
 			}
 			table.Masks = append(table.Masks, Mask{word[2], at})
+		case word[0] == "zero" && len(word) == 3:
+			at, err := strconv.Atoi(word[1])
+			if err != nil {
+				return Pieces{}, fmt.Errorf("a line of a table reads %s", line)
+			}
+			table.Zeros = append(table.Zeros, Zero{word[2], at})
 		case word[0] == "twin" && len(word) == 3:
 			table.Twins = append(table.Twins, Twin{word[1], word[2]})
 		case word[0] == "align" && (len(word) == 5 || len(word) == 6):
@@ -204,6 +220,9 @@ func (t Pieces) Text() string {
 	}
 	for _, m := range t.Masks {
 		fmt.Fprintf(&out, "mask %d %s\n", m.At, m.Prefix)
+	}
+	for _, z := range t.Zeros {
+		fmt.Fprintf(&out, "zero %d %s\n", z.At, z.Prefix)
 	}
 	for _, w := range t.Twins {
 		fmt.Fprintf(&out, "twin %s %s\n", w.Copy, w.First)
@@ -1010,9 +1029,9 @@ func LeftOut(table Pieces, blocks []string) []string {
 // Link is the core linked for the blocks named: every piece of another
 // block left out, each gap kept at the length its align sets, every field
 // in the bytes kept moved by -c times the bytes each piece it refers
-// across loses, and each mask written with the blocks kept
-// (doc/LINKER.md, The link). A value that no longer fits its field is an
-// error.
+// across loses, each mask written with the blocks kept, and 0 in each
+// table of a zero line for a handler left out (doc/LINKER.md, The link).
+// A value that no longer fits its field is an error.
 func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 	kept := map[string]bool{}
 	for _, block := range blocks {
@@ -1099,6 +1118,13 @@ func Link(core []byte, table Pieces, blocks []string) ([]byte, error) {
 			}
 		}
 		ymxr.PutWord(moved, m.At, bits)
+	}
+	for _, z := range table.Zeros {
+		for i := 0; i < 4; i++ {
+			if !kept[fmt.Sprintf("%s%d", z.Prefix, i)] {
+				ymxr.PutWord(moved, z.At+2*i, 0)
+			}
+		}
 	}
 	for _, at := range words {
 		ymxr.PutWord(moved, at, references[at])

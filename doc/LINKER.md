@@ -378,6 +378,7 @@ The table is text, a line each:
 piece square_1 1172 1208
 piece square0_1 5626 5654
 mask 8776 square
+zero 12660 synced
 twin square0_2 square0_1
 align lt0_1 28 13850 0
 field 52 2 claims_8..effect3_6+1
@@ -387,23 +388,26 @@ A `piece` line is the piece's name, its first byte and the byte past its
 last, offsets from the core's first byte, in the core's order. A `mask`
 line is the offset of a word at the label `ymxr_k_<prefix>` and the
 prefix: a link writes the word with bit i set where it keeps the block
-`<prefix>i`. A `twin` line is a piece of the second bank and the piece
-of the first it copies. An `align` line is a gap, a piece whose length a
-link sets, and three numbers B, A and N: the byte B past the gap's end
-is N bytes past the byte at offset A, modulo 256, in the core and in a
-linked core. For a lookup instance's gap B is the distance from the
-gap's end to the base of the instance's page read, A the offset of
-`ymxr_ref` and N its effect's reference past it, and a fifth number W is
-the offset of the word of `ymxr_refat` that is N; for `align_1` B is 0,
-A the offset of `ymxr_tick0` and N 0. A `field` line is a value of the
-core that moves where a piece is left out: its offset, its width in
-bytes, a word or a byte, and for each piece whose end it refers across,
-the piece's name and the coefficient c. A run of pieces that follow one
-another in the table's `piece` lines with one coefficient is one word:
-the first piece's name, `..`, the last piece's name and c. The value is
-signed, and a link that leaves out a piece of L bytes moves it by -c
-times L: a displacement through the program counter, a branch, or a
-difference of two labels in a table.
+`<prefix>i`. A `zero` line is the offset of a table of four words at the
+label `ymxr_z_<prefix>` and the prefix: a link writes word i with 0, the
+table's first byte, where it leaves the block `<prefix>i` out. A `twin`
+line is a piece of the second bank and the piece of the first it copies.
+An `align` line is a gap, a piece whose length a link sets, and three
+numbers B, A and N: the byte B past the gap's end is N bytes past the
+byte at offset A, modulo 256, in the core and in a linked core. For a
+lookup instance's gap B is the distance from the gap's end to the base
+of the instance's page read, A the offset of `ymxr_ref` and N its
+effect's reference past it, and a fifth number W is the offset of the
+word of `ymxr_refat` that is N; for `align_1` B is 0, A the offset of
+`ymxr_tick0` and N 0. A `field` line is a value of the core that moves
+where a piece is left out: its offset, its width in bytes, a word or a
+byte, and for each piece whose end it refers across, the piece's name
+and the coefficient c. A run of pieces that follow one another in the
+table's `piece` lines with one coefficient is one word: the first
+piece's name, `..`, the last piece's name and c. The value is signed,
+and a link that leaves out a piece of L bytes moves it by -c times L: a
+displacement through the program counter, a branch, or a difference of
+two labels in a table.
 
 The build cuts the table with pads. It assembles the core once with the
 pieces marked, reads each piece's labels from rmac's listing, and then
@@ -450,8 +454,9 @@ The link reads the core of the song's switches, its table and the blocks
 the song needs. It writes the core's bytes in order with every piece of a
 block the song does not need left out and each gap it keeps at the
 length its align line sets, moves each field in the bytes it keeps by -c
-times the bytes each piece it refers across loses, and writes each mask
-with the blocks it keeps.
+times the bytes each piece it refers across loses, writes each mask with
+the blocks it keeps, and writes the table of each zero line with 0 for
+each block it leaves out.
 
 The link sets the gaps in the core's order: a gap's length is the
 distance, modulo 256, from the gap's first byte in the linked core to
@@ -477,9 +482,13 @@ effects' pages by them (BINARIES.md 5.6).
 
 Pieces leave and none moves, so a field refers to the same label it did.
 A field for a label in a piece left out keeps the label's distance from
-the piece's first byte, counted from the next byte the link keeps. The
-link fails where a value no longer fits its field. A field in a piece
-left out is left out with it.
+the piece's first byte, counted from the next byte the link keeps. That
+byte can be the label of a handler the link keeps, so the table of the
+handlers of a target of a sync, which a start compares the running
+handler with, has a zero line: the entry of a handler left out is the
+table's first byte, apart from every handler. The link fails where a
+value no longer fits its field. A field in a piece left out is left out
+with it.
 
 The descriptor of BINARIES.md 2.2 is in the first 40 bytes, before every
 piece, and a linked core is read as the core it was linked from: the

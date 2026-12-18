@@ -117,8 +117,11 @@ ymxr_wide:      dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
                 AT      envelope,ymxr_env
                 AT      countedthree,ymxr_cwide
                 ENDPIECE several_3
-; The handler of a target of a sync, a piece of its kind's block.
+; The handler of a target of a sync, a piece of its kind's block. A start
+; compares the running handler with it, and a link writes 0, the table's
+; first byte, for a handler it leaves out (doc/LINKER.md).
                 PIECE   synced_2
+ymxr_z_synced:
                 AT      synced,ymxr_syn
                 ENDPIECE synced_2
 
