@@ -6718,6 +6718,54 @@ def footprint_read(footprints):
     return stale
 
 
+def call_read(calls):
+    """performance.md and plan.md against the play calls of the eleven
+    fixtures, a tune a key and a row of the table of The play call a
+    value: the frame procedure, the call less the advance on average, the
+    least and the most; the averages and the costliest frames; the
+    costliest frame of the eleven against R4.5's budget; and the figures
+    of a tune the prose cites."""
+    perf = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
+    plan = " ".join(open(os.path.join(ROOT, "doc", "plan.md")).read().split())
+    rest = sorted(row[1] - row[3] for row in calls.values())
+    averages = sorted(row[1] for row in calls.values())
+    most = sorted(row[2] for row in calls.values())
+    nearest = max(calls, key=lambda stem: calls[stem][2])
+    budget = re.search(r"R4\.5 budgets ([\d,]+) cycles a frame", perf)
+    under = budget and int(budget.group(1).replace(",", "")) - most[-1]
+    synergy, turrican = calls["Synergy Credits"], calls["Turrican - world 4-3"]
+    stale = []
+    for name, text, claim, counted in (
+            ("performance.md", perf, r"The frame procedure is the rest, from ([\d,]+) to"
+             r" ([\d,]+) cycles on average", (rest[0], rest[-1])),
+            ("performance.md", perf, r"the costliest frame of every tune by ([\d,]+) cycles"
+             r" or more, (.+?)' ([\d,]+) the nearest", (under, nearest, most[-1])),
+            ("performance.md", perf, r"and is ([\d,]+) under it now", (under,)),
+            ("performance.md", perf, r"at most against ([\d,]+) and ([\d,]+)\. `-k1`",
+             turrican[1:3]),
+            ("performance.md", perf, r"against a play call of ([\d,]+), ([\d,]+) and ([\d,]+)"
+             r" \(the table above\)",
+             (synergy[1], calls["DBA 2"][1], calls["DBA 5"][1])),
+            ("performance.md", perf, r"YMXR's costliest frame, so its [\d,]+ at most is not"
+             r" that frame, which the rig counts at ([\d,]+)\.", (synergy[2],)),
+            ("plan.md", plan, r"A call is ([\d,]+) to ([\d,]+) cycles on average by tune,"
+             r" and the costliest frame of a tune is ([\d,]+) to ([\d,]+)\.",
+             (averages[0], averages[-1], most[0], most[-1])),
+            ("plan.md", plan, r"([\d,]+) of Turrican - world 4-3's ([\d,]+) and ([\d,]+) of"
+             r" Synergy Credits' ([\d,]+)\.",
+             (turrican[4], turrican[2], synergy[4], synergy[2])),
+            ("plan.md", plan, r"The frame procedure is the rest, ([\d,]+) to ([\d,]+)\.",
+             (rest[0], rest[-1])),
+            ("plan.md", plan, r"The costliest frame of the eleven is (.+?)' ([\d,]+),"
+             r" ([\d,]+) cycles under the budget", (nearest, most[-1], under))):
+        m = re.search(claim, text)
+        got = m and tuple(int(g.replace(",", "")) if re.fullmatch(r"[\d,]+", g) else g
+                          for g in m.groups())
+        if not near(got, tuple(counted)):
+            stale.append("%s reads %s where the rig counts %s" % (name, got, tuple(counted)))
+    return stale
+
+
 def dense_read(savings, costs):
     """performance.md's dense register columns against the rig: the write
     and the test the section names, the old test, and what the columns
@@ -15986,6 +16034,7 @@ def main():
     costs = dense(cycles_of, code, symbols) if cycles_of and not perf else None
     savings = {}                        # dense columns' saving by tune, and its effects
     footprints = {}                     # the bound tune's bytes and its state block's, by tune
+    calls = {}                          # the row of The play call, by tune
     general = {}                        # every tick's cost the fixtures counted, by kind
     walker = None                       # the register steps walked, once a count runs
     # A run of the eleven fixtures under ym/test, the tunes of the tables
@@ -16103,6 +16152,8 @@ def main():
                                 open(os.path.join(ROOT, "doc", "performance.md")).read(), re.M)
                 said = row and tuple(int(x) for x in row.groups())
                 counted = (frames, average, max(cost), int(sum(adv) / len(adv)), adv[where[0]])
+                if fixtures and PCREL and not DEFER and not MAP:
+                    calls[stem] = counted
                 # Measure each build against its matching play-call and
                 # tick tables. Absolute reads change start arithmetic
                 # and tick costs. Ordinary tables omit deferred and
@@ -16255,6 +16306,9 @@ def main():
         # the bound tunes and their state blocks against performance.md's
         # table of them
         stale += footprint_read(footprints)
+    if calls and fixtures and PCREL and not LEAN:
+        # the prose of The play call and plan.md over the table's rows
+        stale += call_read(calls)
     if savings and fixtures and PCREL and not LEAN and not MAP:
         # a run over the eleven fixtures reads the section against YMX's
         # dense columns as the rig counts them
