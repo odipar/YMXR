@@ -1361,17 +1361,19 @@ a value, cut a source, copy from frame and sync a voice, on
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
-| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 268 | 1,026 | 1,834 | 5,036 |
+| deferred | -defer -map | 3,000 | 1,315 | 3,996 | 263 | 946 | 1,830 | 4,960 |
 | mapped | -defer -map | 3,000 | 2,295 | 6,292 | 407 | 1,628 | 2,625 | 7,424 |
 | cut | -defer -map | 3,000 | 1,981 | 2,784 | 384 | 556 | 2,335 | 3,282 |
-| cuts | -defer -map | 3,000 | 3,367 | 5,400 | 554 | 1,114 | 4,127 | 6,194 |
+| cuts | -defer -map | 3,000 | 3,367 | 5,400 | 538 | 1,034 | 4,127 | 6,194 |
 | copy-from-frame | -defer -map | 3,000 | 3,360 | 4,904 | 632 | 1,178 | 3,898 | 5,834 |
-| sync | -defer -map | 3,000 | 4,249 | 6,842 | 517 | 1,390 | 4,483 | 7,582 |
-| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,107 | 2,044 | 6,536 | 10,750 |
+| sync | -defer -map | 3,000 | 4,249 | 6,842 | 512 | 1,310 | 4,478 | 7,506 |
+| sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,103 | 2,044 | 6,532 | 10,750 |
 
 On each of the seven, the buffered play call is under the call without
-the ring, on average and at most. The advance is over the call without
-the ring by 3 to 760 cycles on average and by 498 to 1,458 at most.
+the ring, on average and at most. On six of them the advance is over the
+call without the ring by 229 to 760 cycles on average, and on
+`sync-copies` level with it, 6,532 cycles against 6,533. At most the
+advance is over it by 498 to 1,458 cycles on each of the seven.
 `mapped`, `cut`, `copy-from-frame`, `sync` and `sync-copies` are within
 the bound of `-split`, F 366 cycles on these tunes as well. The run
 allows a tolerance past it: a tune within 100 cycles or 10% of the bound
@@ -1381,8 +1383,8 @@ tolerance. The cycles of the two calls together past the bound:
 
 | tune | on average | at most |
 |---|---|---|
-| deferred | 93 | 72 |
-| cuts | 106 | within |
+| deferred | 84 | within |
+| cuts | 90 | within |
 
 This core is a carried one, and its model follows each row and each
 recut on a source that loops on every effect of a tune that defers a

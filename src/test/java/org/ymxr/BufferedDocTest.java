@@ -153,11 +153,12 @@ final class BufferedDocTest {
                         + " cycles against " + cycles(synergy[WITHOUT_AVG]) + " on Synergy Credits",
                 cycles(sync[PLAY_AVG]) + " cycles against " + cycles(sync[WITHOUT_AVG])
                         + " on average on `sync`",
-                "The advance is over the call without the ring on each of them: "
-                        + cycles(copies[ADVANCE_AVG]) + " cycles against "
-                        + cycles(copies[WITHOUT_AVG]) + " on average on `sync-copies`")) {
+                "The advance is over the call without the ring on six of them, and level with it on"
+                        + " `sync-copies`: " + cycles(copies[ADVANCE_AVG]) + " cycles against "
+                        + cycles(copies[WITHOUT_AVG]) + " on average")) {
             assertTrue(prose.contains(cited), "buffered.md reads " + cited);
         }
+        assertTrue(level(copies), "sync-copies: the advance within 0.1% of the call without the ring");
         assertTrue(prose.contains("under a third of the call without the ring"));
         for (Map.Entry<String, int[]> row : tables.get(0).entrySet()) {
             int[] n = row.getValue();
@@ -187,21 +188,41 @@ final class BufferedDocTest {
         return new int[] {least, most};
     }
 
-    /** The ranges performance.md, A buffered core, cites are its tables'. */
+    /** The advance on average within 0.1% of the call without the ring. */
+    private static boolean level(int[] n) {
+        return 1000 * Math.abs(n[ADVANCE_AVG] - n[WITHOUT_AVG]) <= n[WITHOUT_AVG];
+    }
+
+    /** The ranges performance.md, A buffered core, cites are its tables':
+     *  the advance over the call without the ring on each of the eleven,
+     *  and of the kit's seven on six on average, level with it on
+     *  `sync-copies`, and on each at most. */
     @Test
     void thePerformanceProseReadsItsTables() throws IOException {
         List<Map<String, int[]>> tables = tables();
         String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
-        for (Map<String, int[]> table : tables) {
-            int[] avg = over(table, ADVANCE_AVG, WITHOUT_AVG);
-            int[] most = over(table, ADVANCE_MAX, WITHOUT_MAX);
-            String cited = "The advance is over the call without the ring by " + cycles(avg[0])
-                    + " to " + cycles(avg[1]) + " cycles on average and by " + cycles(most[0])
-                    + " to " + cycles(most[1]) + " at most";
-            assertTrue(text.contains(cited), "performance.md reads " + cited);
-            assertTrue(avg[0] > 0 && most[0] > 0,
-                    "the advance is over the call without the ring on each tune of the table");
-        }
+        Map<String, int[]> eleven = tables.get(0);
+        int[] avg = over(eleven, ADVANCE_AVG, WITHOUT_AVG);
+        int[] most = over(eleven, ADVANCE_MAX, WITHOUT_MAX);
+        String cited = "The advance is over the call without the ring by " + cycles(avg[0])
+                + " to " + cycles(avg[1]) + " cycles on average and by " + cycles(most[0])
+                + " to " + cycles(most[1]) + " at most";
+        assertTrue(text.contains(cited), "performance.md reads " + cited);
+        assertTrue(avg[0] > 0 && most[0] > 0,
+                "the advance is over the call without the ring on each of the eleven");
+        Map<String, int[]> six = new LinkedHashMap<>(tables.get(1));
+        int[] copies = Objects.requireNonNull(six.remove("sync-copies"));
+        avg = over(six, ADVANCE_AVG, WITHOUT_AVG);
+        most = over(tables.get(1), ADVANCE_MAX, WITHOUT_MAX);
+        cited = "On six of them the advance is over the call without the ring by " + cycles(avg[0])
+                + " to " + cycles(avg[1]) + " cycles on average, and on `sync-copies` level with it, "
+                + cycles(copies[ADVANCE_AVG]) + " cycles against " + cycles(copies[WITHOUT_AVG])
+                + ". At most the advance is over it by " + cycles(most[0]) + " to " + cycles(most[1])
+                + " cycles on each of the seven";
+        assertTrue(text.contains(cited), "performance.md reads " + cited);
+        assertTrue(avg[0] > 0 && most[0] > 0,
+                "the advance is over the call without the ring on the six on average, and on the seven at most");
+        assertTrue(level(copies), "sync-copies: the advance within 0.1% of the call without the ring");
     }
 
     /** performance.md, A period multiple: the eleven at a Q of 4 against
@@ -316,7 +337,8 @@ final class BufferedDocTest {
                 + " others are within the tolerance past it, " + tolerance + " cycles or " + percent
                 + "% of the bound, the larger, and on `cuts` " + ofCuts + " cycles on average:"
                 + " `deferred` is " + cycles(deferred[0]) + " cycles past the bound on average and "
-                + cycles(deferred[1]) + " at most, and `cuts` " + cycles(cuts[0]) + " on average";
+                + (deferred[1] == 0 ? "within it" : cycles(deferred[1])) + " at most, and `cuts` "
+                + cycles(cuts[0]) + " on average";
         assertTrue(buffered.contains(cited), "buffered.md reads " + cited);
         assertTrue(Files.readString(TOOLS).contains("within " + tolerance + " cycles or " + percent
                 + "% of the bound past it, the larger, or on `cuts` within " + ofCuts
