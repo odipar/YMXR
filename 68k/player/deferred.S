@@ -99,9 +99,9 @@ ymxr_arm:       movem.l d3/d6-d7/a1,-(sp)       ; the source at 2(sp)
                 moveq   #7,d5                   ; the model's select, 0 where
                 and.b   FX_SELECT(a3),d5        ; the timer is stopped
                 beq.w   .stopped
-                bsr.w   ymxr_manch              ; the anchor, and the running
-                move.b  FX_COUNT(a3),FX_AC(a3)  ; rate, for the model
-                move.b  d5,FX_ASEL(a3)          ; (buffer.S, ymxr_mpf)
+                move.b  d5,FX_ASEL(a3)          ; the anchor, and the running
+                bsr.w   ymxr_manch              ; rate, for the model
+                move.b  FX_COUNT(a3),FX_AC(a3)  ; (buffer.S, ymxr_mpf)
                 tst.b   FX_ARATE(a3)            ; the record's count another
                 beq.s   .rate                   ; than the running timer's,
                 move.b  FX_KEY+2(a3),FX_AC(a3)  ; which FX_KEY has

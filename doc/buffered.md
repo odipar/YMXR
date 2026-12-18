@@ -157,15 +157,15 @@ block.
 
 On each of the seven tunes of the kit, which defer a start, map a value,
 cut a source, copy from frame and sync a voice, the buffered play call
-is under the call without the ring, on average and at most: 517 cycles
+is under the call without the ring, on average and at most: 512 cycles
 against 4,249 on average on `sync`. The advance is over the call without
-the ring on each of them: 6,536 cycles against 6,533 on average on
-`sync-copies`. The two calls together are within the bound of `-split`
-on `mapped`, `cut`, `copy-from-frame`, `sync` and `sync-copies`. The two
-others are within the tolerance past it, 100 cycles or 10% of the bound,
-the larger, and on `cuts` 153 cycles on average: `deferred` is 93 cycles
-past the bound on average and 72 at most, and `cuts` 106 on average
-(performance.md, A buffered core).
+the ring on six of them, and level with it on `sync-copies`: 6,532
+cycles against 6,533 on average. The two calls together are within the
+bound of `-split` on `mapped`, `cut`, `copy-from-frame`, `sync` and
+`sync-copies`. The two others are within the tolerance past it, 100
+cycles or 10% of the bound, the larger, and on `cuts` 153 cycles on
+average: `deferred` is 84 cycles past the bound on average and within it
+at most, and `cuts` 90 on average (performance.md, A buffered core).
 
 ## The ring
 

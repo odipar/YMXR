@@ -568,41 +568,42 @@ ymxr_pone_effect3:
 ;
 ; ymxr_parm: after the call, the effect's offset in ymxr_timers, bit 0
 ; set for bank 1 and bit 1 where G is other than 0 (deferred.S,
-; ymxr_eparm). The level of the call kept on the stack for ymxr_ptail.
-; d0, d1, a1 and a2 clobbered.
+; ymxr_eparm), which stays at -2(a2). The level of the call kept on the
+; stack for ymxr_ptail. d0, d1, a1 and a2 clobbered.
 ymxr_parm:      movea.l (sp)+,a2
                 move.w  sr,-(sp)
                 move.w  (a2)+,d1
                 btst    #1,d1
                 bne.s   .mask                   ; G
-                movem.l d2/a3,-(sp)
-                moveq   #-8,d2
-                and.w   d1,d2                   ; the effect's offset
-                lea     ymxr_timers-ymxr_bbase(a4),a3
-                movea.w (a3,d2.w),a1            ; the vector
+                moveq   #-8,d0
+                and.w   d0,d1                   ; the effect's offset
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                movea.w (a1,d1.w),a1            ; the vector
                 move.l  (a1),d0                 ; the handler it names
-                adda.w  4(a3,d2.w),a3           ; the installer
-                lsr.w   #3,d2
-                mulu    #FX_SIZE,d2
-                lea     WS_FX+FX_HOOKW(a0),a1
-                move.w  (a1,d2.w),d2            ; the branch of its last hook
+                lea     ymxr_timers-ymxr_bbase(a4),a1
+                adda.w  4(a1,d1.w),a1           ; the installer
+                movea.l INST_BACKA(a1),a1       ; the site of its last hook
+                lsr.w   #2,d1
+                move.w  ymxr_phookw(pc,d1.w),d1
+                move.w  (a0,d1.w),d1            ; the branch of its last hook
                 beq.s   .bank                   ; none written
-                movea.l INST_BACKA(a3),a1
-                cmp.w   (a1),d2
-                beq.s   .live                   ; in place
-.bank:          movem.l (sp)+,d2/a3
-                lea     ymxr_tick0-ymxr_bbase(a4),a1
+                cmp.w   (a1),d1
+                beq.s   .mask                   ; in place
+.bank:          lea     ymxr_tick0-ymxr_bbase(a4),a1
                 sub.l   a1,d0                   ; past bank 0's head
-                btst    #0,d1
+                btst    #0,-1(a2)
                 beq.s   .b0
                 sub.l   #BANK,d0                ; past bank 1's
 .b0:            cmp.l   #BANK,d0
                 bcs.s   .mask
 ymxr_parmo      equ     *                       ; the open arming's return
                 jmp     (a2)
-.live:          movem.l (sp)+,d2/a3
 .mask:          ori.w   #$0700,sr
                 jmp     (a2)
+; The offset of each effect's FX_HOOKW in the workspace, a word an
+; effect.
+ymxr_phookw:    dc.w    WS_FX+FX_HOOKW,FX_SIZE+WS_FX+FX_HOOKW
+                dc.w    2*FX_SIZE+WS_FX+FX_HOOKW,3*FX_SIZE+WS_FX+FX_HOOKW
 
 ; The armed handler, which the writer writes (ymxr_parmt) and
 ; ymxr_ptail reads.
@@ -1708,7 +1709,7 @@ ymxr_mrow1:     move.l  FX_FSTOP(a3),d6
 ; at row P; from a start, FX_MARK 1 or MARK_LOOP, frame s, tick 0 at its
 ; play call, and tick 1 at row 0, or at row F of a cut 1 to 127 on shapes
 ; 4 up. After a switch and after a recut alone the record has the anchor,
-; FX_AOK set (ymxr_mperf, ymxr_mrecut). Every register kept.
+; FX_AOK set (ymxr_mperf, ymxr_mrecut). d0, d5 and a1 clobbered.
 ymxr_manch:     cmp.b   #3,FX_MARK(a3)
                 beq.s   .derive
                 tst.b   FX_AOK(a3)              ; the record has it
@@ -1722,19 +1723,21 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
                 bra.s   .derive
 .one:           cmp.b   #1,FX_MARK(a3)
                 bne.s   .back
-.derive:        movem.l d0-d1/d5-d6/a1,-(sp)
-                move.l  FX_FROM(a3),d0
+.derive:        move.l  FX_FROM(a3),d0
                 cmp.l   FX_FIRST(a3),d0
-                bne.s   .out                    ; another source's start
+                bne.s   .back                   ; another source's start
                 move.l  FX_FSTART(a3),d0
                 subq.l  #1,d0
                 move.l  d0,FX_AS(a3)
+                move.l  d1,-(sp)
                 cmp.b   #MARK_LOOP,FX_MARK(a3)
                 beq.s   .start
                 cmp.b   #1,FX_MARK(a3)
                 beq.s   .start
                 move.l  FX_FPH(a3),FX_AO(a3)
+                move.l  d6,-(sp)
                 bsr.w   ymxr_mrow1
+                move.l  (sp)+,d6
                 bra.s   .set
 .start:         bsr.w   ymxr_mrate              ; FX_T
                 clr.l   FX_AO(a3)
@@ -1745,7 +1748,7 @@ ymxr_manch:     cmp.b   #3,FX_MARK(a3)
 .row:           move.l  d0,d5
 .set:           move.l  d5,FX_AR(a3)
                 st      FX_AOK(a3)
-.out:           movem.l (sp)+,d0-d1/d5-d6/a1
+                move.l  (sp)+,d1
 .back:          rts
                 .endif
 
