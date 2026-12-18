@@ -169,12 +169,12 @@ another and from red and yellow. A tick inside another shows the two
 combined.
 
 No tick counts for the bar. The call computes it once a frame, after the
-advance and between the two bands, with the background put back: from each
-running timer's rate, the rows its source has left, and the cycles of a
-tick of its handler (The cycles of a tick on the ST), the interrupt's entry
-and its `rte` among them. The call computes it in 404 cycles where no timer
-runs, and in 4,134 at most over the 18 tunes of the rig's check. The bar
-leaves the 40 cycles of a tick's colour out.
+advance and between the two bands, with the background put back: from the
+rate of each running timer the player has, the rows its source has left,
+and the cycles of a tick of its handler (The cycles of a tick on the ST),
+the interrupt's entry and its `rte` among them. The call computes it in
+404 cycles where no timer runs, and in 4,134 at most over the 18 tunes of
+the rig's check. The bar leaves the 40 cycles of a tick's colour out.
 
 The ticks that come inside the bar make it longer, so the call burns it
 shorter by the share of the CPU the ticks need. For a load of S turns of 32
