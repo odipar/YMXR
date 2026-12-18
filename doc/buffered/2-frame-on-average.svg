@@ -42,7 +42,7 @@
 <text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Digidrum preempt, built</text>
 <path d="M232.0,246.0h285.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-285.9z" fill="#257de0"><title>Digidrum preempt, built: without the ring, on average 1,647 cycles</title></path>
 <path d="M232.0,257.0h60.5v9.0h-60.5z" fill="#f47230"><title>Digidrum preempt, built: the buffered play call, on average 344 cycles</title></path>
-<path d="M294.5,257.0h330.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-330.0z" fill="#00b894"><title>Digidrum preempt, built: the advance, on average 1,898 cycles</title></path>
+<path d="M294.5,257.0h328.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-328.8z" fill="#00b894"><title>Digidrum preempt, built: the advance, on average 1,891 cycles</title></path>
 <text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Retrigger retune, built</text>
 <path d="M232.0,278.0h244.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-244.7z" fill="#257de0"><title>Retrigger retune, built: without the ring, on average 1,413 cycles</title></path>
 <path d="M232.0,289.0h54.7v9.0h-54.7z" fill="#f47230"><title>Retrigger retune, built: the buffered play call, on average 311 cycles</title></path>
@@ -54,11 +54,11 @@
 <text x="224.0" y="355.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican - world 4-3</text>
 <path d="M232.0,342.0h267.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-267.9z" fill="#257de0"><title>Turrican - world 4-3: without the ring, on average 1,545 cycles</title></path>
 <path d="M232.0,353.0h52.4v9.0h-52.4z" fill="#f47230"><title>Turrican - world 4-3: the buffered play call, on average 298 cycles</title></path>
-<path d="M286.4,353.0h318.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-318.3z" fill="#00b894"><title>Turrican - world 4-3: the advance, on average 1,831 cycles</title></path>
+<path d="M286.4,353.0h316.7a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-316.7z" fill="#00b894"><title>Turrican - world 4-3: the advance, on average 1,822 cycles</title></path>
 <text x="224.0" y="387.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican 2 - world completed 1</text>
 <path d="M232.0,374.0h263.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-263.2z" fill="#257de0"><title>Turrican 2 - world completed 1: without the ring, on average 1,518 cycles</title></path>
 <path d="M232.0,385.0h85.2v9.0h-85.2z" fill="#f47230"><title>Turrican 2 - world completed 1: the buffered play call, on average 484 cycles</title></path>
-<path d="M319.2,385.0h286.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-286.8z" fill="#00b894"><title>Turrican 2 - world completed 1: the advance, on average 1,652 cycles</title></path>
+<path d="M319.2,385.0h286.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-286.6z" fill="#00b894"><title>Turrican 2 - world completed 1: the advance, on average 1,651 cycles</title></path>
 <text x="224.0" y="419.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">capture</text>
 <path d="M232.0,406.0h223.0a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-223.0z" fill="#257de0"><title>capture: without the ring, on average 1,290 cycles</title></path>
 <path d="M232.0,417.0h47.0v9.0h-47.0z" fill="#f47230"><title>capture: the buffered play call, on average 267 cycles</title></path>

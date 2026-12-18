@@ -204,15 +204,13 @@
                 .endm
 
 ; The head of a followed start with the lookup (EMARK; #473, decision
-; 19): FX_MARK MARK_RECUTS and FX_XN XN_START, WS_NEXT and WS_LEFT in
-; FX_FSTART and FX_FHALT, and \from, the source's first row, in FX_XD;
-; the first read that sets later frames resolves it (buffer.S, ymxr_bres),
+; 19): FX_MARK MARK_RECUTS and FX_XN XN_START, and \from, the source's
+; first row, in FX_XD. FX_FSTART is s + 1 from ETAKES, s the frame. The
+; first read that sets later frames resolves it (buffer.S, ymxr_bres),
 ; and a recut can list the start's recuts first (ymxr_bxsel).
                 .macro  EHEAD   from
                 move.b  #MARK_RECUTS,FX_MARK(a3)
                 st      FX_XN(a3)
-                move.l  WS_NEXT(a0),FX_FSTART(a3)
-                move.l  WS_LEFT(a0),FX_FHALT(a3)
                 move.l  \from,FX_XD(a3)
                 .endm
 
@@ -222,8 +220,11 @@
 ; leaves the select as it is ends the list of recuts. The control byte
 ; comes first: a start of $E0 or more resets the timer and the place,
 ; the model counts the place of a source that loops from it
-; (ymxr_mlstart), and the EMARK of a source that plays once reads it. a3
-; and d0 clobbered.
+; (equates.S, MARK_LOOP): FX_MARK, and s + 1 in FX_FSTART, s the frame.
+; WS_LEFT is minus 1 to 65,535 frames here, so its low word is enough of
+; it. The EMARK of a source that plays once writes its mark after it, and
+; a start of copy from frame on an effect that defers no start makes
+; FX_MARK 0 (ymxr_bcopystart). a3 and d0 clobbered.
                 .macro  ETAKES  fx
                 cmp.b   #$E0,d2
                 bcc.s   .l\~
@@ -232,8 +233,12 @@
                 lea     \fx(a0),a3
                 bsr.w   ymxr_mtakes
                 bra.s   .e\~
-.l\~:           lea     \fx(a0),a3
-                bsr.w   ymxr_mlstart
+.l\~:           move.b  #MARK_LOOP,\fx+FX_MARK(a0)
+                moveq   #-1,d0
+                move.w  WS_LEFT+2(a0),d0
+                add.l   WS_NEXT(a0),d0
+                addq.l  #1,d0
+                move.l  d0,\fx+FX_FSTART(a0)
 .e\~:
                 .endm
 

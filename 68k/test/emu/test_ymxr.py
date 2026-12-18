@@ -12491,15 +12491,13 @@ class TickModel:
 
         def started(e):
             # a start the model has not read, FX_XN XN_START, in its frame:
-            # s out of FX_FHALT and FX_FSTART (select), the frame prepared
+            # FX_FSTART s + 1 (select), s the frame prepared
             if not self.lazy:
                 return False
             r = select[e] - self.at["FX_SELECT"]
             if m.byte(r + self.at["FX_XN"]) != 0xFF:
                 return False
-            s = ((m.long(r + self.at["FX_FHALT"]) | 0xFF000000)
-                 + m.long(r + self.at["FX_FSTART"])) & 0xFFFFFFFF
-            return s == len(self.first) - 1
+            return m.long(r + self.at["FX_FSTART"]) == len(self.first)
 
         def access(mu, kind, address, size, value, e):
             if not self.inside or self.suspended:
@@ -13152,15 +13150,12 @@ class TickModel:
     def select(self, f, e):
         """Effect e's select in the head of frame f; of a start the model
         reads later (#473, decision 19), 0 from the halt start_later
-        computes, which a recut moves (refollow). The head's FX_FHALT and
-        FX_FSTART are WS_LEFT and WS_NEXT at the start, frame s, the key's s
-        + 1 (buffer.S, ymxr_bsts), and where the record lists recuts
-        FX_FSTART is s + 1 (ymxr_bxsel)."""
+        computes, which a recut moves (refollow). The head's FX_FSTART is s
+        + 1, s the frame of the start (emits.S, ETAKES), and stays so where
+        the record lists recuts (buffer.S, ymxr_bxsel)."""
         record = self.heads[f][e]
         if self.lazy and record["FX_MARK"] == self.recuts:
-            s = ((record["FX_FHALT"] | 0xFF000000) + record["FX_FSTART"]) & 0xFFFFFFFF
-            key = (e, s + 1) if record["FX_XN"] == 0xFF else (e, record["FX_FSTART"])
-            halt = self.start_halts.get(key)
+            halt = self.start_halts.get((e, record["FX_FSTART"]))
             if halt is not None and f >= halt:
                 return 0
         return record["FX_SELECT"]

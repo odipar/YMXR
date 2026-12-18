@@ -283,7 +283,7 @@ func TestARemapAfterAStartTheModelDoesNotFollowWarns(t *testing.T) {
 // A start of a source that plays once whose row leaves the place as it is,
 // after a start of a source that loops whose row resets the timer and the
 // place (s12): the model counts the place of the loop from its start and
-// follows the start (buffer.S, ymxr_mlstart); s2 has the same start after no
+// follows the start (emits.S, ETAKES); s2 has the same start after no
 // source.
 func TestAStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer(
 	t *testing.T) {
