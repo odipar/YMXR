@@ -27,14 +27,16 @@ import java.util.stream.Stream;
  *
  * @param pieces the pieces in the core's order
  * @param masks the words a link writes the blocks it keeps into
+ * @param zeros the tables of each effect's handler a link writes 0 into
+ *        for a handler it leaves out
  * @param twins the pieces of the second bank, each with the piece of the
  *        first it copies
  * @param aligns the pieces whose length a link sets, each before a lookup
  *        instance or the second bank
  * @param fields the fields in the core's order
  */
-record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align> aligns,
-              List<Field> fields) {
+record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin> twins,
+              List<Align> aligns, List<Field> fields) {
 
     /** The suffix of a table beside its core. */
     static final String SUFFIX = ".pieces";
@@ -67,6 +69,15 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
      * The core as carried has every bit of its blocks set.
      */
     record Mask(String prefix, int at) {
+    }
+
+    /**
+     * A table of four words, each effect's handler of a kind, at the label
+     * {@code ymxr_z_<prefix>}: a link writes word i with 0, the table's
+     * first byte, where it leaves block {@code <prefix>i} out. A start
+     * compares the running handler with the table.
+     */
+    record Zero(String prefix, int at) {
     }
 
     /**
@@ -125,8 +136,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
         }
     }
 
-    /** The table as text: a line a piece, a mask, a twin, an align and a
-     *  field. */
+    /** The table as text: a line a piece, a mask, a zero, a twin, an align
+     *  and a field. */
     String text() {
         StringBuilder out = new StringBuilder();
         for (Piece piece : pieces) {
@@ -135,6 +146,10 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
         }
         for (Mask mask : masks) {
             out.append("mask ").append(mask.at()).append(' ').append(mask.prefix())
+                    .append('\n');
+        }
+        for (Zero zero : zeros) {
+            out.append("zero ").append(zero.at()).append(' ').append(zero.prefix())
                     .append('\n');
         }
         for (Twin twin : twins) {
@@ -195,6 +210,7 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
     static Pieces read(String text) {
         List<Piece> pieces = new ArrayList<>();
         List<Mask> masks = new ArrayList<>();
+        List<Zero> zeros = new ArrayList<>();
         List<Twin> twins = new ArrayList<>();
         List<Align> aligns = new ArrayList<>();
         List<Field> fields = new ArrayList<>();
@@ -206,6 +222,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
                         Integer.parseInt(word[3])));
             } else if (word[0].equals("mask") && word.length == 3) {
                 masks.add(new Mask(word[2], Integer.parseInt(word[1])));
+            } else if (word[0].equals("zero") && word.length == 3) {
+                zeros.add(new Zero(word[2], Integer.parseInt(word[1])));
             } else if (word[0].equals("twin") && word.length == 3) {
                 twins.add(new Twin(word[1], word[2]));
             } else if (word[0].equals("align") && (word.length == 5 || word.length == 6)) {
@@ -234,8 +252,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
                 throw new IllegalArgumentException("a line of a table reads " + line);
             }
         }
-        return new Pieces(List.copyOf(pieces), List.copyOf(masks), List.copyOf(twins),
-                List.copyOf(aligns), List.copyOf(fields));
+        return new Pieces(List.copyOf(pieces), List.copyOf(masks), List.copyOf(zeros),
+                List.copyOf(twins), List.copyOf(aligns), List.copyOf(fields));
     }
 
     /** One assembly: the bytes, and the labels of the text section with
@@ -274,6 +292,14 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
             }
         }
         masks.sort(Comparator.comparingInt(Mask::at));
+        List<Zero> zeros = new ArrayList<>();
+        for (Map.Entry<String, Integer> label : base.labels().entrySet()) {
+            if (label.getKey().startsWith("ymxr_z_")) {
+                zeros.add(new Zero(label.getKey().substring("ymxr_z_".length()),
+                        label.getValue()));
+            }
+        }
+        zeros.sort(Comparator.comparingInt(Zero::at));
         Map<Integer, Integer> widths = new TreeMap<>();
         Map<Integer, Map<String, Integer>> moves = new TreeMap<>();
         // A piece of the second bank and the piece of the first it copies
@@ -403,8 +429,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Twin> twins, List<Align
                 }
             }
         }
-        return new Pieces(List.copyOf(pieces), List.copyOf(masks), List.copyOf(twinned),
-                List.copyOf(aligns), List.copyOf(fields));
+        return new Pieces(List.copyOf(pieces), List.copyOf(masks), List.copyOf(zeros),
+                List.copyOf(twinned), List.copyOf(aligns), List.copyOf(fields));
     }
 
     /** The core assembled with a pad of {@code pad} bytes past each of the

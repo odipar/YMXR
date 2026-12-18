@@ -133,6 +133,7 @@ mask 18084 three
 mask 18086 envelope
 mask 18088 countedthree
 mask 18090 synced
+zero 18300 synced
 field 26 2 claims_8..effects_7+1
 field 54 2 claims_8..effect3_6+1
 field 110 2 claims_8..effect1_7+1
