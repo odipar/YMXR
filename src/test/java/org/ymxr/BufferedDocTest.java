@@ -308,19 +308,15 @@ final class BufferedDocTest {
         }
         assertTrue(text.contains("`cuts` has a tolerance of " + ofCuts + " cycles on average"),
                 "performance.md reads the tolerance of cuts");
-        assertEquals(Set.of("deferred", "mapped", "cuts", "copy-from-frame"), past.keySet(),
-                "the tunes within the tolerance");
+        assertEquals(Set.of("deferred", "cuts"), past.keySet(), "the tunes within the tolerance");
         int[] deferred = Objects.requireNonNull(past.get("deferred"));
         int[] cuts = Objects.requireNonNull(past.get("cuts"));
-        int[] mapped = Objects.requireNonNull(past.get("mapped"));
-        int[] copies = Objects.requireNonNull(past.get("copy-from-frame"));
         String buffered = Files.readString(BUFFERED).replaceAll("\\s+", " ");
-        String cited = "on `cut`, `sync` and `sync-copies`. The four others are within the"
-                + " tolerance past it, " + tolerance + " cycles or " + percent + "% of the bound,"
-                + " the larger, and on `cuts` " + ofCuts + " cycles on average: `deferred` is "
-                + cycles(deferred[0]) + " cycles past the bound on average, `cuts` "
-                + cycles(cuts[0]) + ", `copy-from-frame` " + cycles(copies[0]) + ", and `mapped` "
-                + cycles(mapped[1]) + " at most";
+        String cited = "on `mapped`, `cut`, `copy-from-frame`, `sync` and `sync-copies`. The two"
+                + " others are within the tolerance past it, " + tolerance + " cycles or " + percent
+                + "% of the bound, the larger, and on `cuts` " + ofCuts + " cycles on average:"
+                + " `deferred` is " + cycles(deferred[0]) + " cycles past the bound on average and "
+                + cycles(deferred[1]) + " at most, and `cuts` " + cycles(cuts[0]) + " on average";
         assertTrue(buffered.contains(cited), "buffered.md reads " + cited);
         assertTrue(Files.readString(TOOLS).contains("within " + tolerance + " cycles or " + percent
                 + "% of the bound past it, the larger, or on `cuts` within " + ofCuts
