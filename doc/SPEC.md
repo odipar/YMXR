@@ -19,10 +19,15 @@ With mapping, cut and sync length columns, version 15 uses
 **Conventions.** Cite clauses by number, steps as 4.3 step 2, and
 section 6 rules as rule 1 or rule 1(a). Qualify other specifications
 by project (YMXS, SPEC.md 3.4 or DTX, SPEC.md 1). `Note:` marks
-informative text.
+informative text. For DTX 0.17.0, use the [table format][dtx] and
+[calling convention][abi].
+
+[dtx]: https://github.com/odipar/DTX/blob/v0.17.0/doc/SPEC.md
+[abi]: https://github.com/odipar/DTX/blob/v0.17.0/doc/abi.md
 
 - Ranges include both ends. `$` prefixes hexadecimal numbers.
 - Bits run from 7 (most significant) to 0. Use big-endian fields.
+  A word is two bytes and a long is four.
 - Offsets count bytes from the file start. An offset *on a long* is
   divisible by 4.
 - Section 1.1 defines *set* and *unset* columns.
@@ -196,10 +201,9 @@ period to R0, R2 or R4. Coarse bit 6 marks an explicit zero (1.1.2).
 | 6, 5 | unassigned, 0 |
 | 4 to 0 | the value, which reaches R8, R9 or R10 (YMXS, SPEC.md 2.3) |
 
-**1.3.2** While an effect runs on the register, every row leaves the
-column unset, and the row that stops the effect may set it (rule 1). The
-rows set the column while copy from frame runs on the register (rule
-1(e)), and the ticks write it (4.4).
+**1.3.2** Leave the column unset while an effect runs on the register.
+The stop row may set it (rule 1). For copy from frame, set the column
+on each frame value update. Ticks write the register (4.4).
 
 ### 1.4 Mixing
 
@@ -434,8 +438,10 @@ on every such row, even with both period columns unset (1.1.4). Set it
 for voices A, B and C respectively when listed in `syncs` (YMXS,
 SPEC.md 1.1, 3.9). Set each period column only for a register write.
 
-**1.12.2** Read each voice's *sync length* after every row, 1 to 16
-steps (1.12.3, YMXS, SPEC.md 1.6, 3.9).
+**1.12.2** Encode the *sync length* of each voice after every row,
+including rows without a sync. Start at 1 step. Apply each YMXS
+length change before encoding that row and retain the length across
+wrap (YMXS, SPEC.md 1.6, 3.9). Read 1 to 16 steps as follows.
 
 | Version | Length |
 |---|---|
@@ -645,28 +651,32 @@ number 0 means stop (1.8.3).
 | 10 | 4 | RR, the row the source repeats to, 0 to R - 1, or R for a source that plays once |
 | 14 | 1 | W, the bytes a value, 1 |
 | 15 | 1 | 0 |
-| 16 | (C - 1) times align(R) + R | the rows, a column at a time (3.1.3): row n of column i at 16 + i times align(R) + n, align(R) the row count rounded up to a multiple of 2; the last column is R bytes and the table ends; for C = 1 that is R bytes, row n at 16 + n |
+| 16 | (C - 1) × stride + R | C columns in order, R bytes each, with padding only between columns (3.1.3) |
 
 **3.1.3** Require C = 1, 2 or 3 and W = 1 (2.1, 3.3.4). Match C to the
-target width (rule 2(b)). Wider values are reserved (8). Column i starts
-at 16 + i × align(R) in the DTX1 table (3.1.2, DTX, SPEC.md 2.2). Read
-across columns at stride align(R). For odd R, write a zero padding byte
-between columns.
+target width (rule 2(b)). Wider values are reserved (8). Round R up
+to an even number for the stride (DTX, SPEC.md 2.2). For odd R write
+one zero byte between columns. Row n of column i is at byte
+16 + i × stride + n from the DTX1 header, with both indices from 0.
+Align the next table separately (3.3.1).
 
-**3.1.4** At row R - 1, perform any pending start first (4.8). Otherwise
-repeat at RR if RR < R, or stop the timer if RR = R (5.1). For cuts 1 to
-127, apply the same rule at the cut's last row and repeat at its loop
-row (1.11.4).
+**3.1.4** After writing the last row of the cut (R - 1 for cut 0),
+perform any pending start (4.8). Otherwise stop if RR = R or continue
+at the loop row (1.11.4, 5.1).
 
-**3.1.5** Number used sources from 1 by first start, in row order then
-timer order A to D. Omit unused sources (YMXS, SPEC.md 1.9).
+**3.1.5** Visit starts by row, then timer A to D. Number nonzero
+YMXS sources from 1 on first use. Omit unused sources and keep
+duplicates distinct (YMXS, SPEC.md 1.9). For YMXS source 0 append
+one final zero index entry, included in S. Encode every such start
+with source S (3.1.7). YMXR source 0 stops the timer.
 
-**3.1.6** Set index bit 31 for a counted source. Use full bytes without
+**3.1.6** Choose the encoding once per source across all its starts.
+Set index bit 31 for a counted source. Use full bytes without
 markers. For cut 0, count from the starting row through R - 1. For
 other cuts end at L (5.1). Clear bit 31 for marked sources (3.2.1).
 Count these sources.
 
-- Single columns requiring all eight bits (2.1.2).
+- Single columns requiring all eight bits at any start (2.1.2).
 - Both columns of `setEnvelope` (2.1.3).
 - A single column with a key of 128 or more if every start uses a
   transformation (YMXS, SPEC.md 3.6.5). For a register with fewer than
@@ -675,10 +685,10 @@ Count these sources.
 Versions 5 and 6 distinguished the first two cases in the version word.
 Version 7 supports both (3.3.5).
 
-**3.1.7 Copy from frame.** In version 12, and later versions with
-effects used bit 7 set, select copy from frame by source number S (YMXS,
-SPEC.md 3.8). Entry S is 0. The remaining entries point to S - 1 tables,
-at most 126.
+**3.1.7 Copy from frame.** With effects bit 7 set (version 12 and
+optionally later versions), source S copies frame values (YMXS,
+SPEC.md 3.8). Entry S is 0. Entries 1 through S - 1 point to DTX1
+tables, at most 126.
 
 Each frame value starts at 0 (4.1 step 4). At frame step 4 (4.4), update
 only set columns. For columns with a set bit, mask to register width
@@ -836,6 +846,10 @@ those after init and all entries below RR, in effect order 0 to 3.
 D in these checks is the effect number, Y the entry row. A is the start
 offset and B the exclusive end offset of a table.
 
+Read table starts in order, first the long at 12, then bits 30 to 0
+of each DTX1 index entry. Exclude the copy entry. For each table A is
+its start and B is the next start, or F for the last table.
+
 **File errors**
 
 | condition | reported as |
@@ -951,9 +965,9 @@ Versions 14 and 15 each extend version 13 (1.12.2).
   columns.
 
 **Version 16.** Use the version 13 layout, or version 15 if bit 14
-of the word at 10 is set. Read bit 5 of each coarse column on every
-row if bit 15 of that word is set. Otherwise reserve it (8). Apply
-the corresponding sync rules.
+of the word at 10 is set. Set bit 14 for sync lengths above 1. Set
+bit 15 for syncs at frames or starts on sync targets (1.12.1). With
+bit 15 set read coarse bit 5 on every row. Otherwise reserve it (8).
 
 Place the claim list (3.6) on a long after the last of the source
 index, name, transformations and cut index present in the file.
@@ -994,8 +1008,9 @@ bytes of the name at 16, and the DTX3 table at 40.
 **3.4.1** With effects bit 5 set, include T transformations, 1 to 127.
 Otherwise omit the index and entries. Number only transformations
 selected by a start or change, from 1 in tune list order (YMXS, SPEC.md
-1.9). Keep duplicates and omit names. Key k selects byte k of E entries,
-1 to 256 (2.1.5).
+1.9). Keep duplicates and omit names. Use these new numbers in mapping
+columns. Identity remains 0. Key k selects byte k of E entries, 1 to
+256 (2.1.5).
 
 **3.4.2** Read O from the long at 16. Add each relative offset to O
 without overflow to obtain P (0 to 8,589,934,590).
@@ -1125,11 +1140,24 @@ For a loop, ownership after row R - 1 must match ownership before RR on
 the first pass, after all entries below RR. Repeat entries RR through R
 - 1 on every pass (4.5).
 
-**3.6.3** A writer computes the list from the claims and the restores of
-the structure (YMXS, SPEC.md 4.2 steps 3 and 5):
+**3.6.3** Convert each YMXS claim or restore for timer T to effect i
+(2.3). Apply every matching row below (YMXS, SPEC.md 4.2).
 
-| the structure | the claim list |
+| YMXS operation | Claim list |
 |---|---|
+| Claim at row 0 | Set bit i at init. |
+| Claim at row N > 0 | Claim after row N - 1. |
+| Claim at the repeat row RR, including RR = 0 | Also claim after row R - 1. |
+| Restore at row N | Restore after row N. |
+
+Note: for one row repeating to 0 with a claim and restore on T,
+claim at init. After each call's last write, restore T and claim it
+again. Report the restore on that frame and the new claim on the
+next (7.3). Processing claims after the writes preserves the write
+times of a call with an empty list. A tool can make implicit timers
+explicit (tools.md 4.8).
+
+---|---|
 | a claim at row 0 | bit i of the claims at init, effect i on the timer |
 | a claim at row N, N 1 or more | a claim at the end of the call that reads row N - 1 |
 | a claim at row RR of a tune that repeats to RR | as above, and a claim at the end of the call that reads row R - 1, the call before each loop |
@@ -1152,8 +1180,11 @@ reading only set columns and keeping values needed by later rows (R4.6).
 ### 4.1 Before the first frame
 
 The host passes the bound tune at init, then calls the player at the
-frame rate (3.3). Use the layout and flags in BINARIES.md 1.1 to 1.5.
-Version numbers below refer to the original tune file.
+frame rate (3.3). Version numbers below refer to the tune file. At
+playback use the bound layout (BINARIES.md 1.1 to 1.5). Test byte 8
+bits 5 to 7 for mappings, cuts and copy from frame respectively.
+Test byte 10 bits 7 to 5 for sync, length columns and a claim list
+respectively. The bound version alone cannot distinguish these.
 
 1. Check support (3.3.5). Versions 7 to 9 need the base player, 10 and
    11 add transformations and cuts, 12 adds copy from frame, 13 to 15
@@ -1208,7 +1239,8 @@ Process one host call in this order.
    A player processes the effects marked in effects used. A reader
    processes all four (7.3). A sync at a start occurs here (4.3 step 7).
 4. Write the register columns (4.4).
-5. In version 16, perform the claim list entries for this row (4.1.1).
+5. Apply this row's claim list entries, if present (4.1.1). Include
+   entries added at binding (BINARIES.md 1.1).
 6. After row n below R - 1, select n + 1. After row R - 1, mark the
    tune ended if RR equals R (4.6). Otherwise select RR (4.5).
 7. Report 0.
@@ -1251,8 +1283,8 @@ Apply these steps to the timer in 2.3. For T, S, M and X, use bits 6 to
    X (1.10.3, 1.11.3).
 3. Apply the source operation below.
 4. If N differs from 0 or K is set with bit 4 set, write N to the data
-   register and keep it. Otherwise retain the count and rewrite it if K
-   is set with bit 6 set.
+   register and keep it. Otherwise retain the count. Rewrite it only
+   if K is set with bit 6 set.
 5. For set K, write and keep the select in bits 2 to 0 (1.9.4). A
    stopped timer starts a full period at the data register's count.
 6. If K and its bit 5 are set, and S is either unset or 0, move to
@@ -1265,7 +1297,7 @@ Apply these steps to the timer in 2.3. For T, S, M and X, use bits 6 to
 | S | Operation |
 |---|---|
 | Set to 0 | Discard any pending start and stop the timer (2.3.3). |
-| 1 to 127, K set with bit 3 set, running timer with a connected source | Save a pending start (4.8). Preserve the running mapping and cut. In steps 4 to 6 keep count and select without writing either or moving the place. |
+| 1 to 127, K set with bit 3 set, running timer with a connected source | Save a pending start (4.8). In steps 4 and 5 update the kept count and select only. Skip steps 6 and 7. Preserve the running effect and place. |
 | Other start (1 to 127) | Discard any pending start and connect this source immediately. |
 | Unset | Apply any remap (4.3.1), then any recut (4.3.2). |
 
@@ -1569,8 +1601,9 @@ that register's column unset** (YMXS rule 1).
   keep a supplied target when it differs. Omit the column for starts
   without a target (2(l)).
 - 2(d) A two-column source can serve only one target group because the
-  marker column is fixed (2.1). The groups are tone, noise and
-  `setEnvelope`.
+  marker column is fixed (2.1). The groups are tone (including sync),
+  noise and `setEnvelope`. A three-column source on `setBuzzer` cannot
+  also serve `setVoiceA`, `setVoiceB` or `setVoiceC` (6.5).
 - 2(e) The marker register reads at most seven bits. Other columns and
   all counted columns use full bytes (3.1.6). Count both `setEnvelope`
   columns (2.1.3), except in the marked layout of versions 4 and 5
@@ -1649,8 +1682,9 @@ the following cases.
 - 3(a) With bit 5 clear, apply the modulo and cut rules of 1.8.4
   to any kept target. A stop preserves the place (YMXS, SPEC.md 3.4.3).
 - 3(b) A timer is stopped before its first start, after a stop or when
-  its source runs out (5.1 step 5). Write both rate columns on start
-  (4(e)). The select starts the timer regardless of bit 6 (4.3 step 5).
+  its source runs out (5.1 step 5). Write both rate columns to start
+  a stopped timer (4(e)). The select starts it regardless of bit 6
+  (4.3 step 5).
 - 3(c) On stop leave control, count, mapping and cut unset.
 
 **Rule 4.** Write rate columns only at start or while the effect runs
@@ -1670,16 +1704,19 @@ the following cases.
   start at 0. Pending select and count start absent and represent a rate
   a deferred start may still install. All four can also be *open*,
   unequal to any number (1.9). The *counting* flag starts false.
+  It indicates when a start can omit rate columns. A play-once source
+  can still be running with counting false.
 
 Write control with bit 7 set, bit 6 for `timerReset`, bit 5 for
 `placeReset`, bit 4 for a zero count (rule 5), bit 3 for a deferred
 start and bits 2 to 0 for the select. Write the operation's count in the
 count column.
 
-**Start.** Use select and count kept after the row, marking each open if
-it differs between passes (2(l)). Write both columns for either reset,
-deferral, counting false or a difference from either kept value.
-Otherwise omit both.
+**Start.** Resolve the YMXS select and count after this row (2(l)).
+Compare them with the writer's kept pair before this row. Write both
+columns for either reset, deferral, counting false or a difference in
+either field. Otherwise omit both. Update the tracked values below,
+marking each rate field open if it differs between passes.
 
 | Start | Kept pair | Pending pair | Counting |
 |---|---|---|---|
@@ -1723,7 +1760,8 @@ write 1 to 255 or omit count (1.9.1).
 k (DTX R5.6 and R5.11). Pack aligned tables unchanged. Otherwise pad the
 structure first (6.3), using empty rows for unset rows. Encode every
 padded row in order by rules 1 to 5, including each repeated copy of the
-loop. Use the padded RR and R - 1 in 2(c), 2(g) and 4(e).
+loop. Use padded row numbers for claims and restores (3.6.3) and
+the padded RR and R - 1 in 2(c), 2(g) and 4(e).
 
 ### 6.3 The padding
 
@@ -1999,6 +2037,21 @@ columns 14 to 17 to `$8D`, `$81`, `$E5` and `$3C`, a start of source 1 on
 4, 6, 10 and 11:
 
     {"result":0,"w":{"0":72,"2":56,"4":40,"6":8,"10":10,"11":24},"e":{"0":{"target":13,"source":1,"select":5,"count":60,"timer":true,"place":true,"deferred":false}}}
+
+Note: one encoding of [YMXS 7.6][square] uses zeros for unused bits.
+Timer A is effect 0. Identity and a whole-table cut need no extra
+columns, so use version 9. The source bytes are 13 and 128. The
+second byte encodes 0 with the end marker (3.2.1). The record includes
+that marker (7.2). Register writes match the YMXS example.
+
+[square]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md
+
+| Row | Columns 14 to 17 (hex) | Effect 0 in the record (7.3) |
+|---|---|---|
+| 0 | `88 81 E4 3C` | Target 8, source 1, select 4 (divisor 50), count 60, both resets set. |
+| 1 | `00 00 00 3D` | Only count changes, to 61. Retain select 4. Both resets clear. |
+| 2 | `00 00 00 00` | Omit the effect. Playback continues. |
+| 3 | `00 80 00 00` | Stop. Report source 0, target 8, select 4 and count 61. |
 
 ### 7.6 The conformance kit
 

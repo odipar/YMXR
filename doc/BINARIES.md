@@ -12,8 +12,9 @@ Use [section 6](#6-what-a-reader-reports) to inspect a file.
 | [TOS program](#4-the-program-stub) | Program stub followed by SNDH |
 
 **Conventions.** Ranges include both ends. Multibyte fields use the
-most significant byte first. Offsets count bytes from the start of
-the file or block in the layout. `$` prefixes hexadecimal values.
+most significant byte first. A word is two bytes and a long is four.
+Offsets count bytes from the start of the file or block in the layout.
+`$` prefixes hexadecimal values.
 
 - *Even* offsets divide by 2. even(A) rounds A up to a multiple of 2.
 - An offset *on a long* divides by 4. align(A) rounds A up to a
@@ -36,10 +37,18 @@ DTX4 or DTX5 tables (DTX, abi.md 1). Its 28-byte *format block* begins
 at offset 16. Field +4 specifies the *state block* size per table. DTX5
 includes a stack of open calls per live column (DTX, abi.md 3).
 
-A tune's *claims* are the timers its effects run. Effects 0 to 3 use
-timers A, D, B and C respectively (SPEC.md 2.3). The *claims byte* uses
-bits 0 to 3 for A, B, C and D respectively. The table lists the MC68901
-registers.
+A tune's *claims* are the timers its effects run. Use effect order
+for the effects used bits and the initial claims in a claim list
+(SPEC.md 2.3, 3.6). Use timer order for the core's *claims byte*.
+
+| Timer | Effect number and initial claim bit | Claims byte bit |
+|---|---|---|
+| A | 0 | 0 |
+| B | 2 | 1 |
+| C | 3 | 2 |
+| D | 1 | 3 |
+
+The MC68901 registers are as follows.
 
 | timer | vector | control register, its nibble | data register | enable, pending, in-service, mask registers | bit |
 |---|---|---|---|---|---|
@@ -61,7 +70,7 @@ processes a tune file (SPEC.md 7). The player uses a bound tune (1).
 | offset | bytes | what it is |
 |---|---|---|
 | 0 | 4 | `YMXM` |
-| 4 | 2 | the version, $0009 to $000B: $000B where a tune file in it is version 11, $000A where one is version 10 and none is 11, and $0009 otherwise, a tune file of version 12 counted at the version of its layout (1.1; SPEC.md 3.3.5) |
+| 4 | 2 | Largest bound layout version among the tunes (1.1), with a minimum of `$0009` and a maximum of `$000B`. |
 | 6 | 2 | `N`, the tune count, 1 to 99 |
 | 8 | 8`N` | the entries, tune 1 to `N`: a long where its tune file begins, signed, then a long its bytes, signed |
 | 8 + 8`N` | | the names, tune 1 to `N`, each UTF-8 text ended by a zero byte |
@@ -118,9 +127,10 @@ select the first matching layout. Copy the effects byte unchanged.
 | Bit 5 set and bit 6 clear | 10 |
 | Otherwise | 9 |
 
-**Sources.** `S` is the number of DTX1 tables. With effects bit 7 set,
-omit the tune file's final zero index entry. Its source number
-remains `S` + 1 for copy from frame (SPEC.md 3.1.7).
+**Sources.** Here `S` counts DTX1 tables. With effects bit 7 set,
+subtract one from the tune file's source count and omit the final
+zero index entry. Keep source numbers in the rows unchanged. Copy
+from frame uses `S` + 1, even when `S` is 0 (SPEC.md 3.1.7).
 
 **Byte 10.** Use these flags independently of the bound version.
 
@@ -409,9 +419,9 @@ cores (2.12).
    Callback cores end every handler path in `jmp (xxx).l` for a
    nonnegative callback address and `rte` otherwise (2.11). On -1
    restore vector $60 and return with state byte 0.
-7. Compute and save the claims byte from bound byte 8. Clear each
-   explicit timer's bit (1.1, SPEC.md 3.6). The player saves explicit
-   timers when claimed (5.3).
+7. Convert bits 0 to 3 of bound byte 8 from effect to timer order.
+   Clear each explicit timer's bit (1.1, SPEC.md 3.6). Save the result
+   as the claims byte. The player saves explicit timers at claim (5.3).
 8. Set the state byte to 1. Buffered cores return the advance address in
    `a0` (2.12).
 
