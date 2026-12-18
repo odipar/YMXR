@@ -57,80 +57,83 @@ inside each play call.
 
 ## The ticks between the two calls
 
-The advance prepares a frame before the ticks of the frames ahead of it
-have run. Where the frames after a frame depend on what the ticks do, the
-advance reads a model of them: each timer's select, the running handler,
-and the time of the next tick of each source whose end is an event,
-counted at L, the time from one play call to the next, a frame. The host
-writes L in the ring's header; 0 is 2,457,600 MFP cycles over the
-tune's rate.
+Advance prepares frames before earlier ticks have run. It models each
+timer's select and running handler. For sources with an end event, it
+also predicts the next tick. The host sets the frame interval L in the
+ring header. Zero means 2,457,600 MFP cycles divided by the tune rate.
 
-An event the model puts within G MFP cycles of a frame's start gets a
-test at the head of that frame's code. Where the tick has not performed
-the event, play performs it at once, up to G MFP cycles early, and does
-not wait for the tick. A switch performed so aims the timer's vector at
-a routine of the core, which makes the switch's writes of the timer at
-the timer's tick, so the timer's later ticks come where the model puts
-them. Where the frame writes the effect's timer or vector after the
-test, play makes the switch's writes and starts the timer on the count
-it reloads, as a timeout at the call leaves it. The timer's later ticks
-then come up to G MFP cycles early, until a start resets the timer. G is
-the most the play call's start moves over the frames in the ring, which
-a host writes in the header. The tools write G of each subtune into a
-program: 0 for a subtune that runs no effect, 506 MFP cycles for one
-that syncs a voice, and 102 for any other, the most the start moved on a
-VBL and a Timer C host.
+### Events near a frame boundary
 
-The model has the rows of a frame at the frame's start. A play call that
-comes late, or a timer whose ticks come early or late, can put a tick on
-the other side of a row than the model has it. Where the row writes the
-effect of that timer, the model is a tick off on the effect until a
-start at the frame resets the timer and the place. A deferred start
-before then can begin at another tick than the plain player's.
+The host sets G to the maximum variation in play start time across the
+ring. Programs use 0 for a subtune that runs no effect, 506 MFP cycles
+for one that syncs a voice, and 102 for any other. These are the
+observed maxima with VBL and Timer C hosts.
 
-The model follows the timer of a source that plays once from its start
-and from each row after it that changes the timer: a row that sets the
-control column or a count, a stop, and a start whose row leaves the
-timer or the place as it is (SPEC.md 4.3, 1.8.4). A count alone equal to
-the one the counting timer reloads leaves the ticks as they are (SPEC.md
-1.9), and the model follows on as before the row. Before its first start
-a timer is stopped at place 0, so the model follows a first start of
-that kind too, of a source of one to three columns, counted or not. The
-model counts the ticks to the row that stops the timer: for a source the
-marker ends, under cut 0, the first row from the place whose marker is
-set, the last row at the latest (SPEC.md 3.2.2). After a start of a
-source that loops whose row resets the timer and the place, the model
-counts the place from that start and follows a start of that kind after
-it. After a source that plays once the model follows a start of that
-kind of a square or of a source of one row in the same way. A deferred
-start is pending until the tick that reads the last row of the running
-cut (SPEC.md 4.8), and the model predicts that tick from the timer it
-follows. The count and the select of a row while the start is pending
-are the running timer's, so the model predicts the tick again from that
-row, and the start keeps the count and the select of the row that armed
-it. A start at the frame or a stop drops the pending start, and the
-model follows the running timer on from that row. On an effect that
-defers a start the model therefore follows each row and each recut on a
-source that loops; a linked core marks the effects that do (LINKER.md),
-and a carried core every effect of a tune that defers a start. On
-another effect a row that changes the timer without a start, a recut, or
-a start of another source that loops whose row leaves the timer or the
-place as it is ends the count on a source that loops, and a start after
-it is not followed. On a few test tunes the frame code reads the select
-before the frame writes it, and the model answers that read otherwise.
-The rig and the tools leave out a recut's read of a select other than 0
-of a start the model has not read: the recut joins the list, whose code
-reads the timer at play, or the list resolves first, so the frame writes
-as the plain player's. They leave out the model's reads of a select as
-well, at a count alone and at a stop. The rig's `-ticked` run plays each
-tune against the plain player with the ticks fired and reports a read
-that the model answers otherwise. A tool that writes a file of the
-buffered core plays each subtune on a model of the ticks without a 68000
-and writes a warning that names such a subtune and the frames of those
-reads, and the file as without the warning (tools.md 12.5). On the kit,
-the rig's cases of a deferred start and the tunes of ym/ticked, the
-tools' model counts the reads of the rig and answers otherwise at the
-same frames.
+For an event predicted within G MFP cycles of frame start, advance
+inserts a test before the frame code. If the event is still pending,
+play performs it immediately, up to G cycles early.
+
+- **Switch only.** Redirect the timer vector to a core routine that
+  writes the timer at the actual tick. Later ticks follow the predicted
+  schedule.
+- **The frame also writes the timer or vector.** Apply the switch writes
+  and restart from the reload count as for a timeout at the call. Later
+  ticks can arrive up to G MFP cycles early until a start resets the
+  timer.
+
+The model places row writes at frame start. A late play call or a shift
+in tick time can reverse the order of a tick and a write to its effect.
+The model can then differ by one tick until a frame start resets both
+timer and place. A deferred start can switch on a different tick from
+the plain player.
+
+### Following a source
+
+For a source that plays once, track ticks from its start. Update the
+prediction on a control or count write, a stop or a start preserving
+timer or place (SPEC.md 4.3, 1.8.4). Rewriting the same reload count
+alone preserves tick times (SPEC.md 1.9).
+
+- Before the first start the timer is stopped at place 0. Track the
+  first start even if it preserves timer or place, for marked or counted
+  sources of one to three columns.
+- Count ticks to the stopping row. For a marked source under cut 0, use
+  the first marker from the current place, at latest the last row
+  (SPEC.md 3.2.2).
+- For a looping source started with both resets, count the place from
+  that start. Continue tracking a subsequent start preserving timer or
+  place. After a nonrepeating source, do the same for a square or a
+  one-row source.
+
+### Deferred starts
+
+Predict the switch at the last tick of the running cut (SPEC.md 4.8). A
+count or select written while pending affects the running timer.
+Recalculate the switch tick but preserve the saved start rate. A frame
+start or stop cancels the pending start. Continue from that row.
+
+For effects with deferred starts, track every row and recut on looping
+sources. Linked cores mark those effects (LINKER.md). Carried cores mark
+every effect in a tune with a deferred start.
+
+For other effects, stop tracking a loop on a timer change without a
+start, a recut or a switch to another loop preserving timer or place.
+The model then skips subsequent starts that depend on that history.
+
+### Checking predictions
+
+Some frames read the select before writing it. The model can return a
+different value. Both the rig and the tools exclude the model's reads at
+count-only writes and stops. They also exclude a recut reading a nonzero
+select from an untracked start. Either the recut joins the list and
+reads the real timer at play, or the list resolves first. Both produce
+the plain player's writes.
+
+The rig's `-ticked` run compares with the plain player using actual
+ticks. The tools model each subtune without a 68000 and warn about
+affected frames without changing the file (tools.md 12.5). The reads and
+differing frames agreed on the kit, the rig's deferred starts and
+`ym/ticked`.
 
 ## Against the core without the ring
 

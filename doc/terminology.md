@@ -118,39 +118,42 @@ timer count.
 IERA is $FFFA07 and IERB $FFFA09; the pending register of each is 4
 bytes on, the in-service register 8 and the mask register 12.
 
-**2.4 A write to a running timer.** A count written while the timer runs
-loads when the running count reaches zero; one written while the timer
-is stopped loads at once, and the select written after it starts the
-timer from that count (YMXS, SPEC.md 3.3.5, 3.4.1). A player stops a
-timer by writing select 0 and clearing its pending bit, so a tick latched
-while the stop runs is dropped; the timer's reset, bit 6 of the control
-column, stops the timer that way before the count and the select are
-written (SPEC.md 1.9).
+**2.4 A write to a running timer.** A new count loads at zero on a
+running timer and immediately on a stopped timer. Writing the select
+then starts a stopped timer at that count (YMXS, SPEC.md 3.3.5, 3.4.1).
+To stop, write select 0 and clear pending, discarding any tick latched
+during the stop. Control bit 6 requests this reset before count and
+select writes (SPEC.md 1.9).
 
-**2.5 Claim and release.** A player **claims** a timer: it stops the
-timer, writes its vector, clears its pending bit, and sets its enable bit
-and its mask bit. It **releases** it, the reverse: it stops the timer and
-clears its enable bit, its mask bit and its pending bit. It **keeps** a
-timer, reading its vector, control register, enable register and mask
-register, and **restores** it: it stops the timer, writes the host's count
-where the host wrote one, and writes the kept vector, enable bit, mask bit
-and control bits back (SPEC.md 2.3.3). A player leaves a timer outside the
-tune's as it is.
+**2.5 Claim and release.** A player leaves timers outside the tune
+unchanged. For a timer in use, apply the steps in SPEC.md 2.3.3 in
+order.
 
-A tune file of version 16 has a **claim list** (SPEC.md 3.6): the claims
-at init, and entries, each a claim or a restore of a timer at the end of
-the call that reads a row. The timer of an effect in the list is an
-**explicit timer**: the player keeps it before each claim, and restores it
-at each restore and at stop where the tune has it. Each other timer of the
-effects used is an **implicit timer**: the player claims it at init and
-releases it at stop, and the host keeps and restores it. A tool's **fill**
-writes entries for the implicit timers, which makes them explicit: `-lazy`
-a **lazy claim** at the end of a call before the first row that runs the
-effect, and `-restoreG` a restore at a Stop followed by G frames or more
-before the effect runs again (tools.md 4.8). Release 0.26.0 had cores that
-made the lazy claim of every timer in the player (lazy.md). Note: YMXS,
-SPEC.md 8.4 leaves what a claim comprises to a later version; this format
-fixes it.
+| The player | Action |
+|---|---|
+| **claims** | Stop, install the vector, clear pending, set enable and mask. |
+| **releases** | Stop, clear enable, mask and pending. |
+| **keeps** | Save the vector, control, enable and mask registers. |
+| **restores** | Stop, write any host count, restore vector, enable, mask and control bits. |
+
+The version 16 **claim list** records initial claims and changes at the
+end of row calls (SPEC.md 3.6).
+
+- **Explicit timer.** The list mentions it. The player saves it before
+  each claim and restores it on request or at stop if still owned by the
+  tune.
+- **Implicit timer.** The tune uses it without a list entry. The player
+  claims it at init and releases it at stop. The host saves and restores
+  it.
+
+A **fill** adds entries for implicit timers, making them explicit
+(tools.md 4.8). With `-lazy`, a **lazy claim** occurs at the end of a
+call before first use. With `-restoreG`, a stop followed by at least G
+frames before reuse permits a restore. Release 0.26.0 used separate
+cores to claim each timer lazily (lazy.md).
+
+Note: YMXS, SPEC.md 8.4 leaves the claim procedure to the
+implementation. YMXR defines it here.
 
 ---
 

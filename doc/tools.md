@@ -155,17 +155,15 @@ four tools write YMXS's line (22). X is the argument.
 | `ymxr-multi` | more `-nNAME` flags than files | `N names for M tune files` |
 | `ymxr-prg` | X is a flag of `ymxr-sndh`, and the input is an SNDH file (13.1) | `X is a flag of a tune file or a multi file, and the input is an SNDH file` |
 
-**3.3 `-silent`.** With `-silent` a tool omits the report and the summary
-line, and writes each note after the output as 1.5 defines; the flag
-leaves an error and a warning as they are.
+**3.3 `-silent`.** Suppress the report and summary. Print notes after
+output (1.5). Preserve warnings and errors.
 
-**3.4 Reading.** A tool reads standard input to its end before writing
-to standard output or standard error, a wrong call excepted; where the
-read fails it writes `cannot read standard input: ` and the message of
-the failure, and exits with 2.
+**3.4 Reading.** Except for a wrong call, finish reading standard input
+before writing output or diagnostics. On failure report `cannot read
+standard input: ` followed by the error message and exit 2.
 
-**3.5 Writing.** The output is one write. Where it fails, the tool writes
-`cannot write standard output` and exits with 2.
+**3.5 Writing.** Write output once. On failure report `cannot write
+standard output` and exit 2.
 
 **3.6 The exit code.**
 
@@ -396,17 +394,22 @@ through a ring Q times as long (performance.md).
 
 ## 5. ym-to-ymxr
 
-**5.1** The input is a dump; the output the tune file of the tune the two
-stages of ymxs.md read and encode from it, padded (4.4) between them and
-named by the dump's song name (4.6).
+**5.1** Convert a dump to a tune file (ymxs.md). Pad between import and
+encoding (4.4). Use the dump's song name (4.6).
 
-**5.2 The repeat row.** `-r` writes a tune that plays once. `-rRR`
-writes one that repeats to row RR; RR above the dump's frame count F is
-the error `the repeat row RR is past the dump's F frames`, exit 1, RR
-equal to F a tune that plays once, and RR below 0 is read as both flags
-absent. With both flags absent the tune repeats to the dump's loop frame;
-where that is at or above F the tune plays once and the tool notes `the
-dump's loop frame L is past its last frame: the tune plays once`.
+**5.2 The repeat row.** F is the frame count and L the header loop
+frame.
+
+| Option | Result |
+|---|---|
+| `-r` | Play once |
+| `-rRR`, 0 ≤ RR < F | Repeat at RR |
+| RR = F | Play once |
+| RR > F | Exit 1 with `the repeat row RR is past the dump's F frames` |
+| Omitted or RR < 0 | Repeat at L if L < F |
+
+For the default with L ≥ F, play once and report `the dump's loop frame
+L is past its last frame: the tune plays once`.
 
 **5.3 The report**, in order:
 
@@ -773,54 +776,62 @@ at A for B bytes, and the file has F`, A its offset.
 
 ## 12. ymxr-sndh
 
-**12.1** The input is the files named, else one file on standard input
-(3.9): a tune file, one subtune, or a multi file, its tunes the subtunes
-in order, each named by the name the multi file records. A tune file named
-is named by the name it records, else by the stem of its file name, as
-`ymxr-multi` names it (11.1), and a tune file on standard input by the
-empty name. The subtunes of several files come in the order named, each as
-its file has it. The output is the SNDH file of BINARIES.md 3 around the
-core the switches select: `-perf` the core with the raster monitor in;
-`-lean` the core whose ticks omit the interrupt-level drop and the
-end-of-interrupt write (performance.md); `-pcrel` the core whose ticks
-read a row through the program counter and `-abs` the core whose ticks
-read an absolute address (BINARIES.md 5.5); `-callbacks` the twin with
-callbacks (BINARIES.md 2.11); `-buffered` the twin with the ring
-(BINARIES.md 2.12); and several together the core that is those. On the
-buffered core the advance runs each frame of each subtune, and the play
-call runs its slot (BINARIES.md 2.12; performance.md). `-lazy` and
-`-restore[G]` fill in the claims and restores of the implicit timers of
-each subtune (4.8). Where neither `-pcrel` nor `-abs` is passed the tool
-reads the file's last bound tune against the core's first byte plus its
-field at 26, where its handlers begin (BINARIES.md 2.2): within 32,767
-bytes it writes the core that reads through the program counter, and
-further off the core that reads an address. Deferred-start support is
-selected when any subtune sets effects bit 4; lookup support is selected
-when any subtune sets bit 5. Other files use the smaller cores without
-those features (BINARIES.md 2.1). The tool links the core for the set by
-default, keeping the blocks the subtunes use (LINKER.md). `-carried`
-writes the full core selected by the switches. All three writers accept
-the former `-link` flag. `-carried` selects the full core when both flags
-are passed. On a core with the lookup the tool reserves the page area
-right after the core, the largest a subtune's list needs within the reach
-of the core's first handler: a table of T bytes for each effect and form
-of the list, T the transformations, 256 bytes for each page it fills and
-for each page of the fallbacks of the effects whose pages pass the reach,
-and 255 more; and patches the core's field at 36 with its offset
-(BINARIES.md 3.1, 5.6). The clock defaults to Timer C where the tunes
-leave it free. `-perf` defaults to the VBL for the raster monitor
-(performance.md). `-vbl` or `-tc` selects the clock explicitly. On a set
-of several subtunes, `-vbl` and `-perf` require every subtune to play at
-50 Hz. A set with another rate needs Timer C free for playback. A
-mixed-rate set uses one Timer C callback rate and advances each subtune at
-its recorded rate (BINARIES.md 3.4). `-vbl` and `-tc` together are `-vbl
-and -tc name two clocks`, exit 2. A single tune or all-50 Hz set that
-claims Timer C names the VBL. With `-tc` it reports the error of 12.2. The
-title is `-tTITLE`, else the first name, `(untitled)` where the name is
-blank; the composer `-cCOMPOSER`, or absent; the converter `-wWRITER`, or
-`YMXR (ym-to-ymxr)` where it is absent or blank. In the tags (BINARIES.md
-3) each text is reduced to its characters $20 to $7E; the report of 12.4
-prints the text as passed.
+**12.1** **Input.** Pass file names or read one file from standard input
+(3.9). Append subtunes in file order. A multi file supplies the recorded
+names in subtune order. For a named tune file, use the stored name or
+the file stem (11.1). A tune file on standard input has an empty name.
+
+**Output.** Build an SNDH file (BINARIES.md 3). Combine compatible
+switches.
+
+| Switch | Effect |
+|---|---|
+| `-perf` | Include the raster monitor (performance.md). |
+| `-lean` | Omit the interrupt-level drop and end-of-interrupt write at ticks. |
+| `-pcrel` | Read source rows relative to the program counter (BINARIES.md 5.5). |
+| `-abs` | Read rows at absolute addresses. |
+| `-callbacks` | Include callbacks (BINARIES.md 2.11). |
+| `-buffered` | Prepare each frame in advance. Play executes its ring slot (BINARIES.md 2.12). |
+| `-lazy`, `-restore[G]` | Insert claims and restores for implicit timers (4.8). |
+| `-carried` | Write the entire selected core. |
+
+**Core selection.** By default, link only the blocks used by the set
+(LINKER.md). All three writers accept the old `-link` flag. If both are
+present, `-carried` wins.
+
+- For automatic addressing, measure from the core start plus field 26
+  (first handler) to the end of the last bound tune. Use
+  program-relative reads within 32,767 bytes and absolute reads beyond
+  (BINARIES.md 2.2).
+- Include deferred starts if any subtune sets effects bit 4. Include
+  lookup support for bit 5, 6 or 7 (mapping, cut or copy from frame).
+  Omit unused features (BINARIES.md 2.1).
+- For lookup, reserve the largest page area needed by any subtune
+  directly after the core. Patch field 36 with its offset. Within
+  first-handler reach, allow T bytes per effect and form in the list (T
+  transformations), 256 bytes per filled or fallback page and 255 extra
+  bytes. Use fallbacks for effects whose pages exceed reach (BINARIES.md
+  3.1, 5.6).
+
+**Clock.** Default to Timer C when free, or the VBL with `-perf`.
+Override with `-vbl` or `-tc`. Combining them produces `-vbl and -tc
+name two clocks`, exit 2.
+
+- For multiple subtunes, `-vbl` and `-perf` require 50 Hz throughout.
+  Any other rate in a set requires Timer C free. Mixed rates use a
+  common Timer C callback rate and each subtune's recorded row rate
+  (BINARIES.md 3.4).
+- A single tune or all-50 Hz set claiming Timer C uses the VBL. With
+  `-tc` report the error in 12.2.
+
+**Tags.** Keep characters $20 to $7E in the file. The report (12.4)
+prints the original text.
+
+| Tag | Option | Default |
+|---|---|---|
+| Title | `-tTITLE` | First name or `(untitled)` for a blank name |
+| Composer | `-cCOMPOSER` | Omit |
+| Converter | `-wWRITER` | `YMXR (ym-to-ymxr)` for absent or blank text |
 
 **12.2 Errors**, each exit 1:
 
