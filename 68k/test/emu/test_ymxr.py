@@ -6249,6 +6249,7 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
     # the chip as the machine has it, which a sync's writes are ordered by
     model.chip = list(m.regs[:14])
     ticks = 0
+    burnt = played = 0                  # the bar's turns, over the calls
     tick_cost = {}
     tick_cycles = 0                     # every tick's instructions
     costliest = [0]
@@ -6356,6 +6357,8 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
             assert yellow == len(m.psg), \
                 "frame %d: the yellow mark falls on chip write %d of %d, not after the last" % (
                     f, yellow, len(m.psg))
+            burnt += m.turns or 0
+            played += 1
         if looking:
             shapes = [(shape_of(model, i), model.fx[i]["run"]) for i in range(4)]
             row = model.tune.rows[model.row]
@@ -6547,6 +6550,12 @@ def check(ym, code, symbols, cycles=None, kit=False, perf=False, parts=False,
                     "frame %d: effect %d ran out and its timer runs on" % (f, i)
             else:
                 running(m, symbols, model, i, "frame %d: after a tick " % f, ticked=True)
+    # the raster monitor's bar over the run: the load of the player's
+    # ticks, a turn or more where a tick comes once a call or more, on the
+    # player assembled and on a linked one without the claims block
+    assert not perf or ticks < played or burnt > 0, \
+        "%d ticks over %d calls, and the raster monitor's bar is 0 turns in each" % (
+            ticks, played)
     boundaries = inside(code, symbols, bound, tune, workspace)
     if kinds is not None:
         kinds["counted one-row race"] += boundaries.count("window counted once")

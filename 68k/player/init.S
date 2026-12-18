@@ -51,6 +51,13 @@ YMXR_init:
                 .if     ((8*MFP_CLOCK)&$FFFF)<>0
                 .error  "8 times MFP_CLOCK has a low word"
                 .endif
+; The claims, which the load reads: bit i where the player has the timer
+; of effect i, the tune's effects. Where a link keeps the claims block,
+; the block clears them and sets them again from the claim list
+; (claims_2, claims_7).
+                moveq   #15,d1
+                and.b   WS_EFFECTS(a6),d1
+                move.b  d1,WS_CLAIM+CL_CLAIMS(a6)
                 .endif
                 .if     YMXR_DEFER=0
                 btst    #4,WS_EFFECTS(a6)       ; a tune that defers a start
