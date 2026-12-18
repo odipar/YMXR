@@ -671,8 +671,9 @@ final class Link {
     /**
      * The core linked for the blocks named: every piece of another block
      * left out, every field in the bytes kept moved by -c times the bytes
-     * of each piece left out it refers across, and each mask written with
-     * the blocks kept.
+     * of each piece left out it refers across, each mask written with the
+     * blocks kept, and 0 in each table of a zero line for a handler left
+     * out.
      *
      * @throws IllegalArgumentException where a value no longer fits its
      *         field
@@ -762,6 +763,13 @@ final class Link {
                 }
             }
             Tune.putWord(moved, mask.at(), bits);
+        }
+        for (Pieces.Zero zero : table.zeros()) {
+            for (int i = 0; i < 4; i++) {
+                if (!blocks.contains(zero.prefix() + i)) {
+                    Tune.putWord(moved, zero.at() + 2 * i, 0);
+                }
+            }
         }
         for (Map.Entry<Integer, Integer> reference : references.entrySet()) {
             Tune.putWord(moved, reference.getKey(), reference.getValue());

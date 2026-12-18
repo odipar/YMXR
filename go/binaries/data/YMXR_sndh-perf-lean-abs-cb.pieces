@@ -134,6 +134,7 @@ mask 13384 three
 mask 13386 envelope
 mask 13388 countedthree
 mask 13390 synced
+zero 13592 synced
 field 52 2 effects_11..effect3_6+1
 field 108 2 effects_11..effect3_9+1
 field 174 2 effects_11..effect3_6+1

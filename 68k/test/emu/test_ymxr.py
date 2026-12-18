@@ -10202,14 +10202,14 @@ def flagged(flags):
 
 
 def pieces_of(name):
-    """The table of a core's pieces, masks, twins, aligns and fields, as the
-    build cut it beside the core in go/binaries/data (doc/LINKER.md, The
-    library): (name, first byte, byte past the last) a piece, (offset,
-    prefix) a mask, (copy, first) a twin, (gap, base, anchor, add, word)
+    """The table of a core's pieces, masks, zeros, twins, aligns and fields,
+    as the build cut it beside the core in go/binaries/data (doc/LINKER.md,
+    The library): (name, first byte, byte past the last) a piece, (offset,
+    prefix) a mask and a zero, (copy, first) a twin, (gap, base, anchor, add, word)
     an align, word -1 where add is a constant, and (offset, width, {piece:
     c}) a field. A field's word first..last+c is the run of pieces from
     first to last in the table's order, each with c."""
-    pieces, masks, twins, aligns, fields = [], [], [], [], []
+    pieces, masks, zeros, twins, aligns, fields = [], [], [], [], [], []
     with open(os.path.join(ROOT, "go", "binaries", "data",
                            name.replace(".bin", ".pieces"))) as f:
         for line in f:
@@ -10218,6 +10218,8 @@ def pieces_of(name):
                 pieces.append((word[1], int(word[2]), int(word[3])))
             elif word and word[0] == "mask":
                 masks.append((int(word[1]), word[2]))
+            elif word and word[0] == "zero":
+                zeros.append((int(word[1]), word[2]))
             elif word and word[0] == "twin":
                 twins.append((word[1], word[2]))
             elif word and word[0] == "align":
@@ -10234,17 +10236,17 @@ def pieces_of(name):
                     for piece in order[first:last + 1]:
                         moves[piece] = int(m.group(3))
                 fields.append((int(word[1]), int(word[2]), moves))
-    return pieces, masks, twins, aligns, fields
+    return pieces, masks, zeros, twins, aligns, fields
 
 
 def link(core, table, blocks_out):
     """The core linked with every piece of the blocks named left out, each
     gap kept at the length its align sets, every field moved by -c times
-    the bytes each piece it refers across loses, and each mask written
-    with the blocks kept (doc/LINKER.md, The link): the rig's link, which
-    the tool's is read against. Returns the bytes and the bytes each
-    piece loses."""
-    pieces, masks, twins, aligns, fields = table
+    the bytes each piece it refers across loses, each mask written with the
+    blocks kept, and 0 in each table of a zero line for a handler left out
+    (doc/LINKER.md, The link): the rig's link, which the tool's is read
+    against. Returns the bytes and the bytes each piece loses."""
+    pieces, masks, zeros, twins, aligns, fields = table
     lost = {name: to - at for name, at, to in pieces
             if name.rsplit("_", 1)[0] in blocks_out}
     where = {name: (at, to) for name, at, to in pieces}
@@ -10305,6 +10307,10 @@ def link(core, table, blocks_out):
     for at, prefix in masks:
         moved[at:at + 2] = struct.pack(">H", sum(1 << i for i in range(16)
                                                  if "%s%d" % (prefix, i) in kept))
+    for at, prefix in zeros:
+        for i in range(4):
+            if "%s%d" % (prefix, i) not in kept:
+                moved[at + 2 * i:at + 2 * i + 2] = bytes(2)
     for at, offset in references.items():
         moved[at:at + 2] = struct.pack(">H", offset)
     out, start = bytearray(), 0

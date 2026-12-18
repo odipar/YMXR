@@ -132,6 +132,7 @@ mask 11410 three
 mask 11412 envelope
 mask 11414 countedthree
 mask 11416 synced
+zero 11602 synced
 field 52 2 claims_8..effect3_6+1
 field 108 2 claims_8..effect3_9+1
 field 174 2 claims_8..effect3_6+1

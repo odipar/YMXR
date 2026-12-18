@@ -502,7 +502,7 @@ final class LinkTest {
         byte[] core = new byte[8];
         Tune.putWord(core, 4, 0x7FFF);
         Pieces table = new Pieces(List.of(new Pieces.Piece("square_1", 0, 2)), List.of(),
-                List.of(), List.of(),
+                List.of(), List.of(), List.of(),
                 List.of(new Pieces.Field(4, 2, java.util.Map.of("square_1", -1))));
         IllegalArgumentException wrong = assertThrows(IllegalArgumentException.class,
                 () -> Link.link(core, table, Set.of()));
