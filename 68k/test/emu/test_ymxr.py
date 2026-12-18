@@ -10371,11 +10371,10 @@ def linked_player(ym, defines):
         if sym not in symbols.text:
             moved[sym] = value
             continue
-        # a label inside a piece left out goes with it; one of the code
-        # between pieces at a piece's first byte names the byte the link
-        # keeps there
-        if any(a < first + value < to or (a == first + value and sym not in BETWEEN)
-               for _, a, to in out):
+        # a label inside a piece left out goes with it; one of BETWEEN
+        # keeps its distance from the piece's first byte, counted from the
+        # byte the link keeps there, as a field for it does (doc/LINKER.md)
+        if sym not in BETWEEN and any(a <= first + value < to for _, a, to in out):
             continue
         # a label of the player moves by the pieces of the player before it
         moved[sym] = value - sum(lost.get(name, 0) for name, a, to in table[0]
@@ -10395,12 +10394,13 @@ def linked_player(ym, defines):
         (name, set(blocks_out) - {""})
 
 
-# The labels at a piece's first byte that name the first byte the link
-# keeps there (doc/LINKER.md): the frame's, before effect 0's frame code;
-# the handlers', which the reach is measured from; the first general
-# handler's, which the second bank is measured from; the second bank's,
-# before its first handler; and the lookup instances', which marks a core
-# with the lookup in.
+# The labels of the code between pieces, at a piece's first byte, which
+# name the first byte the link keeps there (doc/LINKER.md): the frame's,
+# before effect 0's frame code; the handlers', which the reach is measured
+# from; the first general handler's, which the second bank is measured
+# from, COSTW bytes past the first byte with the raster monitor; the
+# second bank's, before its first handler; and the lookup instances',
+# which marks a core with the lookup in.
 BETWEEN = ("ymxr_frame", "ymxr_handlers", "ymxr_tick0", "ymxr_bank1", "ymxr_look")
 
 
