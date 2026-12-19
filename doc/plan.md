@@ -20,14 +20,13 @@ measured savings](#the-order).
 
 DTX's advance is 44 to 51 per cent of an average call and 46 to 85 per
 cent of the costliest frame: 3,716 of Turrican - world 4-3's 4,412 and
-2,924 of Synergy Credits' 5,072. Version 9 has thirty columns. At unit 2
-a refill parses at most fifteen ST4 operations, one per unit, at about
-190 to 260 cycles each.
+2,924 of Synergy Credits' 5,072. Version 9 has thirty columns. At unit 2 a
+refill parses at most fifteen ST4 operations at 190 to 260 cycles each.
 
 The frame procedure is the rest, 551 to 1,132. A column the row leaves
 unset costs 22 cycles and a tone pair 46. On average a row sets 0.6 to
-13.0 of the fourteen register columns, 3.3 on the median tune. A gate
-can skip a whole group. The table covers 40,000 rows per tune.
+13.0 of the fourteen register columns, 3.3 on the median tune. Sample size
+was 40,000 rows per tune.
 
 | tune | tone unset | volume unset | envelope unset | columns a row |
 |---|---|---|---|---|
@@ -52,8 +51,7 @@ rest a gate reads the bit and finds the group set.
 ## What a sample's tick costs
 
 A square's tick is in place: 80 cycles of instructions against 96 and 82,
-and 144 with the 68000's entry and the `rte` against 160 and 146. The rig
-measures it, and performance.md has the figure.
+and 144 with the 68000's entry and the `rte` against 160 and 146.
 
 A digidrum's source is many rows played once, so its tick is the row path
 every time, 160 cycles, and its place must step. Of the 96 its instructions
@@ -72,24 +70,18 @@ four of its host's registers.
 
 ## What was measured and left
 
-**Two bits in columns the specification fixes at zero.** A bit read before
-a group of register columns, 1 where the row sets any of them, skips the
-group on one test. Weighed when this document opened (#48), at
-62 cycles a frame over nine tunes, it was the largest step in it.
+**Two gate bits in columns fixed at zero.** A set bit marks a group with
+at least one write. Skip the group otherwise. Initial estimate (#48) was
+62 cycles saved per frame over nine tunes.
 
-Against the player as it is it saves 19 cycles a frame on the mean of the
-eleven fixtures, and it costs two of them. Four steps of the order below
-removed part of that work first: they cut the entry, the call, the
-effects' branches and their first reads. What is left to gate is the
-volume group's three columns, 66 cycles.
+After entry, call, branch and first-read changes, it saves 19 cycles a
+frame on the mean of the eleven fixtures, and it costs two of them. What
+is left to gate is the volume group's three columns, 66 cycles.
 
-In one place the player reads the gate's bit already: only `d2` reaches
-step 6 with a value the row set, and `d2` is column 13. A row that writes
-a volume then sets column 13, and steps 5 to 8 are one path for every row
-(sizes.md), so the bit costs the row the gate's test alone. The rig walks
-each row through the player's instructions over 40,000 rows a tune, and
-counts a gate that skips at 20 cycles and one that does not at 18
-(`-cycles`):
+Only `d2` (column 13) still has row data at step 6. Set its bit for any
+volume write. Steps 5 to 8 share one path (sizes.md), so only the test
+costs extra. Over 40,000 rows per tune, `-cycles` counts a gate that skips
+at 20 cycles and one that does not at 18.
 
 | tune | rows with the volume unset | net a frame |
 |---|---|---|
@@ -118,23 +110,19 @@ pay the 30 it costs on the rest.
 meaning in SPEC.md 1.5 and 1.7, the converter, the conformance kit's
 tunes, and two tunes that read slower. The gate is left out.
 
-**A thirty-first column of the same bits.** Weighed when this document
-opened (#48), against the player of then. It saves more a row, 216 where
-the row leaves all three groups unset. The ring is 960 bytes and 960 does
-not divide by 31, so the period goes from 30 to 32: a refill grows one
-unit at unit 2 and two at unit 1, the state block grows 1,056 to 1,088
-bytes, and the packed table grows 2.7 to 12.4 per cent. Every refill
-window is redrawn, and DBA 2's heaviest refill goes from 18 operations to
-21, its costliest call to about 6,150 to 6,330 against the budget's 6,656,
-where the model fitted to read it has residuals of ±367. requirements.md
-R3.5 also requires a column to be one value, and a mask column is several.
+**A thirty-first mask column (#48).** Skipping all three groups saved 216
+cycles. The ring is 960 bytes and 960 does not divide by 31, so the period
+goes from 30 to 32: a refill grows one unit at unit 2 and two at unit 1.
+The state block grew from 1,056 to 1,088 bytes and packed tables by 2.7 to
+12.4 per cent. Refill windows shifted. DBA 2 peaked at 21 operations, up
+from 18. Its estimated peak call cost 6,150 to 6,330 against the budget's
+6,656 (residuals ±367). A mask also violates the one-value rule
+(requirements.md R3.5).
 
-**Three fusions in ST4's decoder**: a one-unit literal run, a one-unit rep
-match, and a two-unit new-offset match, each fused at the gamma's exit. Each
-was counted, and each was wrong as written. Most of the costliest frame is
-ST4's refill - fifteen operations at 190 to 260 - and ST4 alone has room to
-move that frame far, so it needs a separate pass rather than these three
-repaired.
+**ST4 decoder.** All three measured fusions at gamma exit were incorrect
+(one-unit literal run, one-unit rep match, two-unit new-offset match).
+Peak refill needs separate analysis at fifteen operations at 190 to 260
+cycles each.
 
 </details>
 
@@ -143,9 +131,8 @@ repaired.
 
 ## The order
 
-Every step this document listed landed, each measured on the rig; one
-copy of steps 6 and 7 has since put the shape's test back for 130 bytes a
-player (sizes.md), and performance.md has the cost of a call now:
+All steps shipped. Sharing steps 6 and 7 later restored the shape test to
+save 130 bytes per player (sizes.md).
 
 | step | counted | measured |
 |---|---|---|
@@ -159,50 +146,37 @@ player (sizes.md), and performance.md has the cost of a call now:
 | DTX's state block in a6 | 36 | 36 off the advance, 12 off the call |
 | a separate tick for a one-row source | 74 a tick | 506 a frame on the kit's retune |
 
-The first four were counted before they were built and each measured at
-its count. Synergy Credits reads 2,035 cycles a call against the 2,469
-this document opened at and 4,250 cycles of ticks against 5,380, so
-6,285 a frame against 7,849. performance.md has the call, and `-cycles`
-reads all three back.
+The first four estimates matched measurements. Synergy Credits reads 2,035
+cycles a call against the 2,469 this document opened at and 4,250 cycles
+of ticks against 5,380, so 6,285 a frame against 7,849. See `-cycles` and
+performance.md.
 
-What was left was the costliest frame. A refill parses at most one ST4
-operation per unit of its window, so the frame R4.5 binds is one operation
-per unit at 190 to 260 cycles each, and every step above leaves it as it
-was. ST4 has since made that pass (research.md, "A penalty a block,
-against the costliest frame").
+Peak refill still costs up to one operation per unit at 190 to 260 cycles
+each (ST4 research.md, "A penalty a block, against the costliest frame").
 
-The window is 30 units at unit 1 and 15 at unit 2 in a table of version
-9, and a refill of Turrican 2 - world completed 1 parsed fifteen
-operations, the bound at unit 2. The heaviest refill of the eleven tunes
-cost 3,826 cycles at unit 2, 57 per cent of R4.5's 6,656-cycle budget,
-against 4,754 at unit 1 and 71 per cent when the play call was measured
-again (#171). A tune packed at unit 1 only because its row count or its
-repeat row was odd, so the row count sets the unit: `low`, a tune of
-ST4's research, packs at unit 2 with one row fewer, and its worst refill
-falls from 15 to 9. A penalty a block in ST4 (`st4 -p8`) also helps at
-unit 1, from 15 to 12 for two per cent more bytes, and does little at
-unit 2; it stays a flag of ST4, since a default in DTX means changing
-three packers.
+The window is 30 units at unit 1 and 15 at unit 2 (version 9). Turrican 2
+- world completed 1 reached the latter limit. The heaviest refill of the
+eleven tunes cost 3,826 cycles at unit 2, 57 per cent of R4.5's
+6,656-cycle budget, against 4,754 at unit 1 and 71 per cent (#171).
 
-SPEC.md 6, rule 6 follows: a writer adds unset rows at the repeat row until
-the tune divides by the unit, and then writes a loop of fewer than 64 rows
-again or adds unset rows at the end; an unset row leaves every register as
-it is and every timer running, and a loop written again plays as it did.
-The converter applied it (tools.md 4.4), so every tune packed at unit 2 and
-the window of every tune was 15 units. Six of the eleven tunes packed at
-unit 1 before it; measured again at unit 2, their calls fell by a ninth to
-a sixth on average and by a fifteenth to more than a quarter in the
-costliest frame, Synergy Credits' from 5,778 to 5,094. The costliest frame
-of any tune was then that one, 1,562 cycles under the budget.
+Odd row counts or repeat rows once forced unit 1. Removing one row from
+`low` enabled unit 2 and cut peak operations from 15 to 9. At unit 1, `st4
+-p8` cut 15 to 12 for two per cent more bytes. It helped little at unit 2.
+A DTX default would require three packer changes.
 
-DTX3 (DTX's SPEC.md 2.4) cut the memory a tune needs: a constant column has
-neither ring nor refill, the live columns share a ring of 60 to 240 bytes,
-and the bound tune and the state block of every fixture come to 46 to 90
-per cent less (performance.md). Release 0.5.0 packed at unit 1, whose
-window is 30 units, and the costliest frame of five of Scavenger's tunes
-passed the budget, DBA 4's at 7,214. The default is unit 2 again, where a
-refill of Turrican 2 - world completed 1 parses fifteen operations at its
-heaviest. The costliest frame of the eleven is Synergy Credits' 5,072,
-1,584 cycles under the budget.
+SPEC.md 6, rule 6 aligns the repeat row with unset rows, then repeats
+loops shorter than 64 rows or pads the end. Unset rows preserve registers
+and running timers. All eleven tunes then used unit 2 (15 units per
+window, tools.md 4.4). Six moved from unit 1. Mean costs fell by a ninth
+to a sixth, peaks by a fifteenth to over a quarter. Synergy Credits fell
+from 5,778 to 5,094, then the highest peak, 1,562 cycles under budget.
+
+DTX3 skips constant columns and shares a 60 to 240 byte ring across live
+columns (DTX SPEC.md 2.4). Combined tune and state sizes fell 46 to 90 per
+cent (performance.md). Release 0.5.0 used unit 1 (30 units). Five
+Scavenger tunes exceeded budget, including DBA 4 at 7,214. At the restored
+default of unit 2, a refill of Turrican 2 - world completed 1 parses
+fifteen operations at its heaviest. The costliest frame of the eleven is
+Synergy Credits' 5,072, 1,584 cycles under the budget.
 
 </details>

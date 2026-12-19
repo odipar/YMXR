@@ -295,12 +295,11 @@ prevent the host from editing the block.
 
 ## A period multiple
 
-`-periodQ` multiplies the column count by Q and rounds up to the packing
-unit (tools.md 4.10). For Q of 2 or 4, each live column refills once per
-extended period. With a prepared slot, play costs the same as at Q of 1.
-At a Q of 4 on Synergy Credits the advance is 1,881 cycles on average
-against 2,172, and 8,220 at most against 4,824
-([period comparison](performance.md#a-period-multiple)).
+`-periodQ` rounds Q times the column count up to the packing unit
+(tools.md 4.10). At Q = 2 or 4 each live column refills once per extended
+period. Prepared play costs match Q = 1. At a Q of 4 on Synergy Credits
+the advance is 1,881 cycles on average against 2,172, and 8,220 at most
+against 4,824 ([period comparison](performance.md#a-period-multiple)).
 
 ## Against the core without the ring
 
@@ -309,42 +308,35 @@ tune without ticks (`-split`, tools.md 17.1).
 
 ![Figure 1: the play call at most on the eleven tunes, without the ring and on the buffered core](buffered/1-play-call-at-most.svg)
 
-**How much interrupt time does buffering save?** On all eleven `ym/test`
-tunes the peak fell to under a third of the call without the ring:
-1,044 cycles against 4,610 on Synergy Credits.
+**How far did peak play cost fall?** On all eleven `ym/test` tunes, to
+under a third of the call without the ring, 1,044 cycles against 4,610 on
+Synergy Credits.
 
 ![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
 
-**Does total work fall?** No. Compare mean play and advance costs with
-unbuffered play, 418 and 2,172 cycles against 1,963 on Synergy Credits.
-Advance builds the register block, emits code for other writes and models
-ticks. Play executes the code and writes the block.
+**Does total work fall?** No. Mean play and advance cost 418 and 2,172
+cycles against 1,963 on Synergy Credits.
 
 ![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
 
 <details>
 <summary>Play and advance limits on seven conformance tunes</summary>
 
-On each of the seven tunes of the kit, which defer a start, map a value,
-cut a source, copy from frame and sync a voice, the buffered play call
-is under the call without the ring, on average and at most: 512 cycles
-against 4,249 on average on `sync`. The advance is over the call without
-the ring on six of them, and level with it on `sync-copies`: 6,532
-cycles against 6,533 on average. The two calls together are within the
-bound of `-split` on `mapped`, `cut`, `copy-from-frame`, `sync` and
-`sync-copies`. The two others are within the tolerance past it, 100
-cycles or 10% of the bound, the larger, and on `cuts` 153 cycles on
-average: `deferred` is 84 cycles past the bound on average and within it
-at most, and `cuts` 90 on average (performance.md, A buffered core).
+All seven kit tunes had lower mean and peak play costs, 512 cycles against
+4,249 on average on `sync`. The advance is over the call without the ring
+on six of them, and level with it on `sync-copies`: 6,532 cycles against
+6,533 on average. Combined costs fit the `-split` bound on `mapped`,
+`cut`, `copy-from-frame`, `sync` and `sync-copies`. The two others are
+within the tolerance past it, 100 cycles or 10% of the bound, the larger,
+and on `cuts` 153 cycles on average: `deferred` is 84 cycles past the
+bound on average and within it at most, and `cuts` 90 on average.
 
 </details>
 
 ## Tests
 
-The rig of tools.md 17.1 has these modes for the buffered core. In the
-emulated 68000 a tune that defers a start plays on the two cores with the
-deferred start in, and every other tune on the two cores of the run's
-switches:
+In the 68000 emulator (tools.md 17.1), deferred starts require both
+deferred cores. Run switches select the cores for other tunes.
 
 | mode | what it checks |
 |---|---|

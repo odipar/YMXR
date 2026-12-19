@@ -364,11 +364,10 @@ or a slower timer response. [Rig](../68k/test/emu/test_ymxr.py) ·
 
 ### Direct play
 
-The rig measured the first 1,024 successful calls per tune without ticks.
-Prebuilt Go tools converted and bound the tunes. The rig assembled carried
-players with rmac (plain for dumps, deferred and lookup for kit tunes) and
-counted instructions in Unicorn with DTX's cycle counter. P99 uses nearest
-rank. Each PSG write is a select/value pair.
+First 1,024 successful calls per tune, ticks disabled. Prebuilt Go tools
+converted and bound tunes. rmac assembled plain players for dumps and
+deferred and lookup players for kit tunes. Unicorn used DTX cycle counts.
+P99 uses nearest rank. One PSG write pairs select and value.
 
 | Tune | Mean play | p99 play | Max play | Mean PSG writes |
 | --- | ---: | ---: | ---: | ---: |
@@ -380,39 +379,31 @@ rank. Each PSG write is a select/value pair.
 | cuts | 3,364.2 | 5,400 | 5,400 | 0.60 |
 | sync-copies | 6,537.7 | 9,292 | 9,292 | 1.98 |
 
-The `voices` peak exceeds the dump peaks despite few PSG writes.
-Inspect effects first. Reducing the cost per register write can help
-tunes such as Big. See [playback costs](performance.md) for full
-passes and scheduled ticks.
+`voices` peaked above the dumps despite few writes. Check effects there
+and register writes on Big. See [full passes with ticks](performance.md).
 
 ### PRG register save
 
-The PRG's `tick` uses `d0/a0-a1`. Its SNDH call preserves the other
-registers. Saving those three registers in place of the full
-`d0-d7/a0-a6` set changes two `MOVEM.L` register masks.
-Both PRG stubs assembled at the same size. Hatari's profiler measured the
-ordinary Timer C stub on the clock fixture at each rate below. The
-counts include the wrapper's instructions and exclude the SNDH play
-call. The timer tick and row counts matched within each pair of runs.
+PRG `tick` uses `d0/a0-a1`. SNDH preserves the rest. Two `MOVEM.L` masks
+reduced saves from `d0-d7/a0-a6` without changing either stub's size.
+Hatari counted ordinary Timer C wrapper instructions on the clock fixture,
+excluding SNDH play. Paired runs matched ticks and rows.
 
 | Rate | Timer ticks per run | Rows per run | Baseline cycles per row | Prototype cycles per row |
 | --- | ---: | ---: | ---: | ---: |
 | 50 Hz | 2,161 | 720 | 416 | 224 |
 | 60 Hz | 3,458 | 864 | 416 | 224 |
 
-The mixed-rate stub was assembled with the same change. The timed runs
-used the ordinary stub. A release change should run the mixed-rate,
-VBL and Timer C trace checks as well. [PRG wrapper](../68k/YMXR_prg.S#L713)
+The mixed-rate stub was assembled only. Before release, check mixed-rate,
+VBL and Timer C traces.
+[PRG wrapper](../68k/YMXR_prg.S#L713)
 
 ### Effect record lookup
 
-A second prototype replaced the effect-index multiply and address
-formation in `ymxr_widestart` and both builds of `ymxr_widereset` with
-a table of workspace offsets. The table belongs beside the routines in
-the same linker piece. It added 16 bytes to each assembled core. Both
-cores produced identical return values and ordered PSG and MFP writes
-over the eleven dumps and ten kit tunes in the direct-play experiment.
-The table reports the applicable savings in cycles per play call.
+A workspace offset table replaced index arithmetic in `ymxr_widestart` and
+both `ymxr_widereset` builds. Keep it in the same linker piece (+16 bytes
+per core). Direct play matched return values and ordered PSG and MFP
+writes on eleven dumps and ten kit tunes.
 
 | Tune | Mean saved | Most saved in one call |
 | --- | ---: | ---: |
@@ -422,10 +413,9 @@ The table reports the applicable savings in cycles per play call.
 | sync-copies | 1.29 | 26 |
 | sync-starts | 2.18 | 26 |
 
-The eleven dumps saved zero. The measured gain makes this a small
-improvement for dense starts and resets. The same technique is a
-candidate for the effect offsets in `ymxr_arm`, `ymxr_pend` and
-`ymxr_copywide`. Check where a caller needs the unscaled index again.
+The eleven dumps saved zero. For `ymxr_arm`, `ymxr_pend` and
+`ymxr_copywide`, check whether callers reuse the unscaled index.
+
 [Wide start and reset](../68k/player/start.S#L480) ·
 [Deferred starts](../68k/player/deferred.S#L523) ·
 [Copy start](../68k/player/copy.S#L132)
@@ -437,11 +427,9 @@ candidate for the effect offsets in `ymxr_arm`, `ymxr_pend` and
 
 ### Repeating tunes
 
-The temporary build omitted both checks. Both builds returned the same
-status and made the same ordered PSG and MFP writes over the measured
-calls, including loop wraps. Timer ticks were disabled. This build
-assumed an eligible tune. Selecting that path at link or init remains
-part of the implementation.
+Omitting both checks preserved status and ordered PSG and MFP writes
+across loop wraps with ticks disabled. The prototype assumed eligibility.
+Check it at link or init.
 
 | Tune | DTX image | Calls | Mean cycles saved | Cycles saved at wrap |
 | --- | ---: | ---: | ---: | ---: |
