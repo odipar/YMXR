@@ -7,10 +7,19 @@ JSON. Otherwise convert a dump with `ym-to-ymxs`.
 ```mermaid
 flowchart TD
     dump["YM dump"] -->|ym-to-ymxs| json["YMXS JSON"]
-    json -->|ymxs-to-ymxr| tune["Tune file or multi file"]
-    json -->|ymxs-to-sndh| music["SNDH file"]
-    json -->|ymxs-to-prg| prg["TOS program"]
+    json --> frame["Registers and timer operations"]
+    json --> src["Source rows and mappings"]
+    frame --> columns["Pack the frame columns"]
+    src --> tables["Store DTX1 rows and lookup data"]
+    columns --> tune["Packed tune data"]
+    tables --> tune
+    tune -->|ymxs-to-ymxr| file["Tune file or multi file"]
+    tune -->|ymxs-to-sndh| music["SNDH with player"]
+    tune -->|ymxs-to-prg| prg["TOS program with stub"]
 ```
+
+Choose one of the three output commands. Each reads YMXS JSON and packs
+the tune before writing the selected file format.
 
 `ym-to-ymxr` combines import and packing. `YmxsTest` compares the
 result with the two commands in sequence for each dump in `ym/test`.

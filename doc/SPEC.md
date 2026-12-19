@@ -457,46 +457,50 @@ For length columns, start K at 30. Add 4 per mapping or cut group
 present (3.3.5). Write length minus 1 (0 to 15) at K, K + 1 and K + 2
 for A, B and C. Bits 7 to 4 are unassigned, including the usual set bit.
 
-**1.12.3** A *sync* of a voice with sync length n writes the two registers
-of its period, R0 and R1 for voice A, R2 and R3 for voice B, R4 and R5 for
-voice C, in this order and at these times:
+**1.12.3** For a *sync* of length n, use the voice's fine and coarse
+registers. Use R0 and R1 for A, R2 and R3 for B or R4 and R5 for C.
 
-1. 2 to the fine register, R0, R2 or R4.
-2. Less than a step after write 1, 0 to the coarse register, R1, R3 or R5.
-3. Exactly 2n steps after write 1, 15 to the coarse register.
-4. Less than a step after write 3, the fine value of the period.
-5. Less than a step after write 4, the coarse value of the period.
+| Write | Time | Register | Value |
+|---|---|---|---|
+| 1 | Start of sync | Fine | 2 |
+| 2 | Less than one step after write 1 | Coarse | 0 |
+| 3 | Exactly 2n steps after write 1 | Coarse | 15 |
+| 4 | Less than one step after write 3 | Fine | New fine value |
+| 5 | Less than one step after write 4 | Coarse | New coarse value |
 
-A *step* is a step of the tone generator: 8 cycles of the chip's 2 MHz
-clock, 32 cycles of an 8 MHz 68000 (YMXS, SPEC.md 3.9). The order and the
-times are the same at every value of the two registers. A frame syncs the
-voices its row marks, one after another, each with the row's sync length
-of the voice (4.4.1); a tick of a target of a sync, 25 to 27, syncs its
-voice with the sync length of 5.1 (2.1); and a select that starts the
-timer of such a target syncs its voice with the row's sync length (4.3
-step 7).
+One tone generator *step* lasts 8 cycles of the 2 MHz chip clock, or 32
+cycles of an 8 MHz 68000 (YMXS, SPEC.md 3.9). Register values do not
+change the order or timing.
 
-Note: the tone generator adds 1 to its count at each step, and where the
-count is at or above the period, a period of 0 counting as 1, the square
-flips and the count is 0 (YMXS, SPEC.md 3.9). From write 2 to write 3 the
-period is 2, and the square flips at every second step. From write 1 to
-write 2 the period is the chip's coarse value with a fine value of 2: a
-step there flips the square where the count reaches that period, and the
-2n - 1 steps from write 2 then flip it n - 1 times; where that step leaves
-the square, the count is 1 or more and those steps flip it n times; and
-where no step comes between writes 1 and 2, the 2n steps from write 2 flip
-it n times. A sync therefore flips the square n times at every count and
-phase. From write 3 to write 4 the period is 3,842, and from write 4 to
-write 5 3,840 and the fine value, above every count a step reaches before
-write 5; the square's next flip comes where the count, counted on from
-write 3, reaches the period. YMXS, SPEC.md 3.9 defines the sync length at
-which a sync restarts the square at one level.
+- At a frame, sync the marked voices in turn. Use each voice's length from
+  the row (4.4.1).
+- At a tick on targets 25 to 27, use the length in 5.1 (2.1).
+- When a select starts a timer on one of those targets, use the row's
+  length (4.3 step 7).
 
-Note: an STE clocks the chip apart from its 68000, and a step there is
-32.0425 cycles of the 68000. A sync whose write 2 comes 30 cycles or less
-after write 1 flips the square n times there too, other than at a count
-of 0 at write 1, where it flips the square n - 1 times at 0.266n% of the
-phases.
+Note: each step increments the tone counter. At or above the period, the
+square wave flips and the count returns to 0. Treat period 0 as 1 (YMXS,
+SPEC.md 3.9).
+
+Write 1 preserves the coarse value and sets the fine value to 2. Write 2
+sets the period to 2. On the ST the square wave flips n times before write
+3, regardless of the initial count or phase.
+
+| Before write 2 | Steps at period 2 | Flips at period 2 |
+|---|---:|---:|
+| One step flips the wave and clears the count | 2n - 1 | n - 1 |
+| One step leaves the wave unchanged and the count at 1 or more | 2n - 1 | n |
+| No step | 2n | n |
+
+Write 3 sets the period to 3,842. Write 4 sets it to 3,840 plus the new
+fine value. Both exceed the count through write 5. The counter continues
+from write 3 and the next flip occurs at the new period. For the length
+that preserves the restart level, see YMXS, SPEC.md 3.9.
+
+Note: on an STE the sound chip and CPU use separate clocks. A step lasts
+32.0425 CPU cycles. If write 2 follows write 1 within 30 cycles, the wave
+flips n times with one exception. At count 0 on write 1, the wave flips n
+- 1 times for 0.266n% of initial phases.
 
 ---
 
@@ -1797,32 +1801,36 @@ the additions between and after them; a loop written again repeats its
 rows, and an unset row adds one frame at its place with every effect
 running through it.
 
-Note: a frame added to a loop of fewer than 64 rows lengthens every pass
-of the loop by a sixty-fourth or more, where the loop written again keeps
-its period.
+Note: adding one frame to a loop shorter than 64 rows lengthens each pass
+by at least a sixty-fourth. Duplicating the loop preserves the period.
 
 ### 6.4 The check
 
-A check reads a tune file beside the recording it encodes, one frame of
-the recording a row, each row 6.3 added beside the frame it encodes. It
-reports each condition below as its line: the first seven in table order
-and, where one of them is reported, the rows left unread; the rest in row
-order over the rows of the frames 7.4 names for an unnamed F, a row read
-while fewer than 20 lines have been reported. Decimal figures are H, P,
-R, N, X, M, C, W, V, F and J; Rn is a register; the model is the
-registers and effects of section 4 after the row; F is the frame of the
-recording the row encodes, and r the row's number.
+Compare each row with the corresponding recorded frame, including rows
+added under 6.3.
 
-A flag on effect i, 0 or 1, is a kind, 1 a SID voice, 2 a digidrum, 3 a
-sinus SID and 4 a sync buzzer, a value, a target register, a select and a
-count; it names source N, the source the writer produced from that kind and
-value, or 0 for a kind 3, a digidrum outside the recording, or a source
-past 127. A source produced from a digidrum plays once; its end row, for a
-start at row r of a source of J rows at the flag's select, divisor D, and
-count C, at H frames a second, is r + (J × D × counted(C) × H + 153,600 +
-2,457,599) divided by 2,457,600, counted(C) the count the timer counts
-down, 256 where C is 0 (1.9.1), the arithmetic exact (YMXS, SPEC.md
-6.4).
+1. Check the first seven conditions in table order. Report each match. If
+   any match, stop before reading rows.
+2. Check the remaining conditions in row order for the default frame count
+   (7.4). Start another row only if fewer than 20 lines have been
+   reported.
+
+Use the section 4 register and effect model after each row. Here r is the
+row number, F the recorded frame for that row and Rn a register. Report H,
+P, R, N, X, M, C, W, V, F and J in decimal.
+
+A recording flag for effect i (0 or 1) specifies a kind, value, target
+register, select and count. The kinds are 1 (SID voice), 2 (digidrum), 3
+(sinus SID) and 4 (sync buzzer). N is the source number for that kind and
+value. Use 0 for kind 3, a digidrum outside the recording or a source
+number above 127.
+
+A digidrum plays once. For a start at row r, let J be the source length in
+rows, D the divisor for the flag's select, C the count and H the frame
+rate. Use 256 for counted(C) when C is 0, otherwise C (1.9.1). Compute the
+end row with exact integer arithmetic (YMXS, SPEC.md 6.4).
+
+    r + (J × D × counted(C) × H + 153,600 + 2,457,599) / 2,457,600
 
 | condition | reported as |
 |---|---|
@@ -2075,14 +2083,22 @@ their numbers: 8.1 is defined at 3.3.4, 8.4 at 1.8.4, 8.6 at 4.2.1 and
 (3.1.3), and a source (3.1.4) or a tune's table (3.3.3) whose RR is above
 R.
 
-**8.5** The unassigned bits and values: select 0 of a control column
-(1.9.2), bit 4 of a coarse column in a version other than 14, and bit 5 in
-a version before 13 and in version 16 where bit 15 of the word at 10 is 0
-(1.2.2), bits 7 to 4 of a sync length column (1.12.2), bits 6 and 5 of
-columns 6, 8, 9 and 10, bit 6 of column 7, bit 4 of column 13, bit 7 of
-the effects used in a version before 12 and a source column above S (3.3),
-a mapping column above T (3.4), a cut column above U (3.5), and a key
-above the last key of its transformation (2.1.5).
+**8.5** Unassigned bits and values
+
+| Field | Unassigned |
+|---|---|
+| Control (1.9.2) | Select 0 |
+| Coarse (1.2.2) | Bit 4 except in version 14 |
+| Coarse (1.2.2) | Bit 5 before version 13 and in version 16 with bit 15 clear in the word at 10 |
+| Sync length (1.12.2) | Bits 7 to 4 |
+| Columns 6, 8, 9 and 10 | Bits 6 and 5 |
+| Column 7 | Bit 6 |
+| Column 13 | Bit 4 |
+| Effects used (3.3) | Bit 7 before version 12 |
+| Source (3.3) | Number above S |
+| Mapping (3.4) | Number above T |
+| Cut (3.5) | Number above U |
+| Transformation key (2.1.5) | Key above the last key |
 
 **8.7** A mapping with a transformation for a value before the last of its
 target (1.10.1).

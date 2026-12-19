@@ -1,9 +1,9 @@
 # DTX4 against DTX3
 
-DTX3 uses ST4. DTX4 switches live columns to MAAT and keeps the rest of
-the tune layout. Start with automatic rings. A ring stores decoded
-column data. The writer chooses its size to minimise the packed table
-plus decoder RAM (the state block).
+DTX4 uses MAAT in place of ST4 for live columns. The rest of the DTX3 tune
+layout stays the same. Start with automatic sizing for the rings that
+store decoded column data. The writer minimises the combined size of the
+packed table and decoder RAM (the state block).
 
 ## Summary
 

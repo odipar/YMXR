@@ -227,20 +227,21 @@ link moves as it leaves a piece out. The branch that tells the shapes
 apart is a word, `bne.w`, as it reaches the one-row source's start past
 the square's.
 
-Init aims an effect's branches at the remap's piece where the tune maps
-a value and the effect's bit in the word `ymxr_k_map` is set, at the
-cut's where the tune is of version 11 and its bit in `ymxr_k_cut` is,
-and at the deferred start's where the tune defers a start and its bit in
-`ymxr_k_defer` is; the other paths otherwise, the ones a tune that maps
-no value or defers no start runs. A link writes each word with the
-effects it keeps the piece of. An effect whose mapping column no row
-sets keeps the identity, and one whose rows defer no start has no start
-pending, so on those paths it runs as it did on the others. An effect
-whose bit in `ymxr_k_cut` is clear runs a tune of version 11 as one that
-cuts no source, its head's branch and its place's reset included. The
-cut's routines are the piece `cut_1`, and its paths in the deferred
-start's arming and in the remap `cut_3` and `cut_2`, which run where a
-start or a recut under a cut has run.
+The linker sets one bit per retained effect in each mask word. Init
+selects a path only if both the tune condition and the effect bit match.
+
+| Path | Mask | Tune condition | Otherwise |
+|---|---|---|---|
+| Remap | `ymxr_k_map` | Maps a value | Use identity |
+| Cut | `ymxr_k_cut` | Version 11 | Use the uncut head branch and place reset |
+| Deferred start | `ymxr_k_defer` | Defers a start | No pending start |
+
+A tune can use a feature on just one effect. Other effects keep the
+identity mapping if their rows omit the mapping column. A start is pending
+only on an effect with a deferred start.
+
+`cut_1` contains the cut routines. After a start or recut under a cut,
+remap uses `cut_2` and arming a deferred start uses `cut_3`.
 
 The lookup's routines and tables are the pieces `lookup_1` to
 `lookup_7`: the start through a transformation and the remap up to
@@ -269,47 +270,57 @@ leaves the entries of an effect whose bit is clear as they are
 effect a tune does not run reaches the next effect the tune runs, or
 the register steps past the last.
 
-A lookup instance reads its pages at an offset modulo 256 that its
-effect's reference sets (BINARIES.md 5.6). Each instance is two pieces
-of its block: the gap before it, `lt0_1`, zero bytes that put the
-instance's page read on that offset, and the instance, `lt0_2`. A link
-keeps the gap of an instance it keeps at the length that puts the page
-read on the offset in the linked player, and can pick each effect's
-reference: init and the page routines read the four out of `ymxr_refat`,
-a word an effect past `ymxr_ref`. Init links each lookup kind in a loop
-over its four instances, a piece of the kind's block: it reads each
-instance's distance from `ymxr_tick0`, the general handler of effect 0,
-out of the kind's descriptor in `ymxr_kinds`, a word an effect, which
-the link moves, links the instance where the effect's bit in the kind's
-mask, `ymxr_k_lt` for two columns, is set, and computes the page byte of
-the instance's page 0 from the instance's address and its effect's
-reference. A start and a remap read the instance out of the same
-descriptor, and a square's or a one-row source's out of `ymxr_at_square`
-and `ymxr_at_one`. In a core with the deferred start, each gap and each
-instance of the second bank is a twin of the first bank's, and
-`align_1`, the gap before the second bank, puts its first handler on the
-offset modulo 256 of `ymxr_tick0`, the handler it copies: BANK is a
-multiple of 256, and the two banks read their pages at one offset.
+**Lookup alignment.** Each effect has a reference that fixes the offset of
+its page reads modulo 256 (BINARIES.md 5.6). For each retained instance
+the linker adjusts the zero padding (`lt0_1`) before the instance
+(`lt0_2`) to preserve that offset. The linker can select each reference.
+Init and the page routines read the four offsets from `ymxr_refat`, one
+word per effect relative to `ymxr_ref`.
 
-The claim list's pieces are the block `claims`: the site at the end of a
-call, its comparison and the call of the entries, `claims_1`; init's read
-of the list, `claims_2`; the write of the next entry's key and of the
-site, `claims_3`; the loop over a call's entries and its table of the
-claims and the restores, `claims_4`; the writes of the select masks in
-the timers' table, `claims_5`, then the return, `claims_6`; init's claims
-at init and its writes of the masks, `claims_7`; and the SNDH core's test
-that clears the explicit timers in its claims byte, `claims_8`. Between
-`claims_5` and `claims_6` come the writes of the masks in the sync's
-tests, `claimsync_1`, the block `claimsync`, and with the lookup in, in
-the tests of the sync under copy from frame, `claimcopysync_1`, the block
-`claimcopysync`. Each effect's claim, `claim0_1` for effect 0, its
-restore, `claim0_2`, stop's test that restores an explicit timer in place
-of the release, `claim0_3`, and init's test that leaves an explicit effect
-to the list, `claim0_4`, are the effect's claims block, `claim0`. A link
-that leaves `claims` out leaves the site out, and the end of a call
-reaches `ymxr_clpast` after the last write; init and stop then fall
-through each effect's test into its claim at init and its release, as the
-default core of release 0.26.0 does.
+**Lookup selection.** Init loops over the four instances of each lookup
+kind. The loop is part of that kind's block.
+
+1. Read each instance's displacement from `ymxr_tick0`, the general
+   handler for effect 0. The linker adjusts these words in the kind's
+   descriptor in `ymxr_kinds`.
+2. Link the instance if the effect bit is set in the kind's mask
+   (`ymxr_k_lt` for two columns).
+3. Compute the page byte for page 0 from the instance address and effect
+   reference.
+
+A start or remap uses the same descriptor to find the instance. For
+squares use `ymxr_at_square`. For one-row sources use `ymxr_at_one`.
+
+**Deferred start.** The second bank duplicates the gaps and instances in
+the first. The gap `align_1` aligns its first handler with `ymxr_tick0`
+modulo 256. BANK is a multiple of 256, so both banks read pages at the
+same offset.
+
+**Claim list.** The `claims` block contains these pieces.
+
+| Piece | Operation |
+|---|---|
+| `claims_1` | At the end of a call, compare the key and call the entries. |
+| `claims_2` | Read the list at init. |
+| `claims_3` | Write the next entry's key and update the call site. |
+| `claims_4` | Loop over entries using the table of claims and restores. |
+| `claims_5` | Write select masks in the timer table. |
+| `claims_6` | Return. |
+| `claims_7` | Perform claims at init and write masks. |
+| `claims_8` | In the SNDH core, clear explicit timers in the claims byte. |
+
+Between `claims_5` and `claims_6`, `claimsync_1` in `claimsync` writes the
+sync test masks. With lookup, `claimcopysync_1` in `claimcopysync` writes
+the sync test masks used by copy from frame.
+
+Each effect also has a block. For effect 0, `claim0` contains the claim
+(`claim0_1`), restore (`claim0_2`), stop test (`claim0_3`) and init test
+(`claim0_4`). For an explicit timer, stop restores it in place of release
+and init leaves the claim to the list.
+
+Omitting `claims` removes the call site. After the last write, control
+reaches `ymxr_clpast`. Init falls through to each claim and stop to each
+release, as in the default core of release 0.26.0.
 
 ## The library
 
@@ -329,30 +340,32 @@ align lt0_1 28 13850 0
 field 52 2 claims_8..effect3_6+1
 ```
 
-A `piece` line is the piece's name, its first byte and the byte past its
-last, offsets from the core's first byte, in the core's order. A `mask`
-line is the offset of a word at the label `ymxr_k_<prefix>` and the
-prefix: a link writes the word with bit i set where it keeps the block
-`<prefix>i`. A `zero` line is the offset of a table of four words at the
-label `ymxr_z_<prefix>` and the prefix: a link writes word i with 0, the
-table's first byte, where it leaves the block `<prefix>i` out. A `twin`
-line is a piece of the second bank and the piece of the first it copies.
-An `align` line is a gap, a piece whose length a link sets, and three
-numbers B, A and N: the byte B past the gap's end is N bytes past the
-byte at offset A, modulo 256, in the core and in a linked core. For a
-lookup instance's gap B is the distance from the gap's end to the base
-of the instance's page read, A the offset of `ymxr_ref` and N its
-effect's reference past it, and a fifth number W is the offset of the
-word of `ymxr_refat` that is N; for `align_1` B is 0, A the offset of
-`ymxr_tick0` and N 0. A `field` line is a value of the core that moves
-where a piece is left out: its offset, its width in bytes, a word or a
-byte, and for each piece whose end it refers across, the piece's name
-and the coefficient c. A run of pieces that follow one another in the
-table's `piece` lines with one coefficient is one word: the first
-piece's name, `..`, the last piece's name and c. The value is signed,
-and a link that leaves out a piece of L bytes moves it by -c times L: a
-displacement through the program counter, a branch, or a difference of
-two labels in a table.
+**Record types.** Offsets count from the first byte of the core.
+
+| Record | Fields in order | Link operation |
+|---|---|---|
+| `piece` | Name, start, exclusive end | Process pieces in core order. |
+| `mask` | Offset of `ymxr_k_<prefix>`, prefix | Set bit i in the word for each retained block `<prefix>i`. |
+| `zero` | Offset of `ymxr_z_<prefix>`, prefix | For each omitted `<prefix>i`, set word i of the four-word table to 0, the offset of the table's first byte. |
+| `twin` | Second-bank piece, first-bank piece | Copy the first-bank piece into the second bank. |
+| `align` | Gap, B, A, N, optional W | Adjust the gap length to preserve page alignment. |
+| `field` | Offset, width in bytes, pieces with coefficients | Adjust a signed byte or word for omitted pieces. |
+
+**Alignment.** In both cores, `(end of gap + B) mod 256` must equal `(A +
+N) mod 256`.
+
+- For a lookup gap, B is the distance from the gap's end to the base of
+  the page read. A is the offset of `ymxr_ref`. N is the effect's
+  reference relative to A. W is the offset of the word in `ymxr_refat`
+  containing N.
+- For `align_1`, B and N are 0 and A is the offset of `ymxr_tick0`.
+
+**Fields.** A field can encode a PC-relative displacement, a branch or a
+difference between two labels in a table. List each piece whose end the
+reference crosses, with coefficient c. For consecutive `piece` records
+with the same coefficient, write the first and last names separated by
+`..`, followed by c. For each omitted piece of L bytes, add `-c × L` to
+the field.
 
 The build cuts the table with pads. It assembles the core once with the
 pieces marked, reads each piece's labels from rmac's listing, and then

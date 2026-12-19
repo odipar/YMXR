@@ -270,13 +270,14 @@ passages changed.
   read both as `false` where the row leaves that column unset. The
   clause reads the condition first.
 
-Two of the run's readings remain. 3.1.2 sets the size of a source's rows
-at (C - 1) times align(R) + R, which reads as a stride of R until the
-offset of row n of column i in the same cell settles it, and that offset
-remains. 3.3.4 requires the first condition present to be reported where
-three of its eleven read the DTX2 table, which `TASK.md` 3 replaces with
-the rows file: the conditions are a reader's with the table in front of
-it, and none of the three is present in a tune of the kit.
+Two points from the run still affect readers.
+
+- In 3.1.2, `(C - 1) × align(R) + R` is the total size. The stride between
+  columns is `align(R)`. Use the row n, column i offset in the same cell.
+- Section 3.3.4 requires the first applicable error. Three of the eleven
+  tests need the DTX2 table. `TASK.md` 3 substitutes a rows file, so a
+  reader needs the original table to check those three conditions. None
+  occurs in the kit.
 
 **5.8** Two disputed clauses changed in 5.7. One remained unchanged.
 

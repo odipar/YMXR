@@ -5,13 +5,24 @@ interrupt with music. Prepare frames in the main loop, then apply one
 prepared frame per interrupt.
 
 ```mermaid
-flowchart LR
-    main["Host main loop"] --> advance["Advance"]
-    advance -->|write slot| ring["Ring of slots"]
-    ring -->|read slot| play["Play"]
-    irq["Frame interrupt"] --> play
-    play --> chips["MFP and YM2149"]
+flowchart TD
+    main["Main loop · Advance"] --> decode["Read tune row and refill DTX"]
+    decode --> slot["Prepare slot code and register block"]
+    slot --> ready["Move write index"]
+    ready -.->|ready slot in ring| code
+    irq["Frame interrupt · Play"] --> read["Check ring for a ready slot"]
+    read -->|ready| code["Run slot code<br/>Update MFP and handlers"]
+    read -->|empty| busy{"Advance running?"}
+    busy -->|yes| wait["Retry next frame"]
+    busy -->|no| now["Prepare one slot"]
+    now --> code
+    code --> chips["Write register block to YM2149"]
+    chips --> release["Move read index"]
 ```
+
+This path shows a normal frame. For a row with claim list entries, the
+slot code writes the register block before processing the entries. Play
+writes the block only once (BINARIES.md 2.12).
 
 ## Why
 
@@ -332,9 +343,35 @@ deferred cores. Run switches select the cores for other tunes.
 
 | mode | what it checks |
 |---|---|
-| `-advance` | in the emulated 68000, on the kit's tunes, the fixtures and ym/square-sync, and with `-corpus` a spread of the corpus, the advance and the play call on a ring of a header and on the ring of the workspace against the core without the ring, each frame's chip and MFP writes, init's slot against S (BINARIES.md 2.12), and each frame within its slot |
-| `-ticked` | the same with the ticks fired, the advance once a frame and two frames every other frame; it reports each read the model answers otherwise than the plain player, and the tools warn of the same reads (tools.md 12.5) |
-| `-timed` | each tick at the cycle of each player's writes, the advance once a frame. Where a frame's ticks and writes come in another order than in the core without the ring, or with other values, that core plays the frame again, each tick between the two writes of the call where the buffered core had it and with the frame values that core had set (SPEC.md 4.4). The frame passes where the two then write the same, an order SPEC.md 4.2.1 allows, and is otherwise a fault, reported with the tick, its writes and its place among the writes of the call in each core. After the tunes of `-ticked` it plays tunes whose tick comes a few cycles earlier in the play call each frame, while the rows start, stop, retune, remap or recut its timer or set the registers it copies from frame, so a tick comes between the writes of each of these. `-timedN` lists the first N allowed orders of each tune |
-| `-near` | with `-ticked`, G in the ring's header, 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the plain player whose ticks of the event came up to G earlier; where play makes a switch's writes, the rig checks the timer's later ticks too, each at the same time on both players and up to G before the model's; with `-nearj` the odd calls come G / 2 late, with `-neara` every second call that acts finds the event's tick latched, and with `-neart` every second call whose arming's tail tests the effect's pass count finds that effect's tick latched |
-| `-split` | the cycles of the advance and of the play call against the plain play call, for performance.md |
-| `-ring` | under Hatari, through `ymxr-prg -vbl`, the chip and MFP writes of the buffered core against the core without the ring, the key loop filling a ring 4 frames ahead and one of two slots |
+| `-advance` | Compare buffered and plain 68000 emulation with both host and workspace rings. |
+| `-ticked` | Add ticks. Run advance once per frame, then two frames every other frame. Report reads where the model and plain player differ (warnings in tools.md 12.5). |
+| `-timed` | Compare tick order and values at the actual write cycles. Use `-timedN` to list the first N allowed orders per tune. |
+| `-near` | With `-ticked`, test events close to frame start. |
+| `-split` | Compare advance and play cycles with plain play (performance.md). |
+| `-ring` | Under Hatari, compare chip and MFP writes with `ymxr-prg -vbl`. The key loop fills one ring 4 frames ahead and another with two slots. |
+
+**Advance.** Run the kit, fixtures and ym/square-sync. Add `-corpus` for a
+sample of the corpus. Compare chip and MFP writes each frame, check the
+slot size at init against S (BINARIES.md 2.12) and verify that each frame
+fits.
+
+**Tick order.** Run advance once per frame. If the order or values differ,
+replay the frame on the plain core. Insert each tick between the same two
+writes as on the buffered core and use the same frame values (SPEC.md
+4.4). Matching writes then pass (4.2.1). On failure report the tick, its
+writes and its position among the writes on each core.
+
+After the `-ticked` tunes, move a tick a few cycles earlier in each
+successive play call. This tests interruptions between writes during
+starts, stops, retunes, remaps, recuts and changes to registers copied
+from the frame.
+
+**Near events.** Use G from the ring header (default 2,048 MFP cycles).
+Compare each event performed early at play with the plain player running
+its tick up to G earlier. After an early switch, check subsequent ticks at
+the same time on both players, up to G before the model predicts.
+
+- `-nearj` delays odd calls by G / 2.
+- `-neara` latches the event tick on every second call that acts.
+- `-neart` latches the effect tick on every second call that tests the
+  effect's pass count at the end of arming.

@@ -106,12 +106,18 @@ Smaller rings put more matches beyond reach. DBA 5, `k` = 1 (bytes).
 | 240 | 19,272 | 18,420 | 852 | 9,672 |
 | 120 | 21,596 | 20,580 | 1,016 | 6,072 |
 
-Savings exceeded the extra 32 reader bytes (1,512 against 1,480) at every
-ring. At the default ring, file size changed by -4.08% on 5th Gear 1 title
-and -3.33% on Last Ninja (long), 0.00% on Big - Delta 6 and Spaceball 1
-(short), -0.48% on DBA 2 and +0.26% on Crapman level 3. Packing time
-increased by a factor of 4 to 38. `-copiesS` adds S seconds of search.
-Results vary.
+At every ring size, DBA 5 saved more than the extra 32 reader bytes (1,512
+against 1,480). Packing took 4 to 38 times as long. `-copiesS` adds S
+seconds of search. Results vary by tune.
+
+| Tune at default ring | File size change |
+|---|---:|
+| 5th Gear 1 title (long) | -4.08% |
+| Last Ninja (long) | -3.33% |
+| Big - Delta 6 (short) | 0.00% |
+| Spaceball 1 (short) | 0.00% |
+| DBA 2 | -0.48% |
+| Crapman level 3 | +0.26% |
 
 ### A set shares one workspace
 

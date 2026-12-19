@@ -12,7 +12,7 @@ Each uses a steady tick rate to test the load warning (tools.md 12.6).
 | l11 to l13 | copy from frame on targets of one to three columns |
 | l14 to l16 | a target of a sync at 1 and at 4 steps, and copy from frame on one |
 | l17, l18 | sources of one and two columns through a transformation |
-| l19, l20 | two timers of two columns, at 19,200 and at 15,360 ticks a second |
+| l19, l20 | Two timers with two-column sources. Each timer runs at 19,200 ticks per second in l19 and 15,360 in l20. |
 
 Cases l1 to l19 exceed the 8 MHz ST budget. Case l20 uses 95%. `LoadTest`
 and `load_test.go` derive warnings from [ST tick

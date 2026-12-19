@@ -29,10 +29,19 @@ columns.
 | Hiscore | 13 | 4 | 43 | 172 |
 | square-sync | 15 | 1 | 2 | 8 |
 
-At equal rings, DTX5 adds 4 S stack bytes to DTX4 (DTX abi.md 3). The ten
-tunes used 2,460 bytes, down from 3,612 in 0.30.0 (depth counted calls)
-and 10,576 in 0.29.0 (8 D per live column). Across 180 files, D was 6 in
-9, 5 in 22, 4 in 68, 3 in 42, 2 in 21 and 1 in 18.
+With the same rings, DTX5 needs `4 × S` more stack bytes than DTX4 (DTX
+abi.md 3). Across the ten tunes the stack total fell from 10,576 bytes in
+0.29.0 (8 × D per live column) to 3,612 in 0.30.0 (depth counted calls)
+and 2,460 in this release.
+
+| Maximum depth D | Files out of 180 |
+|---:|---:|
+| 6 | 9 |
+| 5 | 22 |
+| 4 | 68 |
+| 3 | 42 |
+| 2 | 21 |
+| 1 | 18 |
 
 ## How the figures were made
 

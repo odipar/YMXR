@@ -56,27 +56,27 @@ At most two steps precede write 5, at periods 3,842 and 3,840 plus fine. A
 direct fine write of 0 to 2 or coarse write of 0 could leave the period at
 2 or less.
 
-An STE clocks the chip apart from the 68000, and a step there is 32.0425
-cycles. The 64n cycles from write 1 to write 3 then contain 2n step edges
-at most phases and 2n - 1 at a few, and those 2n - 1 all come from write 2
-on: the steps at period 2 still turn the square over n times where the
-count at write 1 is 1 or more (SPEC.md 1.12.3). The sync of 0.24.2, n steps
-at period 0, turned the square over at every step, so a step fewer left the
-other level.
+On the STE the chip and 68000 have separate clocks. A generator step lasts
+32.0425 processor cycles. The 64n cycles between writes 1 and 3 usually
+span 2n step edges. At some phases they span only 2n - 1 edges, all after
+write 2. If the count at write 1 is at least 1, period 2 still produces n
+changes of level (SPEC.md 1.12.3).
+
+In 0.24.2 the sync used n steps at period 0. Each step reversed the level,
+so losing one step reversed the final result.
 
 ## The sync length
 
-The steps at period 2 turn the square over n times, so the level after a
-sync is the level before it turned over n times: in figure 1 the square
-leaves the sync at the other level with n = 3 and at the level it had with
-n = 4. Between two syncs the square turns over at the row's period as
-well, as often as the period fits the time from one tick to the next. Each
-tick restarts the square at the level of the tick before where the
-turnovers from one sync to the next are even in number: those of the
-stretch, which the period and the timer's rate set, and those of the sync,
-which n sets. A writer sets on each row the sync length, 1 to 16, that
-keeps that count even with a margin of up to 5 steps either way, for the
-latency of the timer's interrupt (YMXS SPEC.md 3.9.4).
+Each sync reverses the level n times at period 2. In figure 1, n = 3
+leaves the square at the opposite level and n = 4 restores the initial
+level.
+
+Between syncs, count each time the counter reaches the tone period. Add n
+for the next sync. An even sum restores the previous level. An odd sum
+reverses it.
+
+For each row, choose a sync length from 1 to 16 that keeps the sum even.
+Allow up to 5 steps either way for interrupt latency (YMXS SPEC.md 3.9.4).
 
 A new period changes the turnovers of a stretch, and so the sync length
 that keeps their count even. The frame writes a new row's sync length at

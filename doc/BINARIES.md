@@ -76,18 +76,18 @@ processes a tune file (SPEC.md 7). The player uses a bound tune (1).
 | 8 + 8`N` | | the names, tune 1 to `N`, each UTF-8 text ended by a zero byte |
 | | | the tune files, tune 1 to `N`, each on a long, each byte for byte the tune file |
 
-**0.3** A name is the text a subtune is called by (3.2); the empty text
-is a name. A name is UTF-8 text free of zero bytes; a tool writes name i
-as its bytes then a zero byte, and a reader reads a name to its first
-zero byte (0.4). Tune file 1 begins at align(8 + 8`N` + the bytes of the
-names with their zero bytes), and each next one at align(the end of the
-one before); an entry is that offset and the tune file's bytes.
+**0.3** A subtune name is UTF-8 text without embedded zero bytes. It can
+be empty (3.2). Append a zero byte to each name.
 
-**0.4 Reading.** A reader reads the fields in the order of the table
-below and reports the first condition met. Tune file i is bytes A to
-A + B - 1 of the multi file, A and B of entry i; name 1 begins at
-8 + 8`N`, name i + 1 at the byte after the zero byte of name i, and a
-name runs to its zero byte or the file's end.
+Let M include all name bytes and their terminators. Tune file 1 starts at
+`align(8 + 8N + M)`. Align each subsequent file to a long after the
+previous file. Each entry records the file offset and size in bytes.
+
+**0.4 Reading.** Read fields in table order and report the first matching
+condition. Entry i assigns bytes A through A + B - 1 of the multi file to
+tune i. Name 1 starts at `8 + 8N`. Read to the first zero byte or end of
+file. Each subsequent name starts immediately after the previous
+terminator.
 
 | condition | reported as |
 |---|---|
@@ -609,58 +609,60 @@ address of the player through which the code calls the player's
 routines, and `a5` the address the code returns to. Init writes bytes 0
 to 7 and 36 of each slot.
 
-The ring is empty where the read index and the write index are equal, and
-full where the slot after the write index is the read index's: a ring of k
-slots has room for k - 1 frames. Play writes the read index and the
-advance the write index, each as one word after the slot, so the 68000
-needs no lock between the two.
+The ring is empty when both indexes are equal. It is full when the next
+write would move the write index to the read index. A ring of k slots
+therefore stores k - 1 frames.
 
-The advance is entered with `d0.w` the most frames, 0 for as many as the
-ring has room for, and returns `d0.l`, the frames it wrote; every other
-register is kept. Where the state byte has bit 0 clear it returns 0. A
-call where the ring is full saves two registers and runs instructions of
-16 cycles at most: a host's loop calls the advance at every pass, and a
-tick that lands in the call waits for one of them to finish. For each
-frame, with busy -1:
+After a slot, play updates the read index and advance updates the write
+index. Each update is a single word write, so the 68000 needs no lock.
 
-1. Where the ring is full: stop.
-2. Where the tune has played its last row and plays once: where the end
-   of the tune is not yet written, write the slot of the end of the tune,
-   whose block address is 0 and whose code returns -1 from play, move the
-   write index past it and stop; otherwise stop.
-3. Run the frame procedure for the next row into the slot: each write of
-   the frame to the chip's registers in the block, each other write to
-   the MFP, a vector, a handler or a page as code. Where the claim list
-   has entries of the row, append a call that writes the block to the
-   chip, then the entries as calls of the claims (5.3), so the claims
-   come after the register writes (SPEC.md 4.2).
-4. Move the write index to the slot's next.
+Pass the frame limit in `d0.w`. Use 0 to fill the ring. Advance returns
+the number of frames written in `d0.l` and preserves all other registers.
+If bit 0 of the state byte is clear, return 0.
 
-Play executes one frame: where the ring is empty and busy is -1, it
-returns with the chip and the timers as they are; where it is empty
-otherwise, it runs the advance for one frame and executes that frame. It
-runs the slot's code, which in a tune that copies from frame sets the
-row's frame values, writes the block to the chip where the code has not
-written it, and moves the read index to the slot's next. So the frame
-values are set before the first register write, one of the two orders of
-SPEC.md 4.4. The code of the slot of the end of the tune returns -1 (2.9)
-and leaves the read index at that slot. Exit empties the ring and
-restores the timers play has claimed (5.3).
+The host calls advance on each pass through its loop. With a full ring the
+call saves two registers and runs instructions of at most 16 cycles each.
+A tick during the call waits for the current instruction to finish.
+Keep busy at -1 throughout advance. Repeat these steps for each frame.
 
-Where the plain frame reads state the ticks change, the slot's code
-makes the read at play where the frame's writes alone depend on it: the
-place of the running source at a start, a square's half, the select bits
-of the other timer of a control register, and whether a timer counts at
-a recut. Where the frames after it depend on the read, the advance reads
-a model of the ticks: each timer's select, the running handler, and the
-time of the next tick of each source whose end is an event, a source
-that plays once, a cut's source and the running source of an armed
-start, counted at L a frame from its start or from the last row that
-changed its timer. An event the model puts within G MFP cycles of a
-frame's start gets a test in that frame's code. Where the tick has not
-performed the event, play performs it, up to G MFP cycles early, and a
-switch performed so aims the timer's vector at a routine of the core
-until the timer's tick, which makes the installer's writes.
+1. Stop if the ring is full.
+2. If a nonrepeating tune has played its last row, append the end slot
+   once and stop. Its block address is 0 and its code returns -1 from
+   play. Move the write index past the slot when appending it.
+3. Run the frame procedure for the next row. Store chip register writes in
+   the slot's block. Encode writes to the MFP, vectors, handlers and pages
+   as slot code. If the row has claim list entries, append a call to write
+   the block, then calls for the entries in order (5.3). This places the
+   claims after the register writes (SPEC.md 4.2).
+4. Move the write index to the next slot.
+
+**Play** runs one frame. If the ring is empty and busy is -1, return with
+the chip and timers unchanged. If the ring is empty and advance is idle,
+run advance for one frame first.
+
+Run the slot code. For copy from frame, the code sets the frame values
+before the first register write (SPEC.md 4.4). Write the block to the chip
+unless the code already did so. Move the read index to the next slot.
+
+The end slot returns -1 (2.9) and leaves the read index unchanged. Exit
+empties the ring and restores the timers claimed by play (5.3).
+
+**Live timer reads.** If only the current frame's writes depend on a
+value, read it at play. These values are the running source's place at a
+start, a square's half, the other timer's select bits in a shared control
+register and whether the timer is counting at a recut.
+
+**Predicted ticks.** If later frames depend on the value, advance models
+each timer's select and running handler. It also tracks the next tick for
+sources that play once, sources with a cut and the running source of an
+armed start. Count L per frame from the start or the last row that changed
+the timer.
+
+For an event within G MFP cycles of the predicted frame start, emit a test
+in that frame's code. If the tick has yet to perform the event, play
+performs it up to G MFP cycles early. For an early switch, set the timer
+vector to a core routine until the next tick. That tick performs the
+installer's writes.
 
 For calls L apart, play runs floor(G / T) + 1 ticks up to the
 event. T is the prescaler times the count in MFP cycles. On the first
@@ -714,21 +716,34 @@ from H.
 | the bound tunes | subtune 1 at U + 2 + 4`N`, subtune i + 1 at even(the end of subtune i), from the core | subtune 1 to `N`, each of 1.4, its field at 16 patched with its image's offset less its offset |
 | the shared source tables | after the bound tune headers, each on a long, from the core | present when at least two subtunes share a DTX1 table |
 | the images | after the bound tunes and sources, each on a long, from the core | the images of the set (1.4), in group order |
-| the transformation blocks | from the end of the last image, on a long, from the core | the index of each distinct block (1.1), each on a long, in first-use order; then each distinct transformation once, each on a long, in the order the blocks first index it; and each block's list right after the last transformation the block indexes first, or, where an earlier block indexes each of its transformations, after a copy of its shortest, the first of equal length. Each index entry is its transformation's offset from the index, and each subtune's field at 24 its block's index offset less its offset |
+| the transformation blocks | after the last image, on a long, from the core | indexes, transformations and lists (1.1), in the order below |
 | the workspace | W = even(the end of the last list, or of the last image where no subtune has a transformation block), from the core | align(the core's field at 20 + the largest state block of the set) + 2 zero bytes (2.6), last |
 
-The page area is right after the core, whose last bytes are its lookup
-handlers, so that a page is within reach of the handlers that read it:
-the area of a subtune is a table of T bytes for each effect and form its
-list names, then the pages of each effect, and its fallback where a page
-of it is left out, the effects at the offsets their handlers fix modulo
-256 (5.6). A set of several subtunes reserves the largest area of any of
-them, and each subtune's init fills it from its first byte. The area and
-the subtunes' sources share the reach (5.5), so a set whose area and
-subtunes end past it is on the core that reads an absolute address. The
-subtunes come before the images so that a subtune's sources are within
-reach of the core: a player whose ticks read a row through a
-displacement reaches 32,767 bytes (5.5).
+**Transformation blocks.**
+
+1. Write one index per distinct block in first-use order. Align each index
+   to a long.
+2. Visit the indexes in order. Write each distinct transformation once, on
+   a long, at its first reference. Put the block's list immediately after
+   the last new transformation for that block. If all its transformations
+   already have entries, copy the shortest one and append the list to the
+   copy. Break ties in index order.
+3. Each index entry is the transformation's offset from the index. Field
+   24 of each subtune is the block's index offset minus the subtune's
+   offset.
+
+**Page area.** Place the area immediately after the core's lookup
+handlers. Reserve the largest area any subtune needs. At init, fill it
+from the first byte for the selected subtune.
+
+- Write a T-byte table for each effect and form in the list.
+- Write each effect's pages and, if any page is omitted, its fallback.
+  Each effect's offset modulo 256 must match its handlers (5.6).
+
+**Reach.** A tick using displacement addressing can reach 32,767 bytes
+(5.5). The page area and subtune sources share that range, so place the
+subtunes before the images. If the page area and subtunes extend beyond
+the range, use the core with absolute addressing.
 
 Where at least two subtunes have byte-identical DTX1 tables, the bound
 tunes end at their source indices, at their claim lists where bit 5 of
@@ -738,21 +753,18 @@ source index entry keeps bit 31 and records its table's offset from the
 start of that bound tune in bits 30 to 0. Otherwise the DTX1 tables follow
 each tune's source index as in 1.2.
 
-Byte-identical blocks share one index. A transformation that two blocks
-index is stored once, and each block's list is past the furthest end of
-its index and of each transformation it indexes, the byte M - O of 1.1
-where init reads it (1.5 step 6). A frame reads a transformation through
-its index entry, so its place leaves the cycles of a frame and of a tick
-as they are. Where a set has one distinct block, its transformation
-blocks are that block byte for byte.
+**Shared transformations.** Init reads each list at M - O (1.1, 1.5 step
+6), immediately after the furthest end of its index and referenced
+transformations. A frame reads each transformation through its index
+entry. Its location leaves frame and tick costs unchanged. If all subtunes
+use one distinct block, store that block byte for byte.
 
 A pad byte is zero. Every bound tune begins on an even address, as 5.1
 requires.
 
-**3.2 The tag block**, in this order; each text is cleaned to the bytes
-$20 to $7E, the others dropped. `TIME` is in the block from release
-0.4.15; an SNDH file of an earlier release ends its tags at `FRMS` or
-`!#SN` and then `HDNS`, and a reader reads either (6.3).
+**3.2 The tag block.** Write tags in the order below. In text fields
+retain only bytes $20 to $7E. Release 0.4.15 added `TIME`. In earlier
+files `HDNS` follows `FRMS` or `!#SN`. Accept both layouts (6.4).
 
 | bytes | what they are |
 |---|---|
@@ -949,13 +961,14 @@ tags are:
 | C plus 36 is past the file, B bytes remaining from C | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
 | bit 0 of the core's flags word is set, the clock tag is `!V` and the rate H is other than 50, with the clock left to the file | `the raster monitor needs the VBL, a 50 Hz clock, and the set plays at H Hz` |
 
-A reader of 6.1 reports a condition of this table that reads the SNDH
-file. The four that read the stub a tool is handed and its `rows` argument
-are the tool's, and so are the three that read the caller's clock, the one
-of a set that claims Timers C and D and the one of the raster monitor: a
-reader of a program whose stub is of an earlier version reports the record
-of 6.5, and one of a file at a rate other than 50 whose set claims Timers
-C and D, or whose core has the raster monitor, the record of 6.4.
+A reader (6.1) reports errors in the SNDH file. Only the tool checks the
+supplied stub and `rows` argument (four conditions), the caller's clock
+(three conditions), simultaneous claims on Timers C and D and the raster
+monitor.
+
+For a program with an earlier stub, the reader reports the record in 6.5.
+For a file at a rate other than 50 Hz with both timers claimed or with a
+raster monitor, it reports the record in 6.4.
 
 **4.6 The program**, as the stub runs it under TOS. Scan codes are the
 IKBD's; `N` is the field at 10, `rate` the field at 14, `rows` the field
@@ -1114,24 +1127,42 @@ exact rates. At 88 Hz the MFP cannot count an exact multiple up to 400.
 |---|---:|
 | 1 to 400 | 0.41% |
 
-**4.11 The ring.** On a file of a buffered core the tool sets bit 3 of the
-flags, with `-fill` or without it. The ring of 2.12 is the program's BSS:
-the stub's header of the ring has the BSS's address, rounded up to even,
-and the field at 30: 5 slots of the largest S of the file's subtunes
-(2.12), each at its G, or the ring `-fill` sets (tools.md 13.1). The data
-is G of each subtune, a word, in MFP cycles: 0 where its bound tune starts
-no effect, bits 0 to 3 of byte 8 clear; 506 where it starts one and bit 7
-of byte 10 is set, a tune that syncs a voice; 102 otherwise. Before init
-of 4.7 step 2 the stub writes the header's frame length: from the VBL, the
-PAL VBL, 49,100 and 15,729 / 65,536 MFP cycles; from the frame timer, the
-field at 34 and 0; in a mixed-rate program, 0 and 0, 2,457,600 over each
-subtune's rate (2.12). It writes G of subtune `s`, the data's word `s` -
-1, to the header's word at 22. Init is called with `d1.l` and `d2.l` both
-`YMXR`, `a0` to `a3` -1, no callbacks, and `a4` the header; the stub keeps
-the `a0` init returns, the advance, or -1 where init reports -1. Where the
-kept address is 0 or above, step 2 of 4.7 calls the advance with `d0.w` 0,
-which fills the ring before the first tick, and step 4 of 4.6 calls it at
-each pass of the key loop. A tool reports the first condition met:
+**4.11 The ring.** For a buffered core, set flag bit 3 even if `-fill` is
+absent. Allocate the ring in the program's BSS (2.12). In the ring header,
+write the BSS address rounded up to even and the size from field 30. By
+default, reserve 5 slots of the largest S among the subtunes, each
+calculated with its G. For `-fill`, see tools.md 13.1.
+
+Store one word G per subtune in the data section. Use the first matching
+row.
+
+| Bound tune | G (MFP cycles) |
+|---|---:|
+| Starts no effect (bits 0 to 3 of byte 8 clear) | 0 |
+| Syncs a voice (bit 7 of byte 10 set) | 506 |
+| Otherwise | 102 |
+
+Before init (4.7 step 2), write the frame length to the ring header.
+
+| Clock | Whole MFP cycles | Fraction of a cycle |
+|---|---:|---:|
+| PAL VBL | 49,100 | 15,729 / 65,536 |
+| Frame timer | Field at 34 | 0 |
+| Mixed rates | 0 | 0 |
+
+For mixed rates, the two zeros select 2,457,600 divided by the subtune
+rate (2.12). For subtune `s`, copy G from data word `s - 1` to the word at
+header offset 22.
+
+Call init with `d1.l` and `d2.l` set to `YMXR`, `a0` to `a3` set to -1 (no
+callbacks) and `a4` pointing to the header. Save the advance address
+returned in `a0`, or -1 if init reports -1.
+
+For a nonnegative address, call advance with `d0.w` set to 0 to fill the
+ring before the first tick (4.7 step 2). Call it again on each pass
+through the key loop (4.6 step 4).
+
+Report the first matching condition below.
 
 | condition | reported as |
 |---|---|
@@ -1320,33 +1351,37 @@ and `bin/ymxr-layout` writes the record of 6 ([tools.md](tools.md)).
 
 ## 6. What a reader reports
 
-**6.1 The record.** A reader reads a file this document defines and
-reports its parts, one a line: lines of JSON in US-ASCII, one part a
-line, each line free of spaces but for those inside a text, integers in
-decimal, the keys of each object in the order this section lists them,
-and a line feed, byte 10, ending every line. An `at` is an offset from
-the file's first byte, and so is every other offset the record reports
-but for `table`, which 6.3 defines. A text of the record is UTF-8 read
-out, each character above $7E escaped `\uXXXX`, its code point in four
-hexadecimal digits, lower case; a byte sequence outside UTF-8 reads as
-U+FFFD, the replacement character, and escapes as `\ufffd`.
+**6.1 The record.** Report each file part on a separate line of US-ASCII
+JSON. Use the key order below and decimal integers. Omit spaces outside
+strings and end each line with a line feed (byte 10).
 
-The first line is `{"kind":"K","bytes":F}`, F the file's bytes and K the
-first kind of the four the file meets, read in this order: `multi` where
-bytes 0 to 3 are `YMXM` (0.2), `bound` where they are `YMXB` (1.2),
-`program` where the word at 0 is $601A (4.4), and `sndh` where bytes 12 to
-15 are `SNDH` (3.1). The lines after it are those of the section of 6.2 to
-6.5 for its kind, in the order that section lists them. Where the file
-meets none of the four, report `not a file BINARIES.md defines: no YMXM,
-YMXB, $601A or SNDH` and stop; where it breaks a rule of 0.4 or 4.5,
-report that line alone and stop.
+- Count `at` and all other offsets from the file's first byte except
+  `table`, which is relative to the image (6.3).
+- Decode text as UTF-8. Escape characters above $7E as `\uXXXX` with four
+  lowercase hexadecimal digits. Replace invalid UTF-8 with U+FFFD and emit
+  `\ufffd`.
+
+The first line is `{"kind":"K","bytes":F}`. F is the file size in bytes.
+Use the first matching K and emit the remaining lines in the order defined
+for that kind.
+
+| Test | K | Layout | Report |
+|---|---|---|---|
+| Bytes 0 to 3 equal `YMXM` | `multi` | 0.2 | 6.2 |
+| Bytes 0 to 3 equal `YMXB` | `bound` | 1.2 | 6.3 |
+| Word at 0 equals $601A | `program` | 4.4 | 6.5 |
+| Bytes 12 to 15 equal `SNDH` | `sndh` | 3.1 | 6.4 |
+
+If all four tests fail, report `not a file BINARIES.md defines: no YMXM,
+YMXB, $601A or SNDH` and stop. For a violation of 0.4 or 4.5, report only
+the error line and stop.
 
 **6.2 A multi file** (0.2), after the first line:
 
 - `{"part":"header","version":V,"tunes":N}`, the fields at 4 and 6.
-- a line a tune, 1 to `N`, in order: `{"part":"tune","number":i,"at":A,
-  "bytes":B,"name":"T"}`, A and B of entry i and T its name (0.3, 0.4).
-  A name is JSON text, its UTF-8 read out.
+- For each tune i from 1 to `N`, emit
+  `{"part":"tune","number":i,"at":A,"bytes":B,"name":"T"}`. Use A and B
+  from entry i and encode the UTF-8 name T as a JSON string (0.3, 0.4).
 
 **6.3 A bound tune** (1.2), after the first line:
 
@@ -1364,9 +1399,10 @@ report that line alone and stop.
   claim list (1.2).
 - `{"part":"cuts","at":Q,"count":U,"bytes":B}` where V is 11, U the word
   at Q and B 2 + 8U: the cut index (1.3).
-- a line a source, 1 to `S`, in index order: `{"part":"source",
-  "number":i,"at":A}`, A bits 30 to 0 of the index entry, at 24, at 28
-  where V is 10 and at 32 where V is 11, plus the tune's first byte.
+- For each source i from 1 to `S` in index order, emit
+  `{"part":"source","number":i,"at":A}`. The index starts at 24, at 28 for
+  V = 10 or at 32 for V = 11. Add bits 30 to 0 of entry i to the tune's
+  starting offset to obtain A.
 - `{"part":"image","at":I,"bytes":B}` where the field at 16 is above 0, B
   the file's bytes less I, or X less I where V is 10 or 11 and the field
   at 24 is above 0: the image of a bound tune written alone (1.3). A bound
@@ -1379,29 +1415,31 @@ report that line alone and stop.
 
 **6.4 An SNDH file** (3.1), after the first line:
 
-- `{"part":"entry","to":[a,b,c]}`, the three `bra.w` of 3.1 at 0, 4
-  and 8 from the SNDH file's first byte, and a, b and c their targets:
-  for the one at E, E + 2 + the word at E + 2, read signed, an offset
-  like every other the record reports and counted from the file's first
-  byte.
-- a line a tag, in the order they are, from 16 to `HDNS` (3.2), each
-  tag as long as 4.5 step 2 reads it, a zero byte where a tag name would
-  begin skipped, A its first byte:
-  `{"part":"tag","name":"TITL","at":A,"text":"T"}` for `TITL`, `COMM`,
-  `CONV` and `FLAG`, T the bytes after the four of the name to its zero
-  byte; of `FLAG` that is the whole text 3.2 writes, its `~` and its `y`
-  among it, and the letters 4.5 step 2 keeps are the tool's reading,
-  outside the record; `{"part":"tag","name":"##","at":A,"count":N}`, N
-  the number its two digits spell;
-  `{"part":"tag","name":"TC","at":A,"rate":H}`, or `!V` in place of
-  `TC`, H the number the leading decimal digits after the two of the
-  name spell; `{"part":"tag","name":"FRMS","at":A,"frames":[...]}`, the
-  `N` longs, unsigned;
-  `{"part":"tag","name":"!#SN","at":A,"names":[...]}`, the `N` names in
-  subtune order, each read to its zero byte from the byte after the
-  offset words (4.5 step 2);
-  `{"part":"tag","name":"TIME","at":A,"seconds":[...]}`, the `N` words,
-  unsigned; and `{"part":"tag","name":"HDNS","at":A}`, last.
+- `{"part":"entry","to":[a,b,c]}` lists the targets of the three `bra.w`
+  instructions at offsets 0, 4 and 8 (3.1). For an instruction at E, add
+  the signed word at E + 2 to E + 2. All offsets are relative to the
+  file's first byte.
+- Emit one line per tag from offset 16 through `HDNS`, in file order
+  (3.2). Skip zero bytes between tags. Use the lengths in 4.5 step 2. A is
+  the tag's first byte.
+  - `{"part":"tag","name":"TITL","at":A,"text":"T"}` also applies to
+    `COMM`, `CONV` and `FLAG`. Substitute the tag name. T starts after the
+    four name bytes and ends before the zero terminator. Include the full
+    `FLAG` text with `~` and `y`. Only the tool filters the letters (4.5
+    step 2).
+  - `{"part":"tag","name":"##","at":A,"count":N}` reads N from the two
+    decimal digits.
+  - `{"part":"tag","name":"TC","at":A,"rate":H}` also applies to `!V`. Use
+    the actual tag name and read H from the leading decimal digits after
+    the two name bytes.
+  - `{"part":"tag","name":"FRMS","at":A,"frames":[...]}` lists N unsigned
+    longs.
+  - `{"part":"tag","name":"!#SN","at":A,"names":[...]}` lists N names in
+    subtune order. Start after the offset words and read each name to its
+    zero byte (4.5 step 2).
+  - `{"part":"tag","name":"TIME","at":A,"seconds":[...]}` lists N unsigned
+    words.
+  - `{"part":"tag","name":"HDNS","at":A}` ends the tags.
 - `{"part":"core","at":H,"version":V,"binds":R,"fixed":F,"flags":G,
   "state":S,"subtunetable":U,"work":W}`, H the core's first byte,
   as 3.1 defines, the fields at 16,
@@ -1414,25 +1452,26 @@ report that line alone and stop.
 - `{"part":"subtunes","at":U,"tunes":[...]}`, U as the core line
   reports it, H among it; the word `N` at U and the `N` longs after it,
   each plus H (2.5).
-- a line a subtune, 1 to `N`, in order: `{"part":"tune","number":i,
+- For each subtune i from 1 to `N`, emit `{"part":"tune","number":i,
   "at":A,"bytes":B,"version":V,"rate":R,"effects":E,"sources":S,
-  "stateblock":D,"image":I,"table":C}`, A the offset subtune i has in the
-  subtune table, plus H, the fields of 1.2 read at A as 6.3 reads them,
-  `transformations` and `cuts` among them as 6.3 has them, its image and
-  transformations lines left out, and B the bytes to the next subtune, or,
-  for the last, to the first shared source table where present and to the
-  first image otherwise; then the claim list line, the cut index line and
-  a line a source of that subtune, as 6.3 defines them, each `at` bits 30
-  to 0 of the index entry plus A.
+  "stateblock":D,"image":I,"table":C}`.
+  - Add H to the subtune table offset for i to obtain A. Read the fields
+    of 1.2 at A as in 6.3, including `transformations` and `cuts` where
+    applicable.
+  - B counts bytes to the next subtune. For the last subtune count to the
+    first shared source table, or to the first image if the set has no
+    shared tables.
+  - Follow the tune line with the claim list, cut index and one line per
+    source as in 6.3. Each source's `at` is A plus bits 30 to 0 of its
+    index entry. Omit the separate image and transformation lines.
 - `{"part":"sourcepool","at":P,"bytes":B}` where a source index entry
   of a subtune before the last points at or past the next subtune. P is
   the lowest such offset and B counts to the first image.
-- a line an image: `{"part":"image","number":i,"at":I}`, one line for
-  each distinct offset the subtunes name, in increasing order of offset,
-  i counting from 1.
-- `{"part":"workspace","at":W,"bytes":B}`, W as the core line reports
-  it, H among it, and B the bytes from W to the end of the SNDH file,
-  the workspace being last in it (3.1).
+- Emit `{"part":"image","number":i,"at":I}` for each distinct image offset
+  I in increasing order. Number images from 1.
+- Emit `{"part":"workspace","at":W,"bytes":B}` last. Use W from the core
+  line, which already includes H. Count B bytes from W to the end of the
+  SNDH file (3.1).
 
 **6.5 A program** (4.4), after the first line:
 

@@ -448,16 +448,19 @@ measured cost, including source width, lookup and addressing mode.
 Compare the counter with measured instruction cycles for row writes,
 wraps and stops. Keep the cycle counts in the raster build.
 
-**After 0.40.0.** Fixed. The ticks count no cycles. The play call computes
-the load of the frame ahead from each running timer's rate and the cycles
-of a tick of its handler, which each handler of the raster build has in
-the word before it, and draws the bar from that
-([load.S](../68k/player/load.S)). The 12 ticks of a frame need 2,208,
-2,976 and 3,744 cycles, and the bars in Hatari are 2,216, 2,952 and 3,688
-cycles where no tick comes in the bar, and 2,293, 3,081 and 3,869 on
-average over 1,240 frames. `test_ymxr.py -onlybars` compares the bar with
-the ticks of 18 tunes, and the word before each handler with the cycles
-of its ticks.
+**After 0.40.0.** Fixed. Play calculates the next frame's load from each
+running timer's rate and tick cost, then draws the bar
+([load.S](../68k/player/load.S)). The raster build stores the cost in the
+word before each handler. Ticks no longer count cycles.
+
+| Registers | Cycles for 12 ticks | Hatari bar without an overlapping tick | Mean bar over 1,240 frames |
+|---:|---:|---:|---:|
+| 1 | 2,208 | 2,216 | 2,293 |
+| 2 | 2,976 | 2,952 | 3,081 |
+| 3 | 3,744 | 3,688 | 3,869 |
+
+`test_ymxr.py -onlybars` compares the bar with ticks on 18 tunes and
+checks each handler's cost word against its tick cycles.
 
 To reproduce, use a looping 128-row waveform with Timer A at divisor
 64 and count 64. Use `setR8`, `setToneA` and `setVoiceA` in separate

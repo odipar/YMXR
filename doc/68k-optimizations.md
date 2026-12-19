@@ -116,12 +116,12 @@ worst row before changing the ABI or ring ownership.
 
 ### A cheaper place and end test
 
-A marked tick reads its end marker from the source value as it writes
-it. A counted tick compares its current place with an end place.
-A wide tick repeats the place update for each column. These costs
-multiply by the effect rate, independent of buffered playback.
-[Tick handlers](../68k/player/ticks.S#L192) ·
-[Wide ticks](../68k/player/ticks.S#L377)
+A marked tick tests the end marker in the value written to the chip. A
+counted tick compares the current place with the end place. A wide tick
+updates the place in each column. In either playback mode, multiply the
+cost per tick by the effect rate to get the cost per second.
+[Tick handlers](../68k/player/ticks.S#L192) · [Wide
+ticks](../68k/player/ticks.S#L377)
 
 - **Mark a frequent cut.** If bit 7 is free, copy the span. Mark the last
   row, clear premature markers and loop to the first. Translate addresses

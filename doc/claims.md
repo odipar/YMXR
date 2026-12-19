@@ -193,42 +193,40 @@ A tool places each change of an implicit timer in a *stretch* (tools.md
 row that runs its effect. The tune plays the same with the change at any
 call of its stretch.
 
-A claim comes at the last call of the stretch it ends and a restore at the
-first call of the stretch it begins, so the host has the timer for the
-most frames. Where that call has an entry already, the writer's or one
-placed before it, a claim moves one call earlier and a restore one call
-later, within its stretch, until it is the only entry of its call; a claim
-moved before row 0 joins the claims at init, before the first frame. Where
-every call of the stretch has an entry, the change stays at the call it
-begins at. The tool places the changes in row order, and within a row
-effects 0 to 3.
+Place a claim on the last call of the idle stretch and a restore on the
+first. This maximises the time available to the host. Process rows in
+order and effects 0 to 3 within each row.
+
+If the call already has an entry, search within the stretch for a free
+call. Move claims earlier and restores later, one call at a time. A claim
+before row 0 joins the claims at init. If all calls are occupied, use the
+original call.
 
 A stretch ends at the wrap: in a tune that repeats to row RR, a change
 stays within rows 0 to RR - 1 or within rows RR to the last row, so the
 loops perform the same changes.
 
-`ymxr-bind`, `ymxr-sndh` and `ymxr-prg` read tune files packed already.
-With `-lazy` or `-restore[G]` they compute the claims and restores of each
-implicit timer from the tune file's table, which the reader decodes,
-place them by the same rule, and write them into the list of the bound
-tune, so the flags read a tune file of version 9 to 16. A tune file's
-explicit timers keep the list the file has.
+For packed tune files (versions 9 to 16), `ymxr-bind`, `ymxr-sndh` and
+`ymxr-prg` decode the table when you pass `-lazy` or `-restore[G]`. They
+apply the same placement rules to implicit timers and write the resulting
+list into the bound tune. Entries for explicit timers remain unchanged.
 
 ### 4.4 The cores
 
-Every core reads the list, so the 32 lazy cores of release 0.26.0 go,
-and the SNDH cores are 32 again. The list's pieces are blocks of the
-linker (LINKER.md): `claims`, the list's routines and the writes of the
-masks in the timers' table; `claim0` to `claim3`, the claim and the
-restore of each effect's timer; and `claimsync` and `claimcopysync`, the
-writes of the masks in the sync's tests. A song links `claims` and the
-block of each effect a list names where a tune of it has a claim list,
-`claimsync` where that tune syncs a voice as well, and `claimcopysync`
-where it also copies from frame; a linked set of tunes whose timers are
-all implicit runs the code of the default core. A core written with
-`-carried` has every piece, and init aims the branch past the comparison
-where a tune's list is empty. performance.md, A cut, has the bytes of the
-blocks, and BINARIES.md 5.2 the claims block of the workspace.
+All cores read claim lists. This removes the 32 separate lazy cores of
+release 0.26.0 and brings the SNDH total back to 32.
+
+| Tune feature | Blocks included by the linker (LINKER.md) |
+|---|---|
+| Claim list | `claims` for list routines and timer table masks |
+| Effect in the list | Corresponding claim and restore block (`claim0` to `claim3`) |
+| Same tune also syncs a voice | `claimsync` for sync test masks |
+| Same tune also copies from frame | `claimcopysync` for copy sync test masks |
+
+A linked set with only implicit timers runs the default code. With
+`-carried`, all pieces remain and init skips the comparison for an empty
+list. See performance.md, A cut, for block sizes and BINARIES.md 5.2 for
+the workspace.
 
 ### 4.5 What it costs
 

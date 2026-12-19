@@ -248,27 +248,28 @@ BINARIES.md 2.12): on the kit with the lookup, the ring 4 frames ahead
 is 2,075 bytes on average at the G the tools write, against 5,950 in
 0.38.0. `FRAME_MAX` is the largest S of a core.
 
-The model of the ticks follows a start of a source that plays once whose
-timer or place runs on from the source before, and a row that changes the
-timer of such a source without a start (#473, pass 3b): 0.38.0 left the
-timer unfollowed from such a row to the next start. At the row the advance
-reads the timer at the row's play call, its next tick to 1/65,536 of an
-MFP cycle; in the next frame it applies the row's stop, reset, select and
-count in the order of SPEC.md 4.3 and the place of SPEC.md 1.8.4, then
-follows the timer to its halt as it follows a start (BINARIES.md 2.12,
-buffered.md). A start costs the advance a test of 22 cycles where the
-model does not follow the timer and about 80 where it does, and a row that
-sets a count or the control column, or stops the timer, a test of 22
-cycles. With the lookup, on the kit and the eleven tunes of ym/test, the
-advance is 25 cycles more on average than before the pass over the 39
-tunes, 0 to 131 by tune, and 480 to 954 more at most on `turrican`,
-`turrican-2` and `preempt`, whose stops of a followed timer are such rows;
-`four-timers` is 130 cycles past the bound of `-split` at most and
-`mapped` 50, both within its tolerance. On p9, p10 and q1 to q12 of
-ym/ticked, a row of pass 3b every 2 to 12 frames, the advance is 2,122
-cycles on average against 1,355 before the pass. The code of pass 3b is
-1,512 to 1,696 bytes of each buffered core, and each effect's record is 4
-to 12 bytes larger.
+**Tick model (#473, pass 3b).** In 0.38.0, the model lost track of a timer
+until the next start in two cases. A source that plays once could inherit
+a timer or place from its predecessor, or a row could change that source's
+timer without a start.
+
+Advance now records the timer at the row's play call, with the next tick
+accurate to 1/65,536 of an MFP cycle. In the next frame it applies stop,
+reset, select and count in order (SPEC.md 4.3), sets the place (1.8.4) and
+tracks the timer until it halts (BINARIES.md 2.12, buffered.md).
+
+- The start test costs 22 cycles for an untracked timer and about 80 for a
+  tracked timer. Testing a count, control write or stop costs 22 cycles.
+- With lookup, advance averaged 25 extra cycles across 39 tunes (the kit
+  and eleven tunes in ym/test). The increase by tune ranged from 0 to 131.
+  Peaks rose by 480 to 954 cycles on `turrican`, `turrican-2` and
+  `preempt` when stopping a tracked timer. The largest excess over the
+  `-split` bound was 130 cycles on `four-timers` and 50 on `mapped`, both
+  within tolerance.
+- In ym/ticked, p9, p10 and q1 to q12 exercise pass 3b every 2 to 12
+  frames. Average advance cost rose from 1,355 to 2,122 cycles.
+- Pass 3b uses 1,512 to 1,696 bytes per buffered core. Each effect record
+  grew by 4 to 12 bytes.
 
 On the eight buffered cores with the lookup and the deferred start,
 `YMXR_sndh-defer-map-buf.bin` among them, 0.38.0 wrote the second and
@@ -306,26 +307,28 @@ at most.
 
 [`v0.38.0`](https://github.com/odipar/YMXR/releases/tag/v0.38.0)
 
-A buffered core of a ring of slots (#473), in place of the ring of frame
-commands. The advance runs every frame, the frame procedure, DTX's advance
-and a model of the ticks, and writes it into a slot of the ring: the
-frame's register block and the 68000 code of its other writes. Play runs
-the slot's code and writes the block to the chip. A write that depends on
-the timers at play is code that reads them as play runs it, where 0.33.0
-to 0.37.0 left a frame that reads the timers or the vectors to play. An
-event the model puts within G MFP cycles of a frame's start gets a test at
-the head of that frame's code. A recut while a start is pending appends an
-entry, and the next advance replays it: on the rig's tune of two such
-recuts in a frame, that frame is about 5,100 cycles over the call without
-the ring, within the bound of `-split` at most, 5,287, and about 13,800
-without the entry. A start that halts before its first recut's play call
-leaves the recut out of the model, as the plain player leaves it out on a
-stopped timer. The ring's header is 24 bytes, with L, the time from one
-play call to the next, at 16 and G at 22 (BINARIES.md 2.12, buffered.md).
-`FRAME_MAX`, the bytes of a slot, is 600, 632 with the deferred start, and
-1,116 to 1,508 with the lookup. `YMXR_sndh-buf.bin` is 3,376 bytes larger
-than `YMXR_sndh.bin`. The sixty-four cores without the ring are 0.37.0's,
-byte for byte, and so is an SNDH file of one.
+**Buffered core (#473).** A ring of slots replaces the ring of frame
+commands. Advance runs the frame procedure, DTX advance and tick model for
+each frame. It stores a register block and 68000 code for the other writes
+in each slot. Play executes the code and writes the block to the chip.
+
+In 0.33.0 to 0.37.0, play ran the whole frame if it read timers or
+vectors. Now slot code reads live timers only for writes that need them.
+It first tests events predicted within G MFP cycles of frame start.
+
+A recut during a pending start adds an entry for the next advance to
+replay. With two such recuts in one frame, the rig measured about 5,100
+extra cycles over the unbuffered call, within the `-split` bound of 5,287.
+Without the entry the excess was about 13,800. If the source halts before
+the first recut's play call, both the model and plain player skip that
+recut.
+
+The 24-byte ring header stores L (time between play calls) at 16 and G at
+22 (BINARIES.md 2.12, buffered.md). Slot size `FRAME_MAX` is 600 bytes,
+632 with deferred start and 1,116 to 1,508 with lookup.
+`YMXR_sndh-buf.bin` exceeds `YMXR_sndh.bin` by 3,376 bytes. All sixty-four
+unbuffered cores and their SNDH files remain byte-for-byte identical to
+0.37.0.
 
 The program stub, version 4, and 5 for mixed rates, writes L and the
 subtune's G into the ring's header before each init, and `ymxr-prg` and
@@ -611,22 +614,24 @@ the release branch.
 
 [`v0.27.0`](https://github.com/odipar/YMXR/releases/tag/v0.27.0)
 
-Claims and restores (#440; claims.md, SPEC.md 3.6, 4.1.1, tools.md 4.8). A
-tune file of version 16 has a claim list: the claims at init and entries,
-each a claim or a restore of an effect's timer, which the player performs
-at the end of a call after its last write, so the host has a timer from
-its restore to the next claim. `ymxs-to-ymxr`, `ymxs-to-sndh` and
-`ymxs-to-prg` write the list from the claims and restores of a structure
-of YMXS 0.14.0, version 14 of its JSON and CSV. Two flags of
-`ymxs-to-sndh`, `ymxs-to-prg`, `ymxr-sndh`, `ymxr-prg` and `ymxr-bind`
-fill in the implicit timers of a tune file of version 9 to 16: `-lazy`
-claims each at the end of the call before the first row that runs its
-effect, and `-restore[G]` restores each at a `Stop` followed by G frames
-or more, 50 where G is absent, and claims it again before the next run.
-The fill places each change at a separate call where its stretch allows.
-Every write of a frame comes at the cycle of the default core; the end of
-a call runs a branch of 10 cycles for an empty list, and a comparison of
-44 while an entry is to come (performance.md, The claim list).
+**Claims and restores (#440).** Version 16 adds a claim list with initial
+claims and per-call entries. After the last write of a call, the player
+claims or restores the listed timers. The host can use a restored timer
+until the next claim (claims.md, SPEC.md 3.6 and 4.1.1, tools.md 4.8).
+
+`ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` build the list from YMXS
+0.14.0 (JSON and CSV version 14). For tune files of versions 9 to 16,
+`ymxs-to-sndh`, `ymxs-to-prg`, `ymxr-sndh`, `ymxr-prg` and `ymxr-bind` can
+add entries for implicit timers.
+
+- `-lazy` claims a timer at the end of the call before first use.
+- `-restore[G]` restores it at a `Stop` followed by at least G idle frames
+  (default 50) and claims it before the next run.
+
+The tools place changes on separate calls where the interval permits.
+Frame writes retain the default core's timing. At the end of a call an
+empty list costs a 10-cycle branch. A pending entry costs a 44-cycle
+comparison (performance.md, The claim list).
 
 Every core reads the list, so the 32 lazy cores of 0.26.0 go, and `-lazy`
 writes a claim list in place of selecting a core; bit 5 of the flags word

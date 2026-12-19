@@ -82,21 +82,23 @@ Two records differed by one value each.
   `the bytes from W to the end of the SNDH file` now, 6.5 says where
   that end is, and the records of `two.prg` and `timers.prg` carried
   32,434; `timers.prg`'s still does. That was the one defect of the run.
-- 6.1 read that every offset of the record counts from the file's first
-  byte, `the fields of 1.2 among them`, where `table` is an offset from
-  the image's first byte (1.2) and 6.3 converted the field at 16 alone.
-  The implementer read the silence the way this tree writes it, so the
-  output is; 6.1 excepts `table` now and 6.3 defines it.
+- Section 6.1 counted all offsets from the file's first byte. In 1.2,
+  `table` is relative to the image and 6.3 converted only field 16. The
+  implementer used the image base, matching the existing output. Sections
+  6.1 and 6.3 now specify this exception.
 
-Eleven entries marked *leaves output as it is* carried eleven sentences
-into the document: where the core's first byte is (6.4), the `~` of the
-`FLAG` text against 4.5 step 2, the leading digits of a rate, the names
-of `!#SN` read as 4.5 reads them, the order of 6.1's four tests, a file
-that breaks a rule of 0.4 or 4.5, an image's number and the image at the
-lowest offset, the image of a bound tune of a set, a text above $7E, and
-in 4.5 step 2 that `##` is 4 bytes and a zero byte, which 3.2 writes and
-that step read as four. The signed fields of 0.2 and the unsigned index
-of 1.2 are marked in their tables.
+Eleven clarifications marked *leaves output as it is* cover these cases.
+
+- SNDH records specify the first core byte (6.4), the `~` in `FLAG`,
+  leading rate digits and the order of `!#SN` names (4.5 step 2).
+- Section 6.1 specifies the order of four tests. Other cases include
+  violations of 0.4 or 4.5 and text above $7E.
+- Image rules distinguish the image number, the lowest image offset and
+  the image of a bound tune in a set.
+- Section 4.5 step 2 now counts the zero byte after the 4 bytes of `##`,
+  as in 3.2.
+
+The tables identify signed fields (0.2) and the unsigned index (1.2).
 
 **6.2** After 13 corrections, four rules still required reading two
 clauses together. Each now appears in one place.

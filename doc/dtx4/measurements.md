@@ -245,11 +245,13 @@ selection covers the set (tools.md 4.7).
 | 2,048 | 35,224 | 42,268 | 35,112 |
 | 256 | 55,516 | 50,792 | 8,388 |
 
-At `-m2048` and `-m4096` the player capped Imperium at 1,290 bytes and
-Jazz Type Thing at 1,410. Each setting produced the same file for
-*Effects* and the same file for *SID and buzzer*. For Mixed, `-m4096`
-raised Hiscore and `square-sync` to 2,730 and 2,312 bytes. Only the state
-block grew, from 35,112 to 36,650 bytes.
+Both `-m2048` and `-m4096` capped the rings at 1,290 bytes for Imperium
+and 1,410 for Jazz Type Thing. Switching between these settings left the
+*Effects* and *SID and buzzer* files unchanged.
+
+For *Mixed*, `-m4096` increased the rings to 2,730 bytes for Hiscore and
+2,312 for `square-sync`. Only the state block grew, from 35,112 to 36,650
+bytes.
 
 | multi | tunes |
 |---|---|

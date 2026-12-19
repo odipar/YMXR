@@ -84,7 +84,7 @@ The module is a WASI preview 1 command module, its first argument the
 tool. It imports 21 WASI functions, which `ymxr-wasi.js` supplies with no
 dependency beyond WebAssembly, `TextEncoder`, `crypto` and `performance`.
 
-The tools write the same bytes, the same report and the same exit code
-as the executables of the same release, and `ymxs-check` those of YMXS's
-executable of the version YMXR's go.mod requires, which `WasmTest` reads
-the module against.
+The WebAssembly tools match the output bytes, reports and exit codes of
+the native executables for the same release. For `ymxs-check`, `WasmTest`
+compares the module with the YMXS executable at the version required by
+YMXR's `go.mod`.

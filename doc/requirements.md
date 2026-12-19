@@ -86,11 +86,11 @@ DTX, SPEC.md defines these requirements. See tools.md 19.2 for versions.
   control column is read where the row sets the control column (SPEC.md
   1.1). A row may set a value the register already has: the bit marks
   what to write, the value changed or the same.
-- **R3.7** Each column defines its set bit. A column whose value fills
-  its byte reserves a value for the row that leaves it unset, and where
-  the reserved value is also a value of the register, a bit of another
-  column marks it as one (R3.6). Note: one column of every set bit would
-  move where any column moves; a bit beside its value packs with it.
+- **R3.7** Each column defines how to mark a set value. A full-byte column
+  reserves a value for unset rows. If the register can also use that
+  value, a bit in another column distinguishes a write from an unset row
+  (R3.6). Keeping each bit near its value lets them compress together. A
+  single column of set bits would change whenever any column changed.
 
 ## R4. The player
 

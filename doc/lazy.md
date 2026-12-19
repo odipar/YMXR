@@ -45,17 +45,24 @@ The lazy core claimed timers in effect order 0 to 3.
 Claims follow the last write, preserving default write times. The host
 retains the timer until one frame before first use.
 
-Until every effect of the effects used is claimed, the end of each call
-reads the next row again, after the last write: 100 cycles, then for each
-effect of the core 26 cycles where it is claimed or outside the effects
-used, and 82 where it is still to claim and the row leaves it alone, 106
-with the lookup in, which reads the mapping and cut columns too. Init
-writes these reads as it writes the frame's read sites: a constant column,
-and a column the tune's version leaves out, read as an immediate, 4 cycles
-less a column, so with the lookup in an effect of a tune of version 9
-still to claim costs 98. Once every effect is claimed, a branch of 10
-cycles passes over the reads. The rig counts each figure on a core with
-all four effects in (Tests); a linked core has the effects its set runs.
+Until all timers in the effects used byte are claimed, each call rereads
+the next row after the last write. Start with 100 cycles, then add the
+cost for each effect in the core.
+
+| Effect | Extra cycles |
+|---|---:|
+| Already claimed or unused | 26 |
+| Unclaimed, row leaves it unchanged | 82 |
+| Same with lookup (also reads mapping and cut) | 106 |
+
+Init patches these reads like the frame reads. A constant or absent column
+uses an immediate operand and saves 4 cycles. In version 9, an unclaimed
+effect with lookup therefore costs 98 cycles when the row leaves it
+unchanged.
+
+Once all used timers are claimed, a 10-cycle branch skips the reads. The
+rig measured a core with all four effects (Tests). A linked core includes
+only the effects used in the set.
 
 The first pass through the rows reaches every row, so by the time a tune
 that repeats reads row RR again, every effect it runs is claimed.

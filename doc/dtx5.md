@@ -21,10 +21,9 @@ rings. This saves RAM but raises the mean play cost. Try a larger ring
 (`-m`) if CPU time matters more. DTX4 and DTX5 had the same peak at
 every tested setting.
 
-**What about short tunes?** Check file and stack together. Compared with
-DTX4, `square-sync` used 20 extra file bytes and 8 extra stack bytes.
-Its first frame set the peak for all three formats in the sample of
-up to 3,000 frames per tune.
+**What about short tunes?** For `square-sync`, DTX5 used 20 more file
+bytes and 8 more stack bytes than DTX4. Its first frame had the highest
+play cost in all three formats (up to 3,000 frames per tune).
 
 ## Appendix
 

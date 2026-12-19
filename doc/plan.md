@@ -182,12 +182,14 @@ Odd row counts or repeat rows once forced unit 1. Removing one row from
 -p8` cut 15 to 12 for two per cent more bytes. It helped little at unit 2.
 A DTX default would require three packer changes.
 
-SPEC.md 6, rule 6 aligns the repeat row with unset rows, then repeats
-loops shorter than 64 rows or pads the end. Unset rows preserve registers
-and running timers. All eleven tunes then used unit 2 (15 units per
-window, tools.md 4.4). Six moved from unit 1. Mean costs fell by a ninth
-to a sixth, peaks by a fifteenth to over a quarter. Synergy Credits fell
-from 5,778 to 5,094, then the highest peak, 1,562 cycles under budget.
+To align the repeat row, insert unset rows. Then repeat loops shorter than
+64 rows or pad the end (SPEC.md 6, rule 6). Unset rows preserve registers
+and running timers.
+
+Six tunes moved from unit 1 to unit 2. All eleven then used 15 units per
+window (tools.md 4.4). Mean costs fell by a ninth to a sixth and peaks by
+a fifteenth to over a quarter. Synergy Credits dropped from 5,778 to 5,094
+cycles. This was the highest remaining peak, 1,562 cycles under budget.
 
 DTX3 skips constant columns and shares a 60 to 240 byte ring across live
 columns (DTX SPEC.md 2.4). Combined tune and state sizes fell 46 to 90 per

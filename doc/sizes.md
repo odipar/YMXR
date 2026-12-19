@@ -1,9 +1,9 @@
 # Player sizes
 
-**How much RAM does the player need?** A [linked player](LINKER.md)
-includes a fixed part (the floor) plus the code for the tune's effects.
-Of 544 dumps, 461 used just the 1,354-byte floor of the plain core.
-Include the bound tune and workspace separately when budgeting RAM.
+**How much RAM does the player need?** Add the fixed code (the floor),
+code for the tune's effects, the bound tune and the workspace. For 461 of
+544 dumps the [linked player](LINKER.md) needed only the 1,354-byte floor
+of the plain core for code.
 
 **What did sharing code save?** Sharing the register writes in steps
 6 and 7 saved 130 bytes per player. Mean play cost rose by 24 to 40

@@ -96,11 +96,10 @@ loop, or R + 1 frames for play once (SPEC.md 7).
 **5. The rules.**
 
 1. Work from `SPEC.md` and `YMXS-SPEC.md` alone.
-2. The YMXR, YMXS and DTX repositories are outside the task, as is every
-   implementation of this format, of the structure under it, of DTX and
-   of the compression under them, in those repositories or on the web.
-   The task tests whether the two documents alone define the record. The
-   *setter* names the directories of the three repositories.
+2. Derive the record from the two documents alone. Exclude the YMXR, YMXS
+   and DTX repositories and all local and online implementations of the
+   format, the underlying structure, DTX and its compression. The *setter*
+   identifies the three repository directories.
 3. The reference output is outside the task: the setter checks an
    answer.
 

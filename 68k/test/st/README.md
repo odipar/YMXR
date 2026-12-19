@@ -143,9 +143,10 @@ so E at 3 to 5 and P at 3 read a range.
 
 ## The run kept
 
-`results/XPATCH.TXT` has the lines of two runs of `test_ymxr.py
--xpatch`, under Hatari 2.6.1 on an ST at 8 MHz, cycle-exact, under TOS
-2.06, the file as the program wrote it, and each case's line of both
-runs reads as the table above. These runs are the check of the patched
-read of cores with lookup support (BINARIES.md 2.1), and a release
-requires no run on a real ST.
+`results/XPATCH.TXT` contains the unedited output of two `test_ymxr.py
+-xpatch` runs. Hatari 2.6.1 emulated an 8 MHz ST in cycle-exact mode under
+TOS 2.06. Both runs matched the table for every case.
+
+These runs check the patched read in cores with lookup support
+(BINARIES.md 2.1). A release does not require a separate run on a physical
+ST.

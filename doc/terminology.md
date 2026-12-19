@@ -159,11 +159,10 @@ implementation. YMXR defines it here.
 
 ## 3. Tables, rows and procedures
 
-**3.1 A table.** A **table** is `R` rows of `C` columns, every value `W`
-bytes, 1, 2 or 4, and a row `RR` it repeats to after its last row, `RR`
-equal to `R` where it plays once (DTX, SPEC.md 1). `R`, `C`, `RR` and `W`
-are its **metadata**; the layout of the rows is one of DTX's variants
-(R1.2).
+**3.1 A table.** A **table** has `R` rows and `C` columns. Each value
+occupies `W` bytes (1, 2 or 4). After the last row, repeat from row `RR`.
+If `RR` equals `R`, play once (DTX, SPEC.md 1). These four values form the
+**metadata**. The DTX variant defines the row layout (R1.2).
 
 **3.2 A row.** A **row** is one step of a table: `C` values, one a
 **column**, each `W` bytes. A table has values alone, and the format

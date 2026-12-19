@@ -1136,7 +1136,7 @@ R4.5 counts start and recut routines separately.
 
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
-| a cut past row 0 that excludes the repeat row, its place reset, one after a recut to the whole table, and one of a source of one row under cut 0 | 3972 | 2628 |
+| place resets for a cut starting after row 0 that excludes the repeat row, after a recut to the whole table and for a one-row source under cut 0 | 3972 | 2628 |
 | starts at the running row, inside a cut and outside it | 2898 | 2258 |
 | a source that plays once under a cut, started again by a select | 2590 | 1960 |
 | a square, one row and a counted source under a cut, recut to the whole table | 4880 | 3508 |

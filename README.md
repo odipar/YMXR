@@ -54,20 +54,23 @@ guide](doc/tools.md) for exit codes.
 
 ## Reading and playback
 
-A **frame** is a host call at the tune's rate. A **tick** is an MFP
-timer interrupt at an effect's rate. The player reads a different
-table for each event.
+A **frame** is a host call at the tune's rate. A **tick** is an MFP timer
+interrupt at an effect's rate. The example shows a stored source. A tick
+can interrupt a frame between steps.
 
 ```mermaid
 flowchart TD
-    frame["Host call"] --> tune["Read tune row"]
-    tune --> ops["Apply timer operations"]
-    ops --> reg["Write registers set by the row"]
-    reg --> chip["YM2149"]
-    tick["MFP timer interrupt"] --> source["Read source row"]
+    frame["Host call"] --> tune["Read DTX tune row"]
+    tune --> ops["Apply effects 0 to 3"]
+    ops --> reg["Write YM2149 registers<br/>set by the row"]
+    reg --> claims["Process claim list entries"]
+    claims --> next["Advance, repeat or end"]
+    ops -.->|source and mapping| source
+    tick["MFP timer interrupt"] --> state["Use the active effect"]
+    state --> source["Read DTX1 source row"]
     source --> map["Map the last value if selected"]
-    map --> target["Write target registers"]
-    target --> chip
+    map --> target["Write YM2149 target registers"]
+    target --> place["Advance or handle end of cut"]
 ```
 
 For example, a frame can start a drum. Each tick writes the next
@@ -103,10 +106,12 @@ see [reported failures](doc/ordinary-tune-failures.md) and
 
 ## Building and testing
 
-The [Java tools](src/main/java/org/ymxr) require Java 23, Maven and
-rmac. Install the versions of [DTX](https://github.com/odipar/DTX) and
-YMXS listed in [pom.xml](pom.xml) with `mvn install` in each checkout.
-Run the scripts in [bin](bin) from this repository. For example,
+The [Java tools](src/main/java/org/ymxr) require Java 23, Maven and rmac.
+Check [pom.xml](pom.xml) for the required
+[DTX](https://github.com/odipar/DTX) and YMXS versions. Run `mvn install`
+in each dependency checkout.
+
+Run the [scripts](bin) from the YMXR repository root. For example,
 `ym/play.sh tune.ym` converts a dump and starts Hatari.
 
 Build the [Go tools](go) with `go build ./cmd/...` from `go/`.

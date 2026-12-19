@@ -92,27 +92,27 @@ YMXS rule 1. The converter warns on YMXS violations (tools.md 7.2). Rules
 
 ## 5. The sources
 
-**5.1** A source is a DTX1 table of `R` rows, a column for each register
-its target writes, and a byte a value (SPEC.md 2.2, 3.1.3): `C` is 1, 2
-or 3, the registers its target writes, and `W` is 1. `RR` is the row it
-repeats to; where `RR` equals `R` the source plays once.
+**5.1** A source is a DTX1 table with `R` rows and one column per target
+register. Each value is one byte, so `W` is 1 and `C` is 1, 2 or 3
+(SPEC.md 2.2, 3.1.3). Repeat from row `RR` or play once if `RR` equals
+`R`.
 
-**5.2** A source ends on its marker or on its count. A marked source
-sets bit 7, the marker, on its last row and clears it on every other row
-(SPEC.md 3.2), in the column SPEC.md 2.1 assigns its target: a column of
-a register that reads seven bits or fewer. A target of one register
-that runs a marked source is `setR1`, `setR3`, `setR5`, `setR6`, `setR8`
-to `setR10` or `setR13`.
+**5.2** A source ends at a marker or a row count. For a marked source, set
+bit 7 on the last row and clear it on all other rows (SPEC.md 3.2). Use
+the column assigned in SPEC.md 2.1. Its register reads at most seven bits.
+The single-register targets with markers are `setR1`, `setR3`, `setR5`,
+`setR6`, `setR8` to `setR10` and `setR13`.
 
-**5.3** A target of one register that reads eight bits, `setR0`,
-`setR2`, `setR4`, `setR7`, `setR11` or `setR12`, runs a counted source:
-every bit of a row is a value, bit 31 of its index entry is 1, and a
-tick counts `R` rows (SPEC.md 3.1.6). A counted source on `setR7` sets
-bits 7 and 6 of every row, the directions of the two ports (SPEC.md 6,
-rule 2(f)). A source of two columns on `setEnvelope` is counted as well;
-versions 4 and 5 wrote the marked form in its place, the marker in bit 7
-of R12's column (SPEC.md 2.1.3, 2.1.4). Targets 25
-to 27 sync voices in later layouts. See SPEC.md 2.1 for the supported targets.
+**5.3** Use a counted source for single-register targets that read all
+eight bits (`setR0`, `setR2`, `setR4`, `setR7`, `setR11` and `setR12`).
+Set bit 31 of the index entry. Since every bit in the row is data, count
+`R` rows at playback (SPEC.md 3.1.6). For `setR7`, set bits 7 and 6 on
+every row to set the port directions (SPEC.md 6, rule 2(f)).
+
+The two-column `setEnvelope` source is also counted. Versions 4 and 5 used
+a marker in bit 7 of the R12 column (SPEC.md 2.1.3, 2.1.4). Later layouts
+use targets 25 to 27 for voice sync. See SPEC.md 2.1 for the supported
+targets.
 
 **5.4** For these examples, choose the version below (SPEC.md 3.3.5).
 A version 7 player ignores bit 3 of the control column and misses
