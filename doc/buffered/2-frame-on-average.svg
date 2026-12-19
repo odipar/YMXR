@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="472" viewBox="0 0 820 472">
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="472" viewBox="0 0 820 472">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title>A frame on average on the eleven tunes</title>
-<desc>For each tune, a bar of the play call without the ring, and a bar of the buffered play call followed by the advance, on average.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">A frame on average on the eleven tunes</text>
+<title id="title">Mean frame cost for eleven tunes, including advance</title>
+<desc id="description">Compare the unbuffered mean with the buffered play call and advance stacked for each tune.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Mean frame cost for eleven tunes, including advance</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">68000 cycles on average over 3,000 frames, YMXR_sndh.bin against YMXR_sndh-buf.bin (performance.md, A buffered core)</text>
 <rect x="12" y="50" width="12" height="9" rx="2" fill="#257de0"/>
 <text x="29.0" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">without the ring</text>

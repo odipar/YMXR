@@ -1,28 +1,26 @@
 # The linker
 
-A tool links a player for one song out of blocks, the blocks the song
-runs, where a release ships 32 cores today and a tool picks one by the
-song's effects byte (issue #329). This document defines the blocks, the
-library they come in, the link, and how a linked player is checked.
+By default the SNDH tools link a player for the entire set of
+subtunes. Use `-carried` to include the full core selected by the
+switches. See [the binary layouts](BINARIES.md#2-the-sndh-core) for
+core variants and [player sizes](sizes.md) for the comparison.
 
-The SNDH writers link by default. `-carried` writes the full core
-selected by the switches. A player linked from any of the 32 cores
-leaves out the frame code, the handlers and the timer code of each
-effect the song does not run, and init's and stop's work for the effects
-where the song runs none; each handler of an effect whose rows start no
-source of the handler's kind, with its start in the effect's frame code;
-each lookup instance of an effect that maps no source of the instance's
-kind; the remap and the deferred start of an effect that maps no value
-or defers no start, in both banks of a core with the deferred start; and
-the paths that read the cut column of an effect that cuts no source,
-with the cut's routines where the song cuts none. The plan at the end
-lists what is done and what follows.
+The linker includes code according to the effects in the set.
+
+- An unused effect needs no timer code, frame code or handlers.
+  A set without effects also omits effect setup and cleanup.
+- A handler and its start code apply only to sources of that kind.
+  Lookup code applies only to mapped sources of that kind.
+- Remaps, deferred starts and cuts require their corresponding paths.
+  The selection applies to both banks of a deferred-start core.
+
+The design below records the original 32 cores of issue #329. Read
+the counts and assembly listings in that context.
 
 ## The player today
 
-The player is one assembly, `68k/YMXR.S`, and each core has every handler
-kind for all four effects. Its regions, from rmac's listing of the plain
-player and of the player with the lookup in:
+`68k/YMXR.S` assembles all handlers for four effects. These sizes in bytes
+come from rmac's plain and lookup listings.
 
 | region | plain | with the lookup |
 |---|---|---|
@@ -60,127 +58,74 @@ general and square sources runs 384 of them.
 
 ## Blocks
 
-A block is the code and data a player runs for one part of a song:
+Each block contains code and data for one feature. Include it if any
+subtune needs it. Bits below refer to the tune's effects byte.
 
-- an effect's block, `effect0` to `effect3`, is its frame code but for
-  the pieces below, its general handler and its timer code: the claim of
-  its timer at init, the record of the claim and the put-back of the
-  timer in the SNDH core, and its release at stop. A song needs it where
-  its effects byte sets the effect's bit, bits 0 to 3, in a tune of the
-  song;
-- `effects` is init's and stop's work for the effects: the loop that
-  resolves the sources and the check of their reach, the links of the
-  general handlers and the level's drop, the effects' records, the shape
-  tests and the effects' heads, `ymxr_rem` and the timers' table, which a
-  song needs where it needs an effect's block;
-- an effect's remap's block, `map0` to `map3`, in a core with the
-  lookup, is the start through a transformation and the remap in the
-  effect's frame code, which a song needs where a tune maps a value, bit
-  5 of its effects byte, and a row sets the effect's mapping column;
-- an effect's deferred start's block, `defer0` to `defer3`, in a core
-  with the deferred start, is the paths of the effect's frame code that
-  arm and read a pending start, and the effect's installer, which a song
-  needs where a tune defers a start, bit 4, and a row of the effect does:
-  its control column with bit 7 and bit 3 set (SPEC.md 1.9);
-- an effect's cut block, `cut0` to `cut3`, in a core with the lookup, is
-  the paths of the effect's frame code that read the cut column, which a
-  song needs where a tune of version 11, bit 6 of its effects byte, has
-  a row that sets the effect's cut column (SPEC.md 1.11). A start and a
-  recut under a cut run the counted kind of the source's columns, so the
-  effect then needs, for each source a start under a cut 1 to 127 or a
-  recut puts on the counted handler, the counted handler of its columns
-  through the identity, or the counted lookup instance of its columns
-  where a transformation runs it, each with its kind's loop of init. The
-  link reads which by a walk of the rows, as for the lookup instances. A
-  recut leaves two handlers running, which need no counted kind: the
-  square's under cut 0 or its rows 0 and 1, and the one-row source's, of
-  one column repeating its row, under any cut. A source of one row and
-  several columns, or one that plays once, runs another handler, which a
-  recut moves to the counted kind of its columns. The song needs the
-  effect's remap's block and `cut`, and `several` where a recut to cut 0
-  leaves a source on the counted handler, whose place's reset under cut
-  0 runs `ymxr_widereset`;
-- `cut`, in a core with the lookup, is the cut's routines and the paths
-  of the deferred start and the remap under a cut, which a song needs
-  where it needs an effect's cut block;
-- `lookup`, in a core with the lookup, is the lookup's routines and
-  tables: the start through a transformation, the remap, the page
-  routines, init's fill of the pages and the routines of the lookup
-  kinds' loops, which a song needs where a tune is of version 10 or maps
-  a value, bit 5 of its effects byte;
-- a handler's block, such as `square1`, is one handler of one kind on
-  one effect, and for a square and a source of one row the start of the
-  kind in the effect's frame code, which a song needs where the effect's
-  rows start a source of that kind: its source column with bit 7 set and
-  the source's number (SPEC.md 1.8.3);
-- a kind's block, such as `square`, is init's loop over the kind's
-  handlers, which a song needs where it needs a handler of the kind;
-- `synced` is the kind of the handler of a target of a sync, the counted
-  handler of two columns with the sync at its head, which a start on a
-  target of a sync, 25 to 27, runs at every shape of source, and copy from
-  frame on a separate path (SPEC.md 5.1): beside init's loop, the map's
-  rows of the three targets, the start of several columns init aims each
-  effect's call at for a tune that syncs a voice, which sends such a start
-  to the handler and every other start on to the start it ran before, the
-  start of copy from frame on the handler, the end of the counted start and
-  the place's reset init aims each effect's calls at for such a tune, which
-  write the second place into the handler's head, and the frame's writes of
-  each handler's sync lengths and, in a tune that copies from frame, of its
-  voice's frame values and of the immediates of its writes, at level 7
-  (SPEC.md 4.4.1, 5.1), and the sync at a start, which init aims each
-  effect's select site at for such a tune, with its read of a voice's row
-  (SPEC.md 4.3 step 7);
-- `several` is the start of a source of several columns and the routines
-  it calls, which a song needs where a start is of a counted source or of
-  one of several columns;
-- a lookup instance's block, such as `lt1`, is one instance of one lookup
-  kind on one effect and the gap before it, which a song needs where the
-  effect maps a source of that kind through a transformation: a start of
-  the source with the effect's mapping not 0, or a remap of the running
-  source to a mapping not 0 (SPEC.md 1.10);
-- a lookup kind's block, such as `lt`, is init's loop over the kind's
-  instances, which a song needs where it needs an instance of the kind;
-- `copy`, in a core with the lookup, is copy from frame: the frame values,
-  the start of copy from frame, at the frame and through a
-  transformation, the frame's register steps that leave a register copy
-  from frame runs on to the ticks, and init's work for a tune that copies
-  from frame, which a song needs where a row of a tune starts it, bit 7 of
-  the tune's effects byte (SPEC.md 3.1.7). Copy from frame runs the counted
-  handler of its target's columns, `counted`, `envelope` or
-  `countedthree`, so the effect needs that handler's block on it, its
-  kind's block and `several`; through a transformation, the counted lookup
-  instance of its columns, as the lookup instances below read them; and
-  where a recut moves it under a cut, the counted kind the effect's cut
-  block reads. In a core without the lookup, `copy` is init's test that
-  reports -1 for a tune that copies from frame, which a link leaves out,
-  since such a song links on the core with the lookup;
-- `sync` is the sync at a frame: the register steps of R0 to R5 of a tune
-  that syncs a voice, their frame values, the voices' sync lengths, the
-  target each effect's running handler writes, and init's work for such a
-  tune, bit 7 of byte 10 of its bound tune (BINARIES.md 1.5), which a song
-  needs where a tune of it syncs a voice, a tune of version 13, 14 or 15,
-  or of version 16 that marks the sync (SPEC.md 3.3, 4.4.1);
-- `copysync`, in a core with the lookup, is the register steps of R0 to
-  R5 of a tune that syncs a voice and copies from frame, and init's work
-  for them, which a song needs where a tune of it does both;
-- `claims` is the claim list: the comparison at the end of a call and the
-  entries it performs, init's read of the list and its claims at init, the
-  writes of the select masks in the timers' table, and the SNDH core's
-  test that leaves the explicit timers out of its claims byte, which a
-  song needs where a bound tune of it has a claim list, bit 5 of byte 10
-  (BINARIES.md 1.1; SPEC.md 3.6);
-- an effect's claims block, `claim0` to `claim3`, is the claim and the
-  restore of the effect's timer, init's test that leaves the effect to the
-  list and stop's restore in place of the release, which a song needs
-  where the claim list of a tune of it names the effect;
-- `claimsync` is the writes of the select masks in the sync's tests, which
-  a song needs where a tune of it has a claim list and syncs a voice;
-- `claimcopysync`, in a core with the lookup, is the writes of the select
-  masks in the tests of the sync under copy from frame, which a song needs
-  where a tune of it has a claim list, syncs a voice and copies from
-  frame;
-- `align`, in a core with the deferred start and the lookup, is the gap
-  before the second bank, which every song needs.
+| Block | Include when | Contents |
+|---|---|---|
+| `effect0` to `effect3` | Corresponding bit 0 to 3 set | Effect frame code, general handler, timer claim at init, SNDH save and restore, release at stop |
+| `effects` | Any effect block included | Shared init and stop, source resolution and reach checks, general handler links, level drop, records, shape tests, effect heads, `ymxr_rem` and timer table |
+| `map0` to `map3` | Lookup core, bit 5 set and a row sets this mapping column | Mapped starts and remaps |
+| `defer0` to `defer3` | Deferred core, bit 4 set and this control column sets bits 7 and 3 (SPEC.md 1.9) | Arm and read the pending start, then install it |
+| `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11) | Read the cut column |
+| `cut` | Any effect cut block included | Shared cut, deferred start and remap paths under cuts |
+| `lookup` | Version 10 or bit 5 set | Mapped starts, remaps, page routines and tables, initial page fill and lookup loops |
+| `several` | Counted or multi-column start | Multi-column start and its supporting routines |
+
+**Handlers.** Scan source starts (set bit 7 and source number, SPEC.md
+1.8.3). Include one handler per effect and kind, such as `square1`, and
+the initialisation loop for that kind (`square`). Square and one-row
+blocks also include the start code.
+
+For a nonzero mapping at start or a remap to a nonzero mapping (SPEC.md
+1.10), include the matching lookup instance and preceding gap (`lt1`, for
+example) and its kind's init loop (`lt`).
+
+**Cuts.** Scan starts under cuts 1 to 127 and recuts. Include the counted
+handler for each source width or its counted lookup instance for a
+transformation, plus the corresponding init loop. Include the effect's
+remap block and `cut`. Add `several` if a recut to cut 0 retains a counted
+handler, since place reset then calls `ymxr_widereset`.
+
+Two recuts retain the original handler. A square can use cut 0 or rows 0
+and 1. A repeating one-row, one-column source can use any valid cut. A
+one-row source with several columns or a play-once source switches to the
+counted handler.
+
+**Sync targets.** `synced` uses the counted two-column handler with a sync
+first for targets 25 to 27 at every source width. Copy from frame uses a
+separate path (SPEC.md 5.1). Include the init loop and three target map
+rows. In a tune with sync, init redirects these operations.
+
+- Multi-column starts select the sync handler for sync targets and the
+  original start otherwise. Include copy from frame starts on that
+  handler.
+- Counted start completion and place reset write the second place into the
+  handler head.
+- At level 7, frame updates write sync lengths and, with copy from frame,
+  voice frame values and write immediates (SPEC.md 4.4.1, 5.1).
+- Select sites read the voice row for sync at start (SPEC.md 4.3 step 7).
+
+**Copy from frame.** Include `copy` with bit 7 set and a copy start
+(SPEC.md 3.1.7). It covers init, frame values, ordinary and mapped starts
+and register steps that leave writes to ticks. Include `counted`,
+`envelope` or `countedthree` by target width, the kind block and
+`several`. Include the counted lookup instance for a transformation and
+the required counted kind after a recut. Such tunes use a lookup core.
+Other linked cores omit the init test that returns -1 for this feature.
+
+**Other blocks** depend on bound byte 10 (BINARIES.md 1.1, 1.5). Test
+combinations within each subtune.
+
+| Block | Include when | Contents |
+|---|---|---|
+| `sync` | Bit 7 set, versions 13, 14, 15 or sync-enabled 16 | Init, register steps and frame values for R0 to R5, voice lengths and running targets (SPEC.md 3.3, 4.4.1) |
+| `copysync` | Lookup core, sync and copy from frame | Combined R0 to R5 steps and init |
+| `claims` | Bit 5 set | Read the claim list at init, apply initial claims and end-of-call entries, write select masks and exclude explicit timers from the SNDH claims byte (SPEC.md 3.6) |
+| `claim0` to `claim3` | Claim list includes this effect | Claim and restore its timer, defer init to the list and restore at stop instead of releasing |
+| `claimsync` | Claims and sync | Write select masks in sync tests |
+| `claimcopysync` | Lookup core, claims, sync and copy from frame | Write select masks in sync tests under copy from frame |
+| `align` | Every song on a deferred lookup core | Gap before the second bank |
 
 | kind | a handler | its start in the frame code | a source of the kind |
 |---|---|---|---|
@@ -599,54 +544,43 @@ gaps it keeps are 166 bytes shorter than in the core.
 
 ## Plan
 
-1. The design: the blocks, the library's format and the link. Done.
-2. The library: the pieces marked in the source and the tables cut by
-   the build. Done for each effect's frame code, each handler and each
-   lookup instance, in the 32 cores.
-3. The linker, in the Java and the Go trees: the blocks a set needs,
-   read from its sources and its effects, the link, and `ymxr-sndh
-   -link`. Done.
-4. The check: the rig plays the player linked for each fixture against
-   the model. Done.
-5. A register's steps as a block, for the registers no tune of a song
-   sets, is left out. A dump writes every register on its first frame,
-   R11 and R12 through bits 6 and 5 of the shape's column, and of the
-   eleven fixtures of `ym/test` one, built by hand, leaves a register
-   unset. The test of a register's bit that init needs costs every player
-   more bytes than it saves a song that sets every register.
-6. The cores with the lookup, whose instances keep their page offset
-   modulo 256 through a gap the link sets. Done. The descriptors' words
-   an effect, the masks and init's loops make `YMXR_sndh-map.bin` as
-   carried 270 bytes larger than with the instances LOOK_STRIDE apart,
-   and the instances and their gaps 4,188 bytes, as before.
-7. Each effect's reference picked by the link, so the first instance
-   of each effect it keeps needs no gap. Done.
-8. RigCallsTest's matrix on linked players: each of the eight sets of
-   switches. Done.
-9. The starts of a square and of a source of one row as pieces of the
-   handler's block, and each effect's remap and deferred start as blocks
-   (#340). Done: init adds the bytes of the pieces an effect keeps, so
-   two effects can keep different pieces, and aims an effect at the
-   remap and the deferred start where the link keeps them.
-10. The SNDH writers link by default (#342). The SNDH files of the
-    binaries kit use the linked cores. Done.
-11. The cut's paths of each effect's frame code and the cut's routines as
-    blocks. Done: init aims an effect at the cut's piece where the link
-    keeps it, and a tune of version 11 links from the cores with the
-    lookup.
-12. The counted kinds under a cut by a walk of the rows, as for the
-    lookup instances (#366). Done: a source an effect starts under its
-    whole table alone keeps its counted kind out of the link.
-13. `several` beside an effect's cut block by the same walk (#367).
-    Done: the cut's place's reset leaves a source of one row as it is,
-    and a link keeps `several` for a song that cuts general sources only
-    where a recut to cut 0 leaves one on the counted handler.
-14. Each effect's timer code as pieces of the effect's block, and init's
-    and stop's work for the effects as a block, `effects`, which a song
-    that runs an effect keeps. Done: the pieces leave every instruction of
-    the play call and the ticks as it is, and sizes.md has the bytes a
-    song saves.
-15. The lookup's routines and tables as a block, `lookup`, which a song
-    keeps where a tune is of version 10 or maps a value. Done: a song that
-    cuts a source and maps no value leaves it out, and sizes.md has the
-    bytes it saves.
+The original work covered 32 cores. These steps record what shipped and
+the one optimisation left out.
+
+1. Defined blocks, library format and linking.
+2. Marked pieces in the source. Generated tables for frame code,
+   handlers and lookup instances in all 32 cores.
+3. Implemented Java and Go linkers and `ymxr-sndh -link`. Each set's
+   sources and effects select the blocks.
+4. Checked each fixture's linked player against the model.
+5. Omitted per-register blocks. Dumps set all registers on the first
+   frame, including R11 and R12 through shape bits 6 and 5. Only one of
+   the eleven `ym/test` fixtures, built by hand, omits a register. The
+   extra init test would enlarge every player for songs using all
+   registers.
+6. Added gaps to preserve lookup page offsets modulo 256. Descriptor
+   words per effect, masks and init loops add 270 bytes to the carried
+   `YMXR_sndh-map.bin` compared with `LOOK_STRIDE` spacing. Instances
+   and gaps still total 4,188 bytes.
+7. Chose a reference per effect so the first retained instance needs no
+   gap.
+8. Checked all eight switch combinations in `RigCallsTest`.
+9. Split square and one-row starts into handler pieces. Split remaps and
+   deferred starts into per-effect blocks (#340). Init sums retained
+   piece sizes and locates the retained paths independently for each
+   effect.
+10. Made linking the default for SNDH writers and used linked cores in
+    the binaries kit (#342).
+11. Split cut paths and routines into blocks. Init locates each retained
+    cut piece. Version 11 tunes use lookup-capable cores.
+12. Scanned rows for counted handlers under cuts as for lookup instances
+    (#366). Sources used only as whole tables need no extra counted
+    handler.
+13. Used the same scan for `several` (#367). Resetting place leaves a
+    single row unchanged. For cuts on general sources, retain `several`
+    only if a recut to 0 leaves a source on the counted handler.
+14. Split timer code by effect. Grouped init and stop in `effects` for
+    songs using effects. Play and tick instructions are unchanged.
+15. Grouped lookup routines and tables in `lookup`. Retain them for
+    version 10 or any mapping. A song with cuts alone omits them. See
+    [sizes](sizes.md) for savings from both changes.

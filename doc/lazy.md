@@ -1,22 +1,18 @@
 # Lazy claims
 
-This document is the design of the lazy core of release 0.26.0: a player
-assembled with `YMXR_LAZY=1`, which claims a timer one call before the
-first row that runs the timer's effect, keeps the host's settings of that
-timer at the claim, and restores them at stop. It is the record of that
-release: the claim list of [claims.md](claims.md) replaced the lazy core,
-and `-lazy` fills in claims of the claim list (tools.md 4.8). The sections
-of SPEC.md, BINARIES.md and tools.md it cites are those of release 0.26.0.
+**Historical design for release 0.26.0.** The current `-lazy` option
+fills in a [claim list](claims.md) (tools.md 4.8). The references
+below describe the earlier `YMXR_LAZY=1` core.
 
 ## Why
 
-The default core claims, at init, the timer of every effect the effects
-used byte marks (SPEC.md 4.1 step 6), so the player owns each of those
-timers from init, also where the tune first runs the effect minutes later.
-Timer C is the operating system's 200 Hz clock and Timer D the clock of
-the serial port. The lazy core leaves each timer with the host until the
-call before the first row that runs its effect, and at stop puts back the
-settings the host had at the claim.
+The default core claimed every timer marked in the effects used byte
+at init (SPEC.md 4.1 step 6). That could interrupt the operating
+system's 200 Hz clock on Timer C or the serial clock on Timer D long
+before the first effect.
+
+The lazy core saved and claimed each timer one call before first use.
+It restored the saved settings at stop.
 
 ## The switch
 
@@ -28,33 +24,26 @@ settings the host had at the claim.
 | descriptor flag | bit 5 of the SNDH core's flags word (BINARIES.md 2.3) |
 | cores | one for each combination of the other switches: 32 SNDH cores become 64 |
 
-`-lazy` combines with `-perf`, `-lean`, `-abs` and the switches a tool
-selects from the tune, as `-lean` does with the others. A program's stub
-stops all four timers itself before the core's init (BINARIES.md 4), so a
-program plays the same on either core; `ymxs-to-prg` reads the flag to
-test the lazy core in a program under Hatari or on an ST, and `ymxr-prg`
-keeps the core of the SNDH file it reads.
+`-lazy` combined with `-perf`, `-lean`, `-abs` and tune-selected switches.
+The stub stopped all four timers before init (BINARIES.md 4), so both
+cores played alike. `ymxs-to-prg` accepted the flag for testing on Hatari
+or an ST. `ymxr-prg` kept the input SNDH core.
 
 ## When a timer is claimed
 
-A row *runs* effect i where it sets the effect's source, control, mapping
-or cut column, or its count column is other than 0 (SPEC.md 4.1.1). Each
-such row writes the timer's registers, or reads them as the player's: a
-start writes the select and the vector, a row that sets the count writes
-the data register, a stop and a reset write the select, and a remap and a
-recut read the select to test whether the timer counts. A row that sets
-the target column alone leaves the timer as it is (SPEC.md 4.3).
+A row *runs* effect i when it sets source, control, mapping or cut, or
+writes a nonzero count byte (SPEC.md 4.1.1). Starts write the select and
+vector, count changes write the data register, stops and resets write the
+select. Remaps and recuts read the select. Target alone leaves the timer
+unchanged (SPEC.md 4.3).
 
-The lazy core claims the timer of effect i, effects in order 0 to 3:
+The lazy core claimed timers in effect order 0 to 3.
 
-1. at init, after it reads row 0, where row 0 runs effect i;
-2. otherwise at the end of the call before the first row that runs effect
-   i: once the advance has read the next row, for each effect still
-   unclaimed that the next row runs.
+1. At init, read row 0 and claim the timers it uses.
+2. After each advance, claim any remaining timers the next row uses.
 
-The claim comes after the last write of the call, so every write of every
-frame comes at the cycle at which the default core makes it. The host has
-the timer until one frame before the row that runs the effect.
+Claims follow the last write, preserving default write times. The host
+retains the timer until one frame before first use.
 
 Until every effect of the effects used is claimed, the end of each call
 reads the next row again, after the last write: 100 cycles, then for each

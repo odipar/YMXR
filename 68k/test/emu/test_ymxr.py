@@ -817,6 +817,54 @@ def near(said, counted):
                 [int(f.replace(",", "")) for f in re.findall(figure, counted)])
 
 
+def read_doc(name="performance"):
+    with open(os.path.join(ROOT, "doc", name + ".md"), encoding="utf-8") as f:
+        return f.read()
+
+
+def table_rows(text, header, second=None):
+    """Select a table by its first heading and, if needed, its second."""
+    width = 0
+    lines = iter(text.splitlines())
+    for line in lines:
+        if not (line.startswith("|") and line.endswith("|")):
+            width = 0
+            continue
+        cells = tuple(cell.strip() for cell in line[1:-1].split("|"))
+        if width:
+            assert len(cells) == width, "wrong column count in " + line
+            yield cells
+        elif cells[0] == header and (second is None or cells[1:2] == (second,)):
+            separator = next(lines, "")
+            if re.fullmatch(r"\|(?:\s*:?-+:?\s*\|)+", separator):
+                width = len(cells)
+                assert separator.count("|") == width + 1, "wrong separator width in " + line
+
+
+def doc_row(text, header, label):
+    rows = [r[1:] for r in table_rows(text, header) if r[0] == label]
+    assert len(rows) == 1, "%s / %s has %d rows" % (header, label, len(rows))
+    return rows[0]
+
+
+def numbers(text, header, label):
+    return tuple(int(cell.replace(",", "")) for cell in doc_row(text, header, label))
+
+
+def compare_row(stale, text, header, label, *expected, cycles=None):
+    """Apply the rig's tolerance to cycle columns only (all by default)."""
+    actual = doc_row(text, header, label)
+    def matches(i, cell, value):
+        if cycles is None or i in cycles:
+            return near(cell, str(value))
+        if isinstance(value, int):
+            return cell.replace(",", "") == str(value)
+        return cell == str(value)
+    if len(actual) != len(expected) or not all(
+            matches(i, cell, value) for i, (cell, value) in enumerate(zip(actual, expected))):
+        stale.append("%s / %s lists %s, measured %s" % (header, label, actual, expected))
+
+
 _SOURCE = {}
 
 
@@ -4739,25 +4787,16 @@ def deferred_sizes():
     built = {(pcrel, defer): assemble(defines=([] if pcrel else ["-dYMXR_PCREL=0"])
                                       + (["-dYMXR_DEFER=1"] if defer else []))
              for pcrel in (True, False) for defer in (True, False)}
-    said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read()
-                    .split("## A deferred start")[1].split())
-    sizes = re.search(r"make the player ([\d,]+) bytes against ([\d,]+), and ([\d,]+) against"
-                      r" ([\d,]+) where a tick reads an absolute address", said)
-    counted = tuple(len(built[k][0]) for k in ((True, True), (True, False),
-                                               (False, True), (False, False)))
-    assert sizes and tuple(int(x.replace(",", "")) for x in sizes.groups()) == counted, \
-        "performance.md reads the two families' players as %s, and they assemble to %s" % (
-            sizes and sizes.groups(), counted)
-    shapes = re.search(r"an instance of the wide handler is (\d+) bytes against (\d+), and of"
-                       r" the marked shape of two columns (\d+) against (\d+)", said)
+    text = read_doc()
+    for defer, label in ((False, "Plain"), (True, "Deferred")):
+        counted = tuple(len(built[(pc, defer)][0]) for pc in (True, False))
+        assert numbers(text, "Player bytes", label) == counted, (label, counted)
     def instance(defer, shape):
         symbols = built[(True, defer)][1]
         return symbols["ymxr_%s1" % shape] - symbols["ymxr_%s0" % shape]
-    counted = (instance(True, "env"), instance(False, "env"),
-               instance(True, "two"), instance(False, "two"))
-    assert shapes and tuple(int(x) for x in shapes.groups()) == counted, \
-        "performance.md reads the counted instances as %s, and they assemble to %s" % (
-            shapes and shapes.groups(), counted)
+    for label, shape in (("Wide", "env"), ("Marked pair", "two")):
+        counted = instance(True, shape), instance(False, shape)
+        assert numbers(text, "PC-relative handler bytes", label) == counted, (label, counted)
     return ("the deferred start: the player %d bytes against %d, every size performance.md"
             " reads" % (len(built[(True, True)][0]), len(built[(True, False)][0])))
 
@@ -4774,36 +4813,14 @@ def mapped_sizes():
                                          + ([MAP_ON] if look else []))
              for pcrel in (True, False) for defer in (False, True) for look in (True, False)}
     sizes = {key: len(code) for key, (code, _) in built.items()}
-    said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read()
-                    .split("## A deferred start")[1].split())
-    m = re.search(r"The lookup in, `YMXR_MAP=1`, makes the player ([\d,]+) bytes against"
-                  r" ([\d,]+), and ([\d,]+) against ([\d,]+) where a tick reads an absolute"
-                  r" address\. With the deferred start in as well, ([\d,]+) against ([\d,]+),"
-                  r" and ([\d,]+) against ([\d,]+)\.", said)
-    counted = tuple(sizes[(pcrel, defer, look)] for defer in (False, True)
-                    for pcrel in (True, False) for look in (True, False))
-    assert m and tuple(int(x.replace(",", "")) for x in m.groups()) == counted, \
-        "performance.md reads the players with the lookup as %s, and they assemble to %s" % (
-            m and m.groups(), counted)
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
-    said = " ".join(text[text.index("\n## A cut\n"):].split()) if "\n## A cut\n" in text else ""
-    m = re.search(r"The player with the lookup in is ([\d,]+) bytes against ([\d,]+)"
-                  r" in release [\d.]+, before the cut, and ([\d,]+) against ([\d,]+) where a tick reads an"
-                  r" absolute address; with the deferred start in as well, ([\d,]+) against"
-                  r" ([\d,]+), and ([\d,]+) against ([\d,]+)\. Of the ([\d,]+) bytes it is longer"
-                  r" than in that release, ([\d,]+) are the cut's blocks, which a link leaves out"
-                  r" of the player of a song that cuts no source \(LINKER\.md\): ([\d,]+) of"
-                  r" routines and ([\d,]+) of each effect's frame code\. With the deferred start"
-                  r" in, the blocks are ([\d,]+) of the ([\d,]+)\. The blocks of copy from"
-                  r" frame, which a link keeps only for a song that copies from frame, are"
-                  r" ([\d,]+) bytes of the rest, and ([\d,]+) with the deferred start in \(Copy"
-                  r" from frame\)\. The blocks of the sync and of the handler of its targets,"
-                  r" which a link keeps only for a song that syncs a voice, are ([\d,]+) bytes,"
-                  r" and ([\d,]+) with the deferred start in \(LINKER\.md\)\. The blocks of the"
-                  r" claim list, which a link keeps only for a song with a claim list, are"
-                  r" ([\d,]+) bytes, and ([\d,]+) with the deferred start in\.", said)
-    assert m, "performance.md's section on a cut has no sizes of the player with the cut in"
-    read = [int(x.replace(",", "")) for x in m.groups()]
+    text = read_doc()
+    for defer, labels in enumerate((("Plain", "Lookup"), ("Deferred", "Lookup and deferred"))):
+        for lookup, label in enumerate(labels):
+            counted = tuple(sizes[(pc, defer, lookup)] for pc in (True, False))
+            assert numbers(text, "Player bytes", label) == counted, (label, counted)
+
+    def linked(name):
+        return numbers(text, "Lookup core (bytes)", name)
 
     def pieces(defer, block="cut"):
         symbols = built[(True, defer, True)][1]
@@ -4811,23 +4828,21 @@ def mapped_sizes():
                 for name, at in symbols.items() if name.startswith("ymxr_p_" + block)}
     now, now_defer = pieces(False), pieces(True)
     effects = {now[name] for name in now if re.match(r"cut\d_", name)}
-    counted = [sizes[(True, False, True)], read[1], sizes[(False, False, True)], read[3],
-               sizes[(True, True, True)], read[5], sizes[(False, True, True)], read[7],
-               sizes[(True, False, True)] - read[1], sum(now.values()),
-               sum(v for name, v in now.items() if not re.match(r"cut\d_", name)),
-               next(iter(effects)) if len(effects) == 1 else effects,
-               sum(now_defer.values()), sizes[(True, True, True)] - read[5],
-               sum(v for name, v in pieces(False, "copy").items() if name.startswith("copy_")),
-               sum(v for name, v in pieces(True, "copy").items() if name.startswith("copy_")),
-               # the pieces of sync, synced and copysync
-               sum(pieces(False, "sync").values()) + sum(pieces(False, "copysync").values()),
-               sum(pieces(True, "sync").values()) + sum(pieces(True, "copysync").values()),
-               # the pieces of claims, claim0 to claim3, claimsync and
-               # claimcopysync
-               sum(pieces(False, "claim").values()), sum(pieces(True, "claim").values())]
-    assert read == counted, \
-        "performance.md reads the player with the cut in as %s, and the rig counts %s" % (
-            read, counted)
+    old = linked("PC-relative in 0.15.0")
+    assert all(linked("Absolute in 0.15.0")), "missing absolute sizes"
+    assert linked("PC-relative growth") == tuple(
+        sizes[(True, d, True)] - old[d] for d in (False, True))
+    assert linked("Cuts") == (sum(now.values()), sum(now_defer.values()))
+    routines = sum(v for name, v in now.items() if not re.match(r"cut\d_", name))
+    routine_bytes, per_effect = numbers(text, "Cut code", "Without deferred starts")
+    assert (routine_bytes, {per_effect}) == (routines, effects)
+    assert linked("Copy from frame") == tuple(
+        sum(v for name, v in pieces(d, "copy").items() if name.startswith("copy_"))
+        for d in (False, True))
+    assert linked("Sync and handlers") == tuple(
+        sum(pieces(d, "sync").values()) + sum(pieces(d, "copysync").values())
+        for d in (False, True))
+    assert linked("Claim list") == tuple(sum(pieces(d, "claim").values()) for d in (False, True))
     return ("the lookup: the player %d bytes against %d, every size performance.md reads"
             % (sizes[(True, False, True)], sizes[(True, False, False)]))
 
@@ -4848,16 +4863,9 @@ def absolute_sizes():
     frame = (span(near_symbols, "ymxr_frame", "ymxr_regs")
              - span(far_symbols, "ymxr_frame", "ymxr_regs")) // 4
     rest = len(near) - len(far) - 4 * (frame - handlers)
-    said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read()
-                    .split("## A tick through an absolute address")[1].split())
-    m = re.search(r"assembles this build, which is ([\d,]+) bytes against ([\d,]+)\..*?"
-                  r"shortens a timer's handlers by (\d+) bytes, .*? (\d+) bytes more of the"
-                  r" timer's frame code\. The init and the routines the four timers share,"
-                  r" the reach check among them, are (\d+) bytes more", said)
-    counted = (len(far), len(near), handlers, frame, rest)
-    assert m and tuple(int(x.replace(",", "")) for x in m.groups()) == counted, \
-        "performance.md reads the absolute build as %s, and it assembles to %s" % (
-            m and m.groups(), counted)
+    text = read_doc()
+    assert numbers(text, "Player bytes", "Plain") == (len(near), len(far))
+    assert numbers(text, "PC-relative vs absolute", "Bytes") == (handlers, frame, rest)
     return "the absolute build: %d bytes against %d, every size performance.md reads" % (
         len(far), len(near))
 
@@ -5188,17 +5196,11 @@ def sizes(code, symbols):
         calls.extend(more)
         ticks.append(a[1:] == b[1:])
     assert all(ticks), "the second copy of steps 6 and 7 moves a tick"
-    tools = " ".join(open(os.path.join(ROOT, "doc", "tools.md")).read().split())
-    assert "the eleven dumps of `ym/test` over %s frames each" % "{:,}".format(SIZES_FRAMES) \
-        in tools, "tools.md reads another count of frames for the check of sizes"
-    text = open(os.path.join(ROOT, "doc", "sizes.md")).read()
-    said = " ".join(text.split())
-    want = ("Over the first %s frames of each of the eleven dumps the average call of a dump"
-            " costs %d to %d cycles more than with the second copy and a single call %d fewer"
-            " to %d more, and every tick costs the same." % (
-                "{:,}".format(SIZES_FRAMES), round(min(means)), round(max(means)),
-                -min(calls), max(calls)))
-    assert want in said, "sizes.md does not read: " + want
+    expected = (str(len(dumps)), "{:,}".format(SIZES_FRAMES),
+                "%+d to %+d" % (round(min(means)), round(max(means))),
+                "%+d to %+d" % (min(calls), max(calls)), "0")
+    row = doc_row(read_doc("sizes"), "Change", "One copy")
+    assert row[:5] == expected, (row, expected)
     return ("one copy of steps 6 and 7 against two: %d dumps, a call %d to %d more on average,"
             " %+d to %+d, the ticks as they are" % (len(dumps), round(min(means)), round(max(means)),
                                         min(calls), max(calls)))
@@ -5363,13 +5365,10 @@ def bars(defines):
     assert len(kinds) == BAR_KINDS, "the check of the bar ticks %d kinds, and not %d: %s" % (
         len(kinds), BAR_KINDS, ", ".join(sorted(kinds)))
     if PCREL and not LEAN:
-        with open(os.path.join(ROOT, "doc", "performance.md")) as f:
-            text = " ".join(f.read().split())
-        for claim in ("computes it in {:,} cycles where no timer runs, and in {:,} at most over the"
-                      " {} tunes of the rig's check".format(min(models), max(models), len(BAR_TUNES)),
-                      "within a tick of each effect and {} cycles".format(BAR_LEAST + BAR_TURN),
-                      "within {:.0f}% of the share the ticks need".format(100 * BAR_SHARE)):
-            assert claim in text, "performance.md does not read: " + claim
+        text = read_doc()
+        assert numbers(text, "Bar calculation", "`-onlybars`") == (min(models), max(models), len(BAR_TUNES))
+        assert doc_row(text, "Error bound", "Bar estimate") == (
+            str(BAR_LEAST + BAR_TURN), "{:.0f}%".format(100 * BAR_SHARE))
     return ("the raster monitor's bar: %d ticks, %d kinds of them writing a row at the cycles"
             " before its handler, and %d frames over %d tunes, each bar within %d cycles of"
             " the load of its ticks" % (ticks, len(kinds), frames, len(BAR_TUNES), off))
@@ -5410,39 +5409,23 @@ def claim_cycles(defines):
     finally:
         DEFINES[:] = was
         FILLS[:] = filled
-    said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
-
-    def read(pattern, what):
-        found = re.search(pattern, said)
-        assert found, "performance.md has no sentence of " + what
-        return [int(x.replace(",", "")) for x in found.groups()]
-
+    text = read_doc()
     def values(found, what):
         assert found, "the check of the claim list's cycles counted no " + what
         return sorted(set(found))
 
-    past, compare = read(r"The branch past the comparison is (\d+) cycles, and the"
-                         r" comparison where the next entry is of a later row (\d+)\.",
-                         "the site")
-    pass_, wrap, branch, extra = read(
-        r"A call that performs entries spends (\d+) cycles besides the entries and the"
-        r" masks, the comparison included, where the next entry is of a later row of the"
-        r" pass, (\d+) where the call's entries end the list and the place goes back to"
-        r" the first entry of the loop, and (\d+) where the loop has no entry and the"
-        r" call writes the branch past the comparison; each entry after the first adds"
-        r" (\d+)\.", "a call with entries")
-    first, again = read(r"A claim runs (\d+) cycles, from its first instruction to its"
-                        r" return, and (\d+) where it aims the vector at the handler a"
-                        r" restore kept", "a claim")
-    low, high, deferred = read(r"a restore (\d+) or (\d+) by the enable and mask bits"
-                               r" the claim kept, with the host's count at 0\. With the"
-                               r" deferred start in, a restore tests the effect's pending"
-                               r" start as well, (\d+) cycles more", "a restore")
-    masks = read(r"The writes of the masks are (\d+) to (\d+) cycles by the timers the"
-                 r" tune has, (\d+) to (\d+) with the lookup in", "the masks")
-    window, w_low, w_high, w_deferred = read(
-        r"The window at level 7 of a claim is (\d+) cycles, and of a restore (\d+) or"
-        r" (\d+), (\d+) more with the deferred start in", "the windows")
+    past, compare, pass_, wrap, branch, extra = (
+        numbers(text, "Call path", label)[0] for label in (
+            "Skip comparison", "Later row", "Entries then later row",
+            "Entries then loop", "Entries then skip", "Each additional entry"))
+    first, window = numbers(text, "Entry", "Claim")
+    again, kept_window = numbers(text, "Entry", "Claim with saved handler")
+    assert window == kept_window
+    restore, windows = doc_row(text, "Entry", "Restore")
+    low, high = map(int, restore.split(" or "))
+    w_low, w_high = map(int, windows.split(" or "))
+    deferred, w_deferred = numbers(text, "Entry", "Deferred restore surcharge")
+    masks = [n for label in ("Default", "Lookup") for n in numbers(text, "Mask writes", label)]
     base = {kind: rest for count, rest, kind in counted.runs if count == 1}
     over = {(rest - base[kind]) // (count - 1) for count, rest, kind in counted.runs
             if count > 1 and kind in base and (rest - base[kind]) % (count - 1) == 0}
@@ -6671,25 +6654,12 @@ def steps(spans):
 ROM = 0xE00000
 
 
-# The words performance.md spells a small count with, so the rig reads the
-# sentence back as it is.
-WORDS = {1: "one", 2: "two", 3: "three", 4: "four", 5: "five", 6: "six",
-         7: "seven", 8: "eight", 9: "nine", 10: "ten", 11: "eleven",
-         12: "twelve", 13: "thirteen", 14: "fourteen", 15: "fifteen",
-         16: "sixteen", 17: "seventeen", 18: "eighteen", 19: "nineteen",
-         20: "twenty", 21: "twenty-one", 22: "twenty-two", 23: "twenty-three",
-         24: "twenty-four", 25: "twenty-five", 26: "twenty-six",
-         27: "twenty-seven", 28: "twenty-eight", 29: "twenty-nine",
-         30: "thirty", 31: "thirty-one", 32: "thirty-two", 33: "thirty-three",
-         34: "thirty-four"}
-
-
 def period_read(stem, multiple, counted, footprint):
     """performance.md's row of a fixture at a period multiple, in the
     section on the multiple: the frames, the play call on average and at
     most, the advance on average and in the costliest frame, within
     CYCLES_WITHIN, and the bound tune and its state block in bytes."""
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     section = text[text.find("## A period multiple"):]
     section = section[:section.find("\n## ", 1)]
     row = re.search(r"^\| %s \| %d \|((?: [\d,]+ \|){7})$" % (re.escape(stem), multiple),
@@ -6710,7 +6680,7 @@ def footprint_read(footprints):
     against the binder's and the field at 12 of what it bound (BINARIES.md
     1.1); the release's columns beside them are that release's, and the
     last column is the two together against them."""
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     stale = []
     for stem, (bound, state) in sorted(footprints.items()):
         row = re.search(r"^\| %s \| (\d+) \| (\d+) \| (\d+) \| (\d+) \| (-?\d+)%% \|$"
@@ -6728,50 +6698,29 @@ def footprint_read(footprints):
 
 
 def call_read(calls):
-    """performance.md and plan.md against the play calls of the eleven
-    fixtures, a tune a key and a row of the table of The play call a
-    value: the frame procedure, the call less the advance on average, the
-    least and the most; the averages and the costliest frames; the
-    costliest frame of the eleven against R4.5's budget; and the figures
-    of a tune the prose cites."""
-    perf = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
-    plan = " ".join(open(os.path.join(ROOT, "doc", "plan.md")).read().split())
-    rest = sorted(row[1] - row[3] for row in calls.values())
-    averages = sorted(row[1] for row in calls.values())
-    most = sorted(row[2] for row in calls.values())
-    nearest = max(calls, key=lambda stem: calls[stem][2])
-    budget = re.search(r"R4\.5 budgets ([\d,]+) cycles a frame", perf)
-    under = budget and int(budget.group(1).replace(",", "")) - most[-1]
-    synergy, turrican = calls["Synergy Credits"], calls["Turrican - world 4-3"]
+    """Check summaries against full runs, including the frame outside advance."""
+    perf, plan = read_doc(), read_doc("plan")
     stale = []
-    for name, text, claim, counted in (
-            ("performance.md", perf, r"The frame procedure is the rest, from ([\d,]+) to"
-             r" ([\d,]+) cycles on average", (rest[0], rest[-1])),
-            ("performance.md", perf, r"the costliest frame of every tune by ([\d,]+) cycles"
-             r" or more, (.+?)' ([\d,]+) the nearest", (under, nearest, most[-1])),
-            ("performance.md", perf, r"and is ([\d,]+) under it now", (under,)),
-            ("performance.md", perf, r"at most against ([\d,]+) and ([\d,]+)\. `-k1`",
-             turrican[1:3]),
-            ("performance.md", perf, r"against a play call of ([\d,]+), ([\d,]+) and ([\d,]+)"
-             r" \(the table above\)",
-             (synergy[1], calls["DBA 2"][1], calls["DBA 5"][1])),
-            ("performance.md", perf, r"YMXR's costliest frame, so its [\d,]+ at most is not"
-             r" that frame, which the rig counts at ([\d,]+)\.", (synergy[2],)),
-            ("plan.md", plan, r"A call is ([\d,]+) to ([\d,]+) cycles on average by tune,"
-             r" and the costliest frame of a tune is ([\d,]+) to ([\d,]+)\.",
-             (averages[0], averages[-1], most[0], most[-1])),
-            ("plan.md", plan, r"([\d,]+) of Turrican - world 4-3's ([\d,]+) and ([\d,]+) of"
-             r" Synergy Credits' ([\d,]+)\.",
-             (turrican[4], turrican[2], synergy[4], synergy[2])),
-            ("plan.md", plan, r"The frame procedure is the rest, ([\d,]+) to ([\d,]+)\.",
-             (rest[0], rest[-1])),
-            ("plan.md", plan, r"The costliest frame of the eleven is (.+?)' ([\d,]+),"
-             r" ([\d,]+) cycles under the budget", (nearest, most[-1], under))):
-        m = re.search(claim, text)
-        got = m and tuple(int(g.replace(",", "")) if re.fullmatch(r"[\d,]+", g) else g
-                          for g in m.groups())
-        if not near(got, tuple(counted)):
-            stale.append("%s reads %s where the rig counts %s" % (name, got, tuple(counted)))
+    nearest = max(calls, key=lambda stem: calls[stem][2])
+    peak = calls[nearest][2]
+    total, budget, top, spare = numbers(perf, "Closest to R4.5", nearest)
+    if total != len(calls) or not near((top, spare), (peak, budget - peak)):
+        stale.append("R4.5 margin for %s at %s cycles" % (nearest, peak))
+    for label, column in (("Mean call", 1), ("Peak call", 2), ("Mean frame procedure", None)):
+        values = [row[column] if column else row[1] - row[3] for row in calls.values()]
+        low, high = doc_row(plan, "Across tunes", label)[:2]
+        if not near((low, high), (str(min(values)), str(max(values)))):
+            stale.append("plan.md range for " + label)
+    rows = list(table_rows(perf, "tune", "frames"))
+    if len(rows) != len(calls) or {r[0] for r in rows} != set(calls):
+        stale.append("play call fixtures")
+    for name, frames, *cycles in rows:
+        if name in calls and (int(frames) != calls[name][0]
+                              or not near(tuple(map(int, cycles)), calls[name][1:])):
+            stale.append("play call for " + name)
+    for label, column in (("Mean call", 1), ("Peak call", 2), ("Advance in the costliest frame", 4)):
+        if not near(numbers(perf, "Measure", label)[1], calls["Turrican - world 4-3"][column]):
+            stale.append("unit 2 " + label)
     return stale
 
 
@@ -6781,28 +6730,18 @@ def dense_read(savings, costs):
     cost or save a frame over the eleven fixtures, a cost the least to the
     most on the tunes they cost and a saving the least to the most on the
     rest, each figure rounded to a cycle."""
-    said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
+    text = read_doc()
     stale = []
-    m = re.search(r"each register written as the player writes a set column, in (\d+) cycles,"
-                  r" and the effects' steps behind a test of (\d+), that costs (\d+) to (\d+)"
-                  r" cycles a frame on (\w+) of the (\w+) fixtures and saves (\d+) to (\d+) on"
-                  r" the other (\w+),", said)
-    if not m:
-        return ["performance.md has no count of dense register columns"]
     rounded = [int(round(saved)) for saved, _ in savings.values()]
     cost = sorted(-r for r in rounded if r < 0)
     save = sorted(r for r in rounded if r >= 0)
-    counted = (str(costs["write"]), str(costs["skip"]), str(cost[0]), str(cost[-1]),
-               WORDS[len(cost)], WORDS[len(rounded)], str(save[0]), str(save[-1]),
-               WORDS[len(save)]) if cost and save else None
-    if not near(m.groups(), counted):
-        stale.append("performance.md reads dense register columns as %s, and the rig counts %s"
-                     % (m.groups(), counted))
-    t = re.search(r"applies to a (\d+)-cycle test and not to the (\d+) of a test that forms the"
-                  r" select only where it writes", said)
-    if not t or not near((int(t.group(1)), int(t.group(2))), (costs["then"], costs["skip"])):
-        stale.append("performance.md reads the two tests as %s, and the rig counts %d and %d"
-                     % (t and t.groups(), costs["then"], costs["skip"]))
+    compare_row(stale, text, "Dense register test", "Cycles",
+                costs["write"], costs["skip"], costs["then"])
+    for label, data in (("Extra cycles", cost), ("Saved cycles", save)):
+        if data:
+            compare_row(stale, text, "Change per frame", label, len(data), data[0], data[-1], cycles=(1, 2))
+        else:
+            stale.append("no fixtures for " + label)
     return stale
 
 
@@ -6825,10 +6764,9 @@ def counted_read(code, symbols, cycles_of, general):
     the fixtures measured (general, by kind); the differences the section
     draws; the handlers' sizes and the player's; and the envelope tune's
     last two periods, the marker added to the last."""
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     section = text[text.index("## A counted tick of two columns"):
                    text.index("## A tick through an absolute address")]
-    said = " ".join(section.split())
     stale = []
     kit = os.path.join(ROOT, "doc", "conformance", "tunes")
     got = {name: check(os.path.join(kit, name), code, symbols, CyclesOn(cycles_of))[3]
@@ -6855,14 +6793,12 @@ def counted_read(code, symbols, cycles_of, general):
         if not near(read, counted):
             stale.append("performance.md reads the ticks %s as %s, and the rig counts %s"
                          % (row, read, counted))
-    d = re.search(r"So (\d+) cycles a tick that writes a row, as the counted handler of one"
-                  r" column costs against the general one, and (\d+) on the path that loops", said)
+    row_more, loop_more = numbers(section, "Extra cycles", "Counted handler")
     one_column = one(COUNTED_TUNE, "counted on")
     general_on = general.get("on", set())
-    if not d or len(general_on) != 1 or "on" not in ticked or "loop" not in ticked:
+    if len(general_on) != 1 or "on" not in ticked or "loop" not in ticked:
         stale.append("performance.md has no difference of a counted tick the rig reads")
     else:
-        row_more, loop_more = int(d.group(1)), int(d.group(2))
         if not near(row_more, ticked["on"][1] - ticked["on"][0]) or \
                 not near(row_more, one_column - next(iter(general_on))):
             stale.append("performance.md reads %d cycles more a counted tick that writes a row,"
@@ -6876,29 +6812,12 @@ def counted_read(code, symbols, cycles_of, general):
     marked_size = symbols["ymxr_two1"] - symbols["ymxr_two0"]
     shapes = 4 * sum(symbols["ymxr_%s1" % kind] - symbols["ymxr_%s0" % kind]
                      for kind in ("cnt", "env", "cwide"))
-    if DEFER or MAP:
-        # the section's sizes are the player without the deferred start
-        # and the lookup, and deferred_sizes and mapped_sizes read the
-        # other builds'
-        pass
-    elif PCREL:
-        sizes = re.search(r"(\d+) bytes an instance against (\d+)", said)
-        player = re.search(r"The player is ([\d,]+) bytes, ([\d,]+) of them the counted shapes'"
-                           r" twelve instances", said)
-    else:
-        sizes = re.search(r"instances of (\d+) bytes against the marked shape's (\d+)", said)
-        player = re.search(r"Where a tick reads an absolute address, ([\d,]+) bytes and ([\d,]+),", said)
-    if DEFER or MAP:
-        pass
-    elif not sizes or (int(sizes.group(1)), int(sizes.group(2))) != (wide_size, marked_size):
-        stale.append("performance.md reads the handlers' instances as %s, and the player"
-                     " assembles %d and %d" % (sizes and sizes.groups(), wide_size, marked_size))
-    elif not player or tuple(int(x.replace(",", "")) for x in player.groups()) != (len(code), shapes):
-        stale.append("performance.md reads the player as %s, and it assembles to %d bytes, %d"
-                     " of them the counted shapes" % (player and player.groups(), len(code), shapes))
-    marker = re.search(r"a period ([\d,]+) more than the row's, which the kit's `envelope` tune"
-                       r" does on its first source's last two rows, ([\d,]+) and then ([\d,]+),"
-                       r" its ([\d,]+) with the marker", said)
+    if not (DEFER or MAP):
+        label = "PC-relative" if PCREL else "Absolute"
+        actual = numbers(section, "Build (bytes)", label)
+        if actual != (wide_size, marked_size, len(code), shapes):
+            stale.append("handler and player sizes for " + label)
+    marker = numbers(section, "Envelope period", "First source")
     work = tempfile.mkdtemp(prefix="ymxr68")
     with open(os.path.join(kit, ENVELOPE_TUNES[0]), "rb") as f:
         tune = Tune(bind(f.read(), work), work)
@@ -6906,9 +6825,8 @@ def counted_read(code, symbols, cycles_of, general):
     periods = [columns[0][r] | columns[1][r] << 8 for r in range(R)]
     # the marker is bit 7 of R12, the high byte: 1 << 15 of the period
     counted = (1 << 15, periods[-2], periods[-1], periods[-1] - (1 << 15))
-    if not marker or tuple(int(x.replace(",", "")) for x in marker.groups()) != counted:
-        stale.append("performance.md reads the envelope tune's marker as %s, and the tune has %s"
-                     % (marker and marker.groups(), counted))
+    if marker != counted:
+        stale.append("envelope marker %s, expected %s" % (marker, counted))
     return stale
 
 
@@ -6991,9 +6909,7 @@ def instructions(module, code, at, n, to=None):
 
 
 def span(values, comma=","):
-    """A set of cycle counts as performance.md writes it: one figure, or
-    the least to the most, a figure of 1,000 or more with its comma in
-    prose and without it in a table (comma "")."""
+    """Format one count or a range with a configurable thousands separator."""
     low, high = format(min(values), comma), format(max(values), comma)
     return low if low == high else "%s to %s" % (low, high)
 
@@ -7006,7 +6922,7 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     plus ordinary-fixture overhead on the lookup core. general contains
     ordinary-fixture tick counts by kind.
     """
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     stale = []
 
     def section(heading, then):
@@ -7017,18 +6933,6 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     ticks_at = section("## A tick through a transformation", "## A remap at the frame")
     frame_at = section("## A remap at the frame", "## The cost of 34 columns")
     cost_at = section("## The cost of 34 columns", "## A counted tick of two columns")
-
-    def reads(said, claim, *want):
-        """One sentence against the figures measured, a figure of 1,000
-        or more with its comma."""
-        m = re.search(claim, " ".join(said.split()))
-        if not m:
-            stale.append("performance.md has no \"%s\"" % claim)
-            return
-        if not near(tuple(g.replace(",", "") for g in m.groups()),
-                    tuple(str(w).replace(",", "") for w in want)):
-            stale.append("performance.md reads %s where the rig counts %s"
-                         % (m.groups(), tuple(str(w) for w in want)))
 
     played, widths, spans_of = [], set(), {}
     for title, at, kinds in mapped_tunes():
@@ -7071,9 +6975,7 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     if unread:
         stale.append("performance.md has no row for the ticks %s" % unread)
     # each against the identity's tick of its shape
-    more = re.search(r"Each figure is the tick of the identity's handler of that shape and (\d+)"
-                     r" cycles, and (\d+) when a source stops",
-                     " ".join(ticks_at.split()))
+    more = numbers(ticks_at, "Lookup overhead", "Extra cycles")
     paired = Counter()
     for kind, spent in sorted(ticked.items()):
         base = kind[len("mapped "):]
@@ -7083,13 +6985,13 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         loops = " loop" in kind
         # a stop branches to the effect's halt through the instance's
         # bra.w after its loop, which the loop word reaches
-        want = more and int(more.group(2 if "stop" in base.split() else 1))
+        want = more[1 if "stop" in base.split() else 0]
         if len(spent) != 1 or len(identity[base]) != 1 or \
                 next(iter(spent)) - next(iter(identity[base])) != want:
             stale.append("the tick %s is %s through a transformation and %s through the identity,"
                          " not %s more" % (base, sorted(spent), sorted(identity[base]), want))
         paired["loop" if loops else "stop" if " stop" in kind else "on"] += 1
-    if not more or set(paired) != {"on", "loop", "stop"}:
+    if set(paired) != {"on", "loop", "stop"}:
         stale.append("performance.md's ticks through a transformation are read against the"
                      " identity's on %s" % dict(paired))
     # the 24 in its parts, on the builds that read the row through the
@@ -7103,19 +7005,18 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         page = instructions(cycles_of, built_[0], built_[1]["ymxr_lk0_ptr"] + key[1], 1)[0]
         parts[pcrel] = (key[0], page, instructions(cycles_of, built_[0],
                                                    built_[1]["ymxr_tick0_row"] + 6, 1)[0])
-    if more and any(key + page - read != int(more.group(1)) for key, page, read in parts.values()):
+    if any(key + page - read != more[0] for key, page, read in parts.values()):
         stale.append("the key's write, the page read and the identity's read are %s, not %s more"
-                     % (parts, more.group(1)))
+                     % (parts, more[0]))
     key, page, read = parts[False]
-    reads(ticks_at, r"on the absolute build the key's write is (\d+) cycles, and the page read"
-                    r" through the program counter, (\d+), is (\d+) less than the identity's"
-                    r" read of an absolute address, (\d+)\.", key, page, read - page, read)
-    reads(ticks_at, r"As it is and lean, the (\d+) is the key's write", parts[True][0])
+    compare_row(stale, ticks_at, "Lookup read", "Absolute", key, page, read - page, read)
+    if not near(more[0], parts[True][0]):
+        stale.append("lookup overhead differs from the key write")
     if parts[True][1] != parts[True][2]:
         stale.append("the page read and the identity's read through the program counter are %s"
                      % (parts[True],))
-    reads(ticks_at, r"Every lookup kind, on the (\w+) builds the rig counts",
-          WORDS[len({(True, False), (True, True), (False, False)})])
+    if any(len(row) != 4 for row in table_rows(ticks_at, "tick through a transformation")):
+        stale.append("expected three lookup builds")
     for kind in ("square", "square alone", "one", "one alone"):
         if "mapped " + kind in ticked and ticked["mapped " + kind] != identity.get(kind):
             stale.append("a %s through a transformation ticks at %s, and through the identity at"
@@ -7123,30 +7024,27 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     def one(kind, within=ticked):
         spent = within.get(kind, set())
         return next(iter(spent)) if len(spent) == 1 else None
-    reads(ticks_at, r"The counted instance of one column costs (\d+) cycles a row more than the"
-                    r" general one", (one("mapped counted on") or 0) - (one("mapped on") or 0))
-    rate = re.search(r"A source of ([\d,]+) rows a second through a transformation costs ([\d,]+)"
-                     r" cycles a frame more at (\d+) Hz", " ".join(ticks_at.split()))
-    if not rate or one("on", identity) is None or one("mapped on") is None:
-        stale.append("performance.md has no cost of a source a second through a transformation")
-    else:
-        rows, hz = int(rate.group(1).replace(",", "")), int(rate.group(3))
-        reads(ticks_at, r"A source of ([\d,]+) rows a second through a transformation costs"
-                        r" ([\d,]+) cycles a frame more at (\d+) Hz",
-              rows, int(rows / float(hz) * (one("mapped on") - one("on", identity))), hz)
+    if not near(more[2], (one("mapped counted on") or 0) - (one("mapped on") or 0)):
+        stale.append("one-column counted overhead")
+    rows, extra, hz = numbers(ticks_at, "Mapped example", "One source")
+    if one("on", identity) is None or one("mapped on") is None or not hz:
+        stale.append("missing tick or rate for mapped example")
+    elif not near(extra, int(rows / float(hz) * (one("mapped on") - one("on", identity)))):
+        stale.append("mapped example cycles per frame")
     if not PCREL or LEAN or DEFER:
         # the row's read and the frame are the player as it is
         return stale
 
     # a page: the 256 bytes a key reaches, since the key is a byte
-    reads(ticks_at, r"The high byte selects a page of (\d+)\s+bytes", 256)
+    assert numbers(frame_at, "Lookup storage", "Bytes")[3] == 256
     # the row's read: the general handler's and its lookup instance's,
     # and the two for comparison, each with the marker's branch
     module = cycles_of
     through = instructions(module, code, symbols["ymxr_tick0_row"] + 6, 2)
     looked = instructions(module, code, symbols["ymxr_lk0_ptr"], 3)
     handler = one("on", identity)
-    reads(ticks_at, r"The key's write costs (\d+) cycles a tick", looked[0] - through[0])
+    if not near(more[0], looked[0] - through[0]):
+        stale.append("mapped read overhead")
     for row, read, whole in (
             ("through the identity", through, handler),
             ("through a transformation", looked, one("mapped on")),
@@ -7207,33 +7105,26 @@ def mapped_read(code, symbols, cycles_of, general, plays):
             values |= steps.get(key, set())
         return span(values) if values else None
     others = sorted({shape for _, shape in steps if shape not in MAPPED_SHAPES + (None,)})
-    reads(frame_at, r"A start at the running source's row, with bit 5 of the control column clear,"
-                    r" reads that row as well, and on one column its remainder by R of the source"
-                    r" \(SPEC.md 1.8.4\): ([\d,]+(?: to [\d,]+)?) cycles on one column, and"
-                    r" ([\d,]+(?: to [\d,]+)?) on a square",
-          spans(("start, the place kept", "lk")), spans(("start, the place kept", "square")))
-    reads(frame_at, r"A remap on a stopped timer sets the kept mapping alone, ([\d,]+(?: to"
-                    r" [\d,]+)?) cycles", spans(("stopped", None)))
-    reads(frame_at, r"a start at row 0 is ([\d,]+(?: to [\d,]+)?) cycles on them, a remap between"
-                    r" two transformations ([\d,]+(?: to [\d,]+)?), from the identity ([\d,]+(?:"
-                    r" to [\d,]+)?) and to the identity ([\d,]+(?: to [\d,]+)?)\.",
-          *(spans(*[(what, shape) for shape in others])
-            for what in ("start", "switch", "from the identity", "to the identity")))
+    compare_row(stale, frame_at, "Running start", "Keep place",
+                spans(("start, the place kept", "lk")), spans(("start, the place kept", "square")))
+    compare_row(stale, frame_at, "Remap operation", "Stopped timer", spans(("stopped", None)))
+    compare_row(stale, frame_at, "Source", "Counted or multiple columns",
+                *(spans(*[(what, shape) for shape in others])
+                  for what in ("start", "switch", "from the identity", "to the identity")))
     # every page in the list: no remap fills a page of the fallback
     if pages.get("fill") or pages.get("filled"):
         stale.append("a remap fills a page at the frame: %s" % sorted(pages))
-    reads(frame_at, r"A remap from the identity selects its page in a separate routine,"
-                    r" ([\d,]+(?: to [\d,]+)?) cycles", span(pages.get("found", {0})))
+    compare_row(stale, frame_at, "Remap operation", "Select page from identity",
+                span(pages.get("found", {0})))
     # the cache, the last bytes of the record (68k/player/equates.S,
     # FX_LBYTE)
     deferred = build([d for d in DEFINES if d != DEFER_ON] + [DEFER_ON])[1]
-    reads(frame_at, r"in the last (\d+) bytes of the effect's record, which is (\d+) bytes, and"
-                    r" (\d+) with the deferred start in",
-          symbols["FX_SIZE"] - symbols["FX_LBYTE"], symbols["FX_SIZE"], deferred["FX_SIZE"])
+    compare_row(stale, frame_at, "Lookup storage", "Bytes",
+                symbols["FX_SIZE"] - symbols["FX_LBYTE"], symbols["FX_SIZE"], deferred["FX_SIZE"], 256, cycles=())
     if deferred["FX_SIZE"] - deferred["FX_LBYTE"] != symbols["FX_SIZE"] - symbols["FX_LBYTE"]:
         stale.append("the cache is %d bytes of the record with the deferred start in"
                      % (deferred["FX_SIZE"] - deferred["FX_LBYTE"]))
-    reads(frame_at, r"changes one page byte atomically, (\d+) cycles", span(switched or {0}))
+    compare_row(stale, frame_at, "Remap operation", "Atomic page change", span(switched or {0}))
     # a start at row 0 of a marked source of one column from the effect's
     # start in the frame code to its rate: through the identity, and
     # through a transformation in a frame that starts it alone, the page
@@ -7247,47 +7138,45 @@ def mapped_read(code, symbols, cycles_of, general, plays):
                 elif [what for _, what, shape in events] == ["start"] \
                         and events[0][2] == "lk" and not filled:
                     looked.add(n)
-    reads(frame_at, r"Through the identity, a start at row 0 of a marked source of one column"
-                    r" costs ([\d,]+(?: to [\d,]+)?) cycles from the effect's start in the frame"
-                    r" code to its rate, and through a transformation, the page found,"
-                    r" ([\d,]+(?: to [\d,]+)?)\.", span(ident or {0}), span(looked or {0}))
+    compare_row(stale, frame_at, "Start at row 0", "Marked column",
+                span(ident or {0}), span(looked or {0}))
     three = moves.get("lb", set()) | moves.get("lv", set())
     every = set().union(*moves.values()) if moves else {0}
     if moves.get("lk") != {min(every)} or three != {max(every)}:
         stale.append("the moves between the identity and a transformation are %s" % moves)
-    reads(frame_at, r"between handlers: ([\d,]+) cycles on one column to ([\d,]+) on three",
-          span(moves.get("lk", {0})), span(three or {0}))
+    compare_row(stale, frame_at, "Remap operation", "Move one column", span(moves.get("lk", {0})))
+    compare_row(stale, frame_at, "Remap operation", "Move three columns", span(three or {0}))
     # the copy table: a row a fill kind and a count of entries, the copies
     # init makes (INIT_COPIES)
     copies = {key: set(v) for key, v in INIT_COPIES.items()}
     kind, listed = None, set()
-    for m in re.finditer(r"^\| ([^|]+?) \| (\d+) \| ([\d,]+) \|$", frame_at, re.M):
+    for label, entries, cycles in table_rows(frame_at, "the copy"):
         kind = {"entry k at k": 0, "the same": kind}.get(
-            m.group(1), 1 if m.group(1).startswith("a marked column") else
-            2 if m.group(1).startswith("a counted source on `setR7`") else None)
-        key = (kind, int(m.group(2)))
+            label, 1 if label.startswith("a marked column") else
+            2 if label.startswith("a counted source on `setR7`") else None)
+        key = (kind, int(entries))
         listed.add(key)
         # the mirror's second write and the ports' first, out of the copy
         # (ymxr_fill): move.l d1,d16(a4) after a move.l to (a4)+, and lea
         # d16(a4),a4
         fill = code[symbols["ymxr_fill"]:symbols["ymxr_runrow"]]
-        at = re.search(r"at k \+ (\d+)", m.group(1))
-        if m.group(1) != "the same" and kind in (1, 2) and (not at or int(at.group(1)) != (
+        at = re.search(r"at k \+ (\d+)", label)
+        if label != "the same" and kind in (1, 2) and (not at or int(at.group(1)) != (
                 struct.unpack(">h", fill[fill.index(b"\x29\x41") + 2:][:2])[0] + 4 if kind == 1
                 else struct.unpack(">h", fill[fill.index(b"\x49\xec") + 2:][:2])[0])):
             stale.append("performance.md reads the copy %s at an offset ymxr_fill does not write"
-                         % m.group(1))
-        if not near(int(m.group(3).replace(",", "")), copies.get(key, set())):
+                         % label)
+        if not near(int(cycles.replace(",", "")), copies.get(key, set())):
             stale.append("performance.md reads the copy %s of %s entries as %s, and the rig counts"
-                         " %s" % (m.group(1), m.group(2), m.group(3), copies.get(key)))
+                         " %s" % (label, entries, cycles, copies.get(key)))
     # init copies every page of a list, so the rig counts more sizes than
     # the table has rows, and each row is a size it counts
     if not listed <= set(copies):
         stale.append("performance.md's copies are %s, and the rig counts %s"
                      % (sorted(listed, key=str), sorted(copies)))
-    reads(frame_at, r"So the routines of a volume's remap between two transformations, a marked"
-                    r" source of one column, cost ([\d,]+(?: to [\d,]+)?) cycles",
-          span(totals.get(("switch", "lk", ()), {0})))
+    routine = doc_row(frame_at, "the row", "a remap between two transformations")[0]
+    if not near(routine, span(totals.get(("switch", "lk", ()), {0}))):
+        stale.append("volume remap with a prefilled page")
     # a volume's change through copies, on the cores without the lookup:
     # each start of COPY_ROWS from _now and from _unset to _rate, without
     # the deferred start and with it; and through a transformation on this
@@ -7304,41 +7193,25 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     fade = next((lookups for title, _, _, lookups, _ in played if title == FADE), [])
     remapped = {n for f, i, at, n in spans_of.get(FADE, ())
                 if at == "unset" and fade[f][0] == [(0, "switch", "lk")] and not fade[f][2]}
-    reads(frame_at, r"Without the lookup a source at several volumes is a separate copy at each, and"
-                    r" a change of volume is a start of another copy at the running source's row\. On"
-                    r" a marked source of one column, the copy as long as the running one, with the"
-                    r" timer running and bits 6 and 5 of the control column clear, that start costs"
-                    r" ([\d,]+(?: to [\d,]+)?) cycles from the effect's start in the frame code to its"
-                    r" rate, and ([\d,]+(?: to [\d,]+)?) with the deferred start in, where the start"
-                    r" reads the running handler through the vector\.",
-          *(span(values or {0}) for values in now_))
+    compare_row(stale, frame_at, "Start point", "Effect start",
+                *(span(values or {0}) for values in now_), "-", "-")
     less = (next(iter(unset_[0])) - next(iter(remapped))
             if len(unset_[0]) == 1 and len(remapped) == 1 else None)
-    reads(frame_at, r"On one span, from effect 0's branch on the set bit of its source column to its"
-                    r" rate, the copy's start costs ([\d,]+(?: to [\d,]+)?) cycles, and ([\d,]+(?: to"
-                    r" [\d,]+)?) with the deferred start in, and a remap between two transformations,"
-                    r" its page found and the timer running, ([\d,]+(?: to [\d,]+)?) on the core with"
-                    r" the lookup: a change of volume through a transformation costs ([\d,]+) cycles"
-                    r" less there than a change of copy\.",
-          span(unset_[0] or {0}), span(unset_[1] or {0}), span(remapped or {0}), less)
-    reads(frame_at, r"Beyond that span the core with the lookup costs more at the head of each effect,"
-                    r" in the table below, and on each tick \(A tick through a transformation\)\.")
-    # a page outside the area, copied at the frame (fallback_fills): a row
-    # a start or a remap and a count of entries, the only table of five
-    # columns in the section
+    compare_row(stale, frame_at, "Start point", "Effect 0 source test",
+                span(unset_[0] or {0}), span(unset_[1] or {0}), span(remapped or {0}), less)
+    # Restrict the fallback check to the table with the copy and remainder.
     fills = fallback_fills(code, symbols, cycles_of)
     what, listed = None, set()
-    for m in re.finditer(r"^\| ([^|]+?) \| (\d+) \| ([^|]+?) \| ([^|]+?) \| ([^|]+?) \|$",
-                         frame_at, re.M):
-        what = what if m.group(1) == "the same" else dict(MAPPED_STEPS).get(m.group(1))
-        key = (what, "lk", (1, int(m.group(2))))
+    for row in table_rows(frame_at, "Fallback"):
+        what = what if row[0] == "the same" else dict(MAPPED_STEPS).get(row[0])
+        key = (what, "lk", (1, int(row[1])))
         listed.add(key)
         got = fills.get(key, set())
         counted_ = tuple(span(values, "") for values in (
             {r for r, _ in got}, {c for _, c in got}, {r - c for r, c in got})) if got else None
-        if m.groups()[2:] != counted_:
+        if row[2:] != counted_:
             stale.append("performance.md reads the fill of %s at the frame as %s, and the rig"
-                         " counts %s" % (key, m.groups()[2:], counted_))
+                         " counts %s" % (key, row[2:], counted_))
     if listed != set(fills):
         stale.append("performance.md's fills at the frame are %s, and the rig counts %s"
                      % (sorted(listed, key=str), sorted(fills, key=str)))
@@ -7346,15 +7219,8 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         if {c for _, c in got} != INIT_COPIES.get(key[2]):
             stale.append("the copy of %s at the frame is %s, and init's %s"
                          % (key, sorted(c for _, c in got), INIT_COPIES.get(key[2])))
-    reads(frame_at, r"The copy costs what init's copy of as many entries in the same form costs in the"
-                    r" table above, and the rest is the routines less the copy\.")
-    # a marked source of one column: the mirror form, and the general
-    # lookup kind
-    reads(frame_at, r"With that copy, the routines of a start and a remap of a (\w+) source of one"
-                    r" (\w+) cost, from the remap's first instruction in the frame code to the branch"
-                    r" it ends at, or from the start's first instruction to its return:",
-          "marked" if {kind for _, _, (kind, _) in fills} == {1} else None,
-          "column" if {shape for _, shape, _ in fills} == {"lk"} else None)
+    if {kind for _, _, (kind, _) in fills} != {1} or {shape for _, shape, _ in fills} != {"lk"}:
+        stale.append("expected marked single-column fallback fills")
     # Measure version 9 frame overhead with and without lookup support.
     # Rows without a start or place reset use the effect-head path;
     # other rows use their V9_PATHS label.
@@ -7392,61 +7258,46 @@ def mapped_read(code, symbols, cycles_of, general, plays):
             stale.append("the heads of the mapping columns of a fixture are not %s" % path(None))
         now = symbols["ymxr_tick0_now"]
         aimed = now + 2 + struct.unpack(">h", patched[now + 2:now + 4])[0]
-        reads(frame_at, r"a start runs the branch init aims at the start through the identity,"
-                        r" (\d+) cycles", instructions(module, patched, now, 1, to=aimed)[0])
+        branch = numbers(frame_at, "a path of the frame", "a start at row 0")[0]
+        if not near(branch, instructions(module, patched, now, 1, to=aimed)[0]):
+            stale.append("identity start branch")
         if aimed != symbols["ymxr_tick0_start"] or path("start") != \
                 instructions(module, patched, now, 1, to=aimed)[0]:
             stale.append("init aims a start of a tune that maps no value at %x, not at _start"
                          % aimed)
     vector = (path("start kept") or 0) - (path("start") or 0)
-    reads(frame_at, r"read the running handler through the vector, (\d+) cycles", vector)
+    compare_row(stale, frame_at, "a path of the frame", "a place's reset", vector)
     if path("reset") != vector:
         stale.append("a place's reset is %s more, and a start at the running row %d"
                      % (path("reset"), vector))
     record = (symbols["FX_SIZE"], plain[1]["FX_SIZE"])
     times = (path("wide start") or 0) - (path("start") or 0)
-    reads(frame_at, r"multiplies by the size of the effect's record, (\d+) bytes where it is"
-                    r" (\d+), (\d+) cycles more", record[0], record[1], times)
+    compare_row(stale, frame_at, "Effect record", "Start offset", *record, times, cycles=(2,))
     # mulu is 38 cycles and 2 a bit set of its source (the 68000's manual)
     if times != 2 * (bin(record[0]).count("1") - bin(record[1]).count("1")):
         stale.append("a start of several columns is %d more than a start, not its multiply's" % times)
     level = (path("square start") or 0) - (path("start") or 0)
-    reads(frame_at, r"A square's start writes row 0's level into the effect's record, (\d+)"
-                    r" cycles, and its place's reset then writes it in one move, (\d+) cycles less",
-          level, -(path("square reset") or 0))
+    compare_row(stale, frame_at, "Square level", "Row 0", level, -(path("square reset") or 0))
     if path("square start kept") != level + path("start kept"):
         stale.append("a square's start at the running row is %s, not %d"
                      % (path("square start kept"), level + path("start kept")))
-    reads(frame_at, r"on the default build with the rig's (\w+) version 9 fixtures",
-          WORDS[len(v9_tunes())])
     more_on = [got[1] - said[1] for said, got, _, _, _ in plays.values()]
     more_at = [got[2] - said[2] for said, got, _, _, _ in plays.values()]
-    reads(frame_at, r"Over the (\w+) fixtures, the play call counts ([\d,]+) to ([\d,]+) cycles more"
-                    r" on average on this core than the table of The play call, and ([\d,]+) to"
-                    r" ([\d,]+) more at most",
-          WORDS.get(len(plays), len(plays)), min(more_on or [0]), max(more_on or [0]),
-          min(more_at or [0]), max(more_at or [0]))
+    compare_row(stale, frame_at, "Lookup core", "Version 9", len(v9_tunes()), len(plays),
+                span(more_on or [0]), span(more_at or [0]), cycles=(2, 3))
 
     # Verify version 10 column count, period, unit and worst frame cost,
     # including and excluding lookup routines.
-    if len(widths) != 1 or len(narrow) != 1:
-        stale.append("the tunes are of %s columns and of %s" % (sorted(widths), sorted(narrow)))
+    fixtures = {width for _, _, _, effects, width in plays.values() if not effects & 0x20}
+    periods = {period for _, _, _, _, period in played}
+    if len(widths) != 1 or len(narrow) != 1 or fixtures != narrow or len(periods) != 1:
+        stale.append("inconsistent mapping widths or periods")
     else:
         wide_, narrow_ = next(iter(widths)), next(iter(narrow))
-        reads(cost_at, r"Version 10 adds (\w+) mapping columns to version 9's (\w+)",
-              WORDS[wide_ - narrow_], WORDS[narrow_])
-    fixtures = {width for _, _, _, effects, width in plays.values() if not effects & 0x20}
-    reads(cost_at, r"The (\w+) dump fixtures use identity and retain (\w+) columns",
-          WORDS.get(len(plays), len(plays)) if len(fixtures) == 1 else None,
-          WORDS.get(next(iter(fixtures)), fixtures) if len(fixtures) == 1 else None)
-    periods = {period for _, _, _, _, period in played}
-    if len(periods) != 1:
-        stale.append("the tunes through a transformation pack at %s" % sorted(periods))
-    else:
-        P, k = next(iter(periods))
-        reads(cost_at, r"pack at unit (\d+) with a period of ([\w-]+) rows: ([\w-]+) units"
-                       r" per refill, against (\w+) for thirty columns",
-              k, WORDS.get(P, P), WORDS.get(P // k, P // k), WORDS[30 // k])
+        period, k = next(iter(periods))
+        compare_row(stale, cost_at, "Format", "Version 9", narrow_, "-", k, narrow_, narrow_ // k, cycles=())
+        compare_row(stale, cost_at, "Format", "Version 10",
+                    narrow_, wide_ - narrow_, k, period, period // k, cycles=())
     budget = re.search(r"A play call costs at most ([\d,]+) cycles",
                        " ".join(open(os.path.join(ROOT, "doc", "requirements.md")).read().split()))
     budget = int(budget.group(1).replace(",", "")) if budget else 0
@@ -7466,8 +7317,6 @@ def mapped_read(code, symbols, cycles_of, general, plays):
                          % (title, apart))
         if max(cost) > budget:
             over.append(title)
-    reads(cost_at, r"Of the (\d+), (\w+) pass(?:es)? R4\.5's ([\d,]+)", len(played),
-          WORDS.get(len(over), len(over)), budget)
     costliest = sorted((max(cost), title) for title, cost, _, _, _ in played)
     for title, cost, _, lookups, _ in played:
         if title not in over:
@@ -7489,10 +7338,8 @@ def mapped_read(code, symbols, cycles_of, general, plays):
     remapped = next((frame for frame in frames if len(frame[0]) == 4
                      and all(what == "switch" for _, what, _ in frame[0])), ([], {}, []))
     shapes = {shape for _, what, shape in begun[0] if what == "start"}
-    reads(cost_at, r"The costliest starts (\w+) counted sources, and its frame that remaps the"
-                   r" (\w+) to another transformation costs ([\d,]+)",
-          WORDS.get(len(begun[0])) if shapes == {"lc"} else shapes,
-          WORDS.get(len(remapped[0])), four)
+    compare_row(stale, cost_at, "Mapped calls", "Kit", len(played), len(over),
+                len(begun[0]) if shapes == {"lc"} else shapes, len(remapped[0]), four, cycles=(4,))
     return stale
 
 
@@ -7527,24 +7374,13 @@ def cut_read(code, symbols, cycles_of, general):
     three; a start under a cut and a recut at the frame (cut_events); and
     each tune's costliest call, whole and as R4.5 counts it, the routines
     of the lookup and of the cut apart."""
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     if "\n## A cut\n" not in text:
         return ["performance.md has no section on a cut"]
     section = text[text.index("\n## A cut\n") + 1:]
     if "\n## " in section:
         section = section[:section.index("\n## ")]
-    said = " ".join(section.split())
     stale = []
-
-    def reads(claim, *want):
-        m = re.search(claim, said)
-        if not m:
-            stale.append("performance.md's section on a cut has no \"%s\"" % claim)
-        elif not near(tuple(g.replace(",", "") for g in m.groups()),
-                      tuple(str(w).replace(",", "") for w in want)):
-            stale.append("performance.md reads %s on a cut where the rig counts %s"
-                         % (m.groups(), tuple(str(w) for w in want)))
-
     played, ticked, frames = [], {}, {}
     for title, at, deferred in cut_cases():
         if deferred:
@@ -7560,8 +7396,6 @@ def cut_read(code, symbols, cycles_of, general):
             if (label, what and what.startswith("recut")) in (("now", False), ("unset", True)):
                 frames.setdefault((what, shape), set()).add(n)
         played.append((title, result[2], result[5][8], cuts))
-    reads(r"The rig counts the figures below on the (\w+) tunes of its check of cuts that"
-          r" defer no start", WORDS.get(len(played), len(played)))
 
     def under(columns, then, mapped=False, alone=None):
         """The ticks under a cut of every shape of that many columns, on
@@ -7589,42 +7423,39 @@ def cut_read(code, symbols, cycles_of, general):
         elif all(len(one) == 1 for one in counted):
             more.setdefault("on" if then == "on" else "end", set()).add(
                 next(iter(counted[1])) - next(iter(counted[0])))
-    reads(r"The compare of the place with the last row's place costs (\d+) cycles a row"
-          r" written on each of the (\w+), and (\d+) at the end of a pass",
-          span(more.get("on", {0})), WORDS[len({columns for _, columns, _ in CUT_TICKS})],
-          span(more.get("end", {0})))
+    assert len({columns for _, columns, _ in CUT_TICKS}) == 3
+    compare_row(stale, section, "Tick cost", "Comparison overhead",
+                span(more.get("on", {0})), span(more.get("end", {0})))
     square = (ticked.get("cut a square on", set()), ticked.get("cut a square loop", set()))
     ones = sorted(kind for kind in ticked if kind.startswith(("cut one row", "cut mapped one row")))
     if ones:
         stale.append("a source of one row ticks the counted handler under a cut: %s" % ones)
-    reads(r"A square that a start or a recut puts under a cut of one of its rows runs the counted"
-          r" handler, and ticks at (\d+) and (\d+) in turn under its two rows after that, against"
-          r" (\d+) on its handler\. A recut to its two rows of a square on its handler, and every"
-          r" recut of a source of one row, leave that handler running\.",
-          span(square[0] or {0}), span(square[1] or {0}), span(general.get("square", {0})))
+    compare_row(stale, section, "Tick cost", "Square after one-row cut",
+                span(square[0] or {0}), span(square[1] or {0}))
+    plain = numbers(text.split("| tick | as it is | lean |")[0],
+                    "tick", "a square's two rows, no place stepped")[0]
+    if not near(plain, general.get("square", {0})):
+        stale.append("ordinary square tick")
     same = all(ticked.get("counted " + then) == ticked.get("cut counted one column " + then)
                and ticked.get("counted " + then) for then in ("on", "loop"))
     if not same:
         stale.append("a counted source ticks %s under cut 0 and %s under a cut" % (
             [ticked.get("counted " + then) for then in ("on", "loop")],
             [ticked.get("cut counted one column " + then) for then in ("on", "loop")]))
-    reads(r"A counted source runs the counted handler under cut 0 as well, and ticks at the"
-          r" same figures under a cut\.")
     looked = (under(1, "on", True), under(1, "loop", True))
-    reads(r"Through a transformation a tick under a cut costs (\d+) cycles more a row written"
-          r" and (\d+) more at the end of a pass, (\d+) and (\d+) on one column\.",
-          *([next(iter(looked[0])) - next(iter(under(1, "on"))),
-             next(iter(looked[1])) - next(iter(under(1, "loop"))),
-             next(iter(looked[0])), next(iter(looked[1]))]
-            if all(len(one) == 1 for one in looked + (under(1, "on"), under(1, "loop")))
-            else [looked]))
+    if all(len(one) == 1 for one in looked + (under(1, "on"), under(1, "loop"))):
+        write, loop = (next(iter(values)) for values in looked)
+        compare_row(stale, section, "Tick cost", "Mapping overhead",
+                    write - next(iter(under(1, "on"))), loop - next(iter(under(1, "loop"))))
+        compare_row(stale, section, "Tick cost", "Mapped column", write, loop)
+    else:
+        stale.append("missing or inconsistent one-column cut ticks")
     for columns, then in ((1, "on"), (1, "loop")):
         if under(columns, then, alone=True) and under(columns, then, alone=True) != \
                 under(columns, then, alone=False):
             stale.append("a tick under a cut %s costs %s on a tune of one effect and %s on"
                          " several" % (then, under(columns, then, alone=True),
                                        under(columns, then, alone=False)))
-    reads(r"so a tick under a cut costs the same on either \(A tick\)")
 
     # the frame: a start under a cut at row F and a recut on a running
     # timer, by the source's columns
@@ -7638,30 +7469,19 @@ def cut_read(code, symbols, cycles_of, general):
                          " counts %s" % (row, m and m.groups(), counted))
     kept = [set().union(*(frames.get(("start under a cut, the place kept", shape), set())
                           for shape in shapes)) or {0} for _, shapes in CUT_FRAMES[:2]]
-    reads(r"a start with the place kept reads the running row and its remainder by R as"
-          r" well, ([\d,]+(?: to [\d,]+)?) cycles on one column and ([\d,]+(?: to [\d,]+)?)"
-          r" on two\.", span(kept[0]), span(kept[1]))
-    reads(r"A recut that moves a source from another handler to the counted handler runs the"
-          r" path of one column through the identity on such a source, ([\d,]+(?: to"
-          r" [\d,]+)?) cycles, the path of several columns through the identity on a marked"
-          r" source of two or three columns, ([\d,]+(?: to [\d,]+)?) cycles on two and"
-          r" ([\d,]+(?: to [\d,]+)?) on three, and the general routine on every other,"
-          r" ([\d,]+(?: to [\d,]+)?) cycles on a square through a transformation\.",
-          span(set().union(*(frames.get(("recut, moved", shape), set())
-                             for shape in CUT_FRAMES[0][1])) or {0}),
-          span(frames.get(("recut, moved", "two columns"), {0})),
-          span(frames.get(("recut, moved", "three columns"), {0})),
-          span(frames.get(("recut, moved", "mapped a square"), {0})))
-    reads(r"A recut that leaves a square's or a one-row source's handler running sets the running"
-          r" cut alone: ([\d,]+(?: to [\d,]+)?) cycles on a square and ([\d,]+(?: to [\d,]+)?) on a"
-          r" source of one row\.",
-          span(frames.get(("recut, kept", "a square"), {0})),
-          span(frames.get(("recut, kept", "one row"), {0})))
-    reads(r"A recut on a stopped timer sets the kept cut alone, ([\d,]+(?: to [\d,]+)?)"
-          r" cycles\.", span(frames.get(("recut, stopped", "one column"), {0})))
-    reads(r"On the same span a start under cut 0 at row 0 of a marked source of one column"
-          r" costs ([\d,]+(?: to [\d,]+)?) cycles\.",
-          span(frames.get(("start under cut 0", "one column"), {0})))
+    compare_row(stale, section, "Operation", "Start with place kept", span(kept[0]), span(kept[1]), "-")
+    compare_row(stale, section, "Operation", "Recut to counted, identity",
+                span(set().union(*(frames.get(("recut, moved", shape), set())
+                                   for shape in CUT_FRAMES[0][1])) or {0}),
+                span(frames.get(("recut, moved", "two columns"), {0})),
+                span(frames.get(("recut, moved", "three columns"), {0})))
+    for label, key in (
+            ("Mapped square to counted", ("recut, moved", "mapped a square")),
+            ("Keep square handler", ("recut, kept", "a square")),
+            ("Keep one-row handler", ("recut, kept", "one row")),
+            ("Stopped timer", ("recut, stopped", "one column")),
+            ("Marked column at row 0 under cut 0", ("start under cut 0", "one column"))):
+        compare_row(stale, section, "Other operations", label, span(frames.get(key, {0})))
 
     # each tune's costliest call, whole and as R4.5 counts it, the routines
     # of the lookup and of the cut apart
@@ -7699,20 +7519,15 @@ def cut_read(code, symbols, cycles_of, general):
     if any(f for _, f, _ in whole) or len(starts) != 1:
         stale.append("the calls past R4.5 counted whole are at %s"
                      % [(cost, f, begun) for cost, f, begun in whole])
-    figures = [None] * 5
-    if len(whole) == 2:
-        (first, _, a), (second, _, b) = whole
-        figures = [first, WORDS.get(sum(1 for _, shape in a if shape.startswith("mapped "))),
-                   WORDS.get(sum(1 for what, _ in a if "under a cut" in what)),
-                   second, WORDS.get(sum(1 for what, shape in b
-                                         if "under a cut" in what and shape in wide))]
-    reads(r"Every call of the (\w+) is within R4\.5's ([\d,]+) as it counts them, the costliest"
-          r" at ([\d,]+)\. Counted whole, (\w+) pass(?:es)? it, each at its first row, which"
-          r" starts (\w+) sources: ([\d,]+) cycles, (\w+) through a transformation, (\w+) of"
-          r" them under a cut, and ([\d,]+), (\w+) of two and three columns under a cut\.",
-          WORDS.get(len(played)), budget, within if within <= budget else None,
-          WORDS.get(len(whole)), WORDS.get(next(iter(starts))) if len(starts) == 1 else starts,
-          *figures)
+    if within > budget or len(whole) != 2 or len(starts) != 1:
+        stale.append("cut call peaks or starts differ from the budget comparison")
+    else:
+        (_, _, a), (_, _, b) = whole
+        compare_row(stale, section, "Cut sample", "First rows by cost",
+                    len(played), len(whole), next(iter(starts)),
+                    sum(shape.startswith("mapped ") for _, shape in a),
+                    sum("under a cut" in what for what, _ in a),
+                    sum("under a cut" in what and shape in wide for what, shape in b), cycles=())
     return stale
 
 
@@ -7778,7 +7593,7 @@ def synced_read(general):
     written, the end of a pass and copy from frame, each at the sync
     lengths 1, 8 and 16, a pad of 64 cycles a step of the sync length
     between them (68k/player/ticks.S, TICKW)."""
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     if "\n## A tick of a target of a sync\n" not in text:
         return ["performance.md has no section on a tick of a target of a sync"]
     section = text[text.index("\n## A tick of a target of a sync\n") + 1:]
@@ -7816,16 +7631,15 @@ def start_read(symbols):
     starts on a target of a sync (START_COSTS), on the player as it is: the
     table of a start of a source's rows and of copy from frame on Timer A or
     B at the sync lengths 1, 8 and 16, the read of the voice's row aside,
-    the least over the cores; and its sentences on the wait from the
+    the least over the cores, and the table of waits from the
     select's write to write 1, the read, Timers C and D, the place's reset
     and a select the routine leaves to the site (68k/player/sync.S,
     ymxr_ssel)."""
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     if "\n## A sync at a start\n" not in text:
         return ["performance.md has no section on a sync at a start"]
     section = text[text.index("\n## A sync at a start\n") + 1:]
     section = section[:section.index("\n## ")] if "\n## " in section else section
-    prose = " ".join(section.split())
     starts = START_COSTS["starts"]
     stale = []
 
@@ -7866,17 +7680,13 @@ def start_read(symbols):
     empty = [name for name, values in parts.items() if not values]
     if empty:
         return stale + ["the kit makes no sync at a start that reads %s" % ", ".join(empty)]
-    said = {name: span(sorted(values)) for name, values in parts.items()}
-    for claim in ("%d cycles later on the ST's bus" % equate("SSTART_CYCLES", symbols),
-                  "the read of the voice's row is %(read)s cycles more" % said,
-                  "Timer C adds %(C)s cycles and Timer D %(D)s" % said,
-                  "the place's reset adds %(reset)s, and %(reset map)s with the lookup in"
-                  % said,
-                  "%(other)s cycles where the timer's handler is another, and %(counts)s"
-                  " where the timer counts" % said):
-        if claim not in prose:
-            stale.append("performance.md's section on a sync at a start does not read: "
-                         + claim)
+    for header, keys in (("Start overhead", ("read", "C", "D", "reset", "reset map")),
+                         ("Caller sets select", ("other", "counts"))):
+        expected = tuple(span(parts[key]) for key in keys)
+        if header == "Start overhead":
+            expected = (str(equate("SSTART_CYCLES", symbols)),) + expected
+        if doc_row(section, header, "Cycles") != expected:
+            stale.append("%s differs from %s" % (header, expected))
     return stale
 
 
@@ -7890,24 +7700,13 @@ def copy_read(code, symbols, cycles_of):
     read again or the mask kept apart, and the stubs that mark a row; a
     start at the frame by its target's columns; and each tune's costliest
     call, whole and as R4.5 counts it."""
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     if "\n## Copy from frame\n" not in text:
         return ["performance.md has no section on copy from frame"]
     section = text[text.index("\n## Copy from frame\n") + 1:]
     if "\n## " in section:
         section = section[:section.index("\n## ")]
-    said = " ".join(section.split())
     stale = []
-
-    def reads(claim, *want):
-        m = re.search(claim, said)
-        if not m:
-            stale.append("performance.md's section on copy from frame has no \"%s\"" % claim)
-        elif not near(tuple(g.replace(",", "") for g in m.groups()),
-                      tuple(str(w).replace(",", "") for w in want)):
-            stale.append("performance.md reads %s on copy from frame where the rig counts %s"
-                         % (m.groups(), tuple(str(w) for w in want)))
-
     ticked, starts, played = {}, {}, []
     steps, reread, kept, marks, aims, wrong = set(), {}, {}, set(), set(), []
     for title, at in copy_cases():
@@ -7949,10 +7748,6 @@ def copy_read(code, symbols, cycles_of):
     if wrong:
         stale.append("the frame reads the effects' records again on frames other than those a"
                      " row marks or an armed start: %s" % wrong[:4])
-    reads(r"The rig counts the figures below on the (\w+) tunes of its check of copy from"
-          r" frame, on the player as it is with the lookup in, and with the deferred start in"
-          r" as well on the (\w+) that defer a start\.",
-          WORDS.get(len(played)), WORDS.get(sum(1 for one in played if one[1])))
 
     # each tick, by its handler's columns, and the same path under a cut
     cut = text[text.index("\n## A cut\n"):] if "\n## A cut\n" in text else ""
@@ -7966,20 +7761,12 @@ def copy_read(code, symbols, cycles_of):
         if under:
             there = re.search(r"^\| %s \| \d+ \| (\d+) \|$" % re.escape(under), cut, re.M)
             alike = alike and bool(there) and near(int(there.group(1)), counted)
-    there = re.search(r"Through a transformation a tick under a cut costs \d+ cycles more a row"
-                      r" written and \d+ more at the end of a pass, \d+ and (\d+) on one"
-                      r" column\.", " ".join(cut.split()))
-    alike = alike and bool(there) and near(int(there.group(1)),
-                                           ticked.get("copy mapped 1 loop", set()))
+    mapped = numbers(cut, "Tick cost", "Mapped column")[1]
+    alike = alike and near(mapped, ticked.get("copy mapped 1 loop", set()))
     if not alike:
         stale.append("a tick of copy from frame costs %s, and a tick of the counted handler at"
                      " the end of a pass under a cut is another figure" % (
                          {kind: sorted(spent) for kind, spent in ticked.items()}))
-    reads(r"Through the identity a tick runs the handler of copy from frame of its timer, a"
-          r" `move\.l` of a register and its frame value a column, from the frame that aims the"
-          r" vector at it \(copy\.S, ymxr_cxon\), and the counted handler before that frame\. On"
-          r" the counted handler and on one column through a transformation, each figure is the"
-          r" counted handler's at the end of a pass under a cut \(A cut\)\.")
     left = sorted(kind for kind in ticked if not kind.endswith((" loop", " switch", " move")))
     if left:
         stale.append("a tick of copy from frame runs another path than the end of a pass or"
@@ -7988,21 +7775,13 @@ def copy_read(code, symbols, cycles_of):
 
     # the register steps of a frame against the frame's on the same rows,
     # the records read again or the mask kept, and the stubs that mark a row
-    figure = r"([\d,]+(?: to [\d,]+)?)"
-    reads(r"and the steps a register cost %s cycles more than the frame's steps on the same"
-          r" rows, which the rig counts by playing each tune again with the frame's steps and"
-          r" without a tick\." % figure, span(steps))
-    reads(r"The steps end in the test of one effect for its handler of copy from frame, and the"
-          r" aim of the effect's vector at it where the effect can run it, on a frame that reads"
-          r" no record \(copy\.S, ymxr_cxon\): %s cycles a frame\." % figure, span(aims))
-    reads(r"Such a read costs %s cycles, and %s with the deferred start in, by the effects whose"
-          r" timers count and the columns of their handlers\." % (figure, figure),
-          span(reread.get(False, {0})), span(reread.get(True, {0})))
-    reads(r"uses the mask the last read found: %s cycles, and %s with the deferred start in,"
-          r" where it tests each effect's pending start as well\." % (figure, figure),
-          span(kept.get(False, {0})), span(kept.get(True, {0})))
-    reads(r"A row marks the frame in a stub of each effect whose columns it sets"
-          r" \(ymxr_csome\), %s cycles," % figure, span({round(n) for n in marks} or {0}))
+    compare_row(stale, section, "Frame operation", "Extra register work", span(steps))
+    compare_row(stale, section, "Frame operation", "Test handler and set vector", span(aims))
+    compare_row(stale, section, "Frame operation", "Mark row and restore vector",
+                span({round(n) for n in marks} or {0}))
+    for label, counts in (("Read records", reread), ("Reuse mask", kept)):
+        compare_row(stale, section, "Frame mask", label,
+                    span(counts.get(False, {0})), span(counts.get(True, {0})))
 
     # a start at the frame, by the target's columns, on either player
     for columns, kind in (("one", "1"), ("two", "2"), ("three", "3")):
@@ -8011,13 +7790,8 @@ def copy_read(code, symbols, cycles_of):
         if not m or not near(m.groups(), counted):
             stale.append("performance.md reads a start of copy from frame on %s as %s, and the"
                          " rig counts %s" % (columns, m and m.groups(), counted))
-    begin = re.search(r"On the same span a start under cut 0 at row 0 of a marked source of one"
-                      r" column costs ([\d,]+) cycles\.", " ".join(cut.split()))
-    reads(r"On the same span a start under cut 0 at row 0 of a marked source of one column"
-          r" costs ([\d,]+) cycles \(A cut\)\. Through a transformation, on the player with"
-          r" the deferred start in, a start of one column costs ([\d,]+(?: to [\d,]+)?)"
-          r" cycles\.", begin.group(1) if begin else None,
-          span(starts.get((True, "mapped 1"), {0})))
+    compare_row(stale, section, "Mapped start", "One column",
+                span(starts.get((True, "mapped 1"), {0})))
     others = sorted(key for key in starts
                     if key[1] not in ("1", "2", "3") and key != (True, "mapped 1"))
     if others:
@@ -8042,13 +7816,11 @@ def copy_read(code, symbols, cycles_of):
     within = max(one[3] for one in played)
     past = [one for one in played if one[2] > budget]
     begun = {one[5] for one in past}
-    reads(r"Every call of the (\w+) is within R4\.5's ([\d,]+) as it counts them, the costliest"
-          r" at ([\d,]+)\. Counted whole, (\w+) pass(?:es)? it, each at its first row, which"
-          r" starts copy from frame on (\w+(?: or \w+)?) effects\.",
-          WORDS.get(len(played)), budget, within if within <= budget else None,
-          WORDS.get(len(past), str(len(past))),
-          " or ".join(WORDS.get(n, str(n)) for n in sorted(begun))
-          if all(one[4] == 0 for one in past) else None)
+    if within > budget or any(one[4] != 0 for one in past):
+        stale.append("copy from frame exceeds budget outside first-row starts")
+    compare_row(stale, section, "Copy sample", "First rows", len(played),
+                sum(bool(one[1]) for one in played), len(past),
+                " or ".join(map(str, sorted(begun))), cycles=())
     return stale
 
 
@@ -8157,20 +7929,14 @@ def refills(parts, tunes, code, symbols, dtx, whole=True):
     The document's figures are of the eleven fixtures, so the claims over
     the set are read back on a run of the set: `whole` says this is one.
     """
-    said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
+    text = read_doc()
     stale = []
 
-    def reads(claim, *want):
-        """One sentence of performance.md against the figures measured."""
-        m = re.search(claim, said)
-        if not m:
-            stale.append("performance.md has no \"%s\"" % claim)
-            return
-        got = tuple(str(w).replace(",", "").lower() for w in want)
-        if not near(tuple(g.replace(",", "").lower() for g in m.groups()), got):
-            stale.append("performance.md reads %s where the rig counts %s"
-                         % (str(m.groups()), str(got)))
-
+    def refill_cost(label, values):
+        if len(values) != 1:
+            stale.append("inconsistent %s costs %s" % (label, values))
+        else:
+            compare_row(stale, text, "Refill work", label, values[0])
     if whole:
         # A run shorter than a period refills each slot once, after the
         # seed, so its floor is read apart from the others. The period is
@@ -8178,61 +7944,53 @@ def refills(parts, tunes, code, symbols, dtx, whole=True):
         full = {stem: one for stem, one in parts.items() if one["frames"] >= one["period"]}
         replayed = sorted({one["outside"] for one in full.values() if one["replayed"]})
         fitting = sorted({one["outside"] for one in full.values() if not one["replayed"]})
-        reads(r"The advance spends ([\d,]+) cycles a refill outside the"
-              r" decoder,.*?; ([\d,]+) where a column fits the ring",
-              replayed[0] if len(replayed) == 1 else replayed,
-              fitting[0] if len(fitting) == 1 else fitting)
-        fits = sorted(stem for stem, one in parts.items() if not one["replayed"])
-        reads(r"(\w+) of the eleven tunes fits?:", WORDS.get(len(fits), len(fits)))
+        refill_cost("Refill outside decoder", replayed)
+        refill_cost("Loop fits ring", fitting)
+        fits = {stem for stem, one in parts.items() if not one["replayed"]}
+        if fits != {row[0] for row in table_rows(text, "Loop in ring")}:
+            stale.append("loops fitting the ring differ from %s" % sorted(fits))
         for stem in fits:
-            reads(r"%s, whose loop is (\w+)" % re.escape(stem),
-                  WORDS.get(parts[stem]["loop"], parts[stem]["loop"]))
+            compare_row(stale, text, "Loop in ring", stem, parts[stem]["loop"], cycles=())
         steps = sorted({one["outsides"][1] - one["outsides"][0]
                         for one in full.values() if len(one["outsides"]) > 1})
-        reads(r"A refill that ends at the ring's end costs ([\d,]+) more",
-              steps[0] if len(steps) == 1 else steps)
-        for stem, one in sorted(parts.items()):
+        refill_cost("Ring end surcharge", steps)
+        for stem, one in parts.items():
             if stem not in full:
-                reads(r"%s plays (\w+) frames,.*? and reads ([\d,]+)\." % re.escape(stem),
-                      WORDS.get(one["frames"], one["frames"]), one["outside"])
-        lives = sorted(one["live"] for one in parts.values())
-        reads(r"([\d,]+) to ([\d,]+) of the thirty columns are live", lives[0], lives[-1])
-        turns = sorted({one["turn"] for one in parts.values() if one["turn"]})
-        reads(r"A turn past the last slot costs the advance ([\d,]+) cycles",
-              turns[0] if len(turns) == 1 else turns)
+                compare_row(stale, text, "Short run", stem, one["frames"], one["outside"], cycles=(1,))
+        lives = [one["live"] for one in parts.values()]
+        compare_row(stale, text, "Across tunes", "Live columns", min(lives), max(lives), cycles=())
+        refill_cost("Idle turn", sorted({one["turn"] for one in parts.values() if one["turn"]}))
         # the three costs of a refill that parses no operation, over the set
         idles = Counter()
         for one in parts.values():
             idles.update(one["idles"])
         three = sorted(c for c, _ in idles.most_common(3))
         at_one = refill(tunes[0], code, symbols, dtx, "-k1")["idle"]
-        reads(r"([\d,]+) cycles inside the decoder where the match's source is"
-              r" after the ring's start, ([\d,]+) where it is before that"
-              r" start, and ([\d,]+) where it crosses that start.*?The ([\d,]+)"
-              r" and the ([\d,]+) above the first.*?A refill at unit 1 is"
-              r" ([\d,]+)\.", three[0], three[1], three[2], three[1] - three[0],
-              three[2] - three[0], at_one)
+        for label, value, delta in (
+                ("After ring start", three[0], "Baseline"),
+                ("Before ring start", three[1], three[1] - three[0]),
+                ("Across ring start", three[2], three[2] - three[0]),
+                ("Unit 1", at_one, "-")):
+            compare_row(stale, text, "Copy source", label, value, delta)
         slopes = sorted((one["slope"], stem) for stem, one in parts.items()
                         if one["slope"])
-        reads(r"about ([\d,]+) to ([\d,]+) an operation to parse",
-              round(slopes[0][0] / 10) * 10, round(slopes[-1][0] / 10) * 10)
-        reads(r"over every refill of a tune: ([\d,]+) on (.+?) and ([\d,]+)"
-              r" on (.+?)\. The endpoints",
-              round(slopes[0][0]), slopes[0][1],
-              round(slopes[-1][0]), slopes[-1][1])
+        compare_row(stale, text, "Refill work", "Short operation (approx.)",
+                    "%d to %d" % (round(slopes[0][0] / 10) * 10, round(slopes[-1][0] / 10) * 10))
+        compare_row(stale, text, "Across tunes", "Slope (cycles per operation)",
+                    round(slopes[0][0]), round(slopes[-1][0]))
+        if doc_row(text, "Across tunes", "Tune at slope limit") != (slopes[0][1], slopes[-1][1]):
+            stale.append("unexpected tunes at the slope limits")
         ends = sorted((one["heaviest"] - one["idle"]) / one["operations"]
                       for one in parts.values() if one["operations"] >= 10)
-        reads(r"read lower, ([\d,]+) to ([\d,]+):",
-              int(ends[0]), int(ends[-1]))
+        compare_row(stale, text, "Across tunes", "Endpoint estimate", int(ends[0]), int(ends[-1]))
     one = parts.get("Turrican - world 4-3")
     if one:
-        reads(r"refill a live column, (\w+) in thirty on Turrican - world 4-3",
-              WORDS.get(one["live"], one["live"]))
-        reads(r"the ([\d,]+) above and ([\d,]+) at its heaviest are ([\d,]+)"
-              r" over (\w+) operations, about ([\d,]+) each",
-              one["idle"], one["heaviest"], one["heaviest"] - one["idle"],
-              WORDS.get(one["operations"], one["operations"]),
-              int((one["heaviest"] - one["idle"]) / one["operations"]))
+        if numbers(text, "Measure", "Live turns")[1] != one["live"]:
+            stale.append("live turns on Turrican - world 4-3")
+        compare_row(stale, text, "Copy source", "After ring start", one["idle"], "Baseline")
+        extra = one["heaviest"] - one["idle"]
+        compare_row(stale, text, "Decoder", "Turrican - world 4-3",
+                    one["heaviest"], extra, one["operations"], int(extra / one["operations"]), cycles=(0, 1, 3))
     return stale
 
 
@@ -8975,22 +8733,15 @@ def clock():
     plain = (c5 * r6 - c6 * r5) / float(across)
     runs = "at 50 Hz %d ticks, %d rows, %d and %d cycles; at 60 Hz %d, %d, %d and %d" % (
         t5, r5, c5, w5, t6, r6, c6, w6)
-    said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
-    m = re.search(r"the handler runs (\d+) cycles a tick on average, its `rte` among them,"
-                  r" and at 60 Hz, a row every fourth, (\d+)\. The routine around the play"
-                  r" call, .*? runs (\d+) cycles a row", said)
-    assert m, "performance.md has no figures of the program's clock"
-    for what, reads, counted in (("a tick at 50 Hz", m.group(1), fifty),
-                                 ("a tick at 60 Hz", m.group(2), sixty),
-                                 ("the routine around the play call", m.group(3), around)):
+    text = read_doc()
+    _, save, plain_limits = doc_row(text, "Clock", "Timer stub")
+    for what, reads, counted in (("a tick at 50 Hz", doc_row(text, "Rate", "50 Hz")[2], fifty),
+                                 ("a tick at 60 Hz", doc_row(text, "Rate", "60 Hz")[2], sixty),
+                                 ("the routine around the play call", save, around)):
         assert abs(int(reads) - counted) < 1, \
             "performance.md reads %s cycles for %s, and the profiler counts %.2f (%s)" % (
                 reads, what, counted, runs)
-    n = re.search(r"a tick without a row at (\d+) or (\d+) cycles of the handler", said)
-    assert n, "performance.md has no tick without a row"
-    assert int(round(plain)) in (int(n.group(1)), int(n.group(2))), \
-        "performance.md reads %s or %s cycles for a tick without a row, and the two runs" \
-        " give %.2f (%s)" % (n.group(1), n.group(2), plain, runs)
+    assert round(plain) in tuple(map(int, plain_limits.split(" to "))), (plain_limits, plain, runs)
     return ("the program's clock over %d ticks at 50 Hz and %d at 60 Hz: %.2f cycles a tick"
             " and %.2f, %.2f around the play call, a tick without a row %.2f, as"
             " performance.md reads" % (t5, t6, fifty, sixty, around, plain))
@@ -9105,23 +8856,14 @@ def monitor_runs():
     monitor's paragraph. A run reads the table within the bounds the
     section names, since a tick's entry and rte fall inside a call or
     outside it by where the tick lands."""
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
-    said = " ".join(text.split())
-    run = re.search(r"each over a `VBLS=(\d+)` run: ([\d,]+) calls of YMX and ([\d,]+) of YMXR", said)
-    assert run, "performance.md names no run of YMXR's calls"
-    vbls, counted = int(run.group(1)), int(run.group(3).replace(",", ""))
-    first = re.search(r"these are the first ([\d,]+) calls", said)
-    assert first and int(first.group(1).replace(",", "")) == counted, \
-        "performance.md counts YMXR's calls two ways"
+    text = read_doc()
+    vbls, _, counted = numbers(text, "Run", "Hatari")
     # How near a run under another operating system, or another build of
     # Hatari, reads the table, measured under TOS 2.06: a single call within
     # a tick's entry and rte, which fall inside a call or outside it by
     # where the tick lands, and an average within the figure the section
     # names.
-    near_by = re.search(r"an average there reads within (\d+) cycles of the table and a single"
-                        r" call within (\d+)", said)
-    assert near_by, "performance.md names no bound on a run of another machine"
-    average_within, call_within = int(near_by.group(1)), int(near_by.group(2))
+    average_within, call_within = numbers(text, "Tolerance", "`-cost`")
     assert call_within == ENTRY, "performance.md bounds a call by %d, and a tick's entry and" \
         " rte are %d" % (call_within, ENTRY)
     stale, read = [], []
@@ -9135,25 +8877,19 @@ def monitor_runs():
             stale.append("performance.md reads %s for %s, and the run measures %s" % (
                 "/".join(row.groups()), tune, "/".join(str(x) for x in (average, near, most))))
         read.append("%s %d/%d/%d over the first %d of %d calls" % (tune, average, near, most, counted, made))
-    unit = re.search(r"the refill is thirty units, and a run of the same length reads ([\d,]+)"
-                     r" at most", said)
-    assert unit, "performance.md has no run of Synergy Credits at unit 1"
+    _, unit, peak = numbers(text, "Synergy Credits", "YMXR")
+    assert unit == 30, "unit 1 refill width"
     _, _, _, most = calls(os.path.join(ROOT, "ym", "test", "Synergy Credits.ym"), vbls, counted, unit=1)
-    if abs(most - int(unit.group(1).replace(",", ""))) > call_within:
-        stale.append("performance.md reads %s at most for Synergy Credits at unit 1, and the run"
-                     " measures %d" % (unit.group(1), most))
+    if abs(most - peak) > call_within:
+        stale.append("Synergy Credits at unit 1 lists %d, measured %d" % (peak, most))
     read.append("Synergy Credits at unit 1 %d at most" % most)
-    lands = re.search(r"Measured on %s over ([\d,]+) frames, the call's first register write"
-                      r" is at least ([\d,]+) cycles after the VBL" % FIRST_TUNE, said)
-    assert lands, "performance.md has no first write on " + FIRST_TUNE
-    frames = int(lands.group(1).replace(",", ""))
+    frames, earliest = numbers(text, "First write after VBL", FIRST_TUNE)
     got = first_writes(os.path.join(ROOT, "ym", "test", FIRST_TUNE + ".ym"), frames)
     # The least moves by the phase the VBL lands at against the instruction
     # it interrupts: a title one byte longer moved it 2 cycles. It reads
     # within one of the shifter's bus slots, 4 cycles.
-    if abs(min(got) - int(lands.group(2).replace(",", ""))) > 4:
-        stale.append("performance.md reads %s cycles to %s's first write at least, and the run"
-                     " measures %d" % (lands.group(2), FIRST_TUNE, min(got)))
+    if abs(min(got) - earliest) > 4:
+        stale.append("first write on %s lists %d, measured %d" % (FIRST_TUNE, earliest, min(got)))
     read.append("%s's first write at least %d cycles after the VBL over %d frames, %.0f on average"
                 % (FIRST_TUNE, min(got), frames, sum(got) / float(frames)))
     assert not stale, "\n".join(stale)
@@ -13723,18 +13459,13 @@ def pass_read(costs):
         path, "counts its passes" if counts else "branches past the add",
         "one effect" if alone else "two or more", ", ".join(map(str, sorted(spent))))
         for (path, counts, alone), spent in sorted(costs.items())]
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
-    said = " ".join(text.split())
-    m = re.search(r"A tick that ends a pass there costs (\d+) cycles more than in the core"
-                  r" without the ring, against (\d+) on an effect that counts its passes and"
-                  r" (\d+) in a tune of one effect; a halt (\d+) more, against (\d+); a"
-                  r" square's tick of row 1 (\d+) more, against (\d+); and a tick of copy"
-                  r" from frame (\d+) more, against (\d+)\. A deferred start runs on an effect"
-                  r" that counts its passes, and its tick costs (\d+) cycles more, the clear of"
-                  r" the count\.", said)
-    if not m:
-        return lines, ["performance.md has no figures of a tick that ends a pass"]
-    read = [int(g) for g in m.groups()]
+    text = read_doc()
+    header = "Extra cycles over unbuffered"
+    read = list(numbers(text, header, "Pass end"))
+    read.extend(numbers(text, "Special cases", "Pass end with one effect counting"))
+    for label in ("Halt", "Square row 1", "Copy from frame"):
+        read.extend(numbers(text, header, label))
+    read.extend(numbers(text, "Special cases", "Clear count on deferred start"))
     stale = []
     for name, spent, figure in (
             ("the tail past the add", of("tail", False), {read[0]}),
@@ -15662,16 +15393,12 @@ def split_runs(names):
                if re.match(r"-period\d+$", f)]
     core = " ".join((["-abs"] if not PCREL else []) + (["-defer"] if DEFER else [])
                     + (["-map"] if MAP else []) + periods) or "plain"
-    text = open(os.path.join(ROOT, "doc", "performance.md")).read()
+    text = read_doc()
     said = {}
-    # F as performance.md reads it, on the tunes of A buffered core
-    said_f = []
+    said_f = int(doc_row(text, "Split limit", "`-split`")[0])
     for heading in ("## A buffered core", "## A period multiple"):
         section = text[text.index(heading):]
         section = section[:section.find("\n## ", 5)]
-        if heading == "## A buffered core":
-            said_f = [int(n.replace(",", "")) for n in
-                      re.findall(r"([\d,]+) cycles on these tunes", re.sub(r"\s+", " ", section))]
         # a row of a buffered core's table: its core cell is plain or
         # the run's switches
         for row in re.findall(r"^\| ([^|]+) \| (plain|-[^|]+) \|((?: [\d,]+ \|){7})$",
@@ -15721,11 +15448,9 @@ def split_runs(names):
     f = min(fixed)
     print("F: %d cycles, the least over %d frames of %s without code and without a register"
           " write, the most %d" % (f, len(fixed), measured, max(fixed)))
-    if any((os.path.splitext(t[0])[0], core) in said for t in tunes):
-        for n in said_f:
-            if not near(n, f):
-                differ.append("F")
-                print("performance.md reads F as %d cycles, and the run counts %d" % (n, f))
+    if any((os.path.splitext(t[0])[0], core) in said for t in tunes) and not near(said_f, f):
+        differ.append("F")
+        print("performance.md lists F as %d cycles, measured %d" % (said_f, f))
     if NEAR is not None:
         print("G %d: the play call in %d frames with a test, %d cycles at most, %.0f on"
               " average" % (NEAR[0], len(tested), max(tested or [0]),
@@ -16187,7 +15912,7 @@ def main():
                     stale += period_read(stem, multiple, counted, where[7])
                 if fixtures and PCREL and not DEFER and not MAP and not where[5] & 0x20 \
                         and (not said or said[0] != counted[0] or not near(said[1:], counted[1:])):
-                    stale.append("performance.md says %s for %s, and the rig counts %s" % (
+                    stale.append("performance.md lists %s for %s, and the rig counts %s" % (
                         said, stem, counted))
                 # the table against 0.4.22: that release's call and this
                 # one's, on average and at most
@@ -16200,54 +15925,20 @@ def main():
                     stale.append("performance.md's table against 0.4.22 reads %s for %s, and the"
                                  " rig counts %d and %d" % (against and against.groups(), stem,
                                                             average, max(cost)))
-                # plan.md's closing figures, on the tune it names. No
-                # figure reached them: its call had moved twice and its
-                # ticks once,
-                # while performance.md's table beside them stayed fixed. The
-                # figures are the core the document reckons against, whose
-                # ticks drop the level and write an end of interrupt, so
-                # the lean core reads its ticks and not these. Every effect
-                # of this tune is a square, whose tick costs the same under
-                # both builds, so the three figures are under -abs too.
                 if stem == "Synergy Credits" and not LEAN and PCREL and DEFER and not MAP \
                         and multiple == 1 and documented:
                     # the play call of the build with the deferred start,
                     # against the build without it (A deferred start)
-                    perf_said = " ".join(open(os.path.join(ROOT, "doc", "performance.md"))
-                                         .read().split("## A deferred start")[1].split())
-                    with_it = re.search(
-                        r"the play call of Synergy Credits counts ([\d,]+) cycles on"
-                        r" average and ([\d,]+) at most", perf_said)
-                    if not with_it or not near(tuple(int(x.replace(",", ""))
-                                                     for x in with_it.groups()),
-                                               (average, max(cost))):
-                        stale.append("performance.md reads the play call of Synergy Credits"
-                                     " with the deferred start in as %s, and the rig counts"
-                                     " %d and %d" % (with_it and with_it.groups(), average,
-                                                    max(cost)))
+                    compare_row(stale, read_doc(), "Deferred build", stem, average, max(cost))
                 if stem == "Synergy Credits" and not LEAN and PCREL and not DEFER and not MAP \
                         and multiple == 1 and documented:
                     # the costliest frame, counted from the first as 1,
                     # which the section against YMX places past its run
-                    perf_said = " ".join(open(os.path.join(ROOT, "doc", "performance.md")).read().split())
-                    nth = re.search(r"Synergy Credits' costliest frame is its ([\d,]+)(?:st|nd|rd|th)",
-                                    perf_said)
-                    if not nth or int(nth.group(1).replace(",", "")) != where[0] + 1:
-                        stale.append("performance.md places Synergy Credits' costliest frame at %s,"
-                                     " and the rig counts frame %d" % (nth and nth.group(1), where[0] + 1))
-                    plan = " ".join(open(os.path.join(ROOT, "doc", "plan.md")).read().split())
-                    closing = re.search(
-                        r"Synergy Credits reads ([\d,]+) cycles a call against the"
-                        r" [\d,]+ this document opened at and ([\d,]+) cycles of"
-                        r" ticks against [\d,]+, so ([\d,]+) a frame", plan)
-                    if not closing:
-                        stale.append("plan.md has no closing figures for Synergy Credits")
-                    else:
-                        was = tuple(int(x.replace(",", "")) for x in closing.groups())
-                        got = (average, ticked, average + ticked)
-                        if not near(was, got):
-                            stale.append("plan.md says %s for Synergy Credits, and the"
-                                         " rig counts %s" % (was, got))
+                    nth = numbers(read_doc(), "Synergy Credits", "YMXR")[0]
+                    if nth != where[0] + 1:
+                        stale.append("Synergy Credits peak at frame %d, measured %d" % (nth, where[0] + 1))
+                    compare_row(stale, read_doc("plan"), "Synergy Credits", "After changes",
+                                average, ticked, average + ticked)
                 # A lean tick drops no interrupt level, so the row a tune of
                 # one effect runs is the row every other tune runs, and the
                 # five kinds read the lean table's second figure.
@@ -16327,16 +16018,14 @@ def main():
         # table of them
         stale += footprint_read(footprints)
     if calls and fixtures and PCREL and not LEAN:
-        # the prose of The play call and plan.md over the table's rows
+        # Summary tables for the eleven fixtures.
         stale += call_read(calls)
     if savings and fixtures and PCREL and not LEAN and not MAP:
         # a run over the eleven fixtures reads the section against YMX's
         # dense columns as the rig counts them
         stale += dense_read(savings, costs)
     if measured:
-        # The advance's parts of the same pass, and the sentences of
-        # performance.md that read them back: a run over the eleven fixtures
-        # reads every figure of The play call the table does not carry.
+        # Check the refill tables against the same pass.
         stale += refills(measured, tunes, code, symbols, cycles_of,
                          fixtures)
     assert not stale, "\n".join(sorted(set(stale)))
@@ -16574,92 +16263,61 @@ def sample_tick(walker):
     return kinds
 
 
-# A share spelled as a part: a sixth is one in six.
-PARTS = {2: "a half", 3: "a third", 4: "a quarter", 5: "a fifth", 6: "a sixth",
-         7: "a seventh", 8: "an eighth", 9: "a ninth", 10: "a tenth"}
-
-
 def plan_read(walker, tunes, parts):
     """plan.md against the rig: the groups a row leaves unset and the
     columns it sets, the costs of a column, a pair and the volume group,
     the three gates, the sample tick's parts, and, where the run counted a
     refill's parts, the operations of Turrican 2 - world completed 1's."""
-    text = open(os.path.join(ROOT, "doc", "plan.md")).read()
-    said = " ".join(text.split())
+    text = read_doc("plan")
     fig = plan_figures(walker, tunes)
     tune = fig["tunes"]
     stale = []
 
-    def read(pattern, counted, what):
-        m = re.search(pattern, said)
-        got = m and tuple(g.replace(",", "") if re.fullmatch(r"[\d,]+", g) else g
-                          for g in m.groups())
-        want = tuple(str(x) for x in counted)
-        if not near(got, want):
-            stale.append("plan.md reads %s as %s, and the rig counts %s" % (what, got, want))
-
+    groups = {r[0]: r[1:] for r in table_rows(text, "tune", "tone unset")}
+    net = {r[0]: r[1:] for r in table_rows(text, "tune", "rows with the volume unset")}
+    if set(groups) != set(tune) or set(net) != set(tune):
+        stale.append("plan.md fixture names")
     for name, v in tune.items():
-        read(r"\| %s \| (\d+)%% \| (\d+)%% \| (\d+)%% \| (\d+\.\d) \|" % re.escape(name),
-             ("%.0f" % v["no tone"], "%.0f" % v["no volume"], "%.0f" % v["no envelope"],
-              "%.1f" % v["columns"]), "the groups %s leaves unset" % name)
+        unset = tuple("%.0f%%" % v["no " + k] for k in ("tone", "volume", "envelope"))
+        if groups.get(name) != unset + ("%.1f" % v["columns"],):
+            stale.append("unset groups or write count on " + name)
+        change = round(v["net 13"])
+        expected = (unset[1], "%+d" % change if change > 0 else str(change))
+        actual = tuple(x.strip("*") for x in net.get(name, ()))
+        if not actual or actual[0] != expected[0] or not near(actual[1:], expected[1:]):
+            stale.append("column 13 gate on " + name)
     columns = sorted(v["columns"] for v in tune.values())
-    median = columns[len(columns) // 2]
-    read(r"a row sets (\d+\.\d) to (\d+\.\d) of the fourteen register columns, (\d+\.\d) on the"
-         r" median tune", ("%.1f" % columns[0], "%.1f" % columns[-1], "%.1f" % median),
-         "the columns a row sets")
-    read(r"unset on 40 per cent of the rows or more on (\w+) of the (\w+) and the envelope group"
-         r" on 62 per cent or more on (\w+);",
-         (WORDS[sum(1 for v in tune.values() if round(v["no volume"]) >= 40)], WORDS[len(tune)],
-          WORDS[sum(1 for v in tune.values() if round(v["no envelope"]) >= 62)]),
-         "the tunes whose groups go unset")
-    read(r"A column the row leaves unset costs (\d+) cycles and a tone pair (\d+)",
-         (fig["column"], fig["pair"]), "an unset column and pair")
-    read(r"What is left to gate is the volume group's three columns, (\d+) cycles",
-         (fig["volumes"],), "the volume group")
-    read(r"counts a gate that skips at (\d+) cycles and one that does not at (\d+)",
-         (fig["skip"], fig["run"]), "a gate")
-    for name, v in tune.items():
-        net = int(round(v["net 13"]))
-        read(r"\| %s \| (\d+)%% \| \**([-+]?\d+)\** \|" % re.escape(name),
-             ("%.0f" % v["no volume"], ("+%d" % net) if net > 0 else "%d" % net),
-             "the gate in column 13 on " + name)
+    compare_row(stale, text, "Rows by tune", "Registers set",
+                *("%.1f" % c for c in (columns[0], columns[len(columns) // 2], columns[-1])), cycles=())
+    for group, share in (("Volume", 40), ("Envelope", 62)):
+        count = sum(round(v["no " + group.lower()]) >= share for v in tune.values())
+        compare_row(stale, text, "Group", group, "%d%%" % share, count, cycles=())
+    compare_row(stale, text, "Register tests", "Cycles per test", fig["column"], fig["pair"], fig["volumes"])
     means = {k: sum(v[k] for v in tune.values()) / len(tune) for k in ("net 13", "net 6", "net tone")}
-    costs = {k: [n for n, v in tune.items() if round(v[k]) > 0] for k in means}
-    read(r"\| the mean of the (\w+) \| \| (-?\d+) \|", (WORDS[len(tune)], int(round(means["net 13"]))),
-         "the gate in column 13's mean")
-    read(r"it saves (\d+) cycles a frame on the mean of the (\w+) fixtures, and it costs (\w+) of"
-         r" them", (-int(round(means["net 13"])), WORDS[len(tune)], WORDS[len(costs["net 13"])]),
-         "the gate in column 13")
-    six = costs["net 6"]
-    read(r"costs a read of (\d+) on every row and leaves column 13 alone, reads (-?\d+) as the mean"
-         r" against column 13's (-?\d+), and costs (\w+) tunes: (.+?)\. Gating the tone group",
-         (fig["read"], int(round(means["net 6"])), int(round(means["net 13"])), WORDS[len(six)],
-          ", ".join(six[:-1]) + " and " + six[-1]), "the gate in column 6")
+    for col, read in ((13, 0), (6, fig["read"])):
+        key = "net %d" % col
+        slower = [n for n, v in tune.items() if round(v[key]) > 0]
+        compare_row(stale, text, "Gate", "Volume in column %d" % col,
+                    read, fig["skip"], fig["run"], round(means[key]), len(slower), cycles=(0, 1, 2, 3))
+        if col == 6 and sorted(doc_row(text, "Column 6", "Volume gate")[0].split(", ")) != sorted(slower):
+            stale.append("slower tunes for the column 6 gate")
     if means["net 13"] >= means["net 6"]:
-        stale.append("plan.md reads column 13 as the better gate, and the rig counts column 6's"
-                     " mean lower")
+        stale.append("column 13 no longer costs less than column 6")
     idle = [v["no tone"] for v in tune.values()]
     share = sum(idle) / len(idle) / 100.0
-    read(r"reads \+(\d+): its six columns are idle on (\d+) to (\d+) per cent of rows, and the"
-         r" (\d+) it saves on (an? \w+) of them does not pay the (\d+) it costs on the rest",
-         (int(round(means["net tone"])), "%.0f" % min(idle), "%.0f" % max(idle),
-          fig["tones"] - fig["skip"] - fig["read"], PARTS[int(round(1 / share))],
-          fig["read"] + fig["run"]), "the tone gate")
-    read(r"(\d+) cycles a frame, the better gate, is a version of the tune file, .*? and (\w+)"
-         r" tunes that read slower", (-int(round(means["net 13"])), WORDS[len(costs["net 13"])]),
-         "the better gate")
+    compare_row(stale, text, "Gate", "Six tone columns",
+                "%.0f%% to %.0f%%" % (min(idle), max(idle)), "1/%d" % round(1 / share),
+                fig["tones"] - fig["skip"] - fig["read"], fig["read"] + fig["run"],
+                "%+d" % round(means["net tone"]), cycles=(2, 3, 4))
     tick = sample_tick(walker)
-    read(r"Of the (\d+) its instructions cost, (\d+) are the chip writes, (\d+) the step, (\d+) the"
-         r" end of interrupt, (\d+) the level dropped and (\d+) the marker test",
-         (tick["whole"], tick["writes"], tick["step"], tick["end"], tick["level"], tick["test"]),
-         "the parts of a sample's tick")
-    read(r"`move\.b \(a0\)\+,YM_SELECT\+2\.w`, is (\d+) against the (\d+) the read through the"
-         r" program counter and its step cost", (tick["register"], tick["through"]),
-         "the read and the step")
-    if parts and "Turrican 2 - world completed 1" in parts:
-        read(r"a refill of Turrican 2 - world completed 1 parses (\w+) operations at its"
-             r" heaviest", (WORDS[parts["Turrican 2 - world completed 1"]["operations"]],),
-             "Turrican 2 - world completed 1's heaviest refill")
+    compare_row(stale, text, "Tick", "Digidrum",
+                *(tick[k] for k in ("writes", "step", "end", "level", "test")))
+    if not near(numbers(text, "Handler", "Row (digidrum)")[0], tick["whole"]):
+        stale.append("digidrum instruction total")
+    compare_row(stale, text, "Read and step", "Cycles per sample", tick["register"], tick["through"])
+    name = "Turrican 2 - world completed 1"
+    if parts and name in parts:
+        compare_row(stale, text, "Unit 2 refill", name, parts[name]["operations"], cycles=())
     return stale
 
 

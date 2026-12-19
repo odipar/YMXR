@@ -1,90 +1,60 @@
 # The sync in the player
 
-This document is an account of the sync of a voice as the player writes it
-at a tick of a target of a sync: the tone generator, the five writes and
-the code of the tick that makes them, why write 3 comes 2n steps after
-write 1, the sync length, and why the steps at period 2 are not heard.
-[SPEC.md](SPEC.md) 1.12.3 defines the sync, and YMXS's
-[SPEC.md](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md) 3.9 and
-[square-sync.md](https://github.com/odipar/YMXS/blob/main/doc/square-sync.md)
-the format's side of it. This document is informative: where it and
-SPEC.md differ, SPEC.md is the rule.
+A sync restarts a square wave by changing its tone period. This guide
+follows the five writes at a timer tick. [SPEC.md](SPEC.md) 1.12.3
+defines the operation. For the choice of sync length, see
+[YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#39-a-sync)
+and the [waveforms](https://github.com/odipar/YMXS/blob/main/doc/square-sync.md).
 
 ## The tone generator
 
-A voice of the YM2149 is a counter and a square. At each step, 8 cycles of
-the chip's clock and 32 cycles of an 8 MHz 68000, the count goes up by 1,
-and at a count of the period or more the square turns over and the count
-is 0. A period of 0 counts as 1. A write of the period sets the number the
-next step compares the count with, and leaves the count and the level as
-they are, so a new period alone continues the square from where the old
-one left it. A sync restarts the square through the period: at period 2
-the square turns over at every second step, n times in 2n steps, and the
-count it leaves is the count the row's period starts from.
+Each voice has a counter. One step spans 8 chip cycles, or 32 cycles
+on an 8 MHz 68000. Add 1 to the count at each step. If it reaches or
+exceeds the period, reverse the level and clear the count. Period 0
+counts as 1.
+
+Writing a period changes the next comparison but preserves the count
+and level. At period 2 the square turns over n times in 2n steps. The
+new period begins with the resulting count.
 
 ## The five writes
 
 ![Figure 1: the tick's code beside the tone generator's steps at each sync length from 1 to 16](sync/1-tick-and-steps.svg)
 
-Figure 1 shows the tick of a target of a sync under copy from frame on
-voice A, the path of a tune RhYMe writes, beside the tone generator's
-steps at each sync length from 1 to 16 in turn, 1.2 seconds each. A start
-of copy from frame sets the handler's first branch to write 1 (sync.S,
-`ymxr_scopy`). In order:
+Figure 1 follows RhYMe's copy from frame on voice A for sync lengths 1 to
+16, 1.2 seconds each. At start `ymxr_scopy` (sync.S) directs the handler's
+first branch to write 1.
 
-1. `f1`, write 1: a `move.l` to $FF8800 writes the register number, R0,
-   and its value, 2, in one instruction. Until write 2 the period is the
-   chip's coarse value with a fine value of 2, which in the figure, where
-   the coarse value is 0, is 2.
-2. `c1`, write 2, 28 cycles later: R1 is 0, and so the period is 2. The
-   square turns over at every second step.
-3. `first`: a `bra.w` into 15 pads, each four `tst.l` of a long of RAM, 64
-   cycles, two steps. Its displacement is set from the sync length n, so
-   n - 1 pads run and write 3 comes 64n - 28 cycles after write 2, 64n
-   after write 1.
-4. `w3`, write 3: a `move.b` to $FF8802 writes 15 to R1, the register
-   write 2 selected. The period is 3,842, a coarse value of 15 and a fine
-   value of 2, and the count goes on from where the steps at period 2 left
-   it.
-5. `f2`, write 4, 28 cycles later: R0 is the row's fine value. The period
-   is 3,840 and the fine value.
-6. `c2`, write 5, 28 cycles later: R1 is the row's coarse value. The
-   period is the row's, counted on from the count write 3 left: the square
-   has restarted.
-7. `rowl`: the row's sync length, an immediate the frame writes, into the
-   displacement at `first`, for the ticks after this one.
+| Label | Operation | Result |
+|---|---|---|
+| `f1` | Write 1, `move.l` to $FF8800 | Select R0 and write fine 2. With coarse 0 the period is 2. |
+| `c1` | Write 2 after 28 cycles | Set R1 to 0. The square changes level every second step. |
+| `first` | `bra.w` into 15 pads | Run n - 1 pads, each four `tst.l` on RAM, 64 cycles or two steps. |
+| `w3` | Write 3 after 64n - 28 cycles, 64n after write 1 | `move.b` to $FF8802 sets R1 to 15. Period 3,842 preserves the count. |
+| `f2` | Write 4 after 28 cycles | Set R0 to the row's fine value. Period becomes 3,840 plus fine. |
+| `c2` | Write 5 after 28 cycles | Set R1 to the row's coarse value. Continue at the new period. |
+| `rowl` | Copy the frame's immediate length to `first` | Set the displacement for subsequent ticks. |
 
-The register numbers, the row's fine and coarse values and the sync length
-are words of the code, which the start and the frame write (sync.S,
-`ymxr_sfirst`), so the five writes use no register of the 68000. Write 3 is
-a constant, so a tick writes the same registers in the same order at every
-value of the row. The rig checks each gap on Hatari's bus: 28, 64n - 28, 28
-and 28 cycles.
+Start and frame patch register numbers, period bytes and length
+(`ymxr_sfirst` in sync.S). All five writes use the same order without a
+68000 register. The rig checks Hatari bus gaps of 28, 64n - 28, 28 and 28
+cycles.
 
 ## Why write 3 comes 2n steps after write 1
 
-The chip's clock is the 68000's divided by 4, and a step is 8 of its
-cycles, so a step edge comes every 32 cycles of the 68000, at a phase fixed
-when the machine starts. The 64n cycles from write 1 to write 3 contain 2n
-step edges at every phase, and write 2 comes less than a step after write
-1, so of those 2n steps either one comes between writes 1 and 2 and 2n - 1
-from write 2 to write 3, or all 2n come from write 2 on.
+The ST divides the 68000 clock by 4. Each step of 8 chip cycles spans 32
+processor cycles. Phase depends on machine startup, but 64n cycles always
+span 2n step edges. Write 2 occurs less than a step after write 1.
 
-Between writes 1 and 2 the period is the chip's coarse value with a fine
-value of 2. A step there turns the square over where the count reaches that
-period, and the 2n - 1 steps at period 2 after it turn the square over n -
-1 times; where the step leaves the square as it is, the count is 1 or more,
-and those steps turn the square over n times. Where all 2n steps come from
-write 2 on, they turn the square over n times at every count. A sync
-therefore turns the square over n times at every count and phase, and the
-level after it is a known one.
+- If all 2n steps follow write 2, period 2 produces n turnovers.
+- If one step precedes write 2, it uses the old coarse value with fine 2.
+  A turnover then leaves n - 1 more in 2n - 1 steps. Otherwise the count
+  reaches at least 1 and those steps produce n turnovers.
 
-The steps after write 3 leave the square as it is: the count is 0 or 1 at
-write 3, two steps at most come before write 5, and the periods until then
-are 3,842 and 3,840 and the fine value. Write 3 ends the steps at period 2
-at every value of the row: the row's fine value written there would leave
-a period of 2 or less where it is 0 to 2, and the row's coarse value would
-leave the period at 2 where it is 0.
+Either way the final level is predictable. At write 3 the count is 0 or 1.
+At most two steps precede write 5, at periods 3,842 and 3,840 plus fine. A
+direct fine write of 0 to 2 or coarse write of 0 could leave the period at
+2 or less.
 
 An STE clocks the chip apart from the 68000, and a step there is 32.0425
 cycles. The 64n cycles from write 1 to write 3 then contain 2n step edges

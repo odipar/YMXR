@@ -154,8 +154,7 @@ final class LoadTest {
                     Long.parseLong(share.group(4)), share.group());
         }
         assertEquals(7, rows, "the rows of the stack against the load");
-        assertTrue(section.contains("less than the 6,656 cycles of\nR4.5"),
-                "the section's bound is Load.CALL");
+        assertEquals(Load.CALL, Figures.value(perf, "Closest to R4.5", "Synergy Credits", 1));
         assertEquals(6_656, Load.CALL);
     }
 

@@ -1,33 +1,23 @@
-# The task
+# Implement a binary layout reader
 
-Implement a reader of the files YMXR's tools write, from the
-specification.
+**1. Read** `BINARIES.md`. Use section 6 to report the parts of
+multi files (0), bound tunes (1), SNDH files (3) and TOS programs (4).
 
-**1. The document.** `BINARIES.md` in this directory defines four files:
-the multi file (0), the bound tune (1), the SNDH file (3) and the TOS
-program (4). Section 6 defines the record a reader reports of each.
-Read it and implement that reader for the files under `files/`.
+Report offsets and sizes for tunes inside multi files and DTX images
+inside SNDH files. Record any need for `SPEC.md` or DTX documentation in
+`NOTES.md`.
 
-`BINARIES.md` cites `SPEC.md`, the tune format, and DTX's documents.
-Both are outside this task: a tune file inside a multi file and the
-image inside an SNDH file are bytes this reader reports the place and
-the size of. Where a clause of section 6 needs one of those documents to
-be read, that is an entry of `NOTES.md` (6).
-
-**2. What to produce.** `layout.py` in this directory, run as
+**2. Write** `layout.py` in this directory. Run it as
 
     python3 layout.py <file>
 
-It prints the record `BINARIES.md` 6 defines, one line a part. The
-output is compared with the reference byte for byte: each line free of
-spaces outside a text, integers in decimal, the keys in the order section
-6 defines, and a line feed ending each line. In Python that is
-`json.dumps(part, separators=(",", ":"))` over dicts filled in that
-order, `sort_keys` left at its default, with $7F escaped as `\u007f` as
-6.1 escapes each character above $7E.
+Write one JSON line per part. Use decimal integers, the key order of
+section 6 and spaces only in strings. End each line with a line feed.
+In Python, insert keys in order and use
+`json.dumps(part, separators=(",", ":"))` without sorting.
 
-**3. The files.** Eleven, of the four kinds. Each was written by the tools
-of the repository from the tunes of the other kit.
+**3. The files.** The project tools built eleven files of four kinds from
+the tune kit.
 
 | file | what it is | lines to produce |
 |---|---|---:|

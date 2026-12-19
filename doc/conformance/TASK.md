@@ -1,42 +1,28 @@
-# The task
+# Implement a YMXR tune reader
 
-Implement a YMXR reader from the specification.
+**1. Read** `SPEC.md` for the file format and `YMXS-SPEC.md` for playback.
+`(YMXS, SPEC.md 3.4)` refers to section 3.4 of the latter.
 
-**1. The documents.** `SPEC.md` in this directory defines the format;
-`YMXS-SPEC.md` beside it defines what a tune is, what each register
-reaches, how a rate is reckoned, what a transformation and a mapping
-are, and what a frame and a tick do with a row. A citation
-`(YMXS, SPEC.md 3.4)` in `SPEC.md` is clause 3.4 of `YMXS-SPEC.md`.
-Read both. Implement the reader of `SPEC.md` 7 for the `.ymxr` files
-under `tunes/`.
-
-The record is `SPEC.md` 7's, which reports the columns of a tune file;
-`YMXS-SPEC.md` 7 defines the record of a separate reader, of the
-structure, and is outside this task.
-
-Transformation lookups are optional. For version 10, read table entries
-in the header record and track each effect's kept mapping. Ticks and
-pending-start snapshots are outside this reader's record (SPEC.md 7).
+Produce the YMXR column record (SPEC.md 7). For version 10 include
+transformations in the header and track each effect's kept mapping. Omit
+ticks and pending snapshots.
 
 **2. What to produce.** `decode.py` in this directory, run as
 
     python3 decode.py <file.ymxr> <file.rows> <lines>
 
-It prints at most `<lines>` lines of the record `SPEC.md` 7 defines: the
-first line, the tune's fixed values, then one line of JSON a frame. A
-frame reporting -1 is one line, and the record ends with it. `<lines>`
-counts the lines, the first line among them, so the program reads at most
-`<lines>` - 1 frames, and fewer where the record ends first; it is not the
-F of `SPEC.md` 7.4, which counts frames alone. For a file whose version
-word is other than $0007, $0008, $0009, $000A, $000B, $000C, $000D, $000E,
-$000F and $0010 (`SPEC.md` 3.3.5), the record is empty and the program's
-output is empty.
+Count the header as the first of `<lines>` lines. Then emit at most
+`<lines>` - 1 frames. Include the frame reporting -1 and stop there.
+F in `SPEC.md` 7.4 counts only frames.
 
-The output is compared with the reference byte for byte: each line free
-of spaces, integers in decimal, names in the order `SPEC.md` 7 defines,
-the register names in ascending numeric order, and a line feed ending
-each line. In Python that is `json.dumps(entry, separators=(",", ":"))`
-over dicts filled in that order, `sort_keys` left at its default.
+Accept version words $0007, $0008, $0009, $000A, $000B, $000C, $000D,
+$000E, $000F and $0010 (`SPEC.md` 3.3.5). For any other version emit
+an empty record.
+
+Output must match byte for byte. Use decimal integers, keys in
+specification order and register names in ascending numeric order.
+End each line with a line feed. In Python, insert keys in order and
+use `json.dumps(entry, separators=(",", ":"))` without sorting.
 
 **3. The rows file.** `<file.rows>` is the tune's table: a 16-byte header,
 then row 0 to `R` - 1, each its `C` columns in order, one byte a column,

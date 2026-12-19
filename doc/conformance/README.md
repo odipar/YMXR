@@ -1,17 +1,15 @@
-# The conformance kit
+# Check a tune reader
 
-**1.** The kit is 29 tunes under `tunes/`, each a `.ymxr` (SPEC.md 3.3)
-beside its `.rows` (3), and a reference record of each (SPEC.md 7): 19,291
-entries, one line each, the first line of each record among them. The kit
-tests the two documents, [SPEC.md](../SPEC.md) and YMXS's `doc/SPEC.md`:
-an implementer who has read them alone writes a reader (2), and a record
-equal to the reference byte for byte shows that the documents define it.
+**1.** The kit has 29 tunes in [tunes](tunes). Each `.ymxr` file
+has an unpacked `.rows` file. Across all reference records, the
+19,291 entries include each record's first line.
 
-**2. What the kit tests.** The reader of SPEC.md 7 and requirements.md
-R2.4 reads a tune file and reports one entry a frame, each write
-recorded in place of the chip; the ticks of section 5 are outside the
-record (YMXS, SPEC.md 7.1), so a reader runs on any machine. The kit
-tests a reader; the rig (7) tests the player against the same record.
+**2. Coverage.** Implement [SPEC.md](../SPEC.md) section 7 using
+that document and the [YMXS specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md).
+Record each frame's register writes and effect columns (R2.4).
+The record excludes ticks. Section 7 below describes the separate
+player check. See [the task](TASK.md) for line counts and
+[the sources](SOURCES.md) for coverage by tune.
 
 **3. The files.**
 
@@ -24,67 +22,54 @@ tests a reader; the rig (7) tests the player against the same record.
 | `MANIFEST.txt` | `# sha256  bytes  file`, then a line each for `tunes/X.ymxr`, `tunes/X.rows` and `X.jsonl` of every tune |
 | `SOURCES.md` | a row a tune: its name, the dump or builder it comes from, the dump's title and author, the converter's flags, its bytes, the first 16 hexadecimal digits of its sha256, and what it reaches |
 
-The converter makes nine tunes from eight dumps under `ym/test`: six of
-published music, by Jochen Hippel, Mad Max and Scavenger as their headers
-record, one of them converted twice (`circus`, `plays-once`), and two
-built (`preempt`, `retune`). Code builds `four-timers`, `voices`,
-`envelope`, `counted`, `envelope-counted` and `deferred` as columns,
-`mapped` as a YMXS structure that the schema of `ymxs-to-ymxr` writes at
-version 10, and `cut` and `cuts` as YMXS structures it writes at version
-11, the window of YMXS's `doc/tunes/cut.json` and the cuts of the YMXS
-kit's `cuts.json`; `sync`, `sync-targets` and `sync-volume` as YMXS
-structures it writes at version 13, the second the YMXS kit's `sync.json`
-under the identity with Timers A and C at a prescaler of 10, and
-`sync-even`, `sync-heads`, `sync-copies`, `sync-starts` and
-`sync-start-copies` as ones it writes at version 15, and `claims`, the
-YMXS kit's `claims.json`, as one it writes at version 16; `wrong-version`
-is `chambers` with the version word $0011. The published music belongs to
-its composers, and the repository's LICENSE excludes it: a copy of the kit
-has the tunes for the exercise alone.
+Eight `ym/test` dumps yield nine tunes. Six published dumps credit Jochen
+Hippel, Mad Max and Scavenger. One provides both `circus` and
+`plays-once`. The two built dumps are `preempt` and `retune`. Published
+music belongs to the composers. LICENSE excludes it. Use kit copies only
+for the exercise.
 
-**4. The exercise.** Initial condition: an implementer whose reading
-excludes the three repositories and every implementation of the format,
-of YMXS, of DTX and of ST4.
+| Origin or version | Tunes |
+|---|---|
+| Built columns | `four-timers`, `voices`, `envelope`, `counted`, `envelope-counted`, `deferred` |
+| 10 | `mapped` via `ymxs-to-ymxr` from YMXS, as for the later versions below |
+| 11 | `cut` from YMXS `doc/tunes/cut.json`, `cuts` from kit `cuts.json` |
+| 13 | `sync`, `sync-targets` (kit `sync.json` with identity and prescaler 10 on A and C), `sync-volume` |
+| 15 | `sync-even`, `sync-heads`, `sync-copies`, `sync-starts`, `sync-start-copies` |
+| 16 | `claims` from kit `claims.json` |
+| Invalid | `wrong-version` uses `chambers` with version $0011 |
 
-1. Copy `TASK.md`, `tunes/`, `../SPEC.md` and YMXS's `doc/SPEC.md` into a
-   fresh directory, the YMXS copy named `YMXS-SPEC.md`, the name `TASK.md`
-   cites. `MANIFEST.txt`, `SOURCES.md` and the references stay behind:
-   an implementer who can check an answer is outside the exercise.
-2. Name to the implementer the directories of the YMXR, YMXS and DTX
-   repositories, which `TASK.md` rule 2 excludes. Note: a checkout is at
-   a separate path on every machine. An implementer that reads a
-   project's files as it starts - a house style, a memory, a status of
-   the tree - has read something of the family before rule 1 reaches it;
-   the first run listed that in `READ.md` rather than ruling it out, and
-   none of it defines the format.
-3. Where several implementers run at once, each has a directory the
-   others leave alone.
-4. The implementer produces `decode.py`, `READ.md` and `NOTES.md` as
-   `TASK.md` defines.
-5. For each tune `X` with the line count `L` of `TASK.md`, run `python3
-   decode.py tunes/X.ymxr tunes/X.rows L` and compare its output byte for
-   byte with the reference: `bin/ymxr-trace -silent < tunes/X.ymxr`, or
-   the sha256 and bytes `MANIFEST.txt` records for `X.jsonl`. For
-   `wrong-version` the tool's output is empty and its exit is 1; the
-   reference is the empty output.
+**4. Independent implementation.** Choose implementers unfamiliar
+with the three repositories and with implementations of YMXR, YMXS,
+DTX and ST4.
 
-**5. What passes.** All three:
+1. Prepare a separate directory for each implementer. Copy `TASK.md`,
+   `tunes/`, `../SPEC.md` and the YMXS specification. Name the last
+   file `YMXS-SPEC.md`. Withhold the manifest, sources and references.
+2. Identify the excluded YMXR, YMXS and DTX checkout paths (task
+   rule 2). Record any material already read in `READ.md`.
+3. Collect `decode.py`, `READ.md` and `NOTES.md`.
+4. For each tune X and line count L in the task, run
+   `python3 decode.py tunes/X.ymxr tunes/X.rows L`. Compare the output
+   with `bin/ymxr-trace -silent < tunes/X.ymxr` or the SHA256 and byte
+   count for `X.jsonl` in `MANIFEST.txt`. For `wrong-version` the
+   reference tool exits 1 with empty output.
 
-1. Output: every record byte for byte the reference, the empty record of
-   `wrong-version` included.
-2. Sources: `READ.md` names documents alone; an implementation named
-   there, in this repository, in YMXS, in DTX or on the web, fails the
-   run.
-3. Notes: every entry of `NOTES.md` is marked *leaves output as it is*.
-   An entry marked *decides output* is a sentence the documents lack, a
-   guess that matches the reference included.
+**5. Pass criteria.** Match every byte, including the empty record.
+`READ.md` must list only documents. Each `NOTES.md` entry must be
+marked *leaves output as it is*. An assumption marked *decides output*
+fails even when the bytes match.
 
-**5.1 The first run**, 2026-09-18, against the kit at 13 tunes. The
-implementer wrote a `decode.py` of 177 lines and produced every record
-byte for byte, the empty record of `wrong-version` included, and
-`READ.md` named documents alone. `NOTES.md` had 18 entries and marked 7
-*decides output*, so the run failed rule 3. Those 7 carry the worth of
-the run: six clauses of SPEC.md were reworded for them.
+**Can matching output still fail?** Yes. On 2026-09-18 all 13 records
+matched, but seven assumptions affected output. The tenth run passed on a
+later 15-tune kit.
+
+<details>
+<summary>Ten historical runs and the resulting specification changes</summary>
+
+**5.1 The first run**, 2026-09-18. The 177-line `decode.py` matched all 13
+records including empty `wrong-version`. `READ.md` listed documents only.
+Of 18 notes, 7 marked *decides output* failed rule 3. Those 7 led to six
+clause changes.
 
 - 4.1 step 1 read "a version other than 3" where 3.3.5 reads 3 and 4, so
   a reader following it wrote an empty record for both version 4 tunes,
@@ -383,16 +368,15 @@ and a second checker the implementer wrote from the tables of 1.1.2,
 `wrong-version` included; `READ.md` named documents alone; and `NOTES.md`
 had 15 entries, none marked *decides output*, so the run passes whole.
 
-Two places changed for entries that left output as it is:
+Two clarifications left output unchanged.
 
-- 1.1.1 and the first sentence of 1.1.4 read a marking bit on every row,
-  the set bit of its column 1 or 0, where 1.1.2's table and 1.9.1 read
-  bit 4 of a control column where the row sets that column, as the
-  player and the reader do. 1.1.4 reads each bit as the table has it,
-  and 1.1.1 names the bits read on every row.
-- 3.1.3 read a source whose C differs from the registers of its target
-  as an error of the file, which 3.3.4's table lacks. The match is a rule
-  of the writer, rule 2(b), and 3.1.3 reads so.
+- Clauses 1.1.1 and 1.1.4 implied all flags applied on every row. Under
+  1.1.2 and 1.9.1 control bit 4 applies only when control is set. Both
+  clauses now distinguish unconditional flags.
+- Under 3.1.3, source width C must match the target. This is writer rule
+  2(b), outside the file errors in 3.3.4.
+
+</details>
 
 **6. What each tune reaches.**
 

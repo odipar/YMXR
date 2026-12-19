@@ -1,21 +1,24 @@
 # The buffered player
 
-A buffered core splits a frame in two calls. The *advance*, which a host
-calls from its main loop, runs the frame procedure of SPEC.md 4 ahead of
-play and writes each frame into a *slot* of a ring: the frame's register
-block and the 68000 code of its other writes. The play call runs one
-slot. The costly part of a frame, the frame procedure and DTX's advance,
-then runs outside the interrupt that calls play. This document describes
-the parts and the host's side; BINARIES.md 2.12 defines the ring's
-header, the slot and the advance's steps byte for byte.
+Use a buffered core when a game or demo shares the VBL or Timer C
+interrupt with music. Prepare frames in the main loop, then apply one
+prepared frame per interrupt.
+
+```mermaid
+flowchart LR
+    main["Host main loop"] --> advance["Advance"]
+    advance -->|write slot| ring["Ring of slots"]
+    ring -->|read slot| play["Play"]
+    irq["Frame interrupt"] --> play
+    play --> chips["MFP and YM2149"]
+```
 
 ## Why
 
-A player called from the VBL or Timer C runs its whole frame inside that
-interrupt, and a demo or a game that shares the interrupt leaves room
-for the costliest frame. On a buffered core the play call runs the
-frame's writes alone, and the advance runs where the host has the time
-(Against the core without the ring, below).
+Use the peak play call to budget interrupt time. Advance moves the frame
+procedure and DTX refill into the main loop, increasing total work.
+Compare [both costs](#against-the-core-without-the-ring) before choosing
+a core. BINARIES.md 2.12 defines the layout.
 
 ## The switch
 
@@ -34,138 +37,105 @@ descriptor records `FRAME_MAX`, the bytes of the largest slot (BINARIES.md
 
 ## A frame in two calls
 
-The advance runs the frame procedure for the next row. Each write of the
-frame to a register of the chip goes into the slot's register block, a
-word of the register and its value; each write to the MFP, a vector, a
-handler or a page of the lookup goes into the slot's code, as the
-instructions play runs. The advance leaves the chip, the MFP, the vectors
-and the handlers as they are. After the frame it moves the write index to
-the next slot.
+**Advance** prepares the next row without changing the chips,
+vectors or handlers. A slot contains a register block (one word per
+register and value pair) and code for writes to the MFP, vectors,
+handlers and lookup pages. Advance then moves the write index.
 
-The play call runs the slot's code, writes the register block to the
-chip, and moves the read index to the next slot. A write whose value
-depends on the state of the timers at play, such as the row of a running
-handler at a start, is code that reads that state as play runs it.
+**Play** executes the slot code, writes the register block to the
+chip and advances the read index. The code reads live timer values
+when needed, for example the row of a running handler at a start.
 
-Where the ring is empty at a play call, play runs the advance for one
-frame and then the frame's slot, so a host that never calls the advance
-plays the tune, and each play call costs the advance and the slot. Where
-the ring is empty while an advance runs, play returns with the chip and
-the timers as they are: the frame comes at the next call.
+| Ring at the play call | Result |
+|---|---|
+| Slot ready | Run the next slot. |
+| Empty, advance idle | Prepare one frame and run it in this call. |
+| Empty, advance running | Leave the chip and timers unchanged. Play the frame on the next call. |
+
+A host that omits advance pays for both preparation and playback
+inside each play call.
 
 ## The ticks between the two calls
 
-The advance prepares a frame before the ticks of the frames ahead of it
-have run. Where the frames after a frame depend on what the ticks do, the
-advance reads a model of them: each timer's select, the running handler,
-and the time of the next tick of each source whose end is an event,
-counted at L, the time from one play call to the next, a frame. The host
-writes L in the ring's header; 0 is 2,457,600 MFP cycles over the
-tune's rate.
+Advance prepares frames before earlier ticks have run. It models each
+timer's select and running handler. For sources with an end event, it
+also predicts the next tick. The host sets the frame interval L in the
+ring header. Zero means 2,457,600 MFP cycles divided by the tune rate.
 
-An event the model puts within G MFP cycles of a frame's start gets a
-test at the head of that frame's code. Where the tick has not performed
-the event, play performs it at once, up to G MFP cycles early, and does
-not wait for the tick. A switch performed so aims the timer's vector at
-a routine of the core, which makes the switch's writes of the timer at
-the timer's tick, so the timer's later ticks come where the model puts
-them. Where the frame writes the effect's timer or vector after the
-test, play makes the switch's writes and starts the timer on the count
-it reloads, as a timeout at the call leaves it. The timer's later ticks
-then come up to G MFP cycles early, until a start resets the timer. G is
-the most the play call's start moves over the frames in the ring, which
-a host writes in the header. The tools write G of each subtune into a
-program: 0 for a subtune that runs no effect, 506 MFP cycles for one
-that syncs a voice, and 102 for any other, the most the start moved on a
-VBL and a Timer C host.
+### Events near a frame boundary
 
-The model has the rows of a frame at the frame's start. A play call that
-comes late, or a timer whose ticks come early or late, can put a tick on
-the other side of a row than the model has it. Where the row writes the
-effect of that timer, the model is a tick off on the effect until a
-start at the frame resets the timer and the place. A deferred start
-before then can begin at another tick than the plain player's.
+Set G to the maximum variation in play start time across the ring.
+Programs use the observed maxima for VBL and Timer C hosts.
 
-The model follows the timer of a source that plays once from its start
-and from each row after it that changes the timer: a row that sets the
-control column or a count, a stop, and a start whose row leaves the
-timer or the place as it is (SPEC.md 4.3, 1.8.4). A count alone equal to
-the one the counting timer reloads leaves the ticks as they are (SPEC.md
-1.9), and the model follows on as before the row. Before its first start
-a timer is stopped at place 0, so the model follows a first start of
-that kind too, of a source of one to three columns, counted or not. The
-model counts the ticks to the row that stops the timer: for a source the
-marker ends, under cut 0, the first row from the place whose marker is
-set, the last row at the latest (SPEC.md 3.2.2). After a start of a
-source that loops whose row resets the timer and the place, the model
-counts the place from that start and follows a start of that kind after
-it. After a source that plays once the model follows a start of that
-kind of a square or of a source of one row in the same way. A deferred
-start is pending until the tick that reads the last row of the running
-cut (SPEC.md 4.8), and the model predicts that tick from the timer it
-follows. The count and the select of a row while the start is pending
-are the running timer's, so the model predicts the tick again from that
-row, and the start keeps the count and the select of the row that armed
-it. A start at the frame or a stop drops the pending start, and the
-model follows the running timer on from that row. On an effect that
-defers a start the model therefore follows each row and each recut on a
-source that loops; a linked core marks the effects that do (LINKER.md),
-and a carried core every effect of a tune that defers a start. On
-another effect a row that changes the timer without a start, a recut, or
-a start of another source that loops whose row leaves the timer or the
-place as it is ends the count on a source that loops, and a start after
-it is not followed. On a few test tunes the frame code reads the select
-before the frame writes it, and the model answers that read otherwise.
-The rig and the tools leave out a recut's read of a select other than 0
-of a start the model has not read: the recut joins the list, whose code
-reads the timer at play, or the list resolves first, so the frame writes
-as the plain player's. They leave out the model's reads of a select as
-well, at a count alone and at a stop. The rig's `-ticked` run plays each
-tune against the plain player with the ticks fired and reports a read
-that the model answers otherwise. A tool that writes a file of the
-buffered core plays each subtune on a model of the ticks without a 68000
-and writes a warning that names such a subtune and the frames of those
-reads, and the file as without the warning (tools.md 12.5). On the kit,
-the rig's cases of a deferred start and the tunes of ym/ticked, the
-tools' model counts the reads of the rig and answers otherwise at the
-same frames.
+| G (MFP cycles) | Without effects | Voice sync | Other effects |
+|---|---|---|---|
+| Program | 0 | 506 | 102 |
 
-## Against the core without the ring
+For an event predicted within G MFP cycles of frame start, advance
+inserts a test before the frame code. If the event is still pending,
+play performs it immediately, up to G cycles early.
 
-The figures are those of performance.md, A buffered core, measured by the
-rig's `-split` mode (tools.md 17.1) over 3,000 frames of each tune with
-no tick fired, and the tables there list every value.
+- **Switch only.** Redirect the timer vector to a core routine that
+  writes the timer at the actual tick. Later ticks follow the predicted
+  schedule.
+- **The frame also writes the timer or vector.** Apply the switch writes
+  and restart from the reload count as for a timeout at the call. Later
+  ticks can arrive up to G MFP cycles early until a start resets the
+  timer.
 
-![Figure 1: the play call at most on the eleven tunes, without the ring and on the buffered core](buffered/1-play-call-at-most.svg)
+The model places row writes at frame start. A late play call or a shift
+in tick time can reverse the order of a tick and a write to its effect.
+The model can then differ by one tick until a frame start resets both
+timer and place. A deferred start can switch on a different tick from
+the plain player.
 
-An interrupt that calls play leaves room for the costliest play call. On
-each of the eleven tunes of `ym/test` the buffered play call at most is
-under a third of the call without the ring: 1,044 cycles against 4,610
-on Synergy Credits.
+### Following a source
 
-![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
+For a source that plays once, track ticks from its start. Update the
+prediction on a control or count write, a stop or a start preserving
+timer or place (SPEC.md 4.3, 1.8.4). Rewriting the same reload count
+alone preserves tick times (SPEC.md 1.9).
 
-The buffered core moves the work out of the play call; it does not
-remove it. A frame on average costs more in all, the buffered play call
-and the advance together, than the call without the ring: 418 and 2,172
-cycles against 1,963 on Synergy Credits. The advance writes the frame's
-register writes into the slot's block and its other writes as code, and
-runs the model of the ticks; play then runs the code and writes the
-block.
+- Before the first start the timer is stopped at place 0. Track the
+  first start even if it preserves timer or place, for marked or counted
+  sources of one to three columns.
+- Count ticks to the stopping row. For a marked source under cut 0, use
+  the first marker from the current place, at latest the last row
+  (SPEC.md 3.2.2).
+- For a looping source started with both resets, count the place from
+  that start. Continue tracking a subsequent start preserving timer or
+  place. After a nonrepeating source, do the same for a square or a
+  one-row source.
 
-![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
+### Deferred starts
 
-On each of the seven tunes of the kit, which defer a start, map a value,
-cut a source, copy from frame and sync a voice, the buffered play call
-is under the call without the ring, on average and at most: 512 cycles
-against 4,249 on average on `sync`. The advance is over the call without
-the ring on six of them, and level with it on `sync-copies`: 6,532
-cycles against 6,533 on average. The two calls together are within the
-bound of `-split` on `mapped`, `cut`, `copy-from-frame`, `sync` and
-`sync-copies`. The two others are within the tolerance past it, 100
-cycles or 10% of the bound, the larger, and on `cuts` 153 cycles on
-average: `deferred` is 84 cycles past the bound on average and within it
-at most, and `cuts` 90 on average (performance.md, A buffered core).
+Predict the switch at the last tick of the running cut (SPEC.md 4.8). A
+count or select written while pending affects the running timer.
+Recalculate the switch tick but preserve the saved start rate. A frame
+start or stop cancels the pending start. Continue from that row.
+
+For effects with deferred starts, track every row and recut on looping
+sources. Linked cores mark those effects (LINKER.md). Carried cores mark
+every effect in a tune with a deferred start.
+
+For other effects, stop tracking a loop on a timer change without a
+start, a recut or a switch to another loop preserving timer or place.
+The model then skips subsequent starts that depend on that history.
+
+### Checking predictions
+
+Some frames read the select before writing it. The model can return a
+different value. Both the rig and the tools exclude the model's reads at
+count-only writes and stops. They also exclude a recut reading a nonzero
+select from an untracked start. Either the recut joins the list and
+reads the real timer at play, or the list resolves first. Both produce
+the plain player's writes.
+
+The rig's `-ticked` run compares with the plain player using actual
+ticks. The tools model each subtune without a 68000 and warn about
+affected frames without changing the file (tools.md 12.5). The reads and
+differing frames agreed on the kit, the rig's deferred starts and
+`ym/ticked`.
 
 ## The ring
 
@@ -248,11 +218,14 @@ while the advance runs, and a play call that finds the ring empty then
 returns (BINARIES.md 2.12). The advance is not reentrant: a host calls it
 from the main loop alone, never from the play interrupt.
 
-L is the time from one play call to the next: 49,100.24 MFP cycles from
-a PAL VBL, and from a timer the prescaler's divisor times the count times
-the ticks a row. G is the most the play call's start moves over the
-frames in the ring: the host's interrupt latency and the cycles of the
-handlers that run before play.
+L is the interval between play calls. For a timer, multiply prescaler
+divisor, count and ticks per row. G covers interrupt latency and earlier
+handlers.
+
+| Clock source | L | Shortfall |
+|---|---|---|
+| PAL VBL | 49,100.24 MFP cycles | - |
+| 88 Hz timer | 27,904 MFP cycles | 0.08% |
 
 A host that calls the advance once a frame with `d0.w` 0 keeps the ring
 full; a host with a slack frame now and then can call it less often with
@@ -299,54 +272,63 @@ of each subtune. Before each init the stub writes L, the PAL VBL's or the
 frame of its timer, and the subtune's G into the header; it calls the
 advance with `d0.w` 0 after each init, which fills the ring before the
 first tick, and again from its key loop, which fills the ring between the
-play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). At a rate the MFP
-counts no multiple of, the frame is the nearest a timer counts: 27,904 MFP
-cycles at 88 Hz, 0.08% short (BINARIES.md 4.10).
+play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). The timer uses
+its nearest available interval (BINARIES.md 4.10).
 
 ## Timing
 
-Play writes the operands and timers of a frame the advance ran at other
-points in the call than the core without the ring. A tick that comes
-between the two points falls after a write on one core and before it on
-the other. Where the write is an operand, the tick reads the row after a
-start on one core and the row before it on the other, and its writes
-land in the frame before or after. Where the write is a timer's, the
-ticks of that timer before its next write can be one more on one core,
-and its source is then a row apart: the frame's writes of the source's
-row differ, as on `sync-starts`, and so does the row its last tick
-leaves in a register until the next write to it. Both orders are within
-SPEC.md 4.2.1, under which a tick falls between any two operations of a
-frame. The rig's `-timed` run passes a frame in either order and fails
-on any other difference, and its `-ring` run reports them against the
-core without the ring. Writes at that core's cycles would cost the
-advance a count of that core's cycles through each frame and the play
-call a wait before each write, and a write that play makes after that
-core's cycle would stay late.
+Buffering changes when play writes operands and timers. A tick between
+the two possible write times can read the row before or after a start.
+Changing the timer write can shift the tick count by one before the next
+write. Source position, frame values (as on `sync-starts`) and the last
+register value can then differ by one row.
 
-In a tune that copies from frame the play call sets the frame values of
-the row before it writes the register block, and the core without the
-ring sets each as it writes its register, two orders SPEC.md 4.4 allows.
-A tick of copy from frame that comes between the two writes the row's
-value on the buffered core and the value before it on the other, and the
-next tick writes the row's value on both. In the order of the core
-without the ring each register write would be in the slot's code, and a
-host could not change it in the block.
+SPEC.md 4.2.1 permits either order. `-timed` rejects other differences.
+`-ring` reports differences from direct play. Matching direct write times
+would require counting cycles during advance and waiting before each
+write. A late write would remain late.
+
+With copy from frame, buffered play sets all frame values before writing
+the block. Direct play sets each value at its register write. A tick in
+between can therefore see the new value during buffered play and the
+previous value during direct play. The next tick sees the new value on
+both (SPEC.md 4.4). Moving each register write into slot code would
+prevent the host from editing the block.
+
+## Appendix - playback measurements
 
 ## A period multiple
 
-`-periodQ` with Q 2 or 4 packs the tables at a period of Q times the
-column count, so a column refills every Q periods (tools.md 4.10). Under
-`-buffered` the refills run in the advance, and the play call is the
-same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 1,881
-cycles on average against 2,172, and 8,220 at most against 4,824
-(performance.md, A period multiple).
+`-periodQ` rounds Q times the column count up to the packing unit
+(tools.md 4.10). At Q = 2 or 4 each live column refills once per extended
+period. Prepared play costs match Q = 1. [Compare mean and peak
+advance](performance.md#a-period-multiple).
+
+## Against the core without the ring
+
+The [full tables](performance.md#a-buffered-core) cover 3,000 frames per
+tune without ticks (`-split`, tools.md 17.1).
+
+![Figure 1: the play call at most on the eleven tunes, without the ring and on the buffered core](buffered/1-play-call-at-most.svg)
+
+**How far did peak play cost fall?** Below a third of unbuffered play on
+all eleven `ym/test` tunes.
+
+![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
+
+**Does total work fall?** No. Add mean play and advance. Separate peaks
+can occur on different frames.
+
+![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
+
+Buffering reduced mean and peak play costs on all seven kit tunes.
+See the [combined limits](performance.md#a-buffered-core) for `deferred`
+and `cuts`.
 
 ## Tests
 
-The rig of tools.md 17.1 has these modes for the buffered core. In the
-emulated 68000 a tune that defers a start plays on the two cores with the
-deferred start in, and every other tune on the two cores of the run's
-switches:
+In the 68000 emulator (tools.md 17.1), deferred starts require both
+deferred cores. Run switches select the cores for other tunes.
 
 | mode | what it checks |
 |---|---|

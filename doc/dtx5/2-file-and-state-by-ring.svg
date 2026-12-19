@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="300" viewBox="0 0 820 300">
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="300" viewBox="0 0 820 300">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title>The ten files and their state blocks summed, by ring, at each unit</title>
-<desc>Three line charts, one a unit, of the bytes of the ten tune files plus their state blocks under DTX3, DTX4 and DTX5 at rings 64 to 1,024.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">The ten files and their state blocks summed, by ring, at each unit</text>
+<title id="title">Total file and state block size for ten tunes by ring size and unit</title>
+<desc id="description">Total bytes for ten tune files, grouped by unit, plus their state blocks under DTX3, DTX4 and DTX5 at rings 64 to 1,024.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Total file and state block size for ten tunes by ring size and unit</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">file and state block bytes; DTX5 is the least at every setting but ring 1,024 at unit 1, where DTX3 is</text>
 <line x1="12" x2="30" y1="54" y2="54" stroke="#257de0" stroke-width="2.5"/>
 <circle cx="21" cy="54" r="3" fill="#257de0" stroke="#fcfcfb" stroke-width="1.5"/>

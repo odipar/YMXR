@@ -1,38 +1,54 @@
 # The YMXR binaries
 
-Binary layouts and host calls: multi files (0), bound tunes (1), SNDH
-cores (2), SNDH files (3), program stubs and programs (4), and host
-procedures (5).
+Use [section 5](#5-driving-play-the-hosts-side) to call the player.
+Use [section 6](#6-what-a-reader-reports) to inspect a file.
 
-**Conventions.** A clause is cited by number, 2.7. `Note:` begins an
-informative sentence. A range includes both ends. A field of more than
-one byte is most significant byte first. An offset counts in bytes from
-the first byte of the file or block whose layout the table defines; `$`
-prefixes a hexadecimal figure. An offset is *even* where it divides by 2
-and *on a long* where it divides by 4; even(A) is the least even number
-at or above A, and align(A) the least multiple of 4 at or above A. In a
-reported text, each capital letter is a decimal figure defined beside the
-text, and i an ordinal.
+| Object | Contents |
+|---|---|
+| [Multi file](#0-the-multi-file) | Named tune files in subtune order |
+| [Bound tune](#1-the-bound-tune) | Tune data prepared for the player |
+| [SNDH core](#2-the-sndh-core) | Player and host interface |
+| [SNDH file](#3-the-sndh-file) | Tags, core and subtune data |
+| [TOS program](#4-the-program-stub) | Program stub followed by SNDH |
 
-**Roles.** The player is the program of SPEC.md 4 and 5, called as 5.1
-of this document defines. A tool writes a multi file, a bound tune, an
-SNDH file or a program from tune files and the assembled binaries of 2.1
-and 4.1, and reports an error of this document as its line and exits 1.
-An SNDH host loads an SNDH file on an even address and calls its three
-entries (5.4). The core (2) is a host of the player and provides what 5.2
-lists; the stub (4) is an SNDH host of the core (5.4).
+**Conventions.** Ranges include both ends. Multibyte fields use the
+most significant byte first. A word is two bytes and a long is four.
+Offsets count bytes from the start of the file or block in the layout.
+`$` prefixes hexadecimal values.
 
-**Terms.** A *subtune* is one tune of an SNDH file, numbered from 1 in the
-order of the subtune table (2.5); a *set* is the tunes of one SNDH file.
-An *image* is the output of DTX's packager for one DTX3, DTX4 or DTX5
-table or several: the reader's code, then the table for each (DTX, abi.md
-1); its *format block* is the 28 bytes at its offset 16, and a *state
-block* is the bytes DTX's reader requires of a host for one table, counted
-in the format block's field at +4, under DTX5 with a stack of open calls a
-live column (DTX, abi.md 3). The *claims* of a tune are the timers its
-effects run: effects 0 to 3 run Timers A, D, B and C (SPEC.md 2.3), and
-the *claims byte* has bit 0 for A, 1 for B, 2 for C and 3 for D. The four
-timers on the MC68901:
+- *Even* offsets divide by 2. even(A) rounds A up to a multiple of 2.
+- An offset *on a long* divides by 4. align(A) rounds A up to a
+  multiple of 4. Both functions preserve aligned inputs.
+- In reported text, i is an ordinal. Capital letters denote decimal
+  numbers defined alongside the text. Clause numbers such as 2.7
+  refer to this document. `Note:` introduces informative text.
+
+**Roles.** A tool combines tune files and assembled binaries (2.1,
+4.1). On error it reports the specified line and exits 1. An SNDH host
+loads the file at an even address and calls its three entries (5.4).
+The stub hosts the core. The core provides the player resources in
+5.2 and calls the player (5.1) for playback (SPEC.md 4 and 5).
+
+**Terms.** Number *subtunes* from 1 in subtune table order (2.5). A
+*set* comprises all subtunes in one SNDH file.
+
+An *image* contains the DTX reader code followed by one or more DTX3,
+DTX4 or DTX5 tables (DTX, abi.md 1). Its 28-byte *format block* begins
+at offset 16. Field +4 specifies the *state block* size per table. DTX5
+includes a stack of open calls per live column (DTX, abi.md 3).
+
+A tune's *claims* are the timers its effects run. Use effect order
+for the effects used bits and the initial claims in a claim list
+(SPEC.md 2.3, 3.6). Use timer order for the core's *claims byte*.
+
+| Timer | Effect number and initial claim bit | Claims byte bit |
+|---|---|---|
+| A | 0 | 0 |
+| B | 2 | 1 |
+| C | 3 | 2 |
+| D | 1 | 3 |
+
+The MC68901 registers are as follows.
 
 | timer | vector | control register, its nibble | data register | enable, pending, in-service, mask registers | bit |
 |---|---|---|---|---|---|
@@ -45,17 +61,16 @@ timers on the MC68901:
 
 ## 0. The multi file
 
-**0.1** A multi file is `N` tune files (SPEC.md 3.3) and a name each:
-the input of the SNDH tool (3.3), whose subtunes are its tunes in order.
-The player reads a bound tune (1) and a reader a tune file (SPEC.md 7); a
-tool reads a multi file (0.4, 3.3).
+**0.1** A multi file pairs N tune files (SPEC.md 3.3) with names.
+The SNDH tool uses this order for subtunes (0.4, 3.3). A reader
+processes a tune file (SPEC.md 7). The player uses a bound tune (1).
 
 **0.2 Layout.**
 
 | offset | bytes | what it is |
 |---|---|---|
 | 0 | 4 | `YMXM` |
-| 4 | 2 | the version, $0009 to $000B: $000B where a tune file in it is version 11, $000A where one is version 10 and none is 11, and $0009 otherwise, a tune file of version 12 counted at the version of its layout (1.1; SPEC.md 3.3.5) |
+| 4 | 2 | Largest bound layout version among the tunes (1.1), with a minimum of `$0009` and a maximum of `$000B`. |
 | 6 | 2 | `N`, the tune count, 1 to 99 |
 | 8 | 8`N` | the entries, tune 1 to `N`: a long where its tune file begins, signed, then a long its bytes, signed |
 | 8 + 8`N` | | the names, tune 1 to `N`, each UTF-8 text ended by a zero byte |
@@ -98,49 +113,64 @@ condition met of the table below; then reads each tune file as SPEC.md
 
 ## 1. The bound tune
 
-**1.1** A bound tune combines tune metadata, a source index and DTX1
-tables with an image in place of the tune file's table. The packager
-builds that image using the table's unit and, under DTX3, its copies flag
-(DTX, SPEC.md 2.4 to 2.6; abi.md 1). Every unpacked row matches the tune
-file byte for byte. A bound tune of version 10, and of version 11 where
-bit 5 of the effects used is 1, also copies the *transformation block*
-unchanged: the index and entries, bytes O to M - 1 of the tune file. O is
-the header's long at 16; M is the highest of O + 2 + 4T and each P + 2 + E
-(SPEC.md 3.4.2). Index offsets are relative to the block, so moving it
-requires only the bound header's pointer to change. The *list* follows the
-block's byte M - O: the tag `YP`, a byte N, the pages, 0 to 255, then for
-each page its effect, 0 to 3, its form, 0 to 2, and its transformation, 1
-to T, a byte each, the pages of SPEC.md 3.4.4 in that order, the first 255
-where the rules list more. A reader that reads the block through its index
-reads past the list, and a block without the tag after byte M - O has no
-list. A bound tune of version 11 also copies the *cut index* unchanged:
-bytes Q to Q + 8U + 1 of the tune file, Q the header's long at 20 and U
-the word at Q (SPEC.md 3.5.2). A tune file of version 12, 13, 14, 15 or 16
-binds at the layout of version 11 where bit 6 of its effects used is 1, of
-version 10 where bit 5 is 1 and bit 6 is 0, and of version 9 otherwise,
-its effects byte as the tune file has it. Where bit 7 is 1 its source
-index lists the tables, entries 1 to S - 1 of the tune file, and copy from
-frame is source `S` + 1 (SPEC.md 3.1.7). Bit 7 of byte 10 marks a tune
-that syncs a voice, a tune file of version 13, 14 or 15, or of version 16
-with bit 15 of its word at 10 set (SPEC.md 1.12, 3.3), and bit 6 a table
-with the sync length columns, a tune file of version 15, or of version 16
-with bit 14 of that word set (SPEC.md 1.12.2). Bit 5 of byte 10 marks a
-bound tune with a claim list (SPEC.md 3.6), which follows the source index
-byte for byte: the list of a tune file of version 16, or the list a tool
-fills in for the implicit timers of a tune file of any version (tools.md
-4.8). A tool leaves bit 5 clear for an empty list, whose claims at init
-and count of entries are 0.
+**1.1** A bound tune replaces the tune table with a DTX image. Keep the
+metadata, source index and DTX1 tables as specified below. Package the
+image with the table's unit and, for DTX3, its copies flag (DTX,
+SPEC.md 2.4 to 2.6, abi.md 1). Unpacked rows must match byte for byte.
+
+**Version.** Keep versions 7 to 11. For tune file versions 12 to 16,
+select the first matching layout. Copy the effects byte unchanged.
+
+| Effects byte | Bound version |
+|---|---|
+| Bit 6 set | 11 |
+| Bit 5 set and bit 6 clear | 10 |
+| Otherwise | 9 |
+
+**Sources.** Here `S` counts DTX1 tables. With effects bit 7 set,
+subtract one from the tune file's source count and omit the final
+zero index entry. Keep source numbers in the rows unchanged. Copy
+from frame uses `S` + 1, even when `S` is 0 (SPEC.md 3.1.7).
+
+**Byte 10.** Use these flags independently of the bound version.
+
+| Bit | Set when |
+|---|---|
+| 7 | Sync enabled, tune file versions 13 to 15 or version 16 with bit 15 of the word at 10 set (SPEC.md 1.12) |
+| 6 | Sync length columns present, version 15 or version 16 with bit 14 of that word set |
+| 5 | Nonempty claim list (SPEC.md 3.6) |
+
+Copy the claim list immediately after the source index. Use the version
+16 list or the list generated for implicit timers in any version
+(tools.md 4.8). Omit the list if both initial claims and entry count
+are zero.
+
+**Transformations.** If effects bit 5 is set, copy the
+*transformation block* unchanged, bytes O to M - 1. Read the long at
+16 in the tune file for O. M is the maximum of O + 2 + 4T and all
+P + 2 + E (SPEC.md 3.4.2). Relative offsets permit moving the block
+by changing only the bound header pointer.
+
+Append the *list* at offset M - O within the block. Write `YP`, a byte
+N (0 to 255), then N triples of bytes in SPEC.md 3.4.4 order. Use the
+first 255 pages if more exist. Each triple contains effect (0 to 3),
+form (0 to 2) and transformation (1 to T). An index-only reader skips
+the list. An absent tag means an absent list.
+
+**Cuts.** For bound version 11, copy the *cut index* unchanged, bytes
+Q to Q + 8U + 1. Read Q from the tune file's long at 20 and U from the
+word at Q (SPEC.md 3.5.2).
 
 **1.2 Layout.**
 
 | offset | bytes | what it is |
 |---|---|---|
 | 0 | 4 | `YMXB` |
-| 4 | 2 | the version of the tune file bound (SPEC.md 3.3.5): $0009, $000A for a tune that maps a value, $000B for a tune that cuts a source, and $0007 or $0008 for a tune file of that version; for a tune file of version 12, 13, 14, 15 or 16, the version of its layout (1.1) |
-| 6 | 2 | the frame rate, in Hz, from the tune file |
-| 8 | 1 | effects used, from the tune file |
-| 9 | 1 | `S`, the source count, from the tune file; where bit 7 of the effects used is 1, its count less 1, the tables (1.1) |
-| 10 | 2 | bytes 10 and 11 of the tune file, copied, with bit 7 of byte 10 set for a tune that syncs a voice, bit 6 for a table with the sync length columns, and bit 5 for a bound tune with a claim list (1.1); the player reads those three bits alone. In a tune file bit 5 of byte 10 is 0, and so are bits 7 and 6 in versions 7 to 15: the name is within 8,192 bytes of the start (SPEC.md 3.3) |
+| 4 | 2 | Bound layout `$0007`, `$0008`, `$0009`, `$000A` or `$000B` (1.1) |
+| 6 | 2 | Tune file frame rate in Hz |
+| 8 | 1 | Tune file effects byte |
+| 9 | 1 | `S`, the number of source tables (1.1) |
+| 10 | 2 | Copy bytes 10 and 11. Set byte 10 flags per 1.1. The player reads only these flags. In the tune file, bit 5 is clear, as are bits 7 and 6 through version 15, since the name begins within 8,192 bytes (SPEC.md 3.3). |
 | 12 | 4 | the state block's bytes, unsigned: the format block's field at +4 of the image the table is in |
 | 16 | 4 | where the image begins, signed: past the DTX1 tables in a bound tune written alone (1.3), and past the subtunes in an SNDH file (3.1) |
 | 20 | 4 | where this tune's table is, from the image's first byte, unsigned: the format block's field at +8 for an image of one table, and the offset the packager reports for the table in an image of several (1.4) |
@@ -156,89 +186,81 @@ and count of entries are 0.
 | | | the image, on a long, in a bound tune written alone |
 | | | in version 10, and in version 11 where bit 5 is 1, the transformation block and its list (1.1), on a long, in a bound tune written alone |
 
-The tables come before the image so that a source's rows are within reach
-of the header at any length of image: a player whose ticks read a row
-through a displacement reaches 32,767 bytes (5.5). Transformation blocks
-follow the image: frames read them to prepare lookup pages, while ticks
-read sources and those pages. Their size therefore leaves source reach
-unchanged. The claim list and the cut index follow the source index, so a
-subtune whose source tables an SNDH file shares keeps them (3.1); frames
-read the cut index at a start and a recut, and the claim list at the end
-of a call.
+Place source tables before the image to keep them within the 32,767-byte
+displacement range (5.5). Transformation blocks follow the image. Frames
+use them to prepare lookup pages. Ticks read only the pages and sources.
 
-**1.3 A bound tune written alone.** A tool writes it from one tune file:
-bytes 6 to 11 are the tune file's; the field at 12 is the field at +4 of
-the format block of the image the packager makes of the tune's table
-alone; the field at 20 is that format block's field at +8; the claim list,
-where the bound tune has one, is at I + 4`S`, I 24 in versions 7 to 9, 28
-in version 10 and 32 in version 11; in version 11 the cut index is at
-align(the list's end), or at align(I + 4`S`) without a list, and the field
-at 28 is that offset; DTX1 table 1 is at align(the cut index's end) in
-version 11, and otherwise at align(the list's end), or at align(I + 4`S`)
-without a list, and each next at align(the end of the one before); the
-index is those offsets, each with bit 31 of the tune file's index entry;
-the field at 16 is align(the last table's end), where the image is. In
-version 10, and in version 11 where bit 5 is 1, the field at 24 is
-align(the image's end), where the transformation block is, and the bound
-tune ends at align(the block's end).
+Keep the claim list and cut index with each subtune even when tables are
+shared (3.1). Read cuts on starts and recuts, and claims at the end of
+the call.
 
-**1.4 A set.** A set shares images. The *shape* of a tune's table is its
-variant, its unit `k`, its width `W`, its column count `C` and its period
-multiple (DTX, SPEC.md 1, 2.4), which fix the period an image shares
-(DTX, abi.md 4): each table of an image defines its ring, and an image has
-the copy code where a table of it has copies (DTX, abi.md 5). A tool
-groups the tunes by shape in tune order, the first tune of a shape opening
-its group, and packages the tables of each group, in tune order, into one
-image; the field at 20 of each tune is the offset the packager reports for
-its table's header in that image. A bound tune of a set has the layout of
-1.2 with the image and the transformation block absent and the field at
-16, and in version 10, and in version 11 where bit 5 is 1, the field at
-24, written 0; 3.1 places the images and the blocks and patches the
-fields.
+**1.3 A bound tune written alone.** Package the tune table alone. Use
+the bound layout version in 1.1.
 
-**1.5 What the player reads.** At init (5.1), in order:
+1. Copy bytes 6 to 11, applying the adjustments in 1.2. Copy format
+   fields +4 and +8 to offsets 12 and 20 respectively.
+2. Start the source index at I = 24 for versions 7 to 9, 28 for 10 or 32
+   for 11. Append any claim list at I + 4S.
+3. Align each following object to a long. In version 11, append the cut
+   index first and write its offset at 28.
+4. Append DTX1 tables in source order. Write each offset to the source
+   index, preserving bit 31 from the tune file.
+5. Append the image and write its offset at 16.
+6. In version 10 or version 11 with effects bit 5 set, append the
+   transformation block and write its offset at 24. Align the end.
 
-1. Bytes 0 to 5; where they are other than `YMXB` and a version $0007 to
-   $0009 (SPEC.md 3.3.5), or $0007 to $000B in a player assembled with
-   the lookup (2.1), report -1 and stop.
-2. The field at 16 and the field at 8; where bit 4 of the field at 8 is
-   set and the player is assembled without the deferred start (2.1),
-   report -1 and stop. In a player assembled with the lookup, report -1
-   and stop where bit 5 is set and the version is $0007 to $0009, or $000B
-   with the field at 24 at 0; and where bit 6 is set and the version is
-   other than $000B, or clear and the version is $000B. In a player
-   assembled without the lookup, report -1 and stop where bit 7 is set
-   (SPEC.md 3.1.7). Then the field at 10: where its bit 7 is set, a tune
-   that syncs a voice, aim the frame's register steps of R0 to R5 at the
-   sync's (SPEC.md 4.4.1), and where bit 6 is set too, read the sync
-   lengths from the sync length columns, and otherwise from bit 4 of each
-   coarse column (SPEC.md 1.12.2).
-3. Byte 19 of the image, the variant; where it is other than 3, report
-   -1 and stop.
-4. The field at 20, then bytes 4 to 7 and 10 to 13 of the table's
-   header, `R` and `RR` (DTX, SPEC.md 1).
-5. The field at 9 and the index, then of each source's table its `R`,
-   its `RR` and its rows from byte 16. A player of 5.5 measures each
-   source against its handlers here and reports -1 for one past their
-   reach. Where bit 7 is set, source `S` + 1 is copy from frame, whose row
-   is the frame value of each register, 0 before the first frame (SPEC.md
-   3.1.7).
-6. In a player assembled with the lookup, the list of a tune of version
-   10, and of version 11 where bit 5 is set:
-   where the tag is absent, an entry is out of range, or the list counts
-   a page and the area of `a2` (5.1) is odd, below the player's last
-   byte, or too near the reach for the fallback of 5.6, report -1 and
-   stop, every byte of the area as it was; otherwise fill the pages of
-   5.6 in their form.
-7. Where bit 5 of the field at 10 is set, the claim list after the source
-   index: its claims at init, its end, and its first entry whose row is
-   `RR` or later, where the wrap returns (SPEC.md 3.6, 4.5); then claim
-   the timers as SPEC.md 4.1 step 6 claims them.
+**1.4 A set.** Group tables by *shape* in order of first appearance.
+Shape comprises variant, unit `k`, width `W`, column count `C` and
+period multiple (DTX, SPEC.md 1, 2.4). These fix the shared period (DTX,
+abi.md 4). Each table defines its ring. Include copy code if any table
+uses copies (DTX, abi.md 5).
+
+Package one image per group with tables in tune order. Set each bound
+tune's field at 20 to its table header offset in the image. Use layout
+1.2 without the image and transformation block. Write 0 at 16 and at 24
+when it points to transformations. Place shared images and blocks and
+patch offsets in 3.1.
+
+**1.5 What the player reads.** At init (5.1), perform these checks in
+order. On failure report -1 and stop.
+
+1. Require `YMXB` and a bound version from `$0007` to `$0009`, or
+   through `$000B` with lookup support (2.1, SPEC.md 3.3.5).
+2. Read the image offset at 16 and effects at 8. Apply the checks below.
+   Read byte 10. If bit 7 is set, use the sync procedure for R0 to R5
+   (SPEC.md 4.4.1). Use length columns if bit 6 is also set, otherwise
+   coarse bit 4 (SPEC.md 1.12.2).
+3. Reject image byte 19 below 3. The supported table variants are DTX3,
+   DTX4 and DTX5 (SPEC.md 3.3.3).
+4. Read the table offset at 20. Read `R` from header bytes 4 to 7 and
+   `RR` from 10 to 13 (DTX, SPEC.md 1).
+5. Read source count `S` at 9 and the index. Read each table's `R`, `RR`
+   and rows from byte 16. Reject unreachable sources for displacement
+   reads (5.5). With effects bit 7 set, source `S` + 1 copies frame
+   values, initially 0 (SPEC.md 3.1.7).
+6. With lookup support, read the list for version 10 and for version 11
+   with effects bit 5 set. Require its tag and valid entries. For a
+   nonempty page list, require an even `a2` at or beyond the player's
+   last byte with room for the fallback (5.1, 5.6). On failure leave the
+   area unchanged. Otherwise fill the pages (5.6).
+7. If byte 10 bit 5 is set, read the claim list after the index. Record
+   initial claims, the end and the first entry at or after `RR` for wrap
+   (SPEC.md 3.6, 4.5). Claim timers in SPEC.md 4.1 step 6 order.
 8. Report 0.
 
-The player skips field 6, field 10 other than bits 7, 6 and 5 of its first
-byte, and field 12. The host supplies the frame clock (5.4) and allocates
-the workspace sized by field 12 (5.2).
+**Step 2 checks.** Reject the following combinations.
+
+| Build | Condition |
+|---|---|
+| Without deferred starts | Bit 4 set |
+| Without lookup | Bit 7 set (SPEC.md 3.1.7) |
+| With lookup | Bit 5 set in versions 7 to 9 |
+| With lookup | Bit 5 set in version 11 and offset 24 contains 0 |
+| With lookup | Bit 6 differs from the version 11 indicator (1 for 11, 0 otherwise) |
+
+The host uses field 6 for the clock (5.4) and field 12 for workspace
+size (5.2). The player skips both fields and all of field 10 except bits
+7 to 5 of its first byte.
 
 ---
 
@@ -363,108 +385,82 @@ even.
 | 6 | callbacks (`YMXR_CALLBACKS=1`, 2.11): each path of a timer handler ends in an `rte` and four bytes after it, and init reads the callbacks of 2.7 | a callback that ends in `rte` and keeps every register it writes, where init is called with the callbacks |
 | 7 | the ring (`YMXR_BUFFERED=1`, 2.12): an advance runs the frame procedure ahead of play into the slots of a ring, and play runs one slot; init returns the advance's address in `a0` | the ring's header and bytes from init to exit, where init is called with a ring, and calls of the advance outside play |
 
-**2.4 The state byte**, at the offset in the field at 24: bit 0 is
-set from init's step 8 to exit's step 1, while a tune plays; bit 1 is set
-by play (2.9) once the player has reported -1 (SPEC.md 4); bits 7 to 2
-are 0. Note: play keeps every register, so the state byte is where an
-SNDH host reads the end of a tune that plays once.
+**2.4 The state byte** is at the offset stored at 24. Bit 0 marks
+playback from init step 8 to exit step 1. Play sets bit 1 when the
+player returns -1 (SPEC.md 4). Bits 7 to 2 are 0. Read bit 1 to detect
+the end of a nonrepeating tune because play preserves every register.
 
-**2.5 The subtune table**, at the offset in the field at 28: a word
-`N`, then `N` longs, unsigned, subtune 1 to `N`, each the offset of its
-bound tune from the core's first byte (3.1).
+**2.5 The subtune table** starts at the offset stored at 28. Read a word
+`N`, then `N` unsigned longs in subtune order (1 to `N`). Each locates
+the bound tune relative to the core (3.1).
 
-**2.6 The workspace**, at the offset in the field at 32: the core's
-address plus that offset, rounded up to a long (2.7 step 4), then
-`YMXR_FIXED` bytes for the player and the state block of the subtune's
-image. A tool writes align(the core's field at 20 + the largest state
-block of the set) + 2 zero bytes, last in the file (3.1). Note: the file
-loads on an even address, and the two bytes cover the rounding of 2.7
-step 4.
+**2.6 The workspace** begins at align(core address + field at 32).
+Reserve `YMXR_FIXED` bytes followed by the image state block. End the
+file with align(field at 20 + largest state block in the set) + 2 zero
+bytes (3.1). The extra two bytes allow alignment from any even load
+address.
 
-**2.7 Init**, entered with `d0.w` the subtune `s`, 1 to `N`; every
-register is kept, and in a buffered core every register but `a0`. In a
-core with callbacks, where `d1.l` and `d2.l` are both `YMXR`, $594D5852,
-`a0`, `a1`, `a2` and `a3` are the addresses of the callbacks of Timers A,
-B, C and D (2.11). In a buffered core, where `d1.l` and `d2.l` are both
-`YMXR`, `a4` is the address of a ring header (2.12).
+**2.7 Init** receives subtune `s` in `d0.w`. Preserve all registers
+except `a0` in a buffered core. If `d1.l` and `d2.l` both contain `YMXR`
+($594D5852), read callback addresses for A to D from `a0` to `a3` in
+callback cores (2.11) and the ring header address from `a4` in buffered
+cores (2.12).
 
-1. Where the state byte has bit 0 set, perform steps 1 to 4 of exit
-   (2.8).
-2. At interrupt level 7, keep the four vectors, TACR, TBCR, TCDCR, IERA,
-   IERB, IMRA and IMRB (Terms), keep the vector at $60 and write the
-   address of an `rte` there.
-3. Where `s` is outside 1 to `N`, `s` is 1. The bound tune is the core's
-   address plus entry `s` of the subtune table.
-4. The workspace is at align(the core's address + the field at 32).
-5. In a core with callbacks, write the callback of each effect: where
-   `d1.l` and `d2.l` are both `YMXR` and the field at 8 of the bound tune
-   sets the effect's bit, 0 to 3, the address of its timer's callback,
-   effects 0 to 3 on Timers A, D, B and C; -1 otherwise.
-6. Call the player's init with `a0` the bound tune and `a1` the workspace
-   (5.1). In a core with callbacks, it ends each path of every handler of
-   an effect in a `jmp (xxx).l` to the effect's callback where the
-   callback is 0 or above, and in an `rte` where it is negative (2.11).
-   Where it reports
-   -1, restore the vector at $60 kept at step 2 and return: the state
-   byte is 0.
-7. Compute the claims byte (Terms) from the field at 8 of the bound tune,
-   clear the bit of each explicit timer, a timer the claim list names
-   (1.1; SPEC.md 3.6), and keep it.
-8. Write 1 to the state byte. In a buffered core, `a0` at the return is
-   the address of the advance (2.12).
+1. If state bit 0 is set, perform exit steps 1 to 4 (2.8).
+2. At interrupt level 7 save the four vectors, TACR, TBCR, TCDCR, IERA,
+   IERB, IMRA and IMRB. Save vector $60 and install an `rte` there.
+3. Substitute 1 for `s` outside 1 to `N`. Add subtune table entry `s` to
+   the core address to locate the bound tune.
+4. Locate the workspace at align(core address + field at 32).
+5. With callbacks, set each effect's callback to its timer address if
+   both signatures match and the effect bit in byte 8 is set. Otherwise
+   use -1. Effects 0 to 3 use A, D, B and C in that order.
+6. Call player init with bound tune in `a0` and workspace in `a1` (5.1).
+   Callback cores end every handler path in `jmp (xxx).l` for a
+   nonnegative callback address and `rte` otherwise (2.11). On -1
+   restore vector $60 and return with state byte 0.
+7. Convert bits 0 to 3 of bound byte 8 from effect to timer order.
+   Clear each explicit timer's bit (1.1, SPEC.md 3.6). Save the result
+   as the claims byte. The player saves explicit timers at claim (5.3).
+8. Set the state byte to 1. Buffered cores return the advance address in
+   `a0` (2.12).
 
-The player keeps each explicit timer at its claim (5.3).
+Note: clearing pending or enable between an MFP request and the 68000
+acknowledgement cancels the tick. The empty vector causes exception 24
+at $60. An acknowledgement already in progress completes even at level
+7, hence the `rte`.
 
-Note: a write of the player's that clears a pending or an enable bit
-after the MFP raises an interrupt and before the 68000 acknowledges it
-leaves the 68000 an empty vector at the acknowledge, so the 68000 runs
-exception 24, vector $60, in place of the timer's handler; the write
-cancelled that tick, so its handler is an `rte`. The write is made at
-level 7 and the exception runs the same: an acknowledge the 68000 has
-begun runs to its end at any level.
+**2.8 Exit** preserves every register. Return immediately if state bit 0
+is clear. Otherwise proceed in order.
 
-**2.8 Exit**; every register is kept. Where the state byte has bit 0
-clear, return; otherwise:
+1. Clear the state byte.
+2. Call player stop with the workspace in `a0` (2.7 step 4, 5.1).
+3. At level 7 restore vector $60 from init step 2.
+4. At level 7 process the claims byte in A, B, C, D order. For each
+   listed timer restore its vector and control nibble, preserving the
+   other nibble. Clear pending, then set enable and mask where set in
+   the saved IER and IMR. Player stop already cleared both bits (5.3).
 
-1. Write 0 to the state byte.
-2. Call the player's stop with `a0` the workspace of 2.7 step 4 (5.1).
-3. At level 7, restore the vector at $60 kept in 2.7 step 2.
-4. At level 7, for each timer of the claims byte in the order A, B, C,
-   D: restore its vector; write its nibble of its control register from
-   the kept byte, the other nibble as the register has it; clear its
-   pending bit; set its enable bit where the kept IER has it set, and its
-   mask bit where the kept IMR has it set.
+Step 4 preserves data registers and unlisted timers. A data register
+reads the running count but a write sets the reload value. To restore
+the original rate, the host must write the known count.
 
-A timer outside the claims byte is left as it is throughout. Exit leaves
-each data register as it is. Note: the player's stop clears the enable
-and the mask bit of each timer of the claims byte (5.3), and step 4 sets
-them back. Note: a data register reads as the running count and a write
-to it is the reload value, so a count kept at init and written at exit
-sets a rate other than the host's; a host that requires a timer's rate
-back writes the count it knows.
+Player stop restores explicit timers still owned by the tune and
+preserves those owned by the host (5.3). Supply any required explicit
+timer count in the workspace before exit (5.2).
 
-The player's stop restores each explicit timer the tune has, and leaves
-each explicit timer the host has as it is (5.3). A host that requires the
-rate of an explicit timer back writes the timer's count to the workspace
-before exit (5.2).
+**2.9 Play** preserves every register. Return immediately if state bit 0
+is clear.
 
-**2.9 Play**; every register is kept. Where the state byte has bit 0
-clear, return; otherwise:
+1. Write $DF to ISRB, clearing only Timer C's in-service bit 5 (SPEC.md
+   2.3.2).
+2. Call player play with the workspace in `a0` (5.1). On -1 set state
+   bit 1. Buffered cores execute one ring slot (2.12).
 
-1. Write $DF to ISRB: Timer C's in-service bit, bit 5, cleared, and
-   every other bit as it is (SPEC.md 2.3.2).
-2. Call the player's play with `a0` the workspace (5.1), and where it
-   reports -1, set bit 1 of the state byte. In a buffered core the
-   player's play runs one slot of the ring (2.12).
-
-Note: a host that calls play from its Timer C handler, with the MFP in
-software end-of-interrupt mode, leaves bit 5 set until that handler
-ends, and the MFP serves Timer D, which ranks below Timer C, once the
-bit is clear. Step 1 ends the host's interrupt, so a tick of Timer D
-runs during the row, as does any other MFP interrupt of the host that
-ranks below Timer C. A host whose handler clears the bit after play
-writes a bit already clear, and under a host that calls play from the
-VBL the bit is already clear.
+Note: in software end-of-interrupt mode, a host calling play from Timer
+C would otherwise block Timer D and lower-priority interrupts until its
+handler ends. Step 1 permits them during the row. The host can clear bit
+5 again after play. For VBL calls the bit is already clear.
 
 **2.10 Errors of a core.** A tool reads a core before it writes an SNDH
 file (3) and reports the first condition met:
@@ -485,35 +481,31 @@ file (3) and reports the first condition met:
 | the row read through the program counter is selected, the core's field at 26 is F, above 0, and the file's bound tunes and sources end B bytes past the core's first byte plus F, B above 32,767 (2.1) | `the tunes end B bytes past the core's first handler, at F, and a tick that reads a row through the program counter reaches 32767` |
 | the core has the lookup in, its field at 26 is F, and a subtune's list needs an area of 5.6 that ends past the reach with its tables and the fallback of each effect of the list alone, B bytes past the core's first byte plus F | `the page area ends B bytes past the core's first handler, at F, and a tick's page read reaches 32767` |
 
-**2.11 Callbacks.** In a core with callbacks, whose flags word sets bit 6
-(2.3), each path of a timer handler ends in an `rte` and four bytes after
-it, the room a `jmp (xxx).l` needs. An init with callbacks (2.7) writes
-the `jmp` over the `rte` at every end of the handlers of a timer the bound
-tune runs an effect on, where the timer's address is 0 or above. A
-negative address leaves that timer's handlers ending in `rte`; a host
-passes -1. A timer the tune does not run is the host's (2.8), and its
-handlers keep the `rte`. An init without `YMXR` in both `d1.l` and `d2.l`
-writes the `rte` back at every end.
+**2.11 Callbacks.** With flags bit 6 set (2.3), reserve four bytes after
+each handler's final `rte`. Init (2.7) patches every exit of each used
+timer to `jmp (xxx).l` for a nonnegative callback address. A negative
+address (pass -1) or an unused timer retains `rte`. Without both `YMXR`
+signatures in `d1.l` and `d2.l`, restore every `rte`.
 
-A callback runs as the end of a tick: after the handler's end of
-interrupt, at the interrupt level the handler leaves, with every data and
-address register as the tick entered it. It ends in `rte` and keeps every
-register it writes. The `jmp` is 12 cycles, so a tick with a callback
-costs 12 cycles more than one without, and the callback's cycles. Note:
-a handler with the level drop (performance.md) ends at level 5, where a
-tick of any timer can nest inside the callback; in a buffered core with
-the deferred start, so does every path that ends a pass of an effect
-that counts its passes (performance.md).
+The callback runs after end of interrupt at the handler's final level
+with the data and address registers restored to their tick entry values.
+Preserve all registers and return with `rte`. Add 12 cycles for the jump
+plus the callback's cycles.
 
-**2.12 Buffered cores.** In a buffered core, whose flags word sets bit 7
-(2.3), an *advance* runs the frame procedure of SPEC.md 4 ahead of play,
-DTX's advance and a model of the ticks with it, and writes each frame
-into a *slot* of a ring: the frame's register block and the 68000 code of
-its other writes. Play runs one slot's code and writes its block to the
-chip. The advance writes the workspace, and memory a tick reads only
-after a write of the frame aims a handler at it; it leaves the chip, the
-MFP, the vectors and the handlers as they are. Init executes the claims
-of init (5.3) itself, and leaves the ring empty.
+Note: a level drop permits any timer to interrupt the callback at level
+5. This includes every path ending a counted pass in a buffered core
+with deferred starts (performance.md).
+
+**2.12 Buffered cores.** With flags bit 7 set (2.3), init executes
+initial claims (5.3) and leaves the ring empty. Each *advance* runs the
+frame procedure (SPEC.md 4), advances DTX and models ticks ahead of
+play. It writes one *slot* per frame with a register block and 68000
+code for other writes. Play executes one slot and writes its block to
+the chip.
+
+Advance writes only workspace and memory a tick can read after a frame
+redirects a handler there. It preserves the chip, MFP, vectors and
+handlers.
 
 A *ring*, the ring of slots, is a header of 24 bytes on an even address
 and the ring's bytes, which the host provides and keeps from init to exit:
@@ -945,100 +937,90 @@ C and D, or whose core has the raster monitor, the record of 6.4.
 IKBD's; `N` is the field at 10, `rate` the field at 14, `rows` the field
 at 16.
 
-1. Read the address of TOS's keyboard vectors (Kbdvbase) and the
-   resolution (Getrez): the screen is 40 columns in low resolution and
-   80 in the others. Clear the screen (`ESC E`) and print `YMXR at $`
-   and the SNDH file's address in eight hexadecimal digits, then `SPACE
-   or ESC ends the program`. Where bit 1 of the flags is set and the
-   display is other than a colour display at 50 Hz (4.7 step 4): print
-   an empty line, `This tune needs a 50 Hz colour display` and `Any key
-   ends the program`, wait for a key (Crawcin) and end the program
-   (Pterm0).
-2. Where `N` is above 1: print `LEFT and RIGHT pick a subtune`, `or type
-   its number` and an empty line, then the list: subtune 1 to `N` in
-   columns of at most 18 rows, the columns (`N` - 1) / 18 + 1, the rows
-   (`N` - 1) / the columns + 1, the entries running down a column before
-   the next, the column's width the screen's divided by the columns,
-   each cell two spaces, the number in two digits, two spaces, the name
-   cut to the column's width less 7, then spaces to the column's width;
-   a row's trailing spaces are dropped, and a carriage return and a line
-   feed end it. The name of subtune i is name i of the `!#SN` tag, found
-   by reading the tags from byte 16 as 4.5 step 2 does, to `HDNS` or to
-   the core's first byte; else the `TITL` text where `TITL` is the first
-   tag; else `subtune`. Each of `FRMS`, `!#SN`, `TIME` and `HDNS` is at an
-   even address (3.2).
-3. Under Supexec, at interrupt level 7: keep the VBL vector at $70, the
-   four timer vectors, IERA, IERB, IMRA, IMRB, TACR, TBCR and TCDCR,
-   then write 0 to those seven registers; keep the byte conterm at $484
-   and clear its bit 0, the key click, a sound of the YM2149; send $12
-   to the IKBD, the mouse off; read the keys in the BIOS's buffer
-   (Bconstat and Bconin, device 2) until it is empty; start subtune 1
-   (4.7); set level 3; print the playing line (4.9).
-4. Where bit 3 of the flags is set, call the advance (4.11). Where bit 0
-   of the keyboard's ACIA at $FFFFFC00 is set, a byte has arrived: call
-   ikbdsys, the vector at 32 of TOS's keyboard vectors, with `a5` at 0,
-   outside an interrupt. TOS then reads every byte: a key released, which
-   ends its repeat or its Shift, and a report of the mouse or a
-   joystick. Then read the next key pressed from the BIOS's buffer, its
-   scan code. SPACE ($39) or ESC ($01): step 6. LEFT ($4B) or UP ($48):
-   start the subtune before the one playing, `N` after 1. RIGHT ($4D) or
-   DOWN ($50): start the one after, 1 after `N`. Each of these keys
-   first sets the number typed and its pause to 0. A digit key ($02 to
-   $0B, the figures 1 to 9 and 0): the number typed becomes ten times
-   itself plus the figure where that is at most `N`, else the figure;
-   the pause is `rate` / 2 ticks (4.8), rounded up, which is half a
-   second, or 0 where ten times the number is above `N`. Once the pause
-   has run out with a number typed, start that subtune where it is 1 to
-   `N`, and set the number to 0.
-5. Where a tick (4.8) has set *over*, start the subtune after the one
-   playing, 1 after `N`. Where a tick has set *done*, step 6; otherwise
-   step 4.
-6. At level 7: call the core's exit; call ikbdsys, as in step 4, until
-   the ACIA is empty; send $08 to the IKBD, the mouse reporting; restore
-   the vectors, the registers and conterm kept in step 3, writing 192 to
-   Timer C's data register before TCDCR, and 2, the count of the serial
-   port's 9,600 baud, to Timer D's where the program played from that
-   timer; leave Supexec and end the program (Pterm0).
+1. Read keyboard vectors (`Kbdvbase`) and resolution (`Getrez`). Use 40
+   columns at low resolution, 80 otherwise. Clear the screen (`ESC E`).
+   Print `YMXR at $` followed by the eight-digit hexadecimal SNDH
+   address and `SPACE or ESC ends the program`. For flags bit 1 on a
+   display other than 50 Hz colour (4.7 step 4), print a blank line,
+   `This tune needs a 50 Hz colour display` and `Any key ends the
+   program`. Wait for a key (`Crawcin`) and exit (`Pterm0`).
+2. If `N` > 1, print `LEFT and RIGHT pick a subtune`, `or type its
+   number`, a blank line and the list below.
+3. Under Supexec at level 7 save the VBL vector at $70, four timer
+   vectors, IERA, IERB, IMRA, IMRB, TACR, TBCR and TCDCR. Clear those
+   seven registers. Save conterm at $484 and clear bit 0 to disable the
+   YM2149 key click. Send $12 to the IKBD to disable the mouse. Drain
+   the BIOS keyboard buffer (Bconstat and Bconin on device 2). Start
+   subtune 1 (4.7), set level 3 and print the playing line (4.9).
+4. With flags bit 3 set, call advance (4.11). If ACIA bit 0 at $FFFFFC00
+   is set, call ikbdsys outside an interrupt with `a5` = 0 (keyboard
+   vector offset 32). TOS processes all bytes, including key releases
+   ending repeat or Shift, mouse and joystick reports. Read the next
+   BIOS key scan code and apply the controls below.
+5. If *over* (4.8), start the next subtune, wrapping to 1 after `N`. If
+   *done*, continue to step 6. Otherwise repeat step 4.
+6. At level 7 call core exit. Call ikbdsys as in step 4 until the ACIA
+   is empty. Send $08 to resume mouse reports. Restore step 3's vectors,
+   registers and conterm. Before TCDCR, write 192 to Timer C's data
+   register and, if Timer D supplied playback, 2 to its data register
+   for 9,600 baud. Leave Supexec and exit (`Pterm0`).
 
-**4.7 Start**, with the subtune `s`, at level 7, in order:
+**Subtune list (step 2).** Use integer division. Columns = (N - 1) / 18
++ 1, rows = (N - 1) / columns + 1, width = screen columns / columns.
+Fill down each column, at most 18 rows. Write two spaces, two digits,
+two spaces and the name truncated to width minus 7. Pad to width, trim
+trailing spaces per line and end each line with carriage return and line
+feed.
 
-1. The subtune playing is `s`, and *over* (4.8) is 0.
-2. Call the core's exit, then its init with `d0.w` = `s`; the program
-   leaves init's result unread. With bit 3 of the flags set, init is
-   called with the ring of 4.11, its header's frame length and G written
-   first, and where the address init returns is 0 or above, the advance
-   is called with `d0.w` 0, which fills the ring before the first tick.
-3. The rows left, *done* (4.8), the number typed and its pause keep
-   their values.
-4. The display is a colour display at 50 Hz where bit 1 of the shifter's
-   resolution at $FF8260 is clear and bit 1 of the sync mode at $FF820A
-   is set. On such a display, where bit 1 or bit 2 of the flags is set:
-   write the VBL vector with a handler that writes the VBL vector with the
-   handler of 4.8 and returns, and stop.
-5. Otherwise, for the frame timer of 4.3, its vector, its registers and
-   its bits those of SPEC.md 2.3: write 0 to the accumulator (4.8); write
-   its vector with the handler of 4.8; write the field at 26 to its data
-   register; write its select bits as the field at 24, the bits of
-   another timer in the same register as they are; clear its pending bit;
-   set its enable bit and its mask bit.
+For name i, scan from byte 16 as in 4.5 step 2 to `HDNS` or the core.
+Use entry i of `!#SN`, else `TITL` if first, else `subtune`. Align
+`FRMS`, `!#SN`, `TIME` and `HDNS` to even addresses (3.2).
 
-Where init reports -1 (2.7 step 6), the clock is armed as above, each
-tick's play returns at once (2.9), and the program runs until a key or
-`rows`.
+**Controls (step 4).** Clear the typed number and pause before
+processing SPACE, ESC or an arrow.
 
-Note: the 68000 acknowledges a VBL that comes while a start runs at
-level 7 as the level drops, part way through a frame. The handler of step
-4 runs at the first VBL after a start, and the first tick at the next, at
-the start of a frame.
+| Key | Action |
+|---|---|
+| SPACE ($39), ESC ($01) | Go to step 6. |
+| LEFT ($4B), UP ($48) | Start previous, wrapping from 1 to N. |
+| RIGHT ($4D), DOWN ($50) | Start next, wrapping from N to 1. |
+| Digits 1 to 9 and 0 ($02 to $0B) | Append the digit if the result is at most N. Otherwise use the digit alone. |
 
-Note: bits 1 and 0 of $FF8260 read 0 in low resolution, 1 in medium and
-2 in high, the monochrome display; bit 1 of $FF820A reads 1 at 50 Hz and
-0 at 60 Hz. The VBL of a display at 60 Hz or in high resolution comes at
-a rate other than 50 Hz.
+After a digit wait half a second, `rate` / 2 ticks rounded up (4.8), or
+zero if ten times the number exceeds N. When the pause expires, start a
+valid selection (1 to N) and clear the typed number.
 
-Note: the timer ticks 2,457,600 divided by the prescaler's divisor and by
-the count times a second: the field at 28 where the MFP counts a multiple
-of the rate, and near it otherwise (4.10).
+**4.7 Start** subtune `s` at level 7.
+
+1. Select `s` and clear *over* (4.8).
+2. Call core exit, then init with `d0.w` = `s`. Ignore the status. For
+   flags bit 3, write frame length and G before passing the ring (4.11)
+   to init. For a nonnegative returned address call advance with `d0.w`
+   = 0 to fill the ring before the first tick.
+3. Preserve rows left, *done* (4.8), typed number and pause.
+4. Detect 50 Hz colour by bit 1 clear at $FF8260 and bit 1 set at
+   $FF820A. On that display with flags bit 1 or 2 set, install a VBL
+   handler that replaces itself with the handler in 4.8 and returns.
+   Finish here.
+5. Otherwise use the frame timer (4.3, SPEC.md 2.3). Clear the
+   accumulator (4.8), install the handler in 4.8, write field 26 to the
+   data register and field 24 to the select bits. Preserve the other
+   timer's bits. Clear pending, then set enable and mask.
+
+Even if init returns -1 (2.7 step 6), arm the clock. Play returns
+immediately (2.9) until a key or `rows` ends the program.
+
+Note: the 68000 acknowledges a VBL delayed by level 7 when the level
+drops, possibly mid-frame. The first VBL installs the handler, so the
+first tick occurs at the next frame boundary.
+
+Note: bits 1 and 0 of $FF8260 encode low (0), medium (1) or high
+monochrome (2). Bit 1 of $FF820A is 1 at 50 Hz and 0 at 60 Hz. Neither
+high resolution nor 60 Hz supplies a 50 Hz VBL.
+
+Note: ticks per second equal 2,457,600 divided by the prescaler divisor
+and count. This equals field 28 for an exact multiple of the rate and
+approximates it otherwise (4.10).
 
 **4.8 A tick.** Terms: the *accumulator* is a word; the *busy flag* is a
 byte, 0 at load; *over* and *done* are two marks, 0 at load; the *rows
@@ -1144,19 +1126,21 @@ and then reads the next.
 **5.2 What a host provides.** The workspace: `YMXR_FIXED` bytes, 2,196 to
 2,520 by the player's switches and 3,616 to 5,980 in a buffered core,
 and 52 and 68 more with the raster monitor in (2.2), then the bound
-tune's field at 12 bytes, on a long. Before init the host keeps, and
-after stop restores, what the player writes (5.3): of each implicit timer
-in the claims byte, the vector, the nibble of the control register, the
-enable bit and the mask bit (Terms). The player keeps and restores each
-explicit timer itself, and the host leaves each explicit timer as the
-player sets it from a claim to the restore after it. While a tune plays
-the host has the address of an `rte` in the vector at $60 (2.7
-Note). With the lean tick the player keeps the MFP's vector register at
-init and restores it at stop, and the host leaves it alone between. The
-host calls init with bit 3 of the MFP's vector register set, software
-end-of-interrupt mode. Note: TOS leaves it so. A host calls play once a
-frame at the tune's rate, the field at 6 of the bound tune, and calls stop
-before a second init on one workspace.
+tune's field at 12 bytes, on a long.
+
+**Host duties.**
+
+- Before init save the vector, control nibble, enable bit and mask bit
+  of each implicit timer in the claims byte (5.3). Restore these after
+  stop.
+- Leave explicit timers to the player from claim through restore. The
+  player saves and restores them.
+- Install `rte` at vector $60 during playback (2.7). Enter init in
+  software end-of-interrupt mode, MFP vector register bit 3 set, as
+  under TOS. With the lean tick, leave that register to the player from
+  init through stop.
+- Call play once per frame at the rate in bound field 6. Call stop
+  before reusing a workspace for init.
 
 The last 60 bytes of `YMXR_FIXED` are the claims block, which init writes
 0 before it reads the claim list; in a buffered core the 60 bytes before
@@ -1179,103 +1163,116 @@ the ring's block, the last 56 + 2 `FRAME_MAX` bytes (2.2):
 | 52 | 4 | the address of the claim list's end |
 | 56 | 4 | the address of the first entry whose row is `RR` or later, where the wrap returns, or of the list's end where every entry is of a row before `RR` |
 
-A host that requires the rate of an explicit timer back at a restore
-writes the timer's count to the word at 10i + 8, 256 for a count of 0; a
-restore writes it to the data register where it is 1 to 256 (5.3), and
-leaves the data register as it is for 0.
+For an explicit timer, store the host count at 10i + 8. Use 256 for
+hardware count 0. Values 1 to 256 restore the count. A zero word leaves
+the data register unchanged (5.3).
 
-**5.3 What the player writes outside the tune.** At init, at level 7, for
-each implicit timer in the claims byte: the nibble of its control register
-written 0; its vector written with the player's handler; its pending bit
-cleared; its enable bit and its mask bit set. At stop, at level 7, for
-each: the nibble written 0, the enable bit and the mask bit cleared, the
-pending bit cleared; then R8, R9 and R10 written 0, R13 down to R0 written
-0, and R7 written $FF. A timer outside the claims byte is left as it is by
-both.
+**5.3 What the player writes outside the tune.** Perform timer changes
+at level 7 in the order shown.
 
-For an explicit timer the player makes the writes of init at each claim,
-at init for the claims at init and at the end of a play call for an entry
-(SPEC.md 3.6, 4.1.1), after it reads the timer's vector, control register,
-enable register and mask register into the claims block (5.2), at level 7
-with the writes; the vector written is the handler the timer's last
-restore replaced, or the player's handler before the timer's first
-restore. At each restore, and at stop for each explicit timer the tune
-has, at level 7, in place of the writes of stop above: the nibble written
-0 and the pending bit cleared; the host's count written to the data
-register where the claims block has one, 256 as 0; the vector written as
-the claim read it, and the handler it replaces kept in the claims block;
-the enable bit and the mask bit set or cleared as the claim read them; and
-last the nibble written as the claim read it, the other nibble as it is.
-Stop leaves each explicit timer the host has as it is.
+| Implicit timer in claims byte | Writes |
+|---|---|
+| Init | Clear control nibble, install handler vector, clear pending, set enable, set mask. |
+| Stop | Clear control nibble, enable, mask and pending. |
 
-**5.4 An SNDH host.** It loads the file on an even address, calls init
-with `d0.w` the subtune, 1 to `N`, calls play at the rate of the clock
-tag, and calls exit at the end; it reads the end of a tune that plays once
-in the state byte (2.4). The clock tag names the clock an SNDH host under
-TOS calls play from: `TC` Timer C, and `!V` the VBL, written where the set
-claims Timer C or the VBL is selected (3.2, 3.3 step 5). The host installs
-the clock: an SNDH file writes the vectors and the registers of the timers
-it claims, and leaves the VBL's vector and the other timers to the host.
+At stop write 0 to R8, R9 and R10, then 0 to R13 down to R0, then $FF to
+R7. Leave unused timers unchanged.
 
-The rate of the tag is the rate of the rows on every display. A host calls
-play from the VBL where the display's refresh is that rate, and from a
-timer otherwise, under `!V` as under `TC`: the refresh is 50 Hz or 60 Hz on
-a colour display and faster on a monochrome one. The `FLAG` letters list
-the timers the set claims. The host's timer is one outside those claims,
-and Timer D where the set claims Timer C (4.3 Note), at a setting of 4.10,
-which is near any rate, with a play call every k ticks. Where the refresh
-is another rate and the set claims Timers C and D, the host selects what
-it does; the program of 4 prints the display it needs and ends (4.6 step
-1). On each tick that program adds the rate to an accumulator and calls
-play for each `ticks` the accumulator reaches (4.7, 4.8), and it restores
-the vectors at exit (4.6 step 6).
+For explicit timers, process initial claims at init and list entries at
+the end of play (SPEC.md 3.6, 4.1.1).
 
-A host of a buffered core (2.12) also passes a ring's header to init in
-`a4`, and calls the advance init returns in `a0` from its main loop;
-buffered.md describes the host's side.
+- **Claim.** Save vector, control, enable and mask registers in the
+  claims block (5.2). Perform the init sequence above using the player
+  handler initially and the handler saved by the last restore
+  thereafter.
+- **Restore.** Clear the control nibble and pending bit. Write any
+  supplied host count, 256 as 0. Restore the saved vector and keep the
+  displaced handler in the claims block. Restore enable, mask and
+  finally the control nibble, preserving the other nibble.
+- **Stop.** Restore each explicit timer the tune still owns. Preserve
+  those the host owns.
 
-**5.5 A player that reads a row through a displacement.** A tick reads
-its row through a signed word displacement from the instruction that
-reads it, 12 cycles less a tick that writes a row than an absolute
-address costs ([performance.md](performance.md)). Every row of every
-source is within 32,767 bytes of the player's handlers: init measures
-each source against them and reports -1 for one further off (1.5 step 5).
-The layouts of 1.3 and 3.1 put a tune's DTX1 tables beside its header and
-a set's subtunes beside the core, so a host that loads one file and
-passes the player a tune inside it meets the requirement. A host that
-loads the player and the tune separately places them within that reach,
-or assembles the player with `YMXR_PCREL=0`, whose ticks read an absolute
-address and reach any offset.
+**5.4 An SNDH host.** Load on an even address. Call init with subtune 1
+to `N` in `d0.w`, play at the clock tag rate, then exit. For tunes that
+play once, check state bit 1 (2.4).
 
-**5.6 The page area.** A tick through a transformation reads its entry
-through a signed word displacement whose low byte is the source's key
-and whose high byte selects a page of 256 bytes, so the page is within
-32,767 bytes of the handler and on an offset modulo 256 the handler
-fixes, one for each effect. Init (1.5 step 6) reads the list of 1.1, P
-pages, the transformation count T, Q the pairs of an effect and a form
-the list names, and the area at `a2`, whose reach R is 32,767 bytes past
-the player's first handler less `a2`. F is the pages of an effect's
-fallback, 2 for each bank of handlers: 2, and 4 with the deferred start
-in. X is the most pages with QT + 255 + 256 X at most R; k is P where P
-is at most X, and otherwise the most k below P with k + F d at most X, d
-the effects of an entry k or later of the list; where none is, the area
-does not fit. The first k entries are the pages filled, and each effect
-of an entry k or later has a fallback. The area begins with a table of T
-bytes for each effect and form the list names, effect 0's first and each
-effect's in the order of the forms: byte n - 1 is the page of
-transformation n, in 256 bytes from the effect's reference, and 0 for a
-transformation outside the pages filled. Past the Q tables, each
-effect's pages filled follow one after another, in the list's order,
-then its F fallback pages, from the least offset at or past QT on the
-effect's offset modulo 256, plus 256 bytes for each page of every effect
-whose offset past QT modulo 256 is lower. The area ends within QT + 255
-+ 256 (k + F d) bytes. A start and a remap read the page byte of their
-transformation in the table of their form and copy no entry; one whose
-table has 0 copies the transformation at the frame into its effect's
-fallback page that no handler reads, two pages a bank, at the costs
-[performance.md](performance.md) lists. Note: the area and a tune's
-sources share the reach (5.5), so a fallback of a tool's file is on the
-core that reads an absolute address.
+The host installs the clock. Under TOS, `TC` selects Timer C. The tag is
+`!V` when the set claims C or requests the VBL (3.2, 3.3 step 5). The
+file controls only the timers listed in `FLAG`. The host retains the VBL
+vector and other timers.
+
+Preserve the tag rate on every display for either tag. Colour displays
+refresh at 50 or 60 Hz and monochrome displays faster.
+
+- Use the VBL at matching refresh rates. Otherwise use a free timer, D
+  if C is claimed (4.3 Note). Select the approximation in 4.10 with one
+  play call every k ticks.
+- If the refresh differs and both C and D are claimed, the host defines
+  the fallback. The program in section 4 prints the display requirement
+  and exits (4.6 step 1).
+- On each timer tick that program adds the rate to an accumulator and
+  calls play each time it reaches `ticks` (4.7, 4.8). It restores
+  vectors at exit (4.6 step 6).
+
+For a buffered core (2.12), pass the ring header in `a4` at init. Call
+the advance returned in `a0` from the main loop. See [buffered
+playback](buffered.md).
+
+**5.5 A player that reads a row through a displacement.** A signed word
+displacement from the reading instruction saves 12 cycles per tick
+that writes a row ([performance.md](performance.md)). Keep every source
+row within 32,767 bytes of the handlers. Init reports -1 if a source
+is out of reach (1.5 step 5).
+
+Layouts 1.3 and 3.1 place DTX1 tables near the header and subtunes near
+the core. When loading player and tune separately, keep them within
+reach or assemble with `YMXR_PCREL=0` for absolute addressing at any
+offset.
+
+**5.6 The page area.** A tick reads a transformation entry through a
+signed word displacement. The low byte is the key. The high byte
+selects a 256-byte page. Each effect's handler fixes its page offset
+modulo 256. Keep pages within 32,767 bytes of the handler.
+
+**Capacity at init (1.5 step 6)**
+
+| Symbol | Value |
+|---|---|
+| P | Number of pages in the list (1.1) |
+| Q | Number of distinct (effect, form) pairs in the list |
+| T | Transformation count |
+| R | First handler address + 32,767 - `a2` |
+| F | Fallback pages per effect, two per handler bank. Use 2 normally or 4 with deferred starts. |
+
+An empty list needs no area. Otherwise reserve Q × T bytes for tables
+and 255 for alignment. X is the largest integer with
+`Q × T + 255 + 256 × X ≤ R`.
+
+1. Number entries from 0. Try k from P down to 0.
+2. Count the distinct effects d in entries k to P - 1. For k = P, d = 0.
+3. Use the first k with `k + F × d ≤ X`. If none fits, report -1.
+4. Fill the first k pages. Allocate F fallback pages for each of the d
+   effects. The area uses at most `Q × T + 255 + 256 × (k + F × d)` bytes.
+
+**Placement from `a2`**
+
+1. Write one T-byte table per pair, in effect order from 0, then form
+   order. Byte n - 1 selects transformation n's page in units of 256
+   bytes from the effect's reference. Write 0 for an unfilled page.
+2. For each effect find the first offset at or above Q × T with the
+   required remainder modulo 256. Add 256 bytes per page, including
+   fallbacks, of effects with a smaller distance from Q × T to their
+   first aligned offset.
+3. Place each effect's filled pages in list order, then its fallback
+   pages, consecutively from that offset.
+
+At start or remap, read the page byte for the selected form and
+transformation. Use a nonzero page directly. For 0, copy the entries
+during the frame into a fallback page unused by any handler. See
+[performance.md](performance.md) for costs.
+
+Note: the page area and sources share the displacement range (5.5).
+Tools use the absolute-address core for files requiring fallback.
 
 Note: the tools that write the files of this document are
 `bin/ymxr-multi`, `bin/ymxr-bind`, `bin/ymxr-sndh` and `bin/ymxr-prg`,

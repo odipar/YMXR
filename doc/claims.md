@@ -1,46 +1,34 @@
 # Claims and restores
 
-This document is the design of claims and restores: two fields of a YMXS
-row, with which a writer sets the frames at which each timer is the
-tune's and the frames at which it is the host's, and the list of them in
-a YMXR tune file, which the player reads. It is informative: YMXS's
-SPEC.md, [SPEC.md](SPEC.md), [BINARIES.md](BINARIES.md) and
-[tools.md](tools.md) define it, and where this document and those differ,
-they are the rule. It replaces the lazy core of [lazy.md](lazy.md), which
-reads ahead for its claims; section 6 covers the move from release
-0.26.0, and section 7 the questions the build settled.
+A claim assigns a timer to the tune. A restore returns it to the
+host with the settings saved at the claim. Use them to share a timer
+during playback. For example, return Timer C to the operating system's
+200 Hz clock between drum passages.
 
 ## 1. Why
 
-Before YMXS 0.14.0, a tune had each of its timers for the whole tune:
-YMXS's SPEC.md 4.1 claimed the timers of the tune (YMXS, SPEC.md 1.10)
-before the first frame, and the player released them at stop. The lazy
-core of release 0.26.0 claims each one call before the first row that
-runs its effect, and restores each at stop; to find that row it reads the
-next row at the end of every call, 100 cycles and 82 to 106 for each
-effect still to claim, in 32 more SNDH cores (lazy.md).
+Before YMXS 0.14.0, tunes reserved timers from initialisation to stop.
+The [lazy core](lazy.md) of YMXR 0.26.0 claimed each timer one call
+before first use. Reading ahead cost 100 cycles plus 82 to 106 per
+unclaimed effect and required 32 additional SNDH cores.
 
-With claims and restores in the structure, the writer of a tune sets where
-each timer changes hands, as often as the tune needs: a tune that runs a
-digidrum on Timer C for a minute and then rests for two can return Timer C
-to the operating system's 200 Hz clock for those two minutes. A tool fills
-in the timers a writer leaves alone, and spreads the changes it fills in
-over separate calls. The player performs the changes from a list the tool
-writes, each at the end of a call, in place of reading ahead.
+A [claim list](SPEC.md#36-the-claim-list) records the changes in the
+tune file. The player processes entries at the end of a call. It can
+return a timer before the tune ends and claim it again later.
 
 ## 2. Terms
 
-- A *claim* of timer X at row N: X is the tune's from frame N on.
-- A *restore* of timer X at row N: X is the host's after frame N, with the
-  settings the host had at the claim before it.
-- A timer is the tune's or the host's at each frame. A timer of the tune
-  is *explicit* where some row of the tune claims or restores it, and
-  *implicit* otherwise.
+| YMXS row N | Timer ownership | YMXR operation |
+|---|---|---|
+| Claim | Tune from frame N | Keep the host settings, then claim the timer |
+| Restore | Host after frame N | Stop the effect and restore the host settings |
 
-YMXR's SPEC.md 2.3.3 has the five operations on a timer these build on:
-a claim is *keeping* the timer and then *claiming* it, and a restore is
-*restoring* it. *Releasing*, the default core's step at stop, remains as
-it is, for implicit timers.
+A timer is *explicit* if any row claims or restores it. Other timers
+of the tune are *implicit*. The player releases implicit timers at
+stop (SPEC.md 2.3.3). See [binary layouts](BINARIES.md) for the host
+interface and [tools](tools.md) for automatic claims.
+
+---
 
 ## 3. YMXS
 
@@ -56,36 +44,27 @@ record Row(Map<Register, Integer> registers,
            Set<Timer> claims, Set<Timer> restores) { }
 ```
 
-They are fields of the row beside `operations`, so a row may claim a
-timer and start it, and restore a timer and stop it: SPEC.md 1.6 allows
-one operation on each timer a row.
+Claims and restores are separate from `operations`. A row can claim and
+start a timer or stop and restore it while still using one operation per
+timer (SPEC.md 1.6).
 
-The timers of a tune (YMXS, SPEC.md 1.10) become the timers on which some
-row performs a `Start`, a claim or a restore.
+Include every timer with a `Start`, claim or restore (YMXS, SPEC.md 1.10).
 
 ### 3.2 When a timer changes hands
 
-- **A claim at row N.** Between the last write of frame N - 1 and the
-  first write of frame N, the player keeps the host's settings of the
-  timer and claims it; for row 0, before the first frame (YMXS, SPEC.md
-  4.1). The operation of row N on the timer runs on a timer of the tune,
-  stopped, with every value the timer keeps (YMXS, SPEC.md 1.7) as the
-  row before left it.
-- **A restore at row N.** Between the last write of frame N and the first
-  write of frame N + 1: the player stops the timer, discards the `Start`
-  pending on it (YMXS, SPEC.md 3.5), and restores the settings it kept at
-  the claim. The values the timer keeps remain for a later claim.
-- **Both at row N.** The timer is the tune's for frame N alone.
-- **The wrap.** A row's claims and restores apply each time the row plays,
-  in the pass and in every loop.
-- **An implicit timer** is claimed before the first frame and the host
-  has it again after the last, as YMXS's SPEC.md 4.1 defines today.
+1. Before frame N, save the host settings and claim the timer. For
+   row 0 do this before playback. Otherwise wait until the last write
+   of frame N - 1. The timer begins stopped with its kept values intact.
+2. While claimed, route ticks to the tune. A claim and restore on
+   the same row reserve the timer for just that frame.
+3. To restore at row N, stop the timer after the last write of frame N
+   and before frame N + 1. Discard any pending start and restore the
+   saved host settings. Retain the tune's kept values for a later claim.
 
-The ticks of a timer between its claim and its restore are the tune's
-(YMXS, SPEC.md 5); outside them the host's handler runs at the host's
-rate. YMXS's SPEC.md 3.3.6 and 8.4 leave what a claim writes to the
-MC68901 to a player, and this design keeps that: YMXS defines when a
-timer changes hands, and a player how.
+Repeat these operations on every loop. The host handler runs at its
+original rate outside the claimed interval. Implicit timers remain
+claimed from initialisation until stop. YMXS, SPEC.md 3.3.6 and 8.4
+leave the MC68901 register sequence to the player.
 
 ### 3.3 Errors of the structure
 
@@ -143,24 +122,22 @@ the next `Start` on the timer, breaks rule 3, as a second `Stop` does
 | json.md, csv.md | the two columns, version 14 |
 | the check, the readers, the emitters, the recorder | Java and Go |
 | the conformance tunes | a tune that claims and restores a timer, in the pass and across the wrap, and the record of it |
-| a release | YMXS 0.14.0, which YMXR's `pom.xml` and `go.mod` require |
+| a release | YMXS 0.14.0 introduced these fields |
 
 ## 4. YMXR
 
 ### 4.1 The claim list
 
-A tune file of version 16 has the changes of its explicit timers in the
-*claim list*: the count of entries, a byte of the claims at init and a
-byte 0, then the entries, six bytes each: a row, an effect, and 0 for a
-claim or 1 for a restore, performed at the end of that row's call. The
-entries are in row order and, within a row, restores before claims and
-effects 0 to 3. The header's long at 24 is the list's offset (SPEC.md
-3.6.1). A writer writes
-version 16 for a tune with a claim list, and the version its columns need
-for a tune whose timers are all implicit. A bound tune has the list after
-its source index, and bit 5 of byte 10 marks it (BINARIES.md 1.1).
+Use version 16 for a claim list. With only implicit timers, select
+the version by the columns. The long at offset 24 locates the list
+(SPEC.md 3.6.1). A bound tune stores it after the source index and
+sets bit 5 of byte 10 (BINARIES.md 1.1).
 
-The writer computes the list from the structure:
+Write the entry count, the claims at init byte and a zero byte.
+Each six-byte entry records the row, effect and operation (0 for a
+claim, 1 for a restore). Sort by row, then restores before claims,
+then effect 0 to 3. Perform the entries at the end of the listed
+row's call.
 
 | YMXS | YMXR entry |
 |---|---|
