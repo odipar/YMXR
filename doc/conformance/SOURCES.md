@@ -1,8 +1,7 @@
 # Tune sources
 
-Use the tune name to find the matching `.ymxr` and `.rows` files in
-[tunes](tunes). For the independent exercise, distribute only the
-files listed in [the instructions](README.md).
+Match `.ymxr` and `.rows` files by name in [tunes](tunes). For the
+independent exercise, distribute only the [listed files](README.md).
 
 | tune | Source | Title | Composer | Flags | Bytes | SHA256 prefix | Coverage |
 |---|---|---|---|---|---|---|---|

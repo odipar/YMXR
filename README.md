@@ -36,20 +36,21 @@ ymxs-to-prg one.json two.json > SET.PRG
 ymxr-prg one.ymxr two.ymxr > SET.PRG
 ```
 
-Use `-help` on any tool. Redirect standard output to the destination.
-Reports go to standard error. `-silent` suppresses the report and summary.
-See the [command guide](doc/tools.md) for flags and exit codes.
+Use `-help` for flags. Redirect standard output to a file. `-silent`
+suppresses reports and summaries on standard error. See the [command
+guide](doc/tools.md) for exit codes.
 
-- **Check a conversion.** Use [`ymxr-check`](doc/tools.md#8-ymxr-check)
-  for a dump or tune file. Inspect the first frames with
-  `ymxr-trace -r4 < tune.ymxr`.
-- **Pack a table.** The default, DTX3, uses [ST4](https://github.com/odipar/ST4).
-  DTX4 and DTX5 use [MAAT](https://github.com/odipar/MAAT).
-  Compare [DTX4](doc/dtx4.md) and [DTX5](doc/dtx5.md) for file sizes,
-  memory use and playback costs.
-- **Choose a clock.** Check [program clocks](doc/tools.md#13-ymxr-prg)
-  before combining tunes. Mixed rates require Timer C. The raster
-  monitor (`-perf`) requires a 50 Hz colour display.
+- **Did the conversion work?** Run
+  [`ymxr-check`](doc/tools.md#8-ymxr-check) on the dump or tune. Inspect
+  four frames with `ymxr-trace -r4 < tune.ymxr`.
+- **Which format should I try?** Start with DTX3
+  ([ST4](https://github.com/odipar/ST4)). If RAM is tight, compare
+  [DTX4](doc/dtx4.md) and [DTX5](doc/dtx5.md). Both use
+  [MAAT](https://github.com/odipar/MAAT).
+  Check [peak cost](doc/performance.md).
+- **Which clock do I need?** Mixed rates require Timer C. The raster
+  monitor (`-perf`) requires a 50 Hz colour display. See
+  [program clocks](doc/tools.md#13-ymxr-prg).
 
 ## Reading and playback
 

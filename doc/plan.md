@@ -1,31 +1,25 @@
 # Reducing playback cost
 
-Compare these proposals with [the measured calls](performance.md).
-Each estimate identifies its basis in the rig or the 68000 manual.
-The frame budget applies to the costliest frame.
+These estimates use the rig or the 68000 manual. See [measured
+calls](performance.md) and [optimisation proposals](68k-optimizations.md).
 
-A call is 1,098 to 2,035
-cycles on average by tune, and the costliest frame of a tune is 1,658 to
-5,072. R4.5 budgets 6,656 a frame and binds the costliest frame. Most of
-what follows moves the average, and the text points out each step that
-moves the costliest frame.
+R4.5 limits the peak to 6,656 cycles per frame. Peaks range from 1,658 to
+5,072 by tune. Most proposals affect the mean, 1,098 to 2,035.
 
 ---
 
 ## Where the time is
 
-DTX's advance is 44 to 51 per cent of an average call and 46 to 85 per
-cent of the costliest frame: 3,716 of Turrican - world 4-3's 4,412 and
-2,924 of Synergy Credits' 5,072. A refill parses at most one ST4
-operation a unit at about 190 to 260 cycles each, and its window is the
-thirty columns of a table of version 9, fifteen units at unit 2, so
-fifteen operations bound the costliest frame of a tune of that version.
+DTX advance accounts for 44 to 51 per cent of the mean and 46 to 85 per
+cent of the peak. At peak it uses 3,716 of 4,412 cycles on Turrican -
+world 4-3 and 2,924 of 5,072 on Synergy Credits. Version 9 has thirty
+columns. At unit 2 a refill parses at most fifteen ST4 operations, one per
+unit, at about 190 to 260 cycles each.
 
-The frame procedure is the rest, 551 to 1,132. A column the row leaves
-unset costs 22 cycles and a tone pair 46, and most columns are unset: a
-row sets 0.6 to 13.0 of the fourteen register columns, 3.3 on the median
-tune. Whole groups go unset, and a gate can skip them; over 40,000 rows a
-tune:
+The frame procedure averages 551 to 1,132 cycles. Testing an unset column
+costs 22 cycles, a tone pair 46. Rows set 0.6 to 13.0 of fourteen
+registers, 3.3 on the median tune. A gate could skip entire groups. The
+table covers 40,000 rows per tune.
 
 | tune | tone unset | volume unset | envelope unset | columns a row |
 |---|---|---|---|---|
@@ -41,17 +35,17 @@ tune:
 | Turrican 2 - world completed 1 | 0% | 0% | 0% | 13.0 |
 | capture | 27% | 42% | 88% | 3.3 |
 
-The volume group is unset on 40 per cent of the rows or more on nine of
-the eleven and the envelope group on 62 per cent or more on eight; on the
-rest a gate reads the bit and finds the group set.
+A volume gate could skip at least 40 per cent of rows on nine of eleven
+tunes. An envelope gate could skip at least 62 per cent on eight. Other
+rows pay for the test.
 
 ---
 
 ## What a sample's tick costs
 
-A square's tick is in place: 80 cycles of instructions against 96 and 82,
-and 144 with the 68000's entry and the `rte` against 160 and 146. The rig
-measures it, and performance.md has the figure.
+A square tick costs 80 instruction cycles against 96 and 82 on the general
+paths. With entry and `rte` the rig measured 144 against 160 and 146
+([ticks](performance.md#a-tick)).
 
 A digidrum's source is many rows played once, so its tick is the row path
 every time, 160 cycles, and its place must step. Of the 96 its instructions

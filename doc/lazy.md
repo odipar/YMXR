@@ -24,33 +24,26 @@ It restored the saved settings at stop.
 | descriptor flag | bit 5 of the SNDH core's flags word (BINARIES.md 2.3) |
 | cores | one for each combination of the other switches: 32 SNDH cores become 64 |
 
-`-lazy` combines with `-perf`, `-lean`, `-abs` and the switches a tool
-selects from the tune, as `-lean` does with the others. A program's stub
-stops all four timers itself before the core's init (BINARIES.md 4), so a
-program plays the same on either core; `ymxs-to-prg` reads the flag to
-test the lazy core in a program under Hatari or on an ST, and `ymxr-prg`
-keeps the core of the SNDH file it reads.
+`-lazy` combined with `-perf`, `-lean`, `-abs` and tune-selected switches.
+The stub stopped all four timers before init (BINARIES.md 4), so both
+cores played alike. `ymxs-to-prg` accepted the flag for testing on Hatari
+or an ST. `ymxr-prg` kept the input SNDH core.
 
 ## When a timer is claimed
 
-A row *runs* effect i where it sets the effect's source, control, mapping
-or cut column, or its count column is other than 0 (SPEC.md 4.1.1). Each
-such row writes the timer's registers, or reads them as the player's: a
-start writes the select and the vector, a row that sets the count writes
-the data register, a stop and a reset write the select, and a remap and a
-recut read the select to test whether the timer counts. A row that sets
-the target column alone leaves the timer as it is (SPEC.md 4.3).
+A row *runs* effect i when it sets source, control, mapping or cut, or
+writes a nonzero count byte (SPEC.md 4.1.1). Starts write the select and
+vector, count changes write the data register, stops and resets write the
+select. Remaps and recuts read the select. Target alone leaves the timer
+unchanged (SPEC.md 4.3).
 
-The lazy core claims the timer of effect i, effects in order 0 to 3:
+The lazy core claimed timers in effect order 0 to 3.
 
-1. at init, after it reads row 0, where row 0 runs effect i;
-2. otherwise at the end of the call before the first row that runs effect
-   i: once the advance has read the next row, for each effect still
-   unclaimed that the next row runs.
+1. At init, read row 0 and claim the timers it uses.
+2. After each advance, claim any remaining timers the next row uses.
 
-The claim comes after the last write of the call, so every write of every
-frame comes at the cycle at which the default core makes it. The host has
-the timer until one frame before the row that runs the effect.
+Claims follow the last write, preserving default write times. The host
+retains the timer until one frame before first use.
 
 Until every effect of the effects used is claimed, the end of each call
 reads the next row again, after the last write: 100 cycles, then for each

@@ -1,15 +1,13 @@
 # Player sizes
 
-A [linked player](LINKER.md) includes a fixed part, the *floor*,
-plus the blocks needed by the tune. Compare the [floor](#the-floor)
-with the [effect code](#the-work-for-the-effects) to see which bytes
-a different selection of blocks can save.
+A [linked player](LINKER.md) includes the [floor](#the-floor) shared by
+all tunes and the [effect code](#the-work-for-the-effects) each tune
+needs.
 
 ## The corpus
 
-The player of each of the 544 dumps links from the plain core. The
-floor, 1,354 bytes, is 86% of the 852,156 bytes of the 544 players. The
-link keeps one of four sets of blocks:
+Across 544 dumps, the 1,354-byte floor per plain player accounts for 86%
+of 852,156 bytes. Each player uses one of four block sets.
 
 | blocks kept | dumps | bytes |
 |---|---|---|
@@ -18,17 +16,16 @@ link keeps one of four sets of blocks:
 | square, square0, effect0, effects | 12 | 2,868 |
 | square, square0, square1, effect0, effect1, effects | 2 | 3,692 |
 
-Before the block of the effects (LINKER.md, plan item 14) and one copy
-of steps 6 and 7, the floor was 2,752 bytes and the 544 players were
-1,543,122 bytes: they are 45% fewer now. The corpus is the one of
-experiments.md, and `YM_CORPUS` is its folder.
+Separating the effects block (LINKER.md, plan item 14) and sharing steps 6
+and 7 reduced the floor from 2,752 bytes. The 544 players previously used
+1,543,122 bytes, a saving of 45%. See [the corpus](experiments.md) in
+`YM_CORPUS`.
 
 ## The floor
 
-The floor of the plain core is the SNDH core's entries, init and stop
-but for their work for the effects, and the play call's frame procedure.
-Init and stop run once a song, outside the play call R4.5 budgets and
-outside the ticks.
+The plain floor includes the SNDH entries, frame procedure and init and
+stop code outside effects. Init and stop run once per song, outside both
+ticks and the R4.5 play budget.
 
 ## The work for the effects
 

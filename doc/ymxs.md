@@ -56,32 +56,25 @@ A more recent layout can include features from earlier ones.
 
 ## Kept values
 
-The schema tracks each effect's target, select, count and mapping, and
-omits columns whose values can be reused. A change that sets only a
-nonzero count, with both resets clear, leaves the control column unset.
+Reuse kept values across frames. A nonzero count change alone with both
+resets clear needs only the count column.
 
-A start runs with the target, the prescaler, the count and the parts the
-timer keeps after its row (YMXS, SPEC.md 1.7). Where one of them differs
-between the first pass and the loop, the schema leaves its column unset
-and reads the columns back in both passes: the player keeps the value of
-each pass there, or the conversion is an error (SPEC.md 6, rule 2(l)). A
-change on an idle timer sets the values the timer keeps and leaves the
-rate columns unset, and the next start writes them.
+Resolve target, prescaler, count and parts after the start row (YMXS,
+SPEC.md 1.7). If a value differs across passes, omit the column and verify
+that playback retains the correct value on each pass. Otherwise report an
+error (SPEC.md 6, rule 2(l)). Idle rate changes update YMXS values for the
+next start.
 
-For mappings, it tracks the kept value for later starts, the running
-value for ticks, and a pending deferred start's snapshot. After deferring
-a change, the running mapping may be unknown: the rows do not determine
-which tick reaches the source boundary. The next change of the mapping
-then writes its column even if its mapping equals the kept value
-(SPEC.md 6, rule 2(g)).
+Track three mappings separately. Later starts use the kept mapping, ticks
+use the running mapping and a deferred start saves a snapshot. If the
+switch tick is unknown, the next change must write the mapping even if it
+matches the kept value (rule 2(g)).
 
-Kept values survive the wrap. At the repeat row the schema marks targets
-and, for each effect that uses a transformation, all three mapping values
-as unknown. The first subsequent start or change of the mapping writes
-the required mapping. For select, count and timer-running state, it
-compares the values before the repeat row with those after the last row.
-Equal values can be reused; differing values require later rate-column
-writes (SPEC.md 6, rule 4(e)).
+Wrap preserves kept values. At the repeat row mark targets unknown. For
+effects using transformations mark all three mappings unknown, forcing the
+next start or mapping change to write. Compare select, count and timer
+activity before the repeat row and after the last row. Reuse equal values.
+Differences require later rate writes (rule 4(e)).
 
 ## The place's reset
 

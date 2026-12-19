@@ -103,13 +103,11 @@ Go tree read. Note: they change in that repository.
   costliest refill, since DTX's period is at least the column count (DTX,
   abi.md 4). R3.6 leaves what a row sets to the writer, and the frame's
   cost with it.
-- **R4.5** A play call costs at most 6,656 cycles, 13 scanlines of 512,
-  with the ticks, the routines of a start or a remap through a
-  transformation, those of a start under a cut and of a recut, and those
-  of a start of copy from frame counted apart (performance.md, A remap at
-  the frame, A cut and Copy from frame); performance.md records the
-  costliest call of each tune and the cycles of each of those routines.
-  Note: a demo budgets for the worst frame; R4.4 bounds the average.
+- **R4.5** A play call costs at most 6,656 cycles, 13 scanlines of 512.
+  Count ticks, mapped starts, remaps, starts under a cut, recuts and copy
+  from frame starts separately. [Playback costs](performance.md) lists
+  peak calls and routine costs under A remap at the frame, A cut and Copy
+  from frame. Budget for the worst frame. R4.4 limits the average.
 - **R4.6** A player keeps every value it requires of a row it has read:
   the kept value of an effect is its target, its select and its count,
   and in version 10 its mapping (SPEC.md 1.10.3). R3.6 leaves an unset

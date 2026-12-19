@@ -26,21 +26,21 @@ The host owns the I/O ports R14 and R15.
 | R13 | 4 | **envelope shape** |
 | R14, R15 | 8 each | the two I/O ports |
 
-**1.2 Bits 7 and 6 of R7.** Bits 7 and 6 of R7 select the direction of
-the two I/O ports. A write of R7 by a player writes bits 5 to 0 from the
-tune and bits 7 and 6 as 1, the port directions an ST runs with; a reader
-reports bits 5 to 0 (SPEC.md 7). Note: YMXS, SPEC.md 8.7 leaves the two
-bits to a later version; this format fixes them.
+**1.2 Bits 7 and 6 of R7.** Set both port directions to 1 on the ST. Write
+bits 5 to 0 from the tune and report only those bits (SPEC.md 7). Note:
+YMXS, SPEC.md 8.7 leaves the method open.
 
-**1.3 Generators.** A **signal** is a series of values at a rate: a square
-wave, noise, a sample. Five **generators** produce them: three
-**tone generators**, each a counter that flips its output at the end of
-each period, producing a square wave; one **noise generator**, a shift
-register producing a pseudo-random bit pattern, one for the three voices;
-and one **envelope generator**, a counter walking one of sixteen shapes.
+**1.3 Generators.** A **signal** is a sequence of values at a rate, such
+as a square wave, noise or a sample. The chip has five **generators**.
 
-**1.4 Period.** The **period** of a generator is the length of one cycle
-in steps of its clock; a larger period is a lower pitch.
+- Three **tone generators** count periods, switching level at each period
+  end to produce square waves.
+- One **noise generator** uses a shift register to produce a pseudo-random
+  bit pattern shared by three voices.
+- One **envelope generator** counts through one of sixteen shapes.
+
+**1.4 Period.** A generator's **period** counts clock steps per cycle. A
+longer period lowers pitch.
 
     tone frequency     = 2,000,000 / (16 x tone period)
     noise clock        = 2,000,000 / (16 x noise period)

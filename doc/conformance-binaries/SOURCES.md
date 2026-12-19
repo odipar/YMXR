@@ -1,8 +1,7 @@
 # Binary sources
 
-Match each [binary](files) to its [reference record](records) by
-file name. The command column identifies historical tools where
-the version affects the layout.
+Match [binaries](files) to [records](records) by name. Commands identify
+tool versions where layouts differ.
 
 | File | Command | Input | Bytes | SHA256 prefix | Coverage |
 |---|---|---|---|---|---|

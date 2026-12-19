@@ -1,8 +1,7 @@
 # Run YMXR tools in a browser or Node
 
-The WebAssembly archive contains the sixteen commands in `ymxr.wasm`,
-twelve from YMXR and four from YMXS. Use the same flags and input
-as for the [executables](../doc/tools.md).
+`ymxr.wasm` runs sixteen tools, twelve from YMXR and four from YMXS, with
+the [native flags and input](../doc/tools.md).
 
 ## In a page
 
@@ -32,10 +31,10 @@ output bytes from `output` and the complete standard error from `report`.
 | `files` | Map input paths to bytes for named files. |
 | `signal` | Cancel with an `AbortSignal`. The `Promise` rejects with `AbortError`. |
 
-One worker compiles the module once and processes calls in order.
-On hosts with at least two cores, a large `ymxs-to-prg` export can
-distribute column jobs across up to eight workers. Node uses worker
-threads. The exporter selects the ring and assembles the result.
+One worker compiles once and runs calls in order. With at least two cores,
+a large `ymxs-to-prg` export can use up to eight workers for columns
+(worker threads in Node). The exporter selects the ring and assembles the
+result.
 
 | file | call |
 |---|---|

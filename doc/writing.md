@@ -40,54 +40,49 @@ transformations, cuts and a claim list as required by the layout
 
 ## 3. The table
 
-**3.1** One row a frame, at the rate in the header (SPEC.md 3.3). Thirty
-columns, and thirty-four in version 10 (SPEC.md 1): 0 to 13 reach R0 to
-R13 in the chip's numbering, 14 to 29 are four effects of four columns
-each, and 30 to 33 are the mapping columns of the four effects (SPEC.md
-1.10).
+**3.1** Encode one row per frame at the header rate (SPEC.md 3.3). Version
+9 has thirty columns. Version 10 adds four (SPEC.md 1.10).
 
-**3.2** Bit 7 of a column is its set bit: at 1 the row sets the column,
-at 0 the value's bits are arbitrary (SPEC.md 1.1). Nine columns fill
-their byte and reserve 0 for a row that leaves them unset; each has a bit
-beside it in another column that marks 0 as a value, listed in SPEC.md
-1.1. SPEC.md 1.2 to 1.7 define each register column.
+| Columns | Contents |
+|---|---|
+| 0 to 13 | R0 to R13 |
+| 14 to 29 | Four effects, four columns each |
+| 30 to 33 | Version 10 mappings |
 
-**3.3** A row with every column unset leaves every register as it is and
-every timer running, so a writer sets a value on the row it changes and
-leaves the rows between unset.
+**3.2** Bit 7 usually marks a set column. With bit 7 clear, ignore the
+value bits but retain any independent flags. Nine full-byte columns use 0
+for unset and a companion bit to mark an explicit zero (SPEC.md 1.1). For
+register layouts see SPEC.md 1.2 to 1.7.
+
+**3.3** An unset row leaves registers unchanged and timers running.
+Preserve explicit writes, even repeated values such as R13.
 
 ---
 
 ## 4. The effects
 
-**4.1** Four columns an effect: the target, the source, the timer's
-control and its count (SPEC.md 1.8, 1.9); in version 10 a fifth, the
-mapping column, column 30 + i of effect i (SPEC.md 1.10). The target
-column selects a target of SPEC.md 2.1: a register, 0 to 13, or a target
-of two or three registers, 14 to 24. A row starts an effect by setting
-the source column to the source's number, 1 to 127, and stops it by
-setting the column to `$80`: the set bit with source 0 under it. A
-source column of 0 is unset (SPEC.md 1.1).
+**4.1** Each effect has target, source, control and count (SPEC.md 1.8,
+1.9). Version 10 adds mapping at 30 + i for effect i (1.10). Targets 0 to
+13 write one register, 14 to 24 write two or three (2.1).
 
-**4.2** The control column has the prescaler select in bits 2 to 0, the
-timer's reset in bit 6, the place's reset in bit 5, in bit 4 the mark
-that a count column of 0 is the value 256, and in bit 3 a deferred start
-(SPEC.md 1.9, 4.8).
+| Source byte | Operation |
+|---|---|
+| 0 | Leave source unchanged |
+| `$80` | Stop (set bit with source 0) |
+| Bit 7 set with source 1 to 127 | Start |
 
-**4.3** SPEC.md 2.3 assigns Timers A, D, B and C to effects 0 to 3, so
-a writer selects a timer by selecting an effect. A tune running effect 0
-alone sets columns 14 to 17 and leaves 18 to 29 unset for its whole
-length; in version 10 it leaves 31 to 33 unset as well, and sets column
-30 on the rows SPEC.md 6, rule 2(g) lists.
+**4.2** Control bits 2 to 0 select the prescaler. Bit 3 defers a start,
+bit 4 marks count 0 (256), bit 5 resets the place and bit 6 resets the
+timer (SPEC.md 1.9, 4.8).
 
-**4.4 SPEC.md 6 binds the writer.** Its rules fix which columns a row
-leaves unset while an effect runs, which effects and numbers a row sets,
-and which bits a row that starts a source sets with it. A player assumes
-the rules and writes each set column as the row has it (SPEC.md 6.1), so
-a file that breaks one plays as its columns read. Rule 1 encodes rule 1
-of YMXS, SPEC.md 6, and a converter reports a breach of a YMXS rule in
-the structure as a warning (tools.md 7.2); rules 2 to 6 are this
-format's.
+**4.3** Effects 0 to 3 use timers A, D, B and C (SPEC.md 2.3). For effect
+0 alone, use 14 to 17 and leave 18 to 29 unset. In version 10 set 30 per
+rule 2(g) and leave 31 to 33 unset.
+
+**4.4** Follow SPEC.md 6 for column selection and start flags. Players
+apply set columns even on a rule violation (6.1). Rule 1 corresponds to
+YMXS rule 1. The converter warns on YMXS violations (tools.md 7.2). Rules
+2 to 6 apply to YMXR.
 
 ---
 

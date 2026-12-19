@@ -1,27 +1,41 @@
 # Playback costs
 
-Use the maximum play call to budget interrupt time. For total CPU
-use, include timer ticks and, with buffering, the advance outside
-the interrupt.
+**Will the music fit in my interrupt?** Start with the peak play call.
+Synergy Credits came closest to the R4.5 limit of 6,656 cycles in the
+eleven-tune test. Its peak of 5,072 left 1,584 cycles **within that
+limit**.
 
-| Question | Results |
+**What else needs CPU time?** Count ticks and clock overhead. R4.5 also
+counts mapped starts, remaps, starts under cuts, recuts and
+copy-from-frame starts separately. Include them when budgeting real
+playback. With [buffering](#a-buffered-core), budget advance in the main
+loop as well.
+
+**Why do peaks differ for the same tune?** Check the sample and clock
+model. The rig follows one wrap. [Hatari](#against-ymx) includes bus
+delays but stops before Synergy Credits' peak. The [buffering
+comparison](#a-buffered-core) covers 3,000 frames per tune.
+
+| To estimate | Read |
 |---|---|
-| How much work occurs in a frame? | [Play call](#the-play-call) |
-| What does the display show? | [Raster monitor](#the-raster-monitor) |
-| What does each interrupt cost? | [Ticks](#a-tick) and [ST cycles](#the-cycles-of-a-tick-on-the-st) |
-| What changes with buffering? | [Buffered core](#a-buffered-core) |
-| How does the refill interval matter? | [Period multiple](#a-period-multiple) |
+| Interrupt time | [Play call](#the-play-call), [buffering](#a-buffered-core), [refill period](#a-period-multiple) |
+| Total CPU use | [Clock](#the-programs-clock), [ST ticks](#the-cycles-of-a-tick-on-the-st), [raster monitor](#the-raster-monitor) |
+| Effect overhead | [Mapping](#a-tick-through-a-transformation), [remaps](#a-remap-at-the-frame), [34 columns](#the-cost-of-34-columns) |
+| Changes during playback | [Deferred starts](#a-deferred-start), [cuts](#a-cut), [copy from frame](#copy-from-frame), [claims](#the-claim-list) |
+| Handler choice | [Ticks](#a-tick), [two counted columns](#a-counted-tick-of-two-columns), [absolute addressing](#a-tick-through-an-absolute-address) |
+| Sync | [At a tick](#a-tick-of-a-target-of-a-sync), [at a start](#a-sync-at-a-start) |
+| Other players and formats | [YMX](#against-ymx), [DTX4](dtx4.md), [DTX5](dtx5.md), [player sizes](sizes.md) |
 
 ## The play call
 
-For all eleven tunes in `ym/test`, the rig counted 68000 cycles
-with no wait state through one wrap (tools.md 17). The handler cost
-covers the instructions from the vector up to `rte`. Allow another
-44 cycles for interrupt entry and 20 for the `rte`.
+The rig counted 68000 cycles through one wrap per `ym/test` tune (tools.md
+17), assuming zero wait cycles. Mean costs leave over two thirds of the
+budget. The last two columns isolate DTX advance.
 
-The last two columns isolate the DTX advance within the play call.
-Each turn refills one live column from its ST4 stream for a period of
-rows, or runs idle after the last column.
+![Mean and peak cycles per tune against the frame budget](performance/play.svg)
+
+<details>
+<summary>Play and DTX advance by tune (cycles)</summary>
 
 | tune | frames | on average | at most | the advance on average | in the costliest frame |
 |---|---|---|---|---|---|
@@ -37,81 +51,85 @@ rows, or runs idle after the last column.
 | Turrican 2 - world completed 1 | 182 | 1412 | 4122 | 697 | 3456 |
 | capture | 1844 | 1296 | 3586 | 663 | 3048 |
 
-A table packs at unit 2 and a period of thirty rows, the column count, so
-a refill is fifteen units of two bytes, and a period's thirty turns are one
-a live column and the rest idle (tools.md 4). A column whose rows are one
-value is constant: the payload has its value, the player reads it as an
-immediate, and it has neither ring nor refill. On these tunes 12 to 22 of
-the thirty columns are live. A turn past the last slot costs the advance
-144 cycles.
+</details>
 
-The cost of a refill depends on how the column packed: a run of long
-matches costs 12 cycles a unit to copy, and a short operation, a length
-and an offset read bit by bit, about 190 to 260 an operation to parse.
-The advance spends 454 cycles a refill outside the decoder, loading and
-storing the decoder's eight registers, moving its mark and stepping to
-the next; 416 where a column fits the ring, since the mark the advance
-moves is a replayed loop and ST4 replays a loop only past the reach of a
-back reference (DTX, abi.md 4). Two of the eleven tunes fit: Circus
-Attractions 2, whose loop is four rows, and Turrican 2 - world completed
-1, whose loop is two. A refill that ends at the ring's end costs 16 more,
-which puts the pointer back by N, and at a ring of sixty bytes, two
-periods, every other refill ends there. Circus Attractions 2 plays eight
-frames, each a slot's first refill after the seed and each ending at the
-ring's end, and reads 432.
+### DTX advance
 
-A refill that parses no new operation copies inside a match the ring
-already has, at one of three costs by where the match's source lies: 334
-cycles inside the decoder where the match's source is after the ring's
-start, 378 where it is before that start, and 516 where it crosses that
-start. The 44 and the 182 above the first are the ring's size added to the
-source (ST4's `source_wrapped`) and, at the crossing, the copy cut into two
-segments. A refill at unit 1 is 576.
+At unit 2 each ST4 refill decodes fifteen two-byte units. A period
+spans thirty rows, one turn per column (tools.md 4). Only 12 to 22
+columns are live. Constant columns use immediate values and need
+neither rings nor refills. Each idle turn costs 144 cycles.
 
-The 190 to 260 is a least-squares fit of the decoder's cycles against the
-operations parsed, over every refill of a tune: 190 on Turrican 2 - world
-completed 1 and 259 on Big - Samantha Fox Strip Poker 6. The endpoints of
-a tune whose heaviest refill parses ten operations or more read lower, 179
-to 213: the fit counts every refill, and a refill that parses few
-operations is mostly the fixed part. On Turrican - world 4-3 the 334 above
-and 3,246 at its heaviest are 2,912 over fourteen operations, about 208
-each. A refill of 454 outside, 16 more at the ring's end, and the heaviest
-3,246 inside are the 3,716 the table above reads as Turrican's advance in
-its costliest frame.
+| Refill work | Cycles |
+|---|---:|
+| Save and load eight registers, move the mark and select the next column | 454 |
+| Same work when the loop fits the ring | 416 |
+| Reset the pointer by N at the ring end | 16 extra |
+| Copy a long match | 12 per unit |
+| Parse a short operation, reading length and offset bit by bit | About 190 to 260 per operation |
 
-Unit 1 packs a table smaller and costs more to decode: Turrican - world 4-3
-packs to 3,332 bytes at `-k1` against 3,600, its advance reads 929 on
-average and 4,136 in the costliest frame against 779 and 3,716, and the
-play call 1,697 on average and 4,888 at most against 1,547 and 4,412.
-`-k1` packs at unit 1. Five of the eleven tunes of Scavenger's in the
-corpus pass R4.5's budget at unit 1, DBA 4's costliest frame the furthest
-at 7,248, and none of them at unit 2.
+ST4 replays a loop only beyond back-reference range (DTX, abi.md 4).
+Two loops fit the ring, Circus Attractions 2 (four rows) and
+Turrican 2 - world completed 1 (two). With sixty bytes, two periods,
+every other refill reaches the end. Each of the eight Circus
+Attractions 2 frames uses a slot's first refill after seeding.
+All reach the end and cost 432 cycles outside the decoder.
 
-The frame procedure is the rest, from 551 to 1,132 cycles on average: the
-fourteen register columns' tests and the writes they admit, the effects'
-columns and the call's entry and exit. The call jumps over an effect the
-tune leaves unused, and two nops replace the jump at the head of its columns
-where the tune runs it; an effect it runs tests its three set-bit columns in
-one pass and reads its count alone where none is set; a tone period and the
-envelope period branch on a zero byte before the bit beside it; a column's
-select is formed only where the column is set; init writes a constant
-column's value into each read of it, 8 cycles where a read through the row
-pointer is 12; and the frame procedure is inline in the call.
+**Copying within a match.** Without a new operation, the decoder
+costs 334 cycles for a source after the ring start, 378 before it
+and 516 across it. Adding the ring size (`source_wrapped`) costs
+44 extra. Splitting the copy at the boundary raises the extra cost
+to 182. At unit 1 a refill costs 576.
 
-The costliest frame of a tune is its heaviest refill, or a frame
-within a few hundred cycles of it: the column and the period whose fifteen
-units packed as the most operations. A table that repeats puts each live
-column's decoder back to what it was at the loop's first row at that
-column's next refill, one column a turn over the period after the pass's
-end, so each row pays for one decoder's copy at most.
+**Parsing.** A least-squares fit over all refills yields estimates
+from 190 cycles per operation on Turrican 2 - world completed 1 to
+259 on Big - Samantha Fox Strip Poker 6. Fixed costs dominate short
+refills. Comparing the extremes on tunes with at least ten operations
+in the heaviest refill yields 179 to 213 cycles per operation.
 
-R4.5 budgets 6,656 cycles a frame. Every frame of every tune is within it:
-the averages by more than two thirds of it, and the costliest frame of
-every tune by 1,584 cycles or more, Synergy Credits' 5,072 the nearest.
-The ticks of a frame come on top of the call, and A tick below counts them.
+For Turrican - world 4-3, the decoder rises from 334 to 3,246 cycles,
+a difference of 2,912 for fourteen operations, about 208 each. Add
+454 for the advance and 16 for the ring end to reach 3,716 cycles.
 
-Release 0.4.22 packed every column at unit 2 through a ring of 960 bytes.
-Its play call, counted the same way on its player, against the table above:
+### Packing unit
+
+Turrican - world 4-3 uses fewer bytes at `-k1` but costs more cycles.
+
+| Measure | Unit 1 | Unit 2 |
+|---|---:|---:|
+| File bytes | 3,332 | 3,600 |
+| Mean advance | 929 | 779 |
+| Advance in the costliest frame | 4,136 | 3,716 |
+| Mean call | 1,697 | 1,547 |
+| Peak call | 4,888 | 4,412 |
+
+Five of Scavenger's eleven tunes in the corpus exceed R4.5 at unit 1.
+DBA 4 peaks at 7,248. All eleven fit at unit 2.
+
+### Frame procedure
+
+The rest of the call averages 551 to 1,132 cycles, including entry,
+exit, fourteen register tests, writes and effect processing.
+
+- Skip unused effects. For a used effect, two nops replace the jump.
+  Test its three set bits together. If clear, read only the count.
+- For tone and envelope periods, test the byte for zero before the
+  companion bit. Form register selects only for writes.
+- Init inserts constants directly in the inline frame procedure.
+  An immediate read costs 8 cycles against 12 via the row pointer.
+
+The peak usually coincides with the refill that parses the most
+operations, or falls within a few hundred cycles of it. After wrap,
+restore each decoder on its next refill. This spreads the copies over
+a period, at most one per row.
+
+### Comparison with release 0.4.22
+
+Release 0.4.22 used unit 2 and a 960-byte ring per column.
+Both measurements used the same method.
+
+<details>
+<summary>Mean and peak calls compared with 0.4.22 (cycles)</summary>
 
 | tune | on average, 0.4.22 | on average | at most, 0.4.22 | at most |
 |---|---|---|---|---|
@@ -127,15 +145,18 @@ Its play call, counted the same way on its player, against the table above:
 | Turrican 2 - world completed 1 | 1606 | 1412 | 4060 | 4122 |
 | capture | 1414 | 1296 | 3422 | 3586 |
 
-The call costs less on average on eight of the eleven, and more on three:
-5 cycles on Synergy Credits, 34 on Digidrum preempt, built and 49 on
-Circus Attractions 2. Its costliest frame is higher on eight, by 10 to
-1,316 cycles, and lower on three, by 22 to 156. Under 0.4.22 the nearest
-frame to the budget was 1,562 cycles under it, and is 1,584 under it now.
+</details>
 
-A tune needs its bound tune (BINARIES.md 1) and a state block in the
-workspace, the rings among them. The tools of 0.4.22 and of this release
-write these, in bytes:
+Mean cost fell on eight tunes. It rose by 5 cycles on Synergy Credits,
+34 on Digidrum preempt and 49 on Circus Attractions 2. Peaks rose by
+10 to 1,316 cycles on eight tunes and fell by 22 to 156 on three.
+The smallest margin rose from 1,562 to 1,584 cycles.
+
+Memory includes the bound tune (BINARIES.md 1) and the workspace
+state block, including rings. The table compares bytes.
+
+<details>
+<summary>Bound tune and state block compared with 0.4.22 (bytes)</summary>
 
 | tune | bound tune, 0.4.22 | state block, 0.4.22 | bound tune | state block | the two against 0.4.22 |
 |---|---|---|---|---|---|
@@ -151,99 +172,97 @@ write these, in bytes:
 | Turrican 2 - world completed 1 | 4084 | 30312 | 2792 | 1848 | -87% |
 | capture | 4328 | 30312 | 3368 | 1940 | -85% |
 
-The state block was a ring of 960 bytes for each of the thirty columns,
-and is now a ring of 60 to 240 for each live column, the ring of tools.md
-4.2 whose state block and table come to the least. A smaller ring reaches
-fewer rows back to copy from, and four bound tunes grow by up to 4,408
-bytes: DBA 5's is 13,720 bytes at `-m960` and 19,340 at the 240 the writer
-chooses, against a state block of 17,800 and 5,560. The two together are
-46 to 90 per cent smaller on every tune.
+</details>
+
+Replacing the thirty 960-byte rings with 60 to 240 bytes per live
+column saves 46 to 90 per cent overall (tools.md 4.2). Shorter rings
+limit back references. Four bound tunes grew by up to 4,408 bytes.
+For DBA 5, moving from `-m960` to the selected 240 bytes increased
+the bound tune from 13,720 to 19,340 bytes but reduced the state
+block from 17,800 to 5,560.
 
 ## The raster monitor
 
-The figures above are the rig's, counted instruction by instruction under an
-emulated 68000. A second measure runs on a cycle-exact machine, and the
-player is built with it: `rmac -dYMXR_PERF=1` puts the raster monitor in
-(`68k/YMXR.S`), and `bin/ymxr-sndh -perf` puts that core in an SNDH file.
-The call paints the background red while its work runs, one scanline to 512
-cycles, and then burns a yellow bar for the cycles the ticks of the frame
-ahead need, so the red band and the bar together are the load of a frame.
+Use `rmac -dYMXR_PERF=1` (`68k/YMXR.S`) or `bin/ymxr-sndh -perf` for
+a cycle-exact display. One scanline spans 512 cycles. The default
+build is byte for byte identical to the player without the monitor.
 
-Each tick handler combines a colour with the background where the beam is,
-by an exclusive or at its start, and the same colour again before its end of
-interrupt, which puts the background back: 40 cycles a tick. Over black,
-effect 0 is green, effect 1 blue, effect 2 magenta and effect 3 white; over
-the white of the desktop they are purple, orange, green and black. Over
-those two, over the red band and over the bar, the four are apart from one
-another and from red and yellow. A tick inside another shows the two
-combined.
+| Display | Meaning |
+|---|---|
+| Red band | Play call |
+| Yellow bar | Estimated ticks in the coming frame |
+| Both together | Frame load |
+| Overlapping tick colours | Nested ticks |
 
-No tick counts for the bar. The call computes it once a frame, after the
-advance and between the two bands, with the background put back: from the
-rate of each running timer the player has, the rows its source has left,
-and the cycles of a tick of its handler (The cycles of a tick on the ST),
-the interrupt's entry and its `rte` among them. The call computes it in
-404 cycles where no timer runs, and in 4,134 at most over the 18 tunes of
-the rig's check. The bar leaves the 40 cycles of a tick's colour out.
+Each handler XORs its colour into the background at entry and again
+before end of interrupt to restore it. This costs 40 cycles per tick.
+The four colours remain distinct on both bands.
 
-The ticks that come inside the bar make it longer, so the call burns it
-shorter by the share of the CPU the ticks need. For a load of S turns of 32
-cycles that share is S over 4,096, one multiplication: at 50 Hz it is within
-22% of the share the ticks need, which is 3% of the bar at most at a load of
-a tenth of the frame. At another rate R the share is 50/R of that.
+| Effect | On black | On a white desktop |
+|---|---|---|
+| 0 | Green | Purple |
+| 1 | Blue | Orange |
+| 2 | Magenta | Green |
+| 3 | White | Black |
 
-The call waits for the display to start before it paints, since the VBL
-fires far above the screen and an unsynced bar lands in the top border, out
-of sight; the wait is before the red mark, so it is outside the figures, and
-it is bounded, so a call from anywhere runs on. The wait and the bar repeat
-instructions of 4 and 8 cycles, so a tick that comes in one starts at most 8
-cycles late. With the switch off, the default, the player is byte for byte
-the player without it.
+### Reading the bar
 
-`ym/cost.sh` builds a program with that core, runs it under Hatari tracing
-the writes to the background, and `ym/cost.py` reads every call's span back:
-the red mark to the write that puts the background back is the call's work,
-less each tick band inside it, and the yellow mark to the next such write
-is the bar. What the method leaves out: what a tick costs beyond its band,
-the 44 cycles of the interrupt's entry and the 20 of its `rte`, falls where
-the tick landed, inside the call's work where it landed there; and the wait
-moves the call's writes in time, which is why the monitor is a build for
-reading a run rather than one to play a tune with.
+After the advance, between bands, the call restores the background
+and estimates tick cost from timer rates, remaining rows and
+[ST handler cycles](#the-cycles-of-a-tick-on-the-st), including
+entry and `rte`. It excludes the 40 colour cycles. The estimate
+costs 404 cycles with idle timers and up to 4,134 over 18 test tunes.
 
-The bar is an estimate in three cases: a source that plays once and starts
-past row 0 counts from row 0, one with a marker before its last row counts
-to the last row, and the frame of a deferred start's switch counts at the
-rate before it. Outside the last case, the rig compares each bar with the
-ticks that then come (`-onlybars`), and finds it within a tick of each
-effect and 72 cycles, the 22% aside.
+Ticks during the bar extend it. To compensate, shorten it by the
+estimated CPU share. For S turns of 32 cycles, one multiplication
+uses S / 4,096. At 50 Hz the share is within 22% of actual tick
+load, at most 3% of the bar at one tenth of a frame. At rate R the
+share scales by 50/R.
 
-A call writes the row the call before it read, and reads the next once its
-writes are made (68k/YMXR.S), so a row's refill comes after that row's
-writes. Measured on DBA 2 over 3,000 frames,
-the call's first register write is at least 772 cycles after the VBL.
-YMX writes its fourteen registers before it decodes for the same reason.
+Three cases affect the estimate.
 
-Measure from the VBL, at the tune's rate. Where the program plays from Timer
-C, a call runs inside the tick handler the timer interrupted, since a handler
-drops the level once its write is made (SPEC.md 5), and the wait then keeps
-that handler open for as long as it runs: that timer's next ticks wait with
-it, and the tune's sound changes. A file whose clock tag names the VBL, which
-`-perf` and `-vbl` write (BINARIES.md 3.2), plays from it, and every call then
-runs outside the tick handlers.
+- A play-once source starting past row 0 counts from row 0.
+- An early marker counts through the last row.
+- A deferred switch uses the previous rate for the whole frame.
+
+Except for the switch, `-onlybars` found agreement within one tick
+per effect plus 72 cycles, excluding the 22% above.
+
+### Measuring from the VBL
+
+Use the tune's rate and the VBL clock tag (`-perf` or `-vbl`,
+BINARIES.md 3.2). With Timer C, the play call can interrupt a tick
+after the handler lowers its level (SPEC.md 5). Waiting for the
+display then delays that timer's next ticks and changes the sound.
+
+The bounded wait before red keeps the bands out of the top border.
+The wait and bar use 4 and 8 cycle instructions, delaying a tick by
+at most 8 cycles. The wait shifts writes but lies outside the count.
+
+`ym/cost.sh` builds the program and traces Hatari background writes.
+`ym/cost.py` measures each band until background restoration and
+subtracts tick bands inside red. The 44 entry cycles and 20 for
+`rte` remain in the interval where they occur.
+
+The call writes the previously read row before fetching the next
+(`68k/YMXR.S`). DBA 2's first write occurred at least 772 cycles
+after VBL over 3,000 frames. YMX also writes its fourteen registers
+before decoding.
 
 ## The program's clock
 
-The tick a program plays from costs the CPU what its handler runs, and the
-stub arms its timer at a multiple of the tune's rate (BINARIES.md 4.10):
-Timer C, or Timer D where the tune claims Timer C, whose handler branches
-to that of Timer C. Read by Hatari's profiler on its cycle-exact CPU over
-a few thousand ticks of a tune at each rate: at 50 Hz, where a row lands
-every third tick, the handler runs 192 cycles a tick on average, its `rte`
-among them, and at 60 Hz, a row every fourth, 181. The routine around the
-play call, which saves every register before the call and restores them
-after, runs 416 cycles a row, the call apart. The profiler reads
-instructions, and the 44 cycles of the interrupt's entry come on top of
-each tick. `test_ymxr.py -clock` reads the three figures back.
+The stub uses Timer C or, if the tune claims C, Timer D with a
+branch to C's handler (BINARIES.md 4.10). Hatari's cycle-exact
+profiler counted a few thousand ticks at each rate.
+
+| Rate | Row interval | Mean handler cycles including `rte` |
+|---|---|---:|
+| 50 Hz | Every third tick | 192 |
+| 60 Hz | Every fourth tick | 181 |
+
+Add 44 cycles per interrupt entry and 416 per row to save and
+restore registers around play. The play call costs extra.
+`test_ymxr.py -clock` checks these figures.
 
 A 50 Hz tune ticks 150 times a second, so the clock costs 150 x 236 +
 50 x 416 = 56,200 cycles a second, 0.70 per cent of the 8,021,247 the
@@ -262,18 +281,13 @@ second, and the row lands where the frame procedure runs.
 
 ## Against YMX
 
-YMX 0.10.1 measured its player the same way, painting the background red
-while a call runs and reading the palette writes back from a cycle-exact
-Hatari. So the two players were read by one method, on the same dumps, each
-over a `VBLS=2300` run: 2,019 calls of YMX and 2,040 of YMXR. YMX is a
-design document now, and its rows are in this document alone, measured on
-the player of its 0.10.1 release; YMXR's are of its 0.40.0 release,
-`ym/cost.sh` over the two tunes under TOS 2.06 and Hatari 2.6.1.
-`test_ymxr.py -cost` measures them again over the first 2,040 calls, under
-the operating system `TOS` names: a tick's entry and `rte` fall inside a
-call or outside it by where the tick lands, and where it lands moves with
-the operating system and the build of Hatari, so an average there reads
-within 2 cycles of the table and a single call within 64.
+Both players used palette writes over `VBLS=2300` on the same dumps.
+The historical YMX 0.10.1 sample covers 2,019 calls. YMXR 0.40.0
+covers 2,040 under TOS 2.06 and Hatari 2.6.1 (`ym/cost.sh`).
+
+`test_ymxr.py -cost` checks the first 2,040 calls under `TOS`.
+The operating system and Hatari build affect where tick entry and
+`rte` fall. Allow 2 cycles on the mean and 64 on a single call.
 
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
@@ -282,55 +296,47 @@ within 2 cycles of the table and a single call within 64.
 | Turrican - world 4-3 | YMX 0.10.1 | 1897 | 3360 | 4284 |
 | Turrican - world 4-3 | YMXR | 1585 | 3608 | 4572 |
 
-These figures and the rig's are two samples: the rig counts every frame
-of the tune in 68000 cycles with no wait state, and these are the first
-2,040 calls on a machine that stalls the processor while the shifter
-fetches. Synergy Credits' costliest frame is its 5,347th, past the end of
-this run.
+YMXR averaged a sixth less on both tunes. Peaks rose 7 per cent on
+Turrican - world 4-3 and fell 3 per cent on Synergy Credits.
 
-YMXR costs a sixth less on average on Turrican - world 4-3 and a sixth less
-on Synergy Credits, and at their worst 7 per cent more on Turrican - world
-4-3 and 3 per cent less on Synergy Credits, and the figures have two
-causes. The frame procedure here tests the fourteen register columns and
-writes the ones they admit, reads the effects' columns and enters and leaves
-the call, where YMX writes its fourteen registers unconditionally, one
-`movep` each, and its whole call with no decode in it is 908, the writes
-included. Fourteen tests and a few writes cost what fourteen writes cost,
-which YMX's measurement found and its design follows; the schema adds the
-effects' columns and the entry. So YMXR's frame procedure costs less on the
-rows that set few columns, 768 on average on that tune, the rig's call there
-less its advance, against YMX's 908, and its average is the lower.
+**Sample limits.** Hatari includes shifter stalls. The rig counts a full
+pass without stalls. Synergy Credits peaks on call 5,347, beyond the 2,040
+sampled here. The peak was 4,572 in Hatari and 5,072 in the rig.
 
-The refill is the second cause. YMXR refills fifteen units of two bytes on
-the turns that refill a live column, seventeen in thirty on Turrican -
-world 4-3, and runs an idle turn on the rest; YMX serves a round-robin of
-twenty-four slots, twenty-one of them a live stream, so its group is
-twenty-four bytes, twelve units at unit 2, and it refills on twenty-one
-rows in twenty-four: the three slots without a stream refill no column and
-cost 1,012 cycles a call over 252 of the 2,019 calls on Turrican - world
-4-3, against 2,023 on the 1,767 calls that refill. YMX's refill is the
-smaller of the two, twelve units against fifteen. A refill parses at most
-one operation a unit, so its unit count bounds the parse: YMX's worst frame
-parses twelve operations of twelve, and Turrican - world 4-3's heaviest
-refill here fourteen of fifteen. On Synergy Credits the run ends before
-YMXR's costliest frame, so its 4,572 at most is not that frame, which the
-rig counts at 5,072. Both players pad this tune to unit 2, YMX by
-duplicating a frame and YMXR by an unset row (SPEC.md 6, rule 6). At `-k1`
-YMXR packs it at unit 1: the refill is thirty units, and a run of the same
-length reads 5,600 at most.
+**Register writes.** YMX writes fourteen registers unconditionally,
+one `movep` each, costing 908 cycles for a call without decoding.
+YMXR tests each column and also processes effects. Sparse rows
+cost less. The rig measured 768 cycles on average for the Turrican
+frame procedure alone.
 
-YMX alone writes its register columns unconditionally, dense, with the
-effects behind one bit. Counted by the rig against the player as it is,
-each register written as the player writes a set column, in 36 cycles, and
-the effects' steps behind a test of 22, that costs 22 to 141 cycles a
-frame on seven of the eleven fixtures and saves 2 to 56 on the other four,
-for rewriting 1.1 to 1.7 and redefining five bits against R6.2. YMX's
-finding that a test costs what a write costs applies to a 30-cycle test
-and not to the 22 of a test that forms the select only where it writes.
+**Refills on Turrican - world 4-3**
+
+| Measure | YMX | YMXR |
+|---|---|---|
+| Live turns | Twenty-one in twenty-four | Seventeen in thirty |
+| Two-byte units per refill | Twelve | Fifteen |
+| Operations in the heaviest refill | Twelve | Fourteen |
+
+Each unit needs at most one parse. YMX's three idle slots averaged
+1,012 cycles over 252 of 2,019 calls. The 1,767 refills averaged
+2,023. Both players pad Synergy Credits to unit 2. YMX duplicates
+a frame and YMXR inserts an unset row (SPEC.md 6, rule 6). At `-k1`
+the thirty-unit refill raised the peak to 5,600 over the same run.
+
+**Unconditional writes in YMXR.** The rig modelled 36 cycles per
+register and a 22-cycle test for all effects. Seven of the eleven
+fixtures cost 22 to 141 extra cycles per frame. Four saved 2 to 56.
+This would require rewriting 1.1 to 1.7 and redefining five bits
+against R6.2. YMX's 30-cycle test cost about as much as a write.
+Forming the select only on a write cuts the test to 22 cycles.
 
 ---
 
 ## A tick
+
+Handler counts exclude 44 cycles for interrupt entry and 20 for
+`rte`. For the full cost including waits see
+[ST cycles](#the-cycles-of-a-tick-on-the-st).
 
 | tick | cycles |
 |---|---|
@@ -496,6 +502,9 @@ Every lookup kind, on the three builds the rig counts: as it is, lean (A
 tick) and with the row read through an absolute address (A tick through an
 absolute address):
 
+<details>
+<summary>Lookup handlers by operation and build (cycles)</summary>
+
 | tick through a transformation | as it is | lean | absolute |
 |---|---|---|---|
 | a row written, the place stepped | 120 | 88 | 132 |
@@ -515,34 +524,33 @@ absolute address):
 | two counted columns, the end, the places to row `RR` | 182 | 166 | 206 |
 | two counted columns, the end, the timer stopped | 198 | 182 | 206 |
 
-Each figure is the tick of the identity's handler of that shape and 24
-cycles, and 34 when a source stops: the 10 more is the lookup handler's
-bra.w to the halt, which its loop word reaches (68k/player/lookup_ticks.S,
-TICKL). As it is and lean, the 24 is the key's write; on the absolute
-build the key's write is 28 cycles, and the page read through the program
-counter, 20, is 4 less than the identity's read of an absolute address,
-24. Init writes nops in place of the level's drop in the general instance
-on a tune that runs one effect, as it does in the general handler (A
-tick), and in no other lookup kind. The counted instance of one column
-costs 20 cycles a row more than the general one on a tune of several
-effects. The two kinds of two columns, the value mapped written last
-(`setToneX`, `setEnvelope`) or first (`setNoiseX`), cost the same, and so
-do the two of three, the value mapped last (`setBuzzer`) or in the middle
-(`setVoiceX`), and the two counted kinds of two columns. A square and a
-source of one row through a transformation run their handler of the
-identity, with entries in its immediates, and tick at the cost A tick
-counts.
+</details>
+
+Lookup adds 24 cycles over identity, or 34 on stop. The extra 10
+come from `bra.w` to halt (68k/player/lookup_ticks.S, TICKL).
+
+- Default and lean builds spend 24 cycles writing the key.
+  Absolute addressing spends 28, offset by a 20-cycle PC-relative
+  page read instead of a 24-cycle absolute read.
+- Only the general lookup handler replaces the level drop with nops
+  for a single effect. With several effects the counted one-column
+  handler costs 20 more cycles per row than the general handler.
+- Write order leaves costs equal for both two-column layouts
+  (`setToneX`, `setEnvelope` last or `setNoiseX` first), both
+  three-column layouts (`setBuzzer` last or `setVoiceX` middle)
+  and both counted two-column layouts.
+- Squares and one-row sources use immediate entries in the identity
+  handler at the [ordinary tick cost](#a-tick).
 
 ## A remap at the frame
 
-Starts through a transformation and remaps prepare lookups during the
-frame's effect step (SPEC.md 1.10.2). Init fills each page of the bound
-tune's list in the page area (BINARIES.md 5.6), with a table for each
-effect and fill kind of the list, a byte a transformation, so a start
-and a remap read their page in one byte and write its page byte; a page
-outside the list is copied into the fallback, the page not in use, with
-interrupts enabled. Patch handler operands and the vector at level 7, as
-for identity starts (68k/player/lookup_start.S to lookup_kinds.S).
+Starts and remaps prepare lookups during the effect step (SPEC.md
+1.10.2). Init fills the listed pages and builds a table for each
+effect and fill kind, one byte per transformation (BINARIES.md 5.6).
+Read that byte to select a page. For an unlisted page, copy into
+the unused fallback page with interrupts enabled. Patch the operands
+and vector at level 7, as for identity (68k/player/lookup_start.S
+to lookup_kinds.S).
 
 A start of a source that steps a place caches its lookup instance, and
 init writes the addresses of the effect's three tables and the page of
@@ -690,16 +698,15 @@ of The play call, and 0 to 92 more at most.
 
 ## The cost of 34 columns
 
-Version 10 adds four mapping columns to version 9's thirty (SPEC.md 3.3).
-DTX's period is at least the column count (DTX, abi.md 4). The rig's lookup
-tunes pack at unit 2 with a period of thirty-four rows: seventeen units
-per refill, against fifteen for thirty columns (The play call). The
-eleven dump fixtures use identity and retain thirty columns.
+Version 10 adds four mapping columns to version 9's thirty (SPEC.md
+3.3). The DTX period covers at least one turn per column (DTX,
+abi.md 4). At unit 2 the rig's lookup tunes refill seventeen units
+over thirty-four rows. The eleven identity dumps retain thirty
+columns and fifteen units. Compare the full peak with the R4.5
+peak excluding start and remap routines.
 
-The routines of A remap at the frame run inside the play call. The
-costliest call of each tune the rig plays through a transformation, and its
-costliest with the routines of its starts and its remaps counted apart, as
-R4.5 counts them:
+<details>
+<summary>Peak calls with and without start and remap routines (cycles)</summary>
 
 | tune | the costliest call | the costliest, the starts and remaps apart |
 |---|---|---|
@@ -737,6 +744,8 @@ R4.5 counts them:
 | sources that play once on seven lookup kinds, one effect | 3574 | 2004 |
 | four sources through 256 entries remapped in one row | 8126 | 3790 |
 
+</details>
+
 Of the 33, one passes R4.5's 6,656, at its first row, which starts sources
 on two or more effects through a transformation, and with the routines
 counted apart every call is within it. The costliest starts four counted
@@ -745,12 +754,11 @@ costs 2,970.
 
 ## A counted tick of two columns
 
-`setEnvelope` writes R11 and R12, and both read every bit of their byte,
-so a source on that target is counted: its rows are whole bytes and a tick
-counts them (SPEC.md 2.1.3). The wide handler runs that source with a
-compare of its first place with the last row's place where the marked one
-tests bit 7, 102 bytes an instance against 94, and four instances of it
-are beside the two marked shapes.
+`setEnvelope` needs all eight bits of R11 and R12 (SPEC.md 2.1.3).
+Instead of testing bit 7, the wide handler compares the first
+column's place with its last row. Each of four counted instances
+uses 102 bytes against 94 for a marked instance. Both marked
+layouts remain available.
 
 Both tunes of the kit that sweep the envelope period run one effect. Init
 writes the nops in the general handler, the square's and the one-row
@@ -782,17 +790,16 @@ the marked shape's 102 for two columns.
 
 ## A tick of a target of a sync
 
-A start on `syncToneA` to `syncToneC`, targets 25 to 27, runs the counted
-handler of two columns with the sync of SPEC.md 1.12.3 at its head, the
-handler of a target of a sync (LINKER.md). Its five writes are moves of
-immediates, and the head uses no register: before write 1 a move copies the
-row's fine from the first place into the immediate of write 4, and one the
-row's coarse from the second place into that of write 5, and each of the 15
-pads between writes 2 and 3 is four `tst.l` of a long of RAM, 64 cycles in
-16 bytes, two steps of the tone generator. On copy from frame the handler
-runs a separate path, writes 1 to 5 and the end of interrupt: the frame
-writes the row's fine and coarse into the two immediates in the stretch
-that makes the row current at the targets of a sync (SPEC.md 4.4.1, 5.1).
+Targets 25 to 27 (`syncToneA` to `syncToneC`) add a five-write
+sync to the counted two-column handler (SPEC.md 1.12.3, LINKER.md).
+All five writes use immediates. Before write 1, copy fine and coarse
+from the two places into writes 4 and 5 without using a register.
+Each of 15 pads between writes 2 and 3 uses four `tst.l` on RAM,
+64 cycles in 16 bytes or two tone generator steps.
+
+Copy from frame patches both immediates when the row becomes current
+(SPEC.md 4.4.1, 5.1). Its handler performs writes 1 to 5 and ends
+the interrupt.
 
 The rig counts these on the kit's tunes, on the player as it is, at sync
 lengths of 1, 8 and 16, a pad of 64 cycles a step of the sync length
@@ -924,12 +931,16 @@ MFP fires the ticks.
 
 ## The cycles of a tick on the ST
 
-The sections above count a tick by the 68000's table, its interrupt's
-entry and its `rte`, 64 cycles, left out. On the ST a tick also waits on
-the bus and on the interrupt's acknowledge. Under Hatari, cycle-exact at
-8 MHz, a tune with one kind of tick, at a rate above the CPU's, plays one
-tick after another, and the cycles between two writes of one instruction
-are those of a tick:
+**Use this table for CPU load.** The handler counts above exclude
+64 cycles for entry and `rte`. These figures include both, bus waits
+and interrupt acknowledgement. Cycle-exact Hatari at 8 MHz ran one
+kind of tick faster than the CPU could service it. The interval
+between consecutive writes by the same instruction measures one tick.
+
+![Default and lean tick costs by source, excluding sync targets](performance/ticks.svg)
+
+<details>
+<summary>All ST tick costs, including sync targets (cycles)</summary>
 
 | a tick of | as it is | lean |
 |---|---|---|
@@ -946,6 +957,8 @@ are those of a tick:
 | copy from frame, three columns | 320 | 300 |
 | a target of a sync | 440 | 404 |
 | copy from frame on a target of a sync | 300 | 280 |
+
+</details>
 
 As it is, a tick that writes a row of a source drops the level, and at
 such a rate the next one enters before its `rte`: those figures are the
@@ -986,15 +999,12 @@ R4.5 (tools.md 12.6).
 
 ## A deferred start
 
-`YMXR_DEFER=1` assembles a player with the deferred start (SPEC.md 4.8)
-in, and the tools put a core of that build under a file only where a
-subtune's effects byte sets bit 4 (BINARIES.md 2.1). Init of a player
-without it reports -1 for such a tune. The deferred start leaves the
-five paths of A tick as they are: the handlers keep their instructions,
-each gains a stub after its last one, and the stub runs on one tick
-alone. The figures below are counted from the 68000's instruction
-timings, on that build with the row read through the program counter,
-and start at the head of the path that ends a source.
+Use `YMXR_DEFER=1` for deferred starts (SPEC.md 4.8). The tools
+select this core when any subtune sets effects bit 4 (BINARIES.md
+2.1). Without support, init returns -1. The five ordinary tick paths
+stay intact. Each handler gains a stub that runs only on the switch
+tick. Counts use PC-relative reads and 68000 instruction timings
+from the start of the end-of-source path.
 
 At the frame of a deferred start on a running timer the player patches the
 handler of the start's shape in the bank its vector does not point into,
@@ -1058,13 +1068,11 @@ deferred start in as well, 46,520 against 19,318, and 45,958 against
 
 ## A cut
 
-`YMXR_MAP=1` plays a tune that cuts a source as well, a tune of version 11
-(SPEC.md 1.11; BINARIES.md 2.1). A start or a recut under a cut 1 to 127
-runs the counted handler of the source's columns at every shape of source
-(68k/player/cut.S), and a start under cut 0 runs the handler of the
-source's shape, as in version 10. The rig counts the figures below on the
-eleven tunes of its check of cuts that defer no start, on the player as it
-is.
+Version 11 cuts require `YMXR_MAP=1` (SPEC.md 1.11, BINARIES.md 2.1).
+Starts and recuts selecting 1 to 127 use a counted handler for any
+source width (68k/player/cut.S). Cut 0 uses the ordinary version 10
+handler at start. The rig used eleven cut tests without deferral on
+the default player.
 
 | tick | a marked source under cut 0 | under a cut |
 |---|---|---|
@@ -1135,6 +1143,9 @@ The routines run inside the play call, and R4.5 counts them apart, as it
 counts those of a start or a remap through a transformation. Each tune's
 costliest call, whole and as R4.5 counts it:
 
+<details>
+<summary>Peak calls with cuts (cycles)</summary>
+
 | tune | the costliest call | as R4.5 counts it |
 |---|---|---|
 | a cut past row 0 that excludes the repeat row, its place reset, one after a recut to the whole table, and one of a source of one row under cut 0 | 3972 | 2628 |
@@ -1148,6 +1159,8 @@ costliest call, whole and as R4.5 counts it:
 | recuts on the timers that share a control register | 4070 | 2726 |
 | a recut that lengthens a followed source, then a recut past the first halt | 2600 | 1970 |
 | a recut that shortens a followed source, then a recut and a select after its halt | 2600 | 1970 |
+
+</details>
 
 Every call of the eleven is within R4.5's 6,656 as it counts them, the
 costliest at 5,032. Counted whole, two pass it, each at its first row,
@@ -1282,13 +1295,11 @@ which starts copy from frame on three or four effects.
 
 ## The claim list
 
-A tune file of version 16 has a claim list (SPEC.md 3.6): entries in row
-order, each a row, an effect, and a claim or a restore. The end of each
-play call, after the call's last write, performs the entries of the
-call's row. The rig counts the figures below with DTX's cycle counter on
-seven tunes of the conformance kit, each bound with `-lazy -restore2`,
-which between them claim and restore each of the four timers, on the
-player as it is and with the lookup in (tools.md 17.1).
+Version 16 lists claims and restores by row and effect. Apply each
+row's entries after its final write (SPEC.md 3.6). DTX's cycle
+counter measured seven conformance tunes bound with `-lazy -restore2`.
+Together they cover all four timers on the default and lookup builds
+(tools.md 17.1).
 
 The site after the call's last write is the comparison while an entry is
 to come, and a branch past the comparison otherwise: for an empty list,
@@ -1325,18 +1336,22 @@ besides the claim and the masks.
 
 ## A buffered core
 
-A buffered core (BINARIES.md 2.12) runs a frame in two calls: the
-advance, which a host calls from its main loop, runs the frame procedure
-and DTX's advance and writes the frame into a slot of the ring, and the
-play call runs one slot. The rig counts the two with DTX's cycle counter
-in the emulated 68000, with no tick fired (`-split`, tools.md 17.1): for
-3,000 frames of each tune, the advance for one frame, then the play call
-of the core without the ring and the play call of the buffered core,
-which write the same values to the chip and the MFP at each frame. Each
-line reads the three, on average and at most, in cycles.
+**Budget the interrupt and the main loop separately.** Advance runs
+the frame procedure and DTX advance in the main loop. Play executes
+one prepared slot (BINARIES.md 2.12). For total work compare the
+[combined means](buffered.md#against-the-core-without-the-ring).
+Separate maxima can occur in different frames.
 
-The eleven tunes under `ym/test`, on `YMXR_sndh-buf.bin` and
-`YMXR_sndh.bin`:
+The rig used DTX's 68000 cycle counter over 3,000 frames per tune
+without ticks (`-split`, tools.md 17.1). For each frame it ran advance,
+unbuffered play and buffered play, checking identical chip and MFP
+writes. The eleven `ym/test` tunes used `YMXR_sndh-buf.bin` and
+`YMXR_sndh.bin`.
+
+![Peak interrupt cost with and without buffering](buffered/1-play-call-at-most.svg)
+
+<details>
+<summary>Play and advance for the eleven dumps (cycles)</summary>
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
@@ -1352,6 +1367,11 @@ The eleven tunes under `ym/test`, on `YMXR_sndh-buf.bin` and
 | Turrican 2 - world completed 1 | plain | 3,000 | 1,518 | 4,122 | 484 | 832 | 1,651 | 4,294 |
 | capture | plain | 3,000 | 1,290 | 3,698 | 267 | 498 | 1,457 | 3,842 |
 
+</details>
+
+<details>
+<summary>Combined overhead and the split test limit</summary>
+
 On each of the eleven, the buffered play call is under the call without
 the ring, on average and at most: it runs the slot's code and writes the
 register block, and the frame procedure and DTX's advance run in the
@@ -1365,9 +1385,14 @@ least a frame without code and without a register write costs over the
 call without the ring: 366 cycles on these tunes. On each of the eleven
 the two calls together are within it.
 
+</details>
+
 Seven tunes of the conformance kit, which between them defer a start, map
 a value, cut a source, copy from frame and sync a voice, on
 `YMXR_sndh-defer-map-buf.bin` and `YMXR_sndh-defer-map.bin`:
+
+<details>
+<summary>Play and advance for the seven conformance tunes (cycles)</summary>
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
@@ -1378,6 +1403,11 @@ a value, cut a source, copy from frame and sync a voice, on
 | copy-from-frame | -defer -map | 3,000 | 3,360 | 4,904 | 632 | 1,178 | 3,898 | 5,834 |
 | sync | -defer -map | 3,000 | 4,249 | 6,842 | 512 | 1,310 | 4,478 | 7,506 |
 | sync-copies | -defer -map | 3,000 | 6,533 | 9,292 | 1,103 | 2,044 | 6,532 | 10,750 |
+
+</details>
+
+<details>
+<summary>Conformance results and tolerances for deferred and cuts</summary>
 
 On each of the seven, the buffered play call is under the call without
 the ring, on average and at most. On six of them the advance is over the
@@ -1402,15 +1432,24 @@ start. A linked core follows them only on the effects that defer a start
 (buffered.md, The ticks between the two calls): with a link's masks the
 same two tunes are past the bound and within the tolerance.
 
+</details>
+
 ## A period multiple
 
-A table packed under `-periodQ` (tools.md 4.10) has a period of Q times
-its column count, rounded up to the unit: a refill decodes Q times the
-rows of one column, and of a period's turns one a live column refills and
-the rest are idle. The rig counts the play call of `YMXR_sndh.bin` as The
-play call counts it, on the eleven tunes under `ym/test` at a unit of 2,
-each packed with `YMXR_FLAGS=-periodQ` (`-cycles`, tools.md 17.1), and
-the bound tune and its state block in bytes as the binder writes them:
+**Longer periods reduce refill frequency but can raise the peak.**
+`-periodQ` multiplies the column count by Q, then rounds up to the
+packing unit (tools.md 4.10). Each live column refills once per
+period. Remaining turns are idle.
+
+As in [the play call](#the-play-call), the rig counted `YMXR_sndh.bin`
+through one wrap of the eleven `ym/test` tunes. Each used unit 2 and
+`YMXR_FLAGS=-periodQ` (`-cycles`, tools.md 17.1). The last two columns
+list bound tune and state block bytes.
+
+![Peak cycles by tune for Q of 1, 2 and 4](performance/period.svg)
+
+<details>
+<summary>All three periods by tune, including file and state sizes</summary>
 
 | tune | Q | frames | on average | at most | the advance on average | in the costliest frame | the bound tune | the state block |
 |---|---|---|---|---|---|---|---|---|
@@ -1448,22 +1487,26 @@ the bound tune and its state block in bytes as the binder writes them:
 | capture | 2 | 1,844 | 1,139 | 5,042 | 506 | 4,348 | 3,136 | 2,720 |
 | capture | 4 | 1,844 | 1,068 | 6,282 | 436 | 5,644 | 2,980 | 4,280 |
 
-On ten of the eleven, a Q of 2 or 4 lowers the call on average: a turn
-past the last slot costs the advance 144 cycles where a refill costs 454
-outside the decoder, and at a Q of 4 a period has 120 turns, 12 to 22 of
-them a refill. The costliest frame rises on ten of them, since its
-refill decodes Q periods' rows at once: on Turrican - world 4-3, 4,412
-cycles at a Q of 1 are 11,234 at a Q of 4. On Circus Attractions 2 the
-call rises on average as well: each of its eight frames is a slot's
-first refill. The state block grows with the rings, except on DBA 2 and
-DBA 5 at each Q and on Synergy Credits at a Q of 2, which pack through
-the ring of a Q of 1; a longer ring reaches further back, so at a Q of 4
-the bound tune is as large or smaller on ten of the eleven.
+</details>
 
-A buffered core (above) runs DTX's advance in the advance, from the
-host's main loop, and the play call runs an advance only on an empty
-ring. The rig counts the eleven packed at a Q of 4 under `-split` on the
-cores of A buffered core:
+At Q = 2 or 4 the mean fell on ten tunes. An idle turn costs 144
+cycles against 454 outside the decoder for a refill. At Q = 4,
+only 12 to 22 of 120 turns refill. Circus Attractions 2 uses a
+first refill on each of its eight frames, so its mean rose.
+
+Peaks rose on ten tunes. Turrican - world 4-3 went from 4,412
+cycles at Q = 1 to 11,234 at Q = 4. Larger rings increased state
+size except on DBA 2 and DBA 5 throughout and Synergy Credits at
+Q = 2, which retained their Q = 1 rings. Longer back references
+kept ten bound tunes at or below their original sizes at Q = 4.
+
+### Buffered playback at Q = 4
+
+With buffering, only an empty ring can put DTX advance inside play.
+The rig used the [same cores](#a-buffered-core) and `-split`.
+
+<details>
+<summary>Buffered and unbuffered costs at Q = 4 (cycles)</summary>
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
 |---|---|---|---|---|---|---|---|---|
@@ -1478,6 +1521,8 @@ cores of A buffered core:
 | Turrican - world 4-3 | -period4 | 3,000 | 1,213 | 11,234 | 298 | 808 | 1,490 | 11,402 |
 | Turrican 2 - world completed 1 | -period4 | 3,000 | 1,308 | 6,024 | 484 | 832 | 1,441 | 6,260 |
 | capture | -period4 | 3,000 | 1,056 | 7,168 | 267 | 498 | 1,223 | 7,320 |
+
+</details>
 
 On each of the eleven the buffered play call counts the cycles of a Q of
 1, on average and at most. The advance is lower on average than at a Q of

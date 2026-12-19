@@ -137,28 +137,26 @@ differing frames agreed on the kit, the rig's deferred starts and
 
 ## Against the core without the ring
 
-The figures are those of performance.md, A buffered core, measured by the
-rig's `-split` mode (tools.md 17.1) over 3,000 frames of each tune with
-no tick fired, and the tables there list every value.
+The [full tables](performance.md#a-buffered-core) cover 3,000 frames per
+tune without ticks (`-split`, tools.md 17.1).
 
 ![Figure 1: the play call at most on the eleven tunes, without the ring and on the buffered core](buffered/1-play-call-at-most.svg)
 
-An interrupt that calls play leaves room for the costliest play call. On
-each of the eleven tunes of `ym/test` the buffered play call at most is
-under a third of the call without the ring: 1,044 cycles against 4,610
-on Synergy Credits.
+**How much interrupt time does buffering save?** On all eleven `ym/test`
+tunes the peak fell to under a third of the call without the ring:
+1,044 cycles against 4,610 on Synergy Credits.
 
 ![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
 
-The buffered core moves the work out of the play call; it does not
-remove it. A frame on average costs more in all, the buffered play call
-and the advance together, than the call without the ring: 418 and 2,172
-cycles against 1,963 on Synergy Credits. The advance writes the frame's
-register writes into the slot's block and its other writes as code, and
-runs the model of the ticks; play then runs the code and writes the
-block.
+**Does total work fall?** No. Compare mean play and advance costs with
+unbuffered play, 418 and 2,172 cycles against 1,963 on Synergy Credits.
+Advance builds the register block, emits code for other writes and models
+ticks. Play executes the code and writes the block.
 
 ![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
+
+<details>
+<summary>Play, advance and combined limits on seven conformance tunes</summary>
 
 On each of the seven tunes of the kit, which defer a start, map a value,
 cut a source, copy from frame and sync a voice, the buffered play call
@@ -171,6 +169,8 @@ bound of `-split` on `mapped`, `cut`, `copy-from-frame`, `sync` and
 cycles or 10% of the bound, the larger, and on `cuts` 153 cycles on
 average: `deferred` is 84 cycles past the bound on average and within it
 at most, and `cuts` 90 on average (performance.md, A buffered core).
+
+</details>
 
 ## The ring
 

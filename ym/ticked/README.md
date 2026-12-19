@@ -1,9 +1,8 @@
 # Buffered playback tests
 
-Each file contains consecutive YMXS structures, one tune per structure.
-The 68000 rig's `effects_tune` builds these cases from timer starts,
-recuts and remaps. `bin/ymxs-to-ymxr` converts each for the buffered
-tick check (buffered.md, decision 17).
+Each file lists consecutive single-tune YMXS structures. The 68000 rig's
+`effects_tune` combines starts, recuts and remaps. `bin/ymxs-to-ymxr`
+converts them for the [buffered tick check](../../doc/buffered.md#tests).
 
 | file | what it is |
 |---|---|
@@ -23,7 +22,6 @@ tick check (buffered.md, decision 17).
 | `dropped-starts.json` | m1 to m5: a row that drops a deferred start before its switch, and a deferred start after the halt of the source that row or a later one started, three timers a tune. m1 to m4 drop it by a start of a source that plays once or loops and by a stop, after a row that wrote the rate, beside a running source that plays once, and after a switch; m5 has a cut, a recut while the start is pending, and on Timer D a start that resets the timer and the place; on the core with the lookup and the deferred start |
 | `markers.json` | e1 to e8: a select, the gap, a deferred start and a remap on the fall, a source that plays once, with bit 7 of its row 5 set in the tune file after the converter writes it, a marker before the last row (SPEC.md 3.2.2); e5 to e7 on the core with the lookup, e8 on the core with the lookup and the deferred start |
 
-The rig plays each at `-ticked` and reports the reads of a select where
-the buffered core's model of the ticks and the timer differ.
-`TickedTest` and `ticked_test.go` require the same reads of the tools'
-model, and `ParityTest` the same warnings of the Java and the Go tools.
+`-ticked` reports select reads where the timer and buffered model differ.
+`TickedTest` and `ticked_test.go` check the tools' predictions.
+`ParityTest` compares Java and Go warnings.

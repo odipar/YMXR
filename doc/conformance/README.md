@@ -22,23 +22,21 @@ player check. See [the task](TASK.md) for line counts and
 | `MANIFEST.txt` | `# sha256  bytes  file`, then a line each for `tunes/X.ymxr`, `tunes/X.rows` and `X.jsonl` of every tune |
 | `SOURCES.md` | a row a tune: its name, the dump or builder it comes from, the dump's title and author, the converter's flags, its bytes, the first 16 hexadecimal digits of its sha256, and what it reaches |
 
-The converter makes nine tunes from eight dumps under `ym/test`: six of
-published music, by Jochen Hippel, Mad Max and Scavenger as their headers
-record, one of them converted twice (`circus`, `plays-once`), and two
-built (`preempt`, `retune`). Code builds `four-timers`, `voices`,
-`envelope`, `counted`, `envelope-counted` and `deferred` as columns,
-`mapped` as a YMXS structure that the schema of `ymxs-to-ymxr` writes at
-version 10, and `cut` and `cuts` as YMXS structures it writes at version
-11, the window of YMXS's `doc/tunes/cut.json` and the cuts of the YMXS
-kit's `cuts.json`; `sync`, `sync-targets` and `sync-volume` as YMXS
-structures it writes at version 13, the second the YMXS kit's `sync.json`
-under the identity with Timers A and C at a prescaler of 10, and
-`sync-even`, `sync-heads`, `sync-copies`, `sync-starts` and
-`sync-start-copies` as ones it writes at version 15, and `claims`, the
-YMXS kit's `claims.json`, as one it writes at version 16; `wrong-version`
-is `chambers` with the version word $0011. The published music belongs to
-its composers, and the repository's LICENSE excludes it: a copy of the kit
-has the tunes for the exercise alone.
+Eight `ym/test` dumps yield nine tunes. Six published dumps credit Jochen
+Hippel, Mad Max and Scavenger. One provides both `circus` and
+`plays-once`. The two built dumps are `preempt` and `retune`. Published
+music belongs to the composers. LICENSE excludes it. Use kit copies only
+for the exercise.
+
+| Origin or version | Tunes |
+|---|---|
+| Built columns | `four-timers`, `voices`, `envelope`, `counted`, `envelope-counted`, `deferred` |
+| 10 | `mapped` via `ymxs-to-ymxr` from YMXS, as for the later versions below |
+| 11 | `cut` from YMXS `doc/tunes/cut.json`, `cuts` from kit `cuts.json` |
+| 13 | `sync`, `sync-targets` (kit `sync.json` with identity and prescaler 10 on A and C), `sync-volume` |
+| 15 | `sync-even`, `sync-heads`, `sync-copies`, `sync-starts`, `sync-start-copies` |
+| 16 | `claims` from kit `claims.json` |
+| Invalid | `wrong-version` uses `chambers` with version $0011 |
 
 **4. Independent implementation.** Choose implementers unfamiliar
 with the three repositories and with implementations of YMXR, YMXS,
@@ -61,12 +59,17 @@ DTX and ST4.
 marked *leaves output as it is*. An assumption marked *decides output*
 fails even when the bytes match.
 
-**5.1 The first run**, 2026-09-18, against the kit at 13 tunes. The
-implementer wrote a `decode.py` of 177 lines and produced every record
-byte for byte, the empty record of `wrong-version` included, and
-`READ.md` named documents alone. `NOTES.md` had 18 entries and marked 7
-*decides output*, so the run failed rule 3. Those 7 carry the worth of
-the run: six clauses of SPEC.md were reworded for them.
+**Can matching output still fail?** Yes. On 2026-09-18 all 13 records
+matched, but seven assumptions affected output. The tenth run passed on a
+later 15-tune kit.
+
+<details>
+<summary>Ten historical runs and the resulting specification changes</summary>
+
+**5.1 The first run**, 2026-09-18. The 177-line `decode.py` matched all 13
+records including empty `wrong-version`. `READ.md` listed documents only.
+Of 18 notes, 7 marked *decides output* failed rule 3. Those 7 led to six
+clause changes.
 
 - 4.1 step 1 read "a version other than 3" where 3.3.5 reads 3 and 4, so
   a reader following it wrote an empty record for both version 4 tunes,
@@ -365,16 +368,15 @@ and a second checker the implementer wrote from the tables of 1.1.2,
 `wrong-version` included; `READ.md` named documents alone; and `NOTES.md`
 had 15 entries, none marked *decides output*, so the run passes whole.
 
-Two places changed for entries that left output as it is:
+Two clarifications left output unchanged.
 
-- 1.1.1 and the first sentence of 1.1.4 read a marking bit on every row,
-  the set bit of its column 1 or 0, where 1.1.2's table and 1.9.1 read
-  bit 4 of a control column where the row sets that column, as the
-  player and the reader do. 1.1.4 reads each bit as the table has it,
-  and 1.1.1 names the bits read on every row.
-- 3.1.3 read a source whose C differs from the registers of its target
-  as an error of the file, which 3.3.4's table lacks. The match is a rule
-  of the writer, rule 2(b), and 3.1.3 reads so.
+- Clauses 1.1.1 and 1.1.4 implied all flags applied on every row. Under
+  1.1.2 and 1.9.1 control bit 4 applies only when control is set. Both
+  clauses now distinguish unconditional flags.
+- Under 3.1.3, source width C must match the target. This is writer rule
+  2(b), outside the file errors in 3.3.4.
+
+</details>
 
 **6. What each tune reaches.**
 

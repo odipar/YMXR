@@ -1,13 +1,11 @@
 # Implement a YMXR tune reader
 
-**1. Read** `SPEC.md` for the file format and `YMXS-SPEC.md` for
-tune data and playback. A reference such as `(YMXS, SPEC.md 3.4)`
-points to section 3.4 in the second file.
+**1. Read** `SPEC.md` for the file format and `YMXS-SPEC.md` for playback.
+`(YMXS, SPEC.md 3.4)` refers to section 3.4 of the latter.
 
-Produce the YMXR column record in `SPEC.md` section 7. The YMXS
-structure record is a different output. In version 10 include
-transformation entries in the header and track the kept mapping of
-each effect. Omit ticks and pending-start snapshots.
+Produce the YMXR column record (SPEC.md 7). For version 10 include
+transformations in the header and track each effect's kept mapping. Omit
+ticks and pending snapshots.
 
 **2. What to produce.** `decode.py` in this directory, run as
 

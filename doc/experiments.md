@@ -6,42 +6,35 @@ Start with [packed size](#what-it-packs-to) or
 [multiple registers](#the-targets-of-several-registers-heard)
 and [whole-byte values](#a-timer-on-a-whole-byte-heard).
 
-The corpus is the 544 YM files YMX 0.8.3 was tested against, and the rig
-plays every one as the specification reads, 200 frames each. `capture.ym`
-is a YM3 dump, which the converter reads from 0.4.13 on (ymxs.md). The
-figures below cover all 544, except where a section names the release it
-was measured under. `YM_CORPUS` is the corpus directory; its four
-subdirectories named like a dump are outside the corpus. `ym/convert.py
-corpus`, `envelope` and `frame` print the figures over the whole corpus
-below, and the percentages are sums and ratios of their rows. DTX 0.4.0's
-`dtx-write`, built from that repository's `go/cmd/dtx-write`, writes the
-DTX2 files from the columns as text at its default ring, 960 bytes, the
-ring of every `.ymx` file below.
+Unless a release is specified, the rig checked 200 frames of each of the
+544 YM files from YMX 0.8.3. The converter supports `capture.ym` (YM3)
+from 0.4.13 (ymxs.md). `YM_CORPUS` excludes four subdirectories named like
+dumps.
 
-Every effect of a dump runs through the identity, so the converter writes
-every tune of the corpus with the thirty columns of version 9 (SPEC.md
-3.3.5), and the columns counted below are those thirty.
+The `corpus`, `envelope` and `frame` reports from `ym/convert.py` supply
+the totals and ratios. DTX 0.4.0's `dtx-write` (`go/cmd/dtx-write`)
+encoded text columns as DTX2 with the default 960-byte ring, also used for
+every `.ymx` below.
+
+All effects use identity. Each tune therefore uses the thirty columns of
+version 9 (SPEC.md 3.3.5).
 
 ---
 
 ## Everything fits
 
-Every tune converts whole: 411 YM5! files, 132 YM6!, whose effect slots
-encode differently, and one YM3!, whose frames end at R13. The fourteen
-sound registers map one to a column, and the two effect slots map to two of
-the schema's four effects.
+All files converted in full. The 411 YM5! and 132 YM6! dumps encode their
+two effect slots differently. Both use two of four effects. The single
+YM3! dump ends at R13. Each sound register uses one column.
 
-Two ceilings the schema sets, against what the corpus requires of them. A
-source number is seven bits, so 127 sources, and the most any tune requires
-is 16. A source is at most 32,768 rows, and the longest the corpus plays is
-a digidrum of a few thousand. The converter writes a value a row leaves
-unset as 0 (R3.6).
+The seven-bit source number allows 127 sources. The largest count was 16.
+The longest digidrum used a few thousand rows against the 32,768 limit in
+this experiment. Unset values were encoded as 0 (R3.6).
 
-83 tunes name any source: 14 a square wave and 69 a digidrum, and none a
-sinus SID or a sync buzzer. Their shapes are two rows repeating to row 0
-and many rows played once, so the corpus leaves the third shape of
-writing.md 5.5, one row repeating, unused. `ym/convert.py` counts them, a
-tune once a kind.
+`ym/convert.py` counted each tune once per kind. Of 83 tunes with sources,
+14 used two-row squares repeating to 0 and 69 used play-once digidrums.
+The corpus lacked sinus SID, sync buzzer and one-row loops (writing.md
+5.5).
 
 ---
 

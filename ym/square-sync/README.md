@@ -1,9 +1,9 @@
 # RhYMe square sync
 
-This song uses copy from frame on `syncToneA`. Timer A changes rate
-as the prescaler and count change. The tone period changes every four
-rows. In the exported YMXS version 11 file, an even sync selects
-length 2 for voice A. Other rows use length 1 (YMXS, SPEC.md 1.6, 3.9).
+Timer A uses copy from frame on `syncToneA`. Prescaler and count changes
+set its rate. The period changes every four rows. In YMXS version 11,
+voice A uses length 2 on even syncs and 1 elsewhere (YMXS, SPEC.md 1.6,
+3.9).
 
 | file | what it is |
 |---|---|

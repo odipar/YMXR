@@ -3,9 +3,9 @@
 **1. Read** `BINARIES.md`. Use section 6 to report the parts of
 multi files (0), bound tunes (1), SNDH files (3) and TOS programs (4).
 
-For a tune file inside a multi file or a DTX image inside an SNDH
-file, report its offset and size. If a rule requires consulting
-`SPEC.md` or DTX documentation, record the gap in `NOTES.md`.
+Report offsets and sizes for tunes inside multi files and DTX images
+inside SNDH files. Record any need for `SPEC.md` or DTX documentation in
+`NOTES.md`.
 
 **2. Write** `layout.py` in this directory. Run it as
 
@@ -16,8 +16,8 @@ section 6 and spaces only in strings. End each line with a line feed.
 In Python, insert keys in order and use
 `json.dumps(part, separators=(",", ":"))` without sorting.
 
-**3. The files.** Eleven, of the four kinds. Each was written by the tools
-of the repository from the tunes of the other kit.
+**3. The files.** The project tools built eleven files of four kinds from
+the tune kit.
 
 | file | what it is | lines to produce |
 |---|---|---:|

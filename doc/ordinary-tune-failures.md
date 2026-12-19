@@ -1,12 +1,9 @@
 # Conversion and playback failures by release
 
-The first tests used YMXS 0.7.1 and YMXR 0.14.0. The comparison on
-2026-11-27 used YMXS 0.11.0 and YMXR 0.20.0. Both releases used the
-same [program shell](../68k/YMXR_prg.S).
-
-Each section starts with the original failure on valid input. Read
-the last dated result for that case. A blank final cell means the
-case was not retested after 0.40.0.
+Failures on valid input were first tested with YMXS 0.7.1 and YMXR 0.14.0.
+The 2026-11-27 comparison used YMXS 0.11.0 and YMXR 0.20.0 with the same
+[program shell](../68k/YMXR_prg.S). Check each case's last dated result. A
+blank means no retest after 0.40.0.
 
 | failure | at 0.20.0 | after 0.40.0 |
 |---|---|---|

@@ -44,12 +44,11 @@ record Row(Map<Register, Integer> registers,
            Set<Timer> claims, Set<Timer> restores) { }
 ```
 
-They are fields of the row beside `operations`, so a row may claim a
-timer and start it, and restore a timer and stop it: SPEC.md 1.6 allows
-one operation on each timer a row.
+Claims and restores are separate from `operations`. A row can claim and
+start a timer or stop and restore it while still using one operation per
+timer (SPEC.md 1.6).
 
-The timers of a tune (YMXS, SPEC.md 1.10) become the timers on which some
-row performs a `Start`, a claim or a restore.
+Include every timer with a `Start`, claim or restore (YMXS, SPEC.md 1.10).
 
 ### 3.2 When a timer changes hands
 

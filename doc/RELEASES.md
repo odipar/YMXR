@@ -2,24 +2,22 @@
 
 ## What a release contains
 
-Choose a zip for Windows, macOS or Linux on x64 or arm64, or the
-[WebAssembly package](../wasm/README.md) for a browser or Node.
-Each of the six native packages includes sixteen tools, twelve from
-YMXR and four from YMXS (tools.md 22). The YMXR tools include the
-68000 binaries and DTX's fifty-eight images.
+Choose Windows, macOS or Linux (x64 or arm64), or
+[WebAssembly](../wasm/README.md) for browsers and Node. Each of six native
+packages includes sixteen tools, twelve from YMXR and four from YMXS
+(tools.md 22). YMXR embeds the 68000 binaries and DTX's fifty-eight
+images.
 
-`release/publish.sh` writes `dist/release` using its version argument
-or the version in `pom.xml`. `release/manifest.sh` lists each archive's
-size, SHA256, contents and source commit in `MANIFEST.txt`.
+`release/publish.sh` writes `dist/release` using its argument or the
+version in `pom.xml`. `release/manifest.sh` records archive size, SHA256,
+contents and commit in `MANIFEST.txt`. Only the build needs rmac to
+assemble `68k/`. `BinariesTest` checks the Go copies in `go/binaries/data`
+against that output.
 
-The release build uses rmac to assemble `68k/`. Go embeds the files
-from `go/binaries/data`. `BinariesTest` compares them with the assembly
-output. Users of the executables can convert files without an assembler.
-
-Release numbers identify the tools. For tune versions see
-[the file layout](SPEC.md#33-the-tune-file). A bound tune retains the
-tune file version (BINARIES.md 1). The reader also supports version
-14, written by 0.19.0 and 0.20.0 for even syncs.
+**Which version is in my file?** Release numbers identify tools. [Tune
+versions](SPEC.md#33-the-tune-file) select the file layout. Bound versions
+follow [separate rules](BINARIES.md#1-the-bound-tune). Readers still
+accept version 14 from 0.19.0 and 0.20.0 for even syncs.
 
 ## Published
 
@@ -29,19 +27,16 @@ Each release link identifies the Git tag used for the build.
 
 [`v0.41.1`](https://github.com/odipar/YMXR/releases/tag/v0.41.1)
 
-The raster monitor's yellow bar on a linked player. The load of a frame
-counts a timer where its bit is set in the claims, and only the claims
-block wrote them. A link leaves that block out for a song without a
-claim list, so on such a player, which `ymxr-sndh -perf` and the program
-tools write by default, the bar of 0.41.0 was 0 turns in every frame;
-`-carried` showed it. With the monitor in, init now writes the claims as
-the tune's effects, and the claims block, where a link keeps it, clears
-them and sets them again from the claim list (#517).
+Fixed the raster monitor's yellow bar (#517). In 0.41.0, `ymxr-sndh -perf`
+and program tools omitted the claims block for tunes without a claim
+list. Only that block set the timer bits used to estimate load. The bar
+stayed at 0 turns unless `-carried` kept the block.
 
-The 48 cores with the raster monitor are 10 bytes larger, and play runs
-the same instructions. The other 48 cores and the program stubs are the
-bytes of 0.41.0. The rig requires a bar of a turn or more over a run
-with the monitor where a tick comes once a call or more.
+Monitor init now sets the bits from the tune's effects. Where present, the
+claims block replaces them from the list. The 48 monitor cores grew by 10
+bytes each. Play instructions, the other 48 cores and program stubs match
+0.41.0. The rig requires at least one turn over a monitored run with at
+least one tick per call.
 
 ### 0.41.0, 2026-12-18
 

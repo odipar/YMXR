@@ -14,8 +14,7 @@ Each uses a steady tick rate to test the load warning (tools.md 12.6).
 | l17, l18 | sources of one and two columns through a transformation |
 | l19, l20 | two timers of two columns, at 19,200 and at 15,360 ticks a second |
 
-The ticks of l1 to l19 need more cycles than an 8 MHz ST has, and those
-of l20 need 95% of them. `LoadTest` and `load_test.go` compute each tune's
-warning from the figures of performance.md, The cycles of a tick on the
-ST, and `ParityTest` requires the same warnings of the Java and the Go
-tools.
+Cases l1 to l19 exceed the 8 MHz ST budget. Case l20 uses 95%. `LoadTest`
+and `load_test.go` derive warnings from [ST tick
+costs](../../doc/performance.md#the-cycles-of-a-tick-on-the-st).
+`ParityTest` compares Java and Go warnings.

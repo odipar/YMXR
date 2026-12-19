@@ -10,6 +10,52 @@ in both formats. The comparison covers file and state block sizes
 at rings up to 1,024 bytes, copies, caps and three multi files of
 four tunes each.
 
+## Summary
+
+**Writer-selected rings.** Across ten tunes, DTX4 files were 0.7%
+to 9.8% smaller and state blocks 24.5% to 37.6% smaller than DTX3.
+The mean play call differed by at most 2%. DTX4's p99 was 8.5% to
+10.5% lower at units 1 and 2, but 1.9% higher at unit 4.
+
+**Equal rings.** Smaller rings favour DTX4. At 1,024 bytes DTX3 was
+smaller at units 1 and 2. With copies, DTX3 was smaller from 512 bytes
+at every unit.
+
+**DTX4 caps on the writer's ring.** A cap of 4 increased file size by
+0.7% to 6.0% and lowered p99 by 5.2%. A cap of 2 increased size by
+6.7% to 23.1% and lowered p99 by 10.1%.
+
+**Sets.** Each multi file was smaller than its four separate files.
+DTX4 produced the smallest sets up to ring 256, DTX3 from 1,024,
+including copies where measured. DTX4 had a lower p99 at every ring
+for each set.
+
+**Choosing a ring.** Automatic selection minimises memory. DTX4 halved the
+ring for five tunes at unit 2, raising their means by 1.1% to 1.9% against
+DTX3. Increasing `-m` lowered both variants' means. DTX4 went from 2,081
+cycles at ring 64 to 1,878 at 1,024.
+
+**Exceptions.** Four automatic DTX4 files grew at unit 2, including
+Dopaminehufter by 8.0% and square-sync by 14.2%. Compare both formats for
+the intended tune.
+
+**Interrupts.** Across nine tunes at unit 2 with automatic rings, the peak
+fell from 9,222 cycles for DTX3 to 8,824 for DTX4 and 8,198 with cap 2.
+Copies raised the DTX3 mean by 0.2% to 1.9%. Eeyore (98,304 rows) exceeded
+20 minutes per conversion with copies.
+
+**RAM for Mixed.** With one shared state block, the smaller file depends
+on the ring.
+
+| Ring | DTX3 with copies | DTX4 | State block |
+|---|---:|---:|---:|
+| 2,048 | 35,224 | 42,268 | 35,112 |
+| 256 | 55,516 | 50,792 | 8,388 |
+
+The first 3,000 frames per tune set the sample limit. Copies, caps and
+multi files have cycle counts only at unit 2. Dopaminehufter and En Route
+used `-abs`.
+
 ## The tunes
 
 Nine songs come from RhYMe's `examples/songs`. The tenth,
@@ -18,6 +64,9 @@ the YMXS exports. Square sources produce SID voices, envelope sources
 produce sync buzzers and sample sources produce digidrums. Wavetables
 write volume registers. Transformations select volume lookups and
 `syncSteps` marks square sync.
+
+<details>
+<summary>Tune lengths, timers and source counts</summary>
 
 | tune | rate | rows | timers | square sources | wavetables | digidrums | envelope sources | volume lookups | square sync |
 |---|---|---|---|---|---|---|---|---|---|
@@ -32,46 +81,49 @@ write volume registers. Transformations select volume lookups and
 | Hiscore | 50 Hz | 5,120 | 0 | 0 | 0 | 0 | 0 | 0 | no |
 | square-sync | 50 Hz | 768 | 1 | 0 | 0 | 0 | 0 | 0 | yes |
 
+</details>
+
 ## How the figures were made
 
-Rhyme's `YmxsExporter` wrote each song's YMXS; Rhyme has no command for
-it, so a short program calls `RhymeSongFileReader.Load` and
-`YmxsExporter.Export`. Each YMXS was then converted 36 times:
+RhYMe has no export command. A short program called
+`RhymeSongFileReader.Load` and `YmxsExporter.Export` to produce YMXS. Each
+song had 36 conversions, for example
 
     ymxs-to-ymxr -dtx3 -k2 -m256 < tune.ymxs > tune.ymxr
 
-under `-dtx3` and `-dtx4`, at `-k1`, `-k2` and `-k4`, and at `-m64`,
-`-m128`, `-m256`, `-m512`, `-m1024` or no `-m`, where the writer chooses
-the ring whose table and state block come to the least (tools.md 4.2).
-The file is the tune file's bytes: header, sources and packed table. The
-table is the packed table alone, and the state block is the RAM the
-player claims at init, outside the file; both figures are the ones the
-tool reports. A ring is a multiple of the period, so the ring of a file
-can differ from N: `-m64` wrote rings of 60 to 72 bytes and `-m512` rings
-of 504 to 528. The ring the writer chose was at most 576 bytes.
+Combine `-dtx3` or `-dtx4` with `-k1`, `-k2` or `-k4` and `-m64`, `-m128`,
+`-m256`, `-m512`, `-m1024` or automatic selection (tools.md 4.2).
 
-The cycles are the rig's (tools.md 17), over the first 3,000 frames of
-each tune, square-sync's 768 rows played to 1,536 frames:
+- **File** includes the header, sources and packed table.
+- **Table** counts only the packed table.
+- **State block** measures RAM at init, separate from the file.
+- **Ring** rounds to a multiple of the period. Actual sizes were 60 to 72
+  bytes for `-m64` and 504 to 528 for `-m512`. Automatic selection
+  minimised table plus state block, with rings up to 576 bytes.
+
+The rig measured the first 3,000 frames per tune (tools.md 17), or 1,536
+frames for the 768 rows of `square-sync`.
 
     DTX_WRITE=dtx-write python3 68k/test/emu/test_ymxr.py \
         -onlytunes -frames3000 -cycles tune.ymxr
 
-at each unit on the writer's ring, and at unit 2 on each ring.
-Dopaminehufter and En Route end more than 32,767 bytes past the core's
-first byte, beyond the row read through the program counter (BINARIES.md
-1.5, switch 2), and init rejects them on the default build. The rig plays
-those two with `-abs`, the build with `YMXR_PCREL=0`, and the other eight
-on the default build; the per-tune table below names the build. The
-ticks cost the same under both variants at every setting measured, so
-the figures are the play call alone. The rig reports a tune's mean and
-costliest call; the p99 comes from the cost of every frame, which the rig
-records, through a copy of `test_ymxr.py` with one line added to its
-report. A second run of all sixteen settings repeated every mean, most
-and advance of the first.
+Each unit used the automatic ring. Unit 2 also used every fixed setting.
+Dopaminehufter and En Route extend beyond the 32,767-byte PC-relative
+limit and fail init on the default build. They used `-abs`
+(`YMXR_PCREL=0`, BINARIES.md 1.5, switch 2). The other eight used the
+default build.
+
+Ticks cost the same under both variants. The tables cover play calls
+alone. One extra report line in a copy of `test_ymxr.py` provided frame
+costs for p99. A repeat of all sixteen settings reproduced every mean,
+peak and advance.
 
 ## The size of the ten tunes
 
 The ten tune files summed, and their state blocks:
+
+<details>
+<summary>File and state block totals by unit and ring (bytes)</summary>
 
 | unit | ring | DTX3 file | DTX4 file | change | DTX3 state block | DTX4 state block |
 |---|---|---|---|---|---|---|
@@ -94,6 +146,8 @@ The ten tune files summed, and their state blocks:
 | 4 | 512 | 452,040 | 397,040 | -12.2% | 135,352 | 135,352 |
 | 4 | 1,024 | 416,656 | 385,656 | -7.4% | 256,656 | 256,656 |
 
+</details>
+
 At one ring the state block is the same size under both variants, so the
 file alone changes. DTX4 is smaller the smaller the ring: at 64 bytes by
 a fifth at unit 2 and a third at unit 4. At 1,024 bytes DTX4 is larger
@@ -106,6 +160,9 @@ half the bytes under DTX4 for five of the ten tunes at unit 2.
 ## The size of each tune
 
 At unit 2 on the writer's ring:
+
+<details>
+<summary>Ring, table, state block and file by tune (bytes)</summary>
 
 | tune | DTX3 ring | DTX4 ring | DTX3 table | DTX4 table | DTX3 state block | DTX4 state block | DTX3 file | DTX4 file | change |
 |---|---|---|---|---|---|---|---|---|---|
@@ -120,6 +177,8 @@ At unit 2 on the writer's ring:
 | Hiscore | 240 | 120 | 6,376 | 5,212 | 4,280 | 2,720 | 6,400 | 5,236 | -18.2% |
 | square-sync | 68 | 68 | 1,252 | 1,436 | 2,340 | 2,340 | 1,292 | 1,476 | +14.2% |
 
+</details>
+
 The four tunes whose DTX4 file is larger each have a DTX4 ring of half
 the DTX3 ring, except square-sync, whose ring is the least the writer
 reaches under both, and whose table is the shortest of the ten, 768
@@ -130,10 +189,12 @@ its file under either variant.
 
 ## The play call over the ten tunes
 
-The p99 of a tune is the cost that at most 1% of its frames exceed: of
-its n frames sorted by cost, the one at rank 0.99 n rounded up. The mean
-and the p99 below are the averages of the ten tunes' figures, and the
-most is the costliest frame of any of the ten:
+For each tune, sort n frame costs and round rank 0.99 n up to find p99. At
+most 1% of frames cost more. Average the ten means and the ten p99 values
+separately. The peak is the costliest frame across all tunes.
+
+<details>
+<summary>Mean, p99 and peak cycles by unit and ring</summary>
 
 | unit | ring | DTX3 mean | DTX4 mean | change | DTX3 p99 | DTX4 p99 | change | DTX3 most | DTX4 most | change |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -145,6 +206,8 @@ most is the costliest frame of any of the ten:
 | 2 | 256 | 1,969 | 1,934 | -1.8% | 3,707 | 3,358 | -9.4% | 9,206 | 8,808 | -4.3% |
 | 2 | 512 | 1,936 | 1,905 | -1.6% | 3,636 | 3,287 | -9.6% | 9,206 | 8,808 | -4.3% |
 | 2 | 1,024 | 1,902 | 1,878 | -1.3% | 3,483 | 3,162 | -9.2% | 9,168 | 8,770 | -4.3% |
+
+</details>
 
 At one ring a DTX4 play call costs 1.3% to 2.3% less on the mean than a
 DTX3 one at unit 2, and its p99 7.9% to 10.9% less. On the writer's ring
@@ -163,6 +226,9 @@ first under both variants.
 At unit 2 on the writer's ring. The advance is the part of the call in
 DTX's advance, the reader's turn a row:
 
+<details>
+<summary>Build and play costs by tune (cycles)</summary>
+
 | tune | build | DTX3 mean | DTX4 mean | change | DTX3 p99 | DTX4 p99 | change | DTX3 most | DTX4 most | DTX3 advance | DTX4 advance |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | Dopaminehufter | absolute | 2,025 | 2,049 | +1.2% | 3,770 | 3,652 | -3.1% | 4,560 | 4,420 | 941 | 965 |
@@ -176,6 +242,8 @@ DTX's advance, the reader's turn a row:
 | Hiscore | pc-relative | 1,172 | 1,192 | +1.7% | 2,564 | 2,544 | -0.8% | 2,954 | 2,860 | 544 | 564 |
 | square-sync | pc-relative | 3,005 | 2,908 | -3.2% | 6,314 | 4,504 | -28.7% | 9,222 | 8,824 | 656 | 558 |
 
+</details>
+
 The five tunes whose DTX4 call costs more on the mean are the five on a
 DTX4 ring of half the DTX3 ring, and Deeper's costliest frame rises with
 it. Where the writer keeps one ring under both, DTX4's call costs less.
@@ -184,16 +252,18 @@ exception, and at each of the five settings of one ring for all ten.
 
 ## Copies and a cap
 
-Under `-copies` a DTX3 table packs a live column with copies where they
-pay (tools.md 4.3), and under `-capT` a refill of a DTX4 table reads at
-most T tokens (tools.md 4.9). Caps 4 and 2 are the ones that bound these
-tunes: at cap 8 the tables of Low Signals, Eeyore, Dopaminehufter and
-square-sync were within 52 bytes of the uncapped ones. DTX3 under
-`-copies` ran for more than 20 minutes a conversion on Eeyore, so Eeyore
-is left out of this section, and every figure below is over the other
-nine tunes, for each of the five variants.
+`-copies` enables DTX3 copies where useful (tools.md 4.3). `-capT` limits
+DTX4 refills to T tokens (tools.md 4.9). At cap 8, Low Signals, Eeyore,
+Dopaminehufter and square-sync came within 52 bytes of uncapped sizes.
+Compare caps 4 and 2 below.
+
+**Nine tunes.** Eeyore took over 20 minutes per conversion with `-copies`.
+Exclude it from all five variants here.
 
 The nine tune files summed:
+
+<details>
+<summary>Nine files combined by variant (bytes)</summary>
 
 | unit | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|---|
@@ -216,13 +286,18 @@ The nine tune files summed:
 | 4 | 512 | 316,348 | 298,168 | 300,352 | 303,540 | 324,468 |
 | 4 | 1,024 | 289,404 | 282,680 | 290,112 | 292,216 | 309,440 |
 
+</details>
+
 Copies make the DTX3 files 0.8% to 24.3% smaller, the most at the small
 rings and at unit 4. Plain DTX4 is smaller than DTX3 with copies at rings
 up to 256 at each unit, and larger at 512 and 1,024. A cap of 4 costs
 0.7% to 6.0% of the DTX4 files, and a cap of 2 6.7% to 23.1%.
 
-The play call at unit 2, the mean and the p99 averaged over the nine
-tunes, and the costliest frame of any of them. The mean:
+Unit 2 play calls, averaging the nine means and p99 values separately and
+retaining the highest peak.
+
+<details>
+<summary>Mean play call (cycles)</summary>
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|
@@ -233,7 +308,10 @@ tunes, and the costliest frame of any of them. The mean:
 | 512 | 1,922 | 1,933 | 1,889 | 1,882 | 1,862 |
 | 1,024 | 1,885 | 1,898 | 1,860 | 1,855 | 1,842 |
 
-The p99:
+</details>
+
+<details>
+<summary>Mean p99 (cycles)</summary>
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|
@@ -244,7 +322,10 @@ The p99:
 | 512 | 3,625 | 3,625 | 3,264 | 3,139 | 3,008 |
 | 1,024 | 3,462 | 3,476 | 3,136 | 3,054 | 2,930 |
 
-The costliest frame:
+</details>
+
+<details>
+<summary>Peak call (cycles)</summary>
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|
@@ -254,6 +335,8 @@ The costliest frame:
 | 256 | 9,206 | 9,206 | 8,808 | 8,470 | 8,182 |
 | 512 | 9,206 | 9,206 | 8,808 | 8,470 | 8,182 |
 | 1,024 | 9,168 | 9,168 | 8,770 | 8,432 | 8,144 |
+
+</details>
 
 A cap lowers each of the three. On the writer's ring a cap of 2 lowers
 DTX4's mean by 2.8%, its p99 by 10.1% and its costliest frame by 7.1%, and
@@ -267,18 +350,16 @@ under every variant.
 
 ## Multi files
 
-A multi file (BINARIES.md 0) of four tunes, written by `ymxs-to-ymxr`
-from four YMXS files. The tunes of a set share one workspace, the size of
-the largest state block among them, and without `-m` the writer chooses
-each table's ring for the set (tools.md 4.7). A set needs one state
-block, and a larger ring packs a table to fewer bytes, so the sets
-are measured at rings 2,048 and 4,096 as well. The writer packs each
-table through the largest ring the player reaches where N is past it:
-Imperium at 1,290 bytes and Jazz Type Thing at 1,410 under either. Effects
-and SID and buzzer were the same files at `-m2048` and `-m4096`. In Mixed,
-Hiscore and square-sync reach rings of 2,730 and 2,312 bytes at `-m4096`,
-which leaves the file the same size and makes the state block 36,650
-bytes against 35,112. The three sets:
+`ymxs-to-ymxr` combined four YMXS inputs per multi file (BINARIES.md 0).
+The set shares one workspace sized for its largest state block. Without
+`-m`, ring selection accounts for the whole set (tools.md 4.7).
+
+Larger rings can save file bytes, so this comparison includes 2,048 and
+4,096. The player limits Imperium to 1,290 bytes and Jazz Type Thing to
+1,410 at both settings. Effects and SID and buzzer produced identical
+files at `-m2048` and `-m4096`. For Mixed, `-m4096` raised Hiscore and
+square-sync to 2,730 and 2,312 bytes. File size stayed constant but the
+state block grew from 35,112 to 36,650 bytes.
 
 | multi | tunes |
 |---|---|
@@ -286,11 +367,11 @@ bytes against 35,112. The three sets:
 | SID and buzzer | En Route - The players, Low Signals, Jazz Type Thing, A New Sound |
 | Mixed | Hiscore, square-sync, Imperium, Jazz Type Thing |
 
-Effects has Eeyore, so it is left out under `-copies`. The multi files at
-unit 2, and the set's state block, which is the same under each variant
-at one ring:
+At unit 2 the variants share a state block size for each ring. Effects
+includes Eeyore, so omit `-copies` for that set.
 
-Effects:
+<details>
+<summary>Effects (bytes)</summary>
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 | state block |
 |---|---|---|---|---|---|---|
@@ -302,7 +383,10 @@ Effects:
 | 2,048 | 201,032 | - | 208,292 | 212,180 | 234,960 | 35,036 |
 | 4,096 | 201,032 | - | 208,292 | 212,180 | 234,960 | 35,036 |
 
-SID and buzzer:
+</details>
+
+<details>
+<summary>SID and buzzer (bytes)</summary>
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 | state block |
 |---|---|---|---|---|---|---|
@@ -314,7 +398,10 @@ SID and buzzer:
 | 2,048 | 145,064 | 143,424 | 150,532 | 151,488 | 158,536 | 35,112 |
 | 4,096 | 145,064 | 143,424 | 150,532 | 151,488 | 158,536 | 35,112 |
 
-Mixed:
+</details>
+
+<details>
+<summary>Mixed (bytes)</summary>
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 | state block |
 |---|---|---|---|---|---|---|
@@ -326,6 +413,8 @@ Mixed:
 | 2,048 | 35,984 | 35,224 | 42,268 | 43,144 | 48,780 | 35,112 |
 | 4,096 | 35,984 | 35,224 | 42,268 | 43,144 | 48,780 | 36,650 |
 
+</details>
+
 DTX4 writes the smallest multi file of the five variants at rings up to
 256, and up to 512 for Effects and Mixed. From 1,024 up DTX3 writes the
 smaller file, with copies the smallest where they were measured: Mixed is
@@ -333,8 +422,11 @@ smaller file, with copies the smallest where they were measured: Mixed is
 
 ![Figure 5: the bytes of each multi file under five variants, by ring, at unit 2](dtx4/5-multi-files.svg)
 
-On the writer's ring, each unit, against the same four tunes written as
-four tune files, each on the writer's ring for it alone:
+Compare each set with four separate files, using automatic rings
+throughout.
+
+<details>
+<summary>Multi files and separate files by set, unit and variant (bytes)</summary>
 
 | multi | unit | variant | multi file | multi state block | tunes apart, files | tunes apart, largest state block |
 |---|---|---|---|---|---|---|
@@ -381,15 +473,19 @@ four tune files, each on the writer's ring for it alone:
 | Mixed | 4 | DTX4 -cap4 | 50,472 | 14,680 | 59,652 | 8,024 |
 | Mixed | 4 | DTX4 -cap2 | 57,740 | 14,680 | 68,820 | 8,024 |
 
+</details>
+
 Every multi file is smaller than its four tune files apart. At units 1
 and 2 the writer chooses a larger state block for a set under DTX3 than
 under DTX4, 26,328 bytes against 7,608 for Mixed at unit 2, and the DTX3
 multi file is the smaller of the two for each set. At unit 4 the state
 blocks of SID and buzzer and of Mixed are the same under both.
 
-The tunes of a multi file play as tune files: each is cut out of the
-multi file and played on the rig at unit 2, as above. The p99 of a set is
-the average of its four tunes' p99:
+The rig played each extracted tune at unit 2. Each set’s p99 averages its
+four tune p99 values.
+
+<details>
+<summary>Mean p99 by set and ring (cycles)</summary>
 
 | multi | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|---|
@@ -409,7 +505,10 @@ the average of its four tunes' p99:
 | Mixed | 1,024 | 3,251 | 3,256 | 2,844 | 2,748 | 2,537 |
 | Mixed | 2,048 | 3,224 | 3,266 | 2,803 | 2,708 | 2,520 |
 
-The costliest frame of any tune of the set:
+</details>
+
+<details>
+<summary>Peak by set and ring (cycles)</summary>
 
 | multi | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|---|
@@ -429,56 +528,10 @@ The costliest frame of any tune of the set:
 | Mixed | 1,024 | 9,168 | 9,168 | 8,770 | 8,432 | 8,144 |
 | Mixed | 2,048 | 9,168 | 9,168 | 8,770 | 8,432 | 8,144 |
 
+</details>
+
 DTX4's p99 is below DTX3's for each set at each ring, and under a cap of
 2 it is the lowest of the five variants. For Effects a cap of 2 lowers
 the costliest frame from 4,902 cycles to 3,996 on the writer's ring.
 
 ![Figure 6: the p99 of each multi file's tunes under five variants, by ring, at unit 2](dtx4/6-multi-play-call.svg)
-
-## Summary
-
-**Writer-selected rings.** Across ten tunes, DTX4 files were 0.7%
-to 9.8% smaller and state blocks 24.5% to 37.6% smaller than DTX3.
-The mean play call differed by at most 2%. DTX4's p99 was 8.5% to
-10.5% lower at units 1 and 2, but 1.9% higher at unit 4.
-
-**Equal rings.** Smaller rings favour DTX4. At 1,024 bytes DTX3 was
-smaller at units 1 and 2. With copies, DTX3 was smaller from 512 bytes
-at every unit.
-
-**DTX4 caps on the writer's ring.** A cap of 4 increased file size by
-0.7% to 6.0% and lowered p99 by 5.2%. A cap of 2 increased size by
-6.7% to 23.1% and lowered p99 by 10.1%.
-
-**Sets.** Each multi file was smaller than its four separate files.
-DTX4 produced the smallest sets up to ring 256, DTX3 from 1,024,
-including copies where measured. DTX4 had a lower p99 at every ring
-for each set.
-
-- The writer chooses a ring by the bytes of table and state block, and
-  leaves the play call out. Under DTX4 it chooses a ring of half the
-  bytes for five of the ten tunes at unit 2, and those five cost 1.1% to
-  1.9% more a call on the mean than under DTX3. A larger ring under `-m`
-  lowers the mean under either variant: DTX4's mean at unit 2 is 2,081
-  cycles at ring 64 and 1,878 at 1,024.
-- The smaller variant depends on the tune. Four of the ten are larger
-  under DTX4 on the writer's ring at unit 2, Dopaminehufter by 8.0% and
-  square-sync by 14.2%. Converting a tune under both variants measures
-  which file is smaller.
-- Where the player shares a frame with other code, the costliest frame
-  bounds the raster time it needs. Over nine tunes at unit 2 on the
-  writer's ring that frame is 9,222 cycles under DTX3, 8,824 under DTX4
-  and 8,198 under DTX4 with a cap of 2.
-- Copies cost conversion time and play call: Eeyore, 98,304 rows, ran
-  for more than 20 minutes a conversion under them, and they raise DTX3's
-  mean by 0.2% to 1.9%.
-- A multi file needs one state block, the largest of its tunes, so a
-  large ring costs RAM once for the set. Where RAM is free, DTX3 with
-  copies writes Mixed at ring 2,048 in 35,224 bytes against 42,268 under
-  DTX4, both with a state block of 35,112 bytes. Where RAM is tight,
-  DTX4 writes Mixed at ring 256 in 50,792 bytes against 55,516 under DTX3
-  with copies, both with a state block of 8,388 bytes.
-- The figures cover ten tunes and the first 3,000 frames of each. The
-  cycles of copies, caps and multi files are at unit 2 only, Eeyore is
-  left out under copies, and Dopaminehufter and En Route ran on the
-  `-abs` build.

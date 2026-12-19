@@ -1,8 +1,8 @@
 # YMXR glossary
 
-Follow the last column for the full rule. [Terminology](terminology.md)
-groups definitions by chip and operation. YMXS defines tune data and
-DTX defines table storage (requirements.md R0.6 to R0.8).
+The last column identifies the rule. [Terminology](terminology.md) groups
+them by chip and operation. YMXS defines tunes and DTX defines storage
+(requirements.md R0.6 to R0.8).
 
 | term | what it is | defined in |
 |---|---|---|

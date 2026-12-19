@@ -4,14 +4,13 @@
 [reference output](records). Use [BINARIES.md](../BINARIES.md) alone
 to implement the reader in section 6.
 
-**2. Coverage.** Report one JSON line per part. For a multi file,
-bound tune, SNDH file or TOS program, include the applicable tags,
+**2. Coverage.** Emit one JSON line per part. Include applicable tags,
 descriptors, subtune table, tune fields, sources, images and workspace.
-For a program include the PRG header and SNDH offset.
+For programs include the PRG header and SNDH offset.
 
-Report the location and size of embedded tune files and DTX images.
-Leave their contents opaque. Execution of the core (2.7 to 2.9)
-and program (4.6 to 4.9) belongs to the separate emulation tests.
+**Do I decode embedded tunes or images?** Report only location and size.
+Separate emulation tests cover core execution (2.7 to 2.9) and programs
+(4.6 to 4.9).
 
 **3. The files.**
 
@@ -47,12 +46,13 @@ bytes match.
 
 **6. Run history.**
 
-**6.1 The first run**, 2026-09-20, against the kit as it is. The
-implementer wrote a `layout.py` of 291 lines and produced the line count
-of every one of the nine files; seven records came back byte for byte
-and two differed in one value. `READ.md` named documents alone, and
-`NOTES.md` had 13 entries with 2 marked *decides output*, so the run
-failed rule 3 of 5.
+<details>
+<summary>Eight historical runs and the resulting layout clarifications</summary>
+
+**6.1 The first run**, 2026-09-20. A 291-line `layout.py` matched all nine
+line counts and seven records. Two differed by one value each. `READ.md`
+listed documents only. Of 13 notes, 2 marked *decides output* failed rule
+3 of 5.
 
 - 6.4's workspace read `B the file's bytes less W`, which inside a
   program is the program's bytes: the relocation table of 4.4 step 4
@@ -251,6 +251,7 @@ entries with 3 marked *decides output*, and each changed:
   "outside a text" now, and names the escape of $7F, which 6.1 escapes
   and `json.dumps` prints as it is.
 
-3.2 listed `TIME` in every tag block, where the SNDH files of this kit,
-written by 0.4.10 and 0.4.11, have none. `TIME` is in the block from
-release 0.4.15, and 3.2 reads so.
+Clause 3.2 now dates `TIME` to release 0.4.15. Kit files from 0.4.10 and
+0.4.11 lack that tag.
+
+</details>

@@ -27,12 +27,11 @@ and [DTX refills](#dtx-refills). For fast effects, examine
 
 ### Direct play
 
-These are the first 1,024 successful play calls of each selected tune.
-The rig assembled the carried player with rmac and counted instructions in
-Unicorn through DTX's cycle counter. The dumps used the plain core and the
-kit tunes used the deferred and lookup core. Prebuilt Go tools converted
-and bound the tunes. Timer ticks were disabled for this run. The p99 is
-the nearest-rank percentile. PSG writes count select/value pairs.
+The rig measured the first 1,024 successful calls per tune without ticks.
+Prebuilt Go tools converted and bound the tunes. The rig assembled carried
+players with rmac (plain for dumps, deferred and lookup for kit tunes) and
+counted instructions in Unicorn with DTX's cycle counter. P99 uses nearest
+rank. Each PSG write is a select/value pair.
 
 | Tune | Mean play | p99 play | Max play | Mean PSG writes |
 | --- | ---: | ---: | ---: | ---: |

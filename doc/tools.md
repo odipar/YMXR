@@ -34,36 +34,31 @@ also accepts directories (8).
 **1.2** An *invocation* runs one tool with arguments and input. It
 returns an exit code (3.6).
 
-**1.3** A *summary line* is `<tool>: ` and a text, written on standard
-error where the invocation completes; each tool's section defines it.
+**1.3** A *summary line* ends a successful invocation on standard error.
+Each tool defines the text after `<tool>: `.
 
-**1.4** The *report* is every line a tool writes on standard error other
-than the summary line, the notes and the warnings: a *heading* at the
-left margin, and under it *rows*, each two spaces, a name padded to 22
-characters, a space and a value, the format `  %-22s %s`.
+**1.4** The *report* excludes summaries, notes and warnings. Each
+*heading* begins at the left margin. Each *row* uses `  %-22s %s`, two
+spaces, a name padded to 22 characters, a space and a value.
 
-**1.5** A *note* is a line about the input that the invocation continues
-past: in the report, `  note: ` and the text where the condition arises;
-with the report off (3.3), `  ` and the text after the output, the
-summary line absent. A *counted note* is a note of 5.6, written after
-the summary line in every case.
+**1.5** A *note* describes input without stopping processing. With reports
+enabled, print `  note: ` followed by the text when the condition occurs.
+With `-silent`, print two spaces and the text after output (3.3). Print
+*counted notes* (5.6) last in either mode.
 
-**1.6** A *warning* is a line of YMXS's check (YMXS, doc/tools.md 5),
-written by a tool that reads a structure (7.2), or a line of a model of
-the subtunes, written by a tool that writes an SNDH file or a program
-(12.5, 12.6).
+**1.6** A *warning* comes from checking a structure (7.2, YMXS,
+doc/tools.md 5) or modelling subtunes for SNDH or program output (12.5,
+12.6).
 
-**1.7** An *error* is a fault of the input, of the call, or of a read or
-a write; it is written as `<tool>: ` and its text, ends the invocation,
-and leaves standard output empty. An error of several lines (7.1) has the
-tool's name before its first line alone.
+**1.7** An *error* in input, invocation, reading or writing ends
+processing with empty standard output. Prefix only the first line with
+`<tool>: ` (7.1).
 
-**1.8** A *progress line* is `  <what> N of M (P%)`, N the steps done of
-M and P the percentage, written where the tenth of the run has moved
-since the last progress line and a second has passed since the start of
-the run or that line; `ymxr-check` writes them as `read` (8.5), and
-every tool that writes a tune file as `packing the columns`, N of 30,
-within the packing report (4.5).
+**1.8** Write a *progress line* `  <what> N of M (P%)` when the completed
+tenth changes and at least a second has elapsed since the previous line or
+start. N counts completed steps, M all steps and P the percentage. Use
+`read` for `ymxr-check` (8.5) and `packing the columns` for tune writers,
+N of 30 in the packing report (4.5).
 
 **1.9** A count in a summary line, the report or a note is followed by
 its noun, singular for a count of 1 and plural for any other: `1 row`,
@@ -380,15 +375,15 @@ the row `-copies` is `no: DTXV packs a live column with MAAT`, or
 Under `-dtx3` with `-capT` named it has the row `-cap`, `ignored: the cap
 is DTX4's and DTX5's, and the table is DTX3`, before the row `-copies`.
 
-**4.10 `-periodQ`.** Q is the payload's period multiple, 1, 2 or 4, 1 by
-default (DTX, SPEC.md 2.4 to 2.6), under each variant. The table packs at
-the least period of Q C rows or more that DTX's packager writes at unit
-K: Q C rounded up to a multiple of K (DTX, abi.md 4). The rings of 4.2
-and 4.7 are two of those periods and each double of that, to 64 periods,
-and a ring `-mN` names is the multiple of that period nearest N. A refill
-decodes a period's rows of one column, and a period has a turn for each
-of its rows: at Q of 2 or 4 the turns past the live columns are idle,
-through a ring Q times as long (performance.md).
+**4.10 `-periodQ`.** All variants accept Q = 1 (default), 2 or 4 (DTX,
+SPEC.md 2.4 to 2.6). Round Q × C rows up to a multiple of unit K for the
+period (DTX, abi.md 4). Rings double from two to 64 periods (4.2, 4.7).
+`-mN` selects the nearest period multiple to N.
+
+**Why can a longer period raise the peak?** A refill decodes one column
+for the full period. Each row provides one turn. At Q = 2 or 4, extra
+turns after the live columns are idle but each refill decodes more rows.
+See [the comparison](performance.md#a-period-multiple).
 
 ---
 
@@ -527,41 +522,38 @@ the structure sets `placeReset` (ymxs.md): a start with it clear leaves
 the place at its number modulo the row count of the source it starts
 (SPEC.md 1.8.4).
 
-**7.3 The tune file** of a tune is named by the tune's title (4.6). The
-report per tune: the packing report (4.5), then the row `<title>`,
-`(untitled)` where blank, with the value
-`R rows at H Hz, S sources: B bytes`, R the row count before padding. A
-multi of several tunes is a set, and without `-m` its rings are chosen for
-it (4.7): every tune is packed before the first tune's report, and the set's
-heading follows the last.
+**7.3 The tune file** uses the tune title (4.6). For each tune write the
+packing report (4.5), then `<title>` or `(untitled)` with `R rows at H Hz,
+S sources: B bytes`. R excludes padding. For a set without `-m`, select
+rings together (4.7). Pack all tunes before reporting the first. Print the
+set heading after the last.
 
-**7.4 `ymxs-to-ymxr`.** The flags are `-kK`, `-mN` and `-copies[S]`. A
-multi of one tune writes that tune file and omits the summary line. A
-multi of several writes a multi file (BINARIES.md 0) of the tune files
-in the multi's order, each named by its title, `(untitled)` where blank;
-the summary line is `ymxs-to-ymxr: N tunes in a multi file, B bytes`,
-and a multi of 100 tunes or more is the error of 11.2, exit 1.
+**7.4 `ymxs-to-ymxr`.** Use the packing flags in section 2, including
+`-kK`, `-mN` and `-copies[S]`. One tune produces a tune file without a
+summary. For several tunes, write a multi file (BINARIES.md 0) in input
+order, using titles or `(untitled)`. Report `ymxs-to-ymxr: N tunes in a
+multi file, B bytes`. At 100 tunes or more, exit 1 (11.2).
 
-**7.5 `ymxs-to-sndh`.** The flags are those of 7.4 and `-tTITLE`,
-`-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`,
-`-callbacks`, `-buffered`, `-lazy` and `-restore[G]` (4.8), `-vbl`, `-tc`
-and `-carried`, which writes the full core as 12.1 defines. The output is
-the SNDH file of section 12 around the tune files of 7.3, one subtune a
-tune in the multi's order, with: the title `-tTITLE`, or the first tune's
-title, `(untitled)` where blank; the composer `-cCOMPOSER`, or the first
-tune's where present after stripping; the converter `-wWRITER`, or the
-first tune's writer where present after stripping, the default of 12.1
-where both are blank; the subtune names the titles, `(untitled)` where
-blank, where the multi has more than one tune. The errors of 12.2 are exit
-1. The report is that of 7.3 alone; the tool omits a summary line.
+**7.5 `ymxs-to-sndh`.** Add `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`,
+`-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`,
+`-restore[G]` (4.8), `-vbl`, `-tc` and `-carried` (full core, 12.1) to
+7.4. Wrap the files from 7.3 in SNDH (12), one subtune per tune in input
+order.
 
-**7.6 `ymxs-to-prg`.** The flags are those of 7.5, `-rROWS`, ROWS the
-rows the program plays, 0 by default, and `-pal` and `-fill[N]` as 13.1
-defines them. The
-output is the program of section 13 around the SNDH file of 7.5; the
-errors of 13.2 are exit 1. The report is that of 7.3 and the row `the
-program`, `B bytes, until a key stops it` for ROWS 0 and `B bytes, ROWS
-rows` otherwise; the tool omits a summary line.
+| Field | Default without override |
+|---|---|
+| Title | First tune's title or `(untitled)` |
+| Composer | First tune's composer if nonempty after trimming |
+| Converter | First tune's writer after trimming, then the default in 12.1 |
+| Subtune names for multiple tunes | Each title or `(untitled)` |
+
+Use report 7.3 without a summary. Exit 1 for errors in 12.2.
+
+**7.6 `ymxs-to-prg`.** Wrap the SNDH from 7.5 in the program of section
+13. Add `-rROWS` (default 0), `-pal` and the fill options `-fill[N]` and
+`-fillNf` (13.1). Exit 1 for errors in 13.2. Append `the program` to
+report 7.3 without a summary. Use `B bytes, until a key stops it` for ROWS
+0 or `B bytes, ROWS rows` otherwise.
 
 ---
 
