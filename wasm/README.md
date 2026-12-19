@@ -46,7 +46,7 @@ result.
 `ymxs-check` passes valid input through and reports warnings.
 Invalid input produces empty output and exit code 1. `ymxs-to-sndh`
 and `ymxs-to-prg` also check the structure on input. See the
-[flag table](../doc/tools.md#2-the-sixteen-tools) for each command.
+[flag table](../doc/tools.md#2-commands) for each command.
 
 ## From .NET in the browser
 

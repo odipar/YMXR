@@ -827,6 +827,7 @@ def table_rows(text, header, second=None):
     width = 0
     lines = iter(text.splitlines())
     for line in lines:
+        line = line.strip()
         if not (line.startswith("|") and line.endswith("|")):
             width = 0
             continue
@@ -835,7 +836,7 @@ def table_rows(text, header, second=None):
             assert len(cells) == width, "wrong column count in " + line
             yield cells
         elif cells[0] == header and (second is None or cells[1:2] == (second,)):
-            separator = next(lines, "")
+            separator = next(lines, "").strip()
             if re.fullmatch(r"\|(?:\s*:?-+:?\s*\|)+", separator):
                 width = len(cells)
                 assert separator.count("|") == width + 1, "wrong separator width in " + line
@@ -7298,9 +7299,7 @@ def mapped_read(code, symbols, cycles_of, general, plays):
         compare_row(stale, cost_at, "Format", "Version 9", narrow_, "-", k, narrow_, narrow_ // k, cycles=())
         compare_row(stale, cost_at, "Format", "Version 10",
                     narrow_, wide_ - narrow_, k, period, period // k, cycles=())
-    budget = re.search(r"A play call costs at most ([\d,]+) cycles",
-                       " ".join(open(os.path.join(ROOT, "doc", "requirements.md")).read().split()))
-    budget = int(budget.group(1).replace(",", "")) if budget else 0
+    budget = numbers(read_doc("requirements"), "Call limit", "R4.5")[0]
     rows = re.findall(r"^\| ([^|]+?) \| (\d+) \| (\d+) \|$", cost_at, re.M)
     if [title for title, _, _ in rows] != [title for title, _, _, _, _ in played]:
         stale.append("performance.md's costliest calls are of %s, and the rig plays %s"
@@ -7485,9 +7484,7 @@ def cut_read(code, symbols, cycles_of, general):
 
     # each tune's costliest call, whole and as R4.5 counts it, the routines
     # of the lookup and of the cut apart
-    budget = re.search(r"A play call costs at most ([\d,]+) cycles",
-                       " ".join(open(os.path.join(ROOT, "doc", "requirements.md")).read().split()))
-    budget = int(budget.group(1).replace(",", "")) if budget else 0
+    budget = numbers(read_doc("requirements"), "Call limit", "R4.5")[0]
     table = section[section.index("| tune | the costliest call |"):] \
         if "| tune | the costliest call |" in section else ""
     table = table[:table.index("\n\n")] if "\n\n" in table else table
@@ -7798,9 +7795,7 @@ def copy_read(code, symbols, cycles_of):
         stale.append("the table of a start of copy from frame has no row of %s" % others)
 
     # each tune's costliest call, whole and as R4.5 counts it
-    budget = re.search(r"A play call costs at most ([\d,]+) cycles",
-                       " ".join(open(os.path.join(ROOT, "doc", "requirements.md")).read().split()))
-    budget = int(budget.group(1).replace(",", "")) if budget else 0
+    budget = numbers(read_doc("requirements"), "Call limit", "R4.5")[0]
     table = section[section.index("| tune | the costliest call |"):] \
         if "| tune | the costliest call |" in section else ""
     table = table[:table.index("\n\n")] if "\n\n" in table else table
@@ -8937,9 +8932,9 @@ def xpatch_table():
     case and a level to the least and the most of N, O and X, and which of
     the three is the rest, the iterations less the other two."""
     text = open(os.path.join(XPATCH_DIR, "README.md")).read()
-    m = re.search(r"of any other byte \(X\) over ([\d,]+) iterations", " ".join(text.split()))
-    assert m, "README.md names no iterations of a case"
-    iterations = int(m.group(1).replace(",", ""))
+    output = re.search(r"`XPATCH, (\d+) iterations a case`", text)
+    assert output, "missing XPATCH output header"
+    iterations = int(output.group(1))
     at = text.find("## The counts under Hatari")
     assert at >= 0, "README.md has no counts under Hatari"
     table = {}

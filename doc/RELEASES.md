@@ -948,11 +948,15 @@ converts to the file 0.21.0 writes.
   a tool on a core with the lookup, measured from the general handler of
   effect 0, so a source that ended within 32,767 bytes of it and past a
   head's reach passed both checks, and the head's displacement wrapped. The
-  page area of a core with the lookup is smaller by the bytes of the
-  handlers of a target of a sync the core keeps: 1,624 in
-  `YMXR_sndh-map.bin` as carried and 1,536 to 1,912 over the sixteen, 384 to
-  478 for each one a linked core keeps, and none where the set runs no
-  effect on a target of a sync.
+  page area shrinks by the size of the retained sync handlers. A set
+  without sync targets loses zero bytes.
+
+  | Sync handlers | Minimum bytes | Maximum bytes |
+  |---|---:|---:|
+  | `YMXR_sndh-map.bin` | 1,624 | 1,624 |
+  | Four, across 16 cores | 1,536 | 1,912 |
+  | Each in a linked core | 384 | 478 |
+
 - **The kit.** `sync-copies`, of version 15: copy from frame on two targets
   of a sync, a deferred start that replaces one, a source of rows that
   replaces the other and copy from frame that replaces that source, and a

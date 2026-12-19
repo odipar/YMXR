@@ -33,8 +33,7 @@ R3.6 identify individual requirements.
 
 ## R1. What DTX defines
 
-DTX, SPEC.md defines these; 0.17.0 is the release the Java tree and the
-Go tree read. Note: they change in that repository.
+DTX, SPEC.md defines these requirements. See tools.md 19.2 for versions.
 
 - **R1.1** A tune's data is a table: `R` rows and `C` columns, every
   value `W` bytes, 1, 2 or 4, and a row `RR` it repeats to after its last
@@ -69,10 +68,13 @@ Go tree read. Note: they change in that repository.
   maps its terms onto.
 - **R3.3** A writer compiles every choice into the data, at the cost of
   columns, and a player reads a row and writes it.
-- **R3.4** At most 128 columns. A frame reads a live column through a
-  16-bit displacement, its slot times the ring's bytes, and a ring is 2C
-  bytes at the least (DTX, abi.md 4), so a table of 128 live columns
-  reaches its last slot at 32,512 bytes, within 32,767.
+- **R3.4** Limit columns so the last ring fits a 16-bit displacement
+  at the minimum ring size of 2C bytes (DTX, abi.md 4).
+
+  | Schema limit | Columns | Last slot offset | Maximum offset |
+  |---|---|---|---|
+  | R3.4 | 128 | 32,512 | 32,767 |
+
 - **R3.5** A column is one value of one byte: a table's values are one
   width (R1.1), and a register is a byte. A register's value comes from
   one column, and a value wider than a byte is one column a byte: the
@@ -103,11 +105,15 @@ Go tree read. Note: they change in that repository.
   costliest refill, since DTX's period is at least the column count (DTX,
   abi.md 4). R3.6 leaves what a row sets to the writer, and the frame's
   cost with it.
-- **R4.5** A play call costs at most 6,656 cycles, 13 scanlines of 512.
-  Count ticks, mapped starts, remaps, starts under a cut, recuts and copy
-  from frame starts separately. [Playback costs](performance.md) lists
-  peak calls and routine costs under A remap at the frame, A cut and Copy
-  from frame. Budget for the worst frame. R4.4 limits the average.
+- **R4.5** Budget for the worst frame. Count ticks, mapped starts,
+  remaps, starts under a cut, recuts and copy from frame starts
+  separately. See [playback costs](performance.md) and R4.4 for
+  the average limit.
+
+  | Call limit | Cycles | Scanlines | Cycles per line |
+  |---|---|---|---|
+  | R4.5 | 6,656 | 13 | 512 |
+
 - **R4.6** A player keeps every value it requires of a row it has read:
   the kept value of an effect is its target, its select and its count,
   and in version 10 its mapping (SPEC.md 1.10.3). R3.6 leaves an unset

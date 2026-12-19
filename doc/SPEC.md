@@ -13,8 +13,6 @@ produces sound. The MC68901 (MFP) supplies the effect timers.
 [YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md) defines
 the tune, register values and playback rules. Here the file version
 selects a row layout (3.3.5). Every column is one byte (R1.1).
-With mapping, cut and sync length columns, version 15 uses
-41 columns of the 128 R3.4 allows, each one byte, so a row is 41 bytes.
 
 **Conventions.** Cite clauses by number, steps as 4.3 step 2, and
 section 6 rules as rule 1 or rule 1(a). Qualify other specifications
@@ -84,13 +82,21 @@ optional R13 and an optional flag for each of effects 0 and 1 (6.4).
 
 ## 1. The columns
 
-Each row begins with registers R0 to R13, then effects 0 to 3.
-Effect i occupies columns 14 + 4i to 17 + 4i. Append the groups
-present in the selected layout (3.3.5) in this order.
+Read the base columns first, then the optional groups in table order.
+Use the version and header flags in 3.3.5. Number effects i from 0 to 3.
 
-1. Mapping. Column 30 + i selects the mapping for effect i (1.10).
-2. Cut. Use column 34 + i with mappings or 30 + i without them (1.11).
-3. Sync length. Append one column per voice (1.12.2).
+| Group | Columns | Effect i | First version |
+|---|---|---|---|
+| Registers | 0 to 13 | - | 7 |
+| Effects | 14 to 29 | 14 + 4i to 17 + 4i | 7 |
+| Mapping | 30 to 33 | 30 + i | 10 |
+| Cut without mapping | 30 to 33 | 30 + i | 11 |
+| Cut with mapping | 34 to 37 | 34 + i | 11 |
+| Sync length | Next three, one per voice (1.12.2) | - | 15 |
+
+| Layout | Bytes per row | Limit |
+|---|---:|---|
+| Full version 15 | 41 | R3.4 |
 
 Write 0 to unassigned bits. Skip them during playback (R6.2, section 8).
 
@@ -256,12 +262,9 @@ mark explicit zeros for 11 and 12 respectively (1.1.2, 1.1.3).
 
 ### 1.8 Effect
 
-**1.8.1** Effect i uses the timer in 2.3. Starting at 14 + 4i, read
-target, source, control and count (1.9). In version 10 column 30 + i is
-a fifth, the effect's mapping column (1.10). Version 11 adds a cut
-column at 30 + i without mappings or 34 + i with mappings (1.11).
-Version 12 uses the same layout but omits cut columns for tunes without
-cuts (3.3.5).
+**1.8.1** For effect i use the timer in 2.3. Read target, source,
+control and count in order (1.9). Read mapping (1.10) and cut (1.11)
+when present. Section 1 lists their positions.
 
 **1.8.2** Target bit 7 marks a new kept target in bits 6 to 0 (0 to 127,
 2.1). Initially 0. Changing only this column leaves the running effect
@@ -543,10 +546,13 @@ R12 (YMXS, SPEC.md 2.5). Write a counted source (3.1.6). R12 accepts 0
 to 255, so ticks cover the same period range as frames, 0 to 65,535
 (1.1). Versions 4 and 5 used 0 to 127 before the last row (2.1.4).
 
-The envelope
-frequency is 2,000,000 / (256 x envelope period) (terminology.md 1.4):
-period 32,767 is one cycle in 4.19 seconds and period 65,535 one in 8.39
-seconds.
+One envelope cycle lasts 256 × period / 2,000,000 seconds
+(terminology.md 1.4).
+
+| Envelope period | Seconds per cycle |
+|---|---|
+| 32,767 | 4.19 |
+| 65,535 | 8.39 |
 
 **2.1.4** Read legacy marked sources for this target (versions 4 and 5,
 3.3.5) with the R12 value in bits 6 to 0 and the marker in bit 7. The
@@ -803,21 +809,18 @@ in units of k.
 Use a ring N the DTX packager can bind (DTX, abi.md 4). For L ≥ 2 live
 columns require N ≤ 32,767 / (L - 1).
 
-Note: a player reaches slot L less 1's ring through a 16-bit displacement
-from slot 0's, L less 1 rings on. The reference writer packs through a
-ring that is a multiple of P bytes, 2P upward, P the period: C rounded up
-to a multiple of k, the least period DTX's packager writes at that k (DTX,
-abi.md 4). At k of 2 it packs through each of 60, 120, 240, 480, 960 and
-1,920 bytes the player reaches, and of 68, 136, 272, 544, 1,088 and 2,176
-for a table of 34 columns, and of 76, 152, 304, 608, 1,216 and 2,432 for
-one of 38, and of 2P to 64P the same way for one of version 15, P 34, 38
-or 42 for its 33, 37 or 41 columns, keeping the one whose table and state
-block come to the least. With copies asked for, it packs with them where
-they pack a live column smaller through the two of those that came to the
-least, and keeps the one of the two that comes to the less (tools.md 4.2,
-4.3). The tunes of a set share one workspace, sized for the largest state
-block among them, and the reference writer chooses their rings for the set
-(tools.md 4.7).
+A 16-bit displacement from slot 0 must reach slot L - 1. Round C up
+to a multiple of k for the minimum period P. See tools.md 4.2 to 4.7
+for candidate sizes, literal copies and shared workspace.
+
+| Columns C | P at k = 2 |
+|---|---|
+| 30 | 30 |
+| 33 | 34 |
+| 34 | 34 |
+| 37 | 38 |
+| 38 | 38 |
+| 41 | 42 |
 
 **3.3.4** Stop at the first file error. Skip later fields. Report
 the indicated line separately from the empty record (7.4). Check in
@@ -908,9 +911,15 @@ its start and B is the next start, or F for the last table.
 | A row selects a transformation from 1 to 127 and every cut is 0 (1.10) | 10 |
 | Otherwise | 9 |
 
-**Reader and player support.** Readers accept versions 7 to 16. For
-versions 3 to 6 (DTX2), report the error in 3.3.4. Convert the original
-dump or tune structure again. A player needs the following support.
+**Reader and player support.** Reconvert DTX2 files from the original
+dump or tune structure. Report the first file error (3.3.4).
+
+| Tune table | Reader versions | Result |
+|---|---|---|
+| DTX2 | 3 to 6 | Reject |
+| Current | 7 to 16 | Read |
+
+Required player support follows.
 
 | Version | Player (4.1) |
 |---|---|
@@ -999,9 +1008,12 @@ a counted source of several columns, so that a player of an older version
 read every tune that version encoded. A DTX3 table needs a player of 7 or
 8 at every shape of source, and both encode each of them.
 
-Note: a tune at 50 Hz with the effects used 0, S 0 and the name `Circus
-Attractions #2` begins `594D5852 0009 0032 00 00 0010 00000028`: the 22
-bytes of the name at 16, and the DTX3 table at 40.
+Example at 50 Hz with effects used and S both 0. The name includes
+its terminating zero.
+
+| Name | Header (hex) | Name bytes | Name offset | DTX3 offset |
+|---|---|---|---|---|
+| `Circus Attractions #2` | `594D5852 0009 0032 00 00 0010 00000028` | 22 | 16 | 40 |
 
 ### 3.4 The transformations
 
@@ -1137,8 +1149,8 @@ the host owns the remaining explicit timers. Process entries in order.
   (3.3.4).
 
 For a loop, ownership after row R - 1 must match ownership before RR on
-the first pass, after all entries below RR. Repeat entries RR through R
-- 1 on every pass (4.5).
+the first pass, after all entries below RR. Repeat entries from RR
+through R - 1 on every pass (4.5).
 
 **3.6.3** Convert each YMXS claim or restore for timer T to effect i
 (2.3). Apply every matching row below (YMXS, SPEC.md 4.2).
@@ -1156,18 +1168,6 @@ again. Report the restore on that frame and the new claim on the
 next (7.3). Processing claims after the writes preserves the write
 times of a call with an empty list. A tool can make implicit timers
 explicit (tools.md 4.8).
-
----|---|
-| a claim at row 0 | bit i of the claims at init, effect i on the timer |
-| a claim at row N, N 1 or more | a claim at the end of the call that reads row N - 1 |
-| a claim at row RR of a tune that repeats to RR | as above, and a claim at the end of the call that reads row R - 1, the call before each loop |
-| a restore at row N | a restore at the end of the call that reads row N |
-
-Note: a claim comes at the end of the call before the frame of the claim
-in the structure, after that call's last write, so every write of every
-frame comes at the cycle from the start of the call at which a player
-makes it where the list is empty. A tool can fill in claims and restores
-of implicit timers, which makes them explicit (tools.md 4.8).
 
 ---
 
@@ -1232,8 +1232,7 @@ Process one host call in this order.
 
 1. If the tune has ended (4.6), report -1 and return without changing
    registers or timers.
-2. Read the current row, columns 0 to 29, and 30 to 33 in version 10.
-   For later versions read all additional groups in the layout (3.3.5).
+2. Read all columns of the current row in layout order (1, 3.3.5).
 3. Apply the effect columns in order from effect 0 to 3 (4.3).
    Include mapping and cut columns when present (4.3.1, 4.3.2).
    A player processes the effects marked in effects used. A reader
@@ -1269,11 +1268,8 @@ init (4.1 step 5).
 
 ### 4.3 An effect's columns
 
-For effect i, read target T, source S, control K and count N at 14 + 4i
-to 17 + 4i. Read its mapping column M, column 30 + i in version 10 and
-unset in every row of versions 7 to 9, and cut column X, unset through
-version 10. From version 11, M is 30 + i when present and X is 30 + i
-without M or 34 + i with M. Treat absent columns as unset (3.3.5).
+For effect i read target T, source S, control K, count N, mapping M
+and cut X (section 1). Treat absent columns as unset (3.3.5).
 
 Apply these steps to the timer in 2.3. For T, S, M and X, use bits 6 to
 0 only when set.
@@ -1345,9 +1341,15 @@ timer a recut preserves the timer and place.
 
 For each set column, write the register number to `$FFFF8800` and the
 whole byte to `$FFFF8802` as one operation against ticks (4.2.1).
-Register widths are eight for R0, R2, R4, R11 and R12, four for R1, R3,
-R5 and R13, five for R6, R8, R9 and R10, and six for R7. Write bits 7
-and 6 of R7 as 1 (1.4.2). Column 13 value `$AE` selects shape `$E`.
+Mask register values to the widths below. Set R7 bits 7 and 6 on
+write (1.4.2). Column 13 value `$AE` selects shape `$E`.
+
+| Value bits | Registers |
+|---|---|
+| 4 | R1, R3, R5, R13 |
+| 5 | R6, R8, R9, R10 |
+| 6 | R7 |
+| 8 | R0, R2, R4, R11, R12 |
 
 Perform frame syncs first (4.4.1), then write in order.
 
@@ -1647,17 +1649,18 @@ the following cases.
   write. For effects that never select one, keep 0 and write byte 0
   throughout.
 
-- 2(h) A start, and a change of the mapping on a timer of the tune, map
-  the last value of the target alone (1.10.1); a part with a
-  transformation for another value is an error of the writer (6.5). In
-  the column of the last value, a source an effect maps through
-  transformation n has keys of it, 0 to its last key (YMXS, SPEC.md
-  3.6.5), each written as 2.1.5 reads it: the key in bits 6 to 0 of the
-  marker's column of a marked source, 0 to 127; k + 192 for key k on
-  `setR7` (rule 2(f)); the key, 0 to 255, in every other column. A key of
-  128 or more in the marker's column is an error of the writer (6.5),
-  except in a source of one column that every start maps through a
-  transformation, which a writer writes counted (3.1.6).
+- 2(h) Map only the target's last value (1.10.1). Check k against the
+  last key of each selected transformation (YMXS, SPEC.md 3.6.5).
+  If k needs bit 7 of a marker column, use a counted source only for
+  a single column mapped at every start (3.1.6). Otherwise report a
+  writer error (6.5). Encode keys as in 2.1.5.
+
+  | Key column | Range | Stored value |
+  |---|---|---|
+  | Marked, with marker | 0 to 127 | k in bits 6 to 0 |
+  | `setR7` | 0 to 63 | k + 192 |
+  | Other | 0 to 255 | k |
+
 - 2(i) Check both bounds of each numbered cut (1 to 127) against the
   started source. For a recut, check every source started on that timer
   (YMXS, SPEC.md 1.11). Apply the tracking procedure in 2(g) to cuts. At
@@ -1912,13 +1915,12 @@ feed, byte 10 (YMXS, SPEC.md 7.2).
 ### 7.2 The first line
 
 Begin with `{"rate":H,"effects":E,"sources":[...]}`. H is the frame
-rate. E is the byte at 8 as a decimal integer, 0 to 31, and 32 to 63
-in version 10, where bits 7 and 6 are 0. The first range covers versions
-7 to 9.
-For later versions use the same unsigned byte (3.3) with these ranges.
+rate. Report byte 8 as an unsigned decimal integer E (3.3).
 
 | Version | E |
 |---|---|
+| 7 to 9 | 0 to 31 |
+| 10 | 32 to 63 (bits 7 and 6 clear) |
 | 11 | 64 to 127 (bit 7 clear) |
 | 12 | 128 to 255 |
 | 13 to 16 | 0 to 255 |
@@ -1953,10 +1955,9 @@ active effect (6.1, rule 1(a)) or a write left to copy from frame ticks
 (4.4). Omit unset registers (1.1.1). Use `{}` if all are unset. Sort
 keys `"0"` to `"13"` numerically, `"2"` before `"10"`.
 
-Use full bytes for the columns in 1.1.3. Mask other values to register
-width, four for R1, R3, R5 and R13, five for R6, R8, R9 and R10, and
-six for R7. This removes flags and unassigned bits. Report R7 as 0 to
-63 even though the player sets bits 7 and 6 (1.4.2).
+Use full bytes for the columns in 1.1.3. For the others report only
+the value bits in 4.4. Report R7 as 0 to 63 before setting the port
+bits (1.4.2).
 
 **Optional fields.** List voices as `"A"`, `"B"`, `"C"` in that order.
 List effects as numbers 0 to 3 in ascending order. Version 16 flags
@@ -2055,18 +2056,9 @@ that marker (7.2). Register writes match the YMXS example.
 
 ### 7.6 The conformance kit
 
-[conformance/README.md](conformance/README.md) defines the test of a
-reader: the record of each tune of the kit over the unnamed F of 7.4, that
-of `mapped.ymxr`, a tune of version 10, of `cut.ymxr`, a tune of version
-11, of `cuts.ymxr`, a tune of version 11, and of `copy-from-frame.ymxr`, a
-tune of version 12, of `sync.ymxr`, a tune of version 13, of
-`sync-targets.ymxr`, a tune of version 13, of `sync-volume.ymxr`, a tune
-of version 13, of `sync-even.ymxr`, a tune of version 15, of
-`sync-heads.ymxr`, a tune of version 15, of `sync-copies.ymxr`, a tune of
-version 15, of `sync-starts.ymxr`, a tune of version 15, of
-`sync-start-copies.ymxr`, a tune of version 15, of `claims.ymxr`, a tune
-of version 16, and the empty record of `wrong-version.ymxr` included, each
-with the sha256 and the length `MANIFEST.txt` lists.
+For each [kit file](conformance/TASK.md) use the default F in 7.4.
+Match the byte count and SHA256 in `MANIFEST.txt`. The record for
+`wrong-version.ymxr` is empty.
 
 ---
 

@@ -1549,22 +1549,14 @@ final class ParityTest {
             "ymxr-trace", "ymxr-layout", "ymxs-check", "ymxs-merge",
             "ymxs-json-to-csv", "ymxs-csv-to-json");
 
-    /** The table of tools.md 2. */
-    private static String section2() throws IOException {
-        String tools = Files.readString(Path.of("doc", "tools.md"));
-        int at = tools.indexOf("## 2. The sixteen tools");
-        assertTrue(at >= 0, "tools.md lists no tools");
-        return tools.substring(at, tools.indexOf("\n\n", tools.indexOf("|", at)));
+    private static Map<String, List<String>> section2() throws IOException {
+        return Figures.rows(Files.readString(Path.of("doc", "tools.md")), "Command");
     }
 
-    /** The flags of the tool's row of tools.md 2, -silent and -help with
-     *  them, and the flags of a tool the row names. */
-    private static TreeSet<String> flagsOf(String table, String tool) {
-        Matcher row = Pattern.compile("^\\| `" + Pattern.quote(tool) + "` \\|.*\\| ([^|]*) \\|$",
-                Pattern.MULTILINE).matcher(table);
-        assertTrue(row.find(), "tools.md 2 has a row of " + tool);
+    private static TreeSet<String> flagsOf(Map<String, List<String>> table, String tool) {
+        var row = java.util.Objects.requireNonNull(table.get("`" + tool + "`"), tool);
         TreeSet<String> flags = new TreeSet<>(List.of("-silent", "-help"));
-        Matcher named = Pattern.compile("`([^`]+)`").matcher(row.group(1));
+        Matcher named = Pattern.compile("`([^`]+)`").matcher(row.getLast());
         while (named.find()) {
             String one = named.group(1);
             flags.addAll(one.startsWith("-") ? List.of(one) : flagsOf(table, one));
@@ -1579,7 +1571,7 @@ final class ParityTest {
      */
     @Test
     void theHelpIsTheSameInBothTreesAndListsTheFlags() throws Exception {
-        String table = section2();
+        var table = section2();
         Pattern line = Pattern.compile("^  (-\\S+)", Pattern.MULTILINE);
         for (String tool : EVERY_TOOL) {
             byte[] text = Files.readAllBytes(Path.of("go", "help", tool + ".txt"));
@@ -1708,16 +1700,8 @@ final class ParityTest {
      */
     @Test
     void everyToolTheDocumentListsIsRunHere() throws Exception {
-        String table = section2();
-        List<String> listed = new ArrayList<>();
-        Matcher row = Pattern.compile("^\\| `([a-z0-9-]+)` \\|", Pattern.MULTILINE)
-                .matcher(table);
-        while (row.find()) {
-            listed.add(row.group(1));
-        }
-        assertEquals(16, listed.size(), "tools.md 2 lists " + listed);
-        assertEquals(new TreeSet<>(listed), new TreeSet<>(EVERY_TOOL),
-                "a tool of tools.md 2 is run here, and one run here is listed there");
+        assertEquals(new TreeSet<>(EVERY_TOOL.stream().map(tool -> "`" + tool + "`").toList()),
+                new TreeSet<>(section2().keySet()));
     }
 
     @Test

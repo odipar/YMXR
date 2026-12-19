@@ -897,13 +897,20 @@ final class BinariesTest {
             assertEquals(off == 0, Prg.exact(timer), rate + ": " + timer);
             most = Math.max(most, 100.0 * off / Prg.MFP_CLOCK);
         }
-        String said = Files.readString(Path.of("doc", "BINARIES.md")).replaceAll("\\s+", " ");
-        assertTrue(said.contains("R = 88 is the divisor 64, the count 218 and a row every second"
-                + " tick, a frame of 27,904 MFP cycles and 88.07 rows a second."), "88 Hz");
-        assertEquals("88.07", String.format(Locale.ROOT, "%.2f", Prg.MFP_CLOCK / 27904.0));
-        assertTrue(said.contains("At each rate of 1 to 400 the frame is within "
-                + String.format(Locale.ROOT, "%.2f", Math.ceil(most * 100) / 100)
-                + "% of 2,457,600 / R."), "the furthest frame: " + most);
+        String doc = Files.readString(Path.of("doc", "BINARIES.md"));
+        for (int rate : List.of(50, 60, 200)) {
+            int ticks = Prg.timer(rate).ticks();
+            assertEquals(ticks, Figures.value(doc, "R (Hz)", "" + rate, 0));
+            assertEquals(ticks / rate, Figures.value(doc, "R (Hz)", "" + rate, 1));
+        }
+        var timer = Prg.timer(88);
+        var cycles = Prg.length(timer, 88);
+        assertEquals(List.of(String.valueOf(cycles / timer.count() / (timer.ticks() / 88)), "" + timer.count(),
+                "" + timer.ticks() / 88, String.format(Locale.ROOT, "%,d", cycles),
+                String.format(Locale.ROOT, "%.2f", (double) Prg.MFP_CLOCK / cycles)),
+                Figures.row(doc, "Approximate R (Hz)", "88"));
+        assertEquals(String.format(Locale.ROOT, "%.2f%%", Math.ceil(most * 100) / 100),
+                Figures.row(doc, "Rate range (Hz)", "1 to 400").getFirst());
     }
 
     @Test
@@ -1059,15 +1066,9 @@ final class BinariesTest {
             assertTrue(said(wrong).contains("flags at " + Sndh.CORE_FLAGS_AT)
                     && said(wrong).contains("needs bit 3 set"), said(wrong));
         }
-        Matcher larger = Pattern.compile("a core with it is ([\\d,]+) bytes larger")
-                .matcher(String.join(" ", Files.readString(Path.of("doc/BINARIES.md"))
-                        .split("\\s+")));
-        assertTrue(larger.find(), "BINARIES.md 2.1 has no size of the deferred start");
-        assertEquals(Integer.parseInt(larger.group(1).replace(",", "")),
-                Binaries.core(false, false, true, true).length
-                        - Binaries.core(false, false, true).length,
-                "the bytes the deferred start adds to the plain core, as BINARIES.md 2.1"
-                        + " reads them");
+        String doc = Files.readString(Path.of("doc/BINARIES.md"));
+        byte[] defer = Binaries.core(false, false, true, true);
+        checkVariant(doc, "defer", defer, Binaries.core(false, false, true));
     }
 
     /**
@@ -1113,52 +1114,34 @@ final class BinariesTest {
                         wrong.getMessage());
             }
         }
-        String binaries = String.join(" ", Files.readString(Path.of("doc/BINARIES.md"))
-                .split("\\s+"));
-        Matcher larger = Pattern.compile("`YMXR_sndh-map\\.bin` is ([\\d,]+) bytes larger than"
-                + " `YMXR_sndh\\.bin`").matcher(binaries);
-        assertTrue(larger.find(), "BINARIES.md 2.1 has no size of the lookup");
-        assertEquals(Integer.parseInt(larger.group(1).replace(",", "")),
-                Binaries.core(false, false, true, false, true).length
-                        - Binaries.core(false, false, true).length,
-                "the bytes the lookup adds to the plain core, as BINARIES.md 2.1 reads them");
-        Matcher words = Pattern.compile("`YMXR_sndh-map\\.bin` reads (\\d+), and"
-                + " `YMXR_sndh-defer-map\\.bin` (\\d+)").matcher(binaries);
-        assertTrue(words.find(), "BINARIES.md 2.1 has no flags word of the lookup");
-        assertEquals(Integer.parseInt(words.group(1)), Tune.getWord(
-                Binaries.core(false, false, true, false, true), Sndh.CORE_FLAGS_AT));
-        assertEquals(Integer.parseInt(words.group(2)), Tune.getWord(
-                Binaries.core(false, false, true, true, true), Sndh.CORE_FLAGS_AT));
+        String doc = Files.readString(Path.of("doc/BINARIES.md"));
+        checkVariant(doc, "map", Binaries.core(false, false, true, false, true),
+                Binaries.core(false, false, true));
+        assertEquals(Tune.getWord(Binaries.core(false, false, true, true, true), Sndh.CORE_FLAGS_AT),
+                Figures.value(doc, "Core file", "`YMXR_sndh-defer-map.bin`", 0));
+    }
+
+    private static void checkVariant(String doc, String suffix, byte[] variant, byte[] base) {
+        String name = "`YMXR_sndh-" + suffix + ".bin`";
+        assertEquals(Tune.getWord(variant, Sndh.CORE_FLAGS_AT), Figures.value(doc, "Core file", name, 0));
+        assertEquals(variant.length - base.length, Figures.value(doc, "Core file", name, 1));
     }
 
     /** A buffered twin: the sizes and flags words BINARIES.md 2.1 reads. */
     @Test
     void aBufferedTwinIsTheSizeTheDocumentReads() throws IOException {
-        String binaries = String.join(" ", Files.readString(Path.of("doc/BINARIES.md"))
-                .split("\\s+"));
-        Matcher flags = Pattern.compile("`YMXR_sndh-buf\\.bin` reads (\\d+), and"
-                + " `YMXR_sndh-perf-abs-defer-map-cb-buf\\.bin` (\\d+)\\.").matcher(binaries);
-        assertTrue(flags.find(), "BINARIES.md 2.1 has no flags word of a buffered core");
-        Matcher sizes = Pattern.compile("`YMXR_sndh-buf\\.bin` is ([\\d,]+) bytes larger than"
-                + " `YMXR_sndh\\.bin`, and `YMXR_sndh-defer-map-buf\\.bin` ([\\d,]+) bytes"
-                + " larger than `YMXR_sndh-defer-map\\.bin`").matcher(binaries);
-        assertTrue(sizes.find(), "BINARIES.md 2.1 has no size of a buffered core");
+        String binaries = Files.readString(Path.of("doc/BINARIES.md"));
         byte[] plain = Binaries.core(false, false, true, false, false, false, false);
         byte[] twin = Binaries.core(false, false, true, false, false, false, true);
         byte[] both = Binaries.core(false, false, true, true, true, false, false);
         byte[] bothTwin = Binaries.core(false, false, true, true, true, false, true);
         byte[] all = Binaries.core(true, false, false, true, true, true, true);
-        assertEquals(Integer.parseInt(flags.group(1)), Tune.getWord(twin, Sndh.CORE_FLAGS_AT));
-        assertEquals(Integer.parseInt(flags.group(2)), Tune.getWord(all, Sndh.CORE_FLAGS_AT));
-        assertEquals(Integer.parseInt(sizes.group(1).replace(",", "")),
-                twin.length - plain.length, "the bytes the ring adds to the plain core");
-        assertEquals(Integer.parseInt(sizes.group(2).replace(",", "")),
-                bothTwin.length - both.length,
-                "the bytes the ring adds to the core with the deferred start and the lookup");
+        checkVariant(binaries, "buf", twin, plain);
+        assertEquals(Tune.getWord(all, Sndh.CORE_FLAGS_AT),
+                Figures.value(binaries, "Core file", "`YMXR_sndh-perf-abs-defer-map-cb-buf.bin`", 0));
+        assertEquals(bothTwin.length - both.length,
+                Figures.value(binaries, "Core file", "`YMXR_sndh-defer-map-buf.bin`", 1));
 
-        // 2.2: the ring's block and the workspace of each setting of the
-        // ticks, the deferred start and the lookup, then FRAME_MAX
-        String fixed = rowOf(binaries, "| 20 | 2 | `YMXR_FIXED`");
         List<Integer> measured = new ArrayList<>(List.of(RING_BLOCK));
         List<Integer> frames = new ArrayList<>();
         boolean[][] settings = {{true, false, false}, {true, true, false}, {true, false, true},
@@ -1185,45 +1168,16 @@ final class BinariesTest {
                     Tune.getWord(abs, Sndh.CORE_FIXED_AT),
                     "the workspace of a buffered core without the lookup, either ticks");
         }
-        assertEquals(measured, figures(fixed.substring(fixed.indexOf("In a buffered core"))),
-                "BINARIES.md 2.2: the ring's block, and the workspace of a buffered core");
-        assertEquals(List.of(frames.get(0), frames.get(1), slot),
-                figures(rowOf(binaries, "| 36 | 2 | in a buffered core without the lookup")),
-                "BINARIES.md 2.2: FRAME_MAX without the lookup");
-        assertEquals(List.of(frames.get(2), frames.get(3), frames.get(4), frames.get(5), slot),
-                figures(rowOf(binaries, "| 40 | 2 | in a buffered core with the lookup in")),
-                "BINARIES.md 2.2: FRAME_MAX with the lookup in");
-        assertEquals(RING_BLOCK, Objects.requireNonNull(PlayerTest.equates().get("BF_RING")),
-                "the ring's block before its two slots");
-        Matcher host = Pattern.compile("by the player's switches and ([\\d,]+) to ([\\d,]+) in a"
-                + " buffered core").matcher(binaries);
-        assertTrue(host.find(), "BINARIES.md 5.2 has no workspace of a buffered core");
-        List<Integer> workspaces = measured.subList(1, 1 + settings.length);
-        assertEquals(List.of(Collections.min(workspaces), Collections.max(workspaces)),
-                List.of(Integer.parseInt(host.group(1).replace(",", "")),
-                        Integer.parseInt(host.group(2).replace(",", ""))),
-                "BINARIES.md 5.2: the least and the most workspace of a buffered core");
-    }
-
-    /** The text of the row of a document that begins with head, its
-     *  lines joined. */
-    private static String rowOf(String text, String head) {
-        int at = text.indexOf(head);
-        assertTrue(at >= 0, "BINARIES.md has a row " + head);
-        int end = text.indexOf(" |", at + head.length());
-        return text.substring(at + head.length(), end);
-    }
-
-    /** The figures of a text, in order, each read with its commas, and a
-     *  section cited in parentheses left out. */
-    private static List<Integer> figures(String text) {
-        List<Integer> out = new ArrayList<>();
-        Matcher figure = Pattern.compile("\\d[\\d,]*\\d|\\d")
-                .matcher(text.replaceAll("\\([^)]*\\)", ""));
-        while (figure.find()) {
-            out.add(Integer.parseInt(figure.group().replace(",", "")));
+        assertEquals(measured.getFirst().longValue(), Figures.value(binaries, "Workspace block", "Ring block before slots", 0));
+        var names = List.of("Base", "Defer", "Map", "Map, absolute", "Defer and map", "Defer and map, absolute");
+        for (int i = 0; i < names.size(); i++) {
+            assertEquals(measured.get(i + 1).longValue(), Figures.value(binaries, "Switches", names.get(i), 1));
+            assertEquals(frames.get(i).longValue(), Figures.value(binaries, "Switches", names.get(i), 2));
         }
-        return out;
+        assertEquals(measured.get(7).longValue(), Figures.value(binaries, "Switches", "Monitor increment", 0));
+        assertEquals(measured.get(8).longValue(), Figures.value(binaries, "Switches", "Monitor increment", 1));
+        assertEquals(slot, Figures.value(binaries, "Switches", "Monitor increment", 2));
+        assertEquals(RING_BLOCK, Objects.requireNonNull(PlayerTest.equates().get("BF_RING")));
     }
 
     /**
@@ -1233,22 +1187,14 @@ final class BinariesTest {
      */
     @Test
     void aTwinWithCallbacksIsTheSizeTheDocumentReads() throws IOException {
-        String binaries = String.join(" ", Files.readString(Path.of("doc/BINARIES.md"))
-                .split("\\s+"));
-        Matcher sizes = Pattern.compile("`YMXR_sndh-cb\\.bin` is ([\\d,]+) bytes larger than"
-                + " `YMXR_sndh\\.bin`, and `YMXR_sndh-map-cb\\.bin` ([\\d,]+) bytes larger than"
-                + " `YMXR_sndh-map\\.bin`.*? ([\\d,]+) bytes less in `YMXR_sndh-map-cb\\.bin`")
-                .matcher(binaries);
-        assertTrue(sizes.find(), "BINARIES.md 2.1 has no size of the callbacks");
+        String binaries = Files.readString(Path.of("doc/BINARIES.md"));
         byte[] plain = Binaries.core(false, false, true, false, false);
         byte[] twin = Binaries.core(false, false, true, false, false, true);
         byte[] map = Binaries.core(false, false, true, false, true);
         byte[] mapTwin = Binaries.core(false, false, true, false, true, true);
-        assertEquals(Integer.parseInt(sizes.group(1).replace(",", "")),
-                twin.length - plain.length, "the bytes the callbacks add to the plain core");
-        assertEquals(Integer.parseInt(sizes.group(2).replace(",", "")),
-                mapTwin.length - map.length, "the bytes the callbacks add to the lookup core");
-        assertEquals(Integer.parseInt(sizes.group(3).replace(",", "")),
+        checkVariant(binaries, "cb", twin, plain);
+        checkVariant(binaries, "map-cb", mapTwin, map);
+        assertEquals(Figures.value(binaries, "Core file", "`YMXR_sndh-map-cb.bin`", 2),
                 (mapTwin.length - Tune.getWord(mapTwin, Sndh.CORE_HANDLERS_AT))
                         - (map.length - Tune.getWord(map, Sndh.CORE_HANDLERS_AT)),
                 "the reach the lookup core loses to the callbacks");

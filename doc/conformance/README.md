@@ -1,26 +1,28 @@
 # Check a tune reader
 
-**1.** The kit has 29 tunes in [tunes](tunes). Each `.ymxr` file
-has an unpacked `.rows` file. Across all reference records, the
-19,291 entries include each record's first line.
+**1.** Each [tune](tunes) has a `.ymxr` file and a `.rows` file.
+Counts include the first line of each record.
+
+| Kit | Tunes | Entries |
+|---|---:|---:|
+| Total | 29 | 19,291 |
 
 **2. Coverage.** Implement [SPEC.md](../SPEC.md) section 7 using
 that document and the [YMXS specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md).
 Record each frame's register writes and effect columns (R2.4).
 The record excludes ticks. Section 7 below describes the separate
-player check. See [the task](TASK.md) for line counts and
-[the sources](SOURCES.md) for coverage by tune.
+player check.
 
 **3. The files.**
 
 | file | what it is |
 |---|---|
-| `TASK.md` | the task an implementer receives, with the line count of each tune |
+| [TASK.md](TASK.md) | Instructions, version, rate, column count and lines per file |
 | `tunes/X.ymxr` | the tune file of tune `X` |
-| `tunes/X.rows` | the tune's table as DTX0 (DTX, SPEC.md 2.1): a 16-byte header, `R` at bytes 4 to 7, `C` at 8 and 9, 30 for a tune of version 9, 34 for one of version 10, 34 or 38 for one of version 11, 33 or 37 for one of version 15, and 30 for one of version 16, `RR` at 10 to 13 and `W` = 1 at 14, then `R` rows of `C` bytes; empty for `wrong-version` |
+| `tunes/X.rows` | DTX0 table (DTX, SPEC.md 2.1). See [layout](TASK.md). Empty for `wrong-version`. |
 | `X.jsonl` | the reference record of tune `X`, outside the kit: `MANIFEST.txt` records its sha256 and bytes |
 | `MANIFEST.txt` | `# sha256  bytes  file`, then a line each for `tunes/X.ymxr`, `tunes/X.rows` and `X.jsonl` of every tune |
-| `SOURCES.md` | a row a tune: its name, the dump or builder it comes from, the dump's title and author, the converter's flags, its bytes, the first 16 hexadecimal digits of its sha256, and what it reaches |
+| [SOURCES.md](SOURCES.md) | Inputs, credits, flags, byte counts, first 16 SHA256 digits and coverage |
 
 Eight `ym/test` dumps yield nine tunes. Six published dumps credit Jochen
 Hippel, Mad Max and Scavenger. One provides both `circus` and
@@ -28,15 +30,11 @@ Hippel, Mad Max and Scavenger. One provides both `circus` and
 music belongs to the composers. LICENSE excludes it. Use kit copies only
 for the exercise.
 
-| Origin or version | Tunes |
-|---|---|
-| Built columns | `four-timers`, `voices`, `envelope`, `counted`, `envelope-counted`, `deferred` |
-| 10 | `mapped` via `ymxs-to-ymxr` from YMXS, as for the later versions below |
-| 11 | `cut` from YMXS `doc/tunes/cut.json`, `cuts` from kit `cuts.json` |
-| 13 | `sync`, `sync-targets` (kit `sync.json` with identity and prescaler 10 on A and C), `sync-volume` |
-| 15 | `sync-even`, `sync-heads`, `sync-copies`, `sync-starts`, `sync-start-copies` |
-| 16 | `claims` from kit `claims.json` |
-| Invalid | `wrong-version` uses `chambers` with version $0011 |
+The built columns run from `four-timers` through `deferred` in
+[SOURCES.md](SOURCES.md). From `mapped` through `claims`, the kit
+uses the `ymxs-to-ymxr` schema. Inputs include YMXS `doc/tunes/cut.json`
+and the kit files `cuts.json`, `sync.json` (identity and prescaler 10
+on A and C for `sync-targets`) and `claims.json`.
 
 **4. Independent implementation.** Choose implementers unfamiliar
 with the three repositories and with implementations of YMXR, YMXS,
@@ -66,10 +64,25 @@ later 15-tune kit.
 <details>
 <summary>Ten historical runs and the resulting specification changes</summary>
 
-**5.1 The first run**, 2026-09-18. The 177-line `decode.py` matched all 13
-records including empty `wrong-version`. `READ.md` listed documents only.
-Of 18 notes, 7 marked *decides output* failed rule 3. Those 7 led to six
-clause changes.
+Each run used a new implementer and the preceding corrections.
+All records matched byte for byte, including empty `wrong-version`.
+The reported reading lists contained only documents. A nonzero
+*decides output* count failed rule 3.
+
+| Run | Date | Tunes | Notes | Decides output |
+|---|---|---:|---:|---:|
+| 1 | 2026-09-18 | 13 | 18 | 7 |
+| 2 | 2026-09-18 | 13 | 24 | 9 |
+| 3 | 2026-09-18 | 13 | 17 | 8 |
+| 4 | 2026-09-18 | 14 | 10 | 1 |
+| 5 | 2026-09-19 | 15 | 20 | 7 |
+| 6 | 2026-09-19 | 15 | 17 | 7 |
+| 7 | 2026-09-19 | 15 | 26 | 14 |
+| 8 | 2026-09-19 | 15 | 11 | 3 |
+| 9 | 2026-09-19 | 15 | 21 | 8 |
+| 10 | 2026-09-29 | 15 | 15 | 0 |
+
+**5.1** The 177-line `decode.py` led to six clause changes.
 
 - 4.1 step 1 read "a version other than 3" where 3.3.5 reads 3 and 4, so
   a reader following it wrote an empty record for both version 4 tunes,
@@ -91,13 +104,8 @@ clause changes.
 The seventh entry read 7.3's mask of a register's width as
 underspecified, where the clause defines it; that clause is.
 
-**5.2 The second run**, the same day, against the kit with the six
-clauses of 5.1 written into it and a fresh implementer. Every record byte
-for byte again, `READ.md` documents alone, and `NOTES.md` 24 entries with
-9 marked *decides output* - of a different kind from the first run's: 2
-are choices the documents leave open and 7 are readings the documents
-settle where two clauses are read together. None of the six clauses of
-5.1 was read wrong, which the rewording was for.
+**5.2** Two choices remained open. Seven required reading two clauses
+together. The reader applied all six corrections from 5.1.
 
 Three clauses changed for it.
 
@@ -115,12 +123,8 @@ Three clauses changed for it.
   the figure counts the lines or the frames of 7.4, which differ by the
   first line. It says the lines.
 
-**5.3 The third run**, the same day, against the kit with the clauses of
-5.1 and 5.2 in it and a third implementer. Every record byte for byte
-again, and `NOTES.md` 17 entries with 8 marked *decides output*. Every
-clause either earlier run wrote was read as it is. Two changed for
-it, both of them places where a second reading is in the document
-itself.
+**5.3** The reader applied the earlier corrections. Two clauses still
+allowed competing interpretations.
 
 - 7.2 fixed the rows of a source by row and left the order inside a row
   to inference, where 2.1.1 defines another order for the same bytes: a
@@ -136,14 +140,9 @@ the value the register keeps is reported, which 1.1.1 allows and 7.3
 reports through 4.4; the reading that passes is the one the clauses have,
 and they remain.
 
-**5.4 The fourth run**, the same day, against the kit at 14 tunes, with
-`counted` in it and a fourth implementer. Every record byte for byte,
-`wrong-version` included; `READ.md` named documents alone; and `NOTES.md`
-had 10 entries with 1 marked *decides output*, so the run failed rule 3
-on that one. Version 5, bit 31 of an index entry and the layout that puts
-a tune's DTX1 tables before its image were read as they are, and the
-reader reached the counted source of each of the six targets. Two clauses
-changed:
+**5.4** The kit added `counted`. The reader handled version 5, index
+bit 31, DTX1 tables before the image and counted sources on all six
+targets. Two clauses changed.
 
 - 7.3 defined `source` as the number the last row set the column to and
   then named two events that leave it as it is, neither of them a stop
@@ -157,13 +156,9 @@ changed:
   read the four bytes as one offset, since 3.1.6 keeps bit 31 at 0 there.
   The clause reads "whichever the version" now.
 
-**5.5 The fifth run**, 2026-09-19, against the kit at 15 tunes, with
-`envelope-counted` in it and a fifth implementer. Every record byte for
-byte, `wrong-version` included; `READ.md` named documents alone; and
-`NOTES.md` had 20 entries with 7 marked *decides output*, so the run
-failed rule 3 on those. Version 6, the counted source of several columns,
-and rule 2(f)'s bits 7 and 6 on a counted source of `setR7` were read as
-they are. Seven places changed:
+**5.5** The kit added `envelope-counted`. The reader handled version
+6, counted sources of several columns and bits 7 and 6 of counted
+`setR7` sources (rule 2(f)). Seven passages changed.
 
 - The Conventions read "an offset counts from the first byte of the file,
   and an offset *on a long* divides by 4", where "divides by 4" reads as
@@ -202,14 +197,9 @@ they are. Seven places changed:
 version and left a tune's table with RR above R unnamed, where 3.3.3
 defines that RR as the repeat row or R. It names both now.
 
-**5.6 The sixth run**, the same day, against the kit at 15 tunes with the
-clauses of 5.5 in it and a sixth implementer. Every record byte for byte,
-`wrong-version` included, with the line of 3.3.4 on a separate stream;
-`READ.md` named documents alone; and `NOTES.md` had 17 entries with 7
-marked *decides output*, so the run failed rule 3 on those. The seven
-lie where a rule is spread over clauses rather than where a clause is
-wrong: five of the seven cite section 7, and the reader read every one of
-them as the kit has it. Seven places changed:
+**5.6** The reader wrote the 3.3.4 line to a separate stream. All
+seven disputed rules spanned clauses. Five cited section 7. The
+reader applied all seven correctly. Seven passages changed.
 
 - 1.1.2's table reads as though the marking bit were the set bit of the
   column beside it, which 1.1.3 defines otherwise: three rows of
@@ -253,13 +243,9 @@ left which to the reader; the host names it.
 SPEC.md that the clauses above now define: it describes the tunes and
 leaves the rules to the documents.
 
-**5.7 The seventh run**, the same day, against the kit at 15 tunes with
-the clauses of 5.6 in it and a seventh implementer, whose `TASK.md` left
-the two rules 5.6 moved into SPEC.md to the documents. Every record byte
-for byte, `wrong-version` included; `READ.md` named documents alone; and
-`NOTES.md` had 26 entries with 14 marked *decides output*, so the run
-failed rule 3 on those. The run found the first outright contradiction
-since 5.1, and four more places changed:
+**5.7** `TASK.md` omitted the two rules moved into SPEC.md in 5.6.
+This run exposed the first contradiction since 5.1. Four other
+passages changed.
 
 - Rule 2(e) read "A source on `setEnvelope` is counted, so both its
   columns are whole bytes", and 2.1.3 read the same flat, while 2.1.4
@@ -292,11 +278,7 @@ three of its eleven read the DTX2 table, which `TASK.md` 3 replaces with
 the rows file: the conditions are a reader's with the table in front of
 it, and none of the three is present in a tune of the kit.
 
-**5.8 The eighth run**, the same day, against the kit at 15 tunes with
-the clauses of 5.7 in it and an eighth implementer. Every record byte for
-byte, `wrong-version` included; `READ.md` named documents alone; and
-`NOTES.md` had 11 entries with 3 marked *decides output*, where 5.7 had
-26 with 14. The three are the clauses 5.7 reworded and one it left:
+**5.8** Two disputed clauses changed in 5.7. One remained unchanged.
 
 - 7.3 read "`timer` and `place`, each `true` or `false`: bits 6 and 5 of
   the row's control column where the row sets it", which pairs the two
@@ -329,17 +311,12 @@ R9 and R10 while starting effects on those three registers, which rule
 1(a) forbids and 6.4 reports. The row is the tune's, as its early marker
 is; section 6 of this document and `TASK.md` 4 name both now.
 
-**5.9 The ninth run**, the same day, against the kit at 15 tunes with the
-clauses of 5.8 in it and a ninth implementer, who measured each reading
-rather than weighing it: every competing reading was run as a separate
-reader over the fifteen tunes and diffed against the record. Every record
-byte for byte, `wrong-version` included; `READ.md` named documents alone;
-and `NOTES.md` had 21 entries with 8 marked *decides output*, each with
-the lines the other reading moves - 10,966 for bit 7 of a column that
-fills its byte, 4,150 for the effects `e` names, 1,741 for a marking bit
-on an unset column, and 2 to 8 for the other five. Every one of the eight
-is a clause the documents settle, and the reader read each as it is;
-none of the three clauses 5.8 sent back was read wrong.
+**5.9** The implementer ran each alternative interpretation over
+the kit and compared records. Changed lines numbered 10,966 for bit
+7 of a full-byte column, 4,150 for the effects in `e`, 1,741 for a
+marking bit on an unset column and 2 to 8 for each of the other five
+cases. The reader applied all eight rules and all three corrections
+from 5.8.
 
 Five places changed, all where a rule is away from the clause that
 needs it:
@@ -361,12 +338,8 @@ needs it:
   that a reader reports the row it reads, and row 30 of `four-timers` is
   one.
 
-**5.10 The tenth run**, 2026-09-29, against the kit at 15 tunes with the
-clauses of 5.9 in it and a tenth implementer. The reader was 254 lines,
-and a second checker the implementer wrote from the tables of 1.1.2,
-1.1.3, 1.9.1 and 7.3 agreed with every entry. Every record byte for byte,
-`wrong-version` included; `READ.md` named documents alone; and `NOTES.md`
-had 15 entries, none marked *decides output*, so the run passes whole.
+**5.10** The 254-line reader passed. A second checker based on
+tables 1.1.2, 1.1.3, 1.9.1 and 7.3 agreed on every entry.
 
 Two clarifications left output unchanged.
 
@@ -378,68 +351,18 @@ Two clarifications left output unchanged.
 
 </details>
 
-**6. What each tune reaches.**
+<a id="mapped-transformations"></a>
 
-| tune | what it reaches |
-|---|---|
-| `chambers` | zero effects; R13 written once, with both envelope-period-0 bits beside it |
-| `circus` | four frames, fewer than the DTX3 table's period `P` of 30 rows (DTX, abi.md 1) |
-| `plays-once` | four frames whose `RR` is `R`: the frame after the last row reports -1 |
-| `turrican` | three drums on Timer D, each ending by its marker; `RR` at 160, a loop longer than the ring replayed at its exact rows; R13 rewritten |
-| `turrican-2` | a loop of one row from an odd `RR`, so a row of unset columns (SPEC.md 6, rule 6) is inserted before it and the loop's row is written twice, and the table packs at unit 2; six drums before it, the last stopped by a row |
-| `synergy` | nine SIDs on two timers at once, six of them named by both; the select changed with the source kept, and the count alone; a running source stopped by a row; a tone fine byte 0 with the coarse bit beside it; an odd row count, so a row of unset columns is appended at the end and the table packs at unit 2 |
-| `preempt` | a drum starting on the voice a SID runs on stops the SID first; R8 passed between them with its column unset, written by ticks alone |
-| `retune` | a one-row buzzer source on R13, restarted over a running timer with a new rate; select 7 |
-| `fine-zero` | a tone fine byte moving to 0 on each voice, with the coarse set bit set and with it clear; an odd row count, so a row of unset columns is appended at the end and the table packs at unit 2 |
-| `four-timers` | all four effects on Timers A, D, B and C at 60 Hz, and rows section 4 allows beyond those a conversion of a dump produces: a count or a select alone, bit 5 alone, bit 6 alone, a stop with the volume set, the same source again, a target set while running and read at the next start, a target other than a volume register, a drum closing on 5, its source with bit 7 set in nine rows before its last, outside SPEC.md 3.2 and reported as the table has it (SPEC.md 7), R13 set beside a buzzer, a source repeating to its row 2, values under a clear set bit, and a repeat row that sets R8, R9 and R10 while starting effects on those three registers, outside rule 1(a) and reported by SPEC.md 6.4 |
-| `voices` | the four kinds of target that write several registers, one an effect at 50 Hz, and the marker in a different column under each - the coarse nibble of a voice on Timer A and of a tone on Timer C, the noise period on Timer D, the envelope shape of a buzzer on Timer B; a source of several columns repeating to row 0, one repeating to a row above it, one that plays once and stops its timer at its marker, and a start over a running source of the same row count that leaves the place where it is |
-| `envelope` | `setEnvelope`, the one target whose marked register reads eight bits, so the marker's column is the envelope period's high byte, 0 to 127, and the column beside it a whole byte; a source of two columns repeating to a row above 0, one that plays once and stops its timer at its marker with 127 in a row of its marked column, a start that changes the source on a running timer, and the envelope shape set from column 13 while the period ticks |
-| `counted` | a counted source on each of the six targets whose register reads every bit of its byte - `setR0` and `setR4` on Timer A, `setR7` on Timer D, `setR11` on Timer B, `setR12` and `setR2` on Timer C - each with rows whose bit 7 is set, where a source the marker ends reads that bit as its end; an index entry whose bit 31 is 1 and whose bits 30 to 0 are the offset (SPEC.md 3.1.1); a square on R8 in the same file, which the marker ends, so a player reads the end of a source from its index entry rather than from the version word; a counted source of one row, one that plays once and stops its timer at its count, one repeating to a row above 0; a target set while an effect runs and read at the next start; a row that sets R12 as it stops the effect running on it |
-| `envelope-counted` | a counted source of two columns on `setEnvelope`, whose two registers read every bit of their byte, so its rows are whole bytes and a tick counts them; the high byte runs past 127, where a marked source of that target stops, and reaches 255, an envelope period of 65,323; one source repeating to a row above 0 and one that plays once and stops its timer at its count, a start that changes the source on a running timer, and the envelope shape set from column 13 while the period ticks |
-| `deferred` | deferred starts, bit 3 of the control column (SPEC.md 4.8), on Timer A and on Timer C, and bit 4 of the effects used: a fall after a loop, a source with the place at its number, bit 5 at 0, a deferred start a stop drops, and one on a stopped timer |
-| `mapped` | version 10 at 50 Hz; optional lookups, fades, deferred snapshots and kept mappings. See [Mapped transformations](#mapped-transformations). |
-| `cut` | version 11 at 50 Hz; a window of 16 rows over a triangle of 32, moved two rows a frame by a recut, then narrowed to 8 rows and to 4: the 34 columns of a tune that cuts a source and maps no value, its cut columns at 30 to 33 |
-| `cuts` | version 11 at 50 Hz; a cut that excludes its source's repeat row and one that includes it, a start under the whole table, a deferred start under a cut of a source that plays once, and a recut while it is pending |
-| `copy-from-frame` | version 12 at 50 Hz; copy from frame, source S and index entry 0, on `setR13` on Timer A from row 0 and on `setVoiceB` on Timer D from row 1, beside a square on R10 on Timer B: the rows set R13, R2 and R9 while copy from frame runs on them, and the record reports those writes as the frame's (SPEC.md 7.3); bit 7 of the effects used |
-| `sync` | version 13 at 50 Hz; bit 5 of each coarse column, the voices a row syncs, read on every row, a row that syncs a voice and leaves its period unset among them, and the record's `s` (SPEC.md 1.12, 7.3); copy from frame and a source on the periods of two voices, whose syncs the frame leaves to them, and a deferred start pending across rows that sync (4.4.1) |
-| `sync-targets` | version 13 at 50 Hz; `syncToneA`, `syncToneB` and `syncToneC`, targets 25 to 27, each tick a sync of its voice (SPEC.md 5.1): copy from frame on two of them and a source of two rows on the third, beside rows that sync at their frame |
-| `sync-volume` | version 13 at 50 Hz; a square on `syncToneA` under the identity, each tick a sync of voice A (SPEC.md 5.1), beside a sample on `setR8`, the volume of that voice, through a transformation, and a deferred start of the sample on `setR10` through another (SPEC.md 1.10): a target of a sync among effects that map a value, rule 2(k) |
-| `sync-even` | version 15 at 50 Hz; the sync length columns, read on every row, and the record's `lengths` (SPEC.md 1.12.2, 7.3): rows that sync each voice at their frame with sync lengths 1, 2, 3, 8, 11 and 16, to periods whose fine is 0 and other than 0, a square of four rows on `syncToneA` whose syncs rows set to lengths 2, 3 and 16, and a row that sets a voice's sync length without a sync |
-| `sync-heads` | version 15 at 50 Hz; copy from frame on `syncToneA` and on `syncToneC` and a source of four rows on `syncToneB`, each tick a sync of its voice (SPEC.md 5.1) with the sync length of the row or of the row before, 1, 2, 3, 8, 9 or 16, beside rows that set the fine of voice A and then of voice C to 0 and back |
-| `sync-copies` | version 15 at 50 Hz; copy from frame on `syncToneA`, which a deferred start of a drum on `setR8` replaces (SPEC.md 4.8), and on `syncToneC`, which a source of four rows replaces at the running row and copy from frame replaces again, beside a source of four rows on `syncToneB` whose timer and place a row resets while it runs (1.8.4); rows that set the periods of voices A and C while copy from frame runs on them, at sync lengths 1, 8 and 16 |
-| `sync-starts` | version 15 at 50 Hz; the sync at a start (SPEC.md 4.3 step 7): sources of three and four rows on `syncToneA` to `syncToneC` that start on an idle timer, one of them after a source that plays once has run out, starts and Retunes that reset a running timer, with and without its place, and a Retune that leaves it running, beside a square on `setR8` on Timer D, which shares Timer C's control register; the voices' sync lengths 1, 2, 3, 4, 8 and 16 at the starts |
-| `sync-start-copies` | version 15 at 50 Hz; the sync at a start of copy from frame on `syncToneA` and `syncToneC`, to the frame values after rows that set both registers of the voice's period, one of them or neither (SPEC.md 4.3 step 7); a source of four rows that replaces copy from frame and is replaced by it with the timer's reset, one on `syncToneB` on Timer D beside Timer C, and a sample through a transformation and a deferred start on Timer B; sync lengths 1, 3, 8 and 16 |
-| `claims` | version 16 at 50 Hz; the claim list, each entry performed at the end of a call after its last write, and the record's `claims` and `restores` (SPEC.md 3.6, 4.1.1, 7.3): Timer C claimed at rows 1 and 5 and restored at row 3; Timer D claimed and restored at the repeat row, its claim performed at the end of row 1's call and again at the end of the last row's call before each loop; and Timer A implicit, claimed at init |
-| `wrong-version` | the version word $0011: a reader produces an empty record |
+**6. Tune coverage.** See [cases by tune](SOURCES.md) and
+[the four timers in `mapped`](SOURCES.md#mapped-transformations).
 
-`SOURCES.md` records where each tune comes from and what it reaches in
-full.
+**7. Kit checks.**
 
-### Mapped transformations
-
-The schema writes `mapped` as version 10 at 50 Hz. Each timer checks a
-different lookup case:
-
-| timer | case |
-|---|---|
-| A | Fade on `setR8`: started through V15 and remapped every second row to V12, V9, V6, V3, V0, then identity. |
-| B | Square on `setR9` through V10; a fall through V5; a deferred square through V10. A remap to V12 changes the fall while the start is pending. A later start reuses kept V12 with its mapping column unset. |
-| C | Remap before the first start on `setToneC`, transforming its coarse nibble. The start reuses that mapping; after the repeat row a remap restores identity. |
-| D | Counted source on `setR10`: keys reach 255 through a transformation of 256 entries. It is remapped to a second table, then back after the repeat row. |
-
-The repeat row restarts A, B and C through their initial mappings and
-retunes D. D's record reports the kept mapping preserved through the
-wrap. The pending start on B retains its captured mapping independently
-of the later kept value (SPEC.md 1.10.3, 4.5).
-
-**7. How the kit is kept true.**
-
-1. `ConformanceTest` builds every tune from its `SOURCES.md` row under
-   `mvn test` and requires the `.ymxr`, the `.rows` and `MANIFEST.txt`
-   byte for byte; a difference fails the test. The test writes a tune or
-   rows file the kit lacks, and writes a `SOURCES.md` row or a
-   `MANIFEST.txt` that differs beside the kit as `SOURCES.generated.md`
-   or `MANIFEST.generated.txt`.
+1. `ConformanceTest` checks source metadata, headers and line counts.
+   Under `mvn test` it also rebuilds the tunes and compares the files
+   and manifest byte for byte. It writes missing tune and rows files
+   and saves differences in `SOURCES.generated.md` or
+   `MANIFEST.generated.txt`.
 2. The reference is the record of `bin/ymxr-trace` (SPEC.md 7).
 3. `68k/test/emu/test_ymxr.py -kit` plays every tune but `wrong-version`
    on the 68000 player and requires the player's frames, the rig's model

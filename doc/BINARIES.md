@@ -161,30 +161,30 @@ the list. An absent tag means an absent list.
 Q to Q + 8U + 1. Read Q from the tune file's long at 20 and U from the
 word at Q (SPEC.md 3.5.2).
 
-**1.2 Layout.**
+**1.2 Layout.** Numbers after field names identify bound versions.
 
-| offset | bytes | what it is |
-|---|---|---|
-| 0 | 4 | `YMXB` |
-| 4 | 2 | Bound layout `$0007`, `$0008`, `$0009`, `$000A` or `$000B` (1.1) |
-| 6 | 2 | Tune file frame rate in Hz |
-| 8 | 1 | Tune file effects byte |
-| 9 | 1 | `S`, the number of source tables (1.1) |
-| 10 | 2 | Copy bytes 10 and 11. Set byte 10 flags per 1.1. The player reads only these flags. In the tune file, bit 5 is clear, as are bits 7 and 6 through version 15, since the name begins within 8,192 bytes (SPEC.md 3.3). |
-| 12 | 4 | the state block's bytes, unsigned: the format block's field at +4 of the image the table is in |
-| 16 | 4 | where the image begins, signed: past the DTX1 tables in a bound tune written alone (1.3), and past the subtunes in an SNDH file (3.1) |
-| 20 | 4 | where this tune's table is, from the image's first byte, unsigned: the format block's field at +8 for an image of one table, and the offset the packager reports for the table in an image of several (1.4) |
-| 24 | 4`S` | the source index, in versions 7 to 9: for source 1 to `S`, a long, bits 30 to 0 where its DTX1 table begins, unsigned, and bit 31 the mark of a counted source (SPEC.md 3.1.6) |
-| 24 | 4 | in version 10, where the transformation block begins, signed: past the image in a bound tune written alone (1.3), and past the images in an SNDH file (3.1) |
-| 24 | 4 | in version 11, where bit 5 of the effects used is 1, where the transformation block begins, as in version 10; 0 where bit 5 is 0 |
-| 28 | 4`S` | in version 10, the source index, as at 24 in versions 7 to 9 |
-| 28 | 4 | in version 11, where the cut index begins, signed: past the source index (1.3) |
-| 32 | 4`S` | in version 11, the source index, as at 24 in versions 7 to 9 |
-| | | where bit 5 of byte 10 is set, the claim list (1.1), on a long |
-| | | in version 11, the cut index (1.1), on a long |
-| | | the DTX1 tables, source 1 to `S`, each on a long, byte for byte the tune file's |
-| | | the image, on a long, in a bound tune written alone |
-| | | in version 10, and in version 11 where bit 5 is 1, the transformation block and its list (1.1), on a long, in a bound tune written alone |
+| Bound field | offset | bytes | what it is |
+|---|---|---|---|
+| Magic | 0 | 4 | `YMXB` |
+| Version | 4 | 2 | `$0007`, `$0008`, `$0009`, `$000A`, `$000B` (1.1) |
+| Rate | 6 | 2 | Frame rate in Hz from the tune file |
+| Effects | 8 | 1 | Effects byte from the tune file |
+| Sources | 9 | 1 | `S`, the number of source tables (1.1) |
+| Flags | 10 | 2 | Copy bytes 10 and 11. Set byte 10 flags per 1.1. The player reads only these flags. In the tune file, bit 5 is clear, as are bits 7 and 6 through version 15, since the name begins within 8,192 bytes (SPEC.md 3.3). |
+| State | 12 | 4 | Unsigned state size in bytes, from image format block +4 |
+| Image | 16 | 4 | Signed image offset after DTX1 tables (1.3) or SNDH subtunes (3.1) |
+| Table | 20 | 4 | Unsigned offset from image start. Use format block +8 for one table or the packager offset for several (1.4). |
+| Index 7 to 9 | 24 | 4`S` | Source index, one long per source 1 to `S`. Bits 30 to 0 are the unsigned DTX1 offset. Bit 31 marks a counted source (SPEC.md 3.1.6). |
+| Map 10 | 24 | 4 | Signed transformation block offset after the image (1.3) or SNDH images (3.1) |
+| Map 11 | 24 | 4 | As in version 10 if effects bit 5 is set, otherwise 0 |
+| Index 10 | 28 | 4`S` | Source index as in versions 7 to 9 |
+| Cuts 11 | 28 | 4 | Signed cut index offset after the source index (1.3) |
+| Index 11 | 32 | 4`S` | Source index as in versions 7 to 9 |
+| Claims | | | where bit 5 of byte 10 is set, the claim list (1.1), on a long |
+| Cut index | | | in version 11, the cut index (1.1), on a long |
+| Source tables | | | the DTX1 tables, source 1 to `S`, each on a long, byte for byte the tune file's |
+| Table image | | | the image, on a long, in a bound tune written alone |
+| Transformations | | | in version 10, and in version 11 where bit 5 is 1, the transformation block and its list (1.1), on a long, in a bound tune written alone |
 
 Place source tables before the image to keep them within the 32,767-byte
 displacement range (5.5). Transformation blocks follow the image. Frames
@@ -283,50 +283,46 @@ by name and checks its flags word (2.3, 2.10).
 | `YMXR_sndh-lean-abs.bin` | that row and the lean tick | 2 |
 | `YMXR_sndh-perf-lean-abs.bin` | that row and the two above | 3 |
 
-Each of the eight has a twin with `-defer` before `.bin`, assembled with
-the deferred start in, `YMXR_DEFER=1`, whose flags word is the eight's
-plus 8: `YMXR_sndh-defer.bin` reads 12. Init of a core without it
-reports -1 for a tune whose effects byte sets bit 4 (SPEC.md 3.3), and a
-core with it is 4,962 bytes larger.
+Append suffixes in this order before `.bin`. Add the flag for each
+suffix (2.3). The eight base cores yield 16 with the deferred variants,
+32 with lookup variants and 64 with callbacks. Only the 32 without
+lean ticks also have buffered variants.
 
-Each of the sixteen has a twin with `-map` before `.bin`, assembled with
-optional lookup support, `YMXR_MAP=1` (SPEC.md 1.10, 1.11). Its flags word
-is the original plus 16: `YMXR_sndh-map.bin` reads 20, and
-`YMXR_sndh-defer-map.bin` 28. A core with it reads bound tunes to version
-11 and every other core to version 9 (2.2), so init of a core without it
-reports -1 for a tune of version 10, whose effects byte sets bit 5, of
-version 11, whose effects byte sets bit 6, and of a tune whose effects
-byte sets bit 7, which copies from frame (SPEC.md 3.3);
-`YMXR_sndh-map.bin` is 19,184 bytes larger than `YMXR_sndh.bin`. The field
-at 26 of a core with the lookup in is the offset of the first byte of its
-handlers, the head of a handler of a target of a sync where the core has
-one: every byte from there to the core's end is a handler, an installer or
-padding. The padding puts every lookup handler's page displacement on its
-effect's offset modulo 256. With deferred starts, a second bank copies
-every handler but those of a target of a sync, and begins a multiple of
+| Suffix | Flag | Feature |
+|---|---:|---|
+| `-defer` | 8 | Deferred start |
+| `-map` | 16 | Lookup, cuts and copy from frame |
+| `-cb` | 64 | Callbacks (2.11) |
+| `-buf` | 128 | Ring (2.12) |
+
+Each byte increase is relative to the file with the final suffix
+removed. The reach loss counts the four bytes after each handler end
+in the lookup core. A dash marks an unlisted figure.
+
+| Core file | Flags | Extra bytes | Reach lost in bytes |
+|---|---:|---:|---:|
+| `YMXR_sndh-defer.bin` | 12 | 4,962 | - |
+| `YMXR_sndh-map.bin` | 20 | 19,184 | - |
+| `YMXR_sndh-defer-map.bin` | 28 | - | - |
+| `YMXR_sndh-cb.bin` | 68 | 638 | - |
+| `YMXR_sndh-map-cb.bin` | 84 | 924 | 512 |
+| `YMXR_sndh-buf.bin` | 132 | 6,068 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 19,586 | - |
+| `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
+
+Init reports -1 if a required feature is absent (2.3). Without
+callbacks, each handler ends in `rte` and init ignores `d1.l` and
+`d2.l`. For buffered output the tool links the core for the set.
+Use `-carried` for the whole core (LINKER.md).
+
+In a lookup core the handlers start at the offset in field 26. Sync
+handlers come first if present. Only handlers, installers and padding
+follow within the core. Padding aligns each lookup handler's page
+displacement with its effect's offset modulo 256. With deferred
+starts, a second bank copies each non-sync handler. It starts a multiple of
 256 bytes past the first handler it copies. The frame's routines come
 before the first handler, and so do the installers in a buffered core.
 The page area and the fallbacks of 5.6 follow the core's last byte (3.1).
-
-Each of the thirty-two has a twin with `-cb` before `.bin`, assembled with
-callbacks, `YMXR_CALLBACKS=1` (2.11). Its flags word is the original plus
-64: `YMXR_sndh-cb.bin` reads 68, and `YMXR_sndh-map-cb.bin` 84. Init of a
-core without them leaves every handler ending in `rte` and does not read
-`d1.l` or `d2.l`. `YMXR_sndh-cb.bin` is 638 bytes larger than
-`YMXR_sndh.bin`, and `YMXR_sndh-map-cb.bin` 924 bytes larger than
-`YMXR_sndh-map.bin`. The four bytes after each end are among the handlers
-of a core with the lookup in, so its twin leaves less reach past its last
-byte to the sources and the page area: 512 bytes less in
-`YMXR_sndh-map-cb.bin`.
-
-Thirty-two of the sixty-four, those without the lean tick, have a twin
-with `-buf` before `.bin`, assembled with the ring, `YMXR_BUFFERED=1`
-(2.12). Its flags word is the original plus 128: `YMXR_sndh-buf.bin`
-reads 132, and `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217.
-`YMXR_sndh-buf.bin` is 6,068 bytes larger than `YMXR_sndh.bin`, and
-`YMXR_sndh-defer-map-buf.bin` 19,586 bytes larger than
-`YMXR_sndh-defer-map.bin`. A tool writes a buffered core linked for the
-set, or with `-carried` the whole core (LINKER.md).
 
 Every core reads the claim list of a bound tune (1.5 step 7) and performs
 its entries (SPEC.md 4.1.1): it claims each implicit timer at init and
@@ -349,23 +345,37 @@ sets effects bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 
 **2.2 Layout**, from the core's first byte:
 
-| offset | bytes | what it is |
-|---|---|---|
-| 0 | 4 | `bra.w` to init (2.7): the entry an SNDH file's triple reaches |
-| 4 | 4 | `bra.w` to exit (2.8) |
-| 8 | 4 | `bra.w` to play (2.9) |
-| 12 | 4 | `YMXS` |
-| 16 | 2 | the descriptor's version, 1 |
-| 18 | 2 | the highest bound tune version this core reads: 9, and 11 with the lookup in (2.1) |
-| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,616, 3,944 with the deferred start in, 4,892 with the lookup in, 5,036 with the lookup in and ticks that read an absolute address, 5,788 with the deferred start and the lookup in, and 5,980 with those and ticks that read an absolute address. With the raster monitor in, each is 52 bytes more, and 68 more in a buffered core |
-| 22 | 2 | flags, the word of 2.3 |
-| 24 | 2 | where the core's state byte is (2.4) |
-| 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in and in a buffered core, unsigned, and 0 in every other core |
-| 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
-| 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
-| 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
-| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of the largest slot of the ring (2.12): 602, and 634 with the deferred start in; 8 more with the raster monitor in |
-| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,126, 1,198 with ticks that read an absolute address, 1,422 with the deferred start in, and 1,518 with the deferred start in and ticks that read an absolute address; 8 more with the raster monitor in |
+| Core field | offset | bytes | what it is |
+|---|---|---|---|
+| Init | 0 | 4 | `bra.w` to init (2.7): the entry an SNDH file's triple reaches |
+| Exit | 4 | 4 | `bra.w` to exit (2.8) |
+| Play | 8 | 4 | `bra.w` to play (2.9) |
+| Magic | 12 | 4 | `YMXS` |
+| Version | 16 | 2 | 1 |
+| Maximum version | 18 | 2 | 9 by default, 11 with lookup (2.1) |
+| `YMXR_FIXED` | 20 | 2 | Bytes before the state block (table below) |
+| Flags | 22 | 2 | See 2.3 |
+| State | 24 | 2 | State byte offset (2.4) |
+| Handlers | 26 | 2 | Unsigned offset to the first handler for lookup or buffered cores, otherwise 0. Measure source and page reach from here (2.1, 5.6). |
+| Subtunes | 28 | 4 | Subtune table offset (2.5) |
+| Workspace | 32 | 4 | Workspace offset (2.6) |
+| Pages | 36 | 4 | Lookup only. Page area offset (3.1), 0 if all page lists are empty. |
+| Frame | 36 | 2 | `FRAME_MAX` in a buffered core without lookup (2.12) |
+| Frame with lookup | 40 | 2 | `FRAME_MAX` in a buffered core with lookup (2.12) |
+
+The tool patches the subtune, workspace and page offsets from zero.
+Workspace sizes in bytes. Use the same row for either addressing mode
+unless an absolute row follows. Add the monitor row once if enabled.
+
+| Switches | Fixed | Buffered fixed | Buffered `FRAME_MAX` |
+|---|---:|---:|---:|
+| Base | 2,196 | 3,616 | 602 |
+| Defer | 2,372 | 3,944 | 634 |
+| Map | 2,344 | 4,892 | 1,126 |
+| Map, absolute | 2,344 | 5,036 | 1,198 |
+| Defer and map | 2,520 | 5,788 | 1,422 |
+| Defer and map, absolute | 2,520 | 5,980 | 1,518 |
+| Monitor increment | 52 | 68 | 8 |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
 12 to 37 in a buffered core, and 12 to 41 in a buffered core with the
@@ -374,16 +384,16 @@ even.
 
 **2.3 The flags word:**
 
-| bit | set where the core was assembled with | which the host then provides |
-|---|---|---|
-| 0 | the player's raster monitor (`YMXR_PERF=1`): play and each tick handler write the background colour register as performance.md defines | a screen on which those writes are read |
-| 1 | the lean tick (`YMXR_AEOI=1`, which the player's source requires with `YMXR_NEST=0`; performance.md): a tick keeps the interrupt level it entered at, and the MFP runs in automatic end-of-interrupt mode from init to stop, bit 3 of its vector register cleared at init and restored at stop | handlers of the host's MFP interrupts that run whole at the level they enter at, with the in-service bit clear; and the vector register left as the player set it between init and stop (5.2) |
-| 2 | the row read through the program counter (performance.md), which the player reads where `YMXR_PCREL` is 1, its default: a tick reads its row through a signed word displacement from the instruction that reads it, 12 cycles less a tick that writes a row | a file whose bound tunes and sources end within 32,767 bytes of the core's first byte plus its field at 26 (2.1), which the tool that writes it reads (2.10, 5.5) |
-| 3 | the deferred start (`YMXR_DEFER=1`, performance.md): the frame arms the start of SPEC.md 4.8, and the tick that reads the running source's last row performs it | this core under a tune whose effects byte sets bit 4, which init of a core with bit 3 clear reports -1 for (1.5) |
-| 4 | the lookup (`YMXR_MAP=1`, SPEC.md 1.10, 1.11, 3.1.7): the player reads bound tunes to version 11, a tick of a source through a transformation writes the transformation's entry for the source's key, a start and a recut run a source under a cut, and a start runs copy from frame | this core under a tune whose effects byte sets bit 5, 6 or 7, a tune of version 10, 11 or 12, which init of a core with bit 4 clear reports -1 for (1.5) |
-| 5 | 0 in every core of this release; set in a core of release 0.26.0 assembled with lazy claims (`YMXR_LAZY=1`, lazy.md), which claims the timer of each effect at the end of the call before the first row that runs the effect, keeps the timer's vector, control register, enable register and mask register at the claim, and restores them at stop | under a core of release 0.26.0, each timer of the claims byte left as the player sets it from its claim to exit |
-| 6 | callbacks (`YMXR_CALLBACKS=1`, 2.11): each path of a timer handler ends in an `rte` and four bytes after it, and init reads the callbacks of 2.7 | a callback that ends in `rte` and keeps every register it writes, where init is called with the callbacks |
-| 7 | the ring (`YMXR_BUFFERED=1`, 2.12): an advance runs the frame procedure ahead of play into the slots of a ring, and play runs one slot; init returns the advance's address in `a0` | the ring's header and bytes from init to exit, where init is called with a ring, and calls of the advance outside play |
+| Core flag | bit | set where the core was assembled with | which the host then provides |
+|---|---|---|---|
+| Monitor | 0 | the player's raster monitor (`YMXR_PERF=1`): play and each tick handler write the background colour register as performance.md defines | a screen on which those writes are read |
+| Lean | 1 | the lean tick (`YMXR_AEOI=1`, which the player's source requires with `YMXR_NEST=0`; performance.md): a tick keeps the interrupt level it entered at, and the MFP runs in automatic end-of-interrupt mode from init to stop, bit 3 of its vector register cleared at init and restored at stop | handlers of the host's MFP interrupts that run whole at the level they enter at, with the in-service bit clear; and the vector register left as the player set it between init and stop (5.2) |
+| PC-relative | 2 | the row read through the program counter (performance.md), which the player reads where `YMXR_PCREL` is 1, its default: a tick reads its row through a signed word displacement from the instruction that reads it, 12 cycles less a tick that writes a row | a file whose bound tunes and sources end within 32,767 bytes of the core's first byte plus its field at 26 (2.1), which the tool that writes it reads (2.10, 5.5) |
+| Defer | 3 | the deferred start (`YMXR_DEFER=1`, performance.md): the frame arms the start of SPEC.md 4.8, and the tick that reads the running source's last row performs it | this core under a tune whose effects byte sets bit 4, which init of a core with bit 3 clear reports -1 for (1.5) |
+| Map | 4 | the lookup (`YMXR_MAP=1`, SPEC.md 1.10, 1.11, 3.1.7): the player reads bound tunes to version 11, a tick of a source through a transformation writes the transformation's entry for the source's key, a start and a recut run a source under a cut, and a start runs copy from frame | this core under a tune whose effects byte sets bit 5, 6 or 7, a tune of version 10, 11 or 12, which init of a core with bit 4 clear reports -1 for (1.5) |
+| Lazy | 5 | 0 in every core of this release; set in a core of release 0.26.0 assembled with lazy claims (`YMXR_LAZY=1`, lazy.md), which claims the timer of each effect at the end of the call before the first row that runs the effect, keeps the timer's vector, control register, enable register and mask register at the claim, and restores them at stop | under a core of release 0.26.0, each timer of the claims byte left as the player sets it from its claim to exit |
+| Callbacks | 6 | callbacks (`YMXR_CALLBACKS=1`, 2.11): each path of a timer handler ends in an `rte` and four bytes after it, and init reads the callbacks of 2.7 | a callback that ends in `rte` and keeps every register it writes, where init is called with the callbacks |
+| Ring | 7 | the ring (`YMXR_BUFFERED=1`, 2.12): an advance runs the frame procedure ahead of play into the slots of a ring, and play runs one slot; init returns the advance's address in `a0` | the ring's header and bytes from init to exit, where init is called with a ring, and calls of the advance outside play |
 
 **2.4 The state byte** is at the offset stored at 24. Bit 0 marks
 playback from init step 8 to exit step 1. Play sets bit 1 when the
@@ -520,7 +530,7 @@ and the ring's bytes, which the host provides and keeps from init to exit:
 | 13 | 3 | 0 |
 | 16 | 4 | L, the time from one play call to the next in MFP cycles, a whole number |
 | 20 | 2 | L's fraction, in 1/65,536 of an MFP cycle |
-| 22 | 2 | G, in MFP cycles, 0 to 32,767, and below 31 times the shortest period of the tune's timers |
+| 22 | 2 | G in MFP cycles (limits below) |
 
 The host writes the address, the bytes, L and G before init; init writes
 0 to bytes 8 to 15. L and its fraction both 0 are L0, 2,457,600 MFP
@@ -533,25 +543,25 @@ A slot is S bytes, at the ring's first byte plus a multiple of S. Init
 computes S, the bytes of the subtune's largest frame, from bytes 8 and
 10 of its bound tune (1.1) and G:
 
-1. S is 40, plus the longest path of an effect for each of bits 0 to 3
-   of byte 8 that is set, an effect the tune runs: the word of the table
-   below in the core's column and row i, i bits 4 to 6 of byte 8, plus 8
-   where bit 7 of byte 10 is set.
-2. Where bit 7 of byte 10 is set, a tune that syncs a voice, S is 78
-   more, and where bit 5 is set, a claim list, 52 more.
-3. In a core with the lookup in, where bit 7 of byte 8 is set, copy
-   from frame, S is 244 more.
-4. Where G is other than 0, S is 48 more.
-5. S is 42 at least, the slot of the end of the tune.
-6. In a core with the raster monitor in, S is 8 more.
+Start with the frame. For each set bit 0 to 3 of byte 8, add the
+longest path from row i of the second table. Read i from bits 6 to 4
+of byte 8 and add 8 to i if bit 7 of byte 10 is set. Apply the other
+rows in order, including the minimum before the monitor increment.
 
-The columns are the core without the lookup, either ticks; the same
-with the deferred start in; the core with the lookup in and ticks that
-read a row through the program counter; the same with ticks that read
-an absolute address; the core with the deferred start and the lookup
-in, ticks through the program counter; and the same with ticks that
-read an absolute address. The raster monitor and callbacks leave the
-words of this table as they are.
+| Slot component | Bytes | Operation |
+|---|---:|---|
+| Frame | 40 | Start |
+| Sync | 78 | Add for byte 10 bit 7 |
+| Claims | 52 | Add for byte 10 bit 5 |
+| Copy from frame | 244 | Add for byte 8 bit 7 with lookup |
+| Near event | 48 | Add if G is nonzero |
+| End | 42 | Raise S to at least this size |
+| Raster monitor | 8 | Add if enabled |
+
+Without lookup either tick mode uses the same path lengths. With
+lookup use the absolute column for absolute addressing and the other
+column for PC-relative ticks. Callbacks and the monitor leave these
+lengths unchanged.
 
 | i | without the lookup | the deferred start | the lookup | the lookup, absolute | both | both, absolute |
 |---|---|---|---|---|---|---|
@@ -587,8 +597,12 @@ The slot's fields:
 | 36 | 2 | the index of the slot after it; the last slot's is 0 |
 | 38 | | the frame's code, which ends `jmp (a5)` |
 
-With the raster monitor in, the code is at 46, and the 8 bytes at 38 are
-the ticks of the frame, a word an effect in eighths of a tick.
+| Monitor field | Offset | Bytes |
+|---|---:|---:|
+| Frame ticks | 38 | 8 |
+| Code | 46 | Variable |
+
+The monitor stores one word per effect in eighths of a tick.
 
 Play runs the code with `a0` the workspace, `a3` the slot, `a4` an
 address of the player through which the code calls the player's
@@ -648,16 +662,25 @@ performed the event, play performs it, up to G MFP cycles early, and a
 switch performed so aims the timer's vector at a routine of the core
 until the timer's tick, which makes the installer's writes.
 
-To perform the event, play runs the ticks from the call to the event, 31
-at most. With a 32nd, the event's writes of the timer are left out, and
-past it the event is left to a later tick of the timer. For a call L
-after the one before it the ticks are G / T, rounded down, plus 1, where T
-is the timer's period in MFP cycles, the prescaler times the count. So G
-is below 31 times the shortest T of the tune. The G a tool writes (4.11)
-is below that limit: 102 at each period of the MFP, and 506 at a T of 17
-or more. A T of 16 is 52 cycles of the 68000, fewer than the 64 of an
-interrupt's entry and `rte`, so the core without the ring loses ticks
-there as well.
+For calls L apart, play runs floor(G / T) + 1 ticks up to the
+event. T is the prescaler times the count in MFP cycles. On the first
+excess tick skip the timer writes. Beyond it defer the event to a
+later timer tick.
+
+| Event limit | Value |
+|---|---:|
+| Maximum ticks | 31 |
+| First excess tick | 32 |
+| G range (MFP cycles) | 0 to 32,767 |
+| G upper bound, exclusive (multiples of shortest T) | 31 |
+| G for effects (4.11), any T | 102 |
+| G for sync (4.11) | 506 |
+| Minimum T for sync G | 17 |
+| T below that limit | 16 |
+| 68000 cycles at that T | 52 |
+| Interrupt entry and `rte` (68000 cycles) | 64 |
+
+Below that limit even an unbuffered core loses ticks.
 
 A host that writes a value byte of the block of the slot at the read
 index before the play call makes play write that value to the chip
@@ -816,33 +839,34 @@ as for a file of one rate (5.4).
 puts it in front of an SNDH file and patches its descriptor (4.4), and
 the SNDH file begins at the byte after the stub's last.
 
-**4.2 Layout**, from the stub's first byte:
+**4.2 Layout.** Count offsets from the first stub byte. The tool
+patches the fields from offset 10 onwards.
 
-| offset | bytes | what it is |
-|---|---|---|
-| 0 | 4 | `bra.w` to the program (4.6) |
-| 4 | 4 | `YMXT` |
-| 8 | 2 | the descriptor's version, 6 for one rate or 5 for a mixed-rate file |
-| 10 | 2 | the subtunes: patched from the `##` tag |
-| 12 | 2 | flags: patched; the word of 4.3 |
-| 14 | 2 | the callback rate in Hz, patched from the clock tag |
-| 16 | 4 | the rows to play: patched; 0 plays until a key stops it. The program counts the rows left here (4.8) |
-| 20 | 4 | the core's offset from the SNDH file's first byte: patched |
-| 24 | 2 | the prescaler: patched; the frame timer's, 1 to 7, the divisors 4, 10, 16, 50, 64, 100 and 200 (SPEC.md 1.9.2) |
-| 26 | 2 | the timer's count: patched; 1 to 255, or 0 for the 256 the MFP counts |
-| 28 | 2 | the timer's rate, `ticks`: patched; a multiple of the callback rate, which a row is counted against (4.8, 4.10) |
-| 30 | 4 | the ring's bytes: patched where bit 3 of the flags is set (4.11), 0 otherwise |
-| 34 | 4 | the frame's length from the frame timer in MFP cycles: patched where bit 3 of the flags is set and the version is 6 (4.10), 0 otherwise |
+| Stub field | offset | bytes | what it is |
+|---|---|---|---|
+| Entry | 0 | 4 | `bra.w` to the program (4.6) |
+| Magic | 4 | 4 | `YMXT` |
+| Version | 8 | 2 | 6 for one rate, 5 for mixed rates |
+| Subtunes | 10 | 2 | Count from the `##` tag |
+| Flags | 12 | 2 | See 4.3 |
+| Rate | 14 | 2 | Callback rate in Hz from the clock tag |
+| Rows | 16 | 4 | Rows remaining (4.8). Set 0 to play until a key press. |
+| Core | 20 | 4 | Offset from the first SNDH byte |
+| Prescaler | 24 | 2 | Frame timer codes 1 to 7 select divisors 4, 10, 16, 50, 64, 100 and 200 (SPEC.md 1.9.2) |
+| Count | 26 | 2 | Timer count 1 to 255, or 0 for 256 |
+| Ticks | 28 | 2 | Timer rate `ticks`, a multiple of the callback rate for counting rows (4.8, 4.10) |
+| Ring | 30 | 4 | Ring bytes if flags bit 3 is set (4.11), otherwise 0 |
+| Frame length | 34 | 4 | Frame timer length in MFP cycles if flags bit 3 is set and version is 6 (4.10), otherwise 0 |
 
 **4.3 The flags word:**
 
-| bit | set by the tool where | the stub then |
-|---|---|---|
-| 0 | this version writes 0 | reads it as 0: the screen is cleared on every run (4.6 step 1) |
-| 1 | the VBL is asked for, the `FLAG` letters contain both `c` and `d`, or the clock is left to the file, its clock tag is `!V` and Timer C is free or bit 0 of the core's flags word is set, the raster monitor (2.3); the rate is 50 Hz | plays from the VBL on a colour display at 50 Hz, and on another prints the display it needs and ends (4.6 step 1) |
-| 2 | `-pal` is passed, or the clock is left to the file and the `FLAG` letters contain `c`; the rate is 50 Hz and bit 1 is clear | reads the display at each start: plays from the VBL on a colour display at 50 Hz, and from the frame timer on another (4.7 step 4) |
-| 3 | the file's core is buffered (2.12) | fills a ring of the bytes at 30 through the core's advance (4.11) |
-| 4 | the `FLAG` letters contain `c` and bit 1 is clear | uses Timer D as the *frame timer*, and Timer C where the bit is clear: it plays from that timer where bits 1 and 2 are clear, and on the displays of bit 2 other than colour at 50 Hz |
+| Stub flag | bit | set by the tool where | the stub then |
+|---|---|---|---|
+| Reserved | 0 | this version writes 0 | reads it as 0: the screen is cleared on every run (4.6 step 1) |
+| VBL | 1 | the VBL is asked for, the `FLAG` letters contain both `c` and `d`, or the clock is left to the file, its clock tag is `!V` and Timer C is free or bit 0 of the core's flags word is set, the raster monitor (2.3); the rate is 50 Hz | plays from the VBL on a colour display at 50 Hz, and on another prints the display it needs and ends (4.6 step 1) |
+| PAL | 2 | `-pal` is passed, or the clock is left to the file and the `FLAG` letters contain `c`; the rate is 50 Hz and bit 1 is clear | reads the display at each start: plays from the VBL on a colour display at 50 Hz, and from the frame timer on another (4.7 step 4) |
+| Fill | 3 | the file's core is buffered (2.12) | fills a ring of the bytes at 30 through the core's advance (4.11) |
+| Timer D | 4 | the `FLAG` letters contain `c` and bit 1 is clear | uses Timer D as the *frame timer*, and Timer C where the bit is clear: it plays from that timer where bits 1 and 2 are clear, and on the displays of bit 2 other than colour at 50 Hz |
 
 A program plays from a clock of the tune's rate alone: the VBL where the
 rate is 50 Hz and the display is a colour display at 50 Hz, and a timer
@@ -1072,13 +1096,23 @@ the field at 26 as the MFP reads it, 0 for 256, and `ticks`, kR, in the
 field at 28. With bit 3 of the flags set, the field at 34 is the frame's
 length, k d n.
 
-A row then lands every k ticks, and the accumulator of 4.8 returns to
-zero: R = 50 is 150 ticks a second and a row every third, R = 60 is 240
-and a row every fourth, and R = 200 is 200 and a row a tick. These frames
-are exact, 49,152 MFP cycles at 50 Hz. The MFP counts no multiple of 88 up
-to 400: R = 88 is the divisor 64, the count 218 and a row every second
-tick, a frame of 27,904 MFP cycles and 88.07 rows a second. At each rate
-of 1 to 400 the frame is within 0.41% of 2,457,600 / R.
+Each row spans k ticks and returns the accumulator to zero (4.8).
+At 50 Hz the frame lasts 49,152 MFP cycles. The first table lists
+exact rates. At 88 Hz the MFP cannot count an exact multiple up to 400.
+
+| R (Hz) | Timer Hz | k |
+|---|---:|---:|
+| 50 | 150 | 3 |
+| 60 | 240 | 4 |
+| 200 | 200 | 1 |
+
+| Approximate R (Hz) | Divisor | Count | k | MFP cycles | Rows per second |
+|---|---:|---:|---:|---:|---:|
+| 88 | 64 | 218 | 2 | 27,904 | 88.07 |
+
+| Rate range (Hz) | Maximum deviation from 2,457,600 / R |
+|---|---:|
+| 1 to 400 | 0.41% |
 
 **4.11 The ring.** On a file of a buffered core the tool sets bit 3 of the
 flags, with `-fill` or without it. The ring of 2.12 is the program's BSS:
@@ -1123,10 +1157,9 @@ A call clobbers `d0` to `d5` and `a0` to `a5` and keeps `d6`, `d7` and
 `a6`. Init reads row 0; each play writes the row the call before it read
 and then reads the next.
 
-**5.2 What a host provides.** The workspace: `YMXR_FIXED` bytes, 2,196 to
-2,520 by the player's switches and 3,616 to 5,980 in a buffered core,
-and 52 and 68 more with the raster monitor in (2.2), then the bound
-tune's field at 12 bytes, on a long.
+**5.2 What a host provides.** Align the workspace on a long.
+Reserve `YMXR_FIXED` bytes (2.2), then the number of bytes at
+offset 12 of the bound tune.
 
 **Host duties.**
 
@@ -1142,9 +1175,14 @@ tune's field at 12 bytes, on a long.
 - Call play once per frame at the rate in bound field 6. Call stop
   before reusing a workspace for init.
 
-The last 60 bytes of `YMXR_FIXED` are the claims block, which init writes
-0 before it reads the claim list; in a buffered core the 60 bytes before
-the ring's block, the last 56 + 2 `FRAME_MAX` bytes (2.2):
+Init clears the claims block before reading the claim list. The
+blocks below end at `YMXR_FIXED`, in order from top to bottom.
+
+| Workspace block | Bytes | Condition |
+|---|---:|---|
+| Claims | 60 | Always |
+| Ring block before slots | 56 | Buffered |
+| Ring slots | 2 × `FRAME_MAX` | Buffered |
 
 | offset in the block | bytes | what it is |
 |---|---|---|

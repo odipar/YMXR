@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.ToLongFunction;
 import java.util.regex.Matcher;
@@ -125,7 +124,7 @@ final class ConsistencyTest {
     }
 
     @Test
-    void theColumnTableAddsUpToWhatTheProseClaims() throws IOException {
+    void theColumnTableFitsTheSchema() throws IOException {
         String spec = read(SPEC);
         List<Object[]> rows = columnTable(spec);
         int columns = 0;
@@ -149,20 +148,14 @@ final class ConsistencyTest {
         assertTrue(astray.isEmpty(), () -> "a register column is not its"
                 + " register: " + astray);
 
-        Matcher m = wrapped("(\\d+) columns of the (\\d+) R3\\.4 allows, each"
-                + " one byte, so a row is (\\d+) bytes").matcher(spec);
-        assertTrue(m.find(), "SPEC.md has no column and byte count");
-        int saidColumns = Integer.parseInt(m.group(1));
-        int saidBytes = Integer.parseInt(m.group(3));
-        Matcher ceiling = Pattern.compile("\\*\\*R3\\.4\\*\\* At most (\\d+) columns")
-                .matcher(read(REQ));
-        assertTrue(ceiling.find(), "requirements.md's R3.4 has no ceiling");
-        assertEquals(Integer.parseInt(ceiling.group(1)), Integer.parseInt(m.group(2)),
-                "SPEC.md cites R3.4's ceiling");
-        int c = columns;
-        assertTrue(saidColumns == c && saidBytes == c,
-                () -> "the table has " + c + " columns of one byte; the prose"
-                        + " reads " + saidColumns + " and " + saidBytes);
+        var limit = Figures.row(read(REQ), "Schema limit", "R3.4");
+        long max = number(limit.getFirst());
+        assertEquals(Tune.REACH, number(limit.get(2)));
+        assertEquals(2 * max * (max - 1), number(limit.get(1)));
+        assertTrue(2 * max * (max - 1) <= Tune.REACH && 2 * max * (max + 1) > Tune.REACH);
+        assertEquals(Columns.ALL + 3, columns);
+        assertEquals(columns, Figures.value(spec, "Layout", "Full version " + Tune.LENGTH, 0));
+        assertTrue(columns <= max);
     }
 
     @Test
@@ -292,22 +285,11 @@ final class ConsistencyTest {
         assertTrue(formula.find(), "terminology.md has no envelope formula");
         long clock = number(formula.group(1));
         long steps = number(formula.group(2));
-        Matcher said = wrapped("period ([\\d,]+) is one cycle in (\\d+\\.\\d+)"
-                + " seconds and period ([\\d,]+) one in (\\d+\\.\\d+)"
-                + " seconds").matcher(read(SPEC));
-        assertTrue(said.find(), "SPEC.md 2.1.3 has no envelope cycles");
-        for (int pair = 1; pair <= 3; pair += 2) {
-            long period = number(said.group(pair));
+        for (int period : List.of(0x7FFF, 0xFFFF)) {
             double seconds = Math.round(steps * period * 100.0 / clock) / 100.0;
-            double reads = Double.parseDouble(said.group(pair + 1));
-            assertTrue(seconds == reads, () -> "period " + string(period)
-                    + " is one cycle in " + seconds + " seconds, and the"
-                    + " sentence reads " + reads);
+            var cycle = Figures.row(read(SPEC), "Envelope period", string(period));
+            assertEquals(seconds, Double.parseDouble(cycle.getFirst()));
         }
-        assertEquals(0x7F * 256L + 0xFF, number(said.group(1)),
-                "the period 2.1.3 names for 4.19 seconds is another");
-        assertEquals(0xFFFF, number(said.group(3)),
-                "the period a source of this target reaches is not the one 2.1.3 names");
         assertEquals(-1, Columns.MARKER[20],
                 "a source on target 20 is counted, so no column of it marks (2.1.3)");
     }
@@ -320,9 +302,9 @@ final class ConsistencyTest {
      */
     @Test
     void theDtx1PayloadIsTheRowOfTheTable() throws IOException {
-        assertTrue(read(SPEC).contains(
-                "| 16 | (C - 1) times align(R) + R |"),
-                "SPEC.md 3.1.2 has another length for the payload");
+        String spec = read(SPEC);
+        String layout = spec.substring(spec.indexOf("**3.1.2**"), spec.indexOf("**3.1.3**"));
+        assertEquals("(C - 1) × stride + R", Figures.row(layout, "offset", "16").getFirst());
         for (int columns = 1; columns <= 3; columns++) {
             for (int rows = 1; rows <= 7; rows++) {
                 byte[][] values = new byte[columns][rows];
@@ -527,6 +509,15 @@ final class ConsistencyTest {
     }
 
     @Test
+    void tablesHaveHeadersAndConsistentWidths() throws IOException {
+        for (Path document : DOCUMENTS) {
+            Figures.checkTables(read(document), document.toString());
+        }
+        assertThrows(AssertionError.class,
+                () -> Figures.checkTables("---|---|\n| A | B |\n| C | D |", "example"));
+    }
+
+    @Test
     void figuresRequireOneCompleteRowAndIgnoreProse() {
         String table = "| Tune | Cycles | Bytes |\n|---|---:|---:|\n| A | 1,024 | 48 |\n";
         assertEquals(1024, Figures.value("A used 99 cycles.\n\n" + table, "Tune", "A", 0));
@@ -595,13 +586,6 @@ final class ConsistencyTest {
         long advance = Objects.requireNonNull(playCalls(perf).get("Turrican - world 4-3"))[3];
         assertEquals(advance, outside + wrap + inside);
         assertEquals(advance, Figures.value(perf, "Measure", "Advance in the costliest frame", 1));
-    }
-
-    /** Column counts in writing.md. */
-    private static final Map<String, Integer> COUNT = Map.of("thirty", 30, "thirty-four", 34);
-
-    private static int count(String word) {
-        return Objects.requireNonNull(COUNT.get(word), () -> "no count spelled " + word);
     }
 
     /** The table against YMX by tune and player: the call on average, at
@@ -772,135 +756,23 @@ final class ConsistencyTest {
         assertEquals(number(marker.get(2)) - number(marker.get(0)), number(marker.get(3)));
     }
 
-    /** A count spelled out, zero to twenty-nine. */
-    private static final List<String> SPELLED = List.of("zero", "one", "two", "three", "four",
-            "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
-            "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
-            "twenty-one", "twenty-two", "twenty-three", "twenty-four", "twenty-five",
-            "twenty-six", "twenty-seven", "twenty-eight", "twenty-nine");
-
-    static int spelled(String word) {
-        int at = SPELLED.indexOf(word);
-        assertTrue(at >= 0, () -> "no count spelled " + word);
-        return at;
-    }
-
-    /**
-     * writing.md, the guide for a writer, against the reader, the packer
-     * and the conformance kit: the versions a reader reads and the one a
-     * writer writes for each shape of tune, the ring the packer clamps to,
-     * and the kit's files, their versions and their lines in MANIFEST.txt.
-     * The guide read version 3 while the format reached 6: it read a
-     * version other than $0003 as rejected, a source as one column, and
-     * eleven tune files where the kit had fifteen.
-     */
     @Test
     void theWritersGuideReadsTheFormatAndTheKit() throws IOException {
         String guide = read(WRITING);
-        Matcher reads = wrapped("a version other than (\\d+), (\\d+), (\\d+) and (\\d+), versions"
-                + " (\\d+) to (\\d+) among them, whose table is DTX2").matcher(guide);
-        assertTrue(reads.find(), "writing.md names no version a reader reads");
-        assertEquals(Tune.OLDEST, Integer.parseInt(reads.group(1)), "the oldest version read");
-        assertEquals(Tune.DEFERRED, Integer.parseInt(reads.group(2)),
-                "the first version with a deferred start");
-        assertEquals(Tune.UNMAPPED, Integer.parseInt(reads.group(3)),
-                "the version of a tune that maps no value");
-        assertEquals(Tune.VERSION, Integer.parseInt(reads.group(4)), "the highest version read");
-        assertEquals(Tune.VERSION_DTX2, Integer.parseInt(reads.group(5)),
-                "the first version of a DTX2 table");
-        assertEquals(Tune.VERSION_DTX2_LAST, Integer.parseInt(reads.group(6)),
-                "the last version of a DTX2 table");
-        Matcher writes = wrapped("A writer writes version (\\d+), or (\\d+) where a row maps a"
-                + " value \\(SPEC\\.md 3\\.3\\.5\\)").matcher(guide);
-        assertTrue(writes.find(), "writing.md names no version a writer writes");
-        assertEquals(Tune.UNMAPPED, Integer.parseInt(writes.group(1)), "the version written");
-        assertEquals(Tune.VERSION, Integer.parseInt(writes.group(2)),
-                "the version written where a row maps a value");
-
-        Matcher ring = wrapped("the bytes a live column unpacks through: a multiple of the"
-                + " period, at least two periods, and at most ([\\d,]+) divided by the live"
-                + " columns less one; at unit (\\d+) a multiple of (\\w+), at least (\\d+),"
-                + " and in version (\\d+) a multiple of ([\\w-]+), at least (\\d+)")
-                .matcher(guide);
-        assertTrue(ring.find(), "writing.md has no ring");
-        assertEquals(Tune.REACH, number(ring.group(1)), "the reach a ring is bounded by");
-        int unit = Integer.parseInt(ring.group(2));
-        assertEquals(YmToYmxr.UNIT, unit, "the unit of the ring's figures, the default");
-        assertEquals(Tune.period(Columns.C, unit), count(ring.group(3)),
-                "the ring's multiple, the period");
-        assertEquals(Tune.ringOf(0, Columns.C, Columns.C, unit), Integer.parseInt(ring.group(4)),
-                "the least ring");
-        assertEquals(Tune.VERSION, Integer.parseInt(ring.group(5)), "the version of 34 columns");
-        assertEquals(Tune.period(Columns.MAPPED, unit), count(ring.group(6)),
-                "the period of version 10");
-        assertEquals(Tune.ringOf(0, Columns.MAPPED, Columns.MAPPED, unit),
-                Integer.parseInt(ring.group(7)), "the least ring of version 10");
+        assertEquals(Tune.UNMAPPED, Figures.value(guide, "Example", "Without mapping", 0));
+        assertEquals(Tune.VERSION, Figures.value(guide, "Example", "With mapping", 0));
+        assertEquals(Tune.DEFERRED, Figures.value(guide, "Example", "First deferred start support", 0));
+        var versions = Figures.rows(read(SPEC), "Tune table");
+        assertEquals(List.of(Tune.VERSION_DTX2 + " to " + Tune.VERSION_DTX2_LAST, "Reject"),
+                versions.get("DTX2"));
+        assertEquals(List.of(Tune.OLDEST + " to " + Tune.CLAIM, "Read"), versions.get("Current"));
+        assertTrue(guide.contains("(conformance/TASK.md)"));
 
         Path kit = Path.of("doc/conformance/tunes");
         List<Path> files;
         try (Stream<Path> at = Files.list(kit)) {
             files = at.filter(one -> one.toString().endsWith(".ymxr")).sorted().toList();
         }
-        Matcher tunes = wrapped("`doc/conformance/tunes/` has ([\\w-]+) tune files: ([\\w-]+) a"
-                + " reader reads, (\\w+) of version (\\d+), (\\w+) of version (\\d+),"
-                + " `([\\w-]+)\\.ymxr`, (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr` and"
-                + " `([\\w-]+)\\.ymxr`, (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr`,"
-                + " (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr`, `([\\w-]+)\\.ymxr` and"
-                + " `([\\w-]+)\\.ymxr`, (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr`,"
-                + " `([\\w-]+)\\.ymxr`, `([\\w-]+)\\.ymxr`, `([\\w-]+)\\.ymxr` and"
-                + " `([\\w-]+)\\.ymxr`, and (\\w+) of version (\\d+), `([\\w-]+)\\.ymxr`; and"
-                + " `wrong-version\\.ymxr`, version `\\$([0-9A-F]{4})`").matcher(guide);
-        assertTrue(tunes.find(), "writing.md has no count of the kit's tune files");
-        assertEquals(files.size(), spelled(tunes.group(1)), "the kit's tune files");
-        TreeMap<Integer, List<String>> versions = new TreeMap<>();
-        int read = 0;
-        for (Path one : files) {
-            byte[] file = Files.readAllBytes(one);
-            int version = (file[4] & 0xFF) << 8 | file[5] & 0xFF;
-            String name = one.getFileName().toString();
-            if (name.equals("wrong-version.ymxr")) {
-                assertEquals(Integer.parseInt(tunes.group(30), 16), version,
-                        "wrong-version.ymxr's version");
-                assertTrue(!Tune.reads(version), "wrong-version.ymxr is one a reader"
-                        + " reads");
-            } else {
-                versions.computeIfAbsent(version, v -> new ArrayList<>()).add(name);
-                read++;
-            }
-        }
-        assertEquals(read, spelled(tunes.group(2)), "the kit's tune files a reader reads");
-        assertEquals(List.of(Integer.parseInt(tunes.group(4)), Integer.parseInt(tunes.group(6)),
-                Integer.parseInt(tunes.group(9)), Integer.parseInt(tunes.group(13)),
-                Integer.parseInt(tunes.group(16)), Integer.parseInt(tunes.group(21)),
-                Integer.parseInt(tunes.group(28))),
-                List.copyOf(versions.keySet()), "the versions of the kit's tune files");
-        assertEquals(versions.getOrDefault(Integer.parseInt(tunes.group(4)), List.of()).size(),
-                spelled(tunes.group(3)), "the kit's tune files of version " + tunes.group(4));
-        assertEquals(List.of(tunes.group(7) + ".ymxr"),
-                versions.get(Integer.parseInt(tunes.group(6))),
-                "the kit's tune files of version " + tunes.group(6));
-        assertEquals(1, spelled(tunes.group(5)), "the count of version " + tunes.group(6));
-        assertEquals(List.of(tunes.group(10) + ".ymxr", tunes.group(11) + ".ymxr"),
-                versions.get(Integer.parseInt(tunes.group(9))),
-                "the kit's tune files of version " + tunes.group(9));
-        assertEquals(2, spelled(tunes.group(8)), "the count of version " + tunes.group(9));
-        assertEquals(List.of(tunes.group(14) + ".ymxr"),
-                versions.get(Integer.parseInt(tunes.group(13))),
-                "the kit's tune files of version " + tunes.group(13));
-        assertEquals(1, spelled(tunes.group(12)), "the count of version " + tunes.group(13));
-        assertEquals(List.of(tunes.group(17) + ".ymxr", tunes.group(18) + ".ymxr",
-                tunes.group(19) + ".ymxr"), versions.get(Integer.parseInt(tunes.group(16))),
-                "the kit's tune files of version " + tunes.group(16));
-        assertEquals(3, spelled(tunes.group(15)), "the count of version " + tunes.group(16));
-        assertEquals(List.of(tunes.group(22) + ".ymxr", tunes.group(23) + ".ymxr",
-                tunes.group(24) + ".ymxr", tunes.group(25) + ".ymxr", tunes.group(26) + ".ymxr"),
-                versions.get(Integer.parseInt(tunes.group(21))),
-                "the kit's tune files of version " + tunes.group(21));
-        assertEquals(5, spelled(tunes.group(20)), "the count of version " + tunes.group(21));
-        assertEquals(List.of(tunes.group(29) + ".ymxr"),
-                versions.get(Integer.parseInt(tunes.group(28))),
-                "the kit's tune files of version " + tunes.group(28));
-        assertEquals(1, spelled(tunes.group(27)), "the count of version " + tunes.group(28));
         String manifest = read(Path.of("doc/conformance/MANIFEST.txt"));
         for (Path one : files) {
             assertTrue(manifest.contains(" tunes/" + one.getFileName() + "\n"),
@@ -962,9 +834,9 @@ final class ConsistencyTest {
     void thePlanReadsTheBudgetAndTheTables() throws IOException {
         String plan = read(PLAN);
         String perf = read(PERF);
-        Matcher budget = wrapped("A play call costs at most ([\\d,]+) cycles").matcher(read(REQ));
-        assertTrue(budget.find(), "requirements.md has no budget in R4.5");
-        long most = number(budget.group(1));
+        var budget = Figures.row(read(REQ), "Call limit", "R4.5");
+        long most = number(budget.getFirst());
+        assertEquals(number(budget.get(1)) * number(budget.get(2)), most);
         var calls = playCalls(perf);
         var worst = calls.entrySet().stream()
                 .max(Comparator.comparingLong(e -> e.getValue()[1])).orElseThrow();
@@ -1084,15 +956,6 @@ final class ConsistencyTest {
         assertTrue(rows >= 4, "SPEC.md 4.8's table read as " + rows + " rows");
     }
 
-    /** Each group of a match, as a number. */
-    private static List<Integer> groupsOf(Matcher found) {
-        List<Integer> out = new ArrayList<>();
-        for (int g = 1; g <= found.groupCount(); g++) {
-            out.add(Integer.parseInt(found.group(g)));
-        }
-        return out;
-    }
-
     /**
      * Checks SPEC.md's target/mapping columns, key ranges, effects byte
      * and version 9 header example against constants and fixture bytes.
@@ -1112,36 +975,29 @@ final class ConsistencyTest {
             rows++;
         }
         assertEquals(7, rows, "SPEC.md 2.1's targets read as " + rows + " rows");
-        Matcher fifth = wrapped("In version (\\d+) column (\\d+) \\+ i is a fifth, the effect's"
-                + " mapping column").matcher(spec);
-        assertTrue(fifth.find(), "SPEC.md 1.8.1 has no mapping column");
-        assertEquals(List.of(Tune.VERSION, Columns.MAPPING), groupsOf(fifth), "1.8.1");
-        Matcher row = wrapped("Read the current row, columns 0 to (\\d+), and (\\d+) to (\\d+) in"
-                + " version (\\d+)\\.").matcher(spec);
-        assertTrue(row.find(), "SPEC.md 4.2 has no columns of a row");
-        assertEquals(List.of(Columns.C - 1, Columns.MAPPING, Columns.MAPPED - 1, Tune.VERSION),
-                groupsOf(row), "4.2 step 2, the columns a frame reads");
-        Matcher effect = wrapped("its mapping column M, column (\\d+) \\+ i in version (\\d+) and"
-                + " unset in every row of versions (\\d+) to (\\d+),").matcher(spec);
-        assertTrue(effect.find(), "SPEC.md 4.3 has no mapping column");
-        assertEquals(List.of(Columns.MAPPING, Tune.VERSION, Tune.OLDEST, Tune.UNMAPPED),
-                groupsOf(effect), "4.3, the mapping column of each version");
-        Matcher keys = wrapped("the key in bits 6 to 0 of the marker's column of a marked source,"
-                + " 0 to (\\d+); k \\+ (\\d+) for key k on `setR7` \\(rule 2\\(f\\)\\); the key, 0"
-                + " to (\\d+), in every other column\\. A key of (\\d+) or more").matcher(spec);
-        assertTrue(keys.find(), "SPEC.md rule 2(h) has no keys");
-        assertEquals(List.of(Sources.MARK - 1, Columns.PORTS, Columns.MOST_ENTRIES - 1,
-                Sources.MARK), groupsOf(keys), "rule 2(h), the keys of each column");
-        Matcher effects = wrapped("the byte at 8 as a decimal integer, 0 to (\\d+), and (\\d+) to"
-                + " (\\d+) in version (\\d+), where bits 7 and 6 are 0").matcher(spec);
-        assertTrue(effects.find(), "SPEC.md 7.2 has no range of the effects used");
-        assertEquals(List.of(Columns.MAPS - 1, Columns.MAPS, 2 * Columns.MAPS - 1, Tune.VERSION),
-                groupsOf(effects), "7.2, the effects used");
-        Matcher example = wrapped("begins `([0-9A-F ]+)`: the (\\d+) bytes of the name at (\\d+),"
-                + " and the DTX3 table at (\\d+)\\.").matcher(spec);
-        assertTrue(example.find(), "SPEC.md 3.3.5 has no example of a tune file");
+        var groups = Figures.rows(spec, "Group");
+        int first = Columns.EFFECT;
+        assertEquals(List.of("0 to " + (first - 1), "-", "" + Tune.OLDEST), groups.get("Registers"));
+        assertEquals(List.of(first + " to " + (Columns.C - 1),
+                first + " + 4i to " + (first + 3) + " + 4i", "" + Tune.OLDEST), groups.get("Effects"));
+        String mapped = Columns.MAPPING + " to " + (Columns.MAPPED - 1);
+        assertEquals(List.of(mapped, Columns.MAPPING + " + i", "" + Tune.VERSION), groups.get("Mapping"));
+        assertEquals(List.of(mapped, Columns.C + " + i", "" + Tune.CUT), groups.get("Cut without mapping"));
+        assertEquals(List.of(Columns.CUT + " to " + (Columns.ALL - 1), Columns.CUT + " + i",
+                "" + Tune.CUT), groups.get("Cut with mapping"));
+
+        var keys = Figures.rows(spec, "Key column");
+        assertEquals("0 to " + (Sources.MARK - 1), Figures.row(spec, "Key column", "Marked, with marker").getFirst());
+        assertEquals(List.of("0 to " + Columns.MOST_MIXER_KEY, "k + " + Columns.PORTS), keys.get("`setR7`"));
+        assertEquals(List.of("0 to " + (Columns.MOST_ENTRIES - 1), "k"), keys.get("Other"));
+        String entries = spec.substring(spec.indexOf("### 7.2 "));
+        assertEquals("0 to " + (Columns.MAPS - 1),
+                Figures.row(entries, "Version", Tune.OLDEST + " to " + Tune.UNMAPPED).getFirst());
+        assertEquals(Columns.MAPS + " to " + (2 * Columns.MAPS - 1),
+                Figures.row(entries, "Version", "" + Tune.VERSION).getFirst().split(" [(]")[0]);
+        var example = Figures.row(spec, "Name", "`Circus Attractions #2`");
         java.util.HexFormat hex = java.util.HexFormat.of();
-        byte[] said = hex.parseHex(example.group(1).replaceAll("\\s+", ""));
+        byte[] said = hex.parseHex(example.getFirst().replaceAll("[`\\s]", ""));
         byte[] circus = Files.readAllBytes(Path.of("doc/conformance/tunes/circus.ymxr"));
         assertEquals(hex.formatHex(java.util.Arrays.copyOf(circus, said.length)),
                 hex.formatHex(said), "3.3.5, the first bytes of the kit's circus");
@@ -1152,8 +1008,8 @@ final class ConsistencyTest {
             end++;
         }
         assertEquals(List.of(end + 1 - name, name, Tune.getLong(circus, Tune.TABLE_AT)),
-                List.of(Integer.parseInt(example.group(2)), Integer.parseInt(example.group(3)),
-                        Integer.parseInt(example.group(4))), "3.3.5, the name and the table");
+                List.of(Integer.parseInt(example.get(1)), Integer.parseInt(example.get(2)),
+                        Integer.parseInt(example.get(3))), "3.3.5, the name and the table");
     }
 
     @Test
@@ -1167,33 +1023,6 @@ final class ConsistencyTest {
 
     private static final Path RIG = Path.of("68k/test/emu/test_ymxr.py");
 
-    /** The register numbers a phrase names, in the order it names them. */
-    private static Set<Integer> registers(String said) {
-        Set<Integer> out = new TreeSet<>();
-        Matcher one = Pattern.compile("R(\\d+)").matcher(said);
-        while (one.find()) {
-            out.add(Integer.parseInt(one.group(1)));
-        }
-        return out;
-    }
-
-    /** The registers a "four for ..., five for ..." phrase puts at that
-     *  width, one entry a width, read from the {@code at}th such phrase. */
-    private static Map<Integer, Set<Integer>> widths(String said, int at) {
-        Matcher phrase = Pattern.compile(
-                "four\\s+for\\s+([^.]*?),\\s+five\\s+for\\s+([^.]*?)"
-                        + "(?:,\\s+and\\s+six|\\.)")
-                .matcher(said);
-        for (int i = 0; i <= at; i++) {
-            assertTrue(phrase.find(), "SPEC.md names no " + (at + 1)
-                    + " widths phrase; the check is asleep");
-        }
-        Map<Integer, Set<Integer>> out = new LinkedHashMap<>();
-        out.put(4, registers(phrase.group(1)));
-        out.put(5, registers(phrase.group(2)));
-        return out;
-    }
-
     /** A Python list of fourteen bytes under that name. */
     private static List<Integer> table(Path at, String named) throws IOException {
         Matcher said = Pattern.compile(named + "\\s*=\\s*\\[([^\\]]*)\\]")
@@ -1206,30 +1035,19 @@ final class ConsistencyTest {
         return out;
     }
 
-    /** The bits each register reads of the byte written to it: SPEC.md 4
-     *  and section 7 name the same widths, and the rig masks by them
-     *  (AGENTS.md, Measure). */
     @Test
     void theRegisterWidthsReadTheSameInTheSpecificationAndTheMaskTable()
             throws IOException {
-        String spec = read(SPEC);
-        Map<Integer, Set<Integer>> writes = widths(spec, 0);
-        Map<Integer, Set<Integer>> reports = widths(spec, 1);
-        assertEquals(writes, reports,
-                "SPEC.md 4 and section 7 read the same register at two widths");
-        assertEquals(Set.of(1, 3, 5, 13), writes.get(4), "the registers of four bits");
-        assertEquals(Set.of(6, 8, 9, 10), writes.get(5), "the registers of five bits");
-
         List<Integer> fits = table(RIG, "FITS");
-        assertEquals(14, fits.size(), "a mask a sound register");
+        assertEquals(14, fits.size());
+        Map<String, List<String>> expected = new LinkedHashMap<>();
         for (int r = 0; r < fits.size(); r++) {
-            int bits = Integer.bitCount(fits.get(r));
-            Set<Integer> named = writes.getOrDefault(bits, Set.of());
-            assertEquals(named.contains(r), bits == 4 || bits == 5,
-                    "R" + r + " masks to " + bits + " bits, which SPEC.md 4"
-                            + " reads as " + (named.contains(r) ? "that" : "another")
-                            + " width");
+            int mask = r == 7 ? fits.get(r) & (0xFF ^ Columns.PORTS) : fits.get(r);
+            String bits = Integer.toString(Integer.bitCount(mask));
+            expected.computeIfAbsent(bits, ignored -> new ArrayList<>()).add("R" + r);
         }
+        expected.replaceAll((width, regs) -> List.of(String.join(", ", regs)));
+        assertEquals(expected, Figures.rows(read(SPEC), "Value bits"));
         assertEquals(0x0E, 0xAE & fits.get(13),
                 "SPEC.md 4: a row whose R13 column is $AE runs shape $E");
     }
@@ -1399,19 +1217,14 @@ final class ConsistencyTest {
         assertEquals("v" + ymxs, module(mod, "ymxs"),
                 "go.mod and pom.xml require two releases of YMXS");
         String tools = read(TOOLS);
-        Matcher maven = wrapped("DTX `" + dtx + "` and YMXS `" + ymxs
-                + "` in the local Maven repository").matcher(tools);
-        assertTrue(maven.find(), "tools.md 19.2 names another pair of"
-                + " releases than the pom requires, " + dtx + " and " + ymxs);
-        Matcher modules = wrapped("`github.com/odipar/dtx/go v" + dtx
-                + "` and `github.com/odipar/ymxs/go v" + ymxs + "`")
-                .matcher(tools);
-        assertTrue(modules.find(), "tools.md 19.3 names another pair of"
-                + " modules than go.mod requires, " + dtx + " and " + ymxs);
-        Matcher required = wrapped(dtx + " is the release the Java tree and"
-                + " the Go tree read").matcher(read(REQ));
-        assertTrue(required.find(), "requirements.md R1 names another"
-                + " release of DTX than the build requires, " + dtx);
+        String spec = read(SPEC);
+        for (String name : List.of("SPEC", "abi")) {
+            assertTrue(spec.contains("https://github.com/odipar/DTX/blob/v" + dtx + "/doc/" + name + ".md"));
+        }
+        assertEquals(List.of(dtx, "`github.com/odipar/dtx/go v" + dtx + "`"),
+                Figures.row(tools, "Dependency", "DTX"));
+        assertEquals(List.of(ymxs, "`github.com/odipar/ymxs/go v" + ymxs + "`"),
+                Figures.row(tools, "Dependency", "YMXS"));
     }
 
     /** The clauses one document defines: `**N.N**` and `## N.N`, a section
@@ -1540,68 +1353,29 @@ final class ConsistencyTest {
         assertTrue(wrong.isEmpty(), String.join("\n", wrong));
     }
 
-    /** A list of figures in prose, `60, 120 and 240`, as numbers. */
-    private static List<Long> figures(String list) {
-        return Stream.of(list.split(",\\s+|\\s+and\\s+")).map(ConsistencyTest::number).toList();
-    }
-
-    /** The rings of a table of that many columns at the default unit, as
-     *  numbers. */
+    /** Candidate ring sizes at the default unit. */
     private static List<Long> rings(int columns) {
         return java.util.Arrays.stream(Tune.ringsOf(columns, YmToYmxr.UNIT)).asLongStream()
                 .boxed().toList();
     }
 
     @Test
-    void theRingsAndTheReachInProseAreTheWriters() throws IOException {
-        String figure = "\\d{1,3}(?:,\\d{3})*";
-        String list = "(" + figure + "(?:, " + figure + ")* and " + figure + ")";
-        Matcher tools = wrapped("each ring the player reaches of " + list + " bytes, or of "
-                + list + " for a table of (\\d+) columns").matcher(read(TOOLS));
-        assertTrue(tools.find(), "tools.md 4.2 lists no rings");
-        assertEquals(rings(Columns.C), figures(tools.group(1)), "tools.md 4.2, thirty columns");
-        assertEquals(rings(Columns.MAPPED), figures(tools.group(2)),
-                "tools.md 4.2, thirty-four columns");
-        assertEquals(Columns.MAPPED, Integer.parseInt(tools.group(3)));
-        Matcher spec = wrapped("through each of " + list + " bytes the player reaches, and of "
-                + list + " for a table of (\\d+) columns").matcher(read(SPEC));
-        assertTrue(spec.find(), "SPEC.md 3.3.3 lists no rings");
-        assertEquals(rings(Columns.C), figures(spec.group(1)), "SPEC.md 3.3.3, thirty columns");
-        assertEquals(rings(Columns.MAPPED), figures(spec.group(2)),
-                "SPEC.md 3.3.3, thirty-four columns");
-        assertEquals(Columns.MAPPED, Integer.parseInt(spec.group(3)));
-        // the period of an odd column count at unit 2, version 15's
-        Matcher period = wrapped("at unit (\\d+), P is C for (\\d+), (\\d+) or (\\d+)"
-                + " columns, and (\\d+), (\\d+) or (\\d+) for the (\\d+), (\\d+) or (\\d+)"
-                + " columns of version 15").matcher(read(TOOLS));
-        assertTrue(period.find(), "tools.md 4.4 names no period");
-        int unit = Integer.parseInt(period.group(1));
-        assertEquals(YmToYmxr.UNIT, unit, "tools.md 4.4, the unit of the periods");
-        for (int i = 2; i <= 4; i++) {
-            int columns = Integer.parseInt(period.group(i));
-            assertEquals(columns, Tune.period(columns, unit), "tools.md 4.4, " + columns);
+    void theRingsAndTheReachMatchTheWriter() throws IOException {
+        String tools = read(TOOLS);
+        String spec = read(SPEC);
+        int unit = YmToYmxr.UNIT;
+        assertTrue(spec.contains("| P at k = " + unit + " |"));
+        for (int c : List.of(Columns.C, Columns.MAPPED, Columns.ALL)) {
+            assertEquals(String.join(", ", rings(c).stream().map(ConsistencyTest::string).toList()),
+                    Figures.row(tools, "Columns", "" + c).getFirst());
+            assertEquals(Tune.ringOf(0, c, c, unit), rings(c).getFirst().intValue());
+            for (int width : List.of(c, c + 3)) {
+                assertEquals(Tune.period(width, unit), Figures.value(spec, "Columns C", "" + width, 0));
+            }
         }
-        for (int i = 5; i <= 7; i++) {
-            int columns = Integer.parseInt(period.group(i + 3));
-            assertEquals(Tune.period(columns, unit), Integer.parseInt(period.group(i)),
-                    "tools.md 4.4, " + columns + " columns");
+        for (int c : List.of(2, Columns.C, Columns.MAPPED, Columns.ALL, Columns.ALL + 3)) {
+            assertEquals(Tune.reach(c), Figures.value(tools, "Live columns", c == 2 ? "2 or fewer" : "" + c, 0));
         }
-        Matcher odd = wrapped("one of version 15, P (\\d+), (\\d+) or (\\d+) for its"
-                + " (\\d+), (\\d+) or (\\d+) columns").matcher(read(SPEC));
-        assertTrue(odd.find(), "SPEC.md 3.3.3 names no period of version 15");
-        for (int i = 1; i <= 3; i++) {
-            int columns = Integer.parseInt(odd.group(i + 3));
-            assertEquals(Tune.period(columns, YmToYmxr.UNIT), Integer.parseInt(odd.group(i)),
-                    "SPEC.md 3.3.3, " + columns + " columns");
-        }
-        Matcher reach = wrapped("(" + figure + ") at (\\d+) live columns, the most a tune of"
-                + " version 9 has, (" + figure + ") at (\\d+) in version 10").matcher(read(TOOLS));
-        assertTrue(reach.find(), "tools.md 4.2 names no reach");
-        assertEquals(Tune.reach(Columns.C), number(reach.group(1)), "the reach at thirty");
-        assertEquals(Columns.C, Integer.parseInt(reach.group(2)));
-        assertEquals(Tune.reach(Columns.MAPPED), number(reach.group(3)),
-                "the reach at thirty-four");
-        assertEquals(Columns.MAPPED, Integer.parseInt(reach.group(4)));
     }
 
     /** The rule of tools.md's -hatari row for the stamps Hatari writes late
@@ -1618,21 +1392,8 @@ final class ConsistencyTest {
             assertTrue(one.find(), "the rig has no " + named[i]);
             late[i] = Integer.parseInt(one.group(1));
         }
-        String tools = read(TOOLS);
-        Matcher gap = wrapped("a gap from a write stamped at cycles (\\d+) to (\\d+) of line"
-                + " (\\d+) to one stamped at cycle (\\d+) or later").matcher(tools);
-        assertTrue(gap.find(), "tools.md's -hatari row has no gap across line 310");
-        assertEquals(late[1], Integer.parseInt(gap.group(1)), "the first cycle");
-        assertEquals(late[2] + late[3] - 1, Integer.parseInt(gap.group(2)), "the last cycle");
-        assertEquals(late[0], Integer.parseInt(gap.group(3)), "the line");
-        assertEquals(late[2], Integer.parseInt(gap.group(4)), "the end-of-line interrupt");
-        Matcher why = wrapped("restarts the video counter through an interrupt at cycle (\\d+)"
-                + " of that line, and where the interrupt comes during an MFP access, each stamp"
-                + " up to the end-of-line interrupt at cycle (\\d+) is late by the cycles the"
-                + " access had run, (\\d+) for an end of interrupt").matcher(tools);
-        assertTrue(why.find(), "tools.md's -hatari row has no reason for line 310");
-        assertEquals(late[1], Integer.parseInt(why.group(1)), "the restart");
-        assertEquals(late[2], Integer.parseInt(why.group(2)), "the end-of-line interrupt");
-        assertEquals(late[3], Integer.parseInt(why.group(3)), "the cycles late");
+        assertEquals(List.of(late[1] + " to " + (late[2] + late[3] - 1),
+                "" + late[2], "" + late[1], "" + late[2], "" + late[3]),
+                Figures.row(read(TOOLS), "Trace line", Integer.toString(late[0])));
     }
 }

@@ -114,11 +114,15 @@ versions 4 and 5 wrote the marked form in its place, the marker in bit 7
 of R12's column (SPEC.md 2.1.3, 2.1.4). Targets 25
 to 27 sync voices in later layouts. See SPEC.md 2.1 for the supported targets.
 
-**5.4** For the features in these examples, use the following rule.
-A writer writes version 9, or 10 where a row maps a value (SPEC.md 3.3.5).
-Version 10 adds one mapping column per effect and the transformations
-(1.10, 3.4). Versions 3 to 6 used DTX2. A version 7 player reads bit 3
-of the control column as 0 and misses deferred starts.
+**5.4** For these examples, choose the version below (SPEC.md 3.3.5).
+A version 7 player ignores bit 3 of the control column and misses
+deferred starts.
+
+| Example | File version |
+|---|---|
+| Without mapping | 9 |
+| With mapping | 10 |
+| First deferred start support | 8 |
 
 **5.5** The shape of a source sets its sound (SPEC.md 2.2):
 
@@ -186,28 +190,20 @@ for the alternatives. The DTX3 settings below affect playback.
 | setting | what it requires |
 |---|---|
 | the unit K | `R` and `RR` divide by K, DTX's `k` (DTX R8.9); rule 6 of SPEC.md 6 lengthens a tune until they do |
-| the ring | the bytes a live column unpacks through: a multiple of the period, at least two periods, and at most 32,767 divided by the live columns less one; at unit 2 a multiple of thirty, at least 60, and in version 10 a multiple of thirty-four, at least 68 |
-| the period | the column count rounded up to a multiple of K: at unit 2 thirty rows, and thirty-four in version 10 |
+| Ring bytes per live column | Multiple of P, at least 2P, within reach (SPEC.md 3.3.3) |
+| Period P | Column count rounded up to a multiple of K |
 
-**6.2** The ring sets the size of the state block a host allocates, a ring a
-live column and a fixed part; a smaller ring packs to more bytes
-(experiments.md), so the reference writer chooses the ring whose table and
-state block come to the least (SPEC.md 3.3.3). The subtunes of a set share
-one workspace, sized for the largest state block among them, so the writer
-chooses their rings for the set: a tune packs through a wider ring where its
-state block stays within the largest (tools.md 4.7).
+**6.2** A larger ring costs workspace but can reduce packed bytes.
+See tools.md 4.2 for candidate sizes and 4.7 for sharing one workspace
+across a set.
 
 ---
 
 ## 7. What a reader rejects
 
-The current reader accepts versions 7 to 16. It reports the first
-error under SPEC.md 3.3.4 and produces an empty record (SPEC.md 7).
-A stored source needs one, two or three columns of one byte.
-
-Earlier readers limited to the layouts in the examples rejected
-a version other than 7, 8, 9 and 10, versions 3 to 6 among them,
-whose table is DTX2.
+Use the version table in SPEC.md 3.3.5. Report the first file error
+(3.3.4) and emit an empty record (7). Each stored source needs one,
+two or three single-byte columns.
 
 ---
 
@@ -227,16 +223,9 @@ frame against a model of SPEC.md 4 and 5 built from the tune's tables,
 and reports the frame and the register that differ; `-hatari` plays it on
 a real MFP (tools.md 17.1).
 
-**8.3** `doc/conformance/tunes/` has twenty-nine tune files: twenty-eight
-a reader reads, fifteen of version 9, one of version 10, `mapped.ymxr`,
-two of version 11, `cut.ymxr` and `cuts.ymxr`, one of version 12,
-`copy-from-frame.ymxr`, three of version 13, `sync-targets.ymxr`,
-`sync-volume.ymxr` and `sync.ymxr`, five of version 15,
-`sync-copies.ymxr`, `sync-even.ymxr`, `sync-heads.ymxr`,
-`sync-start-copies.ymxr` and `sync-starts.ymxr`, and one of version 16,
-`claims.ymxr`; and `wrong-version.ymxr`, version `$0011`, which a reader
-rejects (7); `MANIFEST.txt` lists the sha256 and the size of the record of
-each, the rejected one's empty.
+**8.3** [Kit versions and line counts](conformance/TASK.md) cover
+valid files and the empty record for `wrong-version.ymxr`. Compare the
+length and SHA256 of each record with `MANIFEST.txt`.
 
 ---
 

@@ -1,5 +1,6 @@
 package org.ymxr;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -528,15 +529,19 @@ final class RigCallsTest {
         Matcher seed = Pattern.compile("^GENERATED_SEED = (\\d+)$", Pattern.MULTILINE)
                 .matcher(rig);
         assertTrue(tunes.find() && seed.find(), RIG + " has no default count or seed");
-        String usage = rig.replaceAll("\\s+", " ");
-        assertTrue(usage.contains("the fixtures, " + tunes.group(1) + " unless N sets it")
-                        && usage.contains("S on, " + seed.group(1) + " unless S sets it"),
-                () -> RIG + "'s usage reads another default count or seed than "
-                        + tunes.group(1) + " and " + seed.group(1));
-        String tools = Files.readString(Path.of("doc/tools.md")).replaceAll("\\s+", " ");
-        assertTrue(tools.contains("; " + tunes.group(1) + " with N absent")
-                        && tools.contains("; " + seed.group(1) + " with S absent"),
-                "tools.md 17.1 reads another default count or seed than the rig's");
+        String tools = Files.readString(Path.of("doc/tools.md"));
+        for (String option : List.of("-generated[N]", "-seedS")) {
+            int start = rig.indexOf("test_ymxr.py " + option);
+            String usage = rig.substring(start, rig.indexOf("test_ymxr.py ", start + 1));
+            String value = option.startsWith("-seed") ? seed.group(1) : tunes.group(1);
+            assertTrue(Pattern.compile("\\b" + value + "\\b").matcher(usage).find(), usage);
+        }
+        assertEquals(tunes.group(1), Figures.row(tools, "Rig option", "`-generated`").getFirst());
+        assertEquals(seed.group(1), Figures.row(tools, "Rig option", "`-seed`").getFirst());
+        Matcher frames = Pattern.compile("(?m)^SWITCHED_FRAMES = (\\d+)$").matcher(rig);
+        assertTrue(frames.find());
+        assertEquals(frames.group(1), Figures.row(tools, "Rig option", "`-onlyswitches`").getFirst());
+        tools = tools.replaceAll("\\s+", " ");
         String linker = Files.readString(Path.of("doc/LINKER.md")).replaceAll("\\s+", " ");
         String workflow = Files.readString(Path.of(".github/workflows/test.yml"));
         String test = "#theRigPlaysGeneratedTunesOnLinkedPlayersOfEverySetOfSwitches";
@@ -593,8 +598,6 @@ final class RigCallsTest {
     @TestFactory
     Stream<DynamicTest> theRigSwitchesTheSubtunesOfTheKit() throws IOException {
         String plays = "the subtune after each plays its first 24 frames as it plays alone";
-        assertTrue(String.join(" ", Files.readString(Path.of("doc/tools.md")).split("\\s+"))
-                .contains(plays), "tools.md does not read: " + plays);
         return played(List.of(List.of(), List.of("-perf", "-lean", "-abs")), "the plain core",
                 core -> {
                     List<String> argv = new ArrayList<>(core);

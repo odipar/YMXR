@@ -446,11 +446,20 @@ measures it against the linked core.
 
 ## Figures
 
-The blocks of its core each tune of the conformance kit keeps, the core
-it links, and the bytes of that core linked for it: the plain core, of
-15,060 bytes, the core with the deferred start in, of 20,022 bytes, the
-core with the lookup in, of 34,244 bytes, or the core with the lookup
-and the deferred start in, of 47,242 bytes.
+Compare the complete core with the linked bytes in each tune row.
+For general sources without effects, the plain core links only the
+common code.
+
+| Core | Complete bytes |
+|---|---:|
+| plain | 15,060 |
+| the deferred start | 20,022 |
+| the lookup | 34,244 |
+| the lookup and the deferred start | 47,242 |
+
+| Plain core | Linked bytes | Share | Block bytes omitted |
+|---|---:|---:|---:|
+| General sources without effects | 1,354 | 9% | 13,706 |
 
 | tune | the core | the blocks kept | bytes |
 |---|---|---|---|
@@ -483,19 +492,18 @@ and the deferred start in, of 47,242 bytes.
 | `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 6,718 |
 | `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,384 |
 
-A tune of general sources alone, with no effect, links 1,354 bytes, 9% of
-the core: the blocks are 13,706 bytes of it. `voices.ymxr` runs all four
-effects, keeps a handler of two or three columns on each and the start of
-several columns, and links 6,718. `mapped.ymxr` keeps 4 lookup instances
-of 3 kinds and links 15,218 bytes of 47,242: the 36 instances and the 7
-loops of init it leaves out are 11,804 bytes, and the gaps it keeps are
-378 bytes shorter than in the core. `sync-volume.ymxr` keeps 2 lookup
-instances of 1 kind and links 16,228 bytes of 47,242: the 38 instances and
-the 9 loops of init it leaves out are 12,452 bytes, and the gaps it keeps
-are 280 bytes shorter than in the core. `sync-start-copies.ymxr` keeps 1
-lookup instance of 1 kind and links 21,386 bytes of 47,242: the 39
-instances and the 9 loops of init it leaves out are 12,684 bytes, and the
-gaps it keeps are 166 bytes shorter than in the core.
+`voices.ymxr` uses all four effects, a two- or three-column handler
+for each and the start for several columns.
+
+For tunes with mappings, compare the lookup blocks and padding with
+the complete core. The last column is the reduction in the gaps that
+remain after linking.
+
+| Mapping tune | Instances kept | Kinds kept | Instances omitted | Init loops omitted | Bytes omitted | Gap reduction (bytes) |
+|---|---:|---:|---:|---:|---:|---:|
+| `mapped.ymxr` | 4 | 3 | 36 | 7 | 11,804 | 378 |
+| `sync-volume.ymxr` | 2 | 1 | 38 | 9 | 12,452 | 280 |
+| `sync-start-copies.ymxr` | 1 | 1 | 39 | 9 | 12,684 | 166 |
 
 ## The check
 

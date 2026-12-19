@@ -14,8 +14,7 @@ Restore the old displacement from a register, store the key and read one
 byte. Case Z stores to a spare byte as a control. Other cases overwrite
 the displacement's low byte.
 
-Across 50,000 iterations, N counts new `N` bytes, O old `O` bytes and X
-all others.
+N counts new `N` bytes, O old `O` bytes and X all others.
 
 | case | the store | where it stores | between it and the read |
 |---|---|---|---|

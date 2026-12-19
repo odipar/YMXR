@@ -1,8 +1,11 @@
 # Check a binary layout reader
 
-**1.** The kit contains eleven [files](files) and 159 lines of
-[reference output](records). Use [BINARIES.md](../BINARIES.md) alone
-to implement the reader in section 6.
+**1.** Implement section 6 using [BINARIES.md](../BINARIES.md) alone.
+Compare [inputs](files) with [reference output](records).
+
+| Binary kit | Files | Record lines |
+|---|---:|---:|
+| Total | 11 | 159 |
 
 **2. Coverage.** Emit one JSON line per part. Include applicable tags,
 descriptors, subtune table, tune fields, sources, images and workspace.
@@ -16,13 +19,13 @@ Separate emulation tests cover core execution (2.7 to 2.9) and programs
 
 | file | what it is |
 |---|---|
-| `TASK.md` | the task an implementer receives, with the line count of each file |
-| `files/X` | the file `X`, written by the tools of the repository |
-| `records/X.jsonl` | the reference record of `X` (BINARIES.md 6) |
-| `MANIFEST.txt` | `# sha256  bytes  file`, then a line each for every file and every record |
-| `SOURCES.md` | a row a file: its name, the tool call that wrote it, its input, its bytes, the first 16 hexadecimal digits of its sha256, and what it reaches |
+| [TASK.md](TASK.md) | Instructions and lines per file |
+| `files/X` | Input |
+| `records/X.jsonl` | Reference record (BINARIES.md 6) |
+| `MANIFEST.txt` | SHA256, bytes and path for every input and record |
+| [SOURCES.md](SOURCES.md) | Command, input, bytes, first 16 SHA256 digits and coverage |
 
-[SOURCES.md](SOURCES.md) lists the commands. The inputs come from
+The tunes come from
 `circus`, `plays-once` and `four-timers` in the [tune kit](../conformance).
 Nine files use the repository tools. `timers.prg` uses release 0.4.10
 and `armed.prg` uses 0.4.11, covering both stub descriptors.
@@ -49,10 +52,27 @@ bytes match.
 <details>
 <summary>Eight runs and the resulting layout clarifications</summary>
 
-**6.1 The first run**, 2026-09-20. A 291-line `layout.py` matched all nine
-line counts and seven records. Two differed by one value each. `READ.md`
-listed documents only. Of 13 notes, 2 marked *decides output* failed rule
-3 of 5.
+Each implementer used only documents. Each run included the preceding
+corrections. In runs 5 to 7, two implementers worked independently
+in separate directories (4 rule 3). The last column counts notes
+marked *decides output* (5 rule 3).
+
+| Run | Date | Reader | Files | Matches | Notes | Decides output |
+|---|---|---|---:|---:|---:|---:|
+| 1 | 2026-09-20 | A | 9 | 7 | 13 | 2 |
+| 2 | 2026-09-20 | A | 9 | 9 | 10 | 4 |
+| 3 | 2026-09-21 | A | 9 | 9 | 11 | 3 |
+| 4 | 2026-09-21 | A | 10 | 10 | 11 | 3 |
+| 5 | 2026-09-22 | A | 10 | 10 | 9 | 2 |
+| 5 | 2026-09-22 | B | 10 | 10 | 12 | 1 |
+| 6 | 2026-09-22 | A | 11 | 11 | 13 | 0 |
+| 6 | 2026-09-22 | B | 11 | 11 | 14 | 1 |
+| 7 | 2026-09-22 | A | 11 | 11 | 11 | 2 |
+| 7 | 2026-09-22 | B | 11 | 11 | 16 | 2 |
+| 8 | 2026-09-29 | A | 11 | 11 | 25 | 3 |
+
+**6.1** The 291-line `layout.py` matched all nine line counts.
+Two records differed by one value each.
 
 - 6.4's workspace read `B the file's bytes less W`, which inside a
   program is the program's bytes: the relocation table of 4.4 step 4
@@ -78,12 +98,8 @@ in 4.5 step 2 that `##` is 4 bytes and a zero byte, which 3.2 writes and
 that step read as four. The signed fields of 0.2 and the unsigned index
 of 1.2 are marked in their tables.
 
-**6.2 The second run**, the same day, against the kit with the thirteen
-places of 6.1 written into it and a fresh implementer. Every record
-byte for byte, all nine, and `READ.md` named documents alone.
-`NOTES.md` had 10 entries with 4 marked *decides output*, so the run
-failed rule 3 again; the four are readings the document settles once two
-clauses are read together, and each was settled in one place.
+**6.2** After 13 corrections, four rules still required reading two
+clauses together. Each now appears in one place.
 
 - 6.1 sent a reader of an SNDH file to the conditions of 4.5, five of
   which read the stub, the caller's `rows` or the caller's clock rather
@@ -107,12 +123,9 @@ four kinds, the line of a file outside the rules alone, and
 the scan for the SNDH file inside a program stepping by 2
 from 28.
 
-**6.3 The third run**, 2026-09-21, against the document release 0.4.11
-ships, the ten places of 6.2 written into it and a fresh implementer.
-Every record byte for byte again, all nine, and `READ.md` documents
-alone. `NOTES.md` had 11 entries with 3 marked *decides output*, so the
-run failed rule 3; the three are two clauses of 6 pulling against the
-layout they report, and one clause of 4.5 left behind by a release.
+**6.3** The test used the 0.4.11 document with ten corrections from
+6.2. Two rules in section 6 conflicted with the layout. One in 4.5
+was out of date.
 
 - 4.2 reads the stub's descriptor version 2, with the fields at 24, 26
   and 28 the timer is armed from, where 4.5 reported an error for a
@@ -134,12 +147,8 @@ layout they report, and one clause of 4.5 left behind by a release.
 Eight entries marked *leaves output as it is* read as the document
 defines them.
 
-**6.4 The fourth run**, 2026-09-21, against the kit at ten files, the
-tenth a program of the later descriptor version, and the three places of
-6.3 written into the document. Every record byte for byte, all ten, and
-`READ.md` documents alone. `NOTES.md` had 11 entries with 3 marked
-*decides output*, each a clause of 6.4 that reads two ways, and each
-reads one way now.
+**6.4** The tenth file used the later program descriptor. After the
+three corrections from 6.3, section 6.4 had three ambiguous rules.
 
 - `to` reports three targets of a `bra.w`, and 6.1's rule covers an
   offset: a reader of a program that left the SNDH file's first byte off
@@ -158,13 +167,8 @@ prescaler, the count and the ticks of `armed.prg` are 4.10's for 60 Hz,
 2,457,600 / 240 = 10,240 = 64 x 160, and every workspace of 32,434 bytes
 is 2.6's align(2120 + 30312) + 2.
 
-**6.5 The fifth run**, 2026-09-22, two implementers at once against the
-kit at ten files, each in a separate directory (4 rule 3). Every
-record byte for byte from both, twenty against twenty, and `READ.md`
-documents alone. The first wrote 9 notes with 2 marked *decides output*
-and the second 12 with 1, and the two lists overlap in three places.
-Two readers buy that overlap: a clause both stop at is the document's,
-and one only one stops at is a reading.
+**6.5** Both readers matched all 20 records between them. The notes
+overlapped in three places.
 
 - Both stopped at the entry line, and both marked it *decides output*:
   6.4 read `entry i at 4i` where the Conventions count an ordinal from
@@ -186,12 +190,8 @@ and one only one stops at is a reading.
 The other fourteen notes are readings the document settles, and the two
 readers stop at different ones.
 
-**6.6 The sixth run**, 2026-09-22, two implementers at once against the
-kit at eleven files. Every record byte for byte from both, twenty-two
-against twenty-two, and `READ.md` documents alone. The first wrote 13
-notes and marked every one *leaves output as it is*, the first reader of
-the six to meet rule 3 of 5; the second wrote 14 with 1 marked *decides
-output*, and that one names what the document left open.
+**6.6** All 22 records matched. Reader A was the first in six runs
+to meet rule 3. Reader B identified one open choice.
 
 - 6.1 reads every `at` and every other offset the record reports from
   the file's first byte, and 6.5 counts them from the program's first
@@ -211,11 +211,8 @@ output*, and that one names what the document left open.
 The other twenty-five notes are readings the document settles, and the
 two readers stop at different ones.
 
-**6.7 The seventh run**, 2026-09-22, two implementers at once. Every
-record byte for byte from both, twenty-two against twenty-two, and
-`READ.md` documents alone. The first wrote 11 notes with 2 marked
-*decides output* and the second 16 with 2, and the four are one kind:
-a letter or a length the clause left the reader to carry over.
+**6.7** All 22 records matched. The four disputed rules required a
+letter or length from another clause.
 
 - The core line reports `U` and `W` with H among them, and the subtunes
   line and the workspace line wrote `at` as those letters without
@@ -231,13 +228,10 @@ a letter or a length the clause left the reader to carry over.
   the number its digits spell now.
 
 Twenty-three entries marked *leaves output as it is* between the two.
-Over the seven runs the document moved in 26 places, and the record of
-every file came back byte for byte from every one of the nine readers.
+The first seven runs led to 26 changes. All nine readers after the
+first matched each record byte for byte.
 
-**6.8 The eighth run**, 2026-09-29, one implementer against the kit at
-eleven files. The reader was 357 lines. Every record byte for byte,
-eleven against eleven, and `READ.md` documents alone. `NOTES.md` had 25
-entries with 3 marked *decides output*, and each changed:
+**6.8** The 357-line reader led to three changes.
 
 - 0.4 read "past the file's F bytes" for the end of the entries and of a
   tune file, which also reads as at or above F, and the last tune file of
