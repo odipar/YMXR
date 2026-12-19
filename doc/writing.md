@@ -40,14 +40,14 @@ transformations, cuts and a claim list as required by the layout
 
 ## 3. The table
 
-**3.1** Encode one row per frame at the header rate (SPEC.md 3.3). Version
-9 has thirty columns. Version 10 adds four (SPEC.md 1.10).
+**3.1** Encode one row per frame at the header rate (SPEC.md 3.3).
+Number effects i from 0 to 3 (1.10).
 
-| Columns | Contents |
-|---|---|
-| 0 to 13 | R0 to R13 |
-| 14 to 29 | Four effects, four columns each |
-| 30 to 33 | Version 10 mappings |
+| Field | Versions in this example | Columns | First column for effect i |
+|---|---|---|---|
+| R0 to R13 | 9, 10 | 0 to 13 | - |
+| Effect | 9, 10 | 14 to 29 | `14 + 4 * i` |
+| Mapping | 10 | 30 to 33 | `30 + i` |
 
 **3.2** Bit 7 usually marks a set column. With bit 7 clear, ignore the
 value bits but retain any independent flags. Nine full-byte columns use 0
@@ -62,8 +62,8 @@ Preserve explicit writes, even repeated values such as R13.
 ## 4. The effects
 
 **4.1** Each effect has target, source, control and count (SPEC.md 1.8,
-1.9). Version 10 adds mapping at 30 + i for effect i (1.10). Targets 0 to
-13 write one register, 14 to 24 write two or three (2.1).
+1.9). Targets 0 to 13 write one register, 14 to 24 write two or three
+(2.1).
 
 | Source byte | Operation |
 |---|---|
@@ -75,9 +75,13 @@ Preserve explicit writes, even repeated values such as R13.
 bit 4 marks count 0 (256), bit 5 resets the place and bit 6 resets the
 timer (SPEC.md 1.9, 4.8).
 
-**4.3** Effects 0 to 3 use timers A, D, B and C (SPEC.md 2.3). For effect
-0 alone, use 14 to 17 and leave 18 to 29 unset. In version 10 set 30 per
-rule 2(g) and leave 31 to 33 unset.
+**4.3** Effects 0 to 3 use timers A, D, B and C (SPEC.md 2.3). Apply
+rule 2(g) to the mapping column.
+
+| Effect 0 alone | Use | Leave unset |
+|---|---|---|
+| Effect | 14 to 17 | 18 to 29 |
+| Mapping (version 10) | 30 | 31 to 33 |
 
 **4.4** Follow SPEC.md 6 for column selection and start flags. Players
 apply set columns even on a rule violation (6.1). Rule 1 corresponds to
@@ -136,12 +140,14 @@ nibble on `setToneX`, the high byte on `setEnvelope`, or the sole value on
 `setRn`. Values follow source-column order; earlier mapping parts must
 be identity.
 
-For sample volume, define `Vn[k] = floor(k * n / 15)` for keys 0 to 15,
-with n from 0 to 15. This scales register codes; the chip's output
-levels are close to logarithmic (terminology.md 1). Start a sample on
-`setR8` through `Vn`, or a `setVoiceA` source through `[identity,
-identity, Vn]`. A fade remaps through successively lower levels while
-the sample continues from its current place. The same source can play on
+| Sample volume | Keys k | Levels n | Vn[k] |
+|---|---|---|---|
+| Register code | 0 to 15 | 0 to 15 | `floor(k * n / 15)` |
+
+The chip's output levels are close to logarithmic (terminology.md 1).
+Start a sample on `setR8` through `Vn`, or a `setVoiceA` source through
+`[identity, identity, Vn]`. To fade, remap through lower levels while the
+sample continues from its current place. The same source can play on
 separate timers at different levels. For 8-bit sample keys, use a table
 of 256 entries that converts each key to a YM volume. Transformations
 can also change envelope shapes or noise-effect volume; they do not
@@ -154,22 +160,19 @@ selects identity. Stops leave the mapping column unset. A deferred start
 captures its mapping; subsequent remaps affect current ticks, and the
 pending start retains its snapshot (SPEC.md 6, rule 2(g)).
 
-Keys must fit both the transformation and the source encoding:
-
 | source column | key range | encoding |
 |---|---|---|
 | marker column of a marked source | 0 to 127 | key in bits 6 to 0, marker in bit 7 |
 | `setR7` | 0 to 63 | key k stored as k + 192, port directions set |
 | any other column | 0 to 255 | whole byte |
 
-A one-column source used only through transformations is counted when a
-key reaches 128; otherwise that bit would conflict with its marker
-(SPEC.md 3.1.6). A writer checks every key against the selected table's
-last entry and preserves marker and port bits in the output
-(SPEC.md 2.1.5).
+Check keys against the last entry. Preserve marker and port bits
+(SPEC.md 2.1.5). For a single column, counted rows free the marker bit
+for the key (3.1.6).
 
-In this example, a row that sets a mapping column to a transformation,
-1 to 127, makes the file version 10 (5.4).
+| Mapping | Transformation numbers | Example version (5.4) | Counted from key |
+|---|---|---|---|
+| One column, transformations only | 1 to 127 | 10 | 128 |
 
 ---
 

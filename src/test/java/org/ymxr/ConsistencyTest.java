@@ -2,6 +2,7 @@ package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.IOException;
@@ -33,8 +34,6 @@ import org.junit.jupiter.api.Test;
  * numbers and the pointers, which drift as a document is
  * edited: a requirement renumbered, a section renamed, a column added, a
  * ratio left over from the figures before it.
- *
- * <p>Every check here found something on the day it was written.
  */
 final class ConsistencyTest {
 
@@ -263,57 +262,22 @@ final class ConsistencyTest {
         assertTrue(broken.isEmpty(), () -> String.join("\n", broken));
     }
 
-    /**
-     * The tone periods' share against the three in the same sentence.
-     * Prose again, so the table check above does not reach it.
-     */
     @Test
     void theToneShareIsTheSumOfTheThreeParts() throws IOException {
-        Matcher share = wrapped("are (\\d+\\.\\d)%, (\\d+\\.\\d)% and"
-                + " (\\d+\\.\\d)% of the packed bytes, (\\d+\\.\\d)% between"
-                + " them").matcher(read(EXP));
-        assertTrue(share.find(), "experiments.md has no tone shares");
-        double sum = 0;
-        for (int i = 1; i <= 3; i++) {
-            sum += Double.parseDouble(share.group(i));
-        }
-        double said = Double.parseDouble(share.group(4));
-        double got = Math.round(sum * 10.0) / 10.0;
-        assertTrue(Math.abs(got - said) < 0.05, () -> "the three shares make "
-                + got + "%, and the sentence reads " + said + '%');
+        var shares = Figures.row(read(EXP), "Share", "Packed bytes");
+        double sum = shares.subList(0, 3).stream()
+                .mapToDouble(s -> Double.parseDouble(s.replace("%", ""))).sum();
+        assertEquals(Math.round(sum * 10) / 10.0 + "%", shares.get(3));
     }
 
-    /**
-     * The envelope saving against the two figures in the same sentence,
-     * and against what the corpus packs to. The figures are prose rather
-     * than a table row, so the check above does not reach them.
-     */
     @Test
     void theEnvelopeSavingIsTheDifferenceItReports() throws IOException {
-        String experiments = read(EXP);
-        Matcher both = wrapped("cost ([\\d,]+) bytes as SPEC\\.md has them, and"
-                + " ([\\d,]+) under").matcher(experiments);
-        assertTrue(both.find(), "experiments.md has no envelope pair");
-        Matcher saved = wrapped("saves ([\\d,]+) bytes, (\\d+\\.\\d)% of the"
-                + " ([\\d,]+) the corpus").matcher(experiments);
-        assertTrue(saved.find(), "experiments.md has no envelope saving");
-        long mine = number(both.group(1));
-        long other = number(both.group(2));
-        long says = number(saved.group(1));
-        assertTrue(other - mine == says, () -> "the saving is written as "
-                + says + ", and " + other + " less " + mine + " is "
-                + (other - mine));
-        long whole = number(saved.group(3));
-        double percent = Math.round(says * 1000.0 / whole) / 10.0;
-        assertTrue(Double.parseDouble(saved.group(2)) == percent,
-                () -> "the saving is written as " + saved.group(2) + "% and is "
-                        + percent + "% of " + whole);
-        Matcher row = Pattern.compile("^\\| DTX2 files at `k` = 1 \\| ([\\d,]+) \\|",
-                Pattern.MULTILINE).matcher(experiments);
-        assertTrue(row.find(), "experiments.md has no row for k = 1");
-        assertTrue(number(row.group(1)) == whole, () -> string(whole)
-                + " is not the packing table's figure at k = 1, "
-                + row.group(1));
+        String text = read(EXP);
+        var cells = Figures.row(text, "Three columns", "Envelope");
+        long saved = number(cells.get(1)) - number(cells.get(0));
+        assertEquals(saved, number(cells.get(2)));
+        long whole = Figures.value(text, "", "DTX2 files at `k` = 1", 0);
+        assertEquals(Math.round(saved * 1000.0 / whole) / 10.0 + "%", cells.get(3));
     }
 
     /**
@@ -390,7 +354,7 @@ final class ConsistencyTest {
 
     @Test
     void everyFigureInExperimentsRecomputes() throws IOException {
-        Pattern frames = Pattern.compile("([\\d,]+) frames");
+        long pairedFrames = Figures.value(read(EXP), "Sample", "Paired files", 1);
         Pattern rowOf = Pattern.compile(
                 "^\\| ([^|]+) \\| ([\\d,]+) \\| (\\d+\\.\\d\\d) \\|([^|]*)\\|$");
         Pattern heading = Pattern.compile("^\\| \\| bytes \\| a frame \\| (.+) \\|$");
@@ -410,12 +374,13 @@ final class ConsistencyTest {
         List<String> lines = Files.readAllLines(EXP);
         for (int at = 0; at < lines.size(); at++) {
             String line = lines.get(at);
-            Matcher f = frames.matcher(line);
-            if (f.find()) {
-                over = Long.parseLong(f.group(1).replace(",", ""));
-                if (!line.startsWith("|")) {
-                    raw = 0;
-                }
+            if (line.startsWith("| raw rows,")) {
+                Matcher frames = Pattern.compile("([\\d,]+) frames").matcher(line);
+                assertTrue(frames.find(), line);
+                over = number(frames.group(1));
+            } else if (line.startsWith("| | bytes | a frame | of YMX |")) {
+                over = pairedFrames;
+                raw = 0;
             }
             Matcher head = heading.matcher(line);
             if (head.find()) {
@@ -485,7 +450,7 @@ final class ConsistencyTest {
      * call at most, the advance on average, and the advance in the
      * costliest frame. The rig writes these figures and fails where the
      * table is not what it counts, so the table is the measurement and
-     * the four checks below read the prose against it.
+     * the checks below recompute the summary tables from it.
      */
     private static Map<String, long[]> playCalls(String perf) {
         Map<String, long[]> calls = new LinkedHashMap<>();
@@ -530,204 +495,110 @@ final class ConsistencyTest {
      */
     @Test
     void theClockCostsAreTheSumsTheSectionReports() throws IOException {
-        String perf = read(PERF);
-        String section = perf.substring(perf.indexOf("## The program's clock"),
-                perf.indexOf("## Against YMX"));
-        Matcher ticks = wrapped("the handler runs (\\d+) cycles a tick on average, its `rte`"
-                + " among them, and at 60 Hz, a row every fourth, (\\d+)\\.").matcher(section);
-        assertTrue(ticks.find(), "performance.md has no ticks of the program's clock");
-        Matcher around = wrapped("runs (\\d+) cycles a row, the call apart").matcher(section);
-        assertTrue(around.find(), "performance.md has no routine around the play call");
-        Matcher entry = wrapped("the (\\d+) cycles of the interrupt's entry come on top")
-                .matcher(section);
-        assertTrue(entry.find(), "performance.md adds no entry to the clock's ticks");
-        long enter = number(entry.group(1));
-        long row = number(around.group(1));
-        long[] tick = {number(ticks.group(1)) + enter, number(ticks.group(2)) + enter};
-        long[] per = {150, 240};
-        long[] rows = {50, 60};
-        Matcher sum = wrapped("(\\d+) x (\\d+) \\+ (\\d+) x (\\d+) = ([\\d,]+)"
-                + " cycles a second, (\\d+\\.\\d+) per cent").matcher(section);
-        int read = 0;
-        while (sum.find()) {
-            String said = sum.group();
-            assertTrue(read < 2, "the section has more sums than its two rates: " + said);
-            assertEquals(per[read], number(sum.group(1)), said);
-            assertEquals(tick[read], number(sum.group(2)), said);
-            assertEquals(rows[read], number(sum.group(3)), said);
-            assertEquals(row, number(sum.group(4)), said);
-            long total = per[read] * tick[read] + rows[read] * row;
-            assertEquals(total, number(sum.group(5)), said);
-            assertEquals(Math.round(total * 10000.0 / 8021247) / 100.0,
-                    Double.parseDouble(sum.group(6)), said);
-            read++;
+        String text = read(PERF);
+        var stub = Figures.row(text, "Clock", "Timer stub");
+        long cpu = number(stub.get(0));
+        assertEquals(8_021_247, cpu);
+        long enter = Figures.value(text, "ST cycles", "Raster monitor", 1);
+        for (int rate : List.of(50, 60)) {
+            var cells = Figures.row(text, "Rate", rate + " Hz");
+            long ticks = rate == 50 ? 150 : 240;
+            assertEquals(ticks, rate * number(cells.get(0)));
+            assertEquals(ticks, number(cells.get(1)));
+            long tick = number(cells.get(2)) + enter;
+            assertEquals(tick, number(cells.get(3)));
+            long total = ticks * tick + rate * number(stub.get(1));
+            assertEquals(total, number(cells.get(4)));
+            assertEquals(String.format(java.util.Locale.ROOT, "%.2f%%", total * 100.0 / cpu),
+                    cells.get(5));
         }
-        assertEquals(2, read, "the section's sums of its two rates");
-        Matcher plain = wrapped("a tick without a row at (\\d+) or (\\d+) cycles of the"
-                + " handler").matcher(section);
-        assertTrue(plain.find(), "performance.md has no tick without a row");
-        double mid = (number(plain.group(1)) + number(plain.group(2))) / 2.0 + enter;
-        Matcher saved = wrapped("ran 50 such ticks a second more for a 50 Hz tune, about"
-                + " ([\\d,]+) cycles").matcher(section);
-        assertTrue(saved.find(), "performance.md has no saving of the 50 Hz clock");
-        assertEquals(Math.round(50 * mid / 100.0) * 100, number(saved.group(1)), saved.group());
-        Matcher spacing = wrapped("\\(4\\.10\\), about ([\\d,]+) cycles").matcher(section);
-        assertTrue(spacing.find(), "performance.md has no cost of the even spacing");
-        assertEquals(Math.round(40 * mid / 100.0) * 100, number(spacing.group(1)),
-                spacing.group());
+        String[] limits = stub.get(2).split(" to ");
+        assertEquals(2, limits.length);
+        double mid = (number(limits[0]) + number(limits[1])) / 2.0 + enter;
+        var old = Figures.row(text, "Old clock", "Approximate cost");
+        assertEquals(Math.round(50 * mid / 100.0) * 100, number(old.get(0)));
+        assertEquals(Math.round(40 * mid / 100.0) * 100, number(old.get(1)));
     }
 
-    /**
-     * plan.md's two opening ranges against performance.md's table. plan.md
-     * records that every figure in it is against those, and no check read
-     * the one document against the other: both ranges sat three commits
-     * behind the player.
-     */
+    private static void checkRange(String label, long[] range) throws IOException {
+        var row = Figures.row(read(PLAN), "Across tunes", label);
+        assertEquals(string(range[0]), row.get(0), label);
+        assertEquals(string(range[1]), row.get(1), label);
+    }
+
+    @Test
+    void figuresRequireOneCompleteRowAndIgnoreProse() {
+        String table = "| Tune | Cycles | Bytes |\n|---|---:|---:|\n| A | 1,024 | 48 |\n";
+        assertEquals(1024, Figures.value("A used 99 cycles.\n\n" + table, "Tune", "A", 0));
+        assertEquals(48, Figures.value(table, "Tune", "A", 1));
+        assertThrows(AssertionError.class, () -> Figures.row(table, "Tune", "B"));
+        assertThrows(AssertionError.class, () -> Figures.row(table + "\n" + table, "Tune", "A"));
+        assertThrows(AssertionError.class, () -> Figures.row(table.replace(" 48 |", ""), "Tune", "A"));
+        assertThrows(AssertionError.class, () -> Figures.row(table.replace("---", "abc"), "Tune", "A"));
+    }
+
     @Test
     void thePlanReadsTheCallRangesMeasured() throws IOException {
-        Map<String, long[]> calls = playCalls(read(PERF));
-        assertTrue(calls.size() >= 10, () -> "performance.md's play-call table"
-                + " read as " + calls.size() + " rows");
-        Matcher said = wrapped("A call is ([\\d,]+) to ([\\d,]+) cycles on"
-                + " average by tune, and the costliest frame of a tune is"
-                + " ([\\d,]+) to ([\\d,]+)").matcher(read(PLAN));
-        assertTrue(said.find(), "plan.md has no call range");
-        long[] average = range(calls, call -> call[0]);
-        long[] most = range(calls, call -> call[1]);
-        assertEquals(string(average[0]), said.group(1), "the least call on average");
-        assertEquals(string(average[1]), said.group(2), "the greatest call on average");
-        assertEquals(string(most[0]), said.group(3), "the least costliest frame");
-        assertEquals(string(most[1]), said.group(4), "the greatest costliest frame");
+        var calls = playCalls(read(PERF));
+        assertEquals(11, calls.size());
+        checkRange("Mean call", range(calls, c -> c[0]));
+        checkRange("Peak call", range(calls, c -> c[1]));
     }
 
-    /**
-     * The frame procedure is the call less the advance, in both documents.
-     * DTX reading its state block from a6 cut 36 cycles from the advance and
-     * 12 off the call, so this figure rose 24 where the others fell.
-     */
     @Test
     void theFrameProcedureIsTheCallLessTheAdvance() throws IOException {
-        Map<String, long[]> calls = playCalls(read(PERF));
-        long[] rest = range(calls, call -> call[0] - call[2]);
-        Matcher perf = wrapped("The frame procedure is the rest, from"
-                + " ([\\d,]+) to ([\\d,]+) cycles on average").matcher(read(PERF));
-        assertTrue(perf.find(), "performance.md has no frame procedure range");
-        assertEquals(string(rest[0]), perf.group(1), "performance.md's least");
-        assertEquals(string(rest[1]), perf.group(2), "performance.md's greatest");
-        Matcher plan = wrapped("The frame procedure is the rest,"
-                + " ([\\d,]+) to ([\\d,]+)\\.").matcher(read(PLAN));
-        assertTrue(plan.find(), "plan.md has no frame procedure range");
-        assertEquals(string(rest[0]), plan.group(1), "plan.md's least");
-        assertEquals(string(rest[1]), plan.group(2), "plan.md's greatest");
+        var calls = playCalls(read(PERF));
+        checkRange("Mean frame procedure", range(calls, c -> c[0] - c[2]));
+        String perf = read(PERF);
+        var packed = Figures.row(perf, "Measure", "Mean call");
+        var peaks = Figures.row(perf, "Measure", "Peak call");
+        var turrican = Objects.requireNonNull(calls.get("Turrican - world 4-3"));
+        assertEquals(turrican[0], number(packed.get(1)));
+        assertEquals(turrican[1], number(peaks.get(1)));
     }
 
-    /**
-     * The play call the ticks section reads its savings against, one
-     * figure a tune, is the table's average call for that tune: the
-     * sentence read 2,380, 1,985 and 2,073 from a player three releases
-     * older than the table beside it.
-     */
     @Test
     void theTickSavingsReadTheTablesCalls() throws IOException {
-        Map<String, long[]> calls = playCalls(read(PERF));
-        Matcher said = wrapped("cycles a frame come off those tunes, against a play"
-                + " call of ([\\d,]+), ([\\d,]+) and ([\\d,]+)").matcher(read(PERF));
-        assertTrue(said.find(), "performance.md has no play call beside the tick savings");
-        for (int i = 0; i < 3; i++) {
-            String tune = List.of("Synergy Credits", "DBA 2", "DBA 5").get(i);
-            long[] call = Objects.requireNonNull(calls.get(tune),
-                    "performance.md's table names no " + tune);
-            assertEquals(string(call[0]), said.group(i + 1), tune + "'s call");
+        String perf = read(PERF);
+        var calls = playCalls(perf);
+        var first = Figures.row(perf, "Square ticks", "Synergy Credits");
+        long perTick = Math.round(number(first.get(1)) / Double.parseDouble(first.get(0)));
+        for (String tune : List.of("Synergy Credits", "DBA 2", "DBA 5")) {
+            var tick = Figures.row(perf, "Square ticks", tune);
+            long saved = number(tick.get(1));
+            assertTrue(saved > 0 && saved < Objects.requireNonNull(calls.get(tune))[0], tune);
+            assertEquals(Math.round(perTick * Double.parseDouble(tick.get(0))), saved, tune);
         }
     }
 
-    /**
-     * The share plan.md reads for the advance, of an average call and of the
-     * costliest frame over the table, and the two tunes it names. The
-     * percentages round the table's figures, so a figure that moves without
-     * its percentage moving is caught here. The costliest frame's share was
-     * read over the two tunes named, and read as the table's.
-     */
     @Test
     void thePlanReadsTheAdvanceShareMeasured() throws IOException {
-        Map<String, long[]> calls = playCalls(read(PERF));
-        Matcher said = wrapped("DTX's advance is (\\d+) to (\\d+) per cent of"
-                + " an average call and (\\d+) to (\\d+) per cent of the"
-                + " costliest frame: ([\\d,]+) of Turrican - world 4-3's"
-                + " ([\\d,]+) and ([\\d,]+) of Synergy Credits' ([\\d,]+)")
-                .matcher(read(PLAN));
-        assertTrue(said.find(), "plan.md has no advance share");
-        long[] share = range(calls, call -> Math.round(100.0 * call[2] / call[0]));
-        assertEquals(share[0], Long.parseLong(said.group(1)), "the least share");
-        assertEquals(share[1], Long.parseLong(said.group(2)), "the greatest share");
-        long[] turrican = Objects.requireNonNull(calls.get("Turrican - world 4-3"),
-                "performance.md's table names no Turrican - world 4-3");
-        long[] synergy = Objects.requireNonNull(calls.get("Synergy Credits"),
-                "performance.md's table names no Synergy Credits");
-        assertEquals(string(turrican[3]), said.group(5), "Turrican's advance");
-        assertEquals(string(turrican[1]), said.group(6), "Turrican's costliest frame");
-        assertEquals(string(synergy[3]), said.group(7), "Synergy Credits' advance");
-        assertEquals(string(synergy[1]), said.group(8),
-                "Synergy Credits' costliest frame");
-        long[] costliest = range(calls, call -> Math.round(100.0 * call[3] / call[1]));
-        assertEquals(costliest[0], Long.parseLong(said.group(3)),
-                "the least share of a costliest frame");
-        assertEquals(costliest[1], Long.parseLong(said.group(4)),
-                "the greatest share of a costliest frame");
+        var calls = playCalls(read(PERF));
+        for (int i = 0; i < 2; i++) {
+            int column = i;
+            long[] share = range(calls, c -> Math.round(100.0 * c[column + 2] / c[column]));
+            var row = Figures.row(read(PLAN), "Across tunes", i == 0 ? "Mean call" : "Peak call");
+            assertEquals(share[0] + "% to " + share[1] + "%", row.get(2));
+        }
     }
 
-    /**
-     * performance.md's refill parts against its table: the fixed part
-     * outside the decoder, the 16 of a refill that ends at the ring's end
-     * and the heaviest parse inside make the advance in Turrican's
-     * costliest frame. The sentence gave the sum from before DTX took its
-     * state block in a6, and the table gave the figure after it.
-     */
     @Test
     void theRefillPartsAddUpToTheAdvanceMeasured() throws IOException {
         String perf = read(PERF);
-        Matcher parts = wrapped("A refill of ([\\d,]+) outside, ([\\d,]+) more at the ring's"
-                + " end, and the heaviest ([\\d,]+) inside are the ([\\d,]+) the table above"
-                + " reads").matcher(perf);
-        assertTrue(parts.find(), "performance.md has no refill parts");
-        long outside = number(parts.group(1));
-        long end = number(parts.group(2));
-        long inside = number(parts.group(3));
-        long whole = number(parts.group(4));
-        assertEquals(whole, outside + end + inside, () -> outside + " outside, " + end
-                + " at the ring's end and " + inside + " inside make "
-                + (outside + end + inside) + ", and the sentence reads " + whole);
-        long[] turrican = Objects.requireNonNull(
-                playCalls(perf).get("Turrican - world 4-3"),
-                "performance.md's table names no Turrican - world 4-3");
-        assertEquals(string(turrican[3]), string(whole),
-                "the table reads another advance in the costliest frame");
-        Matcher step = wrapped("A refill that ends at the ring's end costs ([\\d,]+) more")
-                .matcher(perf);
-        assertTrue(step.find(), "performance.md has no refill at the ring's end");
-        assertEquals(string(end), string(number(step.group(1))),
-                "the two sentences read the ring's end differently");
-        Matcher spends = wrapped("The advance spends ([\\d,]+) cycles a refill"
-                + " outside the decoder").matcher(perf);
-        assertTrue(spends.find(), "performance.md has no fixed part");
-        assertEquals(string(outside), string(number(spends.group(1))),
-                "the two sentences read the fixed part differently");
+        long outside = Figures.value(perf, "Refill work", "Refill outside decoder", 0);
+        long wrap = Figures.value(perf, "Refill work", "Ring end surcharge", 0);
+        var decoder = Figures.row(perf, "Decoder", "Turrican - world 4-3");
+        long inside = number(decoder.get(0));
+        long extra = inside - Figures.value(perf, "Copy source", "After ring start", 0);
+        assertEquals(extra, number(decoder.get(1)));
+        assertEquals(extra / number(decoder.get(2)), number(decoder.get(3)));
+        long advance = Objects.requireNonNull(playCalls(perf).get("Turrican - world 4-3"))[3];
+        assertEquals(advance, outside + wrap + inside);
+        assertEquals(advance, Figures.value(perf, "Measure", "Advance in the costliest frame", 1));
     }
 
-    /** The words the section against YMX spells a count with. */
-    private static final Map<String, Integer> COUNT = Map.of(
-            "three", 3, "twelve", 12, "fifteen", 15, "seventeen", 17, "twenty-one", 21,
-            "twenty-four", 24, "thirty", 30, "thirty-four", 34);
-
-    /** A ratio spelled as a part: an eighth less is one part in eight. */
-    private static final Map<String, Integer> PART = Map.of(
-            "a half", 2, "a third", 3, "a quarter", 4, "a fifth", 5, "a sixth", 6,
-            "a seventh", 7, "an eighth", 8, "a ninth", 9, "a tenth", 10);
-
-    private static long part(String said) {
-        String words = said.replaceAll("\\s+", " ");
-        return Objects.requireNonNull(PART.get(words), () -> "no part spelled " + words);
-    }
+    /** Column counts in writing.md. */
+    private static final Map<String, Integer> COUNT = Map.of("thirty", 30, "thirty-four", 34);
 
     private static int count(String word) {
         return Objects.requireNonNull(COUNT.get(word), () -> "no count spelled " + word);
@@ -746,117 +617,59 @@ final class ConsistencyTest {
         return rows;
     }
 
-    /**
-     * The section against YMX read against its table, the play-call table
-     * and ym/cost.sh. YMX's rows are in this document alone, measured once
-     * on that player, so its figures are read against each other:
-     * the refill's two kinds of call make its calls and its average. The
-     * sentences read 721 where the play-call table makes 722 and placed a
-     * frame counted from 0 as the 5,346th. A ratio is a part less or a
-     * share more or less, each by its sign.
-     */
+    /** Compare both players on the same samples and check the YMX split. */
     @Test
     void theComparisonWithYmxReadsItsTables() throws IOException {
         String perf = read(PERF);
         String section = perf.substring(perf.indexOf("## Against YMX"), perf.indexOf("## A tick"));
         Map<String, long[]> t = againstYmx(section);
         assertEquals(4, t.size(), () -> "the table against YMX read as " + t.keySet());
-        long[] sy = Objects.requireNonNull(t.get("Synergy Credits, YMX 0.10.1"), "no YMX row, Synergy");
-        long[] sr = Objects.requireNonNull(t.get("Synergy Credits, YMXR"), "no YMXR row, Synergy");
-        long[] ty = Objects.requireNonNull(t.get("Turrican - world 4-3, YMX 0.10.1"),
-                "no YMX row, Turrican");
-        long[] tr = Objects.requireNonNull(t.get("Turrican - world 4-3, YMXR"),
-                "no YMXR row, Turrican");
-        Matcher ratio = wrapped("YMXR costs (an? \\w+) less on average on Turrican - world 4-3"
-                + " and (an? \\w+) less on Synergy Credits, and at their worst (\\d+) per cent"
-                + " (more|less) on Turrican - world 4-3 and (\\d+) per cent (more|less) on Synergy"
-                + " Credits").matcher(section);
-        assertTrue(ratio.find(), "performance.md has no ratio against YMX");
-        assertEquals(Math.round(ty[0] / (double) (ty[0] - tr[0])), part(ratio.group(1)),
-                ratio.group(1));
-        assertEquals(Math.round(sy[0] / (double) (sy[0] - sr[0])), part(ratio.group(2)),
-                ratio.group(2));
-        assertEquals(Math.round(100.0 * (tr[2] - ty[2]) / ty[2]),
-                Long.parseLong(ratio.group(3)) * (ratio.group(4).equals("more") ? 1 : -1),
-                "the worst call on Turrican - world 4-3");
-        assertEquals(Math.round(100.0 * (sr[2] - sy[2]) / sy[2]),
-                Long.parseLong(ratio.group(5)) * (ratio.group(6).equals("more") ? 1 : -1),
-                "the worst call on Synergy Credits");
-
-        Map<String, long[]> calls = playCalls(perf);
-        long[] turrican = Objects.requireNonNull(calls.get("Turrican - world 4-3"),
-                "performance.md's table names no Turrican - world 4-3");
-        long[] synergy = Objects.requireNonNull(calls.get("Synergy Credits"),
-                "performance.md's table names no Synergy Credits");
-        Matcher frame = wrapped("columns, (\\d+) on average on that tune, the rig's call there"
-                + " less its advance, against YMX's (\\d+)").matcher(section);
-        assertTrue(frame.find(), "performance.md has no frame procedure against YMX's");
-        assertEquals(turrican[0] - turrican[2], Long.parseLong(frame.group(1)),
-                "the frame procedure on Turrican - world 4-3");
-        Matcher whole = wrapped("its whole call with no decode in it is (\\d+)").matcher(section);
-        assertTrue(whole.find(), "performance.md has no call of YMX without a decode");
-        assertEquals(whole.group(1), frame.group(2), "YMX's call without a decode, read twice");
-        Matcher most = wrapped("so its ([\\d,]+) at most is not that frame, which the rig counts"
-                + " at ([\\d,]+)").matcher(section);
-        assertTrue(most.find(), "performance.md has no costliest frame past the run");
-        assertEquals(sr[2], number(most.group(1)), "Synergy Credits' call at most in the run");
-        assertEquals(synergy[1], number(most.group(2)), "Synergy Credits' costliest frame");
-
-        Matcher run = wrapped("each over a `VBLS=(\\d+)` run: ([\\d,]+) calls of YMX and"
-                + " ([\\d,]+) of YMXR").matcher(section);
-        assertTrue(run.find(), "performance.md names no run of the two players");
-        Matcher script = wrapped("performance.md's figures are a VBLS=(\\d+) run, which plays"
-                + " ([\\d,]+) calls").matcher(read(Path.of("ym/cost.sh")));
-        assertTrue(script.find(), "ym/cost.sh names no run of performance.md's");
-        assertEquals(run.group(1), script.group(1), "the run's VBLs in the two files");
-        assertEquals(run.group(3), script.group(2), "YMXR's calls in the two files");
-        Matcher split = wrapped("cost ([\\d,]+) cycles a call over (\\d+) of the ([\\d,]+) calls"
-                + " on Turrican - world 4-3, against ([\\d,]+) on the ([\\d,]+) calls that refill")
-                .matcher(section);
-        assertTrue(split.find(), "performance.md has no split of YMX's calls");
-        long idle = number(split.group(2));
-        long busy = number(split.group(5));
-        assertEquals(number(split.group(3)), idle + busy, "YMX's calls, the two kinds together");
-        assertEquals(number(run.group(2)), idle + busy, "YMX's calls in the run and in the split");
-        assertEquals(ty[0], Math.round((number(split.group(1)) * idle
-                + number(split.group(4)) * busy) / (double) (idle + busy)),
-                "YMX's two kinds of call average to its row on Turrican - world 4-3");
-
-        Matcher ours = wrapped("YMXR refills (\\S+) units of two bytes on the turns that refill a"
-                + " live column, (\\S+) in (\\S+) on Turrican - world 4-3, and runs an idle turn on"
-                + " the rest; YMX serves a round-robin of (\\S+) slots, (\\S+) of them a live"
-                + " stream, so its group is (\\S+) bytes, (\\S+) units at unit 2, and it refills on"
-                + " (\\S+) rows in (\\S+): the (\\S+) slots without a stream").matcher(section);
-        assertTrue(ours.find(), "performance.md has no refill of the two players");
-        int units = count(ours.group(1));
-        int slots = count(ours.group(4));
-        int live = count(ours.group(5));
-        assertEquals(Columns.C / 2, units, "YMXR's units at unit 2");
-        assertTrue(count(ours.group(2)) <= Columns.C, "YMXR's live columns on Turrican - world 4-3");
-        assertEquals(Columns.C, count(ours.group(3)), "the turns of a period");
-        assertEquals(slots, count(ours.group(6)), "YMX's group, a byte a slot");
-        assertEquals(slots / 2, count(ours.group(7)), "YMX's units at unit 2");
-        assertEquals(live, count(ours.group(8)), "the rows YMX refills on");
-        assertEquals(slots, count(ours.group(9)), "the rows YMX refills over");
-        assertEquals(slots - live, count(ours.group(10)), "YMX's slots without a stream");
-        Matcher against = wrapped("the smaller of the two, (\\S+) units against (\\S+)\\.")
-                .matcher(section);
-        assertTrue(against.find(), "performance.md has no refills set against each other");
-        assertEquals(slots / 2, count(against.group(1)), "YMX's refill");
-        assertEquals(units, count(against.group(2)), "YMXR's refill");
-        Matcher worst = wrapped("YMX's worst frame parses (\\S+) operations of (\\S+), and"
-                + " Turrican - world 4-3's heaviest refill here (\\S+) of (\\S+)\\.")
-                .matcher(section);
-        assertTrue(worst.find(), "performance.md has no worst frame's parse");
-        assertEquals(List.of(slots / 2, slots / 2, units), List.of(count(worst.group(1)),
-                count(worst.group(2)), count(worst.group(4))),
-                "YMX's worst frame parses an operation a unit, and a refill here is the window");
-        Matcher heaviest = wrapped("at its heaviest are [\\d,]+ over (\\w+) operations").matcher(perf);
-        assertTrue(heaviest.find(), "performance.md has no heaviest refill of Turrican - world 4-3");
-        assertEquals(heaviest.group(1), worst.group(3), "Turrican - world 4-3's heaviest refill");
-        Matcher one = wrapped("the refill is (\\S+) units, and a run of the same length").matcher(section);
-        assertTrue(one.find(), "performance.md has no refill at unit 1");
-        assertEquals(Columns.C, count(one.group(1)), "YMXR's units at unit 1");
+        long[] sr = Objects.requireNonNull(t.get("Synergy Credits, YMXR"));
+        long[] ty = Objects.requireNonNull(t.get("Turrican - world 4-3, YMX 0.10.1"));
+        for (String name : List.of("Turrican - world 4-3", "Synergy Credits")) {
+            long[] old = Objects.requireNonNull(t.get(name + ", YMX 0.10.1"));
+            long[] now = Objects.requireNonNull(t.get(name + ", YMXR"));
+            var change = Figures.row(perf, "YMXR against YMX", name);
+            assertEquals("1/" + Math.round((double) old[0] / (old[0] - now[0])), change.get(0));
+            long peak = Math.round(100.0 * (now[2] - old[2]) / old[2]);
+            assertEquals((peak > 0 ? "+" : "") + peak + "%", change.get(1));
+        }
+        var run = Figures.row(perf, "Run", "Hatari");
+        String script = read(Path.of("ym/cost.sh"));
+        Matcher sample = Pattern.compile("VBLS=(\\d+)[^\\d\\n]+(\\d[\\d,]*)\\b").matcher(script);
+        assertTrue(sample.find(), "ym/cost.sh sample length and call count");
+        assertEquals(number(sample.group(1)), number(run.get(0)));
+        assertEquals(number(sample.group(2)), number(run.get(2)));
+        var idle = Figures.row(perf, "YMX on Turrican", "Idle");
+        var busy = Figures.row(perf, "YMX on Turrican", "Refill");
+        long count = number(idle.get(0)) + number(busy.get(0));
+        assertEquals(number(run.get(1)), count);
+        assertEquals(ty[0], Math.round((number(idle.get(0)) * number(idle.get(1))
+                + number(busy.get(0)) * number(busy.get(1))) / (double) count));
+        var calls = playCalls(perf);
+        long[] tur = Objects.requireNonNull(calls.get("Turrican - world 4-3"));
+        var frame = Figures.row(perf, "Measure", "Mean excluding decode");
+        assertEquals(tur[0] - tur[2], number(frame.get(1)));
+        assertTrue(number(frame.get(0)) < number(idle.get(1)));
+        assertTrue(number(run.get(2)) < Figures.value(perf, "Synergy Credits", "YMXR", 0));
+        assertTrue(sr[2] < Objects.requireNonNull(calls.get("Synergy Credits"))[1]);
+        assertEquals(Columns.C, Figures.value(perf, "Synergy Credits", "YMXR", 1));
+        for (int i = 0; i < 2; i++) {
+            long turns = Figures.value(perf, "Measure", "Turns per period", i);
+            long live = Figures.value(perf, "Measure", "Live turns", i);
+            long units = Figures.value(perf, "Measure", "Two-byte units per refill", i);
+            long peak = Figures.value(perf, "Measure", "Operations in the heaviest refill", i);
+            assertEquals(turns, Figures.value(perf, "Measure", "Bytes per group", i));
+            assertEquals(turns, 2 * units);
+            assertTrue(live > 0 && live <= turns);
+            if (i == 0) {
+                assertEquals(turns - live, Figures.value(perf, "Measure", "Idle turns", 0));
+                assertEquals(units, peak);
+            } else {
+                assertEquals(Columns.C, turns);
+                assertEquals(Figures.value(perf, "Decoder", "Turrican - world 4-3", 2), peak);
+            }
+        }
     }
 
     /**
@@ -876,41 +689,24 @@ final class ConsistencyTest {
         String cost = read(Path.of("ym/cost.py"));
         String rig = read(Path.of("68k/test/emu/test_ymxr.py"));
         String player = PlayerTest.source();
-        Matcher line = wrapped("one scanline to (\\d+) cycles").matcher(section);
-        assertTrue(line.find(), "performance.md has no scanline");
-        assertEquals(only("^LINE = (\\d+)", cost), line.group(1), "the scanline in ym/cost.py");
-        Matcher tick = wrapped("the (\\d+) cycles of the interrupt's entry and the (\\d+) of its"
-                + " `rte`").matcher(section);
-        assertTrue(tick.find(), "performance.md has no entry and rte");
-        Matcher clock = wrapped("the (\\d+) cycles of the interrupt's entry come on top")
-                .matcher(perf);
-        assertTrue(clock.find(), "the program's clock has no entry");
-        assertEquals(clock.group(1), tick.group(1), "the entry in the two sections");
-        assertEquals(Long.parseLong(only("^ENTRY = (\\d+)", rig)),
-                Long.parseLong(tick.group(1)) + Long.parseLong(tick.group(2)),
-                "the rig's entry and rte together");
-        String mark = only("^COST_MARK\\s+equ\\s+(\\d+)", player);
-        Matcher marks = wrapped("puts the background back: (\\d+) cycles a tick").matcher(section);
-        assertTrue(marks.find(), "performance.md has no cycles of a tick's colour");
-        assertEquals(mark, marks.group(1), "the cycles of a tick's colour");
-        Matcher left = wrapped("leaves the (\\d+) cycles of a tick's colour out").matcher(section);
-        assertTrue(left.find(), "performance.md leaves no tick's colour out of the bar");
-        assertEquals(mark, left.group(1), "the cycles the bar leaves out");
+        var monitor = Figures.row(section, "ST cycles", "Raster monitor");
+        assertEquals(only("^LINE = (\\d+)", cost), monitor.get(0));
+        assertEquals(number(only("^ENTRY = (\\d+)", rig)),
+                number(monitor.get(1)) + number(monitor.get(2)));
+        assertEquals(only("^COST_MARK\\s+equ\\s+(\\d+)", player), monitor.get(3));
         List<String> colours = new ArrayList<>();
         for (int effect = 0; effect < 4; effect++) {
             colours.add("0x" + only("^PERF_FX" + effect + "\\s+equ\\s+\\$(\\w+)", player));
         }
         assertEquals(String.join(", ", colours), only("^TICKS = \\((.*)\\)", cost),
                 "the colours of the ticks in ym/cost.py");
-        Matcher tunes = wrapped("over the (\\d+) tunes of the rig's check").matcher(section);
-        assertTrue(tunes.find(), "performance.md has no count of the check's tunes");
         String list = rig.substring(rig.indexOf("BAR_TUNES = ("), rig.indexOf("BAR_FRAMES = "));
         Matcher name = Pattern.compile("\"[^\"]+\"(?:\\s+\"[^\"]+\")*").matcher(list);
         int counted = 0;
         while (name.find()) {
             counted++;
         }
-        assertEquals(counted, Integer.parseInt(tunes.group(1)), "the tunes of the check");
+        assertEquals(counted, Figures.value(section, "Bar calculation", "`-onlybars`", 2));
     }
 
     /** The colours of the four ticks over black, white and the monitor's
@@ -964,25 +760,16 @@ final class ConsistencyTest {
                 Long.parseLong(row.group(5))});
         }
         assertEquals(3, rows.size(), () -> "the counted ticks' table read as " + rows.keySet());
-        Matcher more = wrapped("So (\\d+) cycles a tick that writes a row, as the counted handler"
-                + " of one column costs against the general one, and (\\d+) on the path that"
-                + " loops").matcher(section);
-        assertTrue(more.find(), "performance.md has no difference of a counted tick");
+        var more = Figures.row(section, "Extra cycles", "Counted handler");
         long[] written = Objects.requireNonNull(rows.get("a row written, the places stepped"));
         long[] loops = Objects.requireNonNull(rows.get("the end, the places to row `RR`"));
         for (int build = 0; build < 4; build += 2) {
-            assertEquals(Long.parseLong(more.group(1)), written[build + 1] - written[build],
-                    "a counted tick that writes a row, columns " + (build + 1) + " and " + (build + 2));
-            assertEquals(Long.parseLong(more.group(2)), loops[build + 1] - loops[build],
-                    "a counted tick on the loop, columns " + (build + 1) + " and " + (build + 2));
+            assertEquals(number(more.get(0)), written[build + 1] - written[build]);
+            assertEquals(number(more.get(1)), loops[build + 1] - loops[build]);
         }
-        Matcher marker = wrapped("a period ([\\d,]+) more than the row's, which the kit's"
-                + " `envelope` tune does on its first source's last two rows, ([\\d,]+) and then"
-                + " ([\\d,]+), its ([\\d,]+) with the marker").matcher(section);
-        assertTrue(marker.find(), "performance.md has no marker of the envelope tune");
-        assertEquals(1L << 15, number(marker.group(1)), "bit 7 of R12, the period's high byte");
-        assertEquals(number(marker.group(3)) - number(marker.group(1)), number(marker.group(4)),
-                "the last row's period less the marker");
+        var marker = Figures.row(section, "Envelope period", "First source");
+        assertEquals(1L << 15, number(marker.get(0)));
+        assertEquals(number(marker.get(2)) - number(marker.get(0)), number(marker.get(3)));
     }
 
     /** A count spelled out, zero to twenty-nine. */
@@ -1128,79 +915,49 @@ final class ConsistencyTest {
     @Test
     void theWritersGuideReadsTheMappingColumns() throws IOException {
         String guide = read(WRITING);
-        Matcher counts = wrapped("(\\w+) columns, and ([\\w-]+) in version (\\d+) \\(SPEC\\.md"
-                + " 1\\)").matcher(guide);
-        assertTrue(counts.find(), "writing.md 3.1 has no column count");
-        assertEquals(Columns.C, count(counts.group(1).toLowerCase()), "3.1, the columns");
-        assertEquals(Columns.MAPPED, count(counts.group(2)), "3.1, the columns of version 10");
-        assertEquals(Tune.VERSION, Integer.parseInt(counts.group(3)), "3.1, the version");
-        Matcher mapping = wrapped("and (\\d+) to (\\d+) are the mapping columns of the (\\w+)"
-                + " effects").matcher(guide);
-        assertTrue(mapping.find(), "writing.md 3.1 has no mapping columns");
-        assertEquals(Columns.MAPPING, Integer.parseInt(mapping.group(1)), "3.1, the first");
-        assertEquals(Columns.MAPPED - 1, Integer.parseInt(mapping.group(2)), "3.1, the last");
-        assertEquals(Columns.MAPPED - Columns.MAPPING, spelled(mapping.group(3)),
-                "3.1, the effects");
-        Matcher fifth = wrapped("the mapping column, column (\\d+) \\+ i of effect i")
-                .matcher(guide);
-        assertTrue(fifth.find(), "writing.md 4.1 has no mapping column");
-        assertEquals(Columns.MAPPING, Integer.parseInt(fifth.group(1)), "4.1, the mapping column");
-        Matcher one = wrapped("sets columns (\\d+) to (\\d+) and leaves (\\d+) to (\\d+) unset for"
-                + " its whole length; in version (\\d+) it leaves (\\d+) to (\\d+) unset as well,"
-                + " and sets column (\\d+)").matcher(guide);
-        assertTrue(one.find(), "writing.md 4.3 has no columns of one effect");
-        assertEquals(List.of(Columns.EFFECT, Columns.EFFECT + 3, Columns.EFFECT + 4,
-                             Columns.C - 1, Tune.VERSION, Columns.MAPPING + 1,
-                             Columns.MAPPED - 1, Columns.MAPPING), groupsOf(one),
-                "4.3, the columns of effect 0 alone");
-        Matcher marked = wrapped("\\| marker column of a marked source \\| 0 to (\\d+)")
-                .matcher(guide);
-        assertTrue(marked.find(), "writing.md 5.7 has no marked-key range");
-        assertEquals(Sources.MARK - 1, Integer.parseInt(marked.group(1)), "5.7, a marked key");
-        Matcher whole = wrapped("\\| any other column \\| 0 to (\\d+)").matcher(guide);
-        assertTrue(whole.find(), "writing.md 5.7 has no whole-byte key range");
-        assertEquals(Columns.MOST_ENTRIES - 1, Integer.parseInt(whole.group(1)),
-                "5.7, a whole-byte key");
-        Matcher counted = wrapped("is counted when a key reaches (\\d+)").matcher(guide);
-        assertTrue(counted.find(), "writing.md 5.7 has no counted-key threshold");
-        assertEquals(Sources.MARK, Integer.parseInt(counted.group(1)), "5.7, a counted key");
-        Matcher mixer = wrapped("\\| `setR7` \\| 0 to (\\d+) \\| key k stored as k \\+ (\\d+)")
-                .matcher(guide);
-        assertTrue(mixer.find(), "writing.md 5.7 has no setR7 key encoding");
-        assertEquals(Columns.MOST_MIXER_KEY, Integer.parseInt(mixer.group(1)),
-                "5.7, a setR7 key");
-        assertEquals(Columns.PORTS, Integer.parseInt(mixer.group(2)), "5.7, port directions");
-        Matcher volume = wrapped("`Vn\\[k\\] = floor\\(k \\* n / (\\d+)\\)` for keys 0 to (\\d+)")
-                .matcher(guide);
-        assertTrue(volume.find(), "writing.md 5.7 has no sample-volume formula");
-        int denominator = Integer.parseInt(volume.group(1));
-        int lastKey = Integer.parseInt(volume.group(2));
-        for (Version12.Transformation table : Version12.transformations(YmxsTest.fade())) {
+        int effects = Columns.MAPPED - Columns.MAPPING;
+        int width = (Columns.C - Columns.EFFECT) / effects;
+        String mapped = Integer.toString(Tune.VERSION);
+        String both = Tune.UNMAPPED + ", " + mapped;
+        assertEquals(List.of(both, "0 to " + (Columns.EFFECT - 1), "-"),
+                Figures.row(guide, "Field", "R0 to R13"));
+        assertEquals(List.of(both, Columns.EFFECT + " to " + (Columns.C - 1),
+                "`" + Columns.EFFECT + " + " + width + " * i`"), Figures.row(guide, "Field", "Effect"));
+        assertEquals(List.of(mapped, Columns.MAPPING + " to " + (Columns.MAPPED - 1),
+                "`" + Columns.MAPPING + " + i`"), Figures.row(guide, "Field", "Mapping"));
+        int next = Columns.EFFECT + width;
+        assertEquals(List.of(Columns.EFFECT + " to " + (next - 1), next + " to " + (Columns.C - 1)),
+                Figures.row(guide, "Effect 0 alone", "Effect"));
+        assertEquals(List.of(Integer.toString(Columns.MAPPING),
+                (Columns.MAPPING + 1) + " to " + (Columns.MAPPED - 1)),
+                Figures.row(guide, "Effect 0 alone", "Mapping (version " + mapped + ")"));
+        assertEquals("0 to " + (Sources.MARK - 1),
+                Figures.row(guide, "source column", "marker column of a marked source").getFirst());
+        assertEquals("0 to " + (Columns.MOST_ENTRIES - 1),
+                Figures.row(guide, "source column", "any other column").getFirst());
+        var mixer = Figures.row(guide, "source column", "`setR7`");
+        assertEquals("0 to " + Columns.MOST_MIXER_KEY, mixer.getFirst());
+        assertTrue(mixer.get(1).contains("k + " + Columns.PORTS));
+        assertEquals(List.of("1 to " + Columns.MOST_TRANSFORMATIONS, mapped,
+                Integer.toString(Sources.MARK)),
+                Figures.row(guide, "Mapping", "One column, transformations only"));
+        var volume = Figures.row(guide, "Sample volume", "Register code");
+        var tables = Version12.transformations(YmxsTest.fade());
+        int lastKey = tables.getFirst().entries().size() - 1;
+        assertEquals(List.of("0 to " + lastKey, "0 to " + lastKey,
+                "`floor(k * n / " + lastKey + ")`"), volume);
+        for (Version12.Transformation table : tables) {
             int level = Integer.parseInt(table.name().substring(1));
+            assertTrue(level >= 0 && level <= lastKey, table.name());
             assertEquals(lastKey + 1, table.entries().size(), "5.7, volume table length");
             for (int key = 0; key <= lastKey; key++) {
-                assertEquals(key * level / denominator, table.entries().get(key),
+                assertEquals(key * level / lastKey, table.entries().get(key),
                         "5.7, " + table.name() + " key " + key);
             }
         }
-        Matcher version = wrapped("sets a mapping column to a transformation, (\\d+) to (\\d+),"
-                + " makes the file version (\\d+)").matcher(guide);
-        assertTrue(version.find(), "writing.md 5.7 has no version of a mapping");
-        assertEquals(1, Integer.parseInt(version.group(1)), "5.7, the first transformation");
-        assertEquals(Columns.MOST_TRANSFORMATIONS, Integer.parseInt(version.group(2)),
-                "5.7, the last transformation");
-        assertEquals(Tune.VERSION, Integer.parseInt(version.group(3)), "5.7, the version");
     }
 
-    /**
-     * plan.md against requirements.md and performance.md: the budget, the
-     * shares of the heaviest refill of #171, the costliest frame against the
-     * budget, an operation's cost, the square's tick, the window, and the
-     * arithmetic of the thirty-first column. The rig reads the shares and
-     * gates the rows give; this reads what the other documents give. The
-     * document read ten tunes where the fixtures are eleven and five that
-     * packed at unit 1 where performance.md counted six.
-     */
+    /** Check the budget, tick paths and change in refill window. */
     @Test
     void thePlanReadsTheBudgetAndTheTables() throws IOException {
         String plan = read(PLAN);
@@ -1208,115 +965,55 @@ final class ConsistencyTest {
         Matcher budget = wrapped("A play call costs at most ([\\d,]+) cycles").matcher(read(REQ));
         assertTrue(budget.find(), "requirements.md has no budget in R4.5");
         long most = number(budget.group(1));
-        Matcher names = Pattern.compile("(?:R4\\.5 budgets ([\\d,]+) a frame|R4\\.5's ([\\d,]+)-cycle"
-                + " budget|the budget's ([\\d,]+))").matcher(plan.replaceAll("\\s+", " "));
-        int named = 0;
-        while (names.find()) {
-            String said = names.group(1) != null ? names.group(1)
-                    : names.group(2) != null ? names.group(2) : names.group(3);
-            assertEquals(most, number(said), "plan.md's budget: " + names.group());
-            named++;
-        }
-        assertTrue(named >= 3, "plan.md names R4.5's budget " + named + " times");
+        var calls = playCalls(perf);
+        var worst = calls.entrySet().stream()
+                .max(Comparator.comparingLong(e -> e.getValue()[1])).orElseThrow();
+        long peak = worst.getValue()[1];
+        assertEquals(List.of(string(calls.size()), string(most), string(peak), string(most - peak)),
+                Figures.row(perf, "Closest to R4.5", worst.getKey()));
+        assertTrue(calls.values().stream().allMatch(c -> c[3] > 0));
+        var slopes = Figures.row(perf, "Across tunes", "Slope (cycles per operation)");
+        assertEquals(Math.round(number(slopes.get(0)) / 10.0) * 10 + " to "
+                + Math.round(number(slopes.get(1)) / 10.0) * 10,
+                Figures.row(perf, "Refill work", "Short operation (approx.)").getFirst());
 
-        Map<String, long[]> calls = playCalls(perf);
-        long heaviest = 0;
-        long costliest = 0;
-        String worst = "";
-        for (Map.Entry<String, long[]> one : calls.entrySet()) {
-            heaviest = Math.max(heaviest, one.getValue()[3]);
-            if (one.getValue()[1] > costliest) {
-                costliest = one.getValue()[1];
-                worst = one.getKey();
-            }
+        long entry = number(only("^ENTRY = (\\d+)", read(RIG)));
+        String ticks = perf.substring(perf.indexOf("## A tick\n"), perf.indexOf("| tick | as it is | lean |"));
+        String[] paths = {"a square's two rows, no place stepped", "a row written, the place stepped",
+                "the marker, the place to row `RR`"};
+        String[] labels = {"Square", "Row (digidrum)", "Loop marker"};
+        long[] cycles = new long[3];
+        for (int i = 0; i < paths.length; i++) {
+            cycles[i] = Figures.value(ticks, "tick", paths[i], 0);
+            assertEquals(List.of(string(cycles[i]), string(cycles[i] + entry)),
+                    Figures.row(plan, "Handler", labels[i]));
         }
-        // The refill of #171 is a history the table no longer has: its two
-        // figures read against the budget alone.
-        Matcher refill = wrapped("The heaviest refill of the (\\w+) tunes cost ([\\d,]+) cycles at"
-                + " unit 2, (\\d+) per cent of R4\\.5's [\\d,]+-cycle budget, against ([\\d,]+) at"
-                + " unit 1 and (\\d+) per cent").matcher(plan);
-        assertTrue(refill.find(), "plan.md has no heaviest refill");
-        assertEquals(calls.size(), spelled(refill.group(1)), "the tunes the table measures");
-        assertEquals(Math.round(100.0 * number(refill.group(2)) / most),
-                Long.parseLong(refill.group(3)), "the heaviest refill's share of the budget");
-        assertEquals(Math.round(100.0 * number(refill.group(4)) / most),
-                Long.parseLong(refill.group(5)), "the share at unit 1");
-        assertTrue(heaviest > 0, "the table reads no advance");
-        Matcher under = wrapped("The costliest frame of the (\\w+) is (.+?)'s? ([\\d,]+), ([\\d,]+)"
-                + " cycles under the budget").matcher(plan);
-        assertTrue(under.find(), "plan.md has no costliest frame against the budget");
-        assertEquals(calls.size(), spelled(under.group(1)), "the tunes the table measures, again");
-        assertEquals(worst, under.group(2), "the tune of the costliest frame");
-        assertEquals(costliest, number(under.group(3)), "the costliest frame");
-        assertEquals(most - costliest, number(under.group(4)), "the costliest frame under the budget");
+        assertEquals(cycles[1], Figures.row(plan, "Tick", "Digidrum").stream()
+                .mapToLong(ConsistencyTest::number).sum());
+        assertEquals(cycles[0] + " against " + cycles[1] + " and " + cycles[2],
+                Figures.row(plan, "step", "a separate tick for a square").get(1));
 
-        Matcher parse = wrapped("about (\\d+) to (\\d+) an operation to parse").matcher(perf);
-        assertTrue(parse.find(), "performance.md has no operation's cost");
-        Matcher each = Pattern.compile("(\\d+) to (\\d+) cycles each|operations at (\\d+) to (\\d+)")
-                .matcher(plan.replaceAll("\\s+", " "));
-        int costs = 0;
-        while (each.find()) {
-            String low = each.group(1) != null ? each.group(1) : each.group(3);
-            String high = each.group(2) != null ? each.group(2) : each.group(4);
-            assertEquals(parse.group(1) + " to " + parse.group(2), low + " to " + high,
-                    "an operation's cost: " + each.group());
-            costs++;
-        }
-        assertEquals(3, costs, "plan.md names an operation's cost three times");
-
-        Matcher square = wrapped("A square's tick is in place: (\\d+) cycles of instructions against"
-                + " (\\d+) and (\\d+), and (\\d+) with the 68000's entry and the `rte` against (\\d+)"
-                + " and (\\d+)").matcher(plan);
-        assertTrue(square.find(), "plan.md has no square's tick");
-        String ticks = perf.substring(perf.indexOf("## A tick"));
-        long[] paths = new long[3];
-        String[] rows = {"a square's two rows, no place stepped", "a row written, the place stepped",
-            "the marker, the place to row `RR`"};
-        for (int i = 0; i < 3; i++) {
-            Matcher row = Pattern.compile("^\\| " + Pattern.quote(rows[i]) + " \\| (\\d+) \\|",
-                    Pattern.MULTILINE).matcher(ticks);
-            assertTrue(row.find(), "performance.md's tick table has no " + rows[i]);
-            paths[i] = Long.parseLong(row.group(1));
-            assertEquals(paths[i], Long.parseLong(square.group(i + 1)), rows[i]);
-        }
-        Matcher rig = Pattern.compile("^ENTRY = (\\d+)", Pattern.MULTILINE)
-                .matcher(read(Path.of("68k/test/emu/test_ymxr.py")));
-        assertTrue(rig.find(), "the rig has no ENTRY");
-        long entry = Long.parseLong(rig.group(1));
-        for (int i = 0; i < 3; i++) {
-            assertEquals(paths[i] + entry, Long.parseLong(square.group(i + 4)),
-                    rows[i] + " with the entry and the rte");
-        }
-        Matcher drum = wrapped("its tick is the row path every time, (\\d+) cycles").matcher(plan);
-        assertTrue(drum.find(), "plan.md has no digidrum's tick");
-        assertEquals(paths[1] + entry, Long.parseLong(drum.group(1)), "a digidrum's tick");
-        Matcher order = Pattern.compile("^\\| a separate tick for a square \\| \\d+ a tick \\| (\\d+)"
-                + " against (\\d+) and (\\d+) \\|$", Pattern.MULTILINE).matcher(plan);
-        assertTrue(order.find(), "plan.md's order has no square");
-        for (int i = 0; i < 3; i++) {
-            assertEquals(paths[i], Long.parseLong(order.group(i + 1)), "the order's " + rows[i]);
-        }
-
-        Matcher window = wrapped("The window is (\\d+) units at unit 1 and (\\d+) at unit 2")
-                .matcher(plan);
-        assertTrue(window.find(), "plan.md has no window");
-        assertEquals(Columns.C, Integer.parseInt(window.group(1)), "the window at unit 1");
-        assertEquals(Columns.C / 2, Integer.parseInt(window.group(2)), "the window at unit 2");
-        Matcher wider = wrapped("The ring is (\\d+) bytes and (\\d+) does not divide by 31, so the"
-                + " period goes from (\\d+) to (\\d+): a refill grows (\\w+) unit at unit 2 and"
-                + " (\\w+) at unit 1").matcher(plan);
-        assertTrue(wider.find(), "plan.md has no thirty-first column's ring");
-        assertEquals(BuiltTunes.RING, Integer.parseInt(wider.group(1)), "the ring");
-        assertEquals(BuiltTunes.RING, Integer.parseInt(wider.group(2)), "the ring, again");
-        assertTrue(BuiltTunes.RING % 31 != 0, "the ring divides by 31");
-        int period = 31;
+        int period = Columns.C + 1;
         while (BuiltTunes.RING % period != 0) {
             period++;
         }
-        assertEquals(Columns.C, Integer.parseInt(wider.group(3)), "the period today");
-        assertEquals(period, Integer.parseInt(wider.group(4)), "the period of 31 columns");
-        assertEquals((period - Columns.C) / 2, spelled(wider.group(5)), "a refill's growth at unit 2");
-        assertEquals(period - Columns.C, spelled(wider.group(6)), "a refill's growth at unit 1");
+        for (int columns : List.of(Columns.C, Columns.C + 1)) {
+            var mask = Figures.row(plan, "Columns", string(columns));
+            assertEquals(BuiltTunes.RING, number(mask.get(0)));
+            assertEquals(columns == Columns.C ? Columns.C : period, number(mask.get(1)));
+        }
+        for (int unit : List.of(1, 2)) {
+            var refill = Figures.row(plan, "Peak refill (#171)", "Unit " + unit);
+            assertEquals(Columns.C / unit, number(refill.get(0)));
+            assertEquals(Math.round(number(refill.get(1)) * 100.0 / most) + "%", refill.get(2));
+            assertEquals((period - Columns.C) / unit, number(refill.get(3)));
+        }
+        for (String label : List.of("Before changes", "After changes")) {
+            var row = Figures.row(plan, "Synergy Credits", label);
+            assertEquals(number(row.get(0)) + number(row.get(1)), number(row.get(2)));
+        }
+        assertEquals(Objects.requireNonNull(calls.get("Synergy Credits"))[0],
+                Figures.value(plan, "Synergy Credits", "After changes", 0));
     }
 
     /**
@@ -1569,36 +1266,14 @@ final class ConsistencyTest {
         long[] last = table.get(table.size() - 1);
         long span = last[0] - first[0];
 
-        // the workspace, which the ring alone decides
-        Matcher space = wrapped("The workspace saved is ([\\d,]+) bytes, once:"
-                + " ([\\d,]+) bytes at a ring of 960 against ([\\d,]+) at 120")
-                .matcher(experiments);
-        assertTrue(space.find(), "experiments.md has no workspace sentence");
-        long saved = number(space.group(1));
-        assertEquals(number(space.group(2)) - number(space.group(3)), saved,
-                "the workspace saved is the difference of the two state blocks");
-
-        // what a tune adds, out of the first and last rows of the table
-        Matcher each = wrapped("The bytes a tune adds are ([\\d,]+) at the defaults"
-                + " and ([\\d,]+) at the small ring, ([\\d,]+) more a tune")
-                .matcher(experiments);
-        assertTrue(each.find(), "experiments.md has no per-tune sentence");
+        var space = Figures.row(experiments, "Cost", "Workspace bytes");
+        long saved = number(space.get(0)) - number(space.get(1));
+        assertEquals(string(saved) + " saved", space.get(2));
         long wideEach = Math.round((double) (last[1] - first[1]) / span);
         long smallEach = Math.round((double) (last[2] - first[2]) / span);
-        assertEquals(wideEach, number(each.group(1)),
-                "what a tune adds at the defaults, over the table's span");
-        assertEquals(smallEach, number(each.group(2)),
-                "what a tune adds at the small ring, over the table's span");
-        assertEquals(smallEach - wideEach, number(each.group(3)),
-                "the difference of the two the sentence reports");
-
-        // where the two meet, and that the table turns negative there
-        Matcher meet = wrapped("The two meet at ([\\d,]+) over ([\\d,]+),"
-                + " near six tunes").matcher(experiments);
-        assertTrue(meet.find(), "experiments.md has no crossover sentence");
-        assertEquals(saved, number(meet.group(1)), "the saving the sentence divides");
-        assertEquals(smallEach - wideEach, number(meet.group(2)),
-                "the cost a tune the sentence divides by");
+        assertEquals(List.of(string(wideEach), string(smallEach),
+                string(smallEach - wideEach) + " more"),
+                Figures.row(experiments, "Cost", "Bytes per extra tune"));
         assertEquals(6, Math.round((double) saved / (smallEach - wideEach)),
                 "the crossover the two figures make");
         for (long[] one : table) {

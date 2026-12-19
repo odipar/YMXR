@@ -67,16 +67,20 @@ Unit 1 costs about a seventh more per call on Turrican - world 4-3.
 [Padding](#where-a-padded-tunes-added-frame-lands) enables the unit 2
 default with odd lengths or repeat rows (SPEC.md 6, rule 6).
 
-At `k` = 1, the three tone periods, fine and coarse together, are 21.9%,
-18.0% and 19.3% of the packed bytes, 59.2% between them. The sixteen effect
-columns are 15.7%, and the envelope shape 1.4%. Every corpus tune runs two
-effects at most, so columns 22 to 29 are zero throughout and pack to 20,320
-bytes each: the least a column costs, mostly the 28-byte ST4 header of its
-data set, one a tune.
+At `k` = 1, each tone includes fine and coarse bytes. With at most two
+effects, columns 22 to 29 are zero. Each packs to 20,320 bytes, mostly the
+28-byte ST4 header per tune.
 
-Paired files cover 42 tunes and 391,193 frames. YMX 0.10.1 (format 0.9)
-used the same ring and disabled literal copies. Eight `.ymx` files loop to
-a later frame. DTX2 here omits repeats.
+| Share | Tone A | Tone B | Tone C | All tones | 16 effect columns | Envelope shape |
+|---|---|---|---|---|---|---|
+| Packed bytes | 21.9% | 18.0% | 19.3% | 59.2% | 15.7% | 1.4% |
+
+YMX 0.10.1 (format 0.9) used the same ring and disabled literal copies.
+Eight `.ymx` files loop to a later frame. DTX2 here omits repeats.
+
+| Sample | Tunes | Frames |
+|---|---|---|
+| Paired files | 42 | 391,193 |
 
 | | bytes | a frame | of YMX |
 |---|---|---|---|
@@ -125,10 +129,13 @@ Deeper (9,984 rows), DitherDance (4,044) and low (9,903) in order.
 | 9 | 165,012 | 179,254 | -8.6% |
 | 12 | 206,104 | 233,472 | -13.3% |
 
-The workspace saved is 25,200 bytes, once: 31,272 bytes at a ring of 960
-against 6,072 at 120. The bytes a tune adds are 13,889 at the defaults and
-18,135 at the small ring, 4,246 more a tune. The two meet at 25,200 over
-4,246, near six tunes, where the table turns negative.
+| Cost | Ring 960 | Ring 120 with copies | Difference |
+|---|---|---|---|
+| Workspace bytes | 31,272 | 6,072 | 25,200 saved |
+| Bytes per extra tune | 13,889 | 18,135 | 4,246 more |
+
+Divide the workspace saving by the extra bytes per tune. The crossover is
+near six tunes.
 
 Short tunes add fewer bytes, so the crossing comes later. Use `-m120
 -copies` for small sets and defaults for larger sets.
@@ -167,11 +174,12 @@ See performance.md for measured calls including DTX advance.
 ## The envelope period's reserved 0
 
 Period byte 0 means unset unless shape bit 6 or 5 marks an explicit 0
-(SPEC.md 1.1, 1.7). Separate set bits would change shape on every
-set/unset transition. Packed both ways at the same ring and at `k` = 1,
-the three envelope columns cost 123,822 bytes as SPEC.md has them, and
-131,814 under set bits in the shape column. The reservation saves 7,992
-bytes, 0.3% of the 2,602,692 the corpus packs to at that unit.
+(SPEC.md 1.1, 1.7). Separate set bits change shape on every set/unset
+transition. Both encodings used the same ring at `k` = 1.
+
+| Three columns | Reserved 0 (bytes) | Set bits (bytes) | Saved (bytes) | Corpus share saved |
+|---|---|---|---|---|
+| Envelope | 123,822 | 131,814 | 7,992 | 0.3% |
 
 The earlier 27,362-byte saving compared a two-byte period column with four
 bytes including a set bit. R1.1 requires one-byte columns.

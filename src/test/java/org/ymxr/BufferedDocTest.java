@@ -24,12 +24,8 @@ import org.junit.jupiter.api.Test;
  * and the ring's layout in BINARIES.md 2.12 and buffered.md against the
  * player's equates.
  *
- * <p>The rig prints performance.md's lines of a buffered core and reads
- * them back (tools.md 17.1, {@code -split}); buffered.md draws them and
- * cites some in prose. The title of each bar of a figure is its value,
- * and each figure the prose cites is read back here, so a table that
- * changes fails this test until buffered.md and its figures change with
- * it.
+ * <p>Compare the charts and summary tables with the rows for the
+ * buffered core checked by {@code -split} (tools.md 17.1).
  */
 final class BufferedDocTest {
 
@@ -137,29 +133,17 @@ final class BufferedDocTest {
         }
     }
 
-    /** The figures buffered.md cites from performance.md, A buffered
-     *  core, and what it reads of every row. */
     @Test
-    void theProseReadsThePerformanceTables() throws IOException {
-        List<Map<String, int[]>> tables = tables();
-        String prose = Files.readString(BUFFERED).replaceAll("\\s+", " ");
-        int[] synergy = Objects.requireNonNull(tables.get(0).get("Synergy Credits"));
-        int[] sync = Objects.requireNonNull(tables.get(1).get("sync"));
-        int[] copies = Objects.requireNonNull(tables.get(1).get("sync-copies"));
-        for (String cited : List.of(
-                cycles(synergy[PLAY_MAX]) + " cycles against " + cycles(synergy[WITHOUT_MAX])
-                        + " on Synergy Credits",
-                cycles(synergy[PLAY_AVG]) + " and " + cycles(synergy[ADVANCE_AVG])
-                        + " cycles against " + cycles(synergy[WITHOUT_AVG]) + " on Synergy Credits",
-                cycles(sync[PLAY_AVG]) + " cycles against " + cycles(sync[WITHOUT_AVG])
-                        + " on average on `sync`",
-                "The advance is over the call without the ring on six of them, and level with it on"
-                        + " `sync-copies`: " + cycles(copies[ADVANCE_AVG]) + " cycles against "
-                        + cycles(copies[WITHOUT_AVG]) + " on average")) {
-            assertTrue(prose.contains(cited), "buffered.md reads " + cited);
-        }
-        assertTrue(level(copies), "sync-copies: the advance within 0.1% of the call without the ring");
-        assertTrue(prose.contains("under a third of the call without the ring"));
+    void bufferingReducesInterruptTimeButAddsWork() throws IOException {
+        var tables = tables();
+        String perf = Files.readString(PERFORMANCE);
+        var synergy = Objects.requireNonNull(tables.get(0).get("Synergy Credits"));
+        String header = "Synergy Credits, first 3,000 frames without ticks";
+        assertEquals(List.of(cycles(synergy[WITHOUT_MAX]), cycles(synergy[PLAY_MAX])),
+                Figures.row(perf, header, "Peak play call (cycles)"));
+        assertEquals(List.of(cycles(synergy[WITHOUT_AVG]), cycles(synergy[PLAY_AVG])),
+                Figures.row(perf, header, "Mean play call (cycles)"));
+        assertEquals(synergy[ADVANCE_AVG], Figures.value(perf, header, "Mean advance outside play (cycles)", 1));
         for (Map.Entry<String, int[]> row : tables.get(0).entrySet()) {
             int[] n = row.getValue();
             assertTrue(3 * n[PLAY_MAX] < n[WITHOUT_MAX], row.getKey()
@@ -198,36 +182,29 @@ final class BufferedDocTest {
      *  and of the kit's seven on six on average, level with it on
      *  `sync-copies`, and on each at most. */
     @Test
-    void thePerformanceProseReadsItsTables() throws IOException {
-        List<Map<String, int[]>> tables = tables();
-        String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
+    void advanceRangesMatchBothSamples() throws IOException {
+        var tables = tables();
+        String text = Files.readString(PERFORMANCE);
+        String header = "Advance minus unbuffered play";
         Map<String, int[]> eleven = tables.get(0);
         int[] avg = over(eleven, ADVANCE_AVG, WITHOUT_AVG);
         int[] most = over(eleven, ADVANCE_MAX, WITHOUT_MAX);
-        String cited = "The advance is over the call without the ring by " + cycles(avg[0])
-                + " to " + cycles(avg[1]) + " cycles on average and by " + cycles(most[0])
-                + " to " + cycles(most[1]) + " at most";
-        assertTrue(text.contains(cited), "performance.md reads " + cited);
+        assertEquals(List.of(cycles(avg[0]) + " to " + cycles(avg[1]),
+                cycles(most[0]) + " to " + cycles(most[1])), Figures.row(text, header, "Eleven dumps"));
         assertTrue(avg[0] > 0 && most[0] > 0,
                 "the advance is over the call without the ring on each of the eleven");
         Map<String, int[]> six = new LinkedHashMap<>(tables.get(1));
         int[] copies = Objects.requireNonNull(six.remove("sync-copies"));
         avg = over(six, ADVANCE_AVG, WITHOUT_AVG);
         most = over(tables.get(1), ADVANCE_MAX, WITHOUT_MAX);
-        cited = "On six of them the advance is over the call without the ring by " + cycles(avg[0])
-                + " to " + cycles(avg[1]) + " cycles on average, and on `sync-copies` level with it, "
-                + cycles(copies[ADVANCE_AVG]) + " cycles against " + cycles(copies[WITHOUT_AVG])
-                + ". At most the advance is over it by " + cycles(most[0]) + " to " + cycles(most[1])
-                + " cycles on each of the seven";
-        assertTrue(text.contains(cited), "performance.md reads " + cited);
+        assertEquals(List.of(cycles(avg[0]) + " to " + cycles(avg[1]),
+                cycles(most[0]) + " to " + cycles(most[1])), Figures.row(text, header, "Kit"));
         assertTrue(avg[0] > 0 && most[0] > 0,
                 "the advance is over the call without the ring on the six on average, and on the seven at most");
         assertTrue(level(copies), "sync-copies: the advance within 0.1% of the call without the ring");
     }
 
-    /** performance.md, A period multiple: the eleven at a Q of 4 against
-     *  the first table of A buffered core, and the figures buffered.md
-     *  cites from them. */
+    /** Compare Q = 4 with the same dumps at Q = 1. */
     @Test
     void aPeriodMultipleReadsItsTable() throws IOException {
         Map<String, int[]> one = tables().get(0);
@@ -244,31 +221,16 @@ final class BufferedDocTest {
             assertTrue(q4[ADVANCE_AVG] < q1[ADVANCE_AVG], row.getKey() + ": the advance on average");
             higher += q4[ADVANCE_MAX] > q1[ADVANCE_MAX] ? 1 : 0;
         }
-        String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
-        String[] words = {"none", "one", "two", "three", "four", "five", "six", "seven", "eight",
-            "nine", "ten", "eleven"};
-        int[] turrican = Objects.requireNonNull(four.get("Turrican - world 4-3"));
-        String most = "higher at most on " + words[higher] + ": on Turrican - world 4-3, "
-                + cycles(Objects.requireNonNull(one.get("Turrican - world 4-3"))[ADVANCE_MAX])
-                + " cycles at a Q of 1 are " + cycles(turrican[ADVANCE_MAX]) + " at a Q of 4";
-        assertTrue(text.contains(most), "performance.md reads " + most);
-        int[] synergy1 = Objects.requireNonNull(one.get("Synergy Credits"));
-        int[] synergy4 = Objects.requireNonNull(four.get("Synergy Credits"));
-        String cited = "At a Q of 4 on Synergy Credits the advance is " + cycles(synergy4[ADVANCE_AVG])
-                + " cycles on average against " + cycles(synergy1[ADVANCE_AVG]) + ", and "
-                + cycles(synergy4[ADVANCE_MAX]) + " at most against " + cycles(synergy1[ADVANCE_MAX]);
-        assertTrue(Files.readString(BUFFERED).replaceAll("\\s+", " ").contains(cited),
-                "buffered.md reads " + cited);
+        assertEquals(10, higher);
+        for (String name : List.of("Synergy Credits", "Turrican - world 4-3")) {
+            assertTrue(Objects.requireNonNull(four.get(name))[ADVANCE_MAX] > Objects.requireNonNull(one.get(name))[ADVANCE_MAX], name);
+        }
     }
 
     private static final Path RIG = Path.of("68k/test/emu/test_ymxr.py");
     private static final Path TOOLS = Path.of("doc/tools.md");
 
-    /** The bound of -split as performance.md, buffered.md and tools.md
-     *  read it: F, the rig's tolerance of SPLIT_TOLERANCE cycles or
-     *  SPLIT_SHARE percent of the bound, the larger, or SPLIT_TUNES's on
-     *  average of a tune, and the cycles past the bound of each kit tune
-     *  within the tolerance, against the tables. */
+    /** Check the split limits against the rig and the excess cycles against the kit rows. */
     @Test
     void theBoundOfSplitIsTheRigs() throws IOException {
         Matcher constant = Pattern.compile("(?m)^SPLIT_TOLERANCE = (\\d+)$")
@@ -283,17 +245,10 @@ final class BufferedDocTest {
         assertTrue(tune.find(), "the rig has SPLIT_TUNES, of one tune");
         assertEquals("cuts", tune.group(1), "the tune of SPLIT_TUNES");
         int ofCuts = Integer.parseInt(tune.group(2));
-        String text = Files.readString(PERFORMANCE).replaceAll("\\s+", " ");
-        Matcher said = Pattern.compile("F the least a frame without code and without a register"
-                + " write costs over the call without the ring: ([\\d,]+) cycles on these tunes")
-                .matcher(text);
-        assertTrue(said.find(), "performance.md reads F");
-        int f = Integer.parseInt(said.group(1).replace(",", ""));
-        assertTrue(text.contains("F " + cycles(f) + " cycles on these tunes as well"),
-                "performance.md reads the kit's F as the eleven's");
-        assertTrue(text.contains("a tune within " + tolerance + " cycles or " + percent
-                + "% of the bound past it, the larger, counts as within it"),
-                "performance.md reads the tolerance");
+        var limits = Figures.row(Files.readString(PERFORMANCE), "Split limit", "`-split`");
+        int f = Integer.parseInt(limits.getFirst());
+        assertEquals(List.of("25%", "40%", Integer.toString(tolerance), percent + "%",
+                Integer.toString(ofCuts)), limits.subList(1, limits.size()));
         Map<String, int[]> past = pastTheBound();
         List<Map<String, int[]>> tables = tables();
         assertTrue(tables.get(1).keySet().containsAll(past.keySet()),
@@ -327,23 +282,9 @@ final class BufferedDocTest {
                 }
             }
         }
-        assertTrue(text.contains("`cuts` has a tolerance of " + ofCuts + " cycles on average"),
-                "performance.md reads the tolerance of cuts");
-        assertEquals(Set.of("deferred", "cuts"), past.keySet(), "the tunes within the tolerance");
-        int[] deferred = Objects.requireNonNull(past.get("deferred"));
-        int[] cuts = Objects.requireNonNull(past.get("cuts"));
-        String buffered = Files.readString(BUFFERED).replaceAll("\\s+", " ");
-        String cited = "on `mapped`, `cut`, `copy-from-frame`, `sync` and `sync-copies`. The two"
-                + " others are within the tolerance past it, " + tolerance + " cycles or " + percent
-                + "% of the bound, the larger, and on `cuts` " + ofCuts + " cycles on average:"
-                + " `deferred` is " + cycles(deferred[0]) + " cycles past the bound on average and "
-                + (deferred[1] == 0 ? "within it" : cycles(deferred[1])) + " at most, and `cuts` "
-                + cycles(cuts[0]) + " on average";
-        assertTrue(buffered.contains(cited), "buffered.md reads " + cited);
-        assertTrue(Files.readString(TOOLS).contains("within " + tolerance + " cycles or " + percent
-                + "% of the bound past it, the larger, or on `cuts` within " + ofCuts
-                + " cycles on average, the run lists the tune within the tolerance"),
-                "tools.md 17.1 reads the tolerance");
+        assertEquals(Set.of("deferred", "cuts"), past.keySet());
+        assertEquals(0, Objects.requireNonNull(past.get("deferred"))[1]);
+        assertTrue(Files.readString(TOOLS).contains("(performance.md#a-buffered-core)"));
     }
 
     /** The figures buffered.md cites from the tools: G of a subtune
@@ -351,23 +292,16 @@ final class BufferedDocTest {
      *  88 Hz (Prg). */
     @Test
     void theToolsFiguresAreTheTools() throws IOException {
-        String text = Files.readString(BUFFERED).replaceAll("\\s+", " ");
-        Matcher g = Pattern.compile("0 for a subtune that runs no effect, (\\d+) MFP cycles"
-                + " for one that syncs a voice, and (\\d+) for any other").matcher(text);
-        assertTrue(g.find(), "buffered.md cites G of a subtune");
-        assertEquals(Sndh.G_SYNCS, Integer.parseInt(g.group(1)));
-        assertEquals(Sndh.G_EFFECTS, Integer.parseInt(g.group(2)));
-        assertTrue(text.contains("L is the time from one play call to the next: "
-                + Prg.VBL_FRAME + " from a PAL VBL"), "buffered.md cites the VBL's frame");
-        Matcher timer = Pattern.compile("([\\d,]+) MFP cycles at (\\d+) Hz, ([\\d.]+)% short")
-                .matcher(text);
-        assertTrue(timer.find(), "buffered.md cites a frame of the frame timer");
-        int rate = Integer.parseInt(timer.group(2));
+        String text = Files.readString(BUFFERED);
+        assertEquals(List.of("0", cycles(Sndh.G_SYNCS), cycles(Sndh.G_EFFECTS)),
+                Figures.row(text, "G (MFP cycles)", "Program"));
+        assertEquals(Prg.VBL_FRAME, Figures.row(text, "Clock source", "PAL VBL").getFirst());
+        int rate = 88;
         int length = Prg.length(Prg.timer(rate), rate);
-        assertEquals(cycles(length), timer.group(1));
-        assertEquals(String.format(Locale.ROOT, "%.2f",
-                        100.0 * (Prg.MFP_CLOCK - length * (double) rate) / Prg.MFP_CLOCK),
-                timer.group(3));
+        String shortfall = String.format(Locale.ROOT, "%.2f%%",
+                100.0 * (Prg.MFP_CLOCK - length * (double) rate) / Prg.MFP_CLOCK);
+        assertEquals(List.of(cycles(length) + " MFP cycles", shortfall),
+                Figures.row(text, "Clock source", rate + " Hz timer"));
     }
 
     /** The rows of the table whose header line is marker, as cells, the header left out. */

@@ -64,10 +64,12 @@ ring header. Zero means 2,457,600 MFP cycles divided by the tune rate.
 
 ### Events near a frame boundary
 
-The host sets G to the maximum variation in play start time across the
-ring. Programs use 0 for a subtune that runs no effect, 506 MFP cycles
-for one that syncs a voice, and 102 for any other. These are the
-observed maxima with VBL and Timer C hosts.
+Set G to the maximum variation in play start time across the ring.
+Programs use the observed maxima for VBL and Timer C hosts.
+
+| G (MFP cycles) | Without effects | Voice sync | Other effects |
+|---|---|---|---|
+| Program | 0 | 506 | 102 |
 
 For an event predicted within G MFP cycles of frame start, advance
 inserts a test before the frame code. If the event is still pending,
@@ -216,11 +218,14 @@ while the advance runs, and a play call that finds the ring empty then
 returns (BINARIES.md 2.12). The advance is not reentrant: a host calls it
 from the main loop alone, never from the play interrupt.
 
-L is the time from one play call to the next: 49,100.24 MFP cycles from
-a PAL VBL, and from a timer the prescaler's divisor times the count times
-the ticks a row. G is the most the play call's start moves over the
-frames in the ring: the host's interrupt latency and the cycles of the
-handlers that run before play.
+L is the interval between play calls. For a timer, multiply prescaler
+divisor, count and ticks per row. G covers interrupt latency and earlier
+handlers.
+
+| Clock source | L | Shortfall |
+|---|---|---|
+| PAL VBL | 49,100.24 MFP cycles | - |
+| 88 Hz timer | 27,904 MFP cycles | 0.08% |
 
 A host that calls the advance once a frame with `d0.w` 0 keeps the ring
 full; a host with a slack frame now and then can call it less often with
@@ -267,9 +272,8 @@ of each subtune. Before each init the stub writes L, the PAL VBL's or the
 frame of its timer, and the subtune's G into the header; it calls the
 advance with `d0.w` 0 after each init, which fills the ring before the
 first tick, and again from its key loop, which fills the ring between the
-play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). At a rate the MFP
-counts no multiple of, the frame is the nearest a timer counts: 27,904 MFP
-cycles at 88 Hz, 0.08% short (BINARIES.md 4.10).
+play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). The timer uses
+its nearest available interval (BINARIES.md 4.10).
 
 ## Timing
 
@@ -297,9 +301,8 @@ prevent the host from editing the block.
 
 `-periodQ` rounds Q times the column count up to the packing unit
 (tools.md 4.10). At Q = 2 or 4 each live column refills once per extended
-period. Prepared play costs match Q = 1. At a Q of 4 on Synergy Credits
-the advance is 1,881 cycles on average against 2,172, and 8,220 at most
-against 4,824 ([period comparison](performance.md#a-period-multiple)).
+period. Prepared play costs match Q = 1. [Compare mean and peak
+advance](performance.md#a-period-multiple).
 
 ## Against the core without the ring
 
@@ -308,30 +311,19 @@ tune without ticks (`-split`, tools.md 17.1).
 
 ![Figure 1: the play call at most on the eleven tunes, without the ring and on the buffered core](buffered/1-play-call-at-most.svg)
 
-**How far did peak play cost fall?** On all eleven `ym/test` tunes, to
-under a third of the call without the ring, 1,044 cycles against 4,610 on
-Synergy Credits.
+**How far did peak play cost fall?** Below a third of unbuffered play on
+all eleven `ym/test` tunes.
 
 ![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
 
-**Does total work fall?** No. Mean play and advance cost 418 and 2,172
-cycles against 1,963 on Synergy Credits.
+**Does total work fall?** No. Add mean play and advance. Separate peaks
+can occur on different frames.
 
 ![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
 
-<details>
-<summary>Play and advance limits on seven conformance tunes</summary>
-
-All seven kit tunes had lower mean and peak play costs, 512 cycles against
-4,249 on average on `sync`. The advance is over the call without the ring
-on six of them, and level with it on `sync-copies`: 6,532 cycles against
-6,533 on average. Combined costs fit the `-split` bound on `mapped`,
-`cut`, `copy-from-frame`, `sync` and `sync-copies`. The two others are
-within the tolerance past it, 100 cycles or 10% of the bound, the larger,
-and on `cuts` 153 cycles on average: `deferred` is 84 cycles past the
-bound on average and within it at most, and `cuts` 90 on average.
-
-</details>
+Buffering reduced mean and peak play costs on all seven kit tunes.
+See the [combined limits](performance.md#a-buffered-core) for `deferred`
+and `cuts`.
 
 ## Tests
 

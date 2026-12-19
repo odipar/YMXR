@@ -16,8 +16,8 @@ cycles per call. Tick costs stayed the same.
 
 ## The corpus
 
-The player of each of the 544 dumps links from the plain core. The floor,
-1,354 bytes, is 86% of the 852,156 bytes of the 544 players.
+Each dump links from the plain core. `YM_CORPUS` selects the
+experiments.md corpus.
 
 | blocks kept | dumps | bytes |
 |---|---|---|
@@ -26,10 +26,12 @@ The player of each of the 544 dumps links from the plain core. The floor,
 | square, square0, effect0, effects | 12 | 2,868 |
 | square, square0, square1, effect0, effect1, effects | 2 | 3,692 |
 
-Before sharing the effects block (LINKER.md, plan item 14) and removing
-the second copy of steps 6 and 7, the floor was 2,752 bytes and the 544
-players were 1,543,122 bytes: they are 45% fewer now. `YM_CORPUS` selects
-the experiments.md corpus.
+Before sharing the effects block and steps 6 and 7 (LINKER.md, item 14),
+the floor was 2,752 bytes.
+
+| Corpus | Dumps | Player bytes | Floor share | Previous bytes | Reduction |
+|---|---|---|---|---|---|
+| Plain core | 544 | 852,156 | 86% | 1,543,122 | 45% |
 
 ## The floor
 
@@ -58,8 +60,12 @@ shared init and stop code.
 | `ymxr_rem` | `effects_8` | 64 |
 | the timers' table | `effects_9` | 32 |
 
-The timer code of an effect is 150 bytes, and the block of the effects 672
-bytes. Play and tick instructions are unchanged.
+| Plain core block | Bytes |
+|---|---|
+| Timer per effect | 150 |
+| Shared effects | 672 |
+| Frame, handler and timer per effect | 654 to 674 |
+| `several` | 1,502 |
 
 </details>
 
@@ -69,24 +75,21 @@ bytes. Play and tick instructions are unchanged.
 ## One copy of steps 6 and 7
 
 Steps 6 and 7 write registers 11, 12, 8 to 10 and 7. Both paths test shape
-bits. `68k/test/sizes/two-copies.patch` restores the path that skips the
-tests for shape 0. The second copy of steps 6 and 7 is 130 bytes more in
-every player.
+bits. `68k/test/sizes/two-copies.patch` restores the path that skips tests
+for shape 0.
 
-Over the first 1,000 frames of each of the eleven dumps the average call
-of a dump costs 24 to 40 cycles more than with the second copy and a
-single call 22 fewer to 40 more, and every tick costs the same. Nonzero
-shapes skip the old branch (plan.md).
+With one copy, nonzero shapes skip the old branch (plan.md).
+
+| Change | Dumps | Frames per dump | Mean call (cycles) | Single call (cycles) | Tick (cycles) | Bytes saved |
+|---|---|---|---|---|---|---|
+| One copy | 11 | 1,000 | +24 to +40 | -22 to +40 | 0 | 130 |
 
 ## A few cycles more
 
-Two size reductions have unmeasured cycle costs.
+Two further savings have unmeasured cycle costs.
 
-- Each effect's block, its frame code, general handler and timer code, is
-  654 to 674 bytes of the plain core. Sharing one copy saves that much per
-  extra effect but adds a register read per step.
-- `several`, the start of a source of several columns, is 1,502 bytes. A
-  column loop would cost cycles on each start.
+- Sharing effect code adds a register read per step.
+- Looping over columns in `several` adds work at each start.
 
 Digidrums run thousands of ticks per second. Keep the handlers unchanged.
 
@@ -111,27 +114,34 @@ Digidrums run thousands of ticks per second. Keep the handlers unchanged.
 | Turrican 2 - world completed 1 | effect1, effects | 2,698 | 2,828 |
 | capture | none | 1,354 | 1,484 |
 
-The floor of the plain core is 1,354 bytes, and 1,484 with the second
-copy of steps 6 and 7. The floor of the core with the deferred start in
-is 2,160 bytes, of the core with the lookup in 2,498, and of the core
-with the lookup and the deferred start in 3,768.
+| Floor | Bytes |
+|---|---|
+| Plain | 1,354 |
+| Plain with two copies | 1,484 |
+| Deferred | 2,160 |
+| Lookup | 2,498 |
+| Lookup and deferred | 3,768 |
 
 ## The cores with the lookup
 
-A cut requires a lookup core (LINKER.md). Only version 10 or mapping
-requires `lookup` itself (transformations, remap, page routines and fill,
-lookup loops). The block is 2,710 bytes of the core with the lookup in and
-3,034 of the core with the deferred start in as well. With cuts alone,
-`cut.ymxr` links 7,298 bytes, against 10,008 with the block. The floor
-retains kind descriptors, `ymxr_kindof` and `ymxr_runrow` for starts and
-recuts.
+Cuts require a lookup core (LINKER.md). Only version 10 or mapping needs
+the `lookup` block (transformations, remap, page routines and fill, lookup
+loops). The floor retains kind descriptors, `ymxr_kindof` and
+`ymxr_runrow` for starts and recuts.
+
+| Linked bytes | Lookup only | Lookup and deferred |
+|---|---|---|
+| `lookup` block | 2,710 | 3,034 |
+
+| Tune | Without block | With block |
+|---|---|---|
+| `cut.ymxr` | 7,298 | 10,008 |
 
 ## The check
 
 - SizesTest checks `go/binaries/data` and a patched `68k` copy with the
   same table layout as the build. It matches block sets to `ym/test` dumps
   and checks corpus counts when `YM_CORPUS` is set.
-- `-onlysizes` compares both players with the model on eleven dumps and
-  counts cycles.
+- `-onlysizes` compares both players with the model and counts cycles.
 
 </details>
