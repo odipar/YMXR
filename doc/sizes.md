@@ -1,13 +1,24 @@
 # Player sizes
 
-A [linked player](LINKER.md) includes the [floor](#the-floor) shared by
-all tunes and the [effect code](#the-work-for-the-effects) each tune
-needs.
+**How much RAM does the player need?** A [linked player](LINKER.md)
+includes a fixed part (the floor) plus the code for the tune's effects.
+Of 544 dumps, 461 used just the 1,354-byte floor of the plain core.
+Include the bound tune and workspace separately when budgeting RAM.
+
+**What did sharing code save?** Sharing the register writes in steps
+6 and 7 saved 130 bytes per player. Mean play cost rose by 24 to 40
+cycles per call. Tick costs stayed the same.
+
+## Appendix - linked bytes and cycle counts
+
+<details>
+<summary>Corpus totals, fixed code and effect blocks</summary>
 
 ## The corpus
 
-Across 544 dumps, the 1,354-byte floor per plain player accounts for 86%
-of 852,156 bytes. Each player uses one of four block sets.
+The player of each of the 544 dumps links from the plain core. The
+floor, 1,354 bytes, is 86% of the 852,156 bytes of the 544 players. The
+link keeps one of four sets of blocks:
 
 | blocks kept | dumps | bytes |
 |---|---|---|
@@ -16,10 +27,10 @@ of 852,156 bytes. Each player uses one of four block sets.
 | square, square0, effect0, effects | 12 | 2,868 |
 | square, square0, square1, effect0, effect1, effects | 2 | 3,692 |
 
-Separating the effects block (LINKER.md, plan item 14) and sharing steps 6
-and 7 reduced the floor from 2,752 bytes. The 544 players previously used
-1,543,122 bytes, a saving of 45%. See [the corpus](experiments.md) in
-`YM_CORPUS`.
+Before the block of the effects (LINKER.md, plan item 14) and one copy
+of steps 6 and 7, the floor was 2,752 bytes and the 544 players were
+1,543,122 bytes: they are 45% fewer now. The corpus is the one of
+experiments.md, and `YM_CORPUS` is its folder.
 
 ## The floor
 
@@ -29,10 +40,9 @@ ticks and the R4.5 play budget.
 
 ## The work for the effects
 
-Each effect's timer code is pieces of the effect's block, `effect0` to
-`effect3`, and the rest of init's and stop's work for the effects is
-pieces of `effects`, the block a link keeps for a song that runs an
-effect:
+Blocks `effect0` to `effect3` contain the timer code for each effect.
+Players with effects also include `effects` for shared init and stop
+operations.
 
 | work | piece | bytes |
 |---|---|---|
@@ -54,12 +64,16 @@ The timer code of an effect is 150 bytes, and the block of the effects
 672 bytes. The pieces leave every instruction of the play call and the
 ticks as it is.
 
+</details>
+
+<details>
+<summary>Cost of sharing register writes and other possible savings</summary>
+
 ## One copy of steps 6 and 7
 
-The frame writes registers 11, 12, 8 to 10 and 7 in one copy, for a row
-that sets the shape column and for a row that leaves it 0. The player
-had a second copy for the row that leaves it 0, without the tests of the
-shape's bits, which `68k/test/sizes/two-copies.patch` restores. The
+Steps 6 and 7 write registers 11, 12, 8 to 10 and 7. Both paths now
+test the shape bits. `68k/test/sizes/two-copies.patch` restores the
+second copy that skips those tests when the shape column is 0. The
 second copy of steps 6 and 7 is 130 bytes more in every player.
 
 Over the first 1,000 frames of each of the eleven dumps the average call
@@ -86,10 +100,14 @@ count:
 A tick handler runs thousands of times a second at a digidrum's rate, so
 a cycle there costs the most: the handlers stay as they are.
 
+</details>
+
+<details>
+<summary>Sizes by dump, lookup code and checks</summary>
+
 ## The dumps of ym/test
 
-The blocks the link keeps for each dump, its bytes, and its bytes with
-the second copy of steps 6 and 7:
+The last column includes the second copy of steps 6 and 7.
 
 | dump | blocks kept | bytes | with the second copy |
 |---|---|---|---|
@@ -134,3 +152,5 @@ them.
 - The rig's `-onlysizes` plays the eleven dumps on the player as it is
   and on the player of the patch, each against the model, and reads the
   cycles above.
+
+</details>

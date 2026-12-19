@@ -3,23 +3,31 @@
 These estimates use the rig or the 68000 manual. See [measured
 calls](performance.md) and [optimisation proposals](68k-optimizations.md).
 
-R4.5 limits the peak to 6,656 cycles per frame. Peaks range from 1,658 to
-5,072 by tune. Most proposals affect the mean, 1,098 to 2,035.
+All times are in 68000 cycles. R4.5 budgets 6,656 a frame. A call is
+1,098 to 2,035 cycles on average by tune, and the costliest frame of a
+tune is 1,658 to 5,072.
 
----
+**Where should I look first?** For a high peak, inspect the ST4 refill.
+For frequent ticks, compare handler paths. See [estimated and
+measured savings](#the-order).
+
+## Appendix - estimates and results
+
+<details>
+<summary>Refill, register and tick costs</summary>
 
 ## Where the time is
 
-DTX advance accounts for 44 to 51 per cent of the mean and 46 to 85 per
-cent of the peak. At peak it uses 3,716 of 4,412 cycles on Turrican -
-world 4-3 and 2,924 of 5,072 on Synergy Credits. Version 9 has thirty
-columns. At unit 2 a refill parses at most fifteen ST4 operations, one per
-unit, at about 190 to 260 cycles each.
+DTX's advance is 44 to 51 per cent of an average call and 46 to 85 per
+cent of the costliest frame: 3,716 of Turrican - world 4-3's 4,412 and
+2,924 of Synergy Credits' 5,072. Version 9 has thirty columns. At unit 2
+a refill parses at most fifteen ST4 operations, one per unit, at about
+190 to 260 cycles each.
 
-The frame procedure averages 551 to 1,132 cycles. Testing an unset column
-costs 22 cycles, a tone pair 46. Rows set 0.6 to 13.0 of fourteen
-registers, 3.3 on the median tune. A gate could skip entire groups. The
-table covers 40,000 rows per tune.
+The frame procedure is the rest, 551 to 1,132. A column the row leaves
+unset costs 22 cycles and a tone pair 46. On average a row sets 0.6 to
+13.0 of the fourteen register columns, 3.3 on the median tune. A gate
+can skip a whole group. The table covers 40,000 rows per tune.
 
 | tune | tone unset | volume unset | envelope unset | columns a row |
 |---|---|---|---|---|
@@ -35,17 +43,17 @@ table covers 40,000 rows per tune.
 | Turrican 2 - world completed 1 | 0% | 0% | 0% | 13.0 |
 | capture | 27% | 42% | 88% | 3.3 |
 
-A volume gate could skip at least 40 per cent of rows on nine of eleven
-tunes. An envelope gate could skip at least 62 per cent on eight. Other
-rows pay for the test.
+The volume group is unset on 40 per cent of the rows or more on nine of
+the eleven and the envelope group on 62 per cent or more on eight; on the
+rest a gate reads the bit and finds the group set.
 
 ---
 
 ## What a sample's tick costs
 
-A square tick costs 80 instruction cycles against 96 and 82 on the general
-paths. With entry and `rte` the rig measured 144 against 160 and 146
-([ticks](performance.md#a-tick)).
+A square's tick is in place: 80 cycles of instructions against 96 and 82,
+and 144 with the 68000's entry and the `rte` against 160 and 146. The rig
+measures it, and performance.md has the figure.
 
 A digidrum's source is many rows played once, so its tick is the row path
 every time, 160 cycles, and its place must step. Of the 96 its instructions
@@ -57,7 +65,10 @@ register, `move.b (a0)+,YM_SELECT+2.w`, is 16 against the 40 the read
 through the program counter and its step cost, but a library cannot claim
 four of its host's registers.
 
----
+</details>
+
+<details>
+<summary>Changes tested and set aside</summary>
 
 ## What was measured and left
 
@@ -125,7 +136,10 @@ ST4's refill - fifteen operations at 190 to 260 - and ST4 alone has room to
 move that frame far, so it needs a separate pass rather than these three
 repaired.
 
----
+</details>
+
+<details>
+<summary>The order of changes and measured savings</summary>
 
 ## The order
 
@@ -190,3 +204,5 @@ passed the budget, DBA 4's at 7,214. The default is unit 2 again, where a
 refill of Turrican 2 - world completed 1 parses fifteen operations at its
 heaviest. The costliest frame of the eleven is Synergy Credits' 5,072,
 1,584 cycles under the budget.
+
+</details>

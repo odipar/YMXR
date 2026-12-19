@@ -15,10 +15,10 @@ flowchart LR
 
 ## Why
 
-The interrupt must accommodate the costliest play call. Buffering
-moves the frame procedure and DTX advance into the main loop. It can
-increase total work per frame. Compare [both costs](#against-the-core-without-the-ring)
-before choosing a core. BINARIES.md 2.12 defines the layout.
+Use the peak play call to budget interrupt time. Advance moves the frame
+procedure and DTX refill into the main loop, increasing total work.
+Compare [both costs](#against-the-core-without-the-ring) before choosing
+a core. BINARIES.md 2.12 defines the layout.
 
 ## The switch
 
@@ -134,43 +134,6 @@ ticks. The tools model each subtune without a 68000 and warn about
 affected frames without changing the file (tools.md 12.5). The reads and
 differing frames agreed on the kit, the rig's deferred starts and
 `ym/ticked`.
-
-## Against the core without the ring
-
-The [full tables](performance.md#a-buffered-core) cover 3,000 frames per
-tune without ticks (`-split`, tools.md 17.1).
-
-![Figure 1: the play call at most on the eleven tunes, without the ring and on the buffered core](buffered/1-play-call-at-most.svg)
-
-**How much interrupt time does buffering save?** On all eleven `ym/test`
-tunes the peak fell to under a third of the call without the ring:
-1,044 cycles against 4,610 on Synergy Credits.
-
-![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
-
-**Does total work fall?** No. Compare mean play and advance costs with
-unbuffered play, 418 and 2,172 cycles against 1,963 on Synergy Credits.
-Advance builds the register block, emits code for other writes and models
-ticks. Play executes the code and writes the block.
-
-![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
-
-<details>
-<summary>Play, advance and combined limits on seven conformance tunes</summary>
-
-On each of the seven tunes of the kit, which defer a start, map a value,
-cut a source, copy from frame and sync a voice, the buffered play call
-is under the call without the ring, on average and at most: 512 cycles
-against 4,249 on average on `sync`. The advance is over the call without
-the ring on six of them, and level with it on `sync-copies`: 6,532
-cycles against 6,533 on average. The two calls together are within the
-bound of `-split` on `mapped`, `cut`, `copy-from-frame`, `sync` and
-`sync-copies`. The two others are within the tolerance past it, 100
-cycles or 10% of the bound, the larger, and on `cuts` 153 cycles on
-average: `deferred` is 84 cycles past the bound on average and within it
-at most, and `cuts` 90 on average (performance.md, A buffered core).
-
-</details>
 
 ## The ring
 
@@ -310,41 +273,71 @@ cycles at 88 Hz, 0.08% short (BINARIES.md 4.10).
 
 ## Timing
 
-Play writes the operands and timers of a frame the advance ran at other
-points in the call than the core without the ring. A tick that comes
-between the two points falls after a write on one core and before it on
-the other. Where the write is an operand, the tick reads the row after a
-start on one core and the row before it on the other, and its writes
-land in the frame before or after. Where the write is a timer's, the
-ticks of that timer before its next write can be one more on one core,
-and its source is then a row apart: the frame's writes of the source's
-row differ, as on `sync-starts`, and so does the row its last tick
-leaves in a register until the next write to it. Both orders are within
-SPEC.md 4.2.1, under which a tick falls between any two operations of a
-frame. The rig's `-timed` run passes a frame in either order and fails
-on any other difference, and its `-ring` run reports them against the
-core without the ring. Writes at that core's cycles would cost the
-advance a count of that core's cycles through each frame and the play
-call a wait before each write, and a write that play makes after that
-core's cycle would stay late.
+Buffering changes when play writes operands and timers. A tick between
+the two possible write times can read the row before or after a start.
+Changing the timer write can shift the tick count by one before the next
+write. Source position, frame values (as on `sync-starts`) and the last
+register value can then differ by one row.
 
-In a tune that copies from frame the play call sets the frame values of
-the row before it writes the register block, and the core without the
-ring sets each as it writes its register, two orders SPEC.md 4.4 allows.
-A tick of copy from frame that comes between the two writes the row's
-value on the buffered core and the value before it on the other, and the
-next tick writes the row's value on both. In the order of the core
-without the ring each register write would be in the slot's code, and a
-host could not change it in the block.
+SPEC.md 4.2.1 permits either order. `-timed` rejects other differences.
+`-ring` reports differences from direct play. Matching direct write times
+would require counting cycles during advance and waiting before each
+write. A late write would remain late.
+
+With copy from frame, buffered play sets all frame values before writing
+the block. Direct play sets each value at its register write. A tick in
+between can therefore see the new value during buffered play and the
+previous value during direct play. The next tick sees the new value on
+both (SPEC.md 4.4). Moving each register write into slot code would
+prevent the host from editing the block.
+
+## Appendix - playback measurements
 
 ## A period multiple
 
-`-periodQ` with Q 2 or 4 packs the tables at a period of Q times the
-column count, so a column refills every Q periods (tools.md 4.10). Under
-`-buffered` the refills run in the advance, and the play call is the
-same as at a Q of 1. At a Q of 4 on Synergy Credits the advance is 1,881
-cycles on average against 2,172, and 8,220 at most against 4,824
-(performance.md, A period multiple).
+`-periodQ` multiplies the column count by Q and rounds up to the packing
+unit (tools.md 4.10). For Q of 2 or 4, each live column refills once per
+extended period. With a prepared slot, play costs the same as at Q of 1.
+At a Q of 4 on Synergy Credits the advance is 1,881 cycles on average
+against 2,172, and 8,220 at most against 4,824
+([period comparison](performance.md#a-period-multiple)).
+
+## Against the core without the ring
+
+The [full tables](performance.md#a-buffered-core) cover 3,000 frames per
+tune without ticks (`-split`, tools.md 17.1).
+
+![Figure 1: the play call at most on the eleven tunes, without the ring and on the buffered core](buffered/1-play-call-at-most.svg)
+
+**How much interrupt time does buffering save?** On all eleven `ym/test`
+tunes the peak fell to under a third of the call without the ring:
+1,044 cycles against 4,610 on Synergy Credits.
+
+![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
+
+**Does total work fall?** No. Compare mean play and advance costs with
+unbuffered play, 418 and 2,172 cycles against 1,963 on Synergy Credits.
+Advance builds the register block, emits code for other writes and models
+ticks. Play executes the code and writes the block.
+
+![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
+
+<details>
+<summary>Play and advance limits on seven conformance tunes</summary>
+
+On each of the seven tunes of the kit, which defer a start, map a value,
+cut a source, copy from frame and sync a voice, the buffered play call
+is under the call without the ring, on average and at most: 512 cycles
+against 4,249 on average on `sync`. The advance is over the call without
+the ring on six of them, and level with it on `sync-copies`: 6,532
+cycles against 6,533 on average. The two calls together are within the
+bound of `-split` on `mapped`, `cut`, `copy-from-frame`, `sync` and
+`sync-copies`. The two others are within the tolerance past it, 100
+cycles or 10% of the bound, the larger, and on `cuts` 153 cycles on
+average: `deferred` is 84 cycles past the bound on average and within it
+at most, and `cuts` 90 on average (performance.md, A buffered core).
+
+</details>
 
 ## Tests
 

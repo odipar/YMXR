@@ -47,7 +47,7 @@ bytes match.
 **6. Run history.**
 
 <details>
-<summary>Eight historical runs and the resulting layout clarifications</summary>
+<summary>Eight runs and the resulting layout clarifications</summary>
 
 **6.1 The first run**, 2026-09-20. A 291-line `layout.py` matched all nine
 line counts and seven records. Two differed by one value each. `READ.md`

@@ -1,10 +1,27 @@
 # Packing and playback experiments
 
-Start with [packed size](#what-it-packs-to) or
-[frame cost](#what-a-frame-costs). The listening tests cover
-[square starts](#what-a-square-does-when-it-starts),
-[multiple registers](#the-targets-of-several-registers-heard)
-and [whole-byte values](#a-timer-on-a-whole-byte-heard).
+These experiments cover older file layouts and player versions. For
+current choices see [playback costs](performance.md), [DTX4](dtx4.md)
+and [DTX5](dtx5.md).
+
+**Does a smaller file save RAM?** Count the decoder workspace as well.
+Subtunes share it, so a smaller ring saves RAM once but can increase
+the size of every tune.
+
+**What does a shorter packing unit cost?** In the four-tune comparison,
+unit 1 increased average play time by about a fifth against unit 2.
+One tune's peak doubled.
+
+**Does padding change playback?** Adding a frame can slow a short loop.
+The writer repeats loops shorter than 64 rows to preserve their timing
+when padding is needed (SPEC.md 6, rule 6).
+
+## Appendix - experiments by topic
+
+<details>
+<summary>Corpus, DTX2 sizes, copies and shared workspace</summary>
+
+## Everything fits
 
 Unless a release is specified, the rig checked 200 frames of each of the
 544 YM files from YMX 0.8.3. The converter supports `capture.ym` (YM3)
@@ -16,12 +33,8 @@ the totals and ratios. DTX 0.4.0's `dtx-write` (`go/cmd/dtx-write`)
 encoded text columns as DTX2 with the default 960-byte ring, also used for
 every `.ymx` below.
 
-All effects use identity. Each tune therefore uses the thirty columns of
-version 9 (SPEC.md 3.3.5).
-
----
-
-## Everything fits
+All effects run through the identity mapping. Every tune uses the thirty
+columns of version 9 (SPEC.md 3.3.5).
 
 All files converted in full. The 411 YM5! and 132 YM6! dumps encode their
 two effect slots differently. Both use two of four effects. The single
@@ -40,11 +53,9 @@ The corpus lacked sinus SID, sync buzzer and one-row loops (writing.md
 
 ## What it packs to
 
-A DTX2 payload records one unit `k`, and every column of it packs at that
-one (DTX, R5.2), so a reader runs one decoder. The rows below are whole
-DTX2 files as `dtx-write` writes them: the header, the payload's `N`, `k`,
-its flags and its offsets, an ST4 data set a column, and the pad that puts
-each data set on a long.
+All columns use one unit `k` and decoder (DTX, R5.2). File sizes include
+the DTX2 header, `N`, `k`, flags, offsets and one long-aligned ST4 data
+set per column.
 
 | | bytes | a frame | against raw |
 |---|---|---|---|
@@ -53,15 +64,15 @@ each data set on a long.
 | DTX2 files at `k` = 2 | 3,080,776 | 0.81 | 36.9x |
 | DTX2 files at `k` = 4 | 4,193,040 | 1.11 | 27.1x |
 
-`k` = 1 packs smallest, and it is the unit every `R` divides by (DTX, R5.6).
-At `k` = 2, 149 of the 544 tunes need one frame added to divide; at `k` = 4,
-251 tunes need 511 frames between them, and the packing is worse besides.
-The converter packs at `k` = 2 (tools.md): `k` = 1 costs the play call about
-a seventh more on average (performance.md). A tune whose row count or repeat
-row is odd is padded until it packs at `k` = 2 (SPEC.md 6, rule 6): unset
-rows at the repeat row, then a loop of fewer than 64 rows written again or
-unset rows at the end ("Where a padded tune's added frame lands" below);
-before that rule it packed at `k` = 1 instead.
+Unit 1 minimises file size and divides every `R` (DTX, R5.6). At unit
+2, 149 of 544 tunes need an extra frame. Unit 4 needs 511 frames across
+251 tunes and packs worse.
+
+The converter defaults to unit 2. Unit 1 raises mean play cost by
+about a seventh on Turrican - world 4-3. Odd row counts or repeat
+rows formerly forced unit 1. Now the writer inserts unset rows at the
+repeat row, then repeats short loops or pads the end (SPEC.md 6, rule
+6, [padding](#where-a-padded-tunes-added-frame-lands)).
 
 At `k` = 1, the three tone periods, fine and coarse together, are 21.9%,
 18.0% and 19.3% of the packed bytes, 59.2% between them. The sixteen effect
@@ -83,12 +94,9 @@ the first, where a DTX2 file here does not repeat.
 | YMXR, DTX2 files at `k` = 2 | 373,300 | 0.95 | 0.92x |
 | YMXR, DTX2 files at `k` = 4 | 540,668 | 1.38 | 1.34x |
 
-YMXR packs the same music into 8% fewer bytes at `k` = 2, the unit the
-converter packs at (tools.md), and 21% fewer at `k` = 1. Both sides are
-whole files, but a `.ymx` includes its sample tables and a DTX2 file is the
-tune's table alone: a tune file keeps its sources beside it (SPEC.md 3.3)
-and the figures here leave them out, so both margins read wider than a tune
-file against a `.ymx` would.
+DTX2 saved 8% at unit 2 (default) and 21% at unit 1. These margins
+overestimate the savings for tune files. The `.ymx` includes samples.
+DTX2 here covers only the table, excluding sources (SPEC.md 3.3).
 
 ## Copies from the literal stream
 
@@ -108,17 +116,12 @@ state block the ring requires of a host:
 | 240 | 19,272 | 18,420 | 852 | 9,672 |
 | 120 | 21,596 | 20,580 | 1,016 | 6,072 |
 
-So it pays most where a host has the least to spare. The reader that reads
-copies is 32 bytes larger, 1,512 against 1,480, which the table recovers at
-every ring above.
-
-At the default ring it is a per-tune switch rather than a default. Six
-tunes read -4.08% on 5th Gear 1 title and -3.33% on Last Ninja, both of
-them long; 0.00% on Big - Delta 6 and Spaceball 1, both short; -0.48% on
-DBA 2; and **+0.26%** on Crapman level 3, which packs larger with copies
-than without. Packing costs 4 to 38 times as long, and `-copiesS` searches
-S seconds beyond the opening passes, which packs another parse every
-run.
+At every ring the table saved more than the extra 32 bytes of reader
+code (1,512 against 1,480). At the default ring, file size changed by
+-4.08% on 5th Gear 1 title and -3.33% on Last Ninja (long tunes), 0.00%
+on Big - Delta 6 and Spaceball 1 (short tunes), -0.48% on DBA 2 and
++0.26% on Crapman level 3. Packing took 4 to 38 times as long.
+`-copiesS` searches S extra seconds and can vary by run.
 
 ### A set shares one workspace
 
@@ -150,7 +153,10 @@ workspace and the rows set the file, so a set of short tunes adds less a
 tune and crosses later than these three, which are long. `-m120 -copies`
 is for a program of one tune or a few, and the defaults are for a set.
 
----
+</details>
+
+<details>
+<summary>Frame costs, envelopes, packing units and loop padding</summary>
 
 ## What a frame costs
 
@@ -204,30 +210,23 @@ one-byte values (R1.1).
 
 ## One unit across a set of subtunes
 
-A set of subtunes shares an image with every other subtune that agrees on
-what an image fixes once, the unit among them (BINARIES.md 1). Before
-SPEC.md 6, rule 6, a tune whose row count or repeat row was odd packed at
-unit 1 whichever unit the flags requested, so a set as it came needed two
-images, one a unit, and `-k1` on every dump needed one. Under rule 6 every
-tune packs at the unit the flags request and a set needs one image either
-way; the measurement below is from before it.
-
-Twenty tunes off the corpus, every ninth, converted both ways:
+Subtunes can share an image when fixed settings agree (BINARIES.md 1).
+Before padding (SPEC.md 6, rule 6), odd lengths or repeat rows forced
+unit 1. Mixed sets needed two images unless all used `-k1`. Both
+settings now need one. This earlier test used every ninth tune from
+the corpus, twenty in all.
 
 | | images | the file |
 |---|---|---|
 | as they come | 2 | 150,816 |
 | every dump at `-k1` | 1 | 136,668 |
 
-14,148 bytes, 9.4 per cent. The image the set stops paying for is 1,492 of
-that and the tables are the rest, since unit 1 packs smaller: twenty-eight
-tunes the defaults pack at unit 2, spread across the corpus, read 14.4 per
-cent smaller at unit 1, 133,340 bytes against 155,748. One of them, Union
-Demo - Megadist 2, packs 43.6 per cent smaller and another, Masterblazer 6,
-0.8.
+Of 14,148 bytes saved (9.4 per cent), 1,492 came from the image and
+the rest from tables. For twenty-eight tunes normally at unit 2, unit
+1 saved 14.4 per cent (133,340 bytes against 155,748). Savings ranged
+from 0.8 per cent on Masterblazer 6 to 43.6 on Union Demo - Megadist 2.
 
-The play call pays for it. Four of those tunes under Hatari, at unit 2 and
-then at unit 1:
+Hatari play calls in cycles, unit 2 to unit 1:
 
 | tune | on average | at most |
 |---|---|---|
@@ -236,73 +235,57 @@ then at unit 1:
 | A Prehistoric Tale 14 | 1,468 to 1,726 | 4,080 to 4,424 |
 | Ancient Zone | 1,446 to 1,707 | 3,168 to 4,600 |
 
-About a fifth on the average call, against the seventh performance.md
-measures on Turrican - world 4-3, and the costliest frame moves further
-and less evenly: one of the four doubles. Twelve more of them at unit 1
-read 3,016 to 5,496 in their costliest frame, and R4.5 budgets 6,656.
-
-So the trade is a tenth of the file for a fifth of the call, and the frame
-the budget binds moves toward it. The image is 1,492 bytes of the 14,148,
-so what a set gains from one unit is mostly what any tune gains from it,
-and `-k1` stays a flag rather than the default for a set. Under rule 6 the
-trade is the tables alone.
+Unit 1 cost about a fifth more per call on average, against a seventh
+on Turrican - world 4-3. One peak doubled. Twelve other tunes peaked
+at 3,016 to 5,496 cycles against R4.5's 6,656. With padding only the
+table savings remain. `-k1` is optional for sets.
 
 ## Where a padded tune's added frame lands
 
-Rule 6 pads a loop of odd length by one frame a pass. Of the 543 dumps of
-the corpus, converted under 0.3.11, 161 are padded, and in 137 that frame
-lands inside the loop: thirteen loops are one row, an ending that sustains,
-which an unset row leaves as it was; 121 are 95 rows or more, where one
-frame is under one per cent of a pass; and three are short and move every
-row. Masterblazer 7 slides all three tones over 7 rows, A Prehistoric Tale 6
-runs a vibrato on voice B over 9, and Crapman game over an arpeggio over 17,
-which one frame a pass slows by 14, 11 and 6 per cent. Played side by side
-under Hatari, each of the three with the frame and written again, both
-versions sounded right: the difference shows in the measurement alone.
-`capture.ym`, which reads from 0.4.13 on, is one more: its 921 rows repeat
-to row 0, so the frame lands inside a loop of 95 rows or more.
+Release 0.3.11 padded 161 of 543 dumps. In 137, the extra frame fell
+inside the loop. Thirteen one-row loops sustained their ending.
+In 121 loops of 95 rows or more, one frame added under one per cent.
+Three short loops changed every row.
 
-A loop of fewer than 64 rows is written again all the same (SPEC.md 6,
-rule 6), since it keeps the period the dump had for a few bytes: the
-sixteen short loops play as they did, and the 121 long ones keep the
-frame. The second copy packs as a match a column, so it costs under four
-per cent against the frame it replaces: on the three above and on
-Turrican 2 - world completed 1, 1,768 bytes to 1,816, 1,452 to 1,508,
-2,448 to 2,508 and 2,164 to 2,180. A one-row loop written twice costs 0
-to 16 bytes on four of the thirteen.
+| Tune | Effect | Rows | Slowdown | Padded bytes | Repeated bytes |
+|---|---|---:|---:|---:|---:|
+| Masterblazer 7 | Slide on all three tones | 7 | 14% | 1,768 | 1,816 |
+| A Prehistoric Tale 6 | Vibrato on B | 9 | 11% | 1,452 | 1,508 |
+| Crapman game over | Arpeggio | 17 | 6% | 2,448 | 2,508 |
 
----
+Both versions sounded alike under Hatari. Since 0.4.13 the corpus
+also includes `capture.ym`, whose 921 rows repeat to row 0.
+
+Rule 6 repeats loops shorter than 64 rows. This preserves timing on
+the sixteen short loops and leaves the extra frame on the 121 long
+ones. Matches in each column kept the increase below four per cent
+on these three tunes and Turrican 2 - world completed 1 (2,164 to
+2,180 bytes). Four of the thirteen one-row loops cost 0 to 16 extra
+bytes.
+
+</details>
+
+<details>
+<summary>Square starts and stops</summary>
 
 ## What a square does when it starts
 
-A SID voice is a volume register moving between a level and 0 at a timer's
-rate. The YM format leaves that movement to the player across the row
-where one note ends and another begins, so the players of the era each do
-something else there and each composer heard one of them. Two are on record.
+A SID voice alternates its volume between a level and 0. YM leaves
+the transition between notes to the player.
 
-The **ym2149-rs model**, which the reference player ships: a start writes
-0 to the voice at once and sets the alternation to its loud half, and the
-first tick, one timer period later, writes that half.
+- **ym2149-rs** writes 0 on a fresh start. The first tick writes the
+  loud half one timer period later.
+- **maxYMiser** preserves level and phase. In a Hatari trace of
+  *Chipping for Ca$h*, the player updated R0 to R10 each frame except
+  the active volume register during the 218 square frames. The first
+  tick wrote the wave's first value. Each frame rewrote timer count
+  and control while running. Release cleared the mask but left the
+  counter running through the gap.
 
-**maxYMiser's model**, the tracker most of these sections were written in:
-the start leaves the level and the half as they are. Its replayer traced
-under Hatari on *Chipping for Ca$h* writes R0 to R10 every frame and leaves
-the volume register the square runs on unwritten for all 218 frames it
-runs; on the row the square starts it leaves the level as it is too, and
-the first tick writes the wave's first value. Its timer's count and control
-are rewritten every frame with the timer running, and every row leaves it
-running. Its release clears the mask and leaves the control register as it
-is, so the count runs on and the tick after the next note falls a whole
-period after the tick before the gap.
-
-This format adopted the first model and applied it to every row that
-starts a source. In this schema the values written belong to the source
-(2.2), so a square whose level moves starts a new source on most rows: the
-lead of DBA 5 starts one on 957 of its first 1,575 rows and Synergy
-Credits on 3,396 of 5,377. Every one of those rows wrote 0 to the voice
-between two ticks and moved the place to the source's loud row, so the
-half those two ticks bound was cut in two and the one after it began
-early. Read off the voice's edges over 1,575 frames of DBA 5:
+Applying the fresh-start rule to every source change split the current
+half-wave. Each volume change can start a source (2.2). The DBA 5 lead
+started one on 957 of 1,575 rows and Synergy Credits on 3,396 of 5,377.
+These counts cover 1,575 frames of DBA 5.
 
 | the row that starts a square | edges | halves short | halves long | off |
 |---|---|---|---|---|
@@ -311,127 +294,82 @@ early. Read off the voice's edges over 1,575 frames of DBA 5:
 | leaves the place and the level as they are | 16,625 | 5 | 29 | 0.2% |
 | the reference player | 16,625 | 4 | 28 | 0.2% |
 
-The middle row is the player before the write of 0 was added: a start
-whose place moved to the loud row while the voice was loud wrote that level
-again, so the two ticks fell on one level and the half ran to twice its
-length.
-Adding the write of 0 turned 313 long halves into 351 short ones and left
-every other figure as it was. Both follow from one reading: a row that
-starts a source read as a row that starts a wave.
-
-The third row is the rule now. A row that starts a square where this effect
-last ran one on the same target leaves bit 5 clear and the volume column
-unset, so the voice is left as it is between the two ticks either side of
-it and they fall a whole period apart (SPEC.md 1.3, 1.9, 6 rule 3). The
-level the second writes belongs to the new source.
+Resetting place while loud can repeat a loud half, doubling its length.
+Adding a write of 0 replaced 313 long halves with 351 short ones. The
+third row follows the current rule. If the last effect was a square
+on the same target, leave bit 5 clear and the volume column unset.
+The next tick uses the new source after a full period (SPEC.md 1.3,
+1.9, 6 rule 3).
 
 ### The place across a stop
 
-The player was changed for this and then changed back. A row that stops an
-effect writes select 0 and drops the latched tick, and leaves the handler's
-place and the source's first row as they are; a start whose row leaves bit
-5 clear reads the place and counts that number into the new source's rows.
-So a square that stops and starts again resumes at the row it left off at
-while the player is left as it is, and the converter encodes it by keeping
-the last kind and target each effect ran rather than the one it runs.
+A stop sets select 0 and drops the latched tick. It preserves the
+handler's place and the source's first row. With bit 5 clear a start
+uses that place in the new source. The converter tracks each effect's
+last kind and target across stops.
 
-The other half of maxYMiser's model, a timer that counts through the gap,
-was built and measured: the source column's 0 clears the enable bit instead
-of writing select 0, the tick that runs a source out does the same, and a
-start after a gap programs the timer only where the prescaler moved. It
-costs 64 bytes of player and the effect step's enable write, 2,502 cycles a
-call on Synergy Credits against the 2,469 of the player then, and 2,457
-through the raster monitor against its 2,421. It keeps the timer's phase
-over a gap in which the voice is silent. Measured against it on the drum
-preempt tune, which stops and starts a square on one voice 191 times, the
-two produce 2,873 and 2,874 edges, and the one whose timer counts on shows
-three short halves where the other's are whole: its first half after a gap
-runs for what the counter had left of a period, where a timer started again
-counts a whole one. A stopped timer costs less and breaks fewer halves,
-so a stop stops the timer and bit 5 alone moves the place.
+An alternative cleared enable on stop or source end and reprogrammed
+the timer after a gap only if the prescaler changed. Keeping phase cost
+64 bytes and an enable write. On Synergy Credits a call cost 2,502
+cycles against 2,469, or 2,457 against 2,421 with the raster monitor.
+The drum preempt tune stops and starts a square 191 times. The
+two builds produced 2,873 and 2,874 edges. Keeping the counter running
+shortened three halves because the first tick used the rest of a
+period. Restarting costs less and restores the full period.
 
 ### Four rules from the defect
 
-1. **A rule written into the specification, the converter, the player and
-   the rig's model agrees with every check that reads it.** Every rig here
-   runs the player against a model built from the tune's tables, so it
-   proves the player writes what the table encodes. A table that encodes
-   the wrong thing passes it. The conformance kit pins what the
-   converter writes, so it pinned the defect as the reference too, and
-   `synergy.ymxr` shrank by 244 bytes when the defect was removed. A rule
-   about sound needs a check that reads sound.
-2. **Compare event timing, not event values.** Every comparison made
-   against the reference player before this one passed: which registers a
-   frame writes, the values, the order, the counts, each register at each
-   frame boundary, the timers' prescaler and count at each boundary. The
-   write that broke the square is a legal value at a legal moment, and it
-   changes the spacing between the writes to one register alone.
-   `ym/halves.py` reads that spacing out of a trace; run it before reading
-   a square as right.
-3. **A loudness metric over a second measures the wrong thing.** The
-   metric used for two days was a per-second correlation of level against
-   the reference, and two builds whose output was identical byte for byte
-   scored 0.70 and 0.28 on it, differing only in where the program landed
-   in the frame. A measure that moves with the phase cannot report on the
-   phase.
-4. **Read the distinction the reference draws, not one of its rules.** The
-   reference player has two routines here, and the comment on the first
-   says which is which: "a fresh square restarts at phase zero … Retunes
-   and resumes never come here". Reading the fresh-start routine and
-   applying its rule to every start put the defect here.
+1. **Check the sound.** A model and its fixtures can reproduce the
+   same conversion error. Correcting it cut `synergy.ymxr` by 244 bytes.
+2. **Check intervals.** Register values, write order, counts and timer
+   settings at frame boundaries all matched. `ym/halves.py` exposed
+   the change in spacing between writes to one register.
+3. **Check phase.** Over two days of tests, identical output scored
+   0.70 and 0.28 on per-second loudness correlation. Only the start
+   position in the frame differed.
+4. **Distinguish starts from retunes and resumes.** The reference
+   player resets phase only for a fresh square.
 
----
+</details>
+
+<details>
+<summary>Listening tests with multiple registers and whole bytes</summary>
 
 ## The targets of several registers, heard
 
-A target of several registers (SPEC.md 2.1) writes a voice from one
-effect where version 3 needs one effect a register. Whether the tune that
-comes out is the same music is a question about sound, so the three forms
-were heard side by side. `dist/ab/AB.PRG` plays one piece three ways, a
-subtune each, 1,536 rows at 50 Hz: two timers under version 3, one
-`setVoiceA`, and one `setToneA` with the fine byte beside the coarse
-nibble. Under Hatari the three sound the same.
+`dist/ab/AB.PRG` plays three 1,536-row subtunes at 50 Hz. They sounded
+alike in Hatari. Version 3 needs one effect per
+register. A target of several registers drives a voice from one effect
+(SPEC.md 2.1).
 
-Each record has 3,072 frames (SPEC.md 7), and 3,024 of them are equal byte
-for byte across the three. The 48 that differ are the 48 that start a timer,
-and in each the difference is R0 alone: under version 3 the frame writes the
-tone's fine byte at a section's first row, and under a target of several
-registers the first tick of the effect starting there writes it. At select 4
-and count 96, the rate these subtunes run their effects at, a tick is every
-1.95 ms.
+| Subtune | File bytes | Sources | Timers |
+|---|---:|---:|---:|
+| Version 3 | 3,356 | 48 | 2 |
+| `setVoiceA` | 3,108 | 24 | 1 |
+| `setToneA` with fine and coarse together | 3,116 | 24 | 1 |
 
-A record leaves the ticks out (YMXS, SPEC.md 7.1), and the three forms
-differ most in the ticks: one tick writing R0, R1 and R8 replaces two ticks
-on two timers writing R1 and R8 and a frame writing R0. The record misses
-that difference, and the listening covers it.
-
-The three tune files are beside the program: 3,356 bytes under version 3,
-3,108 for `setVoiceA` and 3,116 for `setToneA`, 24 sources against 48, and
-one timer claimed against two, which leaves a timer free for the tune.
-`dist/` is outside the repository, as `YM_CORPUS` is.
-
----
+Of 3,072 recorded frames, 3,024 matched byte for byte. Only R0 differed
+on the 48 starts. Version 3 writes R0 in the frame while separate ticks
+write R1 and R8. A voice tick writes all three. The first tick follows
+after 1.95 ms at select 4 and count 96. Frame records omit ticks (YMXS,
+SPEC.md 7.1). The files beside the program in `dist/` and the corpus in
+`YM_CORPUS` are outside the repository.
 
 ## A timer on a whole byte, heard
 
-The marker is bit 7 of a row, so a source drove a register of seven bits or
-fewer until version 5: a volume, a coarse nibble, the envelope shape. A
-counted source ends on its count and its rows are whole bytes (SPEC.md
-3.1.6), so a source reaches the six registers that read all eight, and
-version 6 counts such a source of several columns, so one timer drives the
-envelope period's two bytes together (SPEC.md 2.1.3). What that sounds like
-is a question for the ear, so `ym/whole-byte.py` writes a tune that uses it
-and `bin/ymxs-to-prg` makes a program of it:
+Bit 7 marks the end of a source, limiting values to seven bits before
+version 5. Counted sources can use all eight bits for six registers
+(SPEC.md 3.1.6). Version 6 counts multiple columns so one timer can
+write both envelope period bytes (SPEC.md 2.1.3).
 
     python3 ym/whole-byte.py | bin/ymxs-to-prg -r4800 > dist/whole/TUNE.PRG
     ym/hatari.sh dist/whole
 
-Six sections of 800 rows at 50 Hz, 16 seconds each, one melody on voice
-B under all six, and the note a sweep drives at a period of 256 to 511,
-so a fine byte over its whole range moves the pitch by an octave. Under
-Hatari, over the middle twelve seconds of each section, one spectrum of
-that window measures how far a section spreads its energy: the forty
-strongest bins to 12 kHz as a share of the magnitude to 12 kHz.
+The six 800-row sections last 16 seconds each at 50 Hz. Voice B plays
+one melody. Sweeping the fine byte over periods 256 to 511 covers an
+octave. For the middle twelve seconds of each section in Hatari, the
+table reports the forty strongest bins as a share of magnitude up to
+12 kHz.
 
 | section | what a timer drives | the ticks | the forty strongest bins |
 |---|---|---|---|
@@ -462,3 +400,5 @@ The tune file is 2,804 bytes at version 6, with five counted sources of
 fourth are `$FC` and `$FD`: the mixer's 60 and 61 with the two port
 directions the writer sets (rule 2(f)). `dist/` is outside the
 repository.
+
+</details>
