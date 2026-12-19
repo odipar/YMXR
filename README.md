@@ -54,25 +54,39 @@ guide](doc/tools.md) for exit codes.
 
 ## Reading and playback
 
-A **frame** is a host call at the tune rate. A **tick** is an MFP
-timer interrupt at the effect rate. A tick can interrupt a frame.
+**What runs when a timer interrupts the player?** Take row 2 of
+[Four rows, one square](https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv).
+The host calls the player once per **frame**. This row sets the tone
+of voice A in two writes, one to R0 and one to R1.
 
-![Frame calls and timer handlers on the 68000](doc/playback.svg)
+Timer A started on row 0. If it interrupts between those writes, the
+68000 runs the timer handler for one **tick**, then resumes the frame.
 
-For example, a [frame](68k/player/play.S) starts a drum. Each
-[tick](68k/player/ticks.S) writes the next level. A frame can select
-a quieter lookup table without restarting the sample. The
-[frame record](doc/SPEC.md#7-what-a-reader-reports) omits ticks.
+![One possible sequence on row 2. A volume write falls between the two tone writes.](doc/playback.svg)
 
-**Where does decompression happen?** The [binder](go/sndh/bound.go)
-pairs the frame table with a DTX reader. Init prepares the first
-row. The unbuffered player advances the reader after the frame writes.
+The diagram shows register values in execution order. The
+[frame record](doc/SPEC.md#7-what-a-reader-reports) lists R0 and R1.
+To see the intervening R8 write, trace the chip.
 
-![DTX1 sources and the ST4 and MAAT frame decoders](doc/packing.svg)
+[Follow the bytes](doc/ymxs.md) from JSON to the square handler or
+see [how DTX supplies a frame](doc/writing.md#6-packing-the-table).
 
-The [encoder](go/ymxr/tune.go) uses ST4 by default. DTX4 and DTX5 use
-MAAT. DTX5 permits nested calls. See the [packing flags](doc/tools.md#4-the-packers-flags-the-padding-and-the-fill)
-and the [four-row example](doc/ymxs.md).
+<details>
+<summary>Where to look in the 68000 source</summary>
+
+- [Init](68k/player/init.S) prepares the first row.
+- [Unbuffered play](68k/player/play.S) applies effects 0 to 3
+  (timers A, D, B, C), writes registers, processes claim list entries
+  and advances to the next row or repeat point if one exists.
+- [A start](68k/player/effect.S) selects a handler. On a
+  [tick](68k/player/ticks.S), the active effect supplies the target
+  values. A mapping can change the last value, for example to quieten
+  a drum without restarting it. At the end of a cut, apply a pending
+  start, repeat or stop.
+- [Buffered play](doc/buffered.md) lets the main loop prepare frames
+  before the interrupt.
+
+</details>
 
 ## The documents
 

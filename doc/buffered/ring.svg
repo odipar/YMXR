@@ -1,59 +1,35 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title description">
-<title id="title">A buffered frame in two calls</title>
-<desc id="description">Advance publishes the slot before moving to the next DTX row. Play executes the code and writes the register block before any claim entries. This snapshot has two ready slots. On an empty ring, play can prepare a slot only if advance is idle.</desc>
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="576" viewBox="0 0 1280 576" role="img" aria-labelledby="title description">
+<title id="title">When a buffered slot becomes ready</title>
+<desc id="description">Advance writes the code and register pairs, moves the write index, then reads ahead. A play interrupt can use a completed slot during that read. Play moves the read index after all writes.</desc>
 <g font-family="Arial, Helvetica, sans-serif">
-<rect x="0" y="0" width="1280" height="720" rx="0" fill="#f6f7f4" stroke="none" stroke-width="2"/>
-<text x="44" y="69" font-size="40" font-weight="700" text-anchor="start" fill="#112945">How a prepared frame reaches the chip</text>
-<text x="1236" y="65" font-size="21" font-weight="700" text-anchor="end" fill="#415773">YMXR    /    BUFFERED</text>
-<path d="M44 96H1236" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="46" y="146" font-size="26" font-weight="700" text-anchor="start" fill="#134dc1">Main loop</text>
-<text x="244" y="146" font-size="24" font-weight="700" text-anchor="start" fill="#112945" font-family="Menlo, Consolas, monospace">YMXR_advance</text>
-<text x="695" y="146" font-size="26" font-weight="700" text-anchor="start" fill="#a0390e">Interrupt</text>
-<text x="906" y="146" font-size="24" font-weight="700" text-anchor="start" fill="#112945" font-family="Menlo, Consolas, monospace">YMXR_play</text>
-<circle cx="61" cy="197" r="17" fill="#134dc1"/>
-<text x="61" y="204" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">1</text>
-<text x="96" y="205" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Read the current tune row.</text>
-<circle cx="61" cy="252" r="17" fill="#134dc1"/>
-<text x="61" y="259" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
-<text x="96" y="260" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Write slot code and register pairs.</text>
-<circle cx="61" cy="307" r="17" fill="#134dc1"/>
-<text x="61" y="314" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">3</text>
-<text x="96" y="315" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Move the write index.</text>
-<circle cx="61" cy="362" r="17" fill="#134dc1"/>
-<text x="61" y="369" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">4</text>
-<text x="96" y="370" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Advance DTX if another row follows.</text>
-<circle cx="711" cy="197" r="17" fill="#a0390e"/>
-<text x="711" y="204" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">1</text>
-<text x="746" y="205" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Run the code in the next ready slot.</text>
-<circle cx="711" cy="252" r="17" fill="#a0390e"/>
-<text x="711" y="259" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
-<text x="746" y="260" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Write its YM2149 register pairs once.</text>
-<circle cx="711" cy="307" r="17" fill="#a0390e"/>
-<text x="711" y="314" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">3</text>
-<text x="746" y="315" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Process any claim list entries.</text>
-<circle cx="711" cy="362" r="17" fill="#a0390e"/>
-<text x="711" y="369" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">4</text>
-<text x="746" y="370" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Move the read index.</text>
-<path d="M44 402H1236" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="44" y="452" font-size="25" font-weight="700" text-anchor="start" fill="#112945">Frame ring</text>
-<text x="232" y="452" font-size="23" font-weight="400" text-anchor="start" fill="#415773">One snapshot before either call. The indices wrap at the end.</text>
-<rect x="44" y="510" width="232" height="72" rx="8" fill="#ffffff" stroke="#c5d0da" stroke-width="2"/>
-<text x="160" y="555" font-size="25" font-weight="700" text-anchor="middle" fill="#415773">Free</text>
-<rect x="284" y="510" width="232" height="72" rx="8" fill="#ffead8" stroke="#c5d0da" stroke-width="2"/>
-<text x="400" y="555" font-size="25" font-weight="700" text-anchor="middle" fill="#a0390e">Play next</text>
-<rect x="524" y="510" width="232" height="72" rx="8" fill="#d8f4ea" stroke="#c5d0da" stroke-width="2"/>
-<text x="640" y="555" font-size="25" font-weight="700" text-anchor="middle" fill="#00665c">Ready</text>
-<rect x="764" y="510" width="232" height="72" rx="8" fill="#e3eeff" stroke="#c5d0da" stroke-width="2"/>
-<text x="880" y="555" font-size="25" font-weight="700" text-anchor="middle" fill="#134dc1">Write next</text>
-<rect x="1004" y="510" width="232" height="72" rx="8" fill="#ffffff" stroke="#c5d0da" stroke-width="2"/>
-<text x="1120" y="555" font-size="25" font-weight="700" text-anchor="middle" fill="#415773">Free</text>
-<text x="400" y="495" font-size="21" font-weight="700" text-anchor="middle" fill="#a0390e">Read index</text>
-<path d="M400 500V518m-8 -11l8 11l8 -11" stroke="#a0390e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="880" y="495" font-size="21" font-weight="700" text-anchor="middle" fill="#134dc1">Write index</text>
-<path d="M880 500V518m-8 -11l8 11l8 -11" stroke="#134dc1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M1208 587V608H71" stroke="#415773" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<path d="M71 608V587m-8 11l8 -11l8 11" stroke="#415773" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="46" y="667" font-size="24" font-weight="700" text-anchor="start" fill="#112945">Empty ring</text>
-<text x="228" y="667" font-size="23" font-weight="400" text-anchor="start" fill="#112945">If advance is idle, play prepares one slot. If busy, play returns without writing.</text>
+<rect x="0" y="0" width="1280" height="576" rx="0" fill="#fcfbf7" stroke="none" stroke-width="2"/>
+<text x="46" y="66" font-size="39" font-weight="700" text-anchor="start" fill="#222723">Play can use a slot as soon as it is ready</text>
+<path d="M44 94H1236" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="48" y="154" font-size="26" font-weight="700" text-anchor="start" fill="#505952">Main loop</text>
+<text x="48" y="194" font-size="24" font-weight="700" text-anchor="start" fill="#222723" font-family="Menlo, Consolas, monospace">YMXR_advance</text>
+<text x="48" y="352" font-size="26" font-weight="700" text-anchor="start" fill="#006049">Interrupt</text>
+<text x="48" y="392" font-size="24" font-weight="700" text-anchor="start" fill="#006049" font-family="Menlo, Consolas, monospace">YMXR_play</text>
+<rect x="303" y="119" width="373" height="101" rx="10" fill="#efefea" stroke="none" stroke-width="2"/>
+<text x="489" y="161" font-size="27" font-weight="700" text-anchor="middle" fill="#222723">Prepare one slot</text>
+<text x="489" y="197" font-size="24" font-weight="400" text-anchor="middle" fill="#505952">Code and register pairs</text>
+<path d="M681 169H778m-11 -8l11 8l-11 8" stroke="#222723" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="792" y="119" width="438" height="101" rx="10" fill="#efefea" stroke="none" stroke-width="2"/>
+<text x="1011" y="161" font-size="27" font-weight="700" text-anchor="middle" fill="#222723">Read ahead</text>
+<text x="1011" y="197" font-size="24" font-weight="400" text-anchor="middle" fill="#505952">Advance DTX to the next row</text>
+<circle cx="728" cy="169" r="8" fill="#222723"/>
+<path d="M728 169V338" stroke="#222723" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M728 329V353m-8 -11l8 11l8 -11" stroke="#006049" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="700" y="278" font-size="24" font-weight="700" text-anchor="end" fill="#222723">Move the write index</text>
+<rect x="760" y="238" width="440" height="64" rx="0" fill="#fcfbf7" stroke="none" stroke-width="2"/>
+<text x="782" y="276" font-size="25" font-weight="700" text-anchor="start" fill="#006049">The slot is ready.</text>
+<rect x="303" y="360" width="927" height="87" rx="12" fill="#def2e8" stroke="none" stroke-width="2"/>
+<text x="328" y="412" font-size="26" font-weight="700" text-anchor="start" fill="#006049">Run code</text>
+<path d="M515 403H553m-11 -8l11 8l-11 8" stroke="#006049" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="579" y="412" font-size="26" font-weight="700" text-anchor="start" fill="#006049">Write to chip</text>
+<path d="M778 403H818m-11 -8l11 8l-11 8" stroke="#006049" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="851" y="412" font-size="26" font-weight="700" text-anchor="start" fill="#006049">Move the read index</text>
+<path d="M44 482H1236" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="49" y="536" font-size="26" font-weight="700" text-anchor="start" fill="#222723">Empty ring?</text>
+<text x="266" y="536" font-size="24" font-weight="400" text-anchor="start" fill="#222723">If advance is busy, leave the chip unchanged. Otherwise prepare and play a slot.</text>
 </g>
 </svg>

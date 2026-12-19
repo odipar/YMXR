@@ -4,13 +4,11 @@ Use a buffered core when a game or demo shares the VBL or Timer C
 interrupt with music. Prepare frames in the main loop, then apply one
 prepared frame per interrupt.
 
-![Two calls share a ring of prepared frames](buffered/ring.svg)
+![Move the write index before reading ahead so play can use the completed slot](buffered/ring.svg)
 
-[Advance](../68k/player/play.S) moves the write index before reading
-the next DTX row. [Play](../68k/player/buffer.S) can then use the
-completed slot even during a refill. On a frame with claims the slot
-code writes the register block before the first entry and skips the
-usual block write on return (BINARIES.md 2.12).
+On a frame with claims, the slot code writes the register block before
+the first claim list entry. Play skips the usual block write on return
+(BINARIES.md 2.12).
 
 ## Why
 
@@ -36,14 +34,13 @@ descriptor records `FRAME_MAX`, the bytes of the largest slot (BINARIES.md
 
 ## A frame in two calls
 
-**Advance** prepares the next row without changing the chips,
-vectors or handlers. A slot contains a register block (one word per
-register and value pair) and code for writes to the MFP, vectors,
-handlers and lookup pages. Advance then moves the write index.
+[Advance](../68k/player/play.S) prepares code for MFP, vector, handler
+and lookup writes plus a block of register/value words. It moves the
+write index before reading the next DTX row.
 
-**Play** executes the slot code, writes the register block to the
-chip and advances the read index. The code reads live timer values
-when needed, for example the row of a running handler at a start.
+[Play](../68k/player/buffer.S) executes the slot. Operations that
+depend on live state, such as a start retaining the running source
+position, read it here.
 
 | Ring at the play call | Result |
 |---|---|

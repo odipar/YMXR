@@ -182,10 +182,18 @@ for the key (3.1.6).
 
 ## 6. Packing the table
 
-**6.1** These examples use DTX3 with the default period multiple.
-DTX stores a constant column once and compresses a live column with
-ST4. DTX4 and DTX5 use MAAT. See [packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
-for the alternatives. The DTX3 settings below affect playback.
+**6.1** In [Four rows, one square](ymxs.md), a frame sets the tone
+period from two columns. Follow row 2 across both buffers. The labels
+show effective register values after decoding the set bits (SPEC.md 1.1).
+
+![Row 2 supplies 251 for R0 and 4 for R1 from separate rings](packing.svg)
+
+The [encoder](../go/ymxr/tune.go) stores constant columns once. The
+[binder](../go/sndh/bound.go) includes the decoder for the changing
+columns. DTX3 uses ST4. DTX4 and DTX5 use MAAT. DTX5 permits nested
+calls. [Packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
+select the variant. These examples use DTX3 at the default period
+multiple.
 
 | setting | what it requires |
 |---|---|

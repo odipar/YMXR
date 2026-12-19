@@ -69,214 +69,115 @@ that repeats reads row RR again, every effect it runs is claimed.
 
 ## Before the claim
 
-Each frame, the player reads the select of every timer of the effects
-used, also of effects the row leaves alone:
+The host may still run a timer, especially Timer C under TOS. Treat an
+unclaimed select as 0 so sync includes the voice and copy from frame
+skips the inactive record.
 
-- the sync's test of the voices a counting timer writes (`SBUSY`), in a
-  tune that syncs a voice;
-- copy from frame's reread of the effects' records (`ymxr_cread`, and its
-  test in copy.S), in a tune that copies from frame;
-- the sync's first words (`ymxr_sfirst`), which compare each vector with
-  the handler of a target of a sync.
-
-Before the claim, the host's timer may count, and TOS's Timer C always
-does. A read of its select would count the host's timer as the player's:
-the frame would leave out of its sync the voice the player's target of
-that effect writes, and copy from frame would read a record of an effect
-the tune has yet to start.
-
-Until its claim, each such read of timer i reads its select as 0, a
-stopped timer:
-
-- init writes 0 over the select mask in `SBUSY` and over the timer's mask
-  byte in `ymxr_timers`, and the claim writes the masks back;
-- an `and.b` with a mask of 0 costs the cycles an `and.b` with the mask
-  costs, so the frame runs at the cycles of the default core;
-- the host's vector is the address of a host handler, so `ymxr_sfirst`'s
-  comparison fails, as it fails in the default core for the tick handler
-  init aims the vector at, and both cores branch the same way.
-
-Init writes both masks on every init, as it writes the level drop of
-every handler: a set inits one loaded copy for each subtune.
+- At each subtune init, clear the select masks in `SBUSY` and
+  `ymxr_timers`. Restore them at claim. A zero mask costs the same
+  `and.b` as a live mask. This covers sync and `ymxr_cread` in copy.S.
+- `ymxr_sfirst` compares the vector with a sync handler. A host vector
+  fails the comparison like the default core's initial tick vector.
 
 ## The claim
 
-The claim keeps the host's settings and claims the timer in one window at
-level 7:
+At level 7 read the host vector, control, enable and mask into registers,
+then perform the five default claim writes (SPEC.md 2.3.3). After the
+window save those values to workspace and restore the masks.
 
-1. Read the vector, the control register, the enable register and the
-   mask register into data registers: 52 cycles.
-2. Claim the timer (SPEC.md 2.3.3): the five writes of the default core's
-   claim, 92 cycles.
+| Work | Cycles |
+|---|---:|
+| Read host settings | 52 |
+| Claim writes | 92 |
+| Whole level 7 window including level changes | 180 |
+| Claim up to mask writes, effects 0 to 2 | 296 |
+| Same, effect 3 | 286 |
+| Write all masks, depending on timers claimed | 328 to 340 |
+| Same with lookup | 490 to 508 |
+| Patch branch on final claim | 30 extra |
 
-After the window, the player stores the four values in the workspace and
-writes the masks back. The window with the change of level is 180 cycles.
-A tick of another timer due inside it waits for its end, once for each
-timer a tune claims; a sync of length 16 runs at level 7 for over 1,000
-cycles (SPEC.md 1.12.3). The claim runs 296 cycles from its first
-instruction to the writes of the masks, 286 for effect 3's, and the
-writes of every mask 328 to 340 cycles by the timers claimed, 490 to 508
-with the lookup in. The call of the last claim spends 30 cycles more, on
-the write that aims the branch past the reads.
+A tick due inside the window waits until it ends, once per claimed
+timer. For comparison, a length 16 sync exceeds 1,000 cycles at level 7
+(SPEC.md 1.12.3).
 
-The workspace of a lazy core has a block of 44 bytes before the state
-block (BINARIES.md 5.2): for each effect in order, 10 bytes, the vector,
-the control register, the enable register and the mask register as the
-claim read them, a spare byte, and the host's count, a word; then the
-claimed effects, and the effects still to claim. The descriptor's field
-at 20 is the fixed workspace of each core (BINARIES.md 2.2), so the tools
-read the larger figure of a lazy core from it.
+The 44 bytes before the state block include 10 per effect in order
+(vector, control, enable, mask, spare byte and host count word), then
+claimed and remaining effects. Descriptor field 20 includes this
+space (BINARIES.md 2.2, 5.2).
 
 ## The restore at stop
 
-In place of the release of SPEC.md 4.7 step 1, for each effect whose bit
-of the claims is set, in order 0 to 3, at level 7:
+Replace SPEC.md 4.7 step 1 with the following sequence for each claimed
+effect in order 0 to 3 at level 7.
 
-1. Write 0 to the timer's four bits of the control register, the other
-   four as they are, and clear its pending bit.
-2. Where the host's count is 1 to 256, write it to the data register, 256
-   as 0. A write to a stopped timer's data register sets the count and the
-   reload value.
-3. Write the kept vector.
-4. Set or clear the enable bit and the mask bit as the kept registers
-   have them.
-5. Write the timer's four bits of the control register as kept, the other
-   four as they are: the host's timer counts again.
+1. Clear the timer's control nibble and pending bit.
+2. If the host supplied a count from 1 to 256, write it to the stopped
+   timer's data register (256 as 0). This sets both count and reload.
+3. Restore the vector, then enable and mask bits, then control nibble.
 
-Then clear the claims. The stop leaves a timer whose bit of the claims is
-clear as it is.
+Clear the claims. Leave other timers unchanged.
 
 ## What the MFP leaves to the host
 
-- **A latched tick.** The claim clears the timer's pending bit (SPEC.md
-  2.3.3), so a tick the host's timer latched before the claim is dropped.
-  Left pending, it would run the player's handler. That is one tick at
-  most, as at init in the default core.
-- **The rate.** A read of the data register returns the count running
-  down, and the reload value is write-only. The restore writes
-  the host's count where the host wrote it into the workspace, a word for
-  each timer, between init and stop; otherwise the host's timer counts on
-  from the count the player wrote last. An SNDH host reaches only the
-  three entries, so BINARIES.md 2.8's note on data registers applies to
-  it.
-- **The phase.** The host's timer starts a new period at the restore.
-
-The claim and the restore leave the rest as they were:
-
-- Timers C and D share a control register. A select written to a counting
-  timer neither stops it nor reloads its count (SPEC.md 1.9), so the
-  claim and the restore of one of the two write the other's bits back as
-  they read them, and TOS's clock counts on.
-- The enable and mask bits are changed a bit at a time at level 7, the
-  other bits of each register as they are.
-- A write that clears a pending bit as the MFP raises the interrupt runs
-  the vector at `$60` (SPEC.md 2.3.4). The SNDH core writes its `rte`
-  there at init, before any lazy claim; a host that calls the player
-  directly provides the `rte` while a tune plays, as it does for the
-  default core.
+- Clearing pending at claim drops at most one host tick. Otherwise that
+  tick could run the player's handler.
+- Reading the data register returns the countdown. Reload is write-only.
+  Supply the host count in workspace between init and stop or the last
+  player count applies. SNDH exposes only three calls (BINARIES.md 2.8).
+  Restore starts a new period.
+- Preserve the other nibble of the shared C/D register. Rewriting a
+  running select preserves its count (SPEC.md 1.9). Change enable and
+  mask bits individually at level 7.
+- Clearing pending during an interrupt request can invoke vector `$60`
+  (SPEC.md 2.3.4). A direct host installs `rte` there during playback.
 
 ## Timing
 
-The lazy core keeps the timing of the default core in:
-
-- every tick: the handlers are the same code, and each period is the
-  period the row sets;
-- every write of every frame, at the same cycle from the start of the
-  call;
-- every sync of a voice: the five writes of SPEC.md 1.12.3, with 2n steps
-  from write 1 to write 3; at a start, the select's write and write 1
-  `SSTART_CYCLES` apart; and the sync of a tick of a target of a sync;
-- each frame's reads of the select of each timer, through the masks
-  above.
-
-It differs in three places:
-
-- The call ends later, all after the last write: by the reads above
-  while an effect is still to claim, by the claim in the call that claims
-  a timer, and by 10 cycles once every effect is claimed.
-- One window at level 7, 180 cycles, for each timer a tune claims, at the
-  end of the call before the timer's first row.
-- Until its claim, the host's interrupts on a timer keep running, as
-  Timer C's do today under a tune that leaves effect 3 out.
+Tick handlers, periods, frame write times and select read costs match
+the default core. Host interrupts continue until claim. After the last
+frame write, add the reads and any claim costs above, or 10 cycles once
+all timers are claimed.
 
 ### The square sync
 
-The sync depends on three intervals, and each is the same in both cores:
-
-- The five writes are one routine at level 7, and the claim runs at the
-  end of a call, outside it.
-- At a start, the claim has already run, one call earlier, when the start
-  writes the select, so the interval from the select's write to write 1
-  is `SSTART_CYCLES` in both cores. The timer is stopped at the start in
-  both, so the start runs the path of a stopped timer.
-- A tick of a target of a sync syncs inside its handler, the same code in
-  both cores.
-
-Which voices a frame syncs depends on `SBUSY`, and the masks above keep an
-unclaimed timer stopped there.
+The claim precedes the start by one call. Both cores start a stopped
+timer. In both, the interval from select to write 1 is `SSTART_CYCLES`.
+All five writes run together at level 7, with 2n steps from write 1 to
+write 3. Tick sync uses the same handler. `SBUSY` masks host timers.
 
 ## The SNDH core
 
-The lazy SNDH core differs from BINARIES.md 2.7 to 2.9 in two steps:
-
-- Init keeps the vector at `$60` alone, and writes its `rte` there; the
-  player keeps each timer at its claim.
-- Exit calls the stop, which restores the claimed timers, and then
-  restores `$60`.
-
-Play is the same, its write of `$DF` to ISRB included. The SNDH file's
-`FLAG` tag and its clock tag are the same too: they list every timer the
-set claims at some row, and a host leaves each of them to the player for
-the whole tune.
+Init saves only vector `$60` and installs `rte`. Each claim saves its
+timer. Exit calls stop before restoring `$60`. Play still writes `$DF`
+to ISRB. Clock and `FLAG` tags reserve every listed timer for the full
+tune (BINARIES.md 2.7 to 2.9).
 
 ## What the change edits
 
-| part | change |
+| In release 0.26.0 | Change |
 |---|---|
-| `68k/player/switches.S` | `YMXR_LAZY`, 0 by default |
-| `68k/player/equates.S` | the workspace block of a lazy core |
-| `68k/player/init.S` | the lazy block cleared, every select mask written, the end-of-call branch aimed at the reads, and the claims of row 0's effects |
-| `68k/player/play.S` | the end-of-call branch, the reads, the claims and the writes of the masks; the reads' sites |
-| `68k/player/ticks.S` | the claim with its keep, the restore, and the reads of a row |
-| `68k/player/stop.S` | the restore in place of the release |
-| `68k/player/sync.S` | the sync's select masks as patch sites |
-| `68k/YMXR_sndh.S` | the lazy core's init and exit |
-| LINKER.md | the pieces of each effect's reads, claim and restore |
-| the Java and Go trees | `-lazy`, the cores' names, descriptor bit 5 |
-| `go/binaries/data` | the 32 lazy cores and their pieces; the 32 default cores byte for byte |
-| `68k/test/emu/test_ymxr.py` | the rig's `-lazy` mode |
-| `RigCallsTest` | `-lazy` among the switches of the cores and of the linked players |
-| the workflow | the matrix, twice the runs, in twenty jobs that run at once |
-| SPEC.md | 2.3.3 keeping and restoring; 4.1.1 the lazy claim; 4.7 step 1 the restore |
-| BINARIES.md | 2.1 the lazy cores; 2.2 and 5.2 the workspace block and the host's counts; 2.3 bit 5; 2.7 and 2.8 the lazy core; 5.3 its writes |
-| tools.md | `-lazy`, and the rig's `-lazy` mode |
-| glossary.md, terminology.md | lazy claim, restore |
-| README.md | this document |
+| `68k/player/switches.S`, `equates.S` | Build switch and workspace |
+| `init.S`, `play.S` | Clear state, patch masks and branch, check row 0 then each next row |
+| `ticks.S`, `stop.S`, `sync.S` | Row reads, claims, restores and sync mask sites |
+| `68k/YMXR_sndh.S` | Init and exit |
+| LINKER.md | Per-effect read, claim and restore pieces |
+| Java, Go and `go/binaries/data` | Flag, descriptor and 32 lazy cores with pieces alongside 32 unchanged defaults |
+| SPEC.md | 2.3.3, 4.1.1 and 4.7 step 1 |
+| BINARIES.md | 2.1 to 2.3, 2.7, 2.8, 5.2 and 5.3 |
+| README.md, tools.md, glossary.md and terminology.md | Design, flags and terms |
 
 ## Tests
 
-The rig, `68k/test/emu/test_ymxr.py`, has a `-lazy` mode (tools.md
-17.1), which RigCallsTest runs on the two built tunes on each lazy core
-and on the linked players of the kit and the generator's tunes:
+`RigCallsTest` ran `68k/test/emu/test_ymxr.py -lazy` on two built tunes
+per lazy core and on linked kit and generated players. The workflow
+doubled runs across twenty parallel jobs.
 
-1. Every tune plays against the model on the lazy core as on the default
-   core: every write of every frame and every tick.
-2. Init claims the timers of the effects row 0 runs, and the vector of
-   each other timer remains the host's.
-3. Each claim comes at the end of the call before the first row that
-   runs its effect.
-4. Timer C's bits of the control register remain TOS's `$50` until the
-   claim of effect 3's timer.
-5. Stop leaves every vector, control register, enable register and mask
-   register as the host had it before init, and the claims at 0.
+Compare all frame and tick writes with the model. Check row 0 claims,
+other host vectors, subsequent claim timing and TOS control `$50`
+until effect 3 claims Timer C. Stop must restore vectors, control,
+enable and mask registers and clear claims.
 
-Its check `lazy` (tools.md 17.1) counts the cycles of this document with
-DTX's cycle counter over six tunes of the kit, on the core with lazy
-claims and on that core with the lookup in: every figure above against
-the counter's, and each read site init writes as an immediate 4 cycles
-less than one that reads the row.
-
-The Java and Go suites read the core's name, the flag and bit 5 of the
-descriptor, and BinariesTest reads the sizes and the flags word of
-BINARIES.md 2.1 back. A build after the change leaves each default core
-in `go/binaries/data` byte for byte as it is.
+The `lazy` check used DTX's cycle counter on six kit tunes with and
+without lookup, including the 4-cycle immediate saving (tools.md 17.1).
+Java and Go checked names, flags and bit 5. `BinariesTest` verified
+sizes and flags against BINARIES.md 2.1.

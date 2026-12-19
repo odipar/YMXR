@@ -520,48 +520,39 @@ remain after linking.
 
 ## The check
 
-- The build cuts each table in every build, and LinkTest requires the
-  table under `go/binaries/data` to be the one the classes carry.
-- LinkTest requires a link that keeps every block to be the core byte
-  for byte, and reads the figures above.
-- ParityTest requires `ymxr-sndh` to write the same file and
-  report in the Java and the Go trees, for each tune of the kit, each
-  switch and a set of two.
-- The rig's `-linked` plays each tune on the player `ymxr-sndh` links for
-  it, cut out of the SNDH file, against the model. It first requires the
-  tool's core to be the rig's link of the assembled core, its patched
-  longs aside, and the player in the core to be the player assembled
-  alone. The 28 tunes of the kit play their whole length as the
-  specification reads on linked players of the plain core, `-lean`, `-abs
-  -perf`, `-lean -abs` and `-perf -lean`, and the 11 dumps of `ym/test` on
-  the plain core. Under `-defer -map` the 20 tunes of the check of
-  deferred starts, and under `-map` the 33 tunes of the check of tunes
-  that map a value, the 17 of the check of cuts and the 5 of the check of
-  copy from frame, play every tick against the model on the players linked
-  for them, with each of those switches.
-- RigCallsTest runs `-linked -kit -defer -map` at `-frames24` with each of
-  the sixteen sets of `-abs`, `-lean`, `-perf` and the fill `-lazy
-  -restore2`, in the four jobs `linked` of the workflow: the kit, the 20
-  tunes of the deferred starts, the 33 that map a value and the 17 that
-  cut a source on the players linked for them. A tune's effects pick the
-  deferred start and the lookup, so the sixteen sets run the 32 cores of a
-  linked player, each with and without the fill.
-- The rig's `-generated` plays tunes its generator draws over the rows
-  the specification allows, each written through `ymxs-to-ymxr` and
-  following every rule of YMXS's check: starts of each source shape on
-  each effect, at the frame and deferred, on an idle timer and a running
-  one, at the running rate and setting the source column alone; retunes,
-  stops, remaps between transformations and to and from the identity,
-  starts under a cut and recuts, rows that set the target column alone,
-  repeat rows, and sets of several subtunes, each mapping a value or not
-  and deferring a start or not, which `-linked` links as one.
-  RigCallsTest runs `-linked -generated20 -seed0` with each of the
-  sixteen sets, in the two jobs `generated` of the workflow, every tick
-  against the model and every frame against the reader's record, and
-  requires each of those operations, each shape, each effect and each
-  target in the coverage line of the run.
-- `-linked -corpus` plays a spread of the dumps of `YM_CORPUS` on the
-  players linked for them.
+Each build generates the link tables. `LinkTest` compares the Java
+resources with `go/binaries/data`, checks the figures above and requires
+a link with every block to reproduce the core byte for byte.
+`ParityTest` compares Java and Go `ymxr-sndh` files and reports for
+every kit tune, switch and a two-tune set.
+
+With `-linked`, the rig extracts the player from the SNDH. It compares
+the core with an independent link except for patched longs, and the
+player with a separate assembly. It then compares playback with the model.
+
+| Input | Tunes | Options |
+|---|---|---|
+| Kit | 28 | Each combination below, full length |
+| `ym/test` | 11 | Plain core |
+| Deferred starts | 20 | `-defer -map`, each combination, every tick |
+| Mappings | 33 | `-map`, each combination, every tick |
+| Cuts | 17 | `-map`, each combination, every tick |
+| Copy from frame | 5 | `-map`, each combination, every tick |
+| Sample of `YM_CORPUS` | Varies | `-linked -corpus` |
+
+The combinations are plain, `-lean`, `-abs -perf`, `-lean -abs` and
+`-perf -lean`.
+
+`RigCallsTest` covers all sixteen combinations of `-abs`, `-lean`,
+`-perf` and the fill `-lazy -restore2`. Tune effects select deferred
+starts and lookups, covering 32 cores with and without the fill.
+
+- Four `linked` jobs run `-linked -kit -defer -map` with `-frames24`
+  on the kit, deferred starts, mappings and cuts.
+- Two `generated` jobs run `-linked -generated20 -seed0`. Compare each
+  tick with the model and each frame with the reader's record. Require
+  every operation, shape, effect and target in the coverage line. See
+  [generated tunes](tools.md#generated-tunes) for the inputs and rules.
 
 ## Plan
 

@@ -2,66 +2,66 @@
 <title id="title">Timer A in the version 9 example</title>
 <desc id="description">Read columns 14 to 17 as hexadecimal target, source, control and count. Row 0 has 88 81 E4 3C. Row 1 changes only the count to 3D. Row 2 has four zeroes. Row 3 sets the source byte to 80. The separate DTX1 source is 0D 80.</desc>
 <g font-family="Arial, Helvetica, sans-serif">
-<rect x="0" y="0" width="1280" height="720" rx="0" fill="#f6f7f4" stroke="none" stroke-width="2"/>
-<text x="44" y="69" font-size="41" font-weight="700" text-anchor="start" fill="#112945">How a row becomes four effect bytes</text>
-<text x="1236" y="65" font-size="21" font-weight="700" text-anchor="end" fill="#415773">YMXR    /    TIMER A</text>
-<path d="M44 96H1236" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="44" y="148" font-size="26" font-weight="700" text-anchor="start" fill="#134dc1">YMXS</text>
-<text x="175" y="148" font-size="25" font-weight="400" text-anchor="start" fill="#112945">Four rows, one square</text>
-<text x="550" y="148" font-size="26" font-weight="700" text-anchor="start" fill="#134dc1">YMXR</text>
-<text x="676" y="148" font-size="25" font-weight="400" text-anchor="start" fill="#112945">Effect 0 in the unpacked tune table</text>
-<rect x="44" y="182" width="1192" height="300" rx="12" fill="#ffffff" stroke="#c5d0da" stroke-width="2"/>
-<text x="68" y="228" font-size="22" font-weight="700" text-anchor="start" fill="#415773">Row</text>
-<text x="165" y="228" font-size="22" font-weight="700" text-anchor="start" fill="#415773">Timer operation</text>
-<text x="659" y="228" font-size="22" font-weight="700" text-anchor="middle" fill="#415773">14  Target</text>
-<text x="805" y="228" font-size="22" font-weight="700" text-anchor="middle" fill="#415773">15  Source</text>
-<text x="959" y="228" font-size="22" font-weight="700" text-anchor="middle" fill="#415773">16  Control</text>
-<text x="1116" y="228" font-size="22" font-weight="700" text-anchor="middle" fill="#415773">17  Count</text>
-<path d="M61 248H1215" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="89" y="283" font-size="24" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">0</text>
-<text x="165" y="283" font-size="25" font-weight="400" text-anchor="start" fill="#112945">Start source 1 on R8</text>
-<path d="M529 275H575m-11 -8l11 8l-11 8" stroke="#415773" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<rect x="612" y="254" width="94" height="42" rx="8" fill="#e3eeff" stroke="none" stroke-width="2"/>
-<text x="659" y="284" font-size="26" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">88</text>
-<rect x="758" y="254" width="94" height="42" rx="8" fill="#e3eeff" stroke="none" stroke-width="2"/>
-<text x="805" y="284" font-size="26" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">81</text>
-<rect x="912" y="254" width="94" height="42" rx="8" fill="#e3eeff" stroke="none" stroke-width="2"/>
-<text x="959" y="284" font-size="26" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">E4</text>
-<rect x="1069" y="254" width="94" height="42" rx="8" fill="#e3eeff" stroke="none" stroke-width="2"/>
-<text x="1116" y="284" font-size="26" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">3C</text>
-<path d="M61 305H1215" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="89" y="340" font-size="24" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">1</text>
-<text x="165" y="340" font-size="25" font-weight="400" text-anchor="start" fill="#112945">Set count to 61</text>
-<path d="M529 332H575m-11 -8l11 8l-11 8" stroke="#415773" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="659" y="341" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<text x="805" y="341" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<text x="959" y="341" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<rect x="1069" y="311" width="94" height="42" rx="8" fill="#e3eeff" stroke="none" stroke-width="2"/>
-<text x="1116" y="341" font-size="26" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">3D</text>
-<path d="M61 362H1215" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="89" y="397" font-size="24" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">2</text>
-<text x="165" y="397" font-size="25" font-weight="400" text-anchor="start" fill="#112945">Keep running</text>
-<path d="M529 389H575m-11 -8l11 8l-11 8" stroke="#415773" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="659" y="398" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<text x="805" y="398" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<text x="959" y="398" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<text x="1116" y="398" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<path d="M61 419H1215" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="89" y="454" font-size="24" font-weight="700" text-anchor="middle" fill="#134dc1" font-family="Menlo, Consolas, monospace">3</text>
-<text x="165" y="454" font-size="25" font-weight="400" text-anchor="start" fill="#112945">Stop</text>
-<path d="M529 446H575m-11 -8l11 8l-11 8" stroke="#415773" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="659" y="455" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<rect x="758" y="425" width="94" height="42" rx="8" fill="#ffead8" stroke="none" stroke-width="2"/>
-<text x="805" y="455" font-size="26" font-weight="700" text-anchor="middle" fill="#a0390e" font-family="Menlo, Consolas, monospace">80</text>
-<text x="959" y="455" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<text x="1116" y="455" font-size="26" font-weight="700" text-anchor="middle" fill="#415773" font-family="Menlo, Consolas, monospace">00</text>
-<text x="45" y="526" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Hex bytes before compression. E4 resets timer and place and selects divisor 50. 3C is count 60.</text>
-<rect x="44" y="555" width="1192" height="128" rx="12" fill="#ffead8" stroke="none" stroke-width="2"/>
-<text x="67" y="598" font-size="26" font-weight="700" text-anchor="start" fill="#a0390e">DTX1 source 1</text>
-<text x="68" y="645" font-size="30" font-weight="700" text-anchor="start" fill="#a0390e" font-family="Menlo, Consolas, monospace">0D  80</text>
-<path d="M269 624H327m-11 -8l11 8l-11 8" stroke="#a0390e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="360" y="601" font-size="25" font-weight="700" text-anchor="start" fill="#112945">The same byte has two meanings</text>
-<text x="360" y="639" font-size="23" font-weight="400" text-anchor="start" fill="#112945">In the source table, 80 marks the final value 0.</text>
-<text x="360" y="666" font-size="23" font-weight="400" text-anchor="start" fill="#112945">In column 15, 80 stops the effect.</text>
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="#fcfbf7" stroke="none" stroke-width="2"/>
+<text x="44" y="69" font-size="41" font-weight="700" text-anchor="start" fill="#222723">How a row becomes four effect bytes</text>
+<text x="1236" y="65" font-size="21" font-weight="700" text-anchor="end" fill="#505952">YMXR    /    TIMER A</text>
+<path d="M44 96H1236" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="148" font-size="26" font-weight="700" text-anchor="start" fill="#1b332d">YMXS</text>
+<text x="175" y="148" font-size="25" font-weight="400" text-anchor="start" fill="#222723">Four rows, one square</text>
+<text x="550" y="148" font-size="26" font-weight="700" text-anchor="start" fill="#1b332d">YMXR</text>
+<text x="676" y="148" font-size="25" font-weight="400" text-anchor="start" fill="#222723">Effect 0 in the unpacked tune table</text>
+<rect x="44" y="182" width="1192" height="300" rx="12" fill="#ffffff" stroke="#ccd2cc" stroke-width="2"/>
+<text x="68" y="228" font-size="22" font-weight="700" text-anchor="start" fill="#505952">Row</text>
+<text x="165" y="228" font-size="22" font-weight="700" text-anchor="start" fill="#505952">Timer operation</text>
+<text x="659" y="228" font-size="22" font-weight="700" text-anchor="middle" fill="#505952">14  Target</text>
+<text x="805" y="228" font-size="22" font-weight="700" text-anchor="middle" fill="#505952">15  Source</text>
+<text x="959" y="228" font-size="22" font-weight="700" text-anchor="middle" fill="#505952">16  Control</text>
+<text x="1116" y="228" font-size="22" font-weight="700" text-anchor="middle" fill="#505952">17  Count</text>
+<path d="M61 248H1215" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="89" y="283" font-size="24" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">0</text>
+<text x="165" y="283" font-size="25" font-weight="400" text-anchor="start" fill="#222723">Start source 1 on R8</text>
+<path d="M529 275H575m-11 -8l11 8l-11 8" stroke="#505952" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="612" y="254" width="94" height="42" rx="8" fill="#efefea" stroke="none" stroke-width="2"/>
+<text x="659" y="284" font-size="26" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">88</text>
+<rect x="758" y="254" width="94" height="42" rx="8" fill="#efefea" stroke="none" stroke-width="2"/>
+<text x="805" y="284" font-size="26" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">81</text>
+<rect x="912" y="254" width="94" height="42" rx="8" fill="#efefea" stroke="none" stroke-width="2"/>
+<text x="959" y="284" font-size="26" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">E4</text>
+<rect x="1069" y="254" width="94" height="42" rx="8" fill="#efefea" stroke="none" stroke-width="2"/>
+<text x="1116" y="284" font-size="26" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">3C</text>
+<path d="M61 305H1215" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="89" y="340" font-size="24" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">1</text>
+<text x="165" y="340" font-size="25" font-weight="400" text-anchor="start" fill="#222723">Set count to 61</text>
+<path d="M529 332H575m-11 -8l11 8l-11 8" stroke="#505952" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="659" y="341" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<text x="805" y="341" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<text x="959" y="341" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<rect x="1069" y="311" width="94" height="42" rx="8" fill="#efefea" stroke="none" stroke-width="2"/>
+<text x="1116" y="341" font-size="26" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">3D</text>
+<path d="M61 362H1215" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="89" y="397" font-size="24" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">2</text>
+<text x="165" y="397" font-size="25" font-weight="400" text-anchor="start" fill="#222723">Keep running</text>
+<path d="M529 389H575m-11 -8l11 8l-11 8" stroke="#505952" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="659" y="398" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<text x="805" y="398" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<text x="959" y="398" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<text x="1116" y="398" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<path d="M61 419H1215" stroke="#ccd2cc" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="89" y="454" font-size="24" font-weight="700" text-anchor="middle" fill="#1b332d" font-family="Menlo, Consolas, monospace">3</text>
+<text x="165" y="454" font-size="25" font-weight="400" text-anchor="start" fill="#222723">Stop</text>
+<path d="M529 446H575m-11 -8l11 8l-11 8" stroke="#505952" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="659" y="455" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<rect x="758" y="425" width="94" height="42" rx="8" fill="#def2e8" stroke="none" stroke-width="2"/>
+<text x="805" y="455" font-size="26" font-weight="700" text-anchor="middle" fill="#006049" font-family="Menlo, Consolas, monospace">80</text>
+<text x="959" y="455" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<text x="1116" y="455" font-size="26" font-weight="700" text-anchor="middle" fill="#505952" font-family="Menlo, Consolas, monospace">00</text>
+<text x="45" y="526" font-size="23" font-weight="400" text-anchor="start" fill="#222723">Hex bytes before compression. E4 resets timer and place and selects divisor 50. 3C is count 60.</text>
+<rect x="44" y="555" width="1192" height="128" rx="12" fill="#def2e8" stroke="none" stroke-width="2"/>
+<text x="67" y="598" font-size="26" font-weight="700" text-anchor="start" fill="#006049">DTX1 source 1</text>
+<text x="68" y="645" font-size="30" font-weight="700" text-anchor="start" fill="#006049" font-family="Menlo, Consolas, monospace">0D  80</text>
+<path d="M269 624H327m-11 -8l11 8l-11 8" stroke="#006049" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="360" y="601" font-size="25" font-weight="700" text-anchor="start" fill="#222723">The same byte has two meanings</text>
+<text x="360" y="639" font-size="23" font-weight="400" text-anchor="start" fill="#222723">In the source table, 80 marks the final value 0.</text>
+<text x="360" y="666" font-size="23" font-weight="400" text-anchor="start" fill="#222723">In column 15, 80 stops the effect.</text>
 </g>
 </svg>

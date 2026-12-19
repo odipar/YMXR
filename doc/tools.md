@@ -89,10 +89,8 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 | `ymxs-json-to-csv` | a structure as JSON | the structure as CSV (YMXS, doc/tools.md 7) | - |
 | `ymxs-csv-to-json` | a structure as CSV | the structure as JSON (YMXS, doc/tools.md 7) | - |
 
-**2.1** Each tool is written twice, under one name, in the two trees of
-section 19: in Java as the script `bin/<tool>`, one line running
-`bin/run` with the class below; in Go as the executable built from the
-command directory `go/cmd/<tool>`.
+**2.1** Java scripts `bin/<tool>` invoke `bin/run` with the class below.
+Go executables use the same names under `go/cmd/<tool>` (19).
 
 | tool | Java class |
 |---|---|
@@ -117,23 +115,22 @@ command directory `go/cmd/<tool>`.
 
 ## 3. An invocation
 
-**3.1 The arguments.** `-silent` is a flag of every tool and is removed
-from the arguments wherever it is, and `-help` is a flag of every tool
-under three names (3.8). Every other argument is a flag of the tool,
-listed in section 2, or makes the call wrong (3.2); for `ymxr-check`,
-`ymxr-multi`, the three tools of section 7, `ymxr-sndh` and `ymxr-prg` an
-argument that begins with a character other than `-` names a file (3.9).
+**3.1 Arguments.** Handle help first (3.8) and remove `-silent` anywhere.
+Accept the flags in section 2. Arguments without a leading `-` name files
+for `ymxr-check`, `ymxr-multi`, section 7 tools, `ymxr-sndh` and
+`ymxr-prg`.
 
-**3.2 A wrong call** writes one line and exits with 2. A tool reads a flag
-outside its flags before standard input, `ymxr-check` excepted (8.4), and
-`ym-to-ymxr`, `ymxr-check`, `ymxr-trace`, `ymxr-prg` and `ymxs-to-prg` the
-numbers of their flags before it, standard input then unread, and
-`ymxr-multi` before it reads a file; `ymxs-to-ymxr`, `ymxs-to-sndh` and
-`ymxs-to-prg` read the numbers of `-kK`, `-periodQ`, `-mN` and
-`-copies[S]` after reading and checking the structure (7.1), so an error
-of the structure is reported first, exit 1, and `ymxr-prg` reads a flag
-of `ymxr-sndh` against an SNDH file after reading the file (13.1). YMXS's
-four tools write YMXS's line (22). X is the argument.
+**3.2 A wrong call** prints one line and exits 2. X is the argument. Use
+YMXS diagnostics for its four tools (22).
+
+- Reject unknown flags before reading input except in `ymxr-check` (8.4).
+- Check numeric flags before input in `ym-to-ymxr`, `ymxr-check`,
+  `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg` and `ymxr-multi`, subject to the
+  following exceptions.
+- Section 7 tools check `-kK`, `-periodQ`, `-mN` and `-copies[S]` after
+  validating the structure. Structure errors therefore exit 1 first.
+- `ymxr-prg` checks SNDH input against `ymxr-sndh` flags after reading it
+  (13.1).
 
 | tool | condition | line |
 |---|---|---|
@@ -184,13 +181,11 @@ one line per flag and the relevant section of this guide or YMXS's
 tools.md. Go embeds the file and Java copies it to the class path. Both
 print identical bytes.
 
-**3.9 Files named.** A tool that reads the files named reads them in the
-order named, and standard input where the call names none. A file that
-fails to read is `cannot read F: <message>`, exit 2, F as named and
-`<message>` the system's. Where files are named, an error that a tool of
-section 7 finds in a structure, or `ymxr-sndh` or `ymxr-prg` in a multi
-file, is written `F: ` and the line of the error; an error of a tune file
-is the line of 12.2, `subtune N: <message>`, N its place in the set.
+**3.9 Named files.** Read files in argument order, otherwise use standard
+input where allowed. A read failure exits 2 with `cannot read F:
+<message>` using the supplied path and system error. Prefix structure
+errors (7) and multi-file errors (12, 13) with `F: `. For tune files use
+`subtune N: <message>` with the position in the set (12.2).
 
 ---
 
@@ -235,31 +230,26 @@ sets. A signed 16-bit displacement must reach the last live column
 | 38 | 885 | 11 |
 | 41 | 819 | 15 |
 
-**4.3 `-copies[S]`.** Each live column packs with copies from its
-literal stream and without, and the smaller is kept; a payload with one
-column of copies sets bit 0 of its flags byte (DTX, SPEC.md 2.4). S, a
-decimal number of seconds, is the time the packer searches for a better
-parse with copies; with S above 0 the parse differs from run to run.
-With S absent the packer reads its opening passes alone. Without the flag
-a live column packs without copies, which converts a tune in a fraction
-of the time.
+**4.3 `-copies[S]`.** For each live column, keep the smaller encoding with
+or without literal stream copies. Any copies set payload flag bit 0 (DTX,
+SPEC.md 2.4). Without S, use only the opening passes. Positive S adds that
+many seconds of search and results can vary. Omit the flag for faster
+packing without copies.
 
-**4.4 The padding.** Before a tune is encoded, the tool performs rule 6
-of SPEC.md 6 on it, R its row count, RR its repeat row where it repeats,
-K the unit, an *unset row* a row with every column unset:
+**4.4 Padding.** Apply SPEC.md 6 rule 6 before encoding. Skip padding for
+unit K = 1. Unset rows leave all columns unset.
 
-1. Where K is above 1, the tune repeats and RR fails to divide by K:
-   insert K minus RR modulo K unset rows at RR, and move RR past
-   them. Note `padded: N unset rows at row RR, before the repeat row,
-   so the table packs at unit K`, N the rows inserted, `row` for 1 and
-   `rows` otherwise.
-2. Where K is above 1 and R fails to divide by K, L = R minus RR for a
-   tune that repeats and 0 for one that plays once:
-   - where L is 1 to 63: append the loop's rows again until R divides by
-     K. Note `padded: the loop's L rows written T`, T `twice` or `N
-     times`, then `, so the table packs at unit K`;
-   - otherwise: append K minus R modulo K unset rows. Note
-     `padded: N unset rows at row R, so the table packs at unit K`.
+1. For a misaligned repeat row RR, insert `N = K - (RR mod K)` unset rows
+   there and advance RR by N. Report `padded: N unset rows at row RR,
+   before the repeat row, so the table packs at unit K` (singular `row`
+   for 1).
+2. If the resulting row count R is misaligned, use loop length L = R minus
+   RR, or 0 for a single pass.
+   - For L from 1 to 63, append complete loops until K divides R. Report
+     `padded: the loop's L rows written T, so the table packs at unit K`
+     with T = `twice` or `N times`.
+   - Otherwise append `N = K - (R mod K)` unset rows. Report `padded: N
+     unset rows at row R, so the table packs at unit K`.
 
 Round the column count C up to a multiple of K for period P (DTX,
 abi.md 4). With `-periodQ`, round up Q × C instead (4.10). See SPEC.md
@@ -290,66 +280,49 @@ section names, its characters below space dropped, stripped of
 surrounding white space, and cut to 255 bytes of UTF-8 on a character
 boundary; where the text is then empty the name word is 0.
 
-**4.7 A set's rings.** A set's subtunes share one workspace, which has
-the largest state block among them (BINARIES.md 3.1). Where a tool writes
-the tune files of a set, `ymxr-multi` (11) and a tool of section 7 on a
-multi of several tunes (7.3), and `-m` is absent, the writer chooses each
-table's ring for the set:
+**4.7 A set's rings.** Subtunes share the largest state block (BINARIES.md
+3.1). Without `-m`, `ymxr-multi` and the section 7 writers optimise the
+whole set.
 
-1. It packs each table without copies through each ring 4.2 packs it
-   through.
-2. For each state block B one of those packings needs, each tune packs
-   through the ring whose table is the fewest bytes among those whose state
-   block is B or less, the smaller ring of two of the same bytes.
-3. It keeps the B whose tables and B come to the fewest bytes, the
-   smaller B of two that come to the same.
-4. Under `-copies` each table then packs with copies through its ring
-   where they pay (4.3).
+1. Pack each table without copies at each candidate ring size (4.2).
+2. Try each resulting state size as a limit B. For each tune, minimise
+   table size within B. Break ties with the smaller ring.
+3. Minimise B plus total table bytes. Break ties with the smaller B.
+4. With `-copies`, retry each selected ring using 4.3.
 
-A set of one tune comes to the ring 4.2 chooses. After the packing
-report of each tune (4.5) the report has the heading `the set: N tunes,
-the tables T bytes, the state block S bytes`, T the bytes of the DTX3
-tables and S the largest state block.
+One tune uses the ring from 4.2. After the individual reports (4.5), print
+`the set: N tunes, the tables T bytes, the state block S bytes`. T totals
+DTX3 tables and S is the largest state block.
 
-**4.8 The fill.** Two flags fill in claims and restores of the implicit
-timers of each tune, those the claim list leaves out (SPEC.md 3.6), and
-the tool writes them into the claim list of the tune's bound tune
-(BINARIES.md 1.1). The explicit timers keep the entries the list has, at
-every flag. A tool reads the table of a tune file of any version, so the
-flags fill in a tune file of version 9 to 16:
+**4.8 The fill.** Decode tune files of versions 9 to 16. Add entries for
+implicit timers to the bound list (SPEC.md 3.6, BINARIES.md 1.1). Preserve
+explicit entries.
 
-| flag | each implicit timer |
+| Flag | Implicit timer |
 |---|---|
-| absent | claimed at init and released at stop (SPEC.md 4.1, 4.7) |
-| `-lazy` | claimed at the end of the call before the first row that runs its effect (SPEC.md 4.1.1), as release 0.26.0 claims it |
-| `-restore[G]` | restored at the end of the call of each `Stop` followed by G frames or more before its effect runs again, and of the last `Stop` of a tune that plays once, and claimed again at the end of the call before the row that next runs its effect; claimed first at init, or with `-lazy` as above. G is a whole number of frames, 50 where absent, and 0 reads as 1 |
+| Neither | Claim at init, release at stop (SPEC.md 4.1, 4.7). |
+| `-lazy` | Delay the first claim until the call before first use (SPEC.md 4.1.1), as in 0.26.0. |
+| `-restore[G]` | Restore after a `Stop` with at least G idle frames or the last `Stop` in a nonrepeating tune. Reclaim before reuse. First claim at init unless combined with `-lazy`. G defaults to 50. Read 0 as 1. |
 
-The tune has the timer of an effect after each call where the timer may
-run after it, in the first pass or in a loop, and after each call before a
-row that runs the effect. The other calls come in *stretches*, and the
-fill returns a stretch to the host: with `-lazy` the stretch before the
-first run of the effect; with `-restore` the stretch after the last `Stop`
-of a tune that plays once, and a stretch between a `Stop` and the next run
-of G frames or more. The tune has the timer in every other stretch. A
-stretch ends at the wrap: in a tune that repeats to row RR, a stretch is
-within the calls of rows 0 to RR - 1 or within those of rows RR to R - 1,
-so every loop performs the same entries. The one of the two that has the
-timer after the call of row R - 1 has it after the call of row RR - 1 as
-well: the host where the fill returns both stretches through the wrap to
-the host, and the tune otherwise.
+Reserve each call after which the timer might run on any pass, including
+the call before use. The remaining calls form idle stretches. Return only
+stretches selected by the flags to the host.
 
-A claim comes at the last call of the stretch it ends and a restore at the
-first call of the stretch it begins, so the host has the timer for the
-most frames. The tool places the changes in row order, within a row
-effects 0 to 3, after the entries of the explicit timers: where the call
-has an entry already, a claim moves one call earlier and a restore one
-call later, within its stretch, until it is the only entry of its call,
-and a claim moved before row 0 joins the claims at init. Where every call
-of the stretch has an entry, the change stays at the call it begins at. A
-tune whose list would pass 65,535 entries is the error `the tune claims
-and restores a timer N times, and a claim list has 65535 entries`, exit 1.
-`-restoreG` with G other than decimal digits, or of more than nine, is a
-wrong call, `not a gap of frames: -restoreG` (3.2).
+Split at repeat row RR. Keep each change within rows 0 to RR - 1 or RR to
+R - 1 so loops repeat the same entries. Ownership must match after R - 1
+and RR - 1. The host owns the timer there only if both adjoining stretches
+return it.
+
+Place explicit entries first. Process additions in row order, then effect
+order 0 to 3. Start at the last call of a stretch for claims and the first
+for restores. If occupied, search earlier for claims and later for
+restores within the stretch. A claim before row 0 joins init. If every
+call is occupied, use the original call.
+
+- Above 65,535 entries, exit 1 with `the tune claims and restores a timer
+  N times, and a claim list has 65535 entries`.
+- G must contain at most nine decimal digits. Otherwise report `not a gap
+  of frames: -restoreG` (3.2).
 
 **4.9 `-dtx3`, `-dtx4`, `-dtx5` and `-capT`.** The last variant flag
 selects the tune table (SPEC.md 3.3.3). The default is `-dtx3`.
@@ -475,56 +448,54 @@ follow it. The tool writes the structure before any check of it.
 
 ## 7. ymxs-to-ymxr, ymxs-to-sndh and ymxs-to-prg
 
-**7.1 Reading a structure.** The input is the files named, else
-standard input (3.9). The tool reads each as JSON (YMXS, json.md), every
-structure in it one after another, as `ymxs-merge` reads them (YMXS,
-doc/tools.md 8.1), and checks each structure: an error of the form or of
-the structure (YMXS, doc/tools.md 4) is written as the lines of the check
-joined, exit 1, and a text with no structure in it is `this is not JSON:
-EOF`, exit 1. The multi read is the tunes of the structures in the order
-read, so several files, or several structures concatenated, are one set.
-Each tune is then padded (4.4) and encoded (ymxs.md);
-a structure this format leaves unencoded is an error, exit 1, with the
-row of the structure where it arises, numbered before the padding:
+**7.1 Reading a structure.** Read named files or standard input (3.9).
+Parse successive JSON structures as in YMXS tools.md 8.1. Check each
+in order. On a form or structure error, join the check lines (YMXS
+tools.md 4) and exit 1. Empty input reports `this is not JSON: EOF`,
+exit 1.
+
+Combine all tunes in input order, pad each (4.4) and encode it
+([ymxs.md](ymxs.md)). Encoding errors exit 1. N counts rows before
+padding. For mapping errors, a change applies to a timer of the tune.
+For rule 2(l), `<field>` is `the target the timer keeps`, `the prescaler
+the timer keeps`, `the count the timer keeps` or `the transformation
+the timer keeps for Rn`.
 
 | condition | line |
 |---|---|
-| the tune starts more than 127 sources | `the tune runs N sources, and a source column numbers 127` |
-| the tune has more than 127 transformations a part selects, and a `Start`, or a `Change` on a timer of the tune, maps through one | `the tune maps through N transformations, and a mapping column numbers 127` |
-| row N has a count outside 0 to 255 | `row N: a count of C, and the count column reaches 0 to 255` |
-| row N performs a `Start`, or a `Change` on a timer of the tune, whose parts have a transformation for the register of value I, before the last value J of the target | `row N: the mapping maps value I of <target>, and a mapping column maps its value J alone` |
-| row N performs a `Start` on a target of a sync, or a `Change` of the mapping on a timer of the tune whose target is one, through a transformation | `row N: the mapping maps <target> through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
-| row N starts a target of a sync under a cut other than the whole table of its source, or changes the cut of a timer whose last start is on one | `row N: <target> runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
-| row N starts a target of a sync deferred | `row N: <target> starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
-| row N starts Timer X on `syncVoiceA` to `syncVoiceC`, targets 28 to 30 (SPEC.md 6, rule 2(k)) | `row N: Timer X starts on <target>, and the player has no routine for targets 28 to 30` |
-| row N starts Timer X and writes its control column, and the prescaler the timer keeps after the row has divisor D in the first pass and E in the loop (SPEC.md 6, rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
-| row N starts Timer X and leaves the column of <field> unset, `the target the timer keeps`, `the prescaler the timer keeps`, `the count the timer keeps` or `the transformation the timer keeps for Rn`, A after the row in the first pass and B in the loop, and the player keeps another value there in a pass (SPEC.md 6, rule 2(l)) | `row N: Timer X starts with <field>, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
-| voice V, which a frame or a tick syncs, has the sync length A after row N in the first pass and B in the loop (SPEC.md 1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
-| row N changes the mapping on Timer X, whose effect may run on <targets>, to parts of two numbers for their last registers, or to a part for the last register of one alone (SPEC.md 6, rule 2(g)) | `row N: Timer X changes the parts of an effect on <targets> to other parts for their last values, and a mapping column is one number a row` |
-| row N changes the rate on Timer X and writes its control column, and the timer runs in one pass and is idle in the other (SPEC.md 6, rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
-| row N changes the rate on Timer X without a prescaler and writes its control column, and the select it counts at is open (SPEC.md 6, rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
-| row N changes the rate on Timer X with `timerReset` and without a count, and the count it counts at is open (SPEC.md 6, rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
-| a source runs on two targets whose markers are in different columns | `the source <source> runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
-| a source runs on `setR7` and on `setR0`, `setR2`, `setR4`, `setR11` or `setR12` | `the source <source> runs on setR7 and on <target>, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
-| a marked source has a value past 127 in its marker's column | `the source <source> has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
-| a source a `Start` on `setR7` maps through a transformation has a key past 63 | `the source <source> has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
-| a source has a value past 255 | `the source <source> has the value V in row R of column C, and a column is one byte` |
+| More than 127 started sources | `the tune runs N sources, and a source column numbers 127` |
+| Over 127 selected transformations and at least one mapped start or change | `the tune maps through N transformations, and a mapping column numbers 127` |
+| Count outside 0 to 255 | `row N: a count of C, and the count column reaches 0 to 255` |
+| Start or change transforms value I before the last target value J | `row N: the mapping maps value I of <target>, and a mapping column maps its value J alone` |
+| Start or change maps a sync target through a transformation | `row N: the mapping maps <target> through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
+| Partial cut on a sync start or cut change after a sync start | `row N: <target> runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
+| Deferred sync start | `row N: <target> starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
+| Timer X starts `syncVoiceA` to `syncVoiceC` (28 to 30, rule 2(k)) | `row N: Timer X starts on <target>, and the player has no routine for targets 28 to 30` |
+| Start writes control but the retained divisor differs by pass (D and E, rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
+| Start omits `<field>` and playback differs from the required values A and B on either pass (rule 2(l)) | `row N: Timer X starts with <field>, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
+| Frame or tick syncs V but length after row N differs by pass (A and B, SPEC.md 1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
+| Remap assigns different parts to possible last registers, or updates only one (rule 2(g)) | `row N: Timer X changes the parts of an effect on <targets> to other parts for their last values, and a mapping column is one number a row` |
+| Rate change writes control for a timer idle in one pass only (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
+| Rate change writes control without a prescaler and select is open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
+| Rate change sets `timerReset` without a count and count is open (rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
+| Targets require different marker columns | `the source <source> runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
+| Source shared by `setR7` and `setR0`, `setR2`, `setR4`, `setR11` or `setR12` | `the source <source> runs on setR7 and on <target>, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
+| Marker column value above 127 | `the source <source> has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
+| Transformed `setR7` key above 63 | `the source <source> has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
+| Source value above 255 | `the source <source> has the value V in row R of column C, and a column is one byte` |
 
-Transformation lookups are optional. A row selecting one produces version
-10; identity-only tunes remain version 9 (SPEC.md 3.3.5). Only the last
-target value can use a lookup. [writing.md](writing.md) 5.7 covers sample
-volume, fades and key encoding; [ymxs.md](ymxs.md) covers conversion.
+Only the last target value supports a lookup. With no later feature,
+identity uses version 9 and a lookup uses version 10 (SPEC.md 3.3.5).
+See [writing.md](writing.md) 5.7 for keys, volume and fades.
 
-**7.2 The warnings.** After the check and before the report, each
-finding of YMXS's check of the writing rules (YMXS, SPEC.md 6.3) is a
-line `<tool>: warning: <finding>`, with `tune N: ` between `warning: `
-and the finding where the multi has more than one tune. `-silent` leaves
-them. After the report `ymxs-to-sndh` and `ymxs-to-prg` write the warning
-of the load (12.6), and on a buffered core the warning of the ticks
-(12.5, 13.1). A start is written with bit 5 of its control column where
-the structure sets `placeReset` (ymxs.md): a start with it clear leaves
-the place at its number modulo the row count of the source it starts
-(SPEC.md 1.8.4).
+**7.2 The warnings.** After validation and before the report, write
+`<tool>: warning: <finding>` per YMXS writer finding (SPEC.md 6.3).
+Insert `tune N: ` before the finding for multiple tunes. `-silent`
+preserves warnings. After the report the SNDH and program tools warn
+about load (12.6) and, for buffered cores, ticks (12.5, 13.1).
+
+Start control bit 5 encodes `placeReset`. When clear, reduce the place
+modulo the new source length (SPEC.md 1.8.4).
 
 **7.3 The tune file** uses the tune title (4.6). For each tune write the
 packing report (4.5), then `<title>` or `(untitled)` with `R rows at H Hz,
@@ -657,96 +628,103 @@ and its rows, and `G` and `L` the rows of cut N:
 
 ## 9. ymxr-trace and ymxr-layout
 
-**9.1** The input is a tune file; the output its record (SPEC.md 7):
-the first line, then one entry a frame for ROWS frames, `-rROWS`, or by
-default R + R - RR frames for a tune that repeats and R + 1 for one that
-plays once, the entry `{"result":-1}` ending the record where the tune
-ends before ROWS frames (SPEC.md 7).
+**9.1 `ymxr-trace`.** Read one tune file. Write the header and one
+record per frame (SPEC.md 7). Use `-rROWS` to limit the call count.
+By default, record R + (R - RR) calls for a repeating tune or R + 1
+for a tune that plays once. Stop at `{"result":-1}` if the tune ends.
 
-**9.2 The report** is the heading `the tune file: B bytes` and the rows
-`the table`, `R rows of C columns, repeating at row RR`, C 30, 34 or 38;
-`the frame rate`, `H Hz`; `the sources`, `S`; `the rows to record`, `one
-pass and the loop once` or ROWS. For a file the reader rejects the heading
-is `the tune file: B bytes, which this reader does not read: <message>`.
-The summary line is `ymxr-trace: B bytes of rows`.
+**9.2 Report.** Under `the tune file: B bytes`, print these rows.
 
-**9.3 Errors.** A multi file is `this is a multi file of several tunes,
-and a record is of one tune`, exit 1. A file the reader rejects (SPEC.md
-3.3, R6.1) is `no record: this reader does not read the file`, exit 1,
-after the report.
+| Row | Value |
+|---|---|
+| `the table` | `R rows of C columns, repeating at row RR` |
+| `the frame rate` | `H Hz` |
+| `the sources` | `S` |
+| `the rows to record` | `one pass and the loop once` or ROWS |
 
-**9.4** The conformance kit's references are this tool's output
-([conformance/README.md](conformance/README.md)).
+C is 30, 33, 34, 37, 38 or 41 (SPEC.md 3.3.3).
+The summary is `ymxr-trace: B bytes of rows`.
 
-**9.5 `ymxr-layout`.** The input is a file of BINARIES.md 0, 1, 3 or 4,
-a multi file, a bound tune, an SNDH file or a TOS program; the output is
-its record (BINARIES.md 6), one line of JSON a part: the tags and their
-values, the core's descriptor, the subtune table, each bound tune with its
-sources, the images, the cut index of a bound tune of version 11, the
-transformation block of a bound tune written alone that maps a value, and
-the workspace, and of a program the PRG header, the stub's descriptor and
-where the SNDH file begins. The tool reads a file, so `-silent` is its one
-flag.
+**9.3 Errors.** Exit 1 for either error.
 
-**9.6 The report** is the heading `the file: B bytes, kind K`, K one of
-`multi`, `bound`, `sndh` and `program`, and a row for each part the
-record has one or more of: `the tags`, `the tunes`, `the sources` and
-`the images`, each the lines of that part and named in the singular
-where it counts one. The summary line is `ymxr-layout: N lines`.
+- For a multi file, print `this is a multi file of several tunes, and a
+  record is of one tune`.
+- For an invalid tune (SPEC.md 3.3, R6.1), report `the tune file: B
+  bytes, which this reader does not read: <message>`, then `no record:
+  this reader does not read the file`.
 
-**9.7 Errors.** A file of no kind of 6.1 is `not a file BINARIES.md
-defines: no YMXM, YMXB, $601A or SNDH`, exit 1; a file whose record runs
-past its end is `the record runs past the file's B bytes`, exit 1.
+**9.4** The [conformance kit](conformance/README.md) uses these records
+as references.
 
-**9.8** The binaries kit's references are this tool's output
-([conformance-binaries/README.md](conformance-binaries/README.md)).
+**9.5 `ymxr-layout`.** Read a multi file, bound tune, SNDH or TOS
+program (BINARIES.md 0, 1, 3, 4). The only flag is `-silent`. Write
+one JSON line per part (BINARIES.md 6).
+
+- Include tags and values, core descriptor, subtune table, bound tunes,
+  sources, images and workspace where present.
+- Include the cut index for bound version 11 and the transformation
+  block for a standalone bound tune with mappings.
+- For a program, include the PRG header, stub descriptor and SNDH offset.
+
+**9.6 Report.** Print `the file: B bytes, kind K` with K = `multi`,
+`bound`, `sndh` or `program`. Count lines for `the tags`, `the tunes`,
+`the sources` and `the images`. Skip zero counts and use the singular
+for one. The summary is `ymxr-layout: N lines`.
+
+**9.7 Errors.** Exit 1 for either error.
+
+- For an unknown kind (BINARIES.md 6.1), print `not a file BINARIES.md
+  defines: no YMXM, YMXB, $601A or SNDH`.
+- For truncated input, print `the record runs past the file's B bytes`.
+
+**9.8** The [binaries kit](conformance-binaries/README.md) uses these
+records as references.
 
 ---
 
 ## 10. ymxr-bind
 
-**10.1** The input is a tune file; the output its bound tune (BINARIES.md
-1), with the claim list of the tune file, and the claims and restores of
-its implicit timers `-lazy` and `-restore[G]` fill in (4.8).
+**10.1** Convert one tune file to a bound tune (BINARIES.md 1).
+Keep the claim list and apply `-lazy` and `-restore[G]` to implicit
+timers (4.8).
 
-**10.2 The report:** the heading `the tune file: B bytes` with the rows
-`the table`, `the frame rate` and `the sources` of 9.2; the heading
-`bound: DTX's reader for the table in place of the table` with the rows
-`the reader's image`, `at A, B bytes`, A the image's offset in the bound
-tune and B its bytes to the transformation block, or to the bound tune's
-end where it has none; `the source tables`, `N of B bytes`, B the bytes
-from source 1 to the image, where the tune has sources; `the
-transformations`, `at A, T of B bytes`, T the transformation count and B
-the bytes from A to the bound tune's end, the block and its pad, for a
-tune file that maps a value; `the claim list`, `at A, N entries`, A its
-offset in the bound tune, with `, the claims at init of effect E`, or
-`effects E, F` for several, where the list claims a timer at init, for a
-bound tune with a claim list; `the state block`, `B bytes, which the host
-finds the workspace for`; `in all`, `B bytes, D over the tune file`, D the
-bound tune's bytes less the tune file's. The summary line is `ymxr-bind: B
-bytes`.
+**10.2 Report.** Print the heading and first three rows of 9.2. Under
+`bound: DTX's reader for the table in place of the table`, print the
+rows below. A is an offset in the bound tune. Omit absent parts.
 
-**10.3 Errors.** A multi file is `this is a multi file of several tunes,
-and a bound tune is one tune: ymxr-sndh reads a multi file`, exit 1; a
-file the reader rejects is its message, exit 1.
+| Row | Value | Meaning |
+|---|---|---|
+| `the reader's image` | `at A, B bytes` | From A to the transformation block or end of file |
+| `the source tables` | `N of B bytes` | N sources from source 1 to the image |
+| `the transformations` | `at A, T of B bytes` | T transformations from A to end of file, including padding |
+| `the claim list` | `at A, N entries` | Append init claims if present |
+| `the state block` | `B bytes, which the host finds the workspace for` | Host workspace |
+| `in all` | `B bytes, D over the tune file` | D = bound size minus input size |
+
+For init claims append `, the claims at init of effect E` or
+`, the claims at init of effects E, F` for several effects.
+The summary is `ymxr-bind: B bytes`.
+
+**10.3 Errors.** Exit 1 with the reader's message for invalid input.
+For a multi file, exit 1 with `this is a multi file of several tunes,
+and a bound tune is one tune: ymxr-sndh reads a multi file`.
 
 ---
 
 ## 11. ymxr-multi
 
-**11.1** The arguments name tune files, one subtune each in the order
-named, `-nNAME` flags, the i-th naming the i-th file, and the packer's
-`-mN` and `-copies[S]` (4.2, 4.3); the output is the multi file
-(BINARIES.md 0), version 11 where a tune file of it is version 11, 10
-where one is version 10 and none 11, and 9 otherwise, a tune file of
-version 12 counted at the version it binds at: 11 where a row cuts a
-source, 10 where a row maps a value, and 9 otherwise (BINARIES.md 1.2).
-Each table is unpacked and packed again at the unit its tune file packs
-at: through the rings chosen for the set (4.7) where `-m` is absent, and
-through the ring `-mN` names as 4.2 reads it otherwise. Every other part
-of a tune file is as the file has it. A tune is named by its `-nNAME`,
-else by the name its tune file records (SPEC.md 3.3), else by the stem of
-its file name: the name after the last `/`, up to its last `.`.
+**11.1** Write one multi file (BINARIES.md 0) in argument order.
+For subtune i use the i-th `-nNAME`, then the embedded name (SPEC.md
+3.3), then the file stem (after the last `/` and before the last `.`),
+in order of preference.
+
+Repack each table at its original unit. Choose rings for the set (4.7)
+unless `-mN` sets a size (4.2). For `-copies[S]`, `-dtx3`, `-dtx4`,
+`-dtx5` and `-capT`, see 4.3 and 4.9. Keep the rest of each tune file.
+
+Use the highest bound version in the set, at least 9 (BINARIES.md 1.2).
+Versions 10 and 11 retain their number. For version 12 and later use 11
+for cuts, otherwise 10 for mappings, otherwise 9.
 
 **11.2 Errors.** A file that fails to read is `cannot read F: <message>`,
 exit 2; a file the reader rejects (writing.md 7) is its message, exit 1; a
@@ -758,15 +736,17 @@ then the set's heading of 4.7. The summary lines are
 `ymxr-multi: <name>: B bytes` for each tune, then
 `ymxr-multi: N tunes, B bytes`.
 
-**11.4 Reading a multi file.** A file of 8 bytes or more beginning `YMXM`
-is read as a multi file (BINARIES.md 0), and a tool that reads one
-rejects, with the line, exit 1: a version word of 3 to 6, `version V has
-DTX2 tables, and this reads 7, 8, 9, 10 or 11: write the tunes again with
-ym-to-ymxr or ymxs-to-ymxr`; any other version word but 7 to 11, `version
-V is not 7, 8, 9, 10 or 11`; a count outside 1 to 99, `N tunes, and a
-multi file has 1 to 99`; an index past the file's end, `the entries of N
-tunes end past the file's B bytes`; an entry outside the file, `tune N is
-at A for B bytes, and the file has F`, A its offset.
+**11.4 Reading a multi file.** Treat at least 8 bytes starting with
+`YMXM` as a multi (BINARIES.md 0). Exit 1 on the first error. Replace
+`<versions>` with `7, 8, 9, 10, 11, 12, 13, 14, 15 or 16`.
+
+| Condition | Message |
+|---|---|
+| Version 3 to 6 | `version V has DTX2 tables, and this reads <versions>: write the tunes again with ym-to-ymxr or ymxs-to-ymxr` |
+| Other unsupported version | `version V is not <versions>` |
+| Count outside 1 to 99 | `N tunes, and a multi file has 1 to 99` |
+| Index past end | `the entries of N tunes end past the file's B bytes` |
+| Entry outside file, offset A | `tune N is at A for B bytes, and the file has F` |
 
 ---
 
@@ -897,10 +877,10 @@ before and after binding. Number images from 1. For a buffered core append
 once a set of tunes that share one`. For each image print `image I` and
 `<shape>, N tunes`.
 
-- Use `DTX3 at unit K, values of W` with W in bytes.
-- For C = 34 or 38, use `DTX3 at unit K, C columns, values of W`.
-- For a period multiple Q of 2 or 4, insert `, period multiple Q` before
-  `, values` (BINARIES.md 1.4).
+- Start with `DTXV at unit K`, V = 3, 4 or 5.
+- For C other than 30 (including 34 or 38), append `, C columns`.
+- For Q = 2 or 4 append `, period multiple Q` (BINARIES.md 1.4).
+- End with `, values of W`, W in bytes.
 
 **Totals.** Print `the file: B bytes, the core C, the images I, the tunes
 T, the workspace and the rest W`. C, I, T and W count bytes in the core,
@@ -1123,74 +1103,71 @@ the program on standard output (16.6).
 
 ## 15. The player
 
-**15.1** `68k/YMXR.S`, assembled with `rmac -m68000 -fr -i68k`, is the
-player. It includes the files under `68k/player`, which rmac finds
-through `-i68k`. Its first three longs are `bra.w` to the calls, and the
-SNDH core (BINARIES.md 2) and the rigs call them.
+**15.1** Assemble `68k/YMXR.S` with `rmac -m68000 -fr -i68k`.
+The SNDH core and rigs call three `bra.w` entries in supervisor mode.
+See [host calls](BINARIES.md#5-driving-play-the-hosts-side) for register
+inputs, lookup pages and timer ownership.
 
-| offset | call | in | out |
-|---|---|---|---|
-| 0 | `YMXR_init` | `a0` the bound tune (BINARIES.md 1), on an even address; `a1` the workspace, on a long | `d0` 0, or -1 for a bound tune of another magic or version, whose image's variant byte is other than 2, or with a source past the handlers' reach (BINARIES.md 1.5) |
-| 4 | `YMXR_play` | `a0` the workspace | `d0` 0, or -1 where the tune has played its last row and plays once; that call leaves every register as it is |
-| 8 | `YMXR_stop` | `a0` the workspace | - |
+| Offset | Call | Result |
+|---|---|---|
+| 0 | `YMXR_init` | `d0` = 0 on success, -1 on failure (BINARIES.md 1.5) |
+| 4 | `YMXR_play` | `d0` = 0 or -1 after the last nonrepeating row. On -1 leave chip and MFP unchanged. |
+| 8 | `YMXR_stop` | Release or restore timers and silence the chip (15.4) |
 
-**15.2** Every call clobbers `d0` to `d5` and `a0` to `a5`, and leaves
-`d6`, `d7` and `a6` as they were. `YMXR_play` runs in supervisor mode at
-any interrupt level. `YMXR_init` reads the first row and claims each timer
-of the effects-used byte at level 7; a call writes the row the call
-before it read, then reads the next.
+**15.2** All calls clobber `d0` to `d5` and `a0` to `a5`. Preserve
+`d6`, `d7` and `a6`. Play accepts any interrupt level. Init prepares
+row 0 and makes initial claims at level 7. Unbuffered play applies
+the prepared row before advancing. For buffered play see BINARIES.md 2.12.
 
-**15.3 The workspace** is `YMXR_FIXED`, 2,120 bytes, then the state
-block of the bound tune's image, whose length the bound tune records at
-offset 12 (BINARIES.md 1); a host allocates the sum, on a long.
+**15.3 The workspace.** Align on a long. Add the build's `YMXR_FIXED`
+(BINARIES.md 2.2) to the state size at bound offset 12.
 
-**15.4 `YMXR_stop`** releases each claimed timer: stopped, its interrupt
-disabled and masked, its pending bit cleared; then writes R8, R9 and R10
-to 0, R13 down to R0 to 0, and R7 to `$FF`; and restores the MFP's
-vector register where the build defines `YMXR_AEOI` as 1.
+**15.4** Stop releases implicit timers, restores explicit timers still
+claimed and silences the YM2149 in the order in BINARIES.md 5.3.
+With `YMXR_AEOI=1` also restore the MFP vector register.
 
-**15.5** The player leaves every vector, timer control register and
-interrupt enable for the host to keep and restore, and leaves a timer the
-tune leaves unused alone; BINARIES.md 5 defines the host's side, and the
-SNDH core performs it.
+**15.5** Save and restore implicit timer settings as in BINARIES.md
+5.2. The SNDH core performs these duties for its host.
 
 ---
 
 ## 16. The scripts
 
-**16.1 `ym/play.sh [options] tune [more ...] [out.wav]`** converts,
-combines and runs under Hatari with the emulator's sound on. The first
-name is a dump or a tune file; a later name ending `.ym` or `.ymxr` in
-either case is another, one subtune each in the order named, each named
-by its file; any other name records the run instead: Hatari writes an
-AVI, `ym/avi.py` reads its sound out as that WAV and its last frame as a
-PNG of the same stem. The options `-kK`, `-mN`, `-rRR`, `-r`,
-`-copies[S]` reach `ym-to-ymxr`, and with a tune file among the names
-are the error `ym/play.sh: <name> is a tune file, and -k, -m and -r pack
-one`, exit 2; where several names are a set, `-mN` reaches `ymxr-multi`
-beside `ym-to-ymxr`, and `-copies[S]` reaches `ymxr-multi` in place of
-it; `-tTITLE` and `-cCOMPOSER`, `-perf`, `-lean`, `-vbl`, `-tc` and
-`-carried` reach `ymxr-sndh`, the title the first name's stem by default;
-`-vN` stops the run after N frames, and `-vbl` is read as the clock
-before it; `-silent` reaches every tool; `-h` prints the head of the
-script, exit 0, and a call with zero names prints it, exit 2. Several
-tunes go through `ymxr-multi`, each named by its stem, and the program
-picks between them as 13.1 defines. The script writes `TUNE.SND` and
-`TUNE.PRG` under a temporary directory: `ym/play.sh: TUNE.SND and
-TUNE.PRG are under <dir>` on standard error. A second name to record to
-is the error `ym/play.sh: <a> and <b> both name a file to record to`,
-exit 2; an option outside these is `ym/play.sh does not read <option>`,
-exit 2.
+**16.1 `ym/play.sh [options] tune [more ...] [out.wav]`** plays
+dumps and tune files under Hatari with sound. After the first input,
+`.ym` and `.ymxr` names (case insensitive) add subtunes in order.
+Any other name selects recording. `ym/avi.py` extracts WAV audio and
+the last frame as a PNG with the same stem.
 
-**16.2 `ym/play-ymxs.sh [options] [tune.ymxs] [out.wav]`** runs
-`ymxs-to-prg` on the file named, or on standard input otherwise, and the
-program under Hatari as 16.1 runs one; `-rROWS`, `-vN`, `-silent`, `-h`
-are the script's, and `-kK`, `-mN`, `-copies[S]`, `-tTITLE`,
-`-cCOMPOSER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc`, `-carried`
-reach `ymxs-to-prg`, and `-vbl` is read as the clock before `-vN`. A
-name ending `.ymxs` or `.json` is the structure; a second is the error
-`<a> and <b> both name a structure; a multi's tunes are its subtunes`,
-exit 2.
+Use `ymxr-multi` for several inputs. Name subtunes by file stem.
+Select them as in 13.1. Report the temporary directory on standard
+error as `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`.
+
+| Options | Destination |
+|---|---|
+| `-kK`, `-mN`, `-rRR`, `-r`, `-copies[S]` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]` only there. |
+| `-tTITLE`, `-cCOMPOSER`, `-perf`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem. |
+| `-vN` | Stop after N frames. Parse `-vbl` first. |
+| `-silent` | Every tool |
+| `-h` | Print script header and exit 0. Missing input prints it and exits 2. |
+
+Exit 2 on these errors.
+
+| Condition | Message |
+|---|---|
+| Packing flags with a tune file | `ym/play.sh: <name> is a tune file, and -k, -m and -r pack one` |
+| Two recording names | `ym/play.sh: <a> and <b> both name a file to record to` |
+| Unknown flag | `ym/play.sh does not read <option>` |
+
+**16.2 `ym/play-ymxs.sh [options] [tune.ymxs] [out.wav]`** reads a
+`.ymxs` or `.json` file or standard input. Run `ymxs-to-prg`, then
+Hatari as in 16.1. A second input reports `<a> and <b> both name a
+structure; a multi's tunes are its subtunes`, exit 2.
+
+The script handles `-rROWS`, `-vN`, `-silent` and `-h`. Forward `-kK`,
+`-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-perf`, `-lean`,
+`-pcrel`, `-abs`, `-vbl`, `-tc` and `-carried`. Parse `-vbl` before
+`-vN`.
 
 **16.3 `ym/hatari.sh WORK [VBLS] [out.wav]`** runs `TUNE.PRG` under `WORK`
 with `--tos $TOS --machine st --cpuclock 8 --cpu-exact on --compatible on
@@ -1842,30 +1819,47 @@ the module at. The published release has the seven zips and the
 
 **20.4** [RELEASES.md](RELEASES.md) lists the releases.
 
-**20.5 The WebAssembly module.** `ymxr.wasm` is the sixteen tools in one
-WASI preview 1 command module, built from
-`go/wasm` with `GOOS=wasip1 GOARCH=wasm`: its first argument names the
-tool and the arguments after it are that tool's, read as the executable
-reads them. It reads standard input, writes standard output and standard
-error, and exits with the tool's exit code. An unknown first argument is
-`ymxr: the first argument names a tool: ` and the sixteen names, exit 2.
-A page runs `ymxs-check` (22) to check a structure before writing a file
-of it. The tools write the same bytes, report and exit
-code as the executables; `WasmTest` runs the calls of a page that writes
-a file, every dump's structure through `ymxs-to-ymxr`, `ymxs-to-sndh` and
-`ymxs-to-prg`, the other nine on one dump, a structure that maps a value
-through the tools that put a core with the lookup in under it, the two
-that read named files, and `ymxs-check` over every dump's structure, a
-structure it warns of and text outside the form, under Node against the
-executables, YMXS's among them. A message of the system, the one for a
-missing file among them, is the WASI runtime's, which writes
-`No such file or directory` where macOS and Linux write
+**20.5 WebAssembly.** Build `go/wasm` with `GOOS=wasip1 GOARCH=wasm`.
+The WASI preview 1 module `ymxr.wasm` runs any of the sixteen tools.
+Pass the tool name first, then its usual arguments. An unknown name
+prints `ymxr: the first argument names a tool:` and the sixteen names,
+then exits 2. Use `ymxs-check` (22) before exporting from a page.
+
+`WasmTest` compares bytes, reports and exit codes under Node with the
+native tools. It checks every dump through `ym-to-ymxs` and `ym-to-ymxr`,
+then each structure through `ymxs-to-ymxr`, `ymxs-to-sndh`, `ymxs-to-prg`
+and `ymxs-check`. For the nine YMXR commands outside the three YMXS
+exports, coverage includes one sample dump and named files. Other cases
+cover lookup cores with mappings, a warning and invalid input.
+
+WASI prints `No such file or directory` where macOS and Linux print
 `no such file or directory`.
 
-**20.6 The scripts.** Four scripts in `wasm/` run the module:
+**20.6 Scripts in `wasm/`.**
 
-| script | what it is |
+| Script | Function |
 |---|---|
+| `ymxr-wasi.js` | Implements 21 WASI imports for workers and Node. Buffers standard input, output and error. Mounts caller files read-only at `/`. |
+| `ymxr-worker.js` | Runs page tools and packs column groups for both runners. |
+| `ymxr.js` | Exports the page interface below as an ES module. |
+| `ymxr-node.mjs` | Runs the native command line under Node. Loads the adjacent module or `YMXR_WASM`. Makes file and directory arguments available to the tool. |
+
+`run(tool, flags, input, options)` resolves to
+`{ exitCode, output, report }`. Options are `onReport`, `files` and
+`signal`. Use `runTool(tool, flags, input, onReport)` for a callback
+alone. Page calls run sequentially in request order. Cancelling via
+`signal` or `stop()` ends the workers. The next call starts a new worker.
+
+For large `ymxs-to-prg` exports both runners distribute live columns
+among up to eight workers. DTX4 and DTX5 pack all live columns together
+(4.9) in a single tool. The writer selects the ring and assembles the
+program. Under Node, `src/test/js/ymxr.test.mjs` uses worker threads to
+check page output, reports, queue order, invalid calls and cancellation.
+
+**20.7** `ymxr-tools-wasm-v<version>.zip` includes the module, four
+scripts and [serving and usage instructions](../wasm/README.md).
+
+---|---|
 | `ymxr-wasi.js` | the 21 WASI functions the module imports, standard input from a buffer, standard output and standard error to buffers, and a read-only directory of the files a caller passes, open as `/`; it runs in a Web Worker and under Node |
 | `ymxr-worker.js` | the worker that runs the tools in a page and packs groups of columns under the page and Node runners |
 | `ymxr.js` | the page's interface, an ES module: `run(tool, flags, input, options)` resolves to `{ exitCode, output, report }`, the options `onReport`, `files` and `signal`; `runTool(tool, flags, input, onReport)` is the same with the callback as an argument; `stop()` stops the run in progress as its signal would |
