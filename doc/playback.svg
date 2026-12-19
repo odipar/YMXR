@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title description">
+<title id="title">Unbuffered frame and tick execution</title>
+<desc id="description">Init prepares the first row. The host calls YMXR_play. A start installs a handler for future MFP interrupts. The frame writes registers, processes claim entries and advances the DTX reader. Each tick writes the target and advances its source.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="#f6f7f4" stroke="none" stroke-width="2"/>
+<text x="44" y="69" font-size="43" font-weight="700" text-anchor="start" fill="#112945">What runs on the 68000</text>
+<text x="1236" y="65" font-size="21" font-weight="700" text-anchor="end" fill="#415773">YMXR    /    UNBUFFERED</text>
+<path d="M44 96H1236" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="46" y="145" font-size="26" font-weight="700" text-anchor="start" fill="#112945">Init</text>
+<text x="160" y="145" font-size="25" font-weight="400" text-anchor="start" fill="#112945">Bind column reads to constants or rings. Prepare the first tune row.</text>
+<rect x="44" y="179" width="560" height="482" rx="14" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="675" y="179" width="561" height="482" rx="14" fill="#ffead8" stroke="none" stroke-width="2"/>
+<rect x="68" y="201" width="125" height="40" rx="7" fill="#134dc1" stroke="none" stroke-width="2"/>
+<text x="130.5" y="229" font-size="21" font-weight="700" text-anchor="middle" fill="#ffffff">FRAME</text>
+<text x="212" y="230" font-size="26" font-weight="700" text-anchor="start" fill="#134dc1">Host calls YMXR_play</text>
+<rect x="699" y="201" width="109" height="40" rx="7" fill="#a0390e" stroke="none" stroke-width="2"/>
+<text x="753.5" y="229" font-size="21" font-weight="700" text-anchor="middle" fill="#ffffff">TICK</text>
+<text x="828" y="230" font-size="26" font-weight="700" text-anchor="start" fill="#a0390e">MFP timer interrupt</text>
+<circle cx="84" cy="296" r="17" fill="#134dc1"/>
+<text x="84" y="303" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">1</text>
+<text x="119" y="304" font-size="25" font-weight="700" text-anchor="start" fill="#112945">Read the current tune row</text>
+<text x="119" y="339" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Apply effects 0 to 3 (A, D, B, C).</text>
+<path d="M84 320v50" stroke="#134dc1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="84" cy="394" r="17" fill="#134dc1"/>
+<text x="84" y="401" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
+<text x="119" y="402" font-size="25" font-weight="700" text-anchor="start" fill="#112945">On an immediate start</text>
+<text x="119" y="437" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Install the handler and set its place.</text>
+<path d="M84 418v50" stroke="#134dc1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="84" cy="492" r="17" fill="#134dc1"/>
+<text x="84" y="499" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">3</text>
+<text x="119" y="500" font-size="25" font-weight="700" text-anchor="start" fill="#112945">Write the listed YM2149 registers</text>
+<text x="119" y="535" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Then process claim list entries.</text>
+<path d="M84 516v50" stroke="#134dc1" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="84" cy="590" r="17" fill="#134dc1"/>
+<text x="84" y="597" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">4</text>
+<text x="119" y="598" font-size="25" font-weight="700" text-anchor="start" fill="#112945">Advance the DTX reader</text>
+<text x="119" y="633" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Prepare the next row, loop or end.</text>
+<circle cx="715" cy="296" r="17" fill="#a0390e"/>
+<text x="715" y="303" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">1</text>
+<text x="750" y="304" font-size="25" font-weight="700" text-anchor="start" fill="#112945">Run the installed handler</text>
+<text x="750" y="339" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Use the effect active at this tick.</text>
+<path d="M715 320v50" stroke="#a0390e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="715" cy="394" r="17" fill="#a0390e"/>
+<text x="715" y="401" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
+<text x="750" y="402" font-size="25" font-weight="700" text-anchor="start" fill="#112945">Get the next source values</text>
+<text x="750" y="437" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Map the last value if selected.</text>
+<path d="M715 418v50" stroke="#a0390e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="715" cy="492" r="17" fill="#a0390e"/>
+<text x="715" y="499" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">3</text>
+<text x="750" y="500" font-size="25" font-weight="700" text-anchor="start" fill="#112945">Write the YM2149 target registers</text>
+<text x="750" y="535" font-size="23" font-weight="400" text-anchor="start" fill="#112945">If more rows remain, advance one.</text>
+<path d="M715 516v50" stroke="#a0390e" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="715" cy="590" r="17" fill="#a0390e"/>
+<text x="715" y="597" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">4</text>
+<text x="750" y="598" font-size="25" font-weight="700" text-anchor="start" fill="#112945">At the last row of the cut</text>
+<text x="750" y="633" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Apply a pending start, loop or stop.</text>
+<path d="M585 394H638V296" stroke="#415773" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M638 296H687m-11 -8l11 8l-11 8" stroke="#415773" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="45" y="701" font-size="23" font-weight="400" text-anchor="start" fill="#112945">A start installs the handler. The timer determines when it runs, even during a frame call.</text>
+</g>
+</svg>

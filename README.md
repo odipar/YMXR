@@ -54,29 +54,25 @@ guide](doc/tools.md) for exit codes.
 
 ## Reading and playback
 
-A **frame** is a host call at the tune's rate. A **tick** is an MFP timer
-interrupt at an effect's rate. The example shows a stored source. A tick
-can interrupt a frame between steps.
+A **frame** is a host call at the tune rate. A **tick** is an MFP
+timer interrupt at the effect rate. A tick can interrupt a frame.
 
-```mermaid
-flowchart TD
-    frame["Host call"] --> tune["Read DTX tune row"]
-    tune --> ops["Apply effects 0 to 3"]
-    ops --> reg["Write YM2149 registers<br/>set by the row"]
-    reg --> claims["Process claim list entries"]
-    claims --> next["Advance, repeat or end"]
-    ops -.->|source and mapping| source
-    tick["MFP timer interrupt"] --> state["Use the active effect"]
-    state --> source["Read DTX1 source row"]
-    source --> map["Map the last value if selected"]
-    map --> target["Write YM2149 target registers"]
-    target --> place["Advance or handle end of cut"]
-```
+![Frame calls and timer handlers on the 68000](doc/playback.svg)
 
-For example, a frame can start a drum. Each tick writes the next
-sample level. A later frame can select a quieter lookup table without
-restarting the sample. A [frame record](doc/SPEC.md#7-what-a-reader-reports)
-shows the timer operations and row writes. It omits the individual ticks.
+For example, a [frame](68k/player/play.S) starts a drum. Each
+[tick](68k/player/ticks.S) writes the next level. A frame can select
+a quieter lookup table without restarting the sample. The
+[frame record](doc/SPEC.md#7-what-a-reader-reports) omits ticks.
+
+**Where does decompression happen?** The [binder](go/sndh/bound.go)
+pairs the frame table with a DTX reader. Init prepares the first
+row. The unbuffered player advances the reader after the frame writes.
+
+![DTX1 sources and the ST4 and MAAT frame decoders](doc/packing.svg)
+
+The [encoder](go/ymxr/tune.go) uses ST4 by default. DTX4 and DTX5 use
+MAAT. DTX5 permits nested calls. See the [packing flags](doc/tools.md#4-the-packers-flags-the-padding-and-the-fill)
+and the [four-row example](doc/ymxs.md).
 
 ## The documents
 

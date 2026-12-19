@@ -4,25 +4,13 @@ Use a buffered core when a game or demo shares the VBL or Timer C
 interrupt with music. Prepare frames in the main loop, then apply one
 prepared frame per interrupt.
 
-```mermaid
-flowchart TD
-    main["Main loop · Advance"] --> decode["Read tune row and refill DTX"]
-    decode --> slot["Prepare slot code and register block"]
-    slot --> ready["Move write index"]
-    ready -.->|ready slot in ring| code
-    irq["Frame interrupt · Play"] --> read["Check ring for a ready slot"]
-    read -->|ready| code["Run slot code<br/>Update MFP and handlers"]
-    read -->|empty| busy{"Advance running?"}
-    busy -->|yes| wait["Retry next frame"]
-    busy -->|no| now["Prepare one slot"]
-    now --> code
-    code --> chips["Write register block to YM2149"]
-    chips --> release["Move read index"]
-```
+![Two calls share a ring of prepared frames](buffered/ring.svg)
 
-This path shows a normal frame. For a row with claim list entries, the
-slot code writes the register block before processing the entries. Play
-writes the block only once (BINARIES.md 2.12).
+[Advance](../68k/player/play.S) moves the write index before reading
+the next DTX row. [Play](../68k/player/buffer.S) can then use the
+completed slot even during a refill. On a frame with claims the slot
+code writes the register block before the first entry and skips the
+usual block write on return (BINARIES.md 2.12).
 
 ## Why
 

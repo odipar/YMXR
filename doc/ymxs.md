@@ -4,25 +4,22 @@ Use [YMXS](https://github.com/odipar/YMXS) JSON to inspect or edit
 a tune before packing it. Start here if your tracker already exports
 JSON. Otherwise convert a dump with `ym-to-ymxs`.
 
-```mermaid
-flowchart TD
-    dump["YM dump"] -->|ym-to-ymxs| json["YMXS JSON"]
-    json --> frame["Registers and timer operations"]
-    json --> src["Source rows and mappings"]
-    frame --> columns["Pack the frame columns"]
-    src --> tables["Store DTX1 rows and lookup data"]
-    columns --> tune["Packed tune data"]
-    tables --> tune
-    tune -->|ymxs-to-ymxr| file["Tune file or multi file"]
-    tune -->|ymxs-to-sndh| music["SNDH with player"]
-    tune -->|ymxs-to-prg| prg["TOS program with stub"]
-```
+Choose `ymxs-to-ymxr` for a tune or multi, `ymxs-to-sndh` to include
+the player or `ymxs-to-prg` to add a TOS stub. Each packs the JSON.
+`ym-to-ymxr` combines import and packing. `YmxsTest` compares both
+paths for each dump in `ym/test`.
 
-Choose one of the three output commands. Each reads YMXS JSON and packs
-the tune before writing the selected file format.
+Follow [Four rows, one square](https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv)
+through the [encoder](../go/schema/schema.go). The example uses the
+version 9 layout in SPEC.md 7.5. On row 1 only the count changes.
 
-`ym-to-ymxr` combines import and packing. `YmxsTest` compares the
-result with the two commands in sequence for each dump in `ym/test`.
+![Timer A columns and the two meanings of byte 80 in hex](encoding.svg)
+
+At the start, the [frame code](../68k/player/effect.S) reads both
+source bytes. The [square handler](../68k/player/ticks.S) writes the
+current byte to R8 and toggles it with the XOR of the two bytes.
+The marker bit distinguishes the rows. The volume alternates between
+13 and 0 without a table read on each tick.
 
 ## The two stages
 

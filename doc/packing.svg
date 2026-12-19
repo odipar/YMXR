@@ -1,0 +1,81 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720" role="img" aria-labelledby="title description">
+<title id="title">Frame and source storage in YMXR</title>
+<desc id="description">DTX3 pairs with ST4 and DTX4 or DTX5 with MAAT. Each changing column has a ring. Init patches reads of constant values. Frame calls use a row across rings and constants. Timer sources are direct DTX1 data outside the frame decoder.</desc>
+<g font-family="Arial, Helvetica, sans-serif">
+<rect x="0" y="0" width="1280" height="720" rx="0" fill="#f6f7f4" stroke="none" stroke-width="2"/>
+<text x="44" y="69" font-size="43" font-weight="700" text-anchor="start" fill="#112945">From a tune file to a playable row</text>
+<text x="1236" y="65" font-size="21" font-weight="700" text-anchor="end" fill="#415773">YMXR    /    TABLE READERS</text>
+<path d="M44 96H1236" stroke="#c5d0da" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="44" y="144" font-size="23" font-weight="700" text-anchor="start" fill="#415773">Tune file</text>
+<text x="439" y="144" font-size="23" font-weight="700" text-anchor="start" fill="#415773">Bound tune and reader</text>
+<text x="862" y="144" font-size="23" font-weight="700" text-anchor="start" fill="#415773">During playback</text>
+<rect x="44" y="171" width="333" height="319" rx="12" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<text x="65" y="211" font-size="27" font-weight="700" text-anchor="start" fill="#134dc1">Frame table</text>
+<text x="66" y="260" font-size="24" font-weight="700" text-anchor="start" fill="#134dc1" font-family="Menlo, Consolas, monospace">DTX3</text>
+<text x="177" y="260" font-size="24" font-weight="400" text-anchor="start" fill="#112945">ST4</text>
+<text x="66" y="306" font-size="24" font-weight="700" text-anchor="start" fill="#134dc1" font-family="Menlo, Consolas, monospace">DTX4</text>
+<text x="177" y="306" font-size="24" font-weight="400" text-anchor="start" fill="#112945">MAAT</text>
+<text x="66" y="352" font-size="24" font-weight="700" text-anchor="start" fill="#134dc1" font-family="Menlo, Consolas, monospace">DTX5</text>
+<text x="177" y="352" font-size="24" font-weight="400" text-anchor="start" fill="#112945">MAAT · nested</text>
+<path d="M65 382H353" stroke="#a9c5ed" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="65" y="427" font-size="24" font-weight="400" text-anchor="start" fill="#112945">One value for each</text>
+<text x="65" y="457" font-size="24" font-weight="400" text-anchor="start" fill="#112945">constant column</text>
+<path d="M384 278H428m-11 -8l11 8l-11 8" stroke="#134dc1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="439" y="171" width="362" height="202" rx="11" fill="#ffffff" stroke="#c5d0da" stroke-width="2"/>
+<text x="461" y="210" font-size="27" font-weight="700" text-anchor="start" fill="#134dc1">DTX reader image</text>
+<text x="461" y="249" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Pair the packed table with</text>
+<text x="461" y="281" font-size="23" font-weight="400" text-anchor="start" fill="#112945">its 68000 decoder.</text>
+<text x="461" y="335" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Refill each live ring in turn.</text>
+<path d="M810 278H853m-11 -8l11 8l-11 8" stroke="#134dc1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="862" y="171" width="374" height="202" rx="11" fill="#ffffff" stroke="#c5d0da" stroke-width="2"/>
+<text x="884" y="210" font-size="25" font-weight="700" text-anchor="start" fill="#134dc1">One ring per live column</text>
+<rect x="885" y="236" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="921" y="236" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="957" y="236" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="993" y="236" width="32" height="28" rx="4" fill="#134dc1" stroke="none" stroke-width="2"/>
+<rect x="1029" y="236" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1065" y="236" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1101" y="236" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1137" y="236" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1173" y="236" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="885" y="275" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="921" y="275" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="957" y="275" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="993" y="275" width="32" height="28" rx="4" fill="#134dc1" stroke="none" stroke-width="2"/>
+<rect x="1029" y="275" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1065" y="275" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1101" y="275" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1137" y="275" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1173" y="275" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="885" y="314" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="921" y="314" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="957" y="314" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="993" y="314" width="32" height="28" rx="4" fill="#134dc1" stroke="none" stroke-width="2"/>
+<rect x="1029" y="314" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1065" y="314" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1101" y="314" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1137" y="314" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="1173" y="314" width="32" height="28" rx="4" fill="#e3eeff" stroke="none" stroke-width="2"/>
+<rect x="439" y="390" width="362" height="100" rx="11" fill="#ffffff" stroke="#c5d0da" stroke-width="2"/>
+<text x="461" y="430" font-size="26" font-weight="700" text-anchor="start" fill="#134dc1">Init</text>
+<text x="461" y="466" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Patch constant reads.</text>
+<path d="M384 440H428m-11 -8l11 8l-11 8" stroke="#134dc1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M810 440H853m-11 -8l11 8l-11 8" stroke="#134dc1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="862" y="390" width="374" height="100" rx="11" fill="#102b46" stroke="none" stroke-width="2"/>
+<text x="886" y="430" font-size="26" font-weight="700" text-anchor="start" fill="#ffffff">Frame call</text>
+<text x="886" y="466" font-size="23" font-weight="400" text-anchor="start" fill="#ffffff">Read values at this row.</text>
+<path d="M1009 350V386m-8 -11l8 11l8 -11" stroke="#134dc1" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="44" y="527" width="333" height="105" rx="12" fill="#ffead8" stroke="none" stroke-width="2"/>
+<text x="65" y="569" font-size="26" font-weight="700" text-anchor="start" fill="#a0390e">DTX1 source tables</text>
+<text x="65" y="607" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Uncompressed columns</text>
+<path d="M384 579H428m-11 -8l11 8l-11 8" stroke="#a0390e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="439" y="527" width="362" height="105" rx="11" fill="#ffffff" stroke="#c5d0da" stroke-width="2"/>
+<text x="461" y="569" font-size="26" font-weight="700" text-anchor="start" fill="#a0390e">Source index</text>
+<text x="461" y="607" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Locate a table on start.</text>
+<path d="M810 579H853m-11 -8l11 8l-11 8" stroke="#a0390e" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="862" y="527" width="374" height="105" rx="12" fill="#ffead8" stroke="none" stroke-width="2"/>
+<text x="884" y="569" font-size="26" font-weight="700" text-anchor="start" fill="#a0390e">Timer handler</text>
+<text x="884" y="607" font-size="23" font-weight="400" text-anchor="start" fill="#112945">Use the next source value.</text>
+<text x="44" y="685" font-size="22" font-weight="400" text-anchor="start" fill="#112945">The frame uses the highlighted row. Older DTX2 tables used ST4 for all columns and require conversion.</text>
+</g>
+</svg>
