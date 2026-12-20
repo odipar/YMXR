@@ -1,7 +1,7 @@
 # Conversion through YMXS
 
-Start with a [YMXS](https://github.com/odipar/YMXS) export from
-RhYMe. Edit the JSON before [packing a tune, SNDH or program](#the-tools).
+[Play the RhYMe export](../README.md#getting-started) or
+[inspect the first seven rows](tools.md#14-the-pipe).
 
 ## Following one effect
 
@@ -187,17 +187,14 @@ Use `ymxs-to-ymxr` for tunes or multis (then `ymxr-sndh`), or
 Each tune becomes a subtune. Select rings together (tools.md 4.7).
 Reports go to standard error.
 
-In a built checkout, save `hydrophobic.ymxs` in the repository root.
-Both commands use the title and composer from the export. To override
-the title, add `-tTitle`.
+The [program](../README.md#getting-started) and
+[SNDH](../README.md#music-in-a-game-or-demo) commands use the title
+and composer from the export. Override the title with `-tTitle`.
+In a built checkout, prefix the commands with `bin/`.
 
-```bash
-bin/ymxs-to-sndh < hydrophobic.ymxs > tune.sndh
-bin/ymxs-to-prg < hydrophobic.ymxs > TUNE.PRG
-```
-
-Use `ym/play-ymxs.sh` to play the export in Hatari. For a recording,
-pass a WAV file name (tools.md 16.2).
+To play the export in Hatari from the repository root, save
+`hydrophobic.ymxs` there. For a recording, add a WAV file name
+([tools.md 16.2](tools.md#16-the-scripts)).
 
 ```bash
 ym/play-ymxs.sh hydrophobic.ymxs

@@ -1,59 +1,57 @@
 # YMXR - play chiptunes on the Atari ST
 
-YMXR turns **RhYMe** exports into playable Atari ST programs.
-Try a tune on its own or switch between several in one program.
+YMXR packs your **RhYMe** music and the player into one Atari ST program.
 
 **AI wrote most of YMXR.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
 
 ## Getting started
 
-[Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
-macOS or Linux (x64 or arm64). The package includes the YMXS tools.
-Unzip it and add its directory to your `PATH`.
-
-Download Steen's [*Hydrophobic Sealant*][song]. Open a terminal in
-the same folder (Command Prompt on Windows). For your own RhYMe
-export, replace `hydrophobic.ymxs` with its filename.
-
-[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+1. [Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
+   macOS or Linux (x64 or arm64). Unzip it and add the tools folder to
+   your `PATH`. The YMXS editing tools are included.
+2. Save Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
+   For your music, export **YMXS** from RhYMe and substitute its filename.
+3. Open a terminal in the song folder (Command Prompt on Windows).
 
 ```bash
-ymxs-to-prg < hydrophobic.ymxs > TUNE.PRG
+ymxs-to-prg hydrophobic.ymxs > TUNE.PRG
 ```
 
-Run `TUNE.PRG` on an Atari ST or in the Hatari emulator. Press SPACE
-or ESC to stop.
+Copy just `TUNE.PRG` to the ST or a drive mounted in Hatari.
+Double-click it on the Atari desktop. *Hydrophobic Sealant* plays
+once. Press SPACE or ESC to exit.
 
-You can also [import YM5 or YM6 files](doc/tools.md#6-ym-to-ymxs)
-with `ym-to-ymxs < tune.ym > tune.ymxs`.
+[song]: https://raw.githubusercontent.com/odipar/YMXS/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
 
-## Converting and playing
+<a id="converting-and-playing"></a>
 
-To compare the original with [the looping version][edit], put both
-in one program. List the files in playback order.
+## Compare two versions
+
+[Make `loop.ymxs` in YMXS][edit], then combine both files from the
+same folder.
 
 ```bash
 ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
 ```
 
-Run `SET.PRG`. Press 1 for the original or 2 for the loop. The arrow
-keys also switch tunes.
-
-| Other outputs | Command |
-|---|---|
-| SNDH music file | `ymxs-to-sndh < hydrophobic.ymxs > tune.sndh` |
-| Packed data for a separate player | `ymxs-to-ymxr < hydrophobic.ymxs > tune.ymxr` |
-
-See the [command guide](doc/tools.md) or use `-help` for options.
+Run `SET.PRG`. The original plays first, then `Sealant loop` repeats.
+Press 1 or 2 to switch between them, or use the arrow keys.
 
 [edit]: https://github.com/odipar/YMXS#change-where-the-music-loops
 
 ## Music in a game or demo
 
-You can [call the 68000 player](doc/BINARIES.md#5-driving-play-the-hosts-side)
-from your program once per frame. See [sharing timers](doc/claims.md)
-and [preparing frames in the main loop](doc/buffered.md).
+| Output | Command |
+|---|---|
+| SNDH music file with player | `ymxs-to-sndh hydrophobic.ymxs > tune.sndh` |
+| Packed data for a separate player | `ymxs-to-ymxr hydrophobic.ymxs > tune.ymxr` |
+
+[Call the 68000 player](doc/BINARIES.md#5-driving-play-the-hosts-side)
+once per frame. See [sharing timers](doc/claims.md) and
+[preparing frames in the main loop](doc/buffered.md).
+
+See the [command guide](doc/tools.md) or use `-help` for options.
 
 <a id="reading-and-playback"></a>
 <a id="why-the-volume-changes-between-frames"></a>
@@ -62,19 +60,14 @@ and [preparing frames in the main loop](doc/buffered.md).
 <details>
 <summary>Inspect playback one frame at a time</summary>
 
-Trace the first four frames of *Hydrophobic Sealant*.
+[Trace the opening](doc/tools.md#14-the-pipe) of *Hydrophobic Sealant*.
+Use `-r4` for the first four frames. The
+[frame records](doc/SPEC.md#73-a-frames-entry) list register writes
+(`w`) and effect commands (`e`). Both are empty on row 2. The
+[trace](doc/tools.md#9-ymxr-trace-and-ymxr-layout) omits the
+[timer ticks][rows] that change the volume between frames.
 
-```bash
-ymxs-to-ymxr < hydrophobic.ymxs | ymxr-trace -r4
-```
-
-Each [frame record](doc/SPEC.md#73-a-frames-entry) lists register
-writes (`w`) and effect commands (`e`). On row 1, effect 0 starts
-Timer A. On row 2 both `w` and `e` are empty, but
-[the volume keeps changing][rows].
-
-The [trace](doc/tools.md#9-ymxr-trace-and-ymxr-layout) omits timer
-ticks. Use Hatari's `--trace psg_write` to see the individual writes.
+Use Hatari's `--trace psg_write` to see the individual writes.
 
 [rows]: https://github.com/odipar/YMXS#reading-and-playback
 
@@ -91,6 +84,7 @@ See [effect encoding](doc/ymxs.md),
 
 | Task | Guide |
 |---|---|
+| Import YM5 or YM6 | [`ym-to-ymxs < tune.ym > tune.ymxs`](doc/tools.md#6-ym-to-ymxs) |
 | Export from a tracker | [Writing a tune file](doc/writing.md) |
 | Implement a reader | [Format specification](doc/SPEC.md) and [conformance kit](doc/conformance) |
 | Check a binary | [Binary examples](doc/conformance-binaries) |
@@ -124,8 +118,8 @@ Check [pom.xml](pom.xml) for the required
 [DTX](https://github.com/odipar/DTX) and YMXS versions. Run `mvn install`
 in each dependency checkout.
 
-Run the [scripts](bin) from the YMXR repository root. For example,
-`ym/play.sh tune.ym` converts a dump and starts Hatari.
+Run the [scripts](bin) from the YMXR repository root. See
+[playing and recording in Hatari](doc/ymxs.md#the-tools).
 
 Build the [Go tools](go) with `go build ./cmd/...` from `go/`.
 See [builds and tests](doc/tools.md#19-the-two-trees) for the Java

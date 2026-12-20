@@ -1,7 +1,7 @@
 # YMXR command guide
 
 [Choose a tool](#2-commands) by input and output. For a first
-conversion, see [the examples](../README.md#converting-and-playing).
+conversion, [build an Atari ST program](../README.md#getting-started).
 Use `-help` for a command's flags.
 
 | Task | Reference |
@@ -1000,16 +1000,16 @@ The last heading is `the program: B bytes`. The summary is
 ## 14. The pipe
 
 **14.1** Pipe standard output to the next command's standard input.
-Download Steen's [*Hydrophobic Sealant*][song] and trace the first
-seven rows. In the [record for row 6](SPEC.md#73-a-frames-entry),
-`e["0"].source` is 0 (Timer A stops) and `w["8"]` is 12 (the frame
-sets the volume of voice A).
-
-[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+With [`hydrophobic.ymxs`](../README.md#getting-started) in the current
+folder, trace the first seven rows.
 
 ```bash
 ymxs-to-ymxr < hydrophobic.ymxs | ymxr-trace -r7
 ```
+
+In the [frame records](SPEC.md#73-a-frames-entry), effect 0 starts
+Timer A on row 1. On row 6, `e["0"].source` is 0 (Timer A stops)
+and `w["8"]` is 12 (the frame sets the volume of voice A).
 
 For a YM dump, these routes produce the same tune file
 ([ymxs.md](ymxs.md)).
