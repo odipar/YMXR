@@ -84,260 +84,164 @@ The reported reading lists contained only documents. A nonzero
 
 **5.1** The 177-line `decode.py` led to six clause changes.
 
-- 4.1 step 1 read "a version other than 3" where 3.3.5 reads 3 and 4, so
-  a reader following it wrote an empty record for both version 4 tunes,
-  290 lines. That clause was the one defect of the run.
-- 3.1.3 named DTX's SPEC.md for the stride of a source's columns, a
-  document the kit leaves out, so the implementer recovered the stride
-  from the files: at a stride of R the table of one source leaves a byte
-  3.3.1 requires to be 0. 3.1.3 defines the stride now.
-- 3.1.2's header table read C as 1 and its payload as R bytes, the
-  layout of a source of one column, against 3.1.3.
-- 7.2's `repeat` is the RR of the header, and the record of the
-  structure writes `null` for the same key on a source that plays once
-  (YMXS, SPEC.md 7.3).
-- 7.3's `source` read "the last start or stop", where a stop is a source
-  column set to 0 in the Terms and stopping the timer in 4.3 step 1, and
-  4.3 step 4's "write it and keep it" read as keeping a count of 0. Row
-  42 of `four-timers` is the one row of the kit under both.
+- 4.1 step 1 accepted only version 3, contradicting 3.3.5 (3 and 4).
+  Following it would erase 290 lines from two version 4 records.
+  This was the only defect.
+- 3.1.3 now defines stride locally. The kit excluded the DTX spec.
+  Assuming stride R left a nonzero byte where 3.3.1 required zero.
+- 3.1.2 had assumed C = 1 and R payload bytes even for wider sources.
+- 7.2 reports header RR for `repeat`. YMXS, SPEC.md 7.3 uses `null`
+  for play once.
+- 7.3 used “stop” for both `source` = 0 and a stopped timer (4.3
+  step 1). Step 4 also left open whether to keep count 0. Only
+  `four-timers` row 42 exercised both cases.
 
-The seventh entry read 7.3's mask of a register's width as
-underspecified, where the clause defines it; that clause is.
+The seventh question concerned register width. The mask in 7.3
+already resolved it.
 
-**5.2** Two choices remained open. Seven required reading two clauses
-together. The reader applied all six corrections from 5.1.
+**5.2** All six corrections applied. Two choices remained open and
+seven needed two clauses. Three changes followed.
 
-Three clauses changed for it.
+- The first fix added a spurious byte for odd R. At R = 5,
+  `dtx-write` reported DTX1 sizes 21, 27 and 33 for C = 1, 2 and 3.
+  The last column needs no padding. Replace C × align(R) with
+  (C - 1) × align(R) + R in 3.1.2.
+- 4.3 step 4 now defines the kept count on every row in one condition,
+  including rows without count writes (7.3).
+- `TASK.md` 2 counts `<lines>` including the header. Frame counts in
+  7.4 exclude that line.
 
-- 3.1.2's payload row, which 5.1 had written as C times align(R), is a
-  byte too long for an odd R: `dtx-write` reports a DTX1 table of 21, 27
-  and 33 bytes for C of 1, 2 and 3 at R = 5, so the last column of a
-  table has no padding after it and the payload is (C - 1) times
-  align(R) plus R. The run caught a defect the fix of the first run had
-  put there.
-- 4.3 step 4 said what the kept count becomes on a row that writes one
-  and left the rest to the reader, while 7.3 reports the kept count on
-  every row. The step covers every row now, in one condition rather than
-  two branches.
-- `TASK.md` 2 asked for "at most `<lines>` lines" without saying whether
-  the figure counts the lines or the frames of 7.4, which differ by the
-  first line. It says the lines.
+**5.3** Two ambiguities remained after earlier corrections.
 
-**5.3** The reader applied the earlier corrections. Two clauses still
-allowed competing interpretations.
+- 7.2 reports source values in column order. Tick order puts the marker
+  last (2.1.1), yielding 0, 2, 1 for `voices` source 1.
+- The 3.3.4 error line goes outside the empty record (7.4).
 
-- 7.2 fixed the rows of a source by row and left the order inside a row
-  to inference, where 2.1.1 defines another order for the same bytes: a
-  tick writes the columns with the marker's column last. A reader
-  following the tick reports the columns of `voices` source 1 as 0, 2, 1.
-  7.2 names column order and says which of the two it is.
-- 7.4 read that the record of a file with an error of 3.3.4 is empty,
-  while 3.3.4 has a reader report a line for that error, and where the
-  line appears was left open. It is outside the record.
+The third choice changed bytes but needed no edit. Report writes even
+when the value is unchanged (1.1.1, 4.4, 7.3).
 
-The third entry that changed bytes was whether a row setting a column to
-the value the register keeps is reported, which 1.1.1 allows and 7.3
-reports through 4.4; the reading that passes is the one the clauses have,
-and they remain.
+**5.4** Added `counted`. The reader handled version 5, index bit 31,
+DTX1 tables before the image and counted sources on six targets.
 
-**5.4** The kit added `counted`. The reader handled version 5, index
-bit 31, DTX1 tables before the image and counted sources on all six
-targets. Two clauses changed.
+- 7.3 now specifies 0 on a source-column stop. The two exceptions
+  preserving a source number had suggested otherwise. In 228 rows a
+  zero replaced a number from 1 to 127.
+- 3.1.1 uses bits 30 to 0 for offsets in every version. Bit 31 marks
+  counted sources and stays clear in versions 3 and 4 (3.1.6).
 
-- 7.3 defined `source` as the number the last row set the column to and
-  then named two events that leave it as it is, neither of them a stop
-  through the source column. The rule covers that stop, since the number
-  the row sets is 0, and the two exceptions invite the reading that a
-  stop keeps the number of the source it stopped: 228 rows of these tunes
-  set the source column to 0 over an earlier 1 to 127. The clause names
-  the stop now.
-- 3.1.1 reads an index entry as bits 30 to 0 the offset and bit 31 the
-  mark of a counted source, where a reader of a version 3 or 4 file could
-  read the four bytes as one offset, since 3.1.6 keeps bit 31 at 0 there.
-  The clause reads "whichever the version" now.
+**5.5** Added `envelope-counted`. The reader handled version 6,
+multi-column counted sources and `setR7` bits 7 and 6 (rule 2(f)).
+Seven passages changed.
 
-**5.5** The kit added `envelope-counted`. The reader handled version
-6, counted sources of several columns and bits 7 and 6 of counted
-`setR7` sources (rule 2(f)). Seven passages changed.
+1. Offsets count bytes from file start. Long alignment means divisible
+   by 4. Counting longs placed the first source at byte 6,352 in the
+   1,756-byte `counted.ymxr`.
+2. 3.1.2 now locates row n of column i without the external DTX rule
+   in 3.1.3. Reading `voices.ymxr` source 2 as contiguous rows yields
+   `[4,9,14,19,152,0,15,12,10,8]` instead of `[4,15,9,12,14,10,19,8,152,6]`.
+3. 1.1.2 now lists the conditions from 1.1.4 for all nine marking
+   bits. Five apply every row, four only with control set. In nine
+   tunes 872 rows leave column 13 unset with bit 6 or 5 set.
+4. 1.9.1 reads counts from 0 to 255. Applying 1.1.1 to strip bit 7
+   would change 3,368 counts above 127 in six tunes.
+5. 7.3 kept one definition of `e`. Include effects with target, source
+   or control set or a nonzero count column.
+6. 7.3 reports four kept values. In 3,574 starts target is unset.
+   In `synergy.ymxr` 1,685 starts omit control. Register width masks
+   out marking bits (1.1.2).
+7. 7.4 sends file errors to a separate stream for `wrong-version.ymxr`.
 
-- The Conventions read "an offset counts from the first byte of the file,
-  and an offset *on a long* divides by 4", where "divides by 4" reads as
-  a unit as well as an alignment and no clause fixes the unit of a source
-  index entry. A unit of longs puts the first source of `counted.ymxr` at
-  byte 6,352 of a 1,756-byte file. An offset counts bytes now, and one on
-  a long is a multiple of 4.
-- 3.1.2's row-layout cell gave the size of a source's rows and left where
-  a column begins to 3.1.3, which cites DTX's SPEC.md for the stride, a
-  document outside the exercise. The cell has the offset of row n of
-  column i now. Read row by row, source 2 of `voices.ymxr` reports
-  `[4,9,14,19,152,0,15,12,10,8]` for `[4,15,9,12,14,10,19,8,152,6]`.
-- 1.1.2's table assigned the nine marking bits and 1.1.4 alone said that
-  five of them are read on every row and four where the row sets the
-  control column. The table has the condition a row now, and 1.1.4 reads
-  it off the table. 872 rows of nine tunes leave column 13 unset with bit
-  6 or bit 5 at 1.
-- 1.9.1 read "the count column is the count, the byte written to the
-  timer's data register", where a reader carrying the set bit of 1.1.1
-  across reports bits 6 to 0. The clause reads 0 to 255 now, as 3,368
-  count columns of six tunes are above 127.
-- 7.3 defined the effects of `e` twice, as "the effects the row sets a
-  column of" and as those whose target, source or control column is set
-  or whose count column is other than 0. The second is alone now.
-- 7.3's four numbers read as the row's four columns, each being the kept
-  value: 3,574 starts leave the target column unset and 1,685 starts in
-  `synergy.ymxr` leave the control column unset. The clause defines the
-  four as kept values before it reads them one by one, and a Note records
-  that the width of a register column drops the marking bits of 1.1.2.
-- 7.4 put the line of an error of the file "outside the record" without
-  saying where it goes, which decides the output of `wrong-version.ymxr`
-  on one stream. A reader that writes the record to a stream writes that
-  line to another.
+Also, 8.3 reserves RR > R for both source and tune tables (3.3.3).
 
-8.3 changed beside them: it left a source whose RR is above R to a later
-version and left a tune's table with RR above R unnamed, where 3.3.3
-defines that RR as the repeat row or R. It names both now.
+**5.6** The reader separated the 3.3.4 error stream and resolved all
+seven cross-clause questions correctly. Five concerned section 7.
 
-**5.6** The reader wrote the 3.3.4 line to a separate stream. All
-seven disputed rules spanned clauses. Five cited section 7. The
-reader applied all seven correctly. Seven passages changed.
+1. A marking bit marks only zero (1.1.2, 1.1.3). Three `four-timers`
+   rows mark nonzero bytes.
+2. 7.3 masks the byte to register width. Keeping bits 6 to 0 changes
+   twelve rows in five tunes. In `chambers` row 0, column 13 contains
+   `$EA`. Report 10 instead of 106.
+3. Omit unset registers from `w` (1.1.1, 4.4, 7.3). Twelve rows of
+   `four-timers` store data in unset columns. Row 8 reports `{}`.
+   Using byte values alone adds two registers and an effect.
+4. 7.2 flattens `rows` to C × R integers. Nested lists change three
+   records.
+5. Define align(R) beside the column offset in 3.1.2 and cite it
+   from 3.1.3.
+6. Report every source row (7.2). Stopping at the first marker
+   (3.2.2) yields 2 of 40 values for `four-timers` source 2.
+7. Report counted and marked sources alike. Omit index bit 31 (7.2).
 
-- 1.1.2's table reads as though the marking bit were the set bit of the
-  column beside it, which 1.1.3 defines otherwise: three rows of
-  `four-timers` mark a byte other than 0. The clause reads that the bit
-  marks a 0 alone.
-- 7.3 read "bits 6 to 0 masked to the register's width", where the two
-  readings part on the twelve rows of five tunes that set a column with a
-  marking bit in it: `chambers` row 0 has column 13 at `$EA`, which the
-  width reports as 10 and bits 6 to 0 as 106. The rule reads the byte
-  masked to the width.
-- 7.3 read the keys of `w` off 4.4 and left a column the row leaves unset
-  to 1.1.1 by way of that clause. Twelve rows of `four-timers` write a
-  value into an unset column, and row 8 reports `{}` where a reader keyed
-  on the byte reports two registers and an effect. The clause reads that
-  such a register is absent.
-- 7.2 gave `rows` an order and left its shape to the count in the sentence
-  after it, so a list of rows read as well as one flat list: three records
-  of the kit differ between the two. `rows` is one list of C times R
-  integers now.
-- 3.1.2's offset of row n of column i reads align(R), which 3.1.3 defined
-  a clause later. The definition is beside the offset now and 3.1.3
-  cites it.
-- 7.2 left what a reader does with a source whose bit 7 is before its
-  last row, which a reader following 3.2.2 cuts at the first marker:
-  source 2 of `four-timers` reads 2 values in place of 40. 7.2 reads
-  every row of the table.
-- 7.2 left whether the mark of a counted source reaches the record. A
-  counted source and a marked one report alike now, and bit 31 of an
-  index entry is absent from it.
+Three further edits clarified R7 port directions in bits 7 and 6
+(2.1.2, 4.4, 1.4.2, rule 2(f)), initial kept source alongside target,
+select and count (4.1 step 4, 7.3), and host choice of error stream
+(7.4). `TASK.md` 4 dropped two duplicate rules and the claim that
+every tune satisfies SPEC.md 6. Section 6.4 flags the early marker
+in `four-timers` source 2.
 
-Three clauses changed beside them. 2.1.2 named R7 among the registers
-that read every bit of their byte while 4.4 reads R7 as six, which 1.4.2
-and rule 2(f) reconcile: the clause reads the two ports' directions in
-bits 7 and 6. 4.1 step 4 set the kept target, select and count of an
-effect and left the kept source, which 7.3 reports from the first frame.
-7.4 read that the line of an error of the file goes to another stream and
-left which to the reader; the host names it.
+**5.7** Without those two task rules, the run exposed the first
+contradiction since 5.1 and prompted four further edits.
 
-`TASK.md` 4 read that every tune satisfies SPEC.md 6, where source 2 of
-`four-timers` is the condition 6.4 reports, and it repeated two rules of
-SPEC.md that the clauses above now define: it describes the tunes and
-leaves the rules to the documents.
+- Rule 2(e) and 2.1.3 required counted `setEnvelope` sources in
+  all versions. Section 2.1.4 permits marked sources in 4 and 5.
+  `envelope` has two on target 20 in version 4. Specify version 6
+  for the counted writer.
+- Counted R12 spans 0 to 255 (period 0 to 65,535). Marked R12 spans
+  0 to 127 (2.1.3).
+- Read select bits 2 to 0 only with control set (1.1.1, 1.9.2,
+  1.9.3). Twelve `four-timers` rows have `$07` in unset control.
+  Ignoring the set bit changes 8,322 entries across eight tunes.
+- 7.2 includes RR = R (3.1.4). Move the YMXS `null` comparison to a note.
+- 7.3 checks control first. If unset, `timer` and `place` are `false`.
 
-**5.7** `TASK.md` omitted the two rules moved into SPEC.md in 5.6.
-This run exposed the first contradiction since 5.1. Four other
-passages changed.
+Two cautions remain. Use the row n, column i offset in 3.1.2.
+`align(R)` is the stride and `(C - 1) × align(R) + R` the total
+payload. In 3.3.4 report the first applicable error. Three of eleven
+checks need the original DTX2 table in place of the rows file
+from `TASK.md` 3. None occurs in the kit.
 
-- Rule 2(e) read "A source on `setEnvelope` is counted, so both its
-  columns are whole bytes", and 2.1.3 read the same flat, while 2.1.4
-  has a file of version 4 or 5 write a marked source on that target and
-  the kit's `envelope` tune is one: version 4, two marked sources on
-  target 20. The rule and 2.1.3 name the version now, and 2.1.4's "a
-  writer of this version" is version 6.
-- 2.1.3's range, "it writes R12 a value of 0 to 255 and reaches an
-  envelope period of 0 to 65,535", is the counted form's alone. The
-  clause reads the marked form's 0 to 127 beside it.
-- 1.9.2's table reads bits 2 to 0 of the control column as the select
-  and leaves the condition on the set bit to 1.1.1 and 1.9.3. A
-  reader that follows the table alone reads a select off an unset
-  column: `four-timers` has `$07` there on twelve rows, and 8,322
-  entries of eight tunes change. The clause names the condition where
-  the table is.
-- 7.2's `repeat` ended "RR equal to R included (3.1.4), where the record
-  of the structure writes `null` for a source that plays once", which
-  reads as a condition on the same key. The structure's record is a Note
-  beside it now.
-- 7.3 gave `timer` and `place` as bits of the control column and then
-  read both as `false` where the row leaves that column unset. The
-  clause reads the condition first.
+**5.8** Two of the three disputed clauses had changed in 5.7.
 
-Two points from the run still affect readers.
+- 7.3 reports `true` for `timer` on bit 6 and `place` on bit 5
+  when control is set. Both are 1 in 7.5. Reversing them changes
+  `four-timers` rows 34 and 42, each with one bit set.
+- 7.2 specifies the stride from 3.1.2. Reading C × R adjacent bytes
+  corrupts `voices` source 2.
+- 7.4 requires 0 bytes on the record stream for file errors. Use a
+  separate stream for the diagnostic even if the task names only one.
 
-- In 3.1.2, `(C - 1) × align(R) + R` is the total size. The stride between
-  columns is `align(R)`. Use the row n, column i offset in the same cell.
-- Section 3.3.4 requires the first applicable error. Three of the eleven
-  tests need the DTX2 table. `TASK.md` 3 substitutes a rows file, so a
-  reader needs the original table to check those three conditions. None
-  occurs in the kit.
+Two other corrections followed. For digidrum end rows both specs
+(6.4) and implementations now use counted(C), 256 at C = 0 (1.9.1).
+YMXR and both implementations previously used C directly.
+`ConversionTest` checks 256 frames' worth. This affects hand-written
+structures. All starts in 543 dumps imported with `ym-to-ymxs` used
+1 to 255. Section 3.3.4 now cites DTX, SPEC.md 2.3 for the header
+needed by the three table checks.
 
-**5.8** Two disputed clauses changed in 5.7. One remained unchanged.
+Section 6 here and `TASK.md` 4 also identify the early marker and
+`four-timers` repeat row 30. It sets R8, R9 and R10 while starting
+effects on them, violating rule 1(a) (6.4).
 
-- 7.3 read "`timer` and `place`, each `true` or `false`: bits 6 and 5 of
-  the row's control column where the row sets it", which pairs the two
-  names with the two bits by word order alone, and 7.5's one example has
-  both bits at 1. Rows 34 and 42 of `four-timers` have one bit each, and
-  a reader that paired them the other way writes both entries
-  differently. The clause names bit 6 as `timer` and bit 5 as `place`.
-- 7.2 reads `rows` as C times R integers and left the stride to 3.1.2,
-  so a reader that lays the payload out as adjoining bytes matches the
-  sentence and reads `voices` source 2 wrong. The clause names the
-  stride.
-- 7.4 read that a reader writes the error line "to another, which the
-  host names", where the host of this exercise names one stream. The
-  clause reads that the stream with the record on it has 0 bytes, and
-  the line goes to another.
+**5.9** The reader applied all eight rules and all three corrections
+from 5.8. Trying each alternative changed these line counts.
 
-Two more places changed. 6.4's reckoning of a digidrum's end row reads
-the count C where YMXS's 6.4 reads counted(C), which is 256 for a count
-of 0 (1.9.1): the two documents parted on that count, and the reckoning
-of both trees read C. The clause and the two trees read counted(C) now,
-and `ConversionTest` reads a count of 0 as 256 frames' worth. The fix
-moves what a structure written by hand reckons and leaves the corpus as
-it was: over its 543 dumps every start has a count of 1 to 255, measured
-through `ym-to-ymxs`. 3.3.4's
-condition on the table's variant names DTX's SPEC.md 2.3 for the header
-the three conditions of that kind read.
+| Interpretation changed | Lines |
+|---|---:|
+| Bit 7 in a full-byte column | 10,966 |
+| Effects in `e` | 4,150 |
+| Marking bit on an unset column | 1,741 |
+| Each of five other cases | 2 to 8 |
 
-The run also found row 30 of `four-timers`, the repeat row, setting R8,
-R9 and R10 while starting effects on those three registers, which rule
-1(a) forbids and 6.4 reports. The row is the tune's, as its early marker
-is; section 6 of this document and `TASK.md` 4 name both now.
+Five edits put rules at the point of use.
 
-**5.9** The implementer ran each alternative interpretation over
-the kit and compared records. Changed lines numbered 10,966 for bit
-7 of a full-byte column, 4,150 for the effects in `e`, 1,741 for a
-marking bit on an unset column and 2 to 8 for each of the other five
-cases. The reader applied all eight rules and all three corrections
-from 5.8.
-
-Five places changed, all where a rule is away from the clause that
-needs it:
-
-- 7.4 read that a reader "writes the record to a stream writes 0 bytes to
-  it and that line to another", which leaves open which stream has the
-  record. A reader writes the record to one stream, which has the record
-  alone on it, and reports the line on another.
-- 3.3.4 reports the first condition present "in the order of the table",
-  where five of its conditions read a source number N and the sweep over
-  N was left open. The clause reads ascending N.
-- 7.3 named the effects of `e` by a count column "other than 0" where 1.1
-  defines when a row sets a column, and the two pick the same effects
-  through 1.1.3. The clause reads the four columns the row sets.
-- 4.5 read that the wrap preserves "kept values", which 4.1 step 4 names
-  and 7.3 reports. The clause names the four.
-- 7.3 has a register an effect runs on in `w` where the row sets its
-  column, which rule 1(a) tells a writer to leave unset: a Note reads
-  that a reader reports the row it reads, and row 30 of `four-timers` is
-  one.
+- 7.4 reserves one stream for the record alone.
+- 3.3.4 checks errors in table order, ascending N in the five
+  conditions involving a source number.
+- 7.3 selects `e` by the four column set conditions, equivalent to
+  the earlier nonzero count test under 1.1 and 1.1.3.
+- 4.5 lists all four values preserved at wrap (4.1 step 4, 7.3).
+- 7.3 includes an active effect's register in `w` if the row sets
+  it, even in violation of rule 1(a) as in `four-timers` row 30.
 
 **5.10** The 254-line reader passed. A second checker based on
 tables 1.1.2, 1.1.3, 1.9.1 and 7.3 agreed on every entry.

@@ -17,7 +17,9 @@ The linker includes code according to the effects in the set.
 The design below records the original 32 cores of issue #329. Read
 the counts and assembly listings in that context.
 
-## The player today
+<a id="the-player-today"></a>
+
+## Player sizes before linking
 
 `68k/YMXR.S` assembles all handlers for four effects. These sizes in bytes
 come from rmac's plain and lookup listings.
@@ -138,10 +140,10 @@ combinations within each subtune.
 | `countedthree` | 128 | in `several` | counted, three columns |
 | `synced` | 406 | in `several` | two columns on a target of a sync, at every shape (SPEC.md 5.1) |
 
-Sizes are in bytes, of the plain core. An effect's block is its frame
-code but for the two starts, 436 to 456 bytes, its general handler, 68,
-and its timer code, which sizes.md lists with the pieces of `effects`;
-`several` is 1,374 bytes of routines and 128 of tables.
+In the plain core each effect needs 436 to 456 bytes of frame code
+(excluding square and one-row starts), a 68-byte general handler and
+[timer code](sizes.md). `several` adds 1,374 bytes of routines and
+128 of tables.
 
 | lookup kind | an instance | init's loop | a source of the kind, mapped to a target |
 |---|---|---|---|
@@ -156,76 +158,65 @@ and its timer code, which sizes.md lists with the pieces of `effects`;
 | `lg` | 120 | 100 | counted, three columns, `setBuzzer` |
 | `lh` | 120 | 100 | counted, three columns, another target |
 
-Sizes are in bytes, of the core with the lookup in and without the
-deferred start. A gap is 0 to 255 bytes. A square and a source of one
-row keep their entries in their handler, and run no lookup instance.
+Lookup sizes are in bytes without deferred starts. Gaps span 0 to 255
+bytes.
+Squares and one-row sources store entries in the handler.
 
-A song's lookup instances are read from its rows as a player reads
-them: each effect's target, its mapping and the sources it runs, row by
-row, and past the last row from the repeat row again until the four
-effects' state at the repeat row is one they have had there before. A
-deferred start on a running timer adds its source to the ones a remap
-reaches.
+**Find the lookup instances.** Follow playback from row 0. Track each
+effect's target, mapping and possible sources. On a running timer add
+the deferred source to the set a remap can reach. At each wrap resume
+at the repeat row. Stop when the combined state of all four effects
+recurs there.
 
-The rest is in every linked player: the SNDH core's entries, init and
-`YMXR_stop` but for their work for the effects, `YMXR_play`, the frame's
-register steps and its tables, the mask words and the parked place, and
-in a core with the lookup the effects' references and the table of the
-kinds' descriptors, `ymxr_kindof` and `ymxr_runrow`, which a start and a
-recut under a cut read. A source of one column that is none of the
-shapes above runs the general handler. The frame reaches an effect's
-handler of a kind on a start on that effect of a source of that kind
-alone. Init writes the branch that picks a start's shape from the shapes
-of every source of the tune, and a start of a source of several columns
-or a counted source calls the routines of `several`. A path to a block
-the song does not need is a path no row of the song runs.
+**Common code.** Always include the SNDH entries, init and `YMXR_stop`
+outside effect processing, `YMXR_play`, register steps and tables, mask
+words and parked place. Lookup cores also retain effect references,
+kind descriptors, `ymxr_kindof` and `ymxr_runrow` for starts and recuts.
+
+Init selects start branches from the source shapes in each tune. Only
+a start of the corresponding kind on that effect reaches a specialised
+handler. Counted and multi-column starts call `several`. Other
+one-column sources use the general handler.
 
 ### Pieces
 
-A block is one or more pieces: runs of bytes of the core, each between
-the labels `ymxr_p_<piece>` and `ymxr_e_<piece>`, which the macros
-`PIECE` and `ENDPIECE` of `68k/player/pieces.S` define. A piece is named
-for its block and numbered within it: `square_1` is init's loop over the
-squares, `square_2` the four squares. Neither macro writes a byte, so the
-core a release ships is the same with the pieces marked.
+A block groups byte ranges called *pieces*. In `68k/player/pieces.S`,
+`PIECE` and `ENDPIECE` define `ymxr_p_<piece>` and `ymxr_e_<piece>`
+without emitting bytes. Number pieces within a block. For example,
+`square_1` links squares at init and `square_2` contains four squares.
 
-Init links each handler kind in a loop over its four handlers, and each
-loop is a piece of the kind's block. The handlers of one kind are one
-after the other, all of one size, so the handlers a player keeps are too:
-the loop walks the four effects, and links a handler and steps past it
-where the effect's bit in the kind's mask, `ymxr_k_square` for the
-square, is set. The start of several columns and the deferred start read
-an effect's handler out of a table of the kind's four, `ymxr_at_two` for
-two columns, each entry the handler's distance from the table, which the
-link moves as it leaves handlers out. The level drop of a tick that nests
-is written in the loop of each kind it is in: the general handler, the
-square and the one-row source. The word is written into all four
-effects' handlers, since a timer the tune does not run is left
-unclaimed and its handlers do not run.
+**Handler layout.** Each kind has a separate init loop and consecutive
+equal-sized handlers. Visit the four effects. Link and advance one
+handler only for a set mask bit (`ymxr_k_square` for squares). Deferred
+and multi-column starts read a four-entry table (`ymxr_at_two` for
+two columns). Each entry is relative to the table and changes when
+handlers are omitted.
 
-Each effect's frame code is pieces, one after another: the head,
-`effect0_1` for effect 0, up to the branch that tells the two shapes
-apart; the start of a square, `square0_3`, a piece of the effect's
-square's block; the start of a source of one row, `one0_3`, of the
-effect's one-row source's block; in a core with the lookup, the paths
-that read the cut column, `cut0_1`, a piece of the effect's cut block,
-and the start through a transformation and the remap, `map0_1`; in a
-core with the deferred start, the paths that arm and read a pending
-start, `defer0_1`; and the rest, `effect0_5`. The head, the rest and the
-general handler are pieces of the effect's block, and an effect's frame
-code falls through to the next one the player has. The last path of the
-cut's piece, a start, falls through into the remap's piece.
+For nested ticks the general, square and one-row loops patch the level
+drop in all four handlers. Unclaimed timers never run those handlers.
 
-Init writes the branches of every effect out of one effect's distances,
-since one macro lays the four out. A distance from a site in the head to
-a target past it is the distance to the head's end and from the first
-byte of the target's piece, which a link keeps as they are, and init
-adds the bytes from the head's end to that piece in the effect:
-`ymxr_resets` lists them an effect, to the one-row source's start, the
-cut's piece, the remap's, the deferred start's and the rest, words the
-link moves as it leaves a piece out. The branch that tells the shapes
-apart is a word, `bne.w`, as it reaches the one-row source's start past
-the square's.
+**Frame order for effect 0.** The head, remainder and general handler
+belong to `effect0`. Other effects use the same macro.
+
+| Piece | Path |
+|---|---|
+| `effect0_1` | Head through the shape branch |
+| `square0_3` | Square start |
+| `one0_3` | One-row start |
+| `cut0_1` | Read cut column in lookup core |
+| `map0_1` | Mapped start and remap in lookup core |
+| `defer0_1` | Arm or read pending start in deferred core |
+| `effect0_5` | Remainder |
+
+The last start path in `cut0_1` falls through to `map0_1`. Each effect
+falls through to the next retained effect.
+
+Init derives all four branch displacements from one layout. Add the
+distance to the head's end, the linked distance to the destination
+piece and the offset within it. Only the middle term changes. Per
+effect, `ymxr_resets` stores that term for the one-row start, cut,
+remap, deferred start and remainder. Use `bne.w` to reach the one-row
+start across the square start.
 
 The linker sets one bit per retained effect in each mask word. Init
 selects a path only if both the tune condition and the effect bit match.
@@ -236,39 +227,35 @@ selects a path only if both the tune condition and the effect bit match.
 | Cut | `ymxr_k_cut` | Version 11 | Use the uncut head branch and place reset |
 | Deferred start | `ymxr_k_defer` | Defers a start | No pending start |
 
-A tune can use a feature on just one effect. Other effects keep the
-identity mapping if their rows omit the mapping column. A start is pending
-only on an effect with a deferred start.
+Effects without mapping columns retain identity. Only effects with
+deferred starts can have a pending start. `cut_1` contains the cut
+routines. After a start or recut under a cut, remap uses `cut_2` and
+arming a deferred start uses `cut_3`.
 
-`cut_1` contains the cut routines. After a start or recut under a cut,
-remap uses `cut_2` and arming a deferred start uses `cut_3`.
+| Piece | Contents |
+|---|---|
+| `lookup_1` | Mapped start and remap up to `cut_2` |
+| `lookup_2` | Remap after `cut_2` |
+| `lookup_3` | Page routines except `ymxr_runrow` |
+| `lookup_4` | Init page fill after the transformation block test |
+| `lookup_5` | Fill error return (-1) and list entry read |
+| `lookup_6` | Lookup kind loop routines |
+| `lookup_7` | Fill kind table without pages |
 
-The lookup's routines and tables are the pieces `lookup_1` to
-`lookup_7`: the start through a transformation and the remap up to
-`cut_2`, the remap past it, the page routines but for `ymxr_runrow`,
-init's fill of the pages past its test of the transformation block, the
-fill's return of -1 and its read of a list's entry, the routines of the
-lookup kinds' loops, and the table of a fill kind without pages. In a
-core with the deferred start, `ymxr_rehook`, which a deferred start
-runs, is between the second piece and the third. Init calls the fill for
-every tune, and the fill returns at its test where the bound tune has no
-transformation block, as a tune of version 11 that maps no value has
-none (BINARIES.md 1.2).
+Deferred cores place `ymxr_rehook` between `lookup_2` and `lookup_3`.
+Init calls fill for every tune. Without a transformation block, as in
+version 11 without mappings, fill returns at the test (BINARIES.md 1.2).
 
-A core with the deferred start has a second bank of handlers, BANK bytes
-past the first, the same handlers in the same order (deferred.S). Each
-handler of the second bank is a piece of its twin's block, marked by
-`PIECE2`, which names the twin: a link leaves both out or keeps both,
-so the banks keep one layout, and BANK, a difference of two labels,
-moves by the bytes the first bank loses. Each effect's installer is a
-piece of the effect's deferred start's block. Init writes each effect's
-read sites, the branch at its head and its place's reset out of three
-tables, which list all four effects. The word `ymxr_k_effect` has a bit
-an effect the player has, all four in a core as carried, and init
-leaves the entries of an effect whose bit is clear as they are
-(`ymxr_kept` in `68k/player/init.S`). The branch at the head of an
-effect a tune does not run reaches the next effect the tune runs, or
-the register steps past the last.
+**Handler banks.** In `deferred.S`, `PIECE2` pairs each handler with
+its twin in the first bank. Keep or omit both. The banks retain the
+same order and layout. Their separation BANK decreases by the bytes
+removed from the first bank. Each installer belongs to its effect's
+deferred start block.
+
+Init patches read sites, head branches and place resets from three
+four-effect tables. `ymxr_kept` in `68k/player/init.S` skips entries
+with a clear `ymxr_k_effect` bit. The full core sets all four. An
+unused effect branches to the next active effect or the register steps.
 
 **Lookup alignment.** Each effect has a reference that fixes the offset of
 its page reads modulo 256 (BINARIES.md 5.6). For each retained instance
@@ -324,11 +311,9 @@ release, as in the default core of release 0.26.0.
 
 ## The library
 
-The library of a core is the core as carried and a table of its pieces
-and fields, `<core>.pieces` beside it in `go/binaries/data`. The build
-cuts it from the assembly of each of the 32 cores as it assembles them.
-
-The table is text, a line each:
+For each of the original 32 cores the build stored the full binary
+and a `<core>.pieces` text file in `go/binaries/data`. Each line is
+one record.
 
 ```
 piece square_1 1172 1208
@@ -367,95 +352,64 @@ with the same coefficient, write the first and last names separated by
 `..`, followed by c. For each omitted piece of L bytes, add `-c × L` to
 the field.
 
-The build cuts the table with pads. It assembles the core once with the
-pieces marked, reads each piece's labels from rmac's listing, and then
-assembles the core once for each piece with `-dYMXR_PAD_<piece>=1`, where
-`ENDPIECE` writes YMXR_PADSIZE zero bytes past the piece's last byte. A
-pad of P moves every label past the piece's end P bytes on, so a value
-that refers across the end moves by c times P. Two pads define each field:
+**Finding fields.** Assemble the marked core and read the piece
+labels from rmac's listing. Reassemble for each piece with
+`-dYMXR_PAD_<piece>=1`. At `ENDPIECE` insert P = `YMXR_PADSIZE`
+zero bytes. Later labels move by P and crossing fields by c × P.
 
-- with a pad of 2, every byte that moves belongs to a field;
-- with a pad of 256, the high byte of a word field moves, and a byte
-  field moves by 0;
-- the field moves by c times 2 and by c times 256 exactly.
+| Core | Pads in bytes | Field detection |
+|---|---|---|
+| Without lookup | 2 and 256 | Changed bytes at 2 locate fields. At 256 a word's high byte changes and a byte field stays constant. |
+| With lookup | 256 and 512 | Gaps keep their lengths. The changed high byte locates a word at an even offset. |
 
-A value the source means as a size, such as `TW2_SIZE`, the bytes of a
-handler of two columns, is a difference of two labels in one piece: one
-measured from the first handler to the second would move when the first
-is left out, as a distance does. The sizes in `68k/player/handlers.S` are
-measured to the end of the first handler's piece.
+Both changes must equal c × P. Beyond 32 KB compare words modulo 2^16.
+Padding can exceed signed range before linking removes pieces. A
+256-byte pad cannot detect a byte-sized label difference. The source
+uses none. A short branch across such a pad fails assembly or field
+detection. All 32 tables contain only word fields.
 
-A piece of the second bank is padded with its twin, both at once, since
-a pad past one alone breaks the layout the assembly checks: the field
-moves by c times 2 for the two together, and the table records c under
-the twin of the first bank. A link leaves the two out together, and
-the two are one length, so a field moves by c times that length.
-
-A core with the lookup is padded 256 and 512 bytes, which leave each
-gap's length as it is: a field moves by c times 256 and c times 512, and
-is a word at an even offset, its high byte the byte that moves. A field
-of a core past 32 KB is read modulo 2^16: a pad moves its value past the
-range of a signed word, and a link that leaves pieces out moves it back.
-A byte field across a pad of 256 would move by 0: the source has no byte
-that is a difference of two labels, and a branch of a byte's
-displacement across the pad is out of its reach, an error of the
-assembly or of the cut.
-
-The cut fails where a padded core is not P bytes longer, which a branch
-whose size rmac picks by its distance makes, or where a byte moves that
-no field of the two pads explains. The source then names the branch's
-size. The 32 tables of this version have word fields alone.
+- Measure sizes such as `TW2_SIZE` in `68k/player/handlers.S` from the
+  first handler to its piece end. Measuring to the next handler would
+  change the size when the first is omitted.
+- Pad both twins together to preserve the bank layout. Record their
+  combined coefficient under the first twin. Equal lengths and joint
+  removal make one adjustment sufficient.
+- Reject unexpected size changes or bytes unexplained by both pads.
+  Specify branch sizes explicitly if rmac changes one with distance.
 
 ## The link
 
-The link reads the core of the song's switches, its table and the blocks
-the song needs. It writes the core's bytes in order with every piece of a
-block the song does not need left out and each gap it keeps at the
-length its align line sets, moves each field in the bytes it keeps by -c
-times the bytes each piece it refers across loses, writes each mask with
-the blocks it keeps, and writes the table of each zero line with 0 for
-each block it leaves out.
+Select the core and table for the requested switches. Keep pieces of
+required blocks in core order. Define a piece's loss as original size
+minus linked size. A gap can grow, making its loss negative. Subtract
+all preceding losses to locate any retained byte.
 
-The link sets the gaps in the core's order: a gap's length is the
-distance, modulo 256, from the gap's first byte in the linked core to
-the byte its align line names there, less B, where the linked offset of
-a byte is its offset less the bytes each piece before it loses. A gap
-loses its length in the core less its length linked, which can be less
-than 0. A piece of the second bank loses what its twin loses, and the
-link fails where it does not.
+**Place gaps.** In order, use the linked offsets to set each retained
+gap's length to `(A + N - B - gap start) mod 256`. Reject unequal losses
+between twins. Try two layouts and keep the shorter, first on a tie.
 
-The link sets the gaps twice, and keeps the setting with fewer bytes,
-the first on a tie:
+1. Use the original reference N for each effect.
+2. At the first retained gap for each W, choose N for zero gap. If
+   already used, advance by 2 modulo 256 until free. For W without a
+   retained gap start at the original N and resolve collisions likewise.
 
-1. on each effect's reference as the core has it, N of each align line;
-2. on each effect's reference picked at the first gap of a W the link
-   keeps, in the core's order: the N that gap is 0 bytes for, or the
-   first 2 bytes on from it, modulo 256, that no reference picked
-   before is on. A W of no gap the link keeps is the core's N, or the
-   first 2 bytes on from it that no reference picked is on.
+Write the chosen N at each W. Page placement requires four distinct
+references modulo 256 (BINARIES.md 5.6).
 
-The link writes each W with the N of the setting it keeps. The four
-references are on four offsets modulo 256, as the page area places the
-effects' pages by them (BINARIES.md 5.6).
+**Patch retained fields.** Subtract c × loss for each crossed piece.
+Reject values outside the field's range. Skip fields in omitted pieces.
+Update masks and apply `zero` records.
 
-Pieces leave and none moves, so a field refers to the same label it did.
-A field for a label in a piece left out keeps the label's distance from
-the piece's first byte, counted from the next byte the link keeps. That
-byte can be the label of a handler the link keeps, so the table of the
-handlers of a target of a sync, which a start compares the running
-handler with, has a zero line: the entry of a handler left out is the
-table's first byte, apart from every handler. The link fails where a
-value no longer fits its field. A field in a piece left out is left out
-with it.
+A label in an omitted piece retains its offset from the piece start,
+now the next retained byte. This can alias a retained handler. For
+sync targets a start compares the running handler with table entries.
+Zero omitted entries so they point to the table itself.
 
-The descriptor of BINARIES.md 2.2 is in the first 40 bytes, before every
-piece, and a linked core is read as the core it was linked from: the
-flags word is the core's, and init measures the reach from the first
-handler kept, the head of a handler of a target of a sync where the link
-keeps one, to the last. In a core with the lookup the word at 26, the
-offset of the first handler kept, is a field, which the link moves. The
-page area follows the linked core (BINARIES.md 3.1), and a writer
-measures it against the linked core.
+**Descriptor.** Keep the original flags in the first 40 bytes before
+all pieces (BINARIES.md 2.2). Init measures reach from the first
+retained handler (a sync handler head if present) to the last. For
+lookup cores adjust the first handler offset at 26. Size and place
+the page area immediately after the linked core (BINARIES.md 3.1).
 
 ## Figures
 

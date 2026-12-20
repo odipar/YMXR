@@ -1,41 +1,28 @@
 # Claims and restores
 
-A claim assigns a timer to the tune. A restore returns it to the
-host with the settings saved at the claim. Use them to share a timer
-during playback. For example, return Timer C to the operating system's
-200 Hz clock between drum passages.
+Use claims to share a timer during playback. For example, restore
+Timer C to the operating system's 200 Hz clock between drum passages.
 
 ## 1. Why
 
-Before YMXS 0.14.0, tunes reserved timers from initialisation to stop.
-The [lazy core](lazy.md) of YMXR 0.26.0 claimed each timer one call
-before first use. Reading ahead cost 100 cycles plus 82 to 106 per
-unclaimed effect and required 32 additional SNDH cores.
-
-A [claim list](SPEC.md#36-the-claim-list) records the changes in the
-tune file. The player processes entries at the end of a call. It can
-return a timer before the tune ends and claim it again later.
+Before YMXS 0.14.0, tunes reserved timers from init to stop. YMXR
+0.26.0 added 32 [lazy cores](lazy.md) to claim timers one call before
+first use. Look-ahead cost 100 cycles plus 82 to 106 per unclaimed
+effect. A [claim list](SPEC.md#36-the-claim-list) replaces look-ahead
+and allows repeated claims and restores.
 
 ## 2. Terms
 
-| YMXS row N | Timer ownership | YMXR operation |
-|---|---|---|
-| Claim | Tune from frame N | Keep the host settings, then claim the timer |
-| Restore | Host after frame N | Stop the effect and restore the host settings |
-
-A timer is *explicit* if any row claims or restores it. Other timers
-of the tune are *implicit*. The player releases implicit timers at
-stop (SPEC.md 2.3.3). See [binary layouts](BINARIES.md) for the host
-interface and [tools](tools.md) for automatic claims.
-
----
+An *explicit* timer has a claim or restore on at least one row.
+The player reserves *implicit* timers from init to stop (SPEC.md
+2.3.3). See [binary layouts](BINARIES.md) for the host interface
+and [tools](tools.md) for automatic claims.
 
 ## 3. YMXS
 
 ### 3.1 The structure
 
-A row has two more fields, the timers it claims and the timers it
-restores:
+Rows add two sets.
 
 ```java
 record Row(Map<Register, Integer> registers,
@@ -44,46 +31,37 @@ record Row(Map<Register, Integer> registers,
            Set<Timer> claims, Set<Timer> restores) { }
 ```
 
-Claims and restores are separate from `operations`. A row can claim and
-start a timer or stop and restore it while still using one operation per
-timer (SPEC.md 1.6).
-
-Include every timer with a `Start`, claim or restore (YMXS, SPEC.md 1.10).
+A row can claim and start a timer or stop and restore it with one
+`operations` entry (SPEC.md 1.6). Include every timer with a `Start`,
+claim or restore (YMXS, SPEC.md 1.10).
 
 ### 3.2 When a timer changes hands
 
-1. Before frame N, save the host settings and claim the timer. For
-   row 0 do this before playback. Otherwise wait until the last write
-   of frame N - 1. The timer begins stopped with its kept values intact.
-2. While claimed, route ticks to the tune. A claim and restore on
-   the same row reserve the timer for just that frame.
-3. To restore at row N, stop the timer after the last write of frame N
-   and before frame N + 1. Discard any pending start and restore the
-   saved host settings. Retain the tune's kept values for a later claim.
+| YMXS row N | When | Action |
+|---|---|---|
+| Claim | Before playback for row 0, otherwise after the last write of frame N - 1 | Save host settings. Assign the stopped timer to the tune. |
+| Restore | After the last write of frame N, before frame N + 1 | Stop the effect, discard pending starts and restore host settings. |
 
-Repeat these operations on every loop. The host handler runs at its
-original rate outside the claimed interval. Implicit timers remain
-claimed from initialisation until stop. YMXS, SPEC.md 3.3.6 and 8.4
-leave the MC68901 register sequence to the player.
+Keep tune values across both changes. Repeat on each loop. Ticks go
+to the tune while claimed and to the host at its original rate
+otherwise. Claim and restore together reserve just one frame. YMXS,
+SPEC.md 3.3.6 and 8.4 leave MC68901 sequencing to the player.
 
-### 3.3 Errors of the structure
+### 3.3 Ownership errors
 
-Start with every explicit timer assigned to the host. Check each row after
-its sync lengths, in timer order A to D. Under `Timer X: `, check the
-claim, operation and restore in that order. Reject a second claim, a
-host-owned timer's `Start`, `Change` or `Stop`, or a second restore.
-
-After the rows, check that each owner at the end matches the owner before
-the repeat row. This covers both possible mismatches in one pass. See
-[YMXS errors](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md) 1.11
+Explicit timers start with the host. After each row's sync lengths,
+check A to D. Under `Timer X: ` check claim, operation, then restore.
+Reject double claims, host-owned `Start`, `Change` or `Stop`, and
+double restores. At end compare each owner with the owner before the
+repeat row to catch either mismatch in one pass. See [YMXS
+errors](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md) 1.11
 and 1.12 for all seven diagnostics.
 
-### 3.4 The rules
+### 3.4 Restore and Stop
 
-An effect still runs during step 4 writes on its restore row. Restore
-stops it one step later and cancels pending starts. A `Stop` before the
-next `Start` then violates rule 3(c), like a second stop (YMXS, SPEC.md
-6.2 and 6.3).
+The effect still runs during step 4 writes. Restore stops it in the
+next step. A `Stop` before the next `Start` violates rule 3(c) like
+a second stop (YMXS, SPEC.md 6.2 and 6.3).
 
 ### 3.5 Forms and records
 
@@ -96,27 +74,24 @@ timers and reject the new columns.
 | CSV (csv.md 3) | After `stop` for explicit timers | `claim` and `restore` use 1 or blank. |
 | Record (SPEC.md 7.4) | After `lengths` | `claims` and `restores` list timer letters. Omit empty arrays. |
 
-### 3.6 What building it changes in YMXS
+### 3.6 Implementations
 
-Both Java and Go check, read, write and record ownership. The conformance
-tune exercises the first pass and wrap. See YMXS SPEC.md 1.1, 1.6 and 1.10
-for fields, 3.3.6, 4.1, 4.2 and 4.7 for playback, and 8.4 for player
-choices.
+Java and Go validate, read, write and record ownership. The kit tests
+first pass and wrap. See YMXS SPEC.md 1.1, 1.6 and 1.10 for fields,
+3.3.6, 4.1, 4.2 and 4.7 for playback, 8.4 for player choices.
 
 ## 4. YMXR
 
 ### 4.1 The claim list
 
-Use version 16 for a claim list. With only implicit timers, select
-the version by the columns. The long at offset 24 locates the list
-(SPEC.md 3.6.1). A bound tune stores it after the source index and
-sets bit 5 of byte 10 (BINARIES.md 1.1).
+Claim lists require version 16. For implicit timers alone, columns
+determine the version. The long at offset 24 locates the list
+(SPEC.md 3.6.1). Binding places it after the source index and sets
+byte 10 bit 5 (BINARIES.md 1.1).
 
-Write the entry count, the claims at init byte and a zero byte.
-Each six-byte entry records the row, effect and operation (0 for a
-claim, 1 for a restore). Sort by row, then restores before claims,
-then effect 0 to 3. Perform the entries at the end of the listed
-row's call.
+Write entry count, initial claim mask byte and zero byte. Each
+six-byte entry contains row, effect and operation (0 claim, 1 restore).
+Sort by row, restores before claims, then effect 0 to 3.
 
 | YMXS | YMXR entry |
 |---|---|
@@ -125,27 +100,22 @@ row's call.
 | Claim at repeat row RR | Also claim after the last call before each loop. |
 | Restore at row N | Restore after call N. |
 
-Processing entries after the last write preserves default write timing
-([Timing](lazy.md#timing)).
-
 ### 4.2 The player
 
-- **Init.** Claim used implicit timers (SPEC.md 4.1 step 6). Save and
-  claim the explicit timers listed at init. Select masks make host timers
-  appear stopped. For an empty list a 10-cycle branch skips the
-  comparison.
-- **Call end.** After the last write, compare the current row with the
-  next entry. Process matching entries at level 7. Save before claiming.
-  On restore, stop and cancel pending starts (SPEC.md 4.8). Update all
-  four masks once.
+- **Init.** Claim used implicit timers (SPEC.md 4.1 step 6) and
+  explicit timers in the initial mask. Select masks make host timers
+  appear stopped. Empty lists skip comparison via a 10-cycle branch.
+- **Call end.** After the last write compare the row with the next entry.
+  Process each match at level 7, saving before claim and cancelling
+  pending starts on restore (4.8). Then update all four masks once.
 - **Wrap.** Resume at the first entry at or after RR.
-- **Stop.** Release implicit timers (4.7 step 1) and restore any explicit
-  timers still claimed.
+- **Stop.** Release implicit timers (4.7 step 1) and restore remaining
+  explicit timers.
 
-In `68k/player/ticks.S`, claims use `KEEP` and restores use `RESTORE` and
-`UNHOOK`.
+`68k/player/ticks.S` uses `KEEP` for claims, `RESTORE` and `UNHOOK`
+for restores.
 
-### 4.3 The tools fill in
+### 4.3 Automatic entries
 
 `ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` preserve explicit
 entries. For versions 9 to 16, `ymxr-bind`, `ymxr-sndh` and `ymxr-prg` can
@@ -159,33 +129,34 @@ rules](tools.md#4-the-packers-flags-the-padding-and-the-fill) 4.8.
 
 ### 4.4 The cores
 
-All cores read claim lists. This removes the 32 separate lazy cores of
-release 0.26.0 and brings the SNDH total back to 32.
+Claim lists replaced the 32 separate lazy cores of 0.26.0, returning
+the SNDH total to 32 at the time. All [current
+cores](BINARIES.md#2-the-sndh-core) support lists.
 
-| Tune feature | Blocks included by the linker (LINKER.md) |
+| Within one tune | Linked blocks (LINKER.md) |
 |---|---|
 | Claim list | `claims` for list routines and timer table masks |
-| Effect in the list | Corresponding claim and restore block (`claim0` to `claim3`) |
-| Same tune also syncs a voice | `claimsync` for sync test masks |
-| Same tune also copies from frame | `claimcopysync` for copy sync test masks |
+| Effect in list | Corresponding claim and restore block (`claim0` to `claim3`) |
+| List and voice sync | `claimsync` for sync test masks |
+| Claim list, voice sync and copy from frame on a lookup core | `claimcopysync` for copy sync test masks |
 
-A linked set with only implicit timers runs the default code. With
-`-carried`, all pieces remain and init skips the comparison for an empty
-list. See performance.md, A cut, for block sizes and BINARIES.md 5.2 for
-the workspace.
+Implicit-only sets link default code. `-carried` retains all pieces.
+See [block sizes](performance.md#a-cut) and BINARIES.md 5.2 for workspace.
 
-### 4.5 What it costs
+### 4.5 Costs
 
-[Claim list measurements](performance.md#the-claim-list) cover the empty branch, pending comparison, entry calls, claims, restores, mask writes and level 7 windows. Other ticks wait through these windows. With `-lazy`, the comparison replaces look-ahead reads.
+[Measurements](performance.md#the-claim-list) cover empty lists,
+pending comparisons, entry calls, claims, restores, mask writes and
+level 7 intervals. Other ticks wait through these intervals. Changes
+share a call only by writer choice or when every call in the idle
+interval already has an entry.
 
-Changes share a call only when the writer groups them or every call in the
-idle interval already has an entry.
+### 4.6 Timing
 
-### 4.6 What stays the same
-
-Frame write cycles and tick handlers stay unchanged. As in 0.26.0, sync
-uses five writes at level 7 and starts find a stopped timer. Copy from
-frame and sync tests use the select masks.
+Processing entries after writes preserves [frame timing](lazy.md#timing)
+and tick handlers. As in 0.26.0, sync uses five writes at level 7 and
+starts find a stopped timer. Copy from frame and sync tests use select
+masks.
 
 ### 4.7 What the host sees
 

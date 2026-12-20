@@ -54,8 +54,7 @@ Costs are in 68000 cycles unless labelled otherwise.
 
 ## The play call
 
-One wrap per `ym/test` tune without waits (tools.md 17). Play includes DTX
-advance.
+One wrap per `ym/test` tune, including DTX advance. No waits (tools.md 17).
 
 | tune | frames | on average | at most | the advance on average | in the costliest frame |
 |---|---|---|---|---|---|
@@ -73,8 +72,8 @@ advance.
 
 ### DTX advance
 
-At unit 2 a refill covers thirty rows in fifteen two-byte units (tools.md
-4). Constants use immediates without rings or refills.
+At unit 2, fifteen two-byte units cover thirty rows per refill (tools.md
+4). Constants use immediates and skip rings and refills.
 
 | Refill work | Cycles |
 |---|---:|
@@ -94,9 +93,9 @@ two loops fit the ring.
 | Circus Attractions 2 | 4 |
 | Turrican 2 - world completed 1 | 2 |
 
-At sixty bytes (two periods), every other refill resets the pointer by N.
-Each frame of Circus Attractions 2 ends its first refill at the ring
-boundary.
+A sixty-byte ring spans two periods. Every other refill resets the
+pointer by N. In Circus Attractions 2 the first refill of every frame
+ends at the boundary.
 
 | Short run | Frames | Cycles outside decoder |
 |---|---|---|
@@ -112,9 +111,9 @@ wrapped addresses (`source_wrapped`) and splits crossing copies.
 | Across ring start | 516 | 182 |
 | Unit 1 | 576 | - |
 
-Fit decoder cycles against operations by least squares over all refills.
-Fixed costs dominate short refills. The endpoint estimate uses tunes
-reaching ten operations or more.
+Least squares fits decoder cycles to operation counts over all refills.
+Fixed costs dominate short refills. Endpoint estimates use tunes
+reaching at least ten operations.
 
 | Across tunes | Low | High |
 |---|---|---|
@@ -144,14 +143,13 @@ at this unit (DBA 4 peaked at 7,248). All fit at unit 2.
 
 ### Frame procedure
 
-Subtract mean advance from mean play to get the [frame procedure
-range](plan.md). It covers entry, exit, fourteen register tests, writes
-and effects.
+Mean play less mean advance is the [frame procedure](plan.md) cost
+(entry, exit, fourteen register tests, writes and effects).
 
-- Skip unused effects. Two nops replace the jump for used effects. Test
-  three set bits together. If clear, read only the count.
-- Test tone and envelope bytes before companion bits. Form selects only
-  for writes.
+- Skip unused effects. For used effects replace the jump with two nops.
+  Test three set bits together. If clear, read only the count.
+- Test tone and envelope bytes before companion bits. Form selects
+  only for writes.
 - Init inserts constants inline (8 cycles against 12 via row pointer).
 
 Peaks usually fall within a few hundred cycles of the busiest refill.
@@ -182,10 +180,10 @@ Same method, unit 2 and a 960-byte ring per column in 0.4.22.
 | Turrican 2 - world completed 1 | 1606 | 1412 | 4060 | 4122 |
 | capture | 1414 | 1296 | 3422 | 3586 |
 
-Mean increases were 5 cycles on Synergy Credits, 34 on Digidrum preempt
-and 49 on Circus Attractions 2. Peaks rose by 10 to 1,316 cycles on eight
-tunes and fell by 22 to 156 on three. The previous narrowest margin was
-1,562 cycles.
+Mean increases (cycles) were 5 on Synergy Credits, 34 on Digidrum
+preempt and 49 on Circus Attractions 2. Peaks rose by 10 to 1,316 on
+eight tunes and fell by 22 to 156 on three. Previous minimum margin
+was 1,562 cycles.
 
 State includes rings (BINARIES.md 1).
 
@@ -205,10 +203,10 @@ State includes rings (BINARIES.md 1).
 | Turrican 2 - world completed 1 | 4084 | 30312 | 2792 | 1848 | -87% |
 | capture | 4328 | 30312 | 3368 | 1940 | -85% |
 
-Replacing thirty 960-byte rings with 60 to 240 bytes per live column
-limits back references (tools.md 4.2). Four bound tunes grew by up to
-4,408 bytes. In a separate DBA 5 comparison, switching from `-m960` to 240
-bytes increased tune size from 13,720 to 19,340 bytes and cut state from
+Shorter rings limit back references (tools.md 4.2). Replacing thirty
+960-byte rings with 60 to 240 bytes per live column added up to 4,408
+bytes on four tunes. Separately, reducing DBA 5 from `-m960` to 240
+bytes raised tune size from 13,720 to 19,340 bytes and cut state from
 17,800 to 5,560.
 
 </details>
@@ -228,8 +226,8 @@ Default binaries are unchanged.
 | Both together | Frame load |
 | Overlapping tick colours | Nested ticks |
 
-Each handler XORs its colour at entry and again before end of interrupt to
-restore the background.
+Handlers XOR their colour at entry and again before end of interrupt
+to restore the background.
 
 | Effect | On black | On a white desktop |
 |---|---|---|
@@ -252,9 +250,9 @@ and `rte` but exclude the colour change.
 |---|---|---|---|
 | `-onlybars` | 404 | 4,134 | 18 |
 
-Ticks extend the bar. Shorten it by the estimated CPU share, S / 4,096 for
-S turns of 32 cycles at 50 Hz. Scale by 50/R at rate R. At a tenth of a
-frame, the share error affects at most 3% of the bar.
+To compensate for ticks during the bar, shorten it by the estimated
+CPU share. For S turns of 32 cycles at 50 Hz use S / 4,096. Scale by
+50/R at rate R. At a tenth of a frame the error is at most 3% of the bar.
 
 - Count play-once sources from row 0 even after a later start.
 - Count through the last row despite early markers.
@@ -298,8 +296,8 @@ Timer C runs the stub unless claimed. Timer D then branches to C's handler
 (BINARIES.md 4.10). Hatari sampled several thousand ticks per rate
 (`test_ymxr.py -clock`).
 
-Multiply ticks per second by cycles with entry. Add register save and
-restore once per row. Play is separate.
+Clock cost is ticks per second times cycles including entry, plus one
+register save and restore per row. Count play separately.
 
 | Clock | CPU cycles/s | Save and restore | Handler without row (OS dependent) |
 |---|---|---|---|
@@ -391,8 +389,7 @@ bits against R6.2. YMXR forms a select only on writes.
 
 ## A tick
 
-Handler counts exclude 44 cycles for interrupt entry and 20 for
-`rte`. For the full cost including waits see
+Add 44 cycles for interrupt entry and 20 for `rte`. For waits see
 [ST cycles](#the-cycles-of-a-tick-on-the-st).
 
 | tick | cycles |
@@ -408,13 +405,13 @@ Handler counts exclude 44 cycles for interrupt entry and 20 for
 | a square's two rows, one effect | 72 |
 | a source of one row, one effect | 48 |
 
-The default build uses PC-relative addressing.
-With the interrupt's entry and its `rte`, a tick is 160 cycles: 12% of an
-8 MHz 68000 at a digidrum's 6,000 ticks a second, and 51% at 25,600.
+With default PC-relative addressing, a one-column step including entry
+and `rte` costs 160 cycles (multiple effects). At 8 MHz a digidrum uses
+12% of the 68000 at 6,000 ticks per second and 51% at 25,600.
 
-`SQUARE` (68k/player/ticks.S) alternates two immediate rows repeating to
-row 0 by their difference. See [handler costs with entry and
-return](plan.md#what-a-samples-tick-costs).
+`SQUARE` (68k/player/ticks.S) alternates two immediate values by their
+difference, repeating from row 0. See [full handler
+costs](plan.md#what-a-samples-tick-costs).
 
 | Square ticks | Ticks/frame | Saved cycles/frame |
 |---|---|---|
@@ -434,33 +431,33 @@ Hosts without either requirement can use `YMXR_NEST=0` and `YMXR_AEOI=1`
 | a square's two rows, no place stepped | 80 | 48 |
 | a source of one row, no place stepped | 56 | 24 |
 
-**Lean handlers.** Omitting both operations saves 32 cycles on the
-three paths that write a row (24 for one effect) and 16 on the two
-that end a source. The upper bounds per frame are 941 cycles on
-Synergy Credits, 595 on DBA 2, 485 on DBA 5 and 295 on Turrican -
-world 4-3. Use the switches together. Automatic end of interrupt
-clears the in-service bit, leaving only the interrupt level to block
-lower timers. The player claims the vector register at init and
-restores it at stop.
+**Lean handlers.** Omitting both operations saves 32 cycles on three
+write paths (24 for one effect) and 16 on two end paths. Maximum
+savings per frame are 941 cycles on Synergy Credits, 595 on DBA 2, 485
+on DBA 5 and 295 on Turrican - world 4-3. Use both switches together.
+Automatic end of interrupt clears the in-service bit. Only the level
+then blocks lower timers. Init claims the vector register, stop restores it.
 
-**Write order.** In Hatari all four cores produced the same 15,022
-writes per run over 900 frames of Synergy Credits from the first
-write. Values and order matched within each register, including the
-two driven by timers. Across registers, 10 to 18 writes changed order.
-A toggle across a frame boundary lengthens one half-wave and shortens
-the next. `ym/writes.py` reports a one-write difference.
+**Write order.** In Hatari each of four cores made 15,022 writes in
+900 Synergy Credits frames from first write. Per-register sequences
+matched, including both registers driven by timers. Across registers,
+10 to 18 writes changed order. A toggle crossing a frame boundary
+lengthens one half-wave and shortens the next. `ym/writes.py` reports
+a one-write difference.
 
 **Nesting.** For one effect, two nops replace the 16-cycle level drop,
 saving 8 per write tick. Marker paths are unchanged.
 
-**Buffered deferred starts.** `PASSEND` (68k/player/ticks.S) drops the
-level after chip writes, before increment and end of interrupt. One effect
-uses nops. The in-service bit masks this and lower timers.
+**Buffered deferred starts.** `PASSEND` (68k/player/ticks.S) lowers
+the level between chip writes and the increment, before end of
+interrupt. One effect uses nops. The in-service bit blocks this timer
+and lower ones.
 
-Arming reads only the effect's pass count. Deferred tunes count passes,
-restricted to effects with deferred starts in linked cores (LINKER.md).
-Otherwise init inserts `bra.s` to skip the drop and increment, including
-square and copy from frame increments.
+Arming reads only the effect's pass count. Deferred tunes count
+passes for all effects in carried cores. Linked cores count only
+those with deferred starts (LINKER.md). Otherwise init inserts
+`bra.s` to skip the drop and increment, including square and copy
+from frame increments.
 
 | Extra cycles over unbuffered | Skip count | Count passes |
 |---|---|---|
@@ -474,31 +471,32 @@ square and copy from frame increments.
 | Pass end with one effect counting | 38 |
 | Clear count on deferred start | 20 |
 
-**Start costs.** Patching two square values and their difference adds
-3 to 22 cycles per frame against 343 to 500 saved on ticks. Other
-sources add 2 to 4 cycles for the vector write.
+**Start costs.** Patching two square values and their difference
+costs 3 to 22 cycles per frame and saves 343 to 500 on ticks.
+Other sources add 2 to 4 cycles for the vector write.
 
 **One-row loops.** `ONEROW` (68k/player/ticks.S) writes an immediate
-marker at row 0 (SPEC.md 3.2). It costs 48 cycles with one effect and 56
-with more against 82. On `retune`, a 383 Hz buzzer at 7.7 ticks per frame
-saves 506 cycles against 1,379 for play. Only the built tune and kit cover
-this case, absent from all 83 corpus tunes with sources.
+marker at row 0 (SPEC.md 3.2). Cost falls from 82 cycles to 48 with
+one effect or 56 with more. On `retune`, a 383 Hz buzzer at 7.7 ticks
+per frame saves 506 cycles against 1,379 for play. Only the built tune
+and kit cover this case. All 83 corpus tunes with sources lack it.
 
 **Handler selection.** Starts patch the target from the effect record.
-Testing three shapes costs 16 cycles. Init selects a direct branch for a
-single special shape (square or one-row). Two retained-place tests cost 3
-cycles per frame on DBA 2 and DBA 5, 5 on Synergy Credits and 8 on peaks
-of the latter two. SNDH grew 400 bytes from 4,200 to 4,600.
+Testing three shapes costs 16 cycles. For one special shape (square
+or one-row), init selects a direct branch. Two retained-place tests
+cost 3 cycles per frame on DBA 2 and DBA 5, 5 on Synergy Credits and
+8 on peaks of the latter two. SNDH grew 400 bytes from 4,200 to 4,600.
 
-**Workspace.** Init stores the first row and loop cell as two longs
-(eight bytes per source). Reading them costs 48 cycles against 100
-for index and header lookup. Savings per frame were 38 on Synergy
-Credits, 22 on DBA 2 and 21 on DBA 5, with 60 to 94 saved on peaks.
+**Workspace.** Init caches first row and loop cell in two longs
+(eight bytes per source). Lookup falls from 100 cycles via index and
+header to 48. Savings per frame were 38 on Synergy Credits, 22 on
+DBA 2 and 21 on DBA 5, with 60 to 94 saved on peaks.
+
 Seven bits allow 127 sources. A second table of equal size stores loop
-cells and strides for multiple columns. Effect records grew from 8
-to 20 bytes, the last 4 for row count. `YMXR_FIXED` grew from 56 to
-2,136 bytes. Deferred starts use the final 44 bytes of a 64-byte
-record and raise `YMXR_FIXED` to 2,312.
+cells and strides for multiple columns. Effect records grew from 8 to
+20 bytes (last 4 for row count), `YMXR_FIXED` from 56 to 2,136 bytes.
+Deferred starts use the last 44 bytes of a 64-byte record, raising
+`YMXR_FIXED` to 2,312.
 
 </details>
 
@@ -507,11 +505,10 @@ record and raise `YMXR_FIXED` to 2,312.
 
 ## A tick through a transformation
 
-`YMXR_MAP=1` enables lookup and version 10 playback (BINARIES.md 2.1).
-Identity uses ordinary handlers. `TICKL` and `TICKWL`
-(68k/player/lookup_ticks.S) write the source key into the low displacement
-byte of `move.b page(pc),$FFFF8802.w`. The high byte selects a page after
-the core (BINARIES.md 5.6).
+`YMXR_MAP=1` enables lookup and version 10 (BINARIES.md 2.1). Identity
+uses ordinary handlers. `TICKL` and `TICKWL` (68k/player/lookup_ticks.S)
+patch the low displacement byte of `move.b page(pc),$FFFF8802.w` with
+the source key. The high byte selects a page after the core (5.6).
 
 **General handler.** Last column includes row write and advance with
 multiple effects.
@@ -563,20 +560,19 @@ TICKL).
 |---|---|---|---|---|
 | Absolute | 28 | 20 | 4 | 24 |
 
-The default and lean builds spend the full overhead on the key write.
-
-Mapping order leaves costs unchanged on two columns (`setToneX`,
-`setEnvelope` last, `setNoiseX` first), three (`setBuzzer` last,
-`setVoiceX` middle) and counted pairs. Mapped squares and one-row sources
-use immediate values at identity cost.
+In default and lean builds the key write accounts for all overhead.
+Column order leaves costs unchanged for pairs (`setToneX`, `setEnvelope`
+last, `setNoiseX` first), triples (`setBuzzer` last, `setVoiceX` middle)
+and counted pairs. Mapped squares and one-row sources use immediates
+at identity cost.
 
 ## A remap at the frame
 
 Starts and remaps prepare lookups at the effect step (SPEC.md 1.10.2).
-Init fills listed pages and indexes them by effect, fill kind and
-transformation (one byte each, BINARIES.md 5.6). Copy missing pages with
-interrupts enabled. Patch operands and vector at level 7
-(68k/player/lookup_start.S to lookup_kinds.S).
+Init fills pages indexed by effect, fill kind and transformation (one
+byte each, BINARIES.md 5.6). Copy missing pages with interrupts enabled.
+Patch operands and vector at level 7 (68k/player/lookup_start.S to
+lookup_kinds.S).
 
 **Lookup cache.** Init stores three table addresses and a fallback page at
 the end of the effect record.
@@ -591,12 +587,13 @@ the end of the effect record.
   write, first fallback page and two padding bytes for long alignment.
 - Bank byte before these fields for deferred starts.
 
-A handler change or pending start clears validity. Between transformations
-check validity and timer before switching pages. Other remaps resolve the
-running kind and instance and update the cache on switching to lookup.
+Changing handler or scheduling a start invalidates the cache. Between
+transformations check validity and timer before switching pages. Other
+remaps resolve running kind and instance and update the cache on entry
+to lookup.
 
-Marked one-column starts use fixed offsets and constants for instance,
-first fallback page byte and vector. Other kinds index descriptor,
+For instance, first fallback page byte and vector, marked one-column
+starts use fixed offsets and constants. Other kinds index descriptor,
 instance and page-byte tables.
 
 **One effect.** Count remaps through the final branch and starts
@@ -656,10 +653,10 @@ identity moves registers, loop cells and places between handlers.
 | the same | 10 | 308 |
 | a counted source on `setR7`: entry k at k + 192, bits 7 and 6 set | 64 | 916 |
 
-**Volume change.** Without lookup, start an equal-length copy at the
-running row. These spans use a marked column, running timer and clear
-control bits 6 and 5. Deferred starts read the handler through the vector.
-Remap uses a prefilled page. Count to the rate.
+**Volume change.** Compare an equal-length copy starting at the running
+row with a prefilled remap. Count to the rate on a marked column with
+timer running and control bits 6 and 5 clear. Deferred starts read the
+handler through the vector.
 
 | Start point | Copy | Deferred copy | Remap | Saving vs copy |
 |---|---|---|---|---|
@@ -678,11 +675,11 @@ column, count starts through return and remaps through the final branch.
 | a start at row 0 | 16 | 1368 | 374 | 994 |
 | the same | 32 | 1632 | 638 | 994 |
 
-Copy cost matches init for the same entry count and form. Subtract it to
-isolate routine cost.
+Subtract init copy cost for the same entry count and form to isolate
+routine cost.
 
-**Identity on a lookup core.** Default build, version 9 fixtures. Ticks
-retain ordinary handlers.
+**Identity on a lookup core.** Default build, version 9 fixtures,
+ordinary tick handlers.
 
 | a path of the frame | cycles more |
 |---|---|

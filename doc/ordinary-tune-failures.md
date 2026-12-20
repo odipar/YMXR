@@ -21,125 +21,101 @@ blank means no retest after 0.40.0.
 
 ## A counted sample stops after one tick
 
-A 50 Hz tune plays a mapped 8-bit sample on R8 at 25,600 ticks per second.
-The YMXS checker accepts it. A 65,536-row sample starts with volume
-writes 8, 9, 10, 11. Add one sample row and the first four calls to the
-timer vector write 8, 8, 8, 8. The sample stops after the first write
-and the vector serves the parked value on later calls. Hatari also
-recorded one R8 write for the failing size using the linked PRG at
-9,600 ticks per second. The control played consecutive sample rows.
+At 50 Hz a mapped 8-bit sample drives R8 at 25,600 ticks per second.
+YMXS 0.11.0 accepts all three sizes. The absolute player in 0.14.0
+uses a 16-bit remaining count in [init.S](../68k/player/init.S).
+The [lookup handler](../68k/player/lookup_ticks.S) decrements it
+each tick.
 
-The absolute player stores the number of rows left as a 16-bit value.
-The count of 65,536 rolls through zero for a full pass, but the count of
-65,537 becomes 1. The lookup handler decrements that word on each tick.
-See the counted source setup in [init.S](../68k/player/init.S) and the
-counted lookup handlers in [lookup_ticks.S](../68k/player/lookup_ticks.S).
+| Rows | First four vector calls | Count at start |
+|---:|---|---|
+| 65,535 | 8, 9, 10, 11 (0.20.0) | 65,535 |
+| 65,536 | 8, 9, 10, 11 | 0, wraps for a full pass |
+| 65,537 | 8, 8, 8, 8 | 1, then parked after one write |
 
-**At 0.20.0.** Since 0.17.0 the converter reports the sample (SPEC.md
-8.8): `ymxs-to-sndh` exits 1 in Go and Java with `the source Sample
-fills its byte and has 65537 rows, and such a source is 65535 rows at
-most`. It exits 1 the same way on the 65,536-row sample, which 0.14.0
-played, and the 65,535-row sample starts with volume writes 8, 9, 10,
-11. The YMXS 0.11.0 checker accepts all three sizes.
+In Hatari at 9,600 ticks per second the linked PRG wrote R8 once
+for the failing size. The control played consecutive rows.
 
-**Open.** Playback of a counted source of more than 65,535 rows.
-Chunked playback, below, is one way.
+Since 0.17.0, Go and Java `ymxs-to-sndh` exit 1 above 65,535 rows
+(SPEC.md 8.8). For example, `the source Sample fills its byte and has
+65537 rows, and such a source is 65535 rows at most`. Playback of
+longer sources remains open. See
+[chunking](#chunked-playback-for-long-sources).
 
 ## A two-column source reads its first column twice
 
-The source of a `setToneA` effect has a low and a high byte per row.
-The YMXS checker and YMXR exporter accept both sizes below. These are
-the first four register pairs written by the absolute player.
+YMXS and the original exporter accept both `setToneA` sources.
+The absolute player writes low and high bytes to R0 and R1.
 
 | Source rows | R0 and R1 pairs |
 |---:|---|
 | 65,534 | (200, 4), (201, 5), (202, 6), (203, 7) |
 | 65,535 | (200, 200), (200, 200), (200, 200), (200, 200) |
 
-Each DTX1 column is padded to a word. The stride of a 65,535-row column
-is 65,536, which becomes zero when written to the 16-bit stride field
-in [init.S](../68k/player/init.S). The slot setup uses the zero stride
-for the second column in [start.S](../68k/player/start.S). It also reads
-the marker from the wrong column. Hatari recorded one R1 write of
-200 in the linked PRG. The shorter control started with 4, 5, 6, 7.
+Word padding increases the 65,535-row DTX1 stride to 65,536.
+The 16-bit field in [init.S](../68k/player/init.S) truncates it to
+zero. [start.S](../68k/player/start.S) reads the first column twice,
+including the wrong marker. Hatari recorded one R1 write of 200 in
+the linked PRG. The control began with 4, 5, 6, 7.
 
-**At 0.20.0.** Since 0.17.0 the converter reports the 65,535-row source
-(SPEC.md 8.8): `ymxs-to-sndh` exits 1 in Go and Java with `the source
-Sample has 2 columns and 65535 rows, and such a source is 65534 rows at
-most`. The 65,534-row source writes (200, 4), (201, 5), (202, 6),
-(203, 7). The YMXS 0.11.0 checker accepts both sizes.
+YMXS 0.11.0 accepts both. Since 0.17.0 the shorter source plays as
+above. For the longer one both `ymxs-to-sndh` implementations exit 1
+(SPEC.md 8.8) with `the source Sample has 2 columns and 65535 rows,
+and such a source is 65534 rows at most`.
 
-**Open.** Playback of a source of two or three columns of more than
-65,534 rows: keep the full column offsets through init and the start
-routines, or play the source in chunks.
+For two or three columns above 65,534 rows, preserve full offsets
+through init and start or split the source.
 
 ## Chunked playback for long sources
 
-As another way to support long sources, YMXR could split any sample or
-wavetable of one, two, or three columns at whole-row boundaries. Size
-each chunk to fit the handler's row counter and padded column stride.
-Keep one logical source so the columns advance together and loop
-points, position resets, and remaps use the original row numbers.
-
-At a chunk boundary, the timer handler would switch the row addresses
-so the next tick reads the next row at the same rate. The timer keeps
-running through the switch. Sources that fit in one chunk could use the
-existing handler. Check playback across chunk boundaries, including
-loops, position resets, and remaps.
+**Proposal.** Split one-, two- or three-column samples and wavetables
+at row boundaries within both count and padded stride limits. Advance
+all columns together. At each boundary switch addresses for the next
+tick without stopping the timer or changing rate. Keep one logical
+source. Test loops, position resets and remaps across boundaries using
+original row numbers. Retain the current handler for one chunk.
 
 ## A UTF-8 signature blocks ordinary file imports
 
-An unchanged tune is accepted by the Go and Java tools. Add a UTF-8
-byte order mark at the start of its CSV and both versions of
-`ymxs-csv-to-json` exit 1 with `a row before any table opens`. The
-same prefix on JSON causes `ymxs-check` and `ymxs-to-prg` to exit 1
-with a JSON syntax error. This is a file interoperability case.
+Unmarked files worked in both languages. Through 0.20.0, a leading
+UTF-8 byte order mark caused exit 1.
 
-**At 0.20.0.** The same. Both versions of `ymxs-csv-to-json` exit 1
-with `a row before any table opens`, `ymxs-check` and `ymxs-to-prg`
-exit 1 with a JSON syntax error in Go and Java, and so do the Go
-`ymxs-to-sndh` and `ymxs-to-ymxr`.
+| Input | Commands | Error |
+|---|---|---|
+| CSV | `ymxs-csv-to-json` | `a row before any table opens` |
+| JSON | `ymxs-check`, `ymxs-to-prg` | JSON syntax error |
+| JSON, Go at 0.20.0 | `ymxs-to-sndh`, `ymxs-to-ymxr` | JSON syntax error |
 
-**After 0.40.0.** Fixed. The tools read their input through YMXS 0.14.1,
-whose readers skip one byte order mark at the start of a CSV or a JSON
-file. The four calls of the reproduction exit 0 in Go and Java. A CSV
-file that LibreOffice saved failed for another reason: it fills each line
-with commas to the length of the longest, so `### multi` is saved as
-`### multi,,,,,,`. YMXS 0.14.1 reads such a file, and carriage returns at
-the ends of its lines. `ParityTest` runs a marked JSON file through six
-tools, and a CSV file with the mark, the commas and the carriage returns
-through `ymxs-csv-to-json`.
+**After 0.40.0.** YMXS 0.14.1 skips one initial mark in either form.
+All four [reproduction calls](#reproduce-the-utf-8-signature) exit 0
+in Go and Java. LibreOffice also pads lines to the longest row,
+turning `### multi` into `### multi,,,,,,`. CSV now accepts that padding
+and trailing carriage returns. `ParityTest` covers all three together
+in `ymxs-csv-to-json` and marked JSON in six tools.
 
 ## A PRG row limit restarts at each subtune
 
-Export two four-row tunes that each play once with `ymxs-to-prg -r8`.
-Hatari plays both tunes and then repeats them past the limit. Over the
-250-VBL run, the 50/50 Hz set wrote 120 tune rows, and the 50/60 Hz
-set wrote 126. With `-r3` or `-r4`, both sets stopped after the requested
-number of rows in the first subtune. Go and Java emitted identical
-programs, and 0.13.0 reproduced the same output bytes.
+In [the PRG shell](../68k/YMXR_prg.S), automatic advance called
+`start`, resetting `rows_left` on every subtune. A
+[`-rROWS` limit](tools.md#13-ymxr-prg) longer than each subtune
+never expired.
 
-In the program of 0.20.0, [YMXR_prg.S](../68k/YMXR_prg.S), automatic
-advance calls `start`, which resets `rows_left` to the original limit. The
-limit therefore never reaches zero where every subtune ends before it. The
-tool documents `-rROWS` as the number of rows the program plays in
-[tools.md, section 13](tools.md#13-ymxr-prg).
+Export two four-row tunes that play once with `ymxs-to-prg -r8`.
+Go and Java produced identical bytes, also reproduced by 0.13.0.
 
-**At 0.20.0.** The same. In a 375-VBL run whose first row plays at
-VBL 239, the 50/50 Hz set writes 110 tune rows and the 50/60 Hz set
-120. With `-r3` and `-r4` both sets stop after the requested number of
-rows.
+| Hatari run at `-r8` | Rows at 50/50 Hz | Rows at 50/60 Hz |
+|---|---:|---:|
+| Original, 250 VBLs | 120 | 126 |
+| 0.20.0, 375 VBLs, first row at VBL 239 | 110 | 120 |
+| After 0.40.0 | 8 | 8 |
 
-**After 0.40.0.** Fixed. The program counts down one limit over the whole
-run, and leaves the call that marks a subtune's end out of it. Both sets
-write the eight rows at `-r8` and end. `test_ymxr.py -onlyprogram` runs
-two four-row subtunes at 50/50 and 50/60 Hz, with limits before, at and
-past the end of each subtune.
+With `-r3` or `-r4` both sets stopped at the limit in the first
+subtune. After 0.40.0 one counter spans the run and skips end calls.
+`test_ymxr.py -onlyprogram` checks limits before, at and beyond both
+subtune ends at both rate pairs.
 
-To reproduce, create the two versions of the set and open the PRGs in
-Hatari. The first tune writes R0 values 64 through 67 and the second
-writes 96 through 99. Both programs should end after one pass through
-those eight values.
+Open the PRGs below in Hatari. Expect one pass through R0 values
+64 to 67, then 96 to 99.
 
 ~~~sh
 work=$(mktemp -d)
@@ -164,84 +140,55 @@ printf '%s\n' "$work"
 
 ## A title can hide the subtune names
 
-A set with the titles `HDNS Intro` and `Outro` exports with both names
-in the SNDH `!#SN` table. The standalone program in Hatari lists
-`HDNS Intro` for both subtunes. The same set with `Intro` or
-`XHDNS Intro` as its first title lists `Outro` correctly.
+Through 0.20.0 the SNDH `!#SN` table contains both names, but the
+PRG `names` routine scans even offsets for `!#SN` and `HDNS`. At
+offset 20, `HDNS Intro` ends the search. Hatari lists the file title
+twice. With `Intro` or `XHDNS Intro`, the second title is `Outro`.
 
-The `names` routine of 0.20.0 in [YMXR_prg.S](../68k/YMXR_prg.S) checks
-every even offset for `!#SN` and `HDNS`. The first title starts at offset
-20, so the letters `HDNS` there end the search. The fallback uses the file
-title for every subtune.
-
-**At 0.20.0.** The same. The program lists `HDNS Intro` for both
-subtunes. With `XHDNS Intro` or `Intro` as the first title it lists
-`Outro` second. The first title starts at offset 20.
-
-**After 0.40.0.** Fixed. The program reads the tag block from one tag to
-the next by each tag's length or zero byte, as far as the core. It lists
-`Outro` second in the three sets. `test_ymxr.py -onlyprogram` reads the
-list with `HDNS`, `!#SN`, `FRMS` and `TIME` in titles and composers, at
-even and odd offsets.
+**After 0.40.0.** Walk tags by length or zero terminator up to the
+core. All three sets list `Outro` second. `test_ymxr.py -onlyprogram`
+covers `HDNS`, `!#SN`, `FRMS` and `TIME` at even and odd offsets in
+titles and composers.
 
 ## Automatic advance discards a digit
 
-Start the second cue in a set of twelve 50 Hz cues and press `1` while
-it plays. The player waits 25 rows for a second digit because the set
-includes 10, 11, and 12. If the cue ends after 16 rows, the player
-advances to cues 3 and 4. With the same cue set to repeat, the pause
-ends and the player selects cue 1.
+In a set of twelve 50 Hz cues, press `1` during cue 2. Cues 10, 11
+and 12 require a 25-row wait for another digit. A repeating cue
+allows the wait to finish and selects cue 1.
 
-In the program of 0.20.0, [YMXR_prg.S](../68k/YMXR_prg.S), automatic
-advance calls `start`, which clears both the digit and its timeout. The
-key loop therefore loses the digit before it can select the subtune.
-
-**At 0.20.0.** The same, with the keys sent through Hatari's command
-FIFO. In the set of one-shot cues the player advances from cue 2
-through cues 3 to 12, and the digit is lost. In the repeating set it
-selects cue 1 when the pause ends.
-
-**After 0.40.0.** Fixed. The digit and the time left on its timeout keep
-their values when a tune ends, and a manual selection clears them. In the
-set of one-shot cues the player starts cue 3 and then selects cue 1.
-`test_ymxr.py -onlyprogram` types one digit and a pair over a change of
-cue.
+- Through 0.20.0, ending cue 2 after 16 rows calls `start`, clearing
+  digit and timeout. Playback advances to 3 and 4, continuing through
+  12 in the Hatari FIFO test.
+- After 0.40.0, automatic advance preserves both. Cue 3 starts, then
+  cue 1. Manual selection clears both. `test_ymxr.py -onlyprogram`
+  checks one digit and a pair across a cue change.
 
 ## The number entry timeout depends on the tune rate
 
-In a set of twelve repeating cues, select cue 2 and type `1` and `2`
-180 ms apart. With cue 2 at 50 Hz the player selects cue 12. With cue 2
-at 200 Hz it selects cue 1 and then cue 2. Both cues repeat, so this
-happens during one manual selection.
+In twelve repeating cues, select cue 2 and type `1` and `2` 180 ms
+apart. Through 0.20.0 the key loop waits 25 played rows.
 
-The key loop of 0.20.0 in [YMXR_prg.S](../68k/YMXR_prg.S) waits 25 played
-rows after the first digit. This is 500 ms at 50 Hz and 125 ms at 200 Hz.
+| Cue 2 rate | Old timeout | Old selection | After 0.40.0 |
+|---|---:|---|---|
+| 50 Hz | 500 ms | 12 | 12 |
+| 200 Hz | 125 ms | 1 then 2 | 12 |
 
-**At 0.20.0.** The same: with cue 2 at 50 Hz the player selects cue
-12, and with cue 2 at 200 Hz cue 1 and then cue 2.
-
-**After 0.40.0.** Fixed. The pause is half the rate of the clock the
-program plays from, counted in that clock's ticks, so it is half a second
-at each rate. The player selects cue 12 with cue 2 at 50 Hz and at 200 Hz.
-`test_ymxr.py -onlyprogram` types one digit and a pair at 50, 60 and
-200 Hz.
+The corrected timeout counts half the playback clock rate in ticks,
+always half a second. `test_ymxr.py -onlyprogram` checks single and
+paired digits at 50, 60 and 200 Hz.
 
 ## Reproduce the subtune menu failures
 
-Run with the released YMXR tools on the path. The first group of
-programs shows the titles on startup. For the second group, open each
-program in Hatari, press Right to start cue 2, then immediately press
-`1`. Wait about half a second. The repeating set returns to cue 1 and
-the set of one-shot cues continues to advance.
+Put the affected release on the path. Check titles at startup.
+In Hatari press Right for cue 2 in each of the following tests.
 
-For the timeout, open `LOOP.PRG` and then `FAST.PRG`. In each, use Right
-to select cue 2, then type `1` and `2` about 180 ms apart. `LOOP.PRG`
-selects cue 12. `FAST.PRG` selects cue 1 and then cue 2.
+- Immediately press `1`. After about half a second `LOOP.PRG` returns
+  to cue 1 while `SHORT.PRG` advances.
+- Type `1` and `2` about 180 ms apart. `LOOP.PRG` selects 12.
+  `FAST.PRG` selects 1 then 2.
 
-Headless, Hatari reads the keys from a command FIFO (`--cmd-fifo`):
-`hatari-event keydown 77` and `hatari-event keyup 77` press and release
-Right by its scancode, and `hatari-event keydown 1` the key of the
-character 1.
+For headless Hatari use `--cmd-fifo`. Send `hatari-event keydown 77`
+and `hatari-event keyup 77` for Right, `hatari-event keydown 1` for `1`.
 
 ~~~sh
 work=$(mktemp -d)
@@ -285,80 +232,55 @@ printf '%s\n' "$work"
 
 ## A 50 Hz tune speeds up on a monochrome ST
 
-A 50 Hz tune uses Timer C to play a four-row volume waveform at
-2,560 ticks a second. Its standalone export uses the VBL for tune
-rows because the effect claims Timer C. In Hatari the rows play at
-about 50 Hz with the color monitor and 71.5 Hz with the monochrome
-monitor. The Timer C effect still runs at 2,560 Hz in monochrome.
-The same 50 Hz tune without the effect uses Timer C for its rows
-and plays at 50 Hz on both monitors.
+A four-row volume waveform on Timer C at 2,560 ticks per second
+forces 50 Hz row playback onto the VBL. Through 0.20.0 each refresh
+plays one row. The same assumption affects `-vbl` and 50 Hz `-perf`.
 
-The VBL handler in [YMXR_prg.S](../68k/YMXR_prg.S) plays one row at
-each display refresh. The 50 Hz assumption also affects an explicit
-`-vbl` export and a 50 Hz export with `-perf`.
+| Hatari measurement | Colour | Monochrome |
+|---|---:|---:|
+| Original rows/s with effect | About 50 | 71.5 |
+| Original rows/s without effect (Timer C) | 50 | 50 |
+| 0.20.0 rows/s with effect, 40 rows | 50.2 | 71.5 |
+| 0.20.0 effect ticks/s | 2,562 | 2,559 |
+| 0.20.0 rows/s without effect | 50.0 | 50.0 |
+| After 0.40.0 rows/s with effect | 50 (VBL) | 50 (Timer D) |
 
-**At 0.20.0.** The same. The 40 rows play at 50.2 rows a second with
-the color monitor and 71.5 with the monochrome monitor, and the Timer C
-effect at 2,562 and 2,559 ticks a second. Without the effect the rows
-play at 50.0 rows a second on both.
+Originally the effect still ran at 2,560 Hz in monochrome.
 
-**Proposed fix.** Check the display refresh when the program selects
-the VBL. For fixed-rate playback on a display with a different
-refresh, use a free MFP timer when one is available. Report a rate
-mismatch where VBL timing is required and the requested rate cannot
-be met. Test 50 Hz rows with Timer C in use on both monitor types.
-
-**After 0.40.0.** Fixed. Where the display is other than a colour
-display at 50 Hz, the program plays the rows from Timer C, or from Timer
-D where an effect claims Timer C. With the Timer C effect the rows play
-at 50 rows a second on both monitors in Hatari, from the VBL on the
-color monitor and from Timer D on the monochrome one. A 50 Hz tune whose
-effects claim Timers C and D, an explicit `-vbl` export and one with
-`-perf` print `This tune needs a 50 Hz colour display` on another
-display and end at a key.
+**After 0.40.0.** The proposed refresh check and free timer fallback
+apply outside 50 Hz colour mode. Use Timer C if free, otherwise D.
+If effects claim both, or `-vbl` or `-perf` requires the VBL, print
+`This tune needs a 50 Hz colour display` and exit on a key press.
 
 ## Two fast tone effects can stall an 8 MHz ST
 
-A 50 Hz tune starts two 16-row tone wavetables on Timers A and D.
-Each timer runs at 19,200 Hz. YMXS accepts the tune and reports that
-it satisfies the tune rules. YMXR exports a PRG. On an 8 MHz ST in
-Hatari, the timer handlers write their tone periods throughout the
-run and the first frame never reaches its R6 write. The same PRG at
-16 MHz writes all 20 frame markers and exits. At 8 MHz, reducing
-both timers to 15,360 Hz also lets the program finish.
+YMXS accepts two 16-row tone wavetables on Timers A and D at 50 Hz
+and reports all rules satisfied. YMXR exports both PRGs. A stall
+means tone periods continue but the first frame never writes R6.
+A pass means all 20 markers appear and playback ends.
 
-The two-column handler spends 152 cycles on an ordinary row before
-interrupt entry and return. With those 64 cycles, the two timers
-already require about 8.29 million cycles a second, before loop
-boundaries and frame processing. See [performance.md](performance.md).
-The default PRG export has no check for that combined load.
+| Hatari, 0.14.0 and 0.20.0 | Hz per timer | 8 MHz | 16 MHz |
+|---|---:|---|---|
+| `P32.PRG` | 19,200 | Stall | Pass |
+| `P40.PRG` | 15,360 | Pass | |
+| `P40.json` with `-vbl` | 15,360 | Pass | |
+| `P40.json` with `-perf` | 15,360 | Stall | |
 
-**At 0.20.0.** The same. At 8 MHz `P32.PRG` writes tone periods
-throughout the run and never reaches its first R6 write, and `P40.PRG`
-writes all 20 markers; at 16 MHz `P32.PRG` writes all 20. The tick
-bands of the next section have the widths they had at 0.14.0.
+Tick band widths matched across releases. Each ordinary two-column
+tick costs 152 cycles plus 64 for interrupt entry and return.
+At 19,200 Hz both timers need about 8.29 million cycles/s before
+wraps and frame work. The monitor adds 96 cycles per tick, bringing
+the 15,360 Hz load to about 9.58 million cycles/s.
 
-At 8 MHz the 15,360 Hz control also stalls when exported with
-`-perf`. The plain `-vbl` export writes all 20 markers. The raster
-version keeps writing tone periods but never writes the first frame
-marker. The monitor adds 96 cycles per effect tick, so the two
-handlers and their interrupt overhead require about 9.58 million
-cycles a second at that rate.
+**After 0.40.0.** SNDH and PRG writers
+[warn about the load](tools.md#12-ymxr-sndh) (12.6) but still export
+for faster machines. At 8 MHz the warnings report
+119% for `P32.json` and 110% for `P40.json` with `-perf` only.
+Neither warns with Timer A alone.
 
-At 0.20.0 the `-perf` build of `P40.json` also never reaches its first
-R6 write at 8 MHz, and the `-vbl` build writes all 20 markers.
-
-**After 0.40.0.** Each tool that writes an SNDH file or a PRG warns of
-the load ([tools.md](tools.md) 12.6), and writes the file for a faster
-machine. `P32.json` has the warning at 119% of the cycles of an 8 MHz ST.
-`P40.json` has it with `-perf` alone, at 110%. With Timer A alone both
-export without one. The cycles of each kind of tick on the ST, and the
-stack against the load, are in [performance.md](performance.md).
-
-The player is the same. At such a load the play call never ends, and the
-ticks, which drop the interrupt level, enter one inside another until the
-supervisor stack overflows. A guard in the ticks would cost every tune
-cycles, and a tune at such a load would still stall.
+Playback is unchanged. Ticks lower the interrupt level and nest until
+the supervisor stack overflows. A guard would cost cycles on every
+tune without preventing the stall. See [tick costs](performance.md).
 
 ## Reproduce the timer issues
 
@@ -418,40 +340,29 @@ printf '%s\n' "$work"
 
 ## The yellow raster bar undercounts wide effects
 
-Three 50 Hz tunes each run one looping wavetable on Timer A at 600 Hz.
-They write one, two or three registers per tick. The yellow bars in
-Hatari all average about 1,530 cycles after the first frame. The green
-tick bands average 144, 216 and 280 cycles respectively.
+Three 50 Hz tunes run looping Timer A wavetables at 600 Hz. Through
+0.20.0, [ordinary](../68k/player/ticks.S) and
+[lookup](../68k/player/lookup_ticks.S) handlers charged `PERF_ON`
+regardless of width, about half the plain three-column cost. After
+frame one the original yellow bars averaged about 1,530 cycles.
+Mean green bar lengths matched across releases.
 
-The 68000 instruction counter measured these costs on a tick that
-advances the source. The handler cost excludes interrupt entry and
-return, which the bar also leaves out.
+The 68000 instruction counts cover a tick advancing one row. Handler
+and charged cycles exclude entry and return. Hatari means come from
+[ym/cost.sh](../ym/cost.sh).
 
-| Registers | Plain handler | Raster handler | Cycles charged to the bar |
-|---:|---:|---:|---:|
-| 1 | 88 | 184 | 100 |
-| 2 | 152 | 248 | 100 |
-| 3 | 208 | 304 | 100 |
+| Registers | Plain | Raster | Charged | Green mean | Yellow mean at 0.20.0 |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 88 | 184 | 100 | 144 | 1,536 |
+| 2 | 152 | 248 | 100 | 216 | 1,521 |
+| 3 | 208 | 304 | 100 | 280 | 1,521 |
 
-The wide handlers in [ticks.S](../68k/player/ticks.S) charge the same
-`PERF_ON` value as the one-column handler. The wide lookup handlers in
-[lookup_ticks.S](../68k/player/lookup_ticks.S) do the same. The bar for
-a three-column source charges about half the plain handler's cost.
+**Proposal.** Count by width, lookup and addressing mode in the
+raster build. Check writes, wraps and stops against instruction costs.
 
-**At 0.20.0.** The same. The green tick bands average 144, 216 and 280
-cycles, and the yellow bars 1,536, 1,521 and 1,521, measured with
-[ym/cost.sh](../ym/cost.sh). The handlers of two and three columns in
-both files still charge `PERF_ON`.
-
-**Proposed fix.** Set the raster count for each handler path from its
-measured cost, including source width, lookup and addressing mode.
-Compare the counter with measured instruction cycles for row writes,
-wraps and stops. Keep the cycle counts in the raster build.
-
-**After 0.40.0.** Fixed. Play calculates the next frame's load from each
-running timer's rate and tick cost, then draws the bar
-([load.S](../68k/player/load.S)). The raster build stores the cost in the
-word before each handler. Ticks no longer count cycles.
+**After 0.40.0.** [Play](../68k/player/load.S) estimates the next
+frame from each running timer's rate and the cost word before its
+handler. Ticks no longer count cycles.
 
 | Registers | Cycles for 12 ticks | Hatari bar without an overlapping tick | Mean bar over 1,240 frames |
 |---:|---:|---:|---:|
@@ -469,13 +380,10 @@ Compare the green and yellow spans after the first frame.
 
 ## The raster monitor's cost
 
-This section is information, measured at 0.14.0.
-
-Three songs from `ym/test` ran for 400 rows each in cycle-exact
-Hatari on a PAL 8 MHz ST. Both builds used the VBL. A test stub
-wrote the same palette markers before and after the SNDH play call
-in both runs. The elapsed cycles include the wait for the display
-and any effect interrupts during the call.
+At 0.14.0 each `ym/test` tune ran for 400 rows in cycle-exact
+Hatari on a PAL 8 MHz ST. Both builds used VBL and identical stub
+palette markers around SNDH play. Counts include display wait and
+effect interrupts.
 
 | Tune | Plain cycles | Raster cycles | Extra cycles | Increase |
 |---|---:|---:|---:|---:|
@@ -488,40 +396,28 @@ About 31,900 cycles elapse before the red mark, chiefly while the
 player polls for the display beam. The marks and counter add
 96 cycles per effect tick. With entry and return included, the
 three ticks in the previous section cost 152, 216 and 272 cycles
-without the monitor, so the increases are 63%, 44% and 35%. After 0.40.0
-a tick's colour costs 40 cycles, and the count in the tick is gone: the
-increases are 26%, 19% and 15%.
+without the monitor. The increases are 63%, 44% and 35%. After
+0.40.0 the colour change costs 40 cycles per tick. Removing the tick
+counter reduces the increases to 26%, 19% and 15%.
 
 ## Shift can stay active after playback ends
 
-Press left Shift, start a 40-row PRG from TOS, and release the key
-while the tune plays. In Hatari with EmuTOS, the caller's BIOS
-`Kbshift(-1)` reports left Shift still down after the PRG exits and
-again two seconds later. If the key stays down until the PRG exits,
-releasing it then clears the bit.
+Launch with left Shift down. Release it during the 40-row PRG. TOS
+reads `$2A`. With keyboard interrupts masked, the [PRG](../68k/YMXR_prg.S)
+reads `$AA` directly. The BIOS misses the release.
 
-The trace shows TOS reading the press byte `$2A` and the PRG reading
-the release byte `$AA`. The key loop in
-[YMXR_prg.S](../68k/YMXR_prg.S) reads the keyboard directly with the
-TOS keyboard interrupt masked. The press changes the BIOS modifier
-state and the release never reaches the BIOS handler.
+In Hatari, EmuTOS `Kbshift(-1)` and TOS 2.06 at 0.20.0 still showed
+bit 1 at exit and two seconds later. The ROM header's `os_kbshift`
+locates the byte. Releasing before launch or after exit clears it.
+Control and Alternate also stuck. A letter released during playback
+repeated after exit, 36 characters in two seconds under TOS 1.04 and
+2.06, 46 under EmuTOS.
 
-**At 0.20.0.** The same, in Hatari with TOS 2.06. TOS reads `$2A`, the
-program reads `$AA`, and the shift byte, at the address in the ROM
-header's `os_kbshift`, has bit 1 set after the program exits and two
-seconds later. Where the release comes before the program starts or
-after it exits, TOS clears the bit.
-
-**After 0.40.0.** Fixed. The key loop calls TOS's keyboard routine for
-each byte that arrives, so TOS reads the release, and the loop reads the
-keys pressed from the BIOS ([BINARIES.md](BINARIES.md) 4.6). Before the
-fix Control and Alternate stayed down as Shift did, and a letter key down
-at the start and released during the tune repeated after the program: 36
-characters in two seconds under TOS 1.04 and 2.06, and 46 under EmuTOS.
-Under the same three, both Shift keys, Control and Alternate are now up as
-the program ends, and the repeat of the letter key has ended.
-`test_ymxr.py -onlyprogram` has five keys down at the start, one a run,
-and releases each during the tune and at the end.
+**After 0.40.0.** The loop passes each byte to TOS and reads keys
+from the BIOS ([BINARIES.md](BINARIES.md) 4.6). On all three systems
+both Shift keys, Control and Alternate clear and letter repeat ends
+by exit. `test_ymxr.py -onlyprogram` checks the five keys separately,
+releasing each during playback and at the end.
 
 To reproduce, export a looping 50 Hz tune with `-r40`. From a TOS
 launcher, wait until bit 1 of `Kbshift(-1)` is set, then start the

@@ -1,18 +1,15 @@
 # Lazy claims
 
-**Historical design for release 0.26.0.** The current `-lazy` option
-fills in a [claim list](claims.md) (tools.md 4.8). The references
-below describe the earlier `YMXR_LAZY=1` core.
+**Release 0.26.0.** The `YMXR_LAZY=1` core below predates the
+[claim list](claims.md) now used by `-lazy` (tools.md 4.8).
 
 ## Why
 
-The default core claimed every timer marked in the effects used byte
-at init (SPEC.md 4.1 step 6). That could interrupt the operating
-system's 200 Hz clock on Timer C or the serial clock on Timer D long
-before the first effect.
-
-The lazy core saved and claimed each timer one call before first use.
-It restored the saved settings at stop.
+By default, init claimed all timers in the effects used byte (SPEC.md
+4.1 step 6). This could interrupt Timer C's 200 Hz system clock or
+Timer D's serial clock long before playback needed them. The lazy core
+saved and claimed each timer one call before first use and restored
+it at stop.
 
 ## The switch
 
@@ -24,30 +21,32 @@ It restored the saved settings at stop.
 | descriptor flag | bit 5 of the SNDH core's flags word (BINARIES.md 2.3) |
 | cores | one for each combination of the other switches: 32 SNDH cores become 64 |
 
-`-lazy` combined with `-perf`, `-lean`, `-abs` and tune-selected switches.
+`-lazy` supported `-perf`, `-lean`, `-abs` and tune-selected switches.
 The stub stopped all four timers before init (BINARIES.md 4), so both
-cores played alike. `ymxs-to-prg` accepted the flag for testing on Hatari
-or an ST. `ymxr-prg` kept the input SNDH core.
+cores played alike. `ymxs-to-prg` accepted `-lazy` for Hatari or ST
+testing. `ymxr-prg` retained the input SNDH core.
 
 ## When a timer is claimed
 
-A row *runs* effect i when it sets source, control, mapping or cut, or
-writes a nonzero count byte (SPEC.md 4.1.1). Starts write the select and
-vector, count changes write the data register, stops and resets write the
-select. Remaps and recuts read the select. Target alone leaves the timer
-unchanged (SPEC.md 4.3).
+A row *runs* effect i by setting source, control, mapping or cut, or
+writing a nonzero count byte (SPEC.md 4.1.1). Target alone leaves the
+timer unchanged (4.3).
 
-The lazy core claimed timers in effect order 0 to 3.
+| Operation | Timer access |
+|---|---|
+| Start | Write select and vector |
+| Count change | Write data register |
+| Stop or reset | Write select |
+| Remap or recut | Read select |
 
-1. At init, read row 0 and claim the timers it uses.
-2. After each advance, claim any remaining timers the next row uses.
+Claim in effect order 0 to 3. Init checks row 0. After each advance,
+reread the next row after the last write and claim remaining timers
+it uses. This preserves write times and host access until one frame
+before first use. All running effects have timers by the first wrap
+to RR.
 
-Claims follow the last write, preserving default write times. The host
-retains the timer until one frame before first use.
-
-Until all timers in the effects used byte are claimed, each call rereads
-the next row after the last write. Start with 100 cycles, then add the
-cost for each effect in the core.
+Until all timers in the effects used byte are claimed, each call
+costs 100 extra cycles plus these costs per effect in the core.
 
 | Effect | Extra cycles |
 |---|---:|
@@ -55,35 +54,28 @@ cost for each effect in the core.
 | Unclaimed, row leaves it unchanged | 82 |
 | Same with lookup (also reads mapping and cut) | 106 |
 
-Init patches these reads like the frame reads. A constant or absent column
-uses an immediate operand and saves 4 cycles. In version 9, an unclaimed
-effect with lookup therefore costs 98 cycles when the row leaves it
-unchanged.
-
-Once all used timers are claimed, a 10-cycle branch skips the reads. The
-rig measured a core with all four effects (Tests). A linked core includes
-only the effects used in the set.
-
-The first pass through the rows reaches every row, so by the time a tune
-that repeats reads row RR again, every effect it runs is claimed.
+Init patches these reads like frame reads. Each constant or absent
+column uses an immediate, saving 4 cycles. An unchanged, unclaimed
+effect with lookup thus costs 98 cycles in version 9. After the last
+claim a 10-cycle branch skips the reads. The rig used all four effects
+(Tests). Linking retains only effects used in the set.
 
 ## Before the claim
 
-The host may still run a timer, especially Timer C under TOS. Treat an
-unclaimed select as 0 so sync includes the voice and copy from frame
-skips the inactive record.
+Treat host selects as 0 so sync includes the voice and copy from frame
+skips the inactive record, even with Timer C running under TOS.
 
-- At each subtune init, clear the select masks in `SBUSY` and
-  `ymxr_timers`. Restore them at claim. A zero mask costs the same
-  `and.b` as a live mask. This covers sync and `ymxr_cread` in copy.S.
-- `ymxr_sfirst` compares the vector with a sync handler. A host vector
-  fails the comparison like the default core's initial tick vector.
+- At subtune init clear select masks in `SBUSY` and `ymxr_timers`.
+  Restore at claim. Zero and live masks cost the same `and.b` in
+  sync and `ymxr_cread` (copy.S).
+- `ymxr_sfirst` compares the vector with a sync handler. Host and
+  default initial tick vectors both fail that comparison.
 
 ## The claim
 
-At level 7 read the host vector, control, enable and mask into registers,
-then perform the five default claim writes (SPEC.md 2.3.3). After the
-window save those values to workspace and restore the masks.
+At level 7 read host vector, control, enable and mask into registers,
+then issue the five default claim writes (SPEC.md 2.3.3). Afterwards
+save the values in workspace and restore masks.
 
 | Work | Cycles |
 |---|---:|
@@ -96,26 +88,25 @@ window save those values to workspace and restore the masks.
 | Same with lookup | 490 to 508 |
 | Patch branch on final claim | 30 extra |
 
-A tick due inside the window waits until it ends, once per claimed
-timer. For comparison, a length 16 sync exceeds 1,000 cycles at level 7
-(SPEC.md 1.12.3).
+Ticks wait through one level 7 interval per claim. A length 16
+sync exceeds 1,000 cycles at that level (SPEC.md 1.12.3).
 
-The 44 bytes before the state block include 10 per effect in order
-(vector, control, enable, mask, spare byte and host count word), then
-claimed and remaining effects. Descriptor field 20 includes this
-space (BINARIES.md 2.2, 5.2).
+Descriptor field 20 includes 44 bytes before the state block
+(BINARIES.md 2.2, 5.2). Allocate 10 bytes per effect in order
+(vector, control, enable, mask, spare byte, host count word), then
+claimed and remaining effects.
 
 ## The restore at stop
 
-Replace SPEC.md 4.7 step 1 with the following sequence for each claimed
-effect in order 0 to 3 at level 7.
+In place of SPEC.md 4.7 step 1, process claimed effects 0 to 3
+at level 7.
 
-1. Clear the timer's control nibble and pending bit.
-2. If the host supplied a count from 1 to 256, write it to the stopped
-   timer's data register (256 as 0). This sets both count and reload.
-3. Restore the vector, then enable and mask bits, then control nibble.
+1. Clear control nibble and pending bit.
+2. If supplied, write host count 1 to 256 (256 as 0) to the stopped
+   timer's data register, setting both count and reload.
+3. Restore vector, enable and mask bits, then control nibble.
 
-Clear the claims. Leave other timers unchanged.
+Clear claims. Leave other timers unchanged.
 
 ## What the MFP leaves to the host
 
@@ -134,16 +125,15 @@ Clear the claims. Leave other timers unchanged.
 ## Timing
 
 Tick handlers, periods, frame write times and select read costs match
-the default core. Host interrupts continue until claim. After the last
-frame write, add the reads and any claim costs above, or 10 cycles once
-all timers are claimed.
+the default core. Host interrupts continue until claim. Add reads and
+claims after the last frame write, or 10 cycles after all claims.
 
 ### The square sync
 
-The claim precedes the start by one call. Both cores start a stopped
-timer. In both, the interval from select to write 1 is `SSTART_CYCLES`.
-All five writes run together at level 7, with 2n steps from write 1 to
-write 3. Tick sync uses the same handler. `SBUSY` masks host timers.
+Claim one call before start. Both cores start a stopped timer with
+`SSTART_CYCLES` from select to write 1. All five writes run together
+at level 7 with 2n steps from write 1 to 3. Tick sync uses the same
+handler. `SBUSY` masks host timers.
 
 ## The SNDH core
 

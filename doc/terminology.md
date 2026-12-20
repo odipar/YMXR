@@ -46,67 +46,65 @@ longer period lowers pitch.
     noise clock        = 2,000,000 / (16 x noise period)
     envelope frequency = 2,000,000 / (256 x envelope period)
 
-**1.5 Noise period.** R6, five bits, 0 to 31: the divider of the noise
-generator (1.4). One generator feeds the three voices, which differ in
-volume and mixing alone.
+**1.5 Noise period.** R6 sets the shared noise divider (five bits,
+0 to 31). Only mixing and volume vary by voice.
 
-**1.6 The envelope.** The envelope shape is four bits. Four of the sixteen
-shapes repeat, two sawtooths and two triangles; the other twelve run once
-and stop. Every write to R13 restarts the envelope, the value changed or
-the same (YMXS, SPEC.md 2.5), so a row that leaves the shape as it is
-leaves R13 unwritten, and the set bit of column 13 encodes that (SPEC.md
-1.6).
+**1.6 The envelope.** Of sixteen four-bit shapes, two sawtooths and
+two triangles repeat. The other twelve run once. Every R13 write
+restarts the envelope, even at the same value (YMXS, SPEC.md 2.5).
+Leave column 13 unset to continue the envelope (SPEC.md 1.6).
 
-Note: the divisor of the envelope period is 256, so periods 18 and 17 are
-434 and 460 Hz, about a semitone apart; a sync buzzer (5.4) sets the pitch
-from a timer instead.
+Note: with divisor 256, periods 18 and 17 produce 434 and 460 Hz,
+about a semitone apart. A sync buzzer (5.4) uses timer pitch instead.
 
-**1.7 Voices.** Three **voices**, A, B and C. Each has a **volume**, R8, R9
-or R10, and a **mixing** setting in R7: which of the voice's tone and the
-noise reach it. In a volume register bits 3 to 0 are the level, and bit 4
-set selects the level of the envelope generator instead, the level bits
-then unread (YMXS, SPEC.md 2.3). A set bit among bits 5 to 0 of R7
-silences what it selects (YMXS, SPEC.md 2.4).
+**1.7 Voices.** Each of the three **voices** A, B and C has a
+**volume** register (R8, R9 or R10) and **mixing** bits in R7.
 
-**1.8 The DAC.** The **DAC** is the ladder of output levels, 16 for a
-volume register and 32 for the envelope, close to logarithmic. A sample
-is amplitudes and a volume register is an index into the ladder; a writer
-converts each amplitude to an index (R5.3).
+- Volume bit 4 selects the envelope level, overriding bits 3 to 0
+  (YMXS, SPEC.md 2.3).
+- Each set bit in R7 bits 5 to 0 mutes tone or noise for one voice
+  (YMXS, SPEC.md 2.4).
+
+**1.8 The DAC.** The **DAC** has nearly logarithmic output levels,
+16 for volume registers and 32 for the envelope. Convert each sample
+amplitude to a volume index (R5.3).
 
 ---
 
 ## 2. The timers
 
-**2.1 The MFP.** The **MFP**, the MC68901, has four **timers**, A to D,
-clocked at 2,457,600 a second, unrelated to the YM2149's clock. Effect 0
-runs on Timer A, effect 1 on Timer D, effect 2 on Timer B and effect 3 on
-Timer C (SPEC.md 2.3); a player claims the timers of the effects used at
-init, before the first row is written, and in version 16 an explicit timer
-at init or at the end of a call, as the claim list sets (2.5). Timer C is
-the operating system's 200 Hz clock: a player that claims it stops that
-clock, and the host calls the player from another interrupt (BINARIES.md
-5).
+**2.1 The MFP.** The MC68901 **MFP** clocks four **timers** A to D
+at 2,457,600 Hz independently of the YM2149. Effects 0, 1, 2 and 3
+use A, D, B and C respectively (SPEC.md 2.3). Claim used timers at
+init before the first row, except as scheduled in version 16 (2.5).
+Claiming C stops the operating system's 200 Hz clock. Call the player
+from another interrupt (BINARIES.md 5).
 
-**2.2 The rate.** A timer divides the clock twice: by a **prescaler**, 4,
-10, 16, 50, 64, 100 or 200, then by a **timer count**, 1 to 255, or 0,
-which counts 256. The timer counts the divided clock down from its count
-and raises an interrupt at zero. That interrupt is a tick (4.2), and the
-**rate** of the timer is its ticks a second:
+**2.2 The rate.** Each timer counts down on the clock divided by its
+**prescaler**. At zero it interrupts (one tick, 4.2). The **timer count**
+is 1 to 255, with 0 encoding 256. The **rate** in ticks per second is
 
     rate = 2,457,600 / (prescaler x timer count)
 
-The slowest rate, a count of 0 at a prescaler of 200, is 48 a second; the
-fastest, a count of 1 at a prescaler of 4, is 614,400. A rate above
-125,000 is an error of the structure (YMXS, SPEC.md 3.3.4).
+Hardware ranges from 48 (count 0, prescaler 200) to 614,400 (count 1,
+prescaler 4). YMXS rejects rates above 125,000 (SPEC.md 3.3.4).
 
-**2.3 The two registers.** The **timer control register** of a timer has
-its prescaler select in three bits: 1 for 4, 2 for 10, 3 for 16, 4 for
-50, 5 for 64, 6 for 100, 7 for 200; 0 stops the timer. Timers A and B
-have one each, the select in bits 2 to 0; a player writes bit 3, the mode
-bit, and bits 7 to 4 as 0. Timers C and D share one, C's select in bits 6
-to 4 and D's in bits 2 to 0, and a write for one timer leaves the bits of
-the other as they are. The **timer data register** of a timer is its
-timer count.
+**2.3 The two registers.** The **timer data register** sets the
+count. In the **timer control register**, select 0 stops the timer.
+
+| Select | Prescaler |
+|---:|---:|
+| 1 | 4 |
+| 2 | 10 |
+| 3 | 16 |
+| 4 | 50 |
+| 5 | 64 |
+| 6 | 100 |
+| 7 | 200 |
+
+A and B use separate registers. Set bits 2 to 0 to the select value.
+Clear mode bit 3 and bits 7 to 4. C and D share a register. Write C in
+bits 6 to 4 or D in bits 2 to 0, preserving the other timer's bits.
 
 | timer | control register | data register | vector | enable and mask bit |
 |---|---|---|---|---|
@@ -115,8 +113,8 @@ timer count.
 | C | $FFFA1D, bits 7 to 4 | $FFFA23 | $114 | bit 5 of IERB and IMRB |
 | D | $FFFA1D, bits 3 to 0 | $FFFA25 | $110 | bit 4 of IERB and IMRB |
 
-IERA is $FFFA07 and IERB $FFFA09; the pending register of each is 4
-bytes on, the in-service register 8 and the mask register 12.
+From IERA ($FFFA07) or IERB ($FFFA09), add 4 bytes for pending,
+8 for in-service and 12 for mask.
 
 **2.4 A write to a running timer.** A new count loads at zero on a
 running timer and immediately on a stopped timer. Writing the select
@@ -136,52 +134,44 @@ order.
 | **keeps** | Save the vector, control, enable and mask registers. |
 | **restores** | Stop, write any host count, restore vector, enable, mask and control bits. |
 
-The version 16 **claim list** records initial claims and changes at the
-end of row calls (SPEC.md 3.6).
+The version 16 **claim list** schedules initial claims and changes
+at call end (SPEC.md 3.6).
 
-- **Explicit timer.** The list mentions it. The player saves it before
-  each claim and restores it on request or at stop if still owned by the
-  tune.
-- **Implicit timer.** The tune uses it without a list entry. The player
-  claims it at init and releases it at stop. The host saves and restores
-  it.
+- **Explicit timer.** Listed. Save before each claim and restore
+  as listed or at stop if still claimed.
+- **Implicit timer.** Used but unlisted. Claim at init, release at
+  stop. The host saves and restores settings.
 
-A **fill** adds entries for implicit timers, making them explicit
-(tools.md 4.8). With `-lazy`, a **lazy claim** occurs at the end of a
-call before first use. With `-restoreG`, a stop followed by at least G
-frames before reuse permits a restore. Release 0.26.0 used separate
-cores to claim each timer lazily (lazy.md).
+A **fill** makes implicit timers explicit (tools.md 4.8). With
+`-lazy`, a **lazy claim** occurs at call end before first use.
+`-restoreG` permits restore after a stop with at least G frames
+before reuse. Release 0.26.0 used [separate cores](lazy.md).
 
-Note: YMXS, SPEC.md 8.4 leaves the claim procedure to the
-implementation. YMXR defines it here.
+Note: YMXS, SPEC.md 8.4 leaves this procedure to the implementation.
 
 ---
 
 ## 3. Tables, rows and procedures
 
-**3.1 A table.** A **table** has `R` rows and `C` columns. Each value
-occupies `W` bytes (1, 2 or 4). After the last row, repeat from row `RR`.
-If `RR` equals `R`, play once (DTX, SPEC.md 1). These four values form the
-**metadata**. The DTX variant defines the row layout (R1.2).
+**3.1 A table.** A **table** has four **metadata** fields (DTX,
+SPEC.md 1). `R` counts rows, `C` columns and `W` bytes per value
+(1, 2 or 4). `RR` selects the repeat row or equals `R` for play
+once. The DTX variant defines row layout (R1.2).
 
-**3.2 A row.** A **row** is one step of a table: `C` values, one a
-**column**, each `W` bytes. A table has values alone, and the format
-defines what a column means (R2.1). An **unset row** is a row of the tune's
-table that leaves every column unset: a frame that reads it leaves every
-register as it is and every timer running (SPEC.md 6, rule 6).
+**3.2 A row.** A **row** contains `C` values, one per **column**.
+The enclosing format assigns meaning to each column (R2.1). An
+**unset row** sets no tune column. Registers retain their values
+and running timers continue (SPEC.md 6, rule 6).
 
-**3.3 Yielding.** **Yielding** is reading the rows of a table one at a
-time, in order. A clock keeps a row number in the table: the first
-advance yields row 0, each advance the row after, and the advance after
-row `R` - 1 yields row `RR`, or ends the table where `RR` is `R`. Two
-clocks on one table keep two row numbers, and each moves its number
-alone. A table that repeats has a row after every row. A timer's row
-number in its source is its place, row 0 before the first frame (YMXS,
-SPEC.md 3.4.2; SPEC.md 4.1 step 4).
+**3.3 Yielding.** **Yielding** reads one row per clock advance.
+Each clock tracks its row independently, even on a shared table.
+Start at row 0. After row `R` - 1, end if `RR` equals `R`, otherwise
+continue from `RR` on every wrap. A timer's source row is its place,
+initially row 0 (YMXS, SPEC.md 3.4.2 and SPEC.md 4.1 step 4).
 
-**3.4 A procedure.** A **procedure** writes a row to the chips. A clock
-advances a table one row and calls a procedure with that row. A frame
-(4.1) and a tick (4.2) differ in the table, the clock and the procedure.
+**3.4 A procedure.** On each advance the clock calls a **procedure**
+to write the row to the chips. Frames (4.1) and ticks (4.2) use
+different tables, clocks and procedures.
 
 ---
 
@@ -217,27 +207,25 @@ select a mapping or cut (SPEC.md 1.10, 1.11).
 The **effect rate** is the timer rate (2.2). Control and count set
 it at a start or retune. Leaving both unset preserves the rate.
 
-**5.2 Square wave and SID voice.** A **square wave** is a source of two
-rows, a level and 0, repeating to row 0. A **SID voice** is a square wave
-run on a voice's volume register at a rate in ratio to the note the voice
-plays, so a row sets the rate where the note changes.
+**5.2 Square wave and SID voice.** A **square wave** repeats two
+rows (a level, then 0) from row 0. A **SID voice** drives a volume
+register with this wave at a rate proportional to note
+frequency. Set the rate on each note change.
 
-**5.3 Sample and digidrum.** A **sample** is a recording, one value a
-tick, converted to the levels of the DAC (1.8). A **digidrum** is a sample
-run on a voice's volume register: a source of many rows that plays once,
-at the rate of the recording. Note: the converter of this repository
-closes a drum with a row of level 13 and the marker, so the voice is left
-at 13 when the timer stops.
+**5.3 Sample and digidrum.** A **sample** is a recording converted to
+DAC levels, one per tick (1.8). A **digidrum** plays a multi-row
+sample once on a voice's volume register at the recorded rate.
+Note: the converter ends with a marked row at level 13. The voice
+retains that level when the timer stops.
 
-**5.4 Sync buzzer.** A **sync buzzer** is a source of one row run on
-`setR13`: each tick restarts the envelope (1.6), so the rate of the timer
-is the pitch and the row is the shape.
+**5.4 Sync buzzer.** A **sync buzzer** repeats one `setR13` row.
+Each tick restarts the envelope (1.6). Timer rate sets pitch and
+the row selects shape.
 
-**5.5 The kinds.** The tools report a source as a square, a drum or a
-buzzer (tools.md), the kinds of 5.2 to 5.4, and the converter drops a
-sinus SID, a fourth kind of the dumps, with a note (tools.md). The format
-encodes a source as a table (SPEC.md 2.2), and the kind is outside the
-format: a player reads the table alone.
+**5.5 Source kinds.** Tools report squares, drums and buzzers
+(5.2 to 5.4). The converter reports and drops sinus SID, a fourth
+dump kind (tools.md). Only the source table is encoded and read by
+the player (SPEC.md 2.2).
 
 **5.6 Fade.** A fade changes sample volume through successive lookup
 selections, without restarting the source. For keys 0 to 15, define

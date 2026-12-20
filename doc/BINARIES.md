@@ -535,10 +535,10 @@ Advance writes only workspace and memory a tick can read after a frame
 redirects a handler there. It preserves the chip, MFP, vectors and
 handlers.
 
-For an external *ring* the host supplies slots and a 24-byte header
-from init to exit. Align both to even addresses.
+For an external *ring of slots*, the host supplies the ring and a
+24-byte header from init to exit. Align both to even addresses.
 
-| Offset | Bytes | Header field |
+| offset | bytes | field of the header |
 |---|---|---|
 | 0 | 4 | Ring start address |
 | 4 | 4 | Ring size B in bytes, at least 2 × S |

@@ -6,16 +6,11 @@ prepared frame per interrupt.
 
 ![Move the write index before reading ahead so play can use the completed slot](buffered/ring.svg)
 
-On a frame with claims, the slot code writes the register block before
-the first claim list entry. Play skips the usual block write on return
-(BINARIES.md 2.12).
-
 ## Why
 
-Use the peak play call to budget interrupt time. Advance moves the frame
-procedure and DTX refill into the main loop, increasing total work.
-Compare [both costs](#against-the-core-without-the-ring) before choosing
-a core. BINARIES.md 2.12 defines the layout.
+Budget for peak play time. Moving the frame procedure and DTX refill
+out of the interrupt increases total work. Compare
+[both costs](#against-the-core-without-the-ring).
 
 ## The switch
 
@@ -48,8 +43,7 @@ position, read it here.
 | Empty, advance idle | Prepare one frame and run it in this call. |
 | Empty, advance running | Leave the chip and timers unchanged. Play the frame on the next call. |
 
-A host that omits advance pays for both preparation and playback
-inside each play call.
+
 
 ## The ticks between the two calls
 
@@ -135,8 +129,8 @@ differing frames agreed on the kit, the rig's deferred starts and
 
 ## The ring
 
-The host provides a header of 24 bytes on an even address and the
-ring's bytes, and keeps both from init to exit:
+Keep the 24-byte header and external ring on even addresses from
+init to exit.
 
 | offset | bytes | field | written by |
 |---|---|---|---|
@@ -150,23 +144,19 @@ ring's bytes, and keeps both from init to exit:
 | 20 | 2 | L's fraction, in 1/65,536 | the host |
 | 22 | 2 | G, in MFP cycles | the host |
 
-Init divides the bytes, up to 32,766, into slots of S, the bytes of the
-subtune's largest frame, and links each to the next, the last to the
-first. S follows from the effects the subtune runs, whether it syncs a
-voice, has a claim list or copies from frame, and G, and is `FRAME_MAX` at
-most (BINARIES.md 2.12). Each side writes one index as one word, after the
-slot, so the 68000 needs no lock between the advance and play. A ring of k
-slots has room for k - 1 frames: the slot after the last frame written is
-the slot play reads next. A ring N frames ahead is N + 1 slots of S
-(`-fillNf`, tools.md 13.1).
+Init links slots in a circle using up to 32,766 bytes. Slot size S
+fits the subtune's largest frame, at most `FRAME_MAX`. It depends
+on effects, sync, claims, copy from frame and G (BINARIES.md 2.12).
 
-Without a ring, init uses two slots of S in the workspace, within its 2
-`FRAME_MAX` bytes, a frame ahead, with L0 and G 0.
+- After each slot, advance or play updates its index with one atomic
+  word write on the 68000.
+- Equal indices mean empty. The ring is full when the next write
+  would make them equal. Thus k slots store k - 1 frames.
+- Without an external ring, init uses two S-byte slots within the
+  workspace's 2 × `FRAME_MAX` bytes. This buffers one frame with
+  L = L0 and G = 0.
 
 ## A slot
-
-A slot is the address of its register block, the block, the index of
-the next slot and the frame's code:
 
 | offset | bytes | field of the slot |
 |---|---|---|
@@ -177,99 +167,78 @@ the next slot and the frame's code:
 | 36 | 2 | the index of the next slot |
 | 38 | | the frame's code, ending `jmp (a5)` |
 
-The code is 68000 instructions: a write to an MFP register is a `move.b`
-of an immediate to its address, a write to a handler a `lea` of the
-handler and a `move` of an immediate to its operand, and a start, whose
-writes read the timers at play, a `jsr` through `a4` to a writer of the
-core, with the values the advance prepared after it. Where the row has
-entries of the claim list, a `jsr` that writes the block to the chip comes
-before the calls of the claims, and play then skips its write of the block
-(SPEC.md 4.2, steps 4 and 5). The frame of the end of the tune is a slot
-whose block address is 0 and whose code returns -1 from play.
+| Slot operation | 68000 code |
+|---|---|
+| Write MFP register | Immediate `move.b` to register address |
+| Patch handler | `lea` of handler, then immediate `move` to operand |
+| Start requiring live timer state | `jsr` through `a4` to core routine, followed by prepared values |
+| Claim list entries | `jsr` to write the block before the first entry. Skip the usual write on return (SPEC.md 4.2 steps 4 and 5). |
+| End of tune | Block address 0. Play returns -1. |
 
 ## The host's side
 
-A host drives a buffered SNDH file as any SNDH file (BINARIES.md 5.4),
-with two additions at init and a fourth call:
+For buffered SNDH (BINARIES.md 5.4) follow this sequence.
 
-1. Write the ring's header: the address, the bytes, L and its fraction,
-   and G.
-2. Call init with `d0.w` the subtune, `d1.l` and `d2.l` both `YMXR`,
-   $594D5852, and `a4` the header. Init keeps every register but `a0`,
-   and returns in `a0` the address of the advance (BINARIES.md 2.7 step
-   8). Init leaves the ring empty.
-3. Call play at the rate of the clock tag, from the VBL or Timer C, as
-   for any SNDH file.
-4. Call the advance from the main loop, outside the play call, with
-   `d0.w` the most frames to write, 0 for as many as the ring has room
-   for. It returns `d0.l`, the frames it wrote, and keeps every other
-   register. It returns 0 where the state byte has bit 0 clear, where the
-   frame of the end of the tune is written, and where the ring is full at
-   the call.
-5. Call exit at the end. Exit empties the ring, and so does init of
-   another subtune.
+1. Fill in the ring address, byte count, L including its fraction
+   and G. For a timer, L = divisor × count × ticks per row.
+   Include interrupt latency and preceding handlers in G.
+2. Init an empty ring with subtune in `d0.w`, `YMXR` ($594D5852) in
+   both `d1.l` and `d2.l`, header in `a4`. Only `a0` changes, returning
+   the advance address (BINARIES.md 2.7 step 8).
+3. Call play from the VBL or Timer C at the clock tag rate.
+4. Call advance only from the main loop. Pass a frame limit in `d0.w`
+   or 0 to fill the ring. Only `d0.l` changes, returning frames
+   written. Expect 0 if state bit 0 is clear, the end slot is already
+   written or the ring is full on entry.
+5. Exit or init of another subtune discards queued frames.
 
-A play call can interrupt the advance at any instruction: busy is -1
-while the advance runs, and a play call that finds the ring empty then
-returns (BINARIES.md 2.12). The advance is not reentrant: a host calls it
-from the main loop alone, never from the play interrupt.
-
-L is the interval between play calls. For a timer, multiply prescaler
-divisor, count and ticks per row. G covers interrupt latency and earlier
-handlers.
+Advance is nonreentrant. Play can interrupt it at any instruction.
+With busy = -1 and an empty ring, play returns without writing
+(BINARIES.md 2.12). Without advance, play prepares every frame.
 
 | Clock source | L | Shortfall |
 |---|---|---|
 | PAL VBL | 49,100.24 MFP cycles | - |
 | 88 Hz timer | 27,904 MFP cycles | 0.08% |
 
-A host that calls the advance once a frame with `d0.w` 0 keeps the ring
-full; a host with a slack frame now and then can call it less often with
-a larger ring. The ring's frames are the frames of latency between the
-advance and the chip, and a subtune change or exit discards them.
+Call advance once per frame with `d0.w` = 0 to keep the ring full.
+A larger ring allows less frequent calls. Each queued frame adds one
+frame of latency between preparation and chip writes.
 
 ## The register block of the next frame
 
-A host that writes a voice of the chip itself, a sound effect on one voice
-among them, changes the player's writes of that voice before they reach
-the chip. Where the read index and the write index differ, the long at the
-ring's first byte plus the read index is the address of the register block
-of the frame the next play call executes: the word 56, the word -6 times
-n, then n words, each a register in its high byte and a value in its low
-byte (BINARIES.md 2.12). In the interrupt that calls play, before the
-call:
+To override a voice for a sound effect, edit the prepared block in
+the play interrupt before calling play (BINARIES.md 2.12).
 
-1. Read the read index and the write index; where they are equal, the
-   next play call runs a frame itself, and its writes reach the chip as
-   it makes them.
-2. Read the long at the ring's first byte plus the read index; where it
-   is 0, the frame is the end of the tune.
-3. For each word of the block whose register is one of the voice's,
-   write the host's value to its low byte: for voice A, R0 and R1, the
-   period, and R8, the volume. In a word of R7, write the voice's bits of
-   the mixer.
-4. Call play, which writes the block as changed.
+1. If the indices match, there is no prepared block. Follow the
+   [empty ring rules](#a-frame-in-two-calls).
+2. Otherwise read the long at ring start + read index. Zero marks
+   tune end. A nonzero address points to 56, -6 × n and n
+   register/value words (see [slot layout](#a-slot)).
+3. Replace each affected low byte. For voice A, change R0 and R1
+   (period), R8 (volume) and only A's mixer bits in R7.
+4. Call play to write the edited block.
 
-A register the row does not set has no word in the block, and the chip
-keeps the value the host wrote last. The host writes the voice's
-registers the row does not set at any point of the frame, R7 among them
-with the mixer bits of the other voices as the player wrote them last.
-The noise period and the envelope, R6 and R11 to R13, are shared by the
-three voices, and an effect's timer writes the chip from its tick: a
-voice the host writes uses neither.
+Omitted registers retain their last values. Write those registers
+any time in the frame, preserving the other voices' last mixer bits
+in R7. Avoid shared noise and envelope registers (R6, R11 to R13)
+and voices driven by timer ticks, which write directly to the chip.
 
 ## A program
 
-`ymxr-prg` and `ymxs-to-prg` put a ring in the program's BSS on a file of
-a buffered core: 4 frames ahead, five slots of the largest S of the file's
-subtunes, by default and with `-fill`, `-fillN` a ring of N bytes and
-`-fillNf` a ring N frames ahead (tools.md 13.1). The program's data is G
-of each subtune. Before each init the stub writes L, the PAL VBL's or the
-frame of its timer, and the subtune's G into the header; it calls the
-advance with `d0.w` 0 after each init, which fills the ring before the
-first tick, and again from its key loop, which fills the ring between the
-play calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.11). The timer uses
-its nearest available interval (BINARIES.md 4.10).
+For buffered cores `ymxr-prg` and `ymxs-to-prg` allocate the ring in
+BSS using the largest S among subtunes (tools.md 13.1).
+
+| Option | Capacity |
+|---|---|
+| Default or `-fill` | 4 frames ahead (five slots) |
+| `-fillN` | N bytes |
+| `-fillNf` | N frames ahead (N + 1 slots) |
+
+Before each init, copy the subtune's G from program data and set L
+to the PAL VBL interval or nearest timer interval. Fill the ring with
+`d0.w` = 0 after init before the first tick, then from the key loop
+between calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.10, 4.11).
 
 ## Timing
 

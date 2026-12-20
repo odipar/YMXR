@@ -5,7 +5,9 @@
 [Copies and caps](#copies-and-a-cap) · [Multi files](#multi-files)
 
 YMXR 0.28.2, DTX 0.13.2 and MAAT 0.1.3. Single-tune rings reached 1,024
-bytes. Sets used up to 4,096.
+bytes. Sets used up to 4,096. In the shared
+[comparison tables](../dtx5/measurements.md), read the DTX3, DTX4 and
+“4 vs 3” columns. Auto means the writer chose the ring size.
 
 ## The tunes
 
@@ -57,28 +59,8 @@ all sixteen settings reproduced means, peaks and advances.
 
 ## The size of the ten tunes
 
-**Totals in bytes**
-
-| unit | ring | DTX3 file | DTX4 file | change | DTX3 state block | DTX4 state block |
-|---|---|---|---|---|---|---|
-| 1 | the writer's | 399,404 | 396,536 | -0.7% | 75,062 | 46,866 |
-| 1 | 64 | 536,224 | 441,980 | -17.6% | 28,462 | 28,462 |
-| 1 | 128 | 455,452 | 402,700 | -11.6% | 43,356 | 43,356 |
-| 1 | 256 | 406,444 | 381,932 | -6.0% | 78,124 | 78,124 |
-| 1 | 512 | 367,136 | 372,844 | +1.6% | 135,728 | 135,728 |
-| 1 | 1,024 | 341,196 | 368,052 | +7.9% | 256,913 | 256,913 |
-| 2 | the writer's | 412,668 | 393,616 | -4.6% | 82,980 | 62,672 |
-| 2 | 64 | 583,348 | 466,088 | -20.1% | 28,492 | 28,492 |
-| 2 | 128 | 488,500 | 418,220 | -14.4% | 43,416 | 43,416 |
-| 2 | 256 | 431,196 | 392,488 | -9.0% | 78,244 | 78,244 |
-| 2 | 512 | 385,932 | 370,008 | -4.1% | 135,458 | 135,458 |
-| 2 | 1,024 | 352,996 | 363,732 | +3.0% | 256,868 | 256,868 |
-| 4 | the writer's | 469,140 | 422,984 | -9.8% | 105,208 | 65,752 |
-| 4 | 64 | 751,060 | 498,880 | -33.6% | 29,448 | 29,448 |
-| 4 | 128 | 600,968 | 449,604 | -25.2% | 45,328 | 45,328 |
-| 4 | 256 | 529,880 | 426,292 | -19.5% | 74,460 | 74,460 |
-| 4 | 512 | 452,040 | 397,040 | -12.2% | 135,352 | 135,352 |
-| 4 | 1,024 | 416,656 | 385,656 | -7.4% | 256,656 | 256,656 |
+[File and state totals by unit and
+ring](../dtx5/measurements.md#the-size-of-the-ten-tunes)
 
 Equal rings use equal state memory. At 64 bytes DTX4 saves about a fifth
 of file size at unit 2 and a third at unit 4.
@@ -87,20 +69,10 @@ of file size at unit 2 and a third at unit 4.
 
 ## The size of each tune
 
-**Unit 2, automatic rings (bytes)**
+Unit 2, automatic rings.
 
-| tune | DTX3 ring | DTX4 ring | DTX3 table | DTX4 table | DTX3 state block | DTX4 state block | DTX3 file | DTX4 file | change |
-|---|---|---|---|---|---|---|---|---|---|
-| Dopaminehufter | 544 | 272 | 16,448 | 22,830 | 17,288 | 9,400 | 79,788 | 86,172 | +8.0% |
-| Eeyore | 544 | 544 | 91,672 | 83,422 | 17,288 | 17,288 | 94,748 | 86,500 | -8.7% |
-| Imperium | 480 | 240 | 25,924 | 26,760 | 13,848 | 7,608 | 26,540 | 27,376 | +3.1% |
-| Deeper - DDrums | 240 | 120 | 16,940 | 16,170 | 7,608 | 4,488 | 20,416 | 19,648 | -3.8% |
-| En Route - The players | 120 | 120 | 26,540 | 19,724 | 4,488 | 4,488 | 127,356 | 120,540 | -5.4% |
-| Low Signals | 120 | 120 | 19,080 | 15,798 | 4,488 | 4,488 | 19,516 | 16,236 | -16.8% |
-| Jazz Type Thing | 240 | 240 | 26,040 | 19,576 | 7,032 | 7,032 | 26,456 | 19,992 | -24.4% |
-| A New Sound | 120 | 60 | 8,536 | 8,818 | 4,320 | 2,820 | 10,156 | 10,440 | +2.8% |
-| Hiscore | 240 | 120 | 6,376 | 5,212 | 4,280 | 2,720 | 6,400 | 5,236 | -18.2% |
-| square-sync | 68 | 68 | 1,252 | 1,436 | 2,340 | 2,340 | 1,292 | 1,476 | +14.2% |
+[Ring, table, state and file bytes per
+tune](../dtx5/measurements.md#the-size-of-each-tune)
 
 En Route includes 100,666 bytes of digidrums in either format.
 
@@ -112,18 +84,8 @@ For n sorted frame costs per tune, p99 is rank 0.99 n rounded up. At most
 1% cost more. Average means and p99s separately. Peak is the highest
 single cost.
 
-**Cycles per call**
-
-| unit | ring | DTX3 mean | DTX4 mean | change | DTX3 p99 | DTX4 p99 | change | DTX3 most | DTX4 most | change |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | the writer's | 2,207 | 2,204 | -0.1% | 4,482 | 4,013 | -10.5% | 8,998 | 8,658 | -3.8% |
-| 2 | the writer's | 1,981 | 1,971 | -0.5% | 3,753 | 3,435 | -8.5% | 9,222 | 8,824 | -4.3% |
-| 4 | the writer's | 1,870 | 1,901 | +1.7% | 3,292 | 3,356 | +1.9% | 8,874 | 8,910 | +0.4% |
-| 2 | 64 | 2,130 | 2,081 | -2.3% | 4,018 | 3,702 | -7.9% | 9,222 | 8,824 | -4.3% |
-| 2 | 128 | 2,036 | 1,990 | -2.3% | 3,886 | 3,464 | -10.9% | 9,176 | 8,808 | -4.0% |
-| 2 | 256 | 1,969 | 1,934 | -1.8% | 3,707 | 3,358 | -9.4% | 9,206 | 8,808 | -4.3% |
-| 2 | 512 | 1,936 | 1,905 | -1.6% | 3,636 | 3,287 | -9.6% | 9,206 | 8,808 | -4.3% |
-| 2 | 1,024 | 1,902 | 1,878 | -1.3% | 3,483 | 3,162 | -9.2% | 9,168 | 8,770 | -4.3% |
+[Mean, p99 and peak cycles by unit and
+ring](../dtx5/measurements.md#the-play-call-over-the-ten-tunes)
 
 The first `square-sync` frame set both peaks. Excluding that tune changes
 the unit 2 p99 difference to -4.4% with automatic rings and -4.0% to -7.6%
@@ -135,20 +97,8 @@ with equal rings.
 
 Unit 2, automatic rings. Play includes DTX advance (one turn per row).
 
-**Cycles per call**
-
-| tune | build | DTX3 mean | DTX4 mean | change | DTX3 p99 | DTX4 p99 | change | DTX3 most | DTX4 most | DTX3 advance | DTX4 advance |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| Dopaminehufter | absolute | 2,025 | 2,049 | +1.2% | 3,770 | 3,652 | -3.1% | 4,560 | 4,420 | 941 | 965 |
-| Eeyore | pc-relative | 2,061 | 2,045 | -0.8% | 3,698 | 3,432 | -7.2% | 4,980 | 4,902 | 830 | 814 |
-| Imperium | pc-relative | 1,625 | 1,655 | +1.8% | 2,844 | 2,734 | -3.9% | 4,180 | 3,432 | 770 | 799 |
-| Deeper - DDrums | pc-relative | 2,159 | 2,183 | +1.1% | 4,002 | 3,866 | -3.4% | 4,882 | 5,186 | 899 | 923 |
-| En Route - The players | absolute | 2,042 | 2,003 | -1.9% | 3,752 | 3,550 | -5.4% | 4,876 | 4,510 | 941 | 902 |
-| Low Signals | pc-relative | 2,254 | 2,204 | -2.2% | 4,150 | 3,892 | -6.2% | 4,954 | 4,764 | 970 | 920 |
-| Jazz Type Thing | pc-relative | 1,616 | 1,587 | -1.8% | 3,132 | 2,844 | -9.2% | 3,692 | 3,546 | 815 | 787 |
-| A New Sound | pc-relative | 1,848 | 1,884 | +1.9% | 3,304 | 3,330 | +0.8% | 4,444 | 4,484 | 876 | 911 |
-| Hiscore | pc-relative | 1,172 | 1,192 | +1.7% | 2,564 | 2,544 | -0.8% | 2,954 | 2,860 | 544 | 564 |
-| square-sync | pc-relative | 3,005 | 2,908 | -3.2% | 6,314 | 4,504 | -28.7% | 9,222 | 8,824 | 656 | 558 |
+[Play and advance cycles per
+tune](../dtx5/measurements.md#the-play-call-of-each-tune)
 
 Mean cost rose only on the five tunes whose DTX4 ring halved.
 
@@ -165,19 +115,19 @@ conversion exceeded 20 minutes.
 
 | unit | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|---|
-| 1 | the writer's | 314,180 | 309,972 | 294,392 | 300,980 | 336,128 |
+| 1 | Auto | 314,180 | 309,972 | 294,392 | 300,980 | 336,128 |
 | 1 | 64 | 411,100 | 378,952 | 328,724 | 348,568 | 404,764 |
 | 1 | 128 | 352,092 | 329,396 | 300,556 | 313,824 | 358,164 |
 | 1 | 256 | 310,156 | 297,444 | 283,264 | 291,980 | 325,240 |
 | 1 | 512 | 281,800 | 276,036 | 278,128 | 284,340 | 310,388 |
 | 1 | 1,024 | 258,500 | 256,388 | 272,740 | 276,208 | 293,944 |
-| 2 | the writer's | 317,920 | 313,628 | 307,116 | 317,112 | 347,744 |
+| 2 | Auto | 317,920 | 313,628 | 307,116 | 317,112 | 347,744 |
 | 2 | 64 | 438,392 | 380,984 | 352,496 | 372,020 | 422,656 |
 | 2 | 128 | 368,932 | 332,588 | 318,432 | 330,928 | 372,732 |
 | 2 | 256 | 321,864 | 301,456 | 296,932 | 304,036 | 336,492 |
 | 2 | 512 | 290,876 | 279,916 | 283,488 | 287,996 | 311,732 |
 | 2 | 1,024 | 264,112 | 260,752 | 276,176 | 278,708 | 295,288 |
-| 4 | the writer's | 334,244 | 325,200 | 326,560 | 333,172 | 358,044 |
+| 4 | Auto | 334,244 | 325,200 | 326,560 | 333,172 | 358,044 |
 | 4 | 64 | 538,108 | 407,264 | 373,632 | 387,936 | 429,044 |
 | 4 | 128 | 432,080 | 357,556 | 338,360 | 347,116 | 382,812 |
 | 4 | 256 | 371,916 | 328,036 | 318,564 | 324,360 | 351,168 |
@@ -193,7 +143,7 @@ Unit 2, nine tunes. Use the same averaging and peak rules as above.
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|
-| the writer's | 1,972 | 2,008 | 1,963 | 1,955 | 1,907 |
+| Auto | 1,972 | 2,008 | 1,963 | 1,955 | 1,907 |
 | 64 | 2,128 | 2,132 | 2,075 | 2,043 | 1,978 |
 | 128 | 2,029 | 2,034 | 1,979 | 1,965 | 1,925 |
 | 256 | 1,956 | 1,968 | 1,920 | 1,910 | 1,885 |
@@ -204,7 +154,7 @@ Unit 2, nine tunes. Use the same averaging and peak rules as above.
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|
-| the writer's | 3,759 | 3,639 | 3,435 | 3,258 | 3,088 |
+| Auto | 3,759 | 3,639 | 3,435 | 3,258 | 3,088 |
 | 64 | 4,022 | 3,834 | 3,696 | 3,430 | 3,202 |
 | 128 | 3,872 | 3,688 | 3,448 | 3,277 | 3,112 |
 | 256 | 3,689 | 3,683 | 3,330 | 3,176 | 3,018 |
@@ -215,7 +165,7 @@ Unit 2, nine tunes. Use the same averaging and peak rules as above.
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|
-| the writer's | 9,222 | 9,302 | 8,824 | 8,486 | 8,198 |
+| Auto | 9,222 | 9,302 | 8,824 | 8,486 | 8,198 |
 | 64 | 9,222 | 9,302 | 8,824 | 8,486 | 8,198 |
 | 128 | 9,176 | 9,256 | 8,808 | 8,470 | 8,182 |
 | 256 | 9,206 | 9,206 | 8,808 | 8,470 | 8,182 |
@@ -353,17 +303,17 @@ Unit 2, extracted tunes. Each p99 is the mean of four tune p99s.
 
 | multi | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|---|
-| Effects | the writer's | 3,536 | - | 3,312 | 3,254 | 3,184 |
+| Effects | Auto | 3,536 | - | 3,312 | 3,254 | 3,184 |
 | Effects | 64 | 3,981 | - | 3,796 | 3,574 | 3,383 |
 | Effects | 256 | 3,668 | - | 3,438 | 3,320 | 3,224 |
 | Effects | 1,024 | 3,541 | - | 3,272 | 3,233 | 3,159 |
 | Effects | 2,048 | 3,547 | - | 3,278 | 3,236 | 3,164 |
-| SID and buzzer | the writer's | 3,336 | 3,345 | 3,236 | 3,057 | 2,920 |
+| SID and buzzer | Auto | 3,336 | 3,345 | 3,236 | 3,057 | 2,920 |
 | SID and buzzer | 64 | 3,802 | 3,716 | 3,684 | 3,370 | 3,152 |
 | SID and buzzer | 256 | 3,526 | 3,476 | 3,275 | 3,093 | 2,920 |
 | SID and buzzer | 1,024 | 3,344 | 3,347 | 3,102 | 2,987 | 2,878 |
 | SID and buzzer | 2,048 | 3,325 | 3,348 | 3,079 | 2,972 | 2,862 |
-| Mixed | the writer's | 3,402 | 3,422 | 3,062 | 2,833 | 2,632 |
+| Mixed | Auto | 3,402 | 3,422 | 3,062 | 2,833 | 2,632 |
 | Mixed | 64 | 3,942 | 3,566 | 3,382 | 3,074 | 2,797 |
 | Mixed | 256 | 3,586 | 3,586 | 3,063 | 2,876 | 2,668 |
 | Mixed | 1,024 | 3,251 | 3,256 | 2,844 | 2,748 | 2,537 |
@@ -373,17 +323,17 @@ Unit 2, extracted tunes. Each p99 is the mean of four tune p99s.
 
 | multi | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
 |---|---|---|---|---|---|---|
-| Effects | the writer's | 5,088 | - | 4,902 | 4,304 | 3,996 |
+| Effects | Auto | 5,088 | - | 4,902 | 4,304 | 3,996 |
 | Effects | 64 | 5,534 | - | 5,020 | 4,566 | 4,132 |
 | Effects | 256 | 4,980 | - | 4,902 | 4,304 | 3,980 |
 | Effects | 1,024 | 5,088 | - | 4,632 | 4,250 | 3,848 |
 | Effects | 2,048 | 5,088 | - | 4,534 | 4,268 | 3,848 |
-| SID and buzzer | the writer's | 5,352 | 4,824 | 4,600 | 4,196 | 3,982 |
+| SID and buzzer | Auto | 5,352 | 4,824 | 4,600 | 4,196 | 3,982 |
 | SID and buzzer | 64 | 5,272 | 5,250 | 4,972 | 4,530 | 4,178 |
 | SID and buzzer | 256 | 5,114 | 4,684 | 4,718 | 4,364 | 4,022 |
 | SID and buzzer | 1,024 | 5,352 | 4,824 | 4,600 | 4,142 | 3,950 |
 | SID and buzzer | 2,048 | 5,060 | 4,824 | 4,492 | 4,196 | 3,896 |
-| Mixed | the writer's | 9,206 | 9,206 | 8,808 | 8,470 | 8,182 |
+| Mixed | Auto | 9,206 | 9,206 | 8,808 | 8,470 | 8,182 |
 | Mixed | 64 | 9,222 | 9,302 | 8,824 | 8,486 | 8,198 |
 | Mixed | 256 | 9,206 | 9,206 | 8,808 | 8,470 | 8,182 |
 | Mixed | 1,024 | 9,168 | 9,168 | 8,770 | 8,432 | 8,144 |

@@ -74,180 +74,126 @@ marked *decides output* (5 rule 3).
 **6.1** The 291-line `layout.py` matched all nine line counts.
 Two records differed by one value each.
 
-- 6.4's workspace read `B the file's bytes less W`, which inside a
-  program is the program's bytes: the relocation table of 4.4 step 4
-  is after the SNDH file, so the reference this repository wrote
-  counted those 4 bytes into the workspace and the implementer's 32,434
-  was right against 2.6's `align(2120 + 30312) + 2`. The clause reads
-  `the bytes from W to the end of the SNDH file` now, 6.5 says where
-  that end is, and the records of `two.prg` and `timers.prg` carried
-  32,434; `timers.prg`'s still does. That was the one defect of the run.
-- Section 6.1 counted all offsets from the file's first byte. In 1.2,
-  `table` is relative to the image and 6.3 converted only field 16. The
-  implementer used the image base, matching the existing output. Sections
-  6.1 and 6.3 now specify this exception.
+- The only defect was in the reference records. Workspace ends at
+  the SNDH boundary (6.4, 6.5). Counting to program end included
+  4 relocation bytes (4.4 step 4). The reader correctly reported
+  `align(2120 + 30312) + 2` = 32,434 (2.6). Both `two.prg` and
+  `timers.prg` records changed to 32,434. The latter still uses it.
+- 6.1 counted offsets from file start and 6.3 converted only field 16.
+  The reader and reference already used the 1.2 exception for `table`,
+  relative to the image. Both clauses now include it.
 
-Eleven clarifications marked *leaves output as it is* cover these cases.
+Eleven clarifications left output unchanged.
 
-- SNDH records specify the first core byte (6.4), the `~` in `FLAG`,
-  leading rate digits and the order of `!#SN` names (4.5 step 2).
-- Section 6.1 specifies the order of four tests. Other cases include
-  violations of 0.4 or 4.5 and text above $7E.
-- Image rules distinguish the image number, the lowest image offset and
-  the image of a bound tune in a set.
-- Section 4.5 step 2 now counts the zero byte after the 4 bytes of `##`,
-  as in 3.2.
+- SNDH first core byte (6.4), `~` in `FLAG`, leading rate digits and
+  `!#SN` name order (4.5 step 2).
+- Order of four tests (6.1), violations of 0.4 or 4.5 and text above $7E.
+- Image number, lowest image offset and bound tune image in a set.
+- Zero after the 4 bytes of `##` (4.5 step 2, as in 3.2).
 
-The tables identify signed fields (0.2) and the unsigned index (1.2).
+Tables mark signed fields (0.2) and the unsigned index (1.2).
 
-**6.2** After 13 corrections, four rules still required reading two
-clauses together. Each now appears in one place.
+**6.2** After 13 corrections, four rules still spanned two clauses.
 
-- 6.1 sent a reader of an SNDH file to the conditions of 4.5, five of
-  which read the stub, the caller's `rows` or the caller's clock rather
-  than the file. Reporting the clock row would have replaced the records
-  of `timers.snd` and `timers.prg` with one error line. 4.5 says which
-  conditions a reader reports now.
-- 6.4 gave a subtune's `at` as `its offset from the subtune table`,
-  which reads as the offset the table has or as the file offset it
-  names. It reads `the offset subtune i has in the subtune table, plus
-  H` now.
-- 6.4 put the `~` in a tag's text and named 4.5 step 2, which keeps the
-  letters after it, so the two clauses read as one instruction to drop
-  it.
-- 6.5's `its first line left out` named either 6.1's kind line or 6.4's
-  `entry` line. It names 6.1's now.
+- Exclude five 4.5 checks requiring the stub, caller's `rows` or clock
+  from SNDH file checks (6.1). Reporting the clock error would replace
+  each `timers.snd` and `timers.prg` record with one error line.
+- Subtune `at` is the offset stored for subtune i plus H (6.4).
+- Include the tilde in `FLAG` text (6.4). Only the tool filters the
+  letters after it (4.5 step 2).
+- Inside a program omit the 6.1 kind line and retain `entry` (6.5).
 
-Six entries marked *leaves output as it is* carried six sentences: what
-T counts in 3.1, the unsigned fields of 1.2 and 2.5, the `!#SN` names
-read from the byte after the offset words, a file that meets none of the
-four kinds, the line of a file outside the rules alone, and
-the scan for the SNDH file inside a program stepping by 2
-from 28.
+Six clarifications left output unchanged. They cover T (3.1), unsigned
+fields (1.2, 2.5), `!#SN` names starting immediately after the offset
+words, unknown file kinds, the single line for invalid files and the
+SNDH scan from 28 in steps of 2.
 
-**6.3** The test used the 0.4.11 document with ten corrections from
-6.2. Two rules in section 6 conflicted with the layout. One in 4.5
-was out of date.
+**6.3** Release 0.4.11 with ten corrections from 6.2 exposed one
+obsolete check and two layout conflicts.
 
-- 4.2 reads the stub's descriptor version 2, with the fields at 24, 26
-  and 28 the timer is armed from, where 4.5 reported an error for a
-  field at 8 other than 1 and a stub under 24 bytes. The kit's two
-  programs are 0.4.10's, their stubs 24 bytes reading 1, so a reader
-  that followed 4.5 as it was reported an error line for what 4.2
-  defines. The row reads
-  30 bytes and version 2 now, those four conditions are the tool's
-  alone, and 6.5 reads V as the file has it: a program of an earlier
-  release reads 1. That was the one defect of the run.
-- 6.3 read `I` as the tune's first byte for a bound tune of a set, which
-  1.4 writes the field 0 for, where 3.1 patches that field in an SNDH
-  file and every subtune of the kit has it patched.
-- 6.3's image line is where the field at 16 is above 0, which every
-  subtune of a written file meets, so a reader that applied 6.3 whole
-  inside 6.4 wrote an image line a subtune beside the images. 6.4 leaves
-  that line out now.
+- 4.5 required version 1 at 8 and at least 24 stub bytes, matching
+  both 0.4.10 programs but rejecting 4.2 version 2. Timer fields at
+  24, 26 and 28 require 30 bytes. Only the tool applies the four
+  updated checks. Report V from the file, including 1 (6.5).
+  This was the only defect.
+- For a bound tune in a set, 6.3 used the tune start for `I` because
+  field 16 is zero (1.4). SNDH patches that field in every kit
+  subtune (3.1).
+- Field 16 is positive in every written subtune. Applying 6.3 there
+  duplicated image lines. Omit those lines within subtunes (6.4).
 
-Eight entries marked *leaves output as it is* read as the document
-defines them.
+Eight other notes required no change.
 
-**6.4** The tenth file used the later program descriptor. After the
-three corrections from 6.3, section 6.4 had three ambiguous rules.
+**6.4** The tenth file added the later descriptor. After the three
+corrections, three ambiguities remained in 6.4.
 
-- `to` reports three targets of a `bra.w`, and 6.1's rule covers an
-  offset: a reader of a program that left the SNDH file's first byte off
-  reported 118, 122 and 126 where the reference reads 1,906, 1,910 and
-  1,914. The clause names the base now.
-- The image lines read as one an offset or one a subtune naming it; the
-  kit's two files of two subtunes share an image, so the two readings
-  differ by a line. The clause reads one line a distinct offset.
-- The text of `FLAG` was raised by the second, the third and this run:
-  6.4 put the `~` in the text and cited 4.5 step 2, which keeps the
-  letters after it, so the two read as one instruction. 4.5's reading is
-  marked the tool's, outside the record.
+- Include the SNDH base in program `bra.w` targets (`to`, 6.1).
+  Without it, 1,906, 1,910 and 1,914 become 118, 122 and 126.
+- Report each distinct image offset once. Both two-subtune files
+  share an image between subtunes. Reporting per subtune adds a line.
+- Runs 2, 3 and 4 raised the `FLAG` tilde. 4.5 now explicitly limits
+  filtering to the tool.
 
-Two figures the run checked against the document and reported: the
-prescaler, the count and the ticks of `armed.prg` are 4.10's for 60 Hz,
-2,457,600 / 240 = 10,240 = 64 x 160, and every workspace of 32,434 bytes
-is 2.6's align(2120 + 30312) + 2.
+Checks confirmed the `armed.prg` prescaler, count and ticks at 60 Hz
+(4.10), 2,457,600 / 240 = 10,240 = 64 x 160, and the 32,434-byte
+workspaces (2.6, see run 6.1).
 
-**6.5** Both readers matched all 20 records between them. The notes
-overlapped in three places.
+**6.5** Both readers matched all 20 records combined and raised
+three common questions.
 
-- Both stopped at the entry line, and both marked it *decides output*:
-  6.4 read `entry i at 4i` where the Conventions count an ordinal from
-  1, which puts the three at 4, 8 and 12, the third word inside the tag
-  block. The clause names 0, 4 and 8 now.
-- Both stopped at a text outside UTF-8, and this tree wrote two answers:
-  the Java tool replaced the bytes with U+FFFD and then wrote the record
-  in US-ASCII, which put a `?` where the Go tool wrote `\ufffd`. 6.1
-  defines the escape and the replacement character now, the Java tool
-  escapes every character above $7E, and `named.ymxr` has two names
-  above $7E in it, so that a reader is read against them.
-- Both stopped at the longs of `FRMS`, marked *leaves output as it is*
-  by each: they are unsigned, as the clause reads now.
-- One stopped at what a tag line's `at` counts from inside a program,
-  marked *decides output*: 6.4 cites 4.5, whose offsets count from the
-  SNDH file, and 6.5 counts from the program's first byte. 6.5 says
-  which governs.
+- Numbering entries from 1 placed them at 4, 8 and 12 under `4i`,
+  the third inside the tags. Both marked *decides output*. Use
+  0, 4 and 8 (6.4).
+- For invalid UTF-8, Java replaced bytes with U+FFFD but US-ASCII
+  output converted it to `?`. Go emitted `\ufffd`. 6.1 now defines
+  replacement and escaping. Java escapes every character above $7E.
+  `named.ymxr` tests two such names.
+- `FRMS` longs are unsigned. Both marked *leaves output as it is*.
 
-The other fourteen notes are readings the document settles, and the two
-readers stop at different ones.
+One reader also marked tag `at` as *decides output*. Report program
+offsets (6.5) even when reading SNDH offsets (4.5, 6.4). The other
+fourteen notes differed between readers and required no change.
 
-**6.6** All 22 records matched. Reader A was the first in six runs
-to meet rule 3. Reader B identified one open choice.
+**6.6** All 22 records matched. A was the first reader in six runs
+to meet rule 3.
 
-- 6.1 reads every `at` and every other offset the record reports from
-  the file's first byte, and 6.5 counts them from the program's first
-  byte, and neither said which values those are. The second reader
-  enumerated them and the enumeration decided 16 of the 20 lines of
-  `two.prg`. 6.5 lists them now: the entry line's `to`, every `at`, the
-  core line's `state`, `subtunetable` and `work`, the subtunes line's
-  `tunes` and a tune line's `image`.
-- One key had two meanings twice over, which both readers stopped at:
-  `state` was the state byte's offset on the core line and the state
-  block's bytes on a tune line, and `subtunes` was the subtune table's
-  offset on the core line and the count of the `##` tag. The tune line
-  reads `stateblock` now, the core line `subtunetable`, and the tag line
-  `count`, so one key means one thing. The eleven records carry the new
-  keys.
+- B's one open choice affected 16 of 20 `two.prg` lines. 6.5 then
+  listed the program offsets under 6.1, including entry `to`, every
+  `at`, core `state`, `subtunetable` and `work`, subtunes `tunes`
+  and tune `image`.
+- Both readers found overloaded keys. Across eleven records, retain
+  core `state` for the state byte offset. Use `stateblock` for tune
+  state bytes. Split `subtunes` into core `subtunetable` (offset)
+  and `##` tag `count`.
 
-The other twenty-five notes are readings the document settles, and the
-two readers stop at different ones.
+The other twenty-five notes differed between readers and required
+no change.
 
-**6.7** All 22 records matched. The four disputed rules required a
-letter or length from another clause.
+**6.7** All 22 records matched. Four decisions required other clauses.
 
-- The core line reports `U` and `W` with H among them, and the subtunes
-  line and the workspace line wrote `at` as those letters without
-  saying so, so a reader could read the raw fields: `one.snd` would then
-  report the subtune table at 8,844 and the workspace at 12,024 for
-  32,510 bytes. Both lines say `as the core line reports it` now.
-- 6.4 listed what each tag line reports and left each tag's length to
-  4.5 step 2 without naming it, which fixes the `at` of `!#SN` and
-  `HDNS` and with them the core's first byte. The clause reads `each tag
-  as long as 4.5 step 2 reads it`.
-- The `##` count and a clock tag's rate read as digits against 6.1's
-  integers in decimal, so a reader could report `"count":"01"`. Each is
-  the number its digits spell now.
+- Use core U and W including H for subtune table and workspace `at`.
+  With raw fields `one.snd` reports offsets 8,844 and 12,024 and a
+  32,510-byte workspace.
+- Apply 4.5 step 2 tag lengths in 6.4 to locate `!#SN`, `HDNS` and
+  the first core byte.
+- Report `##` count and clock rate as decimal integers (6.1).
+  For example, `"count":"01"` incorrectly encodes a string.
 
-Twenty-three entries marked *leaves output as it is* between the two.
-The first seven runs led to 26 changes. All nine readers after the
-first matched each record byte for byte.
+Twenty-three notes left output unchanged. The first seven runs led to
+26 changes. All nine readers after the first matched every byte.
 
 **6.8** The 357-line reader led to three changes.
 
-- 0.4 read "past the file's F bytes" for the end of the entries and of a
-  tune file, which also reads as at or above F, and the last tune file of
-  `set.ymxr` and of `named.ymxr` ends at the file's last byte: 1416 +
-  1260 is 2676, and 1420 + 1260 is 2680. The conditions read "above F".
-- 6.1 set the order of the keys and left the order of the lines to the
-  order of the items. The lines follow the section of 6.2 to 6.5 for the
-  kind, in its order.
-- `TASK.md` read each line "free of spaces", where 6.1 keeps a space
-  inside a text, and `YMXR (ym-to-ymxr)` is in eight records. It reads
-  "outside a text" now, and names the escape of $7F, which 6.1 escapes
-  and `json.dumps` prints as it is.
+- Reject entry and tune ends above F (0.4). Equality is valid for
+  the last tunes in `set.ymxr` (1416 + 1260 = 2676) and `named.ymxr`
+  (1420 + 1260 = 2680).
+- Follow 6.1 for key order and the applicable clause in 6.2 to 6.5
+  for line order.
+- `TASK.md` prohibits spaces only outside text. Eight records contain
+  `YMXR (ym-to-ymxr)`. Escape $7F (6.1) even if `json.dumps` emits
+  the byte unchanged.
 
-Clause 3.2 now dates `TIME` to release 0.4.15. Kit files from 0.4.10 and
-0.4.11 lack that tag.
+`TIME` dates from 0.4.15 (3.2). Kit files from 0.4.10 and 0.4.11
+lack that tag.
 
 </details>
