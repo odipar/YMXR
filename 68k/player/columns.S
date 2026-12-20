@@ -49,9 +49,7 @@ q\{col}:
 
 ; A register's select and value, the word in d0 or d1, to the chip at
 ; a2 by one movep; in the buffered player, to the frame's register block
-; at a3, and 6 off d3, the block's count. The register steps label each
-; site y_n, n the register, an equate of the location, so the local
-; labels around it keep their scope (play.S, ymxr_hsites).
+; at a3, and 6 off d3, the block's count.
                 .macro  YMW     word
                 .if     YMXR_BUFFERED
                 move.w  \word,(a3)+
@@ -68,7 +66,6 @@ q\{col}:
                 bpl.s   .no\~
                 move.w  #\select,d0
                 move.b  d1,d0
-y\{col}         equ *
                 YMW     d0
 .no\~:
                 .endm
@@ -82,7 +79,6 @@ y\{col}         equ *
                 beq.s   .no\~
 .go\~:          move.w  #\select,d0
                 move.b  d1,d0
-y\{col}         equ *
                 YMW     d0
 .no\~:
                 .endm
@@ -99,13 +95,11 @@ y\{col}         equ *
                 beq.s   .nf\~
 .go\~:          move.w  #\fsel,d0
                 move.b  d1,d0
-y\{fine}        equ *
                 YMW     d0
 .nf\~:          tst.b   d2
                 bpl.s   .nc\~
                 move.w  #\csel,d1
                 move.b  d2,d1
-y\{coarse}      equ *
                 YMW     d1
 .nc\~:
                 .endm

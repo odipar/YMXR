@@ -130,14 +130,3 @@ CELL_STRIDE     equ     6+CELL_SIZE
                 .else
 YMXR_BUFFERED   equ     0
                 .endif
-; The registers a host writes itself (play.S, YMXR_host): a call that
-; moves the block writes of each register it names from the register
-; block to a byte of the workspace, and back. Off unless the assembly
-; defines it (rmac -dYMXR_HOST=1); a buffered player alone has it.
-                .if     ^^defined YMXR_HOST
-                .else
-YMXR_HOST       equ     0
-                .endif
-                .if     YMXR_HOST&(1-YMXR_BUFFERED)
-                .error  "YMXR_HOST=1 requires YMXR_BUFFERED=1"
-                .endif
