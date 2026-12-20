@@ -819,7 +819,8 @@ fill:           btst    #3,flags+1(pc)
                 bra.s   .kept
 
 ; The advance in a0 one frame at a time, each frame's V first at its
-; slot's byte after the ring, until the ring is full. Every register kept.
+; slot's byte after the ring, until the ring is full: value counts 2V, and
+; the byte is V, which shown doubles. Every register kept.
 barred:         movem.l d0-d1/a1-a2,-(sp)
 .frame:         lea     ring_head(pc),a1
                 move.w  10(a1),d1               ; the slot the advance writes
@@ -827,6 +828,7 @@ barred:         movem.l d0-d1/a1-a2,-(sp)
                 movea.l (a1),a2
                 adda.l  4(a1),a2                ; past the ring's bytes
                 bsr     value
+                lsr.w   #1,d0                   ; V
                 move.b  d0,(a2,d1.w)
                 moveq   #1,d0
                 jsr     (a0)
