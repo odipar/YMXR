@@ -1,131 +1,136 @@
 # YMXR - play chiptunes on the Atari ST
 
-Convert a YM dump or [YMXS tune](https://github.com/odipar/YMXS) to a
-TOS program, an SNDH music file or tune data for a 68000 player.
+YMXR turns a YM file into a standalone Atari ST program. It packs
+the music with a 68000 player that drives the ST's sound chip.
+You can also call that player from a game or demo.
 
 **AI wrote most of YMXR.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
 
 ## Getting started
 
-Download the [release](https://github.com/odipar/YMXR/releases) for
-Windows, macOS or Linux on x64 or arm64. Unzip the tools and add their
-directory to your path. Try a [sample dump](ym/test) or your file.
+[Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
+macOS or Linux (x64 or arm64). The package includes the YMXS tools.
+Unzip it and add its directory to your `PATH`.
+
+Save a YM3, YM5 or YM6 file or [this sample][sample] as `tune.ym`.
+Open a terminal in the same folder. On Windows, use Command Prompt.
+
+[sample]: ym/test/Turrican%20-%20world%204-3.ym
 
 ```bash
 ym-to-ymxs < tune.ym | ymxs-to-prg > TUNE.PRG
 ```
 
-Run `TUNE.PRG` on an Atari ST or in Hatari. Select a subtune with the
-arrow keys or its number. Press SPACE or ESC to stop.
+Run `TUNE.PRG` on an Atari ST or in the Hatari emulator. Press SPACE
+or ESC to stop.
 
 ## Converting and playing
 
-| Output | Use it for | Command |
-|---|---|---|
-| YMXS JSON | Editing | `ym-to-ymxs < tune.ym > tune.json` |
-| Tune file | Storing data without the player | `ym-to-ymxr < tune.ym > tune.ymxr` |
-| SNDH | Playing music in an SNDH host | `ymxr-sndh -t"The title" < tune.ymxr > tune.sndh` |
-| TOS program | Running the SNDH on the ST | `ymxr-prg < tune.sndh > TUNE.PRG` |
+Choose an output for [a tune you edited in YMXS][edit]. For a tracker
+export, replace `edited.json` with the name of the JSON file.
 
-For YMXS JSON, use `ymxs-to-ymxr`, `ymxs-to-sndh` or `ymxs-to-prg`.
-To combine several tunes, pass file names in playback order.
+| I want to | Command |
+|---|---|
+| Run the music on the ST | `ymxs-to-prg < edited.json > EDITED.PRG` |
+| Play it in an SNDH music player | `ymxs-to-sndh < edited.json > tune.sndh` |
+| Load packed data into a separate player | `ymxs-to-ymxr < edited.json > tune.ymxr` |
+
+**Can I put several tunes in one program?** List them in playback
+order. Use the arrow keys or a number to select a tune.
 
 ```bash
 ymxs-to-prg one.json two.json > SET.PRG
-ymxr-prg one.ymxr two.ymxr > SET.PRG
 ```
 
-Use `-help` for flags. Redirect standard output to a file. `-silent`
-suppresses reports and summaries on standard error. See the [command
-guide](doc/tools.md) for exit codes.
+See the [command guide](doc/tools.md) for other inputs, options and
+examples. Use `-help` for a command's flags.
 
-- **Did the conversion work?** Run
-  [`ymxr-check`](doc/tools.md#8-ymxr-check) on the dump or tune. Inspect
-  four frames with `ymxr-trace -r4 < tune.ymxr`.
-- **Which format should I try?** Start with DTX3
-  ([ST4](https://github.com/odipar/ST4)). If RAM is tight, compare
-  [DTX4](doc/dtx4.md) and [DTX5](doc/dtx5.md). Both use
-  [MAAT](https://github.com/odipar/MAAT).
-  Check [peak cost](doc/performance.md).
-- **Which clock do I need?** Mixed rates require Timer C. The raster
-  monitor (`-perf`) requires a 50 Hz colour display. See
-  [program clocks](doc/tools.md#13-ymxr-prg).
+[edit]: https://github.com/odipar/YMXS
+
+## Music in a game or demo
+
+[Call the player](doc/BINARIES.md#5-driving-play-the-hosts-side) once
+per frame. If your game also uses the hardware timers, check
+[how to share them](doc/claims.md). To reduce time spent in the
+interrupt, [prepare frames in the main loop](doc/buffered.md).
 
 <a id="reading-and-playback"></a>
+<a id="why-the-volume-changes-between-frames"></a>
 
-## Why the volume changes between frames
+## What happens between frames?
 
-The host calls the player once per **frame** to play one row.
-In [Four rows, one square](https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv)
-that happens 50 times a second.
+In [Four rows, one square][rows], the player reads one row per frame,
+50 times a second. Row 0 starts Timer A. Each timer tick switches
+the volume of voice A between 13 and 0. When row 2 changes the
+pitch, the timer keeps changing the volume.
 
-Row 0 starts Timer A. Each timer interrupt, or **tick**, switches
-the volume of voice A (R8) between 13 and 0. Row 1 changes the
-tick rate.
+[rows]: https://github.com/odipar/YMXS#reading-and-playback
 
-[`ymxr-trace`](doc/tools.md#9-ymxr-trace-and-ymxr-layout) records
-frames and omits individual ticks. Look at the
-[record for row 2](doc/SPEC.md#73-a-frames-entry).
+<details>
+<summary>Follow one frame from the tune to the sound chip</summary>
+
+Save [example.json][example] and inspect its four frames.
+
+```bash
+ymxs-to-ymxr < example.json | ymxr-trace -r4
+```
+
+[example]: https://github.com/odipar/YMXS/blob/f00e04a78f6d549e74900f26bf1d9d76f32123b9/doc/tunes/example.json
+
+The [trace](doc/tools.md#9-ymxr-trace-and-ymxr-layout) records frames
+and omits individual ticks. Here is [row 2](doc/SPEC.md#73-a-frames-entry).
 
 ```json
 {"result":0,"w":{"0":251,"1":4},"e":{}}
 ```
 
-The register writes (`w`) set the tone period of voice A in R0 and R1.
-The empty `e` means the row sends no new commands to Timer A.
-The volume keeps alternating until row 3 stops the timer and sets
-R8 to 12.
+The writes (`w`) change the pitch through registers R0 and R1.
+The empty `e` means no new effect command. Timer A continues until
+row 3 stops it and sets the volume register R8 to 12.
 
-See [how the effect is encoded](doc/ymxs.md) and
-[how DTX supplies the tone values](doc/writing.md#6-packing-the-table).
-
-<details>
-<summary>Playback in the 68000 source</summary>
-
-- [Init](68k/player/init.S) prepares row 0.
-- [Unbuffered play](68k/player/play.S) applies effects 0 to 3
-  (timers A, D, B, C), writes registers, processes claims and
-  restores, then advances or repeats if another row follows.
-- [Effect setup](68k/player/effect.S) selects a
-  [tick handler](68k/player/ticks.S). A mapping can reduce drum
-  volume by changing the last value without restarting playback.
-  At cut end, switch to a pending start, repeat or stop.
-- [Buffered play](doc/buffered.md) lets the main loop prepare frames
-  before the interrupt.
-
-A tick can interrupt the frame between the R0 and R1 writes. To see
-the order of YM2149 writes, use Hatari's `--trace psg_write`.
+See [effect encoding](doc/ymxs.md),
+[tone values](doc/writing.md#6-packing-the-table)
+and the [tick handler](68k/player/ticks.S). A tick can interrupt
+playback between the R0 and R1 writes. To see the order of YM2149
+writes, use Hatari's `--trace psg_write`.
 
 </details>
 
-## The documents
+<a id="the-documents"></a>
+
+<details>
+<summary>Format, player and design references</summary>
 
 | Task | Guide |
 |---|---|
 | Export from a tracker | [Writing a tune file](doc/writing.md) |
-| Convert effects | [YMXS to YMXR](doc/ymxs.md) |
-| Read columns and file headers | [Format specification](doc/SPEC.md) |
-| Check a reader | [Tune files](doc/conformance) |
-| Inspect binary layouts | [Binary files](doc/conformance-binaries) |
-| Integrate the player | [Binary layouts and host calls](doc/BINARIES.md) |
-| Link a player for a set | [Linker](doc/LINKER.md) |
-| Move frame preparation outside the interrupt | [Buffered player](doc/buffered.md) |
-| Share timers | [Claims and restores](doc/claims.md) |
+| Implement a reader | [Format specification](doc/SPEC.md) and [conformance kit](doc/conformance) |
+| Check a binary | [Binary examples](doc/conformance-binaries) |
+| Compare playback costs | [Performance](doc/performance.md) |
+| Link a player | [Linker](doc/LINKER.md) and [sizes](doc/sizes.md) |
 | Synchronise a voice | [Square sync](doc/sync.md) |
 | Use a browser or Node | [WebAssembly](wasm/README.md) |
-| Compare cycle counts | [Performance](doc/performance.md) |
-| Compare linked players | [Sizes](doc/sizes.md) |
 
-See the [glossary](doc/glossary.md) for definitions and
-[terminology](doc/terminology.md) for the chips. Design references
-include [requirements](doc/requirements.md), [experiments](doc/experiments.md),
-[estimates](doc/plan.md), [68000 prototype results](doc/68k-optimizations.md)
-and [the earlier lazy core](doc/lazy.md). For version-specific behaviour
-see [reported failures](doc/ordinary-tune-failures.md) and
-[releases](doc/RELEASES.md).
+For smaller files or lower memory use, compare the default DTX3
+([ST4](https://github.com/odipar/ST4)) with [DTX4](doc/dtx4.md) and
+[DTX5](doc/dtx5.md). Both use [MAAT](https://github.com/odipar/MAAT).
 
-## Building and testing
+See the [glossary](doc/glossary.md) and
+[chip terminology](doc/terminology.md).
+For design history see [requirements](doc/requirements.md),
+[experiments](doc/experiments.md), [estimates](doc/plan.md),
+[68000 prototype results](doc/68k-optimizations.md) and the
+[earlier lazy core](doc/lazy.md).
+See [reported failures](doc/ordinary-tune-failures.md)
+and [releases](doc/RELEASES.md) for version differences.
+
+</details>
+
+<a id="building-and-testing"></a>
+
+<details>
+<summary>Building and testing</summary>
 
 The [Java tools](src/main/java/org/ymxr) require Java 23, Maven and rmac.
 Check [pom.xml](pom.xml) for the required
@@ -142,6 +147,8 @@ suite and [rigs](doc/tools.md#17-the-rigs) for emulation.
 [68k/YMXR.S](68k/YMXR.S) includes the [player](68k/player).
 The [SNDH core](68k/YMXR_sndh.S) calls the player. The
 [program stub](68k/YMXR_prg.S) runs the SNDH file under TOS.
+
+</details>
 
 ## License
 
