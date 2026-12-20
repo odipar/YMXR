@@ -720,11 +720,13 @@ start:
                 move.l  a0,VBL.w
                 rts
 ; The frame timer: Timer D where bit 4 of the flags is set, and Timer C
-; otherwise. The count of rows begins again, the vector is written with the
-; handler, the count and the prescaler are written, the other timer's bits
-; of TCDCR as they are, the pending bit is cleared, and the interrupt is
-; enabled and unmasked.
-.timer:         lea     accumulated(pc),a0
+; otherwise. The VBL vector is written with vbl_none, the count of rows
+; begins again, the vector is written with the handler, the count and the
+; prescaler are written, the other timer's bits of TCDCR as they are, the
+; pending bit is cleared, and the interrupt is enabled and unmasked.
+.timer:         lea     vbl_none(pc),a0
+                move.l  a0,VBL.w
+                lea     accumulated(pc),a0
                 clr.w   (a0)
                 move.w  prescaler(pc),d0
                 btst    #4,flags+1(pc)
@@ -796,6 +798,12 @@ vbl_first:
 vbl:
                 bsr     tick
                 rte
+
+; The VBL while the frame timer plays: a return. TOS's handler reads
+; Timer C's data register in a loop until it changes, as a delay of its
+; floppy routine, and a tune that stops Timer C keeps the processor in
+; that loop at level 4 (doc/BINARIES.md 4.7).
+vbl_none:       rte
 
 ; One call of the core's play, and the program's counts. The rows asked
 ; for, counted down in the descriptor, run out and the program is done; a
