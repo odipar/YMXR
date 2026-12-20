@@ -1618,8 +1618,11 @@ through every tick, and writes the register back at 4.7 (BINARIES.md 2,
 the flags word).
 
 **5.1.2** A player performing step 6 may lower the interrupt level to 5
-after step 2, so that a tick of a timer of higher priority nests in this
-one; a tick of the same timer or of a lower one is served after it.
+after step 5, so that a tick of a timer of higher priority nests in this
+one; a tick of the same timer or of a lower one is served after it. Note:
+a frame whose clock is a timer of higher priority nests there as well. A
+drop before step 4 lets such a frame write the place of the tick's source
+(4.3 steps 3 and 6), and step 4 then moves that place one row on.
 
 ### 5.2 The timer at a tick
 

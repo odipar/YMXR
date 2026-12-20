@@ -304,7 +304,7 @@ with `-buf` before `.bin`, assembled with the ring, `YMXR_BUFFERED=1`
 (2.12). Its flags word is the original plus 128: `YMXR_sndh-buf.bin`
 reads 132, and `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` 217.
 `YMXR_sndh-buf.bin` is 6,068 bytes larger than `YMXR_sndh.bin`, and
-`YMXR_sndh-defer-map-buf.bin` 19,586 bytes larger than
+`YMXR_sndh-defer-map-buf.bin` 19,610 bytes larger than
 `YMXR_sndh-defer-map.bin`. A tool writes a buffered core linked for the
 set, or with `-carried` the whole core (LINKER.md).
 
@@ -1010,9 +1010,10 @@ at 16.
    is set. On such a display, where bit 1 or bit 2 of the flags is set:
    write the VBL vector with a handler that writes the VBL vector with the
    handler of 4.8 and returns, and stop.
-5. Otherwise, for the frame timer of 4.3, its vector, its registers and
-   its bits those of SPEC.md 2.3: write 0 to the accumulator (4.8); write
-   its vector with the handler of 4.8; write the field at 26 to its data
+5. Otherwise, write the VBL vector with a handler that returns. Then,
+   for the frame timer of 4.3, its vector, its registers and its bits
+   those of SPEC.md 2.3: write 0 to the accumulator (4.8); write its
+   vector with the handler of 4.8; write the field at 26 to its data
    register; write its select bits as the field at 24, the bits of
    another timer in the same register as they are; clear its pending bit;
    set its enable bit and its mask bit.
@@ -1025,6 +1026,12 @@ Note: the 68000 acknowledges a VBL that comes while a start runs at
 level 7 as the level drops, part way through a frame. The handler of step
 4 runs at the first VBL after a start, and the first tick at the next, at
 the start of a frame.
+
+Note: TOS 2.06's VBL handler reads Timer C's data register in a loop
+until it changes, a delay of its floppy routine. Where a tune's effect
+stops Timer C while the frame timer plays, that loop keeps the processor
+at level 4, above the key loop of 4.6 at level 3; the handler of step 5
+replaces TOS's handler.
 
 Note: bits 1 and 0 of $FF8260 read 0 in low resolution, 1 in medium and
 2 in high, the monochrome display; bit 1 of $FF820A reads 1 at 50 Hz and

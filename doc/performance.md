@@ -384,23 +384,26 @@ behind a slower one without it.
 
 In a buffered core with the deferred start, the end of every path that
 ends a pass drops the level too (68k/player/ticks.S, PASSEND), after the
-path's writes to the chip and before the pass count's add and the end of
+path's writes to the chip and the pass count's add, and before the end of
 interrupt; init writes the nops there as well for a tune of one effect.
 The in-service bit masks that timer and every lower one until the end of
-interrupt, so a faster timer nests there as it nests in a step.
+interrupt, so a faster timer nests there as it nests after a step, and an
+arming in a frame that nests there reads the count with that tick in it.
 
 An arming reads the pass count of its effect alone. An effect counts its
 passes where the tune defers a start and, in a linked core (LINKER.md),
-the effect's rows defer one; init writes the drop and the add there. On
-every other effect init writes a `bra.s` over the drop and the add, over
-a square's add and over copy from frame's, and its ticks end at the level
-of the interrupt as in the core without the ring. A tick that ends a pass
-there costs 20 cycles more than in the core without the ring, against 46
-on an effect that counts its passes and 38 in a tune of one effect; a
-halt 10 more, against 36; a square's tick of row 1 10 more, against 28;
-and a tick of copy from frame 10 more, against 20. A deferred start runs
-on an effect that counts its passes, and its tick costs 20 cycles more,
-the clear of the count.
+the effect's rows defer one; init writes the add and the drop there, and
+two nops over the drop of a one-row source's handler, whose ticks reach
+the tail. On every other effect init writes a `bra.s` over the add and the
+drop, over a square's add and over copy from frame's, and its ticks end at
+the level of the interrupt as in the core without the ring. A tick that
+ends a pass there costs 20 cycles more than in the core without the ring,
+against 46 on an effect that counts its passes and 38 in a tune of one
+effect; a one-row source's tick 20 more, against 38; a halt 10 more,
+against 36; a square's tick of row 1 10 more, against 28; and a tick of
+copy from frame 10 more, against 20. A deferred start runs on an effect
+that counts its passes, and its tick costs 20 cycles more, the clear of
+the count.
 
 A tune whose sources are of other shapes pays 2 to 4 cycles a frame for the
 vector each start now writes, and a tune of squares 3 to 22 for the two

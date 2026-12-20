@@ -2277,7 +2277,12 @@ class Machine:
             assert mu.reg_read(UC_M68K_REG_PC) == at, \
                 "%s ran past %x" % (name, at)
             return None
-        return self._returned(name)
+        result = self._returned(name)
+        if name in ("init", "core-init") and result == 0:
+            late = drop_ends(self)
+            assert not late, "a tick runs past its level drop: " + ", ".join(
+                "%s, %04x at %x" % fault for fault in late[:4])
+        return result
 
     def resume(self, name="play"):
         """The call stopped at an address, run on to the sentinel."""
@@ -13540,14 +13545,15 @@ def host_report(model, frames, every):
 
 # The paths of a tick that ends a pass on a buffered core with the
 # deferred start (-passcost), each the label of an instruction the path
-# runs: the general handler's halt, which runs into the tail, the tail
-# every other path that ends a pass branches to (68k/player/ticks.S,
-# PASSEND), a square's test of the end of a pass, copy from frame's add,
-# and the installer's clear of the count at a deferred start (INSTALL). A
-# tick that runs a halt is a halt's, before the tail it reaches.
-PASS_PATHS = (("halt", r"ymxr_tick\d+b?_halt$"), ("tail", r"ymxr_tick\d+b?_psr$"),
-              ("square", r"ymxr_sq\d+b?_ptest$"), ("copy", r"ymxr_cx\d+_pass$"),
-              ("start", r"ymxr_inst\d+_zero$"))
+# runs: the general handler's halt, which runs into the tail, the
+# installer's clear of the count at a deferred start (INSTALL), a one-row
+# source's write, which runs into the tail as well, the tail every other
+# path that ends a pass branches to (68k/player/ticks.S, PASSEND), a
+# square's test of the end of a pass, and copy from frame's add. A tick is
+# the path of the first label it runs in this order.
+PASS_PATHS = (("halt", r"ymxr_tick\d+b?_halt$"), ("start", r"ymxr_inst\d+_zero$"),
+              ("one", r"ymxr_one\d+b?_sel$"), ("tail", r"ymxr_tick\d+b?_padd$"),
+              ("square", r"ymxr_sq\d+b?_ptest$"), ("copy", r"ymxr_cx\d+_pass$"))
 
 
 def pass_paths(m):
@@ -13586,7 +13592,8 @@ def pass_read(costs):
     said = " ".join(text.split())
     m = re.search(r"A tick that ends a pass there costs (\d+) cycles more than in the core"
                   r" without the ring, against (\d+) on an effect that counts its passes and"
-                  r" (\d+) in a tune of one effect; a halt (\d+) more, against (\d+); a"
+                  r" (\d+) in a tune of one effect; a one-row source's tick (\d+) more, against"
+                  r" (\d+); a halt (\d+) more, against (\d+); a"
                   r" square's tick of row 1 (\d+) more, against (\d+); and a tick of copy"
                   r" from frame (\d+) more, against (\d+)\. A deferred start runs on an effect"
                   r" that counts its passes, and its tick costs (\d+) cycles more, the clear of"
@@ -13599,14 +13606,16 @@ def pass_read(costs):
             ("the tail past the add", of("tail", False), {read[0]}),
             ("the tail counted", of("tail", True, False), {read[1]}),
             ("the tail counted in a tune of one effect", of("tail", True, True), {read[2]}),
-            ("a halt past the add", of("halt", False), {read[3]}),
-            ("a halt counted", of("halt", True, False), {read[4]}),
-            ("a square past the add", of("square", False), {read[5]}),
-            ("a square counted", of("square", True), {read[5], read[6]}),
-            ("a tick of copy from frame past the add", of("copy", False), {read[7]}),
-            ("a tick of copy from frame counted", of("copy", True), {read[8]}),
+            ("a one-row source's tick past the add", of("one", False), {read[3]}),
+            ("a one-row source's tick counted", of("one", True), {read[4]}),
+            ("a halt past the add", of("halt", False), {read[5]}),
+            ("a halt counted", of("halt", True, False), {read[6]}),
+            ("a square past the add", of("square", False), {read[7]}),
+            ("a square counted", of("square", True), {read[7], read[8]}),
+            ("a tick of copy from frame past the add", of("copy", False), {read[9]}),
+            ("a tick of copy from frame counted", of("copy", True), {read[10]}),
             ("a tick that makes a deferred start", of("start", True) | of("start", False),
-             {read[9]}),
+             {read[11]}),
             ("a tick within a pass", of("within", False) | of("within", True), {0})):
         if spent and spent != figure:
             stale.append("performance.md reads %s as %s more cycles, and the rig counts %s" % (
@@ -13824,6 +13833,53 @@ def ticked_runs(names):
                     "0" if not HOST_C[0] else "L0" if HOST_C[1] else "the timer's frame")
                 if HOST_C is not None else "",
                 TickModel.summary(models)))
+
+
+# The labels of the level drops of the tick handlers (68k/player/ticks.S),
+# and for each table of symbols the drops' names and offsets (drop_ends).
+DROP_LABEL = re.compile(r"ymxr_\w+_p?sr$")
+_DROPS = {}
+
+
+def drop_ends(m):
+    """The path of each tick past its level drop on machine m after init
+    (SPEC.md 5.1.2): from each drop init left in a handler, a move.w
+    #$2500,sr at a label of DROP_LABEL, the instructions to the handler's
+    end, through each branch. Each is the other end of the monitor's mark,
+    the end of interrupt, a nop, a branch, the rte, or the jmp init writes
+    over it to a callback, so a frame that nests after the drop reads each
+    place and pass count as after the rte. Returns a fault for each drop
+    whose path runs another instruction: the drop's label, the
+    instruction's first word and its address."""
+    kept = _DROPS.get(id(m.symbols))
+    if kept is None or kept[0] is not m.symbols:
+        kept = (m.symbols, sorted((at, name) for name, at in m.symbols.items()
+                                  if DROP_LABEL.match(name)))
+        _DROPS[id(m.symbols)] = kept
+    faults = []
+    for at, name in kept[1]:
+        pc = CODE + at
+        if m.long(pc) != 0x46FC2500:
+            continue                    # the two nops init writes
+        pc += 4
+        for _ in range(32):
+            op = m.word(pc)
+            if op in (0x4E73, 0x4EF9):  # the rte, or a callback's jmp
+                break
+            if op == 0x4E71:            # a nop
+                pc += 2
+            elif op == 0x0A78 and m.word(pc + 4) == PALETTE & 0xFFFF:
+                pc += 6                 # the mark's other end
+            elif op == 0x11FC and m.word(pc + 4) in (0xFA0F, 0xFA11):
+                pc += 6                 # the end of interrupt
+            elif op == 0x6000:          # bra.w
+                pc += 2 + (m.word(pc + 2) ^ 0x8000) - 0x8000
+            elif op & 0xFF00 == 0x6000:  # bra.s
+                pc += 2 + (op & 0xFF ^ 0x80) - 0x80
+            else:
+                faults.append((name, op, pc))
+                break
+    return faults
 
 
 def writes_sr(op):
