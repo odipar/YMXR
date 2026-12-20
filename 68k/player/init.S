@@ -292,11 +292,12 @@ YMXR_init:
 ; drop would be. A tune running two or more keeps the drop. The word is
 ; written into the general handler, the square's and the one-row source's
 ; of every effect, and into the general handler's pass tail in a buffered
-; core with the deferred start: a timer the tune does not run is left
-; unclaimed, and its handlers do not run. Every handler's word is written
-; on every init: a set inits one loaded copy for each subtune, and a
-; subtune that ran one effect alone left its nops where the next, running
-; that effect beside another, needs the drop.
+; core with the deferred start, where an effect that counts its passes has
+; two nops in its one-row source's handler: a timer the tune does not run
+; is left unclaimed, and its handlers do not run. Every handler's word is
+; written on every init: a set inits one loaded copy for each subtune, and
+; a subtune that ran one effect alone left its nops where the next,
+; running that effect beside another, needs the drop.
                 move.l  #$46FC2500,d3           ; move.w #$2500,sr, the drop,
                 move.b  WS_EFFECTS(a6),d0       ; which a handler keeps unless
                 and.b   #$0F,d0                 ; its effect runs alone
@@ -333,12 +334,13 @@ YMXR_init:
                 move.l  d3,TICK_SR(a5)
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 moveq   #3,d0                   ; and in the pass tail of
-                sub.w   d2,d0                   ; effect 3 - d2 where it
-                bsr.w   ymxr_counts             ; counts its passes, or a
-                bne.s   .tcount                 ; bra.s past the add
-                move.l  #TICK_PSKIP,TICK_PSR(a5)
+                sub.w   d2,d0                   ; effect 3 - d2 the add and
+                bsr.w   ymxr_counts             ; the drop where it counts
+                bne.s   .tcount                 ; its passes, or a bra.s
+                move.w  #TICK_PSKIP,TICK_PADD(a5) ; past the two
                 bra.s   .tdone
-.tcount:        move.l  d3,TICK_PSR(a5)
+.tcount:        move.w  #TICK_PADDW,TICK_PADD(a5)
+                move.l  d3,TICK_PSR(a5)
 .tdone:
                 .endif
                 .endif
@@ -374,7 +376,16 @@ YMXR_init:
 .one:           lsr.b   #1,d4
                 bcc.s   .noone
                 .if     YMXR_NEST
-                move.l  d3,ONE_SR(a5)
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                moveq   #3,d0                   ; two nops where effect 3 -
+                sub.w   d2,d0                   ; d2 counts its passes: its
+                bsr.w   ymxr_counts             ; tail drops the level after
+                beq.s   .odrop                  ; the add
+                move.l  #$4E714E71,ONE_SR(a5)
+                bra.s   .odone
+                .endif
+.odrop:         move.l  d3,ONE_SR(a5)
+.odone:
                 .endif
                 .if     YMXR_CALLBACKS&((YMXR_BUFFERED&YMXR_DEFER)=0)
                 bsr     ymxr_ends3              ; its end, which is the
