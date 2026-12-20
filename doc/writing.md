@@ -1,32 +1,25 @@
 # Writing a tune file
 
-If your tracker exports YMXS, start with the converter. If you need
-direct control over the columns, use the [specification](SPEC.md).
-The examples in sections 3 to 6 use versions 9 and 10. For later
-features, select the layout in SPEC.md 3.3.5.
-
 ## 1. Two routes
 
-**1.1** [YMXS](https://github.com/odipar/YMXS) defines tune data,
-rates, chip values and writer rules. YMXR encodes that structure.
+**1.1** YMXR encodes the tune data, rates and chip values defined
+by [YMXS](https://github.com/odipar/YMXS), subject to its writer rules.
 
-**1.2** Export [YMXS JSON](ymxs.md). Check it and pack the result.
+**1.2** Check and pack [YMXS JSON](ymxs.md).
 
 ```bash
 ymxs-check < tune.json | ymxs-to-ymxr > tune.ymxr
 ```
 
-**1.3** For direct output, choose the file version before allocating
-columns. Encode the registers, timer operations and sources, then
-pack the table. Check the result using section 8.
+**1.3** For direct export choose the layout ([SPEC.md](SPEC.md)
+3.3.5) before allocating columns. Examples use versions 9 and 10.
+Encode registers, operations and sources, pack, then check (8).
 
 ## 2. What a writer produces
 
-**2.1** A tune file contains a header, a DTX3, DTX4 or DTX5 tune
-table, a source index and one DTX1 table per stored source. Include
-transformations, cuts and a claim list as required by the layout
-(SPEC.md 3.3 to 3.6). Binding adds the DTX reader for playback
-(BINARIES.md 1).
+**2.1** Include header, DTX3 to DTX5 tune table, indexed DTX1 sources
+and the applicable features below (SPEC.md 3.3 to 3.6). Binding adds
+the reader (BINARIES.md 1).
 
 | Feature | Encoding |
 |---|---|
@@ -92,31 +85,22 @@ YMXS rule 1. The converter warns on YMXS violations (tools.md 7.2). Rules
 
 ## 5. The sources
 
-**5.1** A source is a DTX1 table with `R` rows and one column per target
-register. Each value is one byte, so `W` is 1 and `C` is 1, 2 or 3
-(SPEC.md 2.2, 3.1.3). Repeat from row `RR` or play once if `RR` equals
-`R`.
+**5.1** Use DTX1, `R` rows, `W` = 1, `C` = 1, 2 or 3 (one column per
+target register). Repeat at `RR` or play once for `RR` = `R`
+(SPEC.md 2.2, 3.1.3).
 
-**5.2** A source ends at a marker or a row count. For a marked source, set
-bit 7 on the last row and clear it on all other rows (SPEC.md 3.2). Use
-the column assigned in SPEC.md 2.1. Its register reads at most seven bits.
-The single-register targets with markers are `setR1`, `setR3`, `setR5`,
-`setR6`, `setR8` to `setR10` and `setR13`.
+**5.2** For marked sources set bit 7 only on the last row in the
+column from SPEC.md 2.1 and 3.2. Single-register cases are `setR1`,
+`setR3`, `setR5`, `setR6`, `setR8` to `setR10` and `setR13`.
 
-**5.3** Use a counted source for single-register targets that read all
-eight bits (`setR0`, `setR2`, `setR4`, `setR7`, `setR11` and `setR12`).
-Set bit 31 of the index entry. Since every bit in the row is data, count
-`R` rows at playback (SPEC.md 3.1.6). For `setR7`, set bits 7 and 6 on
-every row to set the port directions (SPEC.md 6, rule 2(f)).
+**5.3** For full bytes set index bit 31 and count `R` rows (3.1.6).
+This covers `setR0`, `setR2`, `setR4`, `setR7` (set port bits 7 and
+6 throughout, rule 2(f)), `setR11`, `setR12` and `setEnvelope`.
+Versions 4 and 5 marked R12 bit 7 on `setEnvelope` (2.1.3, 2.1.4).
+Later layouts support sync targets 25 to 27.
 
-The two-column `setEnvelope` source is also counted. Versions 4 and 5 used
-a marker in bit 7 of the R12 column (SPEC.md 2.1.3, 2.1.4). Later layouts
-use targets 25 to 27 for voice sync. See SPEC.md 2.1 for the supported
-targets.
-
-**5.4** For these examples, choose the version below (SPEC.md 3.3.5).
-A version 7 player ignores bit 3 of the control column and misses
-deferred starts.
+**5.4** Example versions (SPEC.md 3.3.5). Version 7 ignores control
+bit 3 and misses deferrals.
 
 | Example | File version |
 |---|---|
@@ -124,45 +108,37 @@ deferred starts.
 | With mapping | 10 |
 | First deferred start support | 8 |
 
-**5.5** The shape of a source sets its sound (SPEC.md 2.2):
+**5.5** Typical sources (SPEC.md 2.2).
 
-| the source | the sound |
+| Source | Sound |
 |---|---|
-| one row repeating | R13 rewritten at the timer's rate, restarting the envelope: a sync buzzer |
-| two rows repeating to row 0 | a volume moving between a level and 0 at the timer's rate: a SID voice |
-| many rows played once | a recording through a volume register: a digidrum |
+| One repeating row | Sync buzzer, restart envelope via R13 each tick |
+| Two rows repeating to 0 | SID voice, alternate volume level and 0 |
+| Play once | Digidrum, recorded volume sequence |
 
-**5.6** Without a lookup, source values are written unchanged. Different
-sample levels then require different sources. An optional transformation
-can change those levels while reusing the source.
+**5.6** Identity writes unchanged values. Use transformations to
+share samples across volume levels.
 
-**5.7 Transformations.** A source value becomes a lookup key: key k
-selects entry k of the chosen transformation. A mapping selects the
-lookup; mapping 0 is identity. YMXR can transform only the target's last
-value: volume on `setVoiceX` or `setNoiseX`, shape on `setBuzzer`, the coarse
-nibble on `setToneX`, the high byte on `setEnvelope`, or the sole value on
-`setRn`. Values follow source-column order; earlier mapping parts must
-be identity.
+**5.7 Transformations.** Key k selects entry k. Mapping 0 is identity.
+Only the final register in source-column order permits lookup.
+For `setVoiceX` and `setNoiseX` transform volume, for `setBuzzer`
+shape, `setToneX` coarse, `setEnvelope` high byte and `setRn` its
+sole value.
 
 | Sample volume | Keys k | Levels n | Vn[k] |
 |---|---|---|---|
 | Register code | 0 to 15 | 0 to 15 | `floor(k * n / 15)` |
 
-The chip's output levels are close to logarithmic (terminology.md 1).
-Start a sample on `setR8` through `Vn`, or a `setVoiceA` source through
-`[identity, identity, Vn]`. To fade, remap through lower levels while the
-sample continues from its current place. The same source can play on
-separate timers at different levels. For 8-bit sample keys, use a table
-of 256 entries that converts each key to a YM volume. Transformations
-can also change envelope shapes or noise-effect volume; they do not
-change timing, source length or repeat position.
+Output levels are nearly logarithmic (terminology.md 1). Map
+`setR8` through `Vn` or `setVoiceA` through `[identity, identity, Vn]`.
+Remap to lower levels for a fade. Timers may share the same sample
+at different volumes. For 8-bit keys use 256 volume entries.
+Mapping preserves timing, length and repeat.
 
-Write the mapping column with its set bit when a start changes the kept
-mapping, or a remap changes the running mapping. A remap leaves the source
-column unset. Byte `$00` preserves the kept mapping; `$80` explicitly
-selects identity. Stops leave the mapping column unset. A deferred start
-captures its mapping; subsequent remaps affect current ticks, and the
-pending start retains its snapshot (SPEC.md 6, rule 2(g)).
+Set the mapping bit for changed kept mappings at start or changed
+running mappings at remap. A remap omits source. Stops omit mapping.
+Use `$00` to preserve mapping and `$80` for identity. See [pending
+starts](ymxs.md#a-deferred-start) for snapshot rules (rule 2(g)).
 
 | source column | key range | encoding |
 |---|---|---|
@@ -226,10 +202,9 @@ python3 68k/test/emu/test_ymxr.py tune.ymxr
 ym/play.sh tune.ymxr                  # under Hatari, with its sound on
 ```
 
-**8.2** The third plays the file on an emulated 68000 and checks every
-frame against a model of SPEC.md 4 and 5 built from the tune's tables,
-and reports the frame and the register that differ; `-hatari` plays it on
-a real MFP (tools.md 17.1).
+**8.2** The emulator compares each 68000 frame with the tune table
+model (SPEC.md 4 and 5), identifying differing frames and registers.
+`-hatari` uses Hatari's MFP emulation (tools.md 17.1).
 
 **8.3** [Kit versions and line counts](conformance/TASK.md) cover
 valid files and the empty record for `wrong-version.ymxr`. Compare the

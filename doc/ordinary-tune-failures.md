@@ -1,23 +1,15 @@
 # Conversion and playback failures by release
 
-Failures on valid input were first tested with YMXS 0.7.1 and YMXR 0.14.0.
-The 2026-11-27 comparison used YMXS 0.11.0 and YMXR 0.20.0 with the same
-[program shell](../68k/YMXR_prg.S). Check each case's last dated result. A
-blank means no retest after 0.40.0.
+The first comparison used YMXS 0.7.1 and YMXR 0.14.0. On 2026-11-27
+YMXS 0.11.0 and YMXR 0.20.0 used the same [PRG shell](../68k/YMXR_prg.S).
+See the [investigations and five reproduction scripts][history].
 
-| failure | at 0.20.0 | after 0.40.0 |
-|---|---|---|
-| [A counted sample stops after one tick](#a-counted-sample-stops-after-one-tick) | the converter reports it | |
-| [A two-column source reads its first column twice](#a-two-column-source-reads-its-first-column-twice) | the converter reports it | |
-| [A UTF-8 signature blocks ordinary file imports](#a-utf-8-signature-blocks-ordinary-file-imports) | fails | fixed |
-| [A PRG row limit restarts at each subtune](#a-prg-row-limit-restarts-at-each-subtune) | fails | fixed |
-| [A title can hide the subtune names](#a-title-can-hide-the-subtune-names) | fails | fixed |
-| [Automatic advance discards a digit](#automatic-advance-discards-a-digit) | fails | fixed |
-| [The number entry timeout depends on the tune rate](#the-number-entry-timeout-depends-on-the-tune-rate) | fails | fixed |
-| [A 50 Hz tune speeds up on a monochrome ST](#a-50-hz-tune-speeds-up-on-a-monochrome-st) | fails | fixed |
-| [Two fast tone effects can stall an 8 MHz ST](#two-fast-tone-effects-can-stall-an-8-mhz-st) | fails | the tools warn of it |
-| [The yellow raster bar undercounts wide effects](#the-yellow-raster-bar-undercounts-wide-effects) | fails | fixed |
-| [Shift can stay active after playback ends](#shift-can-stay-active-after-playback-ends) | fails | fixed |
+[history]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md
+
+**What still fails?** Conversion rejects
+[long sources](#a-counted-sample-stops-after-one-tick).
+[Fast effects](#two-fast-tone-effects-can-stall-an-8-mhz-st) can still
+stall playback. The other failures below were fixed after 0.40.0.
 
 ## A counted sample stops after one tick
 
@@ -68,17 +60,15 @@ through init and start or split the source.
 
 ## Chunked playback for long sources
 
-**Proposal.** Split one-, two- or three-column samples and wavetables
-at row boundaries within both count and padded stride limits. Advance
-all columns together. At each boundary switch addresses for the next
-tick without stopping the timer or changing rate. Keep one logical
-source. Test loops, position resets and remaps across boundaries using
-original row numbers. Retain the current handler for one chunk.
+Playback beyond the limits remains unsupported. See the [original
+proposal][chunks] for splitting sources on row boundaries.
+
+[chunks]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md#chunked-playback-for-long-sources
 
 ## A UTF-8 signature blocks ordinary file imports
 
-Unmarked files worked in both languages. Through 0.20.0, a leading
-UTF-8 byte order mark caused exit 1.
+Through 0.20.0 a leading UTF-8 byte order mark caused exit 1 in
+both languages. Unmarked files worked.
 
 | Input | Commands | Error |
 |---|---|---|
@@ -86,22 +76,18 @@ UTF-8 byte order mark caused exit 1.
 | JSON | `ymxs-check`, `ymxs-to-prg` | JSON syntax error |
 | JSON, Go at 0.20.0 | `ymxs-to-sndh`, `ymxs-to-ymxr` | JSON syntax error |
 
-**After 0.40.0.** YMXS 0.14.1 skips one initial mark in either form.
-All four [reproduction calls](#reproduce-the-utf-8-signature) exit 0
-in Go and Java. LibreOffice also pads lines to the longest row,
-turning `### multi` into `### multi,,,,,,`. CSV now accepts that padding
-and trailing carriage returns. `ParityTest` covers all three together
-in `ymxs-csv-to-json` and marked JSON in six tools.
+YMXS 0.14.1 skips one initial mark and accepts LibreOffice padding
+(`### multi,,,,,,`) and trailing CR in CSV. All four calls exit 0 in
+Java and Go. `ParityTest` covers all three cases together and marked
+JSON in six tools.
 
 ## A PRG row limit restarts at each subtune
 
-In [the PRG shell](../68k/YMXR_prg.S), automatic advance called
-`start`, resetting `rows_left` on every subtune. A
-[`-rROWS` limit](tools.md#13-ymxr-prg) longer than each subtune
-never expired.
+Automatic advance reset `rows_left` on each `start`. A [limit][limit]
+longer than each subtune never expired. Two four-row play-once tunes
+(`ymxs-to-prg -r8`) produced identical Go and Java bytes, also in 0.13.0.
 
-Export two four-row tunes that play once with `ymxs-to-prg -r8`.
-Go and Java produced identical bytes, also reproduced by 0.13.0.
+[limit]: tools.md#13-ymxr-prg
 
 | Hatari run at `-r8` | Rows at 50/50 Hz | Rows at 50/60 Hz |
 |---|---:|---:|
@@ -109,64 +95,32 @@ Go and Java produced identical bytes, also reproduced by 0.13.0.
 | 0.20.0, 375 VBLs, first row at VBL 239 | 110 | 120 |
 | After 0.40.0 | 8 | 8 |
 
-With `-r3` or `-r4` both sets stopped at the limit in the first
-subtune. After 0.40.0 one counter spans the run and skips end calls.
-`test_ymxr.py -onlyprogram` checks limits before, at and beyond both
-subtune ends at both rate pairs.
-
-Open the PRGs below in Hatari. Expect one pass through R0 values
-64 to 67, then 96 to 99.
-
-~~~sh
-work=$(mktemp -d)
-for rate in 50 60; do
-    python3 -B - "$rate" <<'PY' >"$work/set.json"
-import json
-import sys
-
-def tune(title, rate, first):
-    return dict(title=title, composer="", writer="", rate=rate, rows=4,
-                repeat=None, sources=[], transformations=[],
-                registers=dict(r0=list(range(first, first + 4))))
-
-print(json.dumps(dict(format="ymxs", version=7, tunes=[
-    tune("First", 50, 64), tune("Second", int(sys.argv[1]), 96),
-])))
-PY
-    ymxs-to-prg -silent -r8 <"$work/set.json" >"$work/RATE$rate.PRG"
-done
-printf '%s\n' "$work"
-~~~
+`-r3` and `-r4` stopped in the first subtune. After 0.40.0 one counter
+spans subtunes, excluding end calls. R0 runs from 64 to 67 then 96
+to 99. `test_ymxr.py -onlyprogram` checks both rate pairs before, at
+and beyond subtune ends, plus the menu cases below.
 
 ## A title can hide the subtune names
 
-Through 0.20.0 the SNDH `!#SN` table contains both names, but the
-PRG `names` routine scans even offsets for `!#SN` and `HDNS`. At
-offset 20, `HDNS Intro` ends the search. Hatari lists the file title
-twice. With `Intro` or `XHDNS Intro`, the second title is `Outro`.
-
-**After 0.40.0.** Walk tags by length or zero terminator up to the
-core. All three sets list `Outro` second. `test_ymxr.py -onlyprogram`
-covers `HDNS`, `!#SN`, `FRMS` and `TIME` at even and odd offsets in
+Through 0.20.0 the PRG scanned even offsets for `!#SN` and `HDNS`.
+`HDNS Intro` at 20 hid the second name despite a valid table. Hatari
+repeated the title. `Intro` and `XHDNS Intro` displayed `Outro` second.
+Reading tag lengths now preserves `Outro` in all three sets. Checks
+include `HDNS`, `!#SN`, `FRMS` and `TIME` at odd and even offsets in
 titles and composers.
 
 ## Automatic advance discards a digit
 
-In a set of twelve 50 Hz cues, press `1` during cue 2. Cues 10, 11
-and 12 require a 25-row wait for another digit. A repeating cue
-allows the wait to finish and selects cue 1.
-
-- Through 0.20.0, ending cue 2 after 16 rows calls `start`, clearing
-  digit and timeout. Playback advances to 3 and 4, continuing through
-  12 in the Hatari FIFO test.
-- After 0.40.0, automatic advance preserves both. Cue 3 starts, then
-  cue 1. Manual selection clears both. `test_ymxr.py -onlyprogram`
-  checks one digit and a pair across a cue change.
+In twelve 50 Hz cues, `1` during cue 2 waits 25 rows for a possible
+10, 11 or 12. A loop allows selection of 1. Through 0.20.0, ending
+cue 2 after 16 rows cleared the digit and timeout. Hatari advanced
+to 3, 4 and through 12. Now automatic advance preserves both (3 then
+1). Manual selection clears both.
 
 ## The number entry timeout depends on the tune rate
 
-In twelve repeating cues, select cue 2 and type `1` and `2` 180 ms
-apart. Through 0.20.0 the key loop waits 25 played rows.
+For cue 2 of twelve loops, digits `1` and `2` arrived 180 ms apart.
+Through 0.20.0 the timeout was 25 rows.
 
 | Cue 2 rate | Old timeout | Old selection | After 0.40.0 |
 |---|---:|---|---|
@@ -177,58 +131,9 @@ The corrected timeout counts half the playback clock rate in ticks,
 always half a second. `test_ymxr.py -onlyprogram` checks single and
 paired digits at 50, 60 and 200 Hz.
 
-## Reproduce the subtune menu failures
+[Menu reproduction scripts][menu] cover single and paired digits.
 
-Put the affected release on the path. Check titles at startup.
-In Hatari press Right for cue 2 in each of the following tests.
-
-- Immediately press `1`. After about half a second `LOOP.PRG` returns
-  to cue 1 while `SHORT.PRG` advances.
-- Type `1` and `2` about 180 ms apart. `LOOP.PRG` selects 12.
-  `FAST.PRG` selects 1 then 2.
-
-For headless Hatari use `--cmd-fifo`. Send `hatari-event keydown 77`
-and `hatari-event keyup 77` for Right, `hatari-event keydown 1` for `1`.
-
-~~~sh
-work=$(mktemp -d)
-python3 -B - "$work" <<'PY'
-import json
-from pathlib import Path
-import sys
-
-root = Path(sys.argv[1])
-
-def tune(title, rows, repeat, r0):
-    return dict(title=title, composer="", writer="", rate=50, rows=rows,
-                repeat=repeat, sources=[], transformations=[],
-                registers=dict(r0=[r0] + [-1] * (rows - 1)))
-
-def write(name, tunes):
-    (root / (name + ".json")).write_text(
-        json.dumps(dict(format="ymxs", version=7, tunes=tunes)))
-
-for name, title in (("EVEN", "HDNS Intro"), ("ODD", "XHDNS Intro"),
-                    ("PLAIN", "Intro")):
-    write(name, [tune(title, 4, 0, 64), tune("Outro", 4, 0, 96)])
-
-for name, repeat in (("SHORT", None), ("LOOP", 0)):
-    write(name, [tune(f"Cue {i}", 180 if i == 1 else 16, repeat, 30 + i)
-                 for i in range(1, 13)])
-fast = [tune(f"Cue {i}", 180 if i == 1 else 16, 0, 30 + i)
-        for i in range(1, 13)]
-fast[1]["rate"] = 200
-write("FAST", fast)
-PY
-for name in EVEN ODD PLAIN; do
-    ymxs-to-prg -silent -r4 <"$work/$name.json" >"$work/$name.PRG"
-done
-for name in SHORT LOOP FAST; do
-    ymxs-to-prg -silent <"$work/$name.json" >"$work/$name.PRG"
-done
-ymxr-layout -silent <"$work/EVEN.PRG"
-printf '%s\n' "$work"
-~~~
+[menu]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md#reproduce-the-subtune-menu-failures
 
 ## A 50 Hz tune speeds up on a monochrome ST
 
@@ -247,9 +152,9 @@ plays one row. The same assumption affects `-vbl` and 50 Hz `-perf`.
 
 Originally the effect still ran at 2,560 Hz in monochrome.
 
-**After 0.40.0.** The proposed refresh check and free timer fallback
-apply outside 50 Hz colour mode. Use Timer C if free, otherwise D.
-If effects claim both, or `-vbl` or `-perf` requires the VBL, print
+**After 0.40.0.** Outside 50 Hz colour mode, use Timer C if free,
+otherwise D. If effects claim both, or `-vbl` or `-perf` requires
+the VBL, print
 `This tune needs a 50 Hz colour display` and exit on a key press.
 
 ## Two fast tone effects can stall an 8 MHz ST
@@ -282,61 +187,10 @@ Playback is unchanged. Ticks lower the interrupt level and nest until
 the supervisor stack overflows. A guard would cost cycles on every
 tune without preventing the stall. See [tick costs](performance.md).
 
-## Reproduce the timer issues
+The [timer probes][timers] compare 40 R0 writes and R6 markers 1 to
+20, including `-vbl -r20` and `-perf -r20`.
 
-Export the three tunes below. In Hatari, run `CLAIMC.PRG` on an 8 MHz
-ST with `--monitor rgb` and `--monitor mono`. Trace
-`psg_write,video_vbl` and compare the time spanned by the 40 R0 writes.
-For `P32.PRG` and `P40.PRG`, use the RGB monitor and trace R6. The low
-five bits should count from 1 to 20. At 8 MHz only `P40.PRG` writes
-those values. At 16 MHz both programs write them. Export `P40.json`
-with `-vbl -r20` and `-perf -r20` to compare the two builds at 8 MHz.
-
-~~~sh
-work=$(mktemp -d)
-python3 -B - "$work" <<'PY'
-import json
-from pathlib import Path
-import sys
-
-root = Path(sys.argv[1])
-
-def tune(title, rows, registers):
-    return dict(title=title, composer="", writer="", rate=50, rows=rows,
-                repeat=0, sources=[], transformations=[],
-                registers=registers)
-
-def start(t, timer, target, count, values):
-    n = len(t["sources"]) + 1
-    name = "Steps" if target == 8 else f"Wave {n}"
-    t["sources"].append(dict(name=name, repeat=0, values=values))
-    op = dict(shape=0, source=n, target=target, prescaler=4, count=count,
-              timerReset=1, placeReset=1, deferred=0, mapping=0)
-    t["timer" + timer] = {k: [v] + [-1] * (t["rows"] - 1)
-                          for k, v in op.items()}
-
-def write(name, t):
-    (root / (name + ".json")).write_text(
-        json.dumps(dict(format="ymxs", version=7, tunes=[t])))
-
-t = tune("Timer C effect", 48, dict(r0=list(range(30, 78))))
-start(t, "C", 8, 240, [1, 2, 3, 4])
-write("CLAIMC", t)
-
-for count in (32, 40):
-    t = tune("L32AD", 20, dict(r6=list(range(1, 21))))
-    for i, timer in enumerate("AD"):
-        start(t, timer, 14 + i, count, [[30 + i + j, 1 + i]
-                                       for j in range(16)])
-    write(f"P{count}", t)
-PY
-ymxs-to-prg -silent -r40 <"$work/CLAIMC.json" >"$work/CLAIMC.PRG"
-for name in P32 P40; do
-    ymxs-check <"$work/$name.json" >/dev/null
-    ymxs-to-prg -silent -r20 <"$work/$name.json" >"$work/$name.PRG"
-done
-printf '%s\n' "$work"
-~~~
+[timers]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md#reproduce-the-timer-issues
 
 ## The yellow raster bar undercounts wide effects
 
@@ -356,9 +210,6 @@ and charged cycles exclude entry and return. Hatari means come from
 | 1 | 88 | 184 | 100 | 144 | 1,536 |
 | 2 | 152 | 248 | 100 | 216 | 1,521 |
 | 3 | 208 | 304 | 100 | 280 | 1,521 |
-
-**Proposal.** Count by width, lookup and addressing mode in the
-raster build. Check writes, wraps and stops against instruction costs.
 
 **After 0.40.0.** [Play](../68k/player/load.S) estimates the next
 frame from each running timer's rate and the cost word before its
@@ -402,117 +253,27 @@ counter reduces the increases to 26%, 19% and 15%.
 
 ## Shift can stay active after playback ends
 
-Launch with left Shift down. Release it during the 40-row PRG. TOS
-reads `$2A`. With keyboard interrupts masked, the [PRG](../68k/YMXR_prg.S)
-reads `$AA` directly. The BIOS misses the release.
+During a 40-row PRG, TOS read Shift down (`$2A`) but the PRG read
+release (`$AA`) with interrupts masked. At 0.20.0 EmuTOS and TOS 2.06
+retained bit 1 of `Kbshift(-1)` for at least two seconds after exit.
+Control and Alternate also stuck. Released letters repeated for 36
+characters in two seconds under TOS 1.04 and 2.06, 46 under EmuTOS.
 
-In Hatari, EmuTOS `Kbshift(-1)` and TOS 2.06 at 0.20.0 still showed
-bit 1 at exit and two seconds later. The ROM header's `os_kbshift`
-locates the byte. Releasing before launch or after exit clears it.
-Control and Alternate also stuck. A letter released during playback
-repeated after exit, 36 characters in two seconds under TOS 1.04 and
-2.06, 46 under EmuTOS.
+After 0.40.0 TOS receives each byte ([BIOS loop](BINARIES.md) 4.6).
+All five keys cleared by exit on all three systems, including both
+Shift keys. `test_ymxr.py -onlyprogram` checks releases during playback
+and at exit. See the [Hatari trace procedure][keys].
 
-**After 0.40.0.** The loop passes each byte to TOS and reads keys
-from the BIOS ([BINARIES.md](BINARIES.md) 4.6). On all three systems
-both Shift keys, Control and Alternate clear and letter repeat ends
-by exit. `test_ymxr.py -onlyprogram` checks the five keys separately,
-releasing each during playback and at the end.
+[keys]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md#shift-can-stay-active-after-playback-ends
 
-To reproduce, export a looping 50 Hz tune with `-r40`. From a TOS
-launcher, wait until bit 1 of `Kbshift(-1)` is set, then start the
-PRG with GEMDOS `Pexec`. Release Shift after the playing line appears.
-Read bit 1 again after `Pexec` returns. Repeat with the release after
-`Pexec` returns for the control. Hatari's `ikbd_acia` trace shows which
-program reads each scan code.
+## Reproduction files
 
-Through Hatari's command FIFO, `hatari-event keydown 42` and
-`hatari-event keyup 42` press and release left Shift, and
-`hatari-debug m $10c9` reads the shift byte of TOS 2.06. A key event
-sent at once after a `hatari-debug` command is lost, so leave a pause
-between them.
+At 0.20.0 the converter rejected three of five [long sources][long].
+The carried absolute core played the other two. For [UTF-8 tests][bom],
+set `YMXS_REPO` to the YMXS checkout.
 
-## Reproduce the long sources
-
-Run from the YMXR root with the released YMXS and YMXR tools on the
-path. The probe uses the carried absolute core to compare the same timer
-handlers at each size. It requires rmac and Python with Unicorn. At
-0.20.0 the converter reports three of the five tunes and writes the
-other two, which the probe plays.
-
-~~~sh
-work=$(mktemp -d)
-python3 -B - "$work" <<'PY'
-import json
-from pathlib import Path
-import sys
-
-root = Path(sys.argv[1])
-for wide, sizes in ((False, (65535, 65536, 65537)), (True, (65534, 65535))):
-    for size in sizes:
-        start = dict(shape=0, source=1, target=14 if wide else 8,
-                     prescaler=4, count=24, timerReset=1, placeReset=1,
-                     deferred=0, mapping=0 if wide else [1])
-        values = ([[200 + i % 8, 4 + i % 4] for i in range(size)] if wide
-                  else [128 + 16 * (i % 8) for i in range(size)])
-        source = dict(name="Sample", repeat=None, values=values)
-        volume = dict(name="Volume", entries=[i >> 4 for i in range(256)])
-        tune = dict(title="Sample", composer="", writer="", rate=50,
-                    rows=4, repeat=0, registers={}, sources=[source],
-                    transformations=[] if wide else [volume],
-                    timerA={k: [v, -1, -1, -1] for k, v in start.items()})
-        file = root / f"{'wide' if wide else 'counted'}-{size}.json"
-        file.write_text(json.dumps(dict(format="ymxs", version=7,
-                                        tunes=[tune])))
-PY
-for file in "$work"/*.json; do
-    ymxs-check -silent <"$file" >/dev/null
-    ymxs-to-sndh -silent -abs -carried <"$file" >"${file%.json}.sndh" ||
-        rm -f "${file%.json}.sndh"
-done
-
-ulimit -c 0
-python3 -B -X faulthandler - "$work" <<'PY'
-from pathlib import Path
-import sys
-
-sys.path.insert(0, "68k/test/emu")
-from test_ymxr import Machine, TIMER, assemble
-
-for file in sorted(Path(sys.argv[1]).glob("*.sndh")):
-    flags = ["-dYMXR_PCREL=0"]
-    if file.name.startswith("counted"):
-        flags.append("-dYMXR_MAP=1")
-    code, symbols = assemble("YMXR_sndh.S", flags)
-    data = file.read_bytes()
-    core = data.index(b"YMXS", data.index(b"HDNS")) - 12
-    assert data[core:core + 28] == code[:28]
-    machine = Machine(data, {k: at + core for k, at in symbols.items()}, b"")
-    machine.call("core-init", d0=1)
-    machine.call("core-play")
-    writes = []
-    for _ in range(4):
-        machine.interrupt(TIMER[0]["vector"])
-        writes.append(machine.psg)
-    print(file.name, writes)
-PY
-~~~
-
-## Reproduce the UTF-8 signature
-
-Set `YMXS_REPO` to the YMXS checkout.
-
-~~~sh
-work=$(mktemp -d)
-input="$YMXS_REPO/doc/conformance/tunes/one-row.json"
-ymxs-json-to-csv -silent <"$input" >"$work/plain.csv"
-{ printf '\357\273\277'; cat "$work/plain.csv"; } >"$work/bom.csv"
-{ printf '\357\273\277'; cat "$input"; } >"$work/bom.json"
-ymxs-csv-to-json -silent <"$work/plain.csv" >/dev/null
-ymxs-csv-to-json -silent <"$work/bom.csv" >/dev/null
-ymxs-check -silent <"$work/bom.json" >/dev/null
-ymxs-to-prg -silent <"$work/bom.json" >/dev/null
-~~~
+[long]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md#reproduce-the-long-sources
+[bom]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md#reproduce-the-utf-8-signature
 
 ## Other coverage
 

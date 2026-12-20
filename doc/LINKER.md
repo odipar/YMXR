@@ -1,21 +1,14 @@
 # The linker
 
-By default the SNDH tools link a player for the entire set of
-subtunes. Use `-carried` to include the full core selected by the
-switches. See [the binary layouts](BINARIES.md#2-the-sndh-core) for
-core variants and [player sizes](sizes.md) for the comparison.
+SNDH tools link one player for all subtunes. Use `-carried` for
+the [full core](BINARIES.md#2-the-sndh-core). Compare
+[player sizes](sizes.md).
 
-The linker includes code according to the effects in the set.
+Include only the effects, handler kinds, mapped variants, remaps,
+deferred starts and cuts used across the set. Apply the selection to
+both banks. Omit effect setup and cleanup for sets without effects.
 
-- An unused effect needs no timer code, frame code or handlers.
-  A set without effects also omits effect setup and cleanup.
-- A handler and its start code apply only to sources of that kind.
-  Lookup code applies only to mapped sources of that kind.
-- Remaps, deferred starts and cuts require their corresponding paths.
-  The selection applies to both banks of a deferred-start core.
-
-The design below records the original 32 cores of issue #329. Read
-the counts and assembly listings in that context.
+Sizes and listings below cover the original 32 cores (#329).
 
 <a id="the-player-today"></a>
 
@@ -26,34 +19,34 @@ come from rmac's plain and lookup listings.
 
 | region | plain | with the lookup |
 |---|---|---|
-| the jump table | 12 | 12 |
-| init | 1,574 | 2,810 |
+| Jump table | 12 | 12 |
+| Init | 1,574 | 2,810 |
 | `YMXR_stop` and `YMXR_play` | 208 | 208 |
-| the frame | 2,774 | 5,006 |
-| the frame's read-site tables | 156 | 284 |
-| the general handler, four effects | 272 | 272 |
-| the square's | 112 | 112 |
-| the one-row source's | 80 | 80 |
-| the counted handler of one column | 304 | 304 |
-| the handler of two columns | 376 | 376 |
-| the handler of three columns | 480 | 480 |
-| the counted handler of two columns | 408 | 408 |
-| the counted handler of three columns | 512 | 512 |
-| the place's reset of several columns | 308 | 124 |
-| the start of several columns | 1,066 | 1,066 |
+| Frame | 2,774 | 5,006 |
+| Frame read sites | 156 | 284 |
+| General handlers (four effects) | 272 | 272 |
+| Square handlers | 112 | 112 |
+| One-row handlers | 80 | 80 |
+| Counted, one column | 304 | 304 |
+| Two columns | 376 | 376 |
+| Three columns | 480 | 480 |
+| Counted, two columns | 408 | 408 |
+| Counted, three columns | 512 | 512 |
+| Multi-column place reset | 308 | 124 |
+| Multi-column start | 1,066 | 1,066 |
 | `ymxr_rem` | 64 | 64 |
-| the mask words | 16 | 40 |
-| the tables of the instances of the general handler, the square and the one-row source | | 24 |
-| the timers' table, the tables of instances and the parked place | 162 | 162 |
-| the lookup's routines | | 3,496 |
-| the cut's routines | | 2,730 |
-| copy from frame's routines, handlers and frame values | | 1,852 |
-| the sync's register steps, frame values, sync lengths and init's work | 1,088 | 1,088 |
-| the register steps of a tune that syncs and copies from frame | | 882 |
-| the handlers of a target of a sync, four effects, their start, their map's rows, the frame's writes of their sync lengths and frame values, the sync at a start and init's loop | 3,066 | 3,536 |
-| the lookup instances and the gaps before them, ten kinds | | 6,182 |
-| the claim list's routines, each effect's claim and restore, and the writes of the select masks | 1,382 | 1,460 |
-| the player | 14,356 | 33,522 |
+| Mask words | 16 | 40 |
+| General, square and one-row instance tables | | 24 |
+| Timer table, instance tables and parked place | 162 | 162 |
+| Lookup routines | | 3,496 |
+| Cut routines | | 2,730 |
+| Copy from frame routines, handlers and frame values | | 1,852 |
+| Sync register steps, frame values, lengths and init | 1,088 | 1,088 |
+| Register steps with sync and copy from frame | | 882 |
+| Sync handlers (four effects), start, map rows, length and value writes, start sync and init loop | 3,066 | 3,536 |
+| Lookup instances and gaps (ten kinds) | | 6,182 |
+| Claim list, per-effect claims and restores, select mask writes | 1,382 | 1,460 |
+| Total player | 14,356 | 33,522 |
 
 The handlers are 2,544 bytes of the plain player. A song whose sources are
 general and square sources runs 384 of them.
@@ -74,50 +67,47 @@ subtune needs it. Bits below refer to the tune's effects byte.
 | `lookup` | Version 10 or bit 5 set | Mapped starts, remaps, page routines and tables, initial page fill and lookup loops |
 | `several` | Counted or multi-column start | Multi-column start and its supporting routines |
 
-**Handlers.** Scan source starts (set bit 7 and source number, SPEC.md
-1.8.3). Include one handler per effect and kind, such as `square1`, and
-the initialisation loop for that kind (`square`). Square and one-row
-blocks also include the start code.
+**Handlers.** Scan starts (bit 7 set with source number, SPEC.md
+1.8.3). Include the handler per effect and kind (`square1`), the kind's
+init loop (`square`) and square or one-row start code as applicable.
+For nonzero mappings at start or remap (SPEC.md 1.10), add the lookup
+instance with preceding gap (`lt1`) and init loop (`lt`).
 
-For a nonzero mapping at start or a remap to a nonzero mapping (SPEC.md
-1.10), include the matching lookup instance and preceding gap (`lt1`, for
-example) and its kind's init loop (`lt`).
+**Cuts.** For starts under cuts 1 to 127 and recuts include `cut`,
+the effect's remap block and the counted handler for the width
+(lookup instance for transformations), with init loop. Add `several`
+if a recut to 0 retains a counted handler. Place reset then calls
+`ymxr_widereset`.
 
-**Cuts.** Scan starts under cuts 1 to 127 and recuts. Include the counted
-handler for each source width or its counted lookup instance for a
-transformation, plus the corresponding init loop. Include the effect's
-remap block and `cut`. Add `several` if a recut to cut 0 retains a counted
-handler, since place reset then calls `ymxr_widereset`.
+Recuts preserve square handlers for cut 0 or rows 0 and 1, and
+repeating single-column one-row handlers for any valid cut.
+Multi-column one-row and play-once sources switch to counted handlers.
 
-Two recuts retain the original handler. A square can use cut 0 or rows 0
-and 1. A repeating one-row, one-column source can use any valid cut. A
-one-row source with several columns or a play-once source switches to the
-counted handler.
+**Sync targets.** For targets 25 to 27 at any width, `synced` adds
+sync before the counted two-column handler, its init loop and three
+target map rows. Copy from frame uses a separate path (SPEC.md 5.1).
+In sync tunes init makes these changes.
 
-**Sync targets.** `synced` uses the counted two-column handler with a sync
-first for targets 25 to 27 at every source width. Copy from frame uses a
-separate path (SPEC.md 5.1). Include the init loop and three target map
-rows. In a tune with sync, init redirects these operations.
+- Multi-column starts (including copy) use the sync handler for sync
+  targets. Other targets retain the original start.
+- Counted start completion and place reset write the second place to
+  the handler head.
+- Level 7 frame updates write sync lengths and, for copies, voice
+  frame values and write immediates (SPEC.md 4.4.1, 5.1).
+- Select sites read the voice row for start sync (SPEC.md 4.3 step 7).
 
-- Multi-column starts select the sync handler for sync targets and the
-  original start otherwise. Include copy from frame starts on that
-  handler.
-- Counted start completion and place reset write the second place into the
-  handler head.
-- At level 7, frame updates write sync lengths and, with copy from frame,
-  voice frame values and write immediates (SPEC.md 4.4.1, 5.1).
-- Select sites read the voice row for sync at start (SPEC.md 4.3 step 7).
+**Copy from frame.** Bit 7 with a copy start (SPEC.md 3.1.7) requires
+a lookup core. Other linked cores omit the init test returning -1.
+Include these blocks.
 
-**Copy from frame.** Include `copy` with bit 7 set and a copy start
-(SPEC.md 3.1.7). It covers init, frame values, ordinary and mapped starts
-and register steps that leave writes to ticks. Include `counted`,
-`envelope` or `countedthree` by target width, the kind block and
-`several`. Include the counted lookup instance for a transformation and
-the required counted kind after a recut. Such tunes use a lookup core.
-Other linked cores omit the init test that returns -1 for this feature.
+- `copy` for init, frame values, ordinary and mapped starts and
+  register steps that defer writes to ticks.
+- `several`, the kind block and `counted`, `envelope` or `countedthree`
+  by target width. Include counted lookup for transformations and
+  the required counted kind after a recut.
 
-**Other blocks** depend on bound byte 10 (BINARIES.md 1.1, 1.5). Test
-combinations within each subtune.
+**Other blocks.** Test bound byte 10 within each subtune
+(BINARIES.md 1.1, 1.5).
 
 | Block | Include when | Contents |
 |---|---|---|
@@ -158,42 +148,38 @@ In the plain core each effect needs 436 to 456 bytes of frame code
 | `lg` | 120 | 100 | counted, three columns, `setBuzzer` |
 | `lh` | 120 | 100 | counted, three columns, another target |
 
-Lookup sizes are in bytes without deferred starts. Gaps span 0 to 255
-bytes.
-Squares and one-row sources store entries in the handler.
+Lookup sizes exclude deferred starts. Gaps span 0 to 255 bytes.
+Square and one-row handlers store entries directly.
 
-**Find the lookup instances.** Follow playback from row 0. Track each
-effect's target, mapping and possible sources. On a running timer add
-the deferred source to the set a remap can reach. At each wrap resume
-at the repeat row. Stop when the combined state of all four effects
-recurs there.
+**Lookup instances.** From row 0 track each effect's target, mapping
+and possible sources, including deferred sources reachable by remap
+on running timers. Wrap until the four effects' combined state
+recurs at the repeat row.
 
-**Common code.** Always include the SNDH entries, init and `YMXR_stop`
-outside effect processing, `YMXR_play`, register steps and tables, mask
-words and parked place. Lookup cores also retain effect references,
-kind descriptors, `ymxr_kindof` and `ymxr_runrow` for starts and recuts.
+**Common code.** Retain SNDH entries, non-effect init and `YMXR_stop`,
+`YMXR_play`, register steps and tables, mask words and parked place.
+Lookup cores also need effect references, kind descriptors,
+`ymxr_kindof` and `ymxr_runrow` for starts and recuts.
 
-Init selects start branches from the source shapes in each tune. Only
-a start of the corresponding kind on that effect reaches a specialised
-handler. Counted and multi-column starts call `several`. Other
-one-column sources use the general handler.
+Init selects start branches per tune, effect and source shape.
+Counted and multi-column starts use `several`. Single-column sources
+without a specialised handler use the general handler.
 
 ### Pieces
 
-A block groups byte ranges called *pieces*. In `68k/player/pieces.S`,
-`PIECE` and `ENDPIECE` define `ymxr_p_<piece>` and `ymxr_e_<piece>`
-without emitting bytes. Number pieces within a block. For example,
-`square_1` links squares at init and `square_2` contains four squares.
+In `68k/player/pieces.S`, `PIECE` and `ENDPIECE` delimit numbered
+byte ranges per block (`ymxr_p_<piece>` to `ymxr_e_<piece>`) without
+emitting bytes. For example, `square_1` links squares at init and
+`square_2` contains four squares.
 
-**Handler layout.** Each kind has a separate init loop and consecutive
-equal-sized handlers. Visit the four effects. Link and advance one
-handler only for a set mask bit (`ymxr_k_square` for squares). Deferred
-and multi-column starts read a four-entry table (`ymxr_at_two` for
-two columns). Each entry is relative to the table and changes when
-handlers are omitted.
+**Handler layout.** Each kind has consecutive equal-sized handlers.
+Its init loop links and advances once per set effect bit
+(`ymxr_k_square` for squares). Deferred and multi-column starts use
+four table-relative offsets (`ymxr_at_two` for two columns), adjusted
+for omitted handlers.
 
-For nested ticks the general, square and one-row loops patch the level
-drop in all four handlers. Unclaimed timers never run those handlers.
+For nested ticks, general, square and one-row loops patch the level
+drop in all four handlers. Only claimed timers run them.
 
 **Frame order for effect 0.** The head, remainder and general handler
 belong to `effect0`. Other effects use the same macro.
@@ -208,18 +194,17 @@ belong to `effect0`. Other effects use the same macro.
 | `defer0_1` | Arm or read pending start in deferred core |
 | `effect0_5` | Remainder |
 
-The last start path in `cut0_1` falls through to `map0_1`. Each effect
-falls through to the next retained effect.
+The last start in `cut0_1` falls through to `map0_1`, each effect
+to the next retained effect.
 
-Init derives all four branch displacements from one layout. Add the
-distance to the head's end, the linked distance to the destination
-piece and the offset within it. Only the middle term changes. Per
-effect, `ymxr_resets` stores that term for the one-row start, cut,
-remap, deferred start and remainder. Use `bne.w` to reach the one-row
-start across the square start.
+For all four effects, init adds the distance to the head's end,
+the linked distance to the destination piece and the offset within
+it. Only the linked distance varies. `ymxr_resets` stores it per
+effect for one-row start, cut, remap, deferred start and remainder.
+Use `bne.w` across the square start to reach the one-row start.
 
-The linker sets one bit per retained effect in each mask word. Init
-selects a path only if both the tune condition and the effect bit match.
+Each mask marks retained effects. Init requires both the effect bit
+and the tune condition.
 
 | Path | Mask | Tune condition | Otherwise |
 |---|---|---|---|
@@ -227,10 +212,9 @@ selects a path only if both the tune condition and the effect bit match.
 | Cut | `ymxr_k_cut` | Version 11 | Use the uncut head branch and place reset |
 | Deferred start | `ymxr_k_defer` | Defers a start | No pending start |
 
-Effects without mapping columns retain identity. Only effects with
-deferred starts can have a pending start. `cut_1` contains the cut
-routines. After a start or recut under a cut, remap uses `cut_2` and
-arming a deferred start uses `cut_3`.
+Effects without mapping columns use identity. Only deferred starts
+can be pending. `cut_1` contains cut routines. Under a cut after
+start or recut, remap uses `cut_2` and deferred arming uses `cut_3`.
 
 | Piece | Contents |
 |---|---|
@@ -246,44 +230,35 @@ Deferred cores place `ymxr_rehook` between `lookup_2` and `lookup_3`.
 Init calls fill for every tune. Without a transformation block, as in
 version 11 without mappings, fill returns at the test (BINARIES.md 1.2).
 
-**Handler banks.** In `deferred.S`, `PIECE2` pairs each handler with
-its twin in the first bank. Keep or omit both. The banks retain the
-same order and layout. Their separation BANK decreases by the bytes
-removed from the first bank. Each installer belongs to its effect's
-deferred start block.
+**Handler banks.** In `deferred.S`, `PIECE2` pairs handlers with
+first-bank twins. Link both or omit both. Keep identical layouts.
+Reduce BANK by the bytes removed from bank one. Each installer
+belongs to the effect's deferred start block.
 
 Init patches read sites, head branches and place resets from three
-four-effect tables. `ymxr_kept` in `68k/player/init.S` skips entries
-with a clear `ymxr_k_effect` bit. The full core sets all four. An
-unused effect branches to the next active effect or the register steps.
+four-effect tables. `ymxr_kept` in `68k/player/init.S` skips clear
+`ymxr_k_effect` bits (full core sets all four). Unused effects branch
+to the next active effect or register steps.
 
-**Lookup alignment.** Each effect has a reference that fixes the offset of
-its page reads modulo 256 (BINARIES.md 5.6). For each retained instance
-the linker adjusts the zero padding (`lt0_1`) before the instance
-(`lt0_2`) to preserve that offset. The linker can select each reference.
-Init and the page routines read the four offsets from `ymxr_refat`, one
-word per effect relative to `ymxr_ref`.
+**Lookup alignment.** Adjust zero padding (`lt0_1`) before each
+retained instance (`lt0_2`) to preserve page read offsets modulo 256
+(BINARIES.md 5.6). Init and page routines read the linker-selected
+references from `ymxr_refat`, one word per effect relative to `ymxr_ref`.
 
-**Lookup selection.** Init loops over the four instances of each lookup
-kind. The loop is part of that kind's block.
+**Lookup selection.** Each lookup block includes its kind's init loop.
+For each of four instances, read the linker-adjusted displacement
+from `ymxr_tick0` (effect 0 general handler) in `ymxr_kinds`. Link
+when the kind mask sets the effect bit (`ymxr_k_lt` for two columns).
+Derive the page byte for page 0 from instance address and reference.
 
-1. Read each instance's displacement from `ymxr_tick0`, the general
-   handler for effect 0. The linker adjusts these words in the kind's
-   descriptor in `ymxr_kinds`.
-2. Link the instance if the effect bit is set in the kind's mask
-   (`ymxr_k_lt` for two columns).
-3. Compute the page byte for page 0 from the instance address and effect
-   reference.
+Starts and remaps use the same descriptor, `ymxr_at_square` for
+squares and `ymxr_at_one` for one-row sources.
 
-A start or remap uses the same descriptor to find the instance. For
-squares use `ymxr_at_square`. For one-row sources use `ymxr_at_one`.
+**Deferred start.** Duplicate gaps and instances in bank two.
+`align_1` aligns its first handler with `ymxr_tick0` modulo 256.
+BANK is a multiple of 256, preserving page offsets.
 
-**Deferred start.** The second bank duplicates the gaps and instances in
-the first. The gap `align_1` aligns its first handler with `ymxr_tick0`
-modulo 256. BANK is a multiple of 256, so both banks read pages at the
-same offset.
-
-**Claim list.** The `claims` block contains these pieces.
+**Claim list.** Pieces of `claims` follow.
 
 | Piece | Operation |
 |---|---|
@@ -296,18 +271,17 @@ same offset.
 | `claims_7` | Perform claims at init and write masks. |
 | `claims_8` | In the SNDH core, clear explicit timers in the claims byte. |
 
-Between `claims_5` and `claims_6`, `claimsync_1` in `claimsync` writes the
-sync test masks. With lookup, `claimcopysync_1` in `claimcopysync` writes
-the sync test masks used by copy from frame.
+Between `claims_5` and `claims_6`, `claimsync_1` in `claimsync` writes
+sync test masks. With lookup, `claimcopysync_1` in `claimcopysync`
+writes them for copy from frame.
 
-Each effect also has a block. For effect 0, `claim0` contains the claim
-(`claim0_1`), restore (`claim0_2`), stop test (`claim0_3`) and init test
-(`claim0_4`). For an explicit timer, stop restores it in place of release
-and init leaves the claim to the list.
+Each effect block (`claim0` for effect 0) includes claim (`claim0_1`),
+restore (`claim0_2`), stop test (`claim0_3`) and init test (`claim0_4`).
+For explicit timers init uses the list and stop restores the timer.
 
-Omitting `claims` removes the call site. After the last write, control
-reaches `ymxr_clpast`. Init falls through to each claim and stop to each
-release, as in the default core of release 0.26.0.
+Without `claims`, omit its call. After the last write continue at
+`ymxr_clpast`. Init falls through to claims and stop to releases,
+as in the default 0.26.0 core.
 
 ## The library
 

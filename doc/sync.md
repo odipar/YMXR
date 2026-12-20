@@ -1,21 +1,18 @@
-# The sync in the player
+# Square sync on the 68000
 
-A sync restarts a square wave by changing its tone period. This guide
-follows the five writes at a timer tick. [SPEC.md](SPEC.md) 1.12.3
-defines the operation. For the choice of sync length, see
-[YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#39-a-sync)
-and the [waveforms](https://github.com/odipar/YMXS/blob/main/doc/square-sync.md).
+Five tone-period writes restart a square wave ([SPEC.md](SPEC.md)
+1.12.3). See [YMXS timing][ymxs] and [waveforms][waves] for the
+choice of length.
+
+[ymxs]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#39-a-sync
+[waves]: https://github.com/odipar/YMXS/blob/main/doc/square-sync.md
 
 ## The tone generator
 
-Each voice has a counter. One step spans 8 chip cycles, or 32 cycles
-on an 8 MHz 68000. Add 1 to the count at each step. If it reaches or
-exceeds the period, reverse the level and clear the count. Period 0
-counts as 1.
-
-Writing a period changes the next comparison but preserves the count
-and level. At period 2 the square turns over n times in 2n steps. The
-new period begins with the resulting count.
+Every 8 chip cycles (32 cycles on an 8 MHz ST), increment the voice
+counter. At or above the period, reverse the level and clear the
+counter. Period 0 counts as 1. Changing the period preserves count
+and level until the next comparison.
 
 ## The five writes
 
@@ -42,83 +39,64 @@ cycles.
 
 ## Why write 3 comes 2n steps after write 1
 
-The ST divides the 68000 clock by 4. Each step of 8 chip cycles spans 32
-processor cycles. Phase depends on machine startup, but 64n cycles always
-span 2n step edges. Write 2 occurs less than a step after write 1.
+On an ST the chip clock is the CPU clock divided by 4. In 64n cycles
+the generator advances 2n steps and reverses n times at any phase.
 
-- If all 2n steps follow write 2, period 2 produces n turnovers.
-- If one step precedes write 2, it uses the old coarse value with fine 2.
-  A turnover then leaves n - 1 more in 2n - 1 steps. Otherwise the count
-  reaches at least 1 and those steps produce n turnovers.
+| Steps before write 2 | Reversals before write 2 | Reversals at period 2 |
+|---|---|---|
+| 0 | 0 | n |
+| 1 with old coarse and fine 2 | 1 | n - 1 |
+| 1 leaving count ≥ 1 | 0 | n |
 
-Either way the final level is predictable. At write 3 the count is 0 or 1.
-At most two steps precede write 5, at periods 3,842 and 3,840 plus fine. A
-direct fine write of 0 to 2 or coarse write of 0 could leave the period at
-2 or less.
+Write 3 finds count 0 or 1. At most two steps remain before write 5.
+Temporary periods 3,842 and 3,840 plus fine prevent another reversal.
+Writing fine 0 to 2 or coarse 0 directly could leave period ≤ 2.
 
-On the STE the chip and 68000 have separate clocks. A generator step lasts
-32.0425 processor cycles. The 64n cycles between writes 1 and 3 usually
-span 2n step edges. At some phases they span only 2n - 1 edges, all after
-write 2. If the count at write 1 is at least 1, period 2 still produces n
-changes of level (SPEC.md 1.12.3).
-
-In 0.24.2 the sync used n steps at period 0. Each step reversed the level,
-so losing one step reversed the final result.
+On an STE separate clocks yield 32.0425 CPU cycles per step. Some
+phases fit only 2n - 1 steps, all after write 2. Initial count ≥ 1
+still produces n reversals, count 0 produces n - 1. In 0.24.2 each
+of n steps at period 0 reversed the level. Any lost step reversed
+the final result.
 
 ## The sync length
 
-Each sync reverses the level n times at period 2. In figure 1, n = 3
-leaves the square at the opposite level and n = 4 restores the initial
-level.
+In figure 1, n = 3 reverses the level and n = 4 restores it.
+For the same restart level, choose n from 1 to 16 so the reversals
+between syncs plus n are even. Allow up to 5 steps either way for
+interrupt latency (YMXS SPEC.md 3.9.4).
 
-Between syncs, count each time the counter reaches the tone period. Add n
-for the next sync. An even sum restores the previous level. An odd sum
-reverses it.
-
-For each row, choose a sync length from 1 to 16 that keeps the sum even.
-Allow up to 5 steps either way for interrupt latency (YMXS SPEC.md 3.9.4).
-
-A new period changes the turnovers of a stretch, and so the sync length
-that keeps their count even. The frame writes a new row's sync length at
-`rowl`, and the tick moves it to `first` after its sync: the first tick
-after a frame ends a stretch the voice played at the period of the row
-before, and syncs at that row's length, and the ticks after it at the
-row's (SPEC.md 5.1). A row's length is then part of the next row's
-condition, and a writer chooses the lengths of all rows together.
+Choose adjacent rows together. The frame patches `rowl`. After sync,
+the tick copies that length to `first`. The first tick normally ends
+the preceding period at the previous length. Use the current length
+for later ticks and for a start, start sync or pending start (5.1).
 
 ## Why the steps at period 2 are not heard
 
-At a period of 2 the square turns over at every second step, a cycle every
-four steps: 2,005,311 Hz divided by 32, 62,666 Hz on an ST, more than three
-times the highest pitch a person hears. The 2n steps last 4 microseconds
-each, 128 at a sync length of 16, a few cycles of that tone, and they sound
-as their average, a level halfway between the square's two. The ear hears
-the restart: the square's level after the sync, and its period counted from
-write 3, at the timer's rate.
+One cycle spans four steps, 2,005,311 Hz divided by 32 = 62,666 Hz,
+over three times the upper audible limit. At 4 microseconds per step
+the 2n steps last up to 128 microseconds (n = 16). The audible result
+is the average level followed by the restart at the timer rate.
 
 ## What a tick costs
 
-Under copy from frame a tick is 192 cycles at a sync length of 1, 64 more
-for each step past the first, and 1,152 at 16; on a source's rows it is 332
-and 1,292 ([performance.md](performance.md), *A tick of a target of a
-sync*). From write 1 to write 5 the tick masks every other timer, so a tick
-of another timer due then waits up to that long (SPEC.md 5.1).
+| Source | Cycles at n = 1 | Extra per step | Cycles at n = 16 |
+|---|---:|---:|---:|
+| Copy from frame | 192 | 64 | 1,152 |
+| Stored rows | 332 | 64 | 1,292 |
+
+Other timers wait from write 1 through 5 (SPEC.md 5.1).
+See [tick costs](performance.md#a-tick-of-a-target-of-a-sync).
 
 ## At a start
 
-A select that starts the timer of a target of a sync on a whole period
-makes the same five writes through the frame's sync code,
-`ymxr_ssync`, 168 cycles after the select's write (SPEC.md 4.3 step 7;
-[performance.md](performance.md), *A sync at a start*). That code writes
-from the 68000's registers, so writes 1 and 2 are 16 cycles apart there
-and writes 2 and 3 64n - 16, and the frame's syncs (SPEC.md 4.4.1) run the
-same code.
+For a full period, `ymxr_ssync` starts 168 cycles after select
+(SPEC.md 4.3 step 7). Frame syncs use the same code (4.4.1).
+Writes from CPU registers put 16 cycles between 1 and 2, then
+64n - 16 before 3. See [start costs](performance.md#a-sync-at-a-start).
 
 ## The figure
 
-Figure 1 is drawn from the tone counter of the first section, with an old
-period of 5, a new period of 3 and the first step 14 cycles after write 1,
-and from the handler of a target of a sync in 68k/player/ticks.S, macro
-`TICKW`, as a start of copy from frame leaves it. It shows one sync length
-after another by SVG animation, which needs no script; a viewer without the
-animation shows the figure at n = 3.
+Figure 1 uses `TICKW` in `68k/player/ticks.S` after a copy start.
+Period changes from 5 to 3. The first step follows write 1 by 14
+cycles. The SVG cycles through lengths without scripts and shows
+n = 3 in static viewers.

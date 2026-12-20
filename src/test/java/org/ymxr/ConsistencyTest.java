@@ -1253,12 +1253,9 @@ final class ConsistencyTest {
      * the Conventions allow and this leaves alone.
      */
     /**
-     * Every line a table of BINARIES.md or tools.md reports reads the
-     * same in the two trees: a message reworded in one tree and the
-     * document, or in the document alone, fails here. The letters a
-     * table writes for a figure, V or N or B or i, and the figures a tool
-     * builds a line from are outside the comparison, and this reads the
-     * words around them.
+     * Check messages from BINARIES.md, tools.md and SPEC.md 6.5.
+     * For each documented fragment found in Java, require the same
+     * fragment in Go. Skip variable letters and numbers.
      *
      * <p>The check that a figure reads the same is
      * {@code BinariesTest.theVersionsTheDocumentsReportAreTheOnesWritten}:
@@ -1270,8 +1267,17 @@ final class ConsistencyTest {
         String java = tree(Path.of("src/main/java/org/ymxr"), ".java");
         String go = tree(Path.of("go"), ".go");
         List<String> read = new ArrayList<>();
-        for (Path at : List.of(Path.of("doc/BINARIES.md"), Path.of("doc/tools.md"))) {
-            for (String said : reported(read(at))) {
+        for (Path at : List.of(Path.of("doc/BINARIES.md"), Path.of("doc/tools.md"), SPEC)) {
+            String document = read(at);
+            if (at.equals(SPEC)) {
+                int start = document.indexOf("\n### 6.5 ");
+                int end = document.indexOf("\n## 7.", start);
+                assertTrue(start >= 0 && end > start, "Missing SPEC.md 6.5");
+                document = document.substring(start, end);
+            }
+            List<String> messages = reported(document);
+            assertFalse(messages.isEmpty(), "Missing diagnostic table in " + at);
+            for (String said : messages) {
                 List<String> parts = new ArrayList<>();
                 for (String part : said.split("\\b[A-Zi]\\b|[0-9][0-9,]*")) {
                     String one = part.strip();

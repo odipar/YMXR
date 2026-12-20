@@ -54,15 +54,13 @@ doc/tools.md 5) or modelling subtunes for SNDH or program output (12.5,
 processing with empty standard output. Prefix only the first line with
 `<tool>: ` (7.1).
 
-**1.8** Write a *progress line* `  <what> N of M (P%)` when the completed
-tenth changes and at least a second has elapsed since the previous line or
-start. N counts completed steps, M all steps and P the percentage. Use
-`read` for `ymxr-check` (8.5) and `packing the columns` for tune writers,
-N of 30 in the packing report (4.5).
+**1.8** Print `  <what> N of M (P%)` when the completed tenth
+changes and at least one second has passed since start or the last
+progress line. N of M steps are complete (P percent). Use `read` in
+`ymxr-check` (8.5), `packing the columns` and M = 30 in 4.5.
 
-**1.9** A count in a summary line, the report or a note is followed by
-its noun, singular for a count of 1 and plural for any other: `1 row`,
-`0 rows`, `2 rows`. The templates below write the plural.
+**1.9** In summaries, reports and notes use singular only for 1
+(`1 row`, `0 rows`, `2 rows`). Templates show plurals.
 
 ---
 
@@ -70,24 +68,30 @@ its noun, singular for a count of 1 and plural for any other: `1 row`,
 
 ## 2. Commands
 
-| Command | reads | writes | flags other than `-silent` and `-help` |
+All commands accept `-silent` and `-help`. In the Flags column, a
+command name includes all its flags. Use standard input unless
+otherwise indicated (3.9). Section 7 accepts named files or successive
+JSON structures. For `ymxr-sndh` and `ymxr-prg`, supply tune or multi
+files or one file on standard input.
+
+| Command | Input | Output | Flags |
 |---|---|---|---|
-| `ym-to-ymxr` | a dump | a tune file (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
-| `ym-to-ymxs` | a dump | a structure of one tune | `-rRR`, `-r` |
-| `ymxs-to-ymxr` | the structures of the files named, or of standard input | a tune file, or a multi file (BINARIES.md 0) of several | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
-| `ymxs-to-sndh` | the structures of the files named, or of standard input | an SNDH file (BINARIES.md 3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
-| `ymxs-to-prg` | the structures of the files named, or of standard input | a TOS program (BINARIES.md 4) | the flags of `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]` and `-fillNf` |
-| `ymxr-check` | a dump or a tune file, or the files named | one verdict a file, on standard output | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
-| `ymxr-trace` | a tune file | the record of SPEC.md 7 | `-rROWS` |
-| `ymxr-layout` | a multi file, a bound tune, an SNDH file or a program | the record of BINARIES.md 6 | - |
-| `ymxr-bind` | a tune file | a bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
-| `ymxr-multi` | the tune files named | a multi file | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
-| `ymxr-sndh` | the tune files and multi files named, or one on standard input | an SNDH file | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
-| `ymxr-prg` | an SNDH file, or the tune files and multi files named or one on standard input | a TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, and for a tune file or a multi file the flags of `ymxr-sndh` |
-| `ymxs-check` | a structure | the text read (YMXS, doc/tools.md 6) | - |
-| `ymxs-merge` | structures, one after another | a structure of their tunes (YMXS, doc/tools.md 8) | - |
-| `ymxs-json-to-csv` | a structure as JSON | the structure as CSV (YMXS, doc/tools.md 7) | - |
-| `ymxs-csv-to-json` | a structure as CSV | the structure as JSON (YMXS, doc/tools.md 7) | - |
+| `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `ymxs-to-ymxr`, `-rRR`, `-r` |
+| `ym-to-ymxs` | Dump | Single-tune structure | `-rRR`, `-r` |
+| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
+| `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` |
+| `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf` |
+| `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
+| `ymxr-trace` | Tune | Record (SPEC.md 7) | `-rROWS` |
+| `ymxr-layout` | Multi, bound tune, SNDH or program | Record (BINARIES.md 6) | - |
+| `ymxr-bind` | Tune | Bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
+| `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
+| `ymxr-sndh` | Tunes or multis | SNDH | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
+| `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, plus `ymxr-sndh` for tunes and multis |
+| `ymxs-check` | Structure | Original text (YMXS tools.md 6) | - |
+| `ymxs-merge` | Successive structures | Combined structure (YMXS tools.md 8) | - |
+| `ymxs-json-to-csv` | JSON | CSV (YMXS tools.md 7) | - |
+| `ymxs-csv-to-json` | CSV | JSON (YMXS tools.md 7) | - |
 
 **2.1** Java scripts `bin/<tool>` invoke `bin/run` with the class below.
 Go executables use the same names under `go/cmd/<tool>` (19).
@@ -132,22 +136,21 @@ YMXS diagnostics for its four tools (22).
 - `ymxr-prg` checks SNDH input against `ymxr-sndh` flags after reading it
   (13.1).
 
-| tool | condition | line |
+| Applies to | Condition | Diagnostic |
 |---|---|---|
-| every tool but `ymxr-check` (8.4) and YMXS's four (22) | X is outside the flags of the tool | `not a flag of the tool: X` |
+| Except `ymxr-check` (8.4) and YMXS tools (22) | Unknown flag | `not a flag of the tool: X` |
 | `ymxr-sndh` | X begins `-copies`, `-cap` or `-period` | `not a flag of the tool: X; a tune file is packed already` |
-| a tool with `-kK`, `-mN` or `-copies[S]` | the rest of X after `-k` or `-m` is other than a decimal integer, or after `-copies` other than a decimal number | `not a number: X` |
-| a tool with `-dtx3`, `-dtx4` and `-dtx5` | X begins `-dtx` and is other than `-dtx3`, `-dtx4` and `-dtx5` | `not a flag of the tool: X` |
-| a tool with `-capT` | the rest of X after `-cap` is other than a decimal integer | `not a number: X` |
-| a tool with `-capT` | T is below 0 or above 65,535 | `the cap is 0 to 65535, not T` |
-| a tool with `-periodQ` | the rest of X after `-period` is other than a decimal integer | `not a number: X` |
-| a tool with `-periodQ` | Q is other than 1, 2 and 4 | `the period multiple is 1, 2 or 4, not Q` |
-| `ym-to-ymxr`, `ymxr-check` | the rest of X after `-r` is other than a decimal integer, `-r` alone excepted | `not a row count: X` |
-| `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg` | the rest of X after `-r` is other than a decimal integer, `-r` alone included | `not a row count: X` |
-| `ym-to-ymxs` | the rest of X after `-r` is other than a decimal integer, `-r` alone excepted | `not a row number: X` |
-| `ymxr-multi` | X names zero files | `ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]] [-dtx3\|-dtx4\|-dtx5] [-capT]` |
-| `ymxr-multi` | more `-nNAME` flags than files | `N names for M tune files` |
-| `ymxr-prg` | X is a flag of `ymxr-sndh`, and the input is an SNDH file (13.1) | `X is a flag of a tune file or a multi file, and the input is an SNDH file` |
+| `-kK`, `-mN`, `-capT`, `-periodQ` | Invalid decimal integer | `not a number: X` |
+| `-copies[S]` | Invalid decimal number | `not a number: X` |
+| `-dtx` prefix | Other than `-dtx3`, `-dtx4`, `-dtx5` | `not a flag of the tool: X` |
+| `-capT` | T outside 0 to 65,535 | `the cap is 0 to 65535, not T` |
+| `-periodQ` | Q outside 1, 2, 4 | `the period multiple is 1, 2 or 4, not Q` |
+| `ym-to-ymxr`, `ymxr-check` | Invalid decimal integer after `-r` (bare flag allowed) | `not a row count: X` |
+| `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg` | Missing or invalid decimal integer after `-r` | `not a row count: X` |
+| `ym-to-ymxs` | Invalid decimal integer after `-r` (bare flag allowed) | `not a row number: X` |
+| `ymxr-multi` | Zero files | `ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]] [-dtx3\|-dtx4\|-dtx5] [-capT]` |
+| `ymxr-multi` | Excess `-nNAME` flags | `N names for M tune files` |
+| `ymxr-prg` | Tune-only `ymxr-sndh` flag on SNDH input (13.1) | `X is a flag of a tune file or a multi file, and the input is an SNDH file` |
 
 **3.3 `-silent`.** Suppress the report and summary. Print notes after
 output (1.5). Preserve warnings and errors.
@@ -159,17 +162,16 @@ standard input: ` followed by the error message and exit 2.
 **3.5 Writing.** Write output once. On failure report `cannot write
 standard output` and exit 2.
 
-**3.6 The exit code.**
+**3.6 Exit codes.**
 
-| exit | the invocation |
+| Exit | Result |
 |---|---|
-| 0 | completed: the output is written, and every warning found is reported |
-| 1 | ended with an error of the input: a file outside the format the tool reads, a structure this format leaves unencoded (7.1), or a dump that fails its check (8) |
-| 2 | ended with a wrong call, or a failed read, write or run of another program |
+| 0 | Output and warnings complete |
+| 1 | Invalid input, unencodable structure (7.1) or failed dump check (8) |
+| 2 | Invalid invocation, I/O failure or failed subprocess |
 
-**3.7 The order** of the lines on standard error: the warnings (7.2),
-the report's lines in the order of the work, the summary line, the notes
-of 1.5 that remain, the counted notes.
+**3.7 Standard error order.** Warnings (7.2), report in processing
+order, summary, remaining notes (1.5), counted notes.
 
 **3.8 `-help`.** If any argument is `-help`, `-h` or `--help`, print help
 to standard output and exit 0 before processing other arguments or reading
@@ -469,37 +471,15 @@ in order. On a form or structure error, join the check lines (YMXS
 tools.md 4) and exit 1. Empty input reports `this is not JSON: EOF`,
 exit 1.
 
-Combine all tunes in input order, pad each (4.4) and encode it
-([ymxs.md](ymxs.md)). Exit 1 for
-[encoding errors](SPEC.md#65-errors-of-a-writer).
-In row messages N is the row before padding. For mapping errors,
-consider changes on timers of the tune.
-For rule 2(l), `<field>` is `the target the timer keeps`, `the prescaler
-the timer keeps`, `the count the timer keeps` or `the transformation
-the timer keeps for Rn`.
+Combine tunes in input order, pad each (4.4) and [encode](ymxs.md).
+On failure exit 1. See the [complete list of encoding errors and
+messages](SPEC.md#65-errors-of-a-writer). Row N precedes padding.
 
-| condition | line |
-|---|---|
-| More than 127 started sources | `the tune runs N sources, and a source column numbers 127` |
-| Over 127 selected transformations and at least one mapped start or change | `the tune maps through N transformations, and a mapping column numbers 127` |
-| Count outside 0 to 255 | `row N: a count of C, and the count column reaches 0 to 255` |
-| Start or change transforms value I before the last target value J | `row N: the mapping maps value I of <target>, and a mapping column maps its value J alone` |
-| Start or change maps a sync target through a transformation | `row N: the mapping maps <target> through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
-| Partial cut on a sync start or cut change after a sync start | `row N: <target> runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
-| Deferred sync start | `row N: <target> starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
-| Timer X starts `syncVoiceA` to `syncVoiceC` (28 to 30, rule 2(k)) | `row N: Timer X starts on <target>, and the player has no routine for targets 28 to 30` |
-| Start writes control but the retained divisor differs by pass (D and E, rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
-| Start omits `<field>` and playback differs from the required values A and B on either pass (rule 2(l)) | `row N: Timer X starts with <field>, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
-| Frame or tick syncs V but length after row N differs by pass (A and B, SPEC.md 1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
-| Remap assigns different parts to possible last registers, or updates only one (rule 2(g)) | `row N: Timer X changes the parts of an effect on <targets> to other parts for their last values, and a mapping column is one number a row` |
-| Rate change writes control for a timer idle in one pass only (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
-| Rate change writes control without a prescaler and select is open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
-| Rate change sets `timerReset` without a count and count is open (rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
-| Targets require different marker columns | `the source <source> runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
-| Source shared by `setR7` and `setR0`, `setR2`, `setR4`, `setR11` or `setR12` | `the source <source> runs on setR7 and on <target>, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
-| Marker column value above 127 | `the source <source> has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
-| Transformed `setR7` key above 63 | `the source <source> has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
-| Source value above 255 | `the source <source> has the value V in row R of column C, and a column is one byte` |
+- Check starts, mappings, cuts and source limits. Count changes
+  only for timers of the tune.
+- For loop-dependent errors compare first-pass and loop values
+  after row N. Rule 2(l) covers the kept target, prescaler, count
+  and transformation of the last register.
 
 Only the last target value supports a lookup. With no later feature,
 identity uses version 9 and a lookup uses version 10 (SPEC.md 3.3.5).
@@ -730,13 +710,11 @@ selects 9 to 11 (11.1).
 
 ## 12. ymxr-sndh
 
-**12.1** **Input.** Pass file names or read one file from standard input
-(3.9). Append subtunes in file order. A multi file supplies the recorded
-names in subtune order. For a named tune file, use the stored name or
-the file stem (11.1). A tune file on standard input has an empty name.
+**12.1 Input.** Append subtunes in file order (3.9). Use recorded
+names for multis. For named tune files use stored name or file stem
+(11.1). Tunes on standard input have empty names.
 
-**Output.** Build an SNDH file (BINARIES.md 3). Combine compatible
-switches.
+**Output.** SNDH (BINARIES.md 3). Combine compatible switches.
 
 | Switch | Effect |
 |---|---|
@@ -749,34 +727,28 @@ switches.
 | `-lazy`, `-restore[G]` | Insert claims and restores for implicit timers (4.8). |
 | `-carried` | Write the entire selected core. |
 
-**Core selection.** By default, link only the blocks used by the set
-(LINKER.md). All three writers accept the old `-link` flag. If both are
-present, `-carried` wins.
+**Core selection.** Link used blocks by default (LINKER.md).
+All three writers accept the old `-link`. `-carried` overrides it.
 
-- For automatic addressing, measure from the core start plus field 26
-  (first handler) to the end of the last bound tune. Use
-  program-relative reads within 32,767 bytes and absolute reads beyond
-  (BINARIES.md 2.2).
-- Include deferred starts if any subtune sets effects bit 4. Include
-  lookup support for bit 5, 6 or 7 (mapping, cut or copy from frame).
-  Omit unused features (BINARIES.md 2.1).
-- For lookup, reserve the largest page area needed by any subtune
-  directly after the core. Patch field 36 with its offset. Within
-  first-handler reach, allow T bytes per effect and form in the list (T
-  transformations), 256 bytes per filled or fallback page and 255 extra
-  bytes. Use fallbacks for effects whose pages exceed reach (BINARIES.md
-  3.1, 5.6).
+- Use PC-relative reads through 32,767 bytes from the first handler
+  (core start plus field 26) to the end of the last bound tune,
+  absolute beyond (BINARIES.md 2.2).
+- Across subtunes, effects bit 4 selects deferred starts. Bits 5, 6
+  or 7 select lookup for mapping, cut or copy from frame. Omit unused
+  features (BINARIES.md 2.1).
+- Reserve the largest subtune page area after the lookup core.
+  Write its offset at 36. Within first-handler reach allow T bytes
+  per effect and form in the list (T transformations), 256 per
+  filled or fallback page and 255 extra. Use fallbacks for effects
+  beyond reach (BINARIES.md 3.1, 5.6).
 
-**Clock.** Default to Timer C when free, or the VBL with `-perf`.
-Override with `-vbl` or `-tc`. Combining them produces `-vbl and -tc
-name two clocks`, exit 2.
+**Clock.** Default to free Timer C, VBL for `-perf` or claimed C.
+Override with `-vbl` or `-tc`. Together they produce `-vbl and -tc
+name two clocks`, exit 2. For `-tc` with claimed C see 12.2.
 
-- For multiple subtunes, `-vbl` and `-perf` require 50 Hz throughout.
-  Any other rate in a set requires Timer C free. Mixed rates use a
-  common Timer C callback rate and each subtune's recorded row rate
-  (BINARIES.md 3.4).
-- A single tune or all-50 Hz set claiming Timer C uses the VBL. With
-  `-tc` report the error in 12.2.
+Multiple subtunes require 50 Hz throughout for `-vbl` or `-perf`.
+Other rates require free C. Mixed sets share a Timer C callback
+rate but retain subtune row rates (BINARIES.md 3.4).
 
 **Tags.** Keep characters $20 to $7E in the file. The report (12.4)
 prints the original text.
@@ -809,10 +781,8 @@ descriptor version 1, bound version and required flags at 22 (bits 0
 to 4, 6 and 7). Use the first matching [diagnostic in BINARIES.md
 2.10](BINARIES.md#core-errors).
 
-For PC-relative reads, measure from the core start plus field 26 to
-the end of the bound tunes. Above 32,767 bytes, switch to absolute
-addressing unless `-pcrel` forces an error (12.1). Check lookup
-tables and per-effect fallbacks separately (BINARIES.md 5.6).
+Beyond reach (12.1), forced `-pcrel` fails. Check lookup tables
+and per-effect fallbacks separately (BINARIES.md 5.6).
 
 **12.4 The report.** Print the following parts in order.
 
@@ -911,28 +881,23 @@ the file and exit code unchanged.
 
 ## 13. ymxr-prg
 
-**13.1 Input and output.** Pass file names or use standard input (3.9).
-For a single file, the first four bytes identify a tune (`YMXR`) or
-multi file (`YMXM`). The tool reads any other single input as SNDH.
-Use only program flags for SNDH input (3.2). For tune files, multi
-files or several inputs, the tool runs the link step of 12.1 first,
-with the supplied `ymxr-sndh` flags, and prints its report.
+**13.1 Input and output.** A single input (3.9) starting with
+`YMXR` is a tune, `YMXM` a multi. Treat other single inputs as SNDH
+(program flags only, 3.2). For tunes, multis or multiple files,
+link first with the supplied `ymxr-sndh` flags and print its report
+(12.1).
 
-The output is a TOS program (BINARIES.md 4). The stub uses the subtune
-count, clock rate and FLAG letters from the tags, the core offset and
-the row limit from `-rROWS` (default 0).
+The TOS stub (BINARIES.md 4) uses subtune count, clock rate and
+FLAG letters from tags, core offset and `-rROWS` (default 0).
 
-**Playback.** Select a subtune from the list with LEFT, RIGHT, UP,
-DOWN or a number. For two digits, type the second within half a second.
-When a subtune plays once, playback continues with the next subtune.
-SPACE or ESC stops playback. A positive row limit stops the program
-after ROWS rows across all subtunes. A callback without a row leaves
-the count unchanged.
+**Playback.** Select with LEFT, RIGHT, UP, DOWN or a number. Enter
+paired digits within half a second. Play-once subtunes advance
+automatically. SPACE or ESC stops playback. Positive limits count
+rows across subtunes, excluding callbacks without rows.
 
-**Clock.** A mixed-rate set requires Timer C. For a single rate the
-frame timer is Timer C unless FLAG includes `c`, in which case it is
-Timer D. Choose at most one clock flag. Both `-vbl` and `-pal` require
-every subtune to play at 50 Hz.
+**Clock.** Mixed rates require Timer C. Single rates use C as frame
+timer unless FLAG includes `c`, then D. Choose at most one clock flag.
+`-vbl` and `-pal` require 50 Hz throughout.
 
 | First matching case | Clock |
 |---|---|
@@ -944,18 +909,16 @@ every subtune to play at 50 Hz.
 | `!V` tag | VBL only |
 | Otherwise | Timer C |
 
-At each start the display check selects the VBL on a 50 Hz colour
-display and the frame timer elsewhere (BINARIES.md 4.3, 4.7). A
-VBL-only program on another display prints `This tune needs a 50 Hz
-colour display` and exits on a key press. Two or more clock flags
-produce exit 2 and `X and Y name two clocks`, with the first two
-flags in the order `-vbl`, `-tc`, `-pal`.
+At each display check use VBL on 50 Hz colour, otherwise the frame
+timer (BINARIES.md 4.3, 4.7). On incompatible displays, VBL-only
+programs print `This tune needs a 50 Hz colour display` and exit on
+a key press. Conflicting flags produce `X and Y name two clocks`,
+exit 2. Report the first two in `-vbl`, `-tc`, `-pal` order.
 
-**Buffer.** For tune and multi files, `-fill` with or without a size
-selects the buffered core like `-buffered`. An SNDH input must already
-have that core to use `-fill`. At startup and in the key loop, the
-program fills the ring through the core's advance. S is the largest
-slot size among the subtunes (BINARIES.md 2.12).
+**Buffer.** Any `-fill` form selects `-buffered` for tunes and multis
+and requires an already buffered SNDH otherwise. Advance fills the
+ring at startup and in the key loop. S is the largest subtune slot
+size (BINARIES.md 2.12).
 
 | Buffered core | Ring size |
 |---|---|
@@ -963,10 +926,9 @@ slot size among the subtunes (BINARIES.md 2.12).
 | `-fillN` | N bytes |
 | `-fillNf` | N frames ahead, N + 1 slots of S bytes |
 
-The tool sets flag bit 3, writes the ring size at offset 30, reserves
-the ring size plus 2 bytes in BSS and writes G for each subtune in
-the data segment (BINARIES.md 4.11). For a single rate it writes the
-MFP cycles per timer frame at offset 34 (BINARIES.md 4.10).
+Set flag bit 3 and ring size at offset 30. Reserve ring bytes plus
+2 in BSS. Write each subtune's G in data (BINARIES.md 4.11).
+For single rates write MFP cycles per timer frame at 34 (4.10).
 
 An invalid size F produces exit 2. For `-fillNf`, replace `bytes` with
 `frames` in these messages.
@@ -988,20 +950,17 @@ stub's frame length L (BINARIES.md 4.11).
 | Mixed rates | L0 at each subtune's rate |
 | Display selection (bit 2) | Check both lengths and include frames that qualify at either |
 
-The warning in 12.6 uses the same L, or the shorter length for bit 2.
-For SNDH input, both checks use the same rules and read the subtunes
-from the file. The model uses the current cores and treats any core
-that differs from the carried core as linked for those subtunes.
-The tool skips both warnings if any subtune falls outside the layout
-in BINARIES.md 1.2.
+For 12.6 use the same L, shorter for bit 2. Apply both checks to
+embedded SNDH subtunes using current cores. Treat any core differing
+from the carried core as linked for the set. Skip both checks if any
+subtune falls outside BINARIES.md 1.2.
 
-**13.2 Errors.** Exit 1 for link errors (12.2), [stub and SNDH
+**13.2 Errors.** Exit 1 for link (12.2), [stub or SNDH
 errors](BINARIES.md#program-errors) or
-[ring errors](BINARIES.md#ring-errors).
-The tables in BINARIES.md 4.5 and 4.11 define the exact messages
-and order. Check `rows` against 0 to 4,294,967,295. For clock errors
-check every subtune, including mixed rates, and the `FLAG` letters
-under 13.1. With `-tc`, ignore the raster monitor's `!V` rate check.
+[ring errors](BINARIES.md#ring-errors). Follow BINARIES.md 4.5
+and 4.11 for messages and order. Check `rows` (0 to 4,294,967,295),
+every subtune rate and `FLAG` (13.1). With `-tc` skip the raster
+monitor's `!V` rate check.
 
 **13.3 Report.** The first line is `the SNDH file: B bytes, N subtunes
 at H Hz, FLAG <letters>`. For mixed rates, `Timer C callbacks at H Hz`
@@ -1190,30 +1149,25 @@ standard output.
 ## 17. The rigs
 
 **17.1 `68k/test/emu/test_ymxr.py [mode] [tune ...]`** converts dumps
-(5.1) and reads `.ymxr` files directly. Report unsupported formats
-separately from playback failures. Name each failed tune and continue.
+(5.1) or reads `.ymxr`. Bind with `ymxr-bind`. Compare the Unicorn
+68000 with the table model (SPEC.md 4 and 5). Name failures and
+continue, distinguishing unsupported formats from playback errors.
 
-Bind each tune with `ymxr-bind`. Compare the emulated 68000 (Unicorn)
-with a model of SPEC.md 4 and 5 built from the tune tables.
+- **Frame.** Compare ordered chip writes, timer programming, handler
+  positions and start syncs after each effect (4.3 step 7). For RR = R,
+  one extra call must return -1 without register changes.
+- **Ticks.** Schedule at model times. Check every write and each
+  sync handler's length word before the tick (5.1). Before any
+  start, expect `$80` on R0 and timer stop (5.2.1).
+- **Within a frame.** On a row changing tick output, fire before
+  each effect step and after the last. Report boundaries tested
+  (4.2.1).
+- **Generated cases.** First start with place reset clear (absent
+  from dumps, 4.1 step 4), fourteen deferred-start tunes with
+  deferral enabled (4.8, sizes in performance.md).
 
-- Per frame, compare chip writes in order, timer programming and
-  handler positions. Include each start sync after its effect step
-  (SPEC.md 4.3 step 7).
-- Schedule ticks at model times in place of hardware interrupts.
-  Check every tick write and, before each sync tick, the handler's
-  sync length word (SPEC.md 5.1).
-- For RR = R, call play once more after the last row. Require -1
-  and unchanged registers.
-
-| Additional case | Check |
-|---|---|
-| Tick before any start | Write `$80` to R0 and stop the timer (SPEC.md 5.2.1). |
-| Tick during a frame | Choose a row that changes the tick write. Fire before each effect step and after the last. Report the number of boundaries tested (SPEC.md 4.2.1). |
-| First start with place reset clear | Generate a tune to check the initial place (SPEC.md 4.1 step 4). Dump conversion omits this case. |
-| Fourteen deferred start tunes | Generate and play with deferred starts enabled (SPEC.md 4.8). Compare sizes with performance.md. |
-
-Compare cycle costs in performance.md and plan.md within 5%. Compare
-sizes and counts of frames, ticks and pages exactly.
+Compare cycles with performance.md and plan.md within 5%. Require
+exact sizes and frame, tick and page counts.
 
 | Rig option | Value | Unit |
 |---|---|---|
@@ -1221,74 +1175,68 @@ sizes and counts of frames, ticks and pages exactly.
 | `-seed` | 0 | First seed by default |
 | `-onlyswitches` | 24 | Frames after a switch |
 
-| Option | What to run |
+| Option | Coverage |
 |---|---|
-| No option | Named dumps or the eleven in `ym/test` |
-| `-corpus[N]` | Without named tunes, sort the F `.ym` files directly under `YM_CORPUS` by name (extension case insensitive). From index 0 select up to N files (default 40) at stride max(1, floor(F/N)). |
-| `-generated[N]` | [Generate N tunes](#generated-tunes) in place of fixtures. Skip preliminary checks. |
-| `-seedS` | Tune I uses seed S + I, starting at I = 0. |
+| Default | Named dumps or eleven `ym/test` fixtures |
+| `-corpus[N]` | Without named tunes, sort F files directly in `YM_CORPUS` by name (`.ym` case insensitive). From 0 sample up to N (default 40) at stride max(1, floor(F/N)). |
+| `-generated[N]` | [Generate N tunes](#generated-tunes) instead of fixtures. Skip preliminary checks. |
+| `-seedS` | Tune I uses seed S + I from I = 0. |
 | `-framesN` | Limit each tune to N frames. |
-| `-onlyNAMES` | [Select checks by name](#selecting-checks) after one player build. |
-| `-cycles` | [Compare cycle costs](#cycle-counts) with performance.md and plan.md. |
-| `-refill` | Add refill costs inside and outside the ST4 decoder and count parsed operations in the same pass. Compare with the figures outside the play-call table in performance.md. Check the eleven fixtures as a set, separating tunes shorter than their image period. Check other tunes individually. |
-| `-hatari` | Compare VBL frames with the model under Hatari. See [trace checks](#hatari-trace-checks). |
-| `-stub` | Compare Timer C and VBL playback at 50 Hz, then check the timer at 60 Hz. See [program clocks](#program-clocks). |
-| `-ring` | Compare buffered and plain playback under Hatari. See [ring traces](#ring-traces). |
-| `-advance` | Check [buffered playback](#buffered-playback) without ticks on the emulated 68000. |
-| `-ticked` | Repeat `-advance` with ticks and compare timer predictions with the running timers. |
-| `-split` | Compare advance, buffered play and unbuffered play on the emulated 68000 without ticks. Use the `-advance` tunes or named files, up to 3,000 frames each. Report means, peaks and combined overhead. List exceptions within the [split limits](performance.md#a-buffered-core) and fail beyond tolerance. Check each published row against the matching core switches (`plain` by default, including `-periodQ` from `YMXR_FLAGS` when set). Frame counts must match and cycles must agree within 5%. With `-near`, also report peak and mean play for frames starting with a test. |
-| `-mixed-clock` | Check a 50/60 Hz set at 300 callbacks per second through the SNDH play entries and in a program under Hatari. Verify both rates, subtune changes and the row limit. |
-| `-clock` | Profile the [Timer C handler](#program-clocks) in Hatari. |
-| `-cost` | Check [raster monitor measurements](#raster-monitor-measurements) against performance.md. |
-| `-xpatch` | Build `68k/test/st` with its `build.py`. Run twice in the same directory under cycle-exact Hatari (8 MHz ST, image from `TOS`). Create `XPATCH.TXT` on the first run and append on the second. Compare each case, level and counts N, O and X with `68k/test/st/README.md`. Check its example opening and case lines and compare each run's console lines with the file. |
-| `-perf` | Compare the raster monitor build with the model. |
-| `-lean` | Compare the `YMXR_NEST=0`, `YMXR_AEOI=1` build with the model. |
-| `-defer` | Use `YMXR_DEFER=1` for every tune. By default, use it only for effects byte bit 4 after init returns -1 on the build without it. |
-| `-map` | Use `YMXR_MAP=1` for every tune. By default, use it only for effects byte bit 5 after init returns -1 on the build without it. |
-| `-lazy`, `-restore[G]` | Compare `ymxr-bind` output with the model after adding implicit claims (4.8). See [claim checks](#claim-checks). |
-| `-kit` | Compare named tune files or the conformance kit with `ymxr-trace` frame by frame. Check the first record line against the header. Skip playback of `wrong-version.ymxr`. Require a nonzero exit and empty output from `ymxr-trace` and rejection by `ymxr-bind`. |
-| `-linked` | Compare the model with the player extracted from each tune's linked SNDH file (LINKER.md). See [linked players](#linked-players). |
+| `-onlyNAMES` | [Select checks](#selecting-checks) for one build. |
+| `-cycles` | [Compare cycles](#cycle-counts). |
+| `-refill` | Also count parsed operations and refill costs inside and outside ST4 (performance.md, beyond play-call table). Compare all eleven fixtures together, separating tunes shorter than their image period. Check others individually. |
+| `-hatari` | [VBL writes versus model](#hatari-trace-checks) |
+| `-stub` | [Timer C versus VBL at 50 Hz, timer at 60 Hz](#program-clocks) |
+| `-ring` | [Buffered versus plain Hatari traces](#ring-traces) |
+| `-advance` | [Buffered 68000 playback](#buffered-playback) without ticks |
+| `-ticked` | Add ticks and compare predictions with actual timers. |
+| `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks, combined overhead and exceptions. Enforce [limits](performance.md#a-buffered-core) per published build (default `plain`, including `-periodQ` in `YMXR_FLAGS`). With `-near` include peak and mean play on frames starting with a test. |
+| `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries and Hatari program. Check rates, switches and row limit. |
+| `-clock` | [Timer C profile](#program-clocks) |
+| `-cost` | [Raster monitor](#raster-monitor-measurements) |
+| `-xpatch` | Build `68k/test/st` with `build.py`. Two cycle-exact Hatari runs (8 MHz ST, `TOS` image) create then append `XPATCH.TXT` in one directory. Compare console and file, then cases, levels, N, O, X and example lines with `68k/test/st/README.md`. |
+| `-perf` | Raster build versus model |
+| `-lean` | `YMXR_NEST=0`, `YMXR_AEOI=1` versus model |
+| `-defer` | Force `YMXR_DEFER=1`. Default retries after init -1 for effects bit 4. |
+| `-map` | Force `YMXR_MAP=1`. Default retries after init -1 for effects bit 5. |
+| `-lazy`, `-restore[G]` | [Compare claims](#claim-checks) added by `ymxr-bind` (4.8) with model. |
+| `-kit` | Named tunes or kit versus `ymxr-trace` header and frames. Skip `wrong-version.ymxr` playback. Require nonzero trace exit, empty output and `ymxr-bind` rejection. |
+| `-linked` | [Embedded SNDH player](#linked-players) versus model (LINKER.md) |
 
-Pass the number directly after `-corpus`, `-generated` or `-seed`, or as
-the next argument.
+Supply `-corpus`, `-generated` and `-seed` numbers attached or separately.
 
 ### Generated tunes
 
-Use `-generated[N]` alone or with `-linked`, `-seedS` and `-framesN`. A
-named tune, `-corpus`, `-kit` or `-only` conflicts with `-generated`.
+Combine `-generated[N]` with `-linked`, `-seedS` or `-framesN`.
+Exclude named tunes, `-corpus`, `-kit` and `-only`.
 
-**Inputs.** For seed T use only Python's `random()` for draws.
-Each generated tune or subtune set passes the YMXS writer checks (7.2)
-before conversion with `ymxs-to-ymxr`. The generator then edits rows and
-changes source layouts. Subtunes can repeat or play once, use mappings or
-identity and start immediately or defer a start.
+**Inputs.** Seed T drives Python `random()` exclusively. Validate
+YMXS tunes and sets (7.2), convert with `ymxs-to-ymxr`, then edit
+rows and source layouts. Subtunes repeat or play once.
 
-- Each timer uses targets of one width and a separate set of registers.
-  The repeat row starts or stops every timer.
-- Starts cover every source shape on idle and running timers, both
-  immediate and deferred. Some set only the source column at the running
-  rate with both resets clear. Some rows set only the target.
-- Other rows retune, stop or switch mappings between transformations or to
-  and from identity. Starts under a cut and recuts use a separate
-  generator so disabling cuts reproduces the earlier sequences.
+- One width per timer, disjoint registers. Start or stop every
+  timer at repeat.
+- All source shapes, running or idle, immediate or deferred.
+  Include target-only rows and source-only starts at the running
+  rate without resets.
+- Retunes, stops and mapping switches including identity. Generate
+  cuts and recuts separately to preserve sequences without cuts.
 
-**Checks.** Play at most one pass and one loop per subtune, subject to
-`-framesN`. Compare each frame with the reader's record and each tick with
-the model, including ticks within a frame. Print frames and ticks per
-subtune. With `-linked`, link a set as one and print the core and omitted
+**Checks.** Limit each subtune to one pass plus one loop and
+`-framesN`. Compare frames with the record and ticks, including
+mid-frame, with the model. Report both counts per subtune.
+`-linked` links each set together and prints core and omitted
 blocks before its subtunes.
 
-**Results.** Report operation counts for played rows, totals for repeating
-tunes, tunes that play once and sets, and the shapes, effects and targets
-started. With `-linked`, list each core, the tunes linked from it and the
-blocks omitted by all of them. Finish with passing tune and subtune
-counts, the seed and Python version.
+**Results.** Count operations on played rows, repeating and single-pass
+tunes and sets. List started shapes, effects and targets. For each
+linked core list tunes and commonly omitted blocks. Finish with
+passing tune and subtune counts, seed and Python version.
 
-**Reproducing a failure.** Find the printed `ymxr-generated-T-` directory
-under `YMXR_GENERATED` or the system temporary directory. It contains each
-subtune's structure, tune file, row edits and source layouts. The report
-includes the path, seed, Python version and position in the run. Use
-`-generated1 -seedT` for that tune alone.
+**Failures.** The report identifies run position, seed, Python
+version and `ymxr-generated-T-` directory in `YMXR_GENERATED` or
+system temporary storage. It contains each subtune's structure, tune
+file, edits and layouts. Reproduce with `-generated1 -seedT`.
 
 ### Selecting checks
 
@@ -1301,93 +1249,58 @@ play the requested tunes after the checks.
 `halves`, `voices`, `widekept`, `envelope`, `wholebyte`, `outofreach`,
 `sizes`, `claims`, `bars`, `program`, `tunes`.
 
-- `-onlysizes` counts calls and ticks on `ym/test` with the default and
+- `-onlysizes` compares `ym/test` calls and ticks on default and
   [patched players](sizes.md#one-copy-of-steps-6-and-7).
-- `switches` combines the 50 Hz kit tunes in one SNDH file. Switch between
-  every pair as the program stub does (BINARIES.md 4.7), including during
-  playback and with a deferred start hook in a handler. Compare the next
-  subtune with standalone playback for the frame count above, firing ticks
-  as the timers run.
-- `claims` binds seven kit tunes with `-lazy -restore2`. Compare builds
-  with and without lookup, retaining other switches. Check every call end,
-  claim, restore, level 7 window and mask write with the DTX cycle counter
-  against the claim list section of performance.md.
-- `bars` runs 18 raster monitor tunes for up to 400 frames each. Use DTX
-  cycles to check each handler's preceding cost word against its ticks,
-  each yellow bar against the frame's tick load and bar calculation costs
-  against performance.md.
-- `program` runs complete `ymxs-to-prg` programs with several subtunes on
-  the emulated 68000 with TOS calls, VBL, Timer C and key bytes. Test
-  `-rROWS` across subtune changes at 50 and 60 Hz and names beginning with
-  tag letters. Check the digit entry pause at 50, 60 and 200 Hz and across
-  a subtune end. For a key pressed at startup, test release during the
-  tune and at the end.
+- `switches` combines 50 Hz kit tunes in one SNDH. For every pair
+  switch as in BINARIES.md 4.7, including mid-play and with a
+  deferred hook. Compare the listed frames with standalone playback
+  including live ticks.
+- `claims` binds seven kit tunes (`-lazy -restore2`) with and without
+  lookup, other flags fixed. Check DTX cycles for call ends, claims,
+  restores, level 7 windows and masks against performance.md.
+- `bars` checks 18 monitor tunes up to 400 frames each. Compare
+  handler cost words with DTX tick cycles, yellow bars with frame
+  tick load and calculation costs with performance.md.
+- `program` emulates complete multi-subtune `ymxs-to-prg` output
+  including TOS, VBL, Timer C and keys. Check `-rROWS` across 50
+  and 60 Hz switches, tag prefixes in names, digit timeout at 50,
+  60 and 200 Hz and across ends, and startup key release during
+  play or at end.
 
 ### Cycle counts
 
-`-cycles` uses the DTX counter in `DTX_REPO/68k/test/emu`. Compare whole
-tunes packed with default settings against performance.md. With `-frames`
-or any `YMXR_FLAGS` option except `-periodQ`, print measurements only.
+`-cycles` compares `DTX_REPO/68k/test/emu` counts for complete default
+tunes with performance.md. With `-frames` or `YMXR_FLAGS` other than
+`-periodQ`, report only.
 
-**Frame and tick costs.** Count play, DTX advance and tick handlers.
-Separate effect and register steps on each frame. The dense comparison
-uses fourteen set-column writes and a set-bit test before effect steps on
-rows with all effect columns clear.
-
-- For the eleven fixtures, compare per-frame column costs and savings,
-  write costs and current and previous test costs with the YMX comparison.
-- For `envelope`, `envelope-counted` and `counted`, compare marked and
-  counted ticks with the two-column counted tick figures. Use the
-  assembled build's column and check handler and player sizes. `-cycles
-  -abs` uses the absolute build's tables.
-- For plan.md, count register steps instruction by instruction on every
-  fixture row with the same cycle table. Require equality with the rig on
-  every frame. Over 40,000 rows per tune, check unset groups, the three
-  gates and the parts of a sample tick.
-
-**Lookup and cuts.** With `-cycles -map`, compare the fixtures with frame
-remap costs. For tunes that map values, check ticks through a
-transformation in the matching build column (default, `-lean` or `-abs`).
-
-On the default build also check these cases.
-
-- Compare row reads, starts and remaps using a page, a copy or a switch.
-  Include page copies at frame time when pages exceed reach. On players
-  without lookup, start another copy of a source at the running row with
-  and without deferred start.
-- Compare each tune's peak call, period and unit with the frame remap and
-  34-column sections.
-- For cut tests without deferred starts, compare ticks and starts under a
-  cut, recuts at the frame and each tune's peak call with the cut section.
-
-**Sync.** With no tune argument, `-kit -cycles` checks ticks on sync
-targets and syncs at a start. Count from the select site's `bsr.w` to the
-next instruction, grouped by source, sync length and timer. Count the
-voice row read separately and check every select left to the call site.
+| Case | Comparison |
+|---|---|
+| Each frame | Play, DTX advance, ticks, effect and register steps. Dense baseline writes fourteen columns and tests before empty effect groups. |
+| Eleven fixtures | Column costs, savings, writes and both test costs against YMX comparison |
+| `envelope`, `envelope-counted`, `counted` | Marked and counted ticks, handler and player sizes against two-column figures for assembled build (`-cycles -abs` uses absolute tables) |
+| plan.md | Match register instructions to rig cycles on every fixture row. Check unset groups, three gates and sample tick components over 40,000 rows per tune. |
+| `-cycles -map` | Fixture remaps and mapped ticks by build (default, `-lean`, `-abs`) |
+| Default build | Reads, starts and remaps via pages, copies or switches. Include out-of-reach frame copies. Without lookup start a source copy at current row immediately and deferred. |
+| Default build | Peaks, periods and units against remap and 34-column sections. Without deferral check cut ticks, starts, recuts and peaks. |
+| `-kit -cycles`, no tune | Sync ticks and starts by source, length and timer. Count select-site `bsr.w` through return. Separate voice row read and check every remaining select. |
 
 ### Program clocks
 
-**`-stub`.** At 50 Hz, convert each tune with `ymxr-sndh` and build two
-600-row programs with `ymxr-prg`. Use Timer C from the clock tag for one
-and `-vbl` for the other. Compare the ordered frame writes under Hatari,
-allowing for the phase of the first and last rows. Count tick writes
-separately because their positions between rows vary by clock.
+**`-stub`.** At 50 Hz compare 600-row `ymxr-prg` builds from
+`ymxr-sndh` using tagged Timer C and `-vbl`. Match ordered Hatari
+frame writes allowing first and last row phase. Count ticks separately.
+At 60 Hz compare MFP in-service clears at 240 ticks/s (4.167 ms,
+BINARIES.md 4.10) with the 200 Hz system clock (5 ms).
 
-At 60 Hz, check the gaps between clears of the MFP in-service bit. The
-stub uses 240 ticks per second (BINARIES.md 4.10), or 4.167 ms per tick.
-The operating system's 200 Hz clock uses 5 ms.
-
-**`-clock`.** Profile `Circus Attractions 2` for 1,000 VBLs at each rate.
-At 50 Hz the handler plays a row every third tick and at 60 Hz every
-fourth tick. Compare cycles per tick and the routine around play per row
-with the program clock figures in performance.md, within one cycle. Use
-both runs to calculate the cost of a tick without a row and match one of
-the two published values.
+**`-clock`.** Profile `Circus Attractions 2` for 1,000 VBLs per rate.
+Play every third tick at 50 Hz and fourth at 60 Hz. Match tick and
+per-row wrapper costs in performance.md within one cycle. Derive a
+tick without play from both runs and match either published value.
 
 ### Ring traces
 
-`-ring` builds 500-row programs at 50 Hz with `ymxr-prg -vbl`. Trace the
-chip and MFP for 900 VBLs under Hatari in each configuration.
+Use `-ring` for 500-row, 50 Hz `ymxr-prg -vbl` programs. Trace chip
+and MFP writes over 900 Hatari VBLs per build.
 
 | Build | Ring |
 |---|---|
@@ -1395,60 +1308,54 @@ chip and MFP for 900 VBLs under Hatari in each configuration.
 | Buffered, `-fill` | Key loop fills 4 frames ahead. Header uses PAL VBL length and subtune G. |
 | Buffered, `-fill1f` | One frame ahead in two slots of the largest subtune S (13.1). |
 
-Count writes from `ymxr_handlers` up to the start code or core end as tick
-writes. All others are frame writes. Tick counts are separate because
-buffered play writes start operands and timers earlier. An intervening
-tick can read a different row.
+Count writes from `ymxr_handlers` to start code or core end separately.
+These ticks can read different rows because buffered play writes
+start operands and timers earlier.
 
-A frame write of $DF to ISRB marks a play call. Before the first mark,
-pair writes by frame from the program's first write. Between marks, pair
-them by call and frame relative to the mark. Require equal registers,
-values, order and frame positions, including the frame of each play call.
-
+For remaining writes, `$DF` to ISRB marks play. Match registers,
+values, order and frame positions from first write until first mark,
+then by call and frame relative to each mark. Match call frames too.
 Report and allow two startup differences.
 
-- If buffered startup crosses a VBL, the first play call and all later
-  calls can occur one frame later.
-- If an empty ring produces just a mark, omit that call from pairing and
-  shift later calls by one frame. Omit the final unbuffered frame and
-  buffered stop. An empty call after two played frames is an error.
+- Crossing a VBL can delay all buffered calls one frame.
+- For an empty ring (mark alone), skip the call, shift later calls
+  one frame and exclude the last unbuffered frame and buffered stop.
+  Fail on empty calls after two played frames.
 
-Without tune arguments, use `chambers`, `claims`, `counted`, `envelope`,
-`envelope-counted`, `preempt`, `plays-once`, `Turrican - world 4-3` and
-`Synergy Credits`. Select other cores with `-abs`, `-cb` and `-perf`. Tune
-effects select deferred start and lookup.
+Default tunes are `chambers`, `claims`, `counted`, `envelope`,
+`envelope-counted`, `preempt`, `plays-once`, `Turrican - world 4-3`
+and `Synergy Credits`. Select cores with `-abs`, `-cb` and `-perf`.
+Effects select deferred start and lookup.
 
 ### Buffered playback
 
-**`-advance`.** Use named tunes or the kit, fixtures, `ym/square-sync` and
-`ym/rhyme` if present. Add `-corpus` for a sample. Select builds with
-`-abs`, `-defer` and `-map`. Skip tunes whose unbuffered init returns -1.
+**`-advance`.** Use named tunes or the kit, fixtures, `ym/square-sync`
+and `ym/rhyme` if present. Add `-corpus` for a sample. Select `-abs`,
+`-defer` or `-map` as needed. Skip unbuffered init failures (-1).
 
-1. Fill a ring 4 frames ahead. The next advance returns 0. Compare each
-   play call's result and chip and MFP writes with unbuffered play.
-2. On an empty ring with busy set, play leaves the chip, MFP and read
-   index unchanged. With busy clear, play prepares and runs one frame.
-3. Advance two frames every other frame to the end of the tune. Without a
-   header, init uses two slots in the workspace.
+1. Fill 4 frames ahead. The next advance returns 0. Match each play
+   result and chip and MFP writes against unbuffered play.
+2. With an empty ring and busy set, play preserves chip, MFP and read
+   index. With busy clear, play prepares and runs one frame.
+3. Advance two frames every other frame to tune end. Without a header
+   init uses two workspace slots.
 
-For both rings, verify the slot count from the ring size and S at the
-selected G (BINARIES.md 2.12). Every frame must fit. Advance must leave
-the chip, MFP and timer vectors unread and unchanged.
+For both rings check slot count from ring size and S at selected G
+(BINARIES.md 2.12). Every frame must fit. Advance must avoid all
+access to chip, MFP and timer vectors.
 
-With `-defer`, before the frame in which the model switches a start, run
-its installer on each player through a spare vector. Stop each timer the
-model has stopped, matching the tick's result.
+With `-defer`, run both installers via spare vectors before the
+model's switch frame. Match tick results by stopping the same timers.
 
-**`-ticked`.** Run advance once per frame, then two frames every other
-frame. Compare chip and MFP writes at each call and tick. Verify that a
-value written into the next slot's register block reaches the chip at
-play.
+**`-ticked`.** Advance once per frame, then twice every other frame.
+Match chip and MFP writes per call and tick. Verify play writes an
+injected next-slot register value to the chip.
 
-After a row changes a tracked timer, compare the predicted next tick,
-period, main counter, subsequent ticks and halt with the timer. Report
-each differing read with both halt times and fail the tune. The warnings
-in 12.5 list the same reads at the same L. Both exclude a recut's read of
-a nonzero select for a start the model missed.
+After tracked timer changes compare predicted and actual next tick,
+period, main counter, later ticks and halt. Fail on differing reads
+and report both halt times. At equal L, warnings (12.5) cover the
+same reads. Both exclude recuts reading a nonzero select after a
+missed start.
 
 | Option | Play timing |
 |---|---|
@@ -1457,52 +1364,45 @@ a nonzero select for a start the model missed.
 | `-lengthL` | Space calls L apart. |
 | `-near` | Test events at frame start with G set to 2,048 MFP cycles unless overridden. |
 
-See [near events](buffered.md#tests) for `-nearj`, `-neara` and `-neart`.
-With `-neara` the tick is latched at level 6. Compare the number of early
-events with the rig. For a pending switch, preserve the timer bits of
-`$FFFFFA1D` until the late routine writes the select at the tick, up to G
-after the call.
+For `-nearj`, `-neara` and `-neart` see [near events](buffered.md#tests).
+`-neara` latches the tick at level 6. Match early event counts with
+the rig. Pending switches preserve timer bits of `$FFFFFA1D` until
+the late routine writes select at the tick, up to G after the call.
 
 ### Claim checks
 
-For version 16, check the list with each fill option and with neither.
-Init claims implicit timers and those listed for init. A listed timer
-retains the host vector until its claim and between each restore and the
-next claim. Entries run at the end of the row's call. A new claim sets the
-vector back to the handler that the restore replaced. Stop restores all
-host vectors, control registers, enable registers and mask registers to
-their pre-init values.
+Check version 16 with each fill and without fill. Init claims implicit
+and init-listed timers. Apply entries at call end. Listed timers retain
+host vectors until claimed and between restore and reclaim. Reclaim
+reinstalls the replaced handler. Stop restores pre-init vectors,
+control, enable and mask registers.
 
 ### Linked players
 
-`-linked` first compares the tool's core with the rig's link of the
-assembled core, apart from patched longs. The embedded player must match
-the standalone assembly. Preliminary checks cover only deferred starts,
-mapped tunes and cuts, each on the player linked for that tune. The same
-comparison applies to `-corpus` dumps and `-generated` tunes.
+`-linked` compares the output core with the rig's independent link
+except for patched longs, then the embedded player with standalone
+assembly. Check deferred starts, mappings and cuts first on their
+tune-specific players. Compare `-corpus` and `-generated` likewise.
 
 ### Raster monitor measurements
 
-`-cost` uses `ym/cost.sh` for the runs in performance.md.
+`-cost` runs `ym/cost.sh` against performance.md.
 
-- On the monitor core, use the VBL and initial call counts in the YMX
-  comparison for `Synergy Credits` and `Turrican - world 4-3`. Compare the
-  mean, 99th percentile and maximum with the YMXR rows. Check the peak for
-  `Synergy Credits` at unit 1 over the same run.
-- Allow 2 cycles for a mean and 64 for a single call. Depending on the
-  operating system selected by `TOS`, tick entry and `rte` can fall inside
-  or outside the call.
-- On the plain core, play `DBA 2` from the VBL for the frame count in the
-  raster monitor section. Compare the shortest delay from VBL to the first
-  chip write of the frame procedure. Allow one shifter bus slot (4 cycles)
-  for VBL phase.
+- **Monitor.** For `Synergy Credits` and `Turrican - world 4-3` use
+  the YMX comparison VBL and initial call counts. Match YMXR mean,
+  99th percentile and maximum, plus the unit 1 peak for `Synergy
+  Credits`. Allow 2 cycles per mean and 64 per call. `TOS` can shift
+  tick entry and `rte` across call boundaries.
+- **Plain.** Play `DBA 2` from VBL for the raster monitor frame count.
+  Match minimum delay to the frame procedure's first chip write
+  within one shifter bus slot (4 cycles for VBL phase).
 
 ### Hatari trace checks
 
-At 50 Hz run `ymxr-sndh -vbl` and `ymxr-prg` with 2,000 rows. Split
-chip writes at each VBL. Without file arguments, run the fixtures,
-then these kit tunes, then `ym/square-sync`. The extra tunes cover
-targets and operations absent from the dumps.
+At 50 Hz run `ymxr-sndh -vbl` and `ymxr-prg` for 2,000 rows. Group
+chip writes by VBL. Default inputs are fixtures, the following kit
+tunes and `ym/square-sync`, covering targets and operations missing
+from dumps.
 
 `voices`, `counted`, `envelope-counted`, `deferred`, `mapped`, `cut`,
 `cuts`, `copy-from-frame`, `sync`, `sync-targets`, `sync-volume`,
@@ -1510,12 +1410,12 @@ targets and operations absent from the dumps.
 `sync-start-copies`.
 
 Effects bit 4 selects deferred starts. Count installer writes in the
-invoking tick. Bits 5 to 7 select lookup. For steps without timer
-writes (recuts or remaps), use the latest tick consistent with later
-ticks. Stop at the last row for play once. In frames without chip writes
-allow step 4 before or after ticks.
+invoking tick. Bits 5 to 7 select lookup. For recuts or remaps without
+timer writes choose the latest tick consistent with later ticks.
+Play-once sources stop at the last row. In frames without chip writes
+allow step 4 either side of ticks.
 
-For sync length n (SPEC.md 1.12.3), check successive writes.
+Check successive sync writes at length n (SPEC.md 1.12.3).
 
 | Write | Value | Timing |
 |---|---|---|
@@ -1525,26 +1425,24 @@ For sync length n (SPEC.md 1.12.3), check successive writes.
 | Fine | Fine value | Less than 32 cycles later |
 | Coarse | Coarse value | Less than 32 cycles later |
 
-Frame syncs use the current length. For tick syncs, try each position
-of the row change among the ticks (SPEC.md 4.4.1, 5.1). Use the previous
-length and copied values before that point and current ones after.
-Distinguish the first tick after a start or change from later ticks.
+Frame syncs use current length. For tick syncs try every row-change
+position among ticks (SPEC.md 4.4.1, 5.1). Switch length and copied
+values there. Distinguish the first tick after start or change.
 
-Count sync at start among frame syncs and use the row's length
-(SPEC.md 4.3 step 7). The effect step includes the writes. Measure from
-the timer select bus access to write 1 (`SSTART_CYCLES`). Subtract one
-period from the delay to the first tick's write 1. Estimate the period
-from the median spacing of the next seven ticks. A tick between stop
-writes reads the ending source.
+Start sync counts as frame sync within the effect step (SPEC.md
+4.3 step 7). Measure select bus access to write 1 (`SSTART_CYCLES`).
+For the first tick's write 1 subtract one period, estimated from
+median spacing of the next seven ticks. A tick between stop writes
+reads the ending source.
 
 | Start sync | Default cycles | `-perf` cycles | Median tolerance across starts |
 |---|---|---|---|
 | Write 1 | 168 | 200 | 5 steps |
 
-Count and report gaps across the following stamps separately. Exclude
-them from timing checks. In Hatari 2.6.1 (`src/video.c`), video counter
-restart during MFP access delays stamps until the end-of-line interrupt
-by the elapsed access time.
+Report gaps crossing these stamps separately and exclude them from
+timing checks. In Hatari 2.6.1 (`src/video.c`) video counter restart
+during MFP access delays stamps by elapsed access time until the
+end-of-line interrupt.
 
 | Trace line | First write cycles | Next write from | Restart | End of line | End of interrupt delay |
 |---|---|---|---|---|---|
@@ -1556,18 +1454,17 @@ cycles. Ten traces had a first gap of 20 cycles with write 1 stamped
 at cycle 384 of line 310. The matched write reached the chip 12 cycles
 before its stamp.
 
-**17.2 `ym/keys.py [--keep]`** checks subtune selection (BINARIES.md
-4.6 step 4). Run twelve subtunes in headless Hatari. Each writes its
-number to R0. Send keys through the command FIFO and check the chip
-trace.
+**17.2 `ym/keys.py [--keep]`** checks twelve subtunes in headless
+Hatari (BINARIES.md 4.6 step 4). Send keys via command FIFO and read
+subtune numbers from the R0 trace.
 
-- RIGHT and DOWN advance. LEFT and UP go back. Both directions wrap.
+- RIGHT and DOWN advance. LEFT and UP go back. Both wrap.
 - Two digits within the pause select 12. A digit that cannot begin
-  a valid two-digit number selects immediately.
+  a valid pair selects immediately.
 
-Hatari exits at the VBL limit without a dialog. Kill overdue runs.
+Exit Hatari at the VBL limit without dialogs. Kill overdue runs.
 `--keep` preserves the work directory. Exit 2 for missing `HATARI` or
-`TOS` (16.3), 1 for a wrong subtune.
+`TOS` (16.3), 1 for wrong selection.
 
 ### Build checks
 
