@@ -6,7 +6,7 @@ the time left after other interrupt work. All `ym/test` tunes fit the
 the [smallest margin](#frame-procedure). The rig counted one wrap per
 tune without bus waits or ticks.
 
-![Mean and peak cycles per tune against the frame budget](performance/play.svg)
+![All peaks fall below 6,656 cycles. Synergy Credits has the highest peak.](performance/play.svg)
 
 **How much CPU time does playback use?** Count play, clock overhead
 and timer ticks over the same interval. For each timer, multiply its
@@ -1314,8 +1314,6 @@ DTX counted 3,000 frames per tune without ticks (`-split`, tools.md 17.1),
 checking matching chip and MFP writes after advance and both play calls.
 The eleven `ym/test` tunes used `YMXR_sndh-buf.bin` and `YMXR_sndh.bin`.
 
-![Peak interrupt cost with and without buffering](buffered/1-play-call-at-most.svg)
-
 **Play and advance for the eleven dumps (cycles)**
 
 | tune | core | frames | without the ring, on average | at most | the buffered play call, on average | at most | the advance, on average | at most |
@@ -1394,7 +1392,7 @@ period. Remaining turns are idle.
 `YMXR_FLAGS=-periodQ` (`-cycles`, tools.md 17.1). Final columns measure
 bound tune and state block bytes.
 
-![Peak cycles by tune for Q of 1, 2 and 4](performance/period.svg)
+![Turrican world 4-3 exceeds the budget at Q = 2 and 4. DBA 2, DBA 5 and Synergy Credits exceed it at Q = 4.](performance/period.svg)
 
 **All three periods by tune, including file and state sizes**
 

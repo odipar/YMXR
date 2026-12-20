@@ -96,6 +96,11 @@ chose the ring size (tools.md 4.2).
 | 4 | 512 | 452,040 | 397,040 | 386,036 | -12.2% | -2.8% |
 | 4 | 1,024 | 416,656 | 385,656 | 378,264 | -7.4% | -1.9% |
 
+DTX3 files were smaller than DTX5 files only at unit 1 with a 1,024-byte
+ring, by 0.5%.
+
+![Figure 1. Total file size for ten tunes by ring size at units 1, 2 and 4.](1-ten-tunes-by-ring.svg)
+
 **State block bytes**
 
 | Unit | Ring | DTX3 | DTX4 | DTX5 |
@@ -119,10 +124,7 @@ chose the ring size (tools.md 4.2).
 | 4 | 512 | 135,352 | 135,352 | 136,856 |
 | 4 | 1,024 | 256,656 | 256,656 | 257,844 |
 
-With equal rings DTX5 added 1,188 to 2,912 stack bytes. Only at unit 1,
-ring 1,024 were DTX3 files smaller, by 0.5%.
-
-![Figure 1: the ten tune files summed under DTX3, DTX4 and DTX5, by ring, at units 1, 2 and 4](1-ten-tunes-by-ring.svg)
+With equal rings DTX5 added 1,188 to 2,912 stack bytes.
 
 **RAM at playback, file plus state block (bytes)**
 
@@ -150,7 +152,7 @@ ring 1,024 were DTX3 files smaller, by 0.5%.
 At ring 1,024 and unit 2, DTX5 saved 96 bytes over DTX3. Since 0.30.0 only
 stacks shrank, by 500 to 1,364 bytes per setting.
 
-![Figure 2: the ten tune files and their state blocks summed under DTX3, DTX4 and DTX5, by ring, at units 1, 2 and 4](2-file-and-state-by-ring.svg)
+![Figure 2. DTX5 uses the least RAM except at unit 1 with a 1,024-byte ring.](2-file-and-state-by-ring.svg)
 
 ## The size of each tune
 
@@ -190,7 +192,7 @@ Automatic DTX5 rings were within 60 to 144 bytes. Compared with DTX4, nine
 tunes saved 1.3% (En Route) to 22.6% (Hiscore) in combined memory.
 `square-sync` used 0.7% more, 20 extra file bytes and 8 stack bytes.
 
-![Figure 3: the change in file and state block bytes from DTX3 and from DTX4 to DTX5 of each tune at unit 2 on the writer's ring](3-change-per-tune.svg)
+![Figure 3. At unit 2 with automatic rings, only square-sync uses more RAM with DTX5 than with DTX4.](3-change-per-tune.svg)
 
 ## The play call over the ten tunes
 
@@ -224,6 +226,8 @@ single cost.
 | 2 | 512 | 3,636 | 3,287 | 3,305 | -9.6% | +0.5% |
 | 2 | 1,024 | 3,483 | 3,162 | 3,168 | -9.2% | +0.2% |
 
+![Figure 4. At unit 2, DTX4 and DTX5 have nearly equal mean and p99 costs at fixed ring sizes.](4-play-call-by-ring.svg)
+
 **Peak cycles**
 
 | Unit | Ring | DTX3 | DTX4 | DTX5 | 4 vs 3 |
@@ -241,8 +245,6 @@ The first `square-sync` frame set every peak. Against 0.30.0, summed p99
 changed by -0.24% to +0.01%. At span end, reusing a frame saves 6 cycles
 over a push. Other calls cost 8 extra cycles to open, 2 outside a call
 (MAAT RELEASES.md, go/v0.3.0).
-
-![Figure 4: the mean and the p99 of the play call over the ten tunes under DTX3, DTX4 and DTX5, by ring, at unit 2](4-play-call-by-ring.svg)
 
 ## The play call of each tune
 
@@ -264,6 +266,8 @@ Column numbers identify DTX3, DTX4 and DTX5.
 | Hiscore | 1,172 | 1,192 | 1,251 | +1.7% | 2,564 | 2,544 | 2,782 | -0.8% |
 | square-sync | 3,005 | 2,908 | 2,908 | -3.2% | 6,314 | 4,504 | 4,572 | -28.7% |
 
+![Figure 5. At unit 2 with automatic rings, square-sync has the highest p99 in all three formats.](5-p99-per-tune.svg)
+
 **Peak play and mean advance cycles**
 
 | Tune | Build | Peak 3 | Peak 4 | Peak 5 | Advance 3 | Advance 4 | Advance 5 |
@@ -283,5 +287,3 @@ Against DTX4, mean cost rose 2.2% to 12.6% on the five smaller rings,
 mostly in advance, and 0.0% to 0.4% on unchanged rings. Quarter-size rings
 raised the mean by 11.0% for Dopaminehufter and 12.6% for Jazz Type Thing
 (60 bytes against 240). At equal rings, means differed by at most 1%.
-
-![Figure 5: the p99 of the play call of each tune under DTX3, DTX4 and DTX5 at unit 2 on the writer's ring](5-p99-per-tune.svg)

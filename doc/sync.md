@@ -16,11 +16,8 @@ and level until the next comparison.
 
 ## The five writes
 
-![Figure 1: the tick's code beside the tone generator's steps at each sync length from 1 to 16](sync/1-tick-and-steps.svg)
-
-Figure 1 follows RhYMe's copy from frame on voice A for sync lengths 1 to
-16, 1.2 seconds each. At start `ymxr_scopy` (sync.S) directs the handler's
-first branch to write 1.
+For RhYMe's copy from frame on voice A, `ymxr_scopy` (sync.S) sets
+the handler's first branch to write 1 at start.
 
 | Label | Operation | Result |
 |---|---|---|
@@ -94,9 +91,16 @@ For a full period, `ymxr_ssync` starts 168 cycles after select
 Writes from CPU registers put 16 cycles between 1 and 2, then
 64n - 16 before 3. See [start costs](performance.md#a-sync-at-a-start).
 
-## The figure
+<a id="the-figure"></a>
 
-Figure 1 uses `TICKW` in `68k/player/ticks.S` after a copy start.
-Period changes from 5 to 3. The first step follows write 1 by 14
-cycles. The SVG cycles through lengths without scripts and shows
-n = 3 in static viewers.
+<details>
+<summary>Figure 1. Watch the five writes at sync lengths 1 to 16</summary>
+
+Follow `TICKW` in `68k/player/ticks.S` after a copy start. The period
+changes from 5 to 3. The first step follows write 1 by 14 cycles.
+Each extra pad delays write 3 by two steps. The SVG advances every
+1.2 seconds without scripts. Static viewers show n = 3.
+
+![Code and tone generator steps aligned at each of the five writes](sync/1-tick-and-steps.svg)
+
+</details>

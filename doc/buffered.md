@@ -4,8 +4,6 @@ Use a buffered core when a game or demo shares the VBL or Timer C
 interrupt with music. Prepare frames in the main loop, then apply one
 prepared frame per interrupt.
 
-![Move the write index before reading ahead so play can use the completed slot](buffered/ring.svg)
-
 Buffering reduces peak interrupt time but increases total work.
 [Compare the costs](#against-the-core-without-the-ring).
 
@@ -22,13 +20,21 @@ Assemble with `-dYMXR_BUFFERED=1` (default 0). Descriptor bit 7
 
 ## A frame in two calls
 
-[Advance](../68k/player/play.S) prepares code for MFP, vector, handler
-and lookup writes plus a block of register/value words. It moves the
-write index before reading the next DTX row.
+In the main loop, [`YMXR_advance`](../68k/player/play.S) prepares
+slot code for MFP, vector, handler and lookup writes plus a block of
+register/value words. Moving the write index makes the slot available
+to play before advance reads the next DTX row.
 
-[Play](../68k/player/buffer.S) executes the slot. Operations that
-depend on live state, such as a start retaining the running source
-position, read it here.
+In the interrupt, [`YMXR_play`](../68k/player/buffer.S) runs the slot
+code and applies the register writes. Operations that depend on live
+state, such as a start retaining the running source position, read it
+here. Play then moves the read index to the next slot.
+
+**Why leave one slot free?** Equal indexes mean empty. In the example,
+after advance queues C, writing another frame would move the write
+index to the read index. While the ring is full, advance returns 0.
+
+![After play runs A in slot 3, the read index wraps to B in slot 0. C follows in slot 1.](buffered/ring.svg)
 
 | Ring at the play call | Result |
 |---|---|
@@ -243,21 +249,22 @@ advance](performance.md#a-period-multiple).
 The [full tables](performance.md#a-buffered-core) cover 3,000 frames per
 tune without ticks (`-split`, tools.md 17.1).
 
-![Figure 1: the play call at most on the eleven tunes, without the ring and on the buffered core](buffered/1-play-call-at-most.svg)
-
 **How far did peak play cost fall?** Below a third of unbuffered play on
 all eleven `ym/test` tunes.
 
-![Figure 2: a frame on average on the eleven tunes, the play call without the ring against the buffered play call and the advance](buffered/2-frame-on-average.svg)
+![Figure 1. Peak play cycles before and after buffering for each dump](buffered/1-play-call-at-most.svg)
 
-**Does total work fall?** No. Add mean play and advance. Separate peaks
-can occur on different frames.
+**Does total work fall?** No. Compare mean unbuffered play with the
+sum of mean buffered play and mean advance. The peaks can occur on
+different frames.
 
-![Figure 3: the play call on average on seven tunes of the conformance kit, without the ring and on the buffered core](buffered/3-kit-play-call.svg)
+![Figure 2. Stacked bars split the mean frame cost into play and advance](buffered/2-frame-on-average.svg)
 
 Buffering reduced mean and peak play costs on all seven kit tunes.
 See the [combined limits](performance.md#a-buffered-core) for `deferred`
 and `cuts`.
+
+![Figure 3. Mean play cycles with and without buffering on the seven conformance tunes](buffered/3-kit-play-call.svg)
 
 ## Tests
 

@@ -6,18 +6,24 @@ a tune, SNDH or program ([commands](#the-tools)). Direct conversion
 with `ym-to-ymxr` combines both stages. `YmxsTest` compares both
 routes on every `ym/test` dump.
 
-Follow [Four rows, one square](https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv)
-through the [encoder](../go/schema/schema.go). The example uses the
-version 9 layout in [SPEC.md](SPEC.md) 7.5. On row 1 only the count
-changes.
+In [Four rows, one square](https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv)
+the [encoder](../go/schema/schema.go) maps Timer A to effect 0.
+See the [four rows in hex](SPEC.md#75-the-example) for the version 9
+layout. Columns 14 to 17 encode target, source, control and count.
 
-![Timer A columns and the two meanings of byte 80 in hex](encoding.svg)
+**Why does `80` mean both zero volume and stop?** The byte occurs in
+two different tables.
 
-At the start, the [frame code](../68k/player/effect.S) reads both
-source bytes. The [square handler](../68k/player/ticks.S) writes the
-current byte to R8 and toggles it with the XOR of the two bytes.
-The marker bit distinguishes the rows. The volume alternates between
-13 and 0 without a table read on each tick.
+| Location | Bytes (hex) | Meaning |
+|---|---|---|
+| DTX1 source 1 | `0D 80` | Volume 13, then 0 with the end bit set |
+| Tune row 3, column 15 | `80` | Stop Timer A |
+
+At start the [frame code](../68k/player/effect.S) reads both source
+bytes. On each tick the [square handler](../68k/player/ticks.S)
+writes the current byte to R8, then toggles it with the XOR of the
+two bytes. The volume alternates between 13 and 0 without another
+table read.
 
 ## The two stages
 

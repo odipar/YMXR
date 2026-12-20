@@ -65,7 +65,7 @@ ring](../dtx5/measurements.md#the-size-of-the-ten-tunes)
 Equal rings use equal state memory. At 64 bytes DTX4 saves about a fifth
 of file size at unit 2 and a third at unit 4.
 
-![Figure 1: the ten tune files summed under DTX3 and DTX4, by ring, at units 1, 2 and 4](1-ten-tunes-by-ring.svg)
+![Figure 1. DTX4 saves the most space at small rings. At 1,024 bytes DTX3 is smaller for units 1 and 2.](1-ten-tunes-by-ring.svg)
 
 ## The size of each tune
 
@@ -76,7 +76,7 @@ tune](../dtx5/measurements.md#the-size-of-each-tune)
 
 En Route includes 100,666 bytes of digidrums in either format.
 
-![Figure 2: the change in file bytes from DTX3 to DTX4 of each tune at unit 2 on the writer's ring](2-change-per-tune.svg)
+![Figure 2. At unit 2 with automatic rings, Jazz Type Thing has the largest file saving with DTX4.](2-change-per-tune.svg)
 
 ## The play call over the ten tunes
 
@@ -91,7 +91,7 @@ The first `square-sync` frame set both peaks. Excluding that tune changes
 the unit 2 p99 difference to -4.4% with automatic rings and -4.0% to -7.6%
 with equal rings.
 
-![Figure 3: the mean and the p99 of the play call over the ten tunes under DTX3 and DTX4, by ring, at unit 2](3-play-call-by-ring.svg)
+![Figure 3. At unit 2, DTX4 reduces mean p99 play cost at every fixed ring size.](3-play-call-by-ring.svg)
 
 ## The play call of each tune
 
@@ -161,6 +161,8 @@ Unit 2, nine tunes. Use the same averaging and peak rules as above.
 | 512 | 3,625 | 3,625 | 3,264 | 3,139 | 3,008 |
 | 1,024 | 3,462 | 3,476 | 3,136 | 3,054 | 2,930 |
 
+![Figure 4. At unit 2, DTX4 -cap2 has the lowest mean p99 across the nine tunes.](4-copies-and-caps.svg)
+
 **Peak call (cycles)**
 
 | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
@@ -179,8 +181,6 @@ With automatic rings, cap 2 cut mean, p99 and peak by 2.8%, 10.1% and
 DTX3 copies raised the mean by 0.2% to 1.9%. P99 fell by 3.2% to 4.7% on
 automatic rings, 64 and 128, and changed by at most 0.4% from 256 up.
 Every peak occurred on the first `square-sync` frame.
-
-![Figure 4: the nine tune files summed and their p99 under five variants, by ring, at unit 2](4-copies-and-caps.svg)
 
 ## Multi files
 
@@ -248,7 +248,7 @@ Unit 2. At each ring size all variants of a set share the same state size.
 | 2,048 | 35,984 | 35,224 | 42,268 | 43,144 | 48,780 | 35,112 |
 | 4,096 | 35,984 | 35,224 | 42,268 | 43,144 | 48,780 | 36,650 |
 
-![Figure 5: the bytes of each multi file under five variants, by ring, at unit 2](5-multi-files.svg)
+![Figure 5. At unit 2, file sizes level off as the ring grows in all three sets.](5-multi-files.svg)
 
 **Automatic rings, multi file versus separate files (bytes)**
 
@@ -319,6 +319,8 @@ Unit 2, extracted tunes. Each p99 is the mean of four tune p99s.
 | Mixed | 1,024 | 3,251 | 3,256 | 2,844 | 2,748 | 2,537 |
 | Mixed | 2,048 | 3,224 | 3,266 | 2,803 | 2,708 | 2,520 |
 
+![Figure 6. At unit 2, DTX4 -cap2 has the lowest mean p99 in all three sets.](6-multi-play-call.svg)
+
 **Peak by set and ring (cycles)**
 
 | multi | ring | DTX3 | DTX3 -copies | DTX4 | DTX4 -cap4 | DTX4 -cap2 |
@@ -338,5 +340,3 @@ Unit 2, extracted tunes. Each p99 is the mean of four tune p99s.
 | Mixed | 256 | 9,206 | 9,206 | 8,808 | 8,470 | 8,182 |
 | Mixed | 1,024 | 9,168 | 9,168 | 8,770 | 8,432 | 8,144 |
 | Mixed | 2,048 | 9,168 | 9,168 | 8,770 | 8,432 | 8,144 |
-
-![Figure 6: the p99 of each multi file's tunes under five variants, by ring, at unit 2](6-multi-play-call.svg)
