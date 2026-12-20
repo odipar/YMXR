@@ -1,7 +1,7 @@
 # YMXR - play chiptunes on the Atari ST
 
-YMXR packages your music with a player for the Atari ST. You can
-play a single tune or switch between several in one program.
+YMXR turns **RhYMe** exports into playable Atari ST programs.
+Try a tune on its own or switch between several in one program.
 
 **AI wrote most of YMXR.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
@@ -12,40 +12,42 @@ play a single tune or switch between several in one program.
 macOS or Linux (x64 or arm64). The package includes the YMXS tools.
 Unzip it and add its directory to your `PATH`.
 
-Save a YM3, YM5 or YM6 file or [the sample tune][sample] as `tune.ym`.
-Open a terminal in the same folder. On Windows, use Command Prompt.
+Download Steen's [*Hydrophobic Sealant*][song]. Open a terminal in
+the same folder (Command Prompt on Windows). For your own RhYMe
+export, replace `hydrophobic.ymxs` with its filename.
 
-[sample]: ym/test/Turrican%20-%20world%204-3.ym
+[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
 
 ```bash
-ym-to-ymxs < tune.ym | ymxs-to-prg > TUNE.PRG
+ymxs-to-prg < hydrophobic.ymxs > TUNE.PRG
 ```
 
 Run `TUNE.PRG` on an Atari ST or in the Hatari emulator. Press SPACE
 or ESC to stop.
 
+You can also [import YM5 or YM6 files](doc/tools.md#6-ym-to-ymxs)
+with `ym-to-ymxs < tune.ym > tune.ymxs`.
+
 ## Converting and playing
 
-For [an edited tune][edit] or a tracker export, use the JSON file
-directly. Replace `edited.json` with your filename.
-
-| I want to | Command |
-|---|---|
-| Run the music on the ST | `ymxs-to-prg < edited.json > EDITED.PRG` |
-| Play it in an SNDH music player | `ymxs-to-sndh < edited.json > tune.sndh` |
-| Load packed data into a separate player | `ymxs-to-ymxr < edited.json > tune.ymxr` |
-
-To make a set, list the files in playback order. Run `SET.PRG` and
-use the arrow keys or a number to select a tune.
+To compare the original with [the looping version][edit], put both
+in one program. List the files in playback order.
 
 ```bash
-ymxs-to-prg one.json two.json > SET.PRG
+ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
 ```
 
-See the [command guide](doc/tools.md) for other inputs, options and
-examples. Use `-help` for a command's flags.
+Run `SET.PRG`. Press 1 for the original or 2 for the loop. The arrow
+keys also switch tunes.
 
-[edit]: https://github.com/odipar/YMXS
+| Other outputs | Command |
+|---|---|
+| SNDH music file | `ymxs-to-sndh < hydrophobic.ymxs > tune.sndh` |
+| Packed data for a separate player | `ymxs-to-ymxr < hydrophobic.ymxs > tune.ymxr` |
+
+See the [command guide](doc/tools.md) or use `-help` for options.
+
+[edit]: https://github.com/odipar/YMXS#change-where-the-music-loops
 
 ## Music in a game or demo
 
@@ -60,33 +62,25 @@ and [preparing frames in the main loop](doc/buffered.md).
 <details>
 <summary>Inspect playback one frame at a time</summary>
 
-Save [example.json][example] from [Four rows, one square][rows].
-To see which registers the player writes on each frame, run
+Trace the first four frames of *Hydrophobic Sealant*.
+
+```bash
+ymxs-to-ymxr < hydrophobic.ymxs | ymxr-trace -r4
+```
+
+Each [frame record](doc/SPEC.md#73-a-frames-entry) lists register
+writes (`w`) and effect commands (`e`). On row 1, effect 0 starts
+Timer A. On row 2 both `w` and `e` are empty, but
+[the volume keeps changing][rows].
+
+The [trace](doc/tools.md#9-ymxr-trace-and-ymxr-layout) omits timer
+ticks. Use Hatari's `--trace psg_write` to see the individual writes.
 
 [rows]: https://github.com/odipar/YMXS#reading-and-playback
 
-```bash
-ymxs-to-ymxr < example.json | ymxr-trace -r4
-```
-
-[example]: https://github.com/odipar/YMXS/blob/f00e04a78f6d549e74900f26bf1d9d76f32123b9/doc/tunes/example.json
-
-The [trace](doc/tools.md#9-ymxr-trace-and-ymxr-layout) records frames
-and omits timer ticks. Here is [row 2](doc/SPEC.md#73-a-frames-entry).
-
-```json
-{"result":0,"w":{"0":251,"1":4},"e":{}}
-```
-
-The writes (`w`) change the pitch through registers R0 and R1. The
-empty `e` means the row sends no new effect command. Timer A keeps
-changing the volume until row 3 stops it and sets R8 to 12.
-
 See [effect encoding](doc/ymxs.md),
-[tone values](doc/writing.md#6-packing-the-table)
-and the [tick handler](68k/player/ticks.S). A tick can interrupt
-playback between the R0 and R1 writes. To see the order of YM2149
-writes, use Hatari's `--trace psg_write`.
+[tone values](doc/writing.md#6-packing-the-table) and the
+[tick handler](68k/player/ticks.S).
 
 </details>
 
