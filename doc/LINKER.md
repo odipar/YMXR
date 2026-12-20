@@ -508,45 +508,24 @@ starts and lookups, covering 32 cores with and without the fill.
   every operation, shape, effect and target in the coverage line. See
   [generated tunes](tools.md#generated-tunes) for the inputs and rules.
 
-## Plan
+<a id="plan"></a>
 
-The original work covered 32 cores. These steps record what shipped and
-the one optimisation left out.
+## Linker design
 
-1. Defined blocks, library format and linking.
-2. Marked pieces in the source. Generated tables for frame code,
-   handlers and lookup instances in all 32 cores.
-3. Implemented Java and Go linkers and `ymxr-sndh -link`. Each set's
-   sources and effects select the blocks.
-4. Checked each fixture's linked player against the model.
-5. Omitted per-register blocks. Dumps set all registers on the first
-   frame, including R11 and R12 through shape bits 6 and 5. Only one of
-   the eleven `ym/test` fixtures, built by hand, omits a register. The
-   extra init test would enlarge every player for songs using all
-   registers.
-6. Added gaps to preserve lookup page offsets modulo 256. Descriptor
-   words per effect, masks and init loops add 270 bytes to the carried
-   `YMXR_sndh-map.bin` compared with `LOOK_STRIDE` spacing. Instances
-   and gaps still total 4,188 bytes.
-7. Chose a reference per effect so the first retained instance needs no
-   gap.
-8. Checked all eight switch combinations in `RigCallsTest`.
-9. Split square and one-row starts into handler pieces. Split remaps and
-   deferred starts into per-effect blocks (#340). Init sums retained
-   piece sizes and locates the retained paths independently for each
-   effect.
-10. Made linking the default for SNDH writers and used linked cores in
-    the binaries kit (#342).
-11. Split cut paths and routines into blocks. Init locates each retained
-    cut piece. Version 11 tunes use lookup-capable cores.
-12. Scanned rows for counted handlers under cuts as for lookup instances
-    (#366). Sources used only as whole tables need no extra counted
-    handler.
-13. Used the same scan for `several` (#367). Resetting place leaves a
-    single row unchanged. For cuts on general sources, retain `several`
-    only if a recut to 0 leaves a source on the counted handler.
-14. Split timer code by effect. Grouped init and stop in `effects` for
-    songs using effects. Play and tick instructions are unchanged.
-15. Grouped lookup routines and tables in `lookup`. Retain them for
-    version 10 or any mapping. A song with cuts alone omits them. See
-    [sizes](sizes.md) for savings from both changes.
+The original Java and Go linkers (`ymxr-sndh -link`) covered 32 cores.
+`RigCallsTest` covered eight switch combinations. SNDH writers now
+link by default, as does the binaries kit (#342).
+
+**Why keep all register writes together?** Dumps set every register on
+the first frame, including R11 and R12 via shape bits 6 and 5. Only one
+handwritten fixture among eleven in `ym/test` omits a register. Separate
+blocks would add an init test to every full-register player.
+
+**Why use a reference per effect?** The first retained instance needs
+no gap. Later gaps preserve page offsets modulo 256. Instances and gaps
+total 4,188 bytes. Descriptor words, masks and init loops add 270 bytes
+to `YMXR_sndh-map.bin` compared with `LOOK_STRIDE` spacing.
+
+See the per-effect blocks (#340), row scans for counted handlers (#366)
+and `several` (#367) above, and [sizes](sizes.md) for the savings from
+grouping `effects` and `lookup`.

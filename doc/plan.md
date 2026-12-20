@@ -1,7 +1,7 @@
 # Reducing playback cost
 
 These estimates use the rig or the 68000 manual. See [measured
-calls](performance.md) and [optimisation proposals](68k-optimizations.md).
+calls](performance.md) and [prototype results](68k-optimizations.md).
 
 All times are in 68000 cycles. Ticks are separate from the play call.
 
@@ -13,7 +13,7 @@ All times are in 68000 cycles. Ticks are separate from the play call.
 
 **Where should I look first?** For a high peak, inspect the ST4 refill.
 For frequent ticks, compare handler paths. See [estimated and
-measured savings](#the-order).
+measured savings](#measured-savings).
 
 ## Appendix - estimates and results
 
@@ -142,13 +142,16 @@ costs](performance.md#dtx-advance).
 </details>
 
 <details>
-<summary>The order of changes and measured savings</summary>
+<summary>Measured savings</summary>
 
-## The order
+<a id="the-order"></a>
 
-All steps shipped. [Sharing steps 6 and
-7](sizes.md#one-copy-of-steps-6-and-7) later restored the shape test to
-save space.
+## Measured savings
+
+All changes shipped. [Sharing steps 6 and 7][shared] later restored
+the shape test to save space.
+
+[shared]: sizes.md#one-copy-of-steps-6-and-7
 
 | step | counted | measured |
 |---|---|---|
@@ -180,7 +183,6 @@ column measures refill growth with the extra mask column.
 Odd row counts or repeat rows once forced unit 1. Removing one row from
 `low` enabled unit 2 and cut peak operations from 15 to 9. At unit 1, `st4
 -p8` cut 15 to 12 for two per cent more bytes. It helped little at unit 2.
-A DTX default would require three packer changes.
 
 To align the repeat row, insert unset rows. Then repeat loops shorter than
 64 rows or pad the end (SPEC.md 6, rule 6). Unset rows preserve registers
@@ -191,9 +193,10 @@ window (tools.md 4.4). Mean costs fell by a ninth to a sixth and peaks by
 a fifteenth to over a quarter. Synergy Credits dropped from 5,778 to 5,094
 cycles. This was the highest remaining peak, 1,562 cycles under budget.
 
-DTX3 skips constant columns and shares a 60 to 240 byte ring across live
-columns (DTX SPEC.md 2.4). Combined tune and state sizes fell 46 to 90 per
-cent. Release 0.5.0 used unit 1. Five Scavenger tunes exceeded budget,
+DTX3 skips constant columns. Each live column uses a ring of the same
+size (DTX SPEC.md 2.4). In this comparison, rings ranged from 60 to
+240 bytes. Combined tune and state sizes fell 46 to 90 per cent.
+Release 0.5.0 used unit 1. Five Scavenger tunes exceeded budget,
 including DBA 4 at 7,214. Unit 2 is again the default. See [current
 limits](performance.md#frame-procedure).
 

@@ -109,7 +109,7 @@ see [how DTX supplies a frame](doc/writing.md#6-packing-the-table).
 See the [glossary](doc/glossary.md) for definitions and
 [terminology](doc/terminology.md) for the chips. Design references
 include [requirements](doc/requirements.md), [experiments](doc/experiments.md),
-[estimates](doc/plan.md), [68000 optimisations](doc/68k-optimizations.md)
+[estimates](doc/plan.md), [68000 prototype results](doc/68k-optimizations.md)
 and [the earlier lazy core](doc/lazy.md). For version-specific behaviour
 see [reported failures](doc/ordinary-tune-failures.md) and
 [releases](doc/RELEASES.md).
