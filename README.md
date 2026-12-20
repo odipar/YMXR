@@ -28,8 +28,8 @@ once. Press SPACE or ESC to exit.
 
 ## Compare two versions
 
-[Make `loop.ymxs` in YMXS][edit], then combine both files from the
-same folder.
+[Create `loop.ymxs` in a spreadsheet][edit]. From the song folder,
+combine the original and the edit.
 
 ```bash
 ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
@@ -38,7 +38,7 @@ ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
 Run `SET.PRG`. The original plays first, then `Sealant loop` repeats.
 Press 1 or 2 to switch between them, or use the arrow keys.
 
-[edit]: https://github.com/odipar/YMXS#change-where-the-music-loops
+[edit]: https://github.com/odipar/YMXS/blob/0d067ef0681442f0ae1309ab9fc1e43a4779046e/README.md#change-where-the-music-loops
 
 ## Music in a game or demo
 
@@ -69,7 +69,7 @@ Use `-r4` for the first four frames. The
 
 Use Hatari's `--trace psg_write` to see the individual writes.
 
-[rows]: https://github.com/odipar/YMXS#reading-and-playback
+[rows]: https://github.com/odipar/YMXS/blob/0d067ef0681442f0ae1309ab9fc1e43a4779046e/README.md#how-a-tune-works
 
 See [effect encoding](doc/ymxs.md),
 [tone values](doc/writing.md#6-packing-the-table) and the
