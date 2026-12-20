@@ -140,43 +140,25 @@ value. If clear, read only the flags required on every row (1.1.4,
 1.12). Writers must encode the flags of 1.1.2 and 1.12 and clear
 unassigned bits. Other unread bits may have either value.
 
-**1.1.2** Nine columns use the full byte. A zero byte means unset unless
-the companion bit marks an explicit zero (R3.7).
+**1.1.2** Nine columns use the full byte. A companion bit distinguishes
+zero from unset (R3.7).
 
-| column | its 0 is a value where | a player reads that bit |
-|---|---|---|
-| 0 | bit 6 of column 1 is 1 | on every row |
-| 2 | bit 6 of column 3 is 1 | on every row |
-| 4 | bit 6 of column 5 is 1 | on every row |
-| 11 | bit 6 of column 13 is 1 | on every row |
-| 12 | bit 5 of column 13 is 1 | on every row |
-| 17 | bit 4 of column 16 is 1 | where the row sets column 16 |
-| 21 | bit 4 of column 20 is 1 | where the row sets column 20 |
-| 25 | bit 4 of column 24 is 1 | where the row sets column 24 |
-| 29 | bit 4 of column 28 is 1 | where the row sets column 28 |
+| Column | Companion column | Zero bit | Read bit |
+|---|---|---|---|
+| 0, 2, 4 | 1, 3, 5 respectively | 6 | Every row |
+| 11 | 13 | 6 | Every row |
+| 12 | 13 | 5 | Every row |
+| 17, 21, 25, 29 | 16, 20, 24, 28 respectively | 4 | Only when control is set |
 
-**1.1.3** Decode the byte and companion bit together. Write the register
-only for a set column (4.3, 4.4).
+**1.1.3** A nonzero byte always sets its value. A zero byte sets 0
+only with the companion bit read as 1. Otherwise skip the write
+(4.3, 4.4).
 
-| the column | the bit | the row |
-|---|---|---|
-| other than 0 | 0 or 1 | sets the column, whose value is the byte |
-| 0 | 0 | leaves the column unset |
-| 0 | 1 | sets the column to 0 |
-
-**1.1.4** Read these bits independently of the column's set bit.
-
-| Every row | Meaning |
-|---|---|
-| Coarse bit 6 | Fine byte zero |
-| Column 13 bits 6 and 5 | Envelope period bytes zero |
-| Coarse bit 5 when sync is enabled (1.12.1) | Sync |
-| Coarse bit 4, version 14 | Sync length (1.12.2) |
-
-A row can write a zero fine byte without writing the coarse byte (1.2),
-or a zero envelope period byte without writing R13 (1.6). Read control
-bit 4 only for a set control column. Otherwise count byte 0 means unset
-(1.9). Read other value bits only for set columns.
+**1.1.4** Read coarse bit 6 and column 13 bits 6 and 5 even when
+their columns are unset. Thus a row can set a fine or envelope
+period byte to zero independently of coarse or R13 (1.2, 1.6).
+Also read coarse bit 5 for enabled syncs and bit 4 for version 14
+on every row (1.12). Read remaining value bits only when set.
 
 ### 1.2 Tone period
 
@@ -296,27 +278,22 @@ sharing a source have independent places (YMXS, SPEC.md 3.2.3).
 
 ### 1.9 Effect rate
 
-**1.9.1** The count column supplies the timer data byte, 0 to 255 (YMXS,
-SPEC.md 3.3.3). Read bit 4 only when the control column is set (1.1.2,
-1.1.4).
+**1.9.1** Count is the timer data byte (0 to 255). A nonzero count
+always sets it. Zero means unset unless control is set with bit 4
+set, in which case write 0 for 256 steps (1.1.2, YMXS, SPEC.md 3.3.3).
 
-| the count column | bit 4 of the control column | the row |
-|---|---|---|
-| other than 0 | 0 or 1, or the control column unset | sets the count to its byte |
-| 0 | 0, or the control column unset | leaves the count unset |
-| 0 | 1 | sets the count to 0, which counts 256 |
+**1.9.2** Read bits 6 to 0 only for set control (1.1.1).
 
-**1.9.2** The control column, whose bits 6 to 0 a player reads where the
-row sets it (1.1.1):
-
-| bit | meaning |
+| Bit | Meaning |
 |---|---|
-| 7 | the set bit |
-| 6 | `timerReset` (YMXS, SPEC.md 3.4.1): the player stops the timer, writes the count, then writes the select (4.3) |
-| 5 | `placeReset` (YMXS, SPEC.md 3.4.3): the place is the first row of the cut, row 0 under cut 0 (1.11) |
-| 4 | the count column's 0 is a value (1.9.1) |
-| 3 | `deferred` (YMXS, SPEC.md 3.5): on a running timer the start is pending until the tick that reads the last row of the running cut (4.8) |
-| 2 to 0 | the select: 1 to 7 for the divisors 4, 10, 16, 50, 64, 100 and 200 (YMXS, SPEC.md 3.3.2); 0 unassigned (section 8) |
+| 7 | Set |
+| 6 | `timerReset`. Stop, write count, then select (4.3). |
+| 5 | `placeReset`. Use the cut's first row, 0 for cut 0 (1.11). |
+| 4 | Count byte 0 sets the count (1.9.1). |
+| 3 | `deferred`. On a running timer switch at the last tick of the running cut (4.8). |
+| 2 to 0 | Select 1 to 7 for divisors 4, 10, 16, 50, 64, 100, 200 respectively. Reserve 0 (8). |
+
+See YMXS, SPEC.md 3.3.2, 3.4.1, 3.4.3 and 3.5.
 
 **1.9.3** Setting control writes the select, both resets and bits 4 and
 3 together. With control unset, write a count of 1 to 255 or leave it
@@ -826,6 +803,8 @@ for candidate sizes, literal copies and shared workspace.
 | 38 | 38 |
 | 41 | 42 |
 
+<a id="file-errors"></a>
+
 **3.3.4** Stop at the first file error. Skip later fields. Report
 the indicated line separately from the empty record (7.4). Check in
 table order. Within each indexed group apply all checks for one item
@@ -850,58 +829,59 @@ and claim rows as unsigned longs (0 to 4,294,967,295).
 Apply initial claims, then entries in order. Check ownership before
 applying each entry. For a loop compare owners after the last row with
 those after init and all entries below RR, in effect order 0 to 3.
-D in these checks is the effect number, Y the entry row. A is the start
-offset and B the exclusive end offset of a table.
+D is the effect number and Y the entry row.
+
+For transformation N, A is O plus its relative offset (3.4.2).
 
 Read table starts in order, first the long at 12, then bits 30 to 0
 of each DTX1 index entry. Exclude the copy entry. For each table A is
-its start and B is the next start, or F for the last table.
+its start and B its exclusive end (next start or F for the last table).
 
 **File errors**
 
 | condition | reported as |
 |---|---|
-| the file's bytes 0 to 3 are `YMXM`, a multi file (BINARIES.md 0) | `this is a multi file of several tunes, and a record is of one tune` |
+| Bytes 0 to 3 = `YMXM` (multi file, BINARIES.md 0) | `this is a multi file of several tunes, and a record is of one tune` |
 | F < 16 or bytes 0 to 3 differ from `YMXR` | `not a YMXR file` |
-| the version is 3, 4, 5 or 6, a tune file whose table is DTX2 (3.3.5) | `version V has a DTX2 table, and this reads 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16: write the tune again with ym-to-ymxr or ymxs-to-ymxr` |
-| the version is other than 3 to 16 (3.3.5) | `version V is not 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16` |
-| the version is 10 and bit 5 of the effects used is 0 (3.3) | `version V with bit 5 of the effects used clear` |
-| the version is 7, 8 or 9 and bit 5 of the effects used is 1 (3.3) | `version V with bit 5 of the effects used set` |
-| the version is 11 and bit 6 of the effects used is 0 (3.3) | `version V with bit 6 of the effects used clear` |
-| the version is 7 to 10 and bit 6 of the effects used is 1 (3.3) | `version V with bit 6 of the effects used set` |
-| the version is 12 and bit 7 of the effects used is 0 (3.3) | `version V with bit 7 of the effects used clear` |
-| the version is 7 to 11 and bit 7 of the effects used is 1 (3.3) | `version V with bit 7 of the effects used set` |
-| the version is 10 and the file is shorter than 20 bytes | `not a YMXR file` |
-| the version is 11 to 16 and the file is shorter than 24 bytes | `not a YMXR file` |
-| the version is 16 and the file is shorter than 28 bytes | `not a YMXR file` |
-| the word T at O ends outside the file (3.4.2) | `the transformation index at O is outside the file` |
-| T is 0 or above 127 (3.4.1) | `the file has T transformations, and a version 10 file has 1 to 127` |
-| the T offsets after T end outside the file (3.4.2) | `the transformation index at O is outside the file` |
-| the word E of transformation N, at A, ends outside the file (3.4.2) | `transformation N at A is outside the file` |
-| E is 0 or above 256 (3.4.1) | `transformation N has E entries, and a transformation has 1 to 256` |
-| the E entries of transformation N, at A, end outside the file (3.4.2) | `transformation N at A is outside the file` |
-| the word U at Q ends outside the file (3.5.2) | `the cut index at Q is outside the file` |
-| U is 0 or above 127 (3.5.1) | `the file has U cuts, and a version 11 file has 1 to 127` |
-| the 8U bytes after U end outside the file (3.5.2) | `the cut index at Q is outside the file` |
-| the last row L of cut N is below its first row G (3.5.1) | `cut N is rows G to L, and a cut ends at or after the row it begins at` |
-| the first 4 bytes of the claim list, at P, end outside the file (3.6) | `the claim list at P is outside the file` |
+| V = 3 to 6 (DTX2 table, 3.3.5) | `version V has a DTX2 table, and this reads 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16: write the tune again with ym-to-ymxr or ymxs-to-ymxr` |
+| V outside 3 to 16 (3.3.5) | `version V is not 7, 8, 9, 10, 11, 12, 13, 14, 15 or 16` |
+| V = 10, effects bit 5 clear (3.3) | `version V with bit 5 of the effects used clear` |
+| V = 7 to 9, effects bit 5 set (3.3) | `version V with bit 5 of the effects used set` |
+| V = 11, effects bit 6 clear (3.3) | `version V with bit 6 of the effects used clear` |
+| V = 7 to 10, effects bit 6 set (3.3) | `version V with bit 6 of the effects used set` |
+| V = 12, effects bit 7 clear (3.3) | `version V with bit 7 of the effects used clear` |
+| V = 7 to 11, effects bit 7 set (3.3) | `version V with bit 7 of the effects used set` |
+| V = 10, F < 20 | `not a YMXR file` |
+| V = 11 to 16, F < 24 | `not a YMXR file` |
+| V = 16, F < 28 | `not a YMXR file` |
+| O + 2 > F (word T, 3.4.2) | `the transformation index at O is outside the file` |
+| T outside 1 to 127 (3.4.1) | `the file has T transformations, and a version 10 file has 1 to 127` |
+| O + 2 + 4T > F (offsets, 3.4.2) | `the transformation index at O is outside the file` |
+| A + 2 > F (word E of transformation N, 3.4.2) | `transformation N at A is outside the file` |
+| E outside 1 to 256 (3.4.1) | `transformation N has E entries, and a transformation has 1 to 256` |
+| A + 2 + E > F (entries of transformation N, 3.4.2) | `transformation N at A is outside the file` |
+| Q + 2 > F (word U, 3.5.2) | `the cut index at Q is outside the file` |
+| U outside 1 to 127 (3.5.1) | `the file has U cuts, and a version 11 file has 1 to 127` |
+| Q + 2 + 8U > F (3.5.2) | `the cut index at Q is outside the file` |
+| Cut N ends at L < G (3.5.1) | `cut N is rows G to L, and a cut ends at or after the row it begins at` |
+| P + 4 > F (claim list, 3.6) | `the claim list at P is outside the file` |
 | Fewer than 6 bytes per entry after the 4-byte header, using the count at P (3.6) | `the claim list at P is outside the file` |
 | Initial claim byte D at P + 2 exceeds 15 or byte M at P + 3 is nonzero (3.6) | `the claim list begins with D and M, and a claim at init is of effects 0 to 3 and the byte after it 0` |
 | Entry J has effect D > 3 or change byte M > 1 (3.6) | `entry J of the claim list is effect D and change M, and an entry is of effect 0 to 3, a claim 0 or a restore 1` |
 | Entry J precedes or duplicates entry H = J - 1 in list order (3.6) | `entry J of the claim list comes before entry H: the entries are in row order, and within a row the restores before the claims, effects 0 to 3` |
-| the source index, 4S bytes at I, ends outside the file (3.3) | `the source index at I is outside the file` |
+| I + 4S > F (source index, 3.3) | `the source index at I is outside the file` |
 | Effects bit 7 set and either S = 0 or entry S is nonzero (3.1.7) | `version V with source S other than copy from frame` |
-| bit 7 of the effects used is 1 and index entry N, below S, is 0 (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
+| Effects bit 7 set, entry N = 0 for N < S (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
 | Tune table offsets fail 0 ≤ A ≤ B ≤ F | `the table is at A to B, and the file has F bytes` |
 | Table variant X outside 3 to 5 (3.3.3). Read the DTX header per DTX, SPEC.md 2.4 | `the table is DTX X, and a tune's table is DTX3, DTX4 or DTX5 (SPEC.md 3.3.3)` |
-| the table is other than K columns of one byte (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
-| the row Y of entry J is R or above (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
+| Tune table differs from K one-byte columns (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
+| Entry J at row Y ≥ R (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
 | Entry J at row Y claims effect D while the tune owns its timer (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
 | Entry J at row Y restores effect D while the host owns its timer (3.6) | `entry J of the claim list restores the timer of effect D at row Y, which the host has already` |
 | RR < R. Tune owns the timer of effect D after the last row, host before RR (3.6) | `the tune has the timer of effect D after the last row, and the host at the repeat row` |
 | RR < R. Host owns the timer of effect D after the last row, tune before RR (3.6) | `the host has the timer of effect D after the last row, and the tune at the repeat row` |
 | Source N offsets fail 0 ≤ A ≤ B ≤ F | `source N is at A to B, and the file has F bytes` |
-| source N has C other than 1, 2 or 3, or W other than 1 (3.1.3) | `source N is C columns of W bytes, and a source is one, two or three columns of one (SPEC.md 3.1)` |
+| Source N has C outside 1 to 3 or W ≠ 1 (3.1.3) | `source N is C columns of W bytes, and a source is one, two or three columns of one (SPEC.md 3.1)` |
 
 **3.3.5** The version. A writer uses the first matching row.
 
@@ -933,84 +913,69 @@ Required player support follows.
 | 13 to 15 | Sync |
 | 16 | Sync and claim list |
 
-**Versions 7 to 9.** A player for version 6 or earlier misreads a DTX3
-table. In version 7, bit 3 of every control column is 0. A start with
-bit 5 clear selects a source with the same row count as the previous
-source, so the modulo operation in 1.8.4 leaves the place unchanged.
+**Versions 7 to 9.** Versions 3 to 6 distinguished source shapes,
+from single columns to counted multi-column sources. Versions 7 and 8
+each support all those shapes. Players through version 6 misread DTX3.
 
-In version 9, bit 3 marks a deferred start (1.9.2). A version 7 player
-reads it as 0. With bit 5 clear, the place continues the running
-source's row count (4.8). Read version 8 as version 9. The original
-version 8 rule used the running source's last row, R - 1, modulo the
-new source's row count for a deferred start with bit 5 clear.
+- Version 7 clears control bit 3. With bit 5 clear, source lengths
+  match and modulo leaves the place unchanged (1.8.4).
+- Version 9 uses bit 3 for deferral. A version 7 player ignores it.
+  With bit 5 clear a deferred switch uses the previous length R
+  modulo the new length (4.8).
+- Read version 8 as 9. Its original rule used R - 1 instead of R.
 
-**Versions 10 to 12.** Each extends version 9. The offsets below are
-in bytes. Report an unsupported version as in 3.3.4.
+**Versions 10 to 12.** Extend version 9 as follows. Offsets are bytes.
+A missing optional index has offset 0.
 
-| Version | Long at 16 | Long at 20 | Source index begins at |
+| Version | Long at 16 | Long at 20 | Source index starts at |
 |---|---|---|---|
-| 10 | Transformation index offset | First source index entry if present | 20 |
-| 11 | Transformation index offset or 0 | Cut index offset | 24 |
-| 12 | Transformation index offset or 0 | Cut index offset or 0 | 24 |
+| 10 | Transformation index offset | First source entry if present | 20 |
+| 11 | Optional transformation index offset | Cut index offset | 24 |
+| 12 | Optional transformation index offset | Optional cut index offset | 24 |
 
-- **Mapping (3.4).** A row maps a value when it sets a mapping column
-  to 1 to 127. Include four mapping columns, set bit 5 of the effects
-  used and include the transformations. Version 10 requires mapping.
-- **Cuts (3.5).** A row cuts a source when it sets a cut column to
-  1 to 127. Include four cut columns after any mapping columns, set
-  bit 6 and include the cut index. Version 11 requires cuts.
-- **Copy from frame (3.1.7).** Version 12 requires a row that starts
-  copy from frame. Set bit 7 and write 0 in source index entry S.
-  Apply the version 11 rules for mappings and cuts when used.
+Set these effects bits when used. Each feature is required in its
+first version and optional in later versions.
 
-**Versions 13 to 15.** A tune syncs a voice when a row syncs it at the
-frame or starts an effect on target 25 to 27 (1.12, 2.1). Version 13
-extends version 12. Read bit 5 of each coarse column on every row.
-Set bit 7 of the effects used only for copy from frame. With bit 7
-set, apply the version 12 copy rules, write 0 in index entry S and
-include source tables 1 to S - 1. Otherwise include tables 1 to S.
+- **Bit 5, mappings (10).** A row selects transformation 1 to 127.
+  Include four mapping columns and the transformations (3.4).
+- **Bit 6, cuts (11).** A row selects cut 1 to 127. Include four cut
+  columns after any mappings and the cut index (3.5).
+- **Bit 7, copy from frame (12).** A row starts copy from frame.
+  Set index entry S to 0 and store tables 1 to S - 1. Otherwise
+  store tables 1 to S (3.1.7).
 
-Versions 14 and 15 each extend version 13 (1.12.2).
+**Versions 13 to 15.** Extend the version 12 layout for frame syncs
+or starts on targets 25 to 27 (1.12, 2.1). Read coarse bit 5 on each
+row. Bit 7 of effects still indicates copy from frame.
 
-- In version 14, read bit 4 of each coarse column on every row for a
-  sync length of 2 or 1. Writers use version 15 in place of 14.
-- Version 15 adds three sync length columns after any mapping and cut
-  columns.
+- Version 13 uses length 1.
+- Version 14 reads coarse bit 4 on each row for length 1 or 2.
+- Version 15 adds three length columns (1.12.2). Write 15 instead
+  of 14.
 
-**Version 16.** Use the version 13 layout, or version 15 if bit 14
-of the word at 10 is set. Set bit 14 for sync lengths above 1. Set
-bit 15 for syncs at frames or starts on sync targets (1.12.1). With
-bit 15 set read coarse bit 5 on every row. Otherwise reserve it (8).
+**Version 16.** In the word at 10 set bit 15 for frame syncs or
+starts on sync targets and bit 14 for lengths above 1. Read coarse
+bit 5 on every row if bit 15 is set, otherwise reserve it (8).
+Use the version 15 layout with bit 14 set, version 13 otherwise.
 
-Place the claim list (3.6) on a long after the last of the source
-index, name, transformations and cut index present in the file.
-Write its offset at 24. The source index begins at 28.
+Write the claim list offset at 24 and start the source index at 28.
+Align the list on a long after the source index, name and any
+transformation and cut data (3.6).
 
-**Columns by feature.** Each optional group of four columns appears
-only when used. Mapping columns precede cut columns.
+**Columns by feature.** Read the base and optional groups left to
+right. The version shown assumes no copy, sync or claims.
+Version 12 adds copy without changing widths. Versions 13 to 15 and
+16 support either copy setting.
 
-| the tune | version | columns | the mapping columns | the cut columns |
-|---|---|---|---|---|
-| maps no value and cuts no source | 9 | 30 | absent | absent |
-| maps a value and cuts no source | 10 | 34 | 30 to 33 | absent |
-| cuts a source and maps no value | 11 | 34 | absent | 30 to 33 |
-| maps a value and cuts a source | 11 | 38 | 30 to 33 | 34 to 37 |
-| copies from frame, maps no value and cuts no source | 12 | 30 | absent | absent |
-| copies from frame, maps a value and cuts no source | 12 | 34 | 30 to 33 | absent |
-| copies from frame, cuts a source and maps no value | 12 | 34 | absent | 30 to 33 |
-| copies from frame, maps a value and cuts a source | 12 | 38 | 30 to 33 | 34 to 37 |
-| syncs a voice, and copies from frame or not | 13 | 30, 34 or 38, as version 12 | as version 12 | as version 12 |
-| has a sync length above 1, and copies from frame or not | 15 | 33, 37 or 41, 3 more than version 12 | as version 12 | as version 12 |
-| has a claim list | 16 | as version 15 where bit 14 of the word at 10 is 1, and as version 12 otherwise | as version 12 | as version 12 |
+| Version | Mappings | Cuts | Columns before lengths | Length columns | Total with lengths |
+|---|---|---|---:|---|---:|
+| 9 | Absent | Absent | 30 | 30 to 32 | 33 |
+| 10 | 30 to 33 | Absent | 34 | 34 to 36 | 37 |
+| 11 | Absent | 30 to 33 | 34 | 34 to 36 | 37 |
+| 11 | 30 to 33 | 34 to 37 | 38 | 38 to 40 | 41 |
 
-In version 15, and in version 16 where bit 14 of the word at 10 is 1, the
-sync length columns are 30 to 32, 34 to 36 or 38 to 40, after the groups
-the table has (1.12.2).
-
-Note: versions 3 to 6 told apart a tune's sources, from one column each to
-a counted source of several columns, so that a player of an older version
-read every tune that version encoded. A DTX3 table needs a player of 7 or
-8 at every shape of source, and both encode each of them.
+Append the three length columns in version 15. In version 16 append
+them only with bit 14 set. Omit them in earlier versions.
 
 Example at 50 Hz with effects used and S both 0. The name includes
 its terminating zero.
@@ -1190,10 +1155,9 @@ bits 5 to 7 for mappings, cuts and copy from frame respectively.
 Test byte 10 bits 7 to 5 for sync, length columns and a claim list
 respectively. The bound version alone cannot distinguish these.
 
-1. Check support (3.3.5). Versions 7 to 9 need the base player, 10 and
-   11 add transformations and cuts, 12 adds copy from frame, 13 to 15
-   add sync and 16 adds the claim list. On failure report -1 without
-   changing registers or timers.
+1. Check version and feature support (3.3.5). Require `YMXB` and
+   image variant ≥ 3 (DTX3, DTX4 or DTX5). On failure report -1
+   without changing registers or timers.
 2. Read R, RR, effects used and any claim list (3.6).
 3. Resolve each source's first row and loop row (RR or the end for play
    once, 3.1.4). With effects bit 7 set, the last source is copy from
@@ -1212,10 +1176,8 @@ each implicit timer the host saves the vector, control register, enable
 and mask bits before init and restores them after stop (4.7). The
 player saves and restores explicit timers (3.6).
 
-Note: step 1 rejects a signature other than `YMXB` or an image variant
-below 3. Supported variants are DTX3, DTX4 and DTX5 (3.3.3). A reader
-accepts tune file versions 7 to 16. For other versions it reports the
-error in 3.3.4 and produces an empty record (7.4).
+A file reader accepts versions 7 to 16. Otherwise report the error
+in 3.3.4 and produce an empty record (7.4).
 
 **4.1.1 The claim list.** After the last write of a row, apply matching
 entries in list order (3.6), each at interrupt level 7. Each frame
@@ -1518,36 +1480,31 @@ starts the effect, syncs the voice at a start (4.3 step 7) or finds a
 pending start (4.8). For copy from frame, use the old frame values
 before the update and the new values afterwards (3.1.7).
 
-**5.1.1** A player runs the MFP in the mode the host leaves it, bit 3 of
-`$FFFA17` at 1, and performs step 6. A player that clears bit 3 at 4.1,
-automatic end of interrupt, omits step 6, keeps the interrupt level
-through every tick, and writes the register back at 4.7 (BINARIES.md 2,
-the flags word).
+**5.1.1** Use software end of interrupt (host bit 3 of `$FFFA17` set)
+and perform step 6. Alternatively clear bit 3 at init for automatic
+end of interrupt. Then omit step 6, preserve the interrupt level
+throughout each tick and restore the register at stop (4.7,
+BINARIES.md 2).
 
-**5.1.2** A player performing step 6 may lower the interrupt level to 5
-after step 2, so that a tick of a timer of higher priority nests in this
-one; a tick of the same timer or of a lower one is served after it.
+**5.1.2** In software mode the player may lower the interrupt level
+to 5 after step 2. Only higher-priority ticks may nest. Serve equal
+or lower priorities afterwards.
 
 ### 5.2 The timer at a tick
 
-Except when installing a pending start (5.1 step 5), a tick preserves
-the data register and writes control only to stop the timer. The next
-period uses the current count. A count written by a row loads as in
-YMXS, SPEC.md 3.3.5. Ticks read source rows and frames read tune rows
-(4.2). A select before the first start breaks rule 4 and starts a
-timer without a connected source (5.2.1).
+Except for a pending switch (5.1 step 5), preserve the data register
+and write control only to stop. The next period uses the current count
+(YMXS, SPEC.md 3.3.5). Ticks read source rows, frames read tune rows.
 
-**5.2.1** Until the first start on it, a timer has no source connected
-(1.8.3). A tick of such a timer, in order:
+**5.2.1** A select before the first start violates rule 4(c) and runs
+a timer without a source (1.8.3). On each such tick
 
-1. Write 0 to `$FFFF8800`, the register of the target 4.1 step 4 keeps
-   (2.1).
+1. Write 0 to `$FFFF8800` (initial target, 4.1 step 4).
 2. Write `$80` to `$FFFF8802`.
 3. Stop the timer (2.3.3).
 
-A row that sets the target column moves the kept target and leaves the
-register a tick writes as it is: a start writes that register (4.3 step
-3). Rule 4(c) keeps a tune clear of such a tick.
+A target column alone updates the kept target. Only a start changes
+the register written by a tick (4.3 step 3).
 
 ---
 
@@ -1806,18 +1763,21 @@ by at least a sixty-fourth. Duplicating the loop preserves the period.
 
 ### 6.4 The check
 
-Compare each row with the corresponding recorded frame, including rows
-added under 6.3.
+Read the tune file back. Compare it with the original recording
+after padding (6.3).
 
-1. Check the first seven conditions in table order. Report each match. If
-   any match, stop before reading rows.
-2. Check the remaining conditions in row order for the default frame count
-   (7.4). Start another row only if fewer than 20 lines have been
-   reported.
+1. Compare rate, row count, repeat and source count. For each source
+   present on both sides, check shape, then markers only if the
+   shape matches. Report every mismatch in the first seven table
+   rows. Stop here on error.
+2. Model section 4 for the default call count (7.4). Finish each
+   frame before testing the 20-line limit.
+3. For an unset padding row, check only for register writes. For
+   other rows compare with the original frame, including on repeated
+   loop copies. Check effects 0 then 1, registers 0 to 12, then R13.
 
-Use the section 4 register and effect model after each row. Here r is the
-row number, F the recorded frame for that row and Rn a register. Report H,
-P, R, N, X, M, C, W, V, F and J in decimal.
+Here r is the table row, F the recorded frame number. Use decimal
+values.
 
 A recording flag for effect i (0 or 1) specifies a kind, value, target
 register, select and count. The kinds are 1 (SID voice), 2 (digidrum), 3
@@ -1832,31 +1792,46 @@ end row with exact integer arithmetic (YMXS, SPEC.md 6.4).
 
     r + (J × D × counted(C) × H + 153,600 + 2,457,599) / 2,457,600
 
+For effect i compare model source S, register Rt, select P and
+count C with flag values N, Rt2, P2 and C2. K and V describe S's
+kind and value, K2 and V2 describe N's. For an idle model, K in
+the missing-source message is the flag kind. If the other effect
+plays a drum on a flagged SID's voice, require S = 0 and skip
+the remaining flag comparisons for i.
+
+For R0 to R12 outside active effects, compare model V with recorded
+W. For R7 first OR W with `$09` shifted left by v for each voice v
+(0 to 2) with a drum on its volume register. This sets bits v and
+v + 3. For R13 compare write presence and value.
+
 | condition | reported as |
 |---|---|
-| the frame rate of the file is H and the recording's is P, H other than P | `the frame rate is H, not P` |
-| the table has R rows, and the recording's frames with the rows 6.3 added are N, R other than N | `the table has R rows, not N` |
-| the table repeats at RR and the recording at X, RR other than X | `the table repeats at RR, not X` |
-| the file has N sources and the writer produced M from the recording, N other than M | `the file has N sources, not M` |
-| source N's table has C columns of R rows, and the writer's source N has W rows, C other than 1 or R other than W | `source N is C columns of R rows, not one of W` |
-| bit 7 of row R of source N is 1, R other than the last row | `source N row R is a marker` |
-| bit 7 of the last row, R, of source N is 0 | `source N row R is not the marker` |
-| row N is an unset row 6.3 added, and its frame writes Rn, n 0 to 12 (rule 6) | `N: a row that sets no column wrote Rn` |
-| row N is an unset row 6.3 added, and its frame writes R13 (rule 6) | `N: a row that sets no column wrote R13` |
-| for i 0 and 1 in order: the flag on effect i is a SID voice on Rt, the model's effect 1 - i runs on Rt a source produced from a digidrum, and the model's effect i runs source S, S other than 0 | `F: effect i runs source S under a drum on its voice` |
-| otherwise, the flag on effect i names source N, N other than 0, and the model's effect i runs source 0; K the flag's kind | `F: effect i runs no source where the dump flags kind K` |
-| otherwise, the flag on effect i names source N and the model's effect i runs source S on Rt at select P and count C, one of S, t, P and C other than the flag's N, t2, P2 and C2; K and V are the kind and value S was produced from, K2 and V2 those of N | `F: effect i runs source S (kind K value V) on Rt at P/C, not source N (kind K2 value V2) on Rt2 at P2/C2` |
-| the flag on effect i is a digidrum naming source N, N other than 0, the model's effect i runs a source, and the row is other than a start on effect i | `F: the drum is not started` |
-| the flag on effect i is absent or names source 0, and the model's effect i runs source S, S other than 0: a source produced from other than a digidrum, or from a digidrum with r at or past its end row | `F: effect i runs source S where the dump flags no effect` |
-| the row sets the column of R8, R9 or R10, Rn, to V while the model's effect runs on Rn (rule 1) | `F: Rn's column is set to V while an effect runs on it` |
-| after the row, Rn is V in the model and W in the recording's frame, n 0 to 12, V other than W, Rn outside the registers the model's effects run on; for R7, W has bits v and v + 3 set for each voice v, 0 to 2, whose volume register the model's effects run a source produced from a digidrum on | `F: Rn is V, not W` |
-| the row writes R13 as V and the recording's frame has R13 as W, V other than W; or one of the two has R13 written and the other leaves it | `F: R13 written V, the dump writes W`, with `not written` for a row that leaves R13 and `does not write` for a frame that leaves it |
+| File rate H ≠ recording rate P | `the frame rate is H, not P` |
+| Table rows R ≠ padded frame count N (6.3) | `the table has R rows, not N` |
+| Repeat RR ≠ padded repeat X | `the table repeats at RR, not X` |
+| Source count N ≠ writer count M | `the file has N sources, not M` |
+| Source N has C ≠ 1 columns or R ≠ W expected rows | `source N is C columns of R rows, not one of W` |
+| Source N row R has bit 7 set before the last row | `source N row R is a marker` |
+| Source N last row R has bit 7 clear | `source N row R is not the marker` |
+| Unset padding row N writes Rn (0 to 12) | `N: a row that sets no column wrote Rn` |
+| Unset padding row N writes R13 | `N: a row that sets no column wrote R13` |
+| A SID flag on Rt, effect 1 - i playing a drum on Rt and S ≠ 0 | `F: effect i runs source S under a drum on its voice` |
+| Otherwise N ≠ 0 and S = 0 | `F: effect i runs no source where the dump flags kind K` |
+| Otherwise N and S nonzero with different source, target, select or count | `F: effect i runs source S (kind K value V) on Rt at P/C, not source N (kind K2 value V2) on Rt2 at P2/C2` |
+| Drum flag with N and S nonzero but no start on i | `F: the drum is not started` |
+| Absent flag or N = 0, with S ≠ 0 outside an active drum interval | `F: effect i runs source S where the dump flags no effect` |
+| A row writes V to R8, R9 or R10 under an effect (rule 1) | `F: Rn's column is set to V while an effect runs on it` |
+| Uncontrolled Rn (0 to 12), model V ≠ expected W | `F: Rn is V, not W` |
+| R13 write differs in presence or value | `F: R13 written V, the dump writes W`, with `not written` for a row that leaves R13 and `does not write` for a frame that leaves it |
 
-For a tune file alone, check rows in order and effects in ascending
-order. Report all applicable conditions in table order per effect.
-Check mapping and cut columns only when present. For each effect,
-track the last valid source started (1 to S) and the kept cut. A stop
-ignores the cut. Skip invalid cut numbers when updating the kept cut.
+<a id="tune-check"></a>
+
+**Tune file alone.** Check each row in ascending effect order.
+Report all matching conditions below in table order per effect.
+Check mapping and cut columns only when present. Track the last
+valid start (1 to S) and kept cut per effect. Ignore cuts on stops
+and invalid cut numbers when updating the kept cut. For copy from
+frame use R = 1.
 
 - r is the row, i the effect, N the column value. S, T and U count
   sources, transformations and cuts. An absent index has count 0.
@@ -1875,35 +1850,45 @@ ignores the cut. Skip invalid cut numbers when updating the kept cut.
 
 ### 6.5 Errors of a writer
 
-A writer reports a structure outside what this version encodes as one
-line, in place of a tune file: NAME a source's name, TARGET a target's
-name, and each capital letter a decimal figure defined in its row. A row
-N is a row of the structure, numbered before the padding of 6.3.
+Write one error line in place of the tune file. Use decimal numbers.
+N in a row message is the row before padding (6.3). Count a change
+only for a timer of the tune. Count each distinct (first, last) pair
+from partial starts and cut changes once, including whole-table
+changes (3.5.1).
+
+- NAME is the source name. TARGET is the start target. For a remap,
+  consider each possible target in turn. Join TARGETS with `or`.
+- Compare values after row N in the first pass and loop. FIELD is
+  `the target the timer keeps`, `the prescaler the timer keeps`,
+  `the count the timer keeps` or `the transformation the timer keeps
+  for Rn` for the target's last register.
+- A and B in the FIELD message are the required values in pass order.
+  Print a target name, `divisor D` or a number.
 
 | condition | reported as |
 |---|---|
-| the structure has N sources, above 127 (2.2.2) | `the tune runs N sources, and a source column numbers 127` |
-| a part of a start or a change selects N transformations, above 127 (3.4.1), and a start, or a change of the mapping on a timer of the tune, maps through a transformation (1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
-| the structure has N cuts that need a number, above 127: the distinct first and last rows of the starts under a cut other than the whole table of their source and of the changes of the cut on a timer of the tune (1.11.1, 3.5.1) | `the tune cuts through N cuts, and a cut column numbers 127` |
-| row N starts TARGET, a target of a sync, under a cut other than the whole table of its source, or changes the cut of a timer whose last start before row N is on one (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
-| row N starts TARGET, a target of a sync, deferred (rule 2(k)) | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
-| row N sets a count C outside 0 to 255 (1.9.1) | `row N: a count of C, and the count column reaches 0 to 255` |
-| row N performs a start, or a change of the mapping on a timer of the tune, with a part other than the identity for the register of value I of TARGET, I before the last value J (1.10.1); I the first such value; TARGET the target the start runs on, and for a change each target the effect may run on at row N in turn | `row N: the mapping maps value I of TARGET, and a mapping column maps its value J alone` |
-| row N performs a start on TARGET, a target of a sync, or a change of the mapping on a timer of the tune whose target is one, through a transformation (rule 2(k)) | `row N: the mapping maps TARGET through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
-| row N starts Timer X on TARGET, `syncVoiceA` to `syncVoiceC`, YMXS targets 28 to 30 (rule 2(k)) | `row N: Timer X starts on TARGET, and the player has no routine for targets 28 to 30` |
-| row N starts Timer X and writes its control column, and the prescaler the timer keeps after the row has the divisor D in the first pass and E in the loop, D other than E (rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
-| row N starts Timer X and leaves the column of FIELD unset, FIELD `the target the timer keeps`, `the prescaler the timer keeps`, `the count the timer keeps` or `the transformation the timer keeps for Rn`, Rn the last register of the target; FIELD is A after the row in the first pass and B in the loop, each a target's name, `divisor D` or a number, and the value the player keeps there differs from it in a pass (rule 2(l)) | `row N: Timer X starts with FIELD, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
-| voice V, which a frame or a tick syncs, has the sync length A after row N in the first pass and B in the loop, A other than B (1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
-| row N changes the mapping on Timer X, whose effect may run on TARGETS, the names joined by `or`, and the change lists parts of two numbers for their last registers, or a part for the last register of one and none for that of another (rule 2(g)) | `row N: Timer X changes the parts of an effect on TARGETS to other parts for their last values, and a mapping column is one number a row` |
-| row N changes the rate on Timer X and writes its control column, and the timer runs in one pass and is idle in the other (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
-| otherwise, row N changes the rate on Timer X without a prescaler and writes its control column, and the kept select is open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
-| otherwise, row N changes the rate on Timer X with `timerReset` and without a count, and the kept count is open (rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
-| source NAME runs on two targets whose markers are columns A and B, A other than B (rule 2(d)) | `the source NAME runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
-| source NAME runs on `setR7` and on TARGET, `setR0`, `setR2`, `setR4`, `setR11` or `setR12` (2.1.2, rule 2(f)) | `the source NAME runs on setR7 and on TARGET, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
-| a marked source NAME has the value V, above 127, in row R of column C, its marker's column (3.2.1) | `the source NAME has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
-| source NAME, which a start on `setR7` maps through a transformation, has the key K, above 63, in row R (rule 2(f)) | `the source NAME has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
-| source NAME has the value V, above 255, in row R of column C (3.2.1) | `the source NAME has the value V in row R of column C, and a column is one byte` |
-| the rate is H, outside 1 to 65,535, the word at 6 (3.3) | `a frame rate of H, and the frame rate is a word, 1 to 65535` |
+| N > 127 started sources (2.2.2) | `the tune runs N sources, and a source column numbers 127` |
+| N > 127 selected transformations and at least one mapped start or mapping change (3.4.1, 1.10.1, 3.3.5) | `the tune maps through N transformations, and a mapping column numbers 127` |
+| N > 127 distinct numbered cuts among partial starts and cut changes (1.11.1, 3.5.1) | `the tune cuts through N cuts, and a cut column numbers 127` |
+| Sync start under a partial cut or cut change after a sync start (rule 2(k)) | `row N: TARGET runs under a cut, which this version leaves to a later one (SPEC.md section 8)` |
+| Deferred sync start (rule 2(k)) | `row N: TARGET starts deferred, which this version leaves to a later one (SPEC.md section 8)` |
+| Count C outside 0 to 255 (1.9.1) | `row N: a count of C, and the count column reaches 0 to 255` |
+| Start or remap transforms value I before last value J. Report the first such I per possible target (1.10.1). | `row N: the mapping maps value I of TARGET, and a mapping column maps its value J alone` |
+| Start or remap transforms a sync target (rule 2(k)) | `row N: the mapping maps TARGET through a transformation, which this version leaves to a later one (SPEC.md section 8)` |
+| Timer X starts `syncVoiceA`, `syncVoiceB` or `syncVoiceC` (28 to 30, rule 2(k)) | `row N: Timer X starts on TARGET, and the player has no routine for targets 28 to 30` |
+| Start writes control with retained divisors D ≠ E across passes (rule 2(l)) | `row N: Timer X starts at the prescaler the timer keeps, divisor D in the first pass and E in the loop, and the control column of a row has one select` |
+| Start omits FIELD and playback differs from required A or B on either pass (rule 2(l)) | `row N: Timer X starts with FIELD, A in the first pass and B in the loop, and the player keeps another where the row leaves its column unset` |
+| Frame or tick syncs voice V with lengths A ≠ B across passes (1.12.2) | `row N: voice V has a sync length of A in the first pass and of B in the loop, and a row has one sync length column a voice` |
+| Remap sets unequal parts for possible last registers or updates only one (rule 2(g)) | `row N: Timer X changes the parts of an effect on TARGETS to other parts for their last values, and a mapping column is one number a row` |
+| Rate change writes control on a timer idle on only one pass (rule 4(e)) | `row N: Timer X changes the rate of an effect that runs in one pass and is idle in the other, and a select written to an idle timer starts it` |
+| Otherwise rate change writes control with prescaler omitted and select open (rule 4(e)) | `row N: Timer X changes the effect at the prescaler it counts at, which the rows leave open, and the control column of a row has one select` |
+| Otherwise rate change sets `timerReset` with count omitted and kept count open (rule 4(e)) | `row N: Timer X changes the effect with timerReset at the count it counts at, which the rows leave open, and bit 6 of the control column writes the kept count` |
+| Targets require different marker columns A and B (rule 2(d)) | `the source NAME runs on targets that mark column A and column B, and a source has one marker column (SPEC.md rule 2(d))` |
+| Shared `setR7` source with TARGET = `setR0`, `setR2`, `setR4`, `setR11` or `setR12` (2.1.2, rule 2(f)) | `the source NAME runs on setR7 and on TARGET, and every row of a source on setR7 has bits 7 and 6 set (SPEC.md rule 2(f))` |
+| Marker column C, row R, value V > 127 (3.2.1) | `the source NAME has the value V in row R of column C, and bit 7 of the marker's column is the marker` |
+| Transformed `setR7` key K > 63 at row R (rule 2(f)) | `the source NAME has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
+| Column C, row R, value V > 255 (3.2.1) | `the source NAME has the value V in row R of column C, and a column is one byte` |
+| Rate H outside 1 to 65,535 at offset 6 (3.3) | `a frame rate of H, and the frame rate is a word, 1 to 65535` |
 
 ---
 
@@ -2026,8 +2011,8 @@ and F must match byte for byte.
 
 ### 7.5 The example
 
-The record of `doc/conformance/tunes/plays-once.ymxr`: four rows at 50
-Hz, RR equal to R, S 0, over the unnamed F of 7.4, five frames:
+`doc/conformance/tunes/plays-once.ymxr` has four rows at 50 Hz,
+RR = R and S = 0. The default F = 5 includes the end call (7.4).
 
     {"rate":50,"effects":0,"sources":[]}
     {"result":0,"w":{"0":163,"1":2,"2":238,"3":14,"4":238,"5":14,"6":12,"7":56,"8":15,"9":0,"10":0,"11":0,"12":0},"e":{}}
@@ -2040,10 +2025,10 @@ Row 0 sets R11 and R12 to 0 with bits 6 and 5 of column 13 at 1 and its
 set bit at 0 (1.6), so the frame's entry has `"11":0,"12":0` and R13 is
 absent.
 
-Frame 8's entry of `doc/conformance/tunes/retune.ymxr`, whose row sets
-columns 14 to 17 to `$8D`, `$81`, `$E5` and `$3C`, a start of source 1 on
-`setR13` at select 5 and count 60 with both resets, beside columns 0, 2,
-4, 6, 10 and 11:
+In frame 8 of `doc/conformance/tunes/retune.ymxr`, columns 14 to 17
+contain `$8D`, `$81`, `$E5` and `$3C`. Start source 1 on `setR13` with
+select 5, count 60 and both resets. The row also sets columns 0, 2,
+4, 6, 10 and 11.
 
     {"result":0,"w":{"0":72,"2":56,"4":40,"6":8,"10":10,"11":24},"e":{"0":{"target":13,"source":1,"select":5,"count":60,"timer":true,"place":true,"deferred":false}}}
 
