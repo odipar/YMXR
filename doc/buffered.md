@@ -262,13 +262,14 @@ advance and the chip, and a subtune change or exit discards them.
 ## The register block of the next frame
 
 A host that writes a voice of the chip itself, a sound effect on one voice
-among them, changes the player's writes of that voice before they reach
-the chip. Where the read index and the write index differ, the long at the
-ring's first byte plus the read index is the address of the register block
-of the frame the next play call executes: the word 56, the word -6 times
-n, then n words, each a register in its high byte and a value in its low
-byte (BINARIES.md 2.12). In the interrupt that calls play, before the
-call:
+among them, changes the register block of the frame the next play call
+executes, and the play call writes the chip, each register once. Where
+the read index and the write index differ, the long at the ring's first
+byte plus the read index is the address of that block: the word 56, the
+word -6 times n, then n words, each a register in its high byte and a
+value in its low byte (BINARIES.md 2.12). The block has room for 14 words
+and at most one word of each register. In the interrupt that calls play,
+before the call:
 
 1. Read the read index and the write index; where they are equal, the
    next play call runs a frame itself, and its writes reach the chip as
@@ -279,15 +280,25 @@ call:
    write the host's value to its low byte: for voice A, R0 and R1, the
    period, and R8, the volume. In a word of R7, write the voice's bits of
    the mixer.
-4. Call play, which writes the block as changed.
+4. Append a word for each of the voice's registers the block lacks, R7
+   among them, and write the count, -6 times the words, last.
+5. Call play, which writes the block as changed.
 
 A register the row does not set has no word in the block, and the chip
-keeps the value the host wrote last. The host writes the voice's
-registers the row does not set at any point of the frame, R7 among them
-with the mixer bits of the other voices as the player wrote them last.
-The noise period and the envelope, R6 and R11 to R13, are shared by the
-three voices, and an effect's timer writes the chip from its tick: a
-voice the host writes uses neither.
+keeps the value written last. So the host reads the music's value of each
+of the voice's registers out of the block of every frame: an appended R7
+then keeps the mixer bits of the other voices as the player wrote them
+last, and the frame after the effect's last appends the music's value of
+each of the voice's registers its block lacks. The noise period and the
+envelope, R6 and R11 to R13, are shared by the three voices, and an
+effect's timer and a sync write the chip from a tick or the frame's code:
+a voice the host writes uses neither.
+
+`68k/examples/sfx.S` is an example: a tone on voice A, started from the
+main loop, with a routine for the host to call before each play call and
+one after it. The one after reads the music's values of the frame a play
+call runs itself on the empty ring. The rig's `-sfx` run checks it
+(Tests).
 
 ## A program
 
@@ -355,4 +366,5 @@ switches:
 | `-timed` | each tick at the cycle of each player's writes, the advance once a frame. Where a frame's ticks and writes come in another order than in the core without the ring, or with other values, that core plays the frame again, each tick between the two writes of the call where the buffered core had it and with the frame values that core had set (SPEC.md 4.4). The frame passes where the two then write the same, an order SPEC.md 4.2.1 allows, and is otherwise a fault, reported with the tick, its writes and its place among the writes of the call in each core. After the tunes of `-ticked` it plays tunes whose tick comes a few cycles earlier in the play call each frame, while the rows start, stop, retune, remap or recut its timer or set the registers it copies from frame, so a tick comes between the writes of each of these. `-timedN` lists the first N allowed orders of each tune |
 | `-near` | with `-ticked`, G in the ring's header, 2,048 MFP cycles unless G sets it: each test whose event is to come performs it at play, against the plain player whose ticks of the event came up to G earlier; where play makes a switch's writes, the rig checks the timer's later ticks too, each at the same time on both players and up to G before the model's; with `-nearj` the odd calls come G / 2 late, with `-neara` every second call that acts finds the event's tick latched, and with `-neart` every second call whose arming's tail tests the effect's pass count finds that effect's tick latched |
 | `-split` | the cycles of the advance and of the play call against the plain play call, for performance.md |
+| `-sfx` | in the emulated 68000, on the tunes of `-advance`, `68k/examples/sfx.S` on the buffered core against the buffered core without it, with effects through each tune and the ring emptied now and then: after each play call the chip is the music's, with the effect's R0, R1 and R8 and voice A's bits of R7 in its frames and the music's four registers from the frame after its last; each of the four is written at most once a call, and the other chip writes and the MFP's are the core's. A tune whose frame writes voice A outside its register block is left out |
 | `-ring` | under Hatari, through `ymxr-prg -vbl`, the chip and MFP writes of the buffered core against the core without the ring, the key loop filling a ring 4 frames ahead and one of two slots |

@@ -100,11 +100,18 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
        test_ymxr.py -split [tunes]     the cycles of the buffered player's
                                        advance and play call against the
                                        plain play call, on the same tunes
+       test_ymxr.py -sfx [tunes]       the example of 68k/examples/sfx.S
+                                       on the buffered player, a tone on
+                                       voice A through the register block
+                                       of the next frame, against the
+                                       buffered player without it: the
+                                       chip after each play call, each
+                                       register written once a call
        test_ymxr.py -jN                with -ticked, -timed, -masked,
-                                       -advance and -split, the tunes N
-                                       at a time, each in a forked
-                                       process, and the output of a run
-                                       of one process
+                                       -advance, -split and -sfx, the
+                                       tunes N at a time, each in a
+                                       forked process, and the output of
+                                       a run of one process
        test_ymxr.py -hostc[l][200]     with -ticked, the play calls of the
                                        program stub from Timer C, at the
                                        timer of BINARIES.md 4.10, or at
@@ -345,8 +352,8 @@ def ran(argv, data=b"", reads=()):
     return kept("tool", (tools, tuple(argv), data, contents), run) or done[0]
 
 
-# The processes that run the tunes of -ticked, -timed, -masked, -advance
-# and -split, which -jN sets (in_parts)
+# The processes that run the tunes of -ticked, -timed, -masked, -advance,
+# -split and -sfx, which -jN sets (in_parts)
 JOBS = 1
 
 
@@ -2283,6 +2290,19 @@ class Machine:
             assert not late, "a tick runs past its level drop: " + ", ".join(
                 "%s, %04x at %x" % fault for fault in late[:4])
         return result
+
+    def routine(self, at, name, d0=0, a0=0, a1=0, a2=0):
+        """One call of code at an address outside the jump table, back at
+        the sentinel, with d0, a0, a1 and a2, the other registers as call
+        sets them: d0 as it returns."""
+        sp = STACK + 0x8000
+        self.mu.mem_write(sp - 4, struct.pack(">I", DONE))
+        self._call_in.write(d0, 0, 0, 0, 0x6D6D6D6D, 0x7D7D7D7D, 0x00046000, a0, a1, a2,
+                            0x2000, sp - 4)
+        self.psg, self.mfp, self.stray, self.palette, self.timed = [], [], [], [], []
+        self.stopped, self.until, self.stops, self.skip = None, None, set(), None
+        self._run(at, name)
+        return self._returned(name)
 
     def resume(self, name="play"):
         """The call stopped at an address, run on to the sentinel."""
@@ -12045,6 +12065,176 @@ def advance_runs(names):
                TickModel.summary(models, ticked=False)))
 
 
+
+# -sfx: the example's code and its variables in the machine, an effect
+# from frame SFX_FIRST and every SFX_EVERY frames after it, and the last
+# BUFFERED_AHEAD + 2 frames of every SFX_DRAIN without an advance: the
+# ring empties, and of its two play calls on the empty ring the first has
+# busy set.
+SFX_AT, SFX_VARIABLES = 0x7E000, 0x7F000
+SFX_FIRST, SFX_EVERY, SFX_DRAIN = 30, 40, 200
+
+# The registers of voice A that 68k/examples/sfx.S writes: the period, the
+# volume and the mixer.
+SFX_VOICE = (0, 1, 7, 8)
+
+
+def sfx_example():
+    """68k/examples/sfx.S assembled, and its symbols."""
+    return assemble("sfx.S", sources=os.path.join(ROOT, "68k", "examples"))
+
+
+def sfx_tune(path, work, plain, buffered, example, test_dtx):
+    """-sfx of the tune at path, buffered_frames frames at most, on two
+    buffered machines, the second with the example: the count of effects
+    and the cycles of sfx_over in the frames without an effect, in the
+    frames of an effect and in the frame after one, three lists; or the
+    reason the tune is left out. Each frame the rig models the second
+    machine's chip from the first's writes: in an effect's frame, the
+    effect's R0, R1 and R8, and R7 the first's with bit 0 clear and bit 3
+    set; in the frame after the effect's last, the first's four registers.
+    A tune whose frame writes one of the four outside the register block
+    is left out: the example assumes voice A is the host's."""
+    code, symbols = example
+    pairs = [buffered_pair(path, work, plain, buffered, BUFFERED_AHEAD) for _ in range(2)]
+    for pair in pairs:
+        if isinstance(pair, str):
+            return pair
+    name = os.path.basename(path)
+    a, b = pairs[0][2], pairs[1][2]
+    b.mu.mem_write(SFX_AT, code)
+    b.mu.mem_write(SFX_VARIABLES, bytes(symbols["O_SIZE"]))
+    counter = CyclesOn(test_dtx)
+    counter.attach(b)
+    tone = [struct.unpack(">HHH", code[at:at + 6])
+            for at in range(symbols["sfx_tone"], len(code) - 2, 6)]
+    assert code[-2:] == b"\xff\xff", "the example's effect ends in a word other than -1"
+    head, slots = BUFFERED_HEAD, BUFFERED_RING
+    want = list(b.regs[:14])
+    idle, played, after = [], [], []
+    k, restore, effects, busied = None, False, 0, False
+    for f in range(buffered_frames()):
+        if f % SFX_DRAIN < SFX_DRAIN - BUFFERED_AHEAD - 2:
+            busied = False
+            for m in (a, b):
+                while m.call("advance", a0=BUFFERED_WS):
+                    pass
+        if f >= SFX_FIRST and (f - SFX_FIRST) % SFX_EVERY == 0:
+            b.routine(SFX_AT + symbols["sfx_start"], "sfx_start", a1=SFX_VARIABLES,
+                      a2=SFX_AT + symbols["sfx_tone"])
+            k, effects = 0, effects + 1
+        read = a.word(head + 8)
+        empty = read == a.word(head + 10)
+        assert (read, empty) == (b.word(head + 8), b.word(head + 8) == b.word(head + 10)), \
+            "%s frame %d: the two rings differ" % (name, f)
+        busy = empty and not busied
+        if busy:
+            for m in (a, b):
+                m.mu.mem_write(head + 12, b"\xff")
+            busied = True
+        ended = not empty and long_at(bytes(a.mu.mem_read(slots + read, 4)), 0) == 0
+        counter._settle(None)
+        before = counter.cycles
+        b.routine(SFX_AT + symbols["sfx_over"], "sfx_over", a0=head, a1=SFX_VARIABLES)
+        counter._settle(None)
+        spent = counter.cycles - before
+        assert not b.psg and not b.mfp, "%s frame %d: sfx_over wrote %r %r" % (
+            name, f, b.psg, b.mfp)
+        ra = a.call("play", a0=BUFFERED_WS)
+        rb = b.call("play", a0=BUFFERED_WS)
+        music, written, timers = list(a.psg), list(b.psg), (list(a.mfp), list(b.mfp))
+        b.routine(SFX_AT + symbols["sfx_after"], "sfx_after", a0=head, a1=SFX_VARIABLES)
+        assert not b.psg and not b.mfp, "%s frame %d: sfx_after wrote %r %r" % (
+            name, f, b.psg, b.mfp)
+        if busy:
+            for m in (a, b):
+                m.mu.mem_write(head + 12, b"\x00")
+        assert ra == rb, "%s frame %d: play returns %X and %X" % (name, f, ra, rb)
+        if ra == 0xFFFFFFFF:
+            break
+        if a.word(head + 8) != read:
+            block = slots + read + symbols["BS_WORDS"]
+            count = -struct.unpack(">h", a.mu.mem_read(slots + read + symbols["BS_COUNT"], 2))[0] // 6
+            words = collections.Counter(tuple(a.mu.mem_read(block + 2 * n, 2)) for n in range(count))
+            outside = collections.Counter(music) - words
+            if any(r in SFX_VOICE for r, _ in outside):
+                return "frame %d writes voice A outside its register block, %r" % (
+                    f, sorted(outside))
+        assert timers[0] == timers[1], "%s frame %d: the MFP %r against %r" % (
+            name, f, timers[1], timers[0])
+        others = [w for w in music if w[0] not in SFX_VOICE]
+        assert [w for w in written if w[0] not in SFX_VOICE] == others, \
+            "%s frame %d: the writes %r against %r" % (name, f, written, music)
+        assert all(sum(1 for r, _ in written if r == one) <= 1 for one in SFX_VOICE), \
+            "%s frame %d: a register of voice A written twice, %r" % (name, f, written)
+        for r, v in music:
+            want[r] = v
+        if empty or ended:
+            pass
+        elif k is not None:
+            period, coarse, volume = tone[k]
+            want[0], want[1], want[8] = period & 0xFF, coarse & 0xFF, volume & 0xFF
+            want[7] = a.regs[7] & 0xFE | 0x08
+            played.append(spent)
+            k += 1
+            if k == len(tone):
+                k, restore = None, True
+        elif restore:
+            for r in SFX_VOICE:
+                want[r] = a.regs[r]
+            after.append(spent)
+            restore = False
+        else:
+            idle.append(spent)
+        assert list(b.regs[:14]) == want, "%s frame %d: the chip %r against the model %r" % (
+            name, f, list(b.regs[:14]), want)
+    return effects, idle, played, after
+
+
+def sfx_runs(names):
+    """68k/examples/sfx.S on the buffered player (-sfx), with no tick
+    fired: for each tune, sfx_tune on a ring of BUFFERED_AHEAD frames. The
+    example's equates of a slot are the core's."""
+    plain, buffered = buffered_builds()
+    example = sfx_example()
+    for equate in ("BS_BLOCK", "BS_COUNT", "BS_WORDS"):
+        assert example[1][equate] == buffered[1][equate], \
+            "68k/examples/sfx.S has %s %d, and the core %d" % (
+                equate, example[1][equate], buffered[1][equate])
+    sys.path.insert(0, os.path.join(DTX_REPO, "68k", "test", "emu"))
+    import test_dtx
+    with_movep(test_dtx)
+    work = tempfile.mkdtemp(prefix="ymxr-sfx")
+    played, left = 0, 0
+    most = [0, 0, 0]
+
+    def tune_run(path, work):
+        return sfx_tune(path, work, plain, buffered, example, test_dtx)
+
+    def span(cycles):
+        cycles = sorted(cycles)
+        return "%d to %d, median %d" % (cycles[0], cycles[-1], cycles[len(cycles) // 2]) \
+            if cycles else "none"
+    for path, run in zip(names, in_parts(tune_run, names, work)):
+        name = os.path.basename(path)
+        if isinstance(run, str):
+            print("%-40s left out: %s" % (name[:40], run))
+            left += 1
+            continue
+        effects, idle, frames, after = run
+        print("%-40s %d effects; sfx_over %s cycles without an effect, %s in an effect's"
+              " frame, %s in the frame after one" % (name[:40], effects, span(idle),
+                                                     span(frames), span(after)))
+        for n, cycles in enumerate((idle, frames, after)):
+            most[n] = max([most[n]] + cycles)
+        played += 1
+    shutil.rmtree(work, ignore_errors=True)
+    return ("%d tunes, %d left out: after each play call the chip is the music's, with an"
+            " effect's R0, R1 and R8 and voice A's bits of R7 in its frames and the music's"
+            " four registers from the frame after its last, and each of the four written at"
+            " most once a call; sfx_over at most %d cycles without an effect, %d in an"
+            " effect's frame and %d in the frame after one" % (played, left, *most))
+
 def copy_state(m, symbols):
     """Copy from frame on machine m after a play call (copy.S): the frame
     values of R0 to R13, and for each effect whose vector is at an entry
@@ -15857,7 +16047,8 @@ def main():
                       ("-ticked", ticked_runs if NEAR is None else near_runs),
                       ("-timed", timed_runs),
                       ("-masked", masked_runs),
-                      ("-split", split_runs)):
+                      ("-split", split_runs),
+                      ("-sfx", sfx_runs)):
         if flag in sys.argv:
             print(run(buffered_names(args, wide, swept=run is timed_runs)))
             return
