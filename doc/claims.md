@@ -1,6 +1,7 @@
 # Claims and restores
 
-Reserve Timer C for drums and return it to the 200 Hz system clock
+A stopped timer can still belong to the tune. To share Timer C
+with the 200 Hz system clock, claim it for drums and restore it
 between passages.
 
 ## 1. Why
@@ -112,8 +113,16 @@ decode the packed table and add implicit timers to the bound list.
 Use `-lazy` to delay a claim until just before first use. Use
 `-restore[G]` for idle intervals of at least G frames after a `Stop`
 (default 50, zero means 1). The tools spread entries across free calls
-without crossing the wrap. See [placement and tie
-rules](tools.md#4-the-packers-flags-the-padding-and-the-fill) 4.8.
+without crossing the wrap. See the placement rules in
+[tools.md 4.8](tools.md#4-the-packers-flags-the-padding-and-the-fill).
+
+**When can a game use Timer B?** The first `timerB` operation in
+Steen's [*Hydrophobic Sealant*][song] is on row 769. The original
+version 13 export uses implicit timers. By default the player claims
+Timer B at init. With `-lazy` alone, the host keeps it until the
+end of frame 768.
+
+[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
 
 ### 4.4 The cores
 

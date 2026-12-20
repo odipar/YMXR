@@ -5,10 +5,13 @@
 **1.1** YMXR encodes the tune data, rates and chip values defined
 by [YMXS](https://github.com/odipar/YMXS), subject to its writer rules.
 
-**1.2** Check and pack [YMXS JSON](ymxs.md).
+**1.2** Check and pack [YMXS JSON](ymxs.md). To follow the packing
+example in section 6, download Steen's [*Hydrophobic Sealant*][song].
+
+[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
 
 ```bash
-ymxs-check < tune.json | ymxs-to-ymxr > tune.ymxr
+ymxs-check < hydrophobic.ymxs | ymxs-to-ymxr > tune.ymxr
 ```
 
 **1.3** For direct export choose the layout ([SPEC.md](SPEC.md)
@@ -48,7 +51,8 @@ for unset and a companion bit to mark an explicit zero (SPEC.md 1.1). For
 register layouts see SPEC.md 1.2 to 1.7.
 
 **3.3** An unset row leaves registers unchanged and timers running.
-Preserve explicit writes, even repeated values such as R13.
+Preserve repeated writes. In *Hydrophobic Sealant*, rows 3,840 and
+3,841 both set R13 to 13. Each write restarts the envelope.
 
 ---
 
@@ -158,18 +162,29 @@ for the key (3.1.6).
 
 ## 6. Packing the table
 
-**6.1** Each changing column decodes into a separate ring. To play
-row 2 of [Four rows, one square](ymxs.md), read the same position in
-both tone columns. These are register values after decoding the set
-bits (SPEC.md 1.1).
+**6.1** Each changing column decodes into a separate ring. Read the
+same position in both tone columns. These are register values after
+decoding the set bits (SPEC.md 1.1).
+
+| *Hydrophobic Sealant* | Row 0 | Row 1 | Rows 2 to 5 | Row 6 |
+|---|---:|---:|---|---:|
+| R0 (fine) | 239 | 224 | Unset | 119 |
+| R1 (coarse) | 0 | 1 | Unset | 0 |
+
+R1 retains 1 on rows 2 to 5. Row 6 writes 0. Meanwhile Timer A
+changes the volume using [source tables](ymxs.md#following-one-effect)
+outside the frame rings.
+
+For comparison, [Four rows, one square][four] sets both tone
+columns on every row. R9 is always unset. Neither R9 nor the
+timer's square wave (13 and 0) needs a frame ring.
 
 | Register | Row 0 | Row 1 | Row 2 | Row 3 |
 |---|---:|---:|---:|---:|
 | R0 (fine) | 163 | 142 | **251** | 89 |
 | R1 (coarse) | 2 | 12 | **4** | 2 |
 
-R9 is always unset. Neither R9 nor the timer's square wave (13 and 0)
-needs a frame ring.
+[four]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/example.csv
 
 The [encoder](../go/ymxr/tune.go) stores constant columns once. The
 [binder](../go/sndh/bound.go) includes the decoder for the changing

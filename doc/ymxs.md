@@ -1,42 +1,62 @@
 # Conversion through YMXS
 
-Export [YMXS](https://github.com/odipar/YMXS) JSON from a tracker
-or convert a dump with `ym-to-ymxs`. Edit the JSON before packing
-a tune, SNDH or program ([commands](#the-tools)). Direct conversion
-with `ym-to-ymxr` combines both stages. `YmxsTest` compares both
-routes on every `ym/test` dump.
+Start with a [YMXS](https://github.com/odipar/YMXS) export from
+RhYMe. Edit the JSON before [packing a tune, SNDH or program](#the-tools).
 
-In [Four rows, one square](https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv)
-the [encoder](../go/schema/schema.go) maps Timer A to effect 0.
-See the [four rows in hex](SPEC.md#75-the-example) for the version 9
-layout. Columns 14 to 17 encode target, source, control and count.
+## Following one effect
 
-**Why does `80` mean both zero volume and stop?** The byte occurs in
-two different tables.
+In the opening of Steen's [*Hydrophobic Sealant*][song], Timer A
+controls the volume of voice A. The [encoder](../go/schema/schema.go)
+maps Timer A to effect 0. Columns 14 to 17 encode target, source,
+control and count.
+
+[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+
+| Tune row | Timer A | What changes in the effect columns |
+|---|---|---|
+| 1 | Start `square 15` on R8 | Set target 8, source 1, both resets, prescaler 50 and count 93 |
+| 2 | Continue | Leave all four columns unset |
+| 3 | Switch to `square 14` | Set source 2 only |
+| 4 | Switch to `square 13` | Set source 3 only |
+| 5 | Switch to `square 11` | Set source 4 only |
+| 6 | Stop before the frame writes 12 to R8 | Set the source byte to `80` (hex) |
+
+**Why does `80` mean both zero volume and stop?** Compare the source
+selected on row 4 with the stop on row 6.
 
 | Location | Bytes (hex) | Meaning |
 |---|---|---|
-| DTX1 source 1 | `0D 80` | Volume 13, then 0 with the end bit set |
-| Tune row 3, column 15 | `80` | Stop Timer A |
+| DTX1 source 3 | `0D 80` | Volume 13, then 0 with the end bit set |
+| Tune row 6, column 15 | `80` | Stop Timer A |
 
-At start the [frame code](../68k/player/effect.S) reads both source
-bytes. On each tick the [square handler](../68k/player/ticks.S)
-writes the current byte to R8, then toggles it with the XOR of the
-two bytes. The volume alternates between 13 and 0 without another
+Rows 3 to 5 keep the timer running at the same rate. At each start,
+the [frame code](../68k/player/effect.S) reads both source bytes.
+On each tick the [square handler](../68k/player/ticks.S) writes the
+current byte to R8, then toggles it with the XOR of those bytes.
+On row 4, the volume alternates between 13 and 0 without another
 table read.
 
-## The two stages
+See [four rows in hex](SPEC.md#75-the-example) for a separate
+version 9 example.
 
-**Import.** [YM import rules](https://github.com/odipar/YMXS/blob/main/doc/ym.md)
+<a id="the-two-stages"></a>
+
+## Encoding a tune
+
+Convert register writes and effects to columns. Select
+the file version by the first matching condition in SPEC.md 3.3.5.
+A more recent layout can include features from earlier ones.
+
+**Optional YM import before encoding.** `ym-to-ymxs` imports a dump
+for editing. `ym-to-ymxr` combines import and encoding. `YmxsTest`
+compares both routes on every `ym/test` dump.
+
+[YM import rules](https://github.com/odipar/YMXS/blob/main/doc/ym.md)
 cover YM3!, YM3b, YM5! and YM6!, including drum duration, preemption,
 register ownership and repeat rows. YM3 stores fourteen register
 vectors after its signature. The importer uses 50 Hz, a clock of
 2,000,000 and zero for R14 and R15. YM3b appends a long for the
 repeat frame.
-
-**Encoding.** Convert register writes and effects to columns. Select
-the file version by the first matching condition in SPEC.md 3.3.5.
-A more recent layout can include features from earlier ones.
 
 ## From YMXS operations to columns
 
@@ -167,18 +187,21 @@ Use `ymxs-to-ymxr` for tunes or multis (then `ymxr-sndh`), or
 Each tune becomes a subtune. Select rings together (tools.md 4.7).
 Reports go to standard error.
 
+In a built checkout, save `hydrophobic.ymxs` in the repository root.
+Both commands use the title and composer from the export. To override
+the title, add `-tTitle`.
+
 ```bash
-bin/ym-to-ymxs < tune.ym | bin/ymxs-to-prg > TUNE.PRG
-bin/ym-to-ymxs < tune.ym > tune.ymxs
-bin/ymxs-to-sndh -tTitle < tune.ymxs > tune.sndh
+bin/ymxs-to-sndh < hydrophobic.ymxs > tune.sndh
+bin/ymxs-to-prg < hydrophobic.ymxs > TUNE.PRG
 ```
 
-Use `ym/play-ymxs.sh` to play a `.ymxs` file in Hatari. For a recording,
+Use `ym/play-ymxs.sh` to play the export in Hatari. For a recording,
 pass a WAV file name (tools.md 16.2).
 
 ```bash
-ym/play-ymxs.sh tune.ymxs
-bin/ym-to-ymxs < tune.ym | ym/play-ymxs.sh -v3000 run.wav
+ym/play-ymxs.sh hydrophobic.ymxs
+ym/play-ymxs.sh -v3000 hydrophobic.ymxs run.wav
 ```
 
 ## Building

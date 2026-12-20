@@ -3,27 +3,33 @@
 `ymxr.wasm` runs sixteen tools, twelve from YMXR and four from YMXS, with
 the [native flags and input](../doc/tools.md).
 
+Download Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
+Both examples convert this RhYMe export to SNDH.
+
+[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+
 ## In a page
 
-Serve the extracted directory over HTTP alongside your page. The
-example uses `ymxr/`. Keep `ymxr.js`, `ymxr-worker.js`, `ymxr-wasi.js`
-and `ymxr.wasm` together. Use `ymxr-node.mjs` for Node.
+Serve the page and `hydrophobic.ymxs` from the same directory over
+HTTP. Put `ymxr.js`, `ymxr-worker.js`, `ymxr-wasi.js` and `ymxr.wasm`
+together in `ymxr/`. In a module script, pass the file bytes to `run`.
 
 ```js
 import { run } from "./ymxr/ymxr.js";
 
-const json = new TextEncoder().encode(structure);   // a YMXS structure
+const response = await fetch("./hydrophobic.ymxs");
+if (!response.ok) throw new Error(response.statusText);
+const json = new Uint8Array(await response.arrayBuffer());
 const { exitCode, output, report } = await run("ymxs-to-sndh", [], json, {
-  // standard error, a line at a time
-  onReport: (line) => console.log(line),
+  onReport: line => console.log(line),
 });
-// exitCode 0: output is the SNDH file; 1: the structure was rejected,
-// and the last line of report says why; 2: the call is wrong
 ```
 
 `run(tool, flags, input, options)` accepts a string or `Uint8Array`.
-The `Promise` resolves to `{ exitCode, output, report }`. Read the
-output bytes from `output` and the complete standard error from `report`.
+The promise resolves to `{ exitCode, output, report }`. The report
+contains all diagnostics. On success (0), `output` contains the SNDH
+bytes. For rejected input (1), check the last line of `report`.
+Exit 2 indicates an invalid invocation or I/O failure.
 
 | Option | Use |
 |---|---|
@@ -70,13 +76,14 @@ static partial void Stop();
 
 ## Under Node
 
+Run from the extracted directory with the tune beside `ymxr-node.mjs`.
+
 ```sh
-node ymxr-node.mjs ymxs-to-sndh -silent < tune.json > tune.sndh
+node ymxr-node.mjs ymxs-to-sndh -silent < hydrophobic.ymxs > tune.sndh
 ```
 
-Standard input, standard output, standard error and the exit code are
-the process's. `YMXR_WASM` names a module other than the one beside the
-script.
+The tool uses the Node process's standard streams and exit code.
+Set `YMXR_WASM` to load a different module.
 
 ## What the module needs
 
