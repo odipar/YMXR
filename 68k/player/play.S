@@ -108,6 +108,7 @@ ymxr_noise:     WRITE   _6,$0600
                 or.b    #YM_PORTS,d1
                 move.w  #$0700,d0
                 move.b  d1,d0
+y_7             equ *
                 YMW     d0
 .no7:
 ; 8: the shape, read above into d2: a row that leaves the column 0
@@ -116,6 +117,7 @@ ymxr_noise:     WRITE   _6,$0600
                 bpl.s   ymxr_played
                 move.w  #$0D00,d1
                 move.b  d2,d1
+y_13            equ *
                 YMW     d1
 
 ; The row is written: the claim list's entries of the row are performed
@@ -814,3 +816,117 @@ ymxr_sites:
                 .endif
                 .endif
 ymxr_sites_end:
+
+                .if     YMXR_HOST
+; ---------------------------------------------------------------- host
+
+; The registers a host writes itself (switches.S, YMXR_HOST): d0.w bit n
+; set for each register Rn, 0 to 13, the host writes, a0 the workspace.
+; The register steps write a register whose bit is set to its byte at
+; WS_HOSTV, in place of a word of the register block: the site y_n, a
+; move.w to the block and a subq of its count, becomes a move.b to that
+; byte, as many bytes and as many cycles. A register whose bit is 0 gets
+; its site back. Where a bit goes from 0 to 1 the byte first gets the
+; value the frames last set (ymxr_hlast). That value and the site are
+; written with interrupts masked, and only where the write index is the
+; one the frames were read at: an advance that a play call ran on an
+; empty ring in between moves it, and the frames are read again. Each
+; site is one move.l, which no tick lands inside. d0 0, or -1 in a tune
+; that syncs a voice or copies from frame, whose branch over the first
+; instruction of the register steps leads to separate sites, every site
+; left as it was. d0-d5 and a1-a4 clobbered.
+YMXR_host:      move.w  ymxr_regs(pc),d1
+                cmp.w   #$47EA,d1               ; lea BS_WORDS(a2),a3
+                bne.w   .other
+                lea     ymxr_hsites(pc),a1
+                moveq   #0,d2                   ; the register
+.each:          lea     ymxr_frame(pc),a2
+                adda.w  (a1)+,a2                ; its site
+                move.w  (a2),d3
+                and.w   #$FFF8,d3
+                btst    d2,d0
+                bne.s   .tobyte
+                cmp.w   #$1140,d3               ; the byte's site
+                bne.s   .next
+                move.w  (a2),d3
+                and.w   #7,d3
+                or.w    #$36C0,d3               ; move.w dn,(a3)+
+                swap    d3
+                move.w  #$5D43,d3               ; subq.w #6,d3
+                move.l  d3,(a2)
+                bra.s   .next
+.tobyte:        cmp.w   #$36C0,d3               ; the block's site
+                bne.s   .next
+.read:          bsr.s   ymxr_hlast
+                move.w  sr,-(sp)
+                or.w    #$0700,sr
+                movea.l ymxr_bwi1+2(pc),a3
+                cmp.w   (a3),d5
+                bne.s   .again
+                lea     WS_HOSTV(a0),a3
+                move.b  d4,(a3,d2.w)
+                move.w  (a2),d3
+                and.w   #7,d3
+                or.w    #$1140,d3               ; move.b dn,WS_HOSTV+n(a0)
+                swap    d3
+                move.w  #WS_HOSTV,d3
+                add.w   d2,d3
+                move.l  d3,(a2)
+                move.w  (sp)+,sr
+.next:          addq.w  #1,d2
+                cmp.w   #14,d2
+                bne.s   .each
+                moveq   #0,d0
+                rts
+.again:         move.w  (sp)+,sr
+                bra.s   .read
+.other:         moveq   #-1,d0
+                rts
+
+; The value the frames last set of register d2, into d4.w: its last
+; word in the frames waiting in the ring, from the read index to the
+; write index, or the chip's register where they have none, read with
+; interrupts masked; d5 the write index the frames were read at. d1, d3,
+; a3 and a4 clobbered.
+ymxr_hlast:     movea.l ymxr_bwi1+2(pc),a3
+                move.w  (a3),d5                 ; the write index
+                movea.l ymxr_bri1+2(pc),a3
+                move.w  (a3),d1                 ; the read index
+                movea.l ymxr_bfr1+2(pc),a3      ; the ring's first byte
+                moveq   #-1,d4
+.slot:          cmp.w   d1,d5
+                beq.s   .walked
+                lea     (a3,d1.w),a4
+                move.w  BS_NEXT(a4),d1
+                move.w  BS_COUNT(a4),d3         ; -6 times the words
+                lea     BS_WORDS(a4),a4
+                bra.s   .test
+.word:          cmp.b   (a4)+,d2
+                bne.s   .past
+                moveq   #0,d4
+                move.b  (a4),d4
+.past:          addq.w  #1,a4
+.test:          addq.w  #6,d3
+                ble.s   .word
+                bra.s   .slot
+.walked:        tst.w   d4
+                bpl.s   .done
+                move.w  sr,-(sp)
+                or.w    #$0700,sr
+                move.b  d2,YM_SELECT.w
+                moveq   #0,d4
+                move.b  YM_SELECT.w,d4
+                move.w  (sp)+,sr
+.done:          rts
+
+; Each register's block write in the register steps, R0 to R13, from
+; ymxr_frame.
+ymxr_hsites:    dc.w    y_0-ymxr_frame,y_1-ymxr_frame,y_2-ymxr_frame
+                dc.w    y_3-ymxr_frame,y_4-ymxr_frame,y_5-ymxr_frame
+                dc.w    y_6-ymxr_frame,y_7-ymxr_frame,y_8-ymxr_frame
+                dc.w    y_9-ymxr_frame,y_10-ymxr_frame,y_11-ymxr_frame
+                dc.w    y_12-ymxr_frame,y_13-ymxr_frame
+                .if     (y_13-ymxr_frame)>32767
+                .error  "a register's block write is past a word from ymxr_frame"
+                .endif
+                .endif

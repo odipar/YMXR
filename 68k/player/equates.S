@@ -804,7 +804,14 @@ BF_NEARW        equ     51
 BF_NACT         equ     52
 BF_NARM         equ     53
 BF_RING         equ     56
+                .if     YMXR_HOST
+; The values the frames set of the registers a host writes itself, a
+; byte a register, R0 to R13 (play.S, YMXR_host), and 2 bytes to a long.
+BF_HOSTV        equ     BF_RING+(2*FRAME_MAX)
+BF_SIZE         equ     BF_HOSTV+16
+                .else
 BF_SIZE         equ     BF_RING+(2*FRAME_MAX)
+                .endif
                 .if     ((BF_NPASS+2)<>BF_NEARM)|((BF_NARM+1)<>(BF_NPASS+8))|((BF_NPASS+10)<>BF_RING)
                 .error  "the pass counts are apart from the bytes they are at"
                 .endif
@@ -823,6 +830,9 @@ WS_NACT         equ     WS_BUF+BF_NACT
 WS_NARM         equ     WS_BUF+BF_NARM
 WS_XPEND        equ     WS_BUF+BF_XPEND
 WS_NPASS        equ     WS_BUF+BF_NPASS
+                .if     YMXR_HOST
+WS_HOSTV        equ     WS_BUF+BF_HOSTV
+                .endif
 YMXR_FIXED      equ     WS_BASE+CL_SIZE+BF_SIZE
                 .else
 YMXR_FIXED      equ     WS_BASE+CL_SIZE
