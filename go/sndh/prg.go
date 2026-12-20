@@ -120,8 +120,7 @@ func FrameLength(timer Timer, rate int) int {
 // FlagVBL is flag bit 1: play from the VBL alone. On another display than
 // colour at 50 Hz the program prints the display it needs and ends. Set
 // where the VBL is asked for, where the clock tag names the VBL and Timer C
-// is free or the core has the raster monitor, which waits for the beam, and
-// where the set claims Timers C and D; the set plays at 50 Hz.
+// is free, and where the set claims Timers C and D; the set plays at 50 Hz.
 const FlagVBL = 2
 
 // FlagPAL is flag bit 2: play from the VBL on a colour display at 50 Hz
@@ -155,6 +154,21 @@ func Free(flag string) bool {
 // the advance of a buffered core (BINARIES.md 2.12, 4.11), of the bytes at
 // StubRingAt. Set on a file of a buffered core.
 const FlagFill = 8
+
+// FlagBands is flag bit 5: the program paints the background red for the
+// play call and yellow after it for the lines of the row's bar column
+// (SPEC.md 1.13), counted by the HBL, and 0 lines for a subtune without the
+// column. Set under -perf, with FlagVBL; every subtune plays at 50 Hz.
+const FlagBands = 32
+
+// BarShift is, under FlagBands on a buffered core, the power of 2 of the
+// ring's bytes the BSS has a byte for after the ring: the bar value of the
+// frame of the slot at that offset. A slot is 42 bytes or more, so each
+// slot has a separate byte.
+const BarShift = 5
+
+// Bands is the flag of the two bands, FlagBands.
+var Bands = []string{"-perf"}
 
 // FillFrames is the frames ahead where -fill names none, and on a file of
 // a buffered core without -fill: the ring of the rig's checks (#473,
@@ -229,7 +243,11 @@ func Filled(prg, file []byte, ring int) ([]byte, error) {
 	ymxr.PutWord(out, Header+StubFlagsAt, ymxr.GetWord(out, Header+StubFlagsAt)|FlagFill)
 	ymxr.PutLong(out, Header+StubRingAt, bytes)
 	ymxr.PutLong(out, PrgDataAt, 2*subtunes)
-	ymxr.PutLong(out, PrgBssAt, bytes+2)
+	table := 0
+	if ymxr.GetWord(out, Header+StubFlagsAt)&FlagBands != 0 {
+		table = bytes>>BarShift + 1
+	}
+	ymxr.PutLong(out, PrgBssAt, bytes+2+table)
 	if ymxr.GetWord(out, Header+stubVersionAt) == stubVersion {
 		rate := ymxr.GetWord(out, Header+stubRateAt)
 		ymxr.PutLong(out, Header+StubLengthAt, FrameLength(TimerFor(rate), rate))
@@ -277,15 +295,23 @@ func Program(sndh []byte, rows int64, asked Asked) ([]byte, error) {
 // (BINARIES.md 4.3). With pal set, a subtune at a rate other than 50 Hz is
 // an error.
 func ProgramPAL(sndh []byte, rows int64, asked Asked, pal bool) ([]byte, error) {
-	return program(nil, sndh, rows, asked, pal)
+	return program(nil, sndh, rows, asked, pal, false)
+}
+
+// ProgramBands is the same as ProgramPAL, with bands the red band of each
+// play call and the yellow bar of the cycles of its ticks painted
+// (FlagBands). With bands set, a subtune at a rate other than 50 Hz, or a
+// clock other than the VBL asked for, is an error.
+func ProgramBands(sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byte, error) {
+	return program(nil, sndh, rows, asked, pal, bands)
 }
 
 // ProgramWith is the same as Program, from the stub named.
 func ProgramWith(stub, sndh []byte, rows int64, asked Asked) ([]byte, error) {
-	return program(stub, sndh, rows, asked, false)
+	return program(stub, sndh, rows, asked, false, false)
 }
 
-func program(stub, sndh []byte, rows int64, asked Asked, pal bool) ([]byte, error) {
+func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byte, error) {
 	if stub != nil {
 		if err := CheckStub(stub); err != nil {
 			return nil, err
@@ -342,17 +368,28 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal bool) ([]byte, erro
 	if err != nil {
 		return nil, err
 	}
-	monitor := ymxr.GetWord(sndh, core+CoreFlagsAt)&coreMonitor != 0 && tags.Clock == ClockVBL
-	if monitor && !fifty && asked != AskedTimerC {
-		return nil, fmt.Errorf("the raster monitor needs the VBL, a 50 Hz clock, and the set"+
-			" plays at %d Hz", tags.Rate)
+	if bands && (!fifty || pal || asked == AskedTimerC) {
+		if !fifty {
+			return nil, fmt.Errorf("-perf paints the play call from the VBL, and every" +
+				" subtune plays at 50 Hz there")
+		}
+		flag := "-tc"
+		if pal {
+			flag = "-pal"
+		}
+		return nil, fmt.Errorf("-perf paints the play call from the VBL, and %s names"+
+			" another clock", flag)
+	}
+	flagsWord := clockFlags(tags, asked, pal)
+	if bands {
+		flagsWord = FlagVBL | FlagBands
 	}
 	prg := make([]byte, Header+len(stub)+len(sndh)+4)
 	ymxr.PutWord(prg, 0, PrgMagic)
 	ymxr.PutLong(prg, 2, len(stub)+len(sndh))
 	copy(prg[Header:], stub)
 	ymxr.PutWord(prg, Header+stubSubtunesAt, tags.Subtunes)
-	ymxr.PutWord(prg, Header+StubFlagsAt, clockFlags(tags, asked, pal, monitor))
+	ymxr.PutWord(prg, Header+StubFlagsAt, flagsWord)
 	ymxr.PutWord(prg, Header+stubRateAt, tags.Rate)
 	ymxr.PutLong(prg, Header+stubRowsAt, int(rows))
 	ymxr.PutLong(prg, Header+stubCoreAt, core)
@@ -367,9 +404,8 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal bool) ([]byte, erro
 // clockFlags is the clock's bits of the flags word (BINARIES.md 4.3): the
 // VBL alone, the VBL or the free timer as the display is, or the free
 // timer. A set at another rate than 50 Hz plays from the timer on every
-// display. With monitor the core has the raster monitor and the clock tag
-// names the VBL.
-func clockFlags(tags Tagged, asked Asked, pal, monitor bool) int {
+// display.
+func clockFlags(tags Tagged, asked Asked, pal bool) int {
 	timer := 0
 	if strings.ContainsRune(tags.Flag, 'c') {
 		timer = FlagTimerD
@@ -379,7 +415,7 @@ func clockFlags(tags Tagged, asked Asked, pal, monitor bool) int {
 		return timer
 	case asked == AskedVBL || !Free(tags.Flag):
 		return FlagVBL
-	case pal || timer != 0 && !monitor:
+	case pal || timer != 0:
 		return FlagPAL | timer
 	case tags.Clock == ClockVBL:
 		return FlagVBL

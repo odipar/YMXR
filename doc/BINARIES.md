@@ -124,12 +124,13 @@ frame is source `S` + 1 (SPEC.md 3.1.7). Bit 7 of byte 10 marks a tune
 that syncs a voice, a tune file of version 13, 14 or 15, or of version 16
 with bit 15 of its word at 10 set (SPEC.md 1.12, 3.3), and bit 6 a table
 with the sync length columns, a tune file of version 15, or of version 16
-with bit 14 of that word set (SPEC.md 1.12.2). Bit 5 of byte 10 marks a
-bound tune with a claim list (SPEC.md 3.6), which follows the source index
-byte for byte: the list of a tune file of version 16, or the list a tool
-fills in for the implicit timers of a tune file of any version (tools.md
-4.8). A tool leaves bit 5 clear for an empty list, whose claims at init
-and count of entries are 0.
+with bit 14 of that word set (SPEC.md 1.12.2), and bit 4 a table with the
+bar column, a tune file of version 16 with bit 13 of that word set
+(SPEC.md 1.13). Bit 5 of byte 10 marks a bound tune with a claim list
+(SPEC.md 3.6), which follows the source index byte for byte: the list of a
+tune file of version 16, or the list a tool fills in for the implicit
+timers of a tune file of any version (tools.md 4.8). A tool leaves bit 5
+clear for an empty list, whose claims at init and count of entries are 0.
 
 **1.2 Layout.**
 
@@ -140,7 +141,7 @@ and count of entries are 0.
 | 6 | 2 | the frame rate, in Hz, from the tune file |
 | 8 | 1 | effects used, from the tune file |
 | 9 | 1 | `S`, the source count, from the tune file; where bit 7 of the effects used is 1, its count less 1, the tables (1.1) |
-| 10 | 2 | bytes 10 and 11 of the tune file, copied, with bit 7 of byte 10 set for a tune that syncs a voice, bit 6 for a table with the sync length columns, and bit 5 for a bound tune with a claim list (1.1); the player reads those three bits alone. In a tune file bit 5 of byte 10 is 0, and so are bits 7 and 6 in versions 7 to 15: the name is within 8,192 bytes of the start (SPEC.md 3.3) |
+| 10 | 2 | bytes 10 and 11 of the tune file, copied, with bit 5 of byte 10 cleared, then bit 7 set for a tune that syncs a voice, bit 6 for a table with the sync length columns, bit 5 for a bound tune with a claim list and bit 4 for a table with the bar column (1.1); the player reads those four bits alone. In a tune file bit 4 of byte 10 is 0, and so are bits 7 to 5 in versions 7 to 15: the name is within 4,096 bytes of the start (SPEC.md 3.3) |
 | 12 | 4 | the state block's bytes, unsigned: the format block's field at +4 of the image the table is in |
 | 16 | 4 | where the image begins, signed: past the DTX1 tables in a bound tune written alone (1.3), and past the subtunes in an SNDH file (3.1) |
 | 20 | 4 | where this tune's table is, from the image's first byte, unsigned: the format block's field at +8 for an image of one table, and the offset the packager reports for the table in an image of several (1.4) |
@@ -212,7 +213,8 @@ fields.
    that syncs a voice, aim the frame's register steps of R0 to R5 at the
    sync's (SPEC.md 4.4.1), and where bit 6 is set too, read the sync
    lengths from the sync length columns, and otherwise from bit 4 of each
-   coarse column (SPEC.md 1.12.2).
+   coarse column (SPEC.md 1.12.2). Where bit 4 is set, the table's last
+   column is the bar column, which the player skips (SPEC.md 1.13).
 3. Byte 19 of the image, the variant; where it is other than 3, report
    -1 and stop.
 4. The field at 20, then bytes 4 to 7 and 10 to 13 of the table's
@@ -275,7 +277,7 @@ is the original plus 16: `YMXR_sndh-map.bin` reads 20, and
 reports -1 for a tune of version 10, whose effects byte sets bit 5, of
 version 11, whose effects byte sets bit 6, and of a tune whose effects
 byte sets bit 7, which copies from frame (SPEC.md 3.3);
-`YMXR_sndh-map.bin` is 19,184 bytes larger than `YMXR_sndh.bin`. The field
+`YMXR_sndh-map.bin` is 19,194 bytes larger than `YMXR_sndh.bin`. The field
 at 26 of a core with the lookup in is the offset of the first byte of its
 handlers, the head of a handler of a target of a sync where the core has
 one: every byte from there to the core's end is a handler, an installer or
@@ -335,15 +337,15 @@ sets effects bit 4, and lookup support if any subtune sets bit 5, 6 or 7.
 | 12 | 4 | `YMXS` |
 | 16 | 2 | the descriptor's version, 1 |
 | 18 | 2 | the highest bound tune version this core reads: 9, and 11 with the lookup in (2.1) |
-| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,616, 3,944 with the deferred start in, 4,892 with the lookup in, 5,036 with the lookup in and ticks that read an absolute address, 5,788 with the deferred start and the lookup in, and 5,980 with those and ticks that read an absolute address. With the raster monitor in, each is 52 bytes more, and 68 more in a buffered core |
+| 20 | 2 | `YMXR_FIXED`, the workspace's bytes before the state block: 2,196, 2,372 with the deferred start in, 2,344 with the lookup in, and 2,520 with both; the last 60 bytes of each are the claims block (5.2). In a buffered core the ring's block, 56 bytes and two slots of `FRAME_MAX`, comes after the claims block and ends at `YMXR_FIXED` (2.12): 3,616, 3,944 with the deferred start in, 4,892 with the lookup in, 5,036 with the lookup in and ticks that read an absolute address, 5,788 with the deferred start and the lookup in, and 5,980 with those and ticks that read an absolute address. The raster monitor leaves each as it is |
 | 22 | 2 | flags, the word of 2.3 |
 | 24 | 2 | where the core's state byte is (2.4) |
 | 26 | 2 | where the handlers begin, from which a tool measures the reach of a source and of the page area (2.1, 5.6): the offset of the first byte of the handlers in a core with the lookup in and in a buffered core, unsigned, and 0 in every other core |
 | 28 | 4 | the subtune table's offset (2.5): assembled 0, patched by the tool |
 | 32 | 4 | the workspace's offset (2.6): assembled 0, patched by the tool |
 | 36 | 4 | in a core with the lookup in, the page area's offset (3.1): assembled 0, patched by the tool, and 0 in a file whose subtunes list no page |
-| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of the largest slot of the ring (2.12): 602, and 634 with the deferred start in; 8 more with the raster monitor in |
-| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,126, 1,198 with ticks that read an absolute address, 1,422 with the deferred start in, and 1,518 with the deferred start in and ticks that read an absolute address; 8 more with the raster monitor in |
+| 36 | 2 | in a buffered core without the lookup, `FRAME_MAX`, the bytes of the largest slot of the ring (2.12): 602, and 634 with the deferred start in |
+| 40 | 2 | in a buffered core with the lookup in, `FRAME_MAX`: 1,126, 1,198 with ticks that read an absolute address, 1,422 with the deferred start in, and 1,518 with the deferred start in and ticks that read an absolute address |
 
 The descriptor is bytes 12 to 35, 12 to 39 in a core with the lookup in,
 12 to 37 in a buffered core, and 12 to 41 in a buffered core with the
@@ -354,7 +356,7 @@ even.
 
 | bit | set where the core was assembled with | which the host then provides |
 |---|---|---|
-| 0 | the player's raster monitor (`YMXR_PERF=1`): play and each tick handler write the background colour register as performance.md defines | a screen on which those writes are read |
+| 0 | the player's raster monitor (`YMXR_PERF=1`): each tick handler writes the background colour register as performance.md defines | a screen on which those writes are read |
 | 1 | the lean tick (`YMXR_AEOI=1`, which the player's source requires with `YMXR_NEST=0`; performance.md): a tick keeps the interrupt level it entered at, and the MFP runs in automatic end-of-interrupt mode from init to stop, bit 3 of its vector register cleared at init and restored at stop | handlers of the host's MFP interrupts that run whole at the level they enter at, with the in-service bit clear; and the vector register left as the player set it between init and stop (5.2) |
 | 2 | the row read through the program counter (performance.md), which the player reads where `YMXR_PCREL` is 1, its default: a tick reads its row through a signed word displacement from the instruction that reads it, 12 cycles less a tick that writes a row | a file whose bound tunes and sources end within 32,767 bytes of the core's first byte plus its field at 26 (2.1), which the tool that writes it reads (2.10, 5.5) |
 | 3 | the deferred start (`YMXR_DEFER=1`, performance.md): the frame arms the start of SPEC.md 4.8, and the tick that reads the running source's last row performs it | this core under a tune whose effects byte sets bit 4, which init of a core with bit 3 clear reports -1 for (1.5) |
@@ -551,7 +553,6 @@ computes S, the bytes of the subtune's largest frame, from bytes 8 and
    from frame, S is 244 more.
 4. Where G is other than 0, S is 48 more.
 5. S is 42 at least, the slot of the end of the tune.
-6. In a core with the raster monitor in, S is 8 more.
 
 The columns are the core without the lookup, either ticks; the same
 with the deferred start in; the core with the lookup in and ticks that
@@ -594,9 +595,6 @@ The slot's fields:
 | 8 | 28 | the block: n words, each a register in its high byte and its value in its low byte, then room up to 14 |
 | 36 | 2 | the index of the slot after it; the last slot's is 0 |
 | 38 | | the frame's code, which ends `jmp (a5)` |
-
-With the raster monitor in, the code is at 46, and the 8 bytes at 38 are
-the ticks of the frame, a word an effect in eighths of a tick.
 
 Play runs the code with `a0` the workspace, `a3` the slot, `a4` an
 address of the player through which the code calls the player's
@@ -776,11 +774,10 @@ alone has the empty name; the tool leaves its recorded name (SPEC.md
    zero rate as listed below.
 4. Bind the set (1.4).
 5. Write the tag block (3.2). A mixed-rate set uses `TC` (3.4).
-   For one rate, use the clock passed or `TC` by default. The raster
-   monitor defaults to `!V`. A set of several subtunes with a rate
-   other than 50 Hz requires Timer C and omits the raster monitor.
-   In the other cases, a set that claims Timer C uses `!V`, or reports
-   the clock conflict if Timer C was selected explicitly.
+   For one rate, use the clock passed or `TC` by default. A set of
+   several subtunes with a rate other than 50 Hz requires Timer C. In
+   the other cases, a set that claims Timer C uses `!V`, or reports the
+   clock conflict if Timer C was selected explicitly.
 6. Lay the file out as 3.1, reporting the table's last condition where
    it is met.
 
@@ -790,7 +787,6 @@ alone has the empty name; the tool leaves its recorded name (SPEC.md
 | N tune files, N above 99 | an error naming N and the 99 subtunes the two digits of `##` number |
 | N names for M tune files, N other than M | `N names for M subtunes` |
 | subtune i is at 0 Hz | `subtune i plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
-| a set with several subtunes has a non-50 Hz subtune and uses `-perf` | `-perf requires every subtune in a set to play at 50 Hz` |
 | a set with several subtunes has a non-50 Hz subtune and claims Timer C | `a set with a non-50 Hz subtune needs Timer C for playback and a subtune claims it for an effect` |
 | `-vbl` was passed and at least one subtune in the set plays at a rate other than 50 Hz | `-vbl requires every subtune in a set to play at 50 Hz` |
 | a mixed-rate set has a rate above 400 Hz | `mixed-rate subtunes need rates at or below 400 Hz` |
@@ -847,10 +843,11 @@ the SNDH file begins at the byte after the stub's last.
 | bit | set by the tool where | the stub then |
 |---|---|---|
 | 0 | this version writes 0 | reads it as 0: the screen is cleared on every run (4.6 step 1) |
-| 1 | the VBL is asked for, the `FLAG` letters contain both `c` and `d`, or the clock is left to the file, its clock tag is `!V` and Timer C is free or bit 0 of the core's flags word is set, the raster monitor (2.3); the rate is 50 Hz | plays from the VBL on a colour display at 50 Hz, and on another prints the display it needs and ends (4.6 step 1) |
+| 1 | the VBL is asked for, the `FLAG` letters contain both `c` and `d`, or the clock is left to the file, its clock tag is `!V` and Timer C is free, or bit 5 is set; the rate is 50 Hz | plays from the VBL on a colour display at 50 Hz, and on another prints the display it needs and ends (4.6 step 1) |
 | 2 | `-pal` is passed, or the clock is left to the file and the `FLAG` letters contain `c`; the rate is 50 Hz and bit 1 is clear | reads the display at each start: plays from the VBL on a colour display at 50 Hz, and from the frame timer on another (4.7 step 4) |
 | 3 | the file's core is buffered (2.12) | fills a ring of the bytes at 30 through the core's advance (4.11) |
 | 4 | the `FLAG` letters contain `c` and bit 1 is clear | uses Timer D as the *frame timer*, and Timer C where the bit is clear: it plays from that timer where bits 1 and 2 are clear, and on the displays of bit 2 other than colour at 50 Hz |
+| 5 | `-perf` is passed: every subtune plays at 50 Hz, and the clock is left to the file or the VBL is asked for | paints the bands of 4.12 |
 
 A program plays from a clock of the tune's rate alone: the VBL where the
 rate is 50 Hz and the display is a colour display at 50 Hz, and a timer
@@ -864,17 +861,14 @@ Timer C, and play clears the in-service bit of Timer C (2.9 step 1), so
 the next tick of that effect runs inside the one before it and the effect
 reads its rows out of order.
 
-Note: the raster monitor waits for the beam in each play call
-(performance.md). A timer's tick comes at another line of the screen each
-frame, so rows played from one come at uneven times.
-
 **4.4 The program.** A tool with the stub, an SNDH file of F bytes and
 a row count `rows` writes, in order:
 
 1. The PRG header, 28 bytes: the word $601A; a long, the stub's bytes
    plus F; a long, the data's bytes: 0, or with bit 3 of the flags set 2
    `N`; a long, the BSS's bytes: 0, or with bit 3 of the flags set the
-   ring's bytes plus 2; three zero longs; a zero word.
+   ring's bytes plus 2, and with bit 5 set too 1 more for each 32 of the
+   ring's bytes, and 1 (4.12); three zero longs; a zero word.
 2. The stub, its fields at 10, 12, 14, 16, 20, 24, 26, 28, 30 and 34
    patched: `N` of the `##` tag; the flags of 4.3; the rate of the clock
    tag; `rows`; the core's offset, H of 3.1; the prescaler, the count and
@@ -931,15 +925,16 @@ tags are:
 | `YMXS` is absent past `HDNS` | `the SNDH file has no core: no YMXS past its tags` |
 | R is before the byte after `HDNS`, or its entry triple does not reach C as defined by 3.1 and 3.4 | `the core begins at C, and the entry triple reaches R` |
 | C plus 36 is past the file, B bytes remaining from C | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
-| bit 0 of the core's flags word is set, the clock tag is `!V` and the rate H is other than 50, with the clock left to the file | `the raster monitor needs the VBL, a 50 Hz clock, and the set plays at H Hz` |
+| `-perf` was passed and at least one subtune plays at a rate other than 50 Hz | `-perf paints the play call from the VBL, and every subtune plays at 50 Hz there` |
+| `-perf` was passed with `-pal` or `-tc` | `-perf paints the play call from the VBL, and X names another clock`, X the flag |
 
 A reader of 6.1 reports a condition of this table that reads the SNDH
 file. The four that read the stub a tool is handed and its `rows` argument
-are the tool's, and so are the three that read the caller's clock, the one
-of a set that claims Timers C and D and the one of the raster monitor: a
-reader of a program whose stub is of an earlier version reports the record
-of 6.5, and one of a file at a rate other than 50 whose set claims Timers
-C and D, or whose core has the raster monitor, the record of 6.4.
+are the tool's, and so are the three that read the caller's clock, the
+two of `-perf` and the one of a set that claims Timers C and D: a reader
+of a program whose stub is of an earlier version reports the record of
+6.5, and one of a file at a rate other than 50 whose set claims Timers C
+and D the record of 6.4.
 
 **4.6 The program**, as the stub runs it under TOS. Scan codes are the
 IKBD's; `N` is the field at 10, `rate` the field at 14, `rows` the field
@@ -1131,6 +1126,40 @@ each pass of the key loop. A tool reports the first condition met:
 | the ring's bytes B are under L, two slots of the largest S of the file's subtunes, or above 32,766 | `-fillB: the ring is L to 32766 bytes, two slots at least` |
 | the SNDH file's bytes B are odd | `the SNDH file is B bytes, odd: the program's data, G a subtune, would begin on an odd address` |
 
+**4.12 The bands.** With bit 5 of the flags set, the program paints each
+play call and the cycles of the ticks of its frame on the screen, from the
+bar column of the subtune (SPEC.md 1.13). Bit 1 is set with it, and the
+program plays from the VBL on a colour display at 50 Hz. At each start the
+stub reads in the subtune's table where the bar column is: its offset from
+the row pointer of the workspace's state block, its slot in the table's
+column map times N, or its value where the column is constant (DTX,
+SPEC.md 2.4 to 2.6; DTX abi.md 3), or 0 where bit 4 of byte 10 of the
+bound tune is clear (1.2). In each frame, in order:
+
+1. The VBL puts back the background colour register, $FFFF8240, where the
+   bar of the frame before is still counting. It reads V of the frame play
+   runs next: 0 where bit 0 of the state byte is clear or bit 1 is set
+   (2.4); in a buffered core the byte past the ring of the slot at the
+   read index, or the bar column of the row play reads next where the ring
+   is empty; otherwise that row's bar column. It keeps the low byte of the
+   video address counter, $FFFF8209, aims the HBL vector, $68, at the
+   stub's HBL handler, and sets the interrupt mask of the code it returns
+   to to 1, where that code is outside the handler.
+2. Each HBL until the counter's low byte differs from the one the VBL
+   kept: the handler returns.
+3. The HBL at that line, the first of the display, at level 4: the tick of
+   4.8, with the call of play between a write of $700, red, and a write of
+   $770, yellow, to the background colour register. Where V is 0, step 4
+   follows at once.
+4. The 2V-th HBL after step 3: the handler puts back the background colour
+   register and the HBL vector the program found, and sets the interrupt
+   mask of the code it returns to to 3.
+
+In a buffered core the key loop and step 2 of 4.7 call the advance with
+`d0.w` 1, one frame at a time, until the ring is full, and before each
+call write V of the frame the call writes to the BSS's byte past the ring
+at the slot's offset over 32, rounded down (4.4).
+
 ---
 
 ## 5. Driving play, the host's side
@@ -1149,15 +1178,14 @@ A call clobbers `d0` to `d5` and `a0` to `a5` and keeps `d6`, `d7` and
 and then reads the next.
 
 **5.2 What a host provides.** The workspace: `YMXR_FIXED` bytes, 2,196 to
-2,520 by the player's switches and 3,616 to 5,980 in a buffered core,
-and 52 and 68 more with the raster monitor in (2.2), then the bound
-tune's field at 12 bytes, on a long. Before init the host keeps, and
-after stop restores, what the player writes (5.3): of each implicit timer
-in the claims byte, the vector, the nibble of the control register, the
-enable bit and the mask bit (Terms). The player keeps and restores each
-explicit timer itself, and the host leaves each explicit timer as the
-player sets it from a claim to the restore after it. While a tune plays
-the host has the address of an `rte` in the vector at $60 (2.7
+2,520 by the player's switches and 3,616 to 5,980 in a buffered core
+(2.2), then the bound tune's field at 12 bytes, on a long. Before init the
+host keeps, and after stop restores, what the player writes (5.3): of each
+implicit timer in the claims byte, the vector, the nibble of the control
+register, the enable bit and the mask bit (Terms). The player keeps and
+restores each explicit timer itself, and the host leaves each explicit
+timer as the player sets it from a claim to the restore after it. While a
+tune plays the host has the address of an `rte` in the vector at $60 (2.7
 Note). With the lean tick the player keeps the MFP's vector register at
 init and restores it at stop, and the host leaves it alone between. The
 host calls init with bit 3 of the MFP's vector register set, software

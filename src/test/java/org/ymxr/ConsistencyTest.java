@@ -752,9 +752,15 @@ final class ConsistencyTest {
      * on that player, so its figures are read against each other:
      * the refill's two kinds of call make its calls and its average. The
      * sentences read 721 where the play-call table makes 722 and placed a
-     * frame counted from 0 as the 5,346th. A ratio is a part less or a
-     * share more or less, each by its sign.
+     * frame counted from 0 as the 5,346th. A ratio is a part less, or a
+     * share or a count of cycles more or less, each by its sign.
      */
+    /** How much worse YMXR's figure is than YMX's, in the unit a sentence
+     *  names: per cent of YMX's, rounded, or cycles. */
+    private static long worse(long ymxr, long ymx, String unit) {
+        return unit.equals("cycles") ? ymxr - ymx : Math.round(100.0 * (ymxr - ymx) / ymx);
+    }
+
     @Test
     void theComparisonWithYmxReadsItsTables() throws IOException {
         String perf = read(PERF);
@@ -768,19 +774,19 @@ final class ConsistencyTest {
         long[] tr = Objects.requireNonNull(t.get("Turrican - world 4-3, YMXR"),
                 "no YMXR row, Turrican");
         Matcher ratio = wrapped("YMXR costs (an? \\w+) less on average on Turrican - world 4-3"
-                + " and (an? \\w+) less on Synergy Credits, and at their worst (\\d+) per cent"
-                + " (more|less) on Turrican - world 4-3 and (\\d+) per cent (more|less) on Synergy"
-                + " Credits").matcher(section);
+                + " and (an? \\w+) less on Synergy Credits, and at their worst (\\d+)"
+                + " (per cent|cycles) (more|less) on Turrican - world 4-3 and (\\d+)"
+                + " (per cent|cycles) (more|less) on Synergy Credits").matcher(section);
         assertTrue(ratio.find(), "performance.md has no ratio against YMX");
         assertEquals(Math.round(ty[0] / (double) (ty[0] - tr[0])), part(ratio.group(1)),
                 ratio.group(1));
         assertEquals(Math.round(sy[0] / (double) (sy[0] - sr[0])), part(ratio.group(2)),
                 ratio.group(2));
-        assertEquals(Math.round(100.0 * (tr[2] - ty[2]) / ty[2]),
-                Long.parseLong(ratio.group(3)) * (ratio.group(4).equals("more") ? 1 : -1),
+        assertEquals(worse(tr[2], ty[2], ratio.group(4)),
+                Long.parseLong(ratio.group(3)) * (ratio.group(5).equals("more") ? 1 : -1),
                 "the worst call on Turrican - world 4-3");
-        assertEquals(Math.round(100.0 * (sr[2] - sy[2]) / sy[2]),
-                Long.parseLong(ratio.group(5)) * (ratio.group(6).equals("more") ? 1 : -1),
+        assertEquals(worse(sr[2], sy[2], ratio.group(7)),
+                Long.parseLong(ratio.group(6)) * (ratio.group(8).equals("more") ? 1 : -1),
                 "the worst call on Synergy Credits");
 
         Map<String, long[]> calls = playCalls(perf);
@@ -864,9 +870,7 @@ final class ConsistencyTest {
      * against ym/cost.py's, the entry and the rte against the section on
      * the program's clock and the rig's ENTRY, the cycles of a tick's
      * colour against the player's COST_MARK and the colours against
-     * ym/cost.py's, and the tunes of the rig's check against its list. The
-     * rig's -onlybars reads the
-     * cycles the call computes the bar in.
+     * ym/cost.py's.
      */
     @Test
     void theRasterMonitorReadsTheFiguresItNames() throws IOException {
@@ -893,34 +897,24 @@ final class ConsistencyTest {
         Matcher marks = wrapped("puts the background back: (\\d+) cycles a tick").matcher(section);
         assertTrue(marks.find(), "performance.md has no cycles of a tick's colour");
         assertEquals(mark, marks.group(1), "the cycles of a tick's colour");
-        Matcher left = wrapped("leaves the (\\d+) cycles of a tick's colour out").matcher(section);
-        assertTrue(left.find(), "performance.md leaves no tick's colour out of the bar");
-        assertEquals(mark, left.group(1), "the cycles the bar leaves out");
         List<String> colours = new ArrayList<>();
         for (int effect = 0; effect < 4; effect++) {
             colours.add("0x" + only("^PERF_FX" + effect + "\\s+equ\\s+\\$(\\w+)", player));
         }
         assertEquals(String.join(", ", colours), only("^TICKS = \\((.*)\\)", cost),
                 "the colours of the ticks in ym/cost.py");
-        Matcher tunes = wrapped("over the (\\d+) tunes of the rig's check").matcher(section);
-        assertTrue(tunes.find(), "performance.md has no count of the check's tunes");
-        String list = rig.substring(rig.indexOf("BAR_TUNES = ("), rig.indexOf("BAR_FRAMES = "));
-        Matcher name = Pattern.compile("\"[^\"]+\"(?:\\s+\"[^\"]+\")*").matcher(list);
-        int counted = 0;
-        while (name.find()) {
-            counted++;
-        }
-        assertEquals(counted, Integer.parseInt(tunes.group(1)), "the tunes of the check");
     }
 
-    /** The colours of the four ticks over black, white and the monitor's
-     *  two colours: apart from one another, from the background and from the
-     *  two, so each band on the screen is one thing. */
+    /** The colours of the four ticks over black, white and the program's
+     *  two bands (68k/YMXR_prg.S): apart from one another, from the
+     *  background and from the two, so each band on the screen is one
+     *  thing. */
     @Test
     void theColoursOfTheTicksAreApart() throws IOException {
         String player = PlayerTest.source();
-        int work = Integer.parseInt(only("^PERF_FRAME\\s+equ\\s+\\$(\\w+)", player), 16);
-        int bar = Integer.parseInt(only("^PERF_BAR\\s+equ\\s+\\$(\\w+)", player), 16);
+        String stub = read(Path.of("68k/YMXR_prg.S"));
+        int work = Integer.parseInt(only("^BAND_PLAY\\s+equ\\s+\\$(\\w+)", stub), 16);
+        int bar = Integer.parseInt(only("^BAND_BAR\\s+equ\\s+\\$(\\w+)", stub), 16);
         for (int under : new int[] {0x000, 0x777, work, bar}) {
             Set<Integer> seen = new HashSet<>(List.of(under, work, bar));
             for (int effect = 0; effect < 4; effect++) {

@@ -186,51 +186,6 @@
                 MARK    \colour
                 .endm
 
-; The word before a handler's first byte, COSTW bytes: the cycles of a
-; tick of it in the player without the monitor (equates.S), which the play
-; call reads through the timer's vector (load.S). Bit 15 marks a handler
-; of a target of a sync, whose cycles rise with the sync length.
-                .macro  COST    cycles
-                .if     YMXR_PERF
-                dc.w    \cycles
-                .endif
-                .endm
-
-; The monitor's two waits. Every instruction a wait repeats is 4 or 8
-; cycles, so a tick that comes in one starts at most 8 cycles late: a
-; jmp (an) closes the loop, where a branch that branches is 10 cycles and
-; a dbra 10 or 14.
-;
-; The wait for the display: the low byte of the video address counter
-; moves while the chip fetches pixels, and PERF_SYNC turns of 36 cycles
-; end the wait where the counter stays still. d0, d1, a1 and a2
-; clobbered.
-                .macro  BEAM
-                lea     PERF_BEAM.w,a1
-                lea     .turn\~(pc),a2
-                move.w  #PERF_SYNC,d1
-                move.b  (a1),d0
-.turn\~:        cmp.b   (a1),d0
-                bne.s   .shown\~
-                subq.w  #1,d1
-                bmi.s   .shown\~
-                jmp     (a2)
-.shown\~:
-                .endm
-
-; The bar: d0.w turns of 32 cycles, none where d0 is 0 or below. d0 and
-; a1 clobbered.
-                .macro  BURN
-                lea     .turn\~(pc),a1
-.turn\~:        subq.w  #1,d0
-                bmi.s   .burnt\~
-                nop
-                nop
-                nop
-                jmp     (a1)
-.burnt\~:
-                .endm
-
 ; The end of a handler's path: an rte, and with callbacks four bytes after
 ; it, the room a jmp (xxx).l needs where init writes one over the rte to a
 ; host's callback (init.S, ymxr_ends). The label \at is the rte's.
@@ -277,7 +232,6 @@
 ; first word where the source plays once (TICK_ONCEW), and the move's
 ; first word where it repeats (LOOPW).
                 .macro  TICK    name,eoi,eoir,ctrl,keep,ier,bit,colour,inst
-                COST    COST_ROW+COST_ABS
 \name:
                 MARK    \colour
 \{name}_row:    move.b  #8,YM_SELECT.w          ; +3: the target register
@@ -390,7 +344,6 @@
 ; patching reads are between a branch and its target, and a label ends
 ; the run a local one belongs to.
                 .macro  TICKC   name,eoi,eoir,ctrl,keep,ier,bit,colour,inst
-                COST    COST_ROW+COST_ABS+COST_CNT
 \name:
                 MARK    \colour
 \{name}_row:    move.b  #8,YM_SELECT.w          ; +3: the target register
@@ -551,7 +504,6 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_c1:     move.l  #$01000000,YM_SELECT.w  ; +2: the coarse register, its 0
                 NOPS    SYNC_STEP2
 \{name}_first:  bra.w   \{name}_w3              ; +2: the sync length's
-                COST    $8000+COST_SYNC+(2*COST_ABS)
 \name:
                 MARK    \colour
 \{name}_sel1:   bra.s   \{name}_ptr1
@@ -576,7 +528,6 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 dc.w    0
                 .endif
                 .else
-                COST    COST_ROW+((\columns-1)*COST_COL)+(\columns*COST_ABS)+(\counted*COST_CNT)
 \name:
                 MARK    \colour
 \{name}_sel1:   move.b  #8,YM_SELECT.w          ; +3: the first register
@@ -666,7 +617,6 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; general handler's step. A source of any other shape runs the handler
 ; above.
                 .macro  SQUARE  name,eoi,eoir,colour,inst
-                COST    COST_SQ
 \name:
                 MARK    \colour
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
@@ -715,7 +665,6 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 ; level drops in the general handler's tail after the add to the pass
 ; count (PASSEND).
                 .macro  ONEROW  name,eoi,eoir,colour,inst
-                COST    COST_ONE
 \name:
                 MARK    \colour
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,

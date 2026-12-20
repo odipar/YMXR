@@ -1,49 +1,24 @@
-; equates.S - the raster monitor's figures, the offsets of the bound tune,
+; equates.S - the raster monitor's colours, the offsets of the bound tune,
 ; the image, a DTX1 table and the workspace, and the addresses of the chip
 ; and the MFP.
 
 MFP_VECTOR      equ     $FFFFFA17       ; bits 7 to 4 the vector's high half,
                                         ; bit 3 the software end of interrupt
 
-; The raster monitor (load.S, ticks.S).
-PERF_SYNC       equ     5400            ; the wait's ceiling, over a frame
-                                        ; of turns, so a call from
-                                        ; anywhere runs on
-PERF_FRAME      equ     $700            ; the work of the call itself
-PERF_BAR        equ     $770            ; the load of the frame ahead
+; The raster monitor (ticks.S, MARK).
 PERF_COLOUR     equ     $FFFF8240       ; the background
 ; The colour of each effect's ticks, which a tick combines with the
 ; background by an exclusive or (ticks.S, MARK). Over black and white, and
-; over the two colours above, the four are apart from one another and from
-; those two.
+; over the red and the yellow a program paints around the play call, the
+; four are apart from one another and from those two.
 PERF_FX0        equ     $473            ; green over black
 PERF_FX1        equ     $047            ; blue
 PERF_FX2        equ     $707            ; magenta
 PERF_FX3        equ     $777            ; white
-PERF_BEAM       equ     $FFFF8209       ; the video address counter's low
-                                        ; byte, which moves while the chip
-                                        ; fetches pixels
-; What the monitor adds to the layouts below, 0 without it: the cycles
-; before a handler, the load's fields of a record, of the four records, of
-; those and the workspace's together, and of a slot (load.S).
-                .if     YMXR_PERF
-COSTW           equ     2
-LOAD_FX         equ     12
-LOAD_FXS        equ     48
-LOAD_WS         equ     4
-LOAD_BASE       equ     52
-LOAD_BS         equ     8
-                .else
-COSTW           equ     0
-LOAD_FX         equ     0
-LOAD_FXS        equ     0
-LOAD_WS         equ     0
-LOAD_BASE       equ     0
-LOAD_BS         equ     0
-                .endif
 ; The cycles of a tick on the ST, the interrupt's entry and the rte among
 ; them, in the player without the monitor (doc/performance.md, The cycles
-; of a tick on the ST). A handler of copy from frame writes immediates
+; of a tick on the ST), which the tools' load model reads (Load.java) and
+; the rig measures. A handler of copy from frame writes immediates
 ; as a source of one row does, 24 cycles a column past the first. A tick
 ; of a target of a sync is at a sync length of 1.
                 .if     YMXR_AEOI=0
@@ -67,7 +42,7 @@ COST_STEP       equ     64              ; a step of the sync length
 COST_ABS        equ     12*(1-YMXR_PCREL)   ; a column read through an
                                         ; absolute address
 COST_MARK       equ     40              ; the monitor's mark and its other
-                                        ; end, which the bar leaves out
+                                        ; end
 
 ; The bound tune (BINARIES.md).
 TF_VERSION      equ     4
@@ -269,16 +244,16 @@ FX_FPH          equ     184
 FX_FPHF         equ     188
 FX_ROWF         equ     190
 FX_APASS        equ     191
-FX_SIZE         equ     192+LOAD_FX
-WS_TRANS        equ     2824+LOAD_FXS
-WS_BASE         equ     2828+LOAD_BASE
+FX_SIZE         equ     192
+WS_TRANS        equ     2824
+WS_BASE         equ     2828
                 .if     ((FX_BLOOK+ARMOFF)<(FX_MODEL+28))|((FX_BFX+ARMOFF)>=FX_AMARK)
                 .error  "the armed start's model overlaps the record"
                 .endif
                 .else
-FX_SIZE         equ     100+LOAD_FX
-WS_TRANS        equ     2456+LOAD_FXS   ; the transformations' block, a long
-WS_BASE         equ     2460+LOAD_BASE
+FX_SIZE         equ     100
+WS_TRANS        equ     2456            ; the transformations' block, a long
+WS_BASE         equ     2460
                 .endif
                 .else
 FX_RUN          equ     20
@@ -326,19 +301,19 @@ FX_XR           equ     107
 FX_FPH          equ     108
 FX_FPHF         equ     112
 FX_ROWF         equ     114
-FX_SIZE         equ     116+LOAD_FX
-WS_TRANS        equ     2520+LOAD_FXS
-WS_BASE         equ     2524+LOAD_BASE
+FX_SIZE         equ     116
+WS_TRANS        equ     2520
+WS_BASE         equ     2524
                 .else
-FX_SIZE         equ     56+LOAD_FX
-WS_TRANS        equ     2280+LOAD_FXS
-WS_BASE         equ     2284+LOAD_BASE
+FX_SIZE         equ     56
+WS_TRANS        equ     2280
+WS_BASE         equ     2284
                 .endif
                 .endif
                 .if     (WS_FX+(4*FX_SIZE))<>WS_TRANS
                 .error  "the transformations' long is apart from the records"
                 .endif
-                .if     (WS_TRANS+4+LOAD_WS)<>WS_BASE
+                .if     (WS_TRANS+4)<>WS_BASE
                 .error  "the claims block is apart from the transformations' long"
                 .endif
                 .if     (FX_SIZE&3)<>0
@@ -364,11 +339,11 @@ FX_FPH          equ     118
 FX_FPHF         equ     122
 FX_ROWF         equ     124
 FX_APASS        equ     125
-FX_SIZE         equ     126+LOAD_FX
-WS_BASE         equ     2560+LOAD_BASE
+FX_SIZE         equ     126
+WS_BASE         equ     2560
                 .else
-FX_SIZE         equ     64+LOAD_FX
-WS_BASE         equ     2312+LOAD_BASE
+FX_SIZE         equ     64
+WS_BASE         equ     2312
                 .endif
                 .else
                 .if     YMXR_BUFFERED
@@ -377,14 +352,14 @@ FX_FSTART       equ     48              ; timer's ticks
 FX_FPH          equ     52
 FX_FPHF         equ     56
 FX_ROWF         equ     58
-FX_SIZE         equ     60+LOAD_FX
-WS_BASE         equ     2296+LOAD_BASE
+FX_SIZE         equ     60
+WS_BASE         equ     2296
                 .else
-FX_SIZE         equ     20+LOAD_FX      ; up to FX_ROWS, which a place's
-WS_BASE         equ     2136+LOAD_BASE  ; reset on a counted source reads
+FX_SIZE         equ     20              ; up to FX_ROWS, which a place's
+WS_BASE         equ     2136            ; reset on a counted source reads
                 .endif
                 .endif
-                .if     (WS_FX+(4*FX_SIZE)+LOAD_WS)<>WS_BASE
+                .if     (WS_FX+(4*FX_SIZE))<>WS_BASE
                 .error  "the claims block is apart from the records"
                 .endif
                 .endif
@@ -612,26 +587,6 @@ FX_DEFERS       equ     FX_ANCHOR+25    ; set where the effect defers a start
                 .endif
                 .endif
 
-                .if     YMXR_PERF
-; The load (load.S), the last LOAD_FX bytes of a record: the source a row
-; started in this frame, or whose place it reset, 0 without one; the
-; source a pending start reads; the running source; the select and the
-; count the ticks below are for; the ticks of a frame at them, in eighths;
-; and the rows the running source has left, in eighths, below 0 where it
-; repeats.
-FX_LOADN        equ     FX_SIZE-LOAD_FX
-FX_LOADA        equ     FX_LOADN+1
-FX_LOADS        equ     FX_LOADN+2
-FX_LOADR        equ     FX_LOADN+4
-FX_LOADT        equ     FX_LOADN+6
-FX_LOADL        equ     FX_LOADN+8
-                .if     LOAD_FXS<>(4*LOAD_FX)
-                .error  "the load's fields of four records are apart from four times one"
-                .endif
-; Before the claims block, a frame's length in eighths of an MFP cycle.
-WS_LOADF        equ     WS_BASE-LOAD_WS
-                .endif
-
 ; The claims block (SPEC.md 3.6, 4.2), past the records: 10 bytes a
 ; timer in effect order, the vector, the control register, the enable
 ; register and the mask register as a claim read them, a spare byte, and
@@ -670,8 +625,7 @@ BS_MARK         equ     4
 BS_COUNT        equ     6
 BS_WORDS        equ     8
 BS_NEXT         equ     BS_WORDS+28
-BS_LOAD         equ     BS_NEXT+2       ; with the monitor, the ticks of
-BS_CODE         equ     BS_LOAD+LOAD_BS ; the frame, a word an effect
+BS_CODE         equ     BS_NEXT+2
 
 ; A slot's bytes, the largest frame's (emits.S, buffer.S, sync.S): the
 ; code of each effect's longest path, the reset's stop (12 bytes), a

@@ -12,7 +12,8 @@
 ;        50 Hz; with both clear, or bit 2 on another display, the program
 ;        plays from the frame timer at the rate; bit 4 selects that
 ;        timer, which the effects of the set leave free: clear Timer C,
-;        set Timer D
+;        set Timer D; bit 5, with bit 1, paints the bands of each play
+;        call from the HBL (below)
 ;   +14  the rate, a word, rows a second
 ;   +16  the rows to play, a long, 0 to play on until a key stops it
 ;   +20  the core's offset from the SNDH file's first byte, a long
@@ -58,6 +59,17 @@
 ; The mouse is turned off at the chip while the program runs and set back
 ; to reporting where it moves before the machine is handed back. TOS reads
 ; what the chip has already sent between the two.
+;
+; With bit 5 of the flags set, the HBL plays the frame: the VBL aims the HBL vector at hbl
+; and lowers the mask of the code it returns to to 1. At the first line
+; where the video address counter moves, hbl paints the background red,
+; plays the frame at the VBL's level and paints it yellow for 2V lines, V
+; the bar column of the frame's row (SPEC.md 1.13), 0 where the subtune
+; has none; the last of those lines puts back the
+; background, the HBL vector the program found and the mask 3. On a
+; buffered core the key loop runs the advance one frame at a time and
+; writes each frame's V first, at a byte after the ring for each 32 bytes
+; of it, which the slot's offset selects.
 
 GEMDOS          equ     1
 BIOS            equ     13
@@ -80,6 +92,14 @@ P_BBASE         equ     24                      ; the basepage's BSS address
 PAL_VBL         equ     49100
 PAL_VBLF        equ     15729
 VBL             equ     $70
+HBL             equ     $68
+BEAM            equ     $FFFF8209               ; the video address counter's
+                                                ; low byte
+COLOUR          equ     $FFFF8240               ; the background
+BAND_PLAY       equ     $700                    ; red, the play call
+BAND_BAR        equ     $770                    ; yellow, V of the row
+BAR_SHIFT       equ     5                       ; a byte of V for each 32
+                                                ; bytes of the ring
 SPACE           equ     $39
 ESC             equ     $01
 LEFT            equ     $4B
@@ -265,6 +285,8 @@ play:
                 move.w  #$2700,sr
                 lea     saved(pc),a5
                 move.l  VBL.w,(a5)+
+                move.l  HBL.w,(a5)+
+                move.w  COLOUR.w,(a5)+
                 move.l  $134.w,(a5)+
                 move.l  $120.w,(a5)+
                 move.l  $114.w,(a5)+
@@ -370,6 +392,8 @@ play:
                 bsr     ikbd                    ; where it moves, as it was
                 lea     saved(pc),a5
                 move.l  (a5)+,VBL.w
+                move.l  (a5)+,HBL.w
+                move.w  (a5)+,COLOUR.w
                 move.l  (a5)+,$134.w
                 move.l  (a5)+,$120.w
                 move.l  (a5)+,$114.w
@@ -706,14 +730,21 @@ start:
                 jsr     (a5)                    ; init
                 lea     advance(pc),a1
                 move.l  a0,(a1)
+                bsr     locate
 ; The advance fills the ring at once, at level 7, so that the ring is full
 ; at the first tick after the start (BINARIES.md 4.7 step 2).
                 move.l  a0,d0
                 bmi.s   .filled
+                btst    #5,flags+1(pc)
+                bne.s   .barred
                 moveq   #0,d0
                 jsr     (a0)                    ; the advance
+                bra.s   .filled
+.barred:        bsr     barred
 .filled:        movem.l (sp)+,d1-d2/a0-a5
-.inited:
+                bra.s   .clocked
+.inited:        bsr     locate
+.clocked:
                 btst    #0,vbled(pc)
                 beq.s   .timer
                 lea     vbl_first(pc),a0
@@ -778,10 +809,151 @@ fill:           btst    #3,flags+1(pc)
                 move.l  advance(pc),d0
                 bmi.s   .kept
                 movea.l d0,a0
+                btst    #5,flags+1(pc)
+                bne.s   .barred
                 moveq   #0,d0
                 jsr     (a0)
 .kept:          movem.l (sp)+,d0/a0
 .none:          rts
+.barred:        bsr     barred
+                bra.s   .kept
+
+; The advance in a0 one frame at a time, each frame's V first at its
+; slot's byte after the ring, until the ring is full. Every register kept.
+barred:         movem.l d0-d1/a1-a2,-(sp)
+.frame:         lea     ring_head(pc),a1
+                move.w  10(a1),d1               ; the slot the advance writes
+                lsr.w   #BAR_SHIFT,d1           ; next
+                movea.l (a1),a2
+                adda.l  4(a1),a2                ; past the ring's bytes
+                bsr     value
+                move.b  d0,(a2,d1.w)
+                moveq   #1,d0
+                jsr     (a0)
+                tst.l   d0
+                bne.s   .frame
+                movem.l (sp)+,d0-d1/a1-a2
+                rts
+
+; The bar column of the subtune that starts (SPEC.md 1.13), with bit 5 of
+; the flags set: where the workspace has the row pointer, its state block's
+; long at 8 (DTX abi.md 3), and the column's displacement from it, its
+; slot times N; or its value where the column is constant (DTX SPEC.md 2.4
+; to 2.6), and 0 where bit 4 of the bound tune's byte 10 is clear. The workspace is the core's address plus the offset at 32,
+; rounded up to a long, and the state block is at the core's word at 20
+; in it (BINARIES.md 2.2). Every register kept.
+locate:         btst    #5,flags+1(pc)
+                beq.w   .none
+                movem.l d0-d2/a0-a3,-(sp)
+                lea     sndh(pc),a1
+                adda.l  core(pc),a1             ; the core
+                lea     state_at(pc),a3
+                moveq   #0,d0
+                move.w  24(a1),d0               ; its state byte (2.4)
+                add.l   a1,d0
+                move.l  d0,(a3)
+                move.l  32(a1),d0               ; the workspace
+                add.l   a1,d0
+                addq.l  #3,d0
+                andi.b  #$FC,d0
+                movea.l d0,a0
+                moveq   #0,d1
+                move.w  20(a1),d1
+                lea     8(a0,d1.l),a2           ; the row pointer
+                lea     row_at(pc),a3
+                move.l  a2,(a3)
+                movea.l 4(a0),a2                ; the image
+                movea.l (a0),a0                 ; the bound tune
+                lea     bar_value(pc),a3
+                sf      (a3)
+                btst    #4,10(a0)               ; the bar column (1.2)
+                beq.s   .zero
+                adda.l  20(a0),a2               ; its table
+                move.w  8(a2),d1                ; C
+                subq.w  #1,d1                   ; the bar column, the last
+                lea     24(a2),a0               ; the column map, at 8 of the
+                cmp.b   #5,3(a2)                ; payload, and behind D
+                bne.s   .map                    ; under DTX5
+                addq.l  #2,a0
+.map:           lea     bar_live(pc),a3
+                moveq   #0,d0
+                move.b  (a0,d1.w),d0
+                cmp.b   #$FF,d0
+                beq.s   .constant
+                mulu    16(a2),d0               ; its slot times N
+                st      (a3)
+                lea     bar_at(pc),a3
+                move.w  d0,(a3)
+                bra.s   .out
+.zero:          lea     bar_live(pc),a3
+                sf      (a3)
+                bra.s   .out
+.constant:      sf      (a3)
+                moveq   #0,d2                   ; the constant columns before
+                move.w  d1,d0                   ; it, whose values come first
+                subq.w  #1,d0
+                bmi.s   .at
+.before:        cmp.b   #$FF,(a0,d0.w)
+                bne.s   .slot
+                addq.w  #1,d2
+.slot:          dbra    d0,.before
+.at:            adda.w  d2,a0
+                adda.w  8(a2),a0                ; past the map's C bytes
+                lea     bar_value(pc),a3
+                move.b  (a0),(a3)
+.out:           movem.l (sp)+,d0-d2/a0-a3
+.none:          rts
+
+; 2V into d0.w of the frame play runs next: 0 where the core plays no
+; tune or has played its last row, where a buffered core keeps the slot of
+; the end of the tune at the read index; on a buffered core the byte of
+; the slot at the read index, and the row's (value) where the ring is
+; empty and play runs the advance; otherwise the row's. Every other
+; register kept.
+shown:          movem.l d1/a0-a1,-(sp)
+                moveq   #0,d0
+                movea.l state_at(pc),a0
+                move.b  (a0),d1
+                and.b   #3,d1
+                subq.b  #1,d1                   ; a tune, short of its end
+                bne.s   .none
+                btst    #3,flags+1(pc)
+                beq.s   .row
+                lea     ring_head(pc),a1
+                move.w  8(a1),d1                ; the read index
+                cmp.w   10(a1),d1               ; the write index
+                beq.s   .row
+                lsr.w   #BAR_SHIFT,d1
+                movea.l (a1),a0
+                adda.l  4(a1),a0
+                move.b  (a0,d1.w),d0
+                add.w   d0,d0
+                bra.s   .none
+.row:           bsr     value
+.none:          movem.l (sp)+,d1/a0-a1
+                rts
+
+; 2V into d0.w, V the bar column of the row play reads next: the
+; constant, or the byte at the column's displacement from the row
+; pointer; 0 where the core plays no tune or has played its last row.
+; Every other register kept.
+value:          movem.l d1/a0,-(sp)
+                moveq   #0,d0
+                movea.l state_at(pc),a0
+                move.b  (a0),d1
+                and.b   #3,d1
+                subq.b  #1,d1                   ; a tune, short of its end
+                bne.s   .none
+                move.b  bar_value(pc),d0
+                move.b  bar_live(pc),d1
+                beq.s   .none
+                movea.l row_at(pc),a0
+                movea.l (a0),a0
+                adda.w  bar_at(pc),a0
+                move.b  (a0),d0
+.none:          add.w   d0,d0
+                movem.l (sp)+,d1/a0
+                rts
 
 ; The first VBL after a start: the vector aimed at vbl, and a return. The
 ; 68000 acknowledges a VBL that comes while a start runs at level 7 as
@@ -790,7 +962,10 @@ fill:           btst    #3,flags+1(pc)
 vbl_first:
                 move.l  a0,-(sp)
                 lea     vbl(pc),a0
-                move.l  a0,VBL.w
+                btst    #5,flags+1(pc)
+                beq.s   .aim
+                lea     vbl_bands(pc),a0
+.aim:           move.l  a0,VBL.w
                 movea.l (sp)+,a0
                 rte
 
@@ -798,6 +973,62 @@ vbl_first:
 vbl:
                 bsr     tick
                 rte
+
+; The VBL with bit 5 of the flags set: a bar the masked HBL left counting
+; ends with the background put back; 2V of the frame play runs next is
+; read (shown), the counter's low byte kept, the HBL vector aimed at hbl,
+; and the mask of the code the VBL returns to lowered to 1, where that
+; code is outside hbl, at mask 3 or 1.
+vbl_bands:
+                movem.l d0/a0,-(sp)
+                lea     lines(pc),a0
+                tst.w   (a0)
+                ble.s   .armed
+                move.w  saved+8(pc),COLOUR.w
+.armed:         move.w  #-1,(a0)
+                bsr     shown
+                lea     bar_lines(pc),a0
+                move.w  d0,(a0)
+                lea     beam(pc),a0
+                move.b  BEAM.w,(a0)
+                lea     hbl(pc),a0
+                move.l  a0,HBL.w
+                move.w  8(sp),d0
+                and.w   #$0700,d0
+                cmp.w   #$0200,d0
+                beq.s   .out
+                andi.w  #$F8FF,8(sp)
+                ori.w   #$0100,8(sp)
+.out:           movem.l (sp)+,d0/a0
+                rte
+
+; The HBL with bit 5 of the flags set. Before the display: at the first
+; line where the counter has moved, the frame played at level 4, where a
+; VBL waits for the call, between the two bands (banded), and the 2V lines
+; the VBL read installed. Each line after it counts one down, and the last
+; puts back the background, the HBL vector the program found and the mask
+; 3 of the code under it.
+hbl:            movem.l d0/a0,-(sp)
+                lea     lines(pc),a0
+                move.w  (a0),d0
+                bmi.s   .display
+                subq.w  #1,d0
+                move.w  d0,(a0)
+                bne.s   .out
+.end:           move.w  saved+8(pc),COLOUR.w
+                move.l  saved+4(pc),HBL.w
+                ori.w   #$0300,8(sp)
+.out:           movem.l (sp)+,d0/a0
+                rte
+.display:       move.b  BEAM.w,d0
+                cmp.b   beam(pc),d0
+                beq.s   .out
+                move.w  #$2400,sr
+                bsr     banded
+                lea     lines(pc),a0
+                move.w  bar_lines(pc),(a0)
+                beq.s   .end
+                bra.s   .out
 
 ; The VBL while the frame timer plays: a return. TOS's handler reads
 ; Timer C's data register in a loop until it changes, as a delay of its
@@ -810,8 +1041,8 @@ vbl_none:       rte
 ; tune that plays its last row does not end the program, and the core's
 ; play leaves every register as it is after that row, so a subtune that
 ; ends leaves the keys to pick another. Every register kept. A core with
-; the raster monitor in paints the call itself (the player,
-; doc/performance.md) on the screen this program clears every run.
+; the raster monitor in marks each tick (the player, doc/performance.md)
+; on the screen this program clears every run.
 ;
 ; The call after a tune's last row plays no row: bit 1 of the core's state
 ; byte marks it (BINARIES.md 2.4). In a set it sets over and is left out of
@@ -826,13 +1057,14 @@ tick:
                 beq.s   .paused
                 subq.w  #1,(a0)
 .paused:        move.b  done(pc),d0
-                bne.s   .done
+                bne.s   tick_out
                 lea     sndh(pc),a1
                 jsr     8(a1)
+tick_counts:
                 .if     ^^defined YMXR_MIXED
                 adda.l  core(pc),a1
                 tst.b   -2(a1)                  ; the clock called play
-                beq.s   .done
+                beq.s   tick_out
                 .else
                 move.w  subtunes(pc),d0
                 cmp.w   #1,d0
@@ -844,17 +1076,33 @@ tick:
                 bne.s   .over
 .row:           lea     rows(pc),a0
                 move.l  (a0),d0
-                beq.s   .done                   ; no count asked for
+                beq.s   tick_out                ; no count asked for
                 subq.l  #1,d0
                 move.l  d0,(a0)
-                bne.s   .done
+                bne.s   tick_out
                 lea     done(pc),a0
                 st      (a0)
-                bra.s   .done
+                bra.s   tick_out
 .over:          lea     over(pc),a0
                 st      (a0)
-.done:          movem.l (sp)+,d0-d7/a0-a6
+tick_out:       movem.l (sp)+,d0-d7/a0-a6
                 rts
+
+; tick with the bands: the background red for the call of play alone and
+; yellow after it, then the counts of tick.
+banded:
+                movem.l d0-d7/a0-a6,-(sp)
+                lea     waiting(pc),a0
+                tst.w   (a0)
+                beq.s   .paused
+                subq.w  #1,(a0)
+.paused:        move.b  done(pc),d0
+                bne.s   tick_out
+                lea     sndh(pc),a1
+                move.w  #BAND_PLAY,COLOUR.w
+                jsr     8(a1)
+                move.w  #BAND_BAR,COLOUR.w
+                bra.s   tick_counts
 
 ; The frame timer, the descriptor's ticks times a second: the rate counted
 ; against that figure, a row for every one of it the count reaches and
@@ -905,7 +1153,7 @@ plays:          dc.b    "playing ",0
 unnamed:        dc.b    "subtune",0
 digits:         dc.b    "0123456789ABCDEF"
                 .even
-saved:          dcb.b   28,0
+saved:          dcb.b   34,0
 vectors:        dc.l    0                       ; TOS's keyboard vectors
 ring_head:      dc.l    0,0                     ; the ring's first byte and
                 dc.w    0,0                     ; bytes, the read and write
@@ -914,6 +1162,20 @@ ring_head:      dc.l    0,0                     ; the ring's first byte and
                 dc.w    0,0                     ; cycles and 1/65,536, and G
 advance:        dc.l    -1                      ; the advance init returned
 gs:             dc.l    0                       ; the program's data
+; The bands, bit 5 of the flags: the addresses of the row pointer and of
+; the core's state byte; the bar column's displacement from the row; 2V
+; of the frame play runs next; the lines of the bar left, -1 before the
+; display; a constant column's value; -1 where the column is live and 0
+; where it is constant; and the counter's low byte at the VBL.
+row_at:         dc.l    0
+state_at:       dc.l    0
+bar_at:         dc.w    0
+bar_lines:      dc.w    0
+lines:          dc.w    0
+bar_value:      dc.b    0
+bar_live:       dc.b    0
+beam:           dc.b    0
+                .even
 accumulated:    dc.w    0
 playing:        dc.w    1
 pending:        dc.w    0

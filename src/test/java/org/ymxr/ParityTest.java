@@ -236,7 +236,7 @@ final class ParityTest {
         byte[] sndh = both("ymxr-sndh", tune, "-tDeferred");
         assertEquals(Sndh.CORE_PCREL | Sndh.CORE_DEFER, Tune.getWord(sndh,
                 Sndh.even(Tune.getWord(sndh, 2) + 2) + Sndh.CORE_FLAGS_AT));
-        both("ymxr-sndh", tune, "-perf", "-lean", "-abs");
+        both("ymxr-sndh", tune, "-raster", "-lean", "-abs");
         both("ymxr-prg", sndh, "-silent");
     }
 
@@ -848,7 +848,7 @@ final class ParityTest {
             assertEquals(Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP, Tune.getWord(sndh,
                     Sndh.even(Tune.getWord(sndh, 2) + 2) + Sndh.CORE_FLAGS_AT));
             both("ymxr-prg", sndh, "-silent");
-            byte[] watched = both("ymxr-sndh", in, "-perf");
+            byte[] watched = both("ymxr-sndh", in, "-raster");
             assertEquals(Sndh.CORE_MONITOR | Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP,
                     Tune.getWord(watched,
                             Sndh.even(Tune.getWord(watched, 2) + 2) + Sndh.CORE_FLAGS_AT));
@@ -888,8 +888,8 @@ final class ParityTest {
             same("ymxr-sndh", Files.readAllBytes(tune));
         }
         byte[] voices = Files.readAllBytes(kit.resolve("voices.ymxr"));
-        for (String[] flags : new String[][] {{"-perf"}, {"-lean"}, {"-abs"},
-                {"-perf", "-lean", "-abs"}}) {
+        for (String[] flags : new String[][] {{"-raster"}, {"-lean"}, {"-abs"},
+                {"-raster", "-lean", "-abs"}}) {
             same("ymxr-sndh", voices, flags);
         }
         Ran set = ran(Path.of("bin"), "ymxr-multi", new byte[0], "-silent",
@@ -931,19 +931,19 @@ final class ParityTest {
             both("ym-to-ymxr", dump, argv.toArray(new String[0]));
         }
         byte[] tune = both("ym-to-ymxr", dump, "-silent");
-        both("ymxr-sndh", tune, "-silent", "-tOne", "-cTwo", "-perf");
+        both("ymxr-sndh", tune, "-silent", "-tOne", "-cTwo", "-raster");
         both("ymxr-sndh", tune, "-silent", "-lean");
         both("ymxr-sndh", tune, "-silent", "-pcrel");
         both("ymxr-sndh", tune, "-silent", "-lean", "-pcrel");
         both("ymxr-sndh", tune, "-silent", "-vbl");
-        both("ymxr-sndh", tune, "-silent", "-perf", "-tc");
+        both("ymxr-sndh", tune, "-silent", "-raster", "-tc");
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-tOne"), "-silent", "-r2000");
         // the clock the file names, the VBL asked for over it, and the
         // VBL the monitor names
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent"), "-silent", "-vbl");
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-vbl"), "-silent");
-        both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-perf"), "-silent");
-        both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-perf"), "-silent", "-tc");
+        both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-raster"), "-silent");
+        both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-raster"), "-silent", "-tc");
     }
 
     @Test
@@ -957,11 +957,11 @@ final class ParityTest {
         assertEquals("!V", Prg.tags(vbl).clock());
         assertEquals("TC", Prg.tags(timer).clock());
         assertArrayEquals(timer, both("ymxr-sndh", allFifty));
-        byte[] watched = both("ymxr-sndh", allFifty, "-perf");
-        assertEquals("!V", Prg.tags(watched).clock());
-        assertEquals(Prg.FLAG_VBL, Tune.getWord(both("ymxr-prg", watched),
+        byte[] watched = both("ymxr-sndh", allFifty, "-raster");
+        assertEquals("TC", Prg.tags(watched).clock());
+        assertEquals(0, Tune.getWord(both("ymxr-prg", watched),
                 Prg.HEADER + Prg.STUB_FLAGS_AT));
-        assertEquals("TC", Prg.tags(both("ymxr-sndh", allFifty, "-perf", "-tc")).clock());
+        assertEquals("!V", Prg.tags(both("ymxr-sndh", allFifty, "-raster", "-vbl")).clock());
         assertEquals(Prg.FLAG_VBL, Tune.getWord(both("ymxr-prg", timer, "-vbl"),
                 Prg.HEADER + Prg.STUB_FLAGS_AT));
         assertEquals(0, Tune.getWord(both("ymxr-prg", vbl, "-tc"),
@@ -972,11 +972,9 @@ final class ParityTest {
             byte[] sndh = both("ymxr-sndh", multi, "-tc");
             assertEquals("TC", Prg.tags(sndh).clock());
             assertArrayEquals(sndh, both("ymxr-sndh", multi));
-            for (String[] flags : List.of(new String[] {"-perf"}, new String[] {"-perf", "-tc"})) {
-                Ran perf = same("ymxr-sndh", multi, flags);
-                assertEquals(1, perf.exit(), perf.said());
-                assertTrue(perf.said().contains("-perf requires every subtune in a set"
-                        + " to play at 50 Hz"), perf.said());
+            for (String[] flags : List.of(new String[] {"-raster"},
+                    new String[] {"-raster", "-tc"})) {
+                assertEquals("TC", Prg.tags(both("ymxr-sndh", multi, flags)).clock());
             }
             Ran writer = same("ymxr-sndh", multi, "-vbl");
             Ran wrapper = same("ymxr-prg", sndh, "-vbl");
@@ -1119,7 +1117,7 @@ final class ParityTest {
         assertEquals(plain, loads(same("ymxr-prg", tunes, "-silent", "-tc")));
         assertEquals(plain, loads(same("ymxr-prg", sndh, "-silent", "-tc")));
         loads(same("ymxr-prg", sndh, "-silent", "-vbl"));
-        assertEquals(20, loads(same("ymxs-to-sndh", json, "-silent", "-perf")).size());
+        assertEquals(20, loads(same("ymxs-to-sndh", json, "-silent", "-raster")).size());
         assertEquals(20, loads(same("ymxr-prg", tunes, "-silent", "-abs")).size());
         assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean")).size() < 19);
     }
@@ -1221,18 +1219,19 @@ final class ParityTest {
         for (int rate : new int[] {50, 60, 88}) {
             Tune.putWord(four, Tune.FRAME_RATE_AT, rate);
             for (boolean monitor : new boolean[] {false, true}) {
-                byte[] sndh = monitor ? both("ymxr-sndh", four, "-silent", "-perf")
+                byte[] sndh = monitor ? both("ymxr-sndh", four, "-silent", "-raster")
                         : both("ymxr-sndh", four, "-silent");
                 for (String letters : List.of("abcdy", "cdy", "cy")) {
-                    theFrameTimerOf(sndh, letters, rate, monitor);
+                    theFrameTimerOf(sndh, letters, rate);
                 }
             }
         }
     }
 
     /** One set of the test above, its {@code FLAG} letters written over
-     *  the file's, with each clock of the caller. */
-    private static void theFrameTimerOf(byte[] sndh, String letters, int rate, boolean monitor)
+     *  the file's, with each clock of the caller; the -raster core plays
+     *  from the clock of the plain core. */
+    private static void theFrameTimerOf(byte[] sndh, String letters, int rate)
             throws Exception {
         int at = Prg.find(sndh, "~", 0, sndh.length) + 1;
         for (int i = 0; i < 6; i++) {
@@ -1243,11 +1242,10 @@ final class ParityTest {
             Ran ran = same("ymxr-prg", sndh, clock);
             String asked = clock.length == 0 ? "" : clock[0];
             boolean made = rate == 50 ? !asked.equals("-tc")
-                    : asked.isEmpty() && timer != 0 && !monitor;
+                    : asked.isEmpty() && timer != 0;
             assertEquals(made ? 0 : 1, ran.exit(), ran.said());
             if (made) {
-                boolean vbl = asked.equals("-vbl") || timer == 0
-                        || monitor && asked.isEmpty();
+                boolean vbl = asked.equals("-vbl") || timer == 0;
                 assertEquals(vbl ? Prg.FLAG_VBL : rate == 50 ? Prg.FLAG_PAL | timer : timer,
                         Tune.getWord(both("ymxr-prg", sndh, clock),
                                 Prg.HEADER + Prg.STUB_FLAGS_AT));
@@ -1482,14 +1480,15 @@ final class ParityTest {
         both("ymxs-to-sndh", structure, "-vbl");
         both("ymxs-to-prg", structure);
         both("ymxs-to-prg", structure, "-vbl");
-        both("ymxs-to-prg", structure, "-perf", "-tc");
+        both("ymxs-to-prg", structure, "-raster", "-tc");
+        both("ymxs-to-prg", structure, "-perf");
         both("ymxr-bind", tune);
         both("ymxr-trace", tune, "-r200");
         both("ymxr-check", dump);
         // The stub's two flag rows follow the core, so the plain core and
         // the one with the raster monitor in report different rows.
         both("ymxr-prg", both("ymxr-sndh", tune));
-        both("ymxr-prg", both("ymxr-sndh", tune, "-perf", "-tOne", "-cTwo"), "-r2000");
+        both("ymxr-prg", both("ymxr-sndh", tune, "-raster", "-tOne", "-cTwo"), "-r2000");
     }
 
     /**
@@ -1511,7 +1510,7 @@ final class ParityTest {
         byte[] split = multiOf(List.of(one, two));
         // One image for the two that agree, and two for the two that do
         // not: the rows that say so are in the report alone.
-        both("ymxr-prg", both("ymxr-sndh", shared, "-perf"));
+        both("ymxr-prg", both("ymxr-sndh", shared, "-raster"));
         both("ymxr-prg", both("ymxr-sndh", split));
     }
 
@@ -1690,8 +1689,8 @@ final class ParityTest {
         assertArrayEquals(both("ymxr-prg", sndh, "-silent", "-r100"),
                 both("ymxr-prg", new byte[0], "-silent", "-lazy", "-r100", first, second),
                 "ymxr-prg links the tune files as ymxr-sndh does");
-        assertArrayEquals(both("ymxr-prg", both("ymxr-sndh", one, "-silent", "-perf"), "-silent"),
-                both("ymxr-prg", one, "-silent", "-perf"),
+        assertArrayEquals(both("ymxr-prg", both("ymxr-sndh", one, "-silent", "-raster"), "-silent"),
+                both("ymxr-prg", one, "-silent", "-raster"),
                 "ymxr-prg links a tune file on standard input as ymxr-sndh does");
         both("ymxr-sndh", new byte[0], "-silent", set, first);
         both("ymxr-prg", multi, "-silent", "-tA set");

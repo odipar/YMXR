@@ -171,7 +171,7 @@ final class FilterTest {
                 ran("YmToYmxr", structure, "-rx"),
                 ran("YmToYmxr", structure, "-tTitle"),
                 ran("Sndh", structure, "-copies5"),
-                ran("Prg", structure, "-perf"),
+                ran("Prg", structure, "-dtx3"),
                 ran("Trace", structure, "-kx"),
                 ran("Bind", structure, "-r0"));
         for (Ran call : calls) {

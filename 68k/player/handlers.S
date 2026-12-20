@@ -176,7 +176,7 @@ ymxr_look:
 ; page read of the first instance, so the gap before that instance is 0
 ; bytes in each bank.
                 .if     YMXR_BUFFERED
-FB_AT0          equ     (ymxr_look+COSTW+KEY_LT-ymxr_ref)&255
+FB_AT0          equ     (ymxr_look+KEY_LT-ymxr_ref)&255
                 .else
 FB_AT0          equ     0
                 .endif
@@ -634,9 +634,9 @@ ymxr_w_lg1_1 equ     ymxr_refat+2
                 INSTALLERS                      ; otherwise (YMXR.S)
                 .endif
                 PIECE   align_1
-                ds.b    (ymxr_tick0-COSTW-*)&255
+                ds.b    (ymxr_tick0-*)&255
                 ENDPIECE align_1
-ymxr_a_align_1 equ    ymxr_e_align_1+COSTW
+ymxr_a_align_1 equ    ymxr_e_align_1
 ymxr_r_align_1 equ    ymxr_tick0
 ymxr_n_align_1 equ    0
                 .endif
@@ -1201,9 +1201,9 @@ ymxr_reach:                             ; past the last handler, which the
 ; The offsets the patching writes at, measured off the first handler's
 ; labels: the row it writes, the marker it reads, and its loop cell.
 ; A monitor's mark is between those blocks, and the distances follow
-; it. A size is the step from one effect's handler to the next: with the
-; monitor the COSTW bytes before a handler are in it. Every handler is laid out by the one macro, so one handler's
-; offsets are all four handlers'. The rig reads them back. A size is
+; it. A size is the step from one effect's handler to the next. Every
+; handler is laid out by the one macro, so one handler's offsets are all
+; four handlers'. The rig reads them back. A size is
 ; measured to the end of the first handler's piece (pieces.S): both its
 ; labels are in one piece, so a link that leaves handlers out leaves it
 ; as it is.
@@ -1217,7 +1217,7 @@ TICK_ONCEW      equ     $6000|(ymxr_tick0_halt-ymxr_tick0_mark-2)
                 .if     YMXR_NEST
 TICK_SR         equ     ymxr_tick0_sr-ymxr_tick0      ; the level it drops
                 .endif
-TICK_SIZE       equ     ymxr_e_effect0_2-ymxr_tick0+COSTW
+TICK_SIZE       equ     ymxr_e_effect0_2-ymxr_tick0
 TICK_X1         equ     ymxr_tick0_x1-ymxr_tick0      ; the three ends (RETURN)
 TICK_X2         equ     ymxr_tick0_x2-ymxr_tick0
                 .if     YMXR_BUFFERED&YMXR_DEFER
@@ -1252,7 +1252,7 @@ TICKC_LOOPW     equ     ymxr_cnt0_mark-ymxr_cnt0+2+CELL_SIZE
 TICKC_CELL      equ     ymxr_cnt0_mark-ymxr_cnt0+2
 TICKC_LAST      equ     ymxr_cnt0_mark-ymxr_cnt0
 TICKC_ONCEW     equ     $6000|(ymxr_cnt0_halt-ymxr_cnt0_mark-2)
-TICKC_SIZE      equ     ymxr_e_counted0_1-ymxr_cnt0+COSTW
+TICKC_SIZE      equ     ymxr_e_counted0_1-ymxr_cnt0
 TICKC_X1        equ     ymxr_cnt0_x1-ymxr_cnt0
                 .if     YMXR_BUFFERED&YMXR_DEFER
 TICKC_X2        equ     TICKC_X1        ; the loop's end and the halt's
@@ -1272,7 +1272,7 @@ SQ_PTR          equ     ymxr_sq0_tog-ymxr_sq0+4
                 .if     YMXR_NEST
 SQ_SR           equ     ymxr_sq0_sr-ymxr_sq0
                 .endif
-SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0+COSTW
+SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
 SQ_X1           equ     ymxr_sq0_x1-ymxr_sq0          ; the end
                 .if     YMXR_BUFFERED&YMXR_DEFER
 SQ_PASSA        equ     ymxr_sq0_pass-ymxr_sq0+2      ; the pass count's
@@ -1292,7 +1292,7 @@ ONE_VAL         equ     ymxr_one0_sel-ymxr_one0+4
                 .if     YMXR_NEST
 ONE_SR          equ     ymxr_one0_sr-ymxr_one0        ; the level it drops
                 .endif
-ONE_SIZE        equ     ymxr_e_one0_1-ymxr_one0+COSTW
+ONE_SIZE        equ     ymxr_e_one0_1-ymxr_one0
                 .if     (YMXR_BUFFERED&YMXR_DEFER)=0  ; the end, which is the
 ONE_X1          equ     ymxr_one0_x1-ymxr_one0        ; general handler's
                 .endif                                ; tail otherwise
@@ -1303,8 +1303,8 @@ TW3_SEL3        equ     ymxr_three0_sel3-ymxr_three0+3
 TW3_PTR3        equ     ymxr_three0_ptr3-ymxr_three0+2
 TW3_STEP3       equ     ymxr_three0_step3-ymxr_three0+2
 TW3_LOOP3W      equ     ymxr_three0_loop3-ymxr_three0+2+CELL_SIZE
-TW2_SIZE        equ     ymxr_e_two0_1-ymxr_two0+COSTW
-TW3_SIZE        equ     ymxr_e_three0_1-ymxr_three0+COSTW
+TW2_SIZE        equ     ymxr_e_two0_1-ymxr_two0
+TW3_SIZE        equ     ymxr_e_three0_1-ymxr_three0
 
 ; The counted shape of two columns, the offsets above and two besides:
 ; the last row's place and the address of the first place in the
@@ -1312,11 +1312,11 @@ TW3_SIZE        equ     ymxr_e_three0_1-ymxr_three0+COSTW
                 TWAT    TWC,ymxr_env0
 TWC_LASTP       equ     ymxr_env0_cnt-ymxr_env0+2
 TWC_CNT         equ     ymxr_env0_cnt-ymxr_env0+4
-TWC_SIZE        equ     ymxr_e_envelope0_1-ymxr_env0+COSTW
+TWC_SIZE        equ     ymxr_e_envelope0_1-ymxr_env0
                 TWAT    TWCT,ymxr_cwide0
 TWCT_LASTP       equ     ymxr_cwide0_cnt-ymxr_cwide0+2
 TWCT_CNT         equ     ymxr_cwide0_cnt-ymxr_cwide0+4
-TWCT_SIZE        equ     ymxr_e_countedthree0_1-ymxr_cwide0+COSTW
+TWCT_SIZE        equ     ymxr_e_countedthree0_1-ymxr_cwide0
 TWCT_SEL3        equ     ymxr_cwide0_sel3-ymxr_cwide0+3
 TWCT_PTR3        equ     ymxr_cwide0_ptr3-ymxr_cwide0+2
 TWCT_STEP3       equ     ymxr_cwide0_step3-ymxr_cwide0+2
@@ -1326,7 +1326,7 @@ TWCT_LOOP3W      equ     ymxr_cwide0_loop3-ymxr_cwide0+2+CELL_SIZE
 ; on, the head before it, and an instance the head and the handler.
 TWS_HEAD        equ     ymxr_syn0-ymxr_p_synced0_1
 TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
-                .if     (ymxr_syn0_past-ymxr_syn0+COSTW)<>TWC_SIZE
+                .if     (ymxr_syn0_past-ymxr_syn0)<>TWC_SIZE
                 .error  "the handler of a target of a sync is laid out apart from TWC"
                 .endif
                 .if     (ymxr_syn0_ptr1-ymxr_syn0)<>(ymxr_env0_ptr1-ymxr_env0)
@@ -1402,7 +1402,7 @@ TWS_COPYW       equ     $6000|(ymxr_syn0_lend-ymxr_syn0_last-2)
 ; in each handler the word the hook writes over, at the head of the path
 ; that ends the source, and the hook it branches to; the square's copy of
 ; the eori that moves to its other row; and the installer's operands.
-BANK            equ     ymxr_bank1-ymxr_tick0+COSTW
+BANK            equ     ymxr_bank1-ymxr_tick0
 TICK_HOOK       equ     ymxr_tick0_hook-ymxr_tick0
 TICKC_HOOK      equ     ymxr_cnt0_hook-ymxr_cnt0
 SQ_LAST         equ     ymxr_sq0_tog-ymxr_sq0

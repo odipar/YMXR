@@ -115,6 +115,16 @@ final class Columns {
     /** A bit above the effects byte, which the file leaves out: the tune
      *  has a claim list, which version 16 marks (SPEC.md 3.3.5, 3.6). */
     static final int CLAIMS = 0x800;
+    /** A bit above the effects byte, which the file leaves out: the table
+     *  has the bar column after every other column, which bit 13 of the
+     *  word at 10 marks in version 16 (SPEC.md 3.3.5). */
+    static final int BAR = 0x1000;
+    /** The frames a value of the bar column covers: a group of rows from
+     *  a row that divides by 4. */
+    static final int BAR_ROWS = 4;
+    /** The cycles of a unit of the bar column: a value V is 2V lines of
+     *  512 cycles. */
+    static final int BAR_SHIFT = 10;
     /** The first target of a sync, `syncToneA`; 26 and 27 are `syncToneB`
      *  and `syncToneC` (SPEC.md 2.1). */
     static final int SYNC_TARGET = 25;
@@ -273,12 +283,25 @@ final class Columns {
         return (effects & CLAIMS) != 0;
     }
 
+    /** Whether the table has the bar column: the bit above the effects
+     *  byte that bit 13 of the word at 10 marks in version 16 (SPEC.md
+     *  3.3.5). */
+    static boolean bar(int effects) {
+        return (effects & BAR) != 0;
+    }
+
     /** The column count of a table of that effects byte: 30, with four
-     *  mapping columns where bit 5 is 1, four cut columns where bit 6 is 1
-     *  and three sync length columns in version 15 (SPEC.md 3.3.5). */
+     *  mapping columns where bit 5 is 1, four cut columns where bit 6 is 1,
+     *  three sync length columns in version 15 and the bar column (SPEC.md
+     *  3.3.5). */
     static int count(int effects) {
         return C + (maps(effects) ? 4 : 0) + (cuts(effects) ? 4 : 0)
-                + (lengths(effects) ? 3 : 0);
+                + (lengths(effects) ? 3 : 0) + (bar(effects) ? 1 : 0);
+    }
+
+    /** The bar column, the last, or -1 where the table has none. */
+    static int bar(int effects, int columns) {
+        return bar(effects) ? columns - 1 : -1;
     }
 
     /** Voice v's sync length column, after the mapping and the cut columns,

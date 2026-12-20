@@ -96,11 +96,11 @@ func All() []string {
 }
 
 // Named selects a core by seven switches. Suffixes occur in this order:
-// -perf for the raster monitor; -lean for ticks without interrupt
-// nesting or an end-of-interrupt write; -abs when pcrel is false;
-// -defer for deferred starts; -map for transformation lookups; -cb for
-// callbacks; -buf for the ring of slots (BINARIES.md 2.12), in a
-// core without the lean ticks.
+// -perf for ticks that mark the background; -lean for ticks without
+// interrupt nesting or an end-of-interrupt write; -abs when pcrel is
+// false; -defer for deferred starts; -map for transformation lookups; -cb
+// for callbacks; -buf for the ring of slots (BINARIES.md 2.12), in a core
+// without the lean ticks.
 //
 // Without -abs, ticks use program-counter displacements. A subtune with
 // effects bit 4 requires -defer; bit 5 and bit 6 require -map. Lookup

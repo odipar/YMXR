@@ -73,6 +73,10 @@ const (
 // (BINARIES.md 1.2; SPEC.md 3.6).
 const ClaimMark = 0x20
 
+// BarMark is bit 4 of byte 10: the table has the bar column, the last
+// (SPEC.md 3.3.5), the name being within 4,096 bytes of the start.
+const BarMark = 0x10
+
 // claimBytes is the bytes of the claim list of a bound tune at at, the end
 // of its source index, and 0 where bit 5 of byte 10 is clear (BINARIES.md
 // 1.2).
@@ -542,6 +546,12 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	copy(bound, tuneFile[:ymxr.TableAt])
 	copy(bound, BoundMagic)
 	ymxr.PutWord(bound, 4, version)
+	// a tune file's bit 13 of the word at 10, the bar column, is bit 4 of
+	// byte 10 here, where bit 5 marks the claim list
+	bound[SyncAt] &^= byte(ymxr.BarMark >> 8)
+	if ymxr.HasBar(read.Effects) {
+		bound[SyncAt] |= BarMark
+	}
 	if ymxr.HasSyncs(read.Effects) {
 		bound[SyncAt] |= SyncMark
 	}
@@ -635,6 +645,9 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 	}
 	if marks&LengthMark != 0 {
 		tune.Effects |= ymxr.Lengths
+	}
+	if marks&BarMark != 0 {
+		tune.Effects |= ymxr.Bar
 	}
 	if marks&ClaimMark != 0 {
 		claims, err := ymxr.ReadClaims(file, index+4*count)

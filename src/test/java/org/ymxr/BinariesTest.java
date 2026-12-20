@@ -214,8 +214,7 @@ final class BinariesTest {
                                 Tune.getWord(core, Sndh.CORE_FLAGS_AT), binary.name());
                         int frame = Tune.getWord(core,
                                 Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT)));
-                        // the raster monitor's ticks of the frame (2.12)
-                        int slot = frame - (monitor ? Sndh.SLOT_MONITOR : 0);
+                        int slot = frame;
                         assertEquals(frames.computeIfAbsent(pcrel + " " + defer + " " + map,
                                 setting -> slot), slot, binary.name());
                         assertEquals(0, frame & 1, binary.name() + ": a slot of " + frame);
@@ -918,15 +917,18 @@ final class BinariesTest {
     }
 
     @Test
-    void theMonitorsVblIsAskedAwayByTimerC() throws IOException {
+    void theRasterCoreNamesTheClockAskedFor() throws IOException {
         List<byte[]> files = List.of(tune("chambers"));
-        Sndh.Options watched = new Sndh.Options("Watched", null, null, true, false);
-        assertEquals("!V", tags(Sndh.of(files, watched)).clock(), "-perf names the VBL");
-        Sndh.Options asked = new Sndh.Options("Watched", null, null, true, false,
+        Sndh.Options vbl = new Sndh.Options("Watched", null, null, true, false,
+                Sndh.Ticks.CHOSEN, Sndh.Asked.VBL);
+        assertEquals("!V", tags(Sndh.of(files, vbl)).clock(), "-vbl names the VBL");
+        assertEquals(Prg.FLAG_VBL, Tune.getWord(Prg.of(Sndh.of(files, vbl), 0),
+                28 + Prg.STUB_FLAGS_AT), "and the program plays from the VBL");
+        Sndh.Options timer = new Sndh.Options("Watched", null, null, true, false,
                 Sndh.Ticks.CHOSEN, Sndh.Asked.TIMER_C);
-        assertEquals("TC", tags(Sndh.of(files, asked)).clock(), "-tc names Timer C over it");
-        assertEquals(0, Tune.getWord(Prg.of(Sndh.of(files, asked), 0), 28 + Prg.STUB_FLAGS_AT),
-                "and the program plays from Timer C");
+        assertEquals("TC", tags(Sndh.of(files, timer)).clock(), "-tc names Timer C");
+        assertEquals(0, Tune.getWord(Prg.of(Sndh.of(files, timer), 0),
+                28 + Prg.STUB_FLAGS_AT), "and the program plays from Timer C");
     }
 
     @Test
@@ -988,9 +990,9 @@ final class BinariesTest {
     }
 
     @Test
-    void theMonitorInTheCoreNamesTheVbl() throws IOException {
-        // The monitor paints one frame of calls, which reads against the
-        // raster only where the tick comes from the VBL.
+    void theRasterCoreLeavesTheClockAsItIs() throws IOException {
+        // The ticks of the -raster core mark the background, and the clock
+        // is the plain core's.
         List<byte[]> files = List.of(tune("chambers"));
         byte[] plain = Sndh.of(files, new Sndh.Options("Plain", null, null, false, false));
         byte[] watched = Sndh.of(files, new Sndh.Options("Watched", null, null, true, false));
@@ -999,10 +1001,10 @@ final class BinariesTest {
         assertCombined(Binaries.core(false, false, true), plain, files, tags(plain));
         assertCombined(Binaries.core(true, false, true), watched, files, tags(watched));
         assertEquals("TC", tags(plain).clock(), "a set that leaves Timer C free plays from it");
-        assertEquals("!V", tags(watched).clock(), "-perf names the VBL");
+        assertEquals("TC", tags(watched).clock(), "-raster names Timer C too");
         assertEquals(0, Tune.getWord(Prg.of(plain, 0), 28 + Prg.STUB_FLAGS_AT),
                 "a file naming Timer C sets no flag");
-        assertEquals(Prg.FLAG_VBL, Tune.getWord(Prg.of(watched, 0), 28 + Prg.STUB_FLAGS_AT),
+        assertEquals(0, Tune.getWord(Prg.of(watched, 0), 28 + Prg.STUB_FLAGS_AT),
                 "the program follows the clock the file names");
     }
 
@@ -1022,9 +1024,8 @@ final class BinariesTest {
                     Sndh.even(tags(sndh).end()) + Sndh.CORE_FLAGS_AT),
                     "the file's core reads back the switches asked for");
             assertCombined(Binaries.core(monitor, lean, pcrel), sndh, files, tags(sndh));
-            assertEquals(monitor ? Prg.FLAG_VBL : 0,
-                    Tune.getWord(Prg.of(sndh, 0), 28 + Prg.STUB_FLAGS_AT),
-                    "-perf alone of the three sets a stub flag, the VBL it names");
+            assertEquals(0, Tune.getWord(Prg.of(sndh, 0), 28 + Prg.STUB_FLAGS_AT),
+                    "the three switches leave the stub's flags clear");
         }
     }
 
@@ -1168,16 +1169,18 @@ final class BinariesTest {
             measured.add(Tune.getWord(core, Sndh.CORE_FIXED_AT));
             frames.add(Tune.getWord(core, Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT))));
         }
-        // what the raster monitor adds to the workspace, without the ring and
-        // with it, and to FRAME_MAX
-        measured.add(Tune.getWord(Binaries.core(true, false, true, false, false, false, false),
-                Sndh.CORE_FIXED_AT) - Tune.getWord(plain, Sndh.CORE_FIXED_AT));
+        // the raster monitor leaves the workspace as it is, without the ring
+        // and with it, and FRAME_MAX
+        assertEquals(Tune.getWord(plain, Sndh.CORE_FIXED_AT), Tune.getWord(
+                Binaries.core(true, false, true, false, false, false, false), Sndh.CORE_FIXED_AT),
+                "the workspace with the raster monitor in");
         byte[] watched = Binaries.core(true, false, true, false, false, false, true);
-        measured.add(Tune.getWord(watched, Sndh.CORE_FIXED_AT)
-                - Tune.getWord(twin, Sndh.CORE_FIXED_AT));
-        int slot = Tune.getWord(watched, Sndh.frameAt(Tune.getWord(watched, Sndh.CORE_FLAGS_AT)))
-                - frames.get(0);
-        assertEquals(Sndh.SLOT_MONITOR, slot);
+        assertEquals(Tune.getWord(twin, Sndh.CORE_FIXED_AT),
+                Tune.getWord(watched, Sndh.CORE_FIXED_AT),
+                "the workspace of a buffered core with the raster monitor in");
+        assertEquals(frames.get(0), Tune.getWord(watched,
+                Sndh.frameAt(Tune.getWord(watched, Sndh.CORE_FLAGS_AT))),
+                "the raster monitor leaves FRAME_MAX as it is");
         for (boolean defer : new boolean[] {false, true}) {
             byte[] pcrel = Binaries.core(false, false, true, defer, false, false, true);
             byte[] abs = Binaries.core(false, false, false, defer, false, false, true);
@@ -1187,10 +1190,10 @@ final class BinariesTest {
         }
         assertEquals(measured, figures(fixed.substring(fixed.indexOf("In a buffered core"))),
                 "BINARIES.md 2.2: the ring's block, and the workspace of a buffered core");
-        assertEquals(List.of(frames.get(0), frames.get(1), slot),
+        assertEquals(List.of(frames.get(0), frames.get(1)),
                 figures(rowOf(binaries, "| 36 | 2 | in a buffered core without the lookup")),
                 "BINARIES.md 2.2: FRAME_MAX without the lookup");
-        assertEquals(List.of(frames.get(2), frames.get(3), frames.get(4), frames.get(5), slot),
+        assertEquals(List.of(frames.get(2), frames.get(3), frames.get(4), frames.get(5)),
                 figures(rowOf(binaries, "| 40 | 2 | in a buffered core with the lookup in")),
                 "BINARIES.md 2.2: FRAME_MAX with the lookup in");
         assertEquals(RING_BLOCK, Objects.requireNonNull(PlayerTest.equates().get("BF_RING")),
@@ -1713,25 +1716,22 @@ final class BinariesTest {
         assertEquals(Prg.FLAG_PAL, Tune.getWord(pal, Prg.HEADER + Prg.STUB_FLAGS_AT));
     }
 
-    /** A core with the raster monitor waits for the beam, so its program
-     *  plays from the VBL alone with Timer C claimed too, and from a timer
-     *  where the caller selects one; and it is an error at another rate
-     *  than 50 Hz. */
+    /** The program of a -raster core plays from the clock of the plain
+     *  core's program, at 50 Hz and at another rate, with Timer C claimed
+     *  and with it free. */
     @Test
-    void theRasterMonitorPlaysFromTheVblAlone() throws IOException {
-        byte[] watched = flagged(four(50, true), "cy");
-        byte[] prg = Prg.of(watched, 0);
-        assertEquals(Prg.FLAG_VBL, Tune.getWord(prg, Prg.HEADER + Prg.STUB_FLAGS_AT));
-        assertEquals("  it plays from          the VBL on a 50 Hz colour display alone, the"
-                + " file's clock tag", plays(watched, prg, Sndh.Asked.CHOSEN));
-        assertEquals(Prg.FLAG_PAL | Prg.FLAG_TIMER_D, Tune.getWord(
-                Prg.of(watched, 0, Sndh.Asked.CHOSEN, true), Prg.HEADER + Prg.STUB_FLAGS_AT));
-        byte[] sixty = flagged(four(60, true), "cy");
-        String line = "the raster monitor needs the VBL, a 50 Hz clock, and the set plays at ";
-        assertEquals(line + "60 Hz", assertThrows(IllegalArgumentException.class,
-                () -> Prg.of(sixty, 0)).getMessage());
-        assertTrue(Files.readString(Path.of("doc/BINARIES.md")).contains(line + "H Hz"),
-                "BINARIES.md 4.5 has the line");
+    void theRasterCorePlaysFromThePlainCoresClock() throws IOException {
+        for (int rate : new int[] {50, 60}) {
+            for (String letters : List.of("cy", "y")) {
+                byte[] plain = Prg.of(flagged(four(rate, false), letters), 0);
+                byte[] raster = Prg.of(flagged(four(rate, true), letters), 0);
+                assertEquals(Tune.getWord(plain, Prg.HEADER + Prg.STUB_FLAGS_AT),
+                        Tune.getWord(raster, Prg.HEADER + Prg.STUB_FLAGS_AT),
+                        rate + " Hz, " + letters);
+            }
+        }
+        assertEquals(Prg.FLAG_TIMER_D, Tune.getWord(Prg.of(flagged(four(60, true), "cy"), 0),
+                Prg.HEADER + Prg.STUB_FLAGS_AT), "60 Hz from Timer D, Timer C claimed");
     }
 
     /** {@code -pal} on a set with a subtune at another rate than 50 Hz, a

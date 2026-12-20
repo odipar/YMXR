@@ -154,10 +154,8 @@ chooses, against a state block of 17,800 and 5,560. The two together are
 The figures above are the rig's, counted instruction by instruction under an
 emulated 68000. A second measure runs on a cycle-exact machine, and the
 player is built with it: `rmac -dYMXR_PERF=1` puts the raster monitor in
-(`68k/YMXR.S`), and `bin/ymxr-sndh -perf` puts that core in an SNDH file.
-The call paints the background red while its work runs, one scanline to 512
-cycles, and then burns a yellow bar for the cycles the ticks of the frame
-ahead need, so the red band and the bar together are the load of a frame.
+(`68k/YMXR.S`), and `-raster` puts that core in an SNDH file (tools.md
+12.1).
 
 Each tick handler combines a colour with the background where the beam is,
 by an exclusive or at its start, and the same colour again before its end of
@@ -166,60 +164,47 @@ effect 0 is green, effect 1 blue, effect 2 magenta and effect 3 white; over
 the white of the desktop they are purple, orange, green and black. Over
 those two, over the red band and over the bar, the four are apart from one
 another and from red and yellow. A tick inside another shows the two
-combined.
+combined. A program of this core plays from the clock of the plain core's
+program. With the switch off, the
+default, the player is byte for byte the player without it.
 
-No tick counts for the bar. The call computes it once a frame, after the
-advance and between the two bands, with the background put back: from the
-rate of each running timer the player has, the rows its source has left,
-and the cycles of a tick of its handler (The cycles of a tick on the ST),
-the interrupt's entry and its `rte` among them. The call computes it in
-404 cycles where no timer runs, and in 4,134 at most over the 18 tunes of
-the rig's check. The bar leaves the 40 cycles of a tick's colour out.
+`-perf` paints the load of each frame. Under it `ymxs-to-ymxr`,
+`ymxs-to-sndh` and `ymxs-to-prg` write the bar column (SPEC.md 1.13; tools.md
+7.4): for each group of 4 rows, the most cycles the ticks of a frame of those
+rows need, the interrupt's entry and its `rte` among them, 1,024 cycles a
+unit. A program of `-perf` plays from the VBL at 50 Hz and runs each frame
+from the HBL at the first line of the display (BINARIES.md 4.12): it paints
+the background red, calls play, paints it yellow, and puts it back after two
+scanlines for each unit of the frame's bar column. The red band is the call's
+work, one scanline to 512 cycles, and the yellow bar the ticks of the frame
+ahead, so the two together are the load of a frame. The VBL reads the bar
+column before the display starts and the HBL counts the lines, so the bands
+add two writes of the colour to the call. The bar leaves the 40 cycles of a
+tick's colour out, and comes from the writer's model of the ticks rather than
+from the run: a tick of the run comes inside the bar or after it.
 
-The ticks that come inside the bar make it longer, so the call burns it
-shorter by the share of the CPU the ticks need. For a load of S turns of 32
-cycles that share is S over 4,096, one multiplication: at 50 Hz it is within
-22% of the share the ticks need, which is 3% of the bar at most at a load of
-a tenth of the frame. At another rate R the share is 50/R of that.
-
-The call waits for the display to start before it paints, since the VBL
-fires far above the screen and an unsynced bar lands in the top border, out
-of sight; the wait is before the red mark, so it is outside the figures, and
-it is bounded, so a call from anywhere runs on. The wait and the bar repeat
-instructions of 4 and 8 cycles, so a tick that comes in one starts at most 8
-cycles late. With the switch off, the default, the player is byte for byte
-the player without it.
-
-`ym/cost.sh` builds a program with that core, runs it under Hatari tracing
-the writes to the background, and `ym/cost.py` reads every call's span back:
-the red mark to the write that puts the background back is the call's work,
-less each tick band inside it, and the yellow mark to the next such write
-is the bar. What the method leaves out: what a tick costs beyond its band,
-the 44 cycles of the interrupt's entry and the 20 of its `rte`, falls where
-the tick landed, inside the call's work where it landed there; and the wait
-moves the call's writes in time, which is why the monitor is a build for
-reading a run rather than one to play a tune with.
-
-The bar is an estimate in three cases: a source that plays once and starts
-past row 0 counts from row 0, one with a marker before its last row counts
-to the last row, and the frame of a deferred start's switch counts at the
-rate before it. Outside the last case, the rig compares each bar with the
-ticks that then come (`-onlybars`), and finds it within a tick of each
-effect and 72 cycles, the 22% aside.
+`ym/cost.sh` builds a program of `ymxr-prg -perf` on the core with the
+raster monitor in, runs it under Hatari tracing the writes to the
+background, and `ym/cost.py` reads every call's span back: the red mark to
+the yellow mark, less each tick band inside it and the 487 cycles of the
+SNDH entry around the player's play, is the call's work, the player's play
+from its first instruction to its `rts`. The entry is the stub's `jsr`,
+the branch at 8 of the SNDH file, and the routine that saves the
+registers, finds the workspace and calls play, on average a call, which
+`test_ymxr.py -cost` counts with Hatari's profiler. The yellow mark to the
+write that puts the background back is the bar, 0 lines for a tune file
+without the bar column. What the method leaves out: what a tick costs
+beyond its band, the 44 cycles of the interrupt's entry and the 20 of its
+`rte`, falls where the tick landed, inside the call's work where it landed
+there; and the call runs at the first line of the display rather than at
+the VBL, so its writes come later in the frame than in a program of the
+plain core.
 
 A call writes the row the call before it read, and reads the next once its
 writes are made (68k/YMXR.S), so a row's refill comes after that row's
 writes. Measured on DBA 2 over 3,000 frames,
 the call's first register write is at least 772 cycles after the VBL.
 YMX writes its fourteen registers before it decodes for the same reason.
-
-Measure from the VBL, at the tune's rate. Where the program plays from
-Timer C, a call runs inside the tick handler the timer interrupted, since
-a handler drops the level once its writes are made (SPEC.md 5.1.2), and
-the wait then keeps that handler open for as long as it runs: that timer's
-next ticks wait with it, and the tune's sound changes. A file whose clock
-tag names the VBL, which `-perf` and `-vbl` write (BINARIES.md 3.2), plays
-from it, and every call then runs outside the tick handlers.
 
 ## The program's clock
 
@@ -254,42 +239,46 @@ second, and the row lands where the frame procedure runs.
 
 YMX 0.10.1 measured its player the same way, painting the background red
 while a call runs and reading the palette writes back from a cycle-exact
-Hatari. So the two players were read by one method, on the same dumps, each
-over a `VBLS=2300` run: 2,019 calls of YMX and 2,040 of YMXR. YMX is a
-design document now, and its rows are in this document alone, measured on
-the player of its 0.10.1 release; YMXR's are of its 0.40.0 release,
-`ym/cost.sh` over the two tunes under TOS 2.06 and Hatari 2.6.1.
-`test_ymxr.py -cost` measures them again over the first 2,040 calls, under
-the operating system `TOS` names: a tick's entry and `rte` fall inside a
-call or outside it by where the tick lands, and where it lands moves with
-the operating system and the build of Hatari, so an average there reads
-within 2 cycles of the table and a single call within 64.
+Hatari. So the two players were read by one method, on the same dumps,
+each over a `VBLS=2300` run: 2,019 calls of YMX and 2,039 of YMXR. YMX's
+band began after its play's first test and ended at its yellow mark, and
+YMXR's is its play from its first instruction to its `rts`, the SNDH entry
+subtracted (The raster monitor). YMX is a design document now, and its
+rows are in this document alone, measured on the player of its 0.10.1
+release; YMXR's are of the player as it is, `ym/cost.sh` over the two
+tunes under TOS 2.06 and Hatari 2.6.1. `test_ymxr.py -cost` measures them
+again over the first 2,039 calls, under the operating system `TOS` names:
+a tick's entry and `rte` fall inside a call or outside it by where the
+tick lands, and where it lands moves with the operating system and the
+build of Hatari, so an average there reads within 2 cycles of the table
+and a single call within 64.
 
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
 | Synergy Credits | YMX 0.10.1 | 2330 | 3680 | 4716 |
-| Synergy Credits | YMXR | 1966 | 3592 | 4572 |
+| Synergy Credits | YMXR | 2033 | 3689 | 4713 |
 | Turrican - world 4-3 | YMX 0.10.1 | 1897 | 3360 | 4284 |
-| Turrican - world 4-3 | YMXR | 1585 | 3608 | 4572 |
+| Turrican - world 4-3 | YMXR | 1649 | 3665 | 4629 |
 
 These figures and the rig's are two samples: the rig counts every frame
 of the tune in 68000 cycles with no wait state, and these are the first
-2,040 calls on a machine that stalls the processor while the shifter
+2,039 calls on a machine that stalls the processor while the shifter
 fetches. Synergy Credits' costliest frame is its 5,347th, past the end of
 this run.
 
-YMXR costs a sixth less on average on Turrican - world 4-3 and a sixth less
-on Synergy Credits, and at their worst 7 per cent more on Turrican - world
-4-3 and 3 per cent less on Synergy Credits, and the figures have two
-causes. The frame procedure here tests the fourteen register columns and
-writes the ones they admit, reads the effects' columns and enters and leaves
-the call, where YMX writes its fourteen registers unconditionally, one
-`movep` each, and its whole call with no decode in it is 908, the writes
-included. Fourteen tests and a few writes cost what fourteen writes cost,
-which YMX's measurement found and its design follows; the schema adds the
-effects' columns and the entry. So YMXR's frame procedure costs less on the
-rows that set few columns, 768 on average on that tune, the rig's call there
-less its advance, against YMX's 908, and its average is the lower.
+YMXR costs an eighth less on average on Turrican - world 4-3 and an
+eighth less on Synergy Credits, and at their worst 8 per cent more on
+Turrican - world 4-3 and 3 cycles less on Synergy Credits, and the figures
+have two causes.
+The frame procedure here tests the fourteen register columns and writes
+the ones they admit, reads the effects' columns and enters and leaves the
+call, where YMX writes its fourteen registers unconditionally, one `movep`
+each, and its whole call with no decode in it is 908, the writes included.
+Fourteen tests and a few writes cost what fourteen writes cost, which
+YMX's measurement found and its design follows; the schema adds the
+effects' columns and the entry. So YMXR's frame procedure costs less on
+the rows that set few columns, 768 on average on that tune, the rig's call
+there less its advance, against YMX's 908, and its average is the lower.
 
 The refill is the second cause. YMXR refills fifteen units of two bytes on
 the turns that refill a live column, seventeen in thirty on Turrican -
@@ -303,11 +292,11 @@ smaller of the two, twelve units against fifteen. A refill parses at most
 one operation a unit, so its unit count bounds the parse: YMX's worst frame
 parses twelve operations of twelve, and Turrican - world 4-3's heaviest
 refill here fourteen of fifteen. On Synergy Credits the run ends before
-YMXR's costliest frame, so its 4,572 at most is not that frame, which the
+YMXR's costliest frame, so its 4,713 at most is not that frame, which the
 rig counts at 5,072. Both players pad this tune to unit 2, YMX by
 duplicating a frame and YMXR by an unset row (SPEC.md 6, rule 6). At `-k1`
 YMXR packs it at unit 1: the refill is thirty units, and a run of the same
-length reads 5,600 at most.
+length reads 5,749 at most.
 
 YMX alone writes its register columns unconditionally, dense, with the
 effects behind one bit. Counted by the rig against the player as it is,
@@ -768,9 +757,9 @@ value, a period 32,768 more than the row's, which the kit's `envelope`
 tune does on its first source's last two rows, 800 and then 33,696, its
 928 with the marker.
 
-The player is 14,356 bytes, 1,224 of them the counted shapes' twelve
+The player is 14,370 bytes, 1,224 of them the counted shapes' twelve
 instances, four each of one, two and three columns. Where a tick reads an
-absolute address, 14,014 bytes and 1,320, instances of 110 bytes against
+absolute address, 14,028 bytes and 1,320, instances of 110 bytes against
 the marked shape's 102 for two columns.
 
 ## A tick of a target of a sync
@@ -879,8 +868,9 @@ second, 1,440 cycles a frame. A handler of two columns saves twice that a
 tick and one of three three times, since each column is a read and a step;
 the counted handler saves the same 12 as the general one.
 
-The raster monitor's bar is longer on this build by the same 12 cycles a
-column of a tick (The cycles of a tick on the ST).
+The bar column counts a tick at the cycles of the player as it is (SPEC.md
+1.13.3), so on this build the ticks need 12 cycles a column of a tick
+more than the bar shows.
 
 A start writes the place it patches behind level 7, so that a tick reads
 a handler once it is made, and in the player as it is the arithmetic
@@ -894,7 +884,7 @@ reports -1 for one further off (BINARIES.md 1.5), and the layouts put a
 tune's DTX1 tables before its image and a set's subtunes before the
 images, so the rows of the tune a host loads are beside the player at any
 length of image. A host that places them further off assembles this build,
-which is 14,014 bytes against 14,356. Two figures move against each other:
+which is 14,028 bytes against 14,370. Two figures move against each other:
 a place is a word where it was a long, which shortens a timer's handlers
 by 48 bytes, and a start does the arithmetic that turns a row's address
 into a displacement, 38 bytes more of the timer's frame code. The init and
@@ -1039,15 +1029,15 @@ target, source or control column through a test of the pending start,
 about 50 cycles a start and 22 a stop or a retune.
 
 The second bank, the installers, the stubs and the stop's write-back make
-the player 19,318 bytes against 14,356, and 19,156 against 14,014 where a
+the player 19,332 bytes against 14,370, and 19,170 against 14,028 where a
 tick reads an absolute address. Each handler gains a stub: an instance of
 the wide handler is 106 bytes against 102, and of the marked shape of two
 columns 98 against 94.
 
-The lookup in, `YMXR_MAP=1`, makes the player 33,522 bytes against 14,356,
-and 32,970 against 14,014 where a tick reads an absolute address. With the
-deferred start in as well, 46,520 against 19,318, and 45,958 against
-19,156.
+The lookup in, `YMXR_MAP=1`, makes the player 33,546 bytes against 14,370,
+and 32,994 against 14,028 where a tick reads an absolute address. With the
+deferred start in as well, 46,544 against 19,332, and 45,982 against
+19,170.
 
 ## A cut
 
@@ -1148,18 +1138,18 @@ which starts four sources: 9,772 cycles, four through a transformation,
 two of them under a cut, and 9,562, four of two and three columns under a
 cut.
 
-The player with the lookup in is 33,522 bytes against 21,966 in release
-0.15.0, before the cut, and 32,970 against 23,256 where a tick reads an
-absolute address; with the deferred start in as well, 46,520 against
-35,908, and 45,958 against 37,954. Of the 11,556 bytes it is longer than in
+The player with the lookup in is 33,546 bytes against 21,966 in release
+0.15.0, before the cut, and 32,994 against 23,256 where a tick reads an
+absolute address; with the deferred start in as well, 46,544 against
+35,908, and 45,982 against 37,954. Of the 11,580 bytes it is longer than in
 that release, 3,264 are the cut's blocks, which a link leaves out of the
 player of a song that cuts no source (LINKER.md): 2,744 of routines and
 130 of each effect's frame code. With the deferred start in, the blocks
-are 3,740 of the 10,612. The blocks of copy from frame, which a link keeps
+are 3,740 of the 10,636. The blocks of copy from frame, which a link keeps
 only for a song that copies from frame, are 2,816 bytes of the rest, and
 2,926 with the deferred start in (Copy from frame). The blocks of the sync
 and of the handler of its targets, which a link keeps only for a song that
-syncs a voice, are 5,506 bytes, and 5,804 with the deferred start in
+syncs a voice, are 5,520 bytes, and 5,818 with the deferred start in
 (LINKER.md). The blocks of the claim list, which a link keeps only for a
 song with a claim list, are 1,460 bytes, and 1,532 with the deferred start
 in.

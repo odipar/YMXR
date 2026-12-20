@@ -37,28 +37,6 @@ YMXR_init:
                 adda.l  TF_IMAGE(a0),a2
                 move.l  a2,WS_IMAGE(a6)
                 move.b  TF_EFFECTS(a0),WS_EFFECTS(a6)
-                .if     YMXR_PERF
-; A frame's length in eighths of an MFP cycle (load.S): 8 times MFP_CLOCK
-; over the tune's rate, a long over a word in two divisions, the low word
-; of the first 0.
-                move.w  TF_RATE(a0),d1
-                move.l  #(8*MFP_CLOCK)>>16,d2
-                divu    d1,d2
-                move.w  d2,WS_LOADF(a6)
-                clr.w   d2
-                divu    d1,d2
-                move.w  d2,WS_LOADF+2(a6)
-                .if     ((8*MFP_CLOCK)&$FFFF)<>0
-                .error  "8 times MFP_CLOCK has a low word"
-                .endif
-; The claims, which the load reads: bit i where the player has the timer
-; of effect i, the tune's effects. Where a link keeps the claims block,
-; the block clears them and sets them again from the claim list
-; (claims_2, claims_7).
-                moveq   #15,d1
-                and.b   WS_EFFECTS(a6),d1
-                move.b  d1,WS_CLAIM+CL_CLAIMS(a6)
-                .endif
                 .if     YMXR_DEFER=0
                 btst    #4,WS_EFFECTS(a6)       ; a tune that defers a start
                 bne     .bad6                   ; needs a core with them
@@ -1130,7 +1108,10 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 btst    #6,TF_SYNC(a1)                  ; a tune of version
                 beq.s   .groups                         ; 15 (SPEC.md 1.12.2)
                 subq.w  #3,d4
-.groups:        cmp.w   d4,d0                   ; a column at or past those,
+.groups:        btst    #4,TF_SYNC(a1)                  ; and the bar column,
+                beq.s   .barred                         ; the last (SPEC.md
+                subq.w  #1,d4                           ; 1.13)
+.barred:        cmp.w   d4,d0                   ; a column at or past those,
                 bcs.s   .in                     ; a mapping column of a
                 move.w  #$8000,d0               ; version 9 tune: the
                 bra.s   .put                    ; constant 0

@@ -456,13 +456,10 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 ; monitor in each entry has its cycles before it and marks first.
                 .macro  CXH     name,eoi,eoir,colour
                 .if     YMXR_PERF
-                COST    COST_ONE+(2*COST_COPY)
 \{name}_e3:     MARK    \colour
                 bra.s   \{name}_w3
-                COST    COST_ONE+COST_COPY
 \{name}_e2:     MARK    \colour
                 bra.s   \{name}_w2
-                COST    COST_ONE
 \{name}_e1:     MARK    \colour
                 bra.s   \{name}_w1
                 .endif
