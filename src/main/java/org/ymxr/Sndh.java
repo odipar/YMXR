@@ -174,11 +174,6 @@ final class Sndh {
      *  frame's start: {@code FX_NEAR}. */
     static final int SLOT_NEAR = 48;
 
-    /** S's term on a core with the raster monitor, the ticks of the frame,
-     *  a word an effect: {@code LOAD_BS}, which the core's {@code SB_FRAME}
-     *  and {@code SB_END} have in them. */
-    static final int SLOT_MONITOR = 8;
-
     /** An effect's longest path on the buffered cores without the lookup
      *  and without the deferred start, either ticks. */
     private static final int[] LONGEST = {86, 86, 86, 86, 86, 86, 86, 86,
@@ -236,8 +231,7 @@ final class Sndh {
      * bits 7 and 5 of {@code sync}, its byte 10, are set; {@link
      * #SLOT_COPY} where bit 7 of {@code effects} is set on a core with the
      * lookup; {@link #SLOT_NEAR} where {@code g} is other than 0; {@link
-     * #SLOT_END} where the sum is less; and {@link #SLOT_MONITOR} on a core
-     * with the raster monitor.
+     * #SLOT_END} where the sum is less.
      */
     static int slot(int flags, int effects, int sync, int g) {
         int i = (effects >> 4 & 7) + ((sync & 0x80) != 0 ? 8 : 0);
@@ -254,7 +248,7 @@ final class Sndh {
         if (g != 0) {
             bytes += SLOT_NEAR;
         }
-        return Math.max(bytes, SLOT_END) + ((flags & CORE_MONITOR) != 0 ? SLOT_MONITOR : 0);
+        return Math.max(bytes, SLOT_END);
     }
 
     /** S of subtune {@code subtune}, from 0, of the file whose buffered
@@ -469,10 +463,6 @@ final class Sndh {
         }
         checkVbl(options.asked(), n, rates[0], mixed);
         if (n > 1 && (mixed || rates[0] != 50)) {
-            if (options.monitor()) {
-                throw new IllegalArgumentException("-perf requires every subtune in a set"
-                        + " to play at 50 Hz");
-            }
             if ((claimed & TIMER_C) != 0) {
                 throw new IllegalArgumentException("a set with a non-50 Hz subtune needs Timer C"
                         + " for playback and a subtune claims it for an effect");
@@ -768,15 +758,6 @@ final class Sndh {
         return claimed;
     }
 
-    /** The clock the tag block names: the one asked for, and the VBL
-     *  where the raster monitor is in and the caller leaves the clock to
-     *  the tool, since the monitor paints one frame of calls and reads
-     *  against the raster where the tick comes from the VBL. */
-    static Asked asked(Options options) {
-        return options.asked() == Asked.CHOSEN && options.monitor()
-                ? Asked.VBL : options.asked();
-    }
-
     /** The FLAG tag's text: '~', a letter for each timer claimed, a to d,
      *  and y for the YM2149. */
     static String flag(int claimed) {
@@ -816,9 +797,7 @@ final class Sndh {
      * word a subtune, the name's offset from the tag's first byte, then
      * the names each ended by a zero byte, a pad to an even length, TIME
      * with a word a subtune, and HDNS. The '##' count is before FRMS,
-     * the names and TIME, since a reader sizes each by it. The raster
-     * monitor paints one frame of calls (performance.md), so a core with
-     * it in names the VBL as the clock.
+     * the names and TIME, since a reader sizes each by it.
      */
     static byte[] tags(Options options, int rate, int n, int[] frames, int claimed) {
         return tags(options, rate, n, frames, claimed, null);
@@ -835,7 +814,7 @@ final class Sndh {
         }
         tag(out, "CONV", clean(options.conv()));
         tag(out, String.format(Locale.ROOT, "##%02d", n), "");
-        Asked clock = rates == null ? asked(options) : Asked.TIMER_C;
+        Asked clock = rates == null ? options.asked() : Asked.TIMER_C;
         tag(out, clock(claimed, rate, clock), "");
         tag(out, "FLAG", flag(claimed));
         pad(out);
@@ -1074,6 +1053,16 @@ final class Sndh {
         return flag.startsWith(RESTORE);
     }
 
+    /** The flag of the rasters of the ticks: the core with the raster
+     *  monitor in. */
+    static final String RASTER = "-raster";
+
+    /** Whether {@code flag} is {@code -rROWS}: a flag that begins with
+     *  {@code -r}, other than {@code -restoreG} and {@link #RASTER}. */
+    static boolean countsRows(String flag) {
+        return flag.startsWith("-r") && !restores(flag) && !flag.equals(RASTER);
+    }
+
     /** The fill the flags name: {@code -lazy}, and {@code -restoreG} with
      *  its gap, {@link Claims.Fill#GAP} frames where G is absent. */
     static Claims.Fill fill(Tool tool, List<String> flags) {
@@ -1118,12 +1107,12 @@ final class Sndh {
      * {@code -tTITLE} names another, and the CONV tag's text is
      * {@link #CONVERTER} unless {@code -wWRITER} names another.
      * {@code -lean} puts the core whose ticks neither drop the interrupt
-     * level nor write an end of interrupt under the tunes, {@code -perf}
-     * puts the core with the raster monitor in there, for reading a run,
-     * and {@code -pcrel} the core whose ticks read a row through the
-     * program counter (BINARIES.md 5.5). The three are one switch each,
-     * and any two together select the core that is both, so
-     * {@code -perf -lean} reads what a lean run costs. The core is linked
+     * level nor write an end of interrupt under the tunes,
+     * {@code -raster} puts the core with the raster monitor in there, for
+     * reading a run, and {@code -pcrel} the core whose ticks read a row
+     * through the program counter (BINARIES.md 5.5). The three are one
+     * switch each, and any two together select the core that is both, so
+     * {@code -raster -lean} marks the ticks of a lean run. The core is linked
      * for the subtunes by default (doc/LINKER.md). {@code -carried} writes
      * the full core selected by the switches. {@code -lazy} claims each
      * implicit timer at the first row that runs its effect, and
@@ -1172,7 +1161,7 @@ final class Sndh {
         Asked asked = Ymxs.asked(tool, flags);
         Ticks ticks = Ticks.CHOSEN;
         for (String flag : flags) {
-            if (flag.equals("-perf")) {
+            if (flag.equals(RASTER)) {
                 monitor = true;
             } else if (flag.equals("-lean")) {
                 lean = true;
@@ -1336,7 +1325,7 @@ final class Sndh {
         }
         List<String> switches = new ArrayList<>();
         if (monitor) {
-            switches.add("-perf, the raster monitor in");
+            switches.add("-raster, the raster monitor in");
         }
         if (lean) {
             switches.add("-lean, ticks that neither drop the interrupt level nor write"

@@ -110,8 +110,8 @@ the second copy of steps 6 and 7:
 
 The floor of the plain core is 1,354 bytes, and 1,484 with the second
 copy of steps 6 and 7. The floor of the core with the deferred start in
-is 2,160 bytes, of the core with the lookup in 2,498, and of the core
-with the lookup and the deferred start in 3,768.
+is 2,160 bytes, of the core with the lookup in 2,508, and of the core
+with the lookup and the deferred start in 3,778.
 
 ## The cores with the lookup
 
@@ -122,7 +122,7 @@ value: the start through a transformation, the remap, the page routines,
 init's fill of the pages and the routines of the lookup kinds' loops.
 The block is 2,710 bytes of the core with the lookup in and 3,034 of the
 core with the deferred start in as well, and a song that cuts a source
-alone leaves it out: `cut.ymxr` links 7,298 bytes, against 10,008 with
+alone leaves it out: `cut.ymxr` links 7,308 bytes, against 10,018 with
 the block. The table of the kinds' descriptors, `ymxr_kindof` and
 `ymxr_runrow` stay in the floor, as a start and a recut under a cut read
 them.

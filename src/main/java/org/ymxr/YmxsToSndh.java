@@ -17,9 +17,10 @@ import org.ymxs.tool.Tool;
  * others, the writer the CONV tag's text, and a tune's title names its
  * subtune where the multi has several.
  *
- * <p>{@code -perf} selects the core with the raster monitor in and
+ * <p>{@code -raster} selects the core with the raster monitor in and
  * {@code -lean} the core whose ticks neither drop the interrupt level nor
- * write an end of interrupt (doc/performance.md). {@code -lazy} claims
+ * write an end of interrupt (doc/performance.md), and {@code -perf} writes
+ * the bar column of each subtune (SPEC.md 1.13). {@code -lazy} claims
  * each implicit timer at the first row that runs its effect, and
  * {@code -restoreG} restores it at each Stop followed by G frames or more
  * before its effect runs again (doc/claims.md 4.3). The core is linked
@@ -79,7 +80,7 @@ public final class YmxsToSndh {
                 composer = flag.substring(2);
             } else if (flag.startsWith("-w")) {
                 writer = flag.substring(2);
-            } else if (flag.equals("-perf")) {
+            } else if (flag.equals(Sndh.RASTER)) {
                 monitor = true;
             } else if (flag.equals("-lean")) {
                 lean = true;

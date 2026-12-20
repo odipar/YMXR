@@ -456,13 +456,18 @@ wraps and stops. Keep the cycle counts in the raster build.
 **After 0.40.0.** Fixed. The ticks count no cycles. The play call computes
 the load of the frame ahead from each running timer's rate and the cycles
 of a tick of its handler, which each handler of the raster build has in
-the word before it, and draws the bar from that
-([load.S](../68k/player/load.S)). The 12 ticks of a frame need 2,208,
-2,976 and 3,744 cycles, and the bars in Hatari are 2,216, 2,952 and 3,688
-cycles where no tick comes in the bar, and 2,293, 3,081 and 3,869 on
-average over 1,240 frames. `test_ymxr.py -onlybars` compares the bar with
-the ticks of 18 tunes, and the word before each handler with the cycles
-of its ticks.
+the word before it, and draws the bar from that (`load.S`). The 12 ticks
+of a frame need 2,208, 2,976 and 3,744 cycles, and the bars in Hatari are
+2,216, 2,952 and 3,688 cycles where no tick comes in the bar, and 2,293,
+3,081 and 3,869 on average over 1,240 frames. `test_ymxr.py -onlybars`
+compares the bar with the ticks of 18 tunes, and the word before each
+handler with the cycles of its ticks.
+
+**After 0.41.1.** The tune file's bar column replaces that computation
+(SPEC.md 1.13): the writer counts the ticks of each frame under `-perf`,
+and the program of `ymxr-prg -perf` draws the bar from the column
+(BINARIES.md 4.12). The player marks the ticks alone, and `load.S` is
+deleted.
 
 To reproduce, use a looping 128-row waveform with Timer A at divisor
 64 and count 64. Use `setR8`, `setToneA` and `setVoiceA` in separate

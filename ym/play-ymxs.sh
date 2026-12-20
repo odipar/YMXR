@@ -39,9 +39,11 @@
 #
 # The core the file uses, the plain one by default:
 #
-#   -perf      the core with the raster monitor in, so the run paints
-#              what each call costs (performance.md, Measure)
-#              With a set, every subtune must be at 50 Hz.
+#   -raster    the core with the raster monitor in, so the run marks
+#              each tick (performance.md, Measure)
+#   -perf      the bar column, and each play call painted red and the
+#              cycles of its ticks yellow after it (BINARIES.md 4.12);
+#              every subtune at 50 Hz, played from the VBL
 #   -vbl       VBL playback. Every subtune in a set must be at 50 Hz.
 #   -tc        Timer C playback, where the tunes leave the timer free.
 #   -lean      the core whose ticks neither drop the interrupt level nor
@@ -67,7 +69,7 @@
 #
 # Examples:
 #   ym/play-ymxs.sh tune.ymxs
-#   bin/ym-to-ymxs < tune.ym | ym/play-ymxs.sh -perf
+#   bin/ym-to-ymxs < tune.ym | ym/play-ymxs.sh -perf -raster
 #   ym/play-ymxs.sh -v2000 tune.ymxs run.wav
 #
 set -e
@@ -88,6 +90,7 @@ while [ "$left" -gt 0 ]; do
         -h|-help|--help) help=1 ;;
         -vbl|-tc) set -- "$@" "$arg" ;;
         -v*) vbls=${arg#-v} ;;
+        -raster) set -- "$@" "$arg" ;;
         -r*) rows=$arg ;;
         -silent) silent=$arg ;;
         -k*|-m*|-copies*|-t*|-c*|-perf|-lean|-pcrel|-abs|-carried|-link) set -- "$@" "$arg" ;;

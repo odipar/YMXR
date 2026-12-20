@@ -10,7 +10,7 @@ flags:
   -tTITLE     the title; the first tune's name by default
   -cCOMPOSER  the composer
   -wWRITER    the converter
-  -perf       the core with the raster monitor in
+  -raster     the core whose ticks mark the background
   -lean       the core whose ticks omit the level drop and the end of
               interrupt
   -pcrel      the core whose ticks read a row through the program counter

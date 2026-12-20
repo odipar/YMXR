@@ -1,8 +1,8 @@
 #!/bin/sh
-# The play call's cost, measured: a program with the raster monitor's
-# core for each tune, run under a cycle-exact Hatari tracing the
-# background's palette writes, and every call's span read back.
-# doc/performance.md has the figures this produced and the method.
+# The play call's cost, measured: a program of ymxr-prg -perf with the
+# core of the raster monitor for each tune, run under a cycle-exact Hatari
+# tracing the background's palette writes, and every call's span read
+# back. doc/performance.md has the figures this produced and the method.
 #
 #   ym/cost.sh [-lean] [-silent] tune.ymxr [more.ymxr ...]
 #   VBLS=3000 ym/cost.sh tune.ymxr        # a longer run
@@ -11,7 +11,7 @@
 # write an end of interrupt, so what comes back is that core's
 # cost against the plain one's (BINARIES.md, performance.md).
 #
-# performance.md's figures are a VBLS=2300 run, which plays 2,040 calls.
+# performance.md's figures are a VBLS=2300 run, which plays 2,039 calls.
 # Hatari boots with fast boot: TOS 2.06 then skips its test of the memory,
 # which with fast boot off in the emulator's configuration leaves no call
 # in such a run. Both floppy drives are off, as in test_ymxr.py -cost: with
@@ -42,9 +42,9 @@ for tune in "$@"; do
         /*) path=$tune ;;
         *) path=$(pwd)/$tune ;;
     esac
-    "$here/bin/ymxr-sndh" -carried -perf $lean $silent -t"$(basename "$tune" .ymxr)" \
+    "$here/bin/ymxr-sndh" -carried -raster $lean $silent -t"$(basename "$tune" .ymxr)" \
         < "$path" > "$work/COST.SND"
-    "$here/bin/ymxr-prg" $silent < "$work/COST.SND" > "$work/COST.PRG"
+    "$here/bin/ymxr-prg" -perf $silent < "$work/COST.SND" > "$work/COST.PRG"
     (cd "$work" && SDL_VIDEODRIVER=${SDL_VIDEODRIVER:-dummy} \
         SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-dummy} "$HATARI" --tos "$TOS" \
         --machine st --cpuclock 8 --cpu-exact on --compatible on \

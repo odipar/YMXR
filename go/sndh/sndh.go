@@ -152,17 +152,14 @@ func G(bytes []byte, core, subtune int) int {
 // where the subtune has a claim list; SlotCopy, FX_COPY, the writes of
 // copy from frame, where the subtune copies from frame on a core with the
 // lookup; SlotNear, FX_NEAR, the tests of the events near a frame's start,
-// where G is other than 0; and SlotMonitor, LOAD_BS, the ticks of the
-// frame, a word an effect, on a core with the raster monitor, whose
-// SB_FRAME and SB_END have it in them.
+// where G is other than 0.
 const (
-	SlotFrame   = 40
-	SlotEnd     = 42
-	SlotSync    = 78
-	SlotClaims  = 52
-	SlotCopy    = 244
-	SlotNear    = 48
-	SlotMonitor = 8
+	SlotFrame  = 40
+	SlotEnd    = 42
+	SlotSync   = 78
+	SlotClaims = 52
+	SlotCopy   = 244
+	SlotNear   = 48
 )
 
 // An effect's longest path on the buffered cores without the lookup, then
@@ -208,8 +205,8 @@ func Longest(flags int) [16]int {
 // path (Longest) for each effect the subtune runs, bits 0 to 3 of effects,
 // the bound tune's byte 8; SlotSync and SlotClaims where bits 7 and 5 of
 // sync, its byte 10, are set; SlotCopy where bit 7 of effects is set on a
-// core with the lookup; SlotNear where g is other than 0; SlotEnd where
-// the sum is less; and SlotMonitor on a core with the raster monitor.
+// core with the lookup; SlotNear where g is other than 0; and SlotEnd
+// where the sum is less.
 func Slot(flags, effects, sync, g int) int {
 	i := effects >> 4 & 7
 	if sync&0x80 != 0 {
@@ -228,11 +225,7 @@ func Slot(flags, effects, sync, g int) int {
 	if g != 0 {
 		size += SlotNear
 	}
-	size = max(size, SlotEnd)
-	if flags&coreMonitor != 0 {
-		size += SlotMonitor
-	}
-	return size
+	return max(size, SlotEnd)
 }
 
 // SlotOf is S of subtune subtune, from 0, of the file whose buffered core
@@ -403,9 +396,6 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		return nil, err
 	}
 	if n > 1 && (mixed || rates[0] != 50) {
-		if options.Monitor {
-			return nil, errors.New("-perf requires every subtune in a set to play at 50 Hz")
-		}
 		if claimed&TimerC != 0 {
 			return nil, errors.New("a set with a non-50 Hz subtune needs Timer C" +
 				" for playback and a subtune claims it for an effect")
@@ -679,17 +669,6 @@ func Clock(claimed, rate int, asked Asked) (string, error) {
 	return ClockTimerC + fmt.Sprintf("%d", rate), nil
 }
 
-// AskedOf is the clock the tag block names: the one asked for, and the
-// VBL where the raster monitor is in and the caller leaves the clock to
-// the tool, since the monitor paints one frame of calls and reads
-// against the raster where the tick comes from the VBL.
-func AskedOf(options Options) Asked {
-	if options.Asked == AskedChosen && options.Monitor {
-		return AskedVBL
-	}
-	return options.Asked
-}
-
 const (
 	clockMagic   = 0x594D5843 // YMXC
 	clockMagicAt = 12
@@ -757,9 +736,7 @@ func Conv(options Options) string {
 // subtune, the name's offset from the tag's first byte, then the names
 // each ended by a zero byte, a pad to an even length, TIME with a word a
 // subtune, and HDNS. The '##' count is before FRMS, the names and
-// TIME, since a reader sizes each by it. The raster monitor paints one
-// frame of calls (performance.md), so a core with it in names the VBL as
-// the clock.
+// TIME, since a reader sizes each by it.
 func Tags(options Options, rate, n int, frames []int, claimed int) ([]byte, error) {
 	return tagsOf(options, rate, n, frames, claimed, nil)
 }
@@ -773,7 +750,7 @@ func tagsOf(options Options, rate, n int, frames []int, claimed int, rates []int
 	}
 	tag(&out, "CONV", Clean(Conv(options)))
 	tag(&out, fmt.Sprintf("##%02d", n), "")
-	asked := AskedOf(options)
+	asked := options.Asked
 	if rates != nil {
 		asked = AskedTimerC
 	}

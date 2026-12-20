@@ -22,10 +22,13 @@ flags:
               at most 6 calls open at once; -copies is ignored
   -capT       under -dtx4 and -dtx5, T tokens at most a refill of P rows
               reads; no cap by default, and ignored under -dtx3
+  -perf       the bar column, and each play call painted red and the
+              cycles of its ticks yellow after it; plays from the VBL at
+              50 Hz
   -tTITLE     the title; the first tune's by default
   -cCOMPOSER  the composer; the first tune's by default
   -wWRITER    the converter; the first tune's writer by default
-  -perf       the core with the raster monitor in
+  -raster     the core whose ticks mark the background
   -lean       the core whose ticks omit the level drop and the end of
               interrupt
   -pcrel      the core whose ticks read a row through the program counter

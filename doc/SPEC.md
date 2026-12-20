@@ -18,10 +18,11 @@ version 10 and in version 11 for a tune that maps none; and columns 0 to
 30 bytes and 4 more for each of the mapping and the cut columns the tune
 uses, and in version 15 3 more, the sync length columns (3.3.5); a row of
 version 16 is one of version 13, or of version 15 where the header marks
-the sync length columns (3.3.5). YMXS, SPEC.md 2 to 6 define what each
-register reaches, what a target, a source and a rate are, what a frame and
-a tick do with them, and the rules of the structure; this document defines
-the encoding of each and cites the rest.
+the sync length columns, and 1 byte more where the header marks the bar
+column (1.13, 3.3.5). YMXS, SPEC.md 2 to 6 define what each register
+reaches, what a target, a source and a rate are, what a frame and a tick
+do with them, and the rules of the structure; this document defines the
+encoding of each and cites the rest.
 
 **Conventions.** A clause is cited by number, 4.3 or 1.1.2, and a step
 within one as 4.3 step 2; a rule of section 6 as rule 1 and a condition
@@ -84,10 +85,11 @@ mappings of the four effects, effect i's at column 30 + i (1.10); in
 version 11, the mapping columns at 30 to 33 where the tune maps a value,
 and after them the cuts of the four effects, effect i's at column 30 + i,
 or 34 + i after the mapping columns (1.11); in versions 12 to 15 the same
-groups where the tune uses them; and in version 15 the sync length columns
-of the three voices after them (1.12.2, 3.3.5). A writer writes 0 to a bit
-this section leaves unassigned, a player leaves it unread, and a later
-version assigns it (R6.2, section 8).
+groups where the tune uses them; in version 15 the sync length columns of
+the three voices after them (1.12.2, 3.3.5); and in version 16 the bar
+column after every other column, where the header marks it (1.13). A
+writer writes 0 to a bit this section leaves unassigned, a player leaves
+it unread, and a later version assigns it (R6.2, section 8).
 
 | column | what it reaches |
 |---|---|
@@ -120,17 +122,18 @@ version assigns it (R6.2, section 8).
 | 38 | voice A sync length, in version 15 where the tune maps a value and cuts a source, and at 30 or 34 where it uses fewer of those groups (1.12.2) |
 | 39 | voice B sync length |
 | 40 | voice C sync length |
+| C - 1 | the bar, in version 16 where bit 13 of the word at 10 is 1, C the table's column count (1.13) |
 
 ### 1.1 The set bit
 
-**1.1.1** Every column other than the nine of 1.1.2 and the sync length
-columns of 1.12.2 has a set bit, bit 7 (R3.6). Where it is 1 the row sets
-the column, and a player reads bits 6 to 0 as the column's clause defines.
-Where it is 0 the row leaves the column unset, and a player leaves bits 6
-to 0 unread, other than a bit 1.1.2 or 1.12 has a player read on every
-row, which 1.1.4 reads; a writer may write any value to those bits, other
-than a bit 1.1.2 assigns and a bit this section leaves unassigned. A row
-may set a column to the value the register already has.
+**1.1.1** Every column other than the nine of 1.1.2, the sync length
+columns of 1.12.2 and the bar column of 1.13 has a set bit, bit 7 (R3.6).
+Where it is 1 the row sets the column, and a player reads bits 6 to 0 as
+the column's clause defines. Where it is 0 the row leaves the column unset,
+and a player leaves bits 6 to 0 unread, other than a bit 1.1.2 or 1.12 has
+a player read on every row, which 1.1.4 reads; a writer may write any value
+to those bits, other than a bit 1.1.2 assigns and a bit this section leaves
+unassigned. A row may set a column to the value the register already has.
 
 **1.1.2** Nine columns fill their byte with their value: 0, 2, 4, 11, 12,
 17, 21, 25 and 29. Each reserves the value 0 for a row that leaves it
@@ -520,6 +523,30 @@ after write 1 flips the square n times there too, other than at a count
 of 0 at write 1, where it flips the square n - 1 times at 0.266n% of the
 phases.
 
+### 1.13 The bar
+
+**1.13.1** In version 16 where bit 13 of the word at 10 is 1 (3.3), the
+last column of the table, C - 1, is the *bar column*. A player skips it,
+and a record leaves it out (7.1); a host reads it to draw the cycles of the
+ticks of each frame (BINARIES.md 4.12).
+
+**1.13.2** The rows of the table are in groups of 4 from the first row,
+the last group the 1 to 4 rows that remain, and each row of a group has
+the group's value V. V is 0 where the frames of the group's rows run no
+tick, and otherwise 1 + M / 1,024, rounded down and at most 255, M the
+most cycles of a 68000 at 8,021,247 Hz that the ticks of one of those
+frames run. A V of 1 to 254 is at least (V - 1) x 1,024 cycles and less
+than V x 1,024, and a host draws V as 2V scanlines of 512 cycles.
+
+**1.13.3** A writer counts M over 3,000 frames, or over the first pass
+and one pass of the loop where those are more (4.5): a frame of a 50 Hz
+tune 49,100 and 15,729 / 65,536 MFP cycles, a frame of the PAL VBL
+(BINARIES.md 4.11), and a frame of another rate 2,457,600 MFP cycles over
+the rate. It counts each tick at the cycles of the handler of its target
+and source in a player that reads a row through a displacement
+(BINARIES.md 5.5). Where a row starts a source or selects a cut outside
+the file, V is 0 in every row.
+
 ---
 
 ## 2. The maps
@@ -791,7 +818,7 @@ of the marker's column as the row has it (5.1 step 3).
 | 6 | 2 | the frame rate, frames a second, 1 to 65,535 |
 | 8 | 1 | the effects used: bit i, 0 to 3, is 1 where a row starts effect i; bit 4 is 1 where a row defers a start (4.8); bit 5 is 1 in version 10, 1 in versions 11 to 13 where a row maps a value, and 0 otherwise (1.10); bit 6 is 1 in version 11, 1 in versions 12 and 13 where a row cuts a source, and 0 otherwise (1.11); bit 7 is 1 in version 12, 1 in version 13 where a row starts copy from frame, and 0 otherwise (3.1.7) |
 | 9 | 1 | S, the source count, 0 to 127 |
-| 10 | 2 | the offset of the name, or 0 for a tune with an empty name; in version 16 the offset is bits 13 to 0, bit 15 is 1 where the tune syncs a voice (1.12) and bit 14 is 1 where the table has the sync length columns (1.12.2), each 0 otherwise |
+| 10 | 2 | the offset of the name, or 0 for a tune with an empty name; in version 16 the offset is bits 12 to 0, bit 15 is 1 where the tune syncs a voice (1.12), bit 14 is 1 where the table has the sync length columns (1.12.2) and bit 13 is 1 where it has the bar column (1.13), each 0 otherwise |
 | 12 | 4 | the offset of the table, DTX3, DTX4 or DTX5 (3.3.3) |
 | 16 | 4 | in version 10, and in versions 11 to 13 where bit 5 of the effects used is 1, O, the offset of the transformation index (3.4); 0 in versions 11 to 13 where bit 5 is 0 |
 | 20 | 4 | in version 11, and in versions 12 and 13 where bit 6 of the effects used is 1, Q, the offset of the cut index (3.5); 0 in versions 12 and 13 where bit 6 is 0 |
@@ -820,7 +847,7 @@ with a reader of its variant into the bound tune a player reads
 **3.3.2** The name is for display. A writer drops each character below
 space, drops leading and trailing spaces, cuts the UTF-8 at a character
 boundary to at most 255 bytes, and writes the word at 10 as 0 for a name
-left empty. A reader reads an empty name where the word at 10, bits 13 to
+left empty. A reader reads an empty name where the word at 10, bits 12 to
 0 of it in version 16, is 0 or at or past the file's end, and otherwise
 the bytes from the word's offset to the first zero byte or the file's end.
 
@@ -828,7 +855,8 @@ the bytes from the word's offset to the first zero byte or the file's end.
 (DTX, SPEC.md 1, 2.4 to 2.6), header and payload: R rows, 1 upward, C =
 30, 34 in version 10, 34 or 38 in version 11, 30, 34 or 38 in versions 12
 to 14, 33, 37 or 41 in version 15, and in version 16 the C of version 13,
-or of version 15 where bit 14 of the word at 10 is 1 (3.3.5), W = 1, RR
+or of version 15 where bit 14 of the word at 10 is 1, and 1 more where
+bit 13 is 1 (1.13, 3.3.5), W = 1, RR
 the repeat row or R for a tune that plays once. A constant column is its
 value in the payload, and a reader unpacks each live column at the
 payload's unit k, 1, 2 or 4: under DTX3 an ST4 stream, with copies where
@@ -872,15 +900,15 @@ bytes, C a column count, K the column count of the version, 30, 34 in
 version 10, in version 11 34 where bit 5 of the effects used is 0 and 38
 where it is 1, in versions 12 to 14 30 and 4 more for each of bits 5 and 6
 that is 1, in version 15 33 and 4 more for each, and in version 16 that of
-version 13, or of version 15 where bit 14 of the word at 10 is 1, and W a
-width. A reader reads the transformation index in version 10 and in
-versions 11 to 13 where bit 5 is 1, and the cut index in version 11 and in
-versions 12 to 15 where bit 6 is 1. The offset at 12, each offset of 3.4,
-the offset at 20 in versions 11 to 13, G and L, and in version 16 P and
-the row of each entry are read as a number 0 to 4,294,967,295. The record
-of such a file is empty (7.4), and a reader that reports a condition reads
-no further field. A name offset other than I + 4S is a field a reader
-follows (3.3.2).
+version 13, or of version 15 where bit 14 of the word at 10 is 1, and 1
+more where bit 13 is 1, and W a width. A reader reads the transformation
+index in version 10 and in versions 11 to 13 where bit 5 is 1, and the cut
+index in version 11 and in versions 12 to 15 where bit 6 is 1. The offset
+at 12, each offset of 3.4, the offset at 20 in versions 11 to 13, G and L,
+and in version 16 P and the row of each entry are read as a number 0 to
+4,294,967,295. The record of such a file is empty (7.4), and a reader that
+reports a condition reads no further field. A name offset other than I +
+4S is a field a reader follows (3.3.2).
 
 | condition | reported as |
 |---|---|
@@ -927,59 +955,60 @@ follows (3.3.2).
 | source N has C other than 1, 2 or 3, or W other than 1 (3.1.3) | `source N is C columns of W bytes, and a source is one, two or three columns of one (SPEC.md 3.1)` |
 
 **3.3.5** The version. A writer writes version 16 where the tune's claim
-list has an entry or a claim at init (3.6); otherwise version 15 where a
-row has a sync length above 1 (1.12.2); otherwise version 13 where a row
-syncs a voice (1.12); otherwise version 12 where a row starts copy from
-frame (3.1.7); otherwise version 11 where a row sets a cut column to a
-cut, 1 to 127 (1.11); version 10 where a row sets a mapping column to a
-transformation, 1 to 127 (1.10), and every cut a row selects is cut 0; and
-version 9 otherwise. Version 10 is version 9 with the four mapping
-columns, bit 5 of the effects used, the long at 16, the source index at 20
-and the transformations (3.4), and a reader of an earlier version reports
-it (3.3.4). Version 11 is version 9 with the four cut columns, bit 6 of
-the effects used, the longs at 16 and 20, the source index at 24 and the
-cut index (3.5), and where a row maps a value, the mapping columns before
-the cut columns, bit 5 and the transformations of version 10. Version 12
-is version 9 with bit 7 of the effects used, the longs at 16 and 20, the
-source index at 24 and index entry S of 0 (3.1.7); where a row maps a
-value, the mapping columns, bit 5 and the transformations of version 10,
-and the long at 16 0 otherwise; and where a row cuts a source, the cut
-columns after them, bit 6 and the cut index of version 11, and the long at
-20 0 otherwise. A clause on the mapping columns, the transformations, the
-cut columns or the cuts of version 11 applies to version 12 where the tune
-uses them. Version 13 is version 12 with bit 7 of the effects used 1 where
-a row starts copy from frame and 0 otherwise, index entry S of 0 and the
-tables of sources 1 to S - 1 where bit 7 is 1 and the tables of sources 1
-to S otherwise, and bit 5 of each coarse column read on every row (1.12);
-a clause on version 12 applies to version 13, and its clauses on copy from
-frame where bit 7 is 1. Version 14 is version 13 with bit 4 of each coarse
-column read on every row, the sync length 2 or 1 (1.12.2); a clause on
-version 13 applies to version 14, and a writer of this version writes
-version 15 in its place. Version 15 is version 13 with the three sync
-length columns after the mapping and the cut columns the tune uses
-(1.12.2); a clause on version 13 applies to version 15. Version 16 is
-version 13, or version 15 where bit 14 of the word at 10 is 1, with the
-claim list (3.6) on a long after the cut index, the transformations, the
-name or the index, the last of them the file has, the long at 24 its
-offset and the source index at 28, and bit 5 of each coarse column read on
-every row where bit 15 of the word at 10 is 1 and left to a later version
-otherwise (8); a clause on version 13 or 15 applies to version 16 as
-bits 15 and 14 mark it. Version 9: its table is DTX3, which a player of
-version 6 or before reads wrongly, and bit 3 of a control column is a
-deferred start (1.9.2), which a player of version 7 reads as 0, whose
-place with bit 5 at 0 continues the count of the rows the running source
-played (4.8). A reader reads versions 7 to 16. A player reads 7 to 9, a
-player with transformation support, which reads cuts too, reads 10 and 11,
-a player with copy from frame reads 12, a player with the sync reads 13 to
-15, and a player with the sync and the claim list reads 16 (4.1). A tune
-file of version 8 reads as version 9: version 8 placed a deferred start
-with bit 5 at 0 at R - 1 of the running source, its last row, modulo R of
-the source started. A tune file of version 7 has bit 3 at 0 in every
-control column, and a start with bit 5 at 0 in it names a source of the
-row count of the one last started, where the modulo of 1.8.4 leaves the
-place as it is. Versions 3 to 6 are tune files whose table is DTX2, and a
-reader of this version reports them (3.3.4); the tools write such a tune
-again from the dump or the structure it was converted from.
+list has an entry or a claim at init (3.6), or where it writes the bar
+column (1.13); otherwise version 15 where a row has a sync length above 1
+(1.12.2); otherwise version 13 where a row syncs a voice (1.12); otherwise
+version 12 where a row starts copy from frame (3.1.7); otherwise version
+11 where a row sets a cut column to a cut, 1 to 127 (1.11); version 10
+where a row sets a mapping column to a transformation, 1 to 127 (1.10),
+and every cut a row selects is cut 0; and version 9 otherwise. Version 10
+is version 9 with the four mapping columns, bit 5 of the effects used, the
+long at 16, the source index at 20 and the transformations (3.4), and a
+reader of an earlier version reports it (3.3.4). Version 11 is version 9
+with the four cut columns, bit 6 of the effects used, the longs at 16 and
+20, the source index at 24 and the cut index (3.5), and where a row maps a
+value, the mapping columns before the cut columns, bit 5 and the
+transformations of version 10. Version 12 is version 9 with bit 7 of the
+effects used, the longs at 16 and 20, the source index at 24 and index
+entry S of 0 (3.1.7); where a row maps a value, the mapping columns, bit 5
+and the transformations of version 10, and the long at 16 0 otherwise; and
+where a row cuts a source, the cut columns after them, bit 6 and the cut
+index of version 11, and the long at 20 0 otherwise. A clause on the
+mapping columns, the transformations, the cut columns or the cuts of
+version 11 applies to version 12 where the tune uses them. Version 13 is
+version 12 with bit 7 of the effects used 1 where a row starts copy from
+frame and 0 otherwise, index entry S of 0 and the tables of sources 1 to S
+- 1 where bit 7 is 1 and the tables of sources 1 to S otherwise, and bit 5
+of each coarse column read on every row (1.12); a clause on version 12
+applies to version 13, and its clauses on copy from frame where bit 7 is
+1. Version 14 is version 13 with bit 4 of each coarse column read on every
+row, the sync length 2 or 1 (1.12.2); a clause on version 13 applies to
+version 14, and a writer of this version writes version 15 in its place.
+Version 15 is version 13 with the three sync length columns after the
+mapping and the cut columns the tune uses (1.12.2); a clause on version 13
+applies to version 15. Version 16 is version 13, or version 15 where bit
+14 of the word at 10 is 1, with the claim list (3.6) on a long after the
+cut index, the transformations, the name or the index, the last of them
+the file has, the long at 24 its offset and the source index at 28, bit 5
+of each coarse column read on every row where bit 15 of the word at 10 is
+1 and left to a later version otherwise (8), and the bar column after
+every other column where bit 13 is 1 (1.13); a clause on version 13 or 15
+applies to version 16 as bits 15 and 14 mark it. Version 9: its table is
+DTX3, which a player of version 6 or before reads wrongly, and bit 3 of a
+control column is a deferred start (1.9.2), which a player of version 7
+reads as 0, whose place with bit 5 at 0 continues the count of the rows
+the running source played (4.8). A reader reads versions 7 to 16. A player
+reads 7 to 9, a player with transformation support, which reads cuts too,
+reads 10 and 11, a player with copy from frame reads 12, a player with the
+sync reads 13 to 15, and a player with the sync and the claim list reads
+16 (4.1). A tune file of version 8 reads as version 9: version 8 placed a
+deferred start with bit 5 at 0 at R - 1 of the running source, its last
+row, modulo R of the source started. A tune file of version 7 has bit 3 at
+0 in every control column, and a start with bit 5 at 0 in it names a
+source of the row count of the one last started, where the modulo of 1.8.4
+leaves the place as it is. Versions 3 to 6 are tune files whose table is
+DTX2, and a reader of this version reports them (3.3.4); the tools write
+such a tune again from the dump or the structure it was converted from.
 
 A tune *maps a value* where a row sets a mapping column to 1 to 127, *cuts
 a source* where a row sets a cut column to 1 to 127, and *copies from
@@ -1000,7 +1029,7 @@ the tune uses it, the mapping columns before the cut columns:
 | copies from frame, maps a value and cuts a source | 12 | 38 | 30 to 33 | 34 to 37 |
 | syncs a voice, and copies from frame or not | 13 | 30, 34 or 38, as version 12 | as version 12 | as version 12 |
 | has a sync length above 1, and copies from frame or not | 15 | 33, 37 or 41, 3 more than version 12 | as version 12 | as version 12 |
-| has a claim list | 16 | as version 15 where bit 14 of the word at 10 is 1, and as version 12 otherwise | as version 12 | as version 12 |
+| has a claim list or the bar column | 16 | as version 15 where bit 14 of the word at 10 is 1, and as version 12 otherwise; 1 more where bit 13 is 1, the bar column the last (1.13) | as version 12 | as version 12 |
 
 In version 15, and in version 16 where bit 14 of the word at 10 is 1, the
 sync length columns are 30 to 32, 34 to 36 or 38 to 40, after the groups

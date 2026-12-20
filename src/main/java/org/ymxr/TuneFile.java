@@ -149,7 +149,11 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         // columns (SPEC.md 3.3)
         boolean lengths = version == Tune.CLAIM
                 && (Tune.getWord(file, Tune.NAME_AT) & Tune.LENGTH_MARK) != 0;
-        int columns = Tune.columns(version, effects | (lengths ? Columns.LENGTHS : 0));
+        // and bit 13 the bar column
+        boolean bar = version == Tune.CLAIM
+                && (Tune.getWord(file, Tune.NAME_AT) & Tune.BAR_MARK) != 0;
+        int columns = Tune.columns(version, effects | (lengths ? Columns.LENGTHS : 0)
+                | (bar ? Columns.BAR : 0));
         if (shape.columns() != columns || shape.width() != 1) {
             throw new IllegalArgumentException("the table is " + shape.columns()
                     + " columns of " + shape.width() + " bytes, and a tune's table is "
@@ -198,7 +202,7 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                         ? Columns.SYNCS : 0)
                         | (version == Tune.EVEN ? Columns.EVENS : 0)
                         | ((claiming ? (marks & Tune.LENGTH_MARK) != 0 : version == Tune.LENGTH)
-                        ? Columns.LENGTHS : 0), packed, table,
+                        ? Columns.LENGTHS : 0) | (bar ? Columns.BAR : 0), packed, table,
                 sources, counted, transformations, cutList, claims);
     }
 

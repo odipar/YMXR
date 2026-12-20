@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/odipar/dtx/go/dtx"
+	"github.com/odipar/dtx/go/st4"
 	"github.com/odipar/ymxs/go/check"
 	"github.com/odipar/ymxs/go/text"
 	"github.com/odipar/ymxs/go/tool"
@@ -25,8 +26,8 @@ import (
 )
 
 // Packing is the packer's settings: the unit, the period multiple, the
-// ring, the search for a better parse, and the variant of the table with its
-// cap.
+// ring, the search for a better parse, the variant of the table with its
+// cap, and whether the table has the bar column.
 type Packing struct {
 	Unit     int
 	Multiple int
@@ -34,19 +35,23 @@ type Packing struct {
 	Copies   bool
 	Seconds  float64
 	Variant  ymxr.Variant
+	Bar      bool
 	plain    dtx.Packer
 }
+
+// Bar is the flag of the bar column (SPEC.md 1.13).
+const Bar = "-perf"
 
 // Unit is the unit the table packs at by default.
 const Unit = 2
 
 // PackingFlags is the packer's flags.
 var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-cap",
-	ymxr.PeriodFlag}
+	ymxr.PeriodFlag, Bar}
 
 // Tags is the tags ymxs-to-sndh reads, the switches that select the core,
 // and the clock asked for.
-var Tags = []string{"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs", "-callbacks",
+var Tags = []string{"-t", "-c", "-w", Raster, "-lean", "-pcrel", "-abs", "-callbacks",
 	"-buffered", "-vbl", "-tc"}
 
 // Fill is the flag that asks a program for the ring: -fill for
@@ -113,6 +118,16 @@ const restore = "-restore"
 // -r leave to FillOf.
 func Restores(flag string) bool {
 	return strings.HasPrefix(flag, restore)
+}
+
+// Raster is the flag of the rasters of the ticks: the core with the raster
+// monitor in.
+const Raster = "-raster"
+
+// CountsRows is whether flag is -rROWS: a flag that begins with -r, other
+// than -restoreG and Raster.
+func CountsRows(flag string) bool {
+	return strings.HasPrefix(flag, "-r") && !Restores(flag) && flag != Raster
 }
 
 // FillOf is the fill the flags name: -lazy, and -restoreG with its gap,
@@ -197,6 +212,8 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 	out.Variant = variant
 	for _, flag := range args {
 		switch {
+		case flag == Bar:
+			out.Bar = true
 		case strings.HasPrefix(flag, "-copies"):
 			out.Copies = true
 			if len(flag) > 7 {
@@ -250,7 +267,7 @@ func Only(t *tool.Tool, args []string, reads ...[]string) {
 func Numbers(t *tool.Tool, args []string) {
 	PackingOf(t, args)
 	for _, flag := range args {
-		if strings.HasPrefix(flag, "-r") && flag != "-r" && !Restores(flag) {
+		if CountsRows(flag) && flag != "-r" {
 			RowsOf(t, []string{flag}, 0)
 		}
 	}
@@ -259,7 +276,7 @@ func Numbers(t *tool.Tool, args []string) {
 // RowsOf is the row count -rROWS names, or none where the call names none.
 func RowsOf(t *tool.Tool, args []string, none int64) int64 {
 	for _, flag := range args {
-		if strings.HasPrefix(flag, "-r") && !Restores(flag) {
+		if CountsRows(flag) {
 			at, err := strconv.ParseInt(flag[2:], 10, 64)
 			if err != nil {
 				t.Usage("not a row count: " + flag)
@@ -348,7 +365,7 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 	made := make([]schema.Made, len(multi.Tunes))
 	written := make([]ymxr.Written, len(multi.Tunes))
 	for i, tune := range multi.Tunes {
-		one := PreparedTune(t, tune, packing.Unit, said)
+		one := barred(t, PreparedTune(t, tune, packing.Unit, said), packing, tune.Title)
 		// without copies: the set's choice packs with them through the
 		// ring it chooses
 		packed, err := ymxr.PackPeriod(one.Columns, one.Sources, one.Rate, packing.Unit,
@@ -379,7 +396,7 @@ func TuneFiles(t *tool.Tool, multi ymxs.Multi, packing Packing,
 // packed.
 func TuneFile(t *tool.Tool, tune ymxs.Tune, packing Packing,
 	said *report.Report) []byte {
-	made := PreparedTune(t, tune, packing.Unit, said)
+	made := barred(t, PreparedTune(t, tune, packing.Unit, said), packing, tune.Title)
 	written, err := ymxr.WritePeriod(made.Columns, made.Sources, made.Rate,
 		packing.Unit, packing.Multiple, packing.Ring, packing.Packers(), said, tune.Title)
 	if err != nil {
@@ -396,6 +413,37 @@ func PreparedTune(t *tool.Tool, tune ymxs.Tune, unit int, said *report.Report) s
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
+	return made
+}
+
+// barred is made with the bar column after its other columns where packing
+// names it, and otherwise as it is: the columns are packed once as DTX3 for
+// the load model to read them (sndh.LoadBar).
+func barred(t *tool.Tool, made schema.Made, packing Packing, title string) schema.Made {
+	if !packing.Bar {
+		return made
+	}
+	columns := made.Columns
+	ring := packing.Ring
+	if ring == ymxr.Choose {
+		if rings := ymxr.RingsOf(ymxr.Live(columns.Column), len(columns.Column), packing.Unit,
+			packing.Multiple); len(rings) > 0 {
+			ring = rings[0]
+		}
+	}
+	packed, err := ymxr.PackPeriod(columns, made.Sources, made.Rate, packing.Unit,
+		packing.Multiple, ring, []dtx.Packer{st4.Packer{}}, report.Quiet(), title)
+	if err != nil {
+		t.Wrong(tool.Wrong, err.Error())
+	}
+	tune, err := ymxr.Read(packed.File)
+	if err != nil {
+		t.Wrong(tool.Wrong, err.Error())
+	}
+	column := append(append([][]byte{}, columns.Column...), sndh.LoadBar(tune))
+	columns.Column = column
+	columns.Effects |= ymxr.Bar
+	made.Columns = columns
 	return made
 }
 
@@ -461,7 +509,7 @@ func SndhWithPacker(t *tool.Tool, multi ymxs.Multi, args []string, said *report.
 	title, composer, writer := "", "", ""
 	for _, flag := range args {
 		switch {
-		case flag == "-perf":
+		case flag == Raster:
 			options.Monitor = true
 		case flag == "-lean":
 			options.Lean = true

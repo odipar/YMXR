@@ -29,7 +29,7 @@ func Main() {
 		flags.Fill...)...)
 	files, args := flags.Files(args)
 	flags.Only(t, args, flags.Rows, flags.Clocks, flags.Tags, flags.Links, flags.Fills,
-		flags.Fill)
+		flags.Fill, sndh.Bands)
 	rows := flags.RowsOf(t, args, 0)
 	ring := flags.FillOfRing(t, args)
 	asked := flags.AskedOf(t, args)
@@ -50,8 +50,9 @@ func Main() {
 	var file []byte
 	if one != nil && !ymxrsndh.IsTunes(one) {
 		for _, flag := range args {
-			if (!strings.HasPrefix(flag, "-r") || flags.Restores(flag)) &&
-				!slices.Contains(flags.Clocks, flag) && !strings.HasPrefix(flag, "-fill") {
+			if !flags.CountsRows(flag) &&
+				!slices.Contains(flags.Clocks, flag) && !strings.HasPrefix(flag, "-fill") &&
+				flag != sndh.Bands[0] {
 				t.Usage(flag + " is a flag of a tune file or a multi file," +
 					" and the input is an SNDH file")
 			}
@@ -66,7 +67,7 @@ func Main() {
 		}
 		file = ymxrsndh.Linked(t, options, read, said)
 	}
-	prg, err := sndh.ProgramPAL(file, rows, asked, pal)
+	prg, err := sndh.ProgramBands(file, rows, asked, pal, slices.Contains(args, sndh.Bands[0]))
 	if err == nil {
 		prg, err = sndh.Filled(prg, file, ring)
 	}
@@ -145,7 +146,7 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 	said.Say("the program: " + report.Count(len(prg), "byte", "bytes"))
 }
 
-// from is the clock the program plays from, and what named it: the
+// from is the clock the program plays from, and what named it: -perf, the
 // caller, the file's clock tag, or its claims; or the two the display
 // selects between.
 func from(prg []byte, tags sndh.Tagged, flags int, asked sndh.Asked) string {
@@ -162,6 +163,9 @@ func from(prg []byte, tags sndh.Tagged, flags int, asked sndh.Asked) string {
 		return at
 	}
 	alone := "the VBL on a 50 Hz colour display alone, "
+	if flags&sndh.FlagBands != 0 {
+		return alone + sndh.Bands[0]
+	}
 	if asked == sndh.AskedVBL {
 		return alone + "asked for"
 	}

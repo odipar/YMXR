@@ -47,7 +47,7 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 		Fill: flags.FillOf(t, args)}
 	for _, flag := range args {
 		switch {
-		case flag == "-perf":
+		case flag == flags.Raster:
 			options.Monitor = true
 		case flag == "-lean":
 			options.Lean = true
@@ -214,7 +214,7 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	}
 	var switches []string
 	if monitor {
-		switches = append(switches, "-perf, the raster monitor in")
+		switches = append(switches, "-raster, the raster monitor in")
 	}
 	if lean {
 		switches = append(switches, "-lean, ticks that neither drop the interrupt level"+

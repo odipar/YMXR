@@ -311,22 +311,11 @@ final class PlayerTest {
                 {true, true}}) {
             fixed.add(Objects.requireNonNull(equates(one[0], one[1]).get("YMXR_FIXED")));
         }
-        Map<String, Integer> monitor = equates(false, false, true);
-        int more = Objects.requireNonNull(monitor.get("YMXR_FIXED")) - fixed.get(0);
-        int slot = Objects.requireNonNull(monitor.get("LOAD_BS"));
-        for (int one = 1; one < 4; one++) {
-            assertEquals(more + fixed.get(one),
+        for (int one = 0; one < 4; one++) {
+            assertEquals(fixed.get(one),
                     equates((one & 1) != 0, one > 1, true).get("YMXR_FIXED"),
                     "each workspace with the raster monitor in");
         }
-        int buffered = more + 2 * slot;
-        assertTrue(binaries.contains("With the raster monitor in, each is " + more
-                + " bytes more, and " + buffered + " more in a buffered core"),
-                "2.2's workspace with the raster monitor");
-        assertTrue(binaries.replaceAll("\\s+", " ").contains("and " + more + " and " + buffered
-                + " more with the raster monitor in (2.2)"), "5.2's workspace with it");
-        assertEquals(2, binaries.split("; " + slot
-                + " more with the raster monitor in \\|", -1).length - 1, "2.2's FRAME_MAX with it");
         List<Integer> read = new java.util.ArrayList<>(fixed);
         read.add(equates(false, false).get("CL_SIZE"));
         assertEquals(read, figures(row(said, "`YMXR_FIXED`").getKey()
@@ -377,12 +366,13 @@ final class PlayerTest {
         assertEquals(Prg.STUB_TICKS_AT, row(said, "the timer's rate").getValue());
         assertEquals(Prg.STUB_RING_AT, row(said, "the ring's bytes").getValue());
         assertEquals(Prg.STUB_LENGTH_AT, row(said, "the frame's length").getValue());
-        Map<String, Integer> bits = flags(binaries, "4. The program stub", 5);
+        Map<String, Integer> bits = flags(binaries, "4. The program stub", 6);
         assertEquals(Prg.FLAG_VBL, 1 << row(bits, "the VBL is asked for").getValue());
         assertEquals(Prg.FLAG_PAL, 1 << row(bits, "`-pal` is passed").getValue());
         assertEquals(Prg.FLAG_FILL, 1 << row(bits, "the file's core is buffered").getValue());
         assertEquals(Prg.FLAG_TIMER_D, 1 << row(bits, "the `FLAG` letters contain `c`")
                 .getValue());
+        assertEquals(Prg.FLAG_BANDS, 1 << row(bits, "`-perf` is passed").getValue());
     }
 
     @Test

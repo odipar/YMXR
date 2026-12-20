@@ -108,31 +108,41 @@ func flagged(t *testing.T, letters string, rate int) []byte {
 	return file
 }
 
-// A core with the raster monitor waits for the beam, so its program plays
-// from the VBL alone with Timer C claimed too, and from a timer where the
-// caller selects one; and it is an error at another rate than 50 Hz.
-func TestTheRasterMonitorPlaysFromTheVblAlone(t *testing.T) {
-	watched := func(rate int) []byte {
-		file, err := sndh.Of([][]byte{tuneOf(t, "four-timers", rate)}, sndh.Options{Monitor: true})
+// The program of a -raster core plays from the clock of the plain core's
+// program, at 50 Hz and at another rate, with Timer C claimed and with it
+// free.
+func TestTheRasterCorePlaysFromThePlainCoresClock(t *testing.T) {
+	flagsOf := func(monitor bool, rate int, letters string) int {
+		file, err := sndh.Of([][]byte{tuneOf(t, "four-timers", rate)},
+			sndh.Options{Title: "Clock", Monitor: monitor})
 		if err != nil {
 			t.Fatal(err)
 		}
-		copy(file[bytes.Index(file, []byte("~abcdy"))+1:], "cy\x00\x00\x00")
-		return file
-	}
-	for pal, want := range map[bool]int{false: sndh.FlagVBL, true: sndh.FlagPAL | sndh.FlagTimerD} {
-		prg, err := sndh.ProgramPAL(watched(50), 0, sndh.AskedChosen, pal)
+		at := bytes.Index(file, []byte("~abcdy"))
+		for i := range 6 {
+			file[at+1+i] = 0
+		}
+		copy(file[at+1:], letters)
+		if !strings.Contains(letters, "c") {
+			copy(file[bytes.Index(file, []byte("!V")):], "TC")
+		}
+		prg, err := sndh.Program(file, 0, sndh.AskedChosen)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if got := stubFlags(prg); got != want {
-			t.Fatalf("-pal %v: the flags read %d, and not %d", pal, got, want)
+		return stubFlags(prg)
+	}
+	for _, rate := range []int{50, 60} {
+		for _, letters := range []string{"cy", "y"} {
+			plain, raster := flagsOf(false, rate, letters), flagsOf(true, rate, letters)
+			if plain != raster {
+				t.Fatalf("%d Hz, %s: the plain core's flags read %d, and the -raster core's %d",
+					rate, letters, plain, raster)
+			}
 		}
 	}
-	_, err := sndh.Program(watched(60), 0, sndh.AskedChosen)
-	if err == nil || err.Error() != "the raster monitor needs the VBL, a 50 Hz clock, and the set"+
-		" plays at 60 Hz" {
-		t.Fatalf("the raster monitor at 60 Hz reads %v", err)
+	if got := flagsOf(true, 60, "cy"); got != sndh.FlagTimerD {
+		t.Fatalf("60 Hz, Timer C claimed: the flags read %d, and not %d", got, sndh.FlagTimerD)
 	}
 }
 

@@ -28,7 +28,7 @@ settings the host had at the claim.
 | descriptor flag | bit 5 of the SNDH core's flags word (BINARIES.md 2.3) |
 | cores | one for each combination of the other switches: 32 SNDH cores become 64 |
 
-`-lazy` combines with `-perf`, `-lean`, `-abs` and the switches a tool
+`-lazy` combines with `-raster`, `-lean`, `-abs` and the switches a tool
 selects from the tune, as `-lean` does with the others. A program's stub
 stops all four timers itself before the core's init (BINARIES.md 4), so a
 program plays the same on either core; `ymxs-to-prg` reads the flag to

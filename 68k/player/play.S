@@ -54,11 +54,6 @@ ymxr_bmodeled:  move.l  a6,-(sp)
 YMXR_play:
                 tst.l   WS_ROWS(a0)
                 beq     ymxr_over
-                .if     YMXR_PERF
-                move.w  PERF_COLOUR.w,-(sp)     ; the background, kept
-                BEAM                            ; before a tick can paint
-                move.w  #PERF_FRAME,PERF_COLOUR.w
-                .endif
                 movea.l WS_STATE+IM_POINTER(a0),a1  ; the row this call
                 lea     YM_SELECT.w,a2          ; writes, where the advance
                                                 ; before it left the image
@@ -145,9 +140,6 @@ ymxr_clpast:    move.w  #$4ED5,(a6)+            ; jmp (a5)
 ; The slot is written: its count, and the write index past it, which
 ; play reads; then the rows to the last, and the next row read.
                 move.w  d3,BS_COUNT(a2)
-                .if     YMXR_PERF
-                bsr.w   ymxr_load               ; the ticks of the frame
-                .endif
 ymxr_bwi2:      move.w  BS_NEXT(a2),($12345678).l
                 subq.l  #1,WS_ROWS(a0)
                 bne.s   .next
@@ -199,23 +191,8 @@ ymxr_next:      move.l  a6,-(sp)
                 lea     WS_STATE(a0),a6
 ymxr_call:      jsr     ($12345678).l           ; the advance's address,
                                                 ; resolved at init
-                .if     YMXR_PERF
-                lea     -WS_STATE(a6),a0        ; the workspace again, and the
-                move.w  4(sp),PERF_COLOUR.w     ; background: the red band ends
-                movea.l (sp)+,a6                ; where the call's work does
-                bra.s   ymxr_loaded
-                .else
                 movea.l (sp)+,a6
-                .endif
 ymxr_return:
-                .if     YMXR_PERF
-                move.w  (sp),PERF_COLOUR.w
-ymxr_loaded:    bsr.w   ymxr_load               ; the load of the frame ahead
-                                                ; (load.S), outside the two
-ymxr_bar:       move.w  #PERF_BAR,PERF_COLOUR.w ; bands; then its bar, burnt
-                BURN                            ; after the call's writes
-                move.w  (sp)+,PERF_COLOUR.w
-                .endif
                 moveq   #0,d0
                 rts
 ymxr_over:      moveq   #-1,d0

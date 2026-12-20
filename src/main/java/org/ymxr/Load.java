@@ -1,6 +1,7 @@
 package org.ymxr;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 
@@ -118,6 +119,51 @@ final class Load extends Ticked.Plain {
         int[][] row = copied ? COPIED
                 : effect.crun != 0 || tune.counted().get(effect.source - 1) ? COUNTED : MARKED;
         return row[columns - 1][lean] + absolute * columns + (mapped ? MAPPED : 0);
+    }
+
+    /** The rate whose frame is the PAL VBL's, which a program plays a
+     *  tune at that rate from (Ticked#VBL_LENGTH). */
+    static final int VBL_RATE = 50;
+
+    /**
+     * The bar column of {@code tune} (SPEC.md 1.13): for each group of
+     * {@link Columns#BAR_ROWS} rows from a row that divides by it, the most
+     * cycles of the ticks of a frame of those rows on the core with the row
+     * read through the program counter, as a value V that a host draws as
+     * 2V lines of 512 cycles: 0 where those frames run no tick, and
+     * otherwise 1 and the cycles over 1,024, at most 255. The model plays
+     * the frames of {@link Ticked#frames}, a frame of a 50 Hz tune the PAL
+     * VBL's, and leaves every value 0 where a row starts a source or selects
+     * a cut the file does not have.
+     */
+    static byte[] bar(TuneFile tune) {
+        int rows = tune.table().rows();
+        long[] most = new long[rows];
+        Ticked.Song song = Ticked.Song.of(tune);
+        if (song != null) {
+            long length = tune.frameRate() == VBL_RATE ? Ticked.VBL_LENGTH
+                    : Ticked.length(tune.frameRate());
+            Load load = new Load(tune, song, length, Sndh.CORE_PCREL);
+            for (int f = 0; f < Ticked.frames(tune); f++) {
+                int row = load.row;
+                boolean ended = load.ended;
+                long ticks = load.next();
+                if (!ended && row >= 0 && row < rows) {
+                    most[row] = Math.max(most[row], ticks);
+                }
+            }
+        }
+        byte[] bar = new byte[rows];
+        for (int first = 0; first < rows; first += Columns.BAR_ROWS) {
+            int end = Math.min(rows, first + Columns.BAR_ROWS);
+            long peak = 0;
+            for (int r = first; r < end; r++) {
+                peak = Math.max(peak, most[r]);
+            }
+            int value = peak == 0 ? 0 : (int) Math.min(255, 1 + (peak >> Columns.BAR_SHIFT));
+            Arrays.fill(bar, first, end, (byte) value);
+        }
+        return bar;
     }
 
     /** The cycles of an 8 MHz ST in a frame of {@code length}, in 1 /

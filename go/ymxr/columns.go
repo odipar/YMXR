@@ -53,6 +53,19 @@ const Lengths = 0x400
 // tune has a claim list, which version 16 marks (SPEC.md 3.3.5, 3.6).
 const ClaimList = 0x800
 
+// Bar is a bit above the effects byte, which the file leaves out: the table
+// has the bar column after every other column, which bit 13 of the word at
+// 10 marks in version 16 (SPEC.md 3.3.5).
+const Bar = 0x1000
+
+// BarRows is the frames a value of the bar column covers: a group of rows
+// from a row that divides by 4.
+const BarRows = 4
+
+// BarShift is the cycles of a unit of the bar column as a shift: a value V
+// is 2V lines of 512 cycles.
+const BarShift = 10
+
 // SyncTarget is the first target of a sync, syncToneA; 26 and 27 are
 // syncToneB and syncToneC (SPEC.md 2.1).
 const SyncTarget = 25
@@ -136,9 +149,17 @@ func HasClaims(effects int) bool {
 	return effects&ClaimList != 0
 }
 
+// HasBar is whether the table has the bar column: the bit above the
+// effects byte that bit 13 of the word at 10 marks in version 16 (SPEC.md
+// 3.3.5).
+func HasBar(effects int) bool {
+	return effects&Bar != 0
+}
+
 // ColumnCount is the column count of a table of that effects byte: 30,
 // with four mapping columns where bit 5 is 1, four cut columns where bit 6
-// is 1 and three sync length columns in version 15 (SPEC.md 3.3.5).
+// is 1, three sync length columns in version 15 and the bar column (SPEC.md
+// 3.3.5).
 func ColumnCount(effects int) int {
 	count := C
 	if HasMapping(effects) {
@@ -150,6 +171,9 @@ func ColumnCount(effects int) int {
 	if HasLengths(effects) {
 		count += 3
 	}
+	if HasBar(effects) {
+		count++
+	}
 	return count
 }
 
@@ -159,7 +183,14 @@ func LengthColumnOf(effects, v int) int {
 	if !HasLengths(effects) {
 		return -1
 	}
-	return ColumnCount(effects) - 3 + v
+	at := C + v
+	if HasMapping(effects) {
+		at += 4
+	}
+	if HasCuts(effects) {
+		at += 4
+	}
+	return at
 }
 
 // MappingColumnOf is effect i's mapping column, 30 + i, or -1 where the
@@ -303,8 +334,16 @@ func Duration(rows, selects, count, frameRate int) int {
 }
 
 // NameIn is a column's name in the table of that effects byte, whose cut
-// columns are 30 to 33 where it has no mapping columns (SPEC.md 3.3.5).
+// columns are 30 to 33 where it has no mapping columns, whose sync length
+// columns follow the groups it has, and whose bar column is the last
+// (SPEC.md 1.12.2, 1.13, 3.3.5).
 func NameIn(c, effects int) string {
+	if HasBar(effects) && c == ColumnCount(effects)-1 {
+		return "the bar"
+	}
+	if length := LengthColumnOf(effects, 0); length >= 0 && c >= length {
+		return Name(LengthColumn + c - length)
+	}
 	if c >= MappingColumn && HasCuts(effects) && !HasMapping(effects) {
 		return "effect " + itoa(c-MappingColumn) + " cut"
 	}
@@ -317,6 +356,9 @@ func NameIn(c, effects int) string {
 func Name(c int) string {
 	if c < Effect {
 		return "R" + itoa(c)
+	}
+	if c >= LengthColumn {
+		return "voice " + string(rune('A'+c-LengthColumn)) + " sync length"
 	}
 	if c >= CutColumn {
 		return "effect " + itoa(c-CutColumn) + " cut"

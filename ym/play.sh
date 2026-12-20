@@ -16,8 +16,8 @@
 # Several tunes go into one file, a subtune each in the order named, and
 # the program picks between them with the arrow keys or a number typed,
 # one digit or two (BINARIES.md 4.6). Each is named by its file.
-# Timer C is the default where the tunes leave it free. With -perf,
-# the default is VBL. A set with a non-50 Hz subtune requires Timer C.
+# Timer C is the default where the tunes leave it free. A set with a
+# non-50 Hz subtune requires Timer C.
 #
 # The converter's options, which a tune file is packed already and needs
 # none of:
@@ -44,10 +44,9 @@
 #
 # The core the file uses, the plain one by default:
 #
-#   -perf      the core with the raster monitor in, so the run paints
-#              what each call costs on the screen the program clears
-#              (performance.md, Measure)
-#              With a set, every subtune must be at 50 Hz.
+#   -raster    the core with the raster monitor in, so the run marks
+#              each tick on the screen the program clears (performance.md,
+#              Measure)
 #   -vbl       VBL playback. Every subtune in a set must be at 50 Hz.
 #   -tc        Timer C playback, where the tunes leave the timer free.
 #   -lean      the core whose ticks neither drop the interrupt level nor
@@ -94,9 +93,9 @@
 #       the three as subtunes 1, 2 and 3 of one file, played from the
 #       first, the keys 1 to 3 picking between them
 #
-#   ym/play.sh -perf -v300 tune.ym bars.wav
-#       the same on the monitor's core, so bars.png shows what the call
-#       and the timers cost
+#   ym/play.sh -raster -v300 tune.ym ticks.wav
+#       the same on the monitor's core, so ticks.png shows the ticks of
+#       each frame
 #
 #   ym/play.sh -silent tune.ym
 #       the same run with the tools reporting their notes alone
@@ -104,8 +103,8 @@
 #   ym/play.sh -lean tune.ymxr
 #       a tune file already packed, on the core whose ticks cost less
 #
-#   ym/play.sh -perf -lean -v300 tune.ym lean.wav
-#       the lean core read on the monitor, against the bars the same
+#   ym/play.sh -raster -lean -v300 tune.ym lean.wav
+#       the lean core read on the monitor, against the marks the same
 #       run paints without -lean
 #
 #   TOS=~/tos206.rom HATARI=~/bin/hatari ym/play.sh tune.ym
@@ -121,7 +120,7 @@ copies=
 title=
 composer=
 help=
-perf=
+raster=
 lean=
 clock=
 carried=
@@ -137,7 +136,7 @@ while [ "$left" -gt 0 ]; do
     left=$((left - 1))
     case $arg in
         -h|-help|--help) help=1 ;;
-        -perf) perf=-perf ;;
+        -raster) raster=-raster ;;
         -lean) lean=-lean ;;
         -vbl|-tc)
             if [ -n "$clock" ] && [ "$clock" != "$arg" ]; then
@@ -272,7 +271,7 @@ if [ "$tunes" -gt 1 ]; then
 else
     cp "$1" "$work/TUNE.YMXR"
 fi
-"$here/bin/ymxr-sndh" $perf $lean $clock $carried $silent "-t${title:-$stem}" \
+"$here/bin/ymxr-sndh" $raster $lean $clock $carried $silent "-t${title:-$stem}" \
     ${composer:+"-c$composer"} < "$work/TUNE.YMXR" > "$work/TUNE.SND"
 "$here/bin/ymxr-prg" $silent < "$work/TUNE.SND" > "$work/TUNE.PRG"
 "$here/ym/hatari.sh" "$work" "$vbls" "$out"

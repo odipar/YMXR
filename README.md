@@ -64,8 +64,9 @@ The tools link the player for the subtunes by default. Pass `-carried`
 to write the full core selected by the switches ([LINKER.md](doc/LINKER.md)).
 [`bin/ymxr-set`](bin/ymxr-set) runs those calls over a set of dumps with
 the Go tools ([tools.md](doc/tools.md) 16.6). Timer C is the default
-where the tunes leave it free. `-perf` defaults to VBL. A set with a
-non-50 Hz subtune requires Timer C and cannot use `-perf`.
+where the tunes leave it free, and a set with a non-50 Hz subtune requires
+Timer C. `-raster` marks each tick on the screen, and `-perf` paints the
+load of each frame from the VBL ([performance.md](doc/performance.md)).
 
 `ymxr-check` compares a converted tune with its dump, and reads the source
 and mapping columns of a tune file alone against rule 2(b) and the mapping

@@ -221,8 +221,8 @@ final class WasmTest {
         both("ymxr-layout", sndh);
         byte[] apart = Multi.of(List.of(Files.readAllBytes(
                 ConformanceTest.TUNES.resolve("deferred.ymxr")), tune), List.of("", ""));
-        byte[] linked = both("ymxr-sndh", apart, "-perf");
-        byte[] carried = both("ymxr-sndh", apart, "-perf", "-carried");
+        byte[] linked = both("ymxr-sndh", apart, "-raster");
+        byte[] carried = both("ymxr-sndh", apart, "-raster", "-carried");
         assertTrue(linked.length < carried.length, "the writers link the core by default");
         assertEquals(Sndh.even(Binaries.core(true, false, true, true, true).length),
                 Tune.getLong(carried, Sndh.even(Tune.getWord(carried, 2) + 2)

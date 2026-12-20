@@ -61,8 +61,8 @@ final class Prg {
     /** Flag bit 1: play from the VBL alone. On another display than colour
      *  at 50 Hz the program prints the display it needs and ends. Set where
      *  the VBL is asked for, where the clock tag names the VBL and Timer C
-     *  is free or the core has the raster monitor, which waits for the beam,
-     *  and where the set claims Timers C and D; the set plays at 50 Hz. */
+     *  is free, and where the set claims Timers C and D; the set plays at
+     *  50 Hz. */
     static final int FLAG_VBL = 2;
 
     /** Flag bit 2: play from the VBL on a colour display at 50 Hz and from
@@ -82,6 +82,22 @@ final class Prg {
      *  advance of a buffered core (BINARIES.md 2.12, 4.11), of the bytes
      *  at {@link #STUB_RING_AT}. Set on a file of a buffered core. */
     static final int FLAG_FILL = 8;
+
+    /** Flag bit 5: the program paints the background red for the play
+     *  call and yellow after it for the lines of the row's bar column
+     *  (SPEC.md 1.13), counted by the HBL, and 0 lines for a subtune
+     *  without the column. Set under {@code -perf}, with
+     *  {@link #FLAG_VBL}; every subtune plays at 50 Hz. */
+    static final int FLAG_BANDS = 32;
+
+    /** Under {@link #FLAG_BANDS} on a buffered core, the BSS has after
+     *  the ring a byte for each 2 to this power of its bytes: the bar
+     *  value of the frame of the slot at that offset. A slot is 42 bytes or
+     *  more, so each slot has a separate byte. */
+    static final int BAR_SHIFT = 5;
+
+    /** The flag of the two bands, {@link #FLAG_BANDS}. */
+    static final String[] BANDS = {"-perf"};
 
     /** The flag of the ring: {@code -fill} for {@link #FILL_FRAMES}
      *  frames ahead, {@code -fillN} for a ring of N bytes, or
@@ -201,8 +217,7 @@ final class Prg {
      * @param rows the rows to play, 0 to play on until a key stops it
      * @throws IllegalArgumentException where the file is not an SNDH file
      *     around this player's core, or the set claims Timers C and D at a
-     *     rate other than 50 Hz, or plays at one on a core with the raster
-     *     monitor
+     *     rate other than 50 Hz
      */
     static byte[] of(byte[] sndh, long rows) {
         return of(sndh, rows, Sndh.Asked.CHOSEN);
@@ -244,6 +259,19 @@ final class Prg {
     /** The same, from the stub named. */
     static byte[] of(byte @Nullable [] stub, byte[] sndh,
                      long rows, Sndh.Asked asked, boolean pal) {
+        return of(stub, sndh, rows, asked, pal, false);
+    }
+
+    /**
+     * The same, with {@code bands} the red band of each play call and the
+     * yellow bar of the cycles of its ticks painted (FLAG_BANDS).
+     *
+     * @throws IllegalArgumentException where {@code bands} is set and a
+     *     subtune plays at a rate other than 50 Hz, or a clock other than
+     *     the VBL is asked for
+     */
+    static byte[] of(byte @Nullable [] stub, byte[] sndh,
+                     long rows, Sndh.Asked asked, boolean pal, boolean bands) {
         if (stub != null) {
             checkStub(stub);
         }
@@ -282,13 +310,12 @@ final class Prg {
                     + " host");
         }
         int core = core(sndh, tags.end() + 4);
-        boolean monitor = (Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT) & Sndh.CORE_MONITOR) != 0
-                && tags.clock().equals(Sndh.VBL_CLOCK);
-        if (monitor && !fifty && asked != Sndh.Asked.TIMER_C) {
-            throw new IllegalArgumentException("the raster monitor needs the VBL, a 50 Hz clock,"
-                    + " and the set plays at " + tags.rate() + " Hz");
+        if (bands && (!fifty || pal || asked == Sndh.Asked.TIMER_C)) {
+            throw new IllegalArgumentException("-perf paints the play call from the VBL"
+                    + (fifty ? ", and " + (pal ? "-pal" : "-tc") + " names another clock"
+                    : ", and every subtune plays at 50 Hz there"));
         }
-        int flags = flags(tags, asked, pal, monitor);
+        int flags = bands ? FLAG_VBL | FLAG_BANDS : flags(tags, asked, pal);
         byte[] prg = new byte[HEADER + stub.length + sndh.length + 4];
         Tune.putWord(prg, 0, PRG_MAGIC);
         Tune.putLong(prg, 2, stub.length + sndh.length);
@@ -309,11 +336,9 @@ final class Prg {
     /**
      * The clock's bits of the flags word (BINARIES.md 4.3): the VBL alone,
      * the VBL or the free timer as the display is, or the free timer. A set
-     * at another rate than 50 Hz plays from the timer on every display. With
-     * {@code monitor} the core has the raster monitor and the clock tag
-     * names the VBL.
+     * at another rate than 50 Hz plays from the timer on every display.
      */
-    private static int flags(Tags tags, Sndh.Asked asked, boolean pal, boolean monitor) {
+    private static int flags(Tags tags, Sndh.Asked asked, boolean pal) {
         int timer = tags.flag().indexOf('c') >= 0 ? FLAG_TIMER_D : 0;
         if (tags.rate() != 50 || asked == Sndh.Asked.TIMER_C) {
             return timer;
@@ -321,7 +346,7 @@ final class Prg {
         if (asked == Sndh.Asked.VBL || !free(tags.flag())) {
             return FLAG_VBL;
         }
-        if (pal || timer != 0 && !monitor) {
+        if (pal || timer != 0) {
             return FLAG_PAL | timer;
         }
         return tags.clock().equals(Sndh.VBL_CLOCK) ? FLAG_VBL : 0;
@@ -420,7 +445,9 @@ final class Prg {
                 Tune.getWord(out, HEADER + STUB_FLAGS_AT) | FLAG_FILL);
         Tune.putLong(out, HEADER + STUB_RING_AT, (int) bytes);
         Tune.putLong(out, PRG_DATA_AT, 2 * subtunes);
-        Tune.putLong(out, PRG_BSS_AT, (int) bytes + 2);
+        int bars = (Tune.getWord(out, HEADER + STUB_FLAGS_AT) & FLAG_BANDS) != 0
+                ? (int) (bytes >> BAR_SHIFT) + 1 : 0;
+        Tune.putLong(out, PRG_BSS_AT, (int) bytes + 2 + bars);
         if (Tune.getWord(out, HEADER + STUB_VERSION_AT) == STUB_VERSION) {
             int rate = Tune.getWord(out, HEADER + STUB_RATE_AT);
             Tune.putLong(out, HEADER + STUB_LENGTH_AT, length(timer(rate), rate));
@@ -481,8 +508,8 @@ final class Prg {
         return (flags & FLAG_TIMER_D) != 0 ? 'D' : 'C';
     }
 
-    /** The clock the program plays from, and what named it: the caller,
-     *  the file's clock tag, or its claims; or the two the display
+    /** The clock the program plays from, and what named it: -perf, the
+     *  caller, the file's clock tag, or its claims; or the two the display
      *  selects between. */
     private static String from(byte[] prg, Tags tags, int flags, Sndh.Asked asked) {
         if ((flags & FLAG_VBL) == 0) {
@@ -495,7 +522,8 @@ final class Prg {
             return asked == Sndh.Asked.TIMER_C ? at + ", asked for" : at;
         }
         return "the VBL on a 50 Hz colour display alone, "
-                + (asked == Sndh.Asked.VBL ? "asked for"
+                + ((flags & FLAG_BANDS) != 0 ? BANDS[0]
+                : asked == Sndh.Asked.VBL ? "asked for"
                 : free(tags.flag()) ? "the file's clock tag"
                 : "the set claims Timers C and D");
     }
@@ -703,7 +731,7 @@ final class Prg {
         Tool tool = Tool.of("ymxr-prg", flags, Sndh.read(Ymxs.ROWS, FILL));
         List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS, Ymxs.TAGS, Sndh.LINKS, Sndh.FILLS,
-                FILL);
+                FILL, BANDS);
         long rows = Ymxs.rows(tool, flags, 0);
         int ring = fill(tool, flags);
         Sndh.Asked asked = Ymxs.asked(tool, flags);
@@ -724,9 +752,9 @@ final class Prg {
         byte[] sndh;
         if (one != null && !Sndh.tunes(one)) {
             for (String flag : flags) {
-                if ((!flag.startsWith("-r") || Sndh.restores(flag))
+                if (!Sndh.countsRows(flag)
                         && !Arrays.asList(Ymxs.CLOCKS).contains(flag)
-                        && !flag.startsWith(FILL[0])) {
+                        && !flag.startsWith(FILL[0]) && !flag.equals(BANDS[0])) {
                     throw tool.usage(flag + " is a flag of a tune file or a multi file,"
                             + " and the input is an SNDH file");
                 }
@@ -739,7 +767,8 @@ final class Prg {
         }
         byte[] prg;
         try {
-            prg = filled(of(sndh, rows, asked, pal), sndh, ring);
+            prg = filled(of(null, sndh, rows, asked, pal, flags.contains(BANDS[0])), sndh,
+                    ring);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
