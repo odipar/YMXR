@@ -52,39 +52,50 @@ guide](doc/tools.md) for exit codes.
   monitor (`-perf`) requires a 50 Hz colour display. See
   [program clocks](doc/tools.md#13-ymxr-prg).
 
-## Reading and playback
+<a id="reading-and-playback"></a>
 
-**What runs when a timer interrupts the player?** Take row 2 of
-[Four rows, one square](https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv).
-The host calls the player once per **frame**. This row sets the tone
-of voice A in two writes, one to R0 and one to R1.
+## Why the volume changes between frames
 
-Timer A started on row 0. If it interrupts between those writes, the
-68000 runs the timer handler for one **tick**, then resumes the frame.
+The host calls the player once per **frame** to play one row.
+In [Four rows, one square](https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv)
+that happens 50 times a second.
 
-![One possible sequence on row 2. A volume write falls between the two tone writes.](doc/playback.svg)
+Row 0 starts Timer A. Each timer interrupt, or **tick**, switches
+the volume of voice A (R8) between 13 and 0. Row 1 changes the
+tick rate.
 
-The diagram shows register values in execution order. The
-[frame record](doc/SPEC.md#7-what-a-reader-reports) lists R0 and R1.
-To see the intervening R8 write, trace the chip.
+[`ymxr-trace`](doc/tools.md#9-ymxr-trace-and-ymxr-layout) records
+frames and omits individual ticks. Look at the
+[record for row 2](doc/SPEC.md#73-a-frames-entry).
 
-[Follow the bytes](doc/ymxs.md) from JSON to the square handler or
-see [how DTX supplies a frame](doc/writing.md#6-packing-the-table).
+```json
+{"result":0,"w":{"0":251,"1":4},"e":{}}
+```
+
+The register writes (`w`) set the tone period of voice A in R0 and R1.
+The empty `e` means the row sends no new commands to Timer A.
+The volume keeps alternating until row 3 stops the timer and sets
+R8 to 12.
+
+See [how the effect is encoded](doc/ymxs.md) and
+[how DTX supplies the tone values](doc/writing.md#6-packing-the-table).
 
 <details>
-<summary>Where to look in the 68000 source</summary>
+<summary>Playback in the 68000 source</summary>
 
-- [Init](68k/player/init.S) prepares the first row.
+- [Init](68k/player/init.S) prepares row 0.
 - [Unbuffered play](68k/player/play.S) applies effects 0 to 3
-  (timers A, D, B, C), writes registers, processes claim list entries
-  and advances to the next row or repeat point if one exists.
-- [A start](68k/player/effect.S) selects a handler. On a
-  [tick](68k/player/ticks.S), the active effect supplies the target
-  values. A mapping can change the last value, for example to quieten
-  a drum without restarting it. At the end of a cut, apply a pending
-  start, repeat or stop.
+  (timers A, D, B, C), writes registers, processes claims and
+  restores, then advances or repeats if another row follows.
+- [Effect setup](68k/player/effect.S) selects a
+  [tick handler](68k/player/ticks.S). A mapping can reduce drum
+  volume by changing the last value without restarting playback.
+  At cut end, switch to a pending start, repeat or stop.
 - [Buffered play](doc/buffered.md) lets the main loop prepare frames
   before the interrupt.
+
+A tick can interrupt the frame between the R0 and R1 writes. To see
+the order of YM2149 writes, use Hatari's `--trace psg_write`.
 
 </details>
 
