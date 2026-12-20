@@ -158,15 +158,16 @@ player is built with it: `rmac -dYMXR_PERF=1` puts the raster monitor in
 12.1).
 
 Each tick handler combines a colour with the background where the beam is,
-by an exclusive or at its start, and the same colour again before its end of
-interrupt, which puts the background back: 40 cycles a tick. Over black,
-effect 0 is green, effect 1 blue, effect 2 magenta and effect 3 white; over
-the white of the desktop they are purple, orange, green and black. Over
-those two, over the red band and over the bar, the four are apart from one
-another and from red and yellow. A tick inside another shows the two
-combined. A program of this core plays from the clock of the plain core's
-program. With the switch off, the
-default, the player is byte for byte the player without it.
+by an exclusive or at its start, and the same colour again before its end
+of interrupt, which puts the background back: 40 cycles a tick. Over
+black, effect 0 (Timer A) is dark green, effect 1 (Timer D) pink, effect 2
+(Timer B) orange and effect 3 (Timer C) white; over the white of the
+desktop they are pink, dark green, blue and black. Over those two, over
+the red band and over the bar, the four are apart from one another and
+from red and yellow. A tick inside another shows the two combined. A
+program of this core plays from the clock of the plain core's program.
+With the switch off, the default, the player is byte for byte the player
+without it.
 
 `-perf` paints the load of each frame. Under it `ymxs-to-ymxr`,
 `ymxs-to-sndh` and `ymxs-to-prg` write the bar column (SPEC.md 1.13; tools.md

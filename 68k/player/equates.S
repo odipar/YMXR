@@ -8,13 +8,14 @@ MFP_VECTOR      equ     $FFFFFA17       ; bits 7 to 4 the vector's high half,
 ; The raster monitor (ticks.S, MARK).
 PERF_COLOUR     equ     $FFFF8240       ; the background
 ; The colour of each effect's ticks, which a tick combines with the
-; background by an exclusive or (ticks.S, MARK). Over black and white, and
-; over the red and the yellow a program paints around the play call, the
-; four are apart from one another and from those two.
-PERF_FX0        equ     $473            ; green over black
-PERF_FX1        equ     $047            ; blue
-PERF_FX2        equ     $707            ; magenta
-PERF_FX3        equ     $777            ; white
+; background by an exclusive or (ticks.S, MARK): over black the colours
+; below, over white pink, dark green, blue and black. Over black and
+; white, and over the red and the yellow a program paints around the play
+; call, the four are apart from one another and from those two.
+PERF_FX0        equ     $130            ; Timer A: dark green over black
+PERF_FX1        equ     $747            ; Timer D: pink
+PERF_FX2        equ     $750            ; Timer B: orange
+PERF_FX3        equ     $777            ; Timer C: white
 ; The cycles of a tick on the ST, the interrupt's entry and the rte among
 ; them, in the player without the monitor (doc/performance.md, The cycles
 ; of a tick on the ST), which the tools' load model reads (Load.java) and
