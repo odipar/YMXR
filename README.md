@@ -1,8 +1,7 @@
 # YMXR - play chiptunes on the Atari ST
 
-YMXR turns a YM file into a standalone Atari ST program. It packs
-the music with a 68000 player that drives the ST's sound chip.
-You can also call that player from a game or demo.
+YMXR packages your music with a player for the Atari ST. You can
+play a single tune or switch between several in one program.
 
 **AI wrote most of YMXR.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
@@ -13,7 +12,7 @@ You can also call that player from a game or demo.
 macOS or Linux (x64 or arm64). The package includes the YMXS tools.
 Unzip it and add its directory to your `PATH`.
 
-Save a YM3, YM5 or YM6 file or [this sample][sample] as `tune.ym`.
+Save a YM3, YM5 or YM6 file or [the sample tune][sample] as `tune.ym`.
 Open a terminal in the same folder. On Windows, use Command Prompt.
 
 [sample]: ym/test/Turrican%20-%20world%204-3.ym
@@ -27,8 +26,8 @@ or ESC to stop.
 
 ## Converting and playing
 
-Choose an output for [a tune you edited in YMXS][edit]. For a tracker
-export, replace `edited.json` with the name of the JSON file.
+For [an edited tune][edit] or a tracker export, use the JSON file
+directly. Replace `edited.json` with your filename.
 
 | I want to | Command |
 |---|---|
@@ -36,8 +35,8 @@ export, replace `edited.json` with the name of the JSON file.
 | Play it in an SNDH music player | `ymxs-to-sndh < edited.json > tune.sndh` |
 | Load packed data into a separate player | `ymxs-to-ymxr < edited.json > tune.ymxr` |
 
-**Can I put several tunes in one program?** List them in playback
-order. Use the arrow keys or a number to select a tune.
+To make a set, list the files in playback order. Run `SET.PRG` and
+use the arrow keys or a number to select a tune.
 
 ```bash
 ymxs-to-prg one.json two.json > SET.PRG
@@ -50,27 +49,21 @@ examples. Use `-help` for a command's flags.
 
 ## Music in a game or demo
 
-[Call the player](doc/BINARIES.md#5-driving-play-the-hosts-side) once
-per frame. If your game also uses the hardware timers, check
-[how to share them](doc/claims.md). To reduce time spent in the
-interrupt, [prepare frames in the main loop](doc/buffered.md).
+You can [call the 68000 player](doc/BINARIES.md#5-driving-play-the-hosts-side)
+from your program once per frame. See [sharing timers](doc/claims.md)
+and [preparing frames in the main loop](doc/buffered.md).
 
 <a id="reading-and-playback"></a>
 <a id="why-the-volume-changes-between-frames"></a>
-
-## What happens between frames?
-
-In [Four rows, one square][rows], the player reads one row per frame,
-50 times a second. Row 0 starts Timer A. Each timer tick switches
-the volume of voice A between 13 and 0. When row 2 changes the
-pitch, the timer keeps changing the volume.
-
-[rows]: https://github.com/odipar/YMXS#reading-and-playback
+<a id="what-happens-between-frames"></a>
 
 <details>
-<summary>Follow one frame from the tune to the sound chip</summary>
+<summary>Inspect playback one frame at a time</summary>
 
-Save [example.json][example] and inspect its four frames.
+Save [example.json][example] from [Four rows, one square][rows].
+To see which registers the player writes on each frame, run
+
+[rows]: https://github.com/odipar/YMXS#reading-and-playback
 
 ```bash
 ymxs-to-ymxr < example.json | ymxr-trace -r4
@@ -79,15 +72,15 @@ ymxs-to-ymxr < example.json | ymxr-trace -r4
 [example]: https://github.com/odipar/YMXS/blob/f00e04a78f6d549e74900f26bf1d9d76f32123b9/doc/tunes/example.json
 
 The [trace](doc/tools.md#9-ymxr-trace-and-ymxr-layout) records frames
-and omits individual ticks. Here is [row 2](doc/SPEC.md#73-a-frames-entry).
+and omits timer ticks. Here is [row 2](doc/SPEC.md#73-a-frames-entry).
 
 ```json
 {"result":0,"w":{"0":251,"1":4},"e":{}}
 ```
 
-The writes (`w`) change the pitch through registers R0 and R1.
-The empty `e` means no new effect command. Timer A continues until
-row 3 stops it and sets the volume register R8 to 12.
+The writes (`w`) change the pitch through registers R0 and R1. The
+empty `e` means the row sends no new effect command. Timer A keeps
+changing the volume until row 3 stops it and sets R8 to 12.
 
 See [effect encoding](doc/ymxs.md),
 [tone values](doc/writing.md#6-packing-the-table)
