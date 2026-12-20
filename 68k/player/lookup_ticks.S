@@ -43,14 +43,14 @@
                 .else
                 bmi.s   \{name}_last
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
 \{name}_step:
                 .if     YMXR_PCREL
                 addq.w  #1,($12345678).l        ; +2: the place, stepped
                 .else
                 addq.l  #1,($12345678).l
+                .endif
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
@@ -104,9 +104,6 @@
                 .else
                 bmi.s   \{name}_last
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
                 .if     YMXR_PCREL
 \{name}_step1:  addq.w  #1,($12345678).l
 \{name}_step2:  addq.w  #1,($12345678).l
@@ -119,6 +116,9 @@
                 .if     \columns=3
 \{name}_step3:  addq.l  #1,($12345678).l
                 .endif
+                .endif
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 UNMARK  \colour
                 .if     YMXR_AEOI=0

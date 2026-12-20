@@ -1229,10 +1229,13 @@ TICK_X3         equ     ymxr_tick0_x3-ymxr_tick0
 TICK_PASSA      equ     ymxr_tick0_padd-ymxr_tick0+2  ; the pass count's address
                 .if     YMXR_NEST
 TICK_PSR        equ     ymxr_tick0_psr-ymxr_tick0     ; the level the tail drops
-; The long init writes there for an effect other than those that count
-; their passes (init.S, ymxr_counts): a bra.s past the add to the end of
-; interrupt, and a nop.
-TICK_PSKIP      equ     ($6000|(ymxr_tick0_peoi-ymxr_tick0_psr-2))<<16|$4E71
+TICK_PADD       equ     ymxr_tick0_padd-ymxr_tick0    ; the add's first word
+; The two words init writes at the head of the add (init.S, ymxr_counts):
+; the add's first word, addq.b #1,(xxx).l, where the effect counts its
+; passes, and a bra.s past the add and the drop to the end of interrupt
+; for any other effect.
+TICK_PADDW      equ     $5239
+TICK_PSKIP      equ     $6000|(ymxr_tick0_peoi-ymxr_tick0_padd-2)
                 .endif
                 .endif
 
@@ -1266,7 +1269,9 @@ SQ_SEL          equ     ymxr_sq0_sel-ymxr_sq0+2
 SQ_VAL          equ     ymxr_sq0_sel-ymxr_sq0+4
 SQ_MASK         equ     ymxr_sq0_tog-ymxr_sq0+3
 SQ_PTR          equ     ymxr_sq0_tog-ymxr_sq0+4
-SQ_SR           equ     ymxr_sq0_sel-ymxr_sq0+8
+                .if     YMXR_NEST
+SQ_SR           equ     ymxr_sq0_sr-ymxr_sq0
+                .endif
 SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0+COSTW
 SQ_X1           equ     ymxr_sq0_x1-ymxr_sq0          ; the end
                 .if     YMXR_BUFFERED&YMXR_DEFER
@@ -1284,7 +1289,9 @@ SQ_PSKIP        equ     $6000|(ymxr_sq0_after-ymxr_sq0_pass)
 ; writes, both immediates a start puts there, those two fields alone.
 ONE_SEL         equ     ymxr_one0_sel-ymxr_one0+2
 ONE_VAL         equ     ymxr_one0_sel-ymxr_one0+4
-ONE_SR          equ     ymxr_one0_sel-ymxr_one0+8
+                .if     YMXR_NEST
+ONE_SR          equ     ymxr_one0_sr-ymxr_one0        ; the level it drops
+                .endif
 ONE_SIZE        equ     ymxr_e_one0_1-ymxr_one0+COSTW
                 .if     (YMXR_BUFFERED&YMXR_DEFER)=0  ; the end, which is the
 ONE_X1          equ     ymxr_one0_x1-ymxr_one0        ; general handler's
