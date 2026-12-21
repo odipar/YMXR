@@ -654,12 +654,18 @@ final class RigCallsTest {
     /** The kit's tunes loaded one after another for one host player
      *  (BINARIES.md 7), each at another address, on the cores of the ticks'
      *  switches: the chip writes of each tune's frames and ticks are those
-     *  of its SNDH file. */
+     *  of its SNDH file. Four tunes then have a buffered player each, since
+     *  the link for the whole kit keeps nearly every block, and the link
+     *  for one of these leaves blocks out (doc/LINKER.md). */
     @TestFactory
     Stream<DynamicTest> oneHostPlayerPlaysEachTuneAHostLoads() {
-        List<List<String>> sets = List.of(List.of(), List.of("-abs", "-carried"),
-                List.of("-buffered"), List.of("-buffered", "-abs"),
-                List.of("-callbacks", "-lazy", "-lean"), List.of("-raster"));
+        List<List<String>> sets = new ArrayList<>(List.of(List.of(),
+                List.of("-abs", "-carried"), List.of("-buffered"),
+                List.of("-buffered", "-abs"), List.of("-callbacks", "-lazy", "-lean"),
+                List.of("-raster")));
+        for (String tune : List.of("cuts", "mapped", "sync-copies", "sync-start-copies")) {
+            sets.add(List.of("-buffered", "doc/conformance/tunes/" + tune + ".ymxr"));
+        }
         List<CompletableFuture<String>> runs = started(LOADED, sets);
         return IntStream.range(0, sets.size()).mapToObj(i -> DynamicTest.dynamicTest(
                 sets.get(i).isEmpty() ? "the default" : String.join(" ", sets.get(i)), () -> {

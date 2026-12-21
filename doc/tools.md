@@ -1529,11 +1529,12 @@ pre-play cycles when idle, during the effect and on restoration.
 
 `loaded_tunes.py` loads one host player and the conformance kit's tunes
 one after another at five addresses (BINARIES.md 7), then a tune past
-the room and one past the workspace. It compares the
-chip writes of 24 frames of each, ticks included, with those of the
-tune's SNDH file on the full core. Pass the flags of `ymxr-sndh`, tune
-files, or `-framesN`. It drives a player without `-callbacks` and
-`-buffered` through [the example host](../68k/examples/game.S).
+the room and one past the workspace. It compares the chip writes of 24
+frames of each, ticks included, with those of the tune's SNDH file on
+the full core. Pass the flags of `ymxr-sndh`, tune files, or `-framesN`.
+It drives a player without `-callbacks` and `-buffered` through
+[the example host](../68k/examples/game.S). The link for the whole kit
+keeps nearly every block, so pass one tune to test a link for it alone.
 
 ### Raster monitor measurements
 
