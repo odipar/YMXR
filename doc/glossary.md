@@ -43,6 +43,8 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | G | Play start variation limit in MFP cycles. Header word 22. Event window per subtune. | BINARIES.md 2.12, 4.11; buffered.md |
 | generator | One of five YM2149 units (three tone, one noise, one envelope). | terminology.md, 1. The sound chip |
 | host | Calls player per frame, supplies workspace and manages other timers. | BINARIES.md 5 |
+| host player | One player for tunes a host loads at any even address, written by `ymxr-sndh -host`. | BINARIES.md 7.1 |
+| host tune | One tune for a host player, written by `ymxr-bind -host`. | BINARIES.md 7.2 |
 | identity | Unchanged value without lookup. Mapping 0 applies throughout. Identity-valued tables still require bounds checks. | YMXS, SPEC.md 3.6.2; SPEC.md 1.10 |
 | image | DTX reader, entry points and table. Unbound tunes omit the reader. | BINARIES.md 1 |
 | implicit timer | Unlisted timer (all before version 16). Host saves and restores settings. Player reserves from init to stop. | SPEC.md 3.6.1; terminology.md, 2. The timers |

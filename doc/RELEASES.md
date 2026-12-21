@@ -34,6 +34,10 @@ After 0.41.1, `ymxr-node.mjs` exits once its output is written. Where
 V8's Maglev compiler is on, as in Node 23.3.0, a call could write its
 whole output and then hang.
 
+After 0.41.1, `ymxr-sndh -host` and `ymxr-bind -host` write
+[one player and its tunes](BINARIES.md#7-the-host-player-and-the-host-tune)
+for a game that loads tunes itself. Existing files are unchanged.
+
 For the previous figures see the [monitor and timing tables][old-time],
 [workspace and slots][old-bin], [core sizes][old-core] and
 [linked sizes][old-size].

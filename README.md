@@ -63,7 +63,14 @@ individual timer ticks.
 |---|---|
 | SNDH music file with player | `ymxs-to-sndh hydrophobic.ymxs > tune.sndh` |
 | Packed tune | `ymxs-to-ymxr hydrophobic.ymxs > tune.ymxr` |
+| One player for several tunes | `ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN` |
+| A tune for that player | `ymxr-bind -host < a.ymxr > A.YMT` |
 | Data for the separate 68000 player | `ymxr-bind < tune.ymxr > tune.ymxb` |
+
+For a game that loads its tunes, use the
+[one player](doc/BINARIES.md#7-the-host-player-and-the-host-tune). Load a
+tune anywhere in memory, pass its address to init, and call play once per
+frame. [The example](68k/examples/game.S) has the three calls.
 
 For the [separate player](doc/BINARIES.md#5-driving-play-the-hosts-side),
 pass the address of `tune.ymxb` in memory to init and call play once

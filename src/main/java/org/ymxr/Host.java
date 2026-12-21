@@ -1,0 +1,311 @@
+package org.ymxr;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.dtx.Packager;
+import org.ymxs.tool.Tool;
+
+/**
+ * One player for tunes a host loads at any address (doc/BINARIES.md 7): a
+ * host player, and a host tune for it.
+ *
+ * <p>A host player is the front {@code 68k/YMXR_host.S}, a core as an SNDH
+ * file has it, the page area, the room and one DTX reader. A host tune is
+ * a tune file bound without the reader ({@link Bound}): a header, the near
+ * part, the packed table and the transformation block. Init copies the
+ * near part into the room, within reach of the ticks, and the player
+ * reads the rest of the tune where the host loaded it.
+ *
+ * <pre>
+ *  the front        bytes  what it is
+ *  0                12     three bra.w, to init, exit and play
+ *  12               4      YMXH
+ *  16               2      the version, 1
+ *  18               2      where the core begins
+ *  20               4      the workspace's bytes: the player's and those of
+ *                          the largest tune
+ *  24               4      where the room begins
+ *  28               4      the room's bytes, 0 where the ticks read a row
+ *                          through an absolute address
+ *  32               4      where the reader begins
+ *  36               4      the player's bytes of the workspace
+ *
+ *  the host tune    bytes  what it is
+ *  0                4      YMXT
+ *  4                2      the version, 1
+ *  6                1      the DTX variant of the table
+ *  7                1      its unit
+ *  8                2      the period of its reader, P
+ *  10               2      0
+ *  12               4      the near part's bytes, a multiple of 4
+ *  16               4      where the packed table begins
+ *  20               4      where the transformation block begins, or 0
+ *  24               4      the tune's bytes of the workspace
+ *  28               ..     the near part, then the table and the block,
+ *                          each on a long
+ * </pre>
+ *
+ * Every offset counts from the first byte of the player or of the tune.
+ */
+final class Host {
+
+    static final byte[] PLAYER_MAGIC = {'Y', 'M', 'X', 'H'};
+    static final byte[] TUNE_MAGIC = {'Y', 'M', 'X', 'T'};
+    static final int MAGIC_AT = 12;
+    static final int CORE_AT = 18;
+    static final int WORK_AT = 20;
+    static final int ROOM_AT = 24;
+    static final int ROOM_BYTES_AT = 28;
+    static final int READER_AT = 32;
+    static final int PLAYER_MEMORY_AT = 36;
+
+    /** The core's subtune table of one tune, in the front. */
+    static final int TABLE_AT = 40;
+
+    static final int VERSION = 1;
+    static final int TUNE_VARIANT_AT = 6;
+    static final int TUNE_UNIT_AT = 7;
+    static final int TUNE_PERIOD_AT = 8;
+    static final int TUNE_NEAR_AT = 12;
+    static final int TUNE_TABLE_AT = 16;
+    static final int TUNE_TRANSFORMATIONS_AT = 20;
+    static final int TUNE_MEMORY_AT = 24;
+    static final int TUNE_HEAD = 28;
+
+    /** The reader's format block: the variant, the period, the unit and
+     *  the width, and the block's end (DTX, abi.md 1). */
+    private static final int VARIANT_AT = Bound.FORMAT_AT + 3;
+    private static final int PERIOD_AT = Bound.FORMAT_AT + 14;
+    private static final int UNIT_AT = Bound.FORMAT_AT + 18;
+    private static final int WIDTH_AT = Bound.FORMAT_AT + 19;
+    private static final int FORMAT_END = Bound.FORMAT_AT + 28;
+
+    /** The flag of the two tools that write a host player and a host
+     *  tune. */
+    static final String[] FLAG = {"-host"};
+
+    private Host() {
+    }
+
+    /** Whether {@code flags} has {@code -host}, which has no value and
+     *  leaves out the flags of the tag block. */
+    static boolean asked(Tool tool, List<String> flags) {
+        boolean asked = false;
+        for (String flag : flags) {
+            if (flag.equals(FLAG[0])) {
+                asked = true;
+            } else if (flag.startsWith(FLAG[0])) {
+                throw tool.usage("not a flag of the tool: " + flag);
+            }
+        }
+        for (String flag : flags) {
+            boolean core = flag.equals("-callbacks") || flag.equals("-carried");
+            if (asked && (flag.startsWith("-t") || flag.startsWith("-w")
+                    || flag.startsWith("-vbl") || flag.startsWith("-c") && !core)) {
+                throw tool.usage("a host player has no tag block: -host leaves out " + flag);
+            }
+        }
+        return asked;
+    }
+
+    /** The host player {@code ymxr-sndh -host} writes, and its report. */
+    static byte[] made(Tool tool, Sndh.Call call, List<byte[]> tunes, Report report) {
+        Player player;
+        try {
+            player = player(tunes, new Sndh.Options("", null, null, call.monitor(),
+                    call.lean(), call.ticks(), call.asked(), call.link(), null, call.fill(),
+                    call.callbacks(), call.buffered()));
+        } catch (IllegalArgumentException wrong) {
+            throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
+        }
+        if (report.says()) {
+            report.say("a host player for " + Report.count(tunes.size(), "tune", "tunes"));
+            report.row("the core", player.binary().name() + ", "
+                    + Report.count(player.core(), "byte", "bytes")
+                    + (call.link() ? ", linked for the tunes" : ""));
+            if (player.area() > 0) {
+                report.row("the page area", Report.count(player.area(), "byte", "bytes"));
+            }
+            report.row("the room", player.room() > 0
+                    ? Report.count(player.room(), "byte", "bytes")
+                            + ", the near part of the largest tune"
+                    : "none, ticks that read a row through an absolute address");
+            report.row("the reader", shape(player.file(),
+                    Tune.getLong(player.file(), READER_AT)) + ", "
+                    + Report.count(player.reader(), "byte", "bytes"));
+            int fixed = Tune.getLong(player.file(), PLAYER_MEMORY_AT);
+            report.row("the workspace", Report.count(player.workspace(), "byte", "bytes")
+                    + ", which the host finds: " + fixed + " of the player and "
+                    + (player.workspace() - fixed) + " of the largest tune");
+        }
+        return player.file();
+    }
+
+    /** A host player, and what the report has of it. */
+    record Player(byte[] file, Binaries.Binary binary, int core, int area, int room,
+            int reader, int workspace) {
+    }
+
+    /** The reader of a tune's table: the image as far as the table. */
+    private static byte[] reader(TuneFile tune) {
+        byte[] image = Packager.image(tune.packed());
+        return Arrays.copyOf(image, Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_TABLE_AT));
+    }
+
+    /** The variant and unit of the reader at {@code at}, in words. */
+    private static String shape(byte[] reader, int at) {
+        return "DTX" + reader[at + VARIANT_AT] + " at unit " + reader[at + UNIT_AT];
+    }
+
+    /**
+     * The one reader of a set: the longest, since the reader of a table
+     * with copies reads a table without them (DTX, abi.md 1).
+     *
+     * @throws IllegalArgumentException where the tables of the set need
+     *     readers of two variants or two units
+     */
+    private static byte[] reader(List<TuneFile> tunes) {
+        byte[] longest = new byte[0];
+        List<byte[]> readers = new ArrayList<>();
+        for (TuneFile tune : tunes) {
+            byte[] one = reader(tune);
+            readers.add(one);
+            if (one.length > longest.length) {
+                longest = one;
+            }
+        }
+        for (int i = 0; i < readers.size(); i++) {
+            byte[] one = readers.get(i);
+            if (one[VARIANT_AT] != longest[VARIANT_AT] || one[UNIT_AT] != longest[UNIT_AT]
+                    || one[WIDTH_AT] != longest[WIDTH_AT]
+                    || one.length == longest.length && !Arrays.equals(one, FORMAT_END,
+                            one.length, longest, FORMAT_END, longest.length)) {
+                throw new IllegalArgumentException("a host player has one reader, of "
+                        + shape(longest, 0) + " here, and tune " + (i + 1) + " is " + shape(one, 0)
+                        + ": pack each tune with the same -dtx and -k");
+            }
+        }
+        return longest;
+    }
+
+    /**
+     * The host player for these tune files: the core their rows need, as an
+     * SNDH file of them has it, and the room and the workspace of the
+     * largest.
+     *
+     * @throws IllegalArgumentException for an unreadable tune file, a set
+     *     of two readers, or a room past the reach of the ticks asked for
+     */
+    static Player player(List<byte[]> tuneFiles, Sndh.Options options) {
+        if (tuneFiles.isEmpty()) {
+            throw new IllegalArgumentException("no tune files: a host player is linked for"
+                    + " one tune at least");
+        }
+        if (options.buffered() && options.lean()) {
+            throw new IllegalArgumentException(Sndh.BUFFERED_LEAN);
+        }
+        List<TuneFile> tunes = new ArrayList<>();
+        List<Claims> lists = new ArrayList<>();
+        boolean defers = false;
+        boolean maps = false;
+        for (int i = 0; i < tuneFiles.size(); i++) {
+            TuneFile tune;
+            try {
+                tune = Sndh.filled(TuneFile.read(tuneFiles.get(i)), options.fill());
+            } catch (IllegalArgumentException wrong) {
+                throw new IllegalArgumentException("tune " + (i + 1) + ": "
+                        + wrong.getMessage(), wrong);
+            }
+            tunes.add(tune);
+            lists.add(tune.claims());
+            defers |= Sndh.defers(tune);
+            maps |= Sndh.maps(tune);
+        }
+        byte[] reader = reader(tunes);
+        Bound.Set set = Bound.of(tuneFiles, lists);
+        int near = 0;
+        int state = 0;
+        for (byte[] tune : set.tunes()) {
+            near = Math.max(near, tune.length);
+            state = Math.max(state, Tune.getLong(tune, Bound.STATE_AT));
+        }
+        boolean pcrel = options.ticks() != Sndh.Ticks.ABSOLUTE;
+        byte[] core = Sndh.chosen(options, pcrel, defers, maps, tunes);
+        if (pcrel && roomEnd(core, set, near) > Sndh.PCREL_REACH) {
+            if (options.ticks() == Sndh.Ticks.PCREL) {
+                throw new IllegalArgumentException("the room of the tunes ends "
+                        + roomEnd(core, set, near) + " bytes past the core's first handler,"
+                        + " and a tick that reads a row through the program counter reaches "
+                        + Sndh.PCREL_REACH);
+            }
+            pcrel = false;
+            core = Sndh.chosen(options, false, defers, maps, tunes);
+        }
+        Sndh.checkArea(core, set);
+        byte[] front = Binaries.carried(Binaries.HOST.name());
+        int area = Sndh.area(core, set);
+        int room = pcrel ? near : 0;
+        int pagesAt = Sndh.even(core.length);
+        int roomAt = Tune.align(pagesAt + area);
+        int readerAt = roomAt + room;
+        int fixed = Tune.align(Tune.getWord(core, Sndh.CORE_FIXED_AT));
+        int workspace = fixed + Tune.align(state);
+        byte[] file = new byte[front.length + readerAt + reader.length];
+        System.arraycopy(front, 0, file, 0, front.length);
+        System.arraycopy(core, 0, file, front.length, core.length);
+        System.arraycopy(reader, 0, file, front.length + readerAt, reader.length);
+        Tune.putLong(file, WORK_AT, workspace);
+        Tune.putLong(file, ROOM_AT, front.length + roomAt);
+        Tune.putLong(file, ROOM_BYTES_AT, room);
+        Tune.putLong(file, READER_AT, front.length + readerAt);
+        Tune.putLong(file, PLAYER_MEMORY_AT, fixed);
+        Tune.putLong(file, front.length + Sndh.CORE_TABLE_AT, TABLE_AT - front.length);
+        if (area > 0) {
+            Tune.putLong(file, front.length + Sndh.CORE_PAGES_AT, pagesAt);
+        }
+        return new Player(file, Binaries.binary(options.monitor(), options.lean(), pcrel,
+                defers, maps, options.callbacks(), options.buffered()), core.length, area,
+                room, reader.length, workspace);
+    }
+
+    /** The end of a room of {@code near} bytes past the page area, from
+     *  the first handler, at the core's field 26 (BINARIES.md 2.1). */
+    private static int roomEnd(byte[] core, Bound.Set set, int near) {
+        return Tune.align(Sndh.even(core.length) + Math.max(0, Sndh.area(core, set))) + near
+                - Tune.getWord(core, Sndh.CORE_HANDLERS_AT);
+    }
+
+    /** The host tune of a tune file, with the claim list {@code fill}
+     *  writes for its implicit timers (doc/claims.md 4.3). */
+    static byte[] tune(byte[] tuneFile, Claims.Fill fill) {
+        TuneFile tune = Sndh.filled(TuneFile.read(tuneFile), fill);
+        byte[] image = Packager.image(tune.packed());
+        int state = Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
+        byte[] near = Bound.near(tuneFile, state, tune.claims());
+        byte[] table = tune.packed();
+        byte[] block = Bound.block(tuneFile);
+        int tableAt = TUNE_HEAD + near.length;
+        int blockAt = Tune.align(tableAt + table.length);
+        byte[] out = new byte[blockAt + Tune.align(block.length)];
+        System.arraycopy(TUNE_MAGIC, 0, out, 0, TUNE_MAGIC.length);
+        Tune.putWord(out, 4, VERSION);
+        out[TUNE_VARIANT_AT] = image[VARIANT_AT];
+        out[TUNE_UNIT_AT] = image[UNIT_AT];
+        Tune.putWord(out, TUNE_PERIOD_AT, Tune.getWord(image, PERIOD_AT));
+        Tune.putLong(out, TUNE_NEAR_AT, near.length);
+        Tune.putLong(out, TUNE_TABLE_AT, tableAt);
+        Tune.putLong(out, TUNE_TRANSFORMATIONS_AT, block.length == 0 ? 0 : blockAt);
+        Tune.putLong(out, TUNE_MEMORY_AT, Tune.align(state));
+        System.arraycopy(near, 0, out, TUNE_HEAD, near.length);
+        System.arraycopy(table, 0, out, tableAt, table.length);
+        System.arraycopy(block, 0, out, blockAt, block.length);
+        return out;
+    }
+
+    /** Whether {@code file} is a host tune, by its first four bytes. */
+    static boolean tune(byte[] file) {
+        return file.length >= TUNE_HEAD
+                && Arrays.equals(TUNE_MAGIC, Arrays.copyOf(file, TUNE_MAGIC.length));
+    }
+}

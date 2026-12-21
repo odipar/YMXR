@@ -382,15 +382,11 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 			frames[i] = tune.Table.Rows()
 		}
 		claimed |= Claims(tune.Effects)
-		defers = defers || tune.Effects&ymxr.Defers != 0
-		// the core with the lookup reads cuts and copy from frame too
-		maps = maps || tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
+		defers = defers || needsDefer(tune)
+		maps = maps || needsMap(tune)
 	}
-	if options.Buffered {
-		if options.Lean {
-			return nil, errors.New("-buffered is built without the lean ticks: -lean" +
-				" names another core")
-		}
+	if options.Buffered && options.Lean {
+		return nil, errBufferedLean
 	}
 	if err := checkVbl(options.Asked, n, rates[0], mixed); err != nil {
 		return nil, err
@@ -481,19 +477,8 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 				" reaches %d", last, handlers, pcrelReach)
 		}
 	}
-	if Area(core, set) < 0 {
-		handlers := ymxr.GetWord(core, coreHandlers)
-		least := 0
-		for _, block := range set.Blocks {
-			if len(block) > 0 {
-				if n := LeastOf(block, Fallback(core)); n > least {
-					least = n
-				}
-			}
-		}
-		return nil, fmt.Errorf("the page area ends %d bytes past the core's first handler,"+
-			" at %d, and a tick's page read reaches %d", even(len(core))+least-handlers,
-			handlers, PageReach)
+	if err := checkArea(core, set); err != nil {
+		return nil, err
 	}
 	workspace := ymxr.Align(ymxr.GetWord(core, CoreFixedAt)+state) + WorkRounding
 	var clock []byte
@@ -505,6 +490,41 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 		ymxr.PutWord(clock, clockRateAt, rate)
 	}
 	return combine(core, set, tags, workspace, clock)
+}
+
+// errBufferedLean is the error of a call with -buffered and -lean.
+var errBufferedLean = errors.New("-buffered is built without the lean ticks: -lean" +
+	" names another core")
+
+// needsDefer is whether the tune needs the core with the deferred start.
+func needsDefer(tune ymxr.File) bool {
+	return tune.Effects&ymxr.Defers != 0
+}
+
+// needsMap is whether the tune needs the core with the lookup, which reads
+// cuts and copy from frame too.
+func needsMap(tune ymxr.File) bool {
+	return tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
+}
+
+// checkArea is an error where the fallback pages of a subtune of the set
+// end past the reach of a page read.
+func checkArea(core []byte, set Set) error {
+	if Area(core, set) < 0 {
+		handlers := ymxr.GetWord(core, coreHandlers)
+		least := 0
+		for _, block := range set.Blocks {
+			if len(block) > 0 {
+				if n := LeastOf(block, Fallback(core)); n > least {
+					least = n
+				}
+			}
+		}
+		return fmt.Errorf("the page area ends %d bytes past the core's first handler,"+
+			" at %d, and a tick's page read reaches %d", even(len(core))+least-handlers,
+			handlers, PageReach)
+	}
+	return nil
 }
 
 // The page area's bytes for a list of P pages besides its tables: 256

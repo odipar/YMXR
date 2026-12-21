@@ -184,6 +184,8 @@ final class WasmTest {
         both("ymxs-to-prg", structure, "-r100", "-perf");
         byte[] tune = both("ym-to-ymxr", dump, "-k1", "-m480");
         both("ymxr-bind", tune);
+        both("ymxr-bind", tune, "-host");
+        both("ymxr-sndh", tune, "-host");
         byte[] sndh = both("ymxr-sndh", tune);
         both("ymxr-prg", sndh);
         both("ymxr-layout", sndh);
