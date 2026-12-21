@@ -63,7 +63,7 @@ final class HostTest {
         assertEquals(FRONT, Tune.getWord(file, Host.CORE_AT));
         byte[] core = Binaries.carried(made.binary().name());
         assertArrayEquals(part(core, 0, Sndh.CORE_TABLE_AT),
-                part(file, FRONT, Sndh.CORE_TABLE_AT), "the core as the build carries it");
+                part(file, FRONT, Sndh.CORE_TABLE_AT), "the core as the build writes it");
         assertArrayEquals(part(core, 40, core.length - 40),
                 part(file, FRONT + 40, core.length - 40));
         assertEquals(Host.TABLE_AT, FRONT + Tune.getLong(file, FRONT + Sndh.CORE_TABLE_AT),

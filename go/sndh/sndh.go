@@ -492,8 +492,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	return combine(core, set, tags, workspace, clock)
 }
 
-// errBufferedLean is the error of a call that asks for the ring and the
-// lean ticks.
+// errBufferedLean is the error of a call with -buffered and -lean.
 var errBufferedLean = errors.New("-buffered is built without the lean ticks: -lean" +
 	" names another core")
 

@@ -1554,13 +1554,13 @@ its first byte.
 The *near part* is a bound tune (1.1) as far as its image: header,
 source index, claims, cuts and sources. Init writes its offsets at 16,
 20 and 24. The tune's frame rate is therefore the word at 30, and its
-state block bytes the long at 36.
+state block bytes the long at 36. Call play at that rate.
 
 **7.3 Init.** Pass the tune in `a5`, a workspace on a long in `a6`, and
 `YMXR` ($594D5852) in both `d1.l` and `d2.l`. Callback cores read `a0`
 to `a3` and buffered cores `a4` (2.7). Return 0 in `d0.l` where the tune
 plays and -1 otherwise, with the advance in `a0` on a buffered core.
-Preserve every other register.
+Preserve every other register. Leave play calls out until init returns.
 
 1. Without the two signatures return -1.
 2. Exit the tune that plays (2.8).
@@ -1578,12 +1578,15 @@ Preserve every other register.
 player. The tool selects from them the core's switches (2.1), the blocks
 a link keeps, the page area, the room and the workspace.
 
-| Requirement | Where it differs |
+| Requirement | A tune that fails it |
 |---|---|
-| One `-dtx` option and one unit for all | The tool reports an error, and init returns -1 (step 3). |
-| Fixed bytes (2.2) plus the state block within the workspace | Init writes past the workspace. |
-| Near part within the room | Ticks read the host tune. Beyond their reach (5.5) init returns -1. |
-| Every feature in the named tunes, or `-carried` | Undefined: a link leaves out unused blocks. |
+| The `-dtx` option and the unit of the player's reader | The tool reports an error, and init returns -1 (step 3). |
+| The word at 20 of the core plus the long at 36 of the tune is at most the workspace's bytes | Init writes past the workspace. |
+| N is at most the room's bytes | Ticks read the host tune. Beyond their reach (5.5) init returns -1. |
+| Each feature is in a tune named, or the player is made with `-carried` | The result is undefined: a link leaves out unused blocks. |
+
+Init tests the reader and the reach of the sources. A tune the player
+was made for meets all four.
 
 **7.5 Memory.** The player reads the packed table and the transformation
 block in the host tune while it plays. Keep them unchanged until exit or

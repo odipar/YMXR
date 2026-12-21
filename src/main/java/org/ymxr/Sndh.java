@@ -532,7 +532,7 @@ final class Sndh {
         return combine(core, set, tags, workspace, clock);
     }
 
-    /** The message of a call that asks for the ring and the lean ticks. */
+    /** The message of a call with {@code -buffered} and {@code -lean}. */
     static final String BUFFERED_LEAN = "-buffered is built without the lean"
             + " ticks: -lean names another core";
 
