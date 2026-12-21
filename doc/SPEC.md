@@ -788,6 +788,8 @@ excluding copy. A is the start, B the next start or F (exclusive).
 | Source N offsets fail 0 ≤ A ≤ B ≤ F | `source N is at A to B, and the file has F bytes` |
 | Source N has C outside 1 to 3 or W ≠ 1 (3.1.3) | `source N is C columns of W bytes, and a source is one, two or three columns of one (SPEC.md 3.1)` |
 
+<a id="tune-versions"></a>
+
 **3.3.5** The version. A writer uses the first matching row.
 
 | Condition | Version |
@@ -800,8 +802,9 @@ excluding copy. A is the start, B the next start or F (exclusive).
 | A row selects a transformation from 1 to 127 and every cut is 0 (1.10) | 10 |
 | Otherwise | 9 |
 
-**Reader and player support.** Reconvert DTX2 files from the original
-dump or tune structure. Report the first file error (3.3.4).
+**Reader and player support.** Current tables use DTX3, DTX4 or
+DTX5 (3.3.3). Reconvert DTX2 files from the original dump or tune
+structure. Report the first file error (3.3.4).
 
 | Tune table | Reader versions | Result |
 |---|---|---|

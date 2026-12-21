@@ -186,10 +186,11 @@ bytes including a set bit. R1.1 requires one-byte columns.
 ## One unit across a set of subtunes
 
 Images require matching fixed settings (BINARIES.md 1). Before
-padding, mixed sets needed two images unless all used `-k1`. Both
-settings now need one. Sample of twenty tunes, every ninth tune.
+padding, mixed sets needed two images unless all used `-k1`. With
+padding, both settings need one. The comparison used twenty tunes,
+every ninth tune in the corpus.
 
-| | images | the file |
+| Before padding | Images | File bytes |
 |---|---|---|
 | as they come | 2 | 150,816 |
 | every dump at `-k1` | 1 | 136,668 |
@@ -316,11 +317,15 @@ ticks (YMXS SPEC.md 7.1). `dist/` and `YM_CORPUS` are external.
 
 ## A timer on a whole byte, heard
 
-Before version 5, bit 7 marked source end. Counted sources allow eight
-bits on six registers (SPEC.md 3.1.6). Version 6 counts multiple columns
-for one timer to write both envelope bytes (SPEC.md 2.1.3).
+The [generator](../ym/whole-byte.py) emits YMXS version 4. In YMXR
+tunes before version 5, bit 7 marked source end. Counted sources
+allow eight bits on six registers (SPEC.md 3.1.6). YMXR tune version
+6 added counted sources with multiple columns so one timer could
+write both envelope bytes (SPEC.md 2.1.3).
 
-    python3 ym/whole-byte.py | bin/ymxs-to-prg -r4800 > dist/whole/TUNE.PRG
+[Build the example](tools.md#whole-byte) with `-r4800`, then play
+it in Hatari from the repository root.
+
     ym/hatari.sh dist/whole
 
 Six 800-row sections last 16 seconds each at 50 Hz. Voice B repeats
@@ -347,8 +352,8 @@ Before the last row, 52 exceeded the marked-source limit of 32,767
 (SPEC.md 2.1.4). The final period lasted eight seconds. One cycle
 per 8.39 seconds produced a swell over voice A.
 
-The 2,804-byte version 6 file has counted sources of 32, 16, 64, 2
-and 512 rows. Source four uses `$FC` and `$FD` (mixer values 60 and
-61 with port directions set, rule 2(f)).
+The original 2,804-byte YMXR version 6 file had counted sources of
+32, 16, 64, 2 and 512 rows. Source four used `$FC` and `$FD` (mixer
+values 60 and 61 with port directions set, rule 2(f)).
 
 </details>

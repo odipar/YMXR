@@ -124,12 +124,12 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | ubiquitous language | Glossary terms with one meaning across documents, comments and names. | requirements.md R0.6 |
 | unit | Packing width `k` divides `R` and `RR`. ST4 and MAAT use 1, 2 (default) or 4 bytes throughout (DTX3 to DTX5). | tools.md |
 | unset row | All columns unset. Registers and running timers continue unchanged. | terminology.md, 3. Tables, rows and procedures |
-| version | Layout word at 4. Tune versions 7 to 16. See BINARIES.md 0 and 1 for multis and bound tunes. | SPEC.md 3.3 |
+| version | Layout word at 4. [Tune versions](SPEC.md#tune-versions) 7 to 16. Multis and bound tunes use separate versions (BINARIES.md 0 and 1). | SPEC.md 3.3 |
 | voice | YM2149 output A, B or C, each with volume and mixing. | terminology.md, 1. The sound chip |
 | volume | R8, R9 or R10. Bit 4 selects envelope level over the level in bits 3 to 0. | terminology.md, 1. The sound chip |
 | `W` | Bytes per table value (1, 2 or 4). Tunes and sources use 1. | requirements.md R1.1 |
 | whole table | Cut 0, rows 0 to R - 1. All starts through version 10. | YMXS, SPEC.md 3.7.1; SPEC.md 1.11.1 |
-| workspace | Long-aligned `YMXR_FIXED` bytes then image state. Release 0.4.0 used 2,120 fixed bytes. Current sizes in BINARIES.md 2.2. | BINARIES.md 1 |
+| workspace | Long-aligned `YMXR_FIXED` bytes then image state. Release 0.4.0 used 2,120 fixed bytes. See [layout and sizes](BINARIES.md#2-the-sndh-core), 2.2. | BINARIES.md 1 |
 | writer | Converter or tracker producing tune files under SPEC.md 6 and YMXS, SPEC.md 6. | SPEC.md 6 |
 | yielding | Read one row at a time from 0. After `R` - 1, resume at `RR` or stop. | terminology.md, 3. Tables, rows and procedures |
 | YM2149 | Yamaha's AY-3-8910 variant, clocked at 2 MHz on an Atari ST. | terminology.md, 1. The sound chip |

@@ -7,8 +7,10 @@ Counts include the first line of each record.
 |---|---:|---:|
 | Total | 29 | 19,291 |
 
-**2. Coverage.** Implement [SPEC.md](../SPEC.md) section 7 using
-that document and the [YMXS specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md).
+**2. Coverage.** Implement [SPEC.md](../SPEC.md) section 7 with the
+[YMXS specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md).
+For a particular kit release, use its `SPEC.md` and the YMXS release
+listed in [the dependency table](../tools.md#19-the-two-trees).
 Record each frame's register writes and effect columns (R2.4).
 The record excludes ticks. Section 7 below describes the separate
 player check.

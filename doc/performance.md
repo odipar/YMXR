@@ -1010,8 +1010,8 @@ installation in the next subtune.
 
 | the tick that reads the last row | cycles |
 |---|---|
-| today's, to row `RR` | 56 |
-| today's, the timer stopped | 82 |
+| No pending start, repeat at row `RR` | 56 |
+| No pending start, stop the timer | 82 |
 | the switch on Timer A or B | 154 |
 | the same, with `timerReset` | 184 |
 | the switch on Timer C or D, whose control register is shared | 214 |
@@ -1297,8 +1297,8 @@ sync masks.
 Other timers wait until level 7 ends.
 
 Until all claims, release 0.26.0 reread the next row for 100 cycles plus
-26 to 106 per effect (lazy.md). Now `-lazy` uses the comparison until a
-claim.
+26 to 106 per effect (lazy.md). With a claim list, `-lazy` uses the
+row comparison until the next claim.
 
 </details>
 

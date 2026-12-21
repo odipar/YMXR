@@ -1,7 +1,10 @@
 # Run YMXR tools in a browser or Node
 
-`ymxr.wasm` runs sixteen tools, twelve from YMXR and four from YMXS, with
-the [native flags and input](../doc/tools.md).
+Use the module and scripts from one [WebAssembly release][release].
+`ymxr.wasm` runs sixteen tools, twelve from YMXR and four from YMXS.
+For the flags in your archive, run the command with `-help`.
+
+[release]: https://github.com/odipar/YMXR/releases
 
 Download Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
 Both examples convert this RhYMe export to SNDH.
@@ -52,7 +55,9 @@ result.
 `ymxs-check` passes valid input through and reports warnings.
 Invalid input produces empty output and exit code 1. `ymxs-to-sndh`
 and `ymxs-to-prg` also check the structure on input. See the
-[flag table](../doc/tools.md#2-commands) for each command.
+[command table][commands] for flags and input formats.
+
+[commands]: https://github.com/odipar/YMXR/blob/main/doc/tools.md#2-commands
 
 ## From .NET in the browser
 
@@ -76,9 +81,10 @@ static partial void Stop();
 
 ## Under Node
 
-Run from the extracted directory with the tune beside `ymxr-node.mjs`.
+Put the tune beside `ymxr-node.mjs` and run from the extracted folder.
 
 ```sh
+node ymxr-node.mjs ymxs-to-sndh -help
 node ymxr-node.mjs ymxs-to-sndh -silent < hydrophobic.ymxs > tune.sndh
 ```
 

@@ -15,9 +15,10 @@ example in section 6, download Steen's [*Hydrophobic Sealant*][song].
 ymxs-check < hydrophobic.ymxs | ymxs-to-ymxr > tune.ymxr
 ```
 
-**1.3** For direct export choose the layout ([SPEC.md](SPEC.md)
-3.3.5) before allocating columns. Examples use versions 9 and 10.
-Encode registers, operations and sources, pack, then check (8).
+**1.3** For direct export choose the
+[tune version](SPEC.md#tune-versions) before allocating columns.
+Section 3 illustrates versions 9 and 10. Encode registers, operations
+and sources, pack, then check (8).
 
 ## 2. What a writer produces
 
@@ -193,14 +194,14 @@ The [encoder](../go/ymxr/tune.go) stores constant columns once. The
 [binder](../go/sndh/bound.go) includes the decoder for the changing
 columns. DTX3 uses ST4. DTX4 and DTX5 use MAAT. DTX5 permits nested
 calls. [Packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
-select the variant. These examples use DTX3 at the default period
-multiple.
+select the variant. These examples use DTX3 with period multiple 1
+(`-period1`, the default).
 
 | setting | what it requires |
 |---|---|
 | the unit K | `R` and `RR` divide by K, DTX's `k` (DTX R8.9); rule 6 of SPEC.md 6 lengthens a tune until they do |
 | Ring bytes per live column | Multiple of P, at least 2P, within reach (SPEC.md 3.3.3) |
-| Period P | Column count rounded up to a multiple of K |
+| Period P | Round the column count times the period multiple up to a multiple of K (tools.md 4.10). |
 
 **6.2** A larger ring costs workspace but can reduce packed bytes.
 See tools.md 4.2 for candidate sizes and 4.7 for sharing one workspace
@@ -218,11 +219,20 @@ two or three single-byte columns.
 
 ## 8. Checking a file
 
-**8.1** Four checks:
+**8.1** With the [release tools](../README.md#getting-started), trace
+the first four frames of `tune.ymxr` from 1.2 and bind the tune to
+its DTX reader.
 
 ```bash
-bin/ymxr-trace -r4 < tune.ymxr        # the reader's record (SPEC.md 7)
-bin/ymxr-bind < tune.ymxr > tune.bin  # bound with DTX's reader, or rejected
+ymxr-trace -r4 < tune.ymxr
+ymxr-bind < tune.ymxr > tune.bin
+```
+
+For the same checks from a source checkout, prefix both commands
+with `bin/`. For the [emulator and Hatari](tools.md#17-the-rigs),
+run from the repository root with `tune.ymxr` there.
+
+```bash
 python3 68k/test/emu/test_ymxr.py tune.ymxr
 ym/play.sh tune.ymxr                  # under Hatari, with its sound on
 ```

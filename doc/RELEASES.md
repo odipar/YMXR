@@ -2,23 +2,26 @@
 
 ## What a release contains
 
-[Download](https://github.com/odipar/YMXR/releases) for Windows, macOS
-or Linux (x64 or arm64), or use [WebAssembly](../wasm/README.md) in
-browsers and Node. Each of six native packages includes sixteen tools
-(twelve YMXR, four YMXS), the 68000 binaries and DTX's fifty-eight
-images. Only the build needs rmac. `BinariesTest` checks
-`go/binaries/data` against the assembly output.
+[Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
+macOS or Linux (x64 or arm64), or use [WebAssembly](../wasm/README.md)
+in browsers and Node. Each of the six native packages includes
+sixteen tools (twelve YMXR, four YMXS), the 68000 binaries and DTX's
+fifty-eight images. Only the assembly step requires rmac.
+`BinariesTest` compares `go/binaries/data` with the assembly output.
 
-See [packaging and manifests](tools.md#20-a-release),
-[current options](tools.md) and [playback costs](performance.md).
-
-See the [latest release and full notes](#published).
+For flags in your release, run the command with `-help`. See the
+[command guide](tools.md), [packaging and manifests](tools.md#20-a-release),
+[playback costs](performance.md) and [release notes](#published).
 
 ## File compatibility
 
-Release numbers identify tools. Decode by [tune version][version].
+The release tag identifies the tools. A [`YMXR` tune][version] has
+a two-byte version at offset 4. The [writer](SPEC.md#tune-versions)
+selects it from the features used. The YMXS input version and the
+DTX compression option do not select the tune version.
+
 [Bound tunes](BINARIES.md#1-the-bound-tune) and
-[multi files](BINARIES.md) have separate layouts.
+[multi files](BINARIES.md#0-the-multi-file) have separate layouts.
 
 [version]: SPEC.md#33-the-tune-file
 
@@ -31,7 +34,7 @@ Release numbers identify tools. Decode by [tune version][version].
 | Version 11 | Cuts. |
 | Version 12 | Copy from frame. |
 | Version 13 | Frame sync and sync tone targets 25 to 27. YMXR cannot encode YMXS sync voice targets 28 to 30. |
-| Version 14 | Read even syncs from releases 0.19.0 and 0.20.0. New files use version 15 for lengths above 1 unless a claim list requires 16. |
+| Version 14 | Read even syncs from releases 0.19.0 and 0.20.0. The writer uses version 15 for lengths above 1 unless a claim list requires 16. |
 | Version 15 | Per-voice sync length columns. |
 | Version 16 | [Explicit timer claims](claims.md). Older SNDH files with the [0.26.0 lazy core](lazy.md) run their embedded player. |
 
@@ -70,8 +73,8 @@ include the original timings, sizes and test results for each release.
 
 Fixed zero yellow bars without a claim list (#517). In 0.41.0, `ymxr-sndh
 -perf` and program tools omitted the claims block unless `-carried` kept
-it. Monitor init now sets load bits from effects. The list overrides them
-when present.
+it. In 0.41.1 monitor init sets load bits from effects. The list overrides
+them when present.
 
 Each of 48 monitor cores grew 10 bytes. Play instructions, 48 other cores
 and stubs match 0.41.0. The rig requires at least one turn for monitored

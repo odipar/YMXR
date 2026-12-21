@@ -6,10 +6,10 @@ See the [investigations and five reproduction scripts][history].
 
 [history]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md
 
-**What still fails?** Conversion rejects
-[long sources](#a-counted-sample-stops-after-one-tick).
-[Fast effects](#two-fast-tone-effects-can-stall-an-8-mhz-st) can still
-stall playback. The other failures below were fixed after 0.40.0.
+**Limits in the 0.41.1 release.** Conversion rejects
+[oversized sources](#a-counted-sample-stops-after-one-tick).
+[Fast effects](#two-fast-tone-effects-can-stall-an-8-mhz-st) can
+stall playback. The program fixes after 0.40.0 shipped in 0.41.0.
 
 ## A counted sample stops after one tick
 
@@ -105,7 +105,7 @@ and beyond subtune ends, plus the menu cases below.
 Through 0.20.0 the PRG scanned even offsets for `!#SN` and `HDNS`.
 `HDNS Intro` at 20 hid the second name despite a valid table. Hatari
 repeated the title. `Intro` and `XHDNS Intro` displayed `Outro` second.
-Reading tag lengths now preserves `Outro` in all three sets. Checks
+Reading tag lengths preserves `Outro` in all three sets. Checks
 include `HDNS`, `!#SN`, `FRMS` and `TIME` at odd and even offsets in
 titles and composers.
 
@@ -114,8 +114,8 @@ titles and composers.
 In twelve 50 Hz cues, `1` during cue 2 waits 25 rows for a possible
 10, 11 or 12. A loop allows selection of 1. Through 0.20.0, ending
 cue 2 after 16 rows cleared the digit and timeout. Hatari advanced
-to 3, 4 and through 12. Now automatic advance preserves both (3 then
-1). Manual selection clears both.
+through cues 3 to 12. In 0.41.0 automatic advance preserves both
+(3 then 1). Manual selection clears both.
 
 ## The number entry timeout depends on the tune rate
 

@@ -31,8 +31,9 @@ lookups. `syncSteps` marks square sync.
 
 ## How the figures were made
 
-RhYMe lacked an export command. The test used `RhymeSongFileReader.Load`
-and `YmxsExporter.Export`, then 36 conversions per song.
+The RhYMe build used for this comparison lacked an export command.
+The test used `RhymeSongFileReader.Load` and `YmxsExporter.Export`,
+then 36 conversions per song.
 
     ymxs-to-ymxr -dtx3 -k2 -m256 < tune.ymxs > tune.ymxr
 

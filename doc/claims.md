@@ -127,7 +127,7 @@ end of frame 768.
 
 ### 4.4 The cores
 
-All [current cores](BINARIES.md#2-the-sndh-core) support lists.
+All [SNDH cores](BINARIES.md#2-the-sndh-core) since 0.27.0 support lists.
 [Linking](LINKER.md#blocks) keeps `claims`, required `claim0` to
 `claim3` blocks and, for sync, `claimsync` plus `claimcopysync` with
 lookup and copy. Implicit-only sets use default code. `-carried`
@@ -162,10 +162,11 @@ including both operations at repeat in version 16.
 
 ## 6. From release 0.26.0
 
-Replacing lazy cores returned the total to 32 at the time. Current
-writers clear bit 5. `ymxr-layout` still reads it (BINARIES.md 2.3).
-`-lazy` now adds entries for both SNDH and program commands and
-`ymxr-bind` (4.3).
+YMXR 0.27.0 replaced the 0.26.0 lazy cores with claim lists, reducing
+the count to 32. See [core variants](BINARIES.md#2-the-sndh-core)
+for later additions. The writer clears bit 5. `ymxr-layout` reads it
+for older cores (BINARIES.md 2.3). With `-lazy`, the SNDH and program
+commands and `ymxr-bind` add list entries (4.3).
 
 ## 7. Questions settled
 

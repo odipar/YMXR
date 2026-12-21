@@ -312,7 +312,8 @@ timers at init and release at stop. Save explicit timers on claim
 and restore on request or stop (2.7, 2.8, 5.3).
 
 Release 0.26.0 added 32 embedded cores with `-lazy` before `.bin`
-and flags bit 5 set. Current `-lazy` uses lists (tools.md 4.8).
+and flags bit 5 set. Since 0.27.0, `-lazy` adds claim list entries
+(tools.md 4.8) and leaves bit 5 clear.
 
 **Core selection.** Include requested features plus deferral for
 effects bit 4 and lookup for bit 5, 6 or 7 across all subtunes.
@@ -370,7 +371,7 @@ lacks it, init reports -1 (1.5).
 | PC-relative | 2 | `YMXR_PCREL=1` (default). Signed word displacement from the read instruction saves 12 cycles per tick writing a row. | Bound tunes and sources end within 32,767 bytes of core start plus field 26 (2.1, 2.10, 5.5). |
 | Defer | 3 | `YMXR_DEFER=1`. Frame arms the start. The tick reading the last row of the current cut performs it (SPEC.md 4.8). | Required for effects bit 4. |
 | Map | 4 | `YMXR_MAP=1`. Reads bound versions through 11. Lookup ticks write transformed entries. Supports starts under cuts, recuts and copy from frame (SPEC.md 1.10, 1.11, 3.1.7). | Required for effects bits 5, 6 or 7 (tune versions 10, 11 and 12 onward). |
-| Lazy | 5 | Clear today. In [0.26.0](lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
+| Lazy | 5 | Clear since 0.27.0. In [0.26.0](lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
 | Callbacks | 6 | `YMXR_CALLBACKS=1`. Init reads callbacks (2.7). Handler paths reserve four bytes after `rte` (2.11). | Callbacks preserve modified registers and end in `rte`. |
 | Ring | 7 | `YMXR_BUFFERED=1`. Init returns advance in `a0`. Advance prepares slots. Play executes one slot (2.12). | If supplied, reserve header and ring from init to exit. Call advance outside play. |
 

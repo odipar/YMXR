@@ -1,7 +1,8 @@
 # Lazy claims in 0.26.0
 
-Current `-lazy` uses a [claim list](claims.md) (tools.md 4.8).
-Older SNDH files embed the [0.26.0 player][archive]. Its
+Since 0.27.0, `-lazy` uses [claim lists](claims.md) (tools.md 4.8).
+SNDH files built with `-lazy` in 0.26.0 embed the
+[0.26.0 player][archive]. Its
 `YMXR_LAZY=1` switch (default 0, descriptor bit 5) doubled the
 32 cores to 64. The program stub stopped all four timers before init.
 

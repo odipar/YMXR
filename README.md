@@ -117,15 +117,21 @@ and [releases](doc/RELEASES.md) for version differences.
 <details>
 <summary>Building and testing</summary>
 
-The [Java tools](src/main/java/org/ymxr) require Java 23, Maven and rmac.
-Check [pom.xml](pom.xml) for the required
-[DTX](https://github.com/odipar/DTX) and YMXS versions. Run `mvn install`
+For the [Java tools](src/main/java/org/ymxr), use Maven, rmac and
+the Java release in [pom.xml](pom.xml). Check out the listed
+[DTX](https://github.com/odipar/DTX) and
+[YMXS](https://github.com/odipar/YMXS) versions. Run `mvn install`
 in each dependency checkout.
-
-Run the [scripts](bin) from the YMXR repository root. See
+Run the [scripts](bin) from the YMXR root. See
 [playing and recording in Hatari](doc/ymxs.md#the-tools).
 
-Build the [Go tools](go) with `go build ./cmd/...` from `go/`.
+For the [Go tools](go), use the versions in [go.mod](go/go.mod).
+From the repository root, save the executables in `dist/`.
+
+```bash
+(cd go && go build -o ../dist/ ./cmd/...)
+```
+
 See [builds and tests](doc/tools.md#19-the-two-trees) for the Java
 suite and [rigs](doc/tools.md#17-the-rigs) for emulation.
 

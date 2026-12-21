@@ -487,8 +487,8 @@ starts and lookups, covering 32 cores with and without the fill.
 ## Linker design
 
 The original Java and Go linkers (`ymxr-sndh -link`) covered 32 cores.
-`RigCallsTest` covered eight switch combinations. SNDH writers now
-link by default, as does the binaries kit (#342).
+`RigCallsTest` covered eight switch combinations. Since #342 the
+SNDH writers and binaries kit link by default.
 
 **Why keep all register writes together?** Dumps set every register on
 the first frame, including R11 and R12 via shape bits 6 and 5. Only one

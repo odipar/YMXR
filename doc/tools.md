@@ -455,9 +455,13 @@ author for the title and composer. Set the writer to `ym-to-ymxs`.
 Keep the dump rate and convert each frame to a row (ymxs.md). Omit
 fields the timer already keeps (YMXS, ym.md 8.4).
 
-Use the first repeat option. Apply 5.2 except for negative RR.
+Use the first repeat option. The [standalone YMXS importer][standalone]
+uses the last numeric option. For portable commands specify at most
+one repeat option. Apply 5.2 except for negative RR.
 `-r-1` means play once. Write RR below -1 unchanged. The resulting
 structure fails validation (YMXS, SPEC.md 1.11).
+
+[standalone]: https://github.com/odipar/YMXS/blob/main/doc/tools.md#9-ym-to-ymxs
 
 **6.2 The summary line** is `ym-to-ymxs: <format> "<name>", F rows at H
 Hz, S sources`, `<name>` the song name stripped. The counted notes of 5.6
@@ -1531,12 +1535,17 @@ counting from the first frame with a player write.
 **18.5 `ym/avi.py in.avi out.wav [frame.png]`** extracts Hatari audio
 as WAV and optionally the last frame as PNG.
 
-**18.6 `ym/whole-byte.py`** generates six 800-row sections at 50 Hz.
-The first uses frame writes alone. The next four exercise version 5
-full-byte registers (SPEC.md 3.1.6). In the sixth one timer writes
-both envelope bytes (version 6, SPEC.md 2.1.3). See experiments.md.
+<a id="whole-byte"></a>
+
+**18.6 [`ym/whole-byte.py`](../ym/whole-byte.py)** emits YMXS version 4
+with six 800-row sections at 50 Hz. The first uses frame writes alone.
+The next four use full-byte registers (introduced in YMXR tune version
+5, SPEC.md 3.1.6). In the sixth one timer writes both envelope bytes
+(YMXR tune version 6, SPEC.md 2.1.3). See the
+[original measurements](experiments.md#a-timer-on-a-whole-byte-heard).
 
 ```sh
+mkdir -p dist/whole
 python3 ym/whole-byte.py | bin/ymxs-to-prg -r4800 > dist/whole/TUNE.PRG
 ```
 
@@ -1556,12 +1565,15 @@ to 1.7).
 
 ## 19. The two trees
 
-**19.1** Java reference sources are in `src/main/java/org/ymxr/`.
-The Go module `github.com/odipar/ymxr/go` is in `go/`. Tag its version
-alongside the release, e.g. `go/v0.1.0` and `v0.1.0`.
+**19.1** The Java reference sources are in
+[`src/main/java/org/ymxr/`](../src/main/java/org/ymxr).
+The Go module `github.com/odipar/ymxr/go` is in [`go/`](../go).
+Tag both at the same commit, e.g. `v0.1.0` and `go/v0.1.0` (20.3).
 
-**19.2 Java.** Install Java 23, Maven and rmac (`-Drmac=PATH`).
-Run `mvn install` in each dependency checkout below.
+**19.2 Java.** Use Maven, Java 23 and rmac (`-Drmac=PATH`).
+For each dependency below, check out the version in
+[pom.xml](../pom.xml) and run `mvn install` in that checkout.
+The versions in [go.mod](../go/go.mod) must match.
 
 Each `bin/<tool>` passes the class (2.1) and arguments to `bin/run`.
 Rebuild if `target/classes/.built`, `target/classpath` or a required
@@ -1591,7 +1603,7 @@ in parallel in a public repository with Go, rmac, unicorn and DTX's
 |---|---|
 | 1 | `bin/suite '-Dtest=!RigCallsTest'` |
 | 1 | `bin/suite -Dtest=RigCallsTest -Drig.shard=none` |
-| 8 | Built tunes on 64 cores |
+| 8 | Built tunes in 64 runs (32 cores with and without `-lazy -restore2`) |
 | 4 | Linked kit on 16 switch combinations |
 | 2 | Linked generated tunes on 16 combinations |
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
@@ -1603,8 +1615,9 @@ Each matrix job runs one `RigCallsTest` method via `bin/suite` with
 `-Drig.shard=k/n` (19.6).
 
 **19.3 Go.** From `go/`, `go build ./cmd/...` fetches the modules
-above and builds standalone commands with the 68000 binaries and
-DTX's fifty-eight images embedded.
+above and checks compilation. To save standalone executables with
+the 68000 binaries and DTX's fifty-eight images embedded, use
+[the build command](../README.md#building-and-testing).
 
 **19.4 Parity.** `ParityTest` compares Java and Go exit codes, output
 bytes and standard error excluding progress. It skips without `go`
@@ -1649,7 +1662,8 @@ produce different bytes.
 4. Run Maven tests with `-Dexec.skip=true` to avoid reassembly.
    Report skipped tests from the log and exit 1 if any skipped.
 
-By default `RigCallsTest` covers 64 cores and 16 switch combinations.
+By default `RigCallsTest` uses 64 runs for built tunes and 16 switch
+combinations per linked set (17).
 `-Drig.shard=k/n` selects indices with remainder k modulo n (0 ≤ k < n).
 `none` skips the matrix. `-Drig.parallel=N` limits concurrent runs per
 factory to N, defaulting to the JVM processor count. Each test reads
@@ -1758,13 +1772,16 @@ scripts and [serving and usage instructions](../wasm/README.md).
 
 ---
 
+<a id="ymxs-tools"></a>
+
 ## 22. YMXS's tools
 
 **22.1** Both trees include four YMXS commands alongside the
 twelve YMXR commands. For `ymxs-check`, `ymxs-merge`,
 `ymxs-json-to-csv` and `ymxs-csv-to-json` use the inputs, outputs,
-reports and errors in YMXS, doc/tools.md at the dependency version
-in `pom.xml` and `go.mod` (19.2).
+reports and errors in the YMXS command guide (`doc/tools.md`) at
+the dependency version in [pom.xml](../pom.xml) and
+[go.mod](../go/go.mod) (19.2).
 
 - Java classes (2.1) invoke the corresponding YMXS classes.
 - Go copies each YMXS command's main function and uses the same

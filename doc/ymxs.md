@@ -43,9 +43,10 @@ version 9 example.
 
 ## Encoding a tune
 
-Convert register writes and effects to columns. Select
-the file version by the first matching condition in SPEC.md 3.3.5.
-A more recent layout can include features from earlier ones.
+Convert register writes and effects to columns. Choose the first
+matching [YMXR version](SPEC.md#tune-versions) (3.3.5). Later layouts
+can include earlier features. For example, an explicit claim requires
+version 16 even if the tune uses only a square wave.
 
 **Optional YM import before encoding.** `ym-to-ymxs` imports a dump
 for editing. `ym-to-ymxr` combines import and encoding. `YmxsTest`
@@ -203,5 +204,5 @@ ym/play-ymxs.sh -v3000 hydrophobic.ymxs run.wav
 
 ## Building
 
-For Java, install `org.ymx:ymxs` and DTX with `mvn install` in each
-checkout. See [build instructions](tools.md#19-the-two-trees).
+For Java, use the [dependency versions](tools.md#19-the-two-trees)
+for `org.ymx:ymxs` and DTX. Run `mvn install` in each checkout.
