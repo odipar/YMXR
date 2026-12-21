@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360">
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="800" height="360" viewBox="0 0 800 360">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title>The tick of a target of a sync and the tone generator's steps</title>
-<desc>The tick's code under copy from frame on voice A beside the period and the square, step by step, at each sync length from 1 to 16 in turn.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">The tick of a target of a sync under copy from frame, voice A, and the tone generator's steps</text>
+<title id="title">Voice A sync with copy from frame, aligned to tone generator steps</title>
+<desc id="description">Follow the tick instructions, period and square wave for voice A at sync lengths from 1 to 16.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13.0" fill="#0b0b0b" text-anchor="start" font-weight="bold">Voice A sync with copy from frame, aligned to tone generator steps</text>
 <text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">a step is 8 cycles of the chip, 32 of the 68000; old period 5, new period 3; write 3 comes 64n cycles, 2n steps, after write 1</text>
 <text x="16.0" y="70.0" font-family="Menlo, Consolas, monospace" font-size="9.5" fill="#6b6a64" text-anchor="start" font-weight="normal" xml:space="preserve">tick:  bra.s  f1                ; set by the start</text>
 <rect x="10.0" y="77.0" width="392.0" height="20.0" fill="#FAECE7" rx="3.0"/>

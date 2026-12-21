@@ -1,234 +1,171 @@
-# YMXR - a chiptune format and player for the Atari ST
+# YMXR - play chiptunes on the Atari ST
 
-## Read this first
+YMXR packs your **RhYMe** music and the player into one Atari ST program.
 
-**AI wrote most of YMXR.** Claude (Anthropic's Claude Code) wrote the two
-tool trees, the 68000 player and the two files around it, the tests, the
-emulation rig and most of these documents. Robbert van Dalen directed the
-work: he requested, read and merged every change. [LICENSE](LICENSE) sets
-the terms, and its attribution records who did what. This section informs
-the reader's decision to use software written this way.
+**AI wrote most of YMXR.** See [attribution](#attribution) and
+[LICENSE](LICENSE).
 
-YMXR builds on older work. DTX defines the table and the 68000 readers a
-tool binds a tune with, and the ST4 compressor beneath DTX derives from
-Einar Saukas's ZX1. Arnaud Carré defined the YM5 and YM6 register-dump
-formats, and SNDH is the Atari ST scene's shared music container.
-
-## What YMXR is
-
-YMXR plays chiptunes on the Atari ST. It converts a YM dump, the sound
-chip's registers recorded one frame at a time, into a tune file, and a
-tune file into an SNDH file or a TOS program for an Atari ST or an
-emulator. The 68000 player writes the YM2149 once a frame and runs effects
-on the timers of the MC68901 (MFP) at rates above the frame rate.
-
-The format encodes a YMXS tune as DTX tables and defines how each column
-reaches the YM2149 or the MFP.
+<a id="play-a-tune"></a>
 
 ## Getting started
 
-The [releases](https://github.com/odipar/YMXR/releases) ship the sixteen
-tools, twelve of YMXR and four of YMXS, as executables for Windows, macOS
-and Linux, on x64 and arm64, one zip a platform. Each writes its calls and
-flags with `-help`. This call makes a program that plays a dump:
+1. [Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
+   macOS or Linux (x64 or arm64). Unzip it and add the tools folder to
+   your `PATH`. The YMXS editing tools are included.
+2. Save Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
+   For your music, export **YMXS** from RhYMe and substitute its filename.
+3. Open a terminal in the song folder (Command Prompt on Windows).
 
 ```bash
-ym-to-ymxs < tune.ym | ymxs-to-prg > TUNE.PRG
+ymxs-to-prg hydrophobic.ymxs > TUNE.PRG
 ```
 
-`TUNE.PRG` runs on an Atari ST or under Hatari, an Atari ST emulator, and
-plays until SPACE or ESC. A checkout has the same tools under
-[`bin/`](bin); [`ym/play.sh`](ym/play.sh) converts a dump and plays it
-under Hatari in one call, and [`ym/test/`](ym/test) has eleven dumps to
-try.
+Copy just `TUNE.PRG` to the ST or a drive mounted in Hatari.
+Double-click it on the Atari desktop. *Hydrophobic Sealant* plays
+once. Press SPACE or ESC to exit.
 
-## Converting and playing
+[song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
+
+<a id="converting-and-playing"></a>
+
+## Compare two versions
+
+[Create `loop.ymxs` in a spreadsheet][edit]. From the song folder,
+combine the original and the edit.
 
 ```bash
-bin/ym-to-ymxr < tune.ym > tune.ymxr
-bin/ymxr-sndh -t"The title" < tune.ymxr > tune.sndh
-bin/ymxr-prg < tune.sndh > TUNE.PRG
-
-bin/ym-to-ymxs < tune.ym | bin/ymxs-to-prg > TUNE.PRG
-bin/ymxs-to-prg -lazy -restore one.ymxs two.ymxs > SET.PRG
-bin/ymxr-prg one.ymxr two.ymxr > SET.PRG
-bin/ymxr-multi one.ymxr two.ymxr | bin/ymxr-sndh | bin/ymxr-prg > SET.PRG
-bin/ymxr-set one.ym two.ym > SET.PRG
-bin/ymxr-trace -r4 < tune.ymxr
-ym/play.sh tune.ym
+ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
 ```
 
-A tune file has tables alone. An SNDH file adds DTX's reader and the
-player, and a TOS program plays the SNDH file on a bare machine.
-The tools link the player for the subtunes by default. Pass `-carried`
-to write the full core selected by the switches ([LINKER.md](doc/LINKER.md)).
-[`bin/ymxr-set`](bin/ymxr-set) runs those calls over a set of dumps with
-the Go tools ([tools.md](doc/tools.md) 16.6). Timer C is the default
-where the tunes leave it free, and a set with a non-50 Hz subtune requires
-Timer C. `-raster` marks each tick on the screen, and `-perf` paints the
-load of each frame from the VBL ([performance.md](doc/performance.md)).
+Run `SET.PRG`. The original plays first, then `Sealant loop` repeats.
+Press 1 or 2 to switch between them, or use the arrow keys.
 
-`ymxr-check` compares a converted tune with its dump, and reads the source
-and mapping columns of a tune file alone against rule 2(b) and the mapping
-column of a stop against rule 3(c) of the specification. `ymxr-trace`
-prints the frame record the conformance kit uses. A release also has the
-sixteen as one WebAssembly module, which a web page runs in a worker
-([wasm/README.md](wasm/README.md)). A tool writes its output to standard
-output and its report to standard error; `-silent` drops the report and
-the summary and keeps the output and the notes ([tools.md](doc/tools.md)
-3.3).
+To see how much of each frame the music uses, add `-perf` to
+`ymxs-to-prg` on a 50 Hz colour display. Add `-raster` to see
+individual timer ticks.
+[Read the bands](doc/performance.md#the-raster-monitor).
 
-## Words used here
+[edit]: https://github.com/odipar/YMXS#edit-loop
 
-| word | definition |
+<a id="game-player"></a>
+
+## Music in a game or demo
+
+| Output | Command |
 |---|---|
-| YM dump | a YM5 or YM6 file: the registers of the YM2149, recorded one frame at a time |
-| tune file | the values fixed for a tune, its name, its DTX3, DTX4 or DTX5 table, one DTX1 table a source and, in version 10, its transformations, in one file |
-| SNDH file | tunes with DTX's reader and the player added, in SNDH, the Atari ST scene's shared music container |
-| TOS program | an SNDH file behind a program stub, which runs on an Atari ST |
-| player | the program that reads the tune's table one row a frame, writes the columns that row sets to the YM2149 and the MFP, and at each tick of a timer writes one row of its source |
-| frame | one call of the player, at the tune's rate |
-| tick | one interrupt of a timer, at the rate of an effect |
-| conformance kit | the tune files under `doc/conformance/tunes`, each with its table unpacked beside it, that an independent reader is written against |
+| SNDH music file with player | `ymxs-to-sndh hydrophobic.ymxs > tune.sndh` |
+| Packed tune | `ymxs-to-ymxr hydrophobic.ymxs > tune.ymxr` |
+| Data for the separate 68000 player | `ymxr-bind < tune.ymxr > tune.ymxb` |
 
-## Reading and playback
+For the [separate player](doc/BINARIES.md#5-driving-play-the-hosts-side),
+pass the address of `tune.ymxb` in memory to init and call play once
+per frame. See [sharing timers](doc/claims.md) and
+[preparing frames in the main loop](doc/buffered.md).
 
-The host calls the player at the tune's frame rate. A frame applies an
-unpacked row of the tune: the effect columns, then the register columns.
-The MFP's interrupts run the tick at each effect's rate.
+See the [command guide](doc/tools.md) or use `-help` for options.
 
-```mermaid
-flowchart TD
-    host[Host: frame clock] -->|frame| frame[Player: apply tune row]
-    dtx[DTX3 tune table] -->|unpack row| frame
-    frame -->|register columns| ym[YM2149 sound chip]
-    frame -->|start / stop / rate| mfp[MC68901 MFP timers]
-    frame -->|start / remap| mapping[Active mapping per effect]
-    tables[Optional transformation tables] -->|prepare lookup at frame| mapping
-    mfp -->|tick| tick[Player: read source row]
-    source[DTX1 source tables] -->|row at place| tick
-    mapping -->|identity or selected lookup| write[Map last value; preserve other values]
-    tick --> write
-    write -->|target registers| ym
+<a id="reading-and-playback"></a>
+<a id="why-the-volume-changes-between-frames"></a>
+<a id="what-happens-between-frames"></a>
+
+<details>
+<summary>Inspect playback one frame at a time</summary>
+
+[Trace the opening](doc/tools.md#14-the-pipe) of *Hydrophobic Sealant*.
+Use `ymxr-trace -r4 < tune.ymxr` for the first four frames. The
+[frame records](doc/SPEC.md#73-a-frames-entry) list register writes
+(`w`) and effect commands (`e`). Both are empty on row 2. The
+[trace](doc/tools.md#9-ymxr-trace-and-ymxr-layout) omits the
+[timer ticks][rows] that change the volume between frames.
+
+Use Hatari's `--trace psg_write` to see the individual writes.
+
+[rows]: https://github.com/odipar/YMXS#reading-and-playback
+
+See [effect encoding](doc/ymxs.md),
+[tone values](doc/writing.md#6-packing-the-table) and the
+[tick handler](68k/player/ticks.S).
+
+</details>
+
+<a id="the-documents"></a>
+
+<details>
+<summary>Format, player and design references</summary>
+
+| Task | Guide |
+|---|---|
+| Import YM5 or YM6 | [`ym-to-ymxs < tune.ym > tune.ymxs`](doc/tools.md#6-ym-to-ymxs) |
+| Export from a tracker | [Writing a tune file](doc/writing.md) |
+| Implement a reader | [Format specification](doc/SPEC.md) and [conformance kit](doc/conformance) |
+| Check a binary | [Binary examples](doc/conformance-binaries) |
+| Compare playback costs | [Performance](doc/performance.md) |
+| Link a player | [Linker](doc/LINKER.md) and [sizes](doc/sizes.md) |
+| Synchronise a voice | [Square sync](doc/sync.md) |
+| Use a browser or Node | [WebAssembly](wasm/README.md) |
+
+For smaller files or lower memory use, compare the default DTX3
+([ST4](https://github.com/odipar/ST4)) with [DTX4](doc/dtx4.md) and
+[DTX5](doc/dtx5.md). Both use [MAAT](https://github.com/odipar/MAAT).
+
+See the [glossary](doc/glossary.md) and
+[chip terminology](doc/terminology.md).
+For design history see [requirements](doc/requirements.md),
+[experiments](doc/experiments.md), [estimates](doc/plan.md),
+[68000 prototype results](doc/68k-optimizations.md) and the
+[earlier lazy core](doc/lazy.md).
+See [reported failures](doc/ordinary-tune-failures.md)
+and [releases](doc/RELEASES.md) for version differences.
+
+</details>
+
+<a id="building-and-testing"></a>
+
+<details>
+<summary>Building and testing</summary>
+
+For the [Java tools](src/main/java/org/ymxr), use Maven, rmac and
+the Java release in [pom.xml](pom.xml). Check out the listed
+[DTX](https://github.com/odipar/DTX) and
+[YMXS](https://github.com/odipar/YMXS) versions. Run `mvn install`
+in each dependency checkout.
+Run the [scripts](bin) from the YMXR root. See
+[playing and recording in Hatari](doc/ymxs.md#the-tools).
+
+For the [Go tools](go), use the versions in [go.mod](go/go.mod).
+From the repository root, save the executables in `dist/`.
+
+```bash
+(cd go && go build -o ../dist/ ./cmd/...)
 ```
 
-A tick writes a source row through its target and advances the *place*.
-At the last row, detected by a marker or row count, it repeats the source,
-stops its timer, or installs a pending deferred start. [SPEC.md](doc/SPEC.md) sections
-4 and 5 define the order and where a tick may fall. A YMXR reader records
-the frames instead of writing the chips, and its record leaves the ticks
-out (section 7).
+See [builds and tests](doc/tools.md#19-the-two-trees) for the Java
+suite and [rigs](doc/tools.md#17-the-rigs) for emulation.
 
-Transformation lookups are optional. Mapping 0 writes source values
-unchanged. In version 10, an effect can select a lookup table for its
-target's last value: sample volume, for example. A remap can fade a sample
-while playback continues from its current place. [writing.md](doc/writing.md)
-5.7 covers uses and encoding; [SPEC.md](doc/SPEC.md) 1.10, 2.1.5 and 3.4
-define the column, tick processing and table layout. SNDH tools select a
-core with lookup support when required.
+[68k/YMXR.S](68k/YMXR.S) includes the [player](68k/player).
+The [SNDH core](68k/YMXR_sndh.S) calls the player. The
+[program stub](68k/YMXR_prg.S) runs the SNDH file under TOS.
 
-## The documents
-
-To write a player, start with [requirements.md](doc/requirements.md),
-[SPEC.md](doc/SPEC.md) sections 1 to 5 and [BINARIES.md](doc/BINARIES.md);
-to write a reader, SPEC.md sections 1 to 3 and 7, then the [conformance
-kit](doc/conformance). Read SPEC.md beside [YMXS's
-specification](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md). To
-run the frame procedure in a host's main loop and keep the play call
-short, see [buffered.md](doc/buffered.md).
-
-| document | contents |
-|---|---|
-| [requirements.md](doc/requirements.md) | format and repository requirements |
-| [SPEC.md](doc/SPEC.md) | columns, frames, ticks, writer rules and reader output |
-| [BINARIES.md](doc/BINARIES.md) | binary layouts, assembly and host calls |
-| [buffered.md](doc/buffered.md) | the buffered core: the advance, the ring of slots, the host's side, and the play call against the core without the ring in figures |
-| [doc/conformance/](doc/conformance) | independent reader tests |
-| [writing.md](doc/writing.md) | producing tune files from a tracker or converter |
-| [tools.md](doc/tools.md) | commands, flags, reports and exit codes |
-| [ymxs.md](doc/ymxs.md) | conversion through YMXS |
-| [glossary.md](doc/glossary.md) | term definitions |
-| [terminology.md](doc/terminology.md) | chip and format terminology |
-| [performance.md](doc/performance.md) | measured playback costs |
-| [sync.md](doc/sync.md) | the sync of a voice: the tick's code and the tone generator's steps |
-| [claims.md](doc/claims.md) | the design of claims and restores: the claim list a player performs at the end of a call, and the fill of the implicit timers |
-| [lazy.md](doc/lazy.md) | the lazy core of release 0.26.0: a timer claimed a call before its first row, kept and restored |
-| [experiments.md](doc/experiments.md) | experiments and measurements |
-| [plan.md](doc/plan.md) | estimated costs and possible reductions |
-| [sizes.md](doc/sizes.md) | linked player sizes and what makes them smaller |
-| [dtx4.md](doc/dtx4.md) | ten tunes and three multi files as DTX3 and DTX4, with copies and a cap: file, state block and play call |
-| [dtx5.md](doc/dtx5.md) | ten tunes as DTX3, DTX4 and DTX5: file, state block and play call |
-| [RELEASES.md](doc/RELEASES.md) | release history |
-
-## What is here
-
-| source | contents |
-|---|---|
-| [`src/main/java/org/ymxr/`](src/main/java/org/ymxr) | the sixteen tools in Java, the reference: the converters, the check, the two records, the binder and the combiners, and YMXS's four over YMXS's classes |
-| [`go/`](go) | the same sixteen in Go, the executables a release ships, and [`go/help/`](go/help) the text each writes for `-help` |
-| [`bin/`](bin) | the sixteen as scripts, each writing standard output and reading standard input or the files named ([tools.md](doc/tools.md) 3.9), and `ymxr-set` runs the calls of a whole set (16.6) |
-| [`68k/YMXR.S`](68k/YMXR.S) | the player; `YMXR_PERF` builds the raster monitor in |
-| [`68k/player/`](68k/player) | the parts of the player, which `YMXR.S` includes in the order rmac assembles them |
-| [`68k/YMXR_sndh.S`](68k/YMXR_sndh.S), [`68k/YMXR_prg.S`](68k/YMXR_prg.S) | the SNDH core around the player and the program stub, assembled once and combined with a tune by a tool |
-| [`ym/`](ym) | the measurement and play scripts ([tools.md](doc/tools.md) 18), and [`ym/test`](ym/test), eleven dumps the tests run on |
-| [`release/`](release) | the scripts that build and list a release |
-
-## Building and testing
-
-The Java tree needs Java 23, Maven and rmac, with DTX and YMXS installed
-in the local Maven repository by `mvn install` in each checkout. The Go
-tree builds with `go build ./cmd/...` under [`go/`](go) and fetches its
-modules ([tools.md](doc/tools.md) 19).
-
-| what runs | what it reads |
-|---|---|
-| `mvn test` | document consistency and style; dump conversion and replay; conformance files byte for byte; assembled cores, stub, SNDH and PRG layouts; Java/Go parity |
-| [`68k/test/emu/test_ymxr.py`](68k/test/emu/test_ymxr.py) | emulated 68000 frames, timer programming and ticks against the specification model; corpus and build flags in [tools.md](doc/tools.md) 17 |
-
-## Related repositories
-
-[YMXS](https://github.com/odipar/YMXS) defines the tune a YMXR tune file
-encodes, and how it plays. [DTX](https://github.com/odipar/DTX) is the
-table format: `R` rows and `C` columns, every value `W` bytes, in one of
-three variants. [YMX](https://github.com/odipar/YMX), the family this
-repository belongs to, is a design document of how YMXS, YMXR, DTX and ST4
-fit together. It was a format and a player until 0.10.1, and YMXR
-replaces both.
+</details>
 
 ## License
 
-Anyone may implement the format. [SPEC.md](doc/SPEC.md) and
-[BINARIES.md](doc/BINARIES.md) define it, and an independent writer,
-player or reader owes only the acknowledgement of condition 2 of
-[LICENSE](LICENSE): documentation that indicates the use of YMXR. The
-player, the tools and the tests under `68k/`, `src/`, `go/`, `bin/`, `ym/`
-and `release/`, and the executables and 68000 binaries of a release, are
-free to use in any program, for any platform, commercial releases
-included, on the same condition. Where a program ships a DTX image, its
-documentation also indicates the use of ZX1 through ST4 through DTX. The
-licence excludes the published music in the tunes under `ym/test` and in
-the two conformance kits. LICENSE has the full terms and the notices that
-cover the LHA depacker.
+You may implement the format and use the player and tools in commercial
+programs. Credit YMXR in your documentation. If you ship a DTX image,
+credit DTX and each decoder included. Credit ZX1 via ST4 for the ST4
+decoder and MAAT for the MAAT decoder.
+
+See [LICENSE](LICENSE) for the full terms and third-party notices.
+Published music in the test dumps and conformance kits remains outside
+this licence.
 
 ## Attribution
 
-YMXR, its specification, its player, its tools and its tests are © 2026
-Robbert van Dalen, written by Claude (Anthropic's Claude Code) under
-Robbert van Dalen's direction.
+YMXR © 2026 Robbert van Dalen. Claude (Anthropic's Claude Code) wrote
+the original player, tools, tests and documentation under his direction.
+[YMX](https://github.com/odipar/YMX) describes the related projects.
 
-[DTX](https://github.com/odipar/DTX), © 2026 Robbert van Dalen, is the table
-format a tune is laid out in, and a release ships its 68000 images. Each
-image has a decoder of [ST4](https://github.com/odipar/ST4), © 2026 Robbert
-van Dalen, which packs a DTX3 table's live columns. The ST4 compressor
-derives from the [ZX1](https://github.com/einar-saukas/ZX1) format and
-algorithm by Einar Saukas (© 2021), with thanks to introspec/spke; the BSD
-3-Clause License that covers it is in the licence files of ST4 and DTX.
-
-Arnaud Carré (Leonard/Oxygene) defined the YM5 and YM6 register-dump
-formats that `ym-to-ymxr` reads. The LHA depacker in `Lha.java` and
-`go/ym/dump.go` is a port of the LZH code of the ST-Sound library by
-Arnaud Carré, based on LZH code by Haruhiko Okumura (1991) and Kerwin F.
-Medina (1996).
-
-SNDH, the music container of the Atari ST scene, is the file structure
-`ymxr-sndh` and `ymxs-to-sndh` write ([BINARIES.md](doc/BINARIES.md) 3).
+ST4 derives from Einar Saukas's [ZX1](https://github.com/einar-saukas/ZX1),
+with thanks to introspec/spke. Arnaud Carré (Leonard/Oxygene) created
+the YM formats. The YMXS depacker derives from his ST-Sound library
+and LZH code by Haruhiko Okumura (1991) and Kerwin F. Medina (1996).

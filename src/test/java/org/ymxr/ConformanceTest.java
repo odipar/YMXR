@@ -20,11 +20,8 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -67,16 +64,15 @@ final class ConformanceTest {
     /** One tune of the kit: the dump under {@code ym/test} it comes from
      *  and the options, or the builder that builds it. */
     record Fixture(String name, @Nullable String dump, List<String> options,
-                   @Nullable Supplier<Tune.Written> built, String exercises) {
+                   @Nullable Supplier<Tune.Written> built) {
 
-        static Fixture of(String name, String dump, String options, String exercises) {
+        static Fixture of(String name, String dump, String options) {
             return new Fixture(name, dump, options.isEmpty() ? List.of() : List.of(options.split(" ")),
-                    null, exercises);
+                    null);
         }
 
-        static Fixture built(String name, String builder, Supplier<Tune.Written> built,
-                             String exercises) {
-            return new Fixture(name, builder, List.of(), built, exercises);
+        static Fixture built(String name, String builder, Supplier<Tune.Written> built) {
+            return new Fixture(name, builder, List.of(), built);
         }
     }
 
@@ -86,153 +82,37 @@ final class ConformanceTest {
 
     /** SOURCES.md's rows, one a tune. */
     static final List<Fixture> FIXTURES = List.of(
-            Fixture.of("chambers", "Chambers of Shaolin 5 - you blew it!.ym", "",
-                    "no effect; R13 once, with both envelope-period-0 bits beside it; a YM6 dump"),
-            Fixture.of("circus", "Circus Attractions  2.ym", "",
-                    "four frames, fewer than a period; a YM5 dump"),
-            Fixture.of("plays-once", "Circus Attractions  2.ym", "-r",
-                    "four frames whose RR is R: the frame after the last row reports -1"),
-            Fixture.of("turrican", "Turrican - world 4-3.ym", "",
-                    "three drums on Timer D, each ending by its marker; RR at 160, a loop longer than the ring replayed at its exact rows; R13 rewritten"),
-            Fixture.of("turrican-2", "Turrican 2 - world completed 1.ym", "",
-                    "a loop of one row, RR at 177, odd, so an unset row goes in before it and the loop's row is written twice, and the table packs at unit 2; six drums before it, the last stopped by a row"),
-            Fixture.of("synergy", "Synergy Credits.ym", "",
-                    "nine SIDs on Timers A and D at once, six of them named by both; a square replacing a square on the target of its effect, its place unmoved; the select changed without the source, and the count alone; a running source stopped by a row; a tone fine byte 0 with the coarse bit beside it; 5,377 rows, odd, so an unset row goes in at the end and the table packs at unit 2"),
-            Fixture.of("preempt", "Digidrum preempt, built.ym", "",
-                    "a drum starting on the voice a SID runs on stops the SID first, and the SID starts again when the drum ends; R8 passed between them with its column unset"),
-            Fixture.of("retune", "Retrigger retune, built.ym", "",
-                    "a one-row buzzer source on R13, restarted over a running timer with a new rate; select 7; stopped at the wrap alone"),
-            Fixture.of("fine-zero", "Big - Samantha Fox Strip Poker 6.ym", "",
-                    "a tone fine byte moving to 0: on voice A without the coarse set bit, on B and C with it;"
-                    + " 215 rows, odd, so an unset row goes in at the end and the table packs at unit 2"),
-            Fixture.built("four-timers", "`BuiltTunes.fourTimers`", BuiltTunes::fourTimers,
-                    "all four effects on Timers A, D, B and C at 60 Hz; the rows section 4 allows and the dumps leave out: a count alone, a select alone with the count kept, bit 5 alone, bit 5 with a new source on a running timer, bit 6 alone, a stop with the volume set, the same source again, a target set while running and read at the next start, a target other than a volume register, a drum closing on 5, R13 set beside a buzzer, a source repeating to its row 2, a stop with no source running, values under a clear set bit, a fine byte and an envelope period byte other than 0 with the bit beside them"),
-            Fixture.built("voices", "`BuiltTunes.voices`", BuiltTunes::voices,
-                    "the four kinds of target that write several registers, one an"
-                    + " effect, and the marker in a different column under each - the coarse"
-                    + " nibble of a voice on Timer A and of a tone on Timer C, the noise period"
-                    + " on Timer D, the envelope shape of a buzzer on Timer B; a source of"
-                    + " several columns repeating to row 0, one repeating to a row above it, one"
-                    + " that plays once and stops its timer at its marker, and a start over a"
-                    + " running source of the same row count that leaves the place where it"
-                    + " is"),
-            Fixture.built("envelope", "`BuiltTunes.envelope`", BuiltTunes::envelope,
-                    "`setEnvelope`, the one target whose marked register reads"
-                    + " eight bits, so the marker's column is the envelope period's high"
-                    + " byte, 0 to 127, and the column beside it a whole byte; a source of"
-                    + " two columns repeating to a row above 0, one that plays once and"
-                    + " stops its timer at its marker with 127 in a row of its marked"
-                    + " column, a start that changes the source on a running timer, and the"
-                    + " envelope shape set from column 13 while the period ticks"),
-            Fixture.built("counted", "`BuiltTunes.counted`", BuiltTunes::counted,
-                    "a counted source on each of the six targets whose"
-                    + " register reads every bit of its byte - `setR0` and `setR4` on"
-                    + " Timer A, `setR7` on Timer D, `setR11` on Timer B, `setR12` and"
-                    + " `setR2` on Timer C - with rows of bit 7 set in every one of"
-                    + " them, and index entries whose bit 31 is 1 and whose bits 30"
-                    + " to 0 are the offset; a square on R8 in the same file, which the"
-                    + " marker ends; a counted source of one row, one that plays once"
-                    + " and stops its timer at its count, one repeating to a row above"
-                    + " 0; a target set while an effect runs and read at the next"
-                    + " start; a row that sets R12 as it stops the effect running on"
-                    + " it"),
+            Fixture.of("chambers", "Chambers of Shaolin 5 - you blew it!.ym", ""),
+            Fixture.of("circus", "Circus Attractions  2.ym", ""),
+            Fixture.of("plays-once", "Circus Attractions  2.ym", "-r"),
+            Fixture.of("turrican", "Turrican - world 4-3.ym", ""),
+            Fixture.of("turrican-2", "Turrican 2 - world completed 1.ym", ""),
+            Fixture.of("synergy", "Synergy Credits.ym", ""),
+            Fixture.of("preempt", "Digidrum preempt, built.ym", ""),
+            Fixture.of("retune", "Retrigger retune, built.ym", ""),
+            Fixture.of("fine-zero", "Big - Samantha Fox Strip Poker 6.ym", ""),
+            Fixture.built("four-timers", "`BuiltTunes.fourTimers`", BuiltTunes::fourTimers),
+            Fixture.built("voices", "`BuiltTunes.voices`", BuiltTunes::voices),
+            Fixture.built("envelope", "`BuiltTunes.envelope`", BuiltTunes::envelope),
+            Fixture.built("counted", "`BuiltTunes.counted`", BuiltTunes::counted),
             Fixture.built("envelope-counted", "`BuiltTunes.envelopeCounted`",
-                    BuiltTunes::envelopeCounted,
-                    "a counted source of two columns on `setEnvelope`, whose"
-                    + " two registers read every bit of their byte, so its rows are whole"
-                    + " bytes and a tick counts them; the high byte runs past 127, where"
-                    + " a marked source of this target stops, and reaches 255, a period"
-                    + " of 65,323; one source repeating to a row above 0 and one that"
-                    + " plays once and stops its timer at its count, a start that changes"
-                    + " the source on a running timer, and the envelope shape set from"
-                    + " column 13 while the period ticks"),
-            Fixture.built("deferred", "`BuiltTunes.deferred`", BuiltTunes::deferred,
-                    "deferred starts, bit 3 of the control column, on Timer A and on"
-                    + " Timer C: a fall after a loop, a source with the place at its number,"
-                    + " bit 5 at 0, a deferred start a stop drops, and one on a stopped"
-                    + " timer"),
-            Fixture.built("mapped", "`ConformanceTest.mapped`", () -> schema(mapped()),
-                    "version 10 at 50 Hz; optional lookups, fades, deferred snapshots"
-                    + " and kept mappings. See [Mapped transformations](#mapped-transformations)."),
-            Fixture.built("cut", "`ConformanceTest.cut`", () -> schema(cut()),
-                    "version 11 at 50 Hz: a window of 16 rows over a triangle of 32, moved"
-                    + " two rows a frame by a recut, then narrowed to 8 rows and to 4"),
-            Fixture.built("cuts", "`ConformanceTest.cuts`", () -> schema(cuts()),
-                    "version 11 at 50 Hz: a cut that excludes its source's repeat row and"
-                    + " one that includes it, a start under the whole table, a deferred"
-                    + " start under a cut of a source that plays once, and a recut while"
-                    + " it is pending"),
-            Fixture.built("copy-from-frame", "`CopyTest.tune`", () -> schema(CopyTest.tune()),
-                    "version 12 at 50 Hz: copy from frame, index entry 0, on `setR13` on"
-                    + " Timer A from row 0 and on `setVoiceB` on Timer D from row 1, beside a"
-                    + " square on R10 on Timer B; rows that set R13, R2 and R9 while copy from"
-                    + " frame runs on them, which the frame leaves to the ticks, and a stop"
-                    + " of each at row 3, after which the frame writes R2 and R9 at row 0"),
-            Fixture.built("sync", "`SyncTest.tune`", () -> schema(SyncTest.tune()),
-                    "version 13 at 50 Hz: rows that sync a voice, bit 5 of each coarse"
-                    + " column, a row that syncs the three and rows that sync one and leave"
-                    + " its period unset; copy from frame on `setToneB` on Timer A, whose"
-                    + " voice's syncs the frame leaves to it, and on Timer B a source on"
-                    + " `setToneC` and a deferred start of a drum on `setR8` that stays"
-                    + " pending across three rows that sync voice C"),
-            Fixture.built("sync-targets", "`SyncTest.targets`", () -> schema(SyncTest.targets()),
-                    "version 13 at 50 Hz: the targets of a sync, `syncToneA` to `syncToneC`;"
-                    + " copy from frame on `syncToneA` on Timer A and on `syncToneC` on Timer"
-                    + " C, and a source of two rows on `syncToneB` on Timer B, each tick a"
-                    + " sync of its voice; rows that sync a voice at their frame, one while"
-                    + " Timer A runs on it, whose sync the frame leaves to the effect"),
-            Fixture.built("sync-volume", "`SyncTest.volume`", () -> schema(SyncTest.volume()),
-                    "version 13 at 50 Hz: a square on `syncToneA` on Timer A under the"
-                    + " identity beside a sample on `setR8`, the volume of the synced voice,"
-                    + " through a transformation on Timer B, and a deferred start of it on"
-                    + " `setR10` through another on Timer D; rows that sync voice A at their"
-                    + " frame, one while Timer A runs on it"),
-            Fixture.built("sync-even", "`SyncTest.lengths`", () -> schema(SyncTest.lengths()),
-                    "version 15 at 50 Hz: rows that sync each voice at their frame with sync"
-                    + " lengths 1, 2, 3, 8, 11 and 16, to periods whose fine is 0 and other than"
-                    + " 0; a square of four rows on `syncToneA` on Timer A, two of its rows a"
-                    + " fine of 0, whose syncs rows set to lengths 2, 3 and 16; and a row that"
-                    + " sets the sync length of voice C without a sync"),
-            Fixture.built("sync-heads", "`SyncTest.ticks`", () -> schema(SyncTest.ticks()),
-                    "version 15 at 50 Hz: copy from frame on `syncToneA` on Timer A and on"
-                    + " `syncToneC` on Timer C, and a source of four rows on `syncToneB` on"
-                    + " Timer B, each synced with the sync lengths 1, 2, 3, 8, 9 and 16 of the"
-                    + " rows; rows that set the fine frame value of voice A and then of voice C"
-                    + " to 0 and back"),
-            Fixture.built("sync-copies", "`SyncTest.copies`", () -> schema(SyncTest.copies()),
-                    "version 15 at 50 Hz: copy from frame on `syncToneA` on Timer A, which a"
-                    + " deferred start of a drum on `setR8` replaces, and on `syncToneC` on"
-                    + " Timer C, which a source of four rows on `syncToneC` replaces at the"
-                    + " running row and copy from frame replaces again; a source of four rows"
-                    + " on `syncToneB` on Timer B whose timer and place a row resets while it"
-                    + " runs; rows"
-                    + " that set the periods of voices A and C while copy from frame runs on"
-                    + " them, and the sync lengths 1, 8 and 16"),
-            Fixture.built("sync-starts", "`SyncTest.starts`", () -> schema(SyncTest.starts()),
-                    "version 15 at 50 Hz: the sync at a start of `syncToneA` to `syncToneC`,"
-                    + " sources of three and four rows on Timers A, B and C: starts on an idle"
-                    + " timer, one after a source that plays once has run out, starts and"
-                    + " Retunes that reset a running timer, with and without its place, and a"
-                    + " Retune that leaves it running; a square on `setR8` on Timer D beside"
-                    + " Timer C; the sync lengths 1, 2, 3, 4, 8 and 16"),
+                    BuiltTunes::envelopeCounted),
+            Fixture.built("deferred", "`BuiltTunes.deferred`", BuiltTunes::deferred),
+            Fixture.built("mapped", "`ConformanceTest.mapped`", () -> schema(mapped())),
+            Fixture.built("cut", "`ConformanceTest.cut`", () -> schema(cut())),
+            Fixture.built("cuts", "`ConformanceTest.cuts`", () -> schema(cuts())),
+            Fixture.built("copy-from-frame", "`CopyTest.tune`", () -> schema(CopyTest.tune())),
+            Fixture.built("sync", "`SyncTest.tune`", () -> schema(SyncTest.tune())),
+            Fixture.built("sync-targets", "`SyncTest.targets`", () -> schema(SyncTest.targets())),
+            Fixture.built("sync-volume", "`SyncTest.volume`", () -> schema(SyncTest.volume())),
+            Fixture.built("sync-even", "`SyncTest.lengths`", () -> schema(SyncTest.lengths())),
+            Fixture.built("sync-heads", "`SyncTest.ticks`", () -> schema(SyncTest.ticks())),
+            Fixture.built("sync-copies", "`SyncTest.copies`", () -> schema(SyncTest.copies())),
+            Fixture.built("sync-starts", "`SyncTest.starts`", () -> schema(SyncTest.starts())),
             Fixture.built("sync-start-copies", "`SyncTest.startCopies`",
-                    () -> schema(SyncTest.startCopies()),
-                    "version 15 at 50 Hz: the sync at a start of copy from frame on"
-                    + " `syncToneA` and `syncToneC`, at rows that set both registers of the"
-                    + " voice's period, one of them or neither; a source of four rows that"
-                    + " replaces copy from frame and is replaced by it with the timer's reset,"
-                    + " and one on `syncToneB` on Timer D beside Timer C; a sample through a"
-                    + " transformation and a deferred start on Timer B; the sync lengths 1,"
-                    + " 3, 8 and 16"),
-            Fixture.built("claims", "`ClaimsTest.tune`", () -> schema(ClaimsTest.tune()),
-                    "version 16 at 50 Hz: the claim list of YMXS's `claims.json`, six rows"
-                    + " repeating to row 2; Timer C claimed at rows 1 and 5 and restored at row"
-                    + " 3; Timer D claimed and restored at the repeat row, its claim performed at"
-                    + " the end of row 1's call and again at the end of the last row's call"
-                    + " before each loop; and Timer A implicit, claimed at init"),
-            Fixture.built("wrong-version", "`ConformanceTest.wrongVersion`", () -> wrongVersion(),
-                    String.format(Locale.ROOT, "chambers with the version word $%04X: a reader"
-                            + " produces an empty record of it", WRONG_VERSION)));
+                    () -> schema(SyncTest.startCopies())),
+            Fixture.built("claims", "`ClaimsTest.tune`", () -> schema(ClaimsTest.tune())),
+            Fixture.built("wrong-version", "`ConformanceTest.wrongVersion`", () -> wrongVersion()));
 
     /** chambers with another version in its header: what a reader reports
      *  no report of (R6.1). */
@@ -478,11 +358,7 @@ final class ConformanceTest {
         return Trace.record(tune, -1);
     }
 
-    /** The tune's table as a DTX0 file: the sixteen-byte header with R, C
-     *  and RR (SPEC.md 3.1), then row 0 to R minus one, each its C columns
-     *  in order, 30 or 34 by version (DTX, SPEC.md 2.1); what a reader
-     *  reads the table from, since the DTX3 table's packing is DTX's and
-     *  not this specification's. Empty for a file of another version. */
+    /** The unpacked DTX0 table, empty for an unsupported version. */
     static byte[] rows(byte[] tune) {
         try {
             return org.dtx.Dtx0.write(TuneFile.read(tune).table());
@@ -501,11 +377,11 @@ final class ConformanceTest {
     }
 
     /** SOURCES.md's row for a fixture. */
-    static String row(Fixture f, byte[] tune) throws IOException {
+    static String row(Fixture f, byte[] tune, String coverage) throws IOException {
         String from = f.built() != null ? f.dump() : "`" + f.dump() + "`";
         String options = f.options().isEmpty() ? "none" : "`" + String.join(" ", f.options()) + "`";
         return "| `" + f.name() + "` | " + from + " | " + credit(f) + " | " + options + " | "
-                + tune.length + " | " + sha256(tune).substring(0, 16) + " | " + f.exercises() + " |";
+                + tune.length + " | " + sha256(tune).substring(0, 16) + " | " + coverage + " |";
     }
 
     /** MANIFEST.txt's three lines for a fixture: the tune, its rows, and
@@ -524,8 +400,6 @@ final class ConformanceTest {
     @Test
     void everyTuneMatchesItsRowsFile() throws IOException {
         List<String> missing = new ArrayList<>();
-        List<String> rows = new ArrayList<>();
-        String sources = Files.readString(KIT.resolve("SOURCES.md"));
         for (Fixture f : FIXTURES) {
             byte[] tune = make(f).file();
             Path at = TUNES.resolve(f.name() + ".ymxr");
@@ -544,25 +418,42 @@ final class ConformanceTest {
                 assertArrayEquals(Files.readAllBytes(rowsAt), rows(tune),
                         rowsAt + " is not the table's rows");
             }
-            String row = row(f, tune);
-            rows.add(row);
-            if (!sources.contains(row)) {
-                missing.add("SOURCES.md lacks the row for " + f.name());
+        }
+        assertTrue(missing.isEmpty(), () -> String.join("\n", missing));
+    }
+
+    @Test
+    void sourceMetadataMatchesTheFiles() throws IOException {
+        var sources = Figures.rows(Files.readString(KIT.resolve("SOURCES.md")), "tune");
+        List<String> generated = new ArrayList<>();
+        List<String> different = new ArrayList<>();
+        for (Fixture f : FIXTURES) {
+            String label = "`" + f.name() + "`";
+            var cells = sources.getOrDefault(label, List.of());
+            String coverage = cells.isEmpty() ? "" : cells.getLast();
+            byte[] tune = Files.readAllBytes(TUNES.resolve(f.name() + ".ymxr"));
+            String expected = row(f, tune, coverage);
+            generated.add(expected);
+            if (coverage.isBlank() || !expected.equals("| " + label + " | " + String.join(" | ", cells) + " |")) {
+                different.add(f.name());
             }
         }
-        if (!missing.isEmpty()) {
-            Files.writeString(KIT.resolve("SOURCES.generated.md"), String.join("\n", rows) + "\n");
+        if (!different.isEmpty() || sources.size() != FIXTURES.size()) {
+            Files.writeString(KIT.resolve("SOURCES.generated.md"), String.join("\n", generated) + "\n");
         }
-        assertTrue(missing.isEmpty(), () -> String.join("\n", missing)
-                + "\nSOURCES.generated.md has every row; copy the rows into SOURCES.md");
+        assertEquals(FIXTURES.size(), sources.size());
+        assertTrue(different.isEmpty(), "Check SOURCES.generated.md for " + different);
     }
 
     @Test
     void everyReferenceIsInTheManifest() throws IOException {
+        String task = Files.readString(KIT.resolve("TASK.md"));
         StringBuilder want = new StringBuilder("# sha256  bytes  file\n");
         for (Fixture f : FIXTURES) {
             byte[] tune = Files.readAllBytes(TUNES.resolve(f.name() + ".ymxr"));
-            want.append(manifest(f, tune, rows(tune), reference(tune))).append('\n');
+            byte[] record = reference(tune);
+            assertEquals(lines(record), Figures.value(task, "File", "`" + f.name() + ".ymxr`", 3));
+            want.append(manifest(f, tune, rows(tune), record)).append('\n');
         }
         Path at = KIT.resolve("MANIFEST.txt");
         String have = Files.exists(at) ? Files.readString(at) : "";
@@ -573,195 +464,108 @@ final class ConformanceTest {
                 "MANIFEST.txt does not match the tunes and the reader; MANIFEST.generated.txt does");
     }
 
-    /**
-     * The task names the versions a reader of the kit reads, and the
-     * targets its tunes name.
-     *
-     * <p>An implementer of the kit works from TASK.md, and no check read it
-     * back: it said a version word other than $0003 leaves the record empty
-     * and that every tune names targets 0 to 13, where the kit has carried
-     * a tune of version 4 on targets 14 to 24 since 0.4.2. An implementer
-     * following it wrote an empty record for that tune.
-     */
+    /** Read explicit target writes from the unpacked DTX0 tables (SPEC.md 1.8.2). */
     @Test
-    void theTaskNamesTheVersionsAndTheTargetsTheKitReaches() throws IOException {
-        String task = Files.readString(KIT.resolve("TASK.md"));
-        assertTrue(task.contains(String.format(Locale.ROOT, "$%04X", Tune.VERSION)),
-                "TASK.md leaves out version " + Tune.VERSION + ", which a reader of"
-                + " this kit reads");
-        int most = 0;
+    void targetRangeMatchesTheRows() throws IOException {
+        var targets = new TreeSet<Integer>();
         for (Fixture f : FIXTURES) {
-            byte[] file = Files.readAllBytes(TUNES.resolve(f.name() + ".ymxr"));
-            if (!Tune.reads(Tune.getWord(file, 4))) {
+            byte[] rows = Files.readAllBytes(TUNES.resolve(f.name() + ".rows"));
+            if (rows.length == 0) {
                 continue;
             }
-            for (List<Integer> row : targets(file)) {
-                most = Math.max(most, row.get(0));
+            int width = Tune.getWord(rows, 8);
+            assertTrue(width >= Columns.C);
+            for (int at = 16; at < rows.length; at += width) {
+                for (int column = Columns.EFFECT; column < Columns.C; column += 4) {
+                    int target = rows[at + column] & 0xFF;
+                    if ((target & 0x80) != 0) {
+                        targets.add(target & 0x7F);
+                    }
+                }
             }
         }
-        assertTrue(most > 13, "no tune of the kit names a target above 13,"
-                + " so this check is empty");
-        assertTrue(task.replaceAll("\\s+", " ").contains("0 to " + most), "TASK.md names targets up to"
-                + " another number than " + most + ", which the kit reaches");
+        assertEquals(0, targets.first());
+        assertEquals(Columns.MARKER.length - 1, targets.last());
+        String task = Files.readString(KIT.resolve("TASK.md"));
+        assertEquals(List.of("" + targets.first(), "" + targets.last()), Figures.row(task, "Input", "Target"));
     }
 
-    /** The targets the rows of {@code file} name, each as a one-element row
-     *  so the caller reads the number alone. */
-    private static List<List<Integer>> targets(byte[] file) {
-        List<List<Integer>> out = new ArrayList<>();
-        for (String line : new String(reference(file),
-                java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
-            Matcher m = Pattern.compile("\"target\":(\\d+)").matcher(line);
-            while (m.find()) {
-                out.add(List.of(Integer.parseInt(m.group(1))));
-            }
-        }
-        return out;
-    }
-
-    /** README.md 1 against the kit, each count of its tunes and the count
-     *  of the entries; TASK.md's lines of each tune; and README.md's
-     *  version word of {@code wrong-version}. */
     @Test
     void theReadmeCountsTheKit() throws IOException {
-        String text = Files.readString(KIT.resolve("README.md"));
-        String readme = text.substring(0, text.indexOf("**2."));
-        Matcher tunes = Pattern.compile("(\\d+) tunes").matcher(readme);
-        int counts = 0;
-        while (tunes.find()) {
-            assertEquals(FIXTURES.size(), Integer.parseInt(tunes.group(1)),
-                    "README.md 1's tune count");
-            counts++;
-        }
-        assertTrue(counts > 0, "README.md 1 does not count the tunes");
-        long entries = 0;
+        String readme = Files.readString(KIT.resolve("README.md"));
         String task = Files.readString(KIT.resolve("TASK.md"));
+        assertEquals(FIXTURES.size(), Figures.value(readme, "Kit", "Total", 0));
+        assertEquals(FIXTURES.size(), Figures.rows(task, "File").size());
+        long entries = 0;
         for (Fixture f : FIXTURES) {
-            long lines = lines(reference(Files.readAllBytes(TUNES.resolve(f.name() + ".ymxr"))));
+            byte[] rows = Files.readAllBytes(TUNES.resolve(f.name() + ".rows"));
+            long lines = 0;
+            if (rows.length > 0) {
+                long count = big(rows, 4, 4);
+                long repeat = big(rows, 10, 4);
+                lines = 1 + count + (repeat == count ? 1 : count - repeat);
+            }
+            assertEquals(lines, Figures.value(task, "File", "`" + f.name() + ".ymxr`", 3), f.name());
             entries += lines;
-            Matcher row = Pattern.compile("^\\| `" + Pattern.quote(f.name()) + "\\.ymxr` \\| ([\\d,]+) \\|$",
-                    Pattern.MULTILINE).matcher(task);
-            assertTrue(row.find(), "TASK.md has no row for " + f.name());
-            assertEquals(lines, Long.parseLong(row.group(1).replace(",", "")),
-                    "TASK.md's lines for " + f.name());
         }
-        Matcher count = Pattern.compile("([\\d,]+)\\s+entries").matcher(readme);
-        assertTrue(count.find(), "README.md does not count the entries");
-        assertEquals(entries, Long.parseLong(count.group(1).replace(",", "")), "README.md's entry count");
-        Matcher version = Pattern.compile("version word \\$([0-9A-Fa-f]{4})").matcher(text);
-        assertTrue(version.find(), "README.md has no version word for wrong-version");
-        assertEquals(Tune.getWord(Files.readAllBytes(TUNES.resolve("wrong-version.ymxr")), 4),
-                Integer.parseInt(version.group(1), 16), "README.md's version word for wrong-version");
+        assertEquals(entries, Figures.value(readme, "Kit", "Total", 1));
     }
 
-    /**
-     * The rows file as TASK.md 3 and README.md 3 lay it out, the offset
-     * and the bytes of R, C and RR, the bytes of the header, W and the
-     * column count by version, against every rows file of the kit; the
-     * columns of a row and of an effect in SPEC.md 4.2 and 4.3; and the
-     * kit's tune of version 10 as README.md 3 and 6, SOURCES.md and SPEC.md
-     * 7.6 name it, its version and its rate read from the file.
-     */
     @Test
     void theDocumentsReadTheColumnsAndTheVersionOfEachTune() throws IOException {
-        String text = Files.readString(KIT.resolve("TASK.md"));
-        String task = text.replaceAll("\\s+", " ");
-        String readme = flat(KIT.resolve("README.md"));
-        String sources = Files.readString(KIT.resolve("SOURCES.md"));
-        String spec = flat(KIT.resolve("../SPEC.md"));
-        assertEquals(List.of(Columns.C, Tune.OLDEST, Tune.UNMAPPED, Columns.MAPPED, Tune.VERSION),
-                numbers(task, "(\\d+) columns in a tune file of versions (\\d+) to (\\d+), and"
-                        + " (\\d+) in one of version (\\d+)"), "TASK.md 3's columns by version");
-        List<Integer> layout = numbers(readme, "a (\\d+)-byte header, `R` at bytes (\\d+) to"
-                + " (\\d+), `C` at (\\d+) and (\\d+), (\\d+) for a tune of version (\\d+),"
-                + " (\\d+) for one of version (\\d+), (\\d+) or (\\d+) for one of version"
-                + " (\\d+), (\\d+) or (\\d+) for one of version (\\d+), and (\\d+) for one of"
-                + " version (\\d+), `RR` at (\\d+) to (\\d+) and `W` = (\\d+) at (\\d+), then `R`"
-                + " rows of `C` bytes");
-        assertEquals(21, layout.size(), "README.md 3's rows file");
-        assertEquals(List.of(Columns.C, Tune.UNMAPPED, Columns.MAPPED, Tune.VERSION),
-                layout.subList(5, 9), "README.md 3's columns by version");
-        assertEquals(List.of(Columns.MAPPED, Columns.ALL, Tune.CUT), layout.subList(9, 12),
-                "README.md 3's columns of version 11");
-        assertEquals(List.of(Columns.C + 3, Columns.MAPPED + 3, Tune.LENGTH),
-                layout.subList(12, 15),
-                "README.md 3's columns of version 15, the kit's tunes of it");
-        assertEquals(List.of(Columns.C, Tune.CLAIM), layout.subList(15, 17),
-                "README.md 3's columns of version 16, the kit's tune of it");
-        int header = layout.get(0);
-        // a field's name, then its offset and its bytes
-        Map<String, List<Integer>> fields = new TreeMap<>(Map.of(
-                "R", List.of(layout.get(1), layout.get(2) - layout.get(1) + 1),
-                "C", List.of(layout.get(3), layout.get(4) - layout.get(3) + 1),
-                "RR", List.of(layout.get(17), layout.get(18) - layout.get(17) + 1)));
-        Map<String, List<Integer>> listed = new TreeMap<>();
-        Matcher field = Pattern.compile("^\\| (\\d+) \\| (\\d+) \\| `(R|C|RR)`,",
-                Pattern.MULTILINE).matcher(text);
-        while (field.find()) {
-            listed.put(field.group(3), List.of(Integer.parseInt(field.group(1)),
-                    Integer.parseInt(field.group(2))));
+        String task = Files.readString(KIT.resolve("TASK.md"));
+        assertEquals(List.of(String.format(Locale.ROOT, "$%04X", Tune.OLDEST),
+                String.format(Locale.ROOT, "$%04X", Tune.CLAIM)), Figures.row(task, "Input", "Version word"));
+        for (var field : Map.of("R", List.of("4", "4"), "C", List.of("8", "2"),
+                "RR", List.of("10", "4"), "W", List.of("14", "1"), "Rows", List.of("16", "C × R")).entrySet()) {
+            assertEquals(field.getValue(), Figures.row(task, "Field", field.getKey()).subList(0, 2));
         }
-        assertEquals(fields, listed, "TASK.md 3's fields against README.md 3's");
-        assertEquals(List.of(header, header), List.of(
-                numbers(task, "is the tune's table: a (\\d+)-byte header").get(0),
-                numbers(text, "(?m)^\\| (\\d+) \\| `C` times `R` \\| the rows \\|$").get(0)),
-                "TASK.md 3's bytes of the header against README.md 3's");
-        int effects = Columns.MAPPED - Columns.MAPPING;
-        int each = (Columns.MAPPING - Columns.EFFECT) / effects;
-        assertEquals(List.of(Columns.C - 1, Columns.MAPPING, Columns.MAPPED - 1, Tune.VERSION),
-                numbers(spec, "Read the current row, columns 0 to (\\d+), and (\\d+) to (\\d+)"
-                        + " in version (\\d+)"), "SPEC.md 4.2 step 2's columns of a row");
-        Matcher step = Pattern.compile("perform 4\\.3 on its (\\w+) columns, and (\\w+) in"
-                + " version (\\d+)").matcher(spec);
-        assertTrue(step.find(), "SPEC.md 4.2 step 3 counts no columns of an effect");
-        assertEquals(List.of(each, each + 1, Tune.VERSION),
-                List.of(ConsistencyTest.spelled(step.group(1)),
-                        ConsistencyTest.spelled(step.group(2)), Integer.parseInt(step.group(3))),
-                "SPEC.md 4.2 step 3's columns of an effect");
-        assertEquals(List.of(Columns.EFFECT, each, Columns.EFFECT + each - 1, each,
-                Columns.MAPPING, Tune.VERSION), numbers(spec, "columns (\\d+) \\+ (\\d+)i to"
-                + " (\\d+) \\+ (\\d+)i, its mapping column M, column (\\d+) \\+ i in version"
-                + " (\\d+)"), "SPEC.md 4.3's columns of effect i");
-        List<String> mapped = new ArrayList<>();
+        for (int version = Tune.OLDEST; version <= Tune.CLAIM; version++) {
+            Set<Integer> widths = new TreeSet<>();
+            for (int mask : List.of(0, Columns.MAPS, Columns.CUTS, Columns.CUTS | Columns.MAPS)) {
+                if (version == Tune.CUT && (mask & Columns.CUTS) == 0) {
+                    continue;
+                }
+                widths.add(Tune.columns(version, mask));
+                if (version == Tune.CLAIM) {
+                    widths.add(Tune.columns(version, mask | Columns.LENGTHS));
+                }
+            }
+            String label = version <= Tune.UNMAPPED ? Tune.OLDEST + " to " + Tune.UNMAPPED
+                    : version >= Tune.COPY && version < Tune.LENGTH ? Tune.COPY + " to " + (Tune.LENGTH - 1)
+                    : Integer.toString(version);
+            assertEquals(String.join(", ", widths.stream().map(String::valueOf).toList()),
+                    Figures.row(task, "Version", label).getFirst(), label);
+        }
+        int mapped = 0;
         for (Fixture f : FIXTURES) {
             byte[] file = Files.readAllBytes(TUNES.resolve(f.name() + ".ymxr"));
-            int version = Tune.getWord(file, 4);
-            if (!Tune.reads(version)) {
-                continue;
-            }
             byte[] rows = Files.readAllBytes(TUNES.resolve(f.name() + ".rows"));
-            org.dtx.Table table = TuneFile.read(file).table();
-            Map<String, Integer> values = Map.of("R", table.rows(), "C", table.columns(),
-                    "RR", table.repeat());
-            for (Map.Entry<String, List<Integer>> one : fields.entrySet()) {
-                assertEquals((long) values.getOrDefault(one.getKey(), -1), big(rows,
-                        one.getValue().get(0), one.getValue().get(1)), f.name() + ".rows' "
-                        + one.getKey());
-            }
-            assertEquals(layout.get(19), rows[layout.get(20)] & 0xFF, f.name() + ".rows' W");
-            assertEquals(header + table.columns() * table.rows(), rows.length,
-                    f.name() + ".rows' bytes");
-            assertEquals(Tune.columns(version, file[Tune.EFFECTS_AT] & 0xFF), table.columns(),
-                    f.name() + "'s column count");
-            if (version < Tune.VERSION) {
+            int version = Tune.getWord(file, 4);
+            var cells = Figures.row(task, "File", "`" + f.name() + ".ymxr`");
+            if (!Tune.reads(version)) {
+                assertEquals(String.format(Locale.ROOT, "$%04X", version), cells.getFirst());
+                assertEquals("wrong-version", f.name());
+                assertEquals(WRONG_VERSION, version);
+                assertEquals(0, rows.length);
+                assertEquals(List.of("-", "-", "0"), cells.subList(1, 4));
                 continue;
             }
-            String name = Pattern.quote(f.name());
-            List<Integer> written = List.of(version, Tune.getWord(file, Tune.FRAME_RATE_AT));
+            assertEquals(version, Integer.parseInt(cells.getFirst()), f.name());
             if (version == Tune.VERSION) {
-                mapped.add(f.name());
-                assertEquals(List.of(version), numbers(readme, "`" + name + "` as a YMXS"
-                        + " structure that the schema of `ymxs-to-ymxr` writes at version (\\d+)"),
-                        "README.md 3's version of " + f.name());
+                mapped++;
             }
-            assertEquals(written, numbers(readme, "\\| `" + name + "` \\| version (\\d+) at"
-                    + " (\\d+) Hz"), "README.md 6's version and rate of " + f.name());
-            assertEquals(written, numbers(sources, "\\| `" + name + "` \\|[^\\n]*\\| version"
-                    + " (\\d+) at (\\d+) Hz"), "SOURCES.md's version and rate of " + f.name());
-            assertEquals(List.of(version), numbers(spec, "`" + name + "\\.ymxr`, a tune of"
-                    + " version (\\d+)"), "SPEC.md 7.6's version of " + f.name());
+            org.dtx.Table table = TuneFile.read(file).table();
+            assertEquals(table.rows(), big(rows, 4, 4), f.name());
+            assertEquals(table.columns(), big(rows, 8, 2), f.name());
+            assertEquals(table.repeat(), big(rows, 10, 4), f.name());
+            assertEquals(1, rows[14], f.name());
+            assertEquals(16 + table.columns() * table.rows(), rows.length, f.name());
+            assertEquals(Tune.columns(version, file[Tune.EFFECTS_AT] & 0xFF), table.columns(), f.name());
+            assertEquals(Tune.getWord(file, Tune.FRAME_RATE_AT), Integer.parseInt(cells.get(1)), f.name());
+            assertEquals(table.columns(), Integer.parseInt(cells.get(2)), f.name());
         }
-        assertEquals(1, mapped.size(), "the kit's tunes of version " + Tune.VERSION + ": " + mapped);
+        assertEquals(1, mapped);
     }
 
     /**
@@ -772,9 +576,10 @@ final class ConformanceTest {
     @Test
     void theDocumentsReadTheFiguresOfTheMappedTune() throws IOException {
         List<Row> rows = Version12.rows(mapped());
-        List<String> through = new ArrayList<>();
+        String sources = Files.readString(KIT.resolve("SOURCES.md"));
         List<Integer> fade = new ArrayList<>();
         for (Timer timer : List.of(Timer.A, Timer.B)) {
+            List<String> through = new ArrayList<>();
             for (int r = 0; r < REPEAT; r++) {
                 Effect e = rows.get(r).effects().get(timer);
                 Mapping mapping = e == null ? null : Version12.mapping(e);
@@ -790,39 +595,22 @@ final class ConformanceTest {
                     }
                 }
             }
+            assertEquals(String.join(" ", through), Figures.row(sources, "Timer", timer.name()).get(1));
         }
         Set<Integer> gaps = new TreeSet<>();
         for (int i = 1; i < fade.size(); i++) {
             gaps.add(fade.get(i) - fade.get(i - 1));
         }
         assertEquals(1, gaps.size(), "the rows between the remaps of the fade: " + fade);
-        String every = List.of("first", "second", "third", "fourth")
-                .get(gaps.iterator().next() - 1);
+        assertEquals(gaps.iterator().next().longValue(), Figures.value(sources, "Case", "A, rows between remaps", 0));
         if (!(rows.get(0).effects().get(Timer.D) instanceof Start ramp)
                 || !(ramp.mapping().parts().get(0) instanceof Transformation steps)) {
             throw new AssertionError("row 0 starts no source on Timer D through a transformation");
         }
         int keys = Collections.max(Version12.values(
                 java.util.Objects.requireNonNull(Version12.source(ramp.connection()))));
-        for (Path at : List.of(KIT.resolve("README.md"), KIT.resolve("SOURCES.md"))) {
-            String text = Files.readString(at);
-            int start = text.indexOf("### Mapped transformations");
-            assertTrue(start >= 0, at + " has no mapped transformation cases");
-            int end = text.indexOf("\n**7.", start);
-            String description = text.substring(start, end < 0 ? text.length() : end);
-            List<String> named = new ArrayList<>();
-            Matcher name = Pattern.compile("\\bV\\d+\\b").matcher(description);
-            while (name.find()) {
-                named.add(name.group());
-            }
-            assertEquals(through, named, at + "'s transformations of Timers A and B");
-            assertTrue(description.contains("remapped every " + every + " row"),
-                    at + " lacks \"remapped every " + every + " row\"");
-            assertEquals(List.of(keys), numbers(description, "keys reach (\\d+)"),
-                    at + "'s largest key of the ramp");
-            assertEquals(List.of(steps.entries().size()), numbers(description,
-                    "a transformation of (\\d+) entries"), at + "'s entries of the ramp's mapping");
-        }
+        assertEquals(keys, Figures.value(sources, "Case", "D, maximum key", 0));
+        assertEquals(steps.entries().size(), Figures.value(sources, "Case", "D, entries", 0));
     }
 
     /** The whole number of {@code bytes} bytes at {@code at}, most
@@ -831,26 +619,6 @@ final class ConformanceTest {
         long out = 0;
         for (int i = 0; i < bytes; i++) {
             out = out << 8 | file[at + i] & 0xFF;
-        }
-        return out;
-    }
-
-    /** A document's text with each run of white space one space, so a
-     *  pattern matches a sentence across a line break. */
-    private static String flat(Path at) throws IOException {
-        return Files.readString(at).replaceAll("\\s+", " ");
-    }
-
-    /** The groups of the first match of {@code pattern} in {@code text},
-     *  each a whole number, or an empty list where the pattern does not
-     *  match. */
-    private static List<Integer> numbers(String text, String pattern) {
-        Matcher m = Pattern.compile(pattern).matcher(text);
-        List<Integer> out = new ArrayList<>();
-        if (m.find()) {
-            for (int g = 1; g <= m.groupCount(); g++) {
-                out.add(Integer.parseInt(m.group(g)));
-            }
         }
         return out;
     }

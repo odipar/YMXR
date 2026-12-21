@@ -12,7 +12,6 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.Iterator;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -149,74 +148,12 @@ final class PlayerTest {
         return out;
     }
 
-    /**
-     * The offset rows of one section of BINARIES.md, keyed by the row's
-     * text: the first table under that heading, which opens
-     * {@code | offset | bytes | what it is |}. Three sections define a
-     * layout
-     * and each names its fields the same way, so one reader serves all
-     * three.
-     */
-    private static Map<String, Integer> layout(String said, String section) {
-        int at = said.indexOf("## " + section);
-        assertTrue(at >= 0, "BINARIES.md has no section " + section);
-        int table = said.indexOf("| offset | bytes | what it is |", at);
-        assertTrue(table >= 0, section + " has no layout");
-        Map<String, Integer> out = new LinkedHashMap<>();
-        Pattern cells = Pattern.compile("^\\| (\\d+) \\| [^|]+ \\| ([^|]+) \\|$");
-        for (String line : said.substring(table).split("\n")) {
-            if (!line.startsWith("|")) {
-                break;
-            }
-            Matcher row = cells.matcher(line);
-            if (row.matches()) {
-                out.put(row.group(2).trim(), Integer.parseInt(row.group(1)));
-            }
-        }
-        assertTrue(out.size() >= 8, () -> section + " read as " + out.size() + " rows");
-        return out;
+    private static int field(Map<String, List<String>> rows, String label) {
+        return Integer.parseInt(Objects.requireNonNull(rows.get(label), label).getFirst());
     }
 
-    /** The bit numbers of the flags table under one section, by what sets
-     *  them, where the table has {@code bits} rows. */
-    private static Map<String, Integer> flags(String said, String section, int bits) {
-        int at = said.indexOf("## " + section);
-        assertTrue(at >= 0, "BINARIES.md has no section " + section);
-        int table = said.indexOf("The flags word:", at);
-        assertTrue(table >= 0, section + " has no flags word");
-        Map<String, Integer> out = new LinkedHashMap<>();
-        Pattern cells = Pattern.compile("^\\| (\\d+) \\| ([^|]+) \\| [^|]+ \\|$");
-        for (String line : said.substring(table).split("\n")) {
-            Matcher row = cells.matcher(line);
-            if (row.matches()) {
-                out.put(row.group(2).trim(), Integer.parseInt(row.group(1)));
-            } else if (!out.isEmpty() && !line.startsWith("|")) {
-                break;
-            }
-        }
-        assertTrue(out.size() == bits,
-                () -> section + "'s flags word read as " + out.size() + " bits");
-        return out;
-    }
-
-    /** The one row of a table whose text opens with those words. */
-    private static Map.Entry<String, Integer> row(Map<String, Integer> table, String opens) {
-        for (Map.Entry<String, Integer> one : table.entrySet()) {
-            if (one.getKey().startsWith(opens)) {
-                return one;
-            }
-        }
-        throw new AssertionError("no row opens \"" + opens + "\", of " + table.keySet());
-    }
-
-    /** The version a layout table of that section reads: the figure after
-     *  "the descriptor's version," in its row. */
-    private static int version(String binaries, String section) {
-        int at = binaries.indexOf("## " + section);
-        assertTrue(at >= 0, "BINARIES.md has no section " + section);
-        Matcher said = Pattern.compile("the descriptor's version, (\\d+)").matcher(binaries);
-        assertTrue(said.find(at), section + " has no version row");
-        return Integer.parseInt(said.group(1));
+    private static List<Integer> values(Map<String, List<String>> rows, String label) {
+        return figures(Objects.requireNonNull(rows.get(label), label).getLast());
     }
 
     /**
@@ -226,37 +163,36 @@ final class PlayerTest {
      */
     @Test
     void theBoundTuneIsLaidOutAsBinariesDefines() throws IOException {
-        Map<String, Integer> said = layout(Files.readString(BINARIES), "1. The bound tune");
+        var said = Figures.rows(Files.readString(BINARIES), "Bound field");
+        assertEquals("`YMXB`", Objects.requireNonNull(said.get("Magic")).getLast());
         Map<String, Integer> e = equates();
         Map<String, Integer> mapped = equates(false, true);
-        assertEquals(0, row(said, "`YMXB`").getValue(), "the magic comes first");
-        assertEquals(e.get("TF_VERSION"), row(said, "the version").getValue());
-        assertEquals(e.get("TF_RATE"), row(said, "the frame rate").getValue());
-        assertEquals(e.get("TF_EFFECTS"), row(said, "effects used").getValue());
-        assertEquals(e.get("TF_SOURCES"), row(said, "`S`, the source count").getValue());
-        assertEquals(Bound.STATE_AT, row(said, "the state block's bytes").getValue());
-        assertEquals(Bound.IMAGE_AT, row(said, "where the image begins").getValue());
-        assertEquals(Bound.TABLE_AT, row(said, "where this tune's table is").getValue());
-        assertEquals(Bound.INDEX_AT, row(said, "the source index").getValue());
-        assertEquals(e.get("TF_INDEX"), row(said, "the source index").getValue());
-        int block = row(said, "in version 10, where the transformation block begins").getValue();
+        assertEquals(0, field(said, "Magic"), "the magic comes first");
+        assertEquals(e.get("TF_VERSION"), field(said, "Version"));
+        assertEquals(e.get("TF_RATE"), field(said, "Rate"));
+        assertEquals(e.get("TF_EFFECTS"), field(said, "Effects"));
+        assertEquals(e.get("TF_SOURCES"), field(said, "Sources"));
+        assertEquals(Bound.STATE_AT, field(said, "State"));
+        assertEquals(Bound.IMAGE_AT, field(said, "Image"));
+        assertEquals(Bound.TABLE_AT, field(said, "Table"));
+        assertEquals(Bound.INDEX_AT, field(said, "Index 7 to 9"));
+        assertEquals(e.get("TF_INDEX"), field(said, "Index 7 to 9"));
+        int block = field(said, "Map 10");
         assertEquals(Bound.TRANSFORMATIONS_AT, block);
+        assertEquals(block, field(said, "Map 11"));
+        assertEquals(Bound.indexAt(Tune.CUT), field(said, "Index 11"));
+        assertEquals(Bound.indexAt(Tune.CUT) - 4, field(said, "Cuts 11"));
         assertEquals(mapped.get("TF_TRANS"), block, "the player's long of the block");
         assertEquals(Objects.requireNonNull(mapped.get("TF_TRANS")) + 4,
-                row(said, "in version 10, the source index").getValue(),
+                field(said, "Index 10"),
                 "the index follows the block's long");
         assertEquals(Bound.indexAt(Tune.VERSION),
-                row(said, "in version 10, the source index").getValue());
+                field(said, "Index 10"));
         assertEquals(e.get("TF_INDEX"), mapped.get("TF_INDEX"),
                 "the player reads the index 4 bytes past TF_INDEX in version 10");
-        Matcher version = Pattern.compile("\\$([0-9A-Fa-f]+)")
-                .matcher(row(said, "the version").getKey());
-        assertTrue(version.find(), "the version row has no version");
-        assertEquals(Tune.UNMAPPED, Integer.parseInt(version.group(1), 16),
-                "BINARIES.md 1 has another version than the binder writes");
-        assertTrue(version.find(), "the version row has no version of a tune that maps");
-        assertEquals(Tune.VERSION, Integer.parseInt(version.group(1), 16),
-                "BINARIES.md 1 has another version of a tune that maps a value");
+        assertEquals(List.of(Tune.OLDEST, Tune.DEFERRED, Tune.UNMAPPED, Tune.VERSION, Tune.CUT),
+                Pattern.compile("\\$([0-9A-Fa-f]+)").matcher(Objects.requireNonNull(said.get("Version")).getLast())
+                        .results().map(m -> Integer.parseInt(m.group(1), 16)).toList());
     }
 
     /**
@@ -266,30 +202,38 @@ final class PlayerTest {
     @Test
     void theSndhCoreIsLaidOutAsBinariesDefines() throws IOException {
         String binaries = Files.readString(BINARIES);
-        Map<String, Integer> said = layout(binaries, "2. The SNDH core");
-        assertEquals(Sndh.CORE_MAGIC_AT, row(said, "`YMXS`").getValue());
-        assertEquals(Sndh.CORE_VERSION_AT, row(said, "the descriptor's version").getValue());
-        assertEquals(Sndh.CORE_READS_AT, row(said, "the highest bound tune version").getValue());
-        assertEquals(Sndh.CORE_FIXED_AT, row(said, "`YMXR_FIXED`").getValue());
-        assertEquals(Sndh.CORE_FLAGS_AT, row(said, "flags").getValue());
-        assertEquals(Sndh.CORE_VERSION, version(binaries, "2. The SNDH core"),
+        var said = Figures.rows(binaries, "Core field");
+        assertEquals("`YMXS`", Objects.requireNonNull(said.get("Magic")).getLast());
+        assertEquals(Sndh.CORE_MAGIC_AT, field(said, "Magic"));
+        assertEquals(Sndh.CORE_VERSION_AT, field(said, "Version"));
+        assertEquals(Sndh.CORE_READS_AT, field(said, "Maximum version"));
+        assertEquals(Sndh.CORE_FIXED_AT, field(said, "`YMXR_FIXED`"));
+        assertEquals(Sndh.CORE_FLAGS_AT, field(said, "Flags"));
+        assertEquals(Sndh.frameAt(Sndh.CORE_BUFFERED), field(said, "Frame"));
+        assertEquals(Sndh.frameAt(Sndh.CORE_BUFFERED | Sndh.CORE_MAP), field(said, "Frame with lookup"));
+        assertEquals(Sndh.CORE_VERSION, values(said, "Version").getFirst(),
                 "2.2 reads the version the tool writes");
-        assertEquals(Sndh.CORE_STATE_AT, row(said, "where the core's state byte").getValue());
-        assertEquals(Sndh.CORE_TABLE_AT, row(said, "the subtune table").getValue());
-        assertEquals(Sndh.CORE_WORK_AT, row(said, "the workspace").getValue());
-        assertEquals(Sndh.CORE_HANDLERS_AT, row(said, "where the handlers begin").getValue());
-        Map<String, Integer> bits = flags(binaries, "2. The SNDH core", 8);
-        assertEquals(Sndh.CORE_MONITOR, 1 << row(bits, "the player's raster monitor").getValue());
-        assertEquals(Sndh.CORE_LEAN, 1 << row(bits, "the lean tick").getValue());
+        assertEquals(Sndh.CORE_STATE_AT, field(said, "State"));
+        assertEquals(Sndh.CORE_TABLE_AT, field(said, "Subtunes"));
+        assertEquals(Sndh.CORE_WORK_AT, field(said, "Workspace"));
+        assertEquals(Sndh.CORE_HANDLERS_AT, field(said, "Handlers"));
+        var bits = Figures.rows(binaries, "Core flag");
+        assertEquals(8, bits.size());
+        assertEquals(Sndh.CORE_MONITOR, 1 << field(bits, "Monitor"));
+        assertEquals(Sndh.CORE_DEFER, Figures.value(binaries, "Suffix", "`-defer`", 0));
+        assertEquals(Sndh.CORE_MAP, Figures.value(binaries, "Suffix", "`-map`", 0));
+        assertEquals(Sndh.CORE_CALLBACKS, Figures.value(binaries, "Suffix", "`-cb`", 0));
+        assertEquals(Sndh.CORE_BUFFERED, Figures.value(binaries, "Suffix", "`-buf`", 0));
+        assertEquals(Sndh.CORE_LEAN, 1 << field(bits, "Lean"));
         assertEquals(Sndh.CORE_PCREL,
-                1 << row(bits, "the row read through the program counter").getValue());
-        assertEquals(Sndh.CORE_DEFER, 1 << row(bits, "the deferred start").getValue());
-        assertEquals(Sndh.CORE_MAP, 1 << row(bits, "the lookup").getValue());
+                1 << field(bits, "PC-relative"));
+        assertEquals(Sndh.CORE_DEFER, 1 << field(bits, "Defer"));
+        assertEquals(Sndh.CORE_MAP, 1 << field(bits, "Map"));
         assertEquals(Sndh.CORE_LAZY,
-                1 << row(bits, "0 in every core of this release").getValue());
-        assertEquals(Sndh.CORE_CALLBACKS, 1 << row(bits, "callbacks").getValue());
+                1 << field(bits, "Lazy"));
+        assertEquals(Sndh.CORE_CALLBACKS, 1 << field(bits, "Callbacks"));
         assertEquals(Sndh.CORE_BUFFERED,
-                1 << row(bits, "the ring (`YMXR_BUFFERED=1`").getValue());
+                1 << field(bits, "Ring"));
     }
 
     /**
@@ -301,8 +245,7 @@ final class PlayerTest {
     @Test
     void theCoresFiguresAreThePlayers() throws IOException {
         String binaries = Files.readString(BINARIES);
-        Map<String, Integer> said = layout(binaries, "2. The SNDH core");
-        List<Integer> reads = figures(row(said, "the highest bound tune version").getKey());
+        List<Integer> reads = values(Figures.rows(binaries, "Core field"), "Maximum version");
         assertEquals(List.of(equates(false, false).get("YMXR_VERSION"),
                 equates(false, true).get("YMXR_VERSION")), reads, "2.2's versions");
         assertEquals(List.of(Tune.UNMAPPED, Tune.CUT), reads);
@@ -316,19 +259,18 @@ final class PlayerTest {
                     equates((one & 1) != 0, one > 1, true).get("YMXR_FIXED"),
                     "each workspace with the raster monitor in");
         }
-        List<Integer> read = new java.util.ArrayList<>(fixed);
-        read.add(equates(false, false).get("CL_SIZE"));
-        assertEquals(read, figures(row(said, "`YMXR_FIXED`").getKey()
-                        .split("In a buffered core")[0]),
-                "2.2's workspace without the two switches, with each and with both, and the"
-                        + " bytes of the claims block");
-        Matcher host = Pattern.compile("`YMXR_FIXED` bytes, ([\\d,]+) to ([\\d,]+) by the"
-                + " player's switches").matcher(binaries.replaceAll("\\s+", " "));
-        assertTrue(host.find(), "BINARIES.md 5.2 has no workspace");
-        assertEquals(List.of(java.util.Collections.min(fixed), java.util.Collections.max(fixed)),
-                List.of(Integer.parseInt(host.group(1).replace(",", "")),
-                        Integer.parseInt(host.group(2).replace(",", ""))),
-                "5.2's least and most workspace");
+        assertEquals(List.of("0", "0", "0"), Figures.row(binaries, "Switches", "Monitor increment"));
+        int index = 0;
+        for (String name : List.of("Base", "Defer", "Map", "Defer and map")) {
+            assertEquals(fixed.get(index++).longValue(), Figures.value(binaries, "Switches", name, 0));
+        }
+        for (String name : List.of("Map", "Defer and map")) {
+            assertEquals(Figures.value(binaries, "Switches", name, 0),
+                    Figures.value(binaries, "Switches", name + ", absolute", 0));
+        }
+        assertEquals(Objects.requireNonNull(equates(false, false).get("CL_SIZE")).longValue(),
+                Figures.value(binaries, "Workspace block", "Claims", 0));
+        assertEquals(List.of("2 × `FRAME_MAX`", "Buffered"), Figures.row(binaries, "Workspace block", "Ring slots"));
     }
 
     /** The figures of a text, in order, each read with its commas, and
@@ -350,29 +292,28 @@ final class PlayerTest {
     @Test
     void theProgramStubIsLaidOutAsBinariesDefines() throws IOException {
         String binaries = Files.readString(BINARIES);
-        Map<String, Integer> said = layout(binaries, "4. The program stub");
-        assertEquals(Prg.STUB_MAGIC_AT, row(said, "`YMXT`").getValue());
-        Map.Entry<String, Integer> version = row(said, "the descriptor's version");
-        assertEquals(Prg.STUB_VERSION_AT, version.getValue());
-        assertEquals(List.of(Prg.STUB_VERSION, Prg.MIXED_STUB_VERSION), figures(version.getKey()),
-                "4.2 lists the two versions the tool writes");
-        assertEquals(Prg.STUB_SUBTUNES_AT, row(said, "the subtunes").getValue());
-        assertEquals(Prg.STUB_FLAGS_AT, row(said, "flags").getValue());
-        assertEquals(Prg.STUB_RATE_AT, row(said, "the callback rate").getValue());
-        assertEquals(Prg.STUB_ROWS_AT, row(said, "the rows to play").getValue());
-        assertEquals(Prg.STUB_CORE_AT, row(said, "the core's offset").getValue());
-        assertEquals(Prg.STUB_PRESCALER_AT, row(said, "the prescaler").getValue());
-        assertEquals(Prg.STUB_COUNT_AT, row(said, "the timer's count").getValue());
-        assertEquals(Prg.STUB_TICKS_AT, row(said, "the timer's rate").getValue());
-        assertEquals(Prg.STUB_RING_AT, row(said, "the ring's bytes").getValue());
-        assertEquals(Prg.STUB_LENGTH_AT, row(said, "the frame's length").getValue());
-        Map<String, Integer> bits = flags(binaries, "4. The program stub", 6);
-        assertEquals(Prg.FLAG_VBL, 1 << row(bits, "the VBL is asked for").getValue());
-        assertEquals(Prg.FLAG_PAL, 1 << row(bits, "`-pal` is passed").getValue());
-        assertEquals(Prg.FLAG_FILL, 1 << row(bits, "the file's core is buffered").getValue());
-        assertEquals(Prg.FLAG_TIMER_D, 1 << row(bits, "the `FLAG` letters contain `c`")
-                .getValue());
-        assertEquals(Prg.FLAG_BANDS, 1 << row(bits, "`-perf` is passed").getValue());
+        var said = Figures.rows(binaries, "Stub field");
+        assertEquals("`YMXT`", Objects.requireNonNull(said.get("Magic")).getLast());
+        assertEquals(Prg.STUB_MAGIC_AT, field(said, "Magic"));
+        assertEquals(Prg.STUB_VERSION_AT, field(said, "Version"));
+        assertEquals(List.of(Prg.STUB_VERSION, Prg.MIXED_STUB_VERSION), values(said, "Version"));
+        assertEquals(Prg.STUB_SUBTUNES_AT, field(said, "Subtunes"));
+        assertEquals(Prg.STUB_FLAGS_AT, field(said, "Flags"));
+        assertEquals(Prg.STUB_RATE_AT, field(said, "Rate"));
+        assertEquals(Prg.STUB_ROWS_AT, field(said, "Rows"));
+        assertEquals(Prg.STUB_CORE_AT, field(said, "Core"));
+        assertEquals(Prg.STUB_PRESCALER_AT, field(said, "Prescaler"));
+        assertEquals(Prg.STUB_COUNT_AT, field(said, "Count"));
+        assertEquals(Prg.STUB_TICKS_AT, field(said, "Ticks"));
+        assertEquals(Prg.STUB_RING_AT, field(said, "Ring"));
+        assertEquals(Prg.STUB_LENGTH_AT, field(said, "Frame length"));
+        var bits = Figures.rows(binaries, "Stub flag");
+        assertEquals(6, bits.size());
+        assertEquals(Prg.FLAG_VBL, 1 << field(bits, "VBL"));
+        assertEquals(Prg.FLAG_PAL, 1 << field(bits, "PAL"));
+        assertEquals(Prg.FLAG_FILL, 1 << field(bits, "Fill"));
+        assertEquals(Prg.FLAG_TIMER_D, 1 << field(bits, "Timer D"));
+        assertEquals(Prg.FLAG_BANDS, 1 << field(bits, "Bands"));
     }
 
     @Test

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="318" viewBox="0 0 840 318" role="img" aria-labelledby="title description">
+<title id="title">A four-slot ring can queue three frames</title>
+<desc id="description">Frames A and B occupy slots 3 and 0. Advance queues C in slot 1. The write index moves to slot 2 and the ring is full. After play runs A the read index wraps from slot 3 to slot 0 for B.</desc>
+<rect width="840" height="318" fill="#fafbfc"/>
+<g font-family="Helvetica, Arial, sans-serif" fill="#182d42">
+  <text x="24" y="35" font-weight="bold" font-size="23">A four-slot ring can queue three frames</text>
+  <g font-size="18" text-anchor="middle">
+    <text x="290" y="80">Slot 0</text>
+    <text x="440" y="80">Slot 1</text>
+    <text x="590" y="80">Slot 2</text>
+    <text x="740" y="80">Slot 3</text>
+  </g>
+  <g transform="translate(0 94)" font-size="18">
+    <text x="24" y="35">Two frames ready</text>
+    <rect x="221" width="138" height="57" rx="6" fill="#b9e8db"/>
+    <text x="290" y="36" text-anchor="middle" fill="#182d42" font-weight="bold">B</text>
+    <rect x="371" width="138" height="57" rx="6" fill="#334e76"/>
+    <text x="440" y="36" text-anchor="middle" fill="white" font-weight="bold">Write</text>
+    <rect x="521" width="138" height="57" rx="6" fill="#eaedf2"/>
+    <text x="590" y="36" text-anchor="middle" fill="#495665" font-weight="bold">Free</text>
+    <rect x="671" width="138" height="57" rx="6" fill="#006657"/>
+    <text x="740" y="36" text-anchor="middle" fill="white" font-weight="bold">Read A</text>
+  </g>
+  <g transform="translate(0 165)" font-size="18">
+    <text x="24" y="35">Advance queues C</text>
+    <rect x="221" width="138" height="57" rx="6" fill="#b9e8db"/>
+    <text x="290" y="36" text-anchor="middle" fill="#182d42" font-weight="bold">B</text>
+    <rect x="371" width="138" height="57" rx="6" fill="#b9e8db"/>
+    <text x="440" y="36" text-anchor="middle" fill="#182d42" font-weight="bold">C</text>
+    <rect x="521" width="138" height="57" rx="6" fill="#334e76"/>
+    <text x="590" y="36" text-anchor="middle" fill="white" font-weight="bold">Write</text>
+    <rect x="671" width="138" height="57" rx="6" fill="#006657"/>
+    <text x="740" y="36" text-anchor="middle" fill="white" font-weight="bold">Read A</text>
+  </g>
+  <g transform="translate(0 236)" font-size="18">
+    <text x="24" y="35">Play runs A</text>
+    <rect x="221" width="138" height="57" rx="6" fill="#006657"/>
+    <text x="290" y="36" text-anchor="middle" fill="white" font-weight="bold">Read B</text>
+    <rect x="371" width="138" height="57" rx="6" fill="#b9e8db"/>
+    <text x="440" y="36" text-anchor="middle" fill="#182d42" font-weight="bold">C</text>
+    <rect x="521" width="138" height="57" rx="6" fill="#334e76"/>
+    <text x="590" y="36" text-anchor="middle" fill="white" font-weight="bold">Write</text>
+    <rect x="671" width="138" height="57" rx="6" fill="#eaedf2"/>
+    <text x="740" y="36" text-anchor="middle" fill="#495665" font-weight="bold">Free</text>
+  </g>
+</g>
+</svg>

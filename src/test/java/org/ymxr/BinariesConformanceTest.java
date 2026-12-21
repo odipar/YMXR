@@ -83,15 +83,23 @@ final class BinariesConformanceTest {
     @Test
     void theTaskReadsTheLinesOfEveryRecord() throws IOException {
         String task = Files.readString(KIT.resolve("TASK.md"));
-        for (String name : named()) {
+        String readme = Files.readString(KIT.resolve("README.md"));
+        String sources = Files.readString(KIT.resolve("SOURCES.md"));
+        var files = named();
+        assertEquals(files.size(), Figures.rows(task, "file").size());
+        assertEquals(files.size(), Figures.rows(sources, "File").size());
+        assertEquals(files.size(), Figures.value(readme, "Binary kit", "Total", 0));
+        long total = 0;
+        for (String name : files) {
+            String label = "`" + name + "`";
+            byte[] binary = Files.readAllBytes(FILES.resolve(name));
+            assertEquals(binary.length, Figures.value(sources, "File", label, 2), name);
+            assertEquals(sha256(binary).substring(0, 16), Figures.row(sources, "File", label).get(3), name);
             long lines = Files.readString(RECORDS.resolve(name + ".jsonl")).lines().count();
-            String row = "| `" + name + "` |";
-            int at = task.indexOf(row);
-            assertTrue(at >= 0, "TASK.md has a row for " + name);
-            String said = task.substring(at, task.indexOf('\n', at));
-            assertTrue(said.endsWith("| " + lines + " |"),
-                    name + " records " + lines + " lines, and TASK.md reads " + said);
+            assertEquals(lines, Figures.value(task, "file", label, 1), name);
+            total += lines;
         }
+        assertEquals(total, Figures.value(readme, "Binary kit", "Total", 1));
     }
 
     /** The record's shape: US-ASCII, every line an object free of

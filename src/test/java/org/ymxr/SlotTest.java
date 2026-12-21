@@ -142,16 +142,12 @@ class SlotTest {
     @Test
     void binariesMdDefinesTheSlotOfTheTools() throws IOException {
         String text = Files.readString(Path.of("doc/BINARIES.md"), StandardCharsets.UTF_8);
-        String prose = text.replaceAll("\\s+", " ");
-        for (String step : List.of(
-                "1. S is " + Sndh.SLOT_FRAME + ", plus the longest path of an effect",
-                "a tune that syncs a voice, S is " + Sndh.SLOT_SYNC + " more, and where bit 5"
-                        + " is set, a claim list, " + Sndh.SLOT_CLAIMS + " more.",
-                "copy from frame, S is " + Sndh.SLOT_COPY + " more.",
-                "Where G is other than 0, S is " + Sndh.SLOT_NEAR + " more.",
-                "S is " + Sndh.SLOT_END + " at least")) {
-            assertTrue(prose.contains(step), "BINARIES.md 2.12 does not read: " + step);
-        }
+        assertEquals(Sndh.SLOT_FRAME, Figures.value(text, "Slot component", "Frame", 0));
+        assertEquals(Sndh.SLOT_SYNC, Figures.value(text, "Slot component", "Sync", 0));
+        assertEquals(Sndh.SLOT_CLAIMS, Figures.value(text, "Slot component", "Claims", 0));
+        assertEquals(Sndh.SLOT_COPY, Figures.value(text, "Slot component", "Copy from frame", 0));
+        assertEquals(Sndh.SLOT_NEAR, Figures.value(text, "Slot component", "Near event", 0));
+        assertEquals(Sndh.SLOT_END, Figures.value(text, "Slot component", "End", 0));
         int at = text.indexOf("\n| i | without the lookup |");
         assertTrue(at >= 0, "BINARIES.md 2.12 has the table of the longest path");
         String[] lines = text.substring(at + 1).split("\n");

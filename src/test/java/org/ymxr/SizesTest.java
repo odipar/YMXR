@@ -84,10 +84,6 @@ class SizesTest {
         return String.format(Locale.ROOT, "%,d", value);
     }
 
-    private static String prose() throws IOException {
-        return Files.readString(DOC).replaceAll("\\s+", " ");
-    }
-
     /** The bytes a link of the core keeps for the tune. */
     private static int linked(byte[] core, Pieces table, TuneFile tune) {
         return Link.link(core, table, Link.blocks(List.of(tune))).length;
@@ -148,7 +144,6 @@ class SizesTest {
     @Test
     void theDocumentReadsThePieces() throws Exception {
         String doc = Files.readString(DOC);
-        String prose = prose();
         Pieces plain = Pieces.carried(Binaries.CORE);
         Map<String, Integer> pieces = new TreeMap<>();
         Map<String, Integer> blocks = new TreeMap<>();
@@ -178,54 +173,32 @@ class SizesTest {
                     + grouped(size(pieces, name)) + " |\n";
             assertTrue(doc.contains(row), "sizes.md has no row ending" + row);
         }
-        assertTrue(prose.contains("The timer code of an effect is " + grouped(each)
-                        + " bytes, and the block of the effects " + grouped(size(blocks, EFFECTS))
-                        + " bytes."),
-                "sizes.md reads other sizes of the timer code and the block of the effects");
+        assertEquals(each, Figures.value(doc, "Plain core block", "Timer per effect", 0));
+        assertEquals(size(blocks, EFFECTS), Figures.value(doc, "Plain core block", "Shared effects", 0));
         Cut copy = patched();
         int floor = floor(Binaries.core(), plain);
         int withCopy = floor(copy.core(), copy.table());
-        assertTrue(prose.contains("The floor of the plain core is " + grouped(floor)
-                        + " bytes, and " + grouped(withCopy)
-                        + " with the second copy of steps 6 and 7."),
-                "sizes.md reads other floors of the plain core");
+        assertEquals(floor, Figures.value(doc, "Floor", "Plain", 0));
+        assertEquals(withCopy, Figures.value(doc, "Floor", "Plain with two copies", 0));
         // the second copy is in the floor, so every player keeps its bytes
         assertEquals(copy.core().length - Binaries.core().length, withCopy - floor);
-        assertTrue(prose.contains("The second copy of steps 6 and 7 is "
-                + grouped(withCopy - floor) + " bytes more in every player."),
-                "sizes.md reads another size of the second copy");
-        StringBuilder others = new StringBuilder("The floor of the core with the deferred start"
-                + " in is ");
-        String[] names = {"the deferred start", "the lookup", "the lookup and the deferred start"};
+        assertEquals(withCopy - floor, Figures.value(doc, "Change", "One copy", 5));
+        String[] names = {"Deferred", "Lookup", "Lookup and deferred"};
         boolean[][] switches = {{true, false}, {false, true}, {true, true}};
-        for (int i = 0; i < 3; i++) {
-            Binaries.Binary binary = Binaries.binary(false, false, true, switches[i][0],
-                    switches[i][1]);
-            if (i > 0) {
-                others.append(i == 2 ? ", and of the core with " : ", of the core with ")
-                        .append(names[i]).append(" in ");
-            }
-            others.append(grouped(floor(Binaries.carried(binary.name()),
-                    Pieces.carried(binary))));
-            if (i == 0) {
-                others.append(" bytes");
-            }
+        for (int i = 0; i < names.length; i++) {
+            Binaries.Binary binary = Binaries.binary(false, false, true, switches[i][0], switches[i][1]);
+            assertEquals(floor(Binaries.carried(binary.name()), Pieces.carried(binary)),
+                    Figures.value(doc, "Floor", names[i], 0));
         }
-        others.append(".");
-        assertTrue(prose.contains(others.toString()), "sizes.md does not read: " + others);
         int least = Integer.MAX_VALUE;
         int most = 0;
         for (int e = 0; e < 4; e++) {
             least = Math.min(least, size(blocks, "effect" + e));
             most = Math.max(most, size(blocks, "effect" + e));
         }
-        assertTrue(prose.contains("Each effect's block, its frame code, general handler and"
-                        + " timer code, is " + grouped(least) + " to " + grouped(most)
-                        + " bytes of the plain core"),
-                "sizes.md reads other sizes of an effect's block");
-        assertTrue(prose.contains("`several`, the start of a source of several columns, is "
-                        + grouped(size(blocks, "several")) + " bytes."),
-                "sizes.md reads another size of several");
+        assertEquals(grouped(least) + " to " + grouped(most),
+                Figures.row(doc, "Plain core block", "Frame, handler and timer per effect").getFirst());
+        assertEquals(size(blocks, "several"), Figures.value(doc, "Plain core block", "`several`", 0));
     }
 
     private static int size(Map<String, Integer> sizes, String name) {
@@ -265,24 +238,17 @@ class SizesTest {
         int without = Link.link(core, table, blocks).length;
         int kept = Link.link(core, table, with).length;
         assertEquals(bytes[0], kept - without);
-        String prose = prose();
-        String block = "The block is " + grouped(bytes[0]) + " bytes of the core with the"
-                + " lookup in and " + grouped(bytes[1]) + " of the core with the deferred start"
-                + " in as well";
-        assertTrue(prose.contains(block), "sizes.md does not read: " + block);
-        String links = "`cut.ymxr` links " + grouped(without) + " bytes, against "
-                + grouped(kept) + " with the block.";
-        assertTrue(prose.contains(links), "sizes.md does not read: " + links);
+        String doc = Files.readString(DOC);
+        assertEquals(List.of(grouped(bytes[0]), grouped(bytes[1])),
+                Figures.row(doc, "Linked bytes", "`lookup` block"));
+        assertEquals(List.of(grouped(without), grouped(kept)), Figures.row(doc, "Tune", "`cut.ymxr`"));
     }
 
     /** The corpus's table. Each row's bytes are the link of a dump of
-     *  ym/test that keeps the same blocks, and the sentence of the corpus
-     *  is the sums of the rows. Where YM_CORPUS is the corpus's folder,
-     *  the rows are the corpus's: the dumps of each set of blocks kept. */
+     *  ym/test with the same blocks. Check corpus counts when YM_CORPUS is set. */
     @Test
     void theDocumentReadsTheCorpus() throws Exception {
         String doc = Files.readString(DOC);
-        String prose = prose();
         // the links of the dumps of ym/test, by the blocks each keeps
         Map<String, Integer> links = new TreeMap<>();
         for (Path dump : dumps()) {
@@ -308,17 +274,12 @@ class SizesTest {
         }
         assertTrue(counts.size() > 1, "sizes.md has no table of the corpus");
         int floor = floor(Binaries.core(), Pieces.carried(Binaries.CORE));
-        String share = "The player of each of the " + grouped(dumps)
-                + " dumps links from the plain core. The floor, " + grouped(floor) + " bytes, is "
-                + Math.round(100.0 * floor * dumps / bytes) + "% of the " + grouped(bytes)
-                + " bytes of the " + grouped(dumps) + " players.";
-        assertTrue(prose.contains(share), "sizes.md does not read: " + share);
-        Matcher before = Pattern.compile("the " + grouped(dumps) + " players were ([\\d,]+) bytes:"
-                + " they are (\\d+)% fewer now").matcher(prose);
-        assertTrue(before.find(), "sizes.md has no bytes of the players before");
-        long was = number(before.group(1));
-        assertEquals(Math.round(100.0 * (was - bytes) / was), Integer.parseInt(before.group(2)),
-                "the share the players are fewer");
+        var summary = Figures.row(doc, "Corpus", "Plain core");
+        assertEquals(grouped(dumps), summary.get(0));
+        assertEquals(grouped(bytes), summary.get(1));
+        assertEquals(Math.round(100.0 * floor * dumps / bytes) + "%", summary.get(2));
+        long was = number(summary.get(3));
+        assertEquals(Math.round(100.0 * (was - bytes) / was) + "%", summary.get(4));
         String folder = System.getenv("YM_CORPUS");
         if (folder != null && Files.isDirectory(Path.of(folder))) {
             assertEquals(counts, corpus(Path.of(folder)), "the dumps of each set of blocks");

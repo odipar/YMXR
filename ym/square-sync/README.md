@@ -1,11 +1,9 @@
-# square-sync
+# RhYMe square sync
 
-A hard sync from RhYMe, a tracker that writes YMXS structures: copy from
-frame on `syncToneA` at the rate of Timer A, whose prescaler and count
-change with the rows, and a period that changes every four rows. Voice
-A's sync length in a row is 2 where RhYMe lists the voice among the row's
-even syncs and 1 otherwise, the sync lengths of structure 11 (YMXS,
-SPEC.md 1.6, 3.9).
+Timer A copies the frame values to `syncToneA`. The prescaler and count
+set the tick rate. The tone period changes every four rows. In this YMXS
+version 11 tune, voice A uses sync length 2 on even syncs and 1 otherwise
+(YMXS, SPEC.md 1.6, 3.9).
 
 | file | what it is |
 |---|---|

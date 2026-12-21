@@ -1,57 +1,57 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="820" height="472" viewBox="0 0 820 472">
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="472" viewBox="0 0 820 472">
 <rect width="100%" height="100%" fill="#fcfcfb"/>
-<title>The costliest play call on the eleven tunes</title>
-<desc>Horizontal bars of the play call at most, without the ring and on the buffered core, for each of the tunes under ym/test.</desc>
-<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">The costliest play call on the eleven tunes</text>
-<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#6b6a64" text-anchor="start" font-weight="normal">68000 cycles at most over 3,000 frames, YMXR_sndh.bin against YMXR_sndh-buf.bin (performance.md, A buffered core)</text>
-<rect x="12" y="50" width="12" height="9" rx="2" fill="#257de0"/>
+<title id="title">Peak play call per tune, eleven dumps</title>
+<desc id="description">Maximum play call in cycles, without the ring and on the buffered core, for each of the tunes under ym/test.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Peak play call per tune, eleven dumps</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">Highest cost in 3,000 frames, in 68000 cycles. Compare YMXR_sndh.bin with YMXR_sndh-buf.bin.</text>
+<rect x="12" y="50" width="12" height="9" rx="2" fill="#2457a5"/>
 <text x="29.0" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">without the ring</text>
-<rect x="140.2" y="50" width="12" height="9" rx="2" fill="#f47230"/>
+<rect x="140.2" y="50" width="12" height="9" rx="2" fill="#b9470a"/>
 <text x="157.2" y="58.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">the buffered play call</text>
 <line x1="232.0" x2="232.0" y1="80" y2="432" stroke="#c2c2c2" stroke-width="1"/>
-<text x="232.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">0</text>
+<text x="232.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">0</text>
 <line x1="337.6" x2="337.6" y1="80" y2="432" stroke="#e7e7e7" stroke-width="1"/>
-<text x="337.6" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">1,000</text>
+<text x="337.6" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">1,000</text>
 <line x1="443.2" x2="443.2" y1="80" y2="432" stroke="#e7e7e7" stroke-width="1"/>
-<text x="443.2" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">2,000</text>
+<text x="443.2" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">2,000</text>
 <line x1="548.8" x2="548.8" y1="80" y2="432" stroke="#e7e7e7" stroke-width="1"/>
-<text x="548.8" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">3,000</text>
+<text x="548.8" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">3,000</text>
 <line x1="654.4" x2="654.4" y1="80" y2="432" stroke="#e7e7e7" stroke-width="1"/>
-<text x="654.4" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">4,000</text>
+<text x="654.4" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">4,000</text>
 <line x1="760.0" x2="760.0" y1="80" y2="432" stroke="#e7e7e7" stroke-width="1"/>
-<text x="760.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">5,000</text>
-<text x="496.0" y="460.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#6b6a64" text-anchor="middle" font-weight="normal">68000 cycles</text>
+<text x="760.0" y="446.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">5,000</text>
+<text x="496.0" y="460.0" font-family="Helvetica, Arial, sans-serif" font-size="10" fill="#495665" text-anchor="middle" font-weight="normal">68000 cycles</text>
 <text x="224.0" y="99.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Big - Samantha Fox Strip Poker 6</text>
-<path d="M232.0,86.0h312.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-312.6z" fill="#257de0"><title>Big - Samantha Fox Strip Poker 6: without the ring, at most 2,998 cycles</title></path>
-<path d="M232.0,97.0h48.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-48.6z" fill="#f47230"><title>Big - Samantha Fox Strip Poker 6: the buffered play call, at most 498 cycles</title></path>
+<path d="M232.0,86.0h312.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-312.6z" fill="#2457a5"><title>Big - Samantha Fox Strip Poker 6: without the ring, at most 2,998 cycles</title></path>
+<path d="M232.0,97.0h48.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-48.6z" fill="#b9470a"><title>Big - Samantha Fox Strip Poker 6: the buffered play call, at most 498 cycles</title></path>
 <text x="224.0" y="131.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Chambers of Shaolin 5 - you blew it!</text>
-<path d="M232.0,118.0h400.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-400.4z" fill="#257de0"><title>Chambers of Shaolin 5 - you blew it!: without the ring, at most 3,830 cycles</title></path>
-<path d="M232.0,129.0h51.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-51.1z" fill="#f47230"><title>Chambers of Shaolin 5 - you blew it!: the buffered play call, at most 522 cycles</title></path>
+<path d="M232.0,118.0h400.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-400.4z" fill="#2457a5"><title>Chambers of Shaolin 5 - you blew it!: without the ring, at most 3,830 cycles</title></path>
+<path d="M232.0,129.0h51.1a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-51.1z" fill="#b9470a"><title>Chambers of Shaolin 5 - you blew it!: the buffered play call, at most 522 cycles</title></path>
 <text x="224.0" y="163.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Circus Attractions  2</text>
-<path d="M232.0,150.0h188.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-188.6z" fill="#257de0"><title>Circus Attractions  2: without the ring, at most 1,824 cycles</title></path>
-<path d="M232.0,161.0h48.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-48.6z" fill="#f47230"><title>Circus Attractions  2: the buffered play call, at most 498 cycles</title></path>
+<path d="M232.0,150.0h188.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-188.6z" fill="#2457a5"><title>Circus Attractions  2: without the ring, at most 1,824 cycles</title></path>
+<path d="M232.0,161.0h48.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-48.6z" fill="#b9470a"><title>Circus Attractions  2: the buffered play call, at most 498 cycles</title></path>
 <text x="224.0" y="195.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">DBA 2</text>
-<path d="M232.0,182.0h430.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-430.6z" fill="#257de0"><title>DBA 2: without the ring, at most 4,116 cycles</title></path>
-<path d="M232.0,193.0h73.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-73.9z" fill="#f47230"><title>DBA 2: the buffered play call, at most 738 cycles</title></path>
+<path d="M232.0,182.0h430.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-430.6z" fill="#2457a5"><title>DBA 2: without the ring, at most 4,116 cycles</title></path>
+<path d="M232.0,193.0h73.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-73.9z" fill="#b9470a"><title>DBA 2: the buffered play call, at most 738 cycles</title></path>
 <text x="224.0" y="227.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">DBA 5</text>
-<path d="M232.0,214.0h396.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-396.9z" fill="#257de0"><title>DBA 5: without the ring, at most 3,796 cycles</title></path>
-<path d="M232.0,225.0h71.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-71.4z" fill="#f47230"><title>DBA 5: the buffered play call, at most 714 cycles</title></path>
+<path d="M232.0,214.0h396.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-396.9z" fill="#2457a5"><title>DBA 5: without the ring, at most 3,796 cycles</title></path>
+<path d="M232.0,225.0h71.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-71.4z" fill="#b9470a"><title>DBA 5: the buffered play call, at most 714 cycles</title></path>
 <text x="224.0" y="259.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Digidrum preempt, built</text>
-<path d="M232.0,246.0h426.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-426.6z" fill="#257de0"><title>Digidrum preempt, built: without the ring, at most 4,078 cycles</title></path>
-<path d="M232.0,257.0h72.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-72.5z" fill="#f47230"><title>Digidrum preempt, built: the buffered play call, at most 724 cycles</title></path>
+<path d="M232.0,246.0h426.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-426.6z" fill="#2457a5"><title>Digidrum preempt, built: without the ring, at most 4,078 cycles</title></path>
+<path d="M232.0,257.0h72.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-72.5z" fill="#b9470a"><title>Digidrum preempt, built: the buffered play call, at most 724 cycles</title></path>
 <text x="224.0" y="291.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Retrigger retune, built</text>
-<path d="M232.0,278.0h294.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-294.8z" fill="#257de0"><title>Retrigger retune, built: without the ring, at most 2,830 cycles</title></path>
-<path d="M232.0,289.0h52.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-52.4z" fill="#f47230"><title>Retrigger retune, built: the buffered play call, at most 534 cycles</title></path>
+<path d="M232.0,278.0h294.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-294.8z" fill="#2457a5"><title>Retrigger retune, built: without the ring, at most 2,830 cycles</title></path>
+<path d="M232.0,289.0h52.4a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-52.4z" fill="#b9470a"><title>Retrigger retune, built: the buffered play call, at most 534 cycles</title></path>
 <text x="224.0" y="323.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Synergy Credits</text>
-<path d="M232.0,310.0h482.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-482.8z" fill="#257de0"><title>Synergy Credits: without the ring, at most 4,610 cycles</title></path>
-<path d="M232.0,321.0h106.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-106.2z" fill="#f47230"><title>Synergy Credits: the buffered play call, at most 1,044 cycles</title></path>
+<path d="M232.0,310.0h482.8a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-482.8z" fill="#2457a5"><title>Synergy Credits: without the ring, at most 4,610 cycles</title></path>
+<path d="M232.0,321.0h106.2a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-106.2z" fill="#b9470a"><title>Synergy Credits: the buffered play call, at most 1,044 cycles</title></path>
 <text x="224.0" y="355.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican - world 4-3</text>
-<path d="M232.0,342.0h461.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-461.9z" fill="#257de0"><title>Turrican - world 4-3: without the ring, at most 4,412 cycles</title></path>
-<path d="M232.0,353.0h81.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-81.3z" fill="#f47230"><title>Turrican - world 4-3: the buffered play call, at most 808 cycles</title></path>
+<path d="M232.0,342.0h461.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-461.9z" fill="#2457a5"><title>Turrican - world 4-3: without the ring, at most 4,412 cycles</title></path>
+<path d="M232.0,353.0h81.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-81.3z" fill="#b9470a"><title>Turrican - world 4-3: the buffered play call, at most 808 cycles</title></path>
 <text x="224.0" y="387.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">Turrican 2 - world completed 1</text>
-<path d="M232.0,374.0h431.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-431.3z" fill="#257de0"><title>Turrican 2 - world completed 1: without the ring, at most 4,122 cycles</title></path>
-<path d="M232.0,385.0h83.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-83.9z" fill="#f47230"><title>Turrican 2 - world completed 1: the buffered play call, at most 832 cycles</title></path>
+<path d="M232.0,374.0h431.3a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-431.3z" fill="#2457a5"><title>Turrican 2 - world completed 1: without the ring, at most 4,122 cycles</title></path>
+<path d="M232.0,385.0h83.9a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-83.9z" fill="#b9470a"><title>Turrican 2 - world completed 1: the buffered play call, at most 832 cycles</title></path>
 <text x="224.0" y="419.5" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="end" font-weight="normal">capture</text>
-<path d="M232.0,406.0h386.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-386.5z" fill="#257de0"><title>capture: without the ring, at most 3,698 cycles</title></path>
-<path d="M232.0,417.0h48.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-48.6z" fill="#f47230"><title>capture: the buffered play call, at most 498 cycles</title></path>
+<path d="M232.0,406.0h386.5a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-386.5z" fill="#2457a5"><title>capture: without the ring, at most 3,698 cycles</title></path>
+<path d="M232.0,417.0h48.6a4,4 0 0 1 4,4v1.0a4,4 0 0 1 -4,4h-48.6z" fill="#b9470a"><title>capture: the buffered play call, at most 498 cycles</title></path>
 </svg>

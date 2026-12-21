@@ -1,186 +1,123 @@
 # The linker
 
-A tool links a player for one song out of blocks, the blocks the song
-runs, where a release ships 32 cores today and a tool picks one by the
-song's effects byte (issue #329). This document defines the blocks, the
-library they come in, the link, and how a linked player is checked.
+SNDH tools link one player for all subtunes. Use `-carried` for
+the [full core](BINARIES.md#2-the-sndh-core). Compare
+[player sizes](sizes.md).
 
-The SNDH writers link by default. `-carried` writes the full core
-selected by the switches. A player linked from any of the 32 cores
-leaves out the frame code, the handlers and the timer code of each
-effect the song does not run, and init's and stop's work for the effects
-where the song runs none; each handler of an effect whose rows start no
-source of the handler's kind, with its start in the effect's frame code;
-each lookup instance of an effect that maps no source of the instance's
-kind; the remap and the deferred start of an effect that maps no value
-or defers no start, in both banks of a core with the deferred start; and
-the paths that read the cut column of an effect that cuts no source,
-with the cut's routines where the song cuts none. The plan at the end
-lists what is done and what follows.
+Include only the effects, handler kinds, mapped variants, remaps,
+deferred starts and cuts used across the set. Apply the selection to
+both banks. Omit effect setup and cleanup for sets without effects.
 
-## The player today
+Sizes and listings below cover the original 32 cores (#329).
 
-The player is one assembly, `68k/YMXR.S`, and each core has every handler
-kind for all four effects. Its regions, from rmac's listing of the plain
-player and of the player with the lookup in:
+<a id="the-player-today"></a>
+
+## Player sizes before linking
+
+`68k/YMXR.S` assembles all handlers for four effects. These sizes in bytes
+come from rmac's plain and lookup listings.
 
 | region | plain | with the lookup |
 |---|---|---|
-| the jump table | 12 | 12 |
-| init | 1,574 | 2,810 |
+| Jump table | 12 | 12 |
+| Init | 1,574 | 2,810 |
 | `YMXR_stop` and `YMXR_play` | 208 | 208 |
-| the frame | 2,774 | 5,006 |
-| the frame's read-site tables | 156 | 284 |
-| the general handler, four effects | 272 | 272 |
-| the square's | 112 | 112 |
-| the one-row source's | 80 | 80 |
-| the counted handler of one column | 304 | 304 |
-| the handler of two columns | 376 | 376 |
-| the handler of three columns | 480 | 480 |
-| the counted handler of two columns | 408 | 408 |
-| the counted handler of three columns | 512 | 512 |
-| the place's reset of several columns | 308 | 124 |
-| the start of several columns | 1,066 | 1,066 |
+| Frame | 2,774 | 5,006 |
+| Frame read sites | 156 | 284 |
+| General handlers (four effects) | 272 | 272 |
+| Square handlers | 112 | 112 |
+| One-row handlers | 80 | 80 |
+| Counted, one column | 304 | 304 |
+| Two columns | 376 | 376 |
+| Three columns | 480 | 480 |
+| Counted, two columns | 408 | 408 |
+| Counted, three columns | 512 | 512 |
+| Multi-column place reset | 308 | 124 |
+| Multi-column start | 1,066 | 1,066 |
 | `ymxr_rem` | 64 | 64 |
-| the mask words | 16 | 40 |
-| the tables of the instances of the general handler, the square and the one-row source | | 24 |
-| the timers' table, the tables of instances and the parked place | 162 | 162 |
-| the lookup's routines | | 3,496 |
-| the cut's routines | | 2,730 |
-| copy from frame's routines, handlers and frame values | | 1,852 |
-| the sync's register steps, frame values, sync lengths and init's work | 1,088 | 1,088 |
-| the register steps of a tune that syncs and copies from frame | | 882 |
-| the handlers of a target of a sync, four effects, their start, their map's rows, the frame's writes of their sync lengths and frame values, the sync at a start and init's loop | 3,066 | 3,536 |
-| the lookup instances and the gaps before them, ten kinds | | 6,182 |
-| the claim list's routines, each effect's claim and restore, and the writes of the select masks | 1,382 | 1,460 |
-| the player | 14,370 | 33,546 |
+| Mask words | 16 | 40 |
+| General, square and one-row instance tables | | 24 |
+| Timer table, instance tables and parked place | 162 | 162 |
+| Lookup routines | | 3,496 |
+| Cut routines | | 2,730 |
+| Copy from frame routines, handlers and frame values | | 1,852 |
+| Sync register steps, frame values, lengths and init | 1,088 | 1,088 |
+| Register steps with sync and copy from frame | | 882 |
+| Sync handlers (four effects), start, map rows, length and value writes, start sync and init loop | 3,066 | 3,536 |
+| Lookup instances and gaps (ten kinds) | | 6,182 |
+| Claim list, per-effect claims and restores, select mask writes | 1,382 | 1,460 |
+| Total player | 14,370 | 33,546 |
 
 The handlers are 2,544 bytes of the plain player. A song whose sources are
 general and square sources runs 384 of them.
 
 ## Blocks
 
-A block is the code and data a player runs for one part of a song:
+Each block contains code and data for one feature. Include it if any
+subtune needs it. Bits below refer to the tune's effects byte.
 
-- an effect's block, `effect0` to `effect3`, is its frame code but for
-  the pieces below, its general handler and its timer code: the claim of
-  its timer at init, the record of the claim and the put-back of the
-  timer in the SNDH core, and its release at stop. A song needs it where
-  its effects byte sets the effect's bit, bits 0 to 3, in a tune of the
-  song;
-- `effects` is init's and stop's work for the effects: the loop that
-  resolves the sources and the check of their reach, the links of the
-  general handlers and the level's drop, the effects' records, the shape
-  tests and the effects' heads, `ymxr_rem` and the timers' table, which a
-  song needs where it needs an effect's block;
-- an effect's remap's block, `map0` to `map3`, in a core with the
-  lookup, is the start through a transformation and the remap in the
-  effect's frame code, which a song needs where a tune maps a value, bit
-  5 of its effects byte, and a row sets the effect's mapping column;
-- an effect's deferred start's block, `defer0` to `defer3`, in a core
-  with the deferred start, is the paths of the effect's frame code that
-  arm and read a pending start, and the effect's installer, which a song
-  needs where a tune defers a start, bit 4, and a row of the effect does:
-  its control column with bit 7 and bit 3 set (SPEC.md 1.9);
-- an effect's cut block, `cut0` to `cut3`, in a core with the lookup, is
-  the paths of the effect's frame code that read the cut column, which a
-  song needs where a tune of version 11, bit 6 of its effects byte, has
-  a row that sets the effect's cut column (SPEC.md 1.11). A start and a
-  recut under a cut run the counted kind of the source's columns, so the
-  effect then needs, for each source a start under a cut 1 to 127 or a
-  recut puts on the counted handler, the counted handler of its columns
-  through the identity, or the counted lookup instance of its columns
-  where a transformation runs it, each with its kind's loop of init. The
-  link reads which by a walk of the rows, as for the lookup instances. A
-  recut leaves two handlers running, which need no counted kind: the
-  square's under cut 0 or its rows 0 and 1, and the one-row source's, of
-  one column repeating its row, under any cut. A source of one row and
-  several columns, or one that plays once, runs another handler, which a
-  recut moves to the counted kind of its columns. The song needs the
-  effect's remap's block and `cut`, and `several` where a recut to cut 0
-  leaves a source on the counted handler, whose place's reset under cut
-  0 runs `ymxr_widereset`;
-- `cut`, in a core with the lookup, is the cut's routines and the paths
-  of the deferred start and the remap under a cut, which a song needs
-  where it needs an effect's cut block;
-- `lookup`, in a core with the lookup, is the lookup's routines and
-  tables: the start through a transformation, the remap, the page
-  routines, init's fill of the pages and the routines of the lookup
-  kinds' loops, which a song needs where a tune is of version 10 or maps
-  a value, bit 5 of its effects byte;
-- a handler's block, such as `square1`, is one handler of one kind on
-  one effect, and for a square and a source of one row the start of the
-  kind in the effect's frame code, which a song needs where the effect's
-  rows start a source of that kind: its source column with bit 7 set and
-  the source's number (SPEC.md 1.8.3);
-- a kind's block, such as `square`, is init's loop over the kind's
-  handlers, which a song needs where it needs a handler of the kind;
-- `synced` is the kind of the handler of a target of a sync, the counted
-  handler of two columns with the sync at its head, which a start on a
-  target of a sync, 25 to 27, runs at every shape of source, and copy from
-  frame on a separate path (SPEC.md 5.1): beside init's loop, the map's
-  rows of the three targets, the start of several columns init aims each
-  effect's call at for a tune that syncs a voice, which sends such a start
-  to the handler and every other start on to the start it ran before, the
-  start of copy from frame on the handler, the end of the counted start and
-  the place's reset init aims each effect's calls at for such a tune, which
-  write the second place into the handler's head, and the frame's writes of
-  each handler's sync lengths and, in a tune that copies from frame, of its
-  voice's frame values and of the immediates of its writes, at level 7
-  (SPEC.md 4.4.1, 5.1), and the sync at a start, which init aims each
-  effect's select site at for such a tune, with its read of a voice's row
-  (SPEC.md 4.3 step 7);
-- `several` is the start of a source of several columns and the routines
-  it calls, which a song needs where a start is of a counted source or of
-  one of several columns;
-- a lookup instance's block, such as `lt1`, is one instance of one lookup
-  kind on one effect and the gap before it, which a song needs where the
-  effect maps a source of that kind through a transformation: a start of
-  the source with the effect's mapping not 0, or a remap of the running
-  source to a mapping not 0 (SPEC.md 1.10);
-- a lookup kind's block, such as `lt`, is init's loop over the kind's
-  instances, which a song needs where it needs an instance of the kind;
-- `copy`, in a core with the lookup, is copy from frame: the frame values,
-  the start of copy from frame, at the frame and through a
-  transformation, the frame's register steps that leave a register copy
-  from frame runs on to the ticks, and init's work for a tune that copies
-  from frame, which a song needs where a row of a tune starts it, bit 7 of
-  the tune's effects byte (SPEC.md 3.1.7). Copy from frame runs the counted
-  handler of its target's columns, `counted`, `envelope` or
-  `countedthree`, so the effect needs that handler's block on it, its
-  kind's block and `several`; through a transformation, the counted lookup
-  instance of its columns, as the lookup instances below read them; and
-  where a recut moves it under a cut, the counted kind the effect's cut
-  block reads. In a core without the lookup, `copy` is init's test that
-  reports -1 for a tune that copies from frame, which a link leaves out,
-  since such a song links on the core with the lookup;
-- `sync` is the sync at a frame: the register steps of R0 to R5 of a tune
-  that syncs a voice, their frame values, the voices' sync lengths, the
-  target each effect's running handler writes, and init's work for such a
-  tune, bit 7 of byte 10 of its bound tune (BINARIES.md 1.5), which a song
-  needs where a tune of it syncs a voice, a tune of version 13, 14 or 15,
-  or of version 16 that marks the sync (SPEC.md 3.3, 4.4.1);
-- `copysync`, in a core with the lookup, is the register steps of R0 to
-  R5 of a tune that syncs a voice and copies from frame, and init's work
-  for them, which a song needs where a tune of it does both;
-- `claims` is the claim list: the comparison at the end of a call and the
-  entries it performs, init's read of the list and its claims at init, the
-  writes of the select masks in the timers' table, and the SNDH core's
-  test that leaves the explicit timers out of its claims byte, which a
-  song needs where a bound tune of it has a claim list, bit 5 of byte 10
-  (BINARIES.md 1.1; SPEC.md 3.6);
-- an effect's claims block, `claim0` to `claim3`, is the claim and the
-  restore of the effect's timer, init's test that leaves the effect to the
-  list and stop's restore in place of the release, which a song needs
-  where the claim list of a tune of it names the effect;
-- `claimsync` is the writes of the select masks in the sync's tests, which
-  a song needs where a tune of it has a claim list and syncs a voice;
-- `claimcopysync`, in a core with the lookup, is the writes of the select
-  masks in the tests of the sync under copy from frame, which a song needs
-  where a tune of it has a claim list, syncs a voice and copies from
-  frame;
-- `align`, in a core with the deferred start and the lookup, is the gap
-  before the second bank, which every song needs.
+| Block | Include when | Contents |
+|---|---|---|
+| `effect0` to `effect3` | Corresponding bit 0 to 3 set | Effect frame code, general handler, timer claim at init, SNDH save and restore, release at stop |
+| `effects` | Any effect block included | Shared init and stop, source resolution and reach checks, general handler links, level drop, records, shape tests, effect heads, `ymxr_rem` and timer table |
+| `map0` to `map3` | Lookup core, bit 5 set and a row sets this mapping column | Mapped starts and remaps |
+| `defer0` to `defer3` | Deferred core, bit 4 set and this control column sets bits 7 and 3 (SPEC.md 1.9) | Arm and read the pending start, then install it |
+| `cut0` to `cut3` | Lookup core, bit 6 set and a row sets this cut column (version 11 onward, SPEC.md 1.11) | Read the cut column |
+| `cut` | Any effect cut block included | Shared cut, deferred start and remap paths under cuts |
+| `lookup` | Version 10 or bit 5 set | Mapped starts, remaps, page routines and tables, initial page fill and lookup loops |
+| `several` | Counted or multi-column start | Multi-column start and its supporting routines |
+
+**Handlers.** Scan starts (bit 7 set with source number, SPEC.md
+1.8.3). Include the handler per effect and kind (`square1`), the kind's
+init loop (`square`) and square or one-row start code as applicable.
+For nonzero mappings at start or remap (SPEC.md 1.10), add the lookup
+instance with preceding gap (`lt1`) and init loop (`lt`).
+
+**Cuts.** For starts under cuts 1 to 127 and recuts include `cut`,
+the effect's remap block and the counted handler for the width
+(lookup instance for transformations), with init loop. Add `several`
+if a recut to 0 retains a counted handler. Place reset then calls
+`ymxr_widereset`.
+
+Recuts preserve square handlers for cut 0 or rows 0 and 1, and
+repeating single-column one-row handlers for any valid cut.
+Multi-column one-row and play-once sources switch to counted handlers.
+
+**Sync targets.** For targets 25 to 27 at any width, `synced` adds
+sync before the counted two-column handler, its init loop and three
+target map rows. Copy from frame uses a separate path (SPEC.md 5.1).
+In sync tunes init makes these changes.
+
+- Multi-column starts (including copy) use the sync handler for sync
+  targets. Other targets retain the original start.
+- Counted start completion and place reset write the second place to
+  the handler head.
+- Level 7 frame updates write sync lengths and, for copies, voice
+  frame values and write immediates (SPEC.md 4.4.1, 5.1).
+- Select sites read the voice row for start sync (SPEC.md 4.3 step 7).
+
+**Copy from frame.** Bit 7 with a copy start (SPEC.md 3.1.7) requires
+a lookup core. Other linked cores omit the init test returning -1.
+Include these blocks.
+
+- `copy` for init, frame values, ordinary and mapped starts and
+  register steps that defer writes to ticks.
+- `several`, the kind block and `counted`, `envelope` or `countedthree`
+  by target width. Include counted lookup for transformations and
+  the required counted kind after a recut.
+
+**Other blocks.** Test bound byte 10 within each subtune
+(BINARIES.md 1.1, 1.5).
+
+| Block | Include when | Contents |
+|---|---|---|
+| `sync` | Bit 7 set, versions 13, 14, 15 or sync-enabled 16 | Init, register steps and frame values for R0 to R5, voice lengths and running targets (SPEC.md 3.3, 4.4.1) |
+| `copysync` | Lookup core, sync and copy from frame | Combined R0 to R5 steps and init |
+| `claims` | Bit 5 set | Read the claim list at init, apply initial claims and end-of-call entries, write select masks and exclude explicit timers from the SNDH claims byte (SPEC.md 3.6) |
+| `claim0` to `claim3` | Claim list includes this effect | Claim and restore its timer, defer init to the list and restore at stop instead of releasing |
+| `claimsync` | Claims and sync | Write select masks in sync tests |
+| `claimcopysync` | Lookup core, claims, sync and copy from frame | Write select masks in sync tests under copy from frame |
+| `align` | Every song on a deferred lookup core | Gap before the second bank |
 
 | kind | a handler | its start in the frame code | a source of the kind |
 |---|---|---|---|
@@ -193,10 +130,10 @@ A block is the code and data a player runs for one part of a song:
 | `countedthree` | 128 | in `several` | counted, three columns |
 | `synced` | 406 | in `several` | two columns on a target of a sync, at every shape (SPEC.md 5.1) |
 
-Sizes are in bytes, of the plain core. An effect's block is its frame
-code but for the two starts, 436 to 456 bytes, its general handler, 68,
-and its timer code, which sizes.md lists with the pieces of `effects`;
-`several` is 1,374 bytes of routines and 128 of tables.
+In the plain core each effect needs 436 to 456 bytes of frame code
+(excluding square and one-row starts), a 68-byte general handler and
+[timer code](sizes.md). `several` adds 1,374 bytes of routines and
+128 of tables.
 
 | lookup kind | an instance | init's loop | a source of the kind, mapped to a target |
 |---|---|---|---|
@@ -211,168 +148,146 @@ and its timer code, which sizes.md lists with the pieces of `effects`;
 | `lg` | 120 | 100 | counted, three columns, `setBuzzer` |
 | `lh` | 120 | 100 | counted, three columns, another target |
 
-Sizes are in bytes, of the core with the lookup in and without the
-deferred start. A gap is 0 to 255 bytes. A square and a source of one
-row keep their entries in their handler, and run no lookup instance.
+Lookup sizes exclude deferred starts. Gaps span 0 to 255 bytes.
+Square and one-row handlers store entries directly.
 
-A song's lookup instances are read from its rows as a player reads
-them: each effect's target, its mapping and the sources it runs, row by
-row, and past the last row from the repeat row again until the four
-effects' state at the repeat row is one they have had there before. A
-deferred start on a running timer adds its source to the ones a remap
-reaches.
+**Lookup instances.** From row 0 track each effect's target, mapping
+and possible sources, including deferred sources reachable by remap
+on running timers. Wrap until the four effects' combined state
+recurs at the repeat row.
 
-The rest is in every linked player: the SNDH core's entries, init and
-`YMXR_stop` but for their work for the effects, `YMXR_play`, the frame's
-register steps and its tables, the mask words and the parked place, and
-in a core with the lookup the effects' references and the table of the
-kinds' descriptors, `ymxr_kindof` and `ymxr_runrow`, which a start and a
-recut under a cut read. A source of one column that is none of the
-shapes above runs the general handler. The frame reaches an effect's
-handler of a kind on a start on that effect of a source of that kind
-alone. Init writes the branch that picks a start's shape from the shapes
-of every source of the tune, and a start of a source of several columns
-or a counted source calls the routines of `several`. A path to a block
-the song does not need is a path no row of the song runs.
+**Common code.** Retain SNDH entries, non-effect init and `YMXR_stop`,
+`YMXR_play`, register steps and tables, mask words and parked place.
+Lookup cores also need effect references, kind descriptors,
+`ymxr_kindof` and `ymxr_runrow` for starts and recuts.
+
+Init selects start branches per tune, effect and source shape.
+Counted and multi-column starts use `several`. Single-column sources
+without a specialised handler use the general handler.
 
 ### Pieces
 
-A block is one or more pieces: runs of bytes of the core, each between
-the labels `ymxr_p_<piece>` and `ymxr_e_<piece>`, which the macros
-`PIECE` and `ENDPIECE` of `68k/player/pieces.S` define. A piece is named
-for its block and numbered within it: `square_1` is init's loop over the
-squares, `square_2` the four squares. Neither macro writes a byte, so the
-core a release ships is the same with the pieces marked.
+In `68k/player/pieces.S`, `PIECE` and `ENDPIECE` delimit numbered
+byte ranges per block (`ymxr_p_<piece>` to `ymxr_e_<piece>`) without
+emitting bytes. For example, `square_1` links squares at init and
+`square_2` contains four squares.
 
-Init links each handler kind in a loop over its four handlers, and each
-loop is a piece of the kind's block. The handlers of one kind are one
-after the other, all of one size, so the handlers a player keeps are too:
-the loop walks the four effects, and links a handler and steps past it
-where the effect's bit in the kind's mask, `ymxr_k_square` for the
-square, is set. The start of several columns and the deferred start read
-an effect's handler out of a table of the kind's four, `ymxr_at_two` for
-two columns, each entry the handler's distance from the table, which the
-link moves as it leaves handlers out. The level drop of a tick that nests
-is written in the loop of each kind it is in: the general handler, the
-square and the one-row source. The word is written into all four
-effects' handlers, since a timer the tune does not run is left
-unclaimed and its handlers do not run.
+**Handler layout.** Each kind has consecutive equal-sized handlers.
+Its init loop links and advances once per set effect bit
+(`ymxr_k_square` for squares). Deferred and multi-column starts use
+four table-relative offsets (`ymxr_at_two` for two columns), adjusted
+for omitted handlers.
 
-Each effect's frame code is pieces, one after another: the head,
-`effect0_1` for effect 0, up to the branch that tells the two shapes
-apart; the start of a square, `square0_3`, a piece of the effect's
-square's block; the start of a source of one row, `one0_3`, of the
-effect's one-row source's block; in a core with the lookup, the paths
-that read the cut column, `cut0_1`, a piece of the effect's cut block,
-and the start through a transformation and the remap, `map0_1`; in a
-core with the deferred start, the paths that arm and read a pending
-start, `defer0_1`; and the rest, `effect0_5`. The head, the rest and the
-general handler are pieces of the effect's block, and an effect's frame
-code falls through to the next one the player has. The last path of the
-cut's piece, a start, falls through into the remap's piece.
+For nested ticks, general, square and one-row loops patch the level
+drop in all four handlers. Only claimed timers run them.
 
-Init writes the branches of every effect out of one effect's distances,
-since one macro lays the four out. A distance from a site in the head to
-a target past it is the distance to the head's end and from the first
-byte of the target's piece, which a link keeps as they are, and init
-adds the bytes from the head's end to that piece in the effect:
-`ymxr_resets` lists them an effect, to the one-row source's start, the
-cut's piece, the remap's, the deferred start's and the rest, words the
-link moves as it leaves a piece out. The branch that tells the shapes
-apart is a word, `bne.w`, as it reaches the one-row source's start past
-the square's.
+**Frame order for effect 0.** The head, remainder and general handler
+belong to `effect0`. Other effects use the same macro.
 
-Init aims an effect's branches at the remap's piece where the tune maps
-a value and the effect's bit in the word `ymxr_k_map` is set, at the
-cut's where the tune is of version 11 and its bit in `ymxr_k_cut` is,
-and at the deferred start's where the tune defers a start and its bit in
-`ymxr_k_defer` is; the other paths otherwise, the ones a tune that maps
-no value or defers no start runs. A link writes each word with the
-effects it keeps the piece of. An effect whose mapping column no row
-sets keeps the identity, and one whose rows defer no start has no start
-pending, so on those paths it runs as it did on the others. An effect
-whose bit in `ymxr_k_cut` is clear runs a tune of version 11 as one that
-cuts no source, its head's branch and its place's reset included. The
-cut's routines are the piece `cut_1`, and its paths in the deferred
-start's arming and in the remap `cut_3` and `cut_2`, which run where a
-start or a recut under a cut has run.
+| Piece | Path |
+|---|---|
+| `effect0_1` | Head through the shape branch |
+| `square0_3` | Square start |
+| `one0_3` | One-row start |
+| `cut0_1` | Read cut column in lookup core |
+| `map0_1` | Mapped start and remap in lookup core |
+| `defer0_1` | Arm or read pending start in deferred core |
+| `effect0_5` | Remainder |
 
-The lookup's routines and tables are the pieces `lookup_1` to
-`lookup_7`: the start through a transformation and the remap up to
-`cut_2`, the remap past it, the page routines but for `ymxr_runrow`,
-init's fill of the pages past its test of the transformation block, the
-fill's return of -1 and its read of a list's entry, the routines of the
-lookup kinds' loops, and the table of a fill kind without pages. In a
-core with the deferred start, `ymxr_rehook`, which a deferred start
-runs, is between the second piece and the third. Init calls the fill for
-every tune, and the fill returns at its test where the bound tune has no
-transformation block, as a tune of version 11 that maps no value has
-none (BINARIES.md 1.2).
+The last start in `cut0_1` falls through to `map0_1`, each effect
+to the next retained effect.
 
-A core with the deferred start has a second bank of handlers, BANK bytes
-past the first, the same handlers in the same order (deferred.S). Each
-handler of the second bank is a piece of its twin's block, marked by
-`PIECE2`, which names the twin: a link leaves both out or keeps both,
-so the banks keep one layout, and BANK, a difference of two labels,
-moves by the bytes the first bank loses. Each effect's installer is a
-piece of the effect's deferred start's block. Init writes each effect's
-read sites, the branch at its head and its place's reset out of three
-tables, which list all four effects. The word `ymxr_k_effect` has a bit
-an effect the player has, all four in a core as carried, and init
-leaves the entries of an effect whose bit is clear as they are
-(`ymxr_kept` in `68k/player/init.S`). The branch at the head of an
-effect a tune does not run reaches the next effect the tune runs, or
-the register steps past the last.
+For all four effects, init adds the distance to the head's end,
+the linked distance to the destination piece and the offset within
+it. Only the linked distance varies. `ymxr_resets` stores it per
+effect for one-row start, cut, remap, deferred start and remainder.
+Use `bne.w` across the square start to reach the one-row start.
 
-A lookup instance reads its pages at an offset modulo 256 that its
-effect's reference sets (BINARIES.md 5.6). Each instance is two pieces
-of its block: the gap before it, `lt0_1`, zero bytes that put the
-instance's page read on that offset, and the instance, `lt0_2`. A link
-keeps the gap of an instance it keeps at the length that puts the page
-read on the offset in the linked player, and can pick each effect's
-reference: init and the page routines read the four out of `ymxr_refat`,
-a word an effect past `ymxr_ref`. Init links each lookup kind in a loop
-over its four instances, a piece of the kind's block: it reads each
-instance's distance from `ymxr_tick0`, the general handler of effect 0,
-out of the kind's descriptor in `ymxr_kinds`, a word an effect, which
-the link moves, links the instance where the effect's bit in the kind's
-mask, `ymxr_k_lt` for two columns, is set, and computes the page byte of
-the instance's page 0 from the instance's address and its effect's
-reference. A start and a remap read the instance out of the same
-descriptor, and a square's or a one-row source's out of `ymxr_at_square`
-and `ymxr_at_one`. In a core with the deferred start, each gap and each
-instance of the second bank is a twin of the first bank's, and
-`align_1`, the gap before the second bank, puts its first handler on the
-offset modulo 256 of `ymxr_tick0`, the handler it copies: BANK is a
-multiple of 256, and the two banks read their pages at one offset.
+Each mask marks retained effects. Init requires both the effect bit
+and the tune condition.
 
-The claim list's pieces are the block `claims`: the site at the end of a
-call, its comparison and the call of the entries, `claims_1`; init's read
-of the list, `claims_2`; the write of the next entry's key and of the
-site, `claims_3`; the loop over a call's entries and its table of the
-claims and the restores, `claims_4`; the writes of the select masks in
-the timers' table, `claims_5`, then the return, `claims_6`; init's claims
-at init and its writes of the masks, `claims_7`; and the SNDH core's test
-that clears the explicit timers in its claims byte, `claims_8`. Between
-`claims_5` and `claims_6` come the writes of the masks in the sync's
-tests, `claimsync_1`, the block `claimsync`, and with the lookup in, in
-the tests of the sync under copy from frame, `claimcopysync_1`, the block
-`claimcopysync`. Each effect's claim, `claim0_1` for effect 0, its
-restore, `claim0_2`, stop's test that restores an explicit timer in place
-of the release, `claim0_3`, and init's test that leaves an explicit effect
-to the list, `claim0_4`, are the effect's claims block, `claim0`. A link
-that leaves `claims` out leaves the site out, and the end of a call
-reaches `ymxr_clpast` after the last write; init and stop then fall
-through each effect's test into its claim at init and its release, as the
-default core of release 0.26.0 does.
+| Path | Mask | Tune condition | Otherwise |
+|---|---|---|---|
+| Remap | `ymxr_k_map` | Maps a value | Use identity |
+| Cut | `ymxr_k_cut` | Version 11 | Use the uncut head branch and place reset |
+| Deferred start | `ymxr_k_defer` | Defers a start | No pending start |
+
+Effects without mapping columns use identity. Only deferred starts
+can be pending. `cut_1` contains cut routines. Under a cut after
+start or recut, remap uses `cut_2` and deferred arming uses `cut_3`.
+
+| Piece | Contents |
+|---|---|
+| `lookup_1` | Mapped start and remap up to `cut_2` |
+| `lookup_2` | Remap after `cut_2` |
+| `lookup_3` | Page routines except `ymxr_runrow` |
+| `lookup_4` | Init page fill after the transformation block test |
+| `lookup_5` | Fill error return (-1) and list entry read |
+| `lookup_6` | Lookup kind loop routines |
+| `lookup_7` | Fill kind table without pages |
+
+Deferred cores place `ymxr_rehook` between `lookup_2` and `lookup_3`.
+Init calls fill for every tune. Without a transformation block, as in
+version 11 without mappings, fill returns at the test (BINARIES.md 1.2).
+
+**Handler banks.** In `deferred.S`, `PIECE2` pairs handlers with
+first-bank twins. Link both or omit both. Keep identical layouts.
+Reduce BANK by the bytes removed from bank one. Each installer
+belongs to the effect's deferred start block.
+
+Init patches read sites, head branches and place resets from three
+four-effect tables. `ymxr_kept` in `68k/player/init.S` skips clear
+`ymxr_k_effect` bits (full core sets all four). Unused effects branch
+to the next active effect or register steps.
+
+**Lookup alignment.** Adjust zero padding (`lt0_1`) before each
+retained instance (`lt0_2`) to preserve page read offsets modulo 256
+(BINARIES.md 5.6). Init and page routines read the linker-selected
+references from `ymxr_refat`, one word per effect relative to `ymxr_ref`.
+
+**Lookup selection.** Each lookup block includes its kind's init loop.
+For each of four instances, read the linker-adjusted displacement
+from `ymxr_tick0` (effect 0 general handler) in `ymxr_kinds`. Link
+when the kind mask sets the effect bit (`ymxr_k_lt` for two columns).
+Derive the page byte for page 0 from instance address and reference.
+
+Starts and remaps use the same descriptor, `ymxr_at_square` for
+squares and `ymxr_at_one` for one-row sources.
+
+**Deferred start.** Duplicate gaps and instances in bank two.
+`align_1` aligns its first handler with `ymxr_tick0` modulo 256.
+BANK is a multiple of 256, preserving page offsets.
+
+**Claim list.** Pieces of `claims` follow.
+
+| Piece | Operation |
+|---|---|
+| `claims_1` | At the end of a call, compare the key and call the entries. |
+| `claims_2` | Read the list at init. |
+| `claims_3` | Write the next entry's key and update the call site. |
+| `claims_4` | Loop over entries using the table of claims and restores. |
+| `claims_5` | Write select masks in the timer table. |
+| `claims_6` | Return. |
+| `claims_7` | Perform claims at init and write masks. |
+| `claims_8` | In the SNDH core, clear explicit timers in the claims byte. |
+
+Between `claims_5` and `claims_6`, `claimsync_1` in `claimsync` writes
+sync test masks. With lookup, `claimcopysync_1` in `claimcopysync`
+writes them for copy from frame.
+
+Each effect block (`claim0` for effect 0) includes claim (`claim0_1`),
+restore (`claim0_2`), stop test (`claim0_3`) and init test (`claim0_4`).
+For explicit timers init uses the list and stop restores the timer.
+
+Without `claims`, omit its call. After the last write continue at
+`ymxr_clpast`. Init falls through to claims and stop to releases,
+as in the default 0.26.0 core.
 
 ## The library
 
-The library of a core is the core as carried and a table of its pieces
-and fields, `<core>.pieces` beside it in `go/binaries/data`. The build
-cuts it from the assembly of each of the 32 cores as it assembles them.
-
-The table is text, a line each:
+For each of the original 32 cores the build stored the full binary
+and a `<core>.pieces` text file in `go/binaries/data`. Each line is
+one record.
 
 ```
 piece square_1 1172 1208
@@ -384,128 +299,108 @@ align lt0_1 28 13850 0
 field 52 2 claims_8..effect3_6+1
 ```
 
-A `piece` line is the piece's name, its first byte and the byte past its
-last, offsets from the core's first byte, in the core's order. A `mask`
-line is the offset of a word at the label `ymxr_k_<prefix>` and the
-prefix: a link writes the word with bit i set where it keeps the block
-`<prefix>i`. A `zero` line is the offset of a table of four words at the
-label `ymxr_z_<prefix>` and the prefix: a link writes word i with 0, the
-table's first byte, where it leaves the block `<prefix>i` out. A `twin`
-line is a piece of the second bank and the piece of the first it copies.
-An `align` line is a gap, a piece whose length a link sets, and three
-numbers B, A and N: the byte B past the gap's end is N bytes past the
-byte at offset A, modulo 256, in the core and in a linked core. For a
-lookup instance's gap B is the distance from the gap's end to the base
-of the instance's page read, A the offset of `ymxr_ref` and N its
-effect's reference past it, and a fifth number W is the offset of the
-word of `ymxr_refat` that is N; for `align_1` B is 0, A the offset of
-`ymxr_tick0` and N 0. A `field` line is a value of the core that moves
-where a piece is left out: its offset, its width in bytes, a word or a
-byte, and for each piece whose end it refers across, the piece's name
-and the coefficient c. A run of pieces that follow one another in the
-table's `piece` lines with one coefficient is one word: the first
-piece's name, `..`, the last piece's name and c. The value is signed,
-and a link that leaves out a piece of L bytes moves it by -c times L: a
-displacement through the program counter, a branch, or a difference of
-two labels in a table.
+**Record types.** Offsets count from the first byte of the core.
 
-The build cuts the table with pads. It assembles the core once with the
-pieces marked, reads each piece's labels from rmac's listing, and then
-assembles the core once for each piece with `-dYMXR_PAD_<piece>=1`, where
-`ENDPIECE` writes YMXR_PADSIZE zero bytes past the piece's last byte. A
-pad of P moves every label past the piece's end P bytes on, so a value
-that refers across the end moves by c times P. Two pads define each field:
+| Record | Fields in order | Link operation |
+|---|---|---|
+| `piece` | Name, start, exclusive end | Process pieces in core order. |
+| `mask` | Offset of `ymxr_k_<prefix>`, prefix | Set bit i in the word for each retained block `<prefix>i`. |
+| `zero` | Offset of `ymxr_z_<prefix>`, prefix | For each omitted `<prefix>i`, set word i of the four-word table to 0, the offset of the table's first byte. |
+| `twin` | Second-bank piece, first-bank piece | Copy the first-bank piece into the second bank. |
+| `align` | Gap, B, A, N, optional W | Adjust the gap length to preserve page alignment. |
+| `field` | Offset, width in bytes, pieces with coefficients | Adjust a signed byte or word for omitted pieces. |
 
-- with a pad of 2, every byte that moves belongs to a field;
-- with a pad of 256, the high byte of a word field moves, and a byte
-  field moves by 0;
-- the field moves by c times 2 and by c times 256 exactly.
+**Alignment.** In both cores, `(end of gap + B) mod 256` must equal `(A +
+N) mod 256`.
 
-A value the source means as a size, such as `TW2_SIZE`, the bytes of a
-handler of two columns, is a difference of two labels in one piece: one
-measured from the first handler to the second would move when the first
-is left out, as a distance does. The sizes in `68k/player/handlers.S` are
-measured to the end of the first handler's piece.
+- For a lookup gap, B is the distance from the gap's end to the base of
+  the page read. A is the offset of `ymxr_ref`. N is the effect's
+  reference relative to A. W is the offset of the word in `ymxr_refat`
+  containing N.
+- For `align_1`, B and N are 0 and A is the offset of `ymxr_tick0`.
 
-A piece of the second bank is padded with its twin, both at once, since
-a pad past one alone breaks the layout the assembly checks: the field
-moves by c times 2 for the two together, and the table records c under
-the twin of the first bank. A link leaves the two out together, and
-the two are one length, so a field moves by c times that length.
+**Fields.** A field can encode a PC-relative displacement, a branch or a
+difference between two labels in a table. List each piece whose end the
+reference crosses, with coefficient c. For consecutive `piece` records
+with the same coefficient, write the first and last names separated by
+`..`, followed by c. For each omitted piece of L bytes, add `-c × L` to
+the field.
 
-A core with the lookup is padded 256 and 512 bytes, which leave each
-gap's length as it is: a field moves by c times 256 and c times 512, and
-is a word at an even offset, its high byte the byte that moves. A field
-of a core past 32 KB is read modulo 2^16: a pad moves its value past the
-range of a signed word, and a link that leaves pieces out moves it back.
-A byte field across a pad of 256 would move by 0: the source has no byte
-that is a difference of two labels, and a branch of a byte's
-displacement across the pad is out of its reach, an error of the
-assembly or of the cut.
+**Finding fields.** Assemble the marked core and read the piece
+labels from rmac's listing. Reassemble for each piece with
+`-dYMXR_PAD_<piece>=1`. At `ENDPIECE` insert P = `YMXR_PADSIZE`
+zero bytes. Later labels move by P and crossing fields by c × P.
 
-The cut fails where a padded core is not P bytes longer, which a branch
-whose size rmac picks by its distance makes, or where a byte moves that
-no field of the two pads explains. The source then names the branch's
-size. The 32 tables of this version have word fields alone.
+| Core | Pads in bytes | Field detection |
+|---|---|---|
+| Without lookup | 2 and 256 | Changed bytes at 2 locate fields. At 256 a word's high byte changes and a byte field stays constant. |
+| With lookup | 256 and 512 | Gaps keep their lengths. The changed high byte locates a word at an even offset. |
+
+Both changes must equal c × P. Beyond 32 KB compare words modulo 2^16.
+Padding can exceed signed range before linking removes pieces. A
+256-byte pad cannot detect a byte-sized label difference. The source
+uses none. A short branch across such a pad fails assembly or field
+detection. All 32 tables contain only word fields.
+
+- Measure sizes such as `TW2_SIZE` in `68k/player/handlers.S` from the
+  first handler to its piece end. Measuring to the next handler would
+  change the size when the first is omitted.
+- Pad both twins together to preserve the bank layout. Record their
+  combined coefficient under the first twin. Equal lengths and joint
+  removal make one adjustment sufficient.
+- Reject unexpected size changes or bytes unexplained by both pads.
+  Specify branch sizes explicitly if rmac changes one with distance.
 
 ## The link
 
-The link reads the core of the song's switches, its table and the blocks
-the song needs. It writes the core's bytes in order with every piece of a
-block the song does not need left out and each gap it keeps at the
-length its align line sets, moves each field in the bytes it keeps by -c
-times the bytes each piece it refers across loses, writes each mask with
-the blocks it keeps, and writes the table of each zero line with 0 for
-each block it leaves out.
+Select the core and table for the requested switches. Keep pieces of
+required blocks in core order. Define a piece's loss as original size
+minus linked size. A gap can grow, making its loss negative. Subtract
+all preceding losses to locate any retained byte.
 
-The link sets the gaps in the core's order: a gap's length is the
-distance, modulo 256, from the gap's first byte in the linked core to
-the byte its align line names there, less B, where the linked offset of
-a byte is its offset less the bytes each piece before it loses. A gap
-loses its length in the core less its length linked, which can be less
-than 0. A piece of the second bank loses what its twin loses, and the
-link fails where it does not.
+**Place gaps.** In order, use the linked offsets to set each retained
+gap's length to `(A + N - B - gap start) mod 256`. Reject unequal losses
+between twins. Try two layouts and keep the shorter, first on a tie.
 
-The link sets the gaps twice, and keeps the setting with fewer bytes,
-the first on a tie:
+1. Use the original reference N for each effect.
+2. At the first retained gap for each W, choose N for zero gap. If
+   already used, advance by 2 modulo 256 until free. For W without a
+   retained gap start at the original N and resolve collisions likewise.
 
-1. on each effect's reference as the core has it, N of each align line;
-2. on each effect's reference picked at the first gap of a W the link
-   keeps, in the core's order: the N that gap is 0 bytes for, or the
-   first 2 bytes on from it, modulo 256, that no reference picked
-   before is on. A W of no gap the link keeps is the core's N, or the
-   first 2 bytes on from it that no reference picked is on.
+Write the chosen N at each W. Page placement requires four distinct
+references modulo 256 (BINARIES.md 5.6).
 
-The link writes each W with the N of the setting it keeps. The four
-references are on four offsets modulo 256, as the page area places the
-effects' pages by them (BINARIES.md 5.6).
+**Patch retained fields.** Subtract c × loss for each crossed piece.
+Reject values outside the field's range. Skip fields in omitted pieces.
+Update masks and apply `zero` records.
 
-Pieces leave and none moves, so a field refers to the same label it did.
-A field for a label in a piece left out keeps the label's distance from
-the piece's first byte, counted from the next byte the link keeps. That
-byte can be the label of a handler the link keeps, so the table of the
-handlers of a target of a sync, which a start compares the running
-handler with, has a zero line: the entry of a handler left out is the
-table's first byte, apart from every handler. The link fails where a
-value no longer fits its field. A field in a piece left out is left out
-with it.
+A label in an omitted piece retains its offset from the piece start,
+now the next retained byte. This can alias a retained handler. For
+sync targets a start compares the running handler with table entries.
+Zero omitted entries so they point to the table itself.
 
-The descriptor of BINARIES.md 2.2 is in the first 40 bytes, before every
-piece, and a linked core is read as the core it was linked from: the
-flags word is the core's, and init measures the reach from the first
-handler kept, the head of a handler of a target of a sync where the link
-keeps one, to the last. In a core with the lookup the word at 26, the
-offset of the first handler kept, is a field, which the link moves. The
-page area follows the linked core (BINARIES.md 3.1), and a writer
-measures it against the linked core.
+**Descriptor.** Keep the original flags in the first 40 bytes before
+all pieces (BINARIES.md 2.2). Init measures reach from the first
+retained handler (a sync handler head if present) to the last. For
+lookup cores adjust the first handler offset at 26. Size and place
+the page area immediately after the linked core (BINARIES.md 3.1).
 
 ## Figures
 
-The blocks of its core each tune of the conformance kit keeps, the core
-it links, and the bytes of that core linked for it: the plain core, of
-15,074 bytes, the core with the deferred start in, of 20,036 bytes, the
-core with the lookup in, of 34,268 bytes, or the core with the lookup
-and the deferred start in, of 47,266 bytes.
+Compare the complete core with the linked bytes in each tune row.
+For general sources without effects, the plain core links only the
+common code.
+
+| Core | Complete bytes |
+|---|---:|
+| plain | 15,074 |
+| the deferred start | 20,036 |
+| the lookup | 34,268 |
+| the lookup and the deferred start | 47,266 |
+
+| Plain core | Linked bytes | Share | Block bytes omitted |
+|---|---:|---:|---:|
+| General sources without effects | 1,354 | 9% | 13,720 |
 
 | tune | the core | the blocks kept | bytes |
 |---|---|---|---|
@@ -538,115 +433,73 @@ and the deferred start in, of 47,266 bytes.
 | `voices.ymxr` | plain | two, two1, two3, three, three0, three2, several, effect0, effect1, effect2, effect3, effects | 6,718 |
 | `claims.ymxr` | plain | square, square0, square1, square3, effect0, effect1, effect3, effects, claims, claim1, claim3 | 5,384 |
 
-A tune of general sources alone, with no effect, links 1,354 bytes, 9% of
-the core: the blocks are 13,720 bytes of it. `voices.ymxr` runs all four
-effects, keeps a handler of two or three columns on each and the start of
-several columns, and links 6,718. `mapped.ymxr` keeps 4 lookup instances
-of 3 kinds and links 15,228 bytes of 47,266: the 36 instances and the 7
-loops of init it leaves out are 11,804 bytes, and the gaps it keeps are
-378 bytes shorter than in the core. `sync-volume.ymxr` keeps 2 lookup
-instances of 1 kind and links 16,252 bytes of 47,266: the 38 instances and
-the 9 loops of init it leaves out are 12,452 bytes, and the gaps it keeps
-are 280 bytes shorter than in the core. `sync-start-copies.ymxr` keeps 1
-lookup instance of 1 kind and links 21,410 bytes of 47,266: the 39
-instances and the 9 loops of init it leaves out are 12,684 bytes, and the
-gaps it keeps are 166 bytes shorter than in the core.
+`voices.ymxr` uses all four effects, a two- or three-column handler
+for each and the start for several columns.
+
+For tunes with mappings, compare the lookup blocks and padding with
+the complete core. The last column is the reduction in the gaps that
+remain after linking.
+
+| Mapping tune | Instances kept | Kinds kept | Instances omitted | Init loops omitted | Bytes omitted | Gap reduction (bytes) |
+|---|---:|---:|---:|---:|---:|---:|
+| `mapped.ymxr` | 4 | 3 | 36 | 7 | 11,804 | 378 |
+| `sync-volume.ymxr` | 2 | 1 | 38 | 9 | 12,452 | 280 |
+| `sync-start-copies.ymxr` | 1 | 1 | 39 | 9 | 12,684 | 166 |
 
 ## The check
 
-- The build cuts each table in every build, and LinkTest requires the
-  table under `go/binaries/data` to be the one the classes carry.
-- LinkTest requires a link that keeps every block to be the core byte
-  for byte, and reads the figures above.
-- ParityTest requires `ymxr-sndh` to write the same file and
-  report in the Java and the Go trees, for each tune of the kit, each
-  switch and a set of two.
-- The rig's `-linked` plays each tune on the player `ymxr-sndh` links for
-  it, cut out of the SNDH file, against the model. It first requires the
-  tool's core to be the rig's link of the assembled core, its patched
-  longs aside, and the player in the core to be the player assembled
-  alone. The 28 tunes of the kit play their whole length as the
-  specification reads on linked players of the plain core, `-lean`, `-abs
-  -perf`, `-lean -abs` and `-perf -lean`, and the 11 dumps of `ym/test` on
-  the plain core. Under `-defer -map` the 20 tunes of the check of
-  deferred starts, and under `-map` the 33 tunes of the check of tunes
-  that map a value, the 17 of the check of cuts and the 5 of the check of
-  copy from frame, play every tick against the model on the players linked
-  for them, with each of those switches.
-- RigCallsTest runs `-linked -kit -defer -map` at `-frames24` with each of
-  the sixteen sets of `-abs`, `-lean`, `-perf` and the fill `-lazy
-  -restore2`, in the four jobs `linked` of the workflow: the kit, the 20
-  tunes of the deferred starts, the 33 that map a value and the 17 that
-  cut a source on the players linked for them. A tune's effects pick the
-  deferred start and the lookup, so the sixteen sets run the 32 cores of a
-  linked player, each with and without the fill.
-- The rig's `-generated` plays tunes its generator draws over the rows
-  the specification allows, each written through `ymxs-to-ymxr` and
-  following every rule of YMXS's check: starts of each source shape on
-  each effect, at the frame and deferred, on an idle timer and a running
-  one, at the running rate and setting the source column alone; retunes,
-  stops, remaps between transformations and to and from the identity,
-  starts under a cut and recuts, rows that set the target column alone,
-  repeat rows, and sets of several subtunes, each mapping a value or not
-  and deferring a start or not, which `-linked` links as one.
-  RigCallsTest runs `-linked -generated20 -seed0` with each of the
-  sixteen sets, in the two jobs `generated` of the workflow, every tick
-  against the model and every frame against the reader's record, and
-  requires each of those operations, each shape, each effect and each
-  target in the coverage line of the run.
-- `-linked -corpus` plays a spread of the dumps of `YM_CORPUS` on the
-  players linked for them.
+Each build generates the link tables. `LinkTest` compares the Java
+resources with `go/binaries/data`, checks the figures above and requires
+a link with every block to reproduce the core byte for byte.
+`ParityTest` compares Java and Go `ymxr-sndh` files and reports for
+every kit tune, switch and a two-tune set.
 
-## Plan
+With `-linked`, the rig extracts the player from the SNDH. It compares
+the core with an independent link except for patched longs, and the
+player with a separate assembly. It then compares playback with the model.
 
-1. The design: the blocks, the library's format and the link. Done.
-2. The library: the pieces marked in the source and the tables cut by
-   the build. Done for each effect's frame code, each handler and each
-   lookup instance, in the 32 cores.
-3. The linker, in the Java and the Go trees: the blocks a set needs,
-   read from its sources and its effects, the link, and `ymxr-sndh
-   -link`. Done.
-4. The check: the rig plays the player linked for each fixture against
-   the model. Done.
-5. A register's steps as a block, for the registers no tune of a song
-   sets, is left out. A dump writes every register on its first frame,
-   R11 and R12 through bits 6 and 5 of the shape's column, and of the
-   eleven fixtures of `ym/test` one, built by hand, leaves a register
-   unset. The test of a register's bit that init needs costs every player
-   more bytes than it saves a song that sets every register.
-6. The cores with the lookup, whose instances keep their page offset
-   modulo 256 through a gap the link sets. Done. The descriptors' words
-   an effect, the masks and init's loops make `YMXR_sndh-map.bin` as
-   carried 270 bytes larger than with the instances LOOK_STRIDE apart,
-   and the instances and their gaps 4,188 bytes, as before.
-7. Each effect's reference picked by the link, so the first instance
-   of each effect it keeps needs no gap. Done.
-8. RigCallsTest's matrix on linked players: each of the eight sets of
-   switches. Done.
-9. The starts of a square and of a source of one row as pieces of the
-   handler's block, and each effect's remap and deferred start as blocks
-   (#340). Done: init adds the bytes of the pieces an effect keeps, so
-   two effects can keep different pieces, and aims an effect at the
-   remap and the deferred start where the link keeps them.
-10. The SNDH writers link by default (#342). The SNDH files of the
-    binaries kit use the linked cores. Done.
-11. The cut's paths of each effect's frame code and the cut's routines as
-    blocks. Done: init aims an effect at the cut's piece where the link
-    keeps it, and a tune of version 11 links from the cores with the
-    lookup.
-12. The counted kinds under a cut by a walk of the rows, as for the
-    lookup instances (#366). Done: a source an effect starts under its
-    whole table alone keeps its counted kind out of the link.
-13. `several` beside an effect's cut block by the same walk (#367).
-    Done: the cut's place's reset leaves a source of one row as it is,
-    and a link keeps `several` for a song that cuts general sources only
-    where a recut to cut 0 leaves one on the counted handler.
-14. Each effect's timer code as pieces of the effect's block, and init's
-    and stop's work for the effects as a block, `effects`, which a song
-    that runs an effect keeps. Done: the pieces leave every instruction of
-    the play call and the ticks as it is, and sizes.md has the bytes a
-    song saves.
-15. The lookup's routines and tables as a block, `lookup`, which a song
-    keeps where a tune is of version 10 or maps a value. Done: a song that
-    cuts a source and maps no value leaves it out, and sizes.md has the
-    bytes it saves.
+| Input | Tunes | Options |
+|---|---|---|
+| Kit | 28 | Each combination below, full length |
+| `ym/test` | 11 | Plain core |
+| Deferred starts | 20 | `-defer -map`, each combination, every tick |
+| Mappings | 33 | `-map`, each combination, every tick |
+| Cuts | 17 | `-map`, each combination, every tick |
+| Copy from frame | 5 | `-map`, each combination, every tick |
+| Sample of `YM_CORPUS` | Varies | `-linked -corpus` |
+
+The combinations are plain, `-lean`, `-abs -perf`, `-lean -abs` and
+`-perf -lean`.
+
+`RigCallsTest` covers all sixteen combinations of `-abs`, `-lean`,
+`-perf` and the fill `-lazy -restore2`. Tune effects select deferred
+starts and lookups, covering 32 cores with and without the fill.
+
+- Four `linked` jobs run `-linked -kit -defer -map` with `-frames24`
+  on the kit, deferred starts, mappings and cuts.
+- Two `generated` jobs run `-linked -generated20 -seed0`. Compare each
+  tick with the model and each frame with the reader's record. Require
+  every operation, shape, effect and target in the coverage line. See
+  [generated tunes](tools.md#generated-tunes) for the inputs and rules.
+
+<a id="plan"></a>
+
+## Linker design
+
+The original Java and Go linkers (`ymxr-sndh -link`) covered 32 cores.
+`RigCallsTest` covered eight switch combinations. Since #342 the
+SNDH writers and binaries kit link by default.
+
+**Why keep all register writes together?** Dumps set every register on
+the first frame, including R11 and R12 via shape bits 6 and 5. Only one
+handwritten fixture among eleven in `ym/test` omits a register. Separate
+blocks would add an init test to every full-register player.
+
+**Why use a reference per effect?** The first retained instance needs
+no gap. Later gaps preserve page offsets modulo 256. Instances and gaps
+total 4,188 bytes. Descriptor words, masks and init loops add 270 bytes
+to `YMXR_sndh-map.bin` compared with `LOOK_STRIDE` spacing.
+
+See the per-effect blocks (#340), row scans for counted handlers (#366)
+and `several` (#367) above, and [sizes](sizes.md) for the savings from
+grouping `effects` and `lookup`.

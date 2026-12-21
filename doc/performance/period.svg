@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 498" width="960" height="498" role="img" aria-labelledby="title info" font-family="Helvetica,Arial,sans-serif">
+<title id="title">Refill period and peak cost</title>
+<desc id="info">Peak play call in cycles  /  one wrap  /  Q multiplies the period at unit 2. Each row compares Q = 1, 2 and 4 on the same scale. The vertical line marks the R4.5 budget of 6,656 cycles.</desc>
+<rect x="0" y="0" width="960" height="498" fill="#f9fbfd"/>
+<text x="24" y="36" font-size="24" fill="#162e48" font-weight="700" text-anchor="start">Refill period and peak cost</text>
+<text x="24" y="62" font-size="16" fill="#44586b" font-weight="400" text-anchor="start">Peak play call in cycles  /  one wrap  /  Q multiplies the period at unit 2</text>
+<rect x="12" y="115" width="936" height="31" fill="#edf3f8"/>
+<rect x="12" y="177" width="936" height="31" fill="#edf3f8"/>
+<rect x="12" y="239" width="936" height="31" fill="#edf3f8"/>
+<rect x="12" y="301" width="936" height="31" fill="#edf3f8"/>
+<rect x="12" y="363" width="936" height="31" fill="#edf3f8"/>
+<rect x="12" y="425" width="936" height="31" fill="#edf3f8"/>
+<text x="24" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="start">Tune</text>
+<text x="260" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="middle">0</text>
+<text x="502" y="101" font-size="15" fill="#b54a13" font-weight="700" text-anchor="middle">6,656 budget</text>
+<text x="680" y="101" font-size="15" fill="#44586b" font-weight="700" text-anchor="end">Peak cycles</text>
+<text x="758" y="101" font-size="15" fill="#1659a7" font-weight="700" text-anchor="end">Q = 1</text>
+<text x="844" y="101" font-size="15" fill="#007664" font-weight="700" text-anchor="end">Q = 2</text>
+<text x="929" y="101" font-size="15" fill="#162e48" font-weight="700" text-anchor="end">Q = 4</text>
+<line x1="14" y1="110" x2="946" y2="110" stroke="#d2e0eb" stroke-width="1" />
+<line x1="260" y1="115" x2="260" y2="456" stroke="#44586b" stroke-width="1.5" />
+<line x1="502" y1="115" x2="502" y2="456" stroke="#b54a13" stroke-width="1.5" />
+<text x="24" y="136" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Samantha Fox 6</text>
+<rect x="260" y="121" width="102" height="5" fill="#1659a7"/>
+<text x="758" y="136" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">2,804</text>
+<rect x="260" y="128" width="143" height="5" fill="#007664"/>
+<text x="844" y="136" font-size="16" fill="#007664" font-weight="700" text-anchor="end">3,918</text>
+<rect x="260" y="135" width="93" height="5" fill="#162e48"/>
+<text x="929" y="136" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">2,544</text>
+<text x="24" y="167" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Chambers of Shaolin 5</text>
+<rect x="260" y="152" width="139" height="5" fill="#1659a7"/>
+<text x="758" y="167" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">3,830</text>
+<rect x="260" y="159" width="193" height="5" fill="#007664"/>
+<text x="844" y="167" font-size="16" fill="#007664" font-weight="700" text-anchor="end">5,308</text>
+<rect x="260" y="166" width="232" height="5" fill="#162e48"/>
+<text x="929" y="167" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">6,384</text>
+<text x="24" y="198" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Circus Attractions 2</text>
+<rect x="260" y="183" width="60" height="5" fill="#1659a7"/>
+<text x="758" y="198" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">1,658</text>
+<rect x="260" y="190" width="69" height="5" fill="#007664"/>
+<text x="844" y="198" font-size="16" fill="#007664" font-weight="700" text-anchor="end">1,900</text>
+<rect x="260" y="197" width="84" height="5" fill="#162e48"/>
+<text x="929" y="198" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">2,296</text>
+<text x="24" y="229" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">DBA 2</text>
+<rect x="260" y="214" width="150" height="5" fill="#1659a7"/>
+<text x="758" y="229" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">4,116</text>
+<rect x="260" y="221" width="242" height="5" fill="#007664"/>
+<text x="844" y="229" font-size="16" fill="#007664" font-weight="700" text-anchor="end">6,652</text>
+<rect x="260" y="228" width="307" height="5" fill="#162e48"/>
+<text x="929" y="229" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">8,446</text>
+<text x="24" y="260" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">DBA 5</text>
+<rect x="260" y="245" width="140" height="5" fill="#1659a7"/>
+<text x="758" y="260" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">3,834</text>
+<rect x="260" y="252" width="187" height="5" fill="#007664"/>
+<text x="844" y="260" font-size="16" fill="#007664" font-weight="700" text-anchor="end">5,130</text>
+<rect x="260" y="259" width="287" height="5" fill="#162e48"/>
+<text x="929" y="260" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">7,878</text>
+<text x="24" y="291" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Digidrum preempt</text>
+<rect x="260" y="276" width="148" height="5" fill="#1659a7"/>
+<text x="758" y="291" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">4,078</text>
+<rect x="260" y="283" width="151" height="5" fill="#007664"/>
+<text x="844" y="291" font-size="16" fill="#007664" font-weight="700" text-anchor="end">4,152</text>
+<rect x="260" y="290" width="174" height="5" fill="#162e48"/>
+<text x="929" y="291" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">4,782</text>
+<text x="24" y="322" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Retrigger retune</text>
+<rect x="260" y="307" width="103" height="5" fill="#1659a7"/>
+<text x="758" y="322" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">2,830</text>
+<rect x="260" y="314" width="117" height="5" fill="#007664"/>
+<text x="844" y="322" font-size="16" fill="#007664" font-weight="700" text-anchor="end">3,222</text>
+<rect x="260" y="321" width="155" height="5" fill="#162e48"/>
+<text x="929" y="322" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">4,248</text>
+<text x="24" y="353" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Synergy Credits</text>
+<rect x="260" y="338" width="185" height="5" fill="#1659a7"/>
+<text x="758" y="353" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">5,072</text>
+<rect x="260" y="345" width="229" height="5" fill="#007664"/>
+<text x="844" y="353" font-size="16" fill="#007664" font-weight="700" text-anchor="end">6,282</text>
+<rect x="260" y="352" width="292" height="5" fill="#162e48"/>
+<text x="929" y="353" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">8,026</text>
+<text x="24" y="384" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Turrican - world 4-3</text>
+<rect x="260" y="369" width="161" height="5" fill="#1659a7"/>
+<text x="758" y="384" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">4,412</text>
+<rect x="260" y="376" width="279" height="5" fill="#007664"/>
+<text x="844" y="384" font-size="16" fill="#007664" font-weight="700" text-anchor="end">7,676</text>
+<rect x="260" y="383" width="409" height="5" fill="#162e48"/>
+<text x="929" y="384" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">11,234</text>
+<text x="24" y="415" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">Turrican 2 · world completed 1</text>
+<rect x="260" y="400" width="150" height="5" fill="#1659a7"/>
+<text x="758" y="415" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">4,122</text>
+<rect x="260" y="407" width="181" height="5" fill="#007664"/>
+<text x="844" y="415" font-size="16" fill="#007664" font-weight="700" text-anchor="end">4,970</text>
+<rect x="260" y="414" width="219" height="5" fill="#162e48"/>
+<text x="929" y="415" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">6,012</text>
+<text x="24" y="446" font-size="15" fill="#162e48" font-weight="400" text-anchor="start">capture</text>
+<rect x="260" y="431" width="131" height="5" fill="#1659a7"/>
+<text x="758" y="446" font-size="16" fill="#1659a7" font-weight="700" text-anchor="end">3,586</text>
+<rect x="260" y="438" width="184" height="5" fill="#007664"/>
+<text x="844" y="446" font-size="16" fill="#007664" font-weight="700" text-anchor="end">5,042</text>
+<rect x="260" y="445" width="229" height="5" fill="#162e48"/>
+<text x="929" y="446" font-size="16" fill="#162e48" font-weight="700" text-anchor="end">6,282</text>
+<text x="24" y="482" font-size="15" fill="#44586b" font-weight="400" text-anchor="start">Bars from top to bottom</text>
+<rect x="207" y="472" width="23" height="6" fill="#1659a7"/>
+<text x="237" y="482" font-size="15" fill="#1659a7" font-weight="700" text-anchor="start">Q = 1</text>
+<rect x="312" y="472" width="23" height="6" fill="#007664"/>
+<text x="342" y="482" font-size="15" fill="#007664" font-weight="700" text-anchor="start">Q = 2</text>
+<rect x="417" y="472" width="23" height="6" fill="#162e48"/>
+<text x="447" y="482" font-size="15" fill="#162e48" font-weight="700" text-anchor="start">Q = 4</text>
+<text x="929" y="482" font-size="15" fill="#44586b" font-weight="400" text-anchor="end">A longer period can lower the mean and raise the peak.</text>
+</svg>

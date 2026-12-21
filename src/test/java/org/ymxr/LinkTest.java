@@ -12,10 +12,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.ymxs.Chip;
@@ -249,16 +246,13 @@ final class LinkTest {
                 carried = lost;
             }
         }
-        String releases = String.join(" ", Files.readString(Path.of("doc/RELEASES.md"))
-                .split("\\s+"));
-        Matcher said = Pattern.compile(String.format(Locale.ROOT, "%,d in `YMXR_sndh-map\\.bin`"
-                + " as carried and %,d to ([\\d,]+) over the sixteen, %d to (\\d+) for each one a"
-                + " linked core keeps", carried, four[0], one[0])).matcher(releases);
-        assertTrue(said.find(), "RELEASES.md has no " + said.pattern());
-        assertTrue(four[1] <= Integer.parseInt(said.group(1).replace(",", "")),
-                "the four handlers are " + four[1] + " bytes, and RELEASES.md has " + said.group(1));
-        assertTrue(one[1] <= Integer.parseInt(said.group(2)),
-                "a handler is " + one[1] + " bytes, and RELEASES.md has " + said.group(2));
+        String releases = Files.readString(Path.of("doc/RELEASES.md"));
+        assertEquals(List.of(grouped(carried), grouped(carried)),
+                Figures.row(releases, "Sync handlers", "`YMXR_sndh-map.bin`"));
+        assertEquals(four[0], Figures.value(releases, "Sync handlers", "Four, across 16 cores", 0));
+        assertTrue(four[1] <= Figures.value(releases, "Sync handlers", "Four, across 16 cores", 1));
+        assertEquals(one[0], Figures.value(releases, "Sync handlers", "Each in a linked core", 0));
+        assertTrue(one[1] <= Figures.value(releases, "Sync handlers", "Each in a linked core", 1));
     }
 
     /** The blocks of a tune: each effect it runs, init's and stop's work
@@ -521,16 +515,14 @@ final class LinkTest {
             // a square's and a source of one row's start is a piece of the
             // handler's block in each effect's frame code
             Integer start = plain.get(kind + "0_3");
-            String row = "| `" + kind + "` | " + plain.get(kind + "0_1") + " | "
-                    + (start == null ? "in `several`" : start) + " | ";
-            assertTrue(doc.contains("\n" + row), "LINKER.md has no row starting " + row);
+            assertEquals(List.of("" + plain.get(kind + "0_1"), start == null ? "in `several`" : "" + start),
+                    Figures.row(doc, "kind", "`" + kind + "`").subList(0, 2));
         }
         java.util.Map<String, Integer> mapped =
                 sizes(Pieces.carried(Binaries.binary(false, false, true, false, true)));
         for (String kind : Link.LOOKUPS) {
-            String row = "| `" + kind + "` | " + mapped.get(kind + "0_2") + " | "
-                    + mapped.get(kind + "_1") + " | ";
-            assertTrue(doc.contains("\n" + row), "LINKER.md has no row starting " + row);
+            assertEquals(List.of("" + mapped.get(kind + "0_2"), "" + mapped.get(kind + "_1")),
+                    Figures.row(doc, "lookup kind", "`" + kind + "`").subList(0, 2));
         }
     }
 
@@ -553,31 +545,17 @@ final class LinkTest {
     @Test
     void theDocumentReadsTheKitsLinkedCores() throws IOException {
         String doc = Files.readString(Path.of("doc/LINKER.md"));
-        String prose = doc.replaceAll("\\s+", " ");
         byte[] core = Binaries.core();
-        Pieces table = Pieces.carried(Binaries.CORE);
-        assertTrue(prose.contains("the plain core, of " + grouped(core.length)
-                + " bytes"), "LINKER.md names another size of the plain core than "
-                + core.length);
-        int least = Link.link(core, table, Set.of()).length;
-        String share = "A tune of general sources alone, with no effect, links "
-                + grouped(least)
-                + " bytes, " + Math.round(100.0 * least / core.length)
-                + "% of the core: the blocks are " + grouped(core.length - least)
-                + " bytes of it.";
-        assertTrue(prose.contains(share), "LINKER.md does not read: " + share);
+        int least = Link.link(core, Pieces.carried(Binaries.CORE), Set.of()).length;
+        assertEquals(List.of(grouped(least), Math.round(100.0 * least / core.length) + "%",
+                grouped(core.length - least)), Figures.row(doc, "Plain core", "General sources without effects"));
         List<String> names = new ArrayList<>();
         try (Stream<Path> files = Files.list(KIT)) {
             files.map(path -> path.getFileName().toString())
                     .filter(name -> name.endsWith(".ymxr") && !name.equals("wrong-version.ymxr"))
                     .sorted().forEach(names::add);
         }
-        Binaries.Binary deferring = Binaries.binary(false, false, true, true, false);
-        byte[] deferred = Binaries.carried(deferring.name());
-        assertTrue(prose.contains("the core with the deferred start in, of "
-                + grouped(deferred.length) + " bytes"),
-                "LINKER.md names another size of the core with the deferred start than "
-                + deferred.length);
+        assertEquals(names.size(), Figures.rows(doc, "tune").size());
         for (String name : names) {
             TuneFile tune = TuneFile.read(Files.readAllBytes(KIT.resolve(name)));
             boolean defers = (tune.effects() & Columns.DEFERS) != 0;
@@ -589,13 +567,6 @@ final class LinkTest {
             Binaries.Binary binary = Binaries.binary(false, false, true, defers, maps);
             byte[] carried = Binaries.carried(binary.name());
             Pieces pieces = Pieces.carried(binary);
-            if (maps) {
-                assertTrue(prose.contains("the core with the lookup" + (defers
-                        ? " and the deferred start" : "") + " in, of "
-                        + grouped(carried.length) + " bytes"),
-                        "LINKER.md names another size of " + binary.name() + " than "
-                        + carried.length);
-            }
             Set<String> has = new LinkedHashSet<>();
             for (Pieces.Piece piece : pieces.pieces()) {
                 has.add(piece.block());
@@ -605,29 +576,17 @@ final class LinkTest {
             byte[] linked = Link.link(carried, pieces, Link.blocks(List.of(tune)));
             String which = maps ? (defers ? "the lookup and the deferred start" : "the lookup")
                     : defers ? "the deferred start" : "plain";
-            String row = "| `" + name + "` | " + which + " | "
-                    + (kept.isEmpty() ? "none" : String.join(", ", kept)) + " | "
-                    + grouped(linked.length) + " |";
-            assertTrue(doc.contains(row + "\n"), "LINKER.md has no row " + row);
-            if (name.equals("voices.ymxr")) {
-                String voices = "`voices.ymxr` runs all four effects, keeps a handler of two or"
-                        + " three columns on each and the start of several columns, and links "
-                        + grouped(linked.length) + ".";
-                assertTrue(prose.contains(voices), "LINKER.md does not read: " + voices);
-            }
+            assertEquals(carried.length, Figures.value(doc, "Core", which, 0));
+            assertEquals(List.of(which, kept.isEmpty() ? "none" : String.join(", ", kept),
+                    grouped(linked.length)), Figures.row(doc, "tune", "`" + name + "`"));
             if ((tune.effects() & Columns.MAPS) != 0) {
-                String said = lookups(name, carried, pieces, Link.blocks(List.of(tune)),
-                        linked.length);
-                assertTrue(prose.contains(said), "LINKER.md does not read: " + said);
+                assertEquals(lookups(carried, pieces, Link.blocks(List.of(tune)), linked.length),
+                        Figures.row(doc, "Mapping tune", "`" + name + "`"));
             }
         }
     }
 
-    /** The sentence of LINKER.md on a tune that maps a value: the lookup
-     *  instances and kinds it keeps, the bytes of the lookup blocks it
-     *  leaves out, and the bytes the gaps it keeps grow by. */
-    private static String lookups(String name, byte[] core, Pieces table, Set<String> blocks,
-                                  int linked) {
+    private static List<String> lookups(byte[] core, Pieces table, Set<String> blocks, int linked) {
         Set<String> instances = new LinkedHashSet<>();
         Set<String> kinds = new LinkedHashSet<>();
         int out = 0;
@@ -654,14 +613,7 @@ final class LinkTest {
         for (String block : kinds) {
             keptKinds += blocks.contains(block) ? 1 : 0;
         }
-        return "`" + name + "` keeps " + keptInstances + " lookup instance"
-                + (keptInstances == 1 ? "" : "s") + " of " + keptKinds + " kind"
-                + (keptKinds == 1 ? "" : "s") + " and links " + grouped(linked) + " bytes of "
-                + grouped(core.length) + ": the "
-                + (instances.size() - keptInstances) + " instances and the "
-                + (kinds.size() - keptKinds) + " loops of init it leaves out are "
-                + grouped(out) + " bytes, and the gaps it keeps are "
-                + grouped(Math.abs(linked - (core.length - left))) + " bytes "
-                + (linked >= core.length - left ? "longer" : "shorter") + " than in the core.";
+        return List.of(grouped(keptInstances), grouped(keptKinds), grouped(instances.size() - keptInstances),
+                grouped(kinds.size() - keptKinds), grouped(out), grouped(core.length - left - linked));
     }
 }

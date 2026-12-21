@@ -1,8 +1,7 @@
-# load
+# Timer load warnings
 
-The tunes of the warning of the load (tools.md 12.6): `loads.json`, a
-YMXS structure of twenty tunes of two rows, each with the ticks of one
-kind at a steady rate.
+[loads.json](loads.json) contains twenty YMXS tunes of two rows each.
+Each uses a steady tick rate to test the load warning (tools.md 12.6).
 
 | tunes | what they are |
 |---|---|
@@ -13,10 +12,9 @@ kind at a steady rate.
 | l11 to l13 | copy from frame on targets of one to three columns |
 | l14 to l16 | a target of a sync at 1 and at 4 steps, and copy from frame on one |
 | l17, l18 | sources of one and two columns through a transformation |
-| l19, l20 | two timers of two columns, at 19,200 and at 15,360 ticks a second |
+| l19, l20 | Two timers with two-column sources. Each timer runs at 19,200 ticks per second in l19 and 15,360 in l20. |
 
-The ticks of l1 to l19 need more cycles than an 8 MHz ST has, and those
-of l20 need 95% of them. `LoadTest` and `load_test.go` compute each tune's
-warning from the figures of performance.md, The cycles of a tick on the
-ST, and `ParityTest` requires the same warnings of the Java and the Go
-tools.
+Cases l1 to l19 exceed the 8 MHz ST budget. Case l20 uses 95%. `LoadTest`
+and `load_test.go` derive warnings from [ST tick
+costs](../../doc/performance.md#the-cycles-of-a-tick-on-the-st).
+`ParityTest` compares Java and Go warnings.
