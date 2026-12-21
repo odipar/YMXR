@@ -1832,6 +1832,8 @@ and `ymxs-check`. For the nine commands of a dump, a tune file or an
 SNDH file, coverage includes one sample dump and named files. Other cases
 cover lookup cores with mappings, a warning and invalid input.
 
+A call past 600 seconds ends, and the test fails with the command.
+
 WASI prints `No such file or directory` where macOS and Linux print
 `no such file or directory`.
 
@@ -1842,7 +1844,7 @@ WASI prints `No such file or directory` where macOS and Linux print
 | `ymxr-wasi.js` | Implements 21 WASI imports for workers and Node. Buffers standard input, output and error. Mounts caller files read-only at `/`. |
 | `ymxr-worker.js` | Runs page tools and packs column groups for both runners. |
 | `ymxr.js` | Exports the page interface below as an ES module. |
-| `ymxr-node.mjs` | Runs the native command line under Node. Loads the adjacent module or `YMXR_WASM`. Makes file and directory arguments available to the tool. |
+| `ymxr-node.mjs` | Runs the native command line under Node. Loads the adjacent module or `YMXR_WASM`. Makes file and directory arguments available to the tool. Turns off the background compiles of JavaScript, on which Node can hang at exit. |
 
 `run(tool, flags, input, options)` resolves to
 `{ exitCode, output, report }`. Options are `onReport`, `files` and

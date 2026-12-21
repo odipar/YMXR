@@ -14,8 +14,17 @@
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import { join } from "node:path";
+import { setFlagsFromString } from "node:v8";
 import { Worker } from "node:worker_threads";
 import { run, runParallel } from "./ymxr-wasi.js";
+
+// V8 compiles hot JavaScript on background threads, and a compile that
+// needs a garbage collection waits for the main thread to run it. At exit
+// the main thread waits for the compiles, and the process hangs with its
+// output written (nodejs/node issue 54918). These flags turn the background
+// compiles off, in the column workers too. WebAssembly has separate
+// compilers, which the flags leave on.
+setFlagsFromString("--no-maglev --no-turbofan --no-concurrent-sparkplug");
 
 const [tool, ...flags] = process.argv.slice(2);
 const files = {};
