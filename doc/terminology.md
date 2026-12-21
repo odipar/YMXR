@@ -222,7 +222,7 @@ retains that level when the timer stops.
 Each tick restarts the envelope (1.6). Timer rate sets pitch and
 the row selects shape.
 
-**Does Timer A always drive voice A?** No. Compare two rows of
+Does Timer A always drive voice A? No. Compare two rows of
 Steen's [*Hydrophobic Sealant*][song]. On row 768 Timer A switches
 from R8 to R13. Each tick restarts the envelope with shape 14.
 On row 769 Timer B starts `square 15` on R8 while Timer A continues

@@ -29,7 +29,7 @@ const { exitCode, output, report } = await run("ymxs-to-sndh", [], json, {
 ```
 
 `run(tool, flags, input, options)` accepts a string or `Uint8Array`.
-The promise resolves to `{ exitCode, output, report }`. The report
+Its `Promise` resolves to `{ exitCode, output, report }`. The report
 contains all diagnostics. On success (0), `output` contains the SNDH
 bytes. For rejected input (1), check the last line of `report`.
 Exit 2 indicates an invalid invocation or I/O failure.

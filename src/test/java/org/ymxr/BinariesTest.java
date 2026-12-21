@@ -255,8 +255,9 @@ final class BinariesTest {
                 () -> Sndh.of(core, List.of(fade()), new Sndh.Options("Fade", null, null, false,
                         false)));
         assertEquals(wrong.getMessage(), of.getMessage());
-        assertEquals(reported(Files.readString(Path.of("doc", "BINARIES.md")),
-                "the core's flags at 22 read F, and a subtune that maps").replace("F", "4"),
+        String binaries = Files.readString(Path.of("doc", "BINARIES.md"));
+        assertEquals((reported(binaries, "the core's flags at 22 read F, and ")
+                + reported(binaries, "a subtune that maps")).replace("F", "4"),
                 wrong.getMessage());
     }
 
