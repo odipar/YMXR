@@ -707,6 +707,24 @@ final class ConsistencyTest {
         }
     }
 
+    /** The colours the program sets (68k/YMXR_prg.S) and that of its bar are
+     *  the words of BINARIES.md 4.6 and 4.12, and ym/cost.py reads the bar's. */
+    @Test
+    void theColoursOfTheProgramAreTheDocuments() throws IOException {
+        String stub = read(Path.of("68k/YMXR_prg.S"));
+        String binaries = read(Path.of("doc/BINARIES.md"));
+        String[] inks = {"INK_LABEL", "INK_PLAYS", "INK", "INK"};
+        int[] colours = {1, 2, 3, 15};
+        for (int i = 0; i < inks.length; i++) {
+            assertEquals(only("^" + inks[i] + "\\s+equ\\s+\\$(\\w+)", stub),
+                    only("^\\| " + colours[i] + " \\| \\$(\\w+) \\| (?:Labels|Playing|Text)",
+                            binaries), "colour " + colours[i]);
+        }
+        String bar = only("^BAND_BAR\\s+equ\\s+\\$(\\w+)", stub);
+        assertEquals(bar, only("and \\$(\\w+) \\(dark$", binaries));
+        assertEquals("0x" + bar, only("^BAR = (0x\\w+)", read(Path.of("ym/cost.py"))));
+    }
+
     /** The one group of the one line of a source a pattern finds. */
     private static String only(String pattern, String source) {
         Matcher m = Pattern.compile(pattern, Pattern.MULTILINE).matcher(source);

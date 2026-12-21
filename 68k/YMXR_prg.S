@@ -73,21 +73,21 @@
 ; of it, which the slot's offset selects.
 ;
 ; With bit 6 of the flags set, the program's data ends with the details of
-; each subtune (BINARIES.md 4.13): from the first even address after the Gs
-; a long a subtune, the offset of its text from the first long, and the
-; texts, a line feed between two paragraphs and a zero byte after the last.
-; A paragraph may begin with a label, between two bytes of 1, and its rows
+; each subtune (BINARIES.md 4.13): from the first even address after the Gs a
+; long a subtune, the offset of its text from the first long, and the texts,
+; a line feed between two paragraphs and a zero byte after the last. A
+; paragraph may begin with a label, between two bytes of 1, and its rows
 ; after the first are indented by the label's columns. A label and the keys
-; of the pages are in colour 1, red in the desktop's colours, and the
-; playing line is in colour 2, green; both are black in high resolution. The
-; program wraps a text at the words. Where every text of the set fits the
-; rows under the playing line, it is written there. Where one is longer, a
-; text is on the pages, screens in the memory after the BSS: DOWN shows the
-; first page and each page after it, UP the page before, and before the
-; first the list. A subtune selected has its pages written between the exit
-; of the one before and its init, so a page is shown by the video base's two
-; bytes while the tune plays. Every row is placed by the cursor's address
-; and ends before the last column, so a screen keeps its rows.
+; of the pages are in colour 1, red, and the playing line is in colour 2,
+; green. The palette is the program's while it runs (dark), and the text is
+; white on black. The program wraps a text at the words. Where every text of
+; the set fits the rows under the playing line, it is written there. Where
+; one is longer, a text is on the pages, screens in the memory after the BSS:
+; DOWN shows the first page and each page after it, UP the page before, and
+; before the first the list. A subtune selected has its pages written between
+; the exit of the one before and its init, so a page is shown by the video
+; base's two bytes while the tune plays. Every row is placed by the cursor's
+; address and ends before the last column, so a screen keeps its rows.
 
 GEMDOS          equ     1
 BIOS            equ     13
@@ -119,9 +119,14 @@ VBL             equ     $70
 HBL             equ     $68
 BEAM            equ     $FFFF8209               ; the video address counter's
                                                 ; low byte
-COLOUR          equ     $FFFF8240               ; the background
+COLOUR          equ     $FFFF8240               ; the background, the first
+                                                ; of the palette's 16 words
+INK             equ     $777                    ; the text, on black
+INK_LABEL       equ     $733                    ; a label and a page's keys
+INK_PLAYS       equ     $070                    ; the playing line
 BAND_PLAY       equ     $700                    ; red, the play call
-BAND_BAR        equ     $770                    ; yellow, V of the row
+BAND_BAR        equ     $330                    ; dark yellow, V of the row,
+                                                ; under text in INK
 BAR_SHIFT       equ     5                       ; a byte of V for each 32
                                                 ; bytes of the ring
 SPACE           equ     $39
@@ -242,6 +247,10 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 move.w  #Cconws,-(sp)           ; so the banner, the list and
                 trap    #GEMDOS                 ; the monitor's bars are read
                 addq.l  #6,sp                   ; against an empty screen
+                pea     dark(pc)
+                move.w  #Supexec,-(sp)
+                trap    #XBIOS
+                addq.l  #6,sp
                 lea     hex(pc),a0
                 lea     sndh(pc),a1
                 lea     digits(pc),a2
@@ -348,8 +357,32 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 move.w  #Supexec,-(sp)
                 trap    #XBIOS
                 addq.l  #6,sp
-.out:           clr.w   -(sp)
+.out:           pea     light(pc)
+                move.w  #Supexec,-(sp)
+                trap    #XBIOS
+                addq.l  #6,sp
+                clr.w   -(sp)
                 trap    #GEMDOS
+
+; Under Supexec: the palette kept and the screen's colours written, black
+; under INK, INK_LABEL and INK_PLAYS. Text is colour 3 in medium resolution
+; and 15 in low. In high resolution bit 0 of the first word selects the
+; background, and a 0 is white text on black.
+dark:           lea     COLOUR.w,a0
+                lea     palette(pc),a1
+                bsr.s   sixteen
+                move.l  #INK_LABEL,COLOUR.w
+                move.l  #INK_PLAYS<<16|INK,COLOUR+4.w
+                move.w  #INK,COLOUR+30.w
+                rts
+
+; Under Supexec: the palette kept written back.
+light:          lea     palette(pc),a0
+                lea     COLOUR.w,a1
+sixteen:        moveq   #7,d0
+.two:           move.l  (a0)+,(a1)+
+                dbra    d0,.two
+                rts
 
 ; Where the details are written (BINARIES.md 4.13): the row after the name
 ; of what plays, with an empty row between the two where three rows or more
@@ -941,7 +974,7 @@ placed:         move.b  #27,(a1)+
                 move.b  #32,(a1)+
                 rts
 
-; The colour of the text after it into (a1): 1; or 15, black in each
+; The colour of the text after it into (a1): 1; or 15, INK in each
 ; resolution, whose planes it is cut to; or bits 0 to 3 of d0.b. Clobbers
 ; d0.
 coloured:       moveq   #'1',d0
@@ -1580,6 +1613,7 @@ unnamed:        dc.b    "subtune",0
 digits:         dc.b    "0123456789ABCDEF"
                 .even
 saved:          dcb.b   36,0
+palette:        dcb.b   32,0                    ; the sixteen colours found
 vectors:        dc.l    0                       ; TOS's keyboard vectors
 ring_head:      dc.l    0,0                     ; the ring's first byte and
                 dc.w    0,0                     ; bytes, the read and write

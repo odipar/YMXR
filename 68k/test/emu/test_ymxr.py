@@ -8055,6 +8055,12 @@ class Program:
     SCREEN, SCREEN_BYTES, ROW, V_BAS_AD = 0xF8000, 32000, 1280, 0x44E
     VIDEO = 0xFFFF8201
 
+    # the palette TOS sets, and the program's: the background, a label, the
+    # playing line and the text (BINARIES.md 4.6)
+    DESKTOP = [0x777, 0x700, 0x070, 0x770, 0x007, 0x707, 0x077, 0x555,
+               0x333, 0x733, 0x373, 0x773, 0x337, 0x737, 0x377, 0x000]
+    INKS = [0x000, 0x733, 0x070, 0x777]
+
     # a timer, the highest priority first: its vector, its data and control
     # registers and where its prescaler is, its enable register, with the
     # pending, in-service and mask registers 4, 8 and 12 past it, and its bit
@@ -8081,6 +8087,7 @@ class Program:
         mu.mem_write(self.V_BAS_AD, struct.pack(">I", self.SCREEN))
         mu.mem_write(self.VIDEO, bytes([self.SCREEN >> 16]))
         mu.mem_write(self.VIDEO + 2, bytes([self.SCREEN >> 8 & 0xFF]))
+        mu.mem_write(PALETTE, struct.pack(">16H", *self.DESKTOP))
         self.cursor, self.pen, self.escape = [0, 0], 15, b""
         self.pc, self.raised, self.ended = self.BASE, False, False
         self.slot, self.vbl = 0, False
@@ -8123,11 +8130,12 @@ class Program:
     @property
     def machine(self):
         """What the program writes back as it ends: the five vectors, the
-        byte of the key click, the video base's two, and the MFP's enable,
-        mask, control and data registers."""
+        byte of the key click, the video base's two, the palette, and the
+        MFP's enable, mask, control and data registers."""
         read = lambda at, size: bytes(self.mu.mem_read(at, size))
         return [read(at, 4) for at in (0x70, 0x110, 0x114, 0x120, 0x134)] + [
-            read(self.CONTERM, 1), read(self.VIDEO, 1), read(self.VIDEO + 2, 1)] + [
+            read(self.CONTERM, 1), read(self.VIDEO, 1), read(self.VIDEO + 2, 1),
+            read(PALETTE, 32)] + [
             read(0xFFFFFA00 + at, 1)
             for at in (0x07, 0x09, 0x13, 0x15, 0x19, 0x1B, 0x1D, 0x23, 0x25)]
 
@@ -8212,6 +8220,17 @@ class Program:
             mu.mem_write(at, bytes([byte]))
             mu.mem_write(at + 80, bytes([self.pen]))
             self.cursor[1] += 1
+
+    @property
+    def inks(self):
+        """The words of the palette the screen shows the background and the
+        colours 1, 2 and 15 of TOS's text in, each number cut to the planes
+        of the resolution. High resolution has one plane, and bit 0 of the
+        first word is its background."""
+        words = struct.unpack(">16H", self.mu.mem_read(PALETTE, 32))
+        if self.getrez == 2:
+            return self.INKS if not words[0] & 1 else list(words[:1])
+        return [words[pen & (15, 3)[self.getrez]] for pen in (0, 1, 2, 15)]
 
     def screen(self):
         """The rows of the screen the video base shows, each its text and
@@ -8549,8 +8568,9 @@ def program_details(written):
     three resolutions, with texts that fit the rows under the list and texts
     of several pages; every page reached by DOWN and left by UP; a subtune
     picked on the list and on a page, and by keys pressed while its pages
-    are written; and a memory with room for no page and for two. The count
-    of screens compared."""
+    are written; and a memory with room for no page and for two. Each screen
+    is in the program's colours, and the palette is TOS's at the end. The
+    count of screens compared."""
     screens, words = 0, ("a tune of the set with a note of some length, and one_word_longer_than"
                          "_the_forty_columns_of_a_row to cut").split(" ")
 
@@ -8663,6 +8683,7 @@ def program_details(written):
         def compared(subtune, page, on):
             nonlocal seen
             got, needs = one.screen(), shown(subtune, page)
+            assert one.inks == one.INKS, "%s: the colours %s" % (display, one.inks)
             for row, (a, b) in enumerate(zip(got, needs)):
                 assert a == b, "%d subtunes, %s, %d pages of memory, %s: subtune %d, page %d," \
                     " row %d is %r, and the model's %r" % (
@@ -8905,15 +8926,14 @@ def clock():
 # monitor's paragraph on where a row's writes land.
 COST_TUNES = ("Synergy Credits", "Turrican - world 4-3")
 FIRST_TUNE = "DBA 2"
-# The VBLs a program prints the details of a subtune in before the first
-# call (BINARIES.md 4.13), at most, for a subtune without a note.
-DETAILS_VBLS = 10
 
 
 
 def cost_program(file, work, name, flags, prg=()):
     """A tune file in COST.PRG, as ym/cost.sh builds it: bin/ymxr-sndh with
-    the flags named, then bin/ymxr-prg with the flags of prg."""
+    the flags named, then bin/ymxr-prg with the flags of prg. Bit 6 of its
+    flags is cleared: the program prints no details (BINARIES.md 4.13), and
+    the start frame of the tune is the same for every text."""
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh"), "-silent", "-carried", "-t" + name]
                        + flags,
                        input=file, capture_output=True)
@@ -8922,7 +8942,10 @@ def cost_program(file, work, name, flags, prg=()):
     r = spawned([os.path.join(ROOT, "bin", "ymxr-prg"), "-silent"] + list(prg),
                        input=sndh, capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
-    open(os.path.join(work, "COST.PRG"), "wb").write(r.stdout)
+    out = bytearray(r.stdout)
+    assert out[28 + 13] & 64, "the program has no details"
+    out[28 + 13] &= ~64
+    open(os.path.join(work, "COST.PRG"), "wb").write(out)
     return sndh
 
 
@@ -8952,7 +8975,7 @@ def monitor_run(ym, vbls, first, unit=None):
                        stdin=open(ym, "rb"), capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-raster"], ["-perf"])
-    _, trace = cost_run(work, vbls + DETAILS_VBLS, "video_color")
+    _, trace = cost_run(work, vbls, "video_color")
     work_cycles, ticks, bars = raster.spans(raster.read(trace))
     assert len(work_cycles) >= first, "the run of %s makes %d calls, not %d" % (
         os.path.basename(ym), len(work_cycles), first)
@@ -9089,9 +9112,10 @@ def monitor_runs():
     # a tick's entry and rte, which fall inside a call or outside it by
     # where the tick lands, and an average within the figure the section
     # names.
-    average_within, call_within = numbers(text, "Tolerance", "`-cost`")
-    assert call_within == ENTRY, "performance.md bounds a call by %d, and a tick's entry and" \
-        " rte are %d" % (call_within, ENTRY)
+    # The longest call can have a tick more or less of each of two timers.
+    average_within, call_within, most_within = numbers(text, "Tolerance", "`-cost`")
+    assert (call_within, most_within) == (ENTRY, 2 * ENTRY), "performance.md bounds a call by" \
+        " %d and %d, and a tick's entry and rte are %d" % (call_within, most_within, ENTRY)
     stale, read = [], []
     sys.path.insert(0, os.path.join(ROOT, "ym"))
     import cost as raster
@@ -9108,14 +9132,14 @@ def monitor_runs():
         made, average, near, most = calls(os.path.join(ROOT, "ym", "test", tune + ".ym"), vbls, counted)
         said_row = tuple(int(x) for x in row.groups())
         if not (abs(average - said_row[0]) <= average_within and abs(near - said_row[1]) <= call_within
-                and abs(most - said_row[2]) <= call_within):
+                and abs(most - said_row[2]) <= most_within):
             stale.append("performance.md reads %s for %s, and the run measures %s" % (
                 "/".join(row.groups()), tune, "/".join(str(x) for x in (average, near, most))))
         read.append("%s %d/%d/%d over the first %d of %d calls" % (tune, average, near, most, counted, made))
     _, unit, peak = numbers(text, "Synergy Credits", "YMXR")
     assert unit == 30, "unit 1 refill width"
     _, _, _, most = calls(os.path.join(ROOT, "ym", "test", "Synergy Credits.ym"), vbls, counted, unit=1)
-    if abs(most - peak) > call_within:
+    if abs(most - peak) > most_within:
         stale.append("Synergy Credits at unit 1 lists %d, measured %d" % (peak, most))
     read.append("Synergy Credits at unit 1 %d at most" % most)
     frames, earliest = numbers(text, "First write after VBL", FIRST_TUNE)

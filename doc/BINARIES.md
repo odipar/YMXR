@@ -900,12 +900,13 @@ timers claimed (6.4).
 `rows` at 10, 14 and 16.
 
 1. Read keyboard vectors (`Kbdvbase`) and resolution (`Getrez`). Use
-   40 columns at low resolution, 80 otherwise. Clear (`ESC E`). Print
+   40 columns at low resolution, 80 otherwise. Clear (`ESC E`). Under
+   Supexec save the palette and set the colours below. Print
    `YMXR 0.41.1 at $`, eight-digit hex SNDH address and `, SPACE
    ends`. The number is the version of the release (tools.md 20.3).
    For bit 1 without 50 Hz colour (4.7 step 4), print a blank line,
    `This tune needs a 50 Hz colour display` and `Any key ends the
-   program`. Wait (`Crawcin`) and exit (`Pterm0`).
+   program`. Wait (`Crawcin`), restore the palette and exit (`Pterm0`).
 2. For N > 1 print `LEFT, RIGHT or a number picks a tune`, a blank
    line and the list below. For bit 6 place the details (4.13).
 3. Under Supexec at level 7 save VBL vector $70, four timer vectors,
@@ -924,8 +925,22 @@ timers claimed (6.4).
 6. At level 7 call core exit. Drain ACIA via ikbdsys as in step 4.
    Resume mouse reports (IKBD $08). Restore saved vectors, registers,
    conterm and video base. Before TCDCR write 192 to C data and, if D supplied
-   playback, 2 to D data for 9,600 baud. Leave Supexec and exit
-   (`Pterm0`).
+   playback, 2 to D data for 9,600 baud. Leave Supexec, restore the
+   palette and exit (`Pterm0`).
+
+**Colours (step 1).** The palette is 16 words from $FFFF8240, one for
+each colour from 0. Leave the words outside this table as they are.
+
+| Colour | Word | Use |
+|---|---|---|
+| 0 | $000 | Background |
+| 1 | $733 | Labels and the keys of the pages (4.13) |
+| 2 | $070 | Playing line (4.9) |
+| 3 | $777 | Text in medium resolution |
+| 15 | $777 | Text in low resolution |
+
+In high resolution bit 0 of colour 0 is the background, and all text is
+white on black.
 
 **Subtune list (step 2).** With integer division use columns =
 (N - 1) / 18 + 1, rows = (N - 1) / columns + 1 and width = screen
@@ -1112,8 +1127,8 @@ block's row pointer, or read the constant value (DTX, SPEC.md
    $68 and set the return mask to 1 outside the handler. Return
    from each HBL until the counter byte changes.
 3. At that first display HBL run the 4.8 tick at level 4. Write
-   $700 (red) to the background before play and $770 (yellow)
-   after play.
+   $700 (red) to the background before play and $330 (dark
+   yellow) after play.
 4. After 2V further HBLs, immediately for V = 0, restore the
    original background and HBL vector. Set the return mask to 3.
 
