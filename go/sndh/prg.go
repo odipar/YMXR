@@ -31,8 +31,9 @@ import (
 //	34      4      the frame's length from the frame timer in MFP cycles
 //	               where flag bit 3 is set, patched here
 //
-// Where flag bit 3 is set, the program's data is a word a subtune, its G
-// (BINARIES.md 4.11).
+// Where flag bit 3 is set, the program's data begins with a word a subtune,
+// its G (BINARIES.md 4.11), and where flag bit 6 is set, it ends with the
+// details of each subtune (details.go).
 
 var stubMagic = []byte{'Y', 'M', 'X', 'T'}
 
@@ -281,6 +282,9 @@ type Tagged struct {
 	Rate     int
 	Flag     string
 	End      int
+	// the texts of COMM and CONV, for the details
+	Composer  string
+	Converter string
 }
 
 // Program is the program around an SNDH file, playing that many rows, or
@@ -457,6 +461,8 @@ func ReadTags(sndh []byte) (Tagged, error) {
 	clock := ""
 	rate := -1
 	flag := ""
+	composer := ""
+	converter := ""
 	at := tagsAt + 4
 	for {
 		if at < len(sndh) && sndh[at] == 0 {
@@ -523,9 +529,14 @@ func ReadTags(sndh []byte) (Tagged, error) {
 			if err != nil {
 				return Tagged{}, err
 			}
-			if name == "FLAG" {
-				said := string(sndh[at+4 : to])
+			said := string(sndh[at+4 : to])
+			switch name {
+			case "FLAG":
 				flag = said[strings.Index(said, "~")+1:]
+			case "COMM":
+				composer = said
+			case "CONV":
+				converter = said
 			}
 			at = to + 1
 		default:
@@ -540,7 +551,7 @@ func ReadTags(sndh []byte) (Tagged, error) {
 		return Tagged{}, fmt.Errorf("the SNDH file's tags have no TC or !V rate")
 	}
 	return Tagged{Subtunes: subtunes, Clock: clock, Rate: rate, Flag: flag,
-		End: at}, nil
+		End: at, Composer: composer, Converter: converter}, nil
 }
 
 // zero is where the next zero byte from there is.

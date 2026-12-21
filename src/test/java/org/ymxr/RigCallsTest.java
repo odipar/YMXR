@@ -694,9 +694,10 @@ final class RigCallsTest {
     /** Exported programs of several subtunes, run whole on the emulated
      *  68000 with the calls of TOS they make: the row limit over a change of
      *  subtune, the names of the list, the digit of a number typed, and the
-     *  release of a key down at the start; and the bar column of a program
-     *  of -perf on a table of each variant. The rig makes the check where
-     *  -only names it. */
+     *  release of a key down at the start; the bar column of a program of
+     *  -perf on a table of each variant; and the screens of the details
+     *  against a model of their text. The rig makes the check where -only
+     *  names it. */
     @Test
     void theRigRunsTheProgramsOfSeveralSubtunes() throws Exception {
         theRigRuns();
@@ -706,7 +707,9 @@ final class RigCallsTest {
                                 + " 16 names in the list")
                         && said.contains("a digit kept where a subtune ends;"
                                 + " 20 keys down at the start and released")
-                        && said.contains("the bar column of 8 programs on DTX3 to DTX6 tables"),
+                        && said.contains("the bar column of 8 programs on DTX3 to DTX6 tables")
+                        && said.contains("611 screens of the details of sets of 1 to 99"
+                                + " subtunes"),
                 () -> RIG + " -onlyprogram does not run the programs:\n" + said);
     }
 
