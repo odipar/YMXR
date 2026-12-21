@@ -22,8 +22,8 @@ import org.junit.jupiter.api.io.TempDir;
  * The WebAssembly module against the executables (doc/tools.md 20.5): the
  * sixteen tools built for WASI as ymxr.wasm, run under Node through the
  * host the module ships with ({@code wasm/ymxr-node.mjs}), write the bytes,
- * the report and the exit code the Go executables write for the same call,
- * ymxs-check those of YMXS's executable of the version go.mod requires.
+ * the report and the exit code the Go executables write for the same call.
+ * The five of YMXS are its commands at the version go.mod requires.
  *
  * <p>Skipped where go or node is off the path; bin/suite requires both.
  */
@@ -43,10 +43,8 @@ final class WasmTest {
         Assumptions.assumeTrue(onThePath("node", "--version"), "no node on the path");
         Path into = Files.createTempDirectory(scratch, "ymxr-wasm");
         build(into, List.of("go", "build", "-o", into + "/", "./cmd/..."), List.of());
-        // YMXS's ymxs-check replaces the copy ./cmd/... builds, so the
-        // module's check is read against YMXS's executable
         build(into, List.of("go", "build", "-o", into + "/",
-                "github.com/odipar/ymxs/go/cmd/ymxs-check"), List.of());
+                "github.com/odipar/ymxs/go/cases/check"), List.of());
         build(into, List.of("go", "build", "-o", into.resolve("ymxr.wasm").toString(), "./wasm"),
                 List.of("GOOS=wasip1", "GOARCH=wasm"));
         built = into;
@@ -268,11 +266,21 @@ final class WasmTest {
         assertEquals(native_.said().toLowerCase(), wasm.said().toLowerCase());
     }
 
-    /** YMXS's ymxs-check, which a page runs from the module: every dump's
-     *  structure, a structure the check warns of, and text outside the form
-     *  read as YMXS's executable reads them. */
+    /** The shared cases of ym-to-ymxs in YMXS, through the module. */
     @Test
-    void theCheckReadsTheSameAsYmxsExecutable() throws Exception {
+    void theSharedCasesPassInTheModule() throws Exception {
+        Ran check = ran(List.of(built().resolve("check").toString(), "node",
+                "wasm/ymxr-node.mjs", "ym-to-ymxs"), new byte[0]);
+        String lines = new String(check.out(), StandardCharsets.UTF_8);
+        assertEquals(0, check.exit(), lines + check.said());
+        assertTrue(lines.matches("check: \\d+ cases pass\n"), lines);
+    }
+
+    /** ymxs-check, which a page runs from the module: every dump's
+     *  structure, a structure the check warns of, and text outside the form
+     *  read as the executable reads them. */
+    @Test
+    void theCheckReadsTheSameAsTheExecutable() throws Exception {
         for (Path dump : dumps()) {
             both("ymxs-check", executable("ym-to-ymxs", Files.readAllBytes(dump), "-silent").out());
         }
@@ -311,14 +319,13 @@ final class WasmTest {
         assertEquals(0, tests.exit(), new String(tests.out(), StandardCharsets.UTF_8) + tests.said());
     }
 
-    /** Each tool's -help, from the module as from the executable; the
-     *  executable ymxs-check here is YMXS's, so the check is left out. */
+    /** Each tool's -help, from the module as from the executable. */
     @Test
     void theHelpIsTheExecutables() throws Exception {
         for (String tool : List.of("ym-to-ymxr", "ym-to-ymxs", "ymxr-bind", "ymxr-check",
                 "ymxr-layout", "ymxr-multi", "ymxr-prg", "ymxr-sndh", "ymxr-trace",
-                "ymxs-csv-to-json", "ymxs-json-to-csv", "ymxs-merge", "ymxs-to-prg",
-                "ymxs-to-sndh", "ymxs-to-ymxr")) {
+                "ymxs-check", "ymxs-csv-to-json", "ymxs-json-to-csv", "ymxs-merge",
+                "ymxs-to-prg", "ymxs-to-sndh", "ymxs-to-ymxr")) {
             assertTrue(both(tool, new byte[0], "-help").length > 0, tool + " writes its help");
         }
     }

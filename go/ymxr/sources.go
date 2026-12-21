@@ -1,10 +1,7 @@
 package ymxr
 
-// The sources a tune names, built from its effects (SPEC.md 2.2, 3.1): one
-// a distinct kind and value, numbered from 1 as first met. What the shape
-// of a source sounds is YMXS's (YMXS, SPEC.md 3.2): a SID voice is two
-// rows, its level and 0; a sync buzzer one row, its shape; a digidrum the
-// recording's levels and a closing row at mid-scale. The last row of every
+// The sources a tune names (SPEC.md 2.2, 3.1), numbered from 1. What the
+// shape of a source sounds is YMXS's (YMXS, SPEC.md 3.2). The last row of a
 // source has bit 7 set, the marker a tick ends on, which is this format's
 // and not the structure's (SPEC.md 3.2).
 
@@ -13,11 +10,6 @@ const Most = 127
 
 // Mark is bit 7 of a source's last row.
 const Mark = 0x80
-
-// Park is the level a digidrum's last row leaves its register at:
-// mid-scale, so the frame write that sets the register back does not
-// click.
-const Park = 13
 
 // The kinds a slot sounds, as the schema's effects read them (SPEC.md
 // 1.8): a SID voice is a square wave on a volume register, a digidrum a
@@ -63,79 +55,12 @@ func (s Source) Width() int {
 // Sources is the sources a tune names, in the order its rows first start
 // them.
 type Sources struct {
-	list    []Source
-	numbers map[int]int
-	drums   [][]byte
+	list []Source
 }
 
-// Passed is sources passed whole, numbered 1 upward in that order: what a
-// tune built rather than converted uses.
+// Passed is the sources of a tune, numbered 1 upward in that order.
 func Passed(passed []Source) *Sources {
-	return &Sources{list: append([]Source{}, passed...), numbers: map[int]int{}}
-}
-
-// Drums is a sources list built on a song's digidrums, as 4-bit levels:
-// the high nibble of an 8-bit sample, or the byte as it is where the
-// file has 4-bit values.
-func Drums(drums [][]byte, fourBit bool) *Sources {
-	out := &Sources{numbers: map[int]int{}, drums: make([][]byte, len(drums))}
-	for i, one := range drums {
-		out.drums[i] = make([]byte, len(one))
-		for j, level := range one {
-			if fourBit {
-				out.drums[i][j] = level & 15
-			} else {
-				out.drums[i][j] = level >> 4
-			}
-		}
-	}
-	return out
-}
-
-// Number is the number of the source a slot names, built on first use, or
-// 0 where the slot names none: a dropped kind, a digidrum the file does
-// not have, or one past the ceiling. The three counts are the caller's
-// report.
-func (s *Sources) Number(kind, given int, sinus, missing, overflow *int) int {
-	data := given & 15
-	if kind == Drum {
-		data = given & 31
-	}
-	if kind == Sinus {
-		*sinus++
-		return 0
-	}
-	if kind == Drum && data >= len(s.drums) {
-		*missing++
-		return 0
-	}
-	key := kind<<8 | data
-	if known, met := s.numbers[key]; met {
-		return known
-	}
-	if len(s.list) == Most {
-		*overflow++
-		return 0
-	}
-	s.list = append(s.list, s.build(kind, data))
-	s.numbers[key] = len(s.list)
-	return len(s.list)
-}
-
-func (s *Sources) build(kind, data int) Source {
-	switch kind {
-	case SID:
-		// The level then the silence. The row that starts the square
-		// leaves the level as it is, so the voice keeps the value the last		// row set for a timer's period, and the first tick opens the loud half.
-		return SourceOf(kind, data, []byte{byte(data), byte(Mark)}, 0)
-	case Buzzer:
-		return SourceOf(kind, data, []byte{byte(Mark | data)}, 0)
-	default:
-		rows := make([]byte, len(s.drums[data])+1)
-		copy(rows, s.drums[data])
-		rows[len(rows)-1] = byte(Mark | Park)
-		return SourceOf(kind, data, rows, len(rows))
-	}
+	return &Sources{list: append([]Source{}, passed...)}
 }
 
 // At is source number, 1 upward.

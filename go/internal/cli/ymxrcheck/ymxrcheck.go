@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/odipar/ymxs/go/tool"
+	shared "github.com/odipar/ymxs/go/ym"
 
 	"github.com/odipar/ymxr/go/check"
 	"github.com/odipar/ymxr/go/flags"
@@ -116,15 +117,23 @@ func of(data []byte, name string, reads []string) result {
 		}
 		return result{file: name, kind: tune, wrong: check.Places(file)}
 	}
-	song, err := ym.Read(data)
-	if err != nil {
-		if !ym.IsDump(data) {
-			return result{file: name, kind: neither}
+	if shared.IsArchive(data) {
+		unpacked, err := shared.Unpack(data)
+		if err != nil {
+			return result{file: name, kind: dump,
+				wrong: []string{"the archive does not unpack: " + err.Error()}}
 		}
+		data = unpacked
+	}
+	if !ym.IsDump(data) {
+		return result{file: name, kind: neither}
+	}
+	wrong, err := check.Of(data, reads)
+	if err != nil {
 		return result{file: name, kind: dump,
 			wrong: []string{"the converter fails on it: " + err.Error()}}
 	}
-	return result{file: name, kind: dump, wrong: check.Of(song, reads)}
+	return result{file: name, kind: dump, wrong: wrong}
 }
 
 // says puts one file's verdict on standard output, which the tool

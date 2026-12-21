@@ -32,6 +32,9 @@ final class FilterTest {
     /** The smallest dump under {@code ym/test}, so a run is short. */
     private static final Path DUMP = Path.of("ym/test/Circus Attractions  2.ym");
 
+    /** ym-to-ymxs, a command of YMXS (doc/tools.md 22). */
+    private static final String IMPORT = "org.ymxs.ym.Main";
+
     /** One run: what each stream carried, and the exit. */
     private record Ran(byte[] out, String err, int exit) {
     }
@@ -41,7 +44,8 @@ final class FilterTest {
     private Ran ran(String tool, byte[] in, String... args) throws Exception {
         List<String> command = new ArrayList<>(List.of(
                 ProcessHandle.current().info().command().orElse("java"),
-                "-cp", System.getProperty("java.class.path"), "org.ymxr." + tool));
+                "-cp", System.getProperty("java.class.path"),
+                tool.startsWith("org.") ? tool : "org.ymxr." + tool));
         command.addAll(List.of(args));
         Process ran = new ProcessBuilder(command).start();
         byte[][] said = new byte[2][];
@@ -67,17 +71,17 @@ final class FilterTest {
     }
 
     private byte[] structure() throws Exception {
-        return ran("YmToYmxs", Files.readAllBytes(DUMP), "-silent").out();
+        return ran(IMPORT, Files.readAllBytes(DUMP), "-silent").out();
     }
 
     @Test
     void theFileGoesOutAndTheReportGoesToStandardError() throws Exception {
-        Ran loud = ran("YmToYmxs", Files.readAllBytes(DUMP));
+        Ran loud = ran(IMPORT, Files.readAllBytes(DUMP));
         assertEquals(0, loud.exit(), () -> "the dump converts: " + loud.err());
         assertEquals('{', loud.out()[0], "the structure is JSON on standard output");
         assertTrue(loud.err().contains("ym-to-ymxs: YM5!"),
                 () -> "the report names the tool and what it read: " + loud.err());
-        Ran quiet = ran("YmToYmxs", Files.readAllBytes(DUMP), "-silent");
+        Ran quiet = ran(IMPORT, Files.readAllBytes(DUMP), "-silent");
         assertArrayEquals(loud.out(), quiet.out(), "-silent leaves standard output as it was");
         assertFalse(quiet.err().contains("ym-to-ymxs:"), () -> "-silent reports no progress: "
                 + quiet.err());
@@ -102,7 +106,7 @@ final class FilterTest {
     /** Every tool that reads one file on standard input, and the name it
      *  reports under. */
     private static final Map<String, String> FILTERS = new LinkedHashMap<>(Map.of(
-            "YmToYmxs", "ym-to-ymxs", "YmxsToYmxr", "ymxs-to-ymxr",
+            IMPORT, "ym-to-ymxs", "YmxsToYmxr", "ymxs-to-ymxr",
             "YmxsToSndh", "ymxs-to-sndh", "YmxsToPrg", "ymxs-to-prg",
             "YmToYmxr", "ym-to-ymxr", "Bind", "ymxr-bind", "Sndh", "ymxr-sndh",
             "Prg", "ymxr-prg", "Trace", "ymxr-trace"));
@@ -158,8 +162,8 @@ final class FilterTest {
     void aCallThisCannotReadExitsTwo() throws Exception {
         byte[] structure = structure();
         List<Ran> calls = List.of(
-                ran("YmToYmxs", structure, "-zz"),
-                ran("YmToYmxs", structure, "tune.ym"),
+                ran(IMPORT, structure, "-zz"),
+                ran(IMPORT, structure, "tune.ym"),
                 ran("YmxsToYmxr", structure, "-zz"),
                 ran("YmxsToYmxr", structure, "tune.ymxs"),
                 ran("YmxsToYmxr", structure, "-kx"),

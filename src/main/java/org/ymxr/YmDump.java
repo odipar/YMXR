@@ -179,10 +179,6 @@ public final class YmDump {
         long loopFrame = 0;
         if (trailing > 0) {
             loopFrame = u32();
-            if (loopFrame < 0 || loopFrame >= frames) {
-                throw new FormatException("YM3b repeats to frame " + loopFrame
-                        + ", and the dump has " + frames);
-            }
         }
         return new Song(format, frames, YM3_HZ, YM3_CLOCK, loopFrame, true, 1,
                 new byte[0][], "", "", "", registers);

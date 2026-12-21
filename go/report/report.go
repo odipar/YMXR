@@ -50,11 +50,7 @@ type Report struct {
 	Preempted    int
 	Sinus        int
 	MissingDrums int
-	Overflow     int
 	CutAtRepeat  int
-
-	// Most is the sources a tune names, which the overflow note reports.
-	Most int
 }
 
 // Fixed is v with places digits after the point as the Java tree's
@@ -205,10 +201,6 @@ func (r *Report) all() []string {
 	if r.MissingDrums > 0 {
 		out = append(out, Count(r.MissingDrums, "digidrum trigger", "digidrum triggers")+
 			" dropped: the file has no sample at that number")
-	}
-	if r.Overflow > 0 {
-		out = append(out, Count(r.Overflow, "effect frame", "effect frames")+
-			" dropped: a tune names at most "+Count(r.Most, "source", "sources"))
 	}
 	if r.CutAtRepeat > 0 {
 		out = append(out, Count(r.CutAtRepeat, "digidrum", "digidrums")+

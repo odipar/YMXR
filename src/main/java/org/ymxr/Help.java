@@ -7,10 +7,11 @@ import java.io.UncheckedIOException;
 import java.util.List;
 
 /**
- * The text each tool writes for {@code -help}, {@code -h} or
+ * The text each tool of YMXR writes for {@code -help}, {@code -h} or
  * {@code --help}: a file a tool, {@code go/help/<tool>.txt}, which the
  * build copies onto the class path and the Go tree embeds, so both trees
- * write the same bytes (doc/tools.md 3.8).
+ * write the same bytes (doc/tools.md 3.8). The five commands of YMXS write
+ * the texts of YMXS.
  */
 final class Help {
 

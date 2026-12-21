@@ -1,6 +1,6 @@
-// Package ym reads a YM5!/YM6! register dump into the tune data
-// structure: one row a frame, and a source for each distinct sound the
-// dump's effect slots produce.
+// Package ym reads a YM3!, YM3b, YM5! or YM6! register dump for ymxr-check:
+// its header, its frames and its effect slots. ym-to-ymxr reads a dump
+// through YMXS, so the check compares two readings of one dump.
 //
 // The dump is read as the YM format page describes it. The layout is a
 // fixed header, optional extra data, the digidrum samples, three
@@ -235,10 +235,6 @@ func (d *dump) ym3(format string) (Song, error) {
 			return Song{}, err
 		}
 		loopFrame = one
-		if loopFrame < 0 || loopFrame >= int64(frames) {
-			return Song{}, wrong("YM3b repeats to frame %d, and the dump has %d",
-				loopFrame, frames)
-		}
 	}
 	return Song{Format: format, Frames: frames, PlayerHz: ym3Hz, MasterClock: ym3Clock,
 		LoopFrame: loopFrame, Interleaved: true, Attributes: 1, Drums: [][]byte{},

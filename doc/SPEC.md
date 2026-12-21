@@ -1623,9 +1623,10 @@ values.
 
 A recording flag for effect i (0 or 1) specifies a kind, value, target
 register, select and count. The kinds are 1 (SID voice), 2 (digidrum), 3
-(sinus SID) and 4 (sync buzzer). N is the source number for that kind and
-value. Use 0 for kind 3, a digidrum outside the recording or a source
-number above 127.
+(sinus SID) and 4 (sync buzzer). Kind 3 and a digidrum outside the
+recording have no source. For another flag, N is the number of a source
+of the file with the rows and the repeat row of that kind and value: S
+where S is one, else the first, and 0 where the file has none.
 
 A digidrum plays once. For a start at row r, let J be the source length in
 rows, D the divisor for the flag's select, C the count and H the frame
@@ -1658,10 +1659,10 @@ v + 3. For R13 compare write presence and value.
 | Unset padding row N writes Rn (0 to 12) | `N: a row that sets no column wrote Rn` |
 | Unset padding row N writes R13 | `N: a row that sets no column wrote R13` |
 | A SID flag on Rt, effect 1 - i playing a drum on Rt and S ≠ 0 | `F: effect i runs source S under a drum on its voice` |
-| Otherwise N ≠ 0 and S = 0 | `F: effect i runs no source where the dump flags kind K` |
-| Otherwise N and S nonzero with different source, target, select or count | `F: effect i runs source S (kind K value V) on Rt at P/C, not source N (kind K2 value V2) on Rt2 at P2/C2` |
-| Drum flag with N and S nonzero but no start on i | `F: the drum is not started` |
-| Absent flag or N = 0, with S ≠ 0 outside an active drum interval | `F: effect i runs source S where the dump flags no effect` |
+| Otherwise a flag with a source and S = 0 | `F: effect i runs no source where the dump flags kind K` |
+| Otherwise a flag with a source, S nonzero and a different source, target, select or count | `F: effect i runs source S (kind K value V) on Rt at P/C, not source N (kind K2 value V2) on Rt2 at P2/C2` |
+| Drum flag with a source, S nonzero but no start on i | `F: the drum is not started` |
+| Absent flag or a flag without a source, with S ≠ 0 outside an active drum interval | `F: effect i runs source S where the dump flags no effect` |
 | A row writes V to R8, R9 or R10 under an effect (rule 1) | `F: Rn's column is set to V while an effect runs on it` |
 | Uncontrolled Rn (0 to 12), model V ≠ expected W | `F: Rn is V, not W` |
 | R13 write differs in presence or value | `F: R13 written V, the dump writes W`, with `not written` for a row that leaves R13 and `does not write` for a frame that leaves it |

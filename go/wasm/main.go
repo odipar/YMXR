@@ -1,4 +1,4 @@
-// Command wasm is the sixteen tools, four of them YMXS's, in one program,
+// Command wasm is the sixteen tools, five of them YMXS's, in one program,
 // for WebAssembly: its first argument names the tool, and the arguments
 // after it are that tool's. Built with GOOS=wasip1 GOARCH=wasm it is
 // ymxr.wasm, a WASI command module that reads standard input, writes
@@ -14,8 +14,13 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/odipar/ymxs/go/cli/ymtoymxs"
+	"github.com/odipar/ymxs/go/cli/ymxscheck"
+	"github.com/odipar/ymxs/go/cli/ymxscsvtojson"
+	"github.com/odipar/ymxs/go/cli/ymxsjsontocsv"
+	"github.com/odipar/ymxs/go/cli/ymxsmerge"
+
 	"github.com/odipar/ymxr/go/internal/cli/ymtoymxr"
-	"github.com/odipar/ymxr/go/internal/cli/ymtoymxs"
 	"github.com/odipar/ymxr/go/internal/cli/ymxrbind"
 	"github.com/odipar/ymxr/go/internal/cli/ymxrcheck"
 	"github.com/odipar/ymxr/go/internal/cli/ymxrlayout"
@@ -23,16 +28,12 @@ import (
 	"github.com/odipar/ymxr/go/internal/cli/ymxrprg"
 	"github.com/odipar/ymxr/go/internal/cli/ymxrsndh"
 	"github.com/odipar/ymxr/go/internal/cli/ymxrtrace"
-	"github.com/odipar/ymxr/go/internal/cli/ymxscheck"
-	"github.com/odipar/ymxr/go/internal/cli/ymxscsvtojson"
-	"github.com/odipar/ymxr/go/internal/cli/ymxsjsontocsv"
-	"github.com/odipar/ymxr/go/internal/cli/ymxsmerge"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoprg"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstosndh"
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoymxr"
 )
 
-// tools is each tool by its name: the twelve of YMXR, and YMXS's four, of
+// tools is each tool by its name: the eleven of YMXR, and YMXS's five, of
 // which a page runs ymxs-check to check a structure before writing a file
 // of it.
 var tools = map[string]func(){

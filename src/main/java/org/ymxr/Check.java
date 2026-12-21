@@ -32,23 +32,26 @@ final class Check {
 
     /** What is wrong with the dump's conversion at the tool's defaults, or
      *  an empty list where every frame replays to the dump. */
-    static List<String> of(YmDump.Song song) {
-        return of(song, List.of());
+    static List<String> of(byte[] dump) {
+        return of(dump, List.of());
     }
 
     /**
      * What is wrong with the dump's conversion at the tool's flags, or
      * an empty list where every frame replays to the dump: the tune's rows are
      * stepped through one pass and the loop once, as the kit's record runs
-     * (SPEC.md 7), each row checked against its frame of the dump.
+     * (SPEC.md 7), each row checked against its frame of the dump. The
+     * converter reads the dump through YMXS, and the frames, slots and
+     * sources it is checked against are read here ({@link YmDump},
+     * {@link Effects}, {@link Sounds}).
      */
-    static List<String> of(YmDump.Song song, List<String> flags) {
+    static List<String> of(byte[] dumped, List<String> flags) {
         List<String> wrong = new ArrayList<>();
-        Report report = new Report();
-        YmToYmxr.Converted converted = YmToYmxr.convert(song, flags, report);
+        YmToYmxr.Converted converted = YmToYmxr.convert(dumped, flags, new Report());
+        YmDump.Song song = YmDump.read(dumped);
+        Sounds sounds = new Sounds(song);
         Sources sources = converted.sources();
         Tune.Written written = converted.written();
-        int repeat = converted.repeat();
         TuneFile tune = TuneFile.read(written.file());
         if (tune.frameRate() != song.playerHz()) {
             wrong.add("the frame rate is " + tune.frameRate() + ", not " + song.playerHz());
@@ -123,27 +126,27 @@ final class Check {
                 // effect runs a drum on this slot's voice, the SID the dump
                 // flags runs no source.
                 Replay.Effect o = model.effect[1 - i];
-                boolean preempted = slot.on() && slot.kind() == Effects.SID && o.source() != 0
-                        && sources.get(o.source()).kind() == Effects.DRUM
+                boolean preempted = slot.kind() == Effects.SID && o.source() != 0
+                        && Sounds.kind(tune.sources().get(o.source() - 1)) == Effects.DRUM
                         && o.target() == slot.target();
+                Sources.Source flagged = sounds.of(slot);
                 if (preempted) {
                     if (e.source() != 0) {
                         wrong.add(f + ": effect " + i + " runs source " + e.source()
                                 + " under a drum on its voice");
                     }
-                } else if (slot.on() && sources.number(slot, new Report()) != 0) {
-                    int number = sources.number(slot, new Report());
+                } else if (flagged != null) {
                     if (e.source() == 0) {
                         wrong.add(f + ": effect " + i + " runs no source where the dump flags kind "
                                 + slot.kind());
                     } else {
-                        Sources.Source s = sources.get(e.source());
+                        int number = number(tune.sources(), flagged, e.source());
                         if (e.source() != number || e.target() != slot.target()
                                 || e.select() != slot.select() || e.count() != slot.count()) {
-                            Sources.Source flagged = sources.get(number);
+                            Table s = tune.sources().get(e.source() - 1);
                             wrong.add(f + ": effect " + i + " runs source " + e.source()
-                                    + " (kind " + s.kind() + " value " + s.data() + ") on R"
-                                    + e.target() + " at " + e.select() + "/" + e.count()
+                                    + " (kind " + Sounds.kind(s) + " value " + sounds.value(s)
+                                    + ") on R" + e.target() + " at " + e.select() + "/" + e.count()
                                     + ", not source " + number + " (kind " + flagged.kind()
                                     + " value " + flagged.data() + ") on R" + slot.target()
                                     + " at " + slot.select() + "/" + slot.count());
@@ -152,13 +155,13 @@ final class Check {
                             if (!e.started()) {
                                 wrong.add(f + ": the drum is not started");
                             }
-                            drumEnd[i] = r + Columns.duration(s.rows(), slot.select(),
+                            drumEnd[i] = r + Columns.duration(
+                                    tune.sources().get(e.source() - 1).rows(), slot.select(),
                                     slot.count(), song.playerHz());
                         }
                     }
                 } else if (e.source() != 0) {
-                    Sources.Source s = sources.get(e.source());
-                    boolean drum = s.kind() == Effects.DRUM;
+                    boolean drum = Sounds.kind(tune.sources().get(e.source() - 1)) == Effects.DRUM;
                     if (!drum || r >= drumEnd[i]) {
                         wrong.add(f + ": effect " + i + " runs source " + e.source()
                                 + " where the dump flags no effect");
@@ -166,7 +169,7 @@ final class Check {
                 }
                 if (e.source() != 0 && e.target() < 13) {
                     owned |= 1 << e.target();
-                    if (sources.get(e.source()).kind() == Effects.DRUM) {
+                    if (Sounds.kind(tune.sources().get(e.source() - 1)) == Effects.DRUM) {
                         mixer |= 0x09 << (e.target() - 8);
                     }
                 }
@@ -192,6 +195,21 @@ final class Check {
             }
         }
         return wrong;
+    }
+
+    /** The number of the file's source with the rows of {@code sound}: the
+     *  running one where it has them, else the first, and 0 where the file
+     *  has none. */
+    private static int number(List<Table> sources, Sources.Source sound, int running) {
+        if (Sounds.same(sources.get(running - 1), sound)) {
+            return running;
+        }
+        for (int i = 0; i < sources.size(); i++) {
+            if (Sounds.same(sources.get(i), sound)) {
+                return i + 1;
+            }
+        }
+        return 0;
     }
 
     /** What a file is to the tool: a dump, a tune file, or neither. */
@@ -311,7 +329,7 @@ final class Check {
             return new Result(path, Kind.NEITHER, List.of());
         }
         try {
-            return new Result(path, Kind.DUMP, of(YmDump.read(data), flags));
+            return new Result(path, Kind.DUMP, of(data, flags));
         } catch (RuntimeException failed) {
             return new Result(path, Kind.DUMP, List.of("the converter fails on it: "
                     + failed.getMessage()));

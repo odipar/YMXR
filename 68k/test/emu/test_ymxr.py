@@ -3365,8 +3365,8 @@ def cut_cases():
     def recut(first, last):
         return ("recut", first, last)
     cases = [
-        ("a cut past row 0 that excludes the repeat row, its place reset, one after a"
-         " recut to the whole table, and one of a source of one row under cut 0",
+        ("place resets for a cut starting after row 0 that excludes the repeat row,"
+         " after a recut to the whole table and for a one-row source under cut 0",
          [loop, held],
          {"A": {0: start(1, (3, 6)), 5: ("retune", 200, 200, 0, 1), 7: recut(1, 5),
                 11: ("retune", 200, 200, 0, 1), 14: recut(0, 7),

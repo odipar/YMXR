@@ -28,8 +28,9 @@ flags:
   -capT       under -dtx4 and -dtx5, T tokens at most a refill of P rows
               reads; no cap by default, and ignored under -dtx3 and
               -dtx6
-  -rRR        repeat to row RR; the dump's loop frame by default
-  -r          play once
+  -rRR        repeat to row RR, counted from 0; the dump's loop frame by
+              default, or 0 if that is past the last row
+  -r          play once; a call has one of -rRR and -r at most
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

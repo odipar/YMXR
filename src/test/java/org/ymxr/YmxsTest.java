@@ -63,9 +63,8 @@ final class YmxsTest {
 
     /** The same dump through the structure and its JSON form. */
     private static byte[] throughTheForm(Path dump) throws IOException {
-        YmDump.Song song = YmDump.read(Files.readAllBytes(dump));
-        int repeat = (int) Math.min(song.loopFrame(), song.frames());
-        org.ymxs.YMXS.Tune tune = Ym.read(song, new Sources(song), repeat, new Report());
+        org.ymxs.YMXS.Tune tune = org.ymxs.ym.Read.of(
+                org.ymxs.ym.Dump.read(Files.readAllBytes(dump)), "ym-to-ymxs");
         org.ymxs.YMXS.Tune back = Text.read(Text.write(org.ymxs.Tunes.multi(tune))).tunes()
                 .get(0);
         Schema.Made made = Schema.of(Padding.toUnit(back, YmToYmxr.UNIT, new Report()).tune());
@@ -88,8 +87,8 @@ final class YmxsTest {
     void theFormReadsBackAsTheStructureItWas() throws IOException {
         Path dump = dumps().stream().filter(at -> at.toString().contains("Turrican - world"))
                 .findFirst().orElseThrow();
-        YmDump.Song song = YmDump.read(Files.readAllBytes(dump));
-        org.ymxs.YMXS.Tune tune = Ym.read(song, new Sources(song), (int) song.loopFrame(), new Report());
+        org.ymxs.YMXS.Tune tune = org.ymxs.ym.Read.of(
+                org.ymxs.ym.Dump.read(Files.readAllBytes(dump)), "ym-to-ymxs");
         org.ymxs.YMXS.Tune back = Text.read(Text.write(org.ymxs.Tunes.multi(tune))).tunes()
                 .get(0);
         assertEquals(org.ymxs.Tunes.rows(tune).size(), org.ymxs.Tunes.rows(back).size(), "the rows");

@@ -666,8 +666,8 @@ final class ConformanceTest {
             if (f.built() != null) {
                 continue;
             }
-            YmDump.Song song = YmDump.read(Files.readAllBytes(Path.of("ym", "test", f.dump())));
-            List<String> wrong = Check.of(song, f.options());
+            List<String> wrong = Check.of(Files.readAllBytes(Path.of("ym", "test", f.dump())),
+                    f.options());
             assertTrue(wrong.isEmpty(), () -> f.name() + ":\n" + String.join("\n", wrong));
         }
     }

@@ -53,7 +53,6 @@ final class Report {
 
     int sinus;
     int missingDrums;
-    int overflow;
     int cutAtRepeat;
 
     /** A report that prints no line. */
@@ -147,10 +146,6 @@ final class Report {
         if (missingDrums > 0) {
             out.add(count(missingDrums, "digidrum trigger", "digidrum triggers")
                     + " dropped: the file has no sample at that number");
-        }
-        if (overflow > 0) {
-            out.add(count(overflow, "effect frame", "effect frames")
-                    + " dropped: a tune names at most " + count(Sources.MOST, "source", "sources"));
         }
         if (cutAtRepeat > 0) {
             out.add(count(cutAtRepeat, "digidrum", "digidrums")
