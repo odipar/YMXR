@@ -12,6 +12,8 @@ flags:
   -restore[G] restore each implicit timer at a Stop followed by G frames
               or more before its effect runs again, and claim it again
               before the next run; G is 50 where absent
+  -host       a host tune, which a host loads for a player of
+              ymxr-sndh -host (BINARIES.md 7)
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

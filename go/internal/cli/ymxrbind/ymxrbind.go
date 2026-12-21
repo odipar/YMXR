@@ -18,10 +18,12 @@ import (
 
 func Main() {
 	help.Of("ymxr-bind", os.Args[1:])
-	// -silent, -help and the two fills are its flags: any other argument is
-	// a wrong call
-	t, args := tool.Of("ymxr-bind", os.Args[1:], flags.Fills...)
-	flags.Only(t, args, flags.Fills)
+	// -silent, -help, -host and the two fills are its flags: any other
+	// argument is a wrong call
+	t, args := tool.Of("ymxr-bind", os.Args[1:],
+		append(append([]string(nil), flags.Fills...), flags.Host...)...)
+	flags.Only(t, args, flags.Fills, flags.Host)
+	host := flags.HostOf(t, args)
 	fill := flags.FillOf(t, args)
 	said := report.Of(t.Reports())
 	tune := t.Bytes()
@@ -30,11 +32,19 @@ func Main() {
 			" one tune: ymxr-sndh reads a multi file")
 	}
 	read(said, tune)
-	bound, err := sndh.BoundFilled(tune, fill)
+	bind := sndh.BoundFilled
+	if host {
+		bind = sndh.HostTune
+	}
+	bound, err := bind(tune, fill)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
-	bound_(said, tune, bound)
+	if host {
+		loaded(said, tune, bound)
+	} else {
+		bound_(said, tune, bound)
+	}
 	t.Report(report.Count(len(bound), "byte", "bytes"))
 	t.WriteBytes(bound)
 }
@@ -106,6 +116,36 @@ func bound_(said *report.Report, tune, bound []byte) {
 		", which the host finds the workspace for")
 	said.Row("in all", fmt.Sprintf("%s, %d over the tune file",
 		report.Count(len(bound), "byte", "bytes"), len(bound)-len(tune)))
+}
+
+// loaded is the parts of a host tune, and what its player needs of a host.
+func loaded(said *report.Report, tune, host []byte) {
+	if !said.Says() {
+		return
+	}
+	near := ymxr.GetLong(host, sndh.HostNearAt)
+	table := ymxr.GetLong(host, sndh.HostTuneTableAt)
+	block := ymxr.GetLong(host, sndh.HostTransformationsAt)
+	ends := len(host)
+	if block > 0 {
+		ends = block
+	}
+	said.Say("bound: a host tune, without the reader")
+	said.Row("the reader it needs", fmt.Sprintf("DTX%d at unit %d, a period of %s",
+		host[sndh.HostVariantAt], host[sndh.HostUnitAt],
+		report.Count(ymxr.GetWord(host, sndh.HostPeriodAt), "row", "rows")))
+	said.Row("the near part", fmt.Sprintf("at %d, %s", sndh.HostHead,
+		report.Count(near, "byte", "bytes")))
+	said.Row("the packed table", fmt.Sprintf("at %d, %s", table,
+		report.Count(ends-table, "byte", "bytes")))
+	if block > 0 {
+		said.Row("the transformations", fmt.Sprintf("at %d, %s", block,
+			report.Count(len(host)-block, "byte", "bytes")))
+	}
+	said.Row("the state block", report.Count(ymxr.GetLong(host, sndh.HostHead+sndh.StateAt),
+		"byte", "bytes")+", which the host finds the workspace for")
+	said.Row("in all", fmt.Sprintf("%s, %d over the tune file",
+		report.Count(len(host), "byte", "bytes"), len(host)-len(tune)))
 }
 
 // effects is the effects of a byte, bit i for effect i, as a list in words.

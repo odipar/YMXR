@@ -84,9 +84,9 @@ files or one file on standard input.
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
 | `ymxr-trace` | Tune | Record (SPEC.md 7) | `-rROWS` |
 | `ymxr-layout` | Multi, bound tune, SNDH or program | Record (BINARIES.md 6) | - |
-| `ymxr-bind` | Tune | Bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
+| `ymxr-bind` | Tune | Bound tune (BINARIES.md 1), host tune (BINARIES.md 7) | `-lazy`, `-restore[G]`, `-host` |
 | `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT` |
-| `ymxr-sndh` | Tunes or multis | SNDH | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
+| `ymxr-sndh` | Tunes or multis | SNDH, host player (BINARIES.md 7) | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried`, `-host` |
 | `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, `-perf`, plus `ymxr-sndh` for tunes and multis |
 | `ymxs-check` | Structure | Original text (YMXS tools.md 6) | - |
 | `ymxs-merge` | Successive structures | Combined structure (YMXS tools.md 8) | - |
@@ -140,6 +140,7 @@ YMXS diagnostics for its five tools (22).
 |---|---|---|
 | Except `ymxr-check` (8.4) and YMXS tools (22) | Unknown flag | `not a flag of the tool: X` |
 | `ymxr-sndh` | X begins `-copies`, `-cap` or `-period` | `not a flag of the tool: X; a tune file is packed already` |
+| `ymxr-sndh -host` | X begins `-t`, `-c`, `-w` or `-vbl` and is neither `-callbacks` nor `-carried` | `a host player has no tag block: -host leaves out X` |
 | `-kK`, `-mN`, `-capT`, `-periodQ` | Invalid decimal integer | `not a number: X` |
 | `-copies[S]` | Invalid decimal number | `not a number: X` |
 | `-dtx` prefix | Other than `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6` | `not a flag of the tool: X` |
@@ -702,6 +703,17 @@ The summary is `ymxr-bind: B bytes`.
 For a multi file, exit 1 with `this is a multi file of several tunes,
 and a bound tune is one tune: ymxr-sndh reads a multi file`.
 
+**10.4 `-host`** writes a host tune (BINARIES.md 7.2) in place of the
+bound tune. Under `bound: a host tune, without the reader`, print the
+rows below, then those of the state block and the size.
+
+| Row | Value |
+|---|---|
+| `the reader it needs` | `DTXV at unit K, a period of P rows` |
+| `the near part` | `at A, B bytes` |
+| `the packed table` | `at A, B bytes` |
+| `the transformations` | `at A, T of B bytes` |
+
 ---
 
 ## 11. ymxr-multi
@@ -906,6 +918,26 @@ multiple subtunes insert `tune N: ` before `the`. Number frames from
 0. Use `frame F` or `frames F1, F2 and F3`. Above five, list the first
 five and append `and N more`. Warnings survive `-silent` and leave
 the file and exit code unchanged.
+
+**12.7 `-host`** writes a host player (BINARIES.md 7.1) for the tunes
+named, linked for them unless `-carried` is present. Pass the flags of
+the core and of the claims. Write each tune with `ymxr-bind -host` and
+the same claim flags. Run `ymxr-sndh` without `-host` for the warnings
+of 12.5 and 12.6.
+
+The errors are those of 12.2 for a tune and for the core, and these,
+each exit 1:
+
+| condition | line |
+|---|---|
+| zero tune files | `no tune files: a host player is linked for one tune at least` |
+| tune N fails to read | `tune N: <message>` |
+| tables of two variants or units | `a host player has one reader, of DTXV at unit K here, and tune N is DTXV at unit K: pack each tune with the same -dtx and -k` |
+| forced `-pcrel` exceeds reach | `the room of the tunes ends B bytes past the core's first handler, and a tick that reads a row through the program counter reaches 32767` |
+
+Report the core, the page area where there is one, the room, the reader
+and the workspace, under `a host player for N tunes`. The summary is
+`ymxr-sndh: B bytes, for N tunes`.
 
 ---
 
@@ -1455,6 +1487,15 @@ the effect. Restore all four on the next frame. Write each at most
 once per call. Other chip and MFP writes must match. The example
 writes neither device. Check slot equates against the core. Report
 pre-play cycles when idle, during the effect and on restoration.
+
+### Host player
+
+`loaded_tunes.py` loads one host player and the conformance kit's tunes
+one after another at five addresses (BINARIES.md 7). It compares the
+chip writes of 24 frames of each, ticks included, with those of the
+tune's SNDH file on the full core. Pass the flags of `ymxr-sndh`, tune
+files, or `-framesN`. It drives a player without `-callbacks` and
+`-buffered` through [the example host](../68k/examples/game.S).
 
 ### Raster monitor measurements
 

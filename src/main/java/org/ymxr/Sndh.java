@@ -451,15 +451,11 @@ final class Sndh {
             Table table = tune.table();
             frames[i] = table.repeat() < table.rows() ? 0 : table.rows();
             claimed |= claims(tune.effects());
-            defers |= (tune.effects() & Columns.DEFERS) != 0;
-            // the core with the lookup reads cuts and copy from frame too
-            maps |= (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
+            defers |= defers(tune);
+            maps |= maps(tune);
         }
-        if (options.buffered()) {
-            if (options.lean()) {
-                throw new IllegalArgumentException("-buffered is built without the lean"
-                        + " ticks: -lean names another core");
-            }
+        if (options.buffered() && options.lean()) {
+            throw new IllegalArgumentException(BUFFERED_LEAN);
         }
         checkVbl(options.asked(), n, rates[0], mixed);
         if (n > 1 && (mixed || rates[0] != 50)) {
@@ -527,6 +523,36 @@ final class Sndh {
                         + " row through the program counter reaches " + PCREL_REACH);
             }
         }
+        checkArea(core, set);
+        int workspace = Tune.align(Tune.getWord(core, CORE_FIXED_AT) + state) + WORK_ROUNDING;
+        byte[] clock = mixed ? Binaries.carried(Binaries.CLOCK.name()) : new byte[0];
+        if (mixed) {
+            Tune.putWord(clock, CLOCK_RATE_AT, rate);
+        }
+        return combine(core, set, tags, workspace, clock);
+    }
+
+    /** The message of a call that asks for the ring and the lean ticks. */
+    static final String BUFFERED_LEAN = "-buffered is built without the lean"
+            + " ticks: -lean names another core";
+
+    /** Whether the tune needs the core with the deferred start. */
+    static boolean defers(TuneFile tune) {
+        return (tune.effects() & Columns.DEFERS) != 0;
+    }
+
+    /** Whether the tune needs the core with the lookup, which reads cuts
+     *  and copy from frame too. */
+    static boolean maps(TuneFile tune) {
+        return (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
+    }
+
+    /** Whether the page area of the set fits the reach of a page read.
+     *
+     *  @throws IllegalArgumentException where a subtune's fallback pages
+     *      end past it
+     */
+    static void checkArea(byte[] core, Bound.Set set) {
         if (area(core, set) < 0) {
             int handlers = Tune.getWord(core, CORE_HANDLERS_AT);
             int least = 0;
@@ -540,12 +566,6 @@ final class Sndh {
                     + " handler, at " + handlers + ", and a tick's page read reaches "
                     + PAGE_REACH);
         }
-        int workspace = Tune.align(Tune.getWord(core, CORE_FIXED_AT) + state) + WORK_ROUNDING;
-        byte[] clock = mixed ? Binaries.carried(Binaries.CLOCK.name()) : new byte[0];
-        if (mixed) {
-            Tune.putWord(clock, CLOCK_RATE_AT, rate);
-        }
-        return combine(core, set, tags, workspace, clock);
     }
 
     private static final int CLOCK_MAGIC = 0x594D5843; // YMXC
@@ -590,7 +610,7 @@ final class Sndh {
 
     /** The core the switches select, linked for the blocks the set needs
      *  unless the caller selects the carried core (doc/LINKER.md). */
-    private static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
+    static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
                                  List<TuneFile> tunes) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
                 defers, maps, options.callbacks(), options.buffered());
@@ -1119,17 +1139,27 @@ final class Sndh {
      * {@code -restoreG} restores it at each Stop followed by G frames or
      * more before its effect runs again, 50 where G is absent; the player
      * restores the host's settings of each such timer at stop
-     * (doc/claims.md 4.3).
+     * (doc/claims.md 4.3). {@code -host} writes a host player in place of
+     * the SNDH file ({@link Host}).
      */
     public static void main(String[] args) {
         Help.of("ymxr-sndh", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        Tool tool = Tool.of("ymxr-sndh", flags, read(read(Ymxs.TAGS, LINKS), FILLS));
+        Tool tool = Tool.of("ymxr-sndh", flags,
+                read(read(read(Ymxs.TAGS, LINKS), FILLS), Host.FLAG));
         List<String> files = Ymxs.files(flags);
-        Ymxs.only(tool, flags, Ymxs.TAGS, LINKS, FILLS);
+        Ymxs.only(tool, flags, Ymxs.TAGS, LINKS, FILLS, Host.FLAG);
+        boolean host = Host.asked(tool, flags);
         Call call = call(tool, flags);
         Report report = new Report(tool.reports());
         Tunes read = files.isEmpty() ? tunes(tool, tool.bytes()) : tunes(tool, files);
+        if (host) {
+            byte[] player = Host.made(tool, call, read.tunes(), report);
+            tool.report(Report.count(player.length, "byte", "bytes") + ", for "
+                    + Report.count(read.tunes().size(), "tune", "tunes"));
+            Out.write(tool, player);
+            return;
+        }
         byte[] sndh = linked(tool, call, read, report);
         Ticked.print("ymxr-sndh", Ticked.warnings(sndh, null));
         tool.report(Report.count(sndh.length, "byte", "bytes") + ", "

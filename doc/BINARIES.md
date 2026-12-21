@@ -10,6 +10,8 @@ Use [section 6](#6-what-a-reader-reports) to inspect a file.
 | [SNDH core](#2-the-sndh-core) | Player and host interface |
 | [SNDH file](#3-the-sndh-file) | Tags, core and subtune data |
 | [TOS program](#4-the-program-stub) | Program stub followed by SNDH |
+| [Host player](#7-the-host-player-and-the-host-tune) | One player for tunes a host loads, as in a game |
+| [Host tune](#7-the-host-player-and-the-host-tune) | One tune for a host player |
 
 **Conventions.** Ranges are inclusive. Use big-endian words (two
 bytes) and longs (four). `$` marks hex. Offsets count bytes from
@@ -1406,3 +1408,101 @@ Report offsets from the program start (6.1), including `to`, `at`,
 `state`, `subtunetable`, `work`, `pages` when nonzero, `tunes`, `image`,
 `transformations` and `cuts`. Keep `table` image-relative. Use SNDH
 offsets when reading tags under 4.5.
+
+---
+
+## 7. The host player and the host tune
+
+Use these two files where a program loads its tunes itself, as a game
+does. The program has one player, and passes the address of a tune to
+init.
+
+    ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN
+    ymxr-bind -host < a.ymxr > A.YMT
+    ymxr-bind -host < b.ymxr > B.YMT
+
+[`68k/examples/game.S`](../68k/examples/game.S) is the host's side: a
+start, a frame and a stop.
+
+**7.1 The host player.** Load it at an even address and call it in
+supervisor mode. Offsets count from its first byte.
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 4 | `bra.w` to init (7.3) |
+| 4 | 4 | `bra.w` to exit (2.8) |
+| 8 | 4 | `bra.w` to play (2.9) |
+| 12 | 4 | `YMXH` |
+| 16 | 2 | 1, the version |
+| 18 | 2 | Core offset |
+| 20 | 4 | Workspace bytes for the largest tune named |
+| 24 | 4 | Room offset, on a long |
+| 28 | 4 | Room bytes, 0 where ticks read rows at absolute addresses |
+| 32 | 4 | DTX reader offset |
+| 36 | 6 | Subtune table of the core (2.5), one tune |
+| 256 | Variable | SNDH core (2), page area (5.6), room, DTX reader |
+
+The *room* is the memory init copies a tune's near part to (7.2). The
+reader is a DTX image without a table. It reads the table of every tune.
+
+**7.2 The host tune.** Load it at an even address. Offsets count from
+its first byte.
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 4 | `YMXT` |
+| 4 | 2 | 1, the version |
+| 6 | 1 | DTX variant of the table, 3 to 6 |
+| 7 | 1 | Unit of the table |
+| 8 | 2 | Period of the table's reader (DTX, abi.md 1) |
+| 10 | 2 | 0 |
+| 12 | 4 | N, the near part's bytes, a multiple of 4 |
+| 16 | 4 | Packed table offset, on a long |
+| 20 | 4 | Transformation block offset, on a long, or 0 |
+| 24 | N | Near part |
+| 24 + N | Variable | Packed table, then the transformation block |
+
+The *near part* is a bound tune (1.1) as far as its image: header,
+source index, claims, cuts and sources. Init writes its offsets at 16,
+20 and 24. The tune's frame rate is therefore the word at 30, and its
+state block bytes the long at 36.
+
+**7.3 Init.** Pass the tune in `a5`, a workspace on a long in `a6`, and
+`YMXR` ($594D5852) in both `d1.l` and `d2.l`. Callback cores read `a0`
+to `a3` and buffered cores `a4` (2.7). Return 0 in `d0.l` where the tune
+plays and -1 otherwise, with the advance in `a0` on a buffered core.
+Preserve every other register.
+
+1. Without the two signatures return -1.
+2. Exit the tune that plays (2.8).
+3. Return -1 unless bytes 0 to 5 are those of 7.2, and bytes 6 and 7 are
+   the variant and the unit of the reader.
+4. Write the period to the reader's format block.
+5. If N is at most the room's bytes, copy the near part to the room.
+   Otherwise use it in the host tune.
+6. Write the offsets of the reader, the table and the transformation
+   block to the near part, and those of the near part and the workspace
+   to the core.
+7. Call the core's init with subtune 1 (2.7). Return -1 where it does.
+
+**7.4 Tunes for one player.** Name each tune of the game when making the
+player. The tool selects from them the core's switches (2.1), the blocks
+a link keeps, the page area, the room and the workspace.
+
+| Requirement | Where it differs |
+|---|---|
+| One `-dtx` option and one unit for all | The tool reports an error, and init returns -1 (step 3). |
+| Fixed bytes (2.2) plus the state block within the workspace | Init writes past the workspace. |
+| Near part within the room | Ticks read the host tune. Beyond their reach (5.5) init returns -1. |
+| Every feature in the named tunes, or `-carried` | Undefined: a link leaves out unused blocks. |
+
+**7.5 Memory.** The player reads the packed table and the transformation
+block in the host tune while it plays. Keep them unchanged until exit or
+the next init. To load without a pause, use two buffers: load into one
+while the other plays.
+
+**7.6 Tick cost.** Ticks read each row relative to the program counter
+and save 12 cycles (5.5), at any distance between player and tune: the
+sources are in the room. Where the room would end beyond 32,767 bytes
+from the first handler, the tool selects absolute reads and leaves the
+room out.

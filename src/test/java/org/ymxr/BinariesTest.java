@@ -174,7 +174,8 @@ final class BinariesTest {
         }
         assertEquals(64, named.size(), "the sixty-four settings are sixty-four binaries: "
                 + named);
-        assertEquals(99, Binaries.all().size(), "the ninety-six cores, the stubs and the clock");
+        assertEquals(100, Binaries.all().size(),
+                "the ninety-six cores, the stubs, the clock and the host's front");
         List<String> order = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
             order.add(binary.name());
@@ -336,7 +337,8 @@ final class BinariesTest {
                 .replace("Core,", "\"" + Binaries.CORE.name() + "\",")
                 .replace("MixedStub,", "\"" + Binaries.MIXED_STUB.name() + "\",")
                 .replace("Stub,", "\"" + Binaries.STUB.name() + "\",")
-                .replace("Clock,", "\"" + Binaries.CLOCK.name() + "\",");
+                .replace("Clock,", "\"" + Binaries.CLOCK.name() + "\",")
+                .replace("Host,", "\"" + Binaries.HOST.name() + "\",");
         List<String> order = new ArrayList<>();
         Matcher one = Pattern.compile("\"(YMXR_[A-Za-z0-9_-]*\\.bin)\"").matcher(all);
         while (one.find()) {

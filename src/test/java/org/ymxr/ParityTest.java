@@ -954,6 +954,53 @@ final class ParityTest {
                 "ymxs-to-sndh writes the core ymxr-sndh writes");
     }
 
+    /**
+     * The host player and the host tunes (BINARIES.md 7) are the same in
+     * both trees, with their reports: each tune of the kit, a player for
+     * the kit on each core the switches of the ticks select, and each
+     * error of the flag.
+     */
+    @Test
+    void aHostPlayerAndItsTunesAreTheSameInBothTrees() throws Exception {
+        List<String> kit;
+        try (Stream<Path> at = Files.list(Path.of("doc/conformance/tunes"))) {
+            kit = at.map(Path::toString).filter(one -> one.endsWith(".ymxr")
+                    && !one.endsWith("wrong-version.ymxr")).sorted().toList();
+        }
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/voices.ymxr"));
+        List<Callable<Void>> calls = new ArrayList<>();
+        for (String one : kit) {
+            calls.add(() -> {
+                assertTrue(Host.tune(both("ymxr-bind", Files.readAllBytes(Path.of(one)),
+                        "-host")));
+                return null;
+            });
+        }
+        same("ymxr-bind", tune, "-host", "-lazy", "-restore2");
+        for (String[] flags : new String[][] {{}, {"-abs"}, {"-pcrel"}, {"-carried"},
+                {"-lean"}, {"-raster"}, {"-callbacks"}, {"-buffered"}, {"-buffered", "-abs"},
+                {"-lazy", "-restore2"}}) {
+            List<String> argv = new ArrayList<>(List.of("-host"));
+            argv.addAll(List.of(flags));
+            argv.addAll(kit);
+            calls.add(() -> {
+                assertEquals(0, same("ymxr-sndh", new byte[0],
+                        argv.toArray(new String[0])).exit());
+                return null;
+            });
+        }
+        run(calls);
+        for (String flag : List.of("-tTitle", "-cComposer", "-wWriter", "-vbl", "-tc")) {
+            Ran wrong = same("ymxr-sndh", tune, "-host", flag);
+            assertTrue(wrong.exit() != 0 && wrong.said().contains(
+                    "a host player has no tag block: -host leaves out " + flag), wrong.said());
+        }
+        assertTrue(same("ymxr-sndh", tune, "-hostly").exit() != 0);
+        assertTrue(same("ymxr-bind", tune, "-hostly").exit() != 0);
+        assertTrue(same("ymxr-sndh", tune, "-host", "-buffered", "-lean").exit() != 0);
+        assertTrue(same("ymxr-sndh", new byte[0], "-host").exit() != 0);
+    }
+
     @Test
     void theFlagsReadTheSameInBothTrees() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));

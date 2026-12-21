@@ -1,0 +1,296 @@
+"""One host player and tunes a host loads (BINARIES.md 7), under emulation.
+
+Usage: loaded_tunes.py [-framesN] [flag ...] [tune.ymxr ...]
+
+The conformance kit's tunes by default. ymxr-sndh -host writes one player
+for them, with the flags named, and ymxr-bind -host a host tune of each.
+The check loads the player once and one tune after another, each at the
+next of five addresses, and compares the chip writes of its frames, ticks
+included, with the same tune in an SNDH file on the full core. The ticks
+come at the rate of each timer, by the model of the MFP in test_ymxr.py.
+The calls go through the example host of 68k/examples/game.S, and with
+-buffered or -callbacks, whose init reads more registers, to the player's
+entries. A tick runs one instruction at a time, each translated afresh,
+since a tick of the lookup writes the operand of its next instruction
+(68k/player/lookup_ticks.S, LKEY).
+"""
+import os
+import struct
+import subprocess
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+from unicorn import (UC_ARCH_M68K, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE, UC_MODE_BIG_ENDIAN,
+                     Uc)
+from unicorn.m68k_const import (
+    UC_CPU_M68K_M68000, UC_M68K_REG_A0, UC_M68K_REG_A1, UC_M68K_REG_A2, UC_M68K_REG_A3,
+    UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6, UC_M68K_REG_A7, UC_M68K_REG_D0,
+    UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_PC, UC_M68K_REG_SR)
+
+from test_ymxr import MFP_CLOCK, TIMER, Timers, assemble
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(
+    os.path.abspath(__file__)))))
+STACK, DONE = 0xE0000, 0xF0000
+PLAYER, WORK, HEADER, RING = 0x100002, 0x600000, 0x700000, 0x700100
+GAME, VARIABLES = 0xD0000, 0xD8000
+MAGIC = 0x594D5852
+SLOTS = 8                       # slots of the ring of a buffered player
+VECTORS = [timer["vector"] for timer in TIMER]
+KEPT = (UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_A1, UC_M68K_REG_A2,
+        UC_M68K_REG_A3, UC_M68K_REG_A4, UC_M68K_REG_A5, UC_M68K_REG_A6)
+
+
+def word(data, at):
+    return struct.unpack(">H", data[at:at + 2])[0]
+
+
+def long(data, at):
+    return struct.unpack(">I", data[at:at + 4])[0]
+
+
+def tool(name, *args, data=b"", code=0):
+    run = subprocess.run([os.path.join(ROOT, "bin", name), "-silent", *args], input=data,
+                         capture_output=True)
+    assert run.returncode == code, "%s %s: %s" % (name, args, run.stderr.decode())
+    return run.stdout
+
+
+class Machine:
+    """A 68000 with 8 MB, the chip's writes in order in log."""
+
+    def __init__(self):
+        self.mu = mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
+        mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
+        for at, size in ((0, 0x800000), (0xFFFF8000, 0x1000), (0xFFFFF000, 0x1000)):
+            mu.mem_map(at, size)
+        self.log, self.mfp = [], []
+        self.timers = Timers.of_machine(self, 0)
+        self.data = {timer["data"]: i for i, timer in enumerate(TIMER)}
+        mu.hook_add(UC_HOOK_MEM_WRITE, lambda mu, access, at, size, value, data:
+                    self.log.append((at & 0xFFFF, size, value & (1 << 8 * size) - 1)),
+                    begin=0xFFFF8800, end=0xFFFF8803)
+        mu.hook_add(UC_HOOK_MEM_WRITE, self._wrote, begin=0xFFFFFA00, end=0xFFFFFA2F)
+        mu.hook_add(UC_HOOK_MEM_READ, self._reads, begin=0xFFFFFA00, end=0xFFFFFA2F)
+
+    def _wrote(self, mu, access, at, size, value, data):
+        for lane in range(size):
+            self.mfp.append((at + lane, value >> 8 * (size - 1 - lane) & 0xFF))
+
+    def _reads(self, mu, access, at, size, value, data):
+        """No tick is pending or in service at a read, since each runs to
+        its rte, and a data register is the timer's count."""
+        for one in range(at, at + size):
+            if 0xFFFFFA0B <= one <= 0xFFFFFA11:
+                mu.mem_write(one, b"\0")
+            elif one in self.data:
+                mu.mem_write(one, bytes([self.timers.counter(self.data[one]) & 0xFF]))
+
+    def byte(self, at):
+        return self.read(at, 1)[0]
+
+    def programmed(self):
+        """The MFP writes since the last, to the model of the timers."""
+        self.timers.apply(self.mfp)
+        self.mfp.clear()
+
+    def read(self, at, size):
+        return bytes(self.mu.mem_read(at, size))
+
+    def call(self, at, d0=0, a0=-1, a1=-1, a4=0, a5=0, a6=0, magic=MAGIC):
+        """One call, its registers but d0 and a0 as they were; d0 and a0."""
+        mu = self.mu
+        mu.ctl_flush_tb()
+        before = (magic, magic, 0x1234567, a1, -1, -1, a4, a5, a6)
+        for register, value in zip(KEPT, before):
+            mu.reg_write(register, value & 0xFFFFFFFF)
+        mu.reg_write(UC_M68K_REG_A0, a0 & 0xFFFFFFFF)
+        mu.reg_write(UC_M68K_REG_D0, d0)
+        mu.reg_write(UC_M68K_REG_SR, 0x2700)
+        mu.mem_write(STACK, struct.pack(">I", DONE))
+        mu.reg_write(UC_M68K_REG_A7, STACK)
+        mu.emu_start(at, DONE, count=4000000)
+        assert mu.reg_read(UC_M68K_REG_PC) == DONE, "a call that does not return"
+        assert [mu.reg_read(one) for one in KEPT] == [v & 0xFFFFFFFF for v in before], \
+            "a call left a register other than d0 and a0 changed"
+        self.programmed()
+        return mu.reg_read(UC_M68K_REG_D0), mu.reg_read(UC_M68K_REG_A0)
+
+    def tick(self, vector):
+        mu, at = self.mu, long(self.read(vector, 4), 0)
+        mu.reg_write(UC_M68K_REG_SR, 0x2700)
+        self.log.append("tick %X" % vector)
+        for _ in range(1000):
+            if self.read(at, 2) == b"\x4e\x73":
+                self.programmed()
+                return
+            mu.ctl_flush_tb()
+            mu.emu_start(at, 0, count=1)
+            at = mu.reg_read(UC_M68K_REG_PC)
+        raise AssertionError("a tick that does not reach its rte")
+
+    def frames(self, play, count, advance, tune, **registers):
+        """The chip writes of count frames of the bound tune whose header is
+        in tune, a list a frame, each frame's ticks after its play call,
+        which has those registers."""
+        out = []
+        self.timers.effects = tune[8] & 15
+        for _ in range(count):
+            if advance:
+                self.call(advance, d0=1)
+            self.log.clear()
+            self.call(play, **registers)
+            for effect in self.timers.due(MFP_CLOCK / word(tune, 6)):
+                self.tick(VECTORS[effect])
+            out.append(tuple(self.log))
+        return out
+
+    def ring(self, core, tune):
+        """The ring of a buffered core in the header a4 names, and None for
+        another core (BINARIES.md 2.12); tune is the bound tune's header."""
+        flags = word(core, 22)
+        if not flags & 128:
+            return None
+        slot = word(core, 40 if flags & 16 else 36)
+        g = 0 if not tune[8] & 15 else 506 if tune[10] & 128 else 102
+        self.mu.mem_write(HEADER, struct.pack(">IIHHIIHH", RING, slot * SLOTS, 0, 0, 0, 0, 0, g))
+        return HEADER
+
+
+def alone(file, sndh, count):
+    """The frames of a tune in its SNDH file."""
+    m = Machine()
+    m.mu.mem_write(PLAYER, sndh)
+    at = sndh.index(b"YMXS") - 12
+    core = sndh[at:]
+    tune = core[long(core, long(core, 28) + 2):]
+    ring = m.ring(core, tune)
+    _, advance = m.call(PLAYER + at, d0=1, a4=ring or 0)
+    assert m.read(PLAYER + at + word(core, 24), 1)[0] & 1, "%s: the core's init fails" % file
+    return m.frames(PLAYER + at + 8, count, advance if ring else 0, tune)
+
+
+def past_the_room(files, count):
+    """A tune whose near part is larger than the room: init uses it in the
+    host tune, so the tune plays right after the player, and init returns
+    -1 at an address past the reach of the ticks. The player is the full
+    core for the tune of the smallest near part, among those without a
+    deferred start, a mapping, a cut or copy from frame."""
+    plain = []
+    for file in files:
+        host = tool("ymxr-bind", "-host", data=open(file, "rb").read())
+        if not host[24 + 8] & 0xF0:
+            plain.append((long(host, 12), file, host))
+    small, large = min(plain), max(plain)
+    assert small[0] < large[0], "the tunes have near parts of one size"
+    player = tool("ymxr-sndh", "-host", "-carried", small[1])
+    m = Machine()
+    m.mu.mem_write(PLAYER, player)
+    far, near = 0x400000, (PLAYER + len(player) + 1) & ~1
+    for at in (far, near):
+        m.mu.mem_write(at, large[2])
+    assert m.call(PLAYER, a5=far, a6=WORK)[0] == 0xFFFFFFFF, \
+        "init starts a tune whose sources are past the reach of the ticks"
+    assert m.call(PLAYER, a5=near, a6=WORK)[0] == 0, \
+        "init fails for a tune within the reach of the ticks"
+    got = m.frames(PLAYER + 8, count, 0, large[2][24:])
+    assert got == alone(large[1], tool("ymxr-sndh", "-carried", large[1]), count), \
+        "%s plays otherwise in place than in its SNDH file" % os.path.basename(large[1])
+    return "; %s, %d bytes near for a room of %d, in the host tune" % (
+        os.path.basename(large[1]), large[0], small[0])
+
+
+def main():
+    flags = [a for a in sys.argv[1:] if a.startswith("-") and not a.startswith("-frames")]
+    count = next((int(a[len("-frames"):]) for a in sys.argv[1:] if a.startswith("-frames")), 24)
+    kit = os.path.join(ROOT, "doc", "conformance", "tunes")
+    files = [a for a in sys.argv[1:] if not a.startswith("-")] or sorted(
+        os.path.join(kit, one) for one in os.listdir(kit)
+        if one.endswith(".ymxr") and one != "wrong-version.ymxr")
+    work = tempfile.mkdtemp()
+    # the first tool of the run builds the classes where a build is owed
+    tool("ymxr-bind", "-host", data=open(files[0], "rb").read())
+    with ThreadPoolExecutor(4) as pool:
+        tunes = list(pool.map(lambda file: tool("ymxr-bind", "-host",
+                                                data=open(file, "rb").read()), files))
+        # one reader a player, so a player a variant and a unit
+        shapes = {}
+        for file, tune in zip(files, tunes):
+            shapes.setdefault(bytes(tune[6:8]), []).append((file, tune))
+        # the reference is the full core, so a block a link leaves out of the
+        # host player and a tune needs is a difference
+        sndhs = dict(zip(files, pool.map(lambda file: tool(
+            "ymxr-sndh", "-carried", *flags, file), files)))
+        players = dict(zip(shapes, pool.map(lambda one: tool(
+            "ymxr-sndh", "-host", *flags, *[file for file, _ in one]), shapes.values())))
+    direct = bool({"-buffered", "-callbacks"} & set(flags))
+    game, _ = assemble("game.S", sources=os.path.join(ROOT, "68k", "examples"))
+    played = moved = 0
+    for shape, of in shapes.items():
+        player = players[shape]
+        core = player[word(player, 18):]
+        size, room = long(player, 20), long(player, 28)
+        m = Machine()
+        m.mu.mem_write(PLAYER, player)
+        m.mu.mem_write(WORK + size, b"\x5A" * 256)
+        m.mu.mem_write(GAME, game)
+        m.mu.mem_write(VARIABLES, struct.pack(">IIH", PLAYER, WORK, 0))
+        for vector in VECTORS:
+            m.mu.mem_write(vector, struct.pack(">I", 0xC0DE00 + vector))
+        host = [m.read(vector, 4) for vector in VECTORS]
+        places = (0x200000, 0x20002, (PLAYER + len(player) + 3) & ~3, 0x400000, 0x480006)
+        assert m.call(PLAYER, a5=0x200000, a6=WORK, magic=0)[0] == 0xFFFFFFFF, \
+            "init without YMXR in d1 and d2 starts a tune"
+        for n, (file, tune) in enumerate(of + of[:3]):
+            name, at = os.path.basename(file), places[n % len(places)]
+            ring = m.ring(core, tune[24:])
+            if n % 2:
+                if direct:
+                    m.call(PLAYER + 4)
+                else:
+                    m.call(GAME + 8, a1=VARIABLES)
+                assert [m.read(vector, 4) for vector in VECTORS] == host, \
+                    "%s: exit leaves a vector of the tune" % name
+            m.mu.mem_write(at, tune)
+            if direct:
+                said, advance = m.call(PLAYER, a4=ring or 0, a5=at, a6=WORK)
+                got = m.frames(PLAYER + 8, count, advance if ring else 0, tune[24:])
+            else:
+                said, _ = m.call(GAME, a0=at, a1=VARIABLES)
+                got = m.frames(GAME + 4, count, 0, tune[24:], a1=VARIABLES)
+            assert said == 0, "%s: the host player's init fails" % name
+            want = alone(file, sndhs[file], count)
+            for frame, (one, other) in enumerate(zip(got, want)):
+                assert one == other, "%s at $%X plays frame %d otherwise than in its SNDH" \
+                    " file: %s where %s" % (name, at, frame, one[:8], other[:8])
+            left = bytearray(m.read(at, len(tune)))
+            if long(tune, 12) <= room:
+                moved += 1
+            else:                       # init wrote its three offsets in place
+                left[40:52 if long(tune, 20) else 48] = tune[40:52 if long(tune, 20) else 48]
+            assert left == tune, "%s: the player writes in the host tune" % name
+            assert m.read(WORK + size, 256) == b"\x5A" * 256, \
+                "%s: a write past the workspace of %d bytes" % (name, size)
+            played += 1
+        # a tune of another variant, which the reader does not read
+        m.mu.mem_write(0x200000, bytes(of[0][1][:6]) + bytes([shape[0] ^ 1]) + of[0][1][7:])
+        assert m.call(PLAYER, a5=0x200000, a6=WORK)[0] == 0xFFFFFFFF, \
+            "init reads a tune that needs another reader"
+        m.log.clear()
+        m.call(PLAYER + 8)
+        assert not m.log, "play writes the chip where init failed"
+        assert direct or m.call(GAME, a0=0x200000, a1=VARIABLES)[0] == 0xFFFFFFFF, \
+            "the example starts a tune the player does not read"
+        m.call(GAME + 4, a1=VARIABLES)
+        assert not m.log, "the example plays where init failed"
+    in_place = past_the_room(files, count) if not flags and len(files) > 1 else ""
+    print("%d host player%s of ymxr-sndh -host%s, %d tunes loaded one after another at five"
+          " addresses, %d of them copied near the ticks: each plays its first %d frames as in"
+          " its SNDH file on the full core%s" % (len(shapes), "s" if len(shapes) > 1 else "",
+                              "".join(" " + one for one in flags), played, moved, count,
+                              in_place))
+
+
+if __name__ == "__main__":
+    main()

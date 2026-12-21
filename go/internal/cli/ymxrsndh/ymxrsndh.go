@@ -20,10 +20,11 @@ import (
 
 func Main() {
 	help.Of("ymxr-sndh", os.Args[1:])
-	t, args := tool.Of("ymxr-sndh", os.Args[1:], append(append(append([]string(nil),
-		flags.Tags...), flags.Links...), flags.Fills...)...)
+	t, args := tool.Of("ymxr-sndh", os.Args[1:], append(append(append(append([]string(nil),
+		flags.Tags...), flags.Links...), flags.Fills...), flags.Host...)...)
 	files, args := flags.Files(args)
-	flags.Only(t, args, flags.Tags, flags.Links, flags.Fills)
+	flags.Only(t, args, flags.Tags, flags.Links, flags.Fills, flags.Host)
+	host := flags.HostOf(t, args)
 	options := OptionsOf(t, args)
 	said := report.Of(t.Reports())
 	var read Tunes
@@ -32,11 +33,48 @@ func Main() {
 	} else {
 		read = TunesOfFiles(t, files)
 	}
+	if host {
+		player := hosted(t, options, read, said)
+		t.Report(report.Count(len(player), "byte", "bytes") + ", for " +
+			report.Count(len(read.Tunes), "tune", "tunes"))
+		t.WriteBytes(player)
+		return
+	}
 	out := Linked(t, options, read, said)
 	flags.Warn(t, out, nil)
 	t.Report(report.Count(len(out), "byte", "bytes") + ", " +
 		report.Count(len(read.Tunes), "subtune", "subtunes"))
 	t.WriteBytes(out)
+}
+
+// hosted is the host player ymxr-sndh -host writes, and its report.
+func hosted(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report) []byte {
+	player, err := sndh.Host(read.Tunes, options)
+	if err != nil {
+		t.Wrong(tool.Wrong, err.Error())
+	}
+	if said.Says() {
+		said.Say("a host player for " + report.Count(len(read.Tunes), "tune", "tunes"))
+		linked := ""
+		if options.Link {
+			linked = ", linked for the tunes"
+		}
+		said.Row("the core", player.Name+", "+report.Count(player.Core, "byte", "bytes")+linked)
+		if player.Area > 0 {
+			said.Row("the page area", report.Count(player.Area, "byte", "bytes"))
+		}
+		if player.Room > 0 {
+			said.Row("the room", report.Count(player.Room, "byte", "bytes")+
+				", the near part of the largest tune")
+		} else {
+			said.Row("the room", "none, ticks that read a row through an absolute address")
+		}
+		said.Row("the reader", sndh.ReaderShape(player.File, sndh.HostReader(player.File))+
+			", "+report.Count(player.Reader, "byte", "bytes"))
+		said.Row("the workspace", report.Count(player.Workspace, "byte", "bytes")+
+			", which the host finds")
+	}
+	return player.File
 }
 
 // OptionsOf is the SNDH options the flags of ymxr-sndh ask for, which

@@ -32,6 +32,10 @@ flags:
               free
   -carried    the full core the switches select, in place of the core
               linked for the tunes
+  -host       a player without a tune, for a host that loads host tunes
+              (ymxr-bind -host) and passes the address of each to init
+              (BINARIES.md 7); the tunes named select the core, the
+              workspace and the room for a tune's sources
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

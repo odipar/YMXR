@@ -11,7 +11,8 @@ import org.ymxs.tool.Tool;
  * reads. A tune file this does not bind, one of another version for one,
  * is a line on standard error and an exit of 1. {@code -lazy} and
  * {@code -restoreG} fill in the claims of the implicit timers, as the
- * SNDH writers do (doc/claims.md 4.3).
+ * SNDH writers do (doc/claims.md 4.3). {@code -host} writes a host tune,
+ * the bound tune without the reader ({@link Host}).
  */
 final class Bind {
 
@@ -21,10 +22,11 @@ final class Bind {
     public static void main(String[] args) {
         Help.of("ymxr-bind", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        // -silent, -help and the two fills are its flags: any other
+        // -silent, -help, -host and the two fills are its flags: any other
         // argument is a wrong call
-        Tool tool = Tool.of("ymxr-bind", flags, Sndh.FILLS);
-        Ymxs.only(tool, flags, Sndh.FILLS);
+        Tool tool = Tool.of("ymxr-bind", flags, Sndh.read(Sndh.FILLS, Host.FLAG));
+        Ymxs.only(tool, flags, Sndh.FILLS, Host.FLAG);
+        boolean host = Host.asked(tool, flags);
         Claims.Fill fill = Sndh.fill(tool, flags);
         Report report = new Report(tool.reports());
         byte[] tune = tool.bytes();
@@ -35,11 +37,15 @@ final class Bind {
         byte[] bound;
         try {
             read(report, tune);
-            bound = Bound.of(tune, fill);
+            bound = host ? Host.tune(tune, fill) : Bound.of(tune, fill);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
-        bound(report, tune, bound);
+        if (host) {
+            loaded(report, tune, bound);
+        } else {
+            bound(report, tune, bound);
+        }
         tool.report(Report.count(bound.length, "byte", "bytes"));
         Out.write(tool, bound);
     }
@@ -98,6 +104,33 @@ final class Bind {
                 + ", which the host finds the workspace for");
         report.row("in all", Report.count(bound.length, "byte", "bytes") + ", "
                 + (bound.length - tune.length) + " over the tune file");
+    }
+
+    /** The parts of a host tune, and what its player needs of a host. */
+    private static void loaded(Report report, byte[] tune, byte[] host) {
+        if (!report.says()) {
+            return;
+        }
+        int near = Tune.getLong(host, Host.TUNE_NEAR_AT);
+        int table = Tune.getLong(host, Host.TUNE_TABLE_AT);
+        int block = Tune.getLong(host, Host.TUNE_TRANSFORMATIONS_AT);
+        report.say("bound: a host tune, without the reader");
+        report.row("the reader it needs", "DTX" + host[Host.TUNE_VARIANT_AT] + " at unit "
+                + host[Host.TUNE_UNIT_AT] + ", a period of "
+                + Report.count(Tune.getWord(host, Host.TUNE_PERIOD_AT), "row", "rows"));
+        report.row("the near part", "at " + Host.TUNE_HEAD + ", "
+                + Report.count(near, "byte", "bytes"));
+        report.row("the packed table", "at " + table + ", "
+                + Report.count((block > 0 ? block : host.length) - table, "byte", "bytes"));
+        if (block > 0) {
+            report.row("the transformations", "at " + block + ", "
+                    + Report.count(host.length - block, "byte", "bytes"));
+        }
+        report.row("the state block", Report.count(Tune.getLong(host,
+                Host.TUNE_HEAD + Bound.STATE_AT), "byte", "bytes")
+                + ", which the host finds the workspace for");
+        report.row("in all", Report.count(host.length, "byte", "bytes") + ", "
+                + (host.length - tune.length) + " over the tune file");
     }
 
     /** The effects of a byte, bit i for effect i, as a list in words. */
