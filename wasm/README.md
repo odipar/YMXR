@@ -1,7 +1,7 @@
 # Run YMXR tools in a browser or Node
 
 Use the module and scripts from one [WebAssembly release][release].
-`ymxr.wasm` runs sixteen tools, twelve from YMXR and four from YMXS.
+`ymxr.wasm` runs sixteen tools, eleven from YMXR and five from YMXS.
 For the flags in your archive, run the command with `-help`.
 
 [release]: https://github.com/odipar/YMXR/releases

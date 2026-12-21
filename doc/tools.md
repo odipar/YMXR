@@ -77,7 +77,7 @@ files or one file on standard input.
 | Command | Input | Output | Flags |
 |---|---|---|---|
 | `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-rRR`, `-r` |
-| `ym-to-ymxs` | Dump | Single-tune structure | `-rRR`, `-r` |
+| `ym-to-ymxs` | Dump | Single-tune structure (6) | `-rROW`, `-r` |
 | `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-perf` |
 | `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` |
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf` |
@@ -99,7 +99,7 @@ Go executables use the same names under `go/cmd/<tool>` (19).
 | tool | Java class |
 |---|---|
 | `ym-to-ymxr` | `org.ymxr.YmToYmxr` |
-| `ym-to-ymxs` | `org.ymxr.YmToYmxs` |
+| `ym-to-ymxs` | `org.ymxs.ym.Main` |
 | `ymxs-to-ymxr` | `org.ymxr.YmxsToYmxr` |
 | `ymxs-to-sndh` | `org.ymxr.YmxsToSndh` |
 | `ymxs-to-prg` | `org.ymxr.YmxsToPrg` |
@@ -110,10 +110,10 @@ Go executables use the same names under `go/cmd/<tool>` (19).
 | `ymxr-multi` | `org.ymxr.Multi` |
 | `ymxr-sndh` | `org.ymxr.Sndh` |
 | `ymxr-prg` | `org.ymxr.Prg` |
-| `ymxs-check` | `org.ymxr.YmxsCheck` |
-| `ymxs-merge` | `org.ymxr.YmxsMerge` |
-| `ymxs-json-to-csv` | `org.ymxr.YmxsJsonToCsv` |
-| `ymxs-csv-to-json` | `org.ymxr.YmxsCsvToJson` |
+| `ymxs-check` | `org.ymxs.tool.Checking` |
+| `ymxs-merge` | `org.ymxs.tool.Merge` |
+| `ymxs-json-to-csv` | `org.ymxs.tool.ToCsv` |
+| `ymxs-csv-to-json` | `org.ymxs.tool.ToJson` |
 
 ---
 
@@ -125,7 +125,7 @@ for `ymxr-check`, `ymxr-multi`, section 7 tools, `ymxr-sndh` and
 `ymxr-prg`.
 
 **3.2 A wrong call** prints one line and exits 2. X is the argument. Use
-YMXS diagnostics for its four tools (22).
+YMXS diagnostics for its five tools (22).
 
 - Reject unknown flags before reading input except in `ymxr-check` (8.4).
 - Check numeric flags before input in `ym-to-ymxr`, `ymxr-check`,
@@ -147,7 +147,6 @@ YMXS diagnostics for its four tools (22).
 | `-periodQ` | Q outside 1, 2, 4 | `the period multiple is 1, 2 or 4, not Q` |
 | `ym-to-ymxr`, `ymxr-check` | Invalid decimal integer after `-r` (bare flag allowed) | `not a row count: X` |
 | `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg` | Missing or invalid decimal integer after `-r` | `not a row count: X` |
-| `ym-to-ymxs` | Invalid decimal integer after `-r` (bare flag allowed) | `not a row number: X` |
 | `ymxr-multi` | Zero files | `ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]] [-dtx3\|-dtx4\|-dtx5\|-dtx6] [-capT]` |
 | `ymxr-multi` | Excess `-nNAME` flags | `N names for M tune files` |
 | `ymxr-prg` | Tune-only `ymxr-sndh` flag on SNDH input (13.1) | `X is a flag of a tune file or a multi file, and the input is an SNDH file` |
@@ -182,9 +181,9 @@ standard input. A write failure reports `cannot write standard output` and
 exits 2.
 
 `go/help/<tool>.txt` lists input and output, command forms, input details,
-one line per flag and the relevant section of this guide or YMXS's
-tools.md. Go embeds the file and Java copies it to the class path. Both
-print identical bytes.
+one line per flag and the relevant section of this guide. Go embeds the
+file and Java copies it to the class path. Both print identical bytes. The
+five commands of YMXS (22) print the texts of YMXS.
 
 **3.9 Named files.** Read files in argument order, otherwise use standard
 input where allowed. A read failure exits 2 with `cannot read F:
@@ -476,34 +475,14 @@ exit 1. For encoding errors see 7.1.
 
 ## 6. ym-to-ymxs
 
-**6.1** YMXR converts each frame to one row of an unpadded tune.
-Keep the dump rate, trim name and author for title and composer,
-and set writer to `ym-to-ymxs`. Omit retained timer fields (YMXS,
-ym.md 8.4). See [effect conversion](ymxs.md#encoding-a-tune).
+**6.1** `ym-to-ymxs` is a command of YMXS (22). YMXS, doc/tools.md 9
+defines its flags, report and errors. YMXS, [doc/ym.md][ym-import]
+defines the import of a dump. See [effect conversion](ymxs.md#encoding-a-tune).
 
-Use the first repeat option. Apply 5.2 for nonnegative rows or
-no option. Bare `-r` and `-r-1` play once. A row below -1 reaches
-the frame lookup unchanged and fails before JSON output.
+**6.2** The rows of the structure are the frames of the dump, before the
+padding of 4.4.
 
-For the same loop in either package use `-r` alone to play once
-or one `-rRR` with 0 ≤ RR < F to repeat. F counts frames and L is
-the loop frame.
-
-| Input | YMXR | [Standalone YMXS][standalone] |
-|---|---|---|
-| No option, L ≥ F | Play once | Repeat at 0 |
-| Several repeat options | First option | Last numeric row, otherwise play once |
-| RR = F | Play once | Emit invalid repeat F |
-| RR > F within signed 32-bit range | Exit 1 | Emit invalid repeat RR |
-| Negative RR | See above | Exit 2 |
-| Name and author | Trim outer whitespace | Preserve whitespace |
-| Sample N | `drum N` | `recording N` |
-
-[standalone]: https://github.com/odipar/YMXS/blob/main/doc/tools.md#9-ym-to-ymxs
-
-**6.2 The summary line** is `ym-to-ymxs: <format> "<name>", F rows at H
-Hz, S sources`, `<name>` the song name stripped. The counted notes of 5.6
-follow it. The importer writes JSON without validating the structure.
+[ym-import]: https://github.com/odipar/YMXS/blob/main/doc/ym.md
 
 ---
 
@@ -1789,8 +1768,8 @@ then exits 2. Use `ymxs-check` (22) before exporting from a page.
 `WasmTest` compares bytes, reports and exit codes under Node with the
 native tools. It checks every dump through `ym-to-ymxs` and `ym-to-ymxr`,
 then each structure through `ymxs-to-ymxr`, `ymxs-to-sndh`, `ymxs-to-prg`
-and `ymxs-check`. For the nine YMXR commands outside the three YMXS
-exports, coverage includes one sample dump and named files. Other cases
+and `ymxs-check`. For the nine commands of a dump, a tune file or an
+SNDH file, coverage includes one sample dump and named files. Other cases
 cover lookup cores with mappings, a warning and invalid input.
 
 WASI prints `No such file or directory` where macOS and Linux print
@@ -1848,18 +1827,17 @@ scripts and [serving and usage instructions](../wasm/README.md).
 
 ## 22. YMXS's tools
 
-**22.1** Both trees include four YMXS commands alongside the
-twelve YMXR commands. For `ymxs-check`, `ymxs-merge`,
+**22.1** Both trees include five YMXS commands alongside the
+eleven YMXR commands. For `ym-to-ymxs`, `ymxs-check`, `ymxs-merge`,
 `ymxs-json-to-csv` and `ymxs-csv-to-json` use the inputs, outputs,
-reports and errors in the YMXS command guide (`doc/tools.md`) at
+reports, errors and help in the YMXS command guide (`doc/tools.md`) at
 the dependency version in [pom.xml](../pom.xml) and
 [go.mod](../go/go.mod) (19.2).
 
-- Java classes (2.1) invoke the corresponding YMXS classes.
-- Go copies each YMXS command's main function and uses the same
-  packages. Remove dashes for the directory under `go/internal/cli`
-  (`ymxsmerge` for `ymxs-merge`).
+- The scripts under `bin/` run the YMXS classes (2.1).
+- The Go commands and the WebAssembly module (20.5) run the packages of
+  `github.com/odipar/ymxs/go/cli`.
 
-**22.2** Check `-help`, `-h` and `--help` first (3.8). Accept `-silent`.
-For other arguments report the error in YMXS, doc/tools.md 3.2 and
-exit 2.
+**22.2** `ParityTest` and `WasmTest` run the shared cases of YMXS,
+`go/cases` in its module, on `ym-to-ymxs` in Java, Go and WebAssembly.
+Each case compares the exit code, the output and the report.

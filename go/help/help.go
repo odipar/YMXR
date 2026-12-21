@@ -1,7 +1,8 @@
-// Package help is the text each tool writes for -help, -h or --help: a
-// file a tool, <tool>.txt in this directory. The Java tree's build copies
-// the same files onto its class path, so both trees write the same bytes
-// (doc/tools.md 3.8).
+// Package help is the text each tool of YMXR writes for -help, -h or
+// --help: a file a tool, <tool>.txt in this directory. The Java tree's
+// build copies the same files onto its class path, so both trees write the
+// same bytes (doc/tools.md 3.8). The five commands of YMXS write the texts
+// of YMXS.
 package help
 
 import (

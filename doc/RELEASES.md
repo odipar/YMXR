@@ -5,7 +5,7 @@
 [Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
 macOS or Linux (x64 or arm64), or use [WebAssembly](../wasm/README.md)
 in browsers and Node. Each of the six native packages includes
-sixteen tools (twelve YMXR, four YMXS), the 68000 binaries and DTX's
+sixteen tools (eleven YMXR, five YMXS), the 68000 binaries and DTX's
 sixty-seven images. Only the assembly step requires rmac.
 `BinariesTest` compares `go/binaries/data` with the assembly output.
 

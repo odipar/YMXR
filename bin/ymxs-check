@@ -1,3 +1,3 @@
 #!/bin/sh
-# YMXS's ymxs-check, with -help read first. doc/tools.md 22.
-exec "$(dirname -- "$0")/run" org.ymxr.YmxsCheck "$@"
+# YMXS's ymxs-check, at the release pom.xml requires. doc/tools.md 22.
+exec "$(dirname -- "$0")/run" org.ymxs.tool.Checking "$@"

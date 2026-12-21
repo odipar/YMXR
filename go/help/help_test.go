@@ -4,10 +4,17 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	ymxs "github.com/odipar/ymxs/go/help"
 )
 
-// Each command under go/cmd has a text, which begins with the tool's name
-// and ends with the section of tools.md that defines the tool.
+// shared is the commands of YMXS, whose texts are those of YMXS.
+var shared = map[string]bool{"ym-to-ymxs": true, "ymxs-check": true, "ymxs-merge": true,
+	"ymxs-json-to-csv": true, "ymxs-csv-to-json": true}
+
+// Each command under go/cmd has a text, here or in YMXS, which begins with
+// the tool's name and ends with the section of tools.md that defines the
+// tool.
 func TestEachCommandHasAText(t *testing.T) {
 	entries, err := os.ReadDir("../cmd")
 	if err != nil {
@@ -23,7 +30,12 @@ func TestEachCommandHasAText(t *testing.T) {
 		t.Fatalf("go/cmd has %d commands, and tools.md 2 lists sixteen", len(commands))
 	}
 	for _, command := range commands {
-		text := Text(command.Name())
+		text := ""
+		if shared[command.Name()] {
+			text = ymxs.Text(command.Name())
+		} else {
+			text = Text(command.Name())
+		}
 		if !strings.HasPrefix(text, command.Name()+": ") {
 			t.Errorf("%s: the text begins %q", command.Name(), strings.SplitN(text, "\n", 2)[0])
 		}

@@ -1,4 +1,4 @@
-// The sixteen tools, twelve of YMXR and four of YMXS, in a web page
+// The sixteen tools, eleven of YMXR and five of YMXS, in a web page
 // (doc/tools.md 20). A run is the tool's executable run once: its flags,
 // standard input in, standard output and the exit code out, and standard
 // error a line at a time while it runs. The tools run in a Web Worker, one

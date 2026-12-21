@@ -1580,6 +1580,33 @@ final class ParityTest {
             "ymxr-trace", "ymxr-layout", "ymxs-check", "ymxs-merge",
             "ymxs-json-to-csv", "ymxs-csv-to-json");
 
+    /** The commands of YMXS among them (tools.md 22). */
+    private static final List<String> SHARED = List.of("ym-to-ymxs", "ymxs-check",
+            "ymxs-merge", "ymxs-json-to-csv", "ymxs-csv-to-json");
+
+    /**
+     * The shared cases of ym-to-ymxs in YMXS, through both trees: its
+     * go/cases/check runs each case through a command and compares the exit
+     * code, the output and the report.
+     */
+    @Test
+    void theSharedCasesPassInBothTrees() throws Exception {
+        Process make = new ProcessBuilder("go", "build", "-o", scratch + "/",
+                "github.com/odipar/ymxs/go/cases/check").directory(Path.of("go").toFile())
+                .redirectErrorStream(true).start();
+        String said = new String(make.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+        assertEquals(0, make.waitFor(), said);
+        for (Path tree : List.of(built(), Path.of("bin"))) {
+            Path tool = tree.resolve("ym-to-ymxs").toAbsolutePath();
+            Process check = new ProcessBuilder(scratch.resolve("check").toString(),
+                    tool.toString()).redirectErrorStream(true).start();
+            String lines = new String(check.getInputStream().readAllBytes(),
+                    StandardCharsets.UTF_8);
+            assertEquals(0, check.waitFor(), tool + ":\n" + lines);
+            assertTrue(lines.matches("check: \\d+ cases pass\n"), lines);
+        }
+    }
+
     private static Map<String, List<String>> section2() throws IOException {
         return Figures.rows(Files.readString(Path.of("doc", "tools.md")), "Command");
     }
@@ -1597,15 +1624,17 @@ final class ParityTest {
 
     /**
      * Each tool's help, under each of its three names and after an
-     * unknown flag: the text in go/help, the same in both trees, an exit
-     * of 0, and a line a flag of the tool's row of tools.md 2.
+     * unknown flag: the text in go/help, or in YMXS for its five commands,
+     * the same in both trees, an exit of 0, and a line a flag of the tool's
+     * row of tools.md 2.
      */
     @Test
     void theHelpIsTheSameInBothTreesAndListsTheFlags() throws Exception {
         var table = section2();
         Pattern line = Pattern.compile("^  (-\\S+)", Pattern.MULTILINE);
         for (String tool : EVERY_TOOL) {
-            byte[] text = Files.readAllBytes(Path.of("go", "help", tool + ".txt"));
+            byte[] text = SHARED.contains(tool) ? org.ymxs.tool.Help.text(tool)
+                    : Files.readAllBytes(Path.of("go", "help", tool + ".txt"));
             for (List<String> flags : List.of(List.of("-help"), List.of("-h"),
                     List.of("--help"), List.of("-zz", "-h"))) {
                 Ran ran = same(tool, new byte[0], flags.toArray(new String[0]));
