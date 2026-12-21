@@ -1267,6 +1267,7 @@ exact sizes and frame, tick and page counts.
 | `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks, combined overhead and exceptions. Enforce [limits](performance.md#a-buffered-core) per published build (default `plain`, including `-periodQ` in `YMXR_FLAGS`). With `-near` include peak and mean play on frames starting with a test. |
 | `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries and Hatari program. Check rates, switches and row limit. |
 | `-clock` | [Timer C profile](#program-clocks) |
+| `-blocks` | [Linked buffered player versus whole core](#linked-players) at init, stop, switch and restore |
 | `-sfx` | [Voice A in the next buffered frame](#sound-effects) |
 | `-cost` | [Raster monitor](#raster-monitor-measurements) |
 | `-xpatch` | Build `68k/test/st` with `build.py`. Two cycle-exact Hatari runs (8 MHz ST, `TOS` image) create then append `XPATCH.TXT` in one directory. Compare console and file, then cases, levels, N, O, X and example lines with `68k/test/st/README.md`. |
@@ -1461,6 +1462,20 @@ tune-specific players. Compare `-corpus` and `-generated` likewise.
 With `-advance`, `-ticked`, `-timed`, `-masked` or `-split`, `-linked`
 plays each tune on the buffered player `ymxr-sndh -buffered` links for
 it. The unbuffered player is the assembled one.
+
+**`-blocks`.** Compare the linked buffered player with the whole core,
+one file of two subtunes for each `-advance` tune. The second subtune is
+a kit tune without a deferred start. Fire the ticks.
+
+1. Play subtune 1 until a start is pending, at most 60 frames, and stop.
+2. Play 24 frames of subtune 2 and stop.
+3. Play the first 24 frames of subtune 1 again and stop.
+
+Match the chip and MFP writes of each call and tick. In a linked player
+a reference into a block left out is a reference to the next byte kept.
+Fail where an instruction reads or writes such a byte, and on the whole
+core a byte of a block left out. Add `-lazy -restore2` for the restores
+of a claim list.
 
 ### Sound effects
 

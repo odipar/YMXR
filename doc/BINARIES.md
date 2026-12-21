@@ -293,7 +293,7 @@ in the lookup core. A dash marks an unlisted figure.
 | `YMXR_sndh-cb.bin` | 68 | 638 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 924 | 512 |
 | `YMXR_sndh-buf.bin` | 132 | 6,068 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 19,610 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 19,622 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 Without callbacks handlers end in `rte`. Init ignores `d1.l` and

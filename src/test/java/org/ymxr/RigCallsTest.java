@@ -791,6 +791,38 @@ final class RigCallsTest {
         });
     }
 
+    /** Six tunes of the kit on the buffered player ymxr-sndh links for
+     *  each, through init, a stop, a switch to another subtune and back,
+     *  and with the fill the restores of a claim list, against the whole
+     *  core of the same switches: the same writes, and no use of a block
+     *  left out. An init, a stop or a restore that uses the installer of an
+     *  effect without a deferred start reads or writes the code the link
+     *  keeps after it, and fails here (doc/tools.md 17.1). Five of the six
+     *  leave out an installer beside one kept, and two stop with a deferred
+     *  start pending. */
+    @TestFactory
+    Stream<DynamicTest> theRigStopsAndSwitchesOnLinkedBufferedPlayers() {
+        return played(List.of(List.of(), List.of("-abs"), FILL,
+                List.of("-abs", "-lazy", "-restore2")), "the plain switches", core -> {
+            List<String> argv = new ArrayList<>(List.of("-blocks", "-map", "-j1"));
+            argv.addAll(core);
+            for (String tune : List.of("mapped", "sync-copies", "sync-start-copies", "cuts",
+                    "deferred", "claims")) {
+                argv.add("doc/conformance/tunes/" + tune + ".ymxr");
+            }
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n")
+                            && said.contains("\n6 tunes, 0 left out, 5 with an installer kept"
+                                    + " and one left out")
+                            && Pattern.compile(" [2-9] stops with a hook in place, [1-9][0-9]*"
+                                    + " restores$", Pattern.MULTILINE).matcher(said).find(),
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not stop or switch as on the whole core:\n" + said);
+        });
+    }
+
     /** The tune a counted run reads: 182 frames, so the whole tune plays in
      *  seconds, and a source on Timer D, so the bound image has the table of
      *  a source beside the tune's. performance.md has its row. */

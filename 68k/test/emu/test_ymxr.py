@@ -100,6 +100,16 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
        test_ymxr.py -split [tunes]     the cycles of the buffered player's
                                        advance and play call against the
                                        plain play call, on the same tunes
+       test_ymxr.py -blocks [tunes]    the buffered player ymxr-sndh links
+                                       for each tune against the whole
+                                       core: init, play, the ticks, a
+                                       stop with a deferred start pending
+                                       and a switch to another subtune
+                                       and back, each with the writes of
+                                       the whole core and without a use of
+                                       a block left out; with -lazy and
+                                       -restoreG, the restores of a claim
+                                       list
        test_ymxr.py -sfx [tunes]       the example of 68k/examples/sfx.S
                                        on the buffered player, a tone on
                                        voice A through the register block
@@ -108,10 +118,10 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        chip after each play call, each
                                        register written once a call
        test_ymxr.py -jN                with -ticked, -timed, -masked,
-                                       -advance, -split and -sfx, the
-                                       tunes N at a time, each in a
-                                       forked process, and the output of
-                                       a run of one process
+                                       -advance, -split, -blocks and
+                                       -sfx, the tunes N at a time, each
+                                       in a forked process, and the
+                                       output of a run of one process
        test_ymxr.py -hostc[l][200]     with -ticked, the play calls of the
                                        program stub from Timer C, at the
                                        timer of BINARIES.md 4.10, or at
@@ -10329,14 +10339,19 @@ def link(core, table, blocks_out):
     return bytes(out), lost
 
 
-def linked_player(ym, defines):
-    """The player ymxr-sndh links for one tune, or for the set of
-    the tune files a list names, which ymxr-multi joins in its order, cut
-    out of the SNDH file it writes, and its symbols as the link moved
-    them; the line the run prints of it; and the core's name and the
-    blocks left out. The rig links the assembled core with the blocks the
-    tool reports left out and requires the same bytes, its patched longs
-    aside, and the player in the core to be the player assembled alone
+# An SNDH file ymxr-sndh links (linked_file): its bytes from the core's
+# first, the core's flags and name and the blocks left out, the core
+# assembled and its symbols, its table (pieces_of), the bytes of the core
+# linked and the bytes each piece loses.
+LinkedFile = collections.namedtuple(
+    "LinkedFile", "body flags name blocks_out core symbols table linked lost")
+
+
+def linked_file(ym, defines):
+    """The SNDH file ymxr-sndh links for one tune, or for the set of the
+    tune files a list names, which ymxr-multi joins in its order, a
+    LinkedFile. The rig links the assembled core with the blocks the tool
+    reports left out and requires the same bytes, its patched longs aside
     (doc/LINKER.md, The check)."""
     work = tempfile.mkdtemp()
     if isinstance(ym, list):
@@ -10374,11 +10389,17 @@ def linked_player(ym, defines):
     patched = 40 if "map" in name else 36
     assert body[:28] == ours[:28] and body[patched:len(ours)] == ours[patched:], \
         "the core ymxr-sndh linked is not the rig's link of %s, its patched longs aside" % name
-    code, symbols = build(flagged(flags))
-    first = core_symbols["YMXR_init"] - symbols["YMXR_init"]
-    assert core_code[first:] == code, "the player in %s is not the player assembled" % name
+    return LinkedFile(body, flags, name, blocks_out, core_code, core_symbols, table, ours, lost)
+
+
+def moved_labels(symbols, first, made):
+    """The symbols of the player whose first byte is byte `first` of the
+    core, as the link of the LinkedFile made moved them, less the labels
+    of the pieces left out."""
+    table, lost = made.table, made.lost
     # the pieces of the blocks left out; a gap kept is kept at 0 bytes too
-    out = [(name, a, to) for name, a, to in table[0] if name.rsplit("_", 1)[0] in blocks_out]
+    out = [(name, a, to) for name, a, to in table[0]
+           if name.rsplit("_", 1)[0] in made.blocks_out]
     moved = Symbols()
     for sym, value in symbols.items():
         if sym not in symbols.text:
@@ -10392,6 +10413,22 @@ def linked_player(ym, defines):
         # a label of the player moves by the pieces of the player before it
         moved[sym] = value - sum(lost.get(name, 0) for name, a, to in table[0]
                                  if a >= first and to <= first + value)
+    moved.text = frozenset(sym for sym in symbols.text if sym in moved)
+    return moved
+
+
+def linked_player(ym, defines):
+    """The player ymxr-sndh links for one tune, or for the set of the tune
+    files a list names, cut out of the SNDH file it writes (linked_file),
+    and its symbols as the link moved them; the line the run prints of it;
+    and the core's name and the blocks left out. The player in the core is
+    required to be the player assembled alone."""
+    made = linked_file(ym, defines)
+    name, table, lost, ours = made.name, made.table, made.lost, made.linked
+    code, symbols = build(flagged(made.flags))
+    first = made.symbols["YMXR_init"] - symbols["YMXR_init"]
+    assert made.core[first:] == code, "the player in %s is not the player assembled" % name
+    moved = moved_labels(symbols, first, made)
     # the player's first byte in the linked core, past the wrapper's pieces
     # left out: each effect's claim and put-back of its timer
     start = first - sum(lost.get(name, 0) for name, _, to in table[0] if to <= first)
@@ -10401,10 +10438,9 @@ def linked_player(ym, defines):
             at = moved["ymxr_refat"] + 2 * e
             moved["ymxr_ref%d" % e] = moved["ymxr_ref"] + struct.unpack(
                 ">H", ours[start + at:start + at + 2])[0]
-    moved.text = frozenset(sym for sym in symbols.text if sym in moved)
     return ours[start:], moved, "%s linked, %d bytes of %d, %s left out" % (
-        name, len(ours), len(core_code), ", ".join(blocks_out) or "no block"), \
-        (name, set(blocks_out) - {""})
+        name, len(ours), len(made.core), ", ".join(made.blocks_out) or "no block"), \
+        (name, set(made.blocks_out) - {""})
 
 
 # The labels of the code between pieces, at a piece's first byte, which
@@ -11130,7 +11166,8 @@ def sndh_of(files, defines, work):
     r = spawned([os.path.join(ROOT, "bin", "ymxr-sndh"), "-silent", "-carried"]
                        + (["-raster"] if bits & 1 else []) + (["-lean"] if bits & 2 else [])
                        + (["-pcrel"] if bits & 4 else ["-abs"])
-                       + (["-callbacks"] if bits & 64 else []) + FILLS,
+                       + (["-callbacks"] if bits & 64 else [])
+                       + (["-buffered"] if bits & 128 else []) + FILLS,
                        input=file, capture_output=True)
     if r.returncode == 1 and PAST_THE_REACH in r.stderr:
         return None
@@ -11929,6 +11966,213 @@ def buffered_builds(defines=None):
             "the buffered core is %d bytes from ymxr_handlers to its end, and the plain core %d"
             % (tails[1], tails[0]))
     return plain, buffered
+
+
+# The frames of -blocks: the most of the tune before the first stop, and
+# those of each subtune after a switch.
+BLOCKS_FRAMES, BLOCKS_SWITCHED = 60, 24
+
+
+class CodeAccesses:
+    """The bytes of a core that a machine's instructions read and write as
+    data: `made` has ("read" or "write", the instruction's offset, the
+    byte's offset) of each, from the last clear on. On the whole core,
+    `where` is the offset in the linked core of each byte, None for a byte
+    the link left out, and `made` has the linked core's offsets; the
+    accesses of an instruction the link left out are absent."""
+
+    def __init__(self, m, size, where=None):
+        self.made = set()
+        self.pc = None
+        where = where or range(size)
+
+        def ran(mu, address, length, data):
+            # Unicorn's program counter in a hook of an access is not at
+            # the instruction
+            self.pc = where[address - CODE] if address - CODE < size else size
+
+        def access(kind):
+            def one(mu, access, address, length, value, data):
+                if self.pc is not None:
+                    self.made.update((kind, self.pc, at)
+                                     for at in where[address - CODE:address - CODE + length])
+            return one
+        m.mu.hook_add(UC_HOOK_CODE, ran)
+        for kind, hook in (("read", UC_HOOK_MEM_READ), ("write", UC_HOOK_MEM_WRITE)):
+            m.mu.hook_add(hook, access(kind), begin=CODE, end=CODE + size - 1)
+
+
+def blocks_runs(names):
+    """The buffered player ymxr-sndh -buffered links for each tune against
+    the whole core of the same switches (-blocks). Each is an SNDH file of
+    two subtunes, the tune and a tune of the kit at its rate without a
+    deferred start, called through the core's entries with the ticks
+    fired, and each play call prepares its frame.
+
+    The tune plays to the first frame with a deferred start's hook in a
+    handler, BLOCKS_FRAMES frames at most, and stops. The other subtune
+    plays BLOCKS_SWITCHED frames and stops, and the tune plays its first
+    frames again and stops. With -lazy and -restoreG the claim list
+    restores the timers during the tune.
+
+    Each call and each tick writes the chip and the MFP as on the whole
+    core. In the linked core a label in a piece left out is the byte the
+    link keeps after the piece (doc/LINKER.md), so an instruction that
+    uses the piece on the whole core reads or writes the bytes of another
+    piece in the linked one. The run fails at an instruction with such an
+    access: of a piece left out on the whole core, and in the linked core
+    of a byte the whole core's instruction leaves as it is or unread
+    (CodeAccesses). Where a mask sends the linked core on another path,
+    the instructions of that path are outside the rule."""
+    work = tempfile.mkdtemp(prefix="ymxr-blocks")
+    kit = os.path.join(ROOT, "doc", "conformance", "tunes")
+    others = {}
+    for name in sorted(os.listdir(kit)):
+        with open(os.path.join(kit, name), "rb") as f:
+            file = f.read()
+        if name.endswith(".ymxr") and name != "wrong-version.ymxr" and not file[8] & 0x10:
+            others.setdefault(file[6:8], []).append((name, file))
+
+    def tune_run(path, work):
+        """The counts of a tune's run, or the reason it is left out."""
+        name = os.path.basename(path)
+        try:
+            file, _ = convert(path, work)
+        except AnotherFormat:
+            return "another format"
+        if bind(file, work) is None:
+            return "the binder rejects it"
+        other = next((one for one in others.get(file[6:8], []) if one[0] != name), None)
+        files = [file] + ([other[1]] if other else [])
+        whole = sndh_of(files, DEFINES + [BUF_ON], work)
+        if whole is None:
+            return "the set is past the displacement's reach"
+        paths = []
+        for n, one in enumerate(files):
+            paths.append(os.path.join(work, "subtune%d.ymxr" % (n + 1)))
+            with open(paths[-1], "wb") as f:
+                f.write(one)
+        made = linked_file(paths, DEFINES + [BUF_ON])
+        # the offset in the linked core of each byte of the whole core
+        where, start, gone = [], 0, 0
+        for piece, at, to in made.table[0]:
+            where += range(start - gone, at - gone)
+            where += [None] * (to - at) if made.lost.get(piece) else range(at - gone, to - gone)
+            start, gone = to, gone + made.lost.get(piece, 0)
+        where += range(start - gone, len(made.core) - gone)
+        assert len(where) == len(made.core) and len(made.core) - gone == len(made.linked)
+        body = whole[struct.unpack(">h", whole[2:4])[0] + 2:]
+        assert struct.unpack(">H", body[22:24])[0] == made.flags, (
+            "%s: the core of -carried is not the core linked, %s" % (name, made.name))
+        symbols, moved = made.symbols, moved_labels(made.symbols, 0, made)
+        one, two = Machine(body, symbols, b""), Machine(made.body, moved, b"")
+        reads = (CodeAccesses(one, len(made.core), where), CodeAccesses(two, len(made.linked)))
+        timers = Timers.of_machine(one, 0)
+        one.timers = two.timers = timers
+        clocks = MFP_CLOCK / struct.unpack(">H", file[6:8])[0]
+        table, workspace = long_at(body, 28), CODE + ((long_at(body, 32) + 3) & ~3)
+        records = [workspace + equate("WS_FX", symbols) + e * equate("FX_SIZE", symbols)
+                   for e in range(4)]
+        names_of = sorted((at, label) for label, at in moved.items() if label in moved.text)
+        state = {"calls": 0, "hooked": 0, "restored": 0, "ticks": 0}
+
+        def label(at):
+            """The label of the linked core before byte `at`, and the
+            bytes from it."""
+            first, name = max((one for one in names_of if one[0] <= at), default=(0, ""))
+            return "%s+%d" % (name, at - first)
+
+        def both(what, act):
+            """act on the two machines, each write and each access of the
+            code read against the whole core's."""
+            for m, accesses in zip((one, two), reads):
+                accesses.made.clear()
+                act(m)
+            assert (one.psg, one.mfp) == (two.psg, two.mfp), (
+                "%s: %s writes %r %r, and on the whole core %r %r"
+                % (name, what, two.psg[:6], two.mfp[:6], one.psg[:6], one.mfp[:6]))
+            was, now = reads[0].made, reads[1].made
+            for kind, pc, at in sorted(now - was):
+                assert (kind, pc, None) not in was, (
+                    "%s: %s %ss the code at %s, at %s, which on the whole core %ss a piece"
+                    " the link left out" % (name, what, kind, label(at), label(pc), kind))
+            timers.apply(one.mfp)
+            state["calls"] += 1
+
+        def hooked():
+            """Whether a deferred start's hook is in a handler of the whole
+            core: the word at the site of an installer's last hook is the
+            branch the arming wrote."""
+            for e in range(4) if "ymxr_inst0" in symbols else ():
+                branch = one.word(records[e] + equate("FX_HOOKW", symbols))
+                site = one.long(CODE + symbols["ymxr_inst%d" % e]
+                                + equate("INST_BACKA", symbols))
+                if branch and one.word(site) == branch:
+                    return True
+            return False
+
+        def start(s):
+            both("the init of subtune %d" % s, lambda m: m.call("core-init", d0=s))
+            assert one.byte(CODE + symbols["sndh_state"]) & 1, (
+                "%s: the core's init rejects subtune %d" % (name, s))
+            bound = long_at(body, table + 2 + 4 * (s - 1))
+            timers.effects = body[bound + 8] & 15
+            timers.claims = claims_of(one, workspace, symbols, body[bound + 10] & 0x20)
+
+        def frame(s, f):
+            owned = timers.claims() if timers.claims else 0
+            both("subtune %d's frame %d" % (s, f), lambda m: m.call("core-play"))
+            wrote = list(one.psg)
+            state["restored"] += bin(owned & ~(timers.claims() if timers.claims else 0)).count("1")
+            for i in timers.due(clocks):
+                both("a tick of effect %d in subtune %d's frame %d" % (i, s, f),
+                     lambda m: m.interrupt(TIMER[i]["vector"]))
+                wrote += one.psg
+                state["ticks"] += 1
+            return wrote
+
+        def leave(s):
+            state["hooked"] += hooked()
+            both("the exit of subtune %d" % s, lambda m: m.call("core-exit"))
+        start(1)
+        alone = []
+        for f in range(min(BLOCKS_FRAMES, MOST_FRAMES or BLOCKS_FRAMES)):
+            alone.append(frame(1, f))
+            if hooked():
+                break
+        leave(1)
+        for s in (len(files), 1):
+            start(s)
+            for f in range(BLOCKS_SWITCHED):
+                wrote = frame(s, f)
+                assert s != 1 or f >= len(alone) or wrote == alone[f], (
+                    "%s: frame %d after a switch is not the frame after the first init"
+                    % (name, f))
+            leave(s)
+        return state, made.blocks_out
+    left, total = 0, Counter()
+    defers = Counter()
+    for path, run in zip(names, in_parts(tune_run, names, work)):
+        name = os.path.basename(path)
+        if isinstance(run, str):
+            print("%-40s left out: %s" % (name[:40], run))
+            left += 1
+            continue
+        total.update(run[0])
+        total["tunes"] += 1
+        # the effects whose installer the link left out, where it kept one
+        gone = [one for one in run[1] if re.match("defer[0-3]$", one)]
+        defers[len(gone) if len(gone) < 4 else 0] += 1
+        print("%-40s %d calls and ticks, %d stops with a hook in place, %d restores, %s" % (
+            name[:40], run[0]["calls"], run[0]["hooked"], run[0]["restored"],
+            ", ".join(gone) + " left out" if 0 < len(gone) < 4 else "every installer or none"))
+    shutil.rmtree(work, ignore_errors=True)
+    return ("%d tunes, %d left out, %d with an installer kept and one left out: each init, play"
+            " call, tick and stop on the linked buffered player writes as on the whole core, and"
+            " none uses a piece left out, %d calls, %d of them ticks, %d stops with a hook in"
+            " place, %d restores"
+            % (total["tunes"], left, sum(n for k, n in defers.items() if k), total["calls"],
+               total["ticks"], total["hooked"], total["restored"]))
 
 
 def deferring_builds():
@@ -16174,6 +16418,7 @@ def main():
                       ("-timed", timed_runs),
                       ("-masked", masked_runs),
                       ("-split", split_runs),
+                      ("-blocks", blocks_runs),
                       ("-sfx", sfx_runs)):
         if flag in sys.argv:
             print(run(buffered_names(args, wide, swept=run is timed_runs)))

@@ -30,6 +30,14 @@ it left the table out, except in a set with a counted source or a source
 of several columns, and the deferred start of a source under a cut could
 set a volume register to 0. Link such a set again.
 
+After 0.41.1, init, a stop and a restore of a linked
+[buffered player](buffered.md) skip the code of the deferred start on an
+effect that defers none, which the link leaves out. Through 0.41.1,
+where another effect of the set deferred a start, init wrote four bytes
+into other code of the player, and a stop or a restore read an address
+there. Link each buffered set with a deferred start again. A file
+written with `-carried` plays as before.
+
 After 0.41.1, `ym-to-ymxs` is the command of
 [YMXS 0.16.0](https://github.com/odipar/YMXS/releases/tag/v0.16.0), and
 `ym-to-ymxr` reads a dump through the same importer. Both packages write

@@ -220,6 +220,10 @@ Effects without mapping columns use identity. Only deferred starts
 can be pending. `cut_1` contains cut routines. Under a cut after
 start or recut, remap uses `cut_2` and deferred arming uses `cut_3`.
 
+In a buffered core init writes the address of the last hook into each
+installer, and a stop and a restore read it. All three test
+`ymxr_k_defer` first.
+
 | Piece | Contents |
 |---|---|
 | `lookup_1` | Mapped start and remap up to `cut_2` |
@@ -488,6 +492,10 @@ starts and lookups, covering 32 cores with and without the fill.
 - The `rig` job runs `-ticked -linked -map` on `cut.ymxr` and
   `cuts.ymxr`. Compare each frame and tick of the linked buffered
   player with the player without the ring.
+- The same job runs `-blocks -map` on six kit tunes, with and without
+  `-abs` and the fill `-lazy -restore2`. Compare init, stop, switch and
+  restore on the linked buffered player with the whole core, and fail on
+  a [use of a block left out](tools.md#linked-players).
 
 <a id="plan"></a>
 
