@@ -764,6 +764,33 @@ final class RigCallsTest {
                         + " does not play on after the drop:\n" + said);
     }
 
+    /** The kit's two tunes with cuts on the buffered player ymxr-sndh links
+     *  for each, with the ticks fired: every frame and every tick writes as
+     *  on the player without the ring. A source under a cut runs the
+     *  counted handler. The link of these tunes keeps the counted kind and
+     *  leaves out the start of several columns, so the test requires that
+     *  block in the list of blocks left out (doc/LINKER.md, Cuts). */
+    @TestFactory
+    Stream<DynamicTest> theRigPlaysTheCutsOnLinkedBufferedPlayers() {
+        return played(List.of(List.of(), List.of("-abs")), "the plain switches", core -> {
+            List<String> argv = new ArrayList<>(List.of("-ticked", "-linked", "-map",
+                    "-frames120", "-j1"));
+            argv.addAll(core);
+            argv.addAll(List.of("doc/conformance/tunes/cut.ymxr",
+                    "doc/conformance/tunes/cuts.ymxr"));
+            return argv;
+        }, (argv, said) -> {
+            theDtxRigIsThere();
+            assertTrue(said.startsWith("0\n")
+                            && said.contains("\n2 tunes, 0 left out")
+                            && Pattern.compile("^cuts?\\.ymxr +\\S+-buf\\.bin linked, .*, several,"
+                                    + ".* left out$", Pattern.MULTILINE).matcher(said)
+                                    .results().count() == 2,
+                    () -> RIG + " " + String.join(" ", argv)
+                            + " does not play the cuts on linked buffered players:\n" + said);
+        });
+    }
+
     /** The tune a counted run reads: 182 frames, so the whole tune plays in
      *  seconds, and a source on Timer D, so the bound image has the table of
      *  a source beside the tune's. performance.md has its row. */

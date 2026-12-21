@@ -161,7 +161,10 @@ Usage: test_ymxr.py [tune.ym ...]      the fixtures under ym/test by default
                                        links for it (doc/LINKER.md),
                                        the tool's core against the rig's
                                        link; combines with the switches
-                                       above, -kit, -corpus and -generated
+                                       above, -kit, -corpus and -generated,
+                                       and with the modes of the buffered
+                                       core, whose plain core stays the
+                                       one assembled
        test_ymxr.py -generated[N]      N tunes of the generator in place of
                                        the fixtures, 20 unless N sets it,
                                        each subtune against the model and
@@ -11758,6 +11761,21 @@ def defer_mask(m, symbols, tune):
     m.mu.mem_write(CODE + symbols["ymxr_k_defer"], struct.pack(">H", mask))
 
 
+# The linked buffered players of a run, by the path of the tune.
+_BUFFERED_LINKED = {}
+
+
+def buffered_linked(path):
+    """The buffered player ymxr-sndh -buffered links for the tune at path
+    (linked_player), its code and its symbols, linked once a tune: a check
+    makes a pair of machines for each of its runs of the tune."""
+    if path not in _BUFFERED_LINKED:
+        linked = linked_player(path, DEFINES + [BUF_ON])
+        print("%-40s %s" % (os.path.basename(path)[:40], linked[2]))
+        _BUFFERED_LINKED[path] = linked[:2]
+    return _BUFFERED_LINKED[path]
+
+
 def buffered_pair(path, work, plain, buffered, frames):
     """A tune on the plain core and on the buffered core, each a code and
     its symbols, after init of both: the tune read back and the two
@@ -11766,13 +11784,17 @@ def buffered_pair(path, work, plain, buffered, frames):
     the reason: the buffered player leaves out a tune with bits 5 to 7 of
     its effects without -map (BUFFERED_LATER), and the rig a file of
     another format and a tune the binder or the plain core's init rejects.
-    A tune whose effects set bit 4 plays on the two cores with YMXR_DEFER
-    in place of plain and buffered (deferring_builds), and the machines
-    report the symbols of the cores they run. On a PC-relative core the page area of fallback_tune's tune
-    is past the tune, as fallbacks places it: an area before the tune fills the reach
-    of the first handler, and placed puts the tune on the next 256-byte
-    boundary past the area, so on a core whose length leaves that boundary
-    further past the area the last rows of its sources are past the reach."""
+    A tune whose effects set bit 4 plays on the two cores with
+    YMXR_DEFER in place of plain and buffered (deferring_builds), and
+    the machines report the symbols of the cores they run. Under -linked
+    the buffered core is the one ymxr-sndh links for the tune
+    (buffered_linked), and the plain core stays the one assembled. On a
+    PC-relative core the page area of fallback_tune's tune is past the
+    tune, as fallbacks places it: an area before the tune fills the
+    reach of the first handler, and placed puts the tune on the next
+    256-byte boundary past the area, so on a core whose length leaves
+    that boundary further past the area the last rows of its sources are
+    past the reach."""
     global AREA_AFTER
     try:
         file, _ = convert(path, work)
@@ -11787,6 +11809,8 @@ def buffered_pair(path, work, plain, buffered, frames):
         return ", ".join(later)
     if tune.effects & 0x10 and DEFER_ON not in DEFINES:
         plain, buffered = deferring_builds()
+    if LINKED:
+        buffered = buffered_linked(path)
     AREA_AFTER = PCREL and path in _FALLBACK.values()
     try:
         one = Machine(plain[0], plain[1], bound)
@@ -12765,10 +12789,13 @@ class TickModel:
             for label in ("ymxr_bstq", "ymxr_bste", "ymxr_bstl"):
                 m.mu.hook_add(UC_HOOK_CODE, self._start_read, user_data=label[-1],
                               begin=CODE + symbols[label], end=CODE + symbols[label])
-        # each installer's first instruction: a switch (ticks.S, INSTALL)
+        # each installer's first instruction: a switch (ticks.S, INSTALL). A
+        # link leaves out the installer of an effect without a deferred
+        # start (doc/LINKER.md)
         for e in range(4) if self.defers else ():
-            at = CODE + symbols["ymxr_inst%d" % e]
-            m.mu.hook_add(UC_HOOK_CODE, self._perform, user_data=e, begin=at, end=at)
+            if "ymxr_inst%d" % e in symbols:
+                at = CODE + symbols["ymxr_inst%d" % e]
+                m.mu.hook_add(UC_HOOK_CODE, self._perform, user_data=e, begin=at, end=at)
 
     def _head(self, mu, address, size, data):
         m, at = self.m, self.at
@@ -13949,11 +13976,13 @@ def ticked_runs(names):
     models, past = [], 0
     most = buffered_frames()
     # each player's write of the select at a start, then write 1
-    # SSTART_CYCLES later (sync.S, ymxr_ssel and ymxr_pss)
+    # SSTART_CYCLES later (sync.S, ymxr_ssel and ymxr_pss), which a link
+    # leaves out where no source starts on a target of a sync
 
     def gaps_of(one, other):
         sel = (CODE + one.symbols["ymxr_ssel"], CODE + one.symbols["ymxr_srds"])
-        pss = (CODE + other.symbols["ymxr_pss"], CODE + other.symbols["ymxr_srds"])
+        pss = (CODE + other.symbols["ymxr_pss"], CODE + other.symbols["ymxr_srds"]) \
+            if "ymxr_pss" in other.symbols else (0, 0)
         return (sync_gaps(one, lambda at: sel[0] <= at < sel[1]),
                 sync_gaps(other, lambda at: pss[0] <= at < pss[1]))
 
@@ -15192,10 +15221,13 @@ def near_runs(names):
             counts = [BUFFERED_WS + equate(f, s) for f in ("WS_NACT", "WS_NARM")]
             npass = BUFFERED_WS + equate("WS_NPASS", s) if "ymxr_ptailn" in s else None
             code_at = equate("BS_CODE", s)
-            defers = "ymxr_inst0" in s
+            # an effect's installer and its late routine, which a link leaves
+            # out where the effect defers no start
             armed_of = [(CODE + m.symbols["ymxr_inst%d" % e] + equate("INST_VEC", m.symbols))
-                        if defers else None for m in (one, other) for e in range(4)]
-            routines = [CODE + s["ymxr_late%d" % e] if defers else None for e in range(4)]
+                        if "ymxr_inst%d" % e in m.symbols else None
+                        for m in (one, other) for e in range(4)]
+            routines = [CODE + s["ymxr_late%d" % e] if "ymxr_late%d" % e in s else None
+                        for e in range(4)]
 
             def code():
                 slot = BUFFERED_RING + other.word(BUFFERED_HEAD + 8)

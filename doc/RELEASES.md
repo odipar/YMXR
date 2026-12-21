@@ -24,6 +24,12 @@ RIGHT select a subtune. The screen is black with white text, and the
 estimate of `-perf` is dark yellow under it. The program restores the
 [palette](BINARIES.md#4-the-program-stub) at its end.
 
+After 0.41.1, the link of a [buffered player](buffered.md) keeps the
+table of the counted handlers for a source under a cut. Through 0.41.1
+it left the table out, except in a set with a counted source or a source
+of several columns, and the deferred start of a source under a cut could
+set a volume register to 0. Link such a set again.
+
 After 0.41.1, `ym-to-ymxs` is the command of
 [YMXS 0.16.0](https://github.com/odipar/YMXS/releases/tag/v0.16.0), and
 `ym-to-ymxr` reads a dump through the same importer. Both packages write

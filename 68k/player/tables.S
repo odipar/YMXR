@@ -110,8 +110,19 @@ ymxr_wide:      dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
                 dc.b    2,0,  3,1,  0,0,  0,0   ; 26 syncToneB:    R2 R3
                 dc.b    4,0,  5,1,  0,0,  0,0   ; 27 syncToneC:    R4 R5
                 ENDPIECE synced_5
-                PIECE   several_3
+; The counted handlers. The buffered player reads this table for a source
+; under a cut as well (buffer.S, ymxr_bshapes), which a link plays without
+; the start of several columns, so there the table is a piece of the block
+; of its kind (doc/LINKER.md).
+                .if     YMXR_BUFFERED
+                PIECE   counted_3
                 AT      counted,ymxr_cnt
+                ENDPIECE counted_3
+                .endif
+                PIECE   several_3
+                .if     YMXR_BUFFERED=0
+                AT      counted,ymxr_cnt
+                .endif
                 AT      two,ymxr_two
                 AT      three,ymxr_three
                 AT      envelope,ymxr_env

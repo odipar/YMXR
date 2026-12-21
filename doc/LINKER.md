@@ -79,6 +79,10 @@ the effect's remap block and the counted handler for the width
 if a recut to 0 retains a counted handler. Place reset then calls
 `ymxr_widereset`.
 
+A buffered core reads `ymxr_at_counted`, the table of the counted
+handlers of one column, for a source under a cut. There the table is a
+piece of `counted`. In the other cores it is part of `several`.
+
 Recuts preserve square handlers for cut 0 or rows 0 and 1, and
 repeating single-column one-row handlers for any valid cut.
 Multi-column one-row and play-once sources switch to counted handlers.
@@ -481,6 +485,9 @@ starts and lookups, covering 32 cores with and without the fill.
   tick with the model and each frame with the reader's record. Require
   every operation, shape, effect and target in the coverage line. See
   [generated tunes](tools.md#generated-tunes) for the inputs and rules.
+- The `rig` job runs `-ticked -linked -map` on `cut.ymxr` and
+  `cuts.ymxr`. Compare each frame and tick of the linked buffered
+  player with the player without the ring.
 
 <a id="plan"></a>
 

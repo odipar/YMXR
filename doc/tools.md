@@ -1458,6 +1458,10 @@ except for patched longs, then the embedded player with standalone
 assembly. Check deferred starts, mappings and cuts first on their
 tune-specific players. Compare `-corpus` and `-generated` likewise.
 
+With `-advance`, `-ticked`, `-timed`, `-masked` or `-split`, `-linked`
+plays each tune on the buffered player `ymxr-sndh -buffered` links for
+it. The unbuffered player is the assembled one.
+
 ### Sound effects
 
 `-sfx` compares two buffered players without ticks, one with
