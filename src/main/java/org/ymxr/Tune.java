@@ -225,7 +225,7 @@ final class Tune {
     static final int CHOOSE = 0;
 
     /** The period multiples a payload records: 1, 2 and 4 (DTX SPEC.md
-     *  2.4 to 2.6). */
+     *  2.4 to 2.7). */
     static final int[] MULTIPLES = {1, 2, 4};
 
     /** The period of a table of {@code columns} columns packed at

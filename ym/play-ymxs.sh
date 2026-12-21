@@ -31,6 +31,10 @@
 #   -copies[S] each live column packs with copies from its literal stream
 #              and without, the smaller kept; -copiesS searches S seconds
 #              for a better parse
+#   -periodQ   a period of Q times the column count's rows, 1, 2 or 4
+#   -dtxV      the table's variant, 3 to 6; 3 by default (tools.md 4.9)
+#   -capT      under -dtx4 and -dtx5, T tokens at most a refill of P rows
+#              reads
 #
 # The tags, the first tune's title and composer by default:
 #
@@ -93,7 +97,8 @@ while [ "$left" -gt 0 ]; do
         -raster) set -- "$@" "$arg" ;;
         -r*) rows=$arg ;;
         -silent) silent=$arg ;;
-        -k*|-m*|-copies*|-t*|-c*|-perf|-lean|-pcrel|-abs|-carried|-link) set -- "$@" "$arg" ;;
+        -k*|-m*|-period*|-copies*|-dtx*|-t*|-c*) set -- "$@" "$arg" ;;
+        -perf|-lean|-pcrel|-abs|-carried|-link) set -- "$@" "$arg" ;;
         -*) echo "ym/play-ymxs.sh does not read $arg" >&2; exit 2 ;;
         *) set -- "$@" "$arg" ;;
     esac

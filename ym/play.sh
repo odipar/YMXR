@@ -32,10 +32,14 @@
 #              and without, the smaller kept; -copiesS searches S seconds
 #              for a better parse, and a search of some seconds packs
 #              another parse every run
+#   -periodQ   a period of Q times the column count's rows, 1, 2 or 4
+#   -dtxV      the table's variant, 3 to 6; 3 by default (tools.md 4.9)
+#   -capT      under -dtx4 and -dtx5, T tokens at most a refill of P rows
+#              reads
 #
 # Several tunes are a set, whose rings ymxr-multi chooses for it
-# (tools.md 4.7): -mN reaches it beside the converter, and -copies[S]
-# reaches it in place of the converter.
+# (tools.md 4.7): -mN reaches it beside the converter, and -copies[S],
+# -dtxV and -capT reach it in place of the converter.
 #
 # The tags:
 #
@@ -117,6 +121,9 @@ unit=
 ring=
 repeat=
 copies=
+period=
+variant=
+cap=
 title=
 composer=
 help=
@@ -153,6 +160,9 @@ while [ "$left" -gt 0 ]; do
         -r*) repeat=$arg ;;
         -t*) title=${arg#-t} ;;
         -copies*) copies=$arg ;;
+        -period*) period=$arg ;;
+        -dtx*) variant=$arg ;;
+        -cap*) cap=$arg ;;
         -c*) composer=${arg#-c} ;;
         -v*) vbls=${arg#-v} ;;
         -*) echo "ym/play.sh does not read $arg" >&2; exit 2 ;;
@@ -197,7 +207,7 @@ fi
 # A tune file is packed already, so the converter's flags have no work to
 # pack. Said over every name before any dump is converted, so the same
 # mistake costs the same under every name.
-if [ -n "$unit$ring$repeat$copies" ]; then
+if [ -n "$unit$ring$repeat$copies$period$variant$cap" ]; then
     left=$#
     while [ "$left" -gt 0 ]; do
         arg=$1
@@ -244,16 +254,18 @@ while [ "$left" -gt 0 ]; do
             # were passed, and two tunes may share a name.
             mkdir -p "$work/$at"
             file=$work/$at/${name%.*}.ymxr
-            # a set's tables pack again through its rings, with copies
-            # where asked, so -copies reaches ymxr-multi alone there
+            # a set's tables pack again through its rings, so -copies and
+            # the variant with its cap reach ymxr-multi alone there
             if [ "$tunes" -gt 1 ]; then
-                packs=
+                "$here/bin/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} \
+                    ${repeat:+"$repeat"} ${period:+"$period"} $silent \
+                    < "$tune" > "$file"
             else
-                packs=$copies
+                "$here/bin/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} \
+                    ${repeat:+"$repeat"} ${period:+"$period"} \
+                    ${copies:+"$copies"} ${variant:+"$variant"} \
+                    ${cap:+"$cap"} $silent < "$tune" > "$file"
             fi
-            "$here/bin/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} \
-                ${repeat:+"$repeat"} ${packs:+"$packs"} $silent \
-                < "$tune" > "$file"
             ;;
     esac
     if [ "$tunes" -gt 1 ]; then
@@ -266,8 +278,8 @@ done
 # subtunes is made from (BINARIES.md 0); one tune goes in as the
 # tune file it is.
 if [ "$tunes" -gt 1 ]; then
-    "$here/bin/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} $silent \
-        > "$work/TUNE.YMXR"
+    "$here/bin/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} \
+        ${variant:+"$variant"} ${cap:+"$cap"} $silent > "$work/TUNE.YMXR"
 else
     cp "$1" "$work/TUNE.YMXR"
 fi

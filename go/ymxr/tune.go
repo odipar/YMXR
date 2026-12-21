@@ -239,7 +239,7 @@ func Period(columns, unit int) int {
 }
 
 // Multiples is the period multiples a payload records: 1, 2 and 4 (DTX
-// SPEC.md 2.4 to 2.6).
+// SPEC.md 2.4 to 2.7).
 var Multiples = []int{1, 2, 4}
 
 // PeriodFlag is the flag of the period multiple, -periodQ.

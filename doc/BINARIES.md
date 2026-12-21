@@ -1089,7 +1089,7 @@ L = 2M and K = floor(32,766 / M) - 1.
 At each start locate the subtune's bar column (SPEC.md 1.13).
 Use its column map slot times N as the offset from the state
 block's row pointer, or read the constant value (DTX, SPEC.md
-2.4 to 2.6, abi.md 3). Use 0 if bound byte 10 bit 4 is clear.
+2.4 to 2.7, abi.md 3). Use 0 if bound byte 10 bit 4 is clear.
 
 1. At VBL restore background $FFFF8240 if the previous band is
    still active. Read V for the next row. Use 0 for state bit 0

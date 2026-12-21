@@ -384,8 +384,8 @@ SPEC.md 2.4 to 2.7). Round Q × C rows up to a multiple of unit K for the
 period (DTX, abi.md 4). Rings double from two to 64 periods (4.2, 4.7).
 `-mN` selects the nearest period multiple to N.
 
-A DTX6 period is a power of two of at most 128 rows, since it divides the
-ring of 256 bytes.
+A DTX6 period is a power of two of at most 128 rows: the ring of 256
+bytes is a whole number of periods, two or more.
 
 | Columns | Period at Q = 1 | At Q = 2 | At Q = 4 |
 |---|---|---|---|
@@ -1137,7 +1137,7 @@ error as `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`.
 
 | Options | Destination |
 |---|---|
-| `-kK`, `-mN`, `-rRR`, `-r`, `-copies[S]` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]` only there. |
+| `-kK`, `-mN`, `-rRR`, `-r`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]`, `-dtxV` and `-capT` only there. |
 | `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem. |
 | `-vN` | Stop after N frames. Parse `-vbl` first. |
 | `-silent` | Every tool |
@@ -1157,9 +1157,9 @@ Hatari as in 16.1. A second input reports `<a> and <b> both name a
 structure; a multi's tunes are its subtunes`, exit 2.
 
 The script handles `-rROWS`, `-vN`, `-silent` and `-h`. Forward `-kK`,
-`-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-perf`, `-raster`,
-`-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc` and `-carried`. Parse `-vbl` before
-`-vN`.
+`-mN`, `-periodQ`, `-copies[S]`, `-dtxV`, `-capT`, `-tTITLE`,
+`-cCOMPOSER`, `-perf`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc`
+and `-carried`. Parse `-vbl` before `-vN`.
 
 **16.3 `ym/hatari.sh WORK [VBLS] [out.wav]`** runs `WORK/TUNE.PRG`
 for both play scripts. Use these Hatari options.

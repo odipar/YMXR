@@ -709,7 +709,7 @@ Stop before the first zero or at EOF. Treat offset 0 or ≥ file
 length as empty.
 
 **3.3.3** Include the complete DTX header and payload (DTX, SPEC.md
-1, 2.4 to 2.6). Require R ≥ 1, W = 1 and both R and RR divisible
+1, 2.4 to 2.7). Require R ≥ 1, W = 1 and both R and RR divisible
 by unit k (1, 2 or 4, rule 6). RR is the repeat row or R for one
 pass. Require C = K, where K is 30 plus 4 per set effects bit
 among 5 and 6, plus 3 for lengths (1.12.2) and 1 for the bar (1.13)
