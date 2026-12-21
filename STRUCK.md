@@ -16,6 +16,10 @@ every sample back, so a pattern that drifts fails there rather than in
 review. Add an entry to strike a construct, and take one off in the same
 change that uses the construct.
 
+The check reads words and leaves the layout to the writer and the review:
+a new document follows "Layout of a document" in AGENTS.md - short, with
+questions and answers, and the numbers in an appendix.
+
 Before the first rule, four entries are read differently. `names` lists
 names a construct is spelled inside which are not that construct, each
 blanked before a line is lowered: MASK is the register mask the two trees
