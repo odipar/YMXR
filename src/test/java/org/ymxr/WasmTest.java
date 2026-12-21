@@ -260,9 +260,13 @@ final class WasmTest {
         byte[] linked = both("ymxr-sndh", apart, "-raster");
         byte[] carried = both("ymxr-sndh", apart, "-raster", "-carried");
         assertTrue(linked.length < carried.length, "the writers link the core by default");
-        assertEquals(Sndh.even(Binaries.core(true, false, true, true, true).length),
-                Tune.getLong(carried, Sndh.even(Tune.getWord(carried, 2) + 2)
-                        + Sndh.CORE_TABLE_AT),
+        // tables of 30 and 34 columns share one reader behind a front
+        // (BINARIES.md 3.5)
+        int header = Sndh.even(Tune.getWord(carried, 2) + 2);
+        int front = Front.core(carried, header) - header;
+        assertTrue(front > 0, "the set has a front");
+        assertEquals(front + Sndh.even(Binaries.core(true, false, true, true, true).length),
+                Tune.getLong(carried, header + Sndh.CORE_TABLE_AT),
                 "the subtune table follows the full core with the raster monitor, the deferred"
                         + " start and the lookup in");
     }

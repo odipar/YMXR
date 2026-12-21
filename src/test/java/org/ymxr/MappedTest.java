@@ -327,8 +327,10 @@ final class MappedTest {
         assertEquals(2, Bound.of(set).tunes().size());
         Sndh.Options options = new Sndh.Options("Mapped", null, null, false, false);
         byte[] sndh = Sndh.of(set, options);
-        assertEquals(Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP, Tune.getWord(sndh,
-                Sndh.even(Tune.getWord(sndh, 2) + 2) + Sndh.CORE_FLAGS_AT));
+        // tables of 30 and 34 columns share one reader behind a front
+        // (BINARIES.md 3.5)
+        assertEquals(Front.FLAG | Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP,
+                Tune.getWord(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2) + Sndh.CORE_FLAGS_AT));
         assertEquals(line, assertThrows(IllegalArgumentException.class,
                 () -> Sndh.of(Binaries.core(false, false, true, true), set, options))
                 .getMessage());

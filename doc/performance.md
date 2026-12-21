@@ -1477,7 +1477,7 @@ tunes and peak advance rose on ten.
 </details>
 
 <details>
-<summary>A set with a front: the bytes of one reader and of a room, and the cycles of init</summary>
+<summary>A set with a front: one reader, a room, init</summary>
 
 ## A set with a front
 
@@ -1502,8 +1502,8 @@ copied into a room of 6,580 bytes, and four play in place.
 Without a room every tick reads a row through an absolute address.
 
 **Init.** The front writes the period in 20 cycles. A copy is 38 cycles a
-long: `move.l (a1)+,(a3)+`, `subq.l #1,d0` and `bne.s` as it branches. A room of
-6,580 bytes costs 62,510 cycles of copy at init, under half a frame at
-50 Hz.
+long: `move.l (a1)+,(a3)+`, `subq.l #1,d0` and `bne.s` as it branches. A
+room of 6,580 bytes costs 62,510 cycles of copy at init, under half a
+frame at 50 Hz.
 
 </details>

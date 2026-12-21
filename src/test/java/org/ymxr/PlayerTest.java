@@ -218,8 +218,9 @@ final class PlayerTest {
         assertEquals(Sndh.CORE_WORK_AT, field(said, "Workspace"));
         assertEquals(Sndh.CORE_HANDLERS_AT, field(said, "Handlers"));
         var bits = Figures.rows(binaries, "Core flag");
-        assertEquals(8, bits.size());
+        assertEquals(9, bits.size());
         assertEquals(Sndh.CORE_MONITOR, 1 << field(bits, "Monitor"));
+        assertEquals(Front.FLAG, 1 << field(bits, "Front"));
         assertEquals(Sndh.CORE_DEFER, Figures.value(binaries, "Suffix", "`-defer`", 0));
         assertEquals(Sndh.CORE_MAP, Figures.value(binaries, "Suffix", "`-map`", 0));
         assertEquals(Sndh.CORE_CALLBACKS, Figures.value(binaries, "Suffix", "`-cb`", 0));
