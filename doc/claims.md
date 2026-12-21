@@ -51,9 +51,10 @@ to the player.
 Explicit timers start with the host. After each row's sync lengths,
 check A to D. Under `Timer X: ` check claim, operation and restore
 in order. Reject repeated transfers and host-owned `Start`, `Change`
-or `Stop`. Final owners must match those before repeat. See [seven
-diagnostics](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md)
-1.11 and 1.12.
+or `Stop`. Final owners must match those before repeat. See
+[YMXS 1.11 and 1.12][errors] for the seven diagnostics.
+
+[errors]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#structure-errors
 
 ### 3.4 Restore and Stop
 
@@ -122,7 +123,7 @@ version 13 export uses implicit timers. By default the player claims
 Timer B at init. With `-lazy` alone, the host keeps it until the
 end of frame 768.
 
-[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+[song]: https://github.com/odipar/YMXS/blob/main/doc/tunes/hydrophobic.ymxs
 
 ### 4.4 The cores
 

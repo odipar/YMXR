@@ -6,7 +6,7 @@ the [native flags and input](../doc/tools.md).
 Download Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
 Both examples convert this RhYMe export to SNDH.
 
-[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+[song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
 
 ## In a page
 

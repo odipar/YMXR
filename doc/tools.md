@@ -446,6 +446,8 @@ errors of the encoding are those of 7.1.
 
 ---
 
+<a id="ym-import"></a>
+
 ## 6. ym-to-ymxs
 
 **6.1** Convert a dump to one unpadded tune. Trim the song name and

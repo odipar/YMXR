@@ -3,12 +3,13 @@
 ## 1. Two routes
 
 **1.1** YMXR encodes the tune data, rates and chip values defined
-by [YMXS](https://github.com/odipar/YMXS), subject to its writer rules.
+by [YMXS](https://github.com/odipar/YMXS/blob/main/doc/SPEC.md), subject to
+its writer rules.
 
 **1.2** Check and pack [YMXS JSON](ymxs.md). To follow the packing
 example in section 6, download Steen's [*Hydrophobic Sealant*][song].
 
-[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+[song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
 
 ```bash
 ymxs-check < hydrophobic.ymxs | ymxs-to-ymxr > tune.ymxr
@@ -160,6 +161,8 @@ for the key (3.1.6).
 
 ---
 
+<a id="frame-rings"></a>
+
 ## 6. Packing the table
 
 **6.1** Each changing column decodes into a separate ring. Read the
@@ -184,7 +187,7 @@ timer's square wave (13 and 0) needs a frame ring.
 | R0 (fine) | 163 | 142 | **251** | 89 |
 | R1 (coarse) | 2 | 12 | **4** | 2 |
 
-[four]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/example.csv
+[four]: https://github.com/odipar/YMXS/blob/main/doc/tunes/example.csv
 
 The [encoder](../go/ymxr/tune.go) stores constant columns once. The
 [binder](../go/sndh/bound.go) includes the decoder for the changing

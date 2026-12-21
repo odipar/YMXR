@@ -228,7 +228,7 @@ from R8 to R13. Each tick restarts the envelope with shape 14.
 On row 769 Timer B starts `square 15` on R8 while Timer A continues
 to drive the buzzer. The target selects the register.
 
-[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+[song]: https://github.com/odipar/YMXS/blob/main/doc/tunes/hydrophobic.ymxs
 
 **5.5 Source kinds.** Tools report squares, drums and buzzers
 (5.2 to 5.4). The converter reports and drops sinus SID, a fourth

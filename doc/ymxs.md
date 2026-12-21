@@ -10,7 +10,7 @@ controls the volume of voice A. The [encoder](../go/schema/schema.go)
 maps Timer A to effect 0. Columns 14 to 17 encode target, source,
 control and count.
 
-[song]: https://github.com/odipar/YMXS/blob/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+[song]: https://github.com/odipar/YMXS/blob/main/doc/tunes/hydrophobic.ymxs
 
 | Tune row | Timer A | What changes in the effect columns |
 |---|---|---|

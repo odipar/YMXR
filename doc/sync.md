@@ -4,7 +4,7 @@ Five tone-period writes restart a square wave ([SPEC.md](SPEC.md)
 1.12.3). See [YMXS timing][ymxs] and [waveforms][waves] for the
 choice of length.
 
-[ymxs]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#39-a-sync
+[ymxs]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#square-sync
 [waves]: https://github.com/odipar/YMXS/blob/main/doc/square-sync.md
 
 ## The tone generator

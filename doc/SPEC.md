@@ -935,6 +935,8 @@ a nonzero mapping (1 to 127).
 Output pairs in effect order, then first encounter order within each
 effect. Omit repeated pairs within that effect.
 
+<a id="cut-index"></a>
+
 ### 3.5 The cuts
 
 **3.5.1** With effects bit 6 set, include U cuts, 1 to 127. Otherwise
@@ -1831,7 +1833,7 @@ columns, so use version 9. The source bytes are 13 and 128. The
 second byte encodes 0 with the end marker (3.2.1). The record includes
 that marker (7.2). Register writes match the YMXS example.
 
-[square]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md
+[square]: https://github.com/odipar/YMXS/blob/main/doc/SPEC.md#square-example
 
 | Row | Columns 14 to 17 (hex) | Effect 0 in the record (7.3) |
 |---|---|---|

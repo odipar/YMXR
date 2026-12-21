@@ -5,6 +5,8 @@ YMXR packs your **RhYMe** music and the player into one Atari ST program.
 **AI wrote most of YMXR.** See [attribution](#attribution) and
 [LICENSE](LICENSE).
 
+<a id="play-a-tune"></a>
+
 ## Getting started
 
 1. [Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
@@ -22,7 +24,7 @@ Copy just `TUNE.PRG` to the ST or a drive mounted in Hatari.
 Double-click it on the Atari desktop. *Hydrophobic Sealant* plays
 once. Press SPACE or ESC to exit.
 
-[song]: https://raw.githubusercontent.com/odipar/YMXS/169ecf25bd47723e8a71c43fca53dba1dbe9f81b/doc/tunes/hydrophobic.ymxs
+[song]: https://raw.githubusercontent.com/odipar/YMXS/main/doc/tunes/hydrophobic.ymxs
 
 <a id="converting-and-playing"></a>
 
@@ -38,7 +40,9 @@ ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
 Run `SET.PRG`. The original plays first, then `Sealant loop` repeats.
 Press 1 or 2 to switch between them, or use the arrow keys.
 
-[edit]: https://github.com/odipar/YMXS/blob/0d067ef0681442f0ae1309ab9fc1e43a4779046e/README.md#change-where-the-music-loops
+[edit]: https://github.com/odipar/YMXS#edit-loop
+
+<a id="game-player"></a>
 
 ## Music in a game or demo
 
@@ -69,7 +73,7 @@ Use `-r4` for the first four frames. The
 
 Use Hatari's `--trace psg_write` to see the individual writes.
 
-[rows]: https://github.com/odipar/YMXS/blob/0d067ef0681442f0ae1309ab9fc1e43a4779046e/README.md#how-a-tune-works
+[rows]: https://github.com/odipar/YMXS#reading-and-playback
 
 See [effect encoding](doc/ymxs.md),
 [tone values](doc/writing.md#6-packing-the-table) and the
