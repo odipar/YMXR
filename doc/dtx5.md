@@ -21,6 +21,9 @@ rings. This saves RAM but raises the mean play cost. Try a larger ring
 (`-m`) if CPU time matters more. DTX4 and DTX5 had the same peak at
 every tested setting.
 
+**Is there a faster format?** [DTX6](dtx6.md) lowers the mean play call
+by 12.9% against DTX5 at unit 2, with a ring of 256 bytes.
+
 **What about short tunes?** For `square-sync`, DTX5 used 20 more file
 bytes and 8 more stack bytes than DTX4. Its first frame had the highest
 play cost in all three formats (up to 3,000 frames per tune).

@@ -76,16 +76,16 @@ files or one file on standard input.
 
 | Command | Input | Output | Flags |
 |---|---|---|---|
-| `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
+| `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | Dump | Single-tune structure | `-rRR`, `-r` |
-| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-perf` |
+| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-perf` |
 | `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` |
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
 | `ymxr-trace` | Tune | Record (SPEC.md 7) | `-rROWS` |
 | `ymxr-layout` | Multi, bound tune, SNDH or program | Record (BINARIES.md 6) | - |
 | `ymxr-bind` | Tune | Bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
-| `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
+| `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT` |
 | `ymxr-sndh` | Tunes or multis | SNDH | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
 | `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, `-perf`, plus `ymxr-sndh` for tunes and multis |
 | `ymxs-check` | Structure | Original text (YMXS tools.md 6) | - |
@@ -142,13 +142,13 @@ YMXS diagnostics for its four tools (22).
 | `ymxr-sndh` | X begins `-copies`, `-cap` or `-period` | `not a flag of the tool: X; a tune file is packed already` |
 | `-kK`, `-mN`, `-capT`, `-periodQ` | Invalid decimal integer | `not a number: X` |
 | `-copies[S]` | Invalid decimal number | `not a number: X` |
-| `-dtx` prefix | Other than `-dtx3`, `-dtx4`, `-dtx5` | `not a flag of the tool: X` |
+| `-dtx` prefix | Other than `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6` | `not a flag of the tool: X` |
 | `-capT` | T outside 0 to 65,535 | `the cap is 0 to 65535, not T` |
 | `-periodQ` | Q outside 1, 2, 4 | `the period multiple is 1, 2 or 4, not Q` |
 | `ym-to-ymxr`, `ymxr-check` | Invalid decimal integer after `-r` (bare flag allowed) | `not a row count: X` |
 | `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg` | Missing or invalid decimal integer after `-r` | `not a row count: X` |
 | `ym-to-ymxs` | Invalid decimal integer after `-r` (bare flag allowed) | `not a row number: X` |
-| `ymxr-multi` | Zero files | `ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]] [-dtx3\|-dtx4\|-dtx5] [-capT]` |
+| `ymxr-multi` | Zero files | `ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]] [-dtx3\|-dtx4\|-dtx5\|-dtx6] [-capT]` |
 | `ymxr-multi` | Excess `-nNAME` flags | `N names for M tune files` |
 | `ymxr-prg` | Tune-only `ymxr-sndh` flag on SNDH input (13.1) | `X is a flag of a tune file or a multi file, and the input is an SNDH file` |
 
@@ -199,7 +199,7 @@ errors (7) and multi-file errors (12, 13) with `F: `. For tune files use
 | Operation | Commands |
 |---|---|
 | Pack and pad (4.1 to 4.5) | `ym-to-ymxr`, `ymxs-to-ymxr`, `ymxs-to-sndh`, `ymxs-to-prg`, dump conversion in `ymxr-check` |
-| Repack with the recorded unit and period multiple (11.1) | `ymxr-multi` with `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5` or `-capT` |
+| Repack with the recorded unit and period multiple (11.1) | `ymxr-multi` with `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6` or `-capT` |
 | Add claims and restores when binding (4.8) | `ymxs-to-sndh`, `ymxs-to-prg`, `ymxr-bind`, `ymxr-sndh`, `ymxr-prg` when linking tune files |
 
 **4.1 `-kK`.** K is the unit the table packs at, DTX's `k`, 1, 2 or 4
@@ -212,6 +212,9 @@ multiple of the period within the player's reach`, with A the size used.
 Without `-m`, try 2P through 64P by doubling. Skip unreachable rings.
 If the packager finds no period, skip the ring and report `a ring of A
 has no period at unit K` (DTX, abi.md 4).
+
+A DTX6 table always packs through a ring of 256 bytes. For another
+`-mN` report `the ring is 256 bytes: the ring of DTX6`.
 
 | Columns | Candidate rings in bytes at unit 2 |
 |---|---|
@@ -266,12 +269,12 @@ these fragments in order.
 |---|---|
 | Q = 2 or 4 (4.10) | ` and period multiple Q` |
 | Always | ` through a ring of A` |
-| Set optimisation (4.7) | `, the one the writer chose for the set` |
-| Otherwise without `-m` | `, the one the writer chose` |
+| Set optimisation, DTX3 to DTX5 (4.7) | `, the one the writer chose for the set` |
+| Otherwise without `-m`, DTX3 to DTX5 | `, the one the writer chose` |
 | Always | `, L live columns` |
-| DTX variant V = 4 or 5 | `, as DTXV` |
+| DTX variant V = 4 to 6 | `, as DTXV` |
 | Positive cap | ` under a cap of T` |
-| DTX5 depth N (4.9) | `, D of N` |
+| DTX5 or DTX6 depth N (4.9) | `, D of N` |
 
 Print one row per column in file order (SPEC.md 3.3.5). Use `R0` to
 `R13`, then `effect i` followed by `target`, `source`, `timer control`
@@ -308,7 +311,7 @@ whole set.
 
 One tune uses the ring from 4.2. After the individual reports (4.5), print
 `the set: N tunes, the tables T bytes, the state block S bytes`. T totals
-the packed frame tables (DTX3, DTX4 or DTX5). S is the largest state block.
+the packed frame tables (DTX3 to DTX6). S is the largest state block.
 
 **4.8 The fill.** Decode tune files of versions 9 to 16. Add entries for
 implicit timers to the bound list (SPEC.md 3.6, BINARIES.md 1.1). Preserve
@@ -340,23 +343,28 @@ call is occupied, use the original call.
 - G must contain at most nine decimal digits. Otherwise report `not a gap
   of frames: -restoreG` (3.2).
 
-**4.9 `-dtx3`, `-dtx4`, `-dtx5` and `-capT`.** The last variant flag
-selects the tune table (SPEC.md 3.3.3). The default is `-dtx3`.
+**4.9 `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6` and `-capT`.** The last variant
+flag selects the tune table (SPEC.md 3.3.3). The default is `-dtx3`.
 
-| Flag | Live column | `-copies[S]` | `-capT` |
-|---|---|---|---|
-| `-dtx3` | ST4 (DTX, SPEC.md 2.4) | Available | Ignored |
-| `-dtx4` | MAAT (DTX, SPEC.md 2.5) | Ignored | Available |
-| `-dtx5` | MAAT format version 3 (DTX, SPEC.md 2.6) | Ignored | Available |
+| Flag | Live column | `-mN` | `-copies[S]` | `-capT` |
+|---|---|---|---|---|
+| `-dtx3` | ST4 (DTX, SPEC.md 2.4) | Available | Available | Ignored |
+| `-dtx4` | MAAT (DTX, SPEC.md 2.5) | Available | Ignored | Available |
+| `-dtx5` | MAAT format version 3 (DTX, SPEC.md 2.6) | Available | Ignored | Available |
+| `-dtx6` | MAAT format version 4 (DTX, SPEC.md 2.7) | Ignored, 256 bytes | Ignored | Ignored |
 
-For DTX5, the writer permits at most 6 open calls. D is the greatest
-depth of any live column, 1 to 6. Each live column needs a stack of
-4 bytes per frame of depth in the state block (DTX, abi.md 3).
+**Which one?** `-dtx5` with automatic rings uses the least memory in most
+tunes, and `-dtx6` costs the play call the fewest cycles. See the
+comparisons in [dtx5.md](dtx5.md) and [dtx6.md](dtx6.md).
+
+For DTX5 and DTX6, the writer permits at most 6 open calls. D is the
+greatest depth of any live column, 1 to 6. Each live column needs a stack
+of 4 bytes per frame of depth in the state block (DTX, abi.md 3).
 
 T is a decimal integer from 0 to 65,535. Omit the flag or use 0 for
 unlimited tokens. A positive cap limits a refill of P rows to T tokens
 on the first pass, twice T on a replayed pass and three times T across
-a pass boundary. For all variants, choose a ring by table and state
+a pass boundary. For DTX3 to DTX5, choose a ring by table and state
 block size (4.2, 4.7), subject to the DTX3 limit of 32,512.
 
 Under `-dtx4` and `-dtx5` the flags report of
@@ -365,13 +373,24 @@ asked for, without a cap` or `DTXV, asked for, under a cap of T tokens a
 refill`, under `-dtx5` followed by `, at most 6 calls open at once`, and
 the row `-copies` is `no: DTXV packs a live column with MAAT`, or
 `ignored: DTXV packs a live column with MAAT` where `-copies` is named.
-Under `-dtx3` with `-capT` named it has the row `-cap`, `ignored: the cap
-is DTX4's and DTX5's, and the table is DTX3`, before the row `-copies`.
+Under `-dtx6` the first row is `DTX6, asked for, at most 6 calls open at
+once`, and `-m, the ring` is `256 bytes, the ring of DTX6` where `-m` is
+absent. Under `-dtx3` and `-dtx6` with `-capT` named the report has the
+row `-cap`, `ignored: the cap is DTX4's and DTX5's, and the table is
+DTXV`, before the row `-copies`.
 
 **4.10 `-periodQ`.** All variants accept Q = 1 (default), 2 or 4 (DTX,
-SPEC.md 2.4 to 2.6). Round Q × C rows up to a multiple of unit K for the
+SPEC.md 2.4 to 2.7). Round Q × C rows up to a multiple of unit K for the
 period (DTX, abi.md 4). Rings double from two to 64 periods (4.2, 4.7).
 `-mN` selects the nearest period multiple to N.
+
+A DTX6 period is a power of two of at most 128 rows, since it divides the
+ring of 256 bytes.
+
+| Columns | Period at Q = 1 | At Q = 2 | At Q = 4 |
+|---|---|---|---|
+| 30 to 32 | 32 | 64 | 128 |
+| 33 to 64 | 64 | 128 | Exit 1 with `no period from Q times C, 4 times C, up meets N of 256 and k of K: ...` |
 
 **Why can a longer period raise the peak?** A refill decodes one column
 for the full period. Each row provides one turn. At Q = 2 or 4, extra
@@ -420,7 +439,7 @@ Next print `the flags: <flags>` with the arguments as passed or
 | `-m, the ring` | `the one the writer chooses, the default` | `N bytes, asked for` |
 | `-r, the repeat row` | `RR, the dump's loop frame` | `RR, asked for` or `none, the tune plays once` for bare `-r` |
 
-For DTX4 and DTX5 print the two rows in 4.9. For DTX3 print `-cap`
+For DTX4 to DTX6 print the rows in 4.9. For DTX3 print `-cap`
 (4.9) if supplied, then `-copies` with one of these values.
 
 - Omitted, `no, the default: a live column packs without copies`.
@@ -713,7 +732,8 @@ in order of preference.
 
 Repack each table at its original unit. Choose rings for the set (4.7)
 unless `-mN` sets a size (4.2). For `-copies[S]`, `-dtx3`, `-dtx4`,
-`-dtx5` and `-capT`, see 4.3 and 4.9. Keep the rest of each tune file.
+`-dtx5`, `-dtx6` and `-capT`, see 4.3 and 4.9. Keep the rest of each tune
+file.
 
 Use the highest bound version in the set, at least 9 (BINARIES.md 1.2).
 Versions 10 and 11 retain their number. For version 12 and later use 11
@@ -1792,7 +1812,7 @@ alone. Page calls run sequentially in request order. Cancelling via
 `signal` or `stop()` ends the workers. The next call starts a new worker.
 
 For large `ymxs-to-prg` exports both runners distribute live columns
-among up to eight workers. DTX4 and DTX5 pack all live columns together
+among up to eight workers. DTX4 to DTX6 pack all live columns together
 (4.9) in a single tool. The writer selects the ring and assembles the
 program. Under Node, `src/test/js/ymxr.test.mjs` uses worker threads to
 check page output, reports, queue order, invalid calls and cancellation.

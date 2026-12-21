@@ -52,7 +52,8 @@ DTX compression option do not select the tune version.
 | Version 16 | [Explicit timer claims](claims.md) or a [bar column](SPEC.md#113-the-bar). Older SNDH files with the [0.26.0 lazy core](lazy.md) run their embedded player. |
 
 **Which decoder applies?** DTX1 stores source tables. DTX3 uses ST4.
-[DTX4](dtx4.md) and [DTX5](dtx5.md) use MAAT. DTX5 from 0.29.0 predates
+[DTX4](dtx4.md), [DTX5](dtx5.md) and [DTX6](dtx6.md) use MAAT. Releases
+up to 0.41.1 report a DTX6 table as an error. DTX5 from 0.29.0 predates
 per-column depths. On the following error, reconvert from YMXS or the
 dump. Release 0.31.0 reads 0.30.0 DTX5 and writes stream version 3.
 

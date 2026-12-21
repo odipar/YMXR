@@ -20,8 +20,8 @@ tokens per refill. In the nine-tune comparison the peak fell to 8,198
 cycles at unit 2. Total file size rose by 6.7% to 23.1% across settings.
 
 Release 0.28.2 tests cover up to 3,000 frames per tune. See
-[DTX5](dtx5.md) for nested calls or [playback costs](performance.md) for
-interrupt timing.
+[DTX5](dtx5.md) for nested calls, [DTX6](dtx6.md) for fewer cycles or
+[playback costs](performance.md) for interrupt timing.
 
 ## Appendix
 

@@ -28,10 +28,10 @@ SPEC.md 4 and 5).
 **Terms.** A *set* comprises one SNDH file's *subtunes*, numbered
 from 1 in table order (2.5).
 
-An *image* contains DTX reader code then one or more DTX3, DTX4
-or DTX5 tables (DTX, abi.md 1). The 28-byte *format block* at 16
-specifies *state block* bytes per table at +4. DTX5 includes a stack
-of open calls per live column (DTX, abi.md 3).
+An *image* contains DTX reader code then one or more DTX3 to DTX6
+tables (DTX, abi.md 1). The 28-byte *format block* at 16 specifies
+*state block* bytes per table at +4. DTX5 and DTX6 include a stack of
+open calls per live column (DTX, abi.md 3).
 
 A tune *claims* the timers its effects run. Effects used and initial
 claims use effect order (SPEC.md 2.3, 3.6). The core's *claims byte*
@@ -109,7 +109,7 @@ Report the first error in table order. F is file size. Replace
 ## 1. The bound tune
 
 **1.1** Replace the tune table with a DTX image using the same unit
-and DTX3 copies flag (DTX, SPEC.md 2.4 to 2.6, abi.md 1). Match
+and DTX3 copies flag (DTX, SPEC.md 2.4 to 2.7, abi.md 1). Match
 unpacked rows byte for byte. Preserve effects byte and versions
 7 to 11. For versions 12 to 16 use the first matching layout.
 
@@ -215,8 +215,8 @@ failure.
    below. For byte 10 bit 7 use sync for R0 to R5 (SPEC.md 4.4.1).
    Read lengths from columns if bit 6 set, otherwise coarse bit 4
    (SPEC.md 1.12.2). Skip the last column for bit 4 (SPEC.md 1.13).
-3. Reject image byte 19 below 3. Supported variants are DTX3,
-   DTX4 and DTX5 (SPEC.md 3.3.3).
+3. Reject image byte 19 below 3. Supported variants are DTX3 to DTX6
+   (SPEC.md 3.3.3).
 4. Read table offset at 20, then `R` at header bytes 4 to 7 and
    `RR` at 10 to 13 (DTX, SPEC.md 1).
 5. Read S at 9 and the index. Read R and RR per source, rows from

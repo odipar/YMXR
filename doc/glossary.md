@@ -15,16 +15,16 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | claim list | Version 16 schedule for initial claims and end-of-call transfers. | SPEC.md 3.6 |
 | column | One `W`-byte field per row. | requirements.md R1.1 |
 | conformance kit | Reader fixtures (`doc/conformance/tunes`). `MANIFEST.txt` lists sizes and hashes for tunes, rows and records. | README.md |
-| constant column | Single stored value without ring (DTX3 to DTX5). | SPEC.md 3.3.3 |
+| constant column | Single stored value without ring (DTX3 to DTX6). | SPEC.md 3.3.3 |
 | control column | 14 + 4i + 2. Bits 7 to 3 indicate set, timer reset, place reset, zero count and deferral. Bits 2 to 0 select prescaler. | SPEC.md 1.9 |
 | corpus | 544 YM fixtures from YMX 0.8.3, readable since 0.4.13 (experiments.md, performance.md). | experiments.md |
 | count column | 14 + 4i + 3. Zero means unset unless control bit 4 marks zero. | SPEC.md 1.9 |
 | cut | Inclusive source bounds. Whole table (0) or indexed (1 to 127). | YMXS, SPEC.md 3.7.1; SPEC.md 1.11 |
 | cut column | 30 + i, or 34 + i with mappings. Set bit 7 to select cut 0 to U (bits 6 to 0). | SPEC.md 1.11 |
 | cut index | Word U then U endpoint pairs (longs). Version 11 pointer at 20. | SPEC.md 3.5 |
-| `D` | DTX5 maximum depth. Word +8 permits 1 to 255. Tool limit 6 (DTX, SPEC.md 2.6). | tools.md |
+| `D` | DTX5 and DTX6 maximum depth. Word +8 permits 1 to 255. Tool limit 6 (DTX, SPEC.md 2.6, 2.7). | tools.md |
 | DAC | Nearly logarithmic YM2149 levels, 16 volume and 32 envelope. | terminology.md, 1. The sound chip |
-| depth | Peak open MAAT frames per live DTX5 column. One byte (0 to `D`). Final calls reuse frames. Stack 4 bytes/frame (DTX, SPEC.md 2.6, abi.md 3). | dtx5.md |
+| depth | Peak open MAAT frames per live DTX5 or DTX6 column. One byte (0 to `D`). Final calls reuse frames. Stack 4 bytes/frame (DTX, SPEC.md 2.6, abi.md 3). | dtx5.md |
 | digidrum | One-shot volume sample at recorded rate. | terminology.md, 5. Effects |
 | DTX | Table layout for `R` rows of `C` application-defined `W`-byte values. | README.md |
 | effect | Timer connecting source to target. Columns encode target, source, control, count and optional mapping and cut. | YMXS, SPEC.md 1.7; SPEC.md 1.8, 1.9, 1.10, 1.11 |
@@ -54,7 +54,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | key | Last source value without marker or port bits. Index from 0 to last key. | YMXS, SPEC.md 3.6.1 |
 | last key | E - 1 for E entries. Source keys must fit. | YMXS, SPEC.md 3.6.1 |
 | lazy claim | `-lazy` reserves just before first use (32 separate cores in 0.26.0, lazy.md). | terminology.md, 2. The timers |
-| live column | Ring-decoded by ST4 (DTX3) or MAAT (DTX4 and DTX5). | SPEC.md 3.3.3 |
+| live column | Ring-decoded by ST4 (DTX3) or MAAT (DTX4 to DTX6). | SPEC.md 3.3.3 |
 | loop | Repeat row through last row. | YMXS, SPEC.md 4.5 |
 | loop row | After L, repeat at `RR` inside the cut, otherwise at cut start. Play once stops at L. | SPEC.md 1.11.4 |
 | mapping | Per-register choice, initially identity (0). Only the final target register permits transformation. | YMXS, SPEC.md 3.6.3; SPEC.md 1.10 |
@@ -68,7 +68,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | noise period | R6, five-bit noise divider. | terminology.md, 1. The sound chip |
 | pass | Row 0 through last row. | YMXS, SPEC.md 4.5 |
 | period | Generator clock steps per cycle. | terminology.md, 1. The sound chip |
-| period multiple | `-periodQ` selects 1 (default), 2 or 4. Smallest legal P ≥ Q × column count (DTX3 to DTX5, DTX, SPEC.md 2.4 to 2.6). | tools.md 4.10 |
+| period multiple | `-periodQ` selects 1 (default), 2 or 4. Smallest legal P ≥ Q × column count (DTX3 to DTX6, DTX, SPEC.md 2.4 to 2.7). | tools.md 4.10 |
 | place | Next source row. Control bit 5 resets to cut start (0 for whole table). YMXS, SPEC.md 3.4.2, 3.4.3, 5.2. | YMXS, SPEC.md 3.4; SPEC.md 1.9 |
 | player | Writes tune rows per frame and source rows per tick to YM2149 and MFP. | requirements.md R4 |
 | prescaler | First timer divisor. Selects 1 to 7 yield 4, 10, 16, 50, 64, 100 and 200. | terminology.md, 2. The timers |
@@ -84,7 +84,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | release | Stop implicit timer and clear enable, mask and pending bits at exit. | terminology.md, 2. The timers |
 | remap | Change running and kept mappings only. Preserve pending starts and idle timers. | SPEC.md 1.10.2 |
 | restore | Return stopped explicit timer with host count if supplied, then saved vector, enable, mask and control. | SPEC.md 2.3.3; terminology.md, 2. The timers |
-| ring | Equal-size decoder buffer per live column (DTX3 to DTX5). Default period/minimum ring in bytes, 30/60 for 30 columns and 34/68 in version 10. Minimise table plus state within 16-bit reach (tools.md 4.2). See ring of slots. | tools.md |
+| ring | Equal-size decoder buffer per live column (DTX3 to DTX6). 256 bytes in DTX6. For the others, default period/minimum ring in bytes, 30/60 for 30 columns and 34/68 in version 10. Minimise table plus state within 16-bit reach (tools.md 4.2). See ring of slots. | tools.md |
 | ring of slots | Prepared frames. Pass 24-byte header in `a4` or use two workspace slots. `ymxr-prg` uses BSS. | BINARIES.md 2.12, 4.11; buffered.md |
 | row | One value per column. | terminology.md, 3. Tables, rows and procedures |
 | `RR` | Repeat row or `R` for play once. | requirements.md R1.1 |
@@ -121,9 +121,9 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | transformation | Lookup table of 1 to 256 bytes. Version 10 stores numbers 1 to 127 without names. | YMXS, SPEC.md 3.6.1; SPEC.md 3.4 |
 | transformation index | Word T then T relative longs. Header pointer at 16 from version 10 (including 11) with mappings. | SPEC.md 3.4.2 |
 | tune | Rate, rows, title, composer and writer. Files store rate, table and title as name. | YMXS, SPEC.md 1.3; SPEC.md 3 |
-| tune file | Header, name, DTX3 to DTX5 table and indexed DTX1 sources. Optional transformations, cuts and claims. | SPEC.md 3.3 |
+| tune file | Header, name, DTX3 to DTX6 table and indexed DTX1 sources. Optional transformations, cuts and claims. | SPEC.md 3.3 |
 | ubiquitous language | Glossary terms with one meaning across documents, comments and names. | requirements.md R0.6 |
-| unit | Packing width `k` divides `R` and `RR`. ST4 and MAAT use 1, 2 (default) or 4 bytes throughout (DTX3 to DTX5). | tools.md |
+| unit | Packing width `k` divides `R` and `RR`. ST4 and MAAT use 1, 2 (default) or 4 bytes throughout (DTX3 to DTX6). | tools.md |
 | unset row | All columns unset. Registers and running timers continue unchanged. | terminology.md, 3. Tables, rows and procedures |
 | version | Layout word at 4. [Tune versions](SPEC.md#tune-versions) 7 to 16. Multis and bound tunes use separate versions (BINARIES.md 0 and 1). | SPEC.md 3.3 |
 | voice | YM2149 output A, B or C, each with volume and mixing. | terminology.md, 1. The sound chip |

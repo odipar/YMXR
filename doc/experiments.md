@@ -1,8 +1,8 @@
 # Packing and playback experiments
 
 These experiments cover older file layouts and player versions. For
-current choices see [playback costs](performance.md), [DTX4](dtx4.md)
-and [DTX5](dtx5.md).
+current choices see [playback costs](performance.md), [DTX4](dtx4.md),
+[DTX5](dtx5.md) and [DTX6](dtx6.md).
 
 **Does a smaller file save RAM?** Count the decoder workspace as well.
 Subtunes share it, so a smaller ring saves RAM once but can increase

@@ -22,7 +22,7 @@ and sources, pack, then check (8).
 
 ## 2. What a writer produces
 
-**2.1** Include header, DTX3 to DTX5 tune table, indexed DTX1 sources
+**2.1** Include header, DTX3 to DTX6 tune table, indexed DTX1 sources
 and the applicable features below (SPEC.md 3.3 to 3.6). Binding adds
 the reader (BINARIES.md 1).
 
@@ -195,7 +195,7 @@ timer's square wave (13 and 0) needs a frame ring.
 
 The [encoder](../go/ymxr/tune.go) stores constant columns once. The
 [binder](../go/sndh/bound.go) includes the decoder for the changing
-columns. DTX3 uses ST4. DTX4 and DTX5 use MAAT. DTX5 permits nested
+columns. DTX3 uses ST4. DTX4 to DTX6 use MAAT. DTX5 and DTX6 permit nested
 calls. [Packing flags](tools.md#4-the-packers-flags-the-padding-and-the-fill)
 select the variant. These examples use DTX3 with period multiple 1
 (`-period1`, the default).
