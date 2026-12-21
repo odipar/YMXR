@@ -308,12 +308,13 @@ final class PlayerTest {
         assertEquals(Prg.STUB_RING_AT, field(said, "Ring"));
         assertEquals(Prg.STUB_LENGTH_AT, field(said, "Frame length"));
         var bits = Figures.rows(binaries, "Stub flag");
-        assertEquals(6, bits.size());
+        assertEquals(7, bits.size());
         assertEquals(Prg.FLAG_VBL, 1 << field(bits, "VBL"));
         assertEquals(Prg.FLAG_PAL, 1 << field(bits, "PAL"));
         assertEquals(Prg.FLAG_FILL, 1 << field(bits, "Fill"));
         assertEquals(Prg.FLAG_TIMER_D, 1 << field(bits, "Timer D"));
         assertEquals(Prg.FLAG_BANDS, 1 << field(bits, "Bands"));
+        assertEquals(Prg.FLAG_DETAILS, 1 << field(bits, "Details"));
     }
 
     @Test

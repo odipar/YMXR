@@ -66,6 +66,10 @@ flags:
               absent, as on a buffered core without -fill
   -fillNf     the same, N frames ahead: N + 1 slots, each the bytes
               of the largest frame of the subtunes
+  -noteTEXT   the note of a subtune, which the program prints under its
+              composer, writer and length; the first -note is that of the
+              first subtune, the next that of the second, and an empty
+              one skips a subtune
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

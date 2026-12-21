@@ -17,6 +17,13 @@ After 0.41.1, use `-raster` for tick colours. For frame load use
 `ymxs-to-prg -perf`. It adds the bar column and displays the bands
 on a 50 Hz colour screen. [Read the bands](performance.md#reading-the-bar).
 
+After 0.41.1, a program prints the composer, writer and length of the
+subtune that plays. Add a [note](tools.md#13-ymxr-prg) for each with
+`-noteTEXT`. UP and DOWN turn the pages of a longer text, and LEFT and
+RIGHT select a subtune. The screen is black with white text, and the
+estimate of `-perf` is dark yellow under it. The program restores the
+[palette](BINARIES.md#4-the-program-stub) at its end.
+
 After 0.41.1, `ym-to-ymxs` is the command of
 [YMXS 0.16.0](https://github.com/odipar/YMXS/releases/tag/v0.16.0), and
 `ym-to-ymxr` reads a dump through the same importer. Both packages write

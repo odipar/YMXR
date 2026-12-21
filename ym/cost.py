@@ -2,7 +2,7 @@
 """The play call's cost, out of the palette writes of a program of -perf.
 
 A program of ymxr-prg -perf paints the background red, calls play, paints
-it yellow, and puts the desktop's colour back after two scanlines for each
+it dark yellow, and puts the screen's colour back after two scanlines for each
 unit of the frame's bar column, at once where the tune file has none
 (BINARIES.md 4.12). Each tick handler of the core with the raster monitor
 in (68k/YMXR.S, YMXR_PERF) combines a colour with the background by an
@@ -10,7 +10,7 @@ exclusive or, and the same one again at its end. This reads a Hatari trace
 of the writes to the background back: the red mark to the yellow mark,
 less every tick band inside it and the ENTRY cycles of the SNDH entry
 around the core's play, is the call's work, the core's play from its first
-instruction to its rts; the yellow mark to the desktop's colour is the bar,
+instruction to its rts; the yellow mark to the screen's colour is the bar,
 the ticks inside it among its cycles. doc/performance.md has the figures
 and the method.
 
@@ -22,7 +22,7 @@ import sys
 FRAME = 160256                  # a PAL frame of an ST, in cycles
 LINE = 512                      # a scanline
 WORK = 0x700                    # the call's work
-BAR = 0x770                     # the bar column's lines
+BAR = 0x330                     # the bar column's lines
 ENTRY = 487                     # the SNDH entry around the core's play, a call
 TICKS = (0x130, 0x747, 0x750, 0x777)    # combined with the background
 WRITE = re.compile(r"write col addr=ff8240 col=(\w+) video_cyc_w=(\d+).*pc=([0-9a-f]+)")

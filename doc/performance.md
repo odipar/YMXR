@@ -239,8 +239,8 @@ colour changes ([bar encoding](SPEC.md#113-the-bar)).
 
 With `ymxr-prg -perf` or `ymxs-to-prg -perf` the 50 Hz colour VBL
 reads the estimate. At the first visible line the HBL handler
-sets red, calls play and sets yellow. Yellow lasts two scanlines
-per unit of 1,024 cycles, zero lines without a bar column.
+sets red, calls play and sets dark yellow. Yellow lasts two
+scanlines per unit of 1,024 cycles, zero lines without a bar column.
 Ticks can occur anywhere in the frame (BINARIES.md 4.12).
 
 | ST cycles | Scanline | Entry | `rte` | Colour per tick |
@@ -312,11 +312,16 @@ play routine (`ym/cost.sh`, TOS 2.06, Hatari 2.6.1).
 |---|---|---|---|
 | Hatari | 2300 | 2,019 | 2,039 |
 
-OS and Hatari builds shift tick entry and `rte` across call boundaries.
+OS, Hatari and program builds shift tick entry and `rte` across call
+boundaries, 64 cycles for a tick. The longest call of Synergy Credits
+can have one tick more or less of each of two timers. The same player
+measures 4,597 to 4,849 cycles for it from different start frames.
+`-cost` starts without the details (BINARIES.md 4.13), whose text moves
+the start frame.
 
-| Tolerance | Mean | Single call |
-|---|---|---|
-| `-cost` | 2 | 64 |
+| Tolerance | Mean | 99th call | Longest call |
+|---|---|---|---|
+| `-cost` | 2 | 64 | 128 |
 
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|

@@ -6,6 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -36,8 +37,9 @@ import org.ymxs.tool.Tool;
  *                 where flag bit 3 is set, patched here
  * </pre>
  *
- * <p>Where flag bit 3 is set, the program's data is a word a subtune, its
- * G (BINARIES.md 4.11).
+ * <p>Where flag bit 3 is set, the program's data begins with a word a
+ * subtune, its G (BINARIES.md 4.11), and where flag bit 6 is set, it ends
+ * with the details of each subtune ({@link Details}).
  */
 final class Prg {
 
@@ -90,6 +92,10 @@ final class Prg {
      *  {@link #FLAG_VBL}; every subtune plays at 50 Hz. */
     static final int FLAG_BANDS = 32;
 
+    /** Flag bit 6: the program's data ends with the details of each
+     *  subtune, which the program prints (BINARIES.md 4.13). */
+    static final int FLAG_DETAILS = 64;
+
     /** Under {@link #FLAG_BANDS} on a buffered core, the BSS has after
      *  the ring a byte for each 2 to this power of its bytes: the bar
      *  value of the frame of the slot at that offset. A slot is 42 bytes or
@@ -117,7 +123,7 @@ final class Prg {
      *  indices are words. */
     static final int MOST_RING = 32766;
 
-    /** Where the PRG header records the data's bytes, a word a subtune. */
+    /** Where the PRG header records the data's bytes. */
     static final int PRG_DATA_AT = 6;
 
     /** A PAL VBL in MFP cycles, as the report lists it. */
@@ -202,9 +208,21 @@ final class Prg {
     private static final int TAGS_AT = 12;
 
     /** What the tag block passes the stub: the '##' count, the clock tag
-     *  and its rate, the FLAG letters after its '~', and where HDNS
-     *  is. */
-    record Tags(int subtunes, String clock, int rate, String flag, int end) {
+     *  and its rate, the FLAG letters after its '~', and where HDNS is; and
+     *  the texts of COMM and CONV, for the details. */
+    record Tags(int subtunes, String clock, int rate, String flag, int end, String composer,
+                String converter) {
+
+        /** The credits of every subtune: the composer and the writer named,
+         *  in the letters the ST's font has, and those of the tags where
+         *  the call names none. A converter no caller has named is left
+         *  out. */
+        List<Details.Credits> credits(@Nullable String composed, @Nullable String wrote) {
+            return Collections.nCopies(subtunes, new Details.Credits(
+                    composed == null || composed.isEmpty() ? composer : composed,
+                    wrote != null && !wrote.isEmpty() ? wrote
+                    : converter.equals(Sndh.CONVERTER) ? "" : converter));
+        }
     }
 
     private Prg() {
@@ -457,7 +475,8 @@ final class Prg {
 
     /** What the program was made of: the file under it, the stub's bytes,
      *  and what the stub was patched with. */
-    static void made(Report report, byte[] sndh, byte[] prg, long rows, Sndh.Asked asked) {
+    static void made(Report report, byte[] sndh, byte[] prg, long rows, Sndh.Asked asked,
+                     List<String> notes) {
         if (!report.says()) {
             return;
         }
@@ -477,8 +496,8 @@ final class Prg {
         report.row("it plays from", mixed ? "Timer C at the subtunes\047 rates"
                 : from(prg, tags, flags, asked));
         if ((flags & FLAG_FILL) != 0) {
-            int file = prg.length - 4 - sndh.length - 2 * tags.subtunes();
-            int core = file + Tune.getLong(prg, HEADER + STUB_CORE_AT);
+            int data = HEADER + Tune.getLong(prg, 2);
+            int core = data - sndh.length + Tune.getLong(prg, HEADER + STUB_CORE_AT);
             int slot = Sndh.largestSlot(prg, core, tags.subtunes());
             int ring = Tune.getLong(prg, HEADER + STUB_RING_AT);
             report.row("the key loop", "fills a ring of "
@@ -494,12 +513,12 @@ final class Prg {
             }
             List<String> gs = new ArrayList<>();
             for (int i = 0; i < tags.subtunes(); i++) {
-                gs.add(String.valueOf(Tune.getWord(prg, prg.length - 4 - 2 * tags.subtunes()
-                        + 2 * i)));
+                gs.add(String.valueOf(Tune.getWord(prg, data + 2 * i)));
             }
             report.row("G of the subtunes", String.join(", ", gs) + " MFP cycles");
         }
         report.row("the screen", "cleared before the banner");
+        report.row("the details", Details.made(prg, notes));
         report.say("the program: " + Report.count(prg.length, "byte", "bytes"));
     }
 
@@ -575,6 +594,8 @@ final class Prg {
         String clock = "";
         int rate = -1;
         String flag = "";
+        String composer = "";
+        String converter = "";
         int at = TAGS_AT + 4;
         while (true) {
             if (at < sndh.length && sndh[at] == 0) {
@@ -617,9 +638,13 @@ final class Prg {
             } else if (name.equals("TITL") || name.equals("COMM") || name.equals("CONV")
                     || name.equals("FLAG")) {
                 int to = zero(sndh, at + 4);
+                String text = ascii(sndh, at + 4, to - at - 4);
                 if (name.equals("FLAG")) {
-                    String text = ascii(sndh, at + 4, to - at - 4);
                     flag = text.substring(text.indexOf('~') + 1);
+                } else if (name.equals("COMM")) {
+                    composer = text;
+                } else if (name.equals("CONV")) {
+                    converter = text;
                 }
                 at = to + 1;
             } else {
@@ -633,7 +658,7 @@ final class Prg {
         if (rate < 0) {
             throw new IllegalArgumentException("the SNDH file's tags have no TC or !V rate");
         }
-        return new Tags(subtunes, clock, rate, flag, at);
+        return new Tags(subtunes, clock, rate, flag, at, composer, converter);
     }
 
     /** A tag's four-byte name at {@code at}. */
@@ -731,9 +756,10 @@ final class Prg {
         Tool tool = Tool.of("ymxr-prg", flags, Sndh.read(Ymxs.ROWS, FILL));
         List<String> files = Ymxs.files(flags);
         Ymxs.only(tool, flags, Ymxs.ROWS, Ymxs.CLOCKS, Ymxs.TAGS, Sndh.LINKS, Sndh.FILLS,
-                FILL, BANDS);
+                FILL, BANDS, Details.NOTES);
         long rows = Ymxs.rows(tool, flags, 0);
         int ring = fill(tool, flags);
+        List<String> notes = Details.notes(flags);
         Sndh.Asked asked = Ymxs.asked(tool, flags);
         boolean pal = Ymxs.pal(tool, flags);
         Sndh.Call call = Sndh.call(tool, flags);
@@ -754,7 +780,8 @@ final class Prg {
             for (String flag : flags) {
                 if (!Sndh.countsRows(flag)
                         && !Arrays.asList(Ymxs.CLOCKS).contains(flag)
-                        && !flag.startsWith(FILL[0]) && !flag.equals(BANDS[0])) {
+                        && !flag.startsWith(FILL[0]) && !flag.equals(BANDS[0])
+                        && !flag.startsWith(Details.NOTES[0])) {
                     throw tool.usage(flag + " is a flag of a tune file or a multi file,"
                             + " and the input is an SNDH file");
                 }
@@ -769,10 +796,12 @@ final class Prg {
         try {
             prg = filled(of(null, sndh, rows, asked, pal, flags.contains(BANDS[0])), sndh,
                     ring);
+            prg = Details.under(prg, sndh, tags(sndh).credits(call.composer(),
+                    call.writer()), notes);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
-        made(report, sndh, prg, rows, asked);
+        made(report, sndh, prg, rows, asked, notes);
         Ticked.print("ymxr-prg", Ticked.warnings(sndh, prg));
         tool.report(Report.count(prg.length, "byte", "bytes") + ", "
                 + (rows == 0 ? "until a key stops it" : Report.count(rows, "row", "rows")));

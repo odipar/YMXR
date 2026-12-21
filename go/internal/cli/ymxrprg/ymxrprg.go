@@ -29,9 +29,10 @@ func Main() {
 		flags.Fill...)...)
 	files, args := flags.Files(args)
 	flags.Only(t, args, flags.Rows, flags.Clocks, flags.Tags, flags.Links, flags.Fills,
-		flags.Fill, sndh.Bands)
+		flags.Fill, sndh.Bands, sndh.Notes)
 	rows := flags.RowsOf(t, args, 0)
 	ring := flags.FillOfRing(t, args)
+	notes := sndh.NotesOf(args)
 	asked := flags.AskedOf(t, args)
 	pal := flags.PalOf(t, args)
 	options := ymxrsndh.OptionsOf(t, args)
@@ -52,7 +53,7 @@ func Main() {
 		for _, flag := range args {
 			if !flags.CountsRows(flag) &&
 				!slices.Contains(flags.Clocks, flag) && !strings.HasPrefix(flag, "-fill") &&
-				flag != sndh.Bands[0] {
+				flag != sndh.Bands[0] && !strings.HasPrefix(flag, sndh.Notes[0]) {
 				t.Usage(flag + " is a flag of a tune file or a multi file," +
 					" and the input is an SNDH file")
 			}
@@ -71,10 +72,13 @@ func Main() {
 	if err == nil {
 		prg, err = sndh.Filled(prg, file, ring)
 	}
+	if err == nil {
+		prg, err = detailed(prg, file, options, notes)
+	}
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
-	made(said, file, prg, rows, asked)
+	made(said, file, prg, rows, asked, notes)
 	flags.Warn(t, file, prg)
 	rowed := "until a key stops it"
 	if rows != 0 {
@@ -84,9 +88,20 @@ func Main() {
 	t.WriteBytes(prg)
 }
 
+// detailed is the program with the details of each subtune, the credits
+// those the call names, else those of the file's tags.
+func detailed(prg, file []byte, options sndh.Options, notes []string) ([]byte, error) {
+	tags, err := sndh.ReadTags(file)
+	if err != nil {
+		return nil, err
+	}
+	return sndh.Details(prg, file, tags.Credits(options.Composer, options.Converter), notes)
+}
+
 // made says what the program was made of: the file under it, and what the
 // stub was patched with.
-func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
+func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked,
+	notes []string) {
 	if !said.Says() {
 		return
 	}
@@ -117,7 +132,7 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 		said.Row("it plays from", from(prg, tags, flags, asked))
 	}
 	if flags&sndh.FlagFill != 0 {
-		data := len(prg) - 4 - 2*tags.Subtunes
+		data := sndh.Header + ymxr.GetLong(prg, 2)
 		core := data - len(file) + ymxr.GetLong(prg, sndh.Header+sndh.StubCoreAt)
 		slot := sndh.LargestSlot(prg, core, tags.Subtunes)
 		ring := ymxr.GetLong(prg, sndh.Header+sndh.StubRingAt)
@@ -143,6 +158,7 @@ func made(said *report.Report, file, prg []byte, rows int64, asked sndh.Asked) {
 		said.Row("G of the subtunes", strings.Join(gs, ", ")+" MFP cycles")
 	}
 	said.Row("the screen", "cleared before the banner")
+	said.Row("the details", sndh.DetailsMade(prg, notes))
 	said.Say("the program: " + report.Count(len(prg), "byte", "bytes"))
 }
 

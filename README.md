@@ -38,7 +38,15 @@ ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
 ```
 
 Run `SET.PRG`. The original plays first, then `Sealant loop` repeats.
-Press 1 or 2 to switch between them, or use the arrow keys.
+Press 1 or 2 to switch between them, or use LEFT and RIGHT.
+
+The screen lists the tunes and prints the composer, writer and length of
+the one that plays. Add a note for each with `-note`, in the order of
+the files. DOWN and UP turn the pages of longer notes.
+
+```bash
+ymxs-to-prg "-noteThe original." "-noteA loop." hydrophobic.ymxs loop.ymxs > SET.PRG
+```
 
 To see how much of each frame the music uses, add `-perf` to
 `ymxs-to-prg` on a 50 Hz colour display. Add `-raster` to see
