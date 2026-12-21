@@ -14,9 +14,10 @@ look-ahead.
 
 ## 2. Terms
 
-Claim or restore makes a timer *explicit*. Reserve *implicit* timers
-from init to stop (SPEC.md 2.3.3). See [host calls](BINARIES.md)
-and [automatic claims](tools.md).
+Claim or restore makes a timer *explicit*. By default the tune
+reserves *implicit* timers from init to player shutdown (SPEC.md
+2.3.3). See [host calls](BINARIES.md#5-driving-play-the-hosts-side)
+and [automatic claims](#43-automatic-entries).
 
 ## 3. YMXS
 
@@ -31,20 +32,21 @@ record Row(Map<Register, Integer> registers,
            Set<Timer> claims, Set<Timer> restores) { }
 ```
 
-Include timers with `Start`, claim or restore (YMXS, SPEC.md 1.6,
-1.10). One `operations` entry suffices to claim and start or
-stop and restore on the same row.
+A `Start`, claim or restore makes a timer part of the tune (YMXS,
+SPEC.md 1.6, 1.10). Put the timer in `claims` or `restores` and the
+`Start` or `Stop` in `operations` to combine them on one row.
 
 ### 3.2 When a timer changes hands
 
-Claim before row N (init for 0, after frame N - 1 otherwise).
-Save host settings and assign the stopped timer to the tune.
-Restore after the last write of frame N. Stop the effect, discard
-pending starts and restore host settings. Preserve tune values.
-Repeat on each loop. Claim and restore on one row reserve one frame.
-Ticks go to the tune while claimed, otherwise to the host at the
-original rate. YMXS, SPEC.md 3.3.6 and 8.4 leave MC68901 sequencing
-to the player.
+In YMXS, claim a timer before row N's operations (frame step 3).
+Restore after the last write (step 5). Stop the effect and discard
+pending starts. Preserve place and kept values. Repeat transfers
+on each loop. Claim and restore on one row reserve one frame.
+
+Save host settings at claim and restore them on return to resume
+host interrupts at the original rate. While claimed, interrupts
+drive tune ticks. YMXS, SPEC.md 3.3.6 and 8.4 leave MC68901 sequencing
+to the player. See [YMXR claim timing](#41-the-claim-list).
 
 ### 3.3 Ownership errors
 
@@ -58,8 +60,9 @@ or `Stop`. Final owners must match those before repeat. See
 
 ### 3.4 Restore and Stop
 
-Restore follows step 4 writes. A subsequent `Stop` before `Start`
-violates rule 3(c) (YMXS, SPEC.md 6.2 and 6.3).
+A restore counts as a stop. A subsequent `Stop` before `Start`
+violates rule 3(c) except at the repeat row (YMXS, SPEC.md 6,
+rule 3(a)). A host-owned timer still requires a claim (3.3).
 
 ### 3.5 Forms and records
 
@@ -68,9 +71,9 @@ timers and reject the new columns.
 
 | Format | Location | Encoding |
 |---|---|---|
-| JSON (json.md 6.1) | After `stop` | Emit `claim` or `restore` if used. Set 1 on those rows and -1 elsewhere. |
-| CSV (csv.md 3) | After `stop` for explicit timers | `claim` and `restore` use 1 or blank. |
-| Record (SPEC.md 7.4) | After `lengths` | `claims` and `restores` list timer letters. Omit empty arrays. |
+| JSON (json.md 6.1) | After `stop` | Emit each used column. Write 1 for set and encode runs of n clear cells as -n (json.md 1.9). |
+| CSV (csv.md 6.2) | After `stop` for explicit timers | Emit both `claim` and `restore`. Use 1 or blank. |
+| Record (YMXS, SPEC.md 7.4) | After `lengths` | `claims` and `restores` list timer letters. Omit empty arrays. |
 
 ### 3.6 Implementations
 
@@ -87,8 +90,10 @@ byte 10 bit 5 and places the list after the index (BINARIES.md 1.1).
 
 Write count, initial mask byte (claim row 0) and zero byte. Sort
 six-byte entries by row, restore (1) before claim (0), then effect
-0 to 3. Store row, effect, operation. Follow 3.2 above. Also claim
-at the end of each pass for claims on the repeat row RR.
+0 to 3. Store row, effect, operation. Claim at init for row 0,
+after row N - 1 for row N > 0. For a claim at the repeat row RR,
+also claim after the last row of each pass (SPEC.md 3.6.3).
+Restore after the indicated row.
 
 ### 4.2 The player
 
@@ -111,11 +116,11 @@ for restores.
 entries. For versions 9 to 16, `ymxr-bind`, `ymxr-sndh` and `ymxr-prg` can
 decode the packed table and add implicit timers to the bound list.
 
-Use `-lazy` to delay a claim until just before first use. Use
-`-restore[G]` for idle intervals of at least G frames after a `Stop`
-(default 50, zero means 1). The tools spread entries across free calls
-without crossing the wrap. See the placement rules in
-[tools.md 4.8](tools.md#4-the-packers-flags-the-padding-and-the-fill).
+Use `-lazy` to delay the first claim. With `-restore[G]`, return
+the timer after a `Stop` before at least G idle frames (default 50,
+zero means 1) or after the final `Stop` in a play-once tune. Entries
+can move to free calls within the same stretch of idle frames.
+See [placement rules](tools.md#4-the-packers-flags-the-padding-and-the-fill).
 
 **When can a game use Timer B?** The first `timerB` operation in
 Steen's [*Hydrophobic Sealant*][song] is on row 769. The original
@@ -170,7 +175,14 @@ commands and `ymxr-bind` add list entries (4.3).
 
 ## 7. Questions settled
 
-Stop alone preserves ownership. Natural source end still needs
-`Stop` for `-restore[G]`. Both records use `claims` and `restores`
-beside `w`, `e` and `s` (SPEC.md 7.3). Shared-call reporting and cycle
-budgets remain open.
+A `Stop` alone preserves ownership. Natural source end still needs
+`Stop` for `-restore[G]`. Both records place `claims` and `restores`
+before `e`. YMXS lists timer letters (3.5 above). YMXR lists effect
+numbers in ascending order (SPEC.md 7.3).
+
+In the [claims example](conformance/SOURCES.md), row 2 claims and
+restores Timer D. The YMXS record lists `"D"` in both arrays. The
+YMXR record lists 1 in both, although the player claims D after
+row 1 and again after each last row.
+
+Shared-call reporting and cycle budgets remain open.

@@ -61,8 +61,9 @@ Preserve repeated writes. In *Hydrophobic Sealant*, rows 3,840 and
 ## 4. The effects
 
 **4.1** Each effect has target, source, control and count (SPEC.md 1.8,
-1.9). Targets 0 to 13 write one register, 14 to 24 write two or three
-(2.1).
+1.9). Targets 0 to 13 write one register, 14 to 24 write two or three.
+With sync enabled, 25 to 27 sync tone A to C (2.1). YMXS targets 28
+to 30 have no YMXR encoding (rule 2(k)).
 
 | Source byte | Operation |
 |---|---|
@@ -83,17 +84,19 @@ rule 2(g) to the mapping column.
 | Mapping (version 10) | 30 | 31 to 33 |
 
 **4.4** Follow SPEC.md 6 for column selection and start flags. Players
-apply set columns even on a rule violation (6.1). Rule 1 corresponds to
-YMXS rule 1. The converter warns on YMXS violations (tools.md 7.2). Rules
-2 to 6 apply to YMXR.
+apply set columns even on a rule violation (SPEC.md 6.1). Rule 1
+corresponds to YMXS rule 1. The converter warns on YMXS violations
+(tools.md 7.2). Rules 2 to 6 apply to YMXR.
 
 ---
 
 ## 5. The sources
 
-**5.1** Use DTX1, `R` rows, `W` = 1, `C` = 1, 2 or 3 (one column per
+**5.1** Number stored sources by first start, then timer A to D
+on ties. Use DTX1, `R` rows, `W` = 1, `C` = 1, 2 or 3 (one column per
 target register). Repeat at `RR` or play once for `RR` = `R`
-(SPEC.md 2.2, 3.1.3).
+(SPEC.md 2.2, 3.1.3). For copy from frame reserve the last source
+number and write a zero index entry instead of a table (3.1.7).
 
 **5.2** For marked sources set bit 7 only on the last row in the
 column from SPEC.md 2.1 and 3.2. Single-register cases are `setR1`,
@@ -103,7 +106,7 @@ column from SPEC.md 2.1 and 3.2. Single-register cases are `setR1`,
 This covers `setR0`, `setR2`, `setR4`, `setR7` (set port bits 7 and
 6 throughout, rule 2(f)), `setR11`, `setR12` and `setEnvelope`.
 Versions 4 and 5 marked R12 bit 7 on `setEnvelope` (2.1.3, 2.1.4).
-Later layouts support sync targets 25 to 27.
+For sync targets 25 to 27 see 4.1.
 
 **5.4** Example versions (SPEC.md 3.3.5). Version 7 ignores control
 bit 3 and misses deferrals.
@@ -211,9 +214,9 @@ across a set.
 
 ## 7. What a reader rejects
 
-Use the version table in SPEC.md 3.3.5. Report the first file error
-(3.3.4) and emit an empty record (7). Each stored source needs one,
-two or three single-byte columns.
+Use the version table in SPEC.md 3.3.5. Each stored source needs
+one, two or three single-byte columns. Report the first file error
+(SPEC.md 3.3.4) and emit an empty record (SPEC.md 7.4).
 
 ---
 
@@ -225,7 +228,7 @@ its DTX reader.
 
 ```bash
 ymxr-trace -r4 < tune.ymxr
-ymxr-bind < tune.ymxr > tune.bin
+ymxr-bind < tune.ymxr > tune.ymxb
 ```
 
 For the same checks from a source checkout, prefix both commands

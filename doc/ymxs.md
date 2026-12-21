@@ -36,7 +36,7 @@ current byte to R8, then toggles it with the XOR of those bytes.
 On row 4, the volume alternates between 13 and 0 without another
 table read.
 
-See [four rows in hex](SPEC.md#75-the-example) for a separate
+See [four rows in hex](SPEC.md#square-example) for a separate
 version 9 example.
 
 <a id="the-two-stages"></a>
@@ -48,27 +48,29 @@ matching [YMXR version](SPEC.md#tune-versions) (3.3.5). Later layouts
 can include earlier features. For example, an explicit claim requires
 version 16 even if the tune uses only a square wave.
 
-**Optional YM import before encoding.** `ym-to-ymxs` imports a dump
-for editing. `ym-to-ymxr` combines import and encoding. `YmxsTest`
-compares both routes on every `ym/test` dump.
+**Optional YM import.** Use YMXR's [`ym-to-ymxs`](tools.md#ym-import)
+to edit a dump before encoding. `ym-to-ymxr` combines both steps.
+`YmxsTest` compares the [two routes](tools.md#14-the-pipe) with
+default options on every `ym/test` dump.
 
-[YM import rules](https://github.com/odipar/YMXS/blob/main/doc/ym.md)
-cover YM3!, YM3b, YM5! and YM6!, including drum duration, preemption,
-register ownership and repeat rows. YM3 stores fourteen register
-vectors after its signature. The importer uses 50 Hz, a clock of
-2,000,000 and zero for R14 and R15. YM3b appends a long for the
-repeat frame.
+See [YMXS import rules][ym] for YM3!, YM3b, YM5! and YM6! layouts,
+drum duration, preemption and register ownership. Use the YMXR
+rules above for loops and metadata. YM3 stores fourteen register
+vectors after its signature. Use 50 Hz, a clock of 2,000,000 and
+zero for R14 and R15. YM3b appends a long for the repeat frame.
+
+[ym]: https://github.com/odipar/YMXS/blob/main/doc/ym.md
 
 ## From YMXS operations to columns
 
 | YMXS input | YMXR encoding |
 |---|---|
 | Register write | Set the register column. For a full-byte zero, set the companion bit (1.1, 1.2, 1.7). |
-| Count 0 | Write 0 and set control bit 4. The MFP counts 256 (1.9). |
+| Count 0 | Write 0 with control set and bit 4 set. Count 256 divided clock steps per tick (1.9). |
 | `Start` | Set the source. Write a supplied target if it differs from the kept target. Write control and count for a reset, deferral, rate change or possibly stopped timer. |
 | Inherited value differs across the wrap | Leave the column unset if playback preserves both values (rule 2(l)). |
 | Deferred start | Set control bit 3 (4.8). |
-| Rate change on a running timer | Set control for a changed select, reset or change to count 0. Write a changed count. |
+| `Change` on a running timer | Write a changed count. Set control for a changed select, either reset or a zero count write (rule 4(e)). |
 | Rate change on an idle timer | Leave rate columns unset until the next start (rule 4(e)). |
 | `Stop` | Set source to `$80`. Leave rate columns unset (1.8). |
 | Mapping at a start | Write the kept part for the last target register if it differs from the kept mapping (rule 2(g)). |
@@ -82,14 +84,15 @@ repeat frame.
 | Single column always mapped, key at least 128 | Count rows and set index bit 31 (3.1.6). |
 | Transformed `setR7` | Store k + 192 for key k to set both port directions (rule 2(f)). |
 | Timers A, D, B, C | Effects 0, 1, 2, 3 respectively (2.3). |
-| Sources | Number from 1 in order of first start (3.1). |
+| Stored source numbers | Number from 1 by first start, then timer A to D on ties. Skip unused sources and retain distinct duplicates (3.1.5). |
+| Copy from frame (YMXS source 0) | Reserve the last number S with index entry 0. A YMXR source byte of `$80` stops the effect (3.1.7). |
 | Claims and restores | [Claim list](claims.md#41-the-claim-list) |
 
 ## Kept values
 
-Resolve fields after each start row (YMXS, SPEC.md 1.7). A changed
-nonzero count alone needs only the count column without resets.
-Idle changes apply at next start.
+Resolve fields after each start row (YMXS, SPEC.md 1.7). A running
+timer needs only the count column for a new nonzero count without
+resets or a pending start. Idle changes apply at the next start.
 
 At wrap, preserve playback values but mark targets unknown for
 encoding. Compare select, count and activity before repeat and after
@@ -121,9 +124,10 @@ apply these rules (4(e)).
   from the pending rate at subsequent changes, even repeated ones.
 - Specify uncertain prescaler on either reset and uncertain count
   on `timerReset`.
-- Remaps update running and kept mappings. Force the next mapping
-  change even if equal. Switching installs the saved mapping and
-  preserves the kept one (SPEC.md 1.10.3).
+- A remap updates running and kept mappings. If the pending mapping
+  might differ, mark the running mapping unknown and write the next
+  remap even if repeated (rule 2(g)). The switch installs the saved
+  mapping and preserves the kept one (SPEC.md 1.10.3).
 
 ## Optional transformations
 
@@ -156,7 +160,7 @@ For unencodable YMXS exit 1. See [messages](SPEC.md#65-errors-of-a-writer).
 | Data | Limit | Reason |
 |---|---|---|
 | Frame rate | 1 to 65,535 | Word at offset 6 (3.3) |
-| Sources | 127 | Source numbers 1 to 127 (1.8) |
+| Sources used | 127 | Numbers 1 to 127 include copy from frame if used (3.1.5). |
 | Selected transformations used by starts or remaps | 127 | Mapping numbers 1 to 127 (1.10) |
 | Distinct cuts requiring a number | 127 | Cut numbers 1 to 127 (1.11) |
 | Rows in a numbered cut | 65,535 | Word count (section 8) |
@@ -176,7 +180,9 @@ Port directions exclude sharing `setR7` with `setR0`, `setR2`,
 28 to 127 include `syncVoiceA` to `syncVoiceC` (28 to 30). For 25
 to 27 use identity, start immediately on the whole source and leave
 cuts unchanged (rule 2(k)). Sync lengths must match across passes
-(1.12.2).
+(1.12.2). For example, the YMXS kit tune `sync.json` maps
+`syncToneC`. The [YMXR case](conformance/README.md) uses identity
+and prescaler 10 on A and C.
 
 **Loops.** Control writes for rate changes require the same running
 state on both passes. A select starts an idle timer (rule 4(e)).

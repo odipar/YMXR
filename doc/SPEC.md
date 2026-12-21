@@ -1830,6 +1830,8 @@ select 5, count 60 and both resets. The row also sets columns 0, 2,
 
     {"result":0,"w":{"0":72,"2":56,"4":40,"6":8,"10":10,"11":24},"e":{"0":{"target":13,"source":1,"select":5,"count":60,"timer":true,"place":true,"deferred":false}}}
 
+<a id="square-example"></a>
+
 Note: one encoding of [YMXS 7.6][square] uses zeros for unused bits.
 Timer A is effect 0. Identity and a whole-table cut need no extra
 columns, so use version 9. The source bytes are 13 and 128. The

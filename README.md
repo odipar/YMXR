@@ -49,10 +49,12 @@ Press 1 or 2 to switch between them, or use the arrow keys.
 | Output | Command |
 |---|---|
 | SNDH music file with player | `ymxs-to-sndh hydrophobic.ymxs > tune.sndh` |
-| Packed data for a separate player | `ymxs-to-ymxr hydrophobic.ymxs > tune.ymxr` |
+| Packed tune | `ymxs-to-ymxr hydrophobic.ymxs > tune.ymxr` |
+| Data for the separate 68000 player | `ymxr-bind < tune.ymxr > tune.ymxb` |
 
-[Call the 68000 player](doc/BINARIES.md#5-driving-play-the-hosts-side)
-once per frame. See [sharing timers](doc/claims.md) and
+For the [separate player](doc/BINARIES.md#5-driving-play-the-hosts-side),
+pass the address of `tune.ymxb` in memory to init and call play once
+per frame. See [sharing timers](doc/claims.md) and
 [preparing frames in the main loop](doc/buffered.md).
 
 See the [command guide](doc/tools.md) or use `-help` for options.
@@ -65,7 +67,7 @@ See the [command guide](doc/tools.md) or use `-help` for options.
 <summary>Inspect playback one frame at a time</summary>
 
 [Trace the opening](doc/tools.md#14-the-pipe) of *Hydrophobic Sealant*.
-Use `-r4` for the first four frames. The
+Use `ymxr-trace -r4 < tune.ymxr` for the first four frames. The
 [frame records](doc/SPEC.md#73-a-frames-entry) list register writes
 (`w`) and effect commands (`e`). Both are empty on row 2. The
 [trace](doc/tools.md#9-ymxr-trace-and-ymxr-layout) omits the

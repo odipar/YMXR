@@ -34,17 +34,17 @@ also accepts directories (8).
 **1.2** An *invocation* runs one tool with arguments and input. It
 returns an exit code (3.6).
 
-**1.3** A *summary line* ends a successful invocation on standard error.
-Each tool defines the text after `<tool>: `.
+**1.3** A *summary line* reports success on standard error. Each
+tool defines the text after `<tool>: `. Notes can follow (3.7).
 
 **1.4** The *report* excludes summaries, notes and warnings. Each
 *heading* begins at the left margin. Each *row* uses `  %-22s %s`, two
 spaces, a name padded to 22 characters, a space and a value.
 
-**1.5** A *note* describes input without stopping processing. With reports
-enabled, print `  note: ` followed by the text when the condition occurs.
-With `-silent`, print two spaces and the text after output (3.3). Print
-*counted notes* (5.6) last in either mode.
+**1.5** A *note* describes input without stopping processing. With
+reports enabled, print `  note: ` followed by the text as it occurs.
+With `-silent`, defer the note and prefix it with two spaces. Print
+*counted notes* (5.6) last in either mode, also with two spaces.
 
 **1.6** A *warning* comes from checking a structure (7.2, YMXS,
 doc/tools.md 5) or modelling subtunes for SNDH or program output (12.5,
@@ -152,8 +152,8 @@ YMXS diagnostics for its four tools (22).
 | `ymxr-multi` | Excess `-nNAME` flags | `N names for M tune files` |
 | `ymxr-prg` | Tune-only `ymxr-sndh` flag on SNDH input (13.1) | `X is a flag of a tune file or a multi file, and the input is an SNDH file` |
 
-**3.3 `-silent`.** Suppress the report and summary. Print notes after
-output (1.5). Preserve warnings and errors.
+**3.3 `-silent`.** Suppress the report and summary. Preserve notes
+(1.5, 3.7), warnings and errors.
 
 **3.4 Reading.** Except for a wrong call, finish reading standard input
 before writing output or diagnostics. On failure report `cannot read
@@ -170,8 +170,11 @@ standard output` and exit 2.
 | 1 | Invalid input, unencodable structure (7.1) or failed dump check (8) |
 | 2 | Invalid invocation, I/O failure or failed subprocess |
 
-**3.7 Standard error order.** Warnings (7.2), report in processing
-order, summary, remaining notes (1.5), counted notes.
+**3.7 Standard error order.** Print input warnings (7.2), the report
+in processing order, the summary if present, deferred notes (1.5)
+and counted notes. Print deferred and counted notes before writing
+the file in sections 5, 6 and 7.4, after it in 7.5 and 7.6. For load
+and tick warnings see 7.2.
 
 **3.8 `-help`.** If any argument is `-help`, `-h` or `--help`, print help
 to standard output and exit 0 before processing other arguments or reading
@@ -301,7 +304,7 @@ whole set.
 
 One tune uses the ring from 4.2. After the individual reports (4.5), print
 `the set: N tunes, the tables T bytes, the state block S bytes`. T totals
-DTX3 tables and S is the largest state block.
+the packed frame tables (DTX3, DTX4 or DTX5). S is the largest state block.
 
 **4.8 The fill.** Decode tune files of versions 9 to 16. Add entries for
 implicit timers to the bound list (SPEC.md 3.6, BINARIES.md 1.1). Preserve
@@ -309,7 +312,7 @@ explicit entries.
 
 | Flag | Implicit timer |
 |---|---|
-| Neither | Claim at init, release at stop (SPEC.md 4.1, 4.7). |
+| Neither | Claim at init and release at player shutdown (SPEC.md 4.1, 4.7). A row `Stop` ends the effect only. |
 | `-lazy` | Delay the first claim until the call before first use (SPEC.md 4.1.1), as in 0.26.0. |
 | `-restore[G]` | Restore after a `Stop` with at least G idle frames or the last `Stop` in a nonrepeating tune. Reclaim before reuse. First claim at init unless combined with `-lazy`. G defaults to 50. Read 0 as 1. |
 
@@ -431,8 +434,8 @@ effects <bits>, repeats at row RR: B bytes`, F the dump's frames, S the
 sources, `<bits>` the effects-used byte in binary, RR the repeat row after
 padding, and `no row` in place of `row RR` for a tune that plays once.
 
-**5.5 Errors.** A dump the reader rejects is its message, exit 1; the
-errors of the encoding are those of 7.1.
+**5.5 Errors.** For an invalid dump, report the reader's message and
+exit 1. For encoding errors see 7.1.
 
 **5.6 Counted notes.** Report only positive counts.
 
@@ -450,32 +453,45 @@ errors of the encoding are those of 7.1.
 
 ## 6. ym-to-ymxs
 
-**6.1** Convert a dump to one unpadded tune. Trim the song name and
-author for the title and composer. Set the writer to `ym-to-ymxs`.
-Keep the dump rate and convert each frame to a row (ymxs.md). Omit
-fields the timer already keeps (YMXS, ym.md 8.4).
+**6.1** YMXR converts each frame to one row of an unpadded tune.
+Keep the dump rate, trim name and author for title and composer,
+and set writer to `ym-to-ymxs`. Omit retained timer fields (YMXS,
+ym.md 8.4). See [effect conversion](ymxs.md#encoding-a-tune).
 
-Use the first repeat option. The [standalone YMXS importer][standalone]
-uses the last numeric option. For portable commands specify at most
-one repeat option. Apply 5.2 except for negative RR.
-`-r-1` means play once. Write RR below -1 unchanged. The resulting
-structure fails validation (YMXS, SPEC.md 1.11).
+Use the first repeat option. Apply 5.2 for nonnegative rows or
+no option. Bare `-r` and `-r-1` play once. A row below -1 reaches
+the frame lookup unchanged and fails before JSON output.
+
+For the same loop in either package use `-r` alone to play once
+or one `-rRR` with 0 ≤ RR < F to repeat. F counts frames and L is
+the loop frame.
+
+| Input | YMXR | [Standalone YMXS][standalone] |
+|---|---|---|
+| No option, L ≥ F | Play once | Repeat at 0 |
+| Several repeat options | First option | Last numeric row, otherwise play once |
+| RR = F | Play once | Emit invalid repeat F |
+| RR > F within signed 32-bit range | Exit 1 | Emit invalid repeat RR |
+| Negative RR | See above | Exit 2 |
+| Name and author | Trim outer whitespace | Preserve whitespace |
+| Sample N | `drum N` | `recording N` |
 
 [standalone]: https://github.com/odipar/YMXS/blob/main/doc/tools.md#9-ym-to-ymxs
 
 **6.2 The summary line** is `ym-to-ymxs: <format> "<name>", F rows at H
 Hz, S sources`, `<name>` the song name stripped. The counted notes of 5.6
-follow it. The tool writes the structure before any check of it.
+follow it. The importer writes JSON without validating the structure.
 
 ---
 
 ## 7. ymxs-to-ymxr, ymxs-to-sndh and ymxs-to-prg
 
 **7.1 Reading a structure.** Read named files or standard input (3.9).
-Parse successive JSON structures as in YMXS tools.md 8.1. Check each
-in order. On a form or structure error, join the check lines (YMXS
-tools.md 4) and exit 1. Empty input reports `this is not JSON: EOF`,
-exit 1.
+Check every successive JSON structure in order (YMXS tools.md 8.1).
+`ymxs-check` checks only the first and copies the full input.
+
+On a form or structure error, join the check lines (YMXS tools.md 4)
+and exit 1. For empty input report `this is not JSON: EOF` and exit 1.
 
 Combine tunes in input order, pad each (4.4) and [encode](ymxs.md).
 On failure exit 1. See the [complete list of encoding errors and
@@ -599,9 +615,10 @@ clear, reduce the kept place modulo the new source length (SPEC.md
 ## 9. ymxr-trace and ymxr-layout
 
 **9.1 `ymxr-trace`.** Read one tune file. Write the header and one
-record per frame (SPEC.md 7). Use `-rROWS` to limit the call count.
-By default, record R + (R - RR) calls for a repeating tune or R + 1
-for a tune that plays once. Stop at `{"result":-1}` if the tune ends.
+record per call (SPEC.md 7.4). `-rROWS` limits the call count. With
+`-r0` write only the header. With a negative limit or none, record
+R + (R - RR) calls for a repeating tune or R + 1 for play once.
+Stop after the first `{"result":-1}`.
 
 **9.2 Report.** Under `the tune file: B bytes`, print these rows.
 
@@ -896,10 +913,17 @@ link first with the supplied `ymxr-sndh` flags and print its report
 The TOS stub (BINARIES.md 4) uses subtune count, clock rate and
 FLAG letters from tags, core offset and `-rROWS` (default 0).
 
-**Playback.** Select with LEFT, RIGHT, UP, DOWN or a number. Enter
-paired digits within half a second. Play-once subtunes advance
-automatically. SPACE or ESC stops playback. Positive limits count
-rows across subtunes, excluding callbacks without rows.
+**Playback.** SPACE or ESC exits. In a set, select with LEFT, RIGHT,
+UP, DOWN or a number. Enter paired digits within half a second.
+After a play-once subtune, advance to the next, wrapping to the first.
+
+**Program length** (BINARIES.md 4.6 to 4.8). Use `-rROWS` with 0 to
+4,294,967,295. Zero disables the limit. For a positive limit count
+as follows.
+
+- One tune. Count each play call, even after the tune ends.
+- Several tunes. Count rows across subtunes. Skip end calls and
+  mixed-rate callbacks without a row.
 
 **Clock.** Mixed rates require Timer C. Single rates use C as frame
 timer unless FLAG includes `c`, then D. Choose at most one clock flag.
@@ -1017,8 +1041,9 @@ In the [frame records](SPEC.md#73-a-frames-entry), effect 0 starts
 Timer A on row 1. On row 6, `e["0"].source` is 0 (Timer A stops)
 and `w["8"]` is 12 (the frame sets the volume of voice A).
 
-For a YM dump, these routes produce the same tune file
-([ymxs.md](ymxs.md)).
+For a YM dump, use all three commands from the same YMXR package
+to produce the same tune file directly or through JSON. The
+[loop defaults differ between packages](#ym-import).
 
 ```bash
 ym-to-ymxr < tune.ym > direct.ymxr
