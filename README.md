@@ -64,7 +64,7 @@ individual timer ticks.
 | SNDH music file with player | `ymxs-to-sndh hydrophobic.ymxs > tune.sndh` |
 | Packed tune | `ymxs-to-ymxr hydrophobic.ymxs > tune.ymxr` |
 | One player for several tunes | `ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN` |
-| A tune for that player | `ymxr-bind -host < a.ymxr > A.YMT` |
+| A tune for that player | `ymxr-bind -host < a.ymxr > A.YMR` |
 | Data for the separate 68000 player | `ymxr-bind < tune.ymxr > tune.ymxb` |
 
 For a game that loads its tunes, use the

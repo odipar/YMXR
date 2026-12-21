@@ -1507,8 +1507,8 @@ does. The program has one player, and passes the address of a tune to
 init.
 
     ymxr-sndh -host a.ymxr b.ymxr > PLAYER.BIN
-    ymxr-bind -host < a.ymxr > A.YMT
-    ymxr-bind -host < b.ymxr > B.YMT
+    ymxr-bind -host < a.ymxr > A.YMR
+    ymxr-bind -host < b.ymxr > B.YMR
 
 [`68k/examples/game.S`](../68k/examples/game.S) is the host's side: a
 start, a frame and a stop.
