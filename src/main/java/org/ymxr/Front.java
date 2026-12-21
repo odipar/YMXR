@@ -248,10 +248,13 @@ final class Front {
 
     /** The arrangement of a set past the reach with the smallest room: the
      *  subtunes of the most bytes stay in the reach, as many as fit beside a
-     *  room for the largest of the rest. Null where the ticks reach no such
-     *  room. */
+     *  room for the largest of the rest. Null for a set of one, and where
+     *  the ticks reach no such room. */
     static @Nullable Arrangement roomed(byte[] core, Bound.Set set, int front) {
         List<Integer> order = inOrder(set);
+        if (order.size() < 2) {
+            return null;
+        }
         order.sort((a, b) -> near(set, b) - near(set, a));
         for (int moved = order.size() - 1; moved >= 0; moved--) {
             Arrangement at = arranged(core, set, front, order, moved,

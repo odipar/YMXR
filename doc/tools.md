@@ -776,8 +776,12 @@ names for multis. For named tune files use stored name or file stem
 All three writers accept the old `-link`. `-carried` overrides it.
 
 - Use PC-relative reads through 32,767 bytes from the first handler
-  (core start plus field 26) to the end of the last bound tune,
-  absolute beyond (BINARIES.md 2.2).
+  (core start plus field 26) to the end of the last bound tune
+  (BINARIES.md 2.2). Beyond that write a room for a set and copy the
+  subtunes past the reach into it at init, or read rows at absolute
+  addresses where the room is past the reach too (BINARIES.md 3.5).
+- Write one reader for tables that differ in their period alone, with
+  the front that writes the period at init (BINARIES.md 3.5).
 - Across subtunes, effects bit 4 selects deferred starts. Bits 5, 6
   or 7 select lookup for mapping, cut or copy from frame. Omit unused
   features (BINARIES.md 2.1).
@@ -858,6 +862,12 @@ Join the entries with `; `. G is the gap. Use `1 frame` for G = 1.
 **Tags.** Start with `the tags: TITL <title>`. Append `, COMM <composer>`
 if present, then `, CONV <converter>`, `, <clock><rate>` and `, FLAG
 ~<letters>`. For several subtunes append `, !#SN with N names`.
+
+**Front.** For a file with a front print `the front: B bytes, which
+writes the period of the subtune into its reader at init`. With a room
+print the row `the room` and `B bytes within the reach of the ticks, into
+which init copies <names>`, the names of the subtunes copied joined with
+`, `.
 
 **Subtunes.** Print one row per subtune with its name or `the tune` and `B
 bytes bound to B2, its table in image I`. B and B2 are the file sizes
@@ -1535,6 +1545,20 @@ the full core. Pass the flags of `ymxr-sndh`, tune files, or `-framesN`.
 It drives a player without `-callbacks` and `-buffered` through
 [the example host](../68k/examples/game.S). The link for the whole kit
 keeps nearly every block, so pass one tune to test a link for it alone.
+
+### A set with a front
+
+`set_front.py` writes two SNDH files with a front (BINARIES.md 3.5): the
+kit's tunes at 50 Hz, which share one reader at several periods, and six
+synthetic tunes of two rates past the reach of the ticks, which have a
+room. Pass the flags of `ymxr-sndh` or `-framesN`. With `-abs` it writes
+the first file alone.
+
+1. Init each subtune in turn, every second one after an exit.
+2. Play 24 frames and fire the ticks.
+3. Compare the chip writes of each frame with those of the tune alone in
+   an SNDH file on the full core.
+4. After the last subtune compare the bound tunes with the file.
 
 ### Raster monitor measurements
 

@@ -46,6 +46,15 @@ For memory limits, compare [DTX4](dtx4.md), [DTX5](dtx5.md) and
 shows play in red and estimated tick time in yellow. Add `-raster`
 to [see individual ticks](#reading-the-bar).
 
+**Does a set of tunes play slower than one tune?** No. A set whose tables
+differ in their period alone has one reader and a
+[front](BINARIES.md#3-the-sndh-file) that writes the period at init. The
+kit's 27 tunes at 50 Hz need 4 readers without it and 1 with it. A set
+that ends past the reach of the PC-relative ticks copies a subtune into a
+room at init, so every tick that reads a row saves
+[12 cycles](#a-tick-through-an-absolute-address). See
+[a set with a front](#a-set-with-a-front).
+
 ## Appendix - measurements
 
 Costs are in 68000 cycles unless labelled otherwise.
@@ -1464,5 +1473,37 @@ The rig used the [same cores](#a-buffered-core) and `-split`.
 
 At Q = 4 buffered play costs match Q = 1. Mean advance fell on all eleven
 tunes and peak advance rose on ten.
+
+</details>
+
+<details>
+<summary>A set with a front: the bytes of one reader and of a room, and the cycles of init</summary>
+
+## A set with a front
+
+The front is 250 bytes before the core, and each bound tune behind it has
+4 bytes before it (BINARIES.md 3.5). The play entry of the file branches
+past the front, so play costs what it costs without one.
+
+**The kit's 27 tunes at 50 Hz, `ymxr-sndh -carried`, DTX3 at unit 2
+(bytes)**
+
+| file | readers | images | file |
+|---|---:|---:|---:|
+| without a front | 4 | 40,224 | 123,444 |
+| with a front | 1 | 35,844 | 119,424 |
+
+The four readers were of 30, 33, 34 and 37 columns. The file shrank by
+4,020 bytes, 3.3%.
+
+**Six synthetic tunes past the reach, `set_front.py`.** Each tune has a
+sample of 6,000 rows (tools.md, A set with a front). Two of them are
+copied into a room of 6,580 bytes, and four play in place.
+Without a room every tick reads a row through an absolute address.
+
+**Init.** The front writes the period in 20 cycles. A copy is 38 cycles a
+long: `move.l (a1)+,(a3)+`, `subq.l #1,d0` and `bne.s` as it branches. A room of
+6,580 bytes costs 62,510 cycles of copy at init, under half a frame at
+50 Hz.
 
 </details>

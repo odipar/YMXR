@@ -49,6 +49,9 @@ final class RigCallsTest {
     /** The check of a host player and the tunes a host loads. */
     private static final Path LOADED = Path.of("68k", "test", "emu", "loaded_tunes.py");
 
+    /** The check of an SNDH file with the front of a set. */
+    private static final Path FRONT = Path.of("68k", "test", "emu", "set_front.py");
+
     /** The frames a tune is played for here. Enough to reach a start, a
      *  retune and a stop on the two built tunes, and short enough that the
      *  emulator keeps up with a build. */
@@ -678,6 +681,36 @@ final class RigCallsTest {
                     assertEquals(sets.get(i).isEmpty(),
                             said.contains(", in the host tune")
                                     && said.contains("once the workspace of"), said);
+                }));
+    }
+
+    /** The kit's tunes at 50 Hz and six tunes past the reach, each set in
+     *  an SNDH file with a front (BINARIES.md 3.5), on the cores of the
+     *  ticks' switches: each subtune plays as it plays alone. The room of
+     *  the second set is the room performance.md reads. */
+    @TestFactory
+    Stream<DynamicTest> eachSubtuneBehindAFrontPlaysAsAlone() throws IOException {
+        List<List<String>> sets = List.of(List.of(), List.of("-buffered"),
+                List.of("-callbacks", "-raster"), List.of("-abs"));
+        String doc = Files.readString(Path.of("doc", "performance.md"));
+        List<CompletableFuture<String>> runs = started(FRONT, sets);
+        return IntStream.range(0, sets.size()).mapToObj(i -> DynamicTest.dynamicTest(
+                sets.get(i).isEmpty() ? "the default" : String.join(" ", sets.get(i)), () -> {
+                    theRigRuns();
+                    String said = runs.get(i).join();
+                    assertTrue(said.startsWith("0\n") && said.contains(": 27 tunes, 1 reader,"
+                            + " no room") && said.contains("each subtune plays its first 24"
+                            + " frames as alone on the full core"), said);
+                    Matcher room = Pattern.compile("6 tunes, 1 reader, (\\d+) copied into a"
+                            + " room of (\\d+) bytes").matcher(said);
+                    assertEquals(!sets.get(i).contains("-abs"), room.find(), said);
+                    if (room.find(0)) {
+                        String copied = List.of("None", "One", "Two", "Three", "Four", "Five")
+                                .get(Integer.parseInt(room.group(1)));
+                        assertTrue(doc.replaceAll("\\s+", " ").contains(copied + " of them are"
+                                + " copied into a room of " + String.format("%,d",
+                                Integer.parseInt(room.group(2))) + " bytes"), said);
+                    }
                 }));
     }
 

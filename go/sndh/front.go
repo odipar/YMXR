@@ -249,10 +249,13 @@ func nearBytes(set Set, i int) int {
 
 // roomed is the arrangement of a set past the reach with the smallest
 // room: the subtunes of the most bytes stay in the reach, as many as fit
-// beside a room for the largest of the rest. False where the ticks reach
-// no such room.
+// beside a room for the largest of the rest. False for a set of one, and
+// where the ticks reach no such room.
 func roomed(core []byte, set Set, front int) (arrangement, bool) {
 	order := inOrder(set)
+	if len(order) < 2 {
+		return arrangement{}, false
+	}
 	sort.SliceStable(order, func(a, b int) bool {
 		return nearBytes(set, order[a]) > nearBytes(set, order[b])
 	})

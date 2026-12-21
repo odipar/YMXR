@@ -40,6 +40,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | frame | Player call. After play-once end, returns -1 preserving registers. | terminology.md, 4. Frames and ticks |
 | frame rate | Fixed calls per second. | SPEC.md 3.3 |
 | `FRAME_MAX` | Maximum slot bytes. Descriptor offset 36 or 40 with lookup. | BINARIES.md 2.2, 2.12 |
+| front | Code before an SNDH core that prepares the subtune at init: the period of a shared reader, a copy into the room. Descriptor flags bit 8. | BINARIES.md 3.5 |
 | G | Play start variation limit in MFP cycles. Header word 22. Event window per subtune. | BINARIES.md 2.12, 4.11; buffered.md |
 | generator | One of five YM2149 units (three tone, one noise, one envelope). | terminology.md, 1. The sound chip |
 | host | Calls player per frame, supplies workspace and manages other timers. | BINARIES.md 5 |
@@ -88,6 +89,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | restore | Return stopped explicit timer with host count if supplied, then saved vector, enable, mask and control. | SPEC.md 2.3.3; terminology.md, 2. The timers |
 | ring | Equal-size decoder buffer per live column (DTX3 to DTX6). 256 bytes in DTX6. For the others, default period/minimum ring in bytes, 30/60 for 30 columns and 34/68 in version 10. Minimise table plus state within 16-bit reach (tools.md 4.2). See ring of slots. | tools.md |
 | ring of slots | Prepared frames. Pass 24-byte header in `a4` or use two workspace slots. `ymxr-prg` uses BSS. | BINARIES.md 2.12, 4.11; buffered.md |
+| room | Bytes of an SNDH file within the PC-relative reach, into which a front copies a subtune past it at init. | BINARIES.md 3.5 |
 | row | One value per column. | terminology.md, 3. Tables, rows and procedures |
 | `RR` | Repeat row or `R` for play once. | requirements.md R1.1 |
 | running cut | Active bounds. A deferred start installs saved bounds at switch. | SPEC.md 1.11.3 |
@@ -99,7 +101,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | signal | Values at a rate (square, noise or sample). | terminology.md, 1. The sound chip |
 | slot | Register block and 68000 code per buffered frame. Init sizes S by effects and G. | BINARIES.md 2.12; buffered.md |
 | SNDH core | Three-entry player shared by Java and Go. Init saves four timers. Exit restores implicit claims. Explicit timers transfer individually. | BINARIES.md 2 |
-| SNDH file | Branches, tags, core, indexed bound tunes, images and workspace. Optional clock, pages, shared sources and transformations. | BINARIES.md 3 |
+| SNDH file | Branches, tags, core, indexed bound tunes, images and workspace. Optional clock, front, pages, room, shared sources and transformations. | BINARIES.md 3 |
 | source | DTX1 table 1 to 127, one byte per register (one to three columns). At marker or count repeat at `RR` or stop. | YMXS, SPEC.md 3.2; SPEC.md 2.2, 3.1 |
 | source column | 14 + 4i + 1. Bit 7 set selects source 1 to 127 or stop (0) in bits 6 to 0. | SPEC.md 1.8 |
 | source index | Entries by number. Offset 16 in versions 7 to 9, 20 in 10, 24 in 11 to 15, 28 in 16. | SPEC.md 3.1 |
