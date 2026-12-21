@@ -7,7 +7,7 @@ go 1.26
 // releases the pom names for their Java artifacts.
 require (
 	github.com/odipar/dtx/go v0.18.0
-	github.com/odipar/ymxs/go v0.14.1
+	github.com/odipar/ymxs/go v0.16.0
 )
 
 require (

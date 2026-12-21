@@ -1669,7 +1669,7 @@ newer files under `src/main/java`, `go/help` or `68k/player`, newer
 | Dependency | Maven version | Go module |
 |---|---|---|
 | DTX | 0.18.0 | `github.com/odipar/dtx/go v0.18.0` |
-| YMXS | 0.14.1 | `github.com/odipar/ymxs/go v0.14.1` |
+| YMXS | 0.16.0 | `github.com/odipar/ymxs/go v0.16.0` |
 
 Start `.github/workflows/test.yml` manually in Actions or with
 `gh workflow run test.yml`. Pushes do not trigger it. The first job
