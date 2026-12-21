@@ -221,6 +221,38 @@ Two things in one table cell get a row each, and a heading that covers two
 subjects gets split. A column means one thing from top to bottom; where a row
 needs a different convention, the cell says so.
 
+## Layout of a document
+
+A new document has the layout of the ones in `doc/`. `doc/dtx5.md` is a
+short example and `doc/performance.md` a long one.
+
+- **Open with the point.** A few sentences: what the subject is and when
+  to use it. A long reference then has a table from task to section, as
+  `doc/SPEC.md` does.
+- **The task before the background.** The command or the steps come first,
+  the reasons after them, the history last or in `doc/RELEASES.md`.
+- **Questions and answers.** Where a reader would ask, write the question
+  in bold and answer it in the same paragraph, the answer first:
+  `**Does total work fall?** No. Compare...`. In `doc/terminology.md` bold
+  marks a term, so a question there is plain text.
+- **Short paragraphs.** One subject each, in short sentences. Address the
+  reader with a verb: `Pass -buffered`, `Compare its peak`.
+- **Steps are a numbered list, values are a table.** The unit is in the
+  column heading, or once above the tables.
+- **Numbers in an appendix.** The body has the few figures that answer a
+  question, each with its tune, setting or release. The full tables and
+  the method go under `## Appendix - subject` at the end, or in a
+  `measurements.md` beside the document, and the body links to them.
+- **Fold the detail.** A long appendix is in `<details>` blocks, and each
+  `<summary>` lists what is inside.
+- **A figure has its finding as its text.** `Buffering lowers every peak`,
+  rather than `Peak cycles`.
+- **Link to a fact.** It is written in one document, and the others link to
+  the section.
+
+A specification has numbered clauses in place of the questions, so that
+another document can cite one.
+
 ## Shape
 
 Wrap at one width and keep it. Rewrap the paragraph you changed and no other:

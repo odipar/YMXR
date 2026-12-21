@@ -28,12 +28,19 @@ import org.junit.jupiter.api.io.TempDir;
  * second half runs the check over this repository: every document, code
  * comment and string reads without a struck construct.
  *
+ * <p>The check reads words. The layout of a document is left to its writer
+ * and the review, under the AGENTS.md heading {@link #LAYOUT}, which the
+ * report on a document names.
+ *
  * <p>This file is among the samples STRUCK.md lists, since its strings are
  * struck constructs written to test the check.
  */
 final class HouseStyleTest {
 
     private static final Path ROOT = Path.of(".");
+
+    /** The AGENTS.md heading a new document is laid out under. */
+    private static final String LAYOUT = "Layout of a document";
 
     private static HouseStyle style() throws IOException {
         return HouseStyle.read(ROOT);
@@ -76,6 +83,16 @@ final class HouseStyleTest {
             }
         }
         assertTrue(wrong.isEmpty(), () -> String.join("\n", wrong));
+    }
+
+    @Test
+    void theLayoutOfADocumentIsAHeadingOfAgentsMd() throws IOException {
+        assertTrue(Files.readAllLines(ROOT.resolve("AGENTS.md"))
+                .contains("## " + LAYOUT), "AGENTS.md has no heading \""
+                + LAYOUT + "\", which the report on a document names");
+        assertTrue(Files.readString(ROOT.resolve(HouseStyle.STRUCK))
+                .contains('"' + LAYOUT + '"'), HouseStyle.STRUCK
+                + " does not name \"" + LAYOUT + '"');
     }
 
     @Test
@@ -432,7 +449,8 @@ final class HouseStyleTest {
         assertTrue(hits.isEmpty(), () -> String.join("\n", hits)
                 + "\nAGENTS.md defines the rule each construct is struck under;"
                 + " reword the line, or remove the entry from "
-                + HouseStyle.STRUCK + " in the same change.");
+                + HouseStyle.STRUCK + " in the same change. A new document"
+                + " also follows \"" + LAYOUT + "\" in AGENTS.md.");
     }
 
     @Test
