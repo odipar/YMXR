@@ -1308,7 +1308,7 @@ the error line and stop.
 **6.3 Bound tune (1.2).** Read relative to tune offset Z (0 for
 standalone). Emit the header next.
 
-`{"part":"header","version":V,"rate":H,"effects":E,"sources":S,"stateblock":B,"image":I,"table":C}`
+    {"part":"header","version":V,"rate":H,"effects":E,"sources":S,"stateblock":B,"image":I,"table":C}
 
 Read fields at 4, 6, 8, 9, 12, 16, 20 respectively. Add Z to signed
 field 16 for I. Keep C image-relative. Append before the brace
@@ -1357,7 +1357,10 @@ For standalone files only (1.3, 1.4) continue with file size F.
   - `{"part":"tag","name":"TIME","at":A,"seconds":[...]}` from N
     unsigned words.
   - `{"part":"tag","name":"HDNS","at":A}` ends the tags.
-- `{"part":"core","at":H,"version":V,"binds":R,"fixed":F,"flags":G,"state":S,"subtunetable":U,"work":W}`.
+- Emit the core.
+
+      {"part":"core","at":H,"version":V,"binds":R,"fixed":F,"flags":G,"state":S,"subtunetable":U,"work":W}
+
   H is the core offset. Read V, R, F, G, S, U, W at core offsets
   16, 18, 20, 22, 24, 28, 32 (2.2). Add H to S, U and W. With G bit
   4 set append `,"pages":P` before the brace. If field 36 is zero, P = 0.
@@ -1367,7 +1370,9 @@ For standalone files only (1.3, 1.4) continue with file size F.
 - `{"part":"subtunes","at":U,"tunes":[...]}`. Read word N at U.
   List the next N longs, adding H to each (2.5).
 - For i = 1 to N emit
-  `{"part":"tune","number":i,"at":A,"bytes":B,"version":V,"rate":R,"effects":E,"sources":S,"stateblock":D,"image":I,"table":C}`.
+
+      {"part":"tune","number":i,"at":A,"bytes":B,"version":V,"rate":R,"effects":E,"sources":S,"stateblock":D,"image":I,"table":C}
+
   A is entry i from `tunes`. B extends to the next subtune, or for
   the last, to the shared source pool or first image if the pool is
   absent. Apply 6.3 at A, including optional fields and the claims,
@@ -1384,7 +1389,10 @@ For standalone files only (1.3, 1.4) continue with file size F.
 `SNDH` at A + 12 through A + 15. After the first line emit
 
 1. `{"part":"prg","text":B}`. B is the long at 2.
-2. `{"part":"stub","at":28,"bytes":S,"version":V,"subtunes":N,"flags":G,"rate":H,"rows":R,"core":C}`.
+2. Emit the stub.
+
+       {"part":"stub","at":28,"bytes":S,"version":V,"subtunes":N,"flags":G,"rate":H,"rows":R,"core":C}
+
    S = A - 28. Read V, N, G, H, R, C at 8, 10, 12, 14, 16, 20
    relative to 28 (4.2). Add A to C. Version 1 ends here. For V ≥ 2
    append `,"prescaler":P,"count":K,"ticks":T` from 24, 26, 28 before
