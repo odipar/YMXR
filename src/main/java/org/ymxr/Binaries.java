@@ -47,6 +47,7 @@ final class Binaries {
     static final Binary MIXED_STUB = new Binary("YMXR_prg-mixed.bin", "YMXR_prg.S",
             List.of("-dYMXR_MIXED=1"));
     static final Binary CLOCK = new Binary("YMXR_clock.bin", "YMXR_clock.S", List.of());
+    static final Binary HOST = new Binary("YMXR_host.bin", "YMXR_host.S", List.of());
 
     private Binaries() {
     }
@@ -55,7 +56,7 @@ final class Binaries {
      * The ninety-six cores in build order, the thirty-two without
      * callbacks first, then the thirty-two with them, then the
      * thirty-two buffered cores in the same order, then the two program
-     * stubs and the mixed-rate clock.
+     * stubs, the mixed-rate clock and the front of a host player.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();
@@ -86,6 +87,7 @@ final class Binaries {
         all.add(STUB);
         all.add(MIXED_STUB);
         all.add(CLOCK);
+        all.add(HOST);
         return all;
     }
 
@@ -269,7 +271,7 @@ final class Binaries {
 
     /**
      * {@code Binaries DIR... [-aRMAC] [-sSOURCES]}: the ninety-six cores
-     * and the stubs and clock written into each directory named, one line
+     * and the stubs and fronts written into each directory named, one line
      * each with its bytes, and beside each core without the deferred start
      * and the lookup, the table of its pieces the build cuts from it
      * (doc/LINKER.md). The assembler is {@code rmac} on the path unless

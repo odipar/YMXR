@@ -27,13 +27,14 @@ import (
 //go:embed data
 var data embed.FS
 
-// The core with no switch set, and the stub, by the file each is carried
-// as.
+// The core with no switch set, the stubs, the mixed-rate clock and the
+// front of a host player, by the file each is carried as.
 const (
 	Core      = "YMXR_sndh.bin"
 	Stub      = "YMXR_prg.bin"
 	MixedStub = "YMXR_prg-mixed.bin"
 	Clock     = "YMXR_clock.bin"
+	Host      = "YMXR_host.bin"
 )
 
 // all lists the binaries by name, so release/publish.sh reads the list
@@ -84,13 +85,13 @@ var all = []string{
 	"YMXR_sndh-perf-abs-map-cb-buf.bin", "YMXR_sndh-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-defer-map-cb-buf.bin", "YMXR_sndh-abs-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-abs-defer-map-cb-buf.bin",
-	Stub, MixedStub, Clock,
+	Stub, MixedStub, Clock, Host,
 }
 
 // All returns the ninety-six cores in build order, the thirty-two
 // without callbacks first, then the thirty-two with them, then the
-// thirty-two buffered cores in the same order, then the two program stubs
-// and the mixed-rate clock.
+// thirty-two buffered cores in the same order, then the two program stubs,
+// the mixed-rate clock and the front of a host player.
 func All() []string {
 	return append([]string(nil), all...)
 }

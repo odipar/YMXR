@@ -112,6 +112,31 @@ var Links = []string{"-carried", "-link"}
 // or absent.
 var Fills = []string{"-lazy", restore}
 
+// Host is the flag of ymxr-sndh that writes a host player, and of
+// ymxr-bind that writes a host tune (doc/BINARIES.md 7).
+var Host = []string{"-host"}
+
+// HostOf is whether args has -host, which has no value and leaves out the
+// flags of the tag block.
+func HostOf(t *tool.Tool, args []string) bool {
+	asked := false
+	for _, flag := range args {
+		if flag == Host[0] {
+			asked = true
+		} else if strings.HasPrefix(flag, Host[0]) {
+			t.Usage("not a flag of the tool: " + flag)
+		}
+	}
+	for _, flag := range args {
+		core := flag == "-callbacks" || flag == "-carried"
+		if asked && (strings.HasPrefix(flag, "-t") || strings.HasPrefix(flag, "-w") ||
+			strings.HasPrefix(flag, "-vbl") || strings.HasPrefix(flag, "-c") && !core) {
+			t.Usage("a host player has no tag block: -host leaves out " + flag)
+		}
+	}
+	return asked
+}
+
 // restore is the flag of the restores, before its G.
 const restore = "-restore"
 
