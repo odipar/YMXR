@@ -7048,20 +7048,24 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 addq.b  #1,d0
                 cmp.b   #4,d0
                 bne.s   .fx
+                PIECE   copy_7
                 lea     ymxr_fv0(pc),a1         ; the advance's frame values,
                 lea     ymxr_afv(pc),a2         ; as init writes ymxr_fv
                 moveq   #14-1,d0                ; (copy.S, ymxr_copyinit)
 .afv:           move.b  (a1)+,(a2)+
                 dbra    d0,.afv
+                ENDPIECE copy_7
                 .endif
                 .if     YMXR_DEFER
-                lea     ymxr_timers(pc),a2      ; each installer's last hook
-                moveq   #3,d0                   ; at the installer's word
-.inst:          lea     ymxr_timers(pc),a1      ; to write back, which the
-                adda.w  4(a2),a1                ; stop reads (ticks.S, UNHOOK)
+                lea     ymxr_timers+8+8+8(pc),a2        ; the last hook of
+                moveq   #3,d0                   ; each installer the player
+.inst:          btst    d0,ymxr_k_defer+1(pc)   ; keeps (init.S, .npass) at
+                beq.s   .noinst                 ; the installer's word to
+                lea     ymxr_timers(pc),a1      ; write back, which the stop
+                adda.w  4(a2),a1                ; reads (ticks.S, UNHOOK)
                 pea     INST_BACKW(a1)
                 move.l  (sp)+,INST_BACKA(a1)
-                addq.l  #8,a2
+.noinst:        subq.l  #8,a2
                 dbra    d0,.inst
                 .endif
                 lea     ymxr_bsites(pc),a2

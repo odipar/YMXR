@@ -479,13 +479,16 @@ ymxr_eparm:     ECALL   ymxr_parm
 ; The stop's write-back of a hook (ticks.S, UNHOOK), the effect d1 and
 ; a6 the workspace: where the word at the site of the installer's last
 ; hook is the branch the window wrote (buffer.S, ymxr_ptail), the start is
-; pending, a3 is the site and d0 the word the hook replaced; otherwise a3
+; pending, a3 is the site and d0 the word the hook replaced; otherwise,
+; and on an effect whose installer the link left out (ymxr_k_defer), a3
 ; is ymxr_bunw, a word the player does not read. The caller writes d0 at
 ; a3 in the window of a restore (play.S, ymxr_restore0). The play call
 ; alone writes a branch at a site, and a tick between the test and the
 ; write writes the same word back (ticks.S, INSTALL), so the write leaves
 ; the site as a test inside the window leaves it. d1 clobbered.
 ymxr_bunhook:   move.l  a2,-(sp)
+                btst    d1,ymxr_k_defer+1(pc)
+                beq.s   .none
                 lea     ymxr_timers(pc),a3
                 lsl.w   #3,d1
                 adda.w  4(a3,d1.w),a3           ; the installer
@@ -497,7 +500,7 @@ ymxr_bunhook:   move.l  a2,-(sp)
                 move.w  INST_BACKW(a3),d0
                 cmp.w   (a2),d1
                 beq.s   .site
-                lea     ymxr_bunw(pc),a2
+.none:          lea     ymxr_bunw(pc),a2
 .site:          movea.l a2,a3
                 movea.l (sp)+,a2
                 rts
