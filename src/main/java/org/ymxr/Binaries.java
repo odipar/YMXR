@@ -48,6 +48,7 @@ final class Binaries {
             List.of("-dYMXR_MIXED=1"));
     static final Binary CLOCK = new Binary("YMXR_clock.bin", "YMXR_clock.S", List.of());
     static final Binary HOST = new Binary("YMXR_host.bin", "YMXR_host.S", List.of());
+    static final Binary FRONT = new Binary("YMXR_set.bin", "YMXR_set.S", List.of());
 
     private Binaries() {
     }
@@ -56,7 +57,8 @@ final class Binaries {
      * The ninety-six cores in build order, the thirty-two without
      * callbacks first, then the thirty-two with them, then the
      * thirty-two buffered cores in the same order, then the two program
-     * stubs, the mixed-rate clock and the front of a host player.
+     * stubs, the mixed-rate clock, the front of a host player and the
+     * front of the core of a set.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();
@@ -88,6 +90,7 @@ final class Binaries {
         all.add(MIXED_STUB);
         all.add(CLOCK);
         all.add(HOST);
+        all.add(FRONT);
         return all;
     }
 

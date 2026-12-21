@@ -295,6 +295,7 @@ func coreOf(file []byte, at, flags int, tunes []ymxr.File) (TickedCore, error) {
 	if err != nil {
 		return TickedCore{}, err
 	}
+	at = InnerCore(file, at)
 	from := CorePagesAt + 4
 	if at+len(carried) <= len(file) &&
 		bytes.Equal(file[at+from:at+len(carried)], carried[from:]) {

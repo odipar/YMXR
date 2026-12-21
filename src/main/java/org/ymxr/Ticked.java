@@ -296,8 +296,9 @@ final class Ticked {
                 (flags & Sndh.CORE_LEAN) != 0, (flags & Sndh.CORE_PCREL) != 0, defers, mapped,
                 (flags & Sndh.CORE_CALLBACKS) != 0, true);
         int from = Sndh.CORE_PAGES_AT + 4;
-        return at + carried.length <= sndh.length
-                && Arrays.equals(sndh, at + from, at + carried.length,
+        int begins = Front.core(sndh, at);
+        return begins + carried.length <= sndh.length
+                && Arrays.equals(sndh, begins + from, begins + carried.length,
                         carried, from, carried.length)
                 ? Core.carried(mapped, defers) : Core.linked(mapped, defers, tunes);
     }

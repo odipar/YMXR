@@ -451,7 +451,7 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	// A front writes the period of the subtune into the one reader of its
 	// variant and unit, so the set of several periods has fewer readers.
 	parts, fronts := place(core, set, one, len(front))
-	if pcrel && options.Ticks != Absolute && parts.after(core, fronts) > pcrelReach {
+	if pcrel && parts.after(core, fronts) > pcrelReach {
 		if near, fits := roomed(core, one, len(front)); fits {
 			parts, fronts = near, len(front)
 		} else if named == nil && options.Ticks == Chosen {

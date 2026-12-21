@@ -56,6 +56,17 @@ func RoomOf(file []byte, at int) (int, int) {
 	return at + room, ymxr.GetLong(file, at+coreTableAt) - room
 }
 
+// Copied is whether init copies subtune subtune, from 0, into the room of
+// the front at at.
+func Copied(file []byte, at, subtune int) bool {
+	if room, _ := RoomOf(file, at); room == 0 {
+		return false
+	}
+	table := at + ymxr.GetLong(file, at+coreTableAt)
+	tune := at + ymxr.GetLong(file, table+2+4*subtune)
+	return ymxr.GetWord(file, tune-2) != 0
+}
+
 // fronted is the core behind its front: the front's descriptor is the
 // core's, bit 8 set and the offsets of the state byte and of the handlers
 // from the front.

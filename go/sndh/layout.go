@@ -174,9 +174,23 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) {
 		fmt.Fprintf(out, ",\"pages\":%d", at)
 	}
 	out.WriteString("}\n")
+	// the front of a set, and the room within the reach (BINARIES.md 3.5)
+	words := 0
+	if behind := InnerCore(file, core); behind != core {
+		words = frontWords
+		fmt.Fprintf(out, "{\"part\":\"front\",\"at\":%d,\"bytes\":%d}\n", core, behind-core)
+	}
+	room, roomBytes := RoomOf(file, core)
 	if pages != 0 {
+		upto := table
+		if room != 0 {
+			upto = room
+		}
 		fmt.Fprintf(out, "{\"part\":\"pages\",\"at\":%d,\"bytes\":%d}\n", core+pages,
-			table-core-pages)
+			upto-core-pages)
+	}
+	if room != 0 {
+		fmt.Fprintf(out, "{\"part\":\"room\",\"at\":%d,\"bytes\":%d}\n", room, roomBytes)
 	}
 	n := ymxr.GetWord(file, table)
 	tunes := make([]int, n)
@@ -199,21 +213,34 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) {
 		}
 	}
 	sort.Ints(images)
-	poolAt := images[0]
-	for i := 0; i+1 < n; i++ {
-		at := tunes[i]
+	// A subtune ends where the next begins, the last at the shared sources
+	// or the first image. The sources of every subtune are shared where one
+	// before the last has a source past the next.
+	placed := append([]int(nil), tunes...)
+	sort.Ints(placed)
+	after := func(at int) int {
+		if k := sort.SearchInts(placed, at+1); k < n {
+			return placed[k]
+		}
+		return 0
+	}
+	first, shared := images[0], false
+	for _, at := range tunes {
 		index := at + BoundIndex(ymxr.GetWord(file, at+4))
 		for j := 0; j < int(file[at+9]); j++ {
 			source := at + (ymxr.GetLong(file, index+4*j) &^ ymxr.Counted)
-			if source >= tunes[i+1] && source < poolAt {
-				poolAt = source
-			}
+			first = min(first, source)
+			shared = shared || after(at) > 0 && source >= after(at)
 		}
+	}
+	poolAt := images[0]
+	if shared {
+		poolAt = first
 	}
 	for i, at := range tunes {
 		upto := poolAt
-		if i+1 < n {
-			upto = tunes[i+1]
+		if next := after(at); next > 0 {
+			upto = next - words
 		}
 		fmt.Fprintf(out, "{\"part\":\"tune\",\"number\":%d,\"at\":%d,\"bytes\":%d%s}\n",
 			i+1, at, upto-at, boundFields(file, at))

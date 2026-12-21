@@ -317,6 +317,24 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	if err != nil {
 		return
 	}
+	if front := sndh.InnerCore(file, at) - at; front > 0 {
+		set, err = set.OneReader(tunes)
+		if err != nil {
+			return
+		}
+		said.Say("the front: " + report.Count(front, "byte", "bytes") + ", which writes the" +
+			" period of the subtune into its reader at init")
+		if _, bytes := sndh.RoomOf(file, at); bytes > 0 {
+			var copied []string
+			for i, name := range names {
+				if sndh.Copied(file, at, i) {
+					copied = append(copied, name)
+				}
+			}
+			said.Row("the room", report.Count(bytes, "byte", "bytes")+" within the reach of"+
+				" the ticks, into which init copies "+strings.Join(copied, ", "))
+		}
+	}
 	bound := set.SharedSourceBytes()
 	images := 0
 	for _, image := range set.Images {

@@ -76,9 +76,9 @@ final class Host {
     /** The reader's format block: the variant, the period, the unit and
      *  the width, and the block's end (DTX, abi.md 1). */
     private static final int VARIANT_AT = Bound.FORMAT_AT + 3;
-    private static final int PERIOD_AT = Bound.FORMAT_AT + 14;
+    static final int PERIOD_AT = Bound.FORMAT_AT + 14;
     private static final int UNIT_AT = Bound.FORMAT_AT + 18;
-    private static final int WIDTH_AT = Bound.FORMAT_AT + 19;
+    static final int WIDTH_AT = Bound.FORMAT_AT + 19;
     private static final int FORMAT_END = Bound.FORMAT_AT + 28;
 
     /** The flag of the two tools that write a host player and a host
@@ -149,12 +149,16 @@ final class Host {
 
     /** The reader of a tune's table: the image as far as the table. */
     private static byte[] reader(TuneFile tune) {
-        byte[] image = Packager.image(tune.packed());
+        return reader(Packager.image(tune.packed()));
+    }
+
+    /** The reader of an image: the bytes before its first table. */
+    static byte[] reader(byte[] image) {
         return Arrays.copyOf(image, Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_TABLE_AT));
     }
 
     /** The variant and unit of the reader at {@code at}, in words. */
-    private static String shape(byte[] reader, int at) {
+    static String shape(byte[] reader, int at) {
         return "DTX" + reader[at + VARIANT_AT] + " at unit " + reader[at + UNIT_AT];
     }
 

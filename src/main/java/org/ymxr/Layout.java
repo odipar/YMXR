@@ -192,9 +192,22 @@ final class Layout {
             out.append(",\"pages\":").append(pages == 0 ? 0 : core + pages);
         }
         out.append("}\n");
+        // the front of a set, and the room within the reach (BINARIES.md 3.5)
+        int behind = Front.core(file, core);
+        int words = behind == core ? 0 : Front.WORDS;
+        if (behind != core) {
+            out.append("{\"part\":\"front\",\"at\":").append(core)
+                    .append(",\"bytes\":").append(behind - core).append("}\n");
+        }
+        int room = Front.room(file, core);
         if (pages != 0) {
             out.append("{\"part\":\"pages\",\"at\":").append(core + pages)
-                    .append(",\"bytes\":").append(table - core - pages).append("}\n");
+                    .append(",\"bytes\":").append((room == 0 ? table : room) - core - pages)
+                    .append("}\n");
+        }
+        if (room != 0) {
+            out.append("{\"part\":\"room\",\"at\":").append(room)
+                    .append(",\"bytes\":").append(table - room).append("}\n");
         }
         int n = word(file, table);
         List<Integer> tunes = new ArrayList<>();
@@ -210,20 +223,26 @@ final class Layout {
         for (int at : tunes) {
             images.add(at + Tune.getLong(file, at + 16));
         }
-        int poolAt = images.first();
-        for (int i = 0; i + 1 < n; i++) {
-            int at = tunes.get(i);
+        // A subtune ends where the next begins, the last at the shared
+        // sources or the first image. The sources of every subtune are
+        // shared where one before the last has a source past the next.
+        TreeSet<Integer> placed = new TreeSet<>(tunes);
+        int first = images.first();
+        boolean shared = false;
+        for (int at : tunes) {
+            Integer next = placed.higher(at);
             int index = at + Bound.indexAt(word(file, at + 4));
             for (int j = 0; j < (file[at + 9] & 0xff); j++) {
                 int source = at + (Tune.getLong(file, index + 4 * j) & ~Tune.COUNTED);
-                if (source >= tunes.get(i + 1) && source < poolAt) {
-                    poolAt = source;
-                }
+                first = Math.min(first, source);
+                shared |= next != null && source >= next;
             }
         }
+        int poolAt = shared ? first : images.first();
         for (int i = 0; i < n; i++) {
             int at = tunes.get(i);
-            int upto = i + 1 < n ? tunes.get(i + 1) : poolAt;
+            Integer next = placed.higher(at);
+            int upto = next == null ? poolAt : next - words;
             out.append("{\"part\":\"tune\",\"number\":").append(i + 1)
                     .append(",\"at\":").append(at)
                     .append(",\"bytes\":").append(upto - at)
