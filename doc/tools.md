@@ -1648,7 +1648,7 @@ newer files under `src/main/java`, `go/help` or `68k/player`, newer
 
 | Dependency | Maven version | Go module |
 |---|---|---|
-| DTX | 0.17.0 | `github.com/odipar/dtx/go v0.17.0` |
+| DTX | 0.18.0 | `github.com/odipar/dtx/go v0.18.0` |
 | YMXS | 0.14.1 | `github.com/odipar/ymxs/go v0.14.1` |
 
 Start `.github/workflows/test.yml` manually in Actions or with
@@ -1674,7 +1674,7 @@ Each matrix job runs one `RigCallsTest` method via `bin/suite` with
 
 **19.3 Go.** From `go/`, `go build ./cmd/...` fetches the modules
 above and checks compilation. To save standalone executables with
-the 68000 binaries and DTX's fifty-eight images embedded, use
+the 68000 binaries and DTX's sixty-seven images embedded, use
 [the build command](../README.md#building-and-testing).
 
 **19.4 Parity.** `ParityTest` compares Java and Go exit codes, output

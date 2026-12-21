@@ -6,11 +6,11 @@ go 1.26
 // images, and YMXS's tune data structure. Both are at the
 // releases the pom names for their Java artifacts.
 require (
-	github.com/odipar/dtx/go v0.17.0
+	github.com/odipar/dtx/go v0.18.0
 	github.com/odipar/ymxs/go v0.14.1
 )
 
 require (
-	github.com/odipar/maat/go v0.3.0 // indirect
+	github.com/odipar/maat/go v0.4.0 // indirect
 	github.com/odipar/st4/go v0.1.11 // indirect
 )

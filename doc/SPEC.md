@@ -17,11 +17,11 @@ selects a row layout (3.3.5). Every column is one byte (R1.1).
 **Conventions.** Cite clauses by number, steps as 4.3 step 2, and
 section 6 rules as rule 1 or rule 1(a). Qualify other specifications
 by project (YMXS, SPEC.md 3.4 or DTX, SPEC.md 1). `Note:` marks
-informative text. For DTX 0.17.0, use the [table format][dtx] and
+informative text. For DTX 0.18.0, use the [table format][dtx] and
 [calling convention][abi].
 
-[dtx]: https://github.com/odipar/DTX/blob/v0.17.0/doc/SPEC.md
-[abi]: https://github.com/odipar/DTX/blob/v0.17.0/doc/abi.md
+[dtx]: https://github.com/odipar/DTX/blob/v0.18.0/doc/SPEC.md
+[abi]: https://github.com/odipar/DTX/blob/v0.18.0/doc/abi.md
 
 - Ranges include both ends. `$` prefixes hexadecimal numbers.
 - Bits run from 7 (most significant) to 0. Use big-endian fields.
