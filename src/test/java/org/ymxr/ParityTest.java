@@ -979,6 +979,14 @@ final class ParityTest {
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-raster"), "-silent", "-tc");
     }
 
+    /** The flags word of a program of the tools without bit 6, which every
+     *  one has (BINARIES.md 4.3): the bits of its clock and its ring. */
+    private static int clockFlags(byte[] program) {
+        int flags = Tune.getWord(program, Prg.HEADER + Prg.STUB_FLAGS_AT);
+        assertEquals(Prg.FLAG_DETAILS, flags & Prg.FLAG_DETAILS, "the details");
+        return flags - Prg.FLAG_DETAILS;
+    }
+
     @Test
     void theClockFlagsForMultipleSubtunesReadTheSameInBothTrees() throws Exception {
         byte[] fifty = Files.readAllBytes(Path.of("doc/conformance/tunes/plays-once.ymxr"));
@@ -992,13 +1000,10 @@ final class ParityTest {
         assertArrayEquals(timer, both("ymxr-sndh", allFifty));
         byte[] watched = both("ymxr-sndh", allFifty, "-raster");
         assertEquals("TC", Prg.tags(watched).clock());
-        assertEquals(0, Tune.getWord(both("ymxr-prg", watched),
-                Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals(0, clockFlags(both("ymxr-prg", watched)));
         assertEquals("!V", Prg.tags(both("ymxr-sndh", allFifty, "-raster", "-vbl")).clock());
-        assertEquals(Prg.FLAG_VBL, Tune.getWord(both("ymxr-prg", timer, "-vbl"),
-                Prg.HEADER + Prg.STUB_FLAGS_AT));
-        assertEquals(0, Tune.getWord(both("ymxr-prg", vbl, "-tc"),
-                Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals(Prg.FLAG_VBL, clockFlags(both("ymxr-prg", timer, "-vbl")));
+        assertEquals(0, clockFlags(both("ymxr-prg", vbl, "-tc")));
 
         for (List<byte[]> tunes : List.of(List.of(fifty, sixty), List.of(sixty, sixty))) {
             byte[] multi = multiOf(tunes, "-silent");
@@ -1190,11 +1195,13 @@ final class ParityTest {
         assertEquals(5 * slot, Tune.getLong(program, Prg.HEADER + Prg.STUB_RING_AT));
         assertEquals(5 * slot + 2, Tune.getLong(program, Prg.PRG_BSS_AT));
         int subtunes = Tune.getWord(program, Prg.HEADER + Prg.STUB_SUBTUNES_AT);
-        assertEquals(2 * subtunes, Tune.getLong(program, Prg.PRG_DATA_AT));
-        assertEquals(Prg.HEADER + Tune.getLong(program, 2) + 2 * subtunes + 4, program.length);
+        int data = Prg.HEADER + Tune.getLong(program, 2);
+        assertEquals(data + Tune.getLong(program, Prg.PRG_DATA_AT) + 4, program.length);
+        assertTrue(Tune.getLong(program, Prg.PRG_DATA_AT) > 2 * subtunes,
+                "the details follow the Gs");
         for (int i = 0; i < subtunes; i++) {
-            assertEquals(Sndh.g(sndh, core, i), Tune.getWord(program,
-                    program.length - 4 - 2 * subtunes + 2 * i), "G of subtune " + (i + 1));
+            assertEquals(Sndh.g(sndh, core, i), Tune.getWord(program, data + 2 * i),
+                    "G of subtune " + (i + 1));
         }
         assertArrayEquals(program, both("ymxr-prg", sndh, "-silent", "-fill" + 5 * slot),
                 "four frames ahead are the ring of their bytes");
@@ -1280,10 +1287,49 @@ final class ParityTest {
             if (made) {
                 boolean vbl = asked.equals("-vbl") || timer == 0;
                 assertEquals(vbl ? Prg.FLAG_VBL : rate == 50 ? Prg.FLAG_PAL | timer : timer,
-                        Tune.getWord(both("ymxr-prg", sndh, clock),
-                                Prg.HEADER + Prg.STUB_FLAGS_AT));
+                        clockFlags(both("ymxr-prg", sndh, clock)));
             }
         }
+    }
+
+    /**
+     * The details of a program (BINARIES.md 4.13) are the same bytes in both
+     * trees: the credits of each tune, those the flags name over them, the
+     * credits of an SNDH file's tags, notes of letters the ST's font has and
+     * lacks, a note a subtune and fewer; and one note more is exit 1.
+     */
+    @Test
+    void theDetailsAreTheSameInBothTrees() throws Exception {
+        Version12.Tune fade = YmxsTest.fade();
+        Version12.Tune other = new Version12.Tune("Other", " Zo\u00eb \u0141 ", "\u201cA\u201d tracker",
+                50, fade.table());
+        byte[] json = org.ymxs.Text.write(Version12.multi(fade, other))
+                .getBytes(StandardCharsets.UTF_8);
+        String[][] flags = {{}, {"-noteOne"}, {"-note", "-noteThe second\n\nand more \n"},
+            {"-buffered", "-note\u00c9t\u00e9 \u2013 \u2603\tx", "-notetwo"},
+            {"-cNobody", "-wNo program", "-noteOne"}, {"-c", "-w  ", "-note \n\n "}};
+        for (String[] one : flags) {
+            byte[] program = both("ymxs-to-prg", json, one);
+            assertTrue((Tune.getWord(program, Prg.HEADER + Prg.STUB_FLAGS_AT)
+                    & Prg.FLAG_DETAILS) != 0);
+            assertEquals(0, program.length % 2);
+        }
+        byte[] sndh = both("ymxs-to-sndh", json, "-silent", "-cNobody");
+        assertArrayEquals(both("ymxs-to-prg", json, "-silent", "-cNobody", "-wNo program",
+                        "-noteOne"),
+                both("ymxr-prg", both("ymxs-to-sndh", json, "-silent", "-cNobody",
+                        "-wNo program"), "-silent", "-noteOne"),
+                "a note is the same beside an SNDH file");
+        for (Map.Entry<String, byte[]> tool : Map.of("ymxr-prg", sndh, "ymxs-to-prg", json)
+                .entrySet()) {
+            Ran over = same(tool.getKey(), tool.getValue(), "-silent", "-note1", "-note2",
+                    "-note3");
+            assertEquals(1, over.exit());
+            assertEquals(tool.getKey() + ": 3 notes for 2 subtunes\n", over.said());
+        }
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/plays-once.ymxr"));
+        both("ymxr-prg", tune, "-cZo\u00eb \u0141", "-wMe", "-noteOne");
+        both("ymxr-prg", tune, "-noteOne");
     }
 
     /**
@@ -1298,13 +1344,10 @@ final class ParityTest {
         byte[] sixty = fifty.clone();
         Tune.putWord(sixty, Tune.FRAME_RATE_AT, 60);
         byte[] sndh = both("ymxr-sndh", fifty, "-silent");
-        assertEquals(Prg.FLAG_PAL, Tune.getWord(both("ymxr-prg", sndh, "-pal"),
-                Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals(Prg.FLAG_PAL, clockFlags(both("ymxr-prg", sndh, "-pal")));
         byte[] vbl = both("ymxr-sndh", fifty, "-silent", "-vbl");
-        assertEquals(Prg.FLAG_VBL, Tune.getWord(both("ymxr-prg", vbl, "-silent"),
-                Prg.HEADER + Prg.STUB_FLAGS_AT));
-        assertEquals(Prg.FLAG_PAL, Tune.getWord(both("ymxr-prg", vbl, "-pal"),
-                Prg.HEADER + Prg.STUB_FLAGS_AT));
+        assertEquals(Prg.FLAG_VBL, clockFlags(both("ymxr-prg", vbl, "-silent")));
+        assertEquals(Prg.FLAG_PAL, clockFlags(both("ymxr-prg", vbl, "-pal")));
         Version12.Tune fade = YmxsTest.fade();
         byte[] json = org.ymxs.Text.write(Version12.multi(fade))
                 .getBytes(StandardCharsets.UTF_8);

@@ -312,6 +312,10 @@ play routine (`ym/cost.sh`, TOS 2.06, Hatari 2.6.1).
 |---|---|---|---|
 | Hatari | 2300 | 2,019 | 2,039 |
 
+After 0.41.1 the program prints the details of the subtune before the
+first call (BINARIES.md 4.13). `-cost` runs 10 VBLs more for the same
+calls.
+
 OS and Hatari builds shift tick entry and `rte` across call boundaries.
 
 | Tolerance | Mean | Single call |

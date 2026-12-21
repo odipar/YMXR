@@ -27,6 +27,10 @@ flags:
   -perf       each play call painted red and the cycles of its ticks
               yellow after it, from the bar column of each subtune, 0
               lines where it has none; plays from the VBL at 50 Hz
+  -noteTEXT   the note of a subtune, which the program prints under its
+              composer, writer and length; the first -note is that of the
+              first subtune, the next that of the second, and an empty
+              one skips a subtune
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

@@ -1611,12 +1611,30 @@ final class BinariesTest {
         assertTrue(said(wrong).contains("no HDNS"), said(wrong));
     }
 
+    /** The banner of both stubs has the version the release is recorded
+     *  under, the first of pom.xml (tools.md 20.3). */
+    @Test
+    void theBannerHasTheVersionOfThePom() throws IOException {
+        Matcher version = Pattern.compile("<version>([^<]+)</version>")
+                .matcher(Files.readString(Path.of("pom.xml")));
+        assertTrue(version.find());
+        for (String name : List.of("YMXR_prg.bin", "YMXR_prg-mixed.bin")) {
+            String stub = Files.readString(Path.of("go", "binaries", "data", name),
+                    StandardCharsets.ISO_8859_1);
+            assertTrue(stub.contains("YMXR " + version.group(1) + " at $00000000"), name
+                    + " has another version than pom.xml, " + version.group(1));
+        }
+        String binaries = Files.readString(Path.of("doc", "BINARIES.md"));
+        assertTrue(binaries.contains("`YMXR " + version.group(1) + " at $`"),
+                "BINARIES.md 4.6 has another version than pom.xml, " + version.group(1));
+    }
+
     /** The row {@code it plays from} of the program's report (tools.md
      *  13.3), as {@code ymxr-prg} prints it. */
     private static String plays(byte[] sndh, byte[] prg, Sndh.Asked asked) {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         Prg.made(new Report(true, new PrintStream(buffer, true, StandardCharsets.UTF_8)),
-                sndh, prg, 0, asked);
+                sndh, prg, 0, asked, List.of());
         return buffer.toString(StandardCharsets.UTF_8).lines()
                 .filter(line -> line.startsWith("  it plays from")).findFirst().orElse("");
     }

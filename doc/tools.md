@@ -80,14 +80,14 @@ files or one file on standard input.
 | `ym-to-ymxs` | Dump | Single-tune structure (6) | `-rROW`, `-r` |
 | `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT`, `-perf` |
 | `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` |
-| `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf` |
+| `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf`, `-noteTEXT` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
 | `ymxr-trace` | Tune | Record (SPEC.md 7) | `-rROWS` |
 | `ymxr-layout` | Multi, bound tune, SNDH or program | Record (BINARIES.md 6) | - |
 | `ymxr-bind` | Tune | Bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
 | `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6`, `-capT` |
 | `ymxr-sndh` | Tunes or multis | SNDH | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
-| `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, `-perf`, plus `ymxr-sndh` for tunes and multis |
+| `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, `-perf`, `-noteTEXT`, plus `ymxr-sndh` for tunes and multis |
 | `ymxs-check` | Structure | Original text (YMXS tools.md 6) | - |
 | `ymxs-merge` | Successive structures | Combined structure (YMXS tools.md 8) | - |
 | `ymxs-json-to-csv` | JSON | CSV (YMXS tools.md 7) | - |
@@ -547,10 +547,12 @@ Use report 7.3 without a summary. Exit 1 for errors in 12.2.
 
 **7.6 `ymxs-to-prg`.** Wrap the SNDH from 7.5 in the program of section
 13. Add `-rROWS` (default 0), `-pal` and the fill options `-fill[N]` and
-`-fillNf` (13.1). With `-perf` also display the bands (13.1).
-Exit 1 for errors in 13.2. Append `the program` to
-report 7.3 without a summary. Use `B bytes, until a key stops it` for ROWS
-0 or `B bytes, ROWS rows` otherwise.
+`-fillNf` (13.1). With `-perf` also display the bands (13.1). Add a note
+for each tune with `-noteTEXT` (13.1). The composer and writer in the
+details are those of each tune, unless `-cCOMPOSER` or `-wWRITER` sets
+one for all. Exit 1 for errors in 13.2. Append `the details` (13.3) and
+`the program` to report 7.3 without a summary. Use `B bytes, until a key
+stops it` for ROWS 0 or `B bytes, ROWS rows` otherwise.
 
 ---
 
@@ -920,9 +922,20 @@ link first with the supplied `ymxr-sndh` flags and print its report
 The TOS stub (BINARIES.md 4) uses subtune count, clock rate and
 FLAG letters from tags, core offset and `-rROWS` (default 0).
 
-**Playback.** SPACE or ESC exits. In a set, select with LEFT, RIGHT,
-UP, DOWN or a number. Enter paired digits within half a second.
+**Playback.** SPACE or ESC exits. In a set, select with LEFT, RIGHT or
+a number. Enter paired digits within half a second.
 After a play-once subtune, advance to the next, wrapping to the first.
+
+**Details.** The program prints composer, writer, length and note of
+the subtune that plays, wrapped at words. If every text fits under the
+list, it is there. Otherwise DOWN shows the first page and each page
+after it, and UP returns to the list (BINARIES.md 4.13). `-noteTEXT`
+sets a note. The first is for subtune 1, the next for subtune 2. An
+empty one skips a subtune. A line feed in TEXT starts a new line. For
+tunes and multis `-cCOMPOSER` and `-wWRITER` set composer and writer.
+For an SNDH they are the COMM and CONV tags.
+
+![Low resolution above has the list and a page of notes, medium below has both on one screen](program/screens.png)
 
 **Program length** (BINARIES.md 4.6 to 4.8). Use `-rROWS` with 0 to
 4,294,967,295. Zero disables the limit. For a positive limit count
@@ -1003,7 +1016,8 @@ subtune falls outside BINARIES.md 1.2.
 errors](BINARIES.md#program-errors) or
 [ring errors](BINARIES.md#ring-errors). Follow BINARIES.md 4.5
 and 4.11 for messages and order. Check `rows` (0 to 4,294,967,295),
-every subtune rate and `FLAG` (13.1). For `-perf` reject any non-50 Hz
+every subtune rate and `FLAG` (13.1). For more notes than subtunes
+print `K notes for N subtunes`. For `-perf` reject any non-50 Hz
 subtune and either `-tc` or `-pal` (BINARIES.md 4.5).
 
 **13.3 Report.** The first line is `the SNDH file: B bytes, N subtunes
@@ -1020,6 +1034,7 @@ these rows.
 | `the frame` (bit 3, single rate) | Frame length below |
 | `G of the subtunes` (bit 3) | `G1, G2 MFP cycles`, in data order |
 | `the screen` | `cleared before the banner` |
+| `the details` | `B bytes of text, a note for K of N subtunes`. B includes the offsets. K counts the notes with text. |
 
 The clock description for mixed rates is `Timer C at the subtunes'
 rates`. For a single rate the timer description is `Timer C, T ticks
@@ -1322,7 +1337,9 @@ play the requested tunes after the checks.
   including TOS, VBL, Timer C and keys. Check `-rROWS` across 50
   and 60 Hz switches, tag prefixes in names, digit timeout at 50,
   60 and 200 Hz and across ends, and startup key release during
-  play or at end.
+  play or at end. Compare each screen of the details (BINARIES.md
+  4.13) with a model of its text, for sets of 1 to 99 subtunes on
+  the three resolutions.
 
 ### Cycle counts
 
@@ -1752,9 +1769,10 @@ with an empty environment. Print program bytes. Repeat under Node if
 SHA256 hashes, contents and commit (`COMMIT` or `HEAD`) to
 `DIR/MANIFEST.txt`.
 
-**20.3** Tag the release commit `v<version>` with message
-`YMXR <version>` and the module tag `go/v<version>` (19.1). Publish
-all seven archives and `MANIFEST.txt`.
+**20.3** Set the version in `pom.xml` and in the banner of
+`68k/YMXR_prg.S`. `BinariesTest` compares the two. Tag the release
+commit `v<version>` with message `YMXR <version>` and the module tag
+`go/v<version>` (19.1). Publish all seven archives and `MANIFEST.txt`.
 
 **20.4** Use the newest [release entry](RELEASES.md) as release text.
 

@@ -7814,7 +7814,7 @@ def under_hatari(work, name, vbls, trace_kinds="psg_write,video_vbl"):
                         "--log-level", "fatal", "--trace", trace_kinds,
                         "--trace-file", trace, name], cwd=work, env=HATARI_ENV,
                        stdin=subprocess.DEVNULL, capture_output=True, timeout=900)
-    said = re.search(r"YMXR at \$([0-9A-F]{8})", r.stdout.decode(errors="replace"))
+    said = re.search(BANNER, r.stdout.decode(errors="replace"))
     assert said, "%s printed no address: %s" % (
         name, r.stdout.decode(errors="replace")[-300:])
     at = int(said.group(1), 16)
@@ -7934,7 +7934,8 @@ def clocks(ym, code, symbols):
         assert r.returncode == 0, r.stderr.decode()
         open(os.path.join(work, name), "wb").write(r.stdout)
         flags = r.stdout[28 + 12] << 8 | r.stdout[28 + 13]
-        assert flags == (2 if asked else 0), "%s reads flags %d" % (name, flags)
+        # bit 6, the details, is set in every program of the tool
+        assert flags == 64 + (2 if asked else 0), "%s reads flags %d" % (name, flags)
         writes, at = under_hatari(work, name, STUB_CLOCKS + 400)
         core = sndh_bytes.find(b"YMXS") - 12
         assert core >= 12, "the core is not in the SNDH file"
@@ -8010,8 +8011,9 @@ def evenness(ym, work, code, symbols):
 class Program:
     """An exported program (BINARIES.md 4) run whole on an emulated 68000,
     with the part of TOS it calls: Getrez, Supexec, Cconws, Crawcin,
-    Pterm0, Kbdvbase with its keyboard routine, Bconstat and Bconin. The VBL interrupts it at the rate of the display, one of
-    DISPLAYS, and each of the four timers where the MFP's registers read
+    Pterm0, Kbdvbase with its keyboard routine, Bconstat, Bconin and
+    Bconout. The VBL interrupts it at the rate of the display, one of
+    DISPLAYS or LOW, and each of the four timers where the MFP's registers read
     that it runs, in the MFP's order of priority and not while its bit or
     that of a timer above it is in service. A byte of the keyboard waits in
     its ACIA until TOS's routine reads it: a key pressed is down and goes to
@@ -8021,6 +8023,13 @@ class Program:
     Time is a count of instructions, GAP between two interrupts' slots and
     SLOTS slots a fiftieth of a second, so a run is the same on every host.
     The instructions of a handler are outside the count.
+
+    TOS writes a character to the screen its variable at $44E has the
+    address of, a byte at the row's first line of pixels and its colour 80
+    bytes past it, so a screen is read back from the memory the video base
+    shows (screen). A character in the last column is an error, since a
+    screen with the auto-wrap on moves the cursor for it, and so is a line
+    feed on the last row, which scrolls.
 
     An interrupt saves the CPU's context, and the handler's rte restores
     it, since a read of SR inside a translation block returns wrong
@@ -8039,6 +8048,12 @@ class Program:
     # resolution and the sync mode
     DISPLAYS = {"colour at 50 Hz": (60, 1, 1, 2), "colour at 60 Hz": (50, 1, 1, 0),
                 "monochrome": (42, 2, 2, 2)}
+    LOW = (60, 0, 0, 2)
+
+    # where the screen TOS begins with is, its bytes and those of a row, the
+    # variable TOS reads its address from, and the video base's two bytes
+    SCREEN, SCREEN_BYTES, ROW, V_BAS_AD = 0xF8000, 32000, 1280, 0x44E
+    VIDEO = 0xFFFF8201
 
     # a timer, the highest priority first: its vector, its data and control
     # registers and where its prescaler is, its enable register, with the
@@ -8048,7 +8063,7 @@ class Program:
               "C": (0x114, 0xFFFFFA23, 0xFFFFFA1D, 4, 0xFFFFFA09, 0x20),
               "D": (0x110, 0xFFFFFA25, 0xFFFFFA1D, 0, 0xFFFFFA09, 0x10)}
 
-    def __init__(self, prg, display="colour at 50 Hz"):
+    def __init__(self, prg, display="colour at 50 Hz", top=0xF0000):
         text, data, bss = struct.unpack(">III", prg[2:14])
         mu = self.mu = Uc(UC_ARCH_M68K, UC_MODE_BIG_ENDIAN)
         mu.ctl_set_cpu_model(UC_CPU_M68K_M68000)
@@ -8058,12 +8073,19 @@ class Program:
         # the basepage, and the stack with its address past a return's
         mu.mem_write(0x1000 + 16, struct.pack(">IIIII", self.BASE + text, data,
                                               self.BASE + text + data, bss, 0))
-        mu.mem_write(0xF0000, struct.pack(">II", 0, 0x1000))
+        mu.mem_write(top, struct.pack(">II", 0, 0x1000))
         mu.reg_write(UC_M68K_REG_SR, 0x2300)
-        mu.reg_write(UC_M68K_REG_A7, 0xF0000)
+        mu.reg_write(UC_M68K_REG_A7, top)
+        # the memory the program may write a page to
+        self.free = (self.BASE + text + data + bss, top)
+        mu.mem_write(self.V_BAS_AD, struct.pack(">I", self.SCREEN))
+        mu.mem_write(self.VIDEO, bytes([self.SCREEN >> 16]))
+        mu.mem_write(self.VIDEO + 2, bytes([self.SCREEN >> 8 & 0xFF]))
+        self.cursor, self.pen, self.escape = [0, 0], 15, b""
         self.pc, self.raised, self.ended = self.BASE, False, False
         self.slot, self.vbl = 0, False
-        self.vbls, self.getrez, resolution, sync = self.DISPLAYS[display]
+        self.vbls, self.getrez, resolution, sync = self.DISPLAYS.get(display, display)
+        self.wide = 80 if self.getrez else 40
         mu.mem_write(0xFFFF8260, bytes([resolution]))
         mu.mem_write(0xFFFF820A, bytes([sync]))
         self.ticks = dict.fromkeys(self.TIMERS, 0.0)
@@ -8101,11 +8123,11 @@ class Program:
     @property
     def machine(self):
         """What the program writes back as it ends: the five vectors, the
-        byte of the key click, and the MFP's enable, mask, control and data
-        registers."""
+        byte of the key click, the video base's two, and the MFP's enable,
+        mask, control and data registers."""
         read = lambda at, size: bytes(self.mu.mem_read(at, size))
         return [read(at, 4) for at in (0x70, 0x110, 0x114, 0x120, 0x134)] + [
-            read(self.CONTERM, 1)] + [
+            read(self.CONTERM, 1), read(self.VIDEO, 1), read(self.VIDEO + 2, 1)] + [
             read(0xFFFFFA00 + at, 1)
             for at in (0x07, 0x09, 0x13, 0x15, 0x19, 0x1B, 0x1D, 0x23, 0x25)]
 
@@ -8152,6 +8174,59 @@ class Program:
             self.buffer.append(byte)
             self.clicked |= bool(self.mu.mem_read(self.CONTERM, 1)[0] & 1)
 
+    def _written(self, byte):
+        """A byte to TOS's screen: a character at the cursor, a carriage
+        return, a line feed, or a byte of an escape of the VT52: E, K, b
+        and Y."""
+        self.said += chr(byte)
+        mu, base = self.mu, struct.unpack(">I", self.mu.mem_read(self.V_BAS_AD, 4))[0]
+        assert base == self.SCREEN or self.free[0] <= base <= self.free[1] - 4096 \
+            - self.SCREEN_BYTES and not base & 255, "TOS writes a screen at $%X" % base
+        at = base + self.cursor[0] * self.ROW + self.cursor[1]
+        if self.escape or byte == 27:
+            self.escape += bytes([byte])
+            kind, more = self.escape[1:2], self.escape[2:]
+            if len(more) < {b"": 1, b"b": 1, b"Y": 2}.get(kind, 0):
+                return
+            if kind == b"E":
+                mu.mem_write(base, bytes(self.SCREEN_BYTES))
+                self.cursor = [0, 0]
+            elif kind == b"K":
+                mu.mem_write(at, bytes(self.wide - self.cursor[1]))
+            elif kind == b"b":
+                self.pen = more[0] & 15
+            else:
+                assert kind == b"Y", "the escape %s" % self.escape
+                self.cursor = [more[0] - 32, more[1] - 32]
+                assert 0 <= self.cursor[0] < 25 and 0 <= self.cursor[1] < self.wide, self.cursor
+            self.escape = b""
+        elif byte == 13:
+            self.cursor[1] = 0
+        elif byte == 10:
+            self.cursor[0] += 1
+            assert self.cursor[0] < 25, "the screen scrolls: %r" % self.said[-160:]
+        else:
+            assert byte >= 32, "the character %d" % byte
+            assert self.cursor[1] < self.wide - 1, "row %d reaches the last column: %r" % (
+                self.cursor[0], self.said[-160:])
+            mu.mem_write(at, bytes([byte]))
+            mu.mem_write(at + 80, bytes([self.pen]))
+            self.cursor[1] += 1
+
+    def screen(self):
+        """The rows of the screen the video base shows, each its text and
+        the colours in it, in order, spaces aside."""
+        read = lambda at, size: bytes(self.mu.mem_read(at, size))
+        base = read(self.VIDEO, 1)[0] << 16 | read(self.VIDEO + 2, 1)[0] << 8
+        rows = []
+        for row in range(25):
+            text, pens = (read(base + row * self.ROW + past, self.wide) for past in (0, 80))
+            text = text.replace(b"\0", b" ").decode("latin-1").rstrip()
+            colours = [pen for char, pen in zip(text, pens) if char != " "]
+            rows.append((text, [pen for i, pen in enumerate(colours)
+                                if not i or colours[i - 1] != pen]))
+        return rows
+
     def _push(self, kind, *values):
         sp = self.mu.reg_read(UC_M68K_REG_A7) - struct.calcsize(kind)
         self.mu.mem_write(sp, struct.pack(kind, *values))
@@ -8179,7 +8254,8 @@ class Program:
         mu.reg_write(UC_M68K_REG_D0, self.getrez)
         if (at, call) == (0x4E41, 9):
             text = bytes(mu.mem_read(value, 256))
-            self.said += text[:text.index(0)].decode("latin-1")
+            for byte in text[:text.index(0)]:
+                self._written(byte)
         elif (at, call) == (0x4E41, 7):
             self.waited = True
         elif (at, call) == (0x4E41, 0):
@@ -8193,6 +8269,8 @@ class Program:
             mu.reg_write(UC_M68K_REG_D0, 0xFFFFFFFF if self.buffer else 0)
         elif (at, call, value >> 16) == (0x4E4D, 2, 2):
             mu.reg_write(UC_M68K_REG_D0, self.buffer.pop(0) << 16)
+        elif (at, call, value >> 16) == (0x4E4D, 3, 2):
+            self._written(value & 0xFF)
         else:
             assert (at, call) == (0x4E4E, 4), "the trap %04x, call %d" % (at, call)
 
@@ -8250,7 +8328,8 @@ class Program:
 
 
 # The keys of the check of the program: a scan code of the IKBD each.
-RIGHT_KEY, DIGIT = 0x4D, {"1": 0x02, "2": 0x03}
+LEFT_KEY, RIGHT_KEY, UP_KEY, DOWN_KEY = 0x4B, 0x4D, 0x48, 0x50
+DIGIT = {"1": 0x02, "2": 0x03}
 SPACE_KEY, RETURN_KEY, RELEASED = 0x39, 0x1C, 0x80
 MODIFIERS = {"left Shift": 0x2A, "right Shift": 0x36, "Control": 0x1D, "Alternate": 0x38}
 
@@ -8259,7 +8338,7 @@ def program():
     """Exported programs, run whole (Program). Of several subtunes: the row
     limit over a change of subtune, the names of the list, and a digit of a
     number typed, its pause half a second at every rate and kept where a
-    subtune ends. A key down as the program starts and released as it plays
+    subtune ends. The screens of the details (program_details). A key down as the program starts and released as it plays
     or ends: TOS reads the release. On each display: the rows at the tune's rate, from the
     clock the claims of the set leave, the message where they leave none,
     and the machine as it was once the program ends (BINARIES.md 4.3 to
@@ -8434,9 +8513,219 @@ def program():
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
             " kept where a subtune ends; %d keys down at the start and released; on three displays %d programs at the rate of the tune"
             " and %d that print the display they need; the bar column of %d programs on DTX3 to"
-            " DTX6 tables" % (
+            " DTX6 tables; %d screens of the details of sets of 1 to 99 subtunes" % (
                 limits, len(names), min(pauses), max(pauses), released, timed, turned,
-                program_bars()))
+                program_bars(), program_details(written)))
+
+
+def detail_rows(text, wide, rows):
+    """The rows a text of the details is wrapped to (BINARIES.md 4.13), each
+    its text and its colours, for as many as `rows` counts, None for all,
+    and the text left after them. A row is a column short of the screen. It
+    ends at the last space that fits, or in a word longer than the row, and
+    the rows of a paragraph after its first begin under the text after its
+    label."""
+    out, indent = [], 0
+    while text and (rows is None or len(out) < rows):
+        lead, pens = " " * indent, []
+        if text[0] == "\1":
+            _, lead, text = text.split("\1", 2)
+            indent, pens = len(lead), [1]
+        end = text.find("\n")
+        end, fits = len(text) if end < 0 else end, wide - 1 - indent
+        if end <= fits:
+            row, text, indent = text[:end], text[end + 1:], 0
+        else:
+            space = text.rfind(" ", 0, fits + 1)
+            row = text[:space if space >= 0 else fits]
+            text = text[len(row):].lstrip(" ")
+        out.append(((lead + row).rstrip(), pens + [15] * bool(row.strip())))
+    return out, text
+
+
+def program_details(written):
+    """The screens of the program (BINARIES.md 4.9 and 4.13), as TOS writes
+    them, against a model of their text: sets of 1 to 99 subtunes on the
+    three resolutions, with texts that fit the rows under the list and texts
+    of several pages; every page reached by DOWN and left by UP; a subtune
+    picked on the list and on a page, and by keys pressed while its pages
+    are written; and a memory with room for no page and for two. The count
+    of screens compared."""
+    screens, words = 0, ("a tune of the set with a note of some length, and one_word_longer_than"
+                         "_the_forty_columns_of_a_row to cut").split(" ")
+
+    def tune(title):
+        return dict(title=title, composer="", writer="", rate=50, rows=4, repeat=0,
+                    transformations=[], registers=dict(r0=[64, 65, 66, 67]), sources=[])
+
+    def text_of(length, seed):
+        """A text of the three labels and of a note of `length` words, in
+        paragraphs of 23."""
+        note = [words[(seed + i) % len(words)] + ("\n\n" if i % 23 == 22 else " ")
+                for i in range(length)]
+        return ("\1Composer: \1Somebody of the group %d\n\1Length:   \0010:01, 4 rows at 50 Hz,"
+                " repeats\n\n%s" % (seed, "".join(note).replace(" \n", "\n"))).strip()
+
+    def detailed(prg, texts):
+        """The program with the texts in place of its details."""
+        text, data = struct.unpack(">II", prg[2:10])
+        flags = prg[28 + 12] << 8 | prg[28 + 13]
+        assert flags & 64, "the program has no details"
+        at = 28 + text + (2 * len(texts) if flags & 8 else 0)
+        at += at & 1
+        longs, body = b"", b""
+        for one in texts:
+            longs += struct.pack(">I", 4 * len(texts) + len(body))
+            body += one.encode("latin-1") + b"\0"
+        body += bytes(len(body) & 1)
+        out = bytearray(prg[:at] + longs + body + bytes(4))
+        out[6:10] = struct.pack(">I", at - 28 - text + len(longs + body))
+        return bytes(out)
+
+    def model(one, names, texts):
+        """The program's screens: a function of the subtune, 1 up, and of
+        the page, 0 the list; the pages of each subtune; and whether the
+        details are on pages."""
+        count, wide = len(names), one.wide
+        green = 2 if one.getrez < 2 else 15
+        columns = (count - 1) // 18 + 1
+        rows = (count - 1) // columns + 1
+        said_row = 1 if count == 1 else 3 + rows
+        under = said_row + 2 + (said_row + 2 <= 21)
+        fits = all(not detail_rows(text, wide, 25 - under)[1] for text in texts)
+        first = (one.free[0] + 255) & ~255
+        room = 0 if fits else max(0, (one.free[1] - 4096 - first) // 32000)
+
+        def playing(subtune):
+            return [("playing %02d/%02d" % (subtune, count), [green]),
+                    ("  " + names[subtune - 1][:wide - 3].rstrip(), [green])]
+
+        def cut(text, rows, on):
+            """The rows of the text and the text left, the last row ended
+            with three points where the text goes on past it and `on` is
+            false."""
+            out, left = detail_rows(text, wide, rows)
+            if left and not on and rows:
+                before, rest = detail_rows(text, wide, rows - 1)
+                # the indent of the row before, which the row cut has too
+                indent = len(re.match(" *", out[-1][0]).group()) if rest[0] != "\1" else 0
+                last = detail_rows(rest, wide - 3 - indent, 1)[0][0]
+                out = before + [(" " * indent + last[0] + "...", last[1] or [15])]
+            return out, left
+
+        def pages(subtune):
+            out, left = [], texts[subtune - 1]
+            while not out or left:
+                number = len(out) + 1
+                body, left = cut(left, 20, number < room)
+                left = left.lstrip("\n")
+                keys = "UP back, " if number > 1 or count == 1 else "UP list, "
+                keys += "DOWN more, " if left and number < room else ""
+                body += [("", [])] * (20 - len(body))
+                out.append(playing(subtune) + [("", [])] + body + [
+                    ("", []), (keys + "SPACE or ESC ends", [1])])
+                if number == room:
+                    break
+            return out
+
+        def listed(subtune):
+            banner = BANNER.match(one.said[one.said.index("YMXR"):])
+            assert banner and int(banner.group(1), 16) == one.BASE + one.sndh, one.said[:80]
+            out = [(banner.group() + ", SPACE ends", [15])]
+            if count > 1:
+                out += [("LEFT, RIGHT or a number" + (", DOWN for notes" if room
+                                                      else " picks a tune"),
+                         [15] + [1] * bool(room)), ("", [])]
+                width = wide // columns
+                for row in range(rows):
+                    cells = ["  %02d  %s" % (i + 1, names[i][:max(0, width - 7)])
+                             for i in range(row, count, rows)]
+                    out.append(("".join(cell.ljust(width) for cell in cells).rstrip(), [15]))
+            out += playing(subtune)
+            if room:
+                body = [("", []), ("DOWN for notes", [1])] if count == 1 else []
+            else:
+                body = [("", [])] * (under - len(out)) + cut(texts[subtune - 1], 25 - under,
+                                                             False)[0]
+            return (out + body + [("", [])] * 25)[:25]
+
+        return (lambda subtune, page: pages(subtune)[page - 1] if page else listed(subtune)), \
+            (lambda subtune: len(pages(subtune)) if room else 0), room
+
+    def checked(prg, names, texts, display, top=0xF0000):
+        """One run of the program: the screens compared."""
+        one, seen = Program(prg, display, top), 0
+        one.sndh = next(at for at in range(0, len(prg) - 28, 2)
+                        if prg[28 + at + 12:28 + at + 16] == b"SNDH")
+        shown, pages, room = model(one, names, texts)
+        before, count = one.machine, len(names)
+
+        def compared(subtune, page, on):
+            nonlocal seen
+            got, needs = one.screen(), shown(subtune, page)
+            for row, (a, b) in enumerate(zip(got, needs)):
+                assert a == b, "%d subtunes, %s, %d pages of memory, %s: subtune %d, page %d," \
+                    " row %d is %r, and the model's %r" % (
+                        count, display, room, on, subtune, page, row, a, b)
+            seen += 1
+
+        def key(*codes):
+            one.keys += codes
+            played = len(one.rows)
+            assert one.run(60, lambda: not one.keys and not one.buffer
+                           and len(one.rows) > played + 1), "the keys %s" % (codes,)
+
+        assert one.run(60, lambda: len(one.rows) > 1), "%d subtunes: no row plays" % count
+        page = 1 if room and count == 1 else 0
+        compared(1, page, "the start")
+        if room:
+            while page < pages(1):
+                key(DOWN_KEY)
+                page += 1
+                compared(1, page, "DOWN")
+            key(DOWN_KEY)
+            compared(1, page, "DOWN on the last page")
+            while page:
+                key(UP_KEY)
+                page -= 1
+                compared(1, page, "UP")
+            key(UP_KEY)
+            compared(1, 0, "UP on the list")
+        if count > 1:
+            key(LEFT_KEY)
+            compared(count, 0, "LEFT on the list")
+            if room:
+                # keys pressed before the subtune LEFT picks has its pages
+                key(LEFT_KEY, DOWN_KEY)
+                compared(count - 1, 1, "LEFT and DOWN")
+                key(DOWN_KEY, RIGHT_KEY)
+                compared(count, 1, "DOWN and RIGHT")
+                key(RIGHT_KEY)
+                compared(1, 1, "RIGHT on a page")
+        one.keys.append(SPACE_KEY)
+        one.run(5)
+        assert one.ended and one.machine == before, "%d subtunes, %s: the machine after" % (
+            count, display)
+        return seen
+
+    for count in (1, 4, 13, 18, 19, 27, 36, 54, 99):
+        names = [("%d. A cue, " % (i + 1) + "and more of its name " * (i % 5)).strip()[:90]
+                 for i in range(count)]
+        flags = ["-buffered"] if count == 13 else ["-vbl"] if count == 18 else []
+        plain = written([tune(name) for name in names], *flags)
+        for display in (Program.LOW, "colour at 50 Hz", "monochrome"):
+            for length in (0, 9, 60) if count > 4 else (0, 9, 24, 60, 100, 400):
+                if flags == ["-vbl"] and display == "monochrome":
+                    continue
+                texts = [text_of(length + i % 3 * bool(length), i) for i in range(count)]
+                prg = detailed(plain, texts)
+                screens += checked(prg, names, texts, display)
+                if count in (1, 4) and length == 400:
+                    # memory for two pages, and for less than one
+                    loaded = Program.BASE + len(prg) - 32 + 256 + 4096
+                    for top in (loaded + 2 * 32000 + 512, loaded + 20000):
+                        screens += checked(prg, names, texts, display, top & ~3)
+    return screens
 
 
 def program_bars():
@@ -8518,6 +8807,11 @@ def clock_program(work, rate):
     return sndh_at
 
 
+# The program's banner, the version it was assembled for and the address of
+# the SNDH file.
+BANNER = re.compile(r"YMXR [0-9.]+ at \$([0-9A-F]{8})")
+
+
 def clock_run(work, vbls, script=None, program="CLOCK.PRG"):
     """What a run of the program writes to the console: the program's
     lines, and the debugger's where a script of its commands is named. Its
@@ -8547,7 +8841,7 @@ def clock_profile(rate, symbols):
     handler."""
     work = tempfile.mkdtemp(prefix="ymxr68")
     sndh_at = clock_program(work, rate)
-    said = re.search(r"YMXR at \$([0-9A-F]{8})", clock_run(work, 400))
+    said = re.search(BANNER, clock_run(work, 400))
     assert said, "the program printed no address"
     stub = int(said.group(1), 16) - (sndh_at - 28)
     lists = os.path.join(work, "lists.txt")
@@ -8611,6 +8905,9 @@ def clock():
 # monitor's paragraph on where a row's writes land.
 COST_TUNES = ("Synergy Credits", "Turrican - world 4-3")
 FIRST_TUNE = "DBA 2"
+# The VBLs a program prints the details of a subtune in before the first
+# call (BINARIES.md 4.13), at most, for a subtune without a note.
+DETAILS_VBLS = 10
 
 
 
@@ -8655,7 +8952,7 @@ def monitor_run(ym, vbls, first, unit=None):
                        stdin=open(ym, "rb"), capture_output=True)
     assert r.returncode == 0, r.stderr.decode()
     cost_program(r.stdout, work, os.path.basename(ym)[:-3], ["-raster"], ["-perf"])
-    _, trace = cost_run(work, vbls, "video_color")
+    _, trace = cost_run(work, vbls + DETAILS_VBLS, "video_color")
     work_cycles, ticks, bars = raster.spans(raster.read(trace))
     assert len(work_cycles) >= first, "the run of %s makes %d calls, not %d" % (
         os.path.basename(ym), len(work_cycles), first)
@@ -8690,7 +8987,7 @@ def entry_cycles(ym):
     workspace_at = core_symbols["sndh_workspace"]
     assert sndh[base + workspace_at:base + workspace_at + 16] == core_code[workspace_at:][:16], \
         "the SNDH file's sndh_workspace is another than the -raster core's"
-    said = re.search(r"YMXR at \$([0-9A-F]{8})", clock_run(work, 400, program="COST.PRG"))
+    said = re.search(BANNER, clock_run(work, 400, program="COST.PRG"))
     assert said, "the program printed no address"
     at_sndh = int(said.group(1), 16)
     stub = at_sndh - (sndh_at - 28)
@@ -8751,7 +9048,7 @@ def first_writes(ym, frames):
     file, _ = convert(ym, work)
     sndh = cost_program(file, work, os.path.basename(ym)[:-3], ["-vbl"])
     said, trace = cost_run(work, frames + 700, "psg_write,video_vbl")
-    at = re.search(r"YMXR at \$([0-9A-F]{8})", said)
+    at = re.search(BANNER, said)
     assert at, "the program printed no address"
     base = int(at.group(1), 16) + sndh.find(b"YMXS") - 12
     low, high = base + symbols["ymxr_frame"], base + symbols["ymxr_reads"]
@@ -9041,7 +9338,7 @@ def hatari(ym, code, symbols, perf=False):
                         "--trace-file", trace, "YMXR.PRG"],
                        cwd=work, env=HATARI_ENV, stdin=subprocess.DEVNULL,
                        capture_output=True, timeout=900)
-    said = re.search(r"YMXR at \$([0-9A-F]{8})", r.stdout.decode(errors="replace"))
+    said = re.search(BANNER, r.stdout.decode(errors="replace"))
     assert said, "the program did not print its address: " + r.stdout.decode(errors="replace")[-300:]
     sndh_at = int(said.group(1), 16)
     base = sndh_at + core

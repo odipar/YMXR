@@ -27,7 +27,7 @@ func plays(t *testing.T, name string, asked sndh.Asked, pal bool) string {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	made(report.To(true, &out), file, prg, 0, sndh.AskedChosen)
+	made(report.To(true, &out), file, prg, 0, sndh.AskedChosen, nil)
 	for _, line := range strings.Split(out.String(), "\n") {
 		if strings.HasPrefix(line, "  it plays from") {
 			return line

@@ -820,6 +820,7 @@ Set bits 1 and 2 only at 50 Hz. Bit 5 requires bit 1.
 | Fill | 3 | Buffered core (2.12) | Call advance to fill the ring sized at 30 (4.11) |
 | Timer D | 4 | Bit 1 clear and `c` in `FLAG` | Use D whenever playback uses the frame timer |
 | Bands | 5 | `-perf` with all subtunes at 50 Hz and default clock or `-vbl` | Display the bands (4.12) |
+| Details | 6 | Always | Print the details of each subtune (4.13) |
 
 With bits 1 and 2 clear use the frame timer on every display.
 
@@ -832,16 +833,17 @@ read rows out of order.
 
 1. PRG header (28 bytes). Write word $601A, longs for text, data and
    BSS sizes, three zero longs and a zero word. Text = stub size + F.
-   Data and BSS are 0 unless bit 3 is set. Then data is 2N and BSS
-   is B + 2 for ring size B. For bits 3 and 5 together add
+   Data is the size D of items 4 and 5. BSS is 0 unless bit 3 is set.
+   Then BSS is B + 2 for ring size B. For bits 3 and 5 together add
    floor(B / 32) + 1 bytes to BSS (4.12).
 2. Patch stub fields at offsets 10 to 34 (4.2, 4.3, 4.10, 4.11).
    Use core offset H from 3.1.
 3. Unchanged SNDH.
 4. If bit 3 is set append G words in subtune order 1 to N (4.11).
-5. Empty relocation (one zero long). All addresses are relative.
+5. For bit 6 append the details (4.13).
+6. Empty relocation (one zero long). All addresses are relative.
 
-File bytes = 28 + stub size + F + 4, plus 2N for bit 3.
+File bytes = 28 + stub size + F + D + 4.
 
 <a id="program-errors"></a>
 
@@ -897,30 +899,31 @@ timers claimed (6.4).
 **4.6 TOS program.** Use IKBD scan codes. Read `N`, `rate` and
 `rows` at 10, 14 and 16.
 
-1. Read keyboard vectors (`Kbdvbase`) and resolution (`Getrez`).
-   Use 40 columns at low resolution, 80 otherwise. Clear (`ESC E`).
-   Print `YMXR at $`, eight-digit hex SNDH address and `SPACE or ESC
-   ends the program`. For bit 1 without 50 Hz colour (4.7 step 4),
-   print a blank line, `This tune needs a 50 Hz colour display` and
-   `Any key ends the program`. Wait (`Crawcin`) and exit (`Pterm0`).
-2. For N > 1 print `LEFT and RIGHT pick a subtune`, `or type its
-   number`, a blank line and the list below.
+1. Read keyboard vectors (`Kbdvbase`) and resolution (`Getrez`). Use
+   40 columns at low resolution, 80 otherwise. Clear (`ESC E`). Print
+   `YMXR 0.41.1 at $`, eight-digit hex SNDH address and `, SPACE
+   ends`. The number is the version of the release (tools.md 20.3).
+   For bit 1 without 50 Hz colour (4.7 step 4), print a blank line,
+   `This tune needs a 50 Hz colour display` and `Any key ends the
+   program`. Wait (`Crawcin`) and exit (`Pterm0`).
+2. For N > 1 print `LEFT, RIGHT or a number picks a tune`, a blank
+   line and the list below. For bit 6 place the details (4.13).
 3. Under Supexec at level 7 save VBL vector $70, four timer vectors,
    IERA, IERB, IMRA, IMRB, TACR, TBCR and TCDCR. Clear those seven
-   registers. Save conterm at $484 and clear bit 0 (YM2149 key
-   click). Disable mouse (IKBD $12). Drain BIOS keyboard buffer
-   (Bconstat and Bconin, device 2). Start subtune 1 (4.7), set level
-   3 and print the playing line (4.9).
+   registers. Save conterm at $484 and clear bit 0 (YM2149 key click).
+   Save the video base bytes at $FFFF8201 and $FFFF8203. Disable mouse
+   (IKBD $12). Drain BIOS keyboard buffer (Bconstat and Bconin, device
+   2). Start subtune 1 (4.7) and set level 3.
 4. For bit 3 call advance (4.11). If ACIA bit 0 at $FFFFFC00 is
    set, call ikbdsys (vector offset 32) outside interrupts with
    `a5` = 0. TOS processes all bytes including repeat and Shift
-   releases, mouse and joystick reports. Read the next BIOS scan
-   code and apply controls below.
+   releases, mouse and joystick reports. While the BIOS buffer has
+   a key, read one scan code a pass and apply controls below.
 5. If *over* (4.8), advance subtune, wrapping after N to 1.
    Repeat step 4 unless *done*.
 6. At level 7 call core exit. Drain ACIA via ikbdsys as in step 4.
-   Resume mouse reports (IKBD $08). Restore saved vectors, registers
-   and conterm. Before TCDCR write 192 to C data and, if D supplied
+   Resume mouse reports (IKBD $08). Restore saved vectors, registers,
+   conterm and video base. Before TCDCR write 192 to C data and, if D supplied
    playback, 2 to D data for 9,600 baud. Leave Supexec and exit
    (`Pterm0`).
 
@@ -934,14 +937,15 @@ Scan from byte 16 to `HDNS` or core (4.5 step 2). For name i use
 `!#SN` entry i, else `TITL` for the first, else `subtune`. Align
 `FRMS`, `!#SN`, `TIME` and `HDNS` to even addresses (3.2).
 
-**Controls (step 4).** Clear the typed number and pause before
-processing SPACE, ESC or an arrow.
+**Controls (step 4).** Clear the typed number and pause before an
+arrow starts a subtune.
 
 | Key | Action |
 |---|---|
 | SPACE ($39), ESC ($01) | Go to step 6. |
-| LEFT ($4B), UP ($48) | Start previous, wrapping from 1 to N. |
-| RIGHT ($4D), DOWN ($50) | Start next, wrapping from N to 1. |
+| LEFT ($4B) | Start previous, wrapping from 1 to N. |
+| RIGHT ($4D) | Start next, wrapping from N to 1. |
+| UP ($48), DOWN ($50) | With details on pages show the previous or next page (4.13), otherwise as LEFT and RIGHT. |
 | Digits 1 to 9 and 0 ($02 to $0B) | Append the digit if the result is at most N. Otherwise use the digit alone. |
 
 After each digit pause half a second (round `rate` / 2 ticks up,
@@ -950,11 +954,12 @@ valid selections (1 to N) and clear the number.
 
 **4.7 Start** subtune s at level 7.
 
-1. Select s and clear *over* (4.8).
-2. Call core exit, then init with `d0.w` = s. If bit 3 is set,
-   write frame length and G before passing the ring to init.
-   For a nonnegative advance address, call advance with `d0.w` = 0
-   before the first tick (4.11), or fill by frame for bit 5 (4.12).
+1. Select s and call core exit. Write the playing line (4.9) and the
+   details (4.13). Clear *over* (4.8).
+2. Call core init with `d0.w` = s. If bit 3 is set, write frame length
+   and G before passing the ring to init. For a nonnegative advance
+   address, call advance with `d0.w` = 0 before the first tick (4.11),
+   or fill by frame for bit 5 (4.12).
 3. Preserve rows left, *done* (4.8), typed number and pause.
 4. For bit 1 or 2 on 50 Hz colour ($FF8260 bit 1 clear, $FF820A
    bit 1 set), install a VBL handler that replaces itself with the
@@ -1009,9 +1014,17 @@ Preserve all registers on each tick.
 The limit spans subtunes. With N = 1 even calls after the tune
 ends count towards `rows`. With N > 1 step 4 excludes end calls.
 
-**4.9 Playing line.** Print CR, `playing `, two-digit subtune, `/`,
-two-digit `N`, two spaces and the name (4.6 step 2). Truncate or pad
-the name with spaces to screen width minus 16 to erase the old line.
+**4.9 Playing line.** Count screen rows from 0. For a list of L rows
+(4.6 step 2) let P = 3 + L, or 1 for N = 1. At row P write `playing `,
+two-digit subtune, `/` and two-digit `N`. At row P + 1 write two spaces
+and the name (4.6 step 2). Truncate or pad the name with spaces to
+screen width minus 3 to erase the old line. Use colour 2 in low and
+medium resolution and 15 in high.
+
+From step 3 of 4.6 write to the screen with Bconout (device 2). GEMDOS
+output moves typed keys out of the BIOS buffer read in step 4.
+Place each row with `ESC Y`. Leave the last column of every row empty,
+as an automatic wrap there would scroll the screen.
 
 **4.10 Timer selection.** For rate R, minimise the distance between
 frame length k × d × n and 2,457,600 / R in MFP cycles. Search in this
@@ -1108,6 +1121,67 @@ For buffered playback fill the ring one frame per advance
 (`d0.w` = 1) at start (4.7 step 2) and in the key loop. Before
 each advance save that frame's V in the byte array after the
 ring at index floor(write slot byte offset / 32).
+
+**4.13 The details.** With bit 6 set the program data ends with a text
+for each subtune. A single input's credits come from its tags.
+
+| Details field | Bytes | Content |
+|---|---|---|
+| Pad | 0 or 1 | Zero byte if the data so far, or the text for empty data, ends at an odd address |
+| Offsets | 4N | For subtunes 1 to N the text's offset from the first of these longs |
+| Texts | rest | N texts, a zero byte after each, padded to an even size |
+
+**Text.** Separate paragraphs with LF ($0A). A paragraph can begin with
+a label between two bytes of 1. Write a paragraph for each value
+present, then an empty one and the note.
+
+| Label, padded to 10 columns | Value |
+|---|---|
+| `Composer:` | Composer of the subtune |
+| `Writer:` | Writer of the subtune, except the default CONV text (3.2) |
+| `Length:` | `M:SS, R rows at H Hz, ` and `plays once`, `repeats` or `repeats from row Q` |
+
+R and Q are the table's rows and repeat row, H the subtune's rate. Round
+R / H up to whole seconds. Omit the length for an image other than DTX.
+
+Write characters $20 to $7E and the 64 letters and signs from $80 of the
+ST's font, starting `ÇüéâäàåçêëèïîìÄÅ`. Write typographic quotes and
+dashes as `'`, `"` and `-`, a tab as a space. Omit every other
+character, spaces at line ends and empty lines around the text.
+
+**Rows.** Wrap each paragraph at screen width W minus 1. End a row at
+the last space that fits and skip the spaces after it. Cut a word
+longer than the row at its end. Write a label in colour 1 and the text
+in 15. Indent the later rows of a paragraph by its label's columns.
+
+**Place (4.6 step 2).** Let U = P + 2 (4.9), plus 1 for U ≤ 21. If the
+wrapped text of every subtune fits rows U to 24, write the selected
+text there and clear the rest of those rows. Otherwise put all texts on
+pages. Let A be the first multiple of 256 at or after the end of BSS.
+For the user stack pointer S at that step, the memory has room for
+floor((S - 4,096 - A) / 32,000) pages from A.
+
+| Room for pages | Action |
+|---|---|
+| One or more, resolution 0 to 2 | Write `, DOWN for notes` over ` picks a tune` on row 1, or `DOWN for notes` on row 4 for N = 1, in colour 1. Begin on the list, or on page 1 for N = 1. |
+| Otherwise | Write rows U to 24 and end the last with `...` if text remains. |
+
+**Pages.** At each start (4.7 step 1) write every page of the subtune
+before core init, replacing the pages of the previous one. Aim the
+screen address at $44E at the page while writing. Skip empty rows at
+the top of a page.
+
+| Row | Content |
+|---|---|
+| 0, 1 | Playing line and name (4.9) |
+| 3 to 22 | Text |
+| 24 | In colour 1, `UP list, ` (`UP back, ` from page 2 and for N = 1), `DOWN more, ` if a page follows, and `SPACE or ESC ends` |
+
+If text remains after the last page with room, end its row 22 with
+`...`. To show a page write bits 16 to 23 of its address to $FFFF8201
+and bits 8 to 15 to $FFFF8203. UP before page 1 shows the list. DOWN
+stays on the last page. A start with a page on screen shows page 1 of
+the new subtune, and a start with the list on screen shows the list.
 
 ---
 

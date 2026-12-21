@@ -5,9 +5,11 @@ package ymxstoprg
 import (
 	"os"
 	"slices"
+	"strings"
 
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxs/go/tool"
+	"github.com/odipar/ymxs/go/ymxs"
 
 	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
@@ -27,7 +29,7 @@ func invocation() (*tool.Tool, []string, []string) {
 		flags.PackingFlags...), flags.Fill...)...)
 	files, args := flags.Files(args)
 	flags.Only(t, args, flags.PackingFlags, flags.Tags, flags.Rows, flags.Links, flags.Fills,
-		flags.Clocks, flags.Fill)
+		flags.Clocks, flags.Fill, sndh.Notes)
 	return t, files, args
 }
 
@@ -44,6 +46,10 @@ func Run(plain dtx.Packer) {
 	if err == nil {
 		prg, err = sndh.Filled(prg, file, flags.FillOfRing(t, args))
 	}
+	notes := sndh.NotesOf(args)
+	if err == nil {
+		prg, err = sndh.Details(prg, file, credits(multi, args), notes)
+	}
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
@@ -51,12 +57,40 @@ func Run(plain dtx.Packer) {
 	if rows != 0 {
 		rowed = report.Count(rows, "row", "rows")
 	}
+	said.Row("the details", sndh.DetailsMade(prg, notes))
 	said.Row("the program", report.Count(len(prg), "byte", "bytes")+", "+rowed)
 	flags.Warn(t, file, prg)
 	t.WriteBytes(prg)
 	for _, note := range said.Unsaid() {
 		t.Note(note)
 	}
+}
+
+// credits is the composer and the writer of each tune, those -c and -w name
+// over them.
+func credits(multi ymxs.Multi, args []string) []sndh.Credits {
+	composer, writer := "", ""
+	for _, flag := range args {
+		switch {
+		case strings.HasPrefix(flag, "-w"):
+			writer = flag[2:]
+		case strings.HasPrefix(flag, "-copies"), strings.HasPrefix(flag, "-cap"),
+			flag == "-callbacks", flag == "-carried":
+		case strings.HasPrefix(flag, "-c"):
+			composer = flag[2:]
+		}
+	}
+	all := make([]sndh.Credits, len(multi.Tunes))
+	for i, tune := range multi.Tunes {
+		all[i] = sndh.Credits{Composer: composer, Writer: writer}
+		if composer == "" {
+			all[i].Composer = tune.Composer
+		}
+		if writer == "" {
+			all[i].Writer = tune.Writer
+		}
+	}
+	return all
 }
 
 // Plan visits the jobs for the plain packer of the same command. Under
