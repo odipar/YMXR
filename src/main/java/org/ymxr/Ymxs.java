@@ -70,10 +70,11 @@ final class Ymxs {
         }
 
         /** The variant the flags name: the last of {@code -dtx3},
-         *  {@code -dtx4} and {@code -dtx5}, {@link Tune#DTX3} where none is
-         *  named, and under {@code -dtx4} and {@code -dtx5} the T of
-         *  {@code -capT}, 0 where {@code -cap} is absent. {@code -capT} is
-         *  ignored under {@code -dtx3}. */
+         *  {@code -dtx4}, {@code -dtx5} and {@code -dtx6}, {@link Tune#DTX3}
+         *  where none is named, and under {@code -dtx4} and {@code -dtx5}
+         *  the T of {@code -capT}, 0 where {@code -cap} is absent.
+         *  {@code -capT} is ignored under {@code -dtx3} and
+         *  {@code -dtx6}. */
         static Tune.Variant variant(List<String> flags) {
             int variant = org.dtx.Dtx.DTX3;
             int cap = 0;
@@ -84,6 +85,8 @@ final class Ymxs {
                     variant = org.dtx.Dtx.DTX4;
                 } else if (flag.equals("-dtx5")) {
                     variant = org.dtx.Dtx.DTX5;
+                } else if (flag.equals("-dtx6")) {
+                    variant = org.dtx.Dtx.DTX6;
                 } else if (flag.startsWith("-dtx")) {
                     throw new IllegalArgumentException("not a flag of the tool: " + flag);
                 } else if (flag.startsWith("-cap")) {
@@ -97,7 +100,8 @@ final class Ymxs {
                     }
                 }
             }
-            return variant == org.dtx.Dtx.DTX3 ? Tune.DTX3 : new Tune.Variant(variant, cap);
+            Tune.Variant named = new Tune.Variant(variant, cap);
+            return named.capped() ? named : new Tune.Variant(variant, 0);
         }
 
         java.util.List<org.dtx.Packer> packers() {
@@ -289,7 +293,7 @@ final class Ymxs {
     /** The flags a tool reads beyond {@code -silent}, so that
      *  {@link Tool#of} leaves them for the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
-        "-cap", Packing.PERIOD, Packing.BAR};
+        "-dtx6", "-cap", Packing.PERIOD, Packing.BAR};
 
     /** The tags {@code ymxs-to-sndh} reads, the switches that select the
      *  core among the ninety-six (BINARIES.md 2.1), and the clock asked

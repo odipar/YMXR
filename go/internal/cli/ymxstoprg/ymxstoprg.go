@@ -60,8 +60,8 @@ func Run(plain dtx.Packer) {
 }
 
 // Plan visits the jobs for the plain packer of the same command. Under
-// -dtx4 and -dtx5 the table is DTX4 or DTX5 and the plain packer is not
-// called, so the plan is empty and the command runs alone.
+// -dtx4 to -dtx6 the plain packer is not called, so the plan is empty and
+// the command runs alone.
 func Plan(visit func([]byte, int, int, int) error) error {
 	t, files, args := invocation()
 	flags.RowsOf(t, args, 0)

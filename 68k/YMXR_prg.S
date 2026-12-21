@@ -875,7 +875,7 @@ locate:         btst    #5,flags+1(pc)
                 subq.w  #1,d1                   ; the bar column, the last
                 lea     24(a2),a0               ; the column map, at 8 of the
                 cmp.b   #5,3(a2)                ; payload, and behind D
-                bne.s   .map                    ; under DTX5
+                bcs.s   .map                    ; under DTX5 and DTX6
                 addq.l  #2,a0
 .map:           lea     bar_live(pc),a3
                 moveq   #0,d0

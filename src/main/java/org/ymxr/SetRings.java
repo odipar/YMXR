@@ -152,7 +152,7 @@ final class SetRings {
             int live = payload.live();
             packs += live * (ring == Tune.CHOOSE
                     ? Tune.rings(live, one.table().columns(), payload.unit(),
-                            payload.multiple()).size()
+                            payload.multiple(), Tune.variant(packers)).size()
                     : packers.size());
         }
         Tune.Watched watched = new Tune.Watched(report, packs);
@@ -183,14 +183,15 @@ final class SetRings {
             byte[] packed;
             if (ring == Tune.CHOOSE) {
                 plain = Tune.candidates(column, table.rows(), table.repeat(), unit, multiple,
-                        Tune.rings(tableLive, column.length, unit, multiple), first, report);
+                        Tune.rings(tableLive, column.length, unit, multiple,
+                                Tune.variant(packers)), first, report);
                 // the table through the set's ring is put in its place below
                 packed = plain.values().iterator().next().table();
             } else {
-                int at = Tune.ringOf(ring, tableLive, column.length, unit, multiple);
+                Tune.Variant variant = Tune.variant(packers);
+                int at = Tune.ringOf(ring, tableLive, column.length, unit, multiple, variant);
                 if (at != ring) {
-                    report.note("the ring is " + Report.count(at, "byte", "bytes")
-                            + ": a multiple of the period within the player's reach");
+                    report.note(variant.ringNote(at));
                 }
                 packed = Tune.table(column, table.rows(), table.repeat(), unit, multiple, at,
                         every);

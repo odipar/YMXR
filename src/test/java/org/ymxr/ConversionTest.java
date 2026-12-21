@@ -290,7 +290,7 @@ final class ConversionTest {
                 "a source past the file's end is read against its length");
         byte[] variant = file.clone();
         variant[tableAt + 3] = 1;
-        assertEquals("the table is DTX1, and a tune's table is DTX3, DTX4 or DTX5 (SPEC.md"
+        assertEquals("the table is DTX1, and a tune's table is DTX3 to DTX6 (SPEC.md"
                         + " 3.3.3)",
                 assertThrows(IllegalArgumentException.class,
                         () -> TuneFile.read(variant)).getMessage(),
@@ -325,12 +325,13 @@ final class ConversionTest {
     }
 
     @Test
-    void theVariantFlagsPackTheTableAsDtx3Dtx4OrDtx5() throws IOException {
+    void theVariantFlagsPackTheTableAsDtx3ToDtx6() throws IOException {
         // -dtx3 is the default and packs the table as DTX3; -dtx4 packs it
-        // as DTX4 and -dtx5 as DTX5, every live column a MAAT stream, and
-        // each ignores -copies; -capT sets the cap T in the payload under
-        // -dtx4 and -dtx5 (tools.md 4.9). Each table unpacks to the same
-        // rows (SPEC.md 3.3.3).
+        // as DTX4, -dtx5 as DTX5 and -dtx6 as DTX6, every live column a
+        // MAAT stream, and each ignores -copies; -capT sets the cap T in
+        // the payload under -dtx4 and -dtx5 (tools.md 4.9). A DTX6 table
+        // packs through a ring of 256 bytes with a cap of 0, and ignores
+        // -m and -cap. Each table unpacks to the same rows (SPEC.md 3.3.3).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
         byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
         byte[] dtx3 = YmToYmxr.convert(dump, List.of("-dtx4", "-dtx3"), new Report())
@@ -364,11 +365,25 @@ final class ConversionTest {
                 "-dtx5 -cap40 sets a cap of 40");
         assertArrayEquals(dtx5, YmToYmxr.convert(dump, List.of("-dtx5", "-copies"),
                 new Report()).written().file(), "-copies is ignored under -dtx5");
+        byte[] dtx6 = YmToYmxr.convert(dump, List.of("-dtx6"), new Report()).written().file();
+        TuneFile six = TuneFile.read(dtx6);
+        assertEquals(Dtx.DTX6, six.packed()[3]);
+        Tune.Payload jumps = Tune.payload(six.packed());
+        assertEquals(org.dtx.Dtx4.RING6, jumps.ring(), "the ring of DTX6");
+        assertEquals(0, jumps.cap(), "DTX6 has no cap");
+        assertTrue(jumps.depth() >= 1 && jumps.depth() <= org.dtx.Dtx4.DEPTH,
+                () -> "D is " + jumps.depth() + ", not 1 to " + org.dtx.Dtx4.DEPTH);
+        for (String flag : List.of("-copies", "-cap40", "-m64", "-m960")) {
+            assertArrayEquals(dtx6, YmToYmxr.convert(dump, List.of("-dtx6", flag),
+                    new Report()).written().file(), flag + " is ignored under -dtx6");
+        }
         for (int c = 0; c < three.table().columns(); c++) {
             assertArrayEquals(three.table().column(c), four.table().column(c),
                     "column " + c + " under DTX4");
             assertArrayEquals(three.table().column(c), five.table().column(c),
                     "column " + c + " under DTX5");
+            assertArrayEquals(three.table().column(c), six.table().column(c),
+                    "column " + c + " under DTX6");
         }
     }
 
@@ -381,7 +396,7 @@ final class ConversionTest {
         // same rows (tools.md 4.10).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
         for (List<String> variant : List.of(List.<String>of(), List.of("-dtx4"),
-                List.of("-dtx5"))) {
+                List.of("-dtx5"), List.of("-dtx6"))) {
             byte[] plain = YmToYmxr.convert(dump, variant, new Report()).written().file();
             TuneFile first = TuneFile.read(plain);
             int columns = first.table().columns();
@@ -394,7 +409,11 @@ final class ConversionTest {
                 }
                 TuneFile read = TuneFile.read(file);
                 Tune.Payload payload = Tune.payload(read.packed());
+                // a period under DTX6 divides 256 as well
                 int period = Tune.period(columns, YmToYmxr.UNIT, multiple);
+                if (payload.variant() == Dtx.DTX6) {
+                    period = Integer.highestOneBit(period - 1) << 1;
+                }
                 String at = variant + " -period" + multiple;
                 assertEquals(multiple, payload.multiple(), at + ": the payload's multiple");
                 assertEquals(period, Tune.getWord(org.dtx.Packager.image(read.packed()),
@@ -422,8 +441,8 @@ final class ConversionTest {
     }
 
     @Test
-    void aVariantFlagOtherThanTheThreeIsAWrongCall() {
-        for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx6", "-dtx5x", "-cap",
+    void aVariantFlagOtherThanTheFourIsAWrongCall() {
+        for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx7", "-dtx6x", "-cap",
                 "-capx", "-cap65536", "-cap-1")) {
             assertThrows(IllegalArgumentException.class,
                     () -> Ymxs.Packing.variant(List.of("-dtx4", flag)), flag);
@@ -438,6 +457,11 @@ final class ConversionTest {
                 Ymxs.Packing.variant(List.of("-dtx5", "-cap9")));
         assertEquals(new Tune.Variant(Dtx.DTX4, 0),
                 Ymxs.Packing.variant(List.of("-dtx5", "-dtx4")));
+        assertEquals(new Tune.Variant(Dtx.DTX6, 0), Ymxs.Packing.variant(List.of("-dtx6")));
+        assertEquals(new Tune.Variant(Dtx.DTX6, 0),
+                Ymxs.Packing.variant(List.of("-dtx5", "-cap9", "-dtx6")));
+        assertEquals(new Tune.Variant(Dtx.DTX5, 9),
+                Ymxs.Packing.variant(List.of("-dtx6", "-cap9", "-dtx5")));
     }
 
     @Test

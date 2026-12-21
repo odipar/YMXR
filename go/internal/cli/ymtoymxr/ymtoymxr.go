@@ -20,7 +20,7 @@ import (
 func Main() {
 	help.Of("ym-to-ymxr", os.Args[1:])
 	t, args := tool.Of("ym-to-ymxr", os.Args[1:], "-k", "-m", "-copies", "-r", "-dtx3",
-		"-dtx4", "-dtx5", "-cap", ymxr.PeriodFlag)
+		"-dtx4", "-dtx5", "-dtx6", "-cap", ymxr.PeriodFlag)
 	flags.Only(t, args, flags.PackingFlags, flags.Rows)
 	// The call is read before the input is, so a flag that is not a number
 	// is an exit of 2 and standard input is left unread.

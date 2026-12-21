@@ -241,9 +241,19 @@ final class RigCallsTest {
 
     /** The rig run with {@code argv} after its name, and what it printed. */
     private static String rigWith(List<String> argv) throws Exception {
+        return rigWith(argv, "");
+    }
+
+    /** The same with {@code flags} added to the rig's conversions
+     *  (tools.md 17). */
+    private static String rigWith(List<String> argv, String flags) throws Exception {
         List<String> all = new ArrayList<>(List.of("python3", RIG.toString()));
         all.addAll(argv);
-        Process ran = new ProcessBuilder(all).redirectErrorStream(true).start();
+        ProcessBuilder rig = new ProcessBuilder(all).redirectErrorStream(true);
+        if (!flags.isEmpty()) {
+            rig.environment().put("YMXR_FLAGS", flags);
+        }
+        Process ran = rig.start();
         String said = new String(ran.getInputStream().readAllBytes(),
                 StandardCharsets.UTF_8);
         return ran.waitFor() + "\n" + said;
@@ -566,6 +576,23 @@ final class RigCallsTest {
                         + " does not play the built tunes:\n" + said));
     }
 
+    /** The built tunes packed as DTX4, DTX5 and DTX6 on the plain core: the
+     *  column map of a DTX5 and a DTX6 payload comes after D (DTX SPEC.md
+     *  2.6, 2.7), and init reads each. */
+    @Test
+    void theRigPlaysTheBuiltTunesOfEachVariant() throws Exception {
+        theRigRuns();
+        List<String> argv = new ArrayList<>(List.of("-onlytunes", FRAMES));
+        argv.addAll(TUNES);
+        for (String variant : List.of("-dtx4", "-dtx5", "-dtx6")) {
+            String said = rigWith(argv, variant);
+            assertTrue(said.startsWith("0\n")
+                            && said.contains("2 tunes play as the specification reads"),
+                    () -> RIG + " does not play the built tunes under " + variant + ":\n"
+                            + said);
+        }
+    }
+
     /** Four of the thirty-two twins with callbacks (BINARIES.md 2.11): the
      *  plain core's, the lookup's, the lookup and the deferred start's, and
      *  that with the row read through an absolute address, whose padding is
@@ -630,7 +657,8 @@ final class RigCallsTest {
     /** Exported programs of several subtunes, run whole on the emulated
      *  68000 with the calls of TOS they make: the row limit over a change of
      *  subtune, the names of the list, the digit of a number typed, and the
-     *  release of a key down at the start. The rig makes the check where
+     *  release of a key down at the start; and the bar column of a program
+     *  of -perf on a table of each variant. The rig makes the check where
      *  -only names it. */
     @Test
     void theRigRunsTheProgramsOfSeveralSubtunes() throws Exception {
@@ -640,7 +668,8 @@ final class RigCallsTest {
                         && said.contains("the program: 25 row limits over a change of subtune,"
                                 + " 16 names in the list")
                         && said.contains("a digit kept where a subtune ends;"
-                                + " 20 keys down at the start and released"),
+                                + " 20 keys down at the start and released")
+                        && said.contains("the bar column of 8 programs on DTX3 to DTX6 tables"),
                 () -> RIG + " -onlyprogram does not run the programs:\n" + said);
     }
 

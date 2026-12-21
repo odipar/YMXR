@@ -39,7 +39,8 @@ means fewer refills but can raise the peak. On Turrican - world 4-3,
 quadrupling the period more than doubled the peak.
 
 For memory limits, compare [DTX4](dtx4.md), [DTX5](dtx5.md) and
-[linked player sizes](sizes.md).
+[linked player sizes](sizes.md). For fewer cycles a play call, see
+[DTX6](dtx6.md).
 
 **How much of a frame does the music use?** `ymxs-to-prg -perf`
 shows play in red and estimated tick time in yellow. Add `-raster`

@@ -38,7 +38,8 @@ type Converted struct {
 }
 
 // Of is the dump converted with the tool's flags, -kK, -periodQ, -mN, -rRR
-// or -r, -copies[S], -dtx3, -dtx4 or -dtx5, -capT, as the tool does it.
+// or -r, -copies[S], -dtx3, -dtx4, -dtx5 or -dtx6, -capT, as the tool
+// does it.
 func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 	unit := Unit
 	multiple := 1
@@ -47,8 +48,8 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 	once := false
 	copies := false
 	seconds := 0.0
-	// the variant of the table: DTX3, the default, or DTX4 or DTX5 under a
-	// cap of T tokens a refill, 0 for no cap
+	// the variant of the table: DTX3, the default, DTX4 or DTX5 under a cap
+	// of T tokens a refill, 0 for no cap, or DTX6
 	variant, err := ymxr.VariantOf(args)
 	if err != nil {
 		return Converted{}, err
@@ -152,10 +153,13 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring, repeat 
 		}
 	}
 	said.Row("-period, the multiple", fmt.Sprintf("%d%s", multiple, asked))
-	if ring == ymxr.Choose {
-		said.Row("-m, the ring", "the one the writer chooses, the default")
-	} else {
+	switch {
+	case ring != ymxr.Choose:
 		said.Row("-m, the ring", report.Count(ring, "byte", "bytes")+", asked for")
+	case variant.DTX == dtx.DTX6:
+		said.Row("-m, the ring", "256 bytes, the ring of DTX6")
+	default:
+		said.Row("-m, the ring", "the one the writer chooses, the default")
 	}
 	if once {
 		said.Row("-r, the repeat row", "none, the tune plays once")
@@ -169,15 +173,18 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring, repeat 
 		said.Row("-r, the repeat row", fmt.Sprintf("%d%s", repeat, named))
 	}
 	if variant.MAAT() {
-		capped := "without a cap"
+		packs := ""
 		if variant.Cap > 0 {
-			capped = fmt.Sprintf("under a cap of %d tokens a refill", variant.Cap)
+			packs = fmt.Sprintf(", under a cap of %d tokens a refill", variant.Cap)
+		} else if variant.Capped() {
+			packs = ", without a cap"
 		}
-		if variant.DTX == dtx.DTX5 {
-			capped += fmt.Sprintf(", at most %d calls open at once", dtx.DepthDtx5)
+		if variant.Nested() {
+			packs += fmt.Sprintf(", at most %d calls open at once", dtx.DepthDtx5)
 		}
 		said.Row(fmt.Sprintf("-dtx%d, the variant", variant.DTX),
-			fmt.Sprintf("DTX%d, asked for, %s", variant.DTX, capped))
+			fmt.Sprintf("DTX%d, asked for%s", variant.DTX, packs))
+		capIgnored(said, args, variant)
 		ignored := "no"
 		if copies {
 			ignored = "ignored"
@@ -186,12 +193,7 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring, repeat 
 			variant.DTX))
 		return
 	}
-	for _, flag := range args {
-		if strings.HasPrefix(flag, "-cap") {
-			said.Row("-cap", "ignored: the cap is DTX4's and DTX5's, and the table is DTX3")
-			break
-		}
-	}
+	capIgnored(said, args, variant)
 	switch {
 	case !copies:
 		said.Row("-copies", "no, the default: a live column packs without copies")
@@ -201,6 +203,20 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring, repeat 
 	default:
 		said.Row("-copies", fmt.Sprintf("yes, %s seconds of search, which packs another"+
 			" parse a run, where copies pack a live column smaller", said2(seconds)))
+	}
+}
+
+// capIgnored is the row of a -capT the variant ignores.
+func capIgnored(said *report.Report, args []string, variant ymxr.Variant) {
+	if variant.Capped() {
+		return
+	}
+	for _, flag := range args {
+		if strings.HasPrefix(flag, "-cap") {
+			said.Row("-cap", fmt.Sprintf("ignored: the cap is DTX4's and DTX5's, and"+
+				" the table is DTX%d", variant.DTX))
+			return
+		}
 	}
 }
 

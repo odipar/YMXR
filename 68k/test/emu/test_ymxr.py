@@ -8433,8 +8433,61 @@ def program():
     return ("the program: %d row limits over a change of subtune, %d names in the list under 3"
             " composers, a digit's pause of %d to %d frames at 50, 60 and 200 Hz, and a digit"
             " kept where a subtune ends; %d keys down at the start and released; on three displays %d programs at the rate of the tune"
-            " and %d that print the display they need" % (
-                limits, len(names), min(pauses), max(pauses), released, timed, turned))
+            " and %d that print the display they need; the bar column of %d programs on DTX3 to"
+            " DTX6 tables" % (
+                limits, len(names), min(pauses), max(pauses), released, timed, turned,
+                program_bars()))
+
+
+def program_bars():
+    """The bar column of a program written with -perf (SPEC.md 1.13), on a
+    table of each variant, and the count of programs: a live column is read
+    at its slot times N past the row pointer, and a constant one is the
+    value after the column map (DTX, SPEC.md 2.4 to 2.7). An effect that
+    starts at row 24 of a tune that plays once has a live bar, and one from
+    row 0 a constant bar."""
+    symbols, count = assemble("YMXR_prg.S")[1], 0
+    for variant in (3, 4, 5, 6):
+        for start in (24, 0):
+            once = lambda value: [value if row == start else -1 for row in range(64)]
+            effect = dict(shape=once(0), target=once(8), source=once(1), prescaler=once(4),
+                          count=once(60), timerReset=once(1), placeReset=once(1),
+                          deferred=once(0), mapping=once(0), first=once(0), last=once(1))
+            tune = dict(title="Bar", composer="", writer="", rate=50, rows=64, repeat=None,
+                        transformations=[], registers=dict(r0=[64] * 64), timerA=effect,
+                        sources=[dict(name="two", repeat=0, values=[15, 0])])
+            made = []
+            for name in ("ymxs-to-ymxr", "ymxs-to-prg"):
+                run = spawned([os.path.join(ROOT, "bin", name), "-silent", "-perf",
+                               "-dtx%d" % variant],
+                              input=json.dumps(dict(format="ymxs", version=7,
+                                                    tunes=[tune])).encode(),
+                              capture_output=True)
+                assert run.returncode == 0, run.stderr.decode()
+                made.append(run.stdout)
+            at = "DTX%d, an effect from row %d" % (variant, start)
+            table = made[0][long_at(made[0], 12):]
+            assert table[3] == variant, "%s: the table is DTX%d" % (at, table[3])
+            columns, ring = struct.unpack(">H", table[8:10])[0], table[16] << 8 | table[17]
+            map_at = 24 if variant < 5 else 26
+            column_map = table[map_at:map_at + columns]
+            code, out, err = ran([DTX_WRITE, "-text"], table)
+            assert code == 0, err.decode()
+            bars = {int(line.split(",")[-1]) for line in out.decode().splitlines()
+                    if line and line[0].isdigit()}
+            one = Program(made[1])
+            one.run(3)
+            read = lambda name, size: bytes(one.mu.mem_read(one.BASE + symbols[name], size))
+            if start:
+                assert len(bars) > 1 and read("bar_live", 1)[0] and struct.unpack(
+                    ">H", read("bar_at", 2))[0] == column_map[-1] * ring, "%s: bars %s at %s" % (
+                        at, bars, read("bar_at", 2).hex())
+            else:
+                assert column_map[-1] == 0xFF and bars == {read("bar_value", 1)[0]} \
+                    and not read("bar_live", 1)[0], "%s: bars %s, the program's %d" % (
+                        at, bars, read("bar_value", 1)[0])
+            count += 1
+    return count
 
 
 # The tune the program's clock is read on, and the VBLs a run of it lasts:

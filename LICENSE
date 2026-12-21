@@ -22,7 +22,7 @@ readers require only the acknowledgement below.
    acknowledge DTX and credit each decoder it includes.
 
    * ST4 decoder (DTX3) - acknowledge ZX1 via ST4.
-   * MAAT decoder (DTX4 or DTX5) - acknowledge MAAT.
+   * MAAT decoder (DTX4 to DTX6) - acknowledge MAAT.
 
    If you include both decoders, include both credits.
 
@@ -42,7 +42,7 @@ Attribution
   Dalen, compresses live DTX3 columns. Its compressor derives from ZX1
   by Einar Saukas (Copyright (c) 2021), with thanks to introspec/spke.
 * MAAT, https://github.com/odipar/MAAT, Copyright (c) 2026 Robbert van
-  Dalen, compresses live DTX4 and DTX5 columns.
+  Dalen, compresses live DTX4 to DTX6 columns.
 * YMXS, https://github.com/odipar/YMXS, Copyright (c) 2026 Robbert van
   Dalen, defines the tune data and provides the LHA depacker.
   The native and WebAssembly releases include four tools from YMXS.

@@ -152,8 +152,8 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 		}
 		read[i], payloads[i] = one, payload
 		if ring == Choose {
-			packs += payload.Live() * len(RingsOf(payload.Live(), one.Table.Columns(),
-				payload.Unit, payload.Multiple))
+			packs += payload.Live() * len(packedAs(packers).ringsOf(payload.Live(),
+				one.Table.Columns(), payload.Unit, payload.Multiple))
 		} else {
 			packs += payload.Live() * len(packers)
 		}
@@ -182,17 +182,16 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 		if ring == Choose {
 			var err error
 			plain, err = Candidates(column, table.Rows(), table.Repeat(), unit, multiple,
-				RingsOf(live, len(column), unit, multiple), first, said)
+				packedAs(packers).ringsOf(live, len(column), unit, multiple), first, said)
 			if err != nil {
 				return nil, err
 			}
 			// the table through the set's ring is put in its place below
 			packed = plain[sortedRings(plain)[0]].Table
 		} else {
-			at := RingOf(ring, live, len(column), unit, multiple)
+			at := packedAs(packers).ringOf(ring, live, len(column), unit, multiple)
 			if at != ring {
-				said.Note("the ring is " + report.Count(at, "byte", "bytes") +
-					": a multiple of the period within the player's reach")
+				said.Note(packedAs(packers).ringNote(at))
 			}
 			var err error
 			if packed, err = packTable(column, table.Rows(), table.Repeat(), unit, multiple,

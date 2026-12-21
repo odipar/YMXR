@@ -17,11 +17,11 @@ selects a row layout (3.3.5). Every column is one byte (R1.1).
 **Conventions.** Cite clauses by number, steps as 4.3 step 2, and
 section 6 rules as rule 1 or rule 1(a). Qualify other specifications
 by project (YMXS, SPEC.md 3.4 or DTX, SPEC.md 1). `Note:` marks
-informative text. For DTX 0.17.0, use the [table format][dtx] and
+informative text. For DTX 0.18.0, use the [table format][dtx] and
 [calling convention][abi].
 
-[dtx]: https://github.com/odipar/DTX/blob/v0.17.0/doc/SPEC.md
-[abi]: https://github.com/odipar/DTX/blob/v0.17.0/doc/abi.md
+[dtx]: https://github.com/odipar/DTX/blob/v0.18.0/doc/SPEC.md
+[abi]: https://github.com/odipar/DTX/blob/v0.18.0/doc/abi.md
 
 - Ranges include both ends. `$` prefixes hexadecimal numbers.
 - Bits run from 7 (most significant) to 0. Use big-endian fields.
@@ -657,7 +657,7 @@ for end after the writes (5.1).
 | 8 | 1 | Effects used (below) |
 | 9 | 1 | Source count S, 0 to 127 |
 | 10 | 2 | Name offset (0 if empty). In version 16 bits 12 to 0 encode the offset, bit 15 enables sync, bit 14 enables length columns (1.12) and bit 13 enables the bar (1.13). |
-| 12 | 4 | Table offset, DTX3, DTX4 or DTX5 (3.3.3) |
+| 12 | 4 | Table offset, DTX3 to DTX6 (3.3.3) |
 | 16 | 4 | Version ≥ 10. Transformation index O for bit 5, else 0 (3.4) |
 | 20 | 4 | Version ≥ 11. Cut index Q for bit 6, else 0 (3.5) |
 | 24 | 4 | Version 16 only, claim list offset P (3.6) |
@@ -666,7 +666,7 @@ for end after the writes (5.1).
 | on a long | | Transformation index and transformations if bit 5 is set (3.4) |
 | on a long | | Cut index if bit 6 is set (3.5) |
 | on a long | | Claim list in version 16 (3.6) |
-| on a long | | Table, DTX3, DTX4 or DTX5 (3.3.3) |
+| on a long | | Table, DTX3 to DTX6 (3.3.3) |
 | on a long each | | DTX1 tables 1 to S, ending at S - 1 for bit 7 (3.1.2, 3.1.7) |
 
 **Version and source index offset I**
@@ -709,7 +709,7 @@ Stop before the first zero or at EOF. Treat offset 0 or ≥ file
 length as empty.
 
 **3.3.3** Include the complete DTX header and payload (DTX, SPEC.md
-1, 2.4 to 2.6). Require R ≥ 1, W = 1 and both R and RR divisible
+1, 2.4 to 2.7). Require R ≥ 1, W = 1 and both R and RR divisible
 by unit k (1, 2 or 4, rule 6). RR is the repeat row or R for one
 pass. Require C = K, where K is 30 plus 4 per set effects bit
 among 5 and 6, plus 3 for lengths (1.12.2) and 1 for the bar (1.13)
@@ -723,11 +723,14 @@ columns in units of k.
 | DTX3 | ST4 with copies if payload flags bit 0 is set (DTX, SPEC.md 2.4) |
 | DTX4 | MAAT with a token limit per refill for a positive payload cap (DTX, SPEC.md 2.5) |
 | DTX5 | MAAT format version 3 as in DTX4, at most D frames open at once (DTX, SPEC.md 2.6) |
+| DTX6 | MAAT format version 4, at most D frames open at once, through a ring N of 256 without a token limit (DTX, SPEC.md 2.7) |
 
 Use a bindable ring N (DTX, abi.md 4). For L ≥ 2 live columns
 require N ≤ 32,767 / (L - 1) for 16-bit reach from slot 0 to L - 1.
 Minimum period P is C rounded up to a multiple of k (candidate sizes,
-literal copies and shared workspace in tools.md 4.2 to 4.7).
+literal copies and shared workspace in tools.md 4.2 to 4.7). Under DTX6
+P also divides 256 and is at most 128, so P is 32 for 30 to 32 columns
+and 64 for 33 to 64.
 
 | Columns C | P at k = 2 |
 |---|---|
@@ -808,7 +811,7 @@ excluding copy. A is the start, B the next start or F (exclusive).
 | Bit 7 set and (S = 0 or entry S ≠ 0) (3.1.7) | `version V with source S other than copy from frame` |
 | Effects bit 7 set, entry N = 0 for N < S (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
 | Tune table offsets fail 0 ≤ A ≤ B ≤ F | `the table is at A to B, and the file has F bytes` |
-| DTX header variant X outside 3 to 5 (3.3.3, DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3, DTX4 or DTX5 (SPEC.md 3.3.3)` |
+| DTX header variant X outside 3 to 6 (3.3.3, DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 to DTX6 (SPEC.md 3.3.3)` |
 | Tune table differs from K one-byte columns (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
 | Entry J at row Y ≥ R (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
 | Entry J at row Y claims effect D while the tune owns its timer (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
@@ -832,8 +835,8 @@ excluding copy. A is the start, B the next start or F (exclusive).
 | A row selects a transformation from 1 to 127 and every cut is 0 (1.10) | 10 |
 | Otherwise | 9 |
 
-**Reader and player support.** Current tables use DTX3, DTX4 or
-DTX5 (3.3.3). Reconvert DTX2 files from the original dump or tune
+**Reader and player support.** Current tables use DTX3 to DTX6
+(3.3.3). Reconvert DTX2 files from the original dump or tune
 structure. Report the first file error (3.3.4).
 
 | Tune table | Reader versions | Result |
@@ -1056,7 +1059,7 @@ bound flags independently of bound version (BINARIES.md 1.1 to 1.5).
 - Byte 10 bits 7, 6, 5, 4 enable sync, lengths, claim list and bar.
 
 1. Require supported version and features (3.3.5), `YMXB` and image
-   variant ≥ 3 (DTX3, DTX4 or DTX5). On failure report -1 and
+   variant ≥ 3 (DTX3 to DTX6). On failure report -1 and
    preserve registers and timers.
 2. Read R, RR, effects used and any claim list (3.6).
 3. Resolve first and loop rows per source (RR or end for play once,

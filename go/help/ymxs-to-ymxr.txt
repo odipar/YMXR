@@ -21,8 +21,12 @@ flags:
               -copies is ignored
   -dtx5       pack the table as DTX5, each live column a MAAT stream with
               at most 6 calls open at once; -copies is ignored
+  -dtx6       pack the table as DTX6, DTX5 in MAAT's jump form through a
+              ring of 256 bytes, which costs the play call fewer cycles;
+              -copies and -m are ignored
   -capT       under -dtx4 and -dtx5, T tokens at most a refill of P rows
-              reads; no cap by default, and ignored under -dtx3
+              reads; no cap by default, and ignored under -dtx3 and
+              -dtx6
   -perf       the bar column: of each 4 rows, the most cycles a frame's
               ticks need, which ymxr-prg -perf paints (SPEC.md 1.13)
   -silent     leave out the report and the summary line

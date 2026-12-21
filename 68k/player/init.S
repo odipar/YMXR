@@ -85,7 +85,7 @@ YMXR_init:
                 beq     .bad6
 .cut:
                 .endif
-                cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 to DTX5 image, 3 or
+                cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 to DTX6 image, 3 or
                 bcs     .bad6                   ; more: its rows come round
 ; The table to read, which the image may carry beside others: subtunes
 ; that agree on what an image fixes once share one, so the code in it
@@ -1089,15 +1089,15 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
                 .endif
 
 ; One read site written whole, of column d0, out of the payload in a0 and
-; N in d3 (DTX, SPEC.md 2.4 to 2.6): the word at (a4,d4.w) is its operand
+; N in d3 (DTX, SPEC.md 2.4 to 2.7): the word at (a4,d4.w) is its operand
 ; and the word before it its opcode. The column map is at +8 of the
-; payload, and at +10 under DTX5, behind D. A live column is read at its
-; displacement, its slot times N, and a constant column's read is the
-; same instruction with its value as an immediate, which costs 8 cycles
-; to the displacement's 12 and sets the flags as the read sets them. The
-; constant values follow the map in column order, so a constant column's
-; value is one byte past the value of each constant column before it.
-; The opcode as it is defines the read, whichever the last init wrote: an
+; payload, and at +10 under DTX5 and DTX6, behind D. A live column is
+; read at its displacement, its slot times N, and a constant column's
+; read is the same instruction with its value as an immediate, which
+; costs 8 cycles to the displacement's 12 and sets the flags as the read
+; sets them. The constant values follow the map in column order, so a
+; constant column's value is one byte past the value of each constant
+; column before it. The opcode as it is defines the read, whichever the last init wrote: an
 ; or into d1, its bits 14 to 12 clear; a move into d2, bit 10 set; or a
 ; move into d1, the head of an effect's bra.w being one. a6 the workspace;
 ; d0, d4, a1 and a5 clobbered.
@@ -1121,8 +1121,8 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
 ymxr_colsync    equ     *
                 lea     8(a0),a1                ; the map
                 cmp.b   #5,DT_VARIANT-DT_PAYLOAD(a0)
-                bne.s   .map
-                addq.l  #2,a1                   ; DTX5's, behind D
+                bcs.s   .map
+                addq.l  #2,a1                   ; DTX5's and DTX6's, behind D
 .map:           moveq   #0,d4
                 move.b  (a1,d0.w),d4            ; the column's byte of the map
                 cmp.b   #$FF,d4

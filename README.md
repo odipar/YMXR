@@ -106,7 +106,9 @@ See [effect encoding](doc/ymxs.md),
 
 For smaller files or lower memory use, compare the default DTX3
 ([ST4](https://github.com/odipar/ST4)) with [DTX4](doc/dtx4.md) and
-[DTX5](doc/dtx5.md). Both use [MAAT](https://github.com/odipar/MAAT).
+[DTX5](doc/dtx5.md). For fewer cycles a play call, see
+[DTX6](doc/dtx6.md). All three use
+[MAAT](https://github.com/odipar/MAAT).
 
 See the [glossary](doc/glossary.md) and
 [chip terminology](doc/terminology.md).
