@@ -30,6 +30,10 @@ After 0.41.1, `ym-to-ymxs` is the command of
 the same structure and the same report for a dump. See
 [changed imports](#changed-imports).
 
+After 0.41.1, `ymxr-node.mjs` exits once its output is written. Where
+V8's Maglev compiler is on, as in Node 23.3.0, a call could write its
+whole output and then hang.
+
 For the previous figures see the [monitor and timing tables][old-time],
 [workspace and slots][old-bin], [core sizes][old-core] and
 [linked sizes][old-size].

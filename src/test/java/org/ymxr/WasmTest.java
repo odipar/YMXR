@@ -3,6 +3,7 @@ package org.ymxr;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -10,6 +11,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
@@ -84,16 +87,34 @@ final class WasmTest {
     private record Ran(int exit, byte[] out, String said) {
     }
 
-    /** One call, standard input from {@code in}. */
+    /** The time limit of a call, in seconds. */
+    private static final long LIMIT = 600;
+
+    /** One call, standard input from {@code in}. A call past the limit
+     *  ends, and the test fails with the command in the message. */
     private static Ran ran(List<String> command, byte[] in) throws IOException, InterruptedException {
         Path input = Files.createTempFile(scratch, "in", ".bin");
         Files.write(input, in);
         ProcessBuilder call = new ProcessBuilder(command).redirectInput(input.toFile());
         call.environment().put("YMXR_WASM", built().resolve("ymxr.wasm").toString());
         Process ran = call.start();
+        AtomicBoolean late = new AtomicBoolean();
+        ran.onExit().orTimeout(LIMIT, TimeUnit.SECONDS).exceptionally(timeout -> {
+            late.set(true);
+            // through the handle: Process.destroyForcibly closes the streams
+            // read below
+            ran.descendants().forEach(ProcessHandle::destroyForcibly);
+            ran.toHandle().destroyForcibly();
+            return ran;
+        });
         byte[] out = ran.getInputStream().readAllBytes();
         String said = new String(ran.getErrorStream().readAllBytes());
-        return new Ran(ran.waitFor(), out, said);
+        int exit = ran.waitFor();
+        if (late.get()) {
+            fail("still running after " + LIMIT + " seconds, with " + out.length
+                    + " bytes written: " + String.join(" ", command));
+        }
+        return new Ran(exit, out, said);
     }
 
     /** {@code tool} as the executable runs it. */
