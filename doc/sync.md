@@ -16,8 +16,8 @@ and level until the next comparison.
 
 ## The five writes
 
-For RhYMe's copy from frame on voice A, `ymxr_scopy` (sync.S) sets
-the handler's first branch to write 1 at start.
+For [RhYMe](https://rhyme.st/)'s copy from frame on voice A, `ymxr_scopy`
+(sync.S) sets the handler's first branch to write 1 at start.
 
 | Label | Operation | Result |
 |---|---|---|

@@ -11,10 +11,10 @@ bytes. Sets used up to 4,096. In the shared
 
 ## The tunes
 
-YMXS exports from nine RhYMe `examples/songs` and `ym/square-sync`.
-Squares drive SID voices, envelopes drive sync buzzers, samples trigger
-digidrums and wavetables write volumes. Transformations select volume
-lookups. `syncSteps` marks square sync.
+YMXS exports from nine [RhYMe](https://rhyme.st/) `examples/songs` and
+`ym/square-sync`. Squares drive SID voices, envelopes drive sync buzzers,
+samples trigger digidrums and wavetables write volumes. Transformations
+select volume lookups. `syncSteps` marks square sync.
 
 | tune | rate | rows | timers | square sources | wavetables | digidrums | envelope sources | volume lookups | square sync |
 |---|---|---|---|---|---|---|---|---|---|
@@ -31,9 +31,9 @@ lookups. `syncSteps` marks square sync.
 
 ## How the figures were made
 
-The RhYMe build used for this comparison lacked an export command.
-The test used `RhymeSongFileReader.Load` and `YmxsExporter.Export`,
-then 36 conversions per song.
+The [RhYMe](https://rhyme.st/) build used for this comparison lacked an
+export command. The test used `RhymeSongFileReader.Load` and
+`YmxsExporter.Export`, then 36 conversions per song.
 
     ymxs-to-ymxr -dtx3 -k2 -m256 < tune.ymxs > tune.ymxr
 
