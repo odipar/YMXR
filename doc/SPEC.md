@@ -93,10 +93,12 @@ from 0 to 3.
 | Cut without mapping | 30 to 33 | 30 + i | 11 |
 | Cut with mapping | 34 to 37 | 34 + i | 11 |
 | Sync length | Next three, one per voice (1.12.2) | - | 15 |
+| Bar | Last (1.13) | - | 16 |
 
 | Layout | Bytes per row | Limit |
 |---|---:|---|
 | Full version 15 | 41 | R3.4 |
+| Full version 16 with bar | 42 | 1.13 |
 
 Write 0 to unassigned bits. Skip them during playback (R6.2, section 8).
 
@@ -131,10 +133,11 @@ Write 0 to unassigned bits. Skip them during playback (R6.2, section 8).
 | 38 | voice A sync length, at 34 or 30 with one or both preceding groups absent (1.12.2) |
 | 39 | voice B sync length, immediately after A |
 | 40 | voice C sync length, immediately after B |
+| C - 1 | bar, if present (1.13) |
 
 ### 1.1 The set bit
 
-**1.1.1** Except in 1.1.2 and 1.12.2, bit 7 marks a set column
+**1.1.1** Except in 1.1.2, 1.12.2 and 1.13, bit 7 marks a set column
 (R3.6). Apply bits 6 to 0 even for repeated values. If unset, read
 only the flags in 1.1.4. Writers must encode the flags in 1.1.2
 and 1.12 and clear unassigned bits. Other unread bits are arbitrary.
@@ -402,6 +405,28 @@ Note: separate STE clocks yield 32.0425 CPU cycles per step. With
 write 2 within 30 cycles of write 1, expect n flips except at
 initial count 0, where 0.266n% of phases yield n - 1.
 
+### 1.13 The bar
+
+**1.13.1** In version 16, bit 13 of the word at 10 marks a *bar
+column* at C - 1. It uses all eight bits. Skip it for playback and
+omit it from the record (7.1). A host can display the estimated
+cost of timer ticks per frame (BINARIES.md 4.12).
+
+**1.13.2** Group rows by fours from row 0. The final group has
+1 to 4 rows. Let M be the highest total tick cost of any frame in
+the group, in 68000 cycles at 8,021,247 Hz. Write the same byte V
+to every row in the group. Use 0 for a group without ticks and
+`min(255, 1 + floor(M / 1024))` otherwise. For V from 1 to 254,
+(V - 1) × 1,024 ≤ M < V × 1,024. Draw 2V lines at 512 cycles each.
+
+**1.13.3** Count 3,000 frames or the first pass plus one loop
+(4.5), whichever is longer. At 50 Hz use the PAL VBL interval of
+49,100 + 15,729 / 65,536 MFP cycles per frame. At other rates use
+2,457,600 divided by the rate in Hz. Count entry, PC-relative
+handler for the target and source (BINARIES.md 5.5) and return.
+If a row starts a source or selects a cut outside the file, zero
+the entire column.
+
 ---
 
 ## 2. The maps
@@ -631,7 +656,7 @@ for end after the writes (5.1).
 | 6 | 2 | Frame rate, 1 to 65,535 frames per second |
 | 8 | 1 | Effects used (below) |
 | 9 | 1 | Source count S, 0 to 127 |
-| 10 | 2 | Name offset (0 if empty). In version 16 bits 13 to 0 encode the offset, bit 15 enables sync and bit 14 enables length columns (1.12). |
+| 10 | 2 | Name offset (0 if empty). In version 16 bits 12 to 0 encode the offset, bit 15 enables sync, bit 14 enables length columns (1.12) and bit 13 enables the bar (1.13). |
 | 12 | 4 | Table offset, DTX3, DTX4 or DTX5 (3.3.3) |
 | 16 | 4 | Version ≥ 10. Transformation index O for bit 5, else 0 (3.4) |
 | 20 | 4 | Version ≥ 11. Cut index Q for bit 6, else 0 (3.5) |
@@ -655,7 +680,7 @@ for end after the writes (5.1).
 | 13 | `$000D` | 24 | Sync |
 | 14 | `$000E` | 24 | Even sync, read only |
 | 15 | `$000F` | 24 | Sync length above 1 |
-| 16 | `$0010` | 28 | Claim list (3.6) |
+| 16 | `$0010` | 28 | Claim list (3.6), optional bar (1.13) |
 
 **Effects used.** Set a bit when its condition applies. Clear it otherwise.
 
@@ -677,7 +702,7 @@ Bind this data-only file with its variant's DTX reader for playback
 
 **3.3.2** Remove characters below space, trim outer spaces, then
 truncate UTF-8 at a character boundary within 255 bytes. Write
-offset 0 for an empty name (version 16 uses bits 13 to 0 at 10).
+offset 0 for an empty name (version 16 uses bits 12 to 0 at 10).
 
 Read from the supplied offset even if different from I + 4S.
 Stop before the first zero or at EOF. Treat offset 0 or ≥ file
@@ -687,7 +712,8 @@ length as empty.
 1, 2.4 to 2.6). Require R ≥ 1, W = 1 and both R and RR divisible
 by unit k (1, 2 or 4, rule 6). RR is the repeat row or R for one
 pass. Require C = K, where K is 30 plus 4 per set effects bit
-among 5 and 6, plus 3 if length columns exist (1.12.2, 3.3.5).
+among 5 and 6, plus 3 for lengths (1.12.2) and 1 for the bar (1.13)
+when present.
 
 Read constant columns directly from the payload. Decode live
 columns in units of k.
@@ -706,11 +732,15 @@ literal copies and shared workspace in tools.md 4.2 to 4.7).
 | Columns C | P at k = 2 |
 |---|---|
 | 30 | 30 |
+| 31 | 32 |
 | 33 | 34 |
 | 34 | 34 |
+| 35 | 36 |
 | 37 | 38 |
 | 38 | 38 |
+| 39 | 40 |
 | 41 | 42 |
+| 42 | 42 |
 
 <a id="file-errors"></a>
 
@@ -794,7 +824,7 @@ excluding copy. A is the start, B the next start or F (exclusive).
 
 | Condition | Version |
 |---|---|
-| Claim list entry or claim at init (3.6) | 16 |
+| Claim list entry, claim at init (3.6) or bar (1.13) | 16 |
 | Sync length above 1 (1.12.2) | 15 |
 | A row syncs a voice or starts a sync target (1.12, 2.1) | 13 |
 | A row starts copy from frame (3.1.7) | 12 |
@@ -851,10 +881,12 @@ In version 16 set bit 15 of the word at offset 10 for frame syncs
 or starts on targets 25 to 27. If set, read coarse bit 5 every row.
 Otherwise that bit is reserved (8). Set bit 14 of the same word for
 lengths above 1. Use version 15 columns when set, version 13
-otherwise. Store the claim list offset at 24 and start the source
+otherwise. Set bit 13 for a bar after all other columns. Store the
+claim list offset at 24 even for an empty list. Start the source
 index at 28 (3.6).
 
-**Columns by feature.** Versions shown exclude copy, sync and claims.
+**Columns by feature.** Versions shown exclude copy, sync,
+claims and the optional final bar column.
 Copy does not change width. Append length columns only in version 15
 and in version 16 with bit 14 set.
 
@@ -1021,7 +1053,7 @@ The host passes a bound tune at init and calls at the frame rate
 bound flags independently of bound version (BINARIES.md 1.1 to 1.5).
 
 - Byte 8 bits 5, 6, 7 enable mappings, cuts, copy from frame.
-- Byte 10 bits 7, 6, 5 enable sync, length columns, claim list.
+- Byte 10 bits 7, 6, 5, 4 enable sync, lengths, claim list and bar.
 
 1. Require supported version and features (3.3.5), `YMXB` and image
    variant ≥ 3 (DTX3, DTX4 or DTX5). On failure report -1 and
@@ -1314,8 +1346,10 @@ throughout each tick and restore the register at stop (4.7,
 BINARIES.md 2).
 
 **5.1.2** In software mode the player may lower the interrupt level
-to 5 after step 2. Only higher-priority ticks may nest. Serve equal
-or lower priorities afterwards.
+to 5 after step 5. Only a higher-priority timer tick or frame may
+nest then. Serve equal or lower priorities afterwards. Lowering
+the level before step 4 could advance a new source installed by
+a nested frame instead of the source just read.
 
 ### 5.2 The timer at a tick
 

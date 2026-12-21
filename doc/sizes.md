@@ -119,8 +119,8 @@ Digidrums run thousands of ticks per second. Keep the handlers unchanged.
 | Plain | 1,354 |
 | Plain with two copies | 1,484 |
 | Deferred | 2,160 |
-| Lookup | 2,498 |
-| Lookup and deferred | 3,768 |
+| Lookup | 2,508 |
+| Lookup and deferred | 3,778 |
 
 ## The cores with the lookup
 
@@ -135,7 +135,7 @@ loops). The floor retains kind descriptors, `ymxr_kindof` and
 
 | Tune | Without block | With block |
 |---|---|---|
-| `cut.ymxr` | 7,298 | 10,008 |
+| `cut.ymxr` | 7,308 | 10,018 |
 
 ## The check
 

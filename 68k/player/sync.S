@@ -546,10 +546,10 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
 ; Six read sites, columns 0 to 5, the offsets of their displacement words
 ; at a3; then three of the sync lengths and their masks, the offsets after
 ; them: in a tune of version 15, bit 6 of byte 10 of the bound tune
-; (BINARIES.md 1.2), each its voice's column, the last three of the table,
-; and the mask 15; otherwise a move of the coarse column and a shift that
-; brings its bit 4 to bit 0, and the mask 1 (SPEC.md 1.12.2). d0 to d2,
-; d4, a1 and a5 clobbered.
+; (BINARIES.md 1.2), each its voice's column, the last three of the table
+; before the bar column where bit 4 marks one, and the mask 15; otherwise
+; a move of the coarse column and a shift that brings its bit 4 to bit 0,
+; and the mask 1 (SPEC.md 1.12.2). d0 to d2, d4, a1 and a5 clobbered.
 .sites:         moveq   #0,d1
                 moveq   #6-1,d2
 .site:          move.w  (a3)+,d4
@@ -559,7 +559,11 @@ ymxr_syncinit:  movem.l d0-d4/a1/a3/a5,-(sp)
                 dbra    d2,.site
                 move.w  DT_COLUMNS-DT_PAYLOAD(a0),d1
                 subq.w  #3,d1                   ; voice A's sync length column
-                moveq   #3-1,d2
+                movea.l WS_TUNE(a6),a5
+                btst    #4,TF_SYNC(a5)          ; before the bar column
+                beq.s   .lengths
+                subq.w  #1,d1
+.lengths:       moveq   #3-1,d2
 .lsite:         move.w  (a3)+,d4
                 movea.l WS_TUNE(a6),a5
                 btst    #6,TF_SYNC(a5)

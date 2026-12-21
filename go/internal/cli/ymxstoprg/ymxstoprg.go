@@ -4,6 +4,7 @@ package ymxstoprg
 
 import (
 	"os"
+	"slices"
 
 	"github.com/odipar/dtx/go/dtx"
 	"github.com/odipar/ymxs/go/tool"
@@ -38,7 +39,8 @@ func Run(plain dtx.Packer) {
 	said := report.Of(t.Reports())
 	multi := flags.Read(t, files)
 	file := flags.SndhWithPacker(t, multi, args, said, plain)
-	prg, err := sndh.ProgramPAL(file, rows, flags.AskedOf(t, args), pal)
+	prg, err := sndh.ProgramBands(file, rows, flags.AskedOf(t, args), pal,
+		slices.Contains(args, flags.Bar))
 	if err == nil {
 		prg, err = sndh.Filled(prg, file, flags.FillOfRing(t, args))
 	}

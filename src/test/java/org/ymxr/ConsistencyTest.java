@@ -616,7 +616,8 @@ final class ConsistencyTest {
             var change = Figures.row(perf, "YMXR against YMX", name);
             assertEquals("1/" + Math.round((double) old[0] / (old[0] - now[0])), change.get(0));
             long peak = Math.round(100.0 * (now[2] - old[2]) / old[2]);
-            assertEquals((peak > 0 ? "+" : "") + peak + "%", change.get(1));
+            assertEquals(change.get(1).endsWith(" cycles") ? (now[2] - old[2]) + " cycles"
+                    : (peak > 0 ? "+" : "") + peak + "%", change.get(1));
         }
         var run = Figures.row(perf, "Run", "Hatari");
         String script = read(Path.of("ym/cost.sh"));
@@ -661,9 +662,7 @@ final class ConsistencyTest {
      * against ym/cost.py's, the entry and the rte against the section on
      * the program's clock and the rig's ENTRY, the cycles of a tick's
      * colour against the player's COST_MARK and the colours against
-     * ym/cost.py's, and the tunes of the rig's check against its list. The
-     * rig's -onlybars reads the
-     * cycles the call computes the bar in.
+     * ym/cost.py's.
      */
     @Test
     void theRasterMonitorReadsTheFiguresItNames() throws IOException {
@@ -684,23 +683,18 @@ final class ConsistencyTest {
         }
         assertEquals(String.join(", ", colours), only("^TICKS = \\((.*)\\)", cost),
                 "the colours of the ticks in ym/cost.py");
-        String list = rig.substring(rig.indexOf("BAR_TUNES = ("), rig.indexOf("BAR_FRAMES = "));
-        Matcher name = Pattern.compile("\"[^\"]+\"(?:\\s+\"[^\"]+\")*").matcher(list);
-        int counted = 0;
-        while (name.find()) {
-            counted++;
-        }
-        assertEquals(counted, Figures.value(section, "Bar calculation", "`-onlybars`", 2));
     }
 
-    /** The colours of the four ticks over black, white and the monitor's
-     *  two colours: apart from one another, from the background and from the
-     *  two, so each band on the screen is one thing. */
+    /** The colours of the four ticks over black, white and the program's
+     *  two bands (68k/YMXR_prg.S): apart from one another, from the
+     *  background and from the two, so each band on the screen is one
+     *  thing. */
     @Test
     void theColoursOfTheTicksAreApart() throws IOException {
         String player = PlayerTest.source();
-        int work = Integer.parseInt(only("^PERF_FRAME\\s+equ\\s+\\$(\\w+)", player), 16);
-        int bar = Integer.parseInt(only("^PERF_BAR\\s+equ\\s+\\$(\\w+)", player), 16);
+        String stub = read(Path.of("68k/YMXR_prg.S"));
+        int work = Integer.parseInt(only("^BAND_PLAY\\s+equ\\s+\\$(\\w+)", stub), 16);
+        int bar = Integer.parseInt(only("^BAND_BAR\\s+equ\\s+\\$(\\w+)", stub), 16);
         for (int under : new int[] {0x000, 0x777, work, bar}) {
             Set<Integer> seen = new HashSet<>(List.of(under, work, bar));
             for (int effect = 0; effect < 4; effect++) {
@@ -1375,11 +1369,11 @@ final class ConsistencyTest {
             assertEquals(String.join(", ", rings(c).stream().map(ConsistencyTest::string).toList()),
                     Figures.row(tools, "Columns", "" + c).getFirst());
             assertEquals(Tune.ringOf(0, c, c, unit), rings(c).getFirst().intValue());
-            for (int width : List.of(c, c + 3)) {
+            for (int width : List.of(c, c + 1, c + 3, c + 4)) {
                 assertEquals(Tune.period(width, unit), Figures.value(spec, "Columns C", "" + width, 0));
             }
         }
-        for (int c : List.of(2, Columns.C, Columns.MAPPED, Columns.ALL, Columns.ALL + 3)) {
+        for (int c : List.of(2, Columns.C, Columns.MAPPED, Columns.ALL, Columns.ALL + 3, Columns.ALL + 4)) {
             assertEquals(Tune.reach(c), Figures.value(tools, "Live columns", c == 2 ? "2 or fewer" : "" + c, 0));
         }
     }

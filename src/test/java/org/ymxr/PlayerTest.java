@@ -254,17 +254,12 @@ final class PlayerTest {
                 {true, true}}) {
             fixed.add(Objects.requireNonNull(equates(one[0], one[1]).get("YMXR_FIXED")));
         }
-        Map<String, Integer> monitor = equates(false, false, true);
-        int more = Objects.requireNonNull(monitor.get("YMXR_FIXED")) - fixed.get(0);
-        int slot = Objects.requireNonNull(monitor.get("LOAD_BS"));
-        for (int one = 1; one < 4; one++) {
-            assertEquals(more + fixed.get(one),
+        for (int one = 0; one < 4; one++) {
+            assertEquals(fixed.get(one),
                     equates((one & 1) != 0, one > 1, true).get("YMXR_FIXED"),
                     "each workspace with the raster monitor in");
         }
-        int buffered = more + 2 * slot;
-        assertEquals(List.of(more, buffered, slot),
-                Figures.row(binaries, "Switches", "Monitor increment").stream().map(Integer::parseInt).toList());
+        assertEquals(List.of("0", "0", "0"), Figures.row(binaries, "Switches", "Monitor increment"));
         int index = 0;
         for (String name : List.of("Base", "Defer", "Map", "Defer and map")) {
             assertEquals(fixed.get(index++).longValue(), Figures.value(binaries, "Switches", name, 0));
@@ -313,11 +308,12 @@ final class PlayerTest {
         assertEquals(Prg.STUB_RING_AT, field(said, "Ring"));
         assertEquals(Prg.STUB_LENGTH_AT, field(said, "Frame length"));
         var bits = Figures.rows(binaries, "Stub flag");
-        assertEquals(5, bits.size());
+        assertEquals(6, bits.size());
         assertEquals(Prg.FLAG_VBL, 1 << field(bits, "VBL"));
         assertEquals(Prg.FLAG_PAL, 1 << field(bits, "PAL"));
         assertEquals(Prg.FLAG_FILL, 1 << field(bits, "Fill"));
         assertEquals(Prg.FLAG_TIMER_D, 1 << field(bits, "Timer D"));
+        assertEquals(Prg.FLAG_BANDS, 1 << field(bits, "Bands"));
     }
 
     @Test

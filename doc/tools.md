@@ -76,9 +76,9 @@ files or one file on standard input.
 
 | Command | Input | Output | Flags |
 |---|---|---|---|
-| `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `ymxs-to-ymxr`, `-rRR`, `-r` |
+| `ym-to-ymxr` | Dump | Tune (SPEC.md 3.3) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-rRR`, `-r` |
 | `ym-to-ymxs` | Dump | Single-tune structure | `-rRR`, `-r` |
-| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
+| `ymxs-to-ymxr` | Structures | Tune or multi (BINARIES.md 0) | `-kK`, `-periodQ`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT`, `-perf` |
 | `ymxs-to-sndh` | Structures | SNDH (BINARIES.md 3) | `ymxs-to-ymxr`, `ymxr-sndh` |
 | `ymxs-to-prg` | Structures | TOS program (BINARIES.md 4) | `ymxs-to-sndh`, `-rROWS`, `-pal`, `-fill[N]`, `-fillNf` |
 | `ymxr-check` | Dump, tune or named paths | Verdict per file | `ym-to-ymxr` |
@@ -86,8 +86,8 @@ files or one file on standard input.
 | `ymxr-layout` | Multi, bound tune, SNDH or program | Record (BINARIES.md 6) | - |
 | `ymxr-bind` | Tune | Bound tune (BINARIES.md 1) | `-lazy`, `-restore[G]` |
 | `ymxr-multi` | Named tunes | Multi | `-nNAME`, `-mN`, `-copies[S]`, `-dtx3`, `-dtx4`, `-dtx5`, `-capT` |
-| `ymxr-sndh` | Tunes or multis | SNDH | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
-| `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, plus `ymxr-sndh` for tunes and multis |
+| `ymxr-sndh` | Tunes or multis | SNDH | `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`, `-restore[G]`, `-vbl`, `-tc`, `-carried` |
+| `ymxr-prg` | SNDH, tunes or multis | TOS program | `-rROWS`, `-vbl`, `-tc`, `-pal`, `-fill[N]`, `-fillNf`, `-perf`, plus `ymxr-sndh` for tunes and multis |
 | `ymxs-check` | Structure | Original text (YMXS tools.md 6) | - |
 | `ymxs-merge` | Successive structures | Combined structure (YMXS tools.md 8) | - |
 | `ymxs-json-to-csv` | JSON | CSV (YMXS tools.md 7) | - |
@@ -231,6 +231,7 @@ sets. A signed 16-bit displacement must reach the last live column
 | 34 | 992 | 10 |
 | 38 | 885 | 11 |
 | 41 | 819 | 15 |
+| 42 | 799 | 16 with bar |
 
 **4.3 `-copies[S]`.** For each live column, keep the smaller encoding with
 or without literal stream copies. Any copies set payload flag bit 0 (DTX,
@@ -275,7 +276,10 @@ these fragments in order.
 Print one row per column in file order (SPEC.md 3.3.5). Use `R0` to
 `R13`, then `effect i` followed by `target`, `source`, `timer control`
 or `timer count` for i = 0 to 3. Optional groups use `effect i mapping`
-and `effect i cut`. For sync length labels see 19.5.
+and `effect i cut`. Both implementations label sync lengths
+`voice A sync length` through `voice C sync length` at 30 to 32,
+34 to 36 or 38 to 40 (SPEC.md 3.3.5). The final bar column is
+`the bar`.
 
 - Constant V, `%7d -> constant V` with R rows.
 - Live column, `%7d -> %6d bytes  (%5.1f%%)` with R, slot stream
@@ -523,12 +527,13 @@ rings together (4.7). Pack all tunes before reporting the first. Print the
 set heading after the last.
 
 **7.4 `ymxs-to-ymxr`.** Use the packing flags in section 2, including
-`-kK`, `-mN` and `-copies[S]`. One tune produces a tune file without a
+`-kK`, `-mN` and `-copies[S]`. Add `-perf` for the bar column in each
+tune (SPEC.md 1.13). One tune produces a tune file without a
 summary. For several tunes, write a multi file (BINARIES.md 0) in input
 order, using titles or `(untitled)`. Report `ymxs-to-ymxr: N tunes in a
 multi file, B bytes`. At 100 tunes or more, exit 1 (11.2).
 
-**7.5 `ymxs-to-sndh`.** Add `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`,
+**7.5 `ymxs-to-sndh`.** Add `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`,
 `-lean`, `-pcrel`, `-abs`, `-callbacks`, `-buffered`, `-lazy`,
 `-restore[G]` (4.8), `-vbl`, `-tc` and `-carried` (full core, 12.1) to
 7.4. Wrap the files from 7.3 in SNDH (12), one subtune per tune in input
@@ -545,7 +550,8 @@ Use report 7.3 without a summary. Exit 1 for errors in 12.2.
 
 **7.6 `ymxs-to-prg`.** Wrap the SNDH from 7.5 in the program of section
 13. Add `-rROWS` (default 0), `-pal` and the fill options `-fill[N]` and
-`-fillNf` (13.1). Exit 1 for errors in 13.2. Append `the program` to
+`-fillNf` (13.1). With `-perf` also display the bands (13.1).
+Exit 1 for errors in 13.2. Append `the program` to
 report 7.3 without a summary. Use `B bytes, until a key stops it` for ROWS
 0 or `B bytes, ROWS rows` otherwise.
 
@@ -741,7 +747,7 @@ names for multis. For named tune files use stored name or file stem
 
 | Switch | Effect |
 |---|---|
-| `-perf` | Include the raster monitor (performance.md). |
+| `-raster` | Mark each timer tick in colour without changing the clock (performance.md). |
 | `-lean` | Omit the interrupt-level drop and end-of-interrupt write at ticks. |
 | `-pcrel` | Read source rows relative to the program counter (BINARIES.md 5.5). |
 | `-abs` | Read rows at absolute addresses. |
@@ -765,11 +771,11 @@ All three writers accept the old `-link`. `-carried` overrides it.
   filled or fallback page and 255 extra. Use fallbacks for effects
   beyond reach (BINARIES.md 3.1, 5.6).
 
-**Clock.** Default to free Timer C, VBL for `-perf` or claimed C.
+**Clock.** Default to free Timer C, VBL for claimed C.
 Override with `-vbl` or `-tc`. Together they produce `-vbl and -tc
 name two clocks`, exit 2. For `-tc` with claimed C see 12.2.
 
-Multiple subtunes require 50 Hz throughout for `-vbl` or `-perf`.
+Multiple subtunes require 50 Hz throughout for `-vbl`.
 Other rates require free C. Mixed sets share a Timer C callback
 rate but retain subtune row rates (BINARIES.md 3.4).
 
@@ -791,7 +797,7 @@ prints the original text.
 | more than 99 | `N tune files: the '##' tag's two digits count at most 99 subtunes` |
 | subtune N fails to read | `subtune N: <message>` |
 | subtune N has a rate of 0 | `subtune N plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
-| a set has a non-50 Hz subtune and uses `-vbl`, uses `-perf` or claims Timer C, or a mixed-rate set has a rate above 400 Hz or exceeds the `FRMS` count | the line of BINARIES.md 3.3 |
+| a set has a non-50 Hz subtune and uses `-vbl` or claims Timer C, or a mixed-rate set has a rate above 400 Hz or exceeds the `FRMS` count | the line of BINARIES.md 3.3 |
 | the tag block exceeds a `bra.w` | `the tag block is B bytes, and a bra.w reaches 32767` |
 | Timer C is asked for and the claims byte of the set has it | `the set claims Timer C and the clock asked for is Timer C: the player's handler has that timer` |
 | the core's descriptor fails its check (12.3) | the line of 12.3 |
@@ -819,7 +825,7 @@ order. Use exactly one addressing mode.
 
 | Condition | Text |
 |---|---|
-| `-perf` | `-perf, the raster monitor in` |
+| `-raster` | `-raster, the raster monitor in` |
 | `-lean` | `-lean, ticks that neither drop the interrupt level nor write an end of interrupt` |
 | PC-relative | `ticks that read a row through the program counter` |
 | Explicit absolute | `-abs, ticks that read a row through an absolute address` |
@@ -933,9 +939,9 @@ timer unless FLAG includes `c`, then D. Choose at most one clock flag.
 |---|---|
 | `-tc` | Timer C, which must be free |
 | Rate other than 50 Hz | Frame timer |
-| `-vbl` or the set claims both C and D | VBL only |
+| `-perf`, `-vbl` or the set claims both C and D | VBL only |
 | `-pal` | Depends on the display |
-| Set claims C, except with both `-perf` and a `!V` tag | Depends on the display |
+| Set claims C | Depends on the display |
 | `!V` tag | VBL only |
 | Otherwise | Timer C |
 
@@ -944,6 +950,12 @@ timer (BINARIES.md 4.3, 4.7). On incompatible displays, VBL-only
 programs print `This tune needs a 50 Hz colour display` and exit on
 a key press. Conflicting flags produce `X and Y name two clocks`,
 exit 2. Report the first two in `-vbl`, `-tc`, `-pal` order.
+
+**Display.** `-perf` requires 50 Hz colour and the default clock
+or `-vbl`. Red shows play. Yellow shows the predicted tick cost
+from the bar column (BINARIES.md 4.12). Without that column the
+yellow band has zero height. Use `ymxs-to-prg -perf` to include
+both the column and the display.
 
 **Buffer.** Any `-fill` form selects `-buffered` for tunes and multis
 and requires an already buffered SNDH otherwise. Advance fills the
@@ -957,7 +969,8 @@ size (BINARIES.md 2.12).
 | `-fillNf` | N frames ahead, N + 1 slots of S bytes |
 
 Set flag bit 3 and ring size at offset 30. Reserve ring bytes plus
-2 in BSS. Write each subtune's G in data (BINARIES.md 4.11).
+2 in BSS. With `-perf` add floor(ring bytes / 32) + 1 bytes for
+bar values. Write each subtune's G in data (BINARIES.md 4.11).
 For single rates write MFP cycles per timer frame at 34 (4.10).
 
 An invalid size F produces exit 2. For `-fillNf`, replace `bytes` with
@@ -989,8 +1002,8 @@ subtune falls outside BINARIES.md 1.2.
 errors](BINARIES.md#program-errors) or
 [ring errors](BINARIES.md#ring-errors). Follow BINARIES.md 4.5
 and 4.11 for messages and order. Check `rows` (0 to 4,294,967,295),
-every subtune rate and `FLAG` (13.1). With `-tc` skip the raster
-monitor's `!V` rate check.
+every subtune rate and `FLAG` (13.1). For `-perf` reject any non-50 Hz
+subtune and either `-tc` or `-pal` (BINARIES.md 4.5).
 
 **13.3 Report.** The first line is `the SNDH file: B bytes, N subtunes
 at H Hz, FLAG <letters>`. For mixed rates, `Timer C callbacks at H Hz`
@@ -1016,7 +1029,8 @@ T is the field at 28 and K is T divided by the rate (BINARIES.md 4.10).
 - For bit 2, prefix the timer description with `the VBL on a 50 Hz
   colour display, otherwise `.
 - For bit 1, use `the VBL on a 50 Hz colour display alone, ` followed
-  by `asked for`, `the file's clock tag` or `the set claims Timers C and D`.
+  by `-perf`, `asked for`, `the file's clock tag` or `the set claims
+  Timers C and D`, in that order of precedence.
 
 The frame length is `L MFP cycles` for a timer (L at 34),
 `49,100.24 MFP cycles` for the VBL or `49,100.24 MFP cycles from the
@@ -1104,7 +1118,7 @@ error as `ym/play.sh: TUNE.SND and TUNE.PRG are under <dir>`.
 | Options | Destination |
 |---|---|
 | `-kK`, `-mN`, `-rRR`, `-r`, `-copies[S]` | `ym-to-ymxr` for dumps only. For sets also pass `-mN` to `ymxr-multi` and pass `-copies[S]` only there. |
-| `-tTITLE`, `-cCOMPOSER`, `-perf`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem. |
+| `-tTITLE`, `-cCOMPOSER`, `-raster`, `-lean`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh`. Default title is the first file stem. |
 | `-vN` | Stop after N frames. Parse `-vbl` first. |
 | `-silent` | Every tool |
 | `-h` | Print script header and exit 0. Missing input prints it and exits 2. |
@@ -1123,8 +1137,8 @@ Hatari as in 16.1. A second input reports `<a> and <b> both name a
 structure; a multi's tunes are its subtunes`, exit 2.
 
 The script handles `-rROWS`, `-vN`, `-silent` and `-h`. Forward `-kK`,
-`-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-perf`, `-lean`,
-`-pcrel`, `-abs`, `-vbl`, `-tc` and `-carried`. Parse `-vbl` before
+`-mN`, `-copies[S]`, `-tTITLE`, `-cCOMPOSER`, `-perf`, `-raster`,
+`-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc` and `-carried`. Parse `-vbl` before
 `-vN`.
 
 **16.3 `ym/hatari.sh WORK [VBLS] [out.wav]`** runs `WORK/TUNE.PRG`
@@ -1142,7 +1156,8 @@ For VBLS add `--run-vbls VBLS`. For WAV output also add
 
 **16.4 `ym/cost.sh [-lean] [-silent] tune.ymxr [more ...]`** reports
 one play cost per tune via `ym/cost.py` (performance.md). Build an
-SNDH with `-perf` and optional `-lean`, then a program. Trace background
+SNDH with `-raster` and optional `-lean`, then wrap it with
+`ymxr-prg -perf`. Trace background
 colour writes in Hatari for `VBLS` frames (default 1,500), both drives
 off. Unknown option prints `ym/cost.sh does not read <option>`, exit 2.
 
@@ -1171,7 +1186,7 @@ error. Use `-rowsN` for program length because `-rRR` sets repeat.
 | `-mN` | `ym-to-ymxr` and `ymxr-multi` (4.2, 11.1) |
 | `-copies[S]` | `ymxr-multi`, which packs each table again through the set's ring (4.3, 4.7) |
 | `-nNAME`, the i-th naming the i-th dump | `ymxr-multi` (11.1) |
-| `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-perf`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh` (12) |
+| `-tTITLE`, `-cCOMPOSER`, `-wWRITER`, `-raster`, `-lean`, `-pcrel`, `-abs`, `-vbl`, `-tc`, `-carried` | `ymxr-sndh` (12) |
 | `-rowsN`, the rows the program plays | `ymxr-prg` as `-rN` (13.1) |
 | `-silent` | every tool (3.3) |
 
@@ -1236,6 +1251,7 @@ exact sizes and frame, tick and page counts.
 | `-split` | Advance, buffered and plain play without ticks on `-advance` inputs or named files, up to 3,000 frames each. Report means, peaks, combined overhead and exceptions. Enforce [limits](performance.md#a-buffered-core) per published build (default `plain`, including `-periodQ` in `YMXR_FLAGS`). With `-near` include peak and mean play on frames starting with a test. |
 | `-mixed-clock` | 50/60 Hz at 300 callbacks/s through SNDH entries and Hatari program. Check rates, switches and row limit. |
 | `-clock` | [Timer C profile](#program-clocks) |
+| `-sfx` | [Voice A in the next buffered frame](#sound-effects) |
 | `-cost` | [Raster monitor](#raster-monitor-measurements) |
 | `-xpatch` | Build `68k/test/st` with `build.py`. Two cycle-exact Hatari runs (8 MHz ST, `TOS` image) create then append `XPATCH.TXT` in one directory. Compare console and file, then cases, levels, N, O, X and example lines with `68k/test/st/README.md`. |
 | `-perf` | Raster build versus model |
@@ -1290,7 +1306,7 @@ play the requested tunes after the checks.
 `cores`, `sets`, `switches`, `unplaced`, `deferred`, `cutting`, `copying`,
 `mapped`, `fallbacks`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`,
 `halves`, `voices`, `widekept`, `envelope`, `wholebyte`, `outofreach`,
-`sizes`, `claims`, `bars`, `program`, `tunes`.
+`sizes`, `claims`, `program`, `tunes`.
 
 - `-onlysizes` compares `ym/test` calls and ticks on default and
   [patched players](sizes.md#one-copy-of-steps-6-and-7).
@@ -1301,9 +1317,6 @@ play the requested tunes after the checks.
 - `claims` binds seven kit tunes (`-lazy -restore2`) with and without
   lookup, other flags fixed. Check DTX cycles for call ends, claims,
   restores, level 7 windows and masks against performance.md.
-- `bars` checks 18 monitor tunes up to 400 frames each. Compare
-  handler cost words with DTX tick cycles, yellow bars with frame
-  tick load and calculation costs with performance.md.
 - `program` emulates complete multi-subtune `ymxs-to-prg` output
   including TOS, VBL, Timer C and keys. Check `-rROWS` across 50
   and 60 Hz switches, tag prefixes in names, digit timeout at 50,
@@ -1427,9 +1440,27 @@ except for patched longs, then the embedded player with standalone
 assembly. Check deferred starts, mappings and cuts first on their
 tune-specific players. Compare `-corpus` and `-generated` likewise.
 
+### Sound effects
+
+`-sfx` compares two buffered players without ticks, one with
+[the voice A example](../68k/examples/sfx.S). Use `-advance` tunes
+or named files for the `-split` frame count. Skip tunes with A
+writes outside the register block, including sync.
+
+Start effects at intervals. Occasionally omit advance until the
+ring empties, with busy set on the first empty play. Compare
+after each call. Only R0, R1, R8 and A's R7 bits may differ during
+the effect. Restore all four on the next frame. Write each at most
+once per call. Other chip and MFP writes must match. The example
+writes neither device. Check slot equates against the core. Report
+pre-play cycles when idle, during the effect and on restoration.
+
 ### Raster monitor measurements
 
-`-cost` runs `ym/cost.sh` against performance.md.
+`-cost` checks `ym/cost.sh` (`ymxr-prg -perf` on a `-raster` core)
+against performance.md. On `Synergy Credits` compare the average
+SNDH entry overhead from Hatari's profiler with the documented
+subtraction in `ym/cost.py` to within one cycle.
 
 - **Monitor.** For `Synergy Credits` and `Turrican - world 4-3` use
   the YMX comparison VBL and initial call counts. Match YMXR mean,
@@ -1547,7 +1578,9 @@ prints the figures in experiments.md. `JOBS` sets concurrency,
 flag.
 
 **18.2 `ym/cost.py trace.txt`** reports each play call's span from
-Hatari background writes (`-perf`, `--trace video_color`, performance.md).
+Hatari background writes (`--trace video_color`) for `ymxr-prg -perf`
+with `-raster`. Count from red to yellow, subtracting tick bands and
+SNDH entry overhead (performance.md).
 
 **18.3 `ym/halves.py trace.txt`** reads `psg_write,video_vbl`. For each
 written volume register report square wave edges, median half-period
@@ -1652,7 +1685,7 @@ on the path or a Java build.
   `ymxs-to-ymxr`, `ymxr-bind`, `ymxr-sndh`, `ymxr-prg`,
   `ymxr-trace -r200` and `ymxr-check`.
 - Flag cases include `-k1`, `-m480`, `-r`, `-r100`, `-copies`,
-  `-k1 -m1129 -copies`, `-tOne -cTwo -perf`, `-lean` and `-r2000`.
+  `-k1 -m1129 -copies`, `-tOne -cTwo -raster`, `-lean` and `-r2000`.
 - Check two tune files through `ymxr-multi`, `ymxr-sndh` and `ymxr-prg`.
 
 **19.5 Where the trees differ.**
@@ -1665,13 +1698,7 @@ on the path or a Java build.
 | `ymxr-check` with a flag the converter rejects | the verdict `the converter fails on it: not a flag of the tool: X` (8.4) | the verdict `not a flag of the tool: X` |
 | `ymxr-check` on an LHA archive that fails to unpack | `the archive does not unpack: <message>`, counted as a dump | `neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file`, uncounted |
 | `ymxr-check` on several files | read in parallel | read in order |
-| Packing report, sync length columns 38 to 40 | `voice A sync length` through `voice C sync length` | `effect 4 cut` through `effect 6 cut` |
 | the ring of `-mN` | `Math.round` of a float | a float64 plus 0.5, equal for N of 0 upward |
-
-In both trees the packing report labels sync lengths at 30 to 32 as
-mappings 0 to 2. At 34 to 36 it labels them as cuts 0 to 2 with
-mappings or cuts 4 to 6 without mappings. Use the column layout in
-SPEC.md 3.3.5 to identify lengths.
 
 **19.6 Full suite.** `bin/suite [maven argument ...]` runs locally.
 Use the `pom.xml` dependency releases (19.2). Other DTX packers may

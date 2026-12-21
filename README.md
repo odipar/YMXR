@@ -40,6 +40,11 @@ ymxs-to-prg hydrophobic.ymxs loop.ymxs > SET.PRG
 Run `SET.PRG`. The original plays first, then `Sealant loop` repeats.
 Press 1 or 2 to switch between them, or use the arrow keys.
 
+To see how much of each frame the music uses, add `-perf` to
+`ymxs-to-prg` on a 50 Hz colour display. Add `-raster` to see
+individual timer ticks.
+[Read the bands](doc/performance.md#the-raster-monitor).
+
 [edit]: https://github.com/odipar/YMXS#edit-loop
 
 <a id="game-player"></a>

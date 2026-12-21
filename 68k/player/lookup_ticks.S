@@ -32,7 +32,6 @@
 
 ; The general and the counted lookup instance of one column.
                 .macro  TICKL   name,counted,page,halt,eoi,eoir,ctrl,keep,ier,bit,colour,inst
-                COST    COST_ROW+COST_ABS+COST_KEY+(\counted*COST_CNT)
 \name:
                 MARK    \colour
 \{name}_row:    move.b  #8,YM_SELECT.w          ; +3: the target register
@@ -43,14 +42,14 @@
                 .else
                 bmi.s   \{name}_last
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
 \{name}_step:
                 .if     YMXR_PCREL
                 addq.w  #1,($12345678).l        ; +2: the place, stepped
                 .else
                 addq.l  #1,($12345678).l
+                .endif
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
@@ -75,7 +74,6 @@
 ; transformation; all other columns follow TICKW unchanged (SPEC.md
 ; 1.10.1).
                 .macro  TICKWL  name,columns,counted,look,page,halt,eoi,eoir,ctrl,keep,ier,bit,colour,inst
-                COST    COST_ROW+((\columns-1)*COST_COL)+(\columns*COST_ABS)+COST_KEY+(\counted*COST_CNT)
 \name:
                 MARK    \colour
 \{name}_sel1:   move.b  #8,YM_SELECT.w          ; +3: the first register
@@ -104,9 +102,6 @@
                 .else
                 bmi.s   \{name}_last
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
                 .if     YMXR_PCREL
 \{name}_step1:  addq.w  #1,($12345678).l
 \{name}_step2:  addq.w  #1,($12345678).l
@@ -119,6 +114,9 @@
                 .if     \columns=3
 \{name}_step3:  addq.l  #1,($12345678).l
                 .endif
+                .endif
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
@@ -155,7 +153,7 @@
 ; it, has its displacement word on \page modulo 256, so the page byte
 ; selects a page and the key indexes it.
                 .macro  LPAD    key,page
-                ds.b    (\page-(*+COSTW+\key))&255
+                ds.b    (\page-(*+\key))&255
                 .endm
 
 ; Link the instances of a lookup kind the player has at init, in bank d6,
@@ -387,7 +385,7 @@ LOOK_KINDS      equ     10
 ; 128 bytes (TICKWL). With the deferred start in a buffered core, the
 ; loop's path ends in a bra.w to the pass tail (ticks.S, PASSEND) in
 ; place of an end of interrupt and an rte.
-LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(20*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)))
+LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)))
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2
                 .else

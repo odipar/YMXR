@@ -1,7 +1,9 @@
 # Binary sources
 
 Match [binaries](files) to [records](records) by name. Commands identify
-tool versions where layouts differ.
+tool versions where layouts differ. The `perf.snd` command uses
+the old monitor. For new files use `-raster -vbl` for coloured ticks
+and a VBL clock. See [display options](../tools.md#13-ymxr-prg).
 
 | File | Command | Input | Bytes | SHA256 prefix | Coverage |
 |---|---|---|---|---|---|

@@ -41,9 +41,9 @@ quadrupling the period more than doubled the peak.
 For memory limits, compare [DTX4](dtx4.md), [DTX5](dtx5.md) and
 [linked player sizes](sizes.md).
 
-**How do I read the raster monitor?** Red shows the play call. Yellow
-estimates tick time in the coming frame. Use the VBL clock and the
-[scanline cost](#reading-the-bar) to convert height to cycles.
+**How much of a frame does the music use?** `ymxs-to-prg -perf`
+shows play in red and estimated tick time in yellow. Add `-raster`
+to [see individual ticks](#reading-the-bar).
 
 ## Appendix - measurements
 
@@ -216,68 +216,56 @@ bytes raised tune size from 13,720 to 19,340 bytes and cut state from
 
 ## The raster monitor
 
-Build with `rmac -dYMXR_PERF=1` (`68k/YMXR.S`) or `bin/ymxr-sndh -perf`.
-Default binaries are unchanged.
+Use `ymxr-sndh -raster` or assemble `68k/YMXR.S` with
+`rmac -dYMXR_PERF=1`. The clock stays the same. Each tick handler
+XORs the background at entry and again before end of interrupt.
+Nested colours combine. The four remain distinct over black,
+white and the red and yellow bands.
 
-| Display | Meaning |
-|---|---|
-| Red band | Play call |
-| Yellow bar | Estimated ticks in the coming frame |
-| Both together | Frame load |
-| Overlapping tick colours | Nested ticks |
-
-Handlers XOR their colour at entry and again before end of interrupt
-to restore the background.
-
-| Effect | On black | On a white desktop |
-|---|---|---|
-| 0 | Green | Purple |
-| 1 | Blue | Orange |
-| 2 | Magenta | Green |
-| 3 | White | Black |
+| Effect | Timer | On black | On white |
+|---|---|---|---|
+| 0 | A | Dark green | Pink |
+| 1 | D | Pink | Dark green |
+| 2 | B | Orange | Blue |
+| 3 | C | White | Black |
 
 ### Reading the bar
 
-After advance, rates, rows left and [ST
-cycles](#the-cycles-of-a-tick-on-the-st) determine the bar. Include entry
-and `rte` but exclude the colour change.
+Use `-perf` with a YMXS converter to store tick costs in the tune.
+For each four-row group the writer estimates the highest total
+tick cost in a frame, including entry and return but excluding
+colour changes ([bar encoding](SPEC.md#113-the-bar)).
+
+With `ymxr-prg -perf` or `ymxs-to-prg -perf` the 50 Hz colour VBL
+reads the estimate. At the first visible line the HBL handler
+sets red, calls play and sets yellow. Yellow lasts two scanlines
+per unit of 1,024 cycles, zero lines without a bar column.
+Ticks can occur anywhere in the frame (BINARIES.md 4.12).
 
 | ST cycles | Scanline | Entry | `rte` | Colour per tick |
 |---|---|---|---|---|
 | Raster monitor | 512 | 44 | 20 | 40 |
 
-| Bar calculation | No timer | Peak | Tunes |
-|---|---|---|---|
-| `-onlybars` | 404 | 4,134 | 18 |
-
-To compensate for ticks during the bar, shorten it by the estimated
-CPU share. For S turns of 32 cycles at 50 Hz use S / 4,096. Scale by
-50/R at rate R. At a tenth of a frame the error is at most 3% of the bar.
-
-- Count play-once sources from row 0 even after a later start.
-- Count through the last row despite early markers.
-- Use the previous rate throughout a deferred switch frame.
-
-Except for deferred switches, allow one tick per effect plus the fixed
-error below. The CPU share error is separate.
-
-| Error bound | Fixed cycles | Share at 50 Hz |
-|---|---|---|
-| Bar estimate | 72 | 22% |
-
 ### Measuring from the VBL
 
-Use the tune rate and VBL tag (`-perf` or `-vbl`, BINARIES.md 3.2). Timer
-C can interrupt a tick after its level drops (SPEC.md 5). Waiting for
-display then delays ticks and changes sound.
+`ym/cost.sh` builds a `-raster` core and a `-perf` program, then traces
+background writes under cycle-exact Hatari. From red to yellow,
+`ym/cost.py` subtracts overlapping tick bands and the average SNDH
+entry cost. The result covers the first instruction of play through
+`rts`. Tick entry and return outside the coloured tick band count
+where they occur. The display delays writes until the first visible
+line compared with plain VBL playback.
 
-A bounded wait before red avoids the top border. It shifts writes but is
-excluded from counts. Wait and bar use 4 and 8 cycle instructions,
-delaying ticks by at most 8 cycles.
+| Overhead | Mean cycles | Profiler tolerance (cycles) |
+|---|---:|---:|
+| SNDH entry | 487 | 1 |
 
-`ym/cost.sh` builds and traces Hatari background writes. `ym/cost.py`
-counts until restoration, subtracting ticks inside red. Entry and return
-count in the intervals where they occur.
+The overhead includes the stub's `jsr`, the branch at SNDH offset 8,
+register saves, workspace lookup and call to play.
+See the [earlier monitor][previous]
+for the runtime estimate, overhead and error bounds.
+
+[previous]: https://github.com/odipar/YMXR/blob/b07631381936431f7d8635854b710d33fd0c67bc/doc/performance.md#the-raster-monitor
 
 YMX and YMXR write before decoding.
 
@@ -315,12 +303,13 @@ VBL runs the handler once per frame at 50 Hz with the frame procedure
 
 ## Against YMX
 
-Cycle-exact Hatari palette traces cover identical dumps. YMXR 0.40.0 used
-`ym/cost.sh`, TOS 2.06 and Hatari 2.6.1.
+Cycle-exact Hatari palette traces cover identical dumps. YMX 0.10.1
+measured from after the first test to yellow. YMXR spans the full
+play routine (`ym/cost.sh`, TOS 2.06, Hatari 2.6.1).
 
 | Run | VBLs | YMX calls | YMXR calls |
 |---|---|---|---|
-| Hatari | 2300 | 2,019 | 2,040 |
+| Hatari | 2300 | 2,019 | 2,039 |
 
 OS and Hatari builds shift tick entry and `rte` across call boundaries.
 
@@ -331,17 +320,17 @@ OS and Hatari builds shift tick entry and `rte` across call boundaries.
 | tune | player | on average | the 99th call in a hundred | at most |
 |---|---|---|---|---|
 | Synergy Credits | YMX 0.10.1 | 2330 | 3680 | 4716 |
-| Synergy Credits | YMXR | 1966 | 3592 | 4572 |
+| Synergy Credits | YMXR | 2033 | 3689 | 4713 |
 | Turrican - world 4-3 | YMX 0.10.1 | 1897 | 3360 | 4284 |
-| Turrican - world 4-3 | YMXR | 1585 | 3608 | 4572 |
+| Turrican - world 4-3 | YMXR | 1649 | 3665 | 4629 |
 
 The rig counts full tunes without waits. The unit 2 Hatari run includes
 shifter waits and stops before the Synergy Credits peak.
 
 | YMXR against YMX | Mean saving | Peak change |
 |---|---|---|
-| Turrican - world 4-3 | 1/6 | +7% |
-| Synergy Credits | 1/6 | -3% |
+| Turrican - world 4-3 | 1/8 | +8% |
+| Synergy Credits | 1/8 | -3 cycles |
 
 On Turrican - world 4-3, YMX writes fourteen registers (`movep` each).
 YMXR tests columns, writes set registers and reads effects.
@@ -368,7 +357,7 @@ At unit 2, YMX duplicates a frame and YMXR inserts an unset row (SPEC.md
 
 | Synergy Credits | Unit 2 peak frame, full tune | Units per refill at unit 1 | Unit 1 peak, Hatari |
 |---|---|---|---|
-| YMXR | 5,347 | 30 | 5,600 |
+| YMXR | 5,347 | 30 | 5,749 |
 
 Unconditional writes would require revising 1.1 to 1.7 and redefining five
 bits against R6.2. YMXR forms a select only on writes.
@@ -445,23 +434,28 @@ matched, including both registers driven by timers. Across registers,
 lengthens one half-wave and shortens the next. `ym/writes.py` reports
 a one-write difference.
 
-**Nesting.** For one effect, two nops replace the 16-cycle level drop,
-saving 8 per write tick. Marker paths are unchanged.
+**Nesting.** Finish the source step before lowering the interrupt
+level (SPEC.md 5.1.2). For one effect, two nops replace the 16-cycle
+level drop, saving 8 per write tick. Marker paths are unchanged.
 
-**Buffered deferred starts.** `PASSEND` (68k/player/ticks.S) lowers
-the level between chip writes and the increment, before end of
-interrupt. One effect uses nops. The in-service bit blocks this timer
-and lower ones.
+**Buffered deferred starts.** At pass end `PASSEND` in
+`68k/player/ticks.S` lowers the level after chip writes and the
+pass increment, before end of interrupt. A nested frame reads
+the updated count when arming a start. The in-service bit blocks
+this timer and lower priorities. One effect uses nops.
 
 Arming reads only the effect's pass count. Deferred tunes count
-passes for all effects in carried cores. Linked cores count only
-those with deferred starts (LINKER.md). Otherwise init inserts
-`bra.s` to skip the drop and increment, including square and copy
-from frame increments.
+all effects in carried cores. Linked cores count only effects
+with deferred starts (LINKER.md). On counted paths init installs
+the add and level drop. Two nops replace the one-row handler's
+drop because every tick reaches the pass end. For other effects
+init branches over the add and drop, including the square and
+copy increments.
 
 | Extra cycles over unbuffered | Skip count | Count passes |
 |---|---|---|
 | Pass end | 20 | 46 |
+| One-row source | 20 | 38 |
 | Halt | 10 | 36 |
 | Square row 1 | 10 | 28 |
 | Copy from frame | 10 | 20 |
@@ -807,8 +801,8 @@ Instance sizes below compare the two-column handlers.
 
 | Build (bytes) | Counted | Marked | Player | All counted instances |
 |---|---|---|---|---|
-| PC-relative | 102 | 94 | 14,356 | 1,224 |
-| Absolute | 110 | 102 | 14,014 | 1,320 |
+| PC-relative | 102 | 94 | 14,370 | 1,224 |
+| Absolute | 110 | 102 | 14,028 | 1,320 |
 
 ## A tick of a target of a sync
 
@@ -898,7 +892,8 @@ interrupt on all five.
 PC-relative addressing saves 12 cycles per column on steps and loops
 (including counted) and 4 on stops. At 6,000 ticks per second a one-column
 digidrum saves 1,440 cycles per frame. Two or three columns double or
-triple the saving. The absolute raster bar adds 12 per column.
+triple the saving. Absolute reads cost 12 more cycles per column than the
+PC-relative bar estimate.
 
 Absolute starts skip a dozen displacement instructions at level 7,
 reducing tick delay.
@@ -1044,10 +1039,10 @@ write-back.
 
 | Player bytes | PC-relative | Absolute |
 |---|---|---|
-| Plain | 14,356 | 14,014 |
-| Deferred | 19,318 | 19,156 |
-| Lookup | 33,522 | 32,970 |
-| Lookup and deferred | 46,520 | 45,958 |
+| Plain | 14,370 | 14,028 |
+| Deferred | 19,332 | 19,170 |
+| Lookup | 33,546 | 32,994 |
+| Lookup and deferred | 46,544 | 45,982 |
 
 | PC-relative handler bytes | With stub | Without stub |
 |---|---|---|
@@ -1158,10 +1153,10 @@ All calls fit after exclusions. Wide cuts use two or three columns.
 |---|---|---|
 | PC-relative in 0.15.0 | 21,966 | 35,908 |
 | Absolute in 0.15.0 | 23,256 | 37,954 |
-| PC-relative growth | 11,556 | 10,612 |
+| PC-relative growth | 11,580 | 10,636 |
 | Cuts | 3,264 | 3,740 |
 | Copy from frame | 2,816 | 2,926 |
-| Sync and handlers | 5,506 | 5,804 |
+| Sync and handlers | 5,520 | 5,818 |
 | Claim list | 1,460 | 1,532 |
 
 | Cut code | Routines | Frame code per effect |

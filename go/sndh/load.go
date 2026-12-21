@@ -134,6 +134,54 @@ func (l *load) cost(fx *plainEffect, mapped bool) int {
 	return cost
 }
 
+// LoadVBLRate is the rate whose frame is the PAL VBL's, which a program
+// plays a tune at that rate from (VBLLength).
+const LoadVBLRate = 50
+
+// LoadBar is the bar column of tune (SPEC.md 1.13): for each group of
+// ymxr.BarRows rows from a row that divides by it, the most cycles of the
+// ticks of a frame of those rows on the core with the row read through the
+// program counter, as a value V that a host draws as 2V lines of 512
+// cycles: 0 where those frames run no tick, and otherwise 1 and the cycles
+// over 1,024, at most 255. The model plays 3,000 frames, or the first pass
+// and one pass of the loop where those are more, a frame of a 50 Hz tune
+// the PAL VBL's, and leaves every value 0 where a row starts a source or
+// selects a cut the file does not have.
+func LoadBar(tune ymxr.File) []byte {
+	rows := tune.Table.Rows()
+	most := make([]int64, rows)
+	if s, ok := songOf(tune); ok {
+		length := LengthOf(tune.FrameRate)
+		if tune.FrameRate == LoadVBLRate {
+			length = VBLLength
+		}
+		l := newLoad(tune, s, length, corePcrel)
+		for f := 0; f < TickedFramesOf(tune); f++ {
+			row, ended := l.row, l.ended
+			ticks := l.next()
+			if !ended && row >= 0 && row < rows {
+				most[row] = max(most[row], ticks)
+			}
+		}
+	}
+	bar := make([]byte, rows)
+	for first := 0; first < rows; first += ymxr.BarRows {
+		end := min(rows, first+ymxr.BarRows)
+		var peak int64
+		for r := first; r < end; r++ {
+			peak = max(peak, most[r])
+		}
+		value := int64(0)
+		if peak != 0 {
+			value = min(255, 1+peak>>ymxr.BarShift)
+		}
+		for r := first; r < end; r++ {
+			bar[r] = byte(value)
+		}
+	}
+	return bar
+}
+
 // LoadCycles is the cycles of an 8 MHz ST in a frame of length, in
 // 1 / 65,536 of an MFP cycle.
 func LoadCycles(length int64) int64 {

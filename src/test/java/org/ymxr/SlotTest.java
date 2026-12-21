@@ -86,7 +86,7 @@ class SlotTest {
 
     /**
      * The figures of S of each buffered core are the core's: its equates
-     * {@code SB_FRAME}, {@code SB_END}, {@code LOAD_BS}, {@code SB_SYNC},
+     * {@code SB_FRAME}, {@code SB_END}, {@code SB_SYNC},
      * {@code SB_CLAIMS}, {@code FX_COPY} and {@code FX_NEAR}, and the 16 words at
      * {@code ymxr_sbe}, read from a listing of each of the thirty-two
      * buffered cores. The sources are those under 68k, or under the folder
@@ -114,13 +114,8 @@ class SlotTest {
                 words[i] = Tune.getWord(code, sbe + 2 * i);
             }
             assertArrayEquals(Sndh.longest(flags), words, binary.name() + ": ymxr_sbe");
-            int monitor = equate(symbols, "LOAD_BS", binary);
-            assertEquals((flags & Sndh.CORE_MONITOR) != 0 ? Sndh.SLOT_MONITOR : 0, monitor,
-                    binary.name());
-            assertEquals(Sndh.SLOT_FRAME + monitor, equate(symbols, "SB_FRAME", binary),
-                    binary.name());
-            assertEquals(Sndh.SLOT_END + monitor, equate(symbols, "SB_END", binary),
-                    binary.name());
+            assertEquals(Sndh.SLOT_FRAME, equate(symbols, "SB_FRAME", binary), binary.name());
+            assertEquals(Sndh.SLOT_END, equate(symbols, "SB_END", binary), binary.name());
             assertEquals(Sndh.SLOT_SYNC, equate(symbols, "SB_SYNC", binary), binary.name());
             assertEquals(Sndh.SLOT_CLAIMS, equate(symbols, "SB_CLAIMS", binary), binary.name());
             assertEquals((flags & Sndh.CORE_MAP) != 0 ? Sndh.SLOT_COPY : 0,
@@ -153,10 +148,6 @@ class SlotTest {
         assertEquals(Sndh.SLOT_COPY, Figures.value(text, "Slot component", "Copy from frame", 0));
         assertEquals(Sndh.SLOT_NEAR, Figures.value(text, "Slot component", "Near event", 0));
         assertEquals(Sndh.SLOT_END, Figures.value(text, "Slot component", "End", 0));
-        assertEquals(Sndh.SLOT_MONITOR, Figures.value(text, "Slot component", "Raster monitor", 0));
-        assertEquals(38, Figures.value(text, "Monitor field", "Frame ticks", 0));
-        assertEquals(Sndh.SLOT_MONITOR, Figures.value(text, "Monitor field", "Frame ticks", 1));
-        assertEquals(38 + Sndh.SLOT_MONITOR, Figures.value(text, "Monitor field", "Code", 0));
         int at = text.indexOf("\n| i | without the lookup |");
         assertTrue(at >= 0, "BINARIES.md 2.12 has the table of the longest path");
         String[] lines = text.substring(at + 1).split("\n");

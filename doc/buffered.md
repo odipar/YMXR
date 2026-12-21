@@ -182,22 +182,29 @@ frame of latency between preparation and chip writes.
 
 ## The register block of the next frame
 
-To override a voice for a sound effect, edit the prepared block in
-the play interrupt before calling play (BINARIES.md 2.12).
+Use a voice without sync or timer writes. Avoid R6 and R11 to R13,
+which all voices share. In the play interrupt, before each call
+(BINARIES.md 2.12), edit the next frame as follows.
 
-1. If the indices match, there is no prepared block. Follow the
-   [empty ring rules](#a-frame-in-two-calls).
-2. Otherwise read the long at ring start + read index. Zero marks
-   tune end. A nonzero address points to 56, -6 × n and n
-   register/value words (see [slot layout](#a-slot)).
-3. Replace each affected low byte. For voice A, change R0 and R1
-   (period), R8 (volume) and only A's mixer bits in R7.
-4. Call play to write the edited block.
+1. If read and write indices match, follow the [empty ring
+   rules](#a-frame-in-two-calls). Otherwise read the long at ring
+   start + read index. Zero marks tune end.
+2. The long points to 56, -6 × n and n register/value words.
+   Save the music values each frame, retaining the last value for
+   each omitted register.
+3. For an effect on A replace the low bytes for R0, R1 and R8.
+   Change only A's mixer bits in R7. Preserve the other voices
+   even when adding R7 from the saved mixer value.
+4. Append missing words with register in the high byte and value
+   in the low byte. Allow one word per register, 14 at most.
+   Update -6 × n last. Call play to write the block.
+5. On the first frame after the effect, restore the music by
+   adding any missing words with their saved values.
 
-Omitted registers retain their last values. Write those registers
-any time in the frame, preserving the other voices' last mixer bits
-in R7. Avoid shared noise and envelope registers (R6, R11 to R13)
-and voices driven by timer ticks, which write directly to the chip.
+In the [voice A example](../68k/examples/sfx.S), call `sfx_start`
+from the main loop, `sfx_over` just before play and `sfx_after`
+immediately afterwards. The last routine saves music values on
+an empty ring.
 
 ## A program
 
@@ -214,6 +221,8 @@ Before each init, copy the subtune's G from program data and set L
 to the PAL VBL interval or nearest timer interval. Fill the ring with
 `d0.w` = 0 after init before the first tick, then from the key loop
 between calls (BINARIES.md 4.7 step 2, 4.6 step 4, 4.10, 4.11).
+With `-perf`, fill one frame per call (`d0.w` = 1) and save its bar
+value before each call (BINARIES.md 4.12).
 
 ## Timing
 
@@ -269,7 +278,8 @@ and `cuts`.
 ## Tests
 
 See [emulator options](tools.md#buffered-playback) for `-advance`,
-`-ticked`, `-near` and `-split`. Deferred starts require both deferred
+`-ticked`, `-near`, `-split` and [`-sfx`](tools.md#sound-effects).
+Deferred starts require both deferred
 cores. [Hatari traces](tools.md#ring-traces) compare `-ring` with
 `ymxr-prg -vbl` at 4 frames ahead and with two slots.
 

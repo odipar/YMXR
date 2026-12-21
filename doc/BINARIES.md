@@ -123,13 +123,14 @@ unpacked rows byte for byte. Preserve effects byte and versions
 one from file S and omit the final zero index entry. Preserve source
 numbers. Copy uses bound S + 1 even for S = 0 (SPEC.md 3.1.7).
 
-**Byte 10.** Set flags independently of bound version.
+**Byte 10.** Clear bit 5, then set the flags below in every bound version.
 
 | Bit | Set when |
 |---|---|
 | 7 | Sync enabled, tune file versions 13 to 15 or version 16 with bit 15 of the word at 10 set (SPEC.md 1.12) |
 | 6 | Sync length columns present, version 15 or version 16 with bit 14 of that word set |
 | 5 | Nonempty claim list (SPEC.md 3.6) |
+| 4 | Bar present, version 16 with bit 13 of the word at 10 set (SPEC.md 1.13) |
 
 **Claims.** After the source index copy the version 16 list or one
 generated for implicit timers in any version (tools.md 4.8). Omit
@@ -159,7 +160,7 @@ word U (SPEC.md 3.5.2).
 | Rate | 6 | 2 | Original rate in Hz |
 | Effects | 8 | 1 | Original effects byte |
 | Sources | 9 | 1 | `S`, the number of source tables (1.1) |
-| Flags | 10 | 2 | Copy bytes 10 and 11, updating flags (1.1). Name offsets < 8,192 leave bit 5 clear and, through version 15, bits 7 and 6 (SPEC.md 3.3). |
+| Flags | 10 | 2 | Copy bytes 10 and 11, updating flags (1.1). Read only bits 7 to 4. Name offsets < 4,096 leave bit 4 clear and, through version 15, bits 7 to 5 (SPEC.md 3.3). |
 | State | 12 | 4 | Unsigned state size in bytes, from image format block +4 |
 | Image | 16 | 4 | Signed image offset after DTX1 tables (1.3) or SNDH subtunes (3.1) |
 | Table | 20 | 4 | Unsigned image-relative offset. Use format block +8 for one table, packager offset otherwise (1.4). |
@@ -213,7 +214,7 @@ failure.
 2. Read image offset at 16 and effects at 8. Apply step 2 checks
    below. For byte 10 bit 7 use sync for R0 to R5 (SPEC.md 4.4.1).
    Read lengths from columns if bit 6 set, otherwise coarse bit 4
-   (SPEC.md 1.12.2).
+   (SPEC.md 1.12.2). Skip the last column for bit 4 (SPEC.md 1.13).
 3. Reject image byte 19 below 3. Supported variants are DTX3,
    DTX4 and DTX5 (SPEC.md 3.3.3).
 4. Read table offset at 20, then `R` at header bytes 4 to 7 and
@@ -254,7 +255,7 @@ of six switches plus 32 buffered variants. Select by name and check
 the flags word (2.3, 2.10).
 
 - PC-relative reads are the default. `-abs` sets `YMXR_PCREL=0`.
-- `-perf` enables the raster monitor (`YMXR_PERF=1`).
+- `-raster` enables the raster monitor (`YMXR_PERF=1`).
 - `-lean` selects lean ticks (`YMXR_NEST=0`, `YMXR_AEOI=1`).
 
 | Base core file | Flags word |
@@ -287,12 +288,12 @@ in the lookup core. A dash marks an unlisted figure.
 | Core file | Flags | Extra bytes | Reach lost in bytes |
 |---|---:|---:|---:|
 | `YMXR_sndh-defer.bin` | 12 | 4,962 | - |
-| `YMXR_sndh-map.bin` | 20 | 19,184 | - |
+| `YMXR_sndh-map.bin` | 20 | 19,194 | - |
 | `YMXR_sndh-defer-map.bin` | 28 | - | - |
 | `YMXR_sndh-cb.bin` | 68 | 638 | - |
 | `YMXR_sndh-map-cb.bin` | 84 | 924 | 512 |
 | `YMXR_sndh-buf.bin` | 132 | 6,068 | - |
-| `YMXR_sndh-defer-map-buf.bin` | - | 19,586 | - |
+| `YMXR_sndh-defer-map-buf.bin` | - | 19,610 | - |
 | `YMXR_sndh-perf-abs-defer-map-cb-buf.bin` | 217 | - | - |
 
 Without callbacks handlers end in `rte`. Init ignores `d1.l` and
@@ -344,7 +345,7 @@ and report reach errors (2.10).
 
 The tool patches the subtune, workspace and page offsets from zero.
 Workspace sizes in bytes. Use the same row for either addressing mode
-unless an absolute row follows. Add the monitor row once if enabled.
+unless an absolute row follows. The monitor leaves all sizes unchanged.
 
 | Switches | Fixed | Buffered fixed | Buffered `FRAME_MAX` |
 |---|---:|---:|---:|
@@ -354,7 +355,7 @@ unless an absolute row follows. Add the monitor row once if enabled.
 | Map, absolute | 2,344 | 5,036 | 1,198 |
 | Defer and map | 2,520 | 5,788 | 1,422 |
 | Defer and map, absolute | 2,520 | 5,980 | 1,518 |
-| Monitor increment | 52 | 68 | 8 |
+| Monitor increment | 0 | 0 | 0 |
 
 Descriptor bytes run from 12 to 35, through 39 with lookup.
 Buffering extends the end to 37 or 41 respectively. Patched offsets
@@ -366,7 +367,7 @@ lacks it, init reports -1 (1.5).
 
 | Core flag | Bit | Build and behaviour | Host requirement |
 |---|---|---|---|
-| Monitor | 0 | `YMXR_PERF=1`. Play and tick handlers write the background colour. | Display the raster bars. |
+| Monitor | 0 | `YMXR_PERF=1`. Tick handlers change the background colour. | Mark individual ticks. |
 | Lean | 1 | `YMXR_AEOI=1` requires `YMXR_NEST=0`. Ticks retain entry level. Init clears MFP vector bit 3 for automatic end of interrupt. Stop restores it. | Preserve the vector register. Run MFP handlers at entry level throughout with in-service bit clear. |
 | PC-relative | 2 | `YMXR_PCREL=1` (default). Signed word displacement from the read instruction saves 12 cycles per tick writing a row. | Bound tunes and sources end within 32,767 bytes of core start plus field 26 (2.1, 2.10, 5.5). |
 | Defer | 3 | `YMXR_DEFER=1`. Frame arms the start. The tick reading the last row of the current cut performs it (SPEC.md 4.8). | Required for effects bit 4. |
@@ -527,7 +528,7 @@ and G = 0.
 Start with the frame. For each set bit 0 to 3 of byte 8, add the
 longest path from row i of the second table. Read i from bits 6 to 4
 of byte 8 and add 8 to i if bit 7 of byte 10 is set. Apply the other
-rows in order, including the minimum before the monitor increment.
+rows in order.
 
 | Slot component | Bytes | Operation |
 |---|---:|---|
@@ -537,7 +538,6 @@ rows in order, including the minimum before the monitor increment.
 | Copy from frame | 244 | Add for byte 8 bit 7 with lookup |
 | Near event | 48 | Add if G is nonzero |
 | End | 42 | Raise S to at least this size |
-| Raster monitor | 8 | Add if enabled |
 
 Without lookup either tick mode uses the same path lengths. With
 lookup use the absolute column for absolute addressing and the other
@@ -575,13 +575,6 @@ with lookup and nonzero G.
 | 8 | 28 | n words (high byte register, low byte value), space for 14 |
 | 36 | 2 | Next slot index, 0 in last slot |
 | 38 | | Frame code ending in `jmp (a5)` |
-
-| Monitor field | Offset | Bytes |
-|---|---:|---:|
-| Frame ticks | 38 | 8 |
-| Code | 46 | Variable |
-
-The monitor stores one word per effect in eighths of a tick.
 
 Init writes bytes 0 to 7 and the word at 36. Play supplies workspace
 in `a0`, slot in `a3`, player routine base in `a4` and return address
@@ -757,10 +750,10 @@ the first name as title, `(untitled)` if blank.
 3. Read subtunes 1 to N (SPEC.md 3.3). Prefix errors with `subtune i: `.
    Reject rate 0.
 4. Bind the set (1.4).
-5. Write tags (3.2). Default to `TC`, or `!V` for the raster monitor.
-   Multiple subtunes with any rate other than 50 Hz require Timer C
-   and exclude the monitor (3.4). Otherwise a Timer C claim selects
-   `!V` unless the caller explicitly selected Timer C (conflict).
+5. Write tags (3.2). Default to `TC` regardless of the raster monitor.
+   Multiple subtunes with any rate other than 50 Hz require Timer C.
+   Otherwise a Timer C claim selects `!V` unless the caller explicitly
+   selected Timer C (conflict).
 6. Lay out the file (3.1). Check branch reach last.
 
 | Condition | Report |
@@ -769,7 +762,6 @@ the first name as title, `(untitled)` if blank.
 | N > 99 | Report N and the two-digit `##` limit of 99. |
 | Name count differs | `N names for M subtunes` |
 | Rate 0 | `subtune i plays at 0 Hz: an SNDH file records a rate of 1 Hz or more` |
-| Multiple subtunes, any non-50 Hz, `-perf` | `-perf requires every subtune in a set to play at 50 Hz` |
 | Multiple subtunes, any non-50 Hz, C claimed | `a set with a non-50 Hz subtune needs Timer C for playback and a subtune claims it for an effect` |
 | `-vbl`, any non-50 Hz | `-vbl requires every subtune in a set to play at 50 Hz` |
 | Mixed rates, any above 400 Hz | `mixed-rate subtunes need rates at or below 400 Hz` |
@@ -818,30 +810,31 @@ before SNDH (4.4).
 | Frame length | 34 | 4 | Timer frame in MFP cycles for bit 3 in version 6 (4.10), else 0 |
 
 **4.3 Stub flags.** For the frame timer use C unless bit 4 selects D.
-Set bits 1 and 2 only at 50 Hz. The monitor condition below requires
-both core bit 0 and a `!V` tag.
+Set bits 1 and 2 only at 50 Hz. Bit 5 requires bit 1.
 
 | Stub flag | Bit | Set when | Action |
 |---|---|---|---|
 | Reserved | 0 | Always 0 | Clear the screen (4.6 step 1) |
-| VBL | 1 | `-vbl`, both `c` and `d` in `FLAG`, or default clock with `!V` and either C free or monitor active | Require 50 Hz colour, otherwise display an error and exit |
+| VBL | 1 | `-vbl`, both `c` and `d` in `FLAG`, default clock with `!V` and C free, or bit 5 set | Require 50 Hz colour, otherwise display an error and exit |
 | PAL | 2 | Bit 1 clear and either `-pal` or default clock with `c` in `FLAG` | At each start use VBL on 50 Hz colour, frame timer otherwise (4.7 step 4) |
 | Fill | 3 | Buffered core (2.12) | Call advance to fill the ring sized at 30 (4.11) |
 | Timer D | 4 | Bit 1 clear and `c` in `FLAG` | Use D whenever playback uses the frame timer |
+| Bands | 5 | `-perf` with all subtunes at 50 Hz and default clock or `-vbl` | Display the bands (4.12) |
 
 With bits 1 and 2 clear use the frame timer on every display.
 
 Note: playback stops C's system clock. D has lower priority than
 effect timers. Calling play from A or B during a C effect could
 clear C's in-service bit (2.9 step 1), allowing nested C ticks to
-read rows out of order. Raster monitoring waits for the beam, so
-timer interrupts on different lines cause uneven rows (performance.md).
+read rows out of order.
 
 **4.4 Program layout.** For F SNDH bytes and N subtunes write in order.
 
 1. PRG header (28 bytes). Write word $601A, longs for text, data and
    BSS sizes, three zero longs and a zero word. Text = stub size + F.
-   Data and BSS are 0 unless bit 3 is set, then 2N and ring size + 2.
+   Data and BSS are 0 unless bit 3 is set. Then data is 2N and BSS
+   is B + 2 for ring size B. For bits 3 and 5 together add
+   floor(B / 32) + 1 bytes to BSS (4.12).
 2. Patch stub fields at offsets 10 to 34 (4.2, 4.3, 4.10, 4.11).
    Use core offset H from 3.1.
 3. Unchanged SNDH.
@@ -893,12 +886,13 @@ in file order.
 | Missing `YMXS` after `HDNS` | `the SNDH file has no core: no YMXS past its tags` |
 | R before tag end or entry triple fails to reach C (3.1, 3.4) | `the core begins at C, and the entry triple reaches R` |
 | B bytes from C to file end, B < 36 | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
-| Default clock, core bit 0 set, `!V`, H ≠ 50 | `the raster monitor needs the VBL, a 50 Hz clock, and the set plays at H Hz` |
+| `-perf` with any non-50 Hz subtune | `-perf paints the play call from the VBL, and every subtune plays at 50 Hz there` |
+| `-perf` with X = `-pal` or `-tc` | `-perf paints the play call from the VBL, and X names another clock` |
 
 Only writers check stub fields and compatibility, `rows`, clock
-selection, combined C/D claims and monitor rate. Readers (6.1)
-accept earlier stubs (6.5) and non-50 Hz SNDH with both timers
-claimed or a raster monitor (6.4).
+selection, combined C/D claims and band requirements. Readers
+(6.1) accept earlier stubs (6.5) and non-50 Hz SNDH with both
+timers claimed (6.4).
 
 **4.6 TOS program.** Use IKBD scan codes. Read `N`, `rate` and
 `rows` at 10, 14 and 16.
@@ -960,15 +954,20 @@ valid selections (1 to N) and clear the number.
 2. Call core exit, then init with `d0.w` = s. If bit 3 is set,
    write frame length and G before passing the ring to init.
    For a nonnegative advance address, call advance with `d0.w` = 0
-   before the first tick (4.11).
+   before the first tick (4.11), or fill by frame for bit 5 (4.12).
 3. Preserve rows left, *done* (4.8), typed number and pause.
 4. For bit 1 or 2 on 50 Hz colour ($FF8260 bit 1 clear, $FF820A
    bit 1 set), install a VBL handler that replaces itself with the
    4.8 handler and returns. Finish here.
-5. Otherwise clear the accumulator, install the 4.8 frame timer
+5. Otherwise install a VBL handler that returns immediately.
+   Clear the accumulator, install the 4.8 frame timer
    handler (4.3, SPEC.md 2.3) and write field 26 to data, 24 to
    select. Preserve the other timer's bits. Clear pending, then
    set enable and mask.
+
+On TOS 2.06 the system VBL floppy delay polls Timer C data.
+If an effect stops C, the level 4 delay can block the level 3
+key loop. Replace that handler before arming the timer.
 
 Arm even after init returns -1 (2.7 step 6). Play returns immediately
 (2.9) until a key or `rows` ends playback.
@@ -1072,7 +1071,7 @@ Pass `YMXR` in `d1.l` and `d2.l`, -1 in `a0` to `a3` (callbacks off)
 and header address in `a4`. Save returned advance address (`a0`),
 or -1 on init failure. For nonnegative addresses call advance with
 `d0.w` = 0 before first tick (4.7 step 2) and each key loop pass
-(4.6 step 4).
+(4.6 step 4). With bit 5 set use the one-frame calls in 4.12.
 
 <a id="ring-errors"></a>
 
@@ -1085,6 +1084,30 @@ L = 2M and K = floor(32,766 / M) - 1.
 | `-fillNf` with B = (N + 1) × M above 32,766 | `-fillNf: N frames ahead are N + 1 slots of M bytes, B bytes, and a ring is 32766 at most: K frames` |
 | Ring B outside L to 32,766 bytes | `-fillB: the ring is L to 32766 bytes, two slots at least` |
 | Odd SNDH size B | `the SNDH file is B bytes, odd: the program's data, G a subtune, would begin on an odd address` |
+
+**4.12 The bands.** With bit 5 set use the 50 Hz colour VBL.
+At each start locate the subtune's bar column (SPEC.md 1.13).
+Use its column map slot times N as the offset from the state
+block's row pointer, or read the constant value (DTX, SPEC.md
+2.4 to 2.6, abi.md 3). Use 0 if bound byte 10 bit 4 is clear.
+
+1. At VBL restore background $FFFF8240 if the previous band is
+   still active. Read V for the next row. Use 0 for state bit 0
+   clear or bit 1 set (2.4). For a nonempty ring use the saved
+   byte for the read slot. Otherwise read the bar column.
+2. Save video counter byte $FFFF8209, install the HBL handler at
+   $68 and set the return mask to 1 outside the handler. Return
+   from each HBL until the counter byte changes.
+3. At that first display HBL run the 4.8 tick at level 4. Write
+   $700 (red) to the background before play and $770 (yellow)
+   after play.
+4. After 2V further HBLs, immediately for V = 0, restore the
+   original background and HBL vector. Set the return mask to 3.
+
+For buffered playback fill the ring one frame per advance
+(`d0.w` = 1) at start (4.7 step 2) and in the key loop. Before
+each advance save that frame's V in the byte array after the
+ring at index floor(write slot byte offset / 32).
 
 ---
 

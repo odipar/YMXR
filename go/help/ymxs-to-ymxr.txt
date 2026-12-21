@@ -23,6 +23,8 @@ flags:
               at most 6 calls open at once; -copies is ignored
   -capT       under -dtx4 and -dtx5, T tokens at most a refill of P rows
               reads; no cap by default, and ignored under -dtx3
+  -perf       the bar column: of each 4 rows, the most cycles a frame's
+              ticks need, which ymxr-prg -perf paints (SPEC.md 1.13)
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 

@@ -211,9 +211,9 @@ and charged cycles exclude entry and return. Hatari means come from
 | 2 | 152 | 248 | 100 | 216 | 1,521 |
 | 3 | 208 | 304 | 100 | 280 | 1,521 |
 
-**After 0.40.0.** [Play](../68k/player/load.S) estimates the next
+**After 0.40.0 through 0.41.1.** The player estimated the next
 frame from each running timer's rate and the cost word before its
-handler. Ticks no longer count cycles.
+handler. Ticks stopped counting cycles.
 
 | Registers | Cycles for 12 ticks | Hatari bar without an overlapping tick | Mean bar over 1,240 frames |
 |---:|---:|---:|---:|
@@ -221,13 +221,17 @@ handler. Ticks no longer count cycles.
 | 2 | 2,976 | 2,952 | 3,081 |
 | 3 | 3,744 | 3,688 | 3,869 |
 
-`test_ymxr.py -onlybars` compares the bar with ticks on 18 tunes and
-checks each handler's cost word against its tick cycles.
+`test_ymxr.py -onlybars` compared the bar with ticks on 18 tunes and
+checked each handler's cost word against its tick cycles.
 
-To reproduce, use a looping 128-row waveform with Timer A at divisor
+On that version, loop a 128-row waveform with Timer A at divisor
 64 and count 64. Use `setR8`, `setToneA` and `setVoiceA` in separate
 tunes. Export with `-perf -r40` and trace `video_color` under Hatari.
 Compare the green and yellow spans after the first frame.
+
+**After 0.41.1.** The writer computes the [bar column](SPEC.md#113-the-bar).
+The program draws it in yellow. Use `-raster` for individual ticks.
+The earlier measurements below refer to the old monitor.
 
 ## The raster monitor's cost
 

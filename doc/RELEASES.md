@@ -13,6 +13,19 @@ For flags in your release, run the command with `-help`. See the
 [command guide](tools.md), [packaging and manifests](tools.md#20-a-release),
 [playback costs](performance.md) and [release notes](#published).
 
+After 0.41.1, use `-raster` for tick colours. For frame load use
+`ymxs-to-prg -perf`. It adds the bar column and displays the bands
+on a 50 Hz colour screen. [Read the bands](performance.md#reading-the-bar).
+
+For the previous figures see the [monitor and timing tables][old-time],
+[workspace and slots][old-bin], [core sizes][old-core] and
+[linked sizes][old-size].
+
+[old-time]: https://github.com/odipar/YMXR/blob/b07631381936431f7d8635854b710d33fd0c67bc/doc/performance.md
+[old-bin]: https://github.com/odipar/YMXR/blob/b07631381936431f7d8635854b710d33fd0c67bc/doc/BINARIES.md
+[old-core]: https://github.com/odipar/YMXR/blob/b07631381936431f7d8635854b710d33fd0c67bc/doc/LINKER.md
+[old-size]: https://github.com/odipar/YMXR/blob/b07631381936431f7d8635854b710d33fd0c67bc/doc/sizes.md
+
 ## File compatibility
 
 The release tag identifies the tools. A [`YMXR` tune][version] has
@@ -34,9 +47,9 @@ DTX compression option do not select the tune version.
 | Version 11 | Cuts. |
 | Version 12 | Copy from frame. |
 | Version 13 | Frame sync and sync tone targets 25 to 27. YMXR cannot encode YMXS sync voice targets 28 to 30. |
-| Version 14 | Read even syncs from releases 0.19.0 and 0.20.0. The writer uses version 15 for lengths above 1 unless a claim list requires 16. |
+| Version 14 | Read even syncs from releases 0.19.0 and 0.20.0. The writer uses version 15 for lengths above 1 unless claims or the bar require 16. |
 | Version 15 | Per-voice sync length columns. |
-| Version 16 | [Explicit timer claims](claims.md). Older SNDH files with the [0.26.0 lazy core](lazy.md) run their embedded player. |
+| Version 16 | [Explicit timer claims](claims.md) or a [bar column](SPEC.md#113-the-bar). Older SNDH files with the [0.26.0 lazy core](lazy.md) run their embedded player. |
 
 **Which decoder applies?** DTX1 stores source tables. DTX3 uses ST4.
 [DTX4](dtx4.md) and [DTX5](dtx5.md) use MAAT. DTX5 from 0.29.0 predates

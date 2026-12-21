@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""The play call's cost, out of a raster monitor run's palette writes.
+"""The play call's cost, out of the palette writes of a program of -perf.
 
-A player with the monitor in (68k/YMXR.S, YMXR_PERF) paints the
-background red while a call's work runs, puts the desktop's colour back
-while it computes the load of the frame ahead, and paints it yellow for
-that load, the bar. Each tick handler combines a colour with the
-background by an exclusive or, and the same one again at its end. This
-reads a Hatari trace of the writes to the background back: the red mark to
-the desktop's colour is the call's work, less every tick band inside it,
-and the yellow mark to the desktop's colour is the bar, the ticks inside it
-among its cycles. doc/performance.md has the figures and the method.
+A program of ymxr-prg -perf paints the background red, calls play, paints
+it yellow, and puts the desktop's colour back after two scanlines for each
+unit of the frame's bar column, at once where the tune file has none
+(BINARIES.md 4.12). Each tick handler of the core with the raster monitor
+in (68k/YMXR.S, YMXR_PERF) combines a colour with the background by an
+exclusive or, and the same one again at its end. This reads a Hatari trace
+of the writes to the background back: the red mark to the yellow mark,
+less every tick band inside it and the ENTRY cycles of the SNDH entry
+around the core's play, is the call's work, the core's play from its first
+instruction to its rts; the yellow mark to the desktop's colour is the bar,
+the ticks inside it among its cycles. doc/performance.md has the figures
+and the method.
 
     ym/cost.py trace.txt
 """
@@ -19,8 +22,9 @@ import sys
 FRAME = 160256                  # a PAL frame of an ST, in cycles
 LINE = 512                      # a scanline
 WORK = 0x700                    # the call's work
-BAR = 0x770                     # the load of the frame ahead
-TICKS = (0x473, 0x047, 0x707, 0x777)    # combined with the background
+BAR = 0x770                     # the bar column's lines
+ENTRY = 487                     # the SNDH entry around the core's play, a call
+TICKS = (0x130, 0x747, 0x750, 0x777)    # combined with the background
 WRITE = re.compile(r"write col addr=ff8240 col=(\w+) video_cyc_w=(\d+).*pc=([0-9a-f]+)")
 ROM = 0xE00000
 
@@ -78,22 +82,17 @@ def spans(writes):
         if colour != WORK:
             continue
         own, inside, at = bands(writes, at, WORK)
-        if at == len(writes):
-            break
-        desktop, closed = writes[at]
-        ticks += own
-        own, _, at = bands(writes, at + 1, desktop)
         if at == len(writes) or writes[at][0] != BAR:
             continue                    # no yellow mark: no call to measure
         ticks += own
-        whole = span(opened, closed)
-        burnt = writes[at][1]
+        closed = writes[at][1]
         own, _, at = bands(writes, at + 1, BAR)
         ticks += own
+        whole = span(opened, closed)
         if whole < FRAME // 2:          # a span over a stop is no call
-            work.append(whole - inside)
+            work.append(whole - inside - ENTRY)
             if at < len(writes):
-                bars.append(span(burnt, writes[at][1]))
+                bars.append(span(closed, writes[at][1]))
     return work, ticks, bars
 
 

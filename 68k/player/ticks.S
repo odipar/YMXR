@@ -186,51 +186,6 @@
                 MARK    \colour
                 .endm
 
-; The word before a handler's first byte, COSTW bytes: the cycles of a
-; tick of it in the player without the monitor (equates.S), which the play
-; call reads through the timer's vector (load.S). Bit 15 marks a handler
-; of a target of a sync, whose cycles rise with the sync length.
-                .macro  COST    cycles
-                .if     YMXR_PERF
-                dc.w    \cycles
-                .endif
-                .endm
-
-; The monitor's two waits. Every instruction a wait repeats is 4 or 8
-; cycles, so a tick that comes in one starts at most 8 cycles late: a
-; jmp (an) closes the loop, where a branch that branches is 10 cycles and
-; a dbra 10 or 14.
-;
-; The wait for the display: the low byte of the video address counter
-; moves while the chip fetches pixels, and PERF_SYNC turns of 36 cycles
-; end the wait where the counter stays still. d0, d1, a1 and a2
-; clobbered.
-                .macro  BEAM
-                lea     PERF_BEAM.w,a1
-                lea     .turn\~(pc),a2
-                move.w  #PERF_SYNC,d1
-                move.b  (a1),d0
-.turn\~:        cmp.b   (a1),d0
-                bne.s   .shown\~
-                subq.w  #1,d1
-                bmi.s   .shown\~
-                jmp     (a2)
-.shown\~:
-                .endm
-
-; The bar: d0.w turns of 32 cycles, none where d0 is 0 or below. d0 and
-; a1 clobbered.
-                .macro  BURN
-                lea     .turn\~(pc),a1
-.turn\~:        subq.w  #1,d0
-                bmi.s   .burnt\~
-                nop
-                nop
-                nop
-                jmp     (a1)
-.burnt\~:
-                .endm
-
 ; The end of a handler's path: an rte, and with callbacks four bytes after
 ; it, the room a jmp (xxx).l needs where init writes one over the rte to a
 ; host's callback (init.S, ymxr_ends). The label \at is the rte's.
@@ -266,17 +221,17 @@
                 .endm
 
 ; A tick (SPEC.md 5): the place's row to the target, the place advanced;
-; on the marker, the place to row RR, or the timer stopped. No register
-; is used: the place is the write's operand, stepped in place. The
-; interrupt level drops once the select and the value are written, so a
-; higher timer may nest, and the in-service bit is cleared by hand, as
-; software end-of-interrupt mode asks. The loop cell, the place of row
-; RR, is the immediate of the move at the head of the marker's path; a
-; start writes a bra.s to the halt over that move's first word where the
-; source plays once (TICK_ONCEW), and the move's first word where it
-; repeats (LOOPW).
+; on the marker, the place to row RR, or the timer stopped. No register is
+; used: the place is the write's operand, stepped in place. The interrupt
+; level drops once the place is stepped, so a higher timer may nest in the
+; rest of the tick, and a frame that nests there reads the place at the
+; next row, as after the rte (SPEC.md 5.1.2); the in-service bit is
+; cleared by hand, as software end-of-interrupt mode requires. The loop
+; cell, the place of row RR, is the immediate of the move at the head of
+; the marker's path; a start writes a bra.s to the halt over that move's
+; first word where the source plays once (TICK_ONCEW), and the move's
+; first word where it repeats (LOOPW).
                 .macro  TICK    name,eoi,eoir,ctrl,keep,ier,bit,colour,inst
-                COST    COST_ROW+COST_ABS
 \name:
                 MARK    \colour
 \{name}_row:    move.b  #8,YM_SELECT.w          ; +3: the target register
@@ -286,14 +241,14 @@
                 move.b  ($12345678).l,YM_SELECT+2.w ; +8: the place
                 .endif
                 bmi.s   \{name}_last
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
 \{name}_step:
                 .if     YMXR_PCREL
                 addq.w  #1,($12345678).l        ; +2: the place, stepped
                 .else
                 addq.l  #1,($12345678).l        ; +2: the place, stepped
+                .endif
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
@@ -315,28 +270,30 @@
                                                 ; dropped, as below
                 UNMARK  \colour
 ; The effect's pass tail in this bank, which the halt above and every
-; other handler of the effect reach at the end of a pass (PASSEND): the
-; level dropped as the step's path drops it, where init writes the drop
-; or two nops; then 1 added to the effect's pass count, a byte of
-; WS_NPASS whose address init writes, and the end of interrupt. Every
-; write to the chip comes before the tail, and the in-service bit masks
-; this timer and every lower one until the end of interrupt, so a tick
-; of a higher timer can nest in the tail, where without the drop it
-; comes after the rte. A tick of another effect leaves this count as it
-; is. ymxr_ptailn reads an effect's count at an arming of the effect's
-; deferred start alone: init writes the drop where the effect counts its
-; passes (init.S, ymxr_counts), and a bra.s over the drop and the add to
-; the end of interrupt for any other effect (TICK_PSKIP).
+; other handler of the effect reach at the end of a pass (PASSEND): 1
+; added to the effect's pass count, a byte of WS_NPASS whose address init
+; writes; then the level dropped as the step's path drops it, where init
+; writes the drop or two nops; and the end of interrupt. Every write to
+; the chip and to the count comes before the drop, and the in-service bit
+; masks this timer and every lower one until the end of interrupt, so a
+; tick of a higher timer can nest after the add, where without the drop it
+; comes after the rte, and an arming in a frame that nests there reads the
+; count with this tick's 1 in it. A tick of another effect leaves this
+; count as it is. ymxr_ptailn reads an effect's count at an arming of the
+; effect's deferred start alone: init writes the add's first word and the
+; drop where the effect counts its passes (init.S, ymxr_counts), and a
+; bra.s over the add and the drop to the end of interrupt for any other
+; effect (TICK_PSKIP).
                 .if     ^^defined ymxr_bank1
 \{inst}_pass1:
                 .else
 \{inst}_pass0:
                 .endif
 \{name}_pass:
+\{name}_padd:   addq.b  #1,($12345678).l        ; +2 the pass count's address
                 .if     YMXR_NEST
 \{name}_psr:    move.w  #$2500,sr
                 .endif
-\{name}_padd:   addq.b  #1,($12345678).l        ; +2 the pass count's address
 \{name}_peoi:
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -387,7 +344,6 @@
 ; patching reads are between a branch and its target, and a label ends
 ; the run a local one belongs to.
                 .macro  TICKC   name,eoi,eoir,ctrl,keep,ier,bit,colour,inst
-                COST    COST_ROW+COST_ABS+COST_CNT
 \name:
                 MARK    \colour
 \{name}_row:    move.b  #8,YM_SELECT.w          ; +3: the target register
@@ -398,14 +354,14 @@
                 .endif
 \{name}_cnt:    cmpi.w  #0,($12345678).l        ; +2 the last row's place, +4
                 beq.s   \{name}_last            ; the place's address
-                .if     YMXR_NEST
-                move.w  #$2500,sr
-                .endif
 \{name}_step:
                 .if     YMXR_PCREL
                 addq.w  #1,($12345678).l        ; +2: the place, stepped
                 .else
                 addq.l  #1,($12345678).l
+                .endif
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
@@ -548,7 +504,6 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_c1:     move.l  #$01000000,YM_SELECT.w  ; +2: the coarse register, its 0
                 NOPS    SYNC_STEP2
 \{name}_first:  bra.w   \{name}_w3              ; +2: the sync length's
-                COST    $8000+COST_SYNC+(2*COST_ABS)
 \name:
                 MARK    \colour
 \{name}_sel1:   bra.s   \{name}_ptr1
@@ -573,7 +528,6 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 dc.w    0
                 .endif
                 .else
-                COST    COST_ROW+((\columns-1)*COST_COL)+(\columns*COST_ABS)+(\counted*COST_CNT)
 \name:
                 MARK    \colour
 \{name}_sel1:   move.b  #8,YM_SELECT.w          ; +3: the first register
@@ -601,9 +555,6 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .else                           ; a source of whole bytes
                 bmi.s   \{name}_last            ; ends on its last row, a
                 .endif                          ; marked one on the marker
-                .if     YMXR_NEST
-                move.w  #$2500,sr
-                .endif
                 .if     YMXR_PCREL
 \{name}_step1:  addq.w  #1,($12345678).l        ; a place a column, stepped
 \{name}_step2:  addq.w  #1,($12345678).l
@@ -616,6 +567,9 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     \columns=3
 \{name}_step3:  addq.l  #1,($12345678).l
                 .endif
+                .endif
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
@@ -653,21 +607,20 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endm
 
 ; A square's tick: a source of two rows that repeats to row 0 is two
-; values and no more, so this handler encodes them as its
-; immediate and moves between them by the difference of the two. It
-; steps no place, tests no marker and reads no row. The place SPEC.md
-; 1.9 defines for a square is which of the two rows the immediate is at,
-; and bit 7 tells them apart, the last row of a source being its marker
-; (3.2). A source of any other shape runs the handler above.
+; values and no more, so this handler encodes them as its immediate and
+; moves between them by the difference of the two. It steps no place,
+; tests no marker and reads no row. The place SPEC.md 1.9 defines for a
+; square is which of the two rows the immediate is at, and bit 7 tells
+; them apart, the last row of a source being its marker (3.2). The
+; interrupt level drops after the move to the other row, and after the add
+; to the pass count where the tick makes one, as it drops after the
+; general handler's step. A source of any other shape runs the handler
+; above.
                 .macro  SQUARE  name,eoi,eoir,colour,inst
-                COST    COST_SQ
 \name:
                 MARK    \colour
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
                                                 ; +4: the row it is at
-                .if     YMXR_NEST
-                move.w  #$2500,sr
-                .endif
 \{name}_tog:    eori.b  #$0F,($12345678).l      ; +3 the two rows' difference,
                 .if     YMXR_BUFFERED&YMXR_DEFER ; +4 the row's address
 ; Row 0 next, bit 7 clear: the tick wrote row 1, the end of a pass, and
@@ -678,7 +631,11 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_ptest:  bmi.s   \{name}_after
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
                 .endif
-\{name}_after:  UNMARK  \colour
+\{name}_after:
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
+                .endif
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -695,24 +652,26 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 .endm
 
-; A source of one row repeating writes that row on every tick and moves
-; no place (SPEC.md 1.9, 3.2), so this handler encodes the row as its
+; A source of one row repeating writes that row on every tick and moves no
+; place (SPEC.md 1.9, 3.2), so this handler encodes the row as its
 ; immediate and writes it. It steps no place, tests no marker, reads no
-; row and reads no loop cell. The place SPEC.md 1.9 defines for such a source
-; is row 0, which it is at from the start, so bit 5 of the control
-; column places no requirement on it. The target belongs to the effect, as in
-; the two handlers above: a start writes the register into the
-; select, and the source's shape picks the handler where the register
-; does not.
+; row and reads no loop cell. The place SPEC.md 1.9 defines for such a
+; source is row 0, which it is at from the start, so bit 5 of the control
+; column places no requirement on it. The target belongs to the effect, as
+; in the two handlers above: a start writes the register into the select,
+; and the source's shape picks the handler where the register does not. In
+; a buffered core with the deferred start each tick ends a pass, and on an
+; effect that counts its passes init writes two nops over the drop, so the
+; level drops in the general handler's tail after the add to the pass
+; count (PASSEND).
                 .macro  ONEROW  name,eoi,eoir,colour,inst
-                COST    COST_ONE
 \name:
                 MARK    \colour
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
                                                 ; +4: the source's one row
 \{name}_end:
                 .if     YMXR_NEST
-                move.w  #$2500,sr
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 PASSEND \inst,\colour,\eoi,\eoir,\{name}_x1

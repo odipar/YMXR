@@ -77,10 +77,9 @@ func TestTheSlotOfEachTuneOfTheKitIsTheRigs(t *testing.T) {
 	}
 }
 
-// S on a core with the raster monitor is 8 bytes more, the ticks of the
-// frame: FRAME_MAX of a file on each of the two cores is S of the most a
-// subtune runs.
-func TestTheMonitorAddsTheTicksOfTheFrameToASlot(t *testing.T) {
+// S on a core with the raster monitor is S without it: FRAME_MAX of a
+// file on each of the two cores is S of the most a subtune runs.
+func TestTheMonitorLeavesASlotAsItIs(t *testing.T) {
 	var most [2]int
 	for i, monitor := range []bool{false, true} {
 		file, err := sndh.Of([][]byte{tuneOf(t, "counted", 50)},
@@ -95,7 +94,7 @@ func TestTheMonitorAddsTheTicksOfTheFrameToASlot(t *testing.T) {
 			t.Fatalf("the largest S is %d, and FRAME_MAX %d", got, most[i])
 		}
 	}
-	if most[1]-most[0] != sndh.SlotMonitor {
+	if most[1] != most[0] {
 		t.Fatalf("FRAME_MAX is %d, and %d with the raster monitor", most[0], most[1])
 	}
 }

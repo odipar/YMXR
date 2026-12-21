@@ -24,6 +24,9 @@ flags:
               absent, as on a buffered core without -fill
   -fillNf     the same, N frames ahead: N + 1 slots, each the bytes
               of the largest frame of the subtunes
+  -perf       each play call painted red and the cycles of its ticks
+              yellow after it, from the bar column of each subtune, 0
+              lines where it has none; plays from the VBL at 50 Hz
   -silent     leave out the report and the summary line
   -help       this text; -h and --help as well
 
@@ -31,7 +34,7 @@ flags of a tune file or a multi file, as ymxr-sndh reads them:
   -tTITLE     the title; the first tune's name by default
   -cCOMPOSER  the composer
   -wWRITER    the converter
-  -perf       the core with the raster monitor in
+  -raster     the core whose ticks mark the background
   -lean       the core whose ticks omit the level drop and the end of
               interrupt
   -pcrel      the core whose ticks read a row through the program counter

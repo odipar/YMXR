@@ -29,11 +29,6 @@ ymxr_bri5:      move.w  ($12345678).l,d0
                 bra.w   ymxr_bframe
 
 YMXR_play:
-                .if     YMXR_PERF
-                move.w  PERF_COLOUR.w,-(sp)     ; the background, kept
-                BEAM                            ; before a tick can paint
-                move.w  #PERF_FRAME,PERF_COLOUR.w
-                .endif
 ymxr_bri3:      move.w  ($12345678).l,d0        ; the read index
 ymxr_bwi4:      cmp.w   ($12345678).l,d0        ; the write index
                 beq.s   ymxr_bempty
@@ -53,27 +48,13 @@ ymxr_bfr2:      lea     ($12345678).l,a3        ; the ring's first byte
                 .endr
 .end:
 ymxr_bri4:      move.w  BS_NEXT(a3),($12345678).l   ; the read index past it
-                .if     YMXR_PERF
-                move.w  (sp),PERF_COLOUR.w      ; the load of the frame
-                bsr.w   ymxr_loadb              ; (load.S), outside the two
-                bra.s   ymxr_bar                ; bands
-                .endif
 ymxr_breturn:
-                .if     YMXR_PERF
-                moveq   #0,d0                   ; no frame: no turn
-ymxr_bar:       move.w  #PERF_BAR,PERF_COLOUR.w ; the bar, burnt after the
-                BURN                            ; call's writes
-                move.w  (sp)+,PERF_COLOUR.w
-                .endif
                 moveq   #0,d0
                 rts
 
 ; The code of the frame of the end of the tune: -1, the read index left
 ; at that frame, and no register written.
 ymxr_bended:
-                .if     YMXR_PERF
-                move.w  (sp)+,PERF_COLOUR.w
-                .endif
                 moveq   #-1,d0
                 rts
 
@@ -3584,10 +3565,6 @@ ymxr_mperf:     tst.b   FX_ARATE(a2)
                 .error  "the four longs the switch copies by movem are apart"
                 .endif
 .copy:
-                .if     YMXR_PERF
-                move.b  FX_LOADA(a2),FX_LOADN(a2)
-                sf      FX_LOADA(a2)
-                .endif
                 move.b  FX_SHAPE+ARMOFF(a2),FX_SHAPE(a2)    ; COPYARM, the
                 movem.l FX_FIRST+ARMOFF(a2),d0-d1/d3/a1     ; four longs
                 movem.l d0-d1/d3/a1,FX_FIRST(a2)            ; from FX_FIRST

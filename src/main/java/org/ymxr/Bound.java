@@ -65,6 +65,9 @@ final class Bound {
     /** Bit 5 of byte 10: the claim list follows the source index (BINARIES.md
      *  1.2; SPEC.md 3.6). */
     static final int CLAIM_MARK = 0x20;
+    /** Bit 4 of byte 10: the table has the bar column, the last (SPEC.md
+     *  3.3.5), the name being within 4,096 bytes of the start. */
+    static final int BAR_MARK = 0x10;
     static final int IMAGE_AT = 16;
     static final int TABLE_AT = 20;
     static final int INDEX_AT = 24;
@@ -572,6 +575,12 @@ final class Bound {
         System.arraycopy(tuneFile, 0, bound, 0, Tune.TABLE_AT);
         System.arraycopy(MAGIC, 0, bound, 0, 4);
         Tune.putWord(bound, 4, version);
+        // a tune file's bit 13 of the word at 10, the bar column, is bit 4
+        // of byte 10 here, where bit 5 marks the claim list
+        bound[SYNC_AT] &= (byte) ~(Tune.BAR_MARK >> 8);
+        if (Columns.bar(tune.effects())) {
+            bound[SYNC_AT] |= (byte) BAR_MARK;
+        }
         if (Columns.syncs(tune.effects())) {
             bound[SYNC_AT] |= (byte) SYNC_MARK;
         }
@@ -656,6 +665,7 @@ final class Bound {
                 header[Tune.EFFECTS_AT] & 0xFF
                         | ((marks & SYNC_MARK) != 0 ? Columns.SYNCS : 0)
                         | ((marks & LENGTH_MARK) != 0 ? Columns.LENGTHS : 0)
+                        | ((marks & BAR_MARK) != 0 ? Columns.BAR : 0)
                         | (claims ? Columns.CLAIMS : 0),
                 new byte[0], table, sources, counted, List.of(),
                 version == Tune.CUT

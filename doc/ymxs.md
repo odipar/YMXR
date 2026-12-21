@@ -46,7 +46,8 @@ version 9 example.
 Convert register writes and effects to columns. Choose the first
 matching [YMXR version](SPEC.md#tune-versions) (3.3.5). Later layouts
 can include earlier features. For example, an explicit claim requires
-version 16 even if the tune uses only a square wave.
+version 16 even if the tune uses only a square wave. So does
+`-perf`, which adds a [bar column](SPEC.md#113-the-bar).
 
 **Optional YM import.** Use YMXR's [`ym-to-ymxs`](tools.md#ym-import)
 to edit a dump before encoding. `ym-to-ymxr` combines both steps.

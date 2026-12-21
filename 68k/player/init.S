@@ -37,28 +37,6 @@ YMXR_init:
                 adda.l  TF_IMAGE(a0),a2
                 move.l  a2,WS_IMAGE(a6)
                 move.b  TF_EFFECTS(a0),WS_EFFECTS(a6)
-                .if     YMXR_PERF
-; A frame's length in eighths of an MFP cycle (load.S): 8 times MFP_CLOCK
-; over the tune's rate, a long over a word in two divisions, the low word
-; of the first 0.
-                move.w  TF_RATE(a0),d1
-                move.l  #(8*MFP_CLOCK)>>16,d2
-                divu    d1,d2
-                move.w  d2,WS_LOADF(a6)
-                clr.w   d2
-                divu    d1,d2
-                move.w  d2,WS_LOADF+2(a6)
-                .if     ((8*MFP_CLOCK)&$FFFF)<>0
-                .error  "8 times MFP_CLOCK has a low word"
-                .endif
-; The claims, which the load reads: bit i where the player has the timer
-; of effect i, the tune's effects. Where a link keeps the claims block,
-; the block clears them and sets them again from the claim list
-; (claims_2, claims_7).
-                moveq   #15,d1
-                and.b   WS_EFFECTS(a6),d1
-                move.b  d1,WS_CLAIM+CL_CLAIMS(a6)
-                .endif
                 .if     YMXR_DEFER=0
                 btst    #4,WS_EFFECTS(a6)       ; a tune that defers a start
                 bne     .bad6                   ; needs a core with them
@@ -292,11 +270,12 @@ YMXR_init:
 ; drop would be. A tune running two or more keeps the drop. The word is
 ; written into the general handler, the square's and the one-row source's
 ; of every effect, and into the general handler's pass tail in a buffered
-; core with the deferred start: a timer the tune does not run is left
-; unclaimed, and its handlers do not run. Every handler's word is written
-; on every init: a set inits one loaded copy for each subtune, and a
-; subtune that ran one effect alone left its nops where the next, running
-; that effect beside another, needs the drop.
+; core with the deferred start, where an effect that counts its passes has
+; two nops in its one-row source's handler: a timer the tune does not run
+; is left unclaimed, and its handlers do not run. Every handler's word is
+; written on every init: a set inits one loaded copy for each subtune, and
+; a subtune that ran one effect alone left its nops where the next,
+; running that effect beside another, needs the drop.
                 move.l  #$46FC2500,d3           ; move.w #$2500,sr, the drop,
                 move.b  WS_EFFECTS(a6),d0       ; which a handler keeps unless
                 and.b   #$0F,d0                 ; its effect runs alone
@@ -333,12 +312,13 @@ YMXR_init:
                 move.l  d3,TICK_SR(a5)
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 moveq   #3,d0                   ; and in the pass tail of
-                sub.w   d2,d0                   ; effect 3 - d2 where it
-                bsr.w   ymxr_counts             ; counts its passes, or a
-                bne.s   .tcount                 ; bra.s past the add
-                move.l  #TICK_PSKIP,TICK_PSR(a5)
+                sub.w   d2,d0                   ; effect 3 - d2 the add and
+                bsr.w   ymxr_counts             ; the drop where it counts
+                bne.s   .tcount                 ; its passes, or a bra.s
+                move.w  #TICK_PSKIP,TICK_PADD(a5) ; past the two
                 bra.s   .tdone
-.tcount:        move.l  d3,TICK_PSR(a5)
+.tcount:        move.w  #TICK_PADDW,TICK_PADD(a5)
+                move.l  d3,TICK_PSR(a5)
 .tdone:
                 .endif
                 .endif
@@ -374,7 +354,16 @@ YMXR_init:
 .one:           lsr.b   #1,d4
                 bcc.s   .noone
                 .if     YMXR_NEST
-                move.l  d3,ONE_SR(a5)
+                .if     YMXR_BUFFERED&YMXR_DEFER
+                moveq   #3,d0                   ; two nops where effect 3 -
+                sub.w   d2,d0                   ; d2 counts its passes: its
+                bsr.w   ymxr_counts             ; tail drops the level after
+                beq.s   .odrop                  ; the add
+                move.l  #$4E714E71,ONE_SR(a5)
+                bra.s   .odone
+                .endif
+.odrop:         move.l  d3,ONE_SR(a5)
+.odone:
                 .endif
                 .if     YMXR_CALLBACKS&((YMXR_BUFFERED&YMXR_DEFER)=0)
                 bsr     ymxr_ends3              ; its end, which is the
@@ -1119,7 +1108,10 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 btst    #6,TF_SYNC(a1)                  ; a tune of version
                 beq.s   .groups                         ; 15 (SPEC.md 1.12.2)
                 subq.w  #3,d4
-.groups:        cmp.w   d4,d0                   ; a column at or past those,
+.groups:        btst    #4,TF_SYNC(a1)                  ; and the bar column,
+                beq.s   .barred                         ; the last (SPEC.md
+                subq.w  #1,d4                           ; 1.13)
+.barred:        cmp.w   d4,d0                   ; a column at or past those,
                 bcs.s   .in                     ; a mapping column of a
                 move.w  #$8000,d0               ; version 9 tune: the
                 bra.s   .put                    ; constant 0

@@ -20,13 +20,16 @@ import org.ymxs.tool.Tool;
 final class Ymxs {
 
     /** What the packer reads: the unit, the period multiple, the ring, the
-     *  search for a better parse, and the variant of the table with its
-     *  cap. */
+     *  search for a better parse, the variant of the table with its cap,
+     *  and whether the table has the bar column. */
     record Packing(int unit, int multiple, int ring, boolean copies, double seconds,
-                   Tune.Variant variant) {
+                   Tune.Variant variant, boolean bar) {
 
         /** The flag of the period multiple, {@code -periodQ}. */
         static final String PERIOD = "-period";
+
+        /** The flag of the bar column (SPEC.md 1.13). */
+        static final String BAR = "-perf";
 
         static Packing of(Tool tool, List<String> flags) {
             int unit = YmToYmxr.UNIT;
@@ -52,7 +55,8 @@ final class Ymxs {
                     multiple = multiple(tool, flag);
                 }
             }
-            return new Packing(unit, multiple, ring, copies, seconds, variant);
+            return new Packing(unit, multiple, ring, copies, seconds, variant,
+                    flags.contains(BAR));
         }
 
         /** The multiple {@code -periodQ} names: 1, 2 or 4, and otherwise
@@ -202,7 +206,8 @@ final class Ymxs {
         List<Tune.Written> set;
         try {
             for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
-                Schema.Made one = Schema.of(Padding.toUnit(tune, packing.unit(), report));
+                Schema.Made one = bar(Schema.of(Padding.toUnit(tune, packing.unit(), report)),
+                        packing, tune.title());
                 made.add(one);
                 // without copies: the set's choice packs with them through
                 // the ring it chooses
@@ -229,7 +234,8 @@ final class Ymxs {
         Schema.Made made;
         Tune.Written written;
         try {
-            made = Schema.of(Padding.toUnit(tune, packing.unit(), report));
+            made = bar(Schema.of(Padding.toUnit(tune, packing.unit(), report)), packing,
+                    tune.title());
             // The writer's faults of the encoding are reported here as the
             // schema's are: a structure the columns or the header cannot
             // carry is the tune's, and the tool names it and exits 1.
@@ -241,6 +247,29 @@ final class Ymxs {
         }
         row(report, tune, made, written.file());
         return written.file();
+    }
+
+    /** {@code made} with the bar column after its other columns where
+     *  {@code packing} names it, and otherwise as it is: the columns are
+     *  packed once as DTX3 for the load model to read them (Load#bar). */
+    private static Schema.Made bar(Schema.Made made, Packing packing, String name) {
+        if (!packing.bar()) {
+            return made;
+        }
+        Columns columns = made.columns();
+        List<Integer> rings = Tune.rings(Tune.live(columns.column), columns.count(),
+                packing.unit(), packing.multiple());
+        int ring = packing.ring() != Tune.CHOOSE ? packing.ring()
+                : rings.isEmpty() ? Tune.CHOOSE : rings.get(0);
+        byte[] file = Tune.pack(columns, made.sources(), made.rate(), packing.unit(),
+                packing.multiple(), ring, Tune.packers(), new Report(), name).file();
+        TuneFile tune = TuneFile.read(file);
+        byte[] bar = Load.bar(tune);
+        byte[][] column = Arrays.copyOf(columns.column, columns.count() + 1);
+        column[columns.count()] = bar;
+        return new Schema.Made(new Columns(column, columns.repeat,
+                columns.effects | Columns.BAR, columns.transformations, columns.cuts,
+                columns.claims), made.sources(), made.rate());
     }
 
     /** A tune's row of the report (tools.md 7.3). */
@@ -260,12 +289,12 @@ final class Ymxs {
     /** The flags a tool reads beyond {@code -silent}, so that
      *  {@link Tool#of} leaves them for the tool. */
     static final String[] PACKING = {"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5",
-        "-cap", Packing.PERIOD};
+        "-cap", Packing.PERIOD, Packing.BAR};
 
     /** The tags {@code ymxs-to-sndh} reads, the switches that select the
      *  core among the ninety-six (BINARIES.md 2.1), and the clock asked
      *  for. */
-    static final String[] TAGS = {"-t", "-c", "-w", "-perf", "-lean", "-pcrel", "-abs",
+    static final String[] TAGS = {"-t", "-c", "-w", Sndh.RASTER, "-lean", "-pcrel", "-abs",
         "-callbacks", "-buffered", "-vbl", "-tc"};
 
     /** The row count {@code ymxs-to-prg} reads. */
@@ -329,7 +358,7 @@ final class Ymxs {
     static void numbers(Tool tool, List<String> flags) {
         Packing.of(tool, flags);
         for (String flag : flags) {
-            if (flag.startsWith("-r") && !flag.equals("-r") && !Sndh.restores(flag)) {
+            if (Sndh.countsRows(flag) && !flag.equals("-r")) {
                 rows(tool, List.of(flag), 0);
             }
         }
@@ -339,7 +368,7 @@ final class Ymxs {
      *  names none. */
     static long rows(Tool tool, List<String> flags, long none) {
         for (String flag : flags) {
-            if (flag.startsWith("-r") && !Sndh.restores(flag)) {
+            if (Sndh.countsRows(flag)) {
                 try {
                     return Long.parseLong(flag.substring(2));
                 } catch (NumberFormatException no) {

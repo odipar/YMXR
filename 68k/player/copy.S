@@ -456,30 +456,27 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 ; monitor in each entry has its cycles before it and marks first.
                 .macro  CXH     name,eoi,eoir,colour
                 .if     YMXR_PERF
-                COST    COST_ONE+(2*COST_COPY)
 \{name}_e3:     MARK    \colour
                 bra.s   \{name}_w3
-                COST    COST_ONE+COST_COPY
 \{name}_e2:     MARK    \colour
                 bra.s   \{name}_w2
-                COST    COST_ONE
 \{name}_e1:     MARK    \colour
                 bra.s   \{name}_w1
                 .endif
 \{name}_w3:     move.l  #$08000000,YM_SELECT.w  ; +2: the register, +4: the value
 \{name}_w2:     move.l  #$08000000,YM_SELECT.w
 \{name}_w1:     move.l  #$08000000,YM_SELECT.w
-                .if     YMXR_NEST
-                move.w  #$2500,sr
-                .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
 ; Each tick ends a pass, as at the counted handler, and adds 1 to the
-; effect's pass count (ticks.S, PASSEND), whose address init writes.
-; Init writes the add's first word where the effect counts its passes
-; (CX_PADDW; init.S, ymxr_counts), and a bra.s past the add for any other
-; effect (CX_PSKIP).
+; effect's pass count (ticks.S, PASSEND), whose address init writes,
+; before the interrupt level drops. Init writes the add's first word where
+; the effect counts its passes (CX_PADDW; init.S, ymxr_counts), and a
+; bra.s past the add for any other effect (CX_PSKIP).
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
 \{name}_peoi:
+                .endif
+                .if     YMXR_NEST
+\{name}_sr:     move.w  #$2500,sr
                 .endif
                 UNMARK  \colour
                 .if     YMXR_AEOI=0

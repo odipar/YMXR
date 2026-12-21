@@ -113,11 +113,13 @@ final class Tune {
     static final int CLAIM = 0x0010;
 
     /** In version 16, the bits of the word at 10 that mark a tune that
-     *  syncs a voice and a table with the sync length columns, and the
-     *  bits of the name's offset (SPEC.md 3.3). */
+     *  syncs a voice, a table with the sync length columns and a table
+     *  with the bar column, and the bits of the name's offset (SPEC.md
+     *  3.3). */
     static final int SYNC_MARK = 0x8000;
     static final int LENGTH_MARK = 0x4000;
-    static final int NAME_BITS = 0x3FFF;
+    static final int BAR_MARK = 0x2000;
+    static final int NAME_BITS = 0x1FFF;
 
     /** Writer version for identity-only tunes: thirty DTX3 columns without
      *  a transformation index. Deferred starts remain available (SPEC.md
@@ -149,7 +151,7 @@ final class Tune {
      *  none, and 9 otherwise (SPEC.md 3.3.5); and 14 for the columns of a
      *  file of version 14 read back. */
     static int version(int effects) {
-        return Columns.claims(effects) ? CLAIM : Columns.lengths(effects) ? LENGTH : Columns.evens(effects) ? EVEN
+        return Columns.claims(effects) || Columns.bar(effects) ? CLAIM : Columns.lengths(effects) ? LENGTH : Columns.evens(effects) ? EVEN
                 : Columns.syncs(effects) ? SYNC
                 : Columns.copies(effects) ? COPY
                 : Columns.cuts(effects) ? CUT : Columns.maps(effects) ? VERSION : UNMAPPED;
@@ -547,7 +549,7 @@ final class Tune {
         // offset, as the bound tune does (SPEC.md 3.3).
         putWord(file, NAME_AT, nameAt | (version == CLAIM && Columns.syncs(columns.effects)
                 ? SYNC_MARK : 0) | (version == CLAIM && Columns.lengths(columns.effects)
-                ? LENGTH_MARK : 0));
+                ? LENGTH_MARK : 0) | (Columns.bar(columns.effects) ? BAR_MARK : 0));
         putLong(file, TABLE_AT, tableAt);
         if (version == CLAIM) {
             putLong(file, CLAIMS_AT, claimsAt);
@@ -861,7 +863,7 @@ final class Tune {
         byte[] table = written.table();
         int frames = written.frames();
         int columns = Dtx.header(table).columns();
-        int effects = written.file()[EFFECTS_AT] & 0xFF;
+        int effects = marked(written.file());
         Payload payload = payload(table);
         report.say("the table: " + Report.count(columns, "column", "columns") + " of "
                 + Report.count(frames, "row", "rows") + ", "
@@ -893,6 +895,19 @@ final class Tune {
                 Report.count(written.file().length, "byte", "bytes")));
     }
 
+    /** The effects byte of a tune file, with the bits above it of the
+     *  marks of the word at 10 in version 16: the sync length columns and
+     *  the bar column (SPEC.md 3.3). */
+    static int marked(byte[] file) {
+        int effects = file[EFFECTS_AT] & 0xFF;
+        if (getWord(file, 4) == CLAIM) {
+            int marks = getWord(file, NAME_AT);
+            effects |= ((marks & LENGTH_MARK) != 0 ? Columns.LENGTHS : 0)
+                    | ((marks & BAR_MARK) != 0 ? Columns.BAR : 0);
+        }
+        return effects;
+    }
+
     /**
      * Column label for a report, in the layout of a table that maps a
      * value and cuts a source: register number, effect and part, effect
@@ -920,11 +935,14 @@ final class Tune {
         };
     }
 
-    /** Column label for a report in the table of that effects byte, whose
-     *  cut columns are 30 to 33 where it has no mapping columns, and whose
-     *  sync length columns follow the groups it has (SPEC.md 1.12.2,
-     *  3.3.5). */
+    /** Column label for a report in the table of those effects, whose cut
+     *  columns are 30 to 33 where it has no mapping columns, whose sync
+     *  length columns follow the groups it has, and whose bar column is
+     *  the last (SPEC.md 1.12.2, 1.13, 3.3.5). */
     static String name(int c, int effects) {
+        if (Columns.bar(effects) && c == Columns.count(effects) - 1) {
+            return "the bar";
+        }
         int length = Columns.length(effects, 0);
         if (length >= 0 && c >= length) {
             return name(Columns.LENGTH + c - length);

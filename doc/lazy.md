@@ -8,7 +8,8 @@ SNDH files built with `-lazy` in 0.26.0 embed the
 
 [archive]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/lazy.md
 
-`-lazy` supported `-perf`, `-lean`, `-abs` and tune-selected switches.
+In 0.26.0 `-lazy` supported `-perf` (now `-raster`), `-lean`, `-abs`
+and tune-selected switches.
 
 Unlike default init (SPEC.md 4.1 step 6), the old lazy player
 claimed each timer one call before first use. This left

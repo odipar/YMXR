@@ -90,12 +90,13 @@ const VersionLength = 0x000F
 const VersionClaim = 0x0010
 
 // In version 16, the bits of the word at 10 that mark a tune that syncs a
-// voice and a table with the sync length columns, and the bits of the
-// name's offset (SPEC.md 3.3).
+// voice, a table with the sync length columns and a table with the bar
+// column, and the bits of the name's offset (SPEC.md 3.3).
 const (
 	SyncMark   = 0x8000
 	LengthMark = 0x4000
-	NameBits   = 0x3FFF
+	BarMark    = 0x2000
+	NameBits   = 0x1FFF
 )
 
 // Unmapped is the writer version for identity-only tunes. It uses
@@ -128,7 +129,7 @@ func ReadsVersion(version int) bool {
 // 3.3.5); and 14 for the columns of a file of version 14 read back.
 func VersionOf(effects int) int {
 	switch {
-	case HasClaims(effects):
+	case HasClaims(effects), HasBar(effects):
 		return VersionClaim
 	case HasLengths(effects):
 		return VersionLength
@@ -674,6 +675,9 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	if version == VersionClaim && HasLengths(columns.Effects) {
 		marks |= LengthMark
 	}
+	if HasBar(columns.Effects) {
+		marks |= BarMark
+	}
 	PutWord(file, NameAt, nameAt|marks)
 	PutLong(file, TableAt, tableAt)
 	if version == VersionClaim {
@@ -1054,7 +1058,7 @@ func packed(said *report.Report, written Written, chose string) error {
 		return err
 	}
 	columns := header.Columns
-	effects := int(written.File[EffectsAt])
+	effects := Marked(written.File)
 	payload, err := PayloadOf(table)
 	if err != nil {
 		return err
@@ -1210,6 +1214,23 @@ func (f File) CutColumn(i int) int {
 	return CutColumnOf(f.Effects, i)
 }
 
+// Marked is the effects byte of a tune file, with the bits above it of
+// the marks of the word at 10 in version 16: the sync length columns and
+// the bar column (SPEC.md 3.3).
+func Marked(file []byte) int {
+	effects := int(file[EffectsAt])
+	if GetWord(file, 4) == VersionClaim {
+		marks := GetWord(file, NameAt)
+		if marks&LengthMark != 0 {
+			effects |= Lengths
+		}
+		if marks&BarMark != 0 {
+			effects |= Bar
+		}
+	}
+	return effects
+}
+
 // Read is the tune file in those bytes.
 func Read(file []byte) (File, error) {
 	if len(file) < HeaderLength || string(file[:4]) != string(Magic) {
@@ -1328,11 +1349,15 @@ func Read(file []byte) (File, error) {
 	if err != nil {
 		return File{}, err
 	}
-	lengths := 0
+	marked := 0
 	if marks&LengthMark != 0 {
-		lengths = Lengths
+		marked = Lengths
 	}
-	columns := ColumnsOf(version, effects|lengths)
+	// and bit 13 the bar column
+	if marks&BarMark != 0 {
+		marked |= Bar
+	}
+	columns := ColumnsOf(version, effects|marked)
 	if shape.Columns != columns || shape.Width != 1 {
 		return File{}, fmt.Errorf("the table is %d columns of %d bytes, and a tune's"+
 			" table is %d of one (SPEC.md 3.3.3)", shape.Columns, shape.Width, columns)
@@ -1382,7 +1407,7 @@ func Read(file []byte) (File, error) {
 	// byte; version 16 a tune with a claim list, and the two others as bits
 	// 15 and 14 of the word at 10 mark them.
 	if version == VersionClaim {
-		effects |= ClaimList | lengths
+		effects |= ClaimList | marked
 		if marks&SyncMark != 0 {
 			effects |= Syncs
 		}

@@ -7,6 +7,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | term | what it is | defined in |
 |---|---|---|
 | advance | Prepares slots. Init returns `a0`, `d0.w` limits frames. Table advance is yielding (terminology.md 3.3). | BINARIES.md 2.12; buffered.md |
+| bar column | Estimated timer tick cost for groups of four rows. A program built with `-perf` displays the estimate in yellow after the red play call. | SPEC.md 1.13 |
 | bound tune | Tune with DTX reader image, indexed sources and optional blocks. | BINARIES.md 1 |
 | buffered core | `-buffered` SNDH variant (`-buf`, `YMXR_BUFFERED=1`, bit 7) for each of 32 non-lean cores. | BINARIES.md 2.1, 2.12; buffered.md |
 | `C` | Columns. DTX 1 to 256, tune limit 128 (R3.4), source 1 to 3. | requirements.md R1.1, R3.4 |
@@ -74,7 +75,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | procedure | Writes a tune or source row to the chips. | terminology.md, 3. Tables, rows and procedures |
 | program stub | TOS prefix. Selects VBL, Timer C or D by flags and display. Restores settings at keypress or row limit. | BINARIES.md 4 |
 | `R` | Table row count, 1 or more. | requirements.md R1.1 |
-| raster monitor | `YMXR_PERF` display. Red for play, yellow for ticks, mixed background for handlers. Use cycle-exact timing to measure widths. | performance.md |
+| raster monitor | `-raster` (`YMXR_PERF`) marks each tick in its timer's colour. Use cycle-exact timing to measure widths. | performance.md |
 | rate | Timer ticks/s (terminology.md 2.2) or tune frames/s. | terminology.md, 2. The timers |
 | reader | Reports writes and operations (recorder in YMXS, SPEC.md 7.1). | requirements.md R2.4 |
 | record | Fixed tune data then one entry per frame. | SPEC.md 7 |
@@ -89,7 +90,7 @@ them by chip and operation. YMXS defines tunes and DTX defines storage
 | `RR` | Repeat row or `R` for play once. | requirements.md R1.1 |
 | running cut | Active bounds. A deferred start installs saved bounds at switch. | SPEC.md 1.11.3 |
 | sample | Recorded volume sequence, one value per tick at recorded rate. | terminology.md, 5. Effects |
-| schema | Common ST columns, 30 base, 34 in version 10, up to 41. | requirements.md R3 |
+| schema | Common ST columns, 30 base, 34 in version 10, up to 41 in version 15 and 42 with the bar in version 16. | requirements.md R3 |
 | select | Control bits 2 to 0. Codes 1 to 7 select prescaler. | SPEC.md 1.9 |
 | set bit | Bit 7 marks a write. Ignore unset values. Full-byte columns distinguish 0 from unset by a neighbouring bit. | requirements.md R3.6, R3.7 |
 | SID voice | Volume square wave at a rate proportional to note frequency. | terminology.md, 5. Effects |

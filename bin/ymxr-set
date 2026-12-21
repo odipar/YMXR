@@ -35,8 +35,7 @@
 #   -tTITLE    the title, the first subtune's name by default
 #   -cCOMPOSER the composer
 #   -wWRITER   the converter, YMXR (ym-to-ymxr) by default
-#   -perf      the core with the raster monitor in
-#              With a set, every subtune must be at 50 Hz.
+#   -raster    the core with the raster monitor in
 #   -lean      the core whose ticks neither drop the interrupt level nor
 #              write an end of interrupt
 #   -pcrel     the core whose ticks read a row through the program
@@ -62,7 +61,7 @@
 #   bin/ymxr-set -k1 -copies -tHippel ym/test/*.ym > SET.PRG
 #       every dump under ym/test, packed a byte a unit with copies
 #
-#   bin/ymxr-set -perf -rows3000 a.ym b.ym > SET.PRG
+#   bin/ymxr-set -raster -rows3000 a.ym b.ym > SET.PRG
 #       the core with the raster monitor in, the program stopping after
 #       3,000 rows
 #
@@ -75,7 +74,7 @@ copies=
 title=
 composer=
 writer=
-perf=
+raster=
 lean=
 ticks=
 clock=
@@ -94,7 +93,7 @@ while [ "$left" -gt 0 ]; do
     left=$((left - 1))
     case $arg in
         -h|-help|--help) help=1 ;;
-        -perf) perf=-perf ;;
+        -raster) raster=-raster ;;
         -lean) lean=-lean ;;
         -pcrel|-abs) ticks=$arg ;;
         -vbl|-tc)
@@ -185,7 +184,7 @@ while IFS= read -r named; do
 done < "$work/names"
 "$tools/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} $silent \
     > "$work/SET.YMXR"
-"$tools/ymxr-sndh" $perf $lean $ticks $clock $carried $silent ${title:+"-t$title"} \
+"$tools/ymxr-sndh" $raster $lean $ticks $clock $carried $silent ${title:+"-t$title"} \
     ${composer:+"-c$composer"} ${writer:+"-w$writer"} < "$work/SET.YMXR" \
     > "$work/SET.SND"
 # ymxr-prg runs as a child of this shell, whose EXIT trap then removes the
