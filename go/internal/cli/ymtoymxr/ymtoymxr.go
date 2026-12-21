@@ -3,9 +3,8 @@
 package ymtoymxr
 
 import (
-	"fmt"
+	"errors"
 	"os"
-	"strings"
 
 	"github.com/odipar/ymxs/go/tool"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/odipar/ymxr/go/flags"
 	"github.com/odipar/ymxr/go/help"
 	"github.com/odipar/ymxr/go/report"
-	"github.com/odipar/ymxr/go/ym"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
@@ -26,12 +24,11 @@ func Main() {
 	// is an exit of 2 and standard input is left unread.
 	flags.Numbers(t, args)
 	said := report.Of(t.Reports())
-	song, err := ym.Read(t.Bytes())
-	if err != nil {
-		t.Wrong(tool.Wrong, err.Error())
+	made, err := convert.Of(t.Bytes(), args, said)
+	var call convert.WrongCall
+	if errors.As(err, &call) {
+		t.Usage(call.Said)
 	}
-	read(said, song)
-	made, err := convert.Of(song, args, said)
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
@@ -40,40 +37,4 @@ func Main() {
 		t.Note(note)
 	}
 	t.WriteBytes(made.Written.File)
-}
-
-// read says what the dump was.
-func read(said *report.Report, song ym.Song) {
-	if !said.Says() {
-		return
-	}
-	title := "(untitled)"
-	if strings.TrimSpace(song.Name) != "" {
-		title = strings.TrimSpace(song.Name)
-	}
-	by := ""
-	if strings.TrimSpace(song.Author) != "" {
-		by = " by " + strings.TrimSpace(song.Author)
-	}
-	said.Say(song.Format + ": " + title + by)
-	rate := song.PlayerHz
-	if rate < 1 {
-		rate = 1
-	}
-	seconds := song.Frames / rate
-	how := ", a record a frame"
-	if song.Interleaved {
-		how = ", interleaved"
-	}
-	said.Row("frames", fmt.Sprintf("%d at %d Hz (%d:%02d)%s", song.Frames, song.PlayerHz,
-		seconds/60, seconds%60, how))
-	said.Row("the loop frame", fmt.Sprintf("%d of the dump's header", song.LoopFrame))
-	if len(song.Drums) > 0 {
-		bytes := 0
-		for _, drum := range song.Drums {
-			bytes += len(drum)
-		}
-		said.Row("digidrums", fmt.Sprintf("%d of %s in all", len(song.Drums),
-			report.Count(bytes, "byte", "bytes")))
-	}
 }

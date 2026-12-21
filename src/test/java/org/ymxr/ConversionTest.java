@@ -11,12 +11,15 @@ import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.dtx.Dtx;
 import org.dtx.Table;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
+import org.ymxs.ym.Dump;
+import org.ymxs.ym.Read;
 
 /**
  * Every tune under ym/test, converted, read back and replayed against the
@@ -39,7 +42,7 @@ final class ConversionTest {
     }
 
     private static void replays(Path path) throws IOException {
-        List<String> wrong = Check.of(YmDump.read(Files.readAllBytes(path)));
+        List<String> wrong = Check.of(Files.readAllBytes(path));
         assertTrue(wrong.isEmpty(), () -> path + ":\n" + String.join("\n", wrong));
     }
 
@@ -99,9 +102,62 @@ final class ConversionTest {
                 () -> YmDump.read(data));
         assertEquals("YM3! has 109 bytes of frames, and a frame is 14 bytes",
                 wrong.getMessage());
-        YmDump.FormatException loop = assertThrows(YmDump.FormatException.class,
-                () -> YmDump.read(ym3("YM3b", 8, 8)));
-        assertEquals("YM3b repeats to frame 8, and the dump has 8", loop.getMessage());
+    }
+
+    /** A loop frame past the last row repeats the tune to row 0, and the
+     *  tool notes it (YMXS, doc/tools.md 9.2). */
+    @Test
+    void aLoopFramePastTheLastRowRepeatsToRow0() {
+        Report report = new Report();
+        byte[] file = YmToYmxr.convert(ym3("YM3b", 8, 8), List.of(), report).written().file();
+        assertEquals(0, TuneFile.read(file).table().repeat());
+        assertEquals(List.of("the dump's loop frame 8 is past its last frame: the tune repeats"
+                + " to row 0"), report.notes());
+        assertEquals(List.of(), Check.of(ym3("YM3b", 8, 8)), "and the check reads the dump");
+    }
+
+    /** The repeat options of ym-to-ymxs: one a call, and a row of the
+     *  dump. */
+    @Test
+    void aRepeatOptionIsOneRowOfTheDump() {
+        byte[] dump = ym3("YM3!", 8, 0);
+        assertEquals("-r2 and -r are two repeat options, and one is the most",
+                assertThrows(YmToYmxr.WrongCall.class, () -> YmToYmxr.convert(dump,
+                        List.of("-r2", "-r"), new Report())).getMessage());
+        assertEquals("row 8 is outside the dump, whose rows are 0 to 7",
+                assertThrows(YmToYmxr.WrongCall.class, () -> YmToYmxr.convert(dump,
+                        List.of("-r8"), new Report())).getMessage());
+        for (String flag : List.of("-r-1", "-rx", "-r4294967296")) {
+            assertEquals(flag + " is not a row number",
+                    assertThrows(YmToYmxr.WrongCall.class, () -> YmToYmxr.convert(dump,
+                            List.of(flag), new Report())).getMessage());
+        }
+    }
+
+    /**
+     * What the check reads of a converted dump, on a tune file changed
+     * after the conversion: a source with another level is one the dump
+     * does not flag, so the check is of the dump and not of the
+     * converter's sources.
+     */
+    @Test
+    void theSoundsOfTheCheckAreTheDumps() throws IOException {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Synergy Credits.ym"));
+        Table first = TuneFile.read(YmToYmxr.convert(dump, List.of(), new Report()).written()
+                .file()).sources().get(0);
+        Sounds sounds = new Sounds(YmDump.read(dump));
+        int level = first.column(0)[0];
+        assertEquals(Effects.SID, Sounds.kind(first));
+        assertEquals(level, sounds.value(first));
+        Sources.Source flagged = java.util.Objects.requireNonNull(sounds.of(
+                new Effects.Slot(Effects.SID, 0, 8, level, 1, 100)));
+        assertTrue(Sounds.same(first, flagged), "the level of the slot");
+        Sources.Source another = java.util.Objects.requireNonNull(sounds.of(
+                new Effects.Slot(Effects.SID, 0, 8, level ^ 1, 1, 100)));
+        assertTrue(!Sounds.same(first, another), "another level is another source");
+        assertEquals(null, sounds.of(new Effects.Slot(Effects.SINUS, 0, 8, level, 1, 100)));
+        assertEquals(null, sounds.of(new Effects.Slot(Effects.DRUM, 0, 8, 31, 1, 100)),
+                "a digidrum outside the dump");
     }
 
     @Test
@@ -110,19 +166,10 @@ final class ConversionTest {
         // once: a column of 31 bytes does not divide by a unit of 2 (DTX's
         // R5.6). SPEC.md 6 rule 6: a row that sets no column goes in at the
         // end, the table packs at unit 2, and the tool notes it.
-        YmDump.Song whole = YmDump.read(Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym")));
-        int frames = 31;
-        byte[][] registers = new byte[whole.registers().length][];
-        for (int r = 0; r < registers.length; r++) {
-            registers[r] = Arrays.copyOf(whole.registers()[r], frames);
-        }
-        YmDump.Song song = new YmDump.Song(whole.format(), frames, whole.playerHz(),
-                whole.masterClock(), frames, whole.interleaved(), whole.attributes(),
-                whole.drums(), whole.name(), whole.author(), whole.comment(), registers);
+        Dump.Song song = cut(31, 0);
         Report report = new Report();
-        Sources sources = new Sources(song);
         Schema.Made made = Schema.of(Padding.toUnit(
-                Ym.read(song, sources, frames, report), 2, report).tune());
+                tune(song, OptionalInt.empty()), 2, report).tune());
         Tune.Written written = Tune.write(made.columns(), made.sources(), song.playerHz(),
                 2, BuiltTunes.RING, report);
         TuneFile tune = TuneFile.read(written.file());
@@ -141,10 +188,10 @@ final class ConversionTest {
         // divide by 2, so a row goes in at 177 and the loop starts at 178.
         // The count, 181, then does not divide either, and the loop is three
         // rows, fewer than Padding.SHORT, so it is written twice: 184 rows.
-        YmDump.Song song = cut(180, 177);
+        Dump.Song song = cut(180, 177);
         Report report = new Report();
         Padding.Padded padded = Padding.toUnit(
-                Ym.read(song, new Sources(song), 177, report), 2, report);
+                tune(song, OptionalInt.of(177)), 2, report);
         List<org.ymxs.YMXS.Row> rows = padded.tune().table().rows();
         assertEquals(184, rows.size(), "180 rows, one before the repeat, and the loop of 3 again");
         assertEquals(178, padded.tune().table().repeat().getAsInt(), "the repeat row moved past the added row");
@@ -172,10 +219,10 @@ final class ConversionTest {
         // 165 rows repeating to row 100: the loop is 65 rows, SHORT or more,
         // so a row that sets no column goes in at the end rather than the
         // loop being written again, and the frame it adds is one in 65.
-        YmDump.Song song = cut(165, 100);
+        Dump.Song song = cut(165, 100);
         Report report = new Report();
         Padding.Padded padded = Padding.toUnit(
-                Ym.read(song, new Sources(song), 100, report), 2, report);
+                tune(song, OptionalInt.of(100)), 2, report);
         assertEquals(166, padded.tune().table().rows().size(), "165 rows and one at the end");
         assertEquals(100, padded.tune().table().repeat().getAsInt(), "the repeat row divides as it is");
         assertEquals(List.of("padded: 1 unset row at row 165, so the table packs at unit 2"),
@@ -188,10 +235,10 @@ final class ConversionTest {
     void aShortOddLoopIsWrittenAgain() throws IOException {
         // 163 rows repeating to row 100: the loop is 63 rows, one under
         // SHORT, so it is written twice and the tune plays as it did.
-        YmDump.Song song = cut(163, 100);
+        Dump.Song song = cut(163, 100);
         Report report = new Report();
         Padding.Padded padded = Padding.toUnit(
-                Ym.read(song, new Sources(song), 100, report), 2, report);
+                tune(song, OptionalInt.of(100)), 2, report);
         List<org.ymxs.YMXS.Row> rows = padded.tune().table().rows();
         assertEquals(226, rows.size(), "100 rows before the loop and the loop of 63 twice");
         assertEquals(rows.subList(100, 163), rows.subList(163, 226), "the loop's rows, written again");
@@ -206,10 +253,10 @@ final class ConversionTest {
     void aLoopIsWrittenUntilTheCountDivides() throws IOException {
         // 101 rows repeating to row 100 at unit 4: the loop of one row is
         // written until the count divides by 4, which is four times.
-        YmDump.Song song = cut(101, 100);
+        Dump.Song song = cut(101, 100);
         Report report = new Report();
         Padding.Padded padded = Padding.toUnit(
-                Ym.read(song, new Sources(song), 100, report), 4, report);
+                tune(song, OptionalInt.of(100)), 4, report);
         assertEquals(104, padded.tune().table().rows().size(), "100 rows and the loop's row four times");
         assertEquals(List.of("padded: the loop's 1 row written 4 times, so the table packs at unit 4"),
                 report.notes().stream().filter(n -> n.startsWith("padded")).toList(),
@@ -218,15 +265,19 @@ final class ConversionTest {
 
     /** The first {@code frames} frames of Turrican - world 4-3 as a dump
      *  whose loop frame is {@code loop}. */
-    private static YmDump.Song cut(int frames, int loop) throws IOException {
-        YmDump.Song whole = YmDump.read(Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym")));
+    private static Dump.Song cut(int frames, int loop) throws IOException {
+        Dump.Song whole = Dump.read(Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym")));
         byte[][] registers = new byte[whole.registers().length][];
         for (int r = 0; r < registers.length; r++) {
             registers[r] = Arrays.copyOf(whole.registers()[r], frames);
         }
-        return new YmDump.Song(whole.format(), frames, whole.playerHz(),
-                whole.masterClock(), loop, whole.interleaved(), whole.attributes(),
-                whole.drums(), whole.name(), whole.author(), whole.comment(), registers);
+        return new Dump.Song(whole.format(), frames, whole.playerHz(), loop,
+                whole.attributes(), whole.drums(), whole.name(), whole.author(), registers);
+    }
+
+    /** The song as a tune that repeats to {@code repeat}. */
+    private static org.ymxs.YMXS.Tune tune(Dump.Song song, OptionalInt repeat) {
+        return Read.of(song, "ym-to-ymxs", repeat).tune();
     }
 
     @Test
@@ -542,23 +593,29 @@ final class ConversionTest {
     @Test
     void aSidVoiceIsTwoRowsAndABuzzerOne() throws IOException {
         YmDump.Song song = YmDump.read(Files.readAllBytes(Path.of("ym/test/Retrigger retune, built.ym")));
-        Sources sources = new Sources(song);
-        Report report = new Report();
-        int number = 0;
-        for (int f = 0; f < song.frames() && number == 0; f++) {
+        Sounds sounds = new Sounds(song);
+        List<Table> sources = TuneFile.read(YmToYmxr.convert(Files.readAllBytes(
+                Path.of("ym/test/Retrigger retune, built.ym")), List.of(), new Report()).written()
+                .file()).sources();
+        int buzzers = 0;
+        for (int f = 0; f < song.frames(); f++) {
             for (Effects.Slot slot : Effects.of(song, f)) {
                 if (slot.kind() == Effects.BUZZER) {
-                    number = sources.number(slot, report);
+                    buzzers++;
+                    Sources.Source sound = java.util.Objects.requireNonNull(sounds.of(slot));
                     assertEquals(13, slot.target());
-                    assertEquals(1, sources.get(number).rows());
-                    assertEquals(0, sources.get(number).repeat());
-                    assertEquals(Sources.MARK | (slot.data() & 15), sources.get(number).columns()[0][0] & 0xFF);
+                    assertEquals(1, sound.rows());
+                    assertEquals(0, sound.repeat());
+                    assertEquals(Sources.MARK | (slot.data() & 15),
+                            sound.columns()[0][0] & 0xFF);
+                    assertTrue(sources.stream().anyMatch(one -> Sounds.same(one, sound)),
+                            "the file has the source of frame " + f);
                 }
             }
         }
-        assertTrue(number > 0, "the tune has a sync buzzer");
-        Sources.Source sid = sources.get(sources.number(
-                new Effects.Slot(Effects.SID, 0, 8, 9, 1, 100), report));
+        assertTrue(buzzers > 0, "the tune has a sync buzzer");
+        Sources.Source sid = java.util.Objects.requireNonNull(sounds.of(
+                new Effects.Slot(Effects.SID, 0, 8, 9, 1, 100)));
         assertEquals(2, sid.rows());
         assertEquals(9, sid.columns()[0][0], "the loud half, which the first tick writes");
         assertEquals(Sources.MARK, sid.columns()[0][1] & 0xFF);

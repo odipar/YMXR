@@ -361,10 +361,10 @@ final class Ymxs {
      *  an exit of 2 before standard input is read. */
     static void numbers(Tool tool, List<String> flags) {
         Packing.of(tool, flags);
-        for (String flag : flags) {
-            if (Sndh.countsRows(flag) && !flag.equals("-r")) {
-                rows(tool, List.of(flag), 0);
-            }
+        try {
+            YmToYmxr.Repeat.of(flags);
+        } catch (YmToYmxr.WrongCall no) {
+            throw tool.usage(String.valueOf(no.getMessage()));
         }
     }
 

@@ -145,7 +145,8 @@ YMXS diagnostics for its five tools (22).
 | `-dtx` prefix | Other than `-dtx3`, `-dtx4`, `-dtx5`, `-dtx6` | `not a flag of the tool: X` |
 | `-capT` | T outside 0 to 65,535 | `the cap is 0 to 65535, not T` |
 | `-periodQ` | Q outside 1, 2, 4 | `the period multiple is 1, 2 or 4, not Q` |
-| `ym-to-ymxr`, `ymxr-check` | Invalid decimal integer after `-r` (bare flag allowed) | `not a row count: X` |
+| `ym-to-ymxr`, `ymxr-check` | Text after `-r` that is not a whole number of 0 or more (bare flag allowed) | `X is not a row number` |
+| `ym-to-ymxr`, `ymxr-check` | Two repeat options, X then Y | `X and Y are two repeat options, and one is the most` |
 | `ymxr-trace`, `ymxr-prg`, `ymxs-to-prg` | Missing or invalid decimal integer after `-r` | `not a row count: X` |
 | `ymxr-multi` | Zero files | `ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]] [-dtx3\|-dtx4\|-dtx5\|-dtx6] [-capT]` |
 | `ymxr-multi` | Excess `-nNAME` flags | `N names for M tune files` |
@@ -400,23 +401,22 @@ See [the comparison](performance.md#a-period-multiple).
 
 ## 5. ym-to-ymxr
 
-**5.1** Convert a dump to a tune file (ymxs.md). Pad between import and
-encoding (4.4). Use the dump's song name (4.6).
+**5.1** Convert a dump to a tune file (ymxs.md) through the importer of
+`ym-to-ymxs` (6). Pad between import and encoding (4.4). Use the dump's
+song name (4.6). With the same repeat option and packing flags the bytes
+are those of `ym-to-ymxs | ymxs-to-ymxr`.
 
 **5.2 The repeat row.** F is the frame count and L the header loop
-frame. Any bare `-r` overrides all numeric rows. Otherwise use the
-last `-rRR`.
+frame. The rules are those of `ym-to-ymxs` (YMXS, doc/tools.md 9.2). A
+call has one repeat option at most.
 
 | Option | Result |
 |---|---|
 | `-r` | Play once |
 | `-rRR`, 0 ≤ RR < F | Repeat at RR |
-| RR = F | Play once |
-| RR > F | Exit 1 with `the repeat row RR is past the dump's F frames` |
-| Omitted or RR < 0 | Repeat at L if L < F |
-
-For the default with L ≥ F, play once and report `the dump's loop frame
-L is past its last frame: the tune plays once`.
+| `-rRR`, RR ≥ F | Exit 2 with `row RR is outside the dump, whose rows are 0 to <F - 1>` |
+| Omitted, L < F | Repeat at L |
+| Omitted, L ≥ F | Repeat at 0 and note `the dump's loop frame L is past its last frame: the tune repeats to row 0` |
 
 **5.3 Report order.** Begin with `<format>: <title>`. The format is
 `YM3!`, `YM3b`, `YM5!` or `YM6!`. Trim the song name, use `(untitled)`
@@ -436,7 +436,7 @@ Next print `the flags: <flags>` with the arguments as passed or
 | `-k, the unit` | `K, the default` | `K, asked for` unless K equals the default |
 | `-period, the multiple` | `Q, the default` | `Q, asked for` |
 | `-m, the ring` | `the one the writer chooses, the default` | `N bytes, asked for` |
-| `-r, the repeat row` | `RR, the dump's loop frame` | `RR, asked for` or `none, the tune plays once` for bare `-r` |
+| `-r, the repeat row` | `RR, the dump's loop frame`, or `0, the first row` for L ≥ F | `RR, asked for` or `none, the tune plays once` for bare `-r` |
 
 For DTX4 to DTX6 print the rows in 4.9. For DTX3 print `-cap`
 (4.9) if supplied, then `-copies` with one of these values.
@@ -465,7 +465,6 @@ exit 1. For encoding errors see 7.1.
 |---|---|
 | `N sinus SID frames dropped: the reference player runs an empty handler for them` | frames whose slot flags a sinus SID |
 | `N digidrum triggers dropped: the file has no sample at that number` | frames whose slot flags a digidrum past the dump's samples |
-| `N effect frames dropped: a tune names at most 127 sources` | frames whose slot names a 128th source |
 | `N digidrums stopped at the row the tune repeats to` | drums running when the repeat row is read |
 | `N frames on which a drum kept a SID from running on its voice` | frames of YMXS, ym.md 7.3 |
 
@@ -574,7 +573,9 @@ input` for `<name>`.
 
 **8.3 Dump.** Convert with the flags and rules of `ym-to-ymxr`. Read
 back the tune file and apply the [dump checks](SPEC.md#64-the-check)
-in order. Stop on header or source errors. Otherwise compare one pass
+in order. The converter reads the dump through YMXS, and the check reads
+its frames, slots and sources with a separate reader. Stop on header or
+source errors. Otherwise compare one pass
 and one loop, R + (R - RR) frames, or R + 1 for a tune that plays
 once. Finish the frame that brings the error count to 20 or more.
 
@@ -591,7 +592,8 @@ duration see YMXS, ym.md 7.3 and 7.4 step 4.
 | Convert | `the converter fails on it: <message>` |
 
 For an unknown converter flag use `not a flag of the tool: X` as the
-conversion message and exit 1 (exception to 3.2). See 19.5 for Go
+conversion message and exit 1 (exception to 3.2). A repeat row outside
+the dump (5.2) is a conversion failure as well. See 19.5 for Go
 differences.
 
 **8.5 Named paths.** On standard error report `N files to read`,
@@ -1691,11 +1693,8 @@ on the path or a Java build.
 
 | input | the Java tree | the Go tree |
 |---|---|---|
-| a dump whose slots name a 128th source | the counted note `N effect frames dropped: a tune names at most 127 sources` | `... at most 0 sources` |
 | `ymxr-check` on a named file that is absent | the verdict `unreadable: <message>`, counted as a dump, exit 1 | the error `<stat message>`, exit 2, before any verdict |
 | `ymxr-check` on a named file that is present and fails to read | `unreadable: <message>` | `unreadable: <file name>` |
-| `ymxr-check` with a flag the converter rejects | the verdict `the converter fails on it: not a flag of the tool: X` (8.4) | the verdict `not a flag of the tool: X` |
-| `ymxr-check` on an LHA archive that fails to unpack | `the archive does not unpack: <message>`, counted as a dump | `neither a YM3!/YM3b/YM5!/YM6! dump nor a tune file`, uncounted |
 | `ymxr-check` on several files | read in parallel | read in order |
 | the ring of `-mN` | `Math.round` of a float | a float64 plus 0.5, equal for N of 0 upward |
 

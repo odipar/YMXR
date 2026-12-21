@@ -49,16 +49,14 @@ can include earlier features. For example, an explicit claim requires
 version 16 even if the tune uses only a square wave. So does
 `-perf`, which adds a [bar column](SPEC.md#113-the-bar).
 
-**Optional YM import.** Use YMXR's [`ym-to-ymxs`](tools.md#ym-import)
-to edit a dump before encoding. `ym-to-ymxr` combines both steps.
-`YmxsTest` compares the [two routes](tools.md#14-the-pipe) with
-default options on every `ym/test` dump.
+**Optional YM import.** Use YMXS's [`ym-to-ymxs`](tools.md#ym-import)
+to edit a dump before encoding. `ym-to-ymxr` combines both steps
+through the same importer. `ParityTest` compares the
+[two routes](tools.md#14-the-pipe) on every `ym/test` dump and on the
+shared cases of YMXS.
 
 See [YMXS import rules][ym] for YM3!, YM3b, YM5! and YM6! layouts,
-drum duration, preemption and register ownership. Use the YMXR
-rules above for loops and metadata. YM3 stores fourteen register
-vectors after its signature. Use 50 Hz, a clock of 2,000,000 and
-zero for R14 and R15. YM3b appends a long for the repeat frame.
+loops, metadata, drum duration, preemption and register ownership.
 
 [ym]: https://github.com/odipar/YMXS/blob/main/doc/ym.md
 

@@ -66,13 +66,15 @@ rule 3(a)). A host-owned timer still requires a claim (3.3).
 
 ### 3.5 Forms and records
 
-YMXS 0.14.0 introduced structure version 14. Earlier files use implicit
-timers and reject the new columns.
+YMXS 0.14.0 introduced claims with structure version 14. Version 15,
+from YMXS 0.16.0, has one column in place of two. A reader reads both.
+Files of an earlier version use implicit timers and reject the columns.
 
 | Format | Location | Encoding |
 |---|---|---|
-| JSON (json.md 6.1) | After `stop` | Emit each used column. Write 1 for set and encode runs of n clear cells as -n (json.md 1.9). |
-| CSV (csv.md 6.2) | After `stop` for explicit timers | Emit both `claim` and `restore`. Use 1 or blank. |
+| JSON (YMXS, json.md 6.1) | After `stop` | Emit `claimRestore` where a row claims or restores the timer. 1 claims, 2 restores, 3 claims and restores, and -n is a run of n clear cells (json.md 1.9). |
+| CSV (YMXS, csv.md 3.10) | After `stop` | The same column and values, with a blank for a clear cell. |
+| Version 14, JSON and CSV | After `stop` | `claim`, then `restore`, each 1 at its rows. |
 | Record (YMXS, SPEC.md 7.4) | After `lengths` | `claims` and `restores` list timer letters. Omit empty arrays. |
 
 ### 3.6 Implementations

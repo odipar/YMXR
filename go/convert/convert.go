@@ -12,21 +12,20 @@ import (
 	"strings"
 
 	"github.com/odipar/dtx/go/dtx"
+	"github.com/odipar/ymxs/go/ym"
+
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
-	"github.com/odipar/ymxr/go/ym"
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
 // Unit is the unit a table packs at by default.
 const Unit = 2
 
-// Converted is a conversion: the tune file written, the dump's frame the
-// tune repeats to, or its frame count where it plays once, the sources it
-// named, and what the tool prints of it.
+// Converted is a conversion: the tune file written, its sources, and what
+// the tool prints of it.
 type Converted struct {
 	Written ymxr.Written
-	Repeat  int
 	Sources *ymxr.Sources
 	Said    string
 	Effects int
@@ -39,13 +38,16 @@ type Converted struct {
 
 // Of is the dump converted with the tool's flags, -kK, -periodQ, -mN, -rRR
 // or -r, -copies[S], -dtx3, -dtx4, -dtx5 or -dtx6, -capT, as the tool
-// does it.
-func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
+// does it. The import and the repeat rules are those of ym-to-ymxs (YMXS,
+// doc/tools.md 9.2).
+func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
+	song, err := ym.Read(dump)
+	if err != nil {
+		return Converted{}, err
+	}
 	unit := Unit
 	multiple := 1
 	ring := ymxr.Choose
-	repeat := -1
-	once := false
 	copies := false
 	seconds := 0.0
 	// the variant of the table: DTX3, the default, DTX4 or DTX5 under a cap
@@ -77,11 +79,7 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 			if len(flag) > 7 {
 				seconds, err = strconv.ParseFloat(flag[7:], 64)
 			}
-		case flag == "-r":
-			once = true
-		case strings.HasPrefix(flag, "-r"):
-			repeat, err = strconv.Atoi(flag[2:])
-		case flag == "-silent":
+		case flag == "-silent" || countsRows(flag):
 		default:
 			return Converted{}, fmt.Errorf("not a flag of the tool: %s", flag)
 		}
@@ -89,50 +87,160 @@ func Of(song ym.Song, args []string, said *report.Report) (Converted, error) {
 			return Converted{}, fmt.Errorf("not a number: %s", flag)
 		}
 	}
-	switch {
-	case once:
-		repeat = song.Frames
-	case repeat > song.Frames:
-		return Converted{}, fmt.Errorf("the repeat row %d is past the dump's %d frames",
-			repeat, song.Frames)
-	case repeat < 0:
-		repeat = song.Frames
-		if song.LoopFrame < int64(song.Frames) {
-			repeat = int(song.LoopFrame)
-		} else {
-			said.Note(fmt.Sprintf("the dump's loop frame %d is past its last frame: the"+
-				" tune plays once", song.LoopFrame))
-		}
+	option, err := RepeatOf(args)
+	if err != nil {
+		return Converted{}, err
 	}
-	flagsRead(said, args, unit, multiple, ring, repeat, once, copies, seconds, variant)
-	sources := ymxr.Drums(song.Drums, song.Attributes&ym.Drums4Bit != 0)
-	padded, frames := ymxr.PadToUnit(ym.Of(song, sources, repeat, said), unit, said)
+	repeat, repeats := option.Row, option.Repeats
+	if !option.Given {
+		repeat, repeats = ym.Row(song), true
+	}
+	// the tune ym-to-ymxs writes, which has the name of that tool
+	reading, err := ym.AtRow(song, "ym-to-ymxs", repeat, repeats)
+	if err != nil {
+		return Converted{}, WrongCall{err.Error()}
+	}
+	said.Sinus = reading.Said.Unsupported
+	said.MissingDrums = reading.Said.Missing
+	said.Preempted = reading.Said.Preempted
+	said.CutAtRepeat = reading.Said.CutAtRepeat
+	read(said, song)
+	if !option.Given && int64(repeat) != song.LoopFrame {
+		said.Note(fmt.Sprintf("the dump's loop frame %d is past its last frame: the tune"+
+			" repeats to row 0", song.LoopFrame))
+	}
+	flagsRead(said, args, unit, multiple, ring, repeated(song, option), copies, seconds, variant)
+	padded, frames := ymxr.PadToUnit(reading.Tune, unit, said)
 	made, err := schema.Padded(padded, frames)
 	if err != nil {
 		return Converted{}, err
 	}
+	sources := made.Sources
 	found(said, sources, made.Columns.Effects)
 	packers := ymxr.PackersOf(variant, copies, seconds)
-	written, err := ymxr.WritePeriod(made.Columns, made.Sources, song.PlayerHz, unit,
+	written, err := ymxr.WritePeriod(made.Columns, sources, song.PlayerHz, unit,
 		multiple, ring, packers, said, song.Name)
 	if err != nil {
 		return Converted{}, err
 	}
-	repeats := "no row"
-	if repeat < song.Frames {
-		repeats = fmt.Sprintf("row %d", written.Repeat)
+	at := "no row"
+	if repeats {
+		at = fmt.Sprintf("row %d", written.Repeat)
 	}
-	return Converted{Written: written, Repeat: repeat, Sources: sources,
+	return Converted{Written: written, Sources: sources,
 		Effects: made.Columns.Effects,
 		Said: fmt.Sprintf("%s at %d Hz, %s, effects %b, repeats at %s: %s",
 			report.Count(song.Frames, "frame", "frames"), song.PlayerHz,
-			report.Count(sources.Count(), "source", "sources"), made.Columns.Effects, repeats,
+			report.Count(sources.Count(), "source", "sources"), made.Columns.Effects, at,
 			report.Count(len(written.File), "byte", "bytes")), Frames: frames}, nil
 }
 
+// WrongCall is a call with a wrong repeat option, an exit of 2 (YMXS,
+// doc/tools.md 9.2).
+type WrongCall struct {
+	Said string
+}
+
+func (w WrongCall) Error() string {
+	return w.Said
+}
+
+// Repeat is the repeat option of a call: -rRR, whose row is Row, -r, which
+// plays once, or neither.
+type Repeat struct {
+	Given   bool
+	Repeats bool
+	Row     int
+}
+
+// RepeatOf is the repeat option among the flags. A call has one at most.
+func RepeatOf(args []string) (Repeat, error) {
+	var out Repeat
+	chosen := ""
+	for _, flag := range args {
+		if !countsRows(flag) {
+			continue
+		}
+		if flag != "-r" {
+			row, err := strconv.ParseInt(flag[2:], 10, 32)
+			if err != nil || row < 0 {
+				return Repeat{}, WrongCall{flag + " is not a row number"}
+			}
+			out.Repeats, out.Row = true, int(row)
+		}
+		if chosen != "" {
+			return Repeat{}, WrongCall{chosen + " and " + flag +
+				" are two repeat options, and one is the most"}
+		}
+		chosen, out.Given = flag, true
+	}
+	return out, nil
+}
+
+// countsRows is whether flag is -r or -rRR: a flag that begins with -r,
+// other than -restoreG and -raster.
+func countsRows(flag string) bool {
+	return strings.HasPrefix(flag, "-r") && !strings.HasPrefix(flag, "-restore") &&
+		flag != "-raster"
+}
+
+// repeated is the repeat row of a report: the row, and the option or the
+// frame of the dump it is from.
+func repeated(song ym.Song, option Repeat) string {
+	switch {
+	case option.Repeats:
+		return fmt.Sprintf("%d, asked for", option.Row)
+	case option.Given:
+		return "none, the tune plays once"
+	case int64(ym.Row(song)) == song.LoopFrame:
+		return fmt.Sprintf("%d, the dump's loop frame", song.LoopFrame)
+	}
+	return fmt.Sprintf("%d, the first row", ym.Row(song))
+}
+
+// vectors is attribute bit 0 of a dump: the frames are a vector a register,
+// and a record a frame where the bit is clear.
+const vectors = 1
+
+// read says what the dump was.
+func read(said *report.Report, song ym.Song) {
+	if !said.Says() {
+		return
+	}
+	title := "(untitled)"
+	if strings.TrimSpace(song.Name) != "" {
+		title = strings.TrimSpace(song.Name)
+	}
+	by := ""
+	if strings.TrimSpace(song.Author) != "" {
+		by = " by " + strings.TrimSpace(song.Author)
+	}
+	said.Say(song.Format + ": " + title + by)
+	rate := song.PlayerHz
+	if rate < 1 {
+		rate = 1
+	}
+	seconds := song.Frames / rate
+	how := ", a record a frame"
+	if song.Attribute&vectors != 0 {
+		how = ", interleaved"
+	}
+	said.Row("frames", fmt.Sprintf("%d at %d Hz (%d:%02d)%s", song.Frames, song.PlayerHz,
+		seconds/60, seconds%60, how))
+	said.Row("the loop frame", fmt.Sprintf("%d of the dump's header", song.LoopFrame))
+	if len(song.Drums) > 0 {
+		bytes := 0
+		for _, drum := range song.Drums {
+			bytes += len(drum)
+		}
+		said.Row("digidrums", fmt.Sprintf("%d of %s in all", len(song.Drums),
+			report.Count(bytes, "byte", "bytes")))
+	}
+}
+
 // flagsRead says which flags the tool read and what each came to.
-func flagsRead(said *report.Report, args []string, unit, multiple, ring, repeat int,
-	once, copies bool, seconds float64, variant ymxr.Variant) {
+func flagsRead(said *report.Report, args []string, unit, multiple, ring int, repeat string,
+	copies bool, seconds float64, variant ymxr.Variant) {
 	if !said.Says() {
 		return
 	}
@@ -161,17 +269,7 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring, repeat 
 	default:
 		said.Row("-m, the ring", "the one the writer chooses, the default")
 	}
-	if once {
-		said.Row("-r, the repeat row", "none, the tune plays once")
-	} else {
-		named := ", the dump's loop frame"
-		for _, flag := range args {
-			if strings.HasPrefix(flag, "-r") {
-				named = ", asked for"
-			}
-		}
-		said.Row("-r, the repeat row", fmt.Sprintf("%d%s", repeat, named))
-	}
+	said.Row("-r, the repeat row", repeat)
 	if variant.MAAT() {
 		packs := ""
 		if variant.Cap > 0 {

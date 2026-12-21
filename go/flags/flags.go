@@ -19,6 +19,7 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 	"github.com/odipar/ymxs/go/ymxs"
 
+	"github.com/odipar/ymxr/go/convert"
 	"github.com/odipar/ymxr/go/report"
 	"github.com/odipar/ymxr/go/schema"
 	"github.com/odipar/ymxr/go/sndh"
@@ -266,10 +267,8 @@ func Only(t *tool.Tool, args []string, reads ...[]string) {
 // is an exit of 2 before standard input is read.
 func Numbers(t *tool.Tool, args []string) {
 	PackingOf(t, args)
-	for _, flag := range args {
-		if CountsRows(flag) && flag != "-r" {
-			RowsOf(t, []string{flag}, 0)
-		}
+	if _, err := convert.RepeatOf(args); err != nil {
+		t.Usage(err.Error())
 	}
 }
 

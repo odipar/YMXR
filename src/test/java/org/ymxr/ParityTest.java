@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -14,6 +15,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
+import java.util.concurrent.Callable;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -1493,7 +1496,7 @@ final class ParityTest {
         said.add(java.said() + new String(java.out(), StandardCharsets.UTF_8));
         String all = String.join("\n", said);
         for (String line : List.of("30 columns of 1 row, 30 bytes",
-                "ym-to-ymxr: 1 frame at 50 Hz, 0 sources", "ym-to-ymxs: YM3! \"\", 1 row at",
+                "ym-to-ymxr: 1 frame at 50 Hz, 0 sources", "ym-to-ymxs: YM3! \"\" by \"\", 1 row at",
                 "1 row of 30 columns", "1 image of", "1 tune", "ymxr-sndh:", "1 subtune",
                 "1 file to read", "1 dump, 0 wrong")) {
             assertTrue(all.contains(line), () -> "the reports read \"" + line + "\": " + all);
@@ -1605,6 +1608,73 @@ final class ParityTest {
             assertEquals(0, check.waitFor(), tool + ":\n" + lines);
             assertTrue(lines.matches("check: \\d+ cases pass\n"), lines);
         }
+    }
+
+    /** ym-to-ymxr writes the file ym-to-ymxs and ymxs-to-ymxr write in
+     *  turn, for each dump of ym/test and each repeat option. */
+    @Test
+    void theDirectConverterWritesTheFileOfTheTwoCommands() throws Exception {
+        List<Callable<Void>> calls = new ArrayList<>();
+        for (Path dump : dumps()) {
+            byte[] in = Files.readAllBytes(dump);
+            for (List<String> flags : List.of(List.of("-silent"), List.of("-silent", "-r"),
+                    List.of("-silent", "-r1"))) {
+                calls.add(() -> asTheTwoCommands(dump.getFileName().toString(), in, flags));
+            }
+        }
+        run(calls);
+    }
+
+    /** The calls, four at once. */
+    private static void run(List<Callable<Void>> calls) throws Exception {
+        try (var threads = Executors.newFixedThreadPool(4)) {
+            for (var ran : threads.invokeAll(calls)) {
+                ran.get();
+            }
+        }
+    }
+
+    /**
+     * The same for the inputs and options of the shared cases: a file of
+     * the two commands, or the exit code and the line of ym-to-ymxs under
+     * the name of ym-to-ymxr. The cases of another flag are left out.
+     */
+    @Test
+    void theDirectConverterReadsTheSharedCasesAsTheTwoCommands() throws Exception {
+        Process list = new ProcessBuilder("go", "list", "-m", "-f", "{{.Dir}}",
+                "github.com/odipar/ymxs/go").directory(Path.of("go").toFile()).start();
+        Path cases = Path.of(new String(list.getInputStream().readAllBytes(),
+                StandardCharsets.UTF_8).strip()).resolve("cases");
+        List<Callable<Void>> calls = new ArrayList<>();
+        for (var one : new ObjectMapper().readTree(cases.resolve("cases.json").toFile())) {
+            List<String> flags = new ArrayList<>();
+            one.path("args").forEach(flag -> flags.add(flag.asText()));
+            if (flags.stream().allMatch(flag -> flag.startsWith("-r") || flag.equals("-silent"))) {
+                byte[] in = Files.readAllBytes(cases.resolve("input")
+                        .resolve(one.path("input").asText()));
+                calls.add(() -> asTheTwoCommands(one.path("name").asText(), in, flags));
+            }
+        }
+        assertTrue(calls.size() > 50, "the cases read: " + calls.size());
+        run(calls);
+    }
+
+    private static @Nullable Void asTheTwoCommands(String name, byte[] dump, List<String> flags)
+            throws Exception {
+        String at = name + " " + flags;
+        Ran direct = same("ym-to-ymxr", dump, flags.toArray(new String[0]));
+        Ran structure = ran(built(), "ym-to-ymxs", dump, flags.toArray(new String[0]));
+        if (structure.exit() != 0) {
+            assertEquals(structure.exit(), direct.exit(), at + ": " + direct.said());
+            assertEquals(structure.said().replace("ym-to-ymxs: ", "ym-to-ymxr: "), direct.said(),
+                    at + " is one line in both");
+            assertEquals(0, direct.out().length, at + " leaves standard output empty");
+            return null;
+        }
+        Ran file = ran(built(), "ymxs-to-ymxr", structure.out(), "-silent");
+        assertEquals(file.exit(), direct.exit(), at + ": " + direct.said() + file.said());
+        assertArrayEquals(file.out(), direct.out(), at + " is one file by both routes");
+        return null;
     }
 
     private static Map<String, List<String>> section2() throws IOException {

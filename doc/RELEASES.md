@@ -17,6 +17,12 @@ After 0.41.1, use `-raster` for tick colours. For frame load use
 `ymxs-to-prg -perf`. It adds the bar column and displays the bands
 on a 50 Hz colour screen. [Read the bands](performance.md#reading-the-bar).
 
+After 0.41.1, `ym-to-ymxs` is the command of
+[YMXS 0.16.0](https://github.com/odipar/YMXS/releases/tag/v0.16.0), and
+`ym-to-ymxr` reads a dump through the same importer. Both packages write
+the same structure and the same report for a dump. See
+[changed imports](#changed-imports).
+
 For the previous figures see the [monitor and timing tables][old-time],
 [workspace and slots][old-bin], [core sizes][old-core] and
 [linked sizes][old-size].
@@ -75,6 +81,27 @@ using [callbacks](BINARIES.md#2-the-sndh-core) (0.32.0) or
 [buffered play](buffered.md) (0.33.0). Since 0.38.0 buffered slots
 contain a register block and 68000 code. The 24-byte ring header
 stores L at 16 and G at 22.
+
+<a id="changed-imports"></a>
+
+**Which imports changed?** After 0.41.1, `ym-to-ymxs`, `ym-to-ymxr` and
+`ymxr-check` follow the import rules of YMXS (doc/ym.md 8, doc/tools.md
+9). The tune files of the `ym/test` dumps are those of 0.41.1.
+
+| Input | Through 0.41.1 | After 0.41.1 |
+|---|---|---|
+| Loop frame past the last row, YM5 or YM6 | Play once | Repeat at row 0, with a note |
+| Loop frame past the last row, YM3b | Exit 1 | Repeat at row 0, with a note |
+| Several repeat options | `ym-to-ymxs` used the first. `ym-to-ymxr` played once for any `-r`, otherwise used the last | Exit 2 |
+| `-rRR`, RR the frame count | Play once | Exit 2. Use `-r` to play once |
+| `-rRR`, RR above the frame count | Exit 1 | Exit 2 |
+| `-rRR`, RR below 0 | `ym-to-ymxr` used the loop frame. `ym-to-ymxs` played once for -1 and failed below it | Exit 2 |
+| Title and composer in `ym-to-ymxs` | Trimmed | As the dump has them |
+| Digidrum N in `ym-to-ymxs` | Source `drum N` | Source `recording N` |
+| Report of `ym-to-ymxs` | One line, then counted notes | One line with the counts in it |
+| A dump that does not read | The messages of YMXR | The messages of YMXS (doc/ym.md 3) |
+
+For the structure version YMXS 0.16.0 writes see [claims](claims.md) 3.5.
 
 ## Published
 

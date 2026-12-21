@@ -21,17 +21,24 @@ const Most = 20
 // Of lists what is wrong with the dump's conversion at the tool's flags, or
 // an empty list where every frame replays to the dump: the tune's rows are
 // stepped through one pass and the loop once, as the kit's record runs
-// (SPEC.md 7), each row checked against its frame of the dump.
-func Of(song ym.Song, args []string) []string {
-	var wrong []string
-	made, err := convert.Of(song, args, report.Quiet())
+// (SPEC.md 7), each row checked against its frame of the dump. The
+// converter reads the dump through YMXS, and the frames, slots and sources
+// it is checked against are read here (ym, sounds).
+func Of(dumped []byte, args []string) ([]string, error) {
+	made, err := convert.Of(dumped, args, report.Quiet())
 	if err != nil {
-		return []string{err.Error()}
+		return nil, err
 	}
+	song, err := ym.Read(dumped)
+	if err != nil {
+		return nil, err
+	}
+	var wrong []string
+	from := soundsOf(song)
 	sources := made.Sources
 	tune, err := ymxr.Read(made.Written.File)
 	if err != nil {
-		return []string{err.Error()}
+		return nil, err
 	}
 	if tune.FrameRate != song.PlayerHz {
 		wrong = append(wrong, fmt.Sprintf("the frame rate is %d, not %d", tune.FrameRate,
@@ -75,12 +82,11 @@ func Of(song ym.Song, args []string) []string {
 		}
 	}
 	if len(wrong) > 0 {
-		return wrong
+		return wrong, nil
 	}
 	model := trace.Of(tune.Table, tune.Effects)
 	drumEnd := [2]int{-1, -1}
 	calls := trace.Calls(tune.Table)
-	quiet := report.Quiet()
 	for call := 0; call < calls && len(wrong) < Most; call++ {
 		r := model.Row()
 		if r == rows {
@@ -113,32 +119,28 @@ func Of(song ym.Song, args []string) []string {
 			// effect runs a drum on this slot's voice, the SID the dump
 			// flags runs no source.
 			o := model.Effect[1-i]
-			preempted := slot.On() && slot.Kind == ymxr.SID && o.Source != 0 &&
-				sources.At(o.Source).Kind == ymxr.Drum && o.Target == slot.Target
-			number := 0
-			if slot.On() {
-				number = sources.Number(slot.Kind, slot.Data, &quiet.Sinus,
-					&quiet.MissingDrums, &quiet.Overflow)
-			}
+			preempted := slot.Kind == ymxr.SID && o.Source != 0 &&
+				kindOf(tune.Sources[o.Source-1]) == ymxr.Drum && o.Target == slot.Target
+			flagged, sounds := from.of(slot)
 			switch {
 			case preempted:
 				if e.Source != 0 {
 					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d under"+
 						" a drum on its voice", f, i, e.Source))
 				}
-			case slot.On() && number != 0:
+			case sounds:
 				if e.Source == 0 {
 					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs no source where"+
 						" the dump flags kind %d", f, i, slot.Kind))
 				} else {
-					s := sources.At(e.Source)
+					s := tune.Sources[e.Source-1]
+					number := numberOf(tune.Sources, flagged, e.Source)
 					if e.Source != number || e.Target != slot.Target ||
 						e.Select != slot.Select || e.Count != slot.Count {
-						flagged := sources.At(number)
 						wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d"+
 							" (kind %d value %d) on R%d at %d/%d, not source %d (kind %d"+
-							" value %d) on R%d at %d/%d", f, i, e.Source, s.Kind, s.Data,
-							e.Target, e.Select, e.Count, number, flagged.Kind,
+							" value %d) on R%d at %d/%d", f, i, e.Source, kindOf(s),
+							from.value(s), e.Target, e.Select, e.Count, number, flagged.Kind,
 							flagged.Data, slot.Target, slot.Select, slot.Count))
 					}
 					if slot.Kind == ymxr.Drum {
@@ -151,8 +153,7 @@ func Of(song ym.Song, args []string) []string {
 					}
 				}
 			case e.Source != 0:
-				s := sources.At(e.Source)
-				drum := s.Kind == ymxr.Drum
+				drum := kindOf(tune.Sources[e.Source-1]) == ymxr.Drum
 				if !drum || r >= drumEnd[i] {
 					wrong = append(wrong, fmt.Sprintf("%d: effect %d runs source %d where"+
 						" the dump flags no effect", f, i, e.Source))
@@ -160,7 +161,7 @@ func Of(song ym.Song, args []string) []string {
 			}
 			if e.Source != 0 && e.Target < 13 {
 				owned |= 1 << e.Target
-				if sources.At(e.Source).Kind == ymxr.Drum {
+				if kindOf(tune.Sources[e.Source-1]) == ymxr.Drum {
 					mixer |= 0x09 << (e.Target - 8)
 				}
 			}
@@ -195,7 +196,7 @@ func Of(song ym.Song, args []string) []string {
 			wrong = append(wrong, fmt.Sprintf("%d: R13 %s, the dump %s", f, was, does))
 		}
 	}
-	return wrong
+	return wrong, nil
 }
 
 // registers is R0 to R13 of one frame with the dump's flag bits masked
