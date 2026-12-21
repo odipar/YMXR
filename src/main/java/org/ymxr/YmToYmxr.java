@@ -13,7 +13,7 @@ import org.ymxs.tool.Tool;
  *
  * <pre>
  * ym-to-ymxr in.ym out.ymxr [-kK] [-mN] [-rRR] [-copies[S]]
- * [-dtx3|-dtx4|-dtx5] [-capT] [-silent]
+ * [-dtx3|-dtx4|-dtx5|-dtx6] [-capT] [-silent]
  * </pre>
  *
  * {@code -k} is the unit the table packs at, 1 by default; {@code -m} the
@@ -23,8 +23,10 @@ import org.ymxs.tool.Tool;
  * the table as DTX4, every live column a MAAT stream, under a cap of T
  * tokens a refill where {@code -capT} names T, and ignores
  * {@code -copies}; {@code -dtx5} packs it as DTX5 as {@code -dtx4} packs
- * DTX4, with at most six calls open at once; {@code -dtx3}, the default,
- * packs it as DTX3; {@code -r} the row the tune repeats to, the dump's loop
+ * DTX4, with at most six calls open at once; {@code -dtx6} packs it as
+ * DTX6, those calls in MAAT's jump form through a ring of 256 bytes, and
+ * ignores {@code -capT} as well; {@code -dtx3}, the default, packs it as
+ * DTX3; {@code -r} the row the tune repeats to, the dump's loop
  * frame by default, and {@code -r} alone a tune that plays once.
  * The tool reports what it read, the flags it took, the sources it found
  * and what each column packed to; {@code -silent} leaves the summary
@@ -55,8 +57,8 @@ public final class YmToYmxr {
 
     /** The dump converted with the tool's flags, {@code -kK}, {@code -mN},
      *  {@code -rRR} or {@code -r}, {@code -copies[S]}, {@code -dtx3},
-     *  {@code -dtx4} or {@code -dtx5}, {@code -capT}, as the tool does
-     *  it. */
+     *  {@code -dtx4}, {@code -dtx5} or {@code -dtx6}, {@code -capT}, as
+     *  the tool does it. */
     static Converted convert(byte[] dump, List<String> flags, Report report) {
         return convert(YmDump.read(dump), flags, report);
     }
@@ -69,8 +71,8 @@ public final class YmToYmxr {
         boolean once = false;
         boolean copies = false;
         double seconds = 0;
-        // the variant of the table: DTX3, the default, or DTX4 or DTX5 under
-        // a cap of T tokens a refill, 0 for no cap
+        // the variant of the table: DTX3, the default, DTX4 or DTX5 under a
+        // cap of T tokens a refill, 0 for no cap, or DTX6
         Tune.Variant variant = Ymxs.Packing.variant(flags);
         for (String flag : flags) {
             if (flag.startsWith("-dtx") || flag.startsWith("-cap")) {
@@ -162,7 +164,8 @@ public final class YmToYmxr {
         report.row("-period, the multiple", multiple + (flags.stream().anyMatch(
                 f -> f.startsWith(Ymxs.Packing.PERIOD)) ? ", asked for" : ", the default"));
         report.row("-m, the ring", ring == Tune.CHOOSE
-                ? "the one the writer chooses, the default"
+                ? variant.dtx() == Dtx.DTX6 ? "256 bytes, the ring of DTX6"
+                : "the one the writer chooses, the default"
                 : Report.count(ring, "byte", "bytes") + ", asked for");
         report.row("-r, the repeat row", once ? "none, the tune plays once"
                 : repeat + (flags.stream().anyMatch(f -> f.startsWith("-r")) ? ", asked for"
@@ -170,21 +173,28 @@ public final class YmToYmxr {
         if (variant.maat()) {
             int cap = variant.cap();
             report.row("-dtx" + variant.dtx() + ", the variant", "DTX" + variant.dtx()
-                    + ", asked for, "
-                    + (cap == 0 ? "without a cap" : "under a cap of " + cap + " tokens a refill")
-                    + (variant.dtx() == Dtx.DTX5
+                    + ", asked for" + (!variant.capped() ? "" : cap == 0 ? ", without a cap"
+                    : ", under a cap of " + cap + " tokens a refill")
+                    + (variant.nested()
                     ? ", at most " + Dtx4.DEPTH + " calls open at once" : ""));
+            capIgnored(report, flags, variant);
             report.row("-copies", (copies ? "ignored" : "no") + ": DTX" + variant.dtx()
                     + " packs a live column with MAAT");
             return;
         }
-        if (flags.stream().anyMatch(f -> f.startsWith("-cap"))) {
-            report.row("-cap", "ignored: the cap is DTX4's and DTX5's, and the table is DTX3");
-        }
+        capIgnored(report, flags, variant);
         report.row("-copies", !copies ? "no, the default: a live column packs without copies"
                 : (seconds == 0 ? "yes, the opening passes alone"
                 : "yes, " + seconds + " seconds of search, which packs another parse a run")
                 + ", where copies pack a live column smaller");
+    }
+
+    /** The row of a {@code -capT} the variant ignores. */
+    private static void capIgnored(Report report, List<String> flags, Tune.Variant variant) {
+        if (!variant.capped() && flags.stream().anyMatch(f -> f.startsWith("-cap"))) {
+            report.row("-cap", "ignored: the cap is DTX4's and DTX5's, and the table is DTX"
+                    + variant.dtx());
+        }
     }
 
     /** The sources and the effects the dump's frames came to. */
@@ -223,7 +233,7 @@ public final class YmToYmxr {
         Help.of("ym-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxr", flags, "-k", "-m", "-copies", "-r", "-dtx3", "-dtx4",
-                "-dtx5", "-cap", Ymxs.Packing.PERIOD);
+                "-dtx5", "-dtx6", "-cap", Ymxs.Packing.PERIOD);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.ROWS);
         // The call is read before the input is, so a flag that is not a
         // number is an exit of 2 and standard input is left unread.

@@ -546,7 +546,7 @@ final class TickedTest {
     /** A subtune reads out of an SNDH file as its tune file (Bound.read):
      *  each tune of the kit alone, those of 50 Hz as a set, and each set of
      *  ym/ticked, whose subtunes share an image and sources, linked and
-     *  carried, with the claims of the fills, under DTX3, DTX4 and DTX5. */
+     *  carried, with the claims of the fills, under DTX3 to DTX6. */
     @Test
     void aSubtuneReadsAsItsTuneFile() throws IOException {
         Claims.Fill lazy = new Claims.Fill(true, 50);
@@ -570,7 +570,8 @@ final class TickedTest {
         reads(buffered(set, false, Claims.Fill.NONE), set, false, Claims.Fill.NONE, "the kit");
         for (String name : List.of("gaps.json", "copies.json", "deferred-rows.json")) {
             for (Tune.Variant variant : List.of(Tune.DTX3,
-                    new Tune.Variant(Dtx.DTX4, 0), new Tune.Variant(Dtx.DTX5, 0))) {
+                    new Tune.Variant(Dtx.DTX4, 0), new Tune.Variant(Dtx.DTX5, 0),
+                    new Tune.Variant(Dtx.DTX6, 0))) {
                 List<byte[]> files = files(name, variant);
                 for (boolean link : List.of(true, false)) {
                     reads(buffered(files, link, lazy), files, link, lazy,

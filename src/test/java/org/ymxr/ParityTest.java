@@ -162,7 +162,7 @@ final class ParityTest {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
         both("ym-to-ymxr", dump, "-dtx4", "-cap20", "-copies");
         both("ym-to-ymxr", dump, "-cap20");
-        for (String wrong : List.of("-dtx6", "-dtx4x", "-capx", "-cap70000")) {
+        for (String wrong : List.of("-dtx7", "-dtx4x", "-capx", "-cap70000")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx4", wrong).exit(), wrong);
         }
     }
@@ -184,8 +184,38 @@ final class ParityTest {
         byte[] tune = both("ym-to-ymxr", dump, "-dtx5", "-cap20", "-copies");
         assertEquals(org.dtx.Dtx.DTX5, TuneFile.read(tune).packed()[3], "the table is DTX5");
         both("ymxr-sndh", tune, "-silent");
-        for (String wrong : List.of("-dtx6", "-dtx5x")) {
+        for (String wrong : List.of("-dtx7", "-dtx5x")) {
             assertEquals(2, same("ym-to-ymxr", dump, "-dtx5", wrong).exit(), wrong);
+        }
+    }
+
+    /** Every dump packed as DTX6 in both trees, the one call and the two
+     *  stages one file; one with its report, a ring, a cap and -copies
+     *  ignored, and its SNDH file; a tune of 34 columns, which has a period
+     *  of 128 at a multiple of 2 and none at 4; and the variant's wrong
+     *  calls (tools.md 3.2, 4.9, 4.10). */
+    @Test
+    void aDtx6TableIsTheSameInBothTrees() throws Exception {
+        for (Path dump : dumps()) {
+            byte[] bytes = Files.readAllBytes(dump);
+            byte[] structure = both("ym-to-ymxs", bytes, "-silent");
+            byte[] tune = both("ym-to-ymxr", bytes, "-dtx6", "-silent");
+            assertArrayEquals(tune, both("ymxs-to-ymxr", structure, "-dtx6", "-silent"),
+                    dump + ": the one call and the two stages write one DTX6 file");
+        }
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
+        byte[] tune = both("ym-to-ymxr", dump, "-dtx6");
+        assertEquals(org.dtx.Dtx.DTX6, TuneFile.read(tune).packed()[3], "the table is DTX6");
+        assertArrayEquals(tune, both("ym-to-ymxr", dump, "-dtx6", "-m960", "-cap20", "-copies"),
+                "-m, -cap and -copies are ignored under -dtx6");
+        both("ymxr-sndh", tune, "-silent");
+        byte[] mapped = json(ConformanceTest.mapped());
+        assertEquals(34, TuneFile.read(both("ymxs-to-ymxr", mapped, "-dtx6", "-period2"))
+                .table().columns(), "a tune of 34 columns");
+        assertEquals(1, same("ymxs-to-ymxr", mapped, "-dtx6", "-period4").exit(),
+                "a period of 136 rows or more does not divide 256");
+        for (String wrong : List.of("-dtx7", "-dtx6x")) {
+            assertEquals(2, same("ym-to-ymxr", dump, "-dtx6", wrong).exit(), wrong);
         }
     }
 
@@ -196,7 +226,7 @@ final class ParityTest {
     void aPeriodMultipleIsTheSameInBothTrees() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
         byte[] structure = both("ym-to-ymxs", dump, "-silent");
-        for (String variant : List.of("-dtx3", "-dtx4", "-dtx5")) {
+        for (String variant : List.of("-dtx3", "-dtx4", "-dtx5", "-dtx6")) {
             for (String multiple : List.of("-period2", "-period4")) {
                 byte[] tune = both("ym-to-ymxr", dump, variant, multiple);
                 assertArrayEquals(tune, both("ymxs-to-ymxr", structure, variant, multiple,
@@ -1533,6 +1563,8 @@ final class ParityTest {
         multiOf(tunes);
         multiOf(tunes, "-m480");
         multiOf(tunes, "-copies");
+        multiOf(tunes, "-dtx6");
+        multiOf(tunes, "-dtx6", "-m512");
         byte[] structure = org.ymxs.Text.write(new org.ymxs.YMXS.Multi(structures))
                 .getBytes(StandardCharsets.UTF_8);
         both("ymxs-to-ymxr", structure);

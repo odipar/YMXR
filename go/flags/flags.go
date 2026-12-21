@@ -46,8 +46,8 @@ const Bar = "-perf"
 const Unit = 2
 
 // PackingFlags is the packer's flags.
-var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-cap",
-	ymxr.PeriodFlag, Bar}
+var PackingFlags = []string{"-k", "-m", "-copies", "-dtx3", "-dtx4", "-dtx5", "-dtx6",
+	"-cap", ymxr.PeriodFlag, Bar}
 
 // Tags is the tags ymxs-to-sndh reads, the switches that select the core,
 // and the clock asked for.
@@ -234,8 +234,8 @@ func PackingOf(t *tool.Tool, args []string) Packing {
 }
 
 // Packers packs a live column under this packing: without copies, or under
-// -copies with copies and without, the smaller kept, and under -dtx4 and
-// -dtx5 the table as DTX4 or DTX5, where -copies is ignored.
+// -copies with copies and without, the smaller kept, and under -dtx4 to
+// -dtx6 the table as DTX4 to DTX6, where -copies is ignored.
 func (p Packing) Packers() []dtx.Packer {
 	packers := ymxr.PackersOf(p.Variant, p.Copies, p.Seconds)
 	if p.plain != nil && !p.Variant.MAAT() {

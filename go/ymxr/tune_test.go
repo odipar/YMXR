@@ -345,12 +345,13 @@ func TestThePackingReportReadsTheColumnCount(t *testing.T) {
 	}
 }
 
-// -dtx3, the default, packs the table as DTX3; -dtx4 packs it as DTX4 and
-// -dtx5 as DTX5, every live column a MAAT stream, ignore -copies, and set
-// the cap T of -capT in the payload (tools.md 4.9). Under -dtx5 the payload
-// has a D of 1 to the writer's 6. Each table unpacks to the same rows
-// (SPEC.md 3.3.3).
-func TestTheVariantPacksTheTableAsDtx3Dtx4OrDtx5(t *testing.T) {
+// -dtx3, the default, packs the table as DTX3; -dtx4 packs it as DTX4,
+// -dtx5 as DTX5 and -dtx6 as DTX6, every live column a MAAT stream, and
+// ignore -copies; -dtx4 and -dtx5 set the cap T of -capT in the payload
+// (tools.md 4.9). Under -dtx5 and -dtx6 the payload has a D of 1 to the
+// writer's 6, and under -dtx6 a ring of 256 bytes. Each table unpacks to
+// the same rows (SPEC.md 3.3.3).
+func TestTheVariantPacksTheTableAsDtx3ToDtx6(t *testing.T) {
 	pack := func(packers []dtx.Packer) ymxr.File {
 		t.Helper()
 		out, err := ymxr.Pack(built.Unmapped(), built.Sources(), 50, 1, ymxr.Choose, packers,
@@ -366,14 +367,17 @@ func TestTheVariantPacksTheTableAsDtx3Dtx4OrDtx5(t *testing.T) {
 	}
 	dtx4 := ymxr.Variant{DTX: dtx.DTX4}
 	dtx5 := ymxr.Variant{DTX: dtx.DTX5}
+	dtx6 := ymxr.Variant{DTX: dtx.DTX6}
 	three := pack(ymxr.PackersOf(ymxr.DTX3, false, 0))
 	four := pack(ymxr.PackersOf(dtx4, false, 0))
 	five := pack(ymxr.PackersOf(dtx5, false, 0))
+	six := pack(ymxr.PackersOf(dtx6, false, 0))
 	for _, one := range []struct {
 		file, copies ymxr.File
 		variant      int
 	}{{four, pack(ymxr.PackersOf(dtx4, true, 0)), dtx.DTX4},
-		{five, pack(ymxr.PackersOf(dtx5, true, 0)), dtx.DTX5}} {
+		{five, pack(ymxr.PackersOf(dtx5, true, 0)), dtx.DTX5},
+		{six, pack(ymxr.PackersOf(dtx6, true, 0)), dtx.DTX6}} {
 		if int(one.file.Packed[3]) != one.variant {
 			t.Fatalf("the table is DTX%d, not DTX%d", one.file.Packed[3], one.variant)
 		}
@@ -388,7 +392,7 @@ func TestTheVariantPacksTheTableAsDtx3Dtx4OrDtx5(t *testing.T) {
 		file ymxr.File
 		cap  int
 	}{{four, 0}, {pack(ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX4, Cap: 40}, false, 0)), 40},
-		{five, 0}, {pack(ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX5, Cap: 40}, false, 0)), 40}} {
+		{six, 0}, {five, 0}, {pack(ymxr.PackersOf(ymxr.Variant{DTX: dtx.DTX5, Cap: 40}, false, 0)), 40}} {
 		payload, err := ymxr.PayloadOf(one.file.Packed)
 		if err != nil {
 			t.Fatal(err)
@@ -397,17 +401,24 @@ func TestTheVariantPacksTheTableAsDtx3Dtx4OrDtx5(t *testing.T) {
 			t.Fatalf("the cap is %d, not %d", payload.Cap, one.cap)
 		}
 	}
-	payload, err := ymxr.PayloadOf(five.Packed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if payload.Depth < 1 || payload.Depth > dtx.DepthDtx5 {
-		t.Fatalf("D is %d, not 1 to %d", payload.Depth, dtx.DepthDtx5)
+	for _, one := range []ymxr.File{five, six} {
+		payload, err := ymxr.PayloadOf(one.Packed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if payload.Depth < 1 || payload.Depth > dtx.DepthDtx5 {
+			t.Fatalf("DTX%d: D is %d, not 1 to %d", payload.Variant, payload.Depth,
+				dtx.DepthDtx5)
+		}
+		if payload.Variant == dtx.DTX6 && payload.Ring != dtx.RingDtx6 {
+			t.Fatalf("the ring is %d, not %d", payload.Ring, dtx.RingDtx6)
+		}
 	}
 	for c := 0; c < three.Table.Columns(); c++ {
 		if !bytes.Equal(three.Table.Column(c), four.Table.Column(c)) ||
-			!bytes.Equal(three.Table.Column(c), five.Table.Column(c)) {
-			t.Fatalf("column %d unpacks to other rows under DTX4 or DTX5", c)
+			!bytes.Equal(three.Table.Column(c), five.Table.Column(c)) ||
+			!bytes.Equal(three.Table.Column(c), six.Table.Column(c)) {
+			t.Fatalf("column %d unpacks to other rows under DTX4 to DTX6", c)
 		}
 	}
 }
@@ -417,7 +428,8 @@ func TestTheVariantPacksTheTableAsDtx3Dtx4OrDtx5(t *testing.T) {
 // packs a file again at its payload's multiple; every table unpacks to
 // the same rows (tools.md 4.10).
 func TestThePeriodMultipleIsInThePayload(t *testing.T) {
-	for _, variant := range []ymxr.Variant{ymxr.DTX3, {DTX: dtx.DTX4}, {DTX: dtx.DTX5}} {
+	for _, variant := range []ymxr.Variant{ymxr.DTX3, {DTX: dtx.DTX4}, {DTX: dtx.DTX5},
+		{DTX: dtx.DTX6}} {
 		var first ymxr.File
 		for _, multiple := range ymxr.Multiples {
 			out, err := ymxr.PackPeriod(built.Unmapped(), built.Sources(), 50, 1, multiple,
@@ -433,7 +445,11 @@ func TestThePeriodMultipleIsInThePayload(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// a period under DTX6 divides 256 as well: 32, 64 and 128
 			period := ymxr.PeriodAt(ymxr.C, 1, multiple)
+			if variant.DTX == dtx.DTX6 {
+				period = 32 * multiple
+			}
 			if payload.Multiple != multiple || payload.Ring%period != 0 ||
 				payload.Ring < 2*period {
 				t.Fatalf("DTX%d -period%d: the multiple %d and the ring %d", variant.DTX,
@@ -465,8 +481,8 @@ func TestThePeriodMultipleIsInThePayload(t *testing.T) {
 	}
 }
 
-func TestAVariantFlagOtherThanTheThreeIsAnError(t *testing.T) {
-	for _, flag := range []string{"-dtx2", "-dtx3x", "-dtx440", "-dtx6", "-dtx5x", "-cap",
+func TestAVariantFlagOtherThanTheFourIsAnError(t *testing.T) {
+	for _, flag := range []string{"-dtx2", "-dtx3x", "-dtx440", "-dtx7", "-dtx6x", "-cap",
 		"-capx", "-cap65536", "-cap-1"} {
 		if _, err := ymxr.VariantOf([]string{"-dtx4", flag}); err == nil {
 			t.Fatalf("%s reads as a variant or a cap", flag)
@@ -483,6 +499,9 @@ func TestAVariantFlagOtherThanTheThreeIsAnError(t *testing.T) {
 		{[]string{"-dtx5"}, ymxr.Variant{DTX: dtx.DTX5}},
 		{[]string{"-dtx5", "-cap9"}, ymxr.Variant{DTX: dtx.DTX5, Cap: 9}},
 		{[]string{"-dtx5", "-dtx4"}, ymxr.Variant{DTX: dtx.DTX4}},
+		{[]string{"-dtx6"}, ymxr.Variant{DTX: dtx.DTX6}},
+		{[]string{"-dtx5", "-cap9", "-dtx6"}, ymxr.Variant{DTX: dtx.DTX6}},
+		{[]string{"-dtx6", "-cap9", "-dtx5"}, ymxr.Variant{DTX: dtx.DTX5, Cap: 9}},
 	} {
 		if got, err := ymxr.VariantOf(one.args); err != nil || got != one.want {
 			t.Fatalf("%v reads as %v, %v, not %v", one.args, got, err, one.want)
