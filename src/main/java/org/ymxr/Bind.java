@@ -126,9 +126,8 @@ final class Bind {
             report.row("the transformations", "at " + block + ", "
                     + Report.count(host.length - block, "byte", "bytes"));
         }
-        report.row("the state block", Report.count(Tune.getLong(host,
-                Host.TUNE_HEAD + Bound.STATE_AT), "byte", "bytes")
-                + ", which the host finds the workspace for");
+        report.row("the workspace", Report.count(Tune.getLong(host, Host.TUNE_MEMORY_AT),
+                "byte", "bytes") + ", and those of the player");
         report.row("in all", Report.count(host.length, "byte", "bytes") + ", "
                 + (host.length - tune.length) + " over the tune file");
     }

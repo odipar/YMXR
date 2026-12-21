@@ -24,11 +24,13 @@ import (
 //	12               4      YMXH
 //	16               2      the version, 1
 //	18               2      where the core begins
-//	20               4      the workspace's bytes for the largest tune
+//	20               4      the workspace's bytes: the player's and those of
+//	                        the largest tune
 //	24               4      where the room begins
 //	28               4      the room's bytes, 0 where the ticks read a row
 //	                        through an absolute address
 //	32               4      where the reader begins
+//	36               4      the player's bytes of the workspace
 //
 //	the host tune    bytes  what it is
 //	0                4      YMXT
@@ -40,17 +42,19 @@ import (
 //	12               4      the near part's bytes, a multiple of 4
 //	16               4      where the packed table begins
 //	20               4      where the transformation block begins, or 0
-//	24               ..     the near part, then the table and the block,
+//	24               4      the tune's bytes of the workspace
+//	28               ..     the near part, then the table and the block,
 //	                        each on a long
 //
 // Every offset counts from the first byte of the player or of the tune.
 const (
-	hostWorkAt      = 20
-	hostRoomAt      = 24
-	hostRoomBytesAt = 28
-	hostReaderAt    = 32
+	hostWorkAt         = 20
+	hostRoomAt         = 24
+	hostRoomBytesAt    = 28
+	hostReaderAt       = 32
+	hostPlayerMemoryAt = 36
 	// hostTableAt is the core's subtune table of one tune, in the front.
-	hostTableAt = 36
+	hostTableAt = 40
 
 	hostVersion = 1
 	// HostVariantAt to HostHead are the fields of a host tune.
@@ -60,7 +64,8 @@ const (
 	HostNearAt            = 12
 	HostTuneTableAt       = 16
 	HostTransformationsAt = 20
-	HostHead              = 24
+	HostMemoryAt          = 24
+	HostHead              = 28
 
 	// The reader's format block: the variant, the period, the unit and the
 	// width, and the block's end (DTX, abi.md 1).
@@ -190,7 +195,8 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	pagesAt := even(len(core))
 	roomAt := ymxr.Align(pagesAt + area)
 	readerAt := roomAt + room
-	workspace := ymxr.Align(ymxr.GetWord(core, CoreFixedAt) + state)
+	fixed := ymxr.Align(ymxr.GetWord(core, CoreFixedAt))
+	workspace := fixed + ymxr.Align(state)
 	file := make([]byte, len(front)+readerAt+len(reader))
 	copy(file, front)
 	copy(file[len(front):], core)
@@ -199,6 +205,7 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	ymxr.PutLong(file, hostRoomAt, len(front)+roomAt)
 	ymxr.PutLong(file, hostRoomBytesAt, room)
 	ymxr.PutLong(file, hostReaderAt, len(front)+readerAt)
+	ymxr.PutLong(file, hostPlayerMemoryAt, fixed)
 	ymxr.PutLong(file, len(front)+coreTableAt, hostTableAt-len(front))
 	if area > 0 {
 		ymxr.PutLong(file, len(front)+CorePagesAt, pagesAt)
@@ -206,6 +213,12 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	return HostPlayer{File: file, Name: binaries.Named(options.Monitor, options.Lean, pcrel,
 		defers, maps, options.Callbacks, options.Buffered), Core: len(core), Area: area,
 		Room: room, Reader: len(reader), Workspace: workspace}, nil
+}
+
+// HostPlayerMemory is the bytes of the workspace a host player uses beside
+// those of the tune.
+func HostPlayerMemory(player []byte) int {
+	return ymxr.GetLong(player, hostPlayerMemoryAt)
 }
 
 // HostReader is where the reader of a host player begins.
@@ -235,8 +248,8 @@ func HostTune(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	near, err := build(tuneFile, nil, 0, ymxr.GetLong(image, FormatAt+FormatStateAt),
-		tune.Claims)
+	state := ymxr.GetLong(image, FormatAt+FormatStateAt)
+	near, err := build(tuneFile, nil, 0, state, tune.Claims)
 	if err != nil {
 		return nil, err
 	}
@@ -254,6 +267,7 @@ func HostTune(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	if len(block) > 0 {
 		ymxr.PutLong(out, HostTransformationsAt, blockAt)
 	}
+	ymxr.PutLong(out, HostMemoryAt, ymxr.Align(state))
 	copy(out[HostHead:], near)
 	copy(out[tableAt:], tune.Packed)
 	copy(out[blockAt:], block)

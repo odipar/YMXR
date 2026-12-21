@@ -26,7 +26,7 @@ func TestHostPlayer(t *testing.T) {
 	if at, bytes := long(made.File, 24), long(made.File, 28); at+bytes != long(made.File, 32) {
 		t.Errorf("the room is %d bytes at %d, and the reader at %d", bytes, at, long(made.File, 32))
 	}
-	near := 0
+	near, memory := 0, 0
 	for _, file := range tunes {
 		host, err := sndh.HostTune(file, ymxr.NoFill)
 		if err != nil {
@@ -35,14 +35,18 @@ func TestHostPlayer(t *testing.T) {
 		if string(host[:4]) != "YMXT" {
 			t.Errorf("the magic is %q", host[:4])
 		}
-		near = max(near, long(host, 12))
+		near, memory = max(near, long(host, 12)), max(memory, long(host, 24))
 		read, err := ymxr.Read(file)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if at := long(host, 16); at != 24+long(host, 12) || !bytes.HasPrefix(host[at:], read.Packed) {
+		if at := long(host, 16); at != 28+long(host, 12) || !bytes.HasPrefix(host[at:], read.Packed) {
 			t.Errorf("the table is not at %d", at)
 		}
+	}
+	if sum := long(made.File, 36) + memory; sum != long(made.File, 20) {
+		t.Errorf("the workspace is %d bytes, and the player and the largest tune use %d",
+			long(made.File, 20), sum)
 	}
 	if near != long(made.File, 28) {
 		t.Errorf("the room is %d bytes, and the largest near part %d", long(made.File, 28), near)

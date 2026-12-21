@@ -670,7 +670,8 @@ final class RigCallsTest {
                     assertEquals(sets.get(i).contains("-abs"),
                             said.contains(" 0 of them copied near the ticks"), said);
                     assertEquals(sets.get(i).isEmpty(),
-                            said.contains(", in the host tune"), said);
+                            said.contains(", in the host tune")
+                                    && said.contains("once the workspace of"), said);
                 }));
     }
 

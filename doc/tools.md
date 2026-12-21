@@ -707,14 +707,15 @@ and a bound tune is one tune: ymxr-sndh reads a multi file`.
 
 **10.4 `-host`** writes a host tune (BINARIES.md 7.2) in place of the
 bound tune. Under `bound: a host tune, without the reader`, print the
-rows below, then those of the state block and the size.
+rows below, then the size.
 
 | Row | Value |
 |---|---|
 | `the reader it needs` | `DTXV at unit K, a period of P rows` |
 | `the near part` | `at A, B bytes` |
 | `the packed table` | `at A, B bytes` |
-| `the transformations` | `at A, T of B bytes` |
+| `the transformations` | `at A, B bytes` |
+| `the workspace` | `B bytes, and those of the player` |
 
 ---
 
@@ -1508,7 +1509,8 @@ pre-play cycles when idle, during the effect and on restoration.
 ### Host player
 
 `loaded_tunes.py` loads one host player and the conformance kit's tunes
-one after another at five addresses (BINARIES.md 7). It compares the
+one after another at five addresses (BINARIES.md 7), then a tune past
+the room and one past the workspace. It compares the
 chip writes of 24 frames of each, ticks included, with those of the
 tune's SNDH file on the full core. Pass the flags of `ymxr-sndh`, tune
 files, or `-framesN`. It drives a player without `-callbacks` and

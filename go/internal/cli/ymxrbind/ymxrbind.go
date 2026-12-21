@@ -142,8 +142,8 @@ func loaded(said *report.Report, tune, host []byte) {
 		said.Row("the transformations", fmt.Sprintf("at %d, %s", block,
 			report.Count(len(host)-block, "byte", "bytes")))
 	}
-	said.Row("the state block", report.Count(ymxr.GetLong(host, sndh.HostHead+sndh.StateAt),
-		"byte", "bytes")+", which the host finds the workspace for")
+	said.Row("the workspace", report.Count(ymxr.GetLong(host, sndh.HostMemoryAt), "byte",
+		"bytes")+", and those of the player")
 	said.Row("in all", fmt.Sprintf("%s, %d over the tune file",
 		report.Count(len(host), "byte", "bytes"), len(host)-len(tune)))
 }

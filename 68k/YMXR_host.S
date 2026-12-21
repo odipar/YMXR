@@ -1,7 +1,7 @@
 ; YMXR_host.S - the entries of a host player: one player for tunes a host
 ; loads at any address (doc/BINARIES.md 7). The core follows this code,
 ; then its page area, the room and one DTX reader. The writer patches the
-; offsets at 18 to 35 and the core's table offset. Entries:
+; fields at 18 to 39 and the core's table offset. Entries:
 ;
 ;   +0   init  a5 a host tune, on an even address; a6 the workspace, on a
 ;              long; d1.l and d2.l both 'YMXR'. a0 to a3 are the callbacks
@@ -21,7 +21,8 @@ HT_PERIOD       equ     8               ; the period of its table,
 HT_NEAR         equ     12              ; the near part's bytes,
 HT_TABLE        equ     16              ; the packed table's offset and the
 HT_TRANS        equ     20              ; transformation block's, or 0
-HT_HEAD         equ     24              ; the near part, a bound tune's
+HT_MEMORY       equ     24              ; the tune's bytes of the workspace
+HT_HEAD         equ     28              ; the near part, a bound tune's
                                         ; header, index, claims, cuts and
                                         ; sources
 TF_IMAGE        equ     16              ; the bound tune's offsets of the
@@ -45,10 +46,11 @@ host:
                 dc.b    'YMXH'
                 dc.w    1
                 dc.w    core-host
-                dc.l    0               ; the workspace of the largest tune
+work:           dc.l    0               ; the workspace's bytes
 room:           dc.l    0               ; the room's offset, and its bytes
 room_bytes:     dc.l    0
 reader:         dc.l    0               ; the reader's offset
+fixed:          dc.l    0               ; the player's bytes of the workspace
 table:          dc.w    1               ; the core's subtune table: one tune,
 tune:           dc.l    0               ; written at init
 
@@ -72,6 +74,10 @@ init:
                 move.b  RD_UNIT(a2),d0
                 cmp.b   HT_UNIT(a5),d0
                 bne     .bad
+                move.l  fixed(pc),d0            ; the player's bytes and the
+                add.l   HT_MEMORY(a5),d0        ; tune's, within the workspace
+                cmp.l   work(pc),d0
+                bhi     .bad
                 move.w  HT_PERIOD(a5),RD_PERIOD(a2)
 
 ; The near part copied into the room, within reach of the ticks. Each of

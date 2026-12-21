@@ -28,7 +28,8 @@ G_SIZE          equ     10
 P_INIT          equ     0               ; the host player: its entries, and
 P_EXIT          equ     4               ; the bytes of the workspace of the
 P_PLAY          equ     8               ; largest tune it is made for
-P_WORK          equ     20
+P_WORK          equ     20              ; (a later tune may need more:
+                                        ; BINARIES.md 7.5)
 
 MAGIC           equ     $594D5852       ; 'YMXR'
 

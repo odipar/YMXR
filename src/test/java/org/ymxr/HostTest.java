@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 final class HostTest {
 
     private static final Path KIT = Path.of("doc/conformance/tunes");
-    private static final int FRONT = 256;
+    private static final int FRONT = 276;
 
     /** The kit's tune files, but the one of another version. */
     private static List<byte[]> kit() throws IOException {
@@ -85,6 +85,15 @@ final class HostTest {
         assertEquals(near, made.room(), "the room of the largest near part");
         assertEquals(Tune.align(Tune.getWord(core, Sndh.CORE_FIXED_AT) + state),
                 Tune.getLong(file, Host.WORK_AT), "the workspace of the largest tune");
+        int fixed = Tune.getLong(file, Host.PLAYER_MEMORY_AT);
+        assertEquals(Tune.getWord(core, Sndh.CORE_FIXED_AT), fixed, "the player's bytes of it");
+        int most = 0;
+        for (byte[] tune : tunes) {
+            most = Math.max(most, Tune.getLong(Host.tune(tune, Claims.Fill.NONE),
+                    Host.TUNE_MEMORY_AT));
+        }
+        assertEquals(Tune.getLong(file, Host.WORK_AT), fixed + most,
+                "the player's bytes and those of the largest tune");
     }
 
     /** A host tune's three parts are the bound tune without its images,
@@ -120,7 +129,9 @@ final class HostTest {
                 assertArrayEquals(transformations, part(host, block, transformations.length));
             }
             assertEquals(read.frameRate(), Tune.getWord(host, Host.TUNE_HEAD + 6),
-                    "the rate, at 30 of the file");
+                    "the rate, at 34 of the file");
+            assertEquals(Tune.align(Tune.getLong(host, Host.TUNE_HEAD + Bound.STATE_AT)),
+                    Tune.getLong(host, Host.TUNE_MEMORY_AT), "the tune's bytes, at 24");
         }
         assertTrue(blocks > 0, "no tune of the kit has a transformation");
     }

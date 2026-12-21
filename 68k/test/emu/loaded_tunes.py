@@ -36,6 +36,8 @@ STACK, DONE = 0xE0000, 0xF0000
 PLAYER, WORK, HEADER, RING = 0x100002, 0x600000, 0x700000, 0x700100
 GAME, VARIABLES = 0xD0000, 0xD8000
 MAGIC = 0x594D5852
+OWN, MEMORY, HEAD = 36, 24, 28     # the player's bytes of the workspace, a
+                                   # tune's, and a tune's near part
 SLOTS = 8                       # slots of the ring of a buffered player
 VECTORS = [timer["vector"] for timer in TIMER]
 KEPT = (UC_M68K_REG_D1, UC_M68K_REG_D2, UC_M68K_REG_D3, UC_M68K_REG_A1, UC_M68K_REG_A2,
@@ -180,13 +182,16 @@ def past_the_room(files, count):
     plain = []
     for file in files:
         host = tool("ymxr-bind", "-host", data=open(file, "rb").read())
-        if not host[24 + 8] & 0xF0:
+        if not host[HEAD + 8] & 0xF0:
             plain.append((long(host, 12), file, host))
     small, large = min(plain), max(plain)
     assert small[0] < large[0], "the tunes have near parts of one size"
     player = tool("ymxr-sndh", "-host", "-carried", small[1])
     m = Machine()
     m.mu.mem_write(PLAYER, player)
+    # the workspace of the larger tune, where the player's is smaller
+    own, needs = long(player, OWN), long(large[2], MEMORY)
+    m.mu.mem_write(PLAYER + 20, struct.pack(">I", max(long(player, 20), own + needs)))
     far, near = 0x400000, (PLAYER + len(player) + 1) & ~1
     for at in (far, near):
         m.mu.mem_write(at, large[2])
@@ -194,11 +199,47 @@ def past_the_room(files, count):
         "init starts a tune whose sources are past the reach of the ticks"
     assert m.call(PLAYER, a5=near, a6=WORK)[0] == 0, \
         "init fails for a tune within the reach of the ticks"
-    got = m.frames(PLAYER + 8, count, 0, large[2][24:])
+    got = m.frames(PLAYER + 8, count, 0, large[2][HEAD:])
     assert got == alone(large[1], tool("ymxr-sndh", "-carried", large[1]), count), \
         "%s plays otherwise in place than in its SNDH file" % os.path.basename(large[1])
     return "; %s, %d bytes near for a room of %d, in the host tune" % (
         os.path.basename(large[1]), large[0], small[0])
+
+
+def past_the_workspace(files, count):
+    """A tune that needs more than the player's workspace: init returns -1
+    and leaves the workspace as it is, and starts the tune once the host
+    has written the bytes of a larger workspace to the player. The player
+    is the full core for the tune that needs the least, among those
+    without a deferred start, a mapping, a cut or copy from frame."""
+    plain = []
+    for file in files:
+        host = tool("ymxr-bind", "-host", data=open(file, "rb").read())
+        if not host[HEAD + 8] & 0xF0:
+            plain.append((long(host, MEMORY), file, host))
+    small, large = min(plain), max(plain)
+    assert small[0] < large[0], "the tunes need workspaces of one size"
+    player = tool("ymxr-sndh", "-host", "-carried", "-abs", small[1])
+    own, size = long(player, OWN), long(player, 20)
+    assert size == own + small[0], "the workspace is not the sum of the two"
+    m = Machine()
+    m.mu.mem_write(PLAYER, player)
+    m.mu.mem_write(0x200000, large[2])
+    m.mu.mem_write(WORK, b"\x5A" * (own + large[0] + 256))
+    assert m.call(PLAYER, a5=0x200000, a6=WORK)[0] == 0xFFFFFFFF, \
+        "init starts a tune that needs more than the workspace"
+    assert m.read(WORK, own + large[0] + 256) == b"\x5A" * (own + large[0] + 256), \
+        "init writes the workspace of a tune it does not start"
+    m.mu.mem_write(PLAYER + 20, struct.pack(">I", own + large[0]))
+    assert m.call(PLAYER, a5=0x200000, a6=WORK)[0] == 0, \
+        "init fails for a tune that needs the whole workspace"
+    got = m.frames(PLAYER + 8, count, 0, large[2][HEAD:])
+    assert got == alone(large[1], tool("ymxr-sndh", "-carried", large[1]), count), \
+        "%s plays otherwise than in its SNDH file" % os.path.basename(large[1])
+    assert m.read(WORK + own + large[0], 256) == b"\x5A" * 256, \
+        "a write past the sum of the player's bytes and the tune's"
+    return "; %s, which needs %d bytes, once the workspace of %d has them" % (
+        os.path.basename(large[1]), own + large[0], size)
 
 
 def main():
@@ -244,7 +285,7 @@ def main():
             "init without YMXR in d1 and d2 starts a tune"
         for n, (file, tune) in enumerate(of + of[:3]):
             name, at = os.path.basename(file), places[n % len(places)]
-            ring = m.ring(core, tune[24:])
+            ring = m.ring(core, tune[HEAD:])
             if n % 2:
                 if direct:
                     m.call(PLAYER + 4)
@@ -255,10 +296,10 @@ def main():
             m.mu.mem_write(at, tune)
             if direct:
                 said, advance = m.call(PLAYER, a4=ring or 0, a5=at, a6=WORK)
-                got = m.frames(PLAYER + 8, count, advance if ring else 0, tune[24:])
+                got = m.frames(PLAYER + 8, count, advance if ring else 0, tune[HEAD:])
             else:
                 said, _ = m.call(GAME, a0=at, a1=VARIABLES)
-                got = m.frames(GAME + 4, count, 0, tune[24:], a1=VARIABLES)
+                got = m.frames(GAME + 4, count, 0, tune[HEAD:], a1=VARIABLES)
             assert said == 0, "%s: the host player's init fails" % name
             want = alone(file, sndhs[file], count)
             for frame, (one, other) in enumerate(zip(got, want)):
@@ -268,7 +309,8 @@ def main():
             if long(tune, 12) <= room:
                 moved += 1
             else:                       # init wrote its three offsets in place
-                left[40:52 if long(tune, 20) else 48] = tune[40:52 if long(tune, 20) else 48]
+                past = HEAD + (28 if long(tune, 20) else 24)
+                left[HEAD + 16:past] = tune[HEAD + 16:past]
             assert left == tune, "%s: the player writes in the host tune" % name
             assert m.read(WORK + size, 256) == b"\x5A" * 256, \
                 "%s: a write past the workspace of %d bytes" % (name, size)
@@ -284,7 +326,8 @@ def main():
             "the example starts a tune the player does not read"
         m.call(GAME + 4, a1=VARIABLES)
         assert not m.log, "the example plays where init failed"
-    in_place = past_the_room(files, count) if not flags and len(files) > 1 else ""
+    in_place = past_the_room(files, count) + past_the_workspace(files, count) \
+        if not flags and len(files) > 1 else ""
     print("%d host player%s of ymxr-sndh -host%s, %d tunes loaded one after another at five"
           " addresses, %d of them copied near the ticks: each plays its first %d frames as in"
           " its SNDH file on the full core%s" % (len(shapes), "s" if len(shapes) > 1 else "",

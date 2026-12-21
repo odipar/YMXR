@@ -23,11 +23,13 @@ import org.ymxs.tool.Tool;
  *  12               4      YMXH
  *  16               2      the version, 1
  *  18               2      where the core begins
- *  20               4      the workspace's bytes for the largest tune
+ *  20               4      the workspace's bytes: the player's and those of
+ *                          the largest tune
  *  24               4      where the room begins
  *  28               4      the room's bytes, 0 where the ticks read a row
  *                          through an absolute address
  *  32               4      where the reader begins
+ *  36               4      the player's bytes of the workspace
  *
  *  the host tune    bytes  what it is
  *  0                4      YMXT
@@ -39,7 +41,8 @@ import org.ymxs.tool.Tool;
  *  12               4      the near part's bytes, a multiple of 4
  *  16               4      where the packed table begins
  *  20               4      where the transformation block begins, or 0
- *  24               ..     the near part, then the table and the block,
+ *  24               4      the tune's bytes of the workspace
+ *  28               ..     the near part, then the table and the block,
  *                          each on a long
  * </pre>
  *
@@ -55,9 +58,10 @@ final class Host {
     static final int ROOM_AT = 24;
     static final int ROOM_BYTES_AT = 28;
     static final int READER_AT = 32;
+    static final int PLAYER_MEMORY_AT = 36;
 
     /** The core's subtune table of one tune, in the front. */
-    static final int TABLE_AT = 36;
+    static final int TABLE_AT = 40;
 
     static final int VERSION = 1;
     static final int TUNE_VARIANT_AT = 6;
@@ -66,7 +70,8 @@ final class Host {
     static final int TUNE_NEAR_AT = 12;
     static final int TUNE_TABLE_AT = 16;
     static final int TUNE_TRANSFORMATIONS_AT = 20;
-    static final int TUNE_HEAD = 24;
+    static final int TUNE_MEMORY_AT = 24;
+    static final int TUNE_HEAD = 28;
 
     /** The reader's format block: the variant, the period, the unit and
      *  the width, and the block's end (DTX, abi.md 1). */
@@ -129,8 +134,10 @@ final class Host {
             report.row("the reader", shape(player.file(),
                     Tune.getLong(player.file(), READER_AT)) + ", "
                     + Report.count(player.reader(), "byte", "bytes"));
+            int fixed = Tune.getLong(player.file(), PLAYER_MEMORY_AT);
             report.row("the workspace", Report.count(player.workspace(), "byte", "bytes")
-                    + ", which the host finds");
+                    + ", which the host finds: " + fixed + " of the player and "
+                    + (player.workspace() - fixed) + " of the largest tune");
         }
         return player.file();
     }
@@ -242,7 +249,8 @@ final class Host {
         int pagesAt = Sndh.even(core.length);
         int roomAt = Tune.align(pagesAt + area);
         int readerAt = roomAt + room;
-        int workspace = Tune.align(Tune.getWord(core, Sndh.CORE_FIXED_AT) + state);
+        int fixed = Tune.align(Tune.getWord(core, Sndh.CORE_FIXED_AT));
+        int workspace = fixed + Tune.align(state);
         byte[] file = new byte[front.length + readerAt + reader.length];
         System.arraycopy(front, 0, file, 0, front.length);
         System.arraycopy(core, 0, file, front.length, core.length);
@@ -251,6 +259,7 @@ final class Host {
         Tune.putLong(file, ROOM_AT, front.length + roomAt);
         Tune.putLong(file, ROOM_BYTES_AT, room);
         Tune.putLong(file, READER_AT, front.length + readerAt);
+        Tune.putLong(file, PLAYER_MEMORY_AT, fixed);
         Tune.putLong(file, front.length + Sndh.CORE_TABLE_AT, TABLE_AT - front.length);
         if (area > 0) {
             Tune.putLong(file, front.length + Sndh.CORE_PAGES_AT, pagesAt);
@@ -272,8 +281,8 @@ final class Host {
     static byte[] tune(byte[] tuneFile, Claims.Fill fill) {
         TuneFile tune = Sndh.filled(TuneFile.read(tuneFile), fill);
         byte[] image = Packager.image(tune.packed());
-        byte[] near = Bound.near(tuneFile,
-                Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STATE_AT), tune.claims());
+        int state = Tune.getLong(image, Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
+        byte[] near = Bound.near(tuneFile, state, tune.claims());
         byte[] table = tune.packed();
         byte[] block = Bound.block(tuneFile);
         int tableAt = TUNE_HEAD + near.length;
@@ -287,6 +296,7 @@ final class Host {
         Tune.putLong(out, TUNE_NEAR_AT, near.length);
         Tune.putLong(out, TUNE_TABLE_AT, tableAt);
         Tune.putLong(out, TUNE_TRANSFORMATIONS_AT, block.length == 0 ? 0 : blockAt);
+        Tune.putLong(out, TUNE_MEMORY_AT, Tune.align(state));
         System.arraycopy(near, 0, out, TUNE_HEAD, near.length);
         System.arraycopy(table, 0, out, tableAt, table.length);
         System.arraycopy(block, 0, out, blockAt, block.length);

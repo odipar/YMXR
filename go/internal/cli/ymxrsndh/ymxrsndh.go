@@ -71,8 +71,10 @@ func hosted(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report)
 		}
 		said.Row("the reader", sndh.ReaderShape(player.File, sndh.HostReader(player.File))+
 			", "+report.Count(player.Reader, "byte", "bytes"))
-		said.Row("the workspace", report.Count(player.Workspace, "byte", "bytes")+
-			", which the host finds")
+		fixed := sndh.HostPlayerMemory(player.File)
+		said.Row("the workspace", fmt.Sprintf("%s, which the host finds: %d of the player"+
+			" and %d of the largest tune", report.Count(player.Workspace, "byte", "bytes"),
+			fixed, player.Workspace-fixed))
 	}
 	return player.File
 }
