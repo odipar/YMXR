@@ -46,6 +46,9 @@ final class RigCallsTest {
 
     private static final Path RIG = Path.of("68k", "test", "emu", "test_ymxr.py");
 
+    /** The check of a host player and the tunes a host loads. */
+    private static final Path LOADED = Path.of("68k", "test", "emu", "loaded_tunes.py");
+
     /** The frames a tune is played for here. Enough to reach a start, a
      *  retune and a stop on the two built tunes, and short enough that the
      *  emulator keeps up with a build. */
@@ -191,6 +194,12 @@ final class RigCallsTest {
      * reads one.
      */
     private static List<CompletableFuture<String>> started(List<List<String>> argvs) {
+        return started(RIG, argvs);
+    }
+
+    /** The same with {@code script} in place of the rig's. */
+    private static List<CompletableFuture<String>> started(Path script,
+            List<List<String>> argvs) {
         List<CompletableFuture<String>> out = new ArrayList<>();
         if (missing() != null) {
             for (int i = 0; i < argvs.size(); i++) {
@@ -207,9 +216,9 @@ final class RigCallsTest {
         for (List<String> argv : argvs) {
             out.add(CompletableFuture.supplyAsync(() -> {
                 try {
-                    return rigWith(argv);
+                    return rigWith(script, argv, "");
                 } catch (Exception failed) {
-                    throw new IllegalStateException(RIG + " " + String.join(" ", argv)
+                    throw new IllegalStateException(script + " " + String.join(" ", argv)
                             + " did not run", failed);
                 }
             }, pool));
@@ -247,7 +256,12 @@ final class RigCallsTest {
     /** The same with {@code flags} added to the rig's conversions
      *  (tools.md 17). */
     private static String rigWith(List<String> argv, String flags) throws Exception {
-        List<String> all = new ArrayList<>(List.of("python3", RIG.toString()));
+        return rigWith(RIG, argv, flags);
+    }
+
+    private static String rigWith(Path script, List<String> argv, String flags)
+            throws Exception {
+        List<String> all = new ArrayList<>(List.of("python3", script.toString()));
         all.addAll(argv);
         ProcessBuilder rig = new ProcessBuilder(all).redirectErrorStream(true);
         if (!flags.isEmpty()) {
@@ -635,6 +649,30 @@ final class RigCallsTest {
                         && said.contains("with a deferred start's hook in place: " + plays),
                         () -> RIG + " " + String.join(" ", argv)
                                 + " does not switch the kit's subtunes:\n" + said));
+    }
+
+    /** The kit's tunes loaded one after another for one host player
+     *  (BINARIES.md 7), each at another address, on the cores of the ticks'
+     *  switches: the chip writes of each tune's frames and ticks are those
+     *  of its SNDH file. */
+    @TestFactory
+    Stream<DynamicTest> oneHostPlayerPlaysEachTuneAHostLoads() {
+        List<List<String>> sets = List.of(List.of(), List.of("-abs", "-carried"),
+                List.of("-buffered"), List.of("-buffered", "-abs"),
+                List.of("-callbacks", "-lazy", "-lean"), List.of("-raster"));
+        List<CompletableFuture<String>> runs = started(LOADED, sets);
+        return IntStream.range(0, sets.size()).mapToObj(i -> DynamicTest.dynamicTest(
+                sets.get(i).isEmpty() ? "the default" : String.join(" ", sets.get(i)), () -> {
+                    theRigRuns();
+                    String said = runs.get(i).join();
+                    assertTrue(said.startsWith("0\n") && said.contains("each plays its first"
+                            + " 24 frames as in its SNDH file on the full core"), said);
+                    assertEquals(sets.get(i).contains("-abs"),
+                            said.contains(" 0 of them copied near the ticks"), said);
+                    assertEquals(sets.get(i).isEmpty(),
+                            said.contains(", in the host tune")
+                                    && said.contains("once the workspace of"), said);
+                }));
     }
 
     /** The cycles of the claim list, counted with DTX's cycle counter over

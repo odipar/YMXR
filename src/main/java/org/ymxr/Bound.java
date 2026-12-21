@@ -513,6 +513,13 @@ final class Bound {
                 + Sndh.PAGE_BYTES * fallback * effects.size();
     }
 
+    /** The near part of a host tune (BINARIES.md 7.2): the bound tune as
+     *  far as the end of its sources, with the offsets of the reader, the
+     *  table and the transformation block at 0 until init writes them. */
+    static byte[] near(byte[] tuneFile, int state, Claims list) {
+        return build(tuneFile, null, 0, state, list);
+    }
+
     /**
      * Builds the bound header, source index and DTX1 tables. If an
      * image is supplied, append it and the version 10 transformation
