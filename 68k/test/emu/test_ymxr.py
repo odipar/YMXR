@@ -5038,6 +5038,8 @@ def rejected():
     listed = bytearray(tune("claims.ymxr"))
     listed[24 + 4 * listed[9] + 2] = listed[8] & 15
     for flags in REJECTED:
+        if not PCREL:
+            flags &= ~4                 # the tune may be out of reach
         if flags & 0x10:
             inits(flags, tune("mapped.ymxr"), "mappings without a page area", area=0)
         if flags & 0x80:

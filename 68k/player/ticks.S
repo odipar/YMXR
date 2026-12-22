@@ -213,11 +213,14 @@ NODROPW         equ     $4E714E71               ; two nops in its place
 
 ; RETURN: the end of a path through a handler, an rte with the label \at. With
 ; callbacks, there are four more bytes. Init can then replace the rte by a jmp
-; (xxx).l to a callback of the host (init.S, ymxr_ends).
+; (xxx).l to a callback of the host (init.S, ymxr_ends). Until then the four
+; bytes are two more rtes, as init writes them, because a handler that ends
+; without the drop leaves its last four bytes as they are.
                 .macro  RETURN  at
 \at:            rte
                 .if     YMXR_CALLBACKS
-                dc.w    0,0
+                rte
+                rte
                 .endif
                 .endm
 ; TAIL_SIZE: the bytes of the end of a tick after the drop. That is the end of

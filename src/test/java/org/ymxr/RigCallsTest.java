@@ -644,6 +644,25 @@ final class RigCallsTest {
                         + " does not play the built tunes on the twins:\n" + said));
     }
 
+    /** Ten subtunes in one SNDH file on two of the cores with callbacks. Init
+     *  for one after another must leave the same code as init for it alone,
+     *  the ends of the handlers that it does not use included. The two dumps
+     *  of the runs above use the same effects, so they do not check this. */
+    @TestFactory
+    Stream<DynamicTest> theCodeOfATwinFollowsTheSubtune() {
+        return played(List.of(List.of("-cb"), List.of("-cb", "-perf")), "the plain core",
+                core -> {
+                    List<String> argv = new ArrayList<>(core);
+                    argv.add("-onlysets");
+                    return argv;
+                }, (argv, said) -> assertTrue(said.startsWith("0\n")
+                        && said.contains("10 subtunes in one SNDH file")
+                        && said.contains("the code after any one then another is the code"
+                                + " after the other alone"),
+                        () -> RIG + " " + String.join(" ", argv)
+                                + " leaves the code of another subtune:\n" + said));
+    }
+
     /** All tunes of the conformance kit with 50 Hz in one SNDH file. The rig
      *  switches from each subtune to each other one, as the stub of a program
      *  does, at several frames, and also while a deferred start is waiting.
