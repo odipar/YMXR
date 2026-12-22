@@ -104,7 +104,7 @@ final class Bank {
             if (!n.isEmpty()) {
                 least = 0;
                 try {
-                    least = Integer.parseInt(n);
+                    least = Numbers.whole(n);
                 } catch (NumberFormatException wrong) {
                     // least is still 0, which is an error below
                 }

@@ -394,7 +394,7 @@ final class Prg {
                 n = n.substring(0, n.length() - FRAMES.length());
             }
             try {
-                ring = Integer.parseInt(n);
+                ring = Numbers.whole(n);
             } catch (NumberFormatException wrong) {
                 throw tool.usage(frames ? "-fill reads a number of frames: " + flag
                         : "-fill reads a number of bytes: " + flag);

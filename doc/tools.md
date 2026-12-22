@@ -559,7 +559,9 @@ whole input.
 
 If a structure has an error, the message is all lines of the check (YMXS
 tools.md 4), and the exit code is 1. For empty input it is
-`this is not JSON: EOF`, also with code 1.
+`this is not JSON: EOF`, also with code 1. Input that is not UTF-8 is an
+error with the line and the first wrong byte (YMXS tools.md 1.7), also
+with code 1. For a named file, its name comes before each message.
 
 The tunes of all structures together, in the order of the input, are the
 set. Each is padded (4.4) and [encoded](ymxs.md). If that is not
@@ -2074,7 +2076,7 @@ a `68k/*.S` source, or a file under `src/main/java`, `go/help` or
 | Dependency | Maven version | Go module |
 |---|---|---|
 | DTX | 0.18.0 | `github.com/odipar/dtx/go v0.18.0` |
-| YMXS | 0.17.0 | `github.com/odipar/ymxs/go v0.17.0` |
+| YMXS | 0.18.0 | `github.com/odipar/ymxs/go v0.18.0` |
 
 **The tests on GitHub.** A push does not start them. Start
 `.github/workflows/test.yml` in Actions, or with

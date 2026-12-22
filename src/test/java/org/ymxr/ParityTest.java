@@ -1646,6 +1646,43 @@ final class ParityTest {
         assertTrue(record.contains("A\\u0009\\u0001D"), record);
     }
 
+    /** Only 0 to 9 are digits in a flag. Both trees must report the same error
+     *  for a digit of another script. */
+    @Test
+    void aDigitOfAnotherScriptIsTheSameErrorInBothTrees() throws Exception {
+        String voices = "doc/conformance/tunes/voices.ymxr";
+        byte[] tune = Files.readAllBytes(Path.of(voices));
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        String three = "\u0663";
+        for (String flag : List.of("-r", "-k", "-m", "-period", "-cap")) {
+            assertEquals(2, same("ym-to-ymxr", dump, flag + three).exit(), flag);
+        }
+        assertEquals(2, same("ymxr-trace", tune, "-r" + three).exit());
+        assertEquals(2, same("ymxr-prg", tune, "-buffered", "-fill" + three).exit());
+        assertEquals(2, same("ymxr-sndh", new byte[0], "-bank" + three, voices, voices).exit());
+        assertEquals(2, same("ymxr-sndh", tune, "-restore" + three).exit());
+    }
+
+    /** Both trees must report a structure that is not UTF-8, from standard
+     *  input and in a file passed by name. */
+    @Test
+    void aStructureThatIsNotUtf8IsTheSameErrorInBothTrees() throws Exception {
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        byte[] tune = both("ym-to-ymxs", dump, "-silent");
+        int at = new String(tune, StandardCharsets.ISO_8859_1).indexOf("\"title\": \"") + 10;
+        tune[at] = (byte) 0xE9;
+        Path file = Files.createTempFile(scratch, "latin", ".ymxs");
+        Files.write(file, tune);
+        for (String tool : List.of("ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg")) {
+            Ran read = same(tool, tune);
+            Ran named = same(tool, new byte[0], file.toString());
+            assertEquals(1, read.exit(), read.said());
+            assertEquals(1, named.exit(), named.said());
+            assertTrue(read.said().contains("this is not UTF-8: line "), read.said());
+            assertTrue(named.said().contains(file + ": this is not UTF-8: line "), named.said());
+        }
+    }
+
     /** Both trees must report the same error for a unit other than 1, 2 or 4. */
     @Test
     void aWrongUnitIsTheSameErrorInBothTrees() throws Exception {

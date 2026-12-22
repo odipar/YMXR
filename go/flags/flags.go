@@ -392,8 +392,8 @@ func Files(args []string) (files, rest []string) {
 // file can have several structures after each other, as for ymxs-merge (YMXS,
 // doc/tools.md 8.1). The result has all their tunes in this order.
 //
-// A file that cannot be read ends the tool with exit 2. A text that is not a
-// structure, or a structure that cannot be played, ends it with exit 1. The
+// A file that cannot be read ends the tool with exit 2. A file that is not
+// UTF-8 or not a structure, or a structure that cannot be played, ends it with exit 1. The
 // name of the file comes before the message.
 //
 // The warnings of YMXS go to standard error (YMXS, SPEC.md 6). They are for a
@@ -409,7 +409,11 @@ func Read(t *tool.Tool, files []string) ymxs.Multi {
 		if err != nil {
 			t.Wrong(tool.Failed, "cannot read "+name+": "+err.Error())
 		}
-		tunes = append(tunes, tunesOf(t, name+": ", string(read))...)
+		said, err := text.Decoded(read)
+		if err != nil {
+			t.Wrong(tool.Wrong, name+": "+err.Error())
+		}
+		tunes = append(tunes, tunesOf(t, name+": ", said)...)
 	}
 	multi := ymxs.Multi{Tunes: tunes}
 	t.Warnings(multi)

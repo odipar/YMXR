@@ -91,14 +91,22 @@ stores L at 16 and G at 22.
 | Report of `ym-to-ymxs` | One line, then counted notes | One line with the counts in it |
 | A dump that does not read | The messages of YMXR | The messages of YMXS (doc/ym.md 3) |
 
-For the structure version YMXS 0.17.0 writes see [claims](claims.md) 3.5.
+For the structure version YMXS 0.18.0 writes see [claims](claims.md) 3.5.
 
 ## Published
 
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
-### After 0.42.0, not yet released
+### 0.43.0, 2026-12-22
+
+[v0.43.0](https://github.com/odipar/YMXR/releases/tag/v0.43.0)
+
+A resident bank for the tunes of a game, clear errors for damaged input,
+and documents that are easier to read. YMXR requires
+[YMXS 0.18.0](https://github.com/odipar/YMXS/releases/tag/v0.18.0) and
+DTX 0.18.0. An SNDH file or a program that was made with 0.42.0 plays as
+before.
 
 **A resident bank for a game.** Tunes of one game often have the same
 source tables. `ymxr-sndh -bank` writes those tables to one file, the
@@ -109,14 +117,44 @@ FILE is the bank, and pass its address to init in `d3.l`. If all tunes
 are in memory, the 50 tunes of Turrican need 22,098 bytes less, and the 7
 of Synth Dream 16,950 bytes less. These figures include the larger
 player. Without `-useFILE` every byte of a host tune is as before.
+`68k/examples/game.S` can pass a bank to init. Its variables are now 14
+bytes, and were 10.
 
 **Init of every core changed.** It reads the offset of a source table as
 a signed number, so that a table can be below the tune in memory. Five
 bytes differ in each core, and the length is the same. Play and the ticks
-did not change, and an SNDH file that was made earlier plays as before.
+did not change.
 
-`68k/examples/game.S` can pass a bank to init. Its variables are now 14
-bytes, and were 10.
+**Input that is an error now.** Each of these is one line and an exit
+code (#542, #549).
+
+| Input | Through 0.42.0 | From 0.43.0 |
+|---|---|---|
+| `-kK` with K other than 1, 2 or 4 | `ym-to-ymxr` added rows up to a multiple of K first, which could use all memory | Exit 2, before the input is read |
+| A damaged `-lh5-` dump | A stack trace, or zero bytes to the end | Exit 1 |
+| A dump of more than 1,048,576 frames, or a YMXS tune of more rows | Memory by the count | Exit 1 |
+| A tune file with a table of more than 1,048,768 rows ([SPEC.md 3.3.3](SPEC.md#33-the-tune-file)) | More than 2 GB of memory | Exit 1 |
+| A YMXS file that is not UTF-8 | Each such letter was replaced | Exit 1, with the line and the byte. Save the file as UTF-8 |
+| An SNDH file with an offset past its end, to `ymxr-prg` | A stack trace | Exit 1 |
+
+Only the Go tools are in the packages. The Java tools now also report a
+digit of another script in a flag, such as `-r` with an Arabic 3, as the
+Go tools did.
+
+**Fixes.**
+
+| Fault through 0.42.0 | From 0.43.0 |
+|---|---|
+| `ymxr-prg` crashed on a tune with a source that has no marker (#542) | It writes the program |
+| `ymxr-check` and `ymxr-bind -lazy` were slow on a very long tune (#542) | A tune of 458,932 rows is checked in 0.2 seconds, which was 56 |
+| `ymxr-layout` wrote `&`, `<` and `>` in a text as escapes, and an emoji as text that is not JSON (#549) | It writes the three as they are, and the emoji as its two `\uXXXX` |
+| A no-break space at an end of a tune's name was removed (#549) | It is part of the name ([SPEC.md 3.3.2](SPEC.md#33-the-tune-file)) |
+
+**Documents and help.** The documents, the comments in the code and the
+text of `-help` are in plainer words, and were checked against the code
+(#544 to #547). BINARIES.md has two new figures of the parts in memory
+(#542). [opportunities.md](opportunities.md) has ideas for later savings
+(#550).
 
 ### 0.42.0, 2026-12-22
 
