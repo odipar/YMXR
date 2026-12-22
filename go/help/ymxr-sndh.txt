@@ -43,6 +43,13 @@ flags:
               init (BINARIES.md 7). The tool selects the core, the
               workspace and the space for the sources so that every tune
               in the call can play
+  -bank[N]    write a resident bank, for a game that keeps its tunes in
+              memory (BINARIES.md 7.7). It has the source tables that N
+              or more of the tunes in the call use. The default of N is
+              2. The only other flag allowed is -silent
+  -useFILE    with -host, write a player for tunes that have source
+              tables in the resident bank FILE. The host passes the
+              address of the bank to init in d3.l
   -silent     do not print the report and the summary line
   -help       print this text, as do -h and --help
 

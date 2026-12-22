@@ -53,6 +53,9 @@ final class RigCallsTest {
      *  loads. */
     private static final Path LOADED = Path.of("68k", "test", "emu", "loaded_tunes.py");
 
+    /** The program that checks a host player with a resident bank. */
+    private static final Path BANK = Path.of("68k", "test", "emu", "resident_bank.py");
+
     /** The program that checks an SNDH file with the front of a set. */
     private static final Path FRONT = Path.of("68k", "test", "emu", "set_front.py");
 
@@ -690,6 +693,28 @@ final class RigCallsTest {
                     assertEquals(sets.get(i).isEmpty(),
                             said.contains(", in the host tune")
                                     && said.contains("once the workspace of"), said);
+                }));
+    }
+
+    /** The tunes of the kit on one host player with a resident bank (issue
+     *  543), which is once below the player in memory and once above it. The
+     *  bank has the source tables that two tunes share, or with -all every
+     *  table. The chip writes must be those of the SNDH file of each tune. */
+    @TestFactory
+    Stream<DynamicTest> eachTunePlaysFromAResidentBank() {
+        List<List<String>> sets = List.of(List.of("-frames8"),
+                List.of("-frames8", "-all"), List.of("-frames8", "-all", "-abs"),
+                List.of("-frames8", "-all", "-buffered"),
+                List.of("-frames8", "-all", "-callbacks", "-lazy", "-lean"));
+        List<CompletableFuture<String>> runs = started(BANK, sets);
+        return IntStream.range(0, sets.size()).mapToObj(i -> DynamicTest.dynamicTest(
+                String.join(" ", sets.get(i)), () -> {
+                    theRigRuns();
+                    String said = runs.get(i).join();
+                    assertTrue(said.startsWith("0\n")
+                            && said.contains("as in the SNDH file on the full core"), said);
+                    assertEquals(sets.get(i).contains("-abs"), said.contains(" 0 in the room"),
+                            said);
                 }));
     }
 

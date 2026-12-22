@@ -185,4 +185,91 @@ final class HostTest {
                 false, true, Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, true, null,
                 Claims.Fill.NONE, false, true)));
     }
+
+    /** The bank here has every source table. Each entry of the list in a host
+     *  tune must then lead to the table of its source, and the near part must
+     *  only have the header, the index, the claims and the cuts. */
+    @Test
+    void aBankHasTheTablesTheTunesShare() throws IOException {
+        List<byte[]> twice = new ArrayList<>(kit());
+        twice.addAll(kit());
+        Bank.Made made = Bank.of(twice, Bank.LEAST);
+        assertEquals(0, made.left(), "every table is in the bank");
+        Bank bank = Bank.read(made.file());
+        int listed = 0;
+        for (byte[] file : kit()) {
+            byte[] plain = Host.tune(file, Claims.Fill.NONE);
+            byte[] host = Host.tune(file, Claims.Fill.NONE, bank);
+            int count = plain[Host.TUNE_HEAD + Tune.COUNT_AT];
+            if (count == 0) {
+                assertArrayEquals(plain, host, "a tune without a source is as before");
+                continue;
+            }
+            assertEquals(Host.BANK_VERSION, Tune.getWord(host, 4));
+            assertEquals(bank.id(), Tune.getLong(host, Host.TUNE_BANK_AT));
+            assertEquals(Tune.getLong(plain, Host.TUNE_NEAR_AT),
+                    Tune.getLong(host, Host.TUNE_ROOM_AT), "the room is that without a bank");
+            assertEquals(count, Tune.getLong(host, Host.TUNE_LISTED_AT));
+            int list = Host.TUNE_BANK_HEAD + Tune.getLong(host, Host.TUNE_NEAR_AT);
+            for (int i = 0; i < count; i++) {
+                int entry = Tune.getLong(host, list + Bank.ENTRY * i);
+                int at = Tune.getLong(host, list + Bank.ENTRY * i + 4);
+                int before = Tune.getLong(plain, Host.TUNE_HEAD + entry);
+                assertEquals(before & Tune.COUNTED,
+                        Tune.getLong(host, Host.TUNE_BANK_HEAD + entry), "bit 31 alone");
+                int from = Host.TUNE_HEAD + (before & ~Tune.COUNTED);
+                int bytes = 16 + Tune.getWord(plain, from + 8)
+                        * (Tune.getLong(plain, from + 4) + 1 & ~1);
+                assertArrayEquals(part(plain, from, bytes), part(made.file(), at, bytes));
+                listed++;
+            }
+        }
+        assertTrue(listed > 0);
+    }
+
+    /** BINARIES.md 7.7 must have the number of bytes that a bank adds to a
+     *  player and to a tune. */
+    @Test
+    void theDocumentHasTheBytesABankAdds() throws IOException {
+        byte[] counted = tune("counted");
+        Bank bank = Bank.read(Bank.of(List.of(counted, counted), Bank.LEAST).file());
+        int player = Binaries.carried(Binaries.HOST_BANK.name()).length
+                - Binaries.carried(Binaries.HOST.name()).length;
+        byte[] host = Host.tune(counted, Claims.Fill.NONE, bank);
+        int near = Tune.getLong(host, Host.TUNE_NEAR_AT);
+        int tables = Tune.getLong(host, Host.TUNE_LISTED_AT);
+        int adds = Tune.getLong(host, 16) - Host.TUNE_HEAD - near;
+        assertEquals(12 + 8 * tables, adds);
+        assertTrue(Files.readString(Path.of("doc", "BINARIES.md")).contains("A bank adds " + player
+                + " bytes to the player and, to each tune with K tables in\nit, 12 + 8K bytes."));
+    }
+
+    /** If the bank has no table of a tune, the host tune and the player must
+     *  be the same files as without a bank. */
+    @Test
+    void aBankLeavesOtherTunesAsTheyAre() throws IOException {
+        byte[] counted = tune("counted");
+        Bank bank = Bank.read(Bank.of(List.of(counted, counted), Bank.LEAST).file());
+        byte[] other = tune("mapped");
+        assertArrayEquals(Host.tune(other, Claims.Fill.NONE),
+                Host.tune(other, Claims.Fill.NONE, bank));
+        for (Sndh.Ticks ticks : Sndh.Ticks.values()) {
+            Sndh.Options options = options(ticks, true, false);
+            assertArrayEquals(Host.player(List.of(other), options).file(),
+                    Host.player(List.of(other), options, bank).file());
+            assertFalse(Arrays.equals(Host.player(List.of(counted), options).file(),
+                    Host.player(List.of(counted), options, bank).file()));
+        }
+    }
+
+    @Test
+    void theErrorsOfABank() throws IOException {
+        byte[] tune = tune("counted");
+        byte[] bank = Bank.of(List.of(tune, tune), Bank.LEAST).file();
+        assertThrows(IllegalArgumentException.class, () -> Bank.of(List.of(tune), 2));
+        assertThrows(IllegalArgumentException.class, () -> Bank.of(List.of(tune, tune), 3));
+        assertThrows(IllegalArgumentException.class, () -> Bank.read(tune));
+        bank[bank.length - 1] ^= 1;
+        assertThrows(IllegalArgumentException.class, () -> Bank.read(bank));
+    }
 }

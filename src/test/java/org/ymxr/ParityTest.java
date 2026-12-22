@@ -1090,6 +1090,62 @@ final class ParityTest {
         assertTrue(same("ymxr-sndh", new byte[0], "-host").exit() != 0);
     }
 
+    /**
+     * Both trees must write the same resident bank (issue 543), the same host
+     * player and host tunes for it, and the same reports and errors. The first
+     * bank has the tables that two tunes of the kit share. The second has all
+     * tables, because each tune is in the call twice.
+     */
+    @Test
+    void aResidentBankIsTheSameInBothTrees() throws Exception {
+        List<String> kit;
+        try (Stream<Path> at = Files.list(Path.of("doc/conformance/tunes"))) {
+            kit = at.map(Path::toString).filter(one -> one.endsWith(".ymxr")
+                    && !one.endsWith("wrong-version.ymxr")).sorted().toList();
+        }
+        byte[] tune = Files.readAllBytes(Path.of("doc/conformance/tunes/voices.ymxr"));
+        List<Callable<Void>> calls = new ArrayList<>();
+        for (int times = 1; times <= 2; times++) {
+            List<String> named = new ArrayList<>(List.of(times == 1 ? "-bank" : "-bank2"));
+            for (int i = 0; i < times; i++) {
+                named.addAll(kit);
+            }
+            Path bank = Files.createTempFile(scratch, "bank", ".ymi");
+            Files.write(bank, both("ymxr-sndh", new byte[0], named.toArray(new String[0])));
+            String use = "-use" + bank;
+            for (String one : kit) {
+                calls.add(() -> {
+                    byte[] file = Files.readAllBytes(Path.of(one));
+                    both("ymxr-bind", file, "-host", use);
+                    return null;
+                });
+            }
+            for (String[] flags : new String[][] {{}, {"-abs"}, {"-carried", "-abs"},
+                    {"-buffered"}, {"-callbacks", "-lazy"}}) {
+                List<String> argv = new ArrayList<>(List.of("-host", use));
+                argv.addAll(List.of(flags));
+                argv.addAll(kit);
+                calls.add(() -> {
+                    assertEquals(0, same("ymxr-sndh", new byte[0],
+                            argv.toArray(new String[0])).exit());
+                    return null;
+                });
+            }
+        }
+        run(calls);
+        Path wrong = Files.createTempFile(scratch, "wrong", ".ymi");
+        Files.write(wrong, tune);
+        String voices = "doc/conformance/tunes/voices.ymxr";
+        for (String[] flags : new String[][] {{"-bank"}, {"-bank3", voices, voices},
+                {"-bank1", voices, voices}, {"-bankX", voices, voices},
+                {"-bank", "-host", voices, voices}, {"-use", "-host"}, {"-use" + wrong},
+                {"-host", "-use" + wrong}}) {
+            assertTrue(same("ymxr-sndh", tune, flags).exit() != 0, String.join(" ", flags));
+        }
+        assertTrue(same("ymxr-bind", tune, "-use" + wrong).exit() != 0);
+        assertTrue(same("ymxr-bind", tune, "-host", "-use" + wrong).exit() != 0);
+    }
+
     @Test
     void theFlagsReadTheSameInBothTrees() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -1867,17 +1923,20 @@ final class ParityTest {
     }
 
     /** The flags in the row of a tool: those that it lists, and those of each
-     *  tool that it refers to, except for the one after {@code except}. */
+     *  tool that it refers to, except for the ones after {@code except}. */
     private static TreeSet<String> flagsOf(Map<String, List<String>> table, String tool) {
         var row = java.util.Objects.requireNonNull(table.get("`" + tool + "`"), tool);
         TreeSet<String> flags = new TreeSet<>(List.of("-silent", "-help"));
-        Matcher named = Pattern.compile("`([^`]+)`(?: except `([^`]+)`)?").matcher(row.getLast());
+        Matcher named = Pattern.compile("`([^`]+)`(?: except ((?:`[^`]+`(?:, | and )?)+))?").matcher(row.getLast());
         while (named.find()) {
             String one = named.group(1);
             TreeSet<String> read = one.startsWith("-") ? new TreeSet<>(List.of(one))
                     : flagsOf(table, one);
             if (named.group(2) != null) {
-                assertTrue(read.remove(named.group(2)), one + " has " + named.group(2));
+                for (String left : named.group(2).split(", | and ")) {
+                    String flag = left.strip().replace("`", "");
+                    assertTrue(read.remove(flag), one + " has " + flag);
+                }
             }
             flags.addAll(read);
         }

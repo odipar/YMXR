@@ -98,6 +98,25 @@ For the structure version YMXS 0.17.0 writes see [claims](claims.md) 3.5.
 [Full notes through 0.41.1](https://github.com/odipar/YMXR/blob/ccac8eb10969e1f659e8469767956540ca644d9e/doc/RELEASES.md)
 include the original timings, sizes and test results for each release.
 
+### After 0.42.0, not yet released
+
+**A resident bank for a game.** `ymxr-sndh -bank` writes the source
+tables that several tunes share to one file, which a game loads once
+([BINARIES.md 7.7](BINARIES.md#7-the-host-player-and-the-host-tune),
+#543). `-useFILE` makes the host player and the host tunes that use it,
+and the game passes its address to init in `d3.l`. With every tune in
+memory, the 50 tunes of Turrican need 22,098 bytes less and the 7 of
+Synth Dream 16,950, the larger player included. Without `-useFILE` a host
+tune is written as before, byte for byte.
+
+**Init of every core changed.** It reads the offset of a source table
+with its sign, so a table can be below the tune in memory. Six bytes
+differ in each core, at the same length. Play and the ticks are as
+before, and an SNDH file made earlier plays as it did.
+
+`68k/examples/game.S` passes a bank to init. Its variables are 14 bytes
+in place of 10.
+
 ### 0.42.0, 2026-12-22
 
 [v0.42.0](https://github.com/odipar/YMXR/releases/tag/v0.42.0)

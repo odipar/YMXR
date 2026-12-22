@@ -136,6 +136,67 @@ func HostOf(t *tool.Tool, args []string) bool {
 	return asked
 }
 
+var (
+	// Banks is the flag of ymxr-sndh for a resident bank. -bankN writes the
+	// source tables that N or more of the tunes use.
+	Banks = []string{"-bank"}
+	// Uses is the flag -useFILE, in which FILE is the bank for a host player
+	// or a host tune.
+	Uses = []string{"-use"}
+)
+
+// BankOf returns the N of -bankN, or sndh.BankLeast if the flag has no N. It
+// returns 0 if the call does not have the flag. A bank only has source tables,
+// so any other flag in the same call is an error.
+func BankOf(t *tool.Tool, args []string) int {
+	least := 0
+	for _, flag := range args {
+		if !strings.HasPrefix(flag, Banks[0]) {
+			continue
+		}
+		least = sndh.BankLeast
+		if n := flag[len(Banks[0]):]; n != "" {
+			at, err := strconv.Atoi(n)
+			if err != nil || at < sndh.BankLeast {
+				t.Usage(fmt.Sprintf("-bank reads a number of tunes, %d or more: %s",
+					sndh.BankLeast, flag))
+			}
+			least = at
+		}
+	}
+	if least > 0 && len(args) > 1 {
+		t.Usage("-bank writes the source tables that tunes share, and reads no other flag")
+	}
+	return least
+}
+
+// UseOf reads the bank in FILE of -useFILE, and returns nil without the flag.
+// host reports whether the call has -host. Without that the flag is an error,
+// since only a host player and a host tune can use a bank.
+func UseOf(t *tool.Tool, args []string, host bool) *sndh.Bank {
+	var bank *sndh.Bank
+	for _, flag := range args {
+		if !strings.HasPrefix(flag, Uses[0]) {
+			continue
+		}
+		name := flag[len(Uses[0]):]
+		if name == "" {
+			t.Usage("-use names the file of a bank: -useGAME.YMI")
+		}
+		if !host {
+			t.Usage("a bank is for a host player and its tunes: -use needs -host")
+		}
+		file, err := os.ReadFile(name)
+		if err != nil {
+			t.Wrong(tool.Failed, "cannot read "+name+": "+err.Error())
+		}
+		if bank, err = sndh.ReadBank(file); err != nil {
+			t.Wrong(tool.Wrong, name+": "+err.Error())
+		}
+	}
+	return bank
+}
+
 // restore is the flag -restoreG without its G.
 const restore = "-restore"
 

@@ -21,10 +21,11 @@ func Main() {
 	// -silent, -help, -host, -lazy and -restoreG are the only flags, and any
 	// other argument is an error
 	t, args := tool.Of("ymxr-bind", os.Args[1:],
-		append(append([]string(nil), flags.Fills...), flags.Host...)...)
-	flags.Only(t, args, flags.Fills, flags.Host)
+		append(append(append([]string(nil), flags.Fills...), flags.Host...), flags.Uses...)...)
+	flags.Only(t, args, flags.Fills, flags.Host, flags.Uses)
 	host := flags.HostOf(t, args)
 	fill := flags.FillOf(t, args)
+	bank := flags.UseOf(t, args, host)
 	said := report.Of(t.Reports())
 	tune := t.Bytes()
 	if ymxr.IsMulti(tune) {
@@ -34,7 +35,9 @@ func Main() {
 	read(said, tune)
 	bind := sndh.BoundFilled
 	if host {
-		bind = sndh.HostTune
+		bind = func(tune []byte, fill ymxr.Fill) ([]byte, error) {
+			return sndh.HostTuneOf(tune, fill, bank)
+		}
 	}
 	bound, err := bind(tune, fill)
 	if err != nil {
@@ -134,8 +137,14 @@ func loaded(said *report.Report, tune, host []byte) {
 	said.Row("the reader it needs", fmt.Sprintf("DTX%d at unit %d, a period of %s",
 		host[sndh.HostVariantAt], host[sndh.HostUnitAt],
 		report.Count(ymxr.GetWord(host, sndh.HostPeriodAt), "row", "rows")))
-	said.Row("the near part", fmt.Sprintf("at %d, %s", sndh.HostHead,
+	head, need, listed := sndh.HostBanked(host)
+	said.Row("the near part", fmt.Sprintf("at %d, %s", head,
 		report.Count(near, "byte", "bytes")))
+	if listed > 0 {
+		said.Row("the resident bank", fmt.Sprintf("%s of it, %s",
+			report.Count(listed, "source table", "source tables"),
+			report.Count(need-near, "byte", "bytes")))
+	}
 	said.Row("the packed table", fmt.Sprintf("at %d, %s", table,
 		report.Count(ends-table, "byte", "bytes")))
 	if block > 0 {

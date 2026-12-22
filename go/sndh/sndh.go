@@ -318,6 +318,8 @@ type Options struct {
 	Callbacks bool
 	// Buffered selects a core with the ring of slots (BINARIES.md 2.12).
 	Buffered bool
+	// Bank is the resident bank for a host player, or nil.
+	Bank *Bank
 }
 
 // Of returns an SNDH file with these tune files as its subtunes, in this

@@ -3,6 +3,7 @@ package org.ymxr;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
 
 /**
@@ -15,7 +16,8 @@ import org.ymxs.tool.Tool;
  * <p>{@code -lazy} and {@code -restoreG} add claims for the implicit timers,
  * as in the tools that write SNDH files (doc/claims.md 4.3). {@code -host}
  * writes a host tune, which is a bound tune without the reader ({@link
- * Host}).
+ * Host}). With {@code -useFILE} the host tune is written without the source
+ * tables that are in a resident bank ({@link Bank}).
  */
 final class Bind {
 
@@ -25,12 +27,14 @@ final class Bind {
     public static void main(String[] args) {
         Help.of("ymxr-bind", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
-        // -silent, -help, -host, -lazy and -restoreG are the only flags, and
-        // any other argument is an error
-        Tool tool = Tool.of("ymxr-bind", flags, Sndh.read(Sndh.FILLS, Host.FLAG));
-        Ymxs.only(tool, flags, Sndh.FILLS, Host.FLAG);
+        // -silent, -help, -host, -useFILE, -lazy and -restoreG are the only
+        // flags, and any other argument is an error
+        Tool tool = Tool.of("ymxr-bind", flags, Sndh.read(Sndh.read(Sndh.FILLS,
+                Host.FLAG), Bank.USE));
+        Ymxs.only(tool, flags, Sndh.FILLS, Host.FLAG, Bank.USE);
         boolean host = Host.asked(tool, flags);
         Claims.Fill fill = Sndh.fill(tool, flags);
+        @Nullable Bank bank = Bank.used(tool, flags, host);
         Report report = new Report(tool.reports());
         byte[] tune = tool.bytes();
         if (Multi.is(tune)) {
@@ -40,7 +44,7 @@ final class Bind {
         byte[] bound;
         try {
             read(report, tune);
-            bound = host ? Host.tune(tune, fill) : Bound.of(tune, fill);
+            bound = host ? Host.tune(tune, fill, bank) : Bound.of(tune, fill);
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
         }
@@ -122,8 +126,15 @@ final class Bind {
         report.row("the reader it needs", "DTX" + host[Host.TUNE_VARIANT_AT] + " at unit "
                 + host[Host.TUNE_UNIT_AT] + ", a period of "
                 + Report.count(Tune.getWord(host, Host.TUNE_PERIOD_AT), "row", "rows"));
-        report.row("the near part", "at " + Host.TUNE_HEAD + ", "
-                + Report.count(near, "byte", "bytes"));
+        boolean banked = Tune.getWord(host, 4) == Host.BANK_VERSION;
+        report.row("the near part", "at " + (banked ? Host.TUNE_BANK_HEAD : Host.TUNE_HEAD)
+                + ", " + Report.count(near, "byte", "bytes"));
+        if (banked) {
+            report.row("the resident bank", Report.count(Tune.getLong(host, Host.TUNE_LISTED_AT),
+                    "source table", "source tables") + " of it, "
+                    + Report.count(Tune.getLong(host, Host.TUNE_ROOM_AT) - near, "byte",
+                            "bytes"));
+        }
         report.row("the packed table", "at " + table + ", "
                 + Report.count((block > 0 ? block : host.length) - table, "byte", "bytes"));
         if (block > 0) {

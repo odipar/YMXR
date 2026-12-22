@@ -139,8 +139,11 @@ YMXR_init:
                 .endif
 .source:        movea.l a1,a3
                 move.l  TF_INDEX(a3,d4.w),d0
-                bclr    #31,d0                  ; the index's bit 31: a source
-                sne     d3                      ; whose column fills its byte
+                add.l   d0,d0                   ; bit 31 of the entry: a counted
+                scs     d3                      ; source, with 8-bit values
+                asr.l   #1,d0                   ; bits 30 to 0 are signed, since
+                                                ; the table can be before the
+                                                ; tune (BINARIES.md 7.7)
                 adda.l  d0,a3                   ; the source's DTX1 table
                 lea     DT_PAYLOAD(a3),a5       ; its first row
                 move.l  a5,(a4)+

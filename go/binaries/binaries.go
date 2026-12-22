@@ -37,6 +37,8 @@ const (
 	Clock     = "YMXR_clock.bin"
 	Host      = "YMXR_host.bin"
 	Front     = "YMXR_set.bin"
+	// HostBank is the front of a host player that can use a resident bank.
+	HostBank = "YMXR_host-bank.bin"
 )
 
 // all has the names of the files. release/publish.sh reads them from here.
@@ -86,7 +88,7 @@ var all = []string{
 	"YMXR_sndh-perf-abs-map-cb-buf.bin", "YMXR_sndh-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-defer-map-cb-buf.bin", "YMXR_sndh-abs-defer-map-cb-buf.bin",
 	"YMXR_sndh-perf-abs-defer-map-cb-buf.bin",
-	Stub, MixedStub, Clock, Host, Front,
+	Stub, MixedStub, Clock, Host, Front, HostBank,
 }
 
 // All returns the names of the files in the order of the build: the

@@ -108,12 +108,13 @@ class Machine:
     def read(self, at, size):
         return bytes(self.mu.mem_read(at, size))
 
-    def call(self, at, d0=0, a0=-1, a1=-1, a4=0, a5=0, a6=0, magic=MAGIC):
+    def call(self, at, d0=0, a0=-1, a1=-1, a4=0, a5=0, a6=0, magic=MAGIC,
+             d3=0x1234567):
         """Calls the code at `at` and returns d0 and a0. Every other register
         must be unchanged after it."""
         mu = self.mu
         mu.ctl_flush_tb()
-        before = (magic, magic, 0x1234567, a1, -1, -1, a4, a5, a6)
+        before = (magic, magic, d3, a1, -1, -1, a4, a5, a6)
         for register, value in zip(KEPT, before):
             mu.reg_write(register, value & 0xFFFFFFFF)
         mu.reg_write(UC_M68K_REG_A0, a0 & 0xFFFFFFFF)
@@ -289,7 +290,7 @@ def main():
         m.mu.mem_write(PLAYER, player)
         m.mu.mem_write(WORK + size, b"\x5A" * 256)
         m.mu.mem_write(GAME, game)
-        m.mu.mem_write(VARIABLES, struct.pack(">IIH", PLAYER, WORK, 0))
+        m.mu.mem_write(VARIABLES, struct.pack(">IIHI", PLAYER, WORK, 0, 0))
         for vector in VECTORS:
             m.mu.mem_write(vector, struct.pack(">I", 0xC0DE00 + vector))
         host = [m.read(vector, 4) for vector in VECTORS]

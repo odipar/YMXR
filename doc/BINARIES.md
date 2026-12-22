@@ -1616,7 +1616,8 @@ init.
     ymxr-bind -host < b.ymxr > B.YMT
 
 [`68k/examples/game.S`](../68k/examples/game.S) is the host's side: a
-start, a frame and a stop.
+start, a frame and a stop. Tunes that share source tables can have them
+in one file, the resident bank (7.7).
 
 **7.1 The host player.** Load it at an even address and call it in
 supervisor mode. Offsets count from its first byte.
@@ -1663,8 +1664,26 @@ source index, claims, cuts and sources. Init writes its offsets at 16,
 20 and 24. The tune's frame rate is therefore the word at 34. Call play
 at that rate.
 
+A tune with source tables in a resident bank (7.7) is version 2. Bytes 6
+to 27 are those of version 1, and the rest is as follows.
+
+| offset | bytes | what it is |
+|---|---|---|
+| 28 | 4 | Id of the bank |
+| 32 | 4 | Bytes of the near part and of the tune's bank tables |
+| 36 | 4 | K, the tune's bank tables, 1 or more |
+| 40 | N | Near part, without the bank tables |
+| 40 + N | 8K | List of the bank tables |
+| 40 + N + 8K | Variable | Packed table, then the transformation block |
+
+An entry of the list is two longs: the offset of a source index entry
+from the near part, and the offset of its table from the bank. That
+index entry has bit 31 as in version 1 and 0 in the other bits. The frame
+rate is the word at 46.
+
 **7.3 Init.** Pass the tune in `a5`, a workspace on a long in `a6`, and
-`YMXR` ($594D5852) in both `d1.l` and `d2.l`. Callback cores read `a0`
+`YMXR` ($594D5852) in both `d1.l` and `d2.l`. For a tune of version 2
+pass the bank in `d3.l`. Callback cores read `a0`
 to `a3` and buffered cores `a4` (2.7). Return 0 in `d0.l` where the tune
 plays and -1 otherwise, with the advance in `a0` on a buffered core.
 Preserve every other register. Leave play calls out until init returns.
@@ -1672,16 +1691,22 @@ Preserve every other register. Leave play calls out until init returns.
 1. Without the two signatures return -1.
 2. Exit the tune that plays (2.8).
 3. Return -1 unless bytes 0 to 5 are those of 7.2, and bytes 6 and 7 are
-   the variant and the unit of the reader.
+   the variant and the unit of the reader. Version 2 requires a player
+   made with a bank (7.7).
 4. Return -1 where the player's bytes plus the tune's exceed the long at
    20 of the player.
 5. Write the period to the reader's format block.
-6. If N is at most the room's bytes, copy the near part to the room.
-   Otherwise use it in the host tune.
-7. Write the offsets of the reader, the table and the transformation
+6. In version 2 return -1 unless bytes 0 to 5 at `d3.l` are those of a
+   bank and its id is the long at 28 of the tune.
+7. If N, or in version 2 the long at 32, is at most the room's bytes,
+   copy the near part to the room and each table of the list after it.
+   Otherwise use both where they are.
+8. In version 2 write to each index entry of the list the offset of its
+   table from the near part, in bits 30 to 0. Bit 31 keeps its value.
+9. Write the offsets of the reader, the table and the transformation
    block to the near part, and those of the near part and the workspace
    to the core.
-8. Call the core's init with subtune 1 (2.7). Return -1 where it does.
+10. Call the core's init with subtune 1 (2.7). Return -1 where it does.
 
 **7.4 Tunes for one player.** Name each tune of the game when making the
 player. The tool selects from them the core's switches (2.1), the blocks
@@ -1691,11 +1716,12 @@ a link keeps, the page area, the room and the workspace.
 |---|---|
 | The `-dtx` option and the unit of the player's reader | The tool reports an error, and init returns -1 (step 3). |
 | The player's bytes plus the tune's are at most the workspace's | Init returns -1 (step 4). |
-| N is at most the room's bytes | Ticks read the host tune. Beyond their reach (5.5) init returns -1. |
+| N, or in version 2 the long at 32, is at most the room's bytes | Ticks read the host tune and the bank. Beyond their reach (5.5) init returns -1. |
+| Player and tune are made with the bank the host passes | Init returns -1 (steps 3 and 6). |
 | Each feature is in a tune named, or the player is made with `-carried` | The result is undefined: a link leaves out unused blocks. |
 
-A tune the player was made for meets all four. Init tests the first
-three.
+A tune the player was made for meets all five. Init tests the first
+four.
 
 **7.5 Memory.** Allocate one workspace, of the long at 20 of the player,
 and pass it for each tune. The column buffers are in the workspace, and
@@ -1718,3 +1744,44 @@ and save 12 cycles (5.5), at any distance between player and tune: the
 sources are in the room. Where the room would end beyond 32,767 bytes
 from the first handler, the tool selects absolute reads and leaves the
 room out.
+
+**7.7 The resident bank.** A bank has the source tables that several
+tunes of a game share. The host loads it once. A bank is optional:
+without one, the player and every tune are the files of 7.1 and of
+version 1.
+
+    ymxr-sndh -bank a.ymxr b.ymxr > GAME.YMI
+    ymxr-sndh -host -useGAME.YMI a.ymxr b.ymxr > PLAYER.BIN
+    ymxr-bind -host -useGAME.YMI < a.ymxr > A.YMT
+
+`-bankN` selects the tables that N tunes or more use, 2 where N is
+absent. A tune counts once for a table it has twice. Every other table
+remains in its tune. Load the bank on a long. Offsets count from its
+first byte.
+
+| offset | bytes | what it is |
+|---|---|---|
+| 0 | 4 | `YMXI` |
+| 4 | 2 | 1, the version |
+| 6 | 2 | Tables |
+| 8 | 4 | Id, the CRC-32 (IEEE 802.3) of the bytes from 12 on |
+| 12 | Variable | DTX1 tables, each padded with zeros to a long |
+
+| Ticks | Where they read a bank table | Memory |
+|---|---|---|
+| PC-relative, 7.6 | The copy in the room | The room has the size it has without a bank. |
+| Absolute | The bank, at any distance below or above the tune | A shared table is in memory once. |
+
+Keep the bank unchanged while a tune plays. Init writes the index
+entries in the host tune where the near part is used there, so a tune
+can be started again, also with the bank at another address.
+
+A bank adds 150 bytes to the player and, to each tune with K tables in
+it, 12 + 8K bytes. A player whose tunes have no table in the bank is the
+player without one, and so is a tune.
+
+Make the bank, the player and the tunes again after a change to the
+tunes that share a table: the id differs, and init returns -1 for a tune
+of the earlier bank. A bank saves memory where the tunes that share its
+tables are loaded together. Where the game loads one tune at a time, it
+saves space on disk, and the memory has every table of the bank.

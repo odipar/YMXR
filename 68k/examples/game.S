@@ -17,13 +17,21 @@
 ; The player must be made without -callbacks and without -buffered. With one
 ; of those, init also reads a0 to a4 (BINARIES.md 7.1).
 ;
+; Source tables that several tunes share can be in a resident bank, a file
+; that ymxr-sndh -bank writes. Then make the player and the tunes with
+; -useFILE, in which FILE is that bank. The host loads the bank once, at a
+; multiple of four, and sets G_BANK to its address. The bank must stay in
+; memory while a tune plays.
+;
 ; In each call a1 is the address of the variables, G_SIZE bytes. Before the
-; first call, the host clears them and sets the first two.
+; first call, the host clears them and sets the first two. If it has a bank it
+; also sets G_BANK.
 G_PLAYER        equ     0               ; long: the host player, on an even address
 G_WORK          equ     4               ; long: the workspace, a multiple of 4.
                                         ; Its size is at P_WORK in the player
 G_PLAYS         equ     8               ; byte: -1 while a tune plays
-G_SIZE          equ     10
+G_BANK          equ     10              ; long: the resident bank
+G_SIZE          equ     14
 
 P_INIT          equ     0               ; the host player: its three entries
 P_EXIT          equ     4
@@ -39,17 +47,20 @@ MAGIC           equ     $594D5852       ; 'YMXR'
                 bra.w   game_stop
 
 ; game_tune: plays the host tune at a0. On return d0.l is 0 if it plays. It is
-; -1 if this is not a host tune, or if it is packed for another reader, and
-; then no tune plays. game_frame does not call play until init has returned.
+; -1 if this is not a host tune, if it is packed for another reader, or if it
+; has tables in another bank than the one at G_BANK, and then no tune plays.
+; game_frame does not call play until init has returned.
 game_tune:      sf      G_PLAYS(a1)
-                movem.l d1-d2/a0/a5-a6,-(sp)
+                movem.l d1-d3/a0/a5-a6,-(sp)
                 movea.l a0,a5                   ; the tune
                 movea.l G_WORK(a1),a6           ; the workspace
+                move.l  G_BANK(a1),d3           ; the bank. Init only reads
+                                                ; it for a tune that uses it
                 move.l  #MAGIC,d1
                 move.l  d1,d2
                 movea.l G_PLAYER(a1),a0
                 jsr     P_INIT(a0)
-                movem.l (sp)+,d1-d2/a0/a5-a6
+                movem.l (sp)+,d1-d3/a0/a5-a6
                 tst.l   d0
                 bne.s   .none
                 st      G_PLAYS(a1)

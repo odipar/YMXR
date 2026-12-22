@@ -16,6 +16,8 @@ flags:
               effect runs again. The default of G is 50
   -host       write a host tune, which a host loads for a player of
               ymxr-sndh -host (BINARIES.md 7)
+  -useFILE    with -host, leave out the source tables that are in the
+              resident bank FILE, which ymxr-sndh -bank writes
   -silent     do not print the report and the summary line
   -help       print this text, as do -h and --help
 

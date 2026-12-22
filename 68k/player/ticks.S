@@ -241,10 +241,10 @@
 ; The handler does not use a register. The place is the operand of the
 ; instruction that writes the row, and the step changes it there. After the
 ; step the interrupt level is lowered, so that a higher timer can interrupt
-; the rest of the tick. A frame that interrupts it there reads the place at
-; the next row, as it would after the rte (SPEC.md 5.1.2). The handler clears
-; the in-service bit itself, as the MFP requires with software end of
-; interrupt.
+; the rest of the tick. If that timer calls the frame, the frame reads the
+; place at the next row, as it would after the rte. A frame from the VBL waits,
+; because the VBL has a lower level (SPEC.md 5.1.2). The handler clears the
+; in-service bit itself, as the MFP requires with software end of interrupt.
 ;
 ; The path for the marker begins with a move whose immediate is the loop cell,
 ; the place of row RR. If the source plays once, a start replaces the first

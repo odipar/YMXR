@@ -60,6 +60,9 @@ const (
 	hostTableAt = 40
 
 	hostVersion = 1
+	// hostBankVersion is the version of a host tune with tables in a resident
+	// bank (bank.go).
+	hostBankVersion = 2
 	// HostVariantAt to HostHead are the offsets of the fields of a host tune,
 	// and the size of its header.
 	HostVariantAt         = 6
@@ -188,7 +191,11 @@ func Host(tuneFiles [][]byte, options Options) (HostPlayer, error) {
 	if err := checkArea(core, set); err != nil {
 		return none, err
 	}
-	front, err := binaries.Read(binaries.Host)
+	name := binaries.Host
+	if options.Bank != nil && options.Bank.uses(set.Tunes) {
+		name = binaries.HostBank
+	}
+	front, err := binaries.Read(name)
 	if err != nil {
 		return none, err
 	}
@@ -241,6 +248,13 @@ func roomEnd(core []byte, set Set, near int) int {
 // HostTune returns the host tune for a tune file. fill tells which claims to
 // add for its implicit timers (doc/claims.md 4.3).
 func HostTune(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
+	return HostTuneOf(tuneFile, fill, nil)
+}
+
+// HostTuneOf returns the host tune for a tune file, without the source tables
+// that are in bank. If bank is nil, or has no table of the tune, the host tune
+// is of version 1.
+func HostTuneOf(tuneFile []byte, fill ymxr.Fill, bank *Bank) ([]byte, error) {
 	read, err := readable(tuneFile)
 	if err != nil {
 		return nil, err
@@ -259,11 +273,18 @@ func HostTune(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 		return nil, err
 	}
 	block := Block(tuneFile)
-	tableAt := HostHead + len(near)
+	head, version, listed := HostHead, hostVersion, []byte(nil)
+	room := len(near)
+	if bank != nil {
+		if near, listed = bank.split(near); len(listed) > 0 {
+			head, version = HostBankHead, hostBankVersion
+		}
+	}
+	tableAt := head + len(near) + len(listed)
 	blockAt := ymxr.Align(tableAt + len(tune.Packed))
 	out := make([]byte, blockAt+ymxr.Align(len(block)))
 	copy(out, hostTuneMagic)
-	ymxr.PutWord(out, 4, hostVersion)
+	ymxr.PutWord(out, 4, version)
 	out[HostVariantAt] = image[readerVariantAt]
 	out[HostUnitAt] = image[readerUnitAt]
 	ymxr.PutWord(out, HostPeriodAt, ymxr.GetWord(image, readerPeriodAt))
@@ -273,7 +294,13 @@ func HostTune(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 		ymxr.PutLong(out, HostTransformationsAt, blockAt)
 	}
 	ymxr.PutLong(out, HostMemoryAt, ymxr.Align(state))
-	copy(out[HostHead:], near)
+	if version == hostBankVersion {
+		ymxr.PutLong(out, hostBankAt, bank.ID)
+		ymxr.PutLong(out, hostRoomNeedAt, room)
+		ymxr.PutLong(out, hostListedAt, len(listed)/bankEntry)
+	}
+	copy(out[head:], near)
+	copy(out[head+len(near):], listed)
 	copy(out[tableAt:], tune.Packed)
 	copy(out[blockAt:], block)
 	return out, nil
