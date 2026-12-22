@@ -864,6 +864,56 @@ ymxr_resets:    dc.w    ymxr_tick3_reset-ymxr_frame+1
                 dc.w    ymxr_p_defer0_1-ymxr_e_effect0_1
                 .endif
                 dc.w    ymxr_p_effect0_5-ymxr_e_effect0_1
+                .if     HEADS
+
+; The shorter heads of an effect (tables.S, ymxr_k_target). In the tunes of the
+; link, each row that sets the target or the cut of such an effect also sets
+; its source, so the test of the source finds that row. Init copies one of the
+; three over the first HEAD_SIZE bytes of the head, and the write of a count
+; comes after it. Then init writes its branch to _done and its reads.
+;
+; The bytes before each head have the places of these. Init reads them from the
+; last to the first: the offset of the displacement of the branch, then for
+; each read its column on effect 0 and the offset of its operand, and then a 0.
+;
+; The first one tests the source, the control column and the mapping together,
+; and then the count:
+                dc.b    0,12+HEAD_MORE,17
+                .if     YMXR_MAP
+                dc.b    10,30
+                .endif
+                dc.b    6,16,2,15,16+HEAD_MORE
+ymxr_head2:     move.b  $7FFF(a1),d1
+                or.b    $7FFF(a1),d1
+                .if     YMXR_MAP
+                or.b    $7FFF(a1),d1
+                .endif
+                dc.b    $6B,SOME_AT-10-HEAD_MORE        ; bmi.s _some
+                move.b  $7FFF(a1),d1
+                dc.w    $6700,0                 ; beq.w _done
+                nop
+                nop
+; This one tests the source and then the count. Each row that sets the control
+; column also sets one of the two:
+                dc.b    0,16,16,8,17,2,15,12
+ymxr_head1:     move.b  $7FFF(a1),d1
+                dc.b    $6B,SOME_AT-6           ; bmi.s _some
+                move.b  $7FFF(a1),d1
+                dc.w    $6700,0                 ; beq.w _done
+                move.b  $7FFF(a1),d2
+                dc.w    $6B00,SOME_AT-20        ; bmi.w _some
+                .if     YMXR_MAP
+                nop
+                nop
+                .endif
+; This one tests the source alone, for rows that set the other columns only
+; together with it. Init also copies what comes after the bra.s, which does not
+; run:
+                dc.b    0,2,15,6
+ymxr_head0:     move.b  $7FFF(a1),d1
+                dc.w    $6A00,0                 ; bpl.w _done
+                dc.b    $60,SOME_AT-10          ; bra.s _some
+                .endif
                 ENDPIECE effects_7
 
 ; The other reads, each with its column and the part of the code in which it

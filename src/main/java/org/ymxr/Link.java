@@ -26,6 +26,12 @@ final class Link {
      *  and counted for a voice. */
     static final List<String> LOOKUPS = List.of("lk", "lc", "lt", "ln", "lb", "lv", "le", "lf", "lg", "lh");
 
+    /** The tests that the head of an effect can have besides the one of the
+     *  source column. Each is a block without code, such as {@code target0}.
+     *  The mask for its name tells init of the player which effects need it
+     *  (68k/player/tables.S, ymxr_k_target). */
+    static final List<String> TESTS = List.of("target", "control", "count");
+
     /** The names of all blocks, in the order of doc/LINKER.md, which has a
      *  description of each. A handler kind has a block for its loop in init,
      *  and one for its handler on each effect. */
@@ -44,6 +50,11 @@ final class Link {
             all.add("effect" + i);
         }
         all.add("effects");
+        for (String test : TESTS) {
+            for (int i = 0; i < 4; i++) {
+                all.add(test + i);
+            }
+        }
         for (String part : List.of("map", "defer")) {
             for (int i = 0; i < 4; i++) {
                 all.add(part + i);
@@ -87,6 +98,8 @@ final class Link {
      * <ul>
      * <li>{@code effects} if it uses any effect, and {@code effect0} to
      *     {@code effect3} for each effect that it uses
+     * <li>{@code target0} to {@code count3} for the tests that the head of an
+     *     effect needs
      * <li>{@code map0} to {@code map3} for each effect with a mapping or a
      *     cut, and {@code defer0} to {@code defer3} for each effect with a
      *     deferred start
@@ -151,6 +164,9 @@ final class Link {
                 }
                 needed.add("effect" + i);
                 needed.add("effects");
+                for (String test : tests(tune, i)) {
+                    needed.add(test + i);
+                }
                 boolean cuts = cuts(tune, i);
                 if (cuts) {
                     needed.add("cut");
@@ -278,6 +294,45 @@ final class Link {
                 if ((s & 0x80) != 0 && (s & 0x7F) > 0 && (s & 0x7F) <= tune.sources().size()) {
                     out.computeIfAbsent(s & 0x7F, k -> new LinkedHashSet<>()).add(kept);
                 }
+            }
+        }
+        return out;
+    }
+
+    /**
+     * The {@link #TESTS} that the head of effect {@code i} needs. The test of
+     * the source finds every row that sets it. So the others only depend on
+     * the rows that leave it unset:
+     * <ul>
+     * <li>{@code target} if such a row sets the target or the cut
+     * <li>{@code control} if such a row sets the mapping, or the control
+     *     column without a count
+     * <li>{@code count} if such a row has a count
+     * </ul>
+     */
+    static Set<String> tests(TuneFile tune, int i) {
+        Table table = tune.table();
+        int t = Columns.EFFECT + 4 * i;
+        byte[] none = new byte[table.rows()];
+        byte[] mappings = Columns.maps(tune.effects()) ? table.column(tune.mapping(i)) : none;
+        byte[] cuts = Columns.cuts(tune.effects()) ? table.column(tune.cut(i)) : none;
+        byte[] targets = table.column(t);
+        byte[] sources = table.column(t + 1);
+        byte[] controls = table.column(t + 2);
+        byte[] counts = table.column(t + 3);
+        Set<String> out = new LinkedHashSet<>();
+        for (int r = 0; r < table.rows(); r++) {
+            if ((sources[r] & 0x80) != 0) {
+                continue;
+            }
+            if (((targets[r] | cuts[r]) & 0x80) != 0) {
+                out.add("target");
+            }
+            if ((mappings[r] & 0x80) != 0 || (controls[r] & 0x80) != 0 && counts[r] == 0) {
+                out.add("control");
+            }
+            if (counts[r] != 0) {
+                out.add("count");
             }
         }
         return out;

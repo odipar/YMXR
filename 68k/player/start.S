@@ -50,6 +50,19 @@ WIDEN_CALL      equ     ymxr_tick0_widen-ymxr_tick0_over+4
 ; tune that copies from frame, init replaces it by a bsr.w (copy.S,
 ; ymxr_csome).
 SOME_AT         equ     ymxr_tick0_some-ymxr_tick0_over
+; The part of the head that a shorter one replaces, up to the write of a count,
+; and the displacement of the branch to _done after that write.
+HEAD_SIZE       equ     ymxr_tick0_alone-ymxr_tick0_over
+LEFT_AT         equ     ymxr_tick0_left-ymxr_tick0_over+2
+HEAD_MORE       equ     YMXR_MAP*4              ; its read of the mapping
+                .if     ((ymxr_tick3_alone-ymxr_tick3_over)<>HEAD_SIZE)|((ymxr_tick3_left-ymxr_tick3_over+2)<>LEFT_AT)
+                .error  "the head of effect 3 has another size than that of effect 0"
+                .endif
+                .if     HEADS
+                .if     ((ymxr_head1-ymxr_head2)<>(HEAD_SIZE+8))|((ymxr_head0-ymxr_head1)<>(HEAD_SIZE+4))
+                .error  "a shorter head has another size than the part it replaces"
+                .endif
+                .endif
                 .if     (ymxr_tick3_some-ymxr_tick3_over)<>SOME_AT
                 .error  "effect 3 lays its head out apart from effect 0"
                 .endif

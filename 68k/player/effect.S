@@ -120,6 +120,7 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_count:
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
+\{tick}_alone:
                 .if     YMXR_BUFFERED
                 ECOUNT  \fx                     ; a timer change: first it
                                                 ; resolves a start that the
@@ -132,7 +133,7 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\data.w              ; the count, the timer running on
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
-                bra.w   \{tick}_done
+\{tick}_left:   bra.w   \{tick}_done
                 .if     YMXR_MAP
 ; A tune of version 11 that maps a value has its cut columns after the
 ; mapping columns. For such a tune init aims the branch above here, and

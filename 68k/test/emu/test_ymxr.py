@@ -155,6 +155,11 @@ Usage: test_ymxr.py [tune.ym ...] the fixtures under ym/test by default
                                        ymxr_k_defer on both cores as the
                                        linker writes it, with the effects
                                        whose rows defer a start
+       test_ymxr.py -heads             the constants for the head of each
+                                       effect as the linker writes them from
+                                       the rows of the tune, so that init
+                                       writes a shorter head if it can
+                                       (68k/player/tables.S, ymxr_k_target)
        test_ymxr.py -near[j|a|t][G]    with -ticked or -split: G in the
                                        header of the ring, 2048 unless G
                                        sets it (#473, decision 28). Each
@@ -790,6 +795,10 @@ LINKED = "-linked" in sys.argv
 # writes it, with a bit for each effect whose rows defer a start
 # (doc/LINKER.md). The assembled core has the bit of every effect.
 KDEFER = "-kdefer" in sys.argv
+# With -heads every machine gets the three constants that tell init what the
+# head of each effect has to test, as the linker writes them (with_heads). The
+# assembled core has the bit of every effect, and so the complete head.
+SHORT_HEADS = "-heads" in sys.argv
 # With -passcost each tick of -ticked is counted on both cores with the
 # deferred start, by the path that ends a pass and by whether the effect
 # counts its passes (pass_read).
@@ -1110,8 +1119,8 @@ NEAR = None
 # then the functions below.
 CHECKS = ("cores", "sets", "switches", "unplaced", "deferred", "cutting", "copying", "mapped",
           "fallbacks", "rejected", "deferred_sizes", "mapped_sizes", "absolute_sizes", "halves",
-          "voices", "widekept", "envelope", "wholebyte", "outofreach", "sizes", "claims",
-          "program", "tunes")
+          "voices", "widekept", "envelope", "wholebyte", "outofreach", "heads", "sizes",
+          "claims", "program", "tunes")
 
 
 def spread(most):
@@ -2072,6 +2081,60 @@ def ticks_at(symbols):
                 if one in symbols] or [0])
 
 
+# What the head of an effect can test besides the source, each the name of a
+# block that has no code (doc/LINKER.md).
+HEAD_TESTS = ("target", "control", "count")
+
+
+def head_tests(tune):
+    """What the head of each effect has to test besides the source, as names of
+    blocks, such as target0 (doc/LINKER.md). They are about the rows that
+    leave the source of the effect unset:
+
+    - target: such a row sets the target or the cut
+    - control: such a row sets the mapping, or the control column without a
+      count
+    - count: such a row has a count"""
+    out = set()
+    for i in range(4):
+        if not tune.effects & 1 << i:
+            continue
+        for row in tune.rows:
+            target, source, control, count = row[EFFECT + 4 * i:EFFECT + 4 * i + 4]
+            if source & 0x80:
+                continue
+            mapping = row[tune.mapping_at + i] if tune.mapping_at is not None else 0
+            cut = row[tune.cut_at + i] if tune.cut_at is not None else 0
+            for name, needed in zip(HEAD_TESTS, (
+                    (target | cut) & 0x80,
+                    mapping & 0x80 or control & 0x80 and not count, count)):
+                if needed:
+                    out.add("%s%d" % (name, i))
+    return out
+
+
+# The result of head_tests by the bytes of a bound tune.
+_HEADS = {}
+
+
+def with_heads(code, symbols, bound):
+    """The player with the constants of head_tests for a bound tune, as a link
+    writes them. A player without them, and a tune that init rejects for its
+    version, leave the code as it is."""
+    if "ymxr_k_target" not in symbols \
+            or struct.unpack(">H", bound[4:6])[0] not in bound_versions(symbols):
+        return code
+    key = bytes(bound)
+    if key not in _HEADS:
+        _HEADS[key] = head_tests(Tune(bound, tempfile.mkdtemp()))
+    made = bytearray(code)
+    for name in HEAD_TESTS:
+        at = symbols["ymxr_k_" + name]
+        made[at:at + 2] = struct.pack(">H", sum(1 << i for i in range(4)
+                                                if "%s%d" % (name, i) in _HEADS[key]))
+    return bytes(made)
+
+
 class Machine:
     """An emulated 68000 that records the writes to the chip and the MFP for
     each call.
@@ -2103,6 +2166,8 @@ class Machine:
 
     def __init__(self, code, symbols, tune_bytes, every=False):
         global FILE
+        if SHORT_HEADS:
+            code = with_heads(code, symbols, tune_bytes)
         # The page area comes directly after the player, as the tools place it
         # after the core (BINARIES.md 3.1), and then the tune. With AREA_AFTER
         # the area comes after the tune, in what is left of the reach.
@@ -3395,6 +3460,90 @@ def unplaced(code, symbols):
     at = built("unplaced", tune)[0]
     frames = check(at, code, symbols)[0]
     return "a start that moves no place is at row 0: %d frames" % frames
+
+
+def short_heads(code, symbols):
+    """Checks every head that init can write for an effect (68k/player/play.S,
+    ymxr_head2), on each of the four timers. A tune has a timer of each of
+    these kinds, and four tunes have them on the timers in turn:
+
+    - with starts and stops only, so that the source column decides, and
+      with a source of two columns, whose kind init has to keep while it
+      writes the heads
+    - with counts as well, alone and with the control column
+    - with a reset of the place, which sets the control column alone, and in
+      a player with the lookup also with a remap
+    - with a row that sets the target alone, which needs the complete head
+
+    The player gets the constants of head_tests, as a link writes them. The
+    first branch of each head after init is the one of the head that they
+    select."""
+    global SHORT_HEADS
+    mapped = "ymxr_look" in symbols
+    loop = ("a loop", [15, 13, 11, 9, 7, 5, 3, 1], 0)
+    once = ("a source that plays once", [1 + r * 5 % 15 for r in range(40)], None)
+    square = ("a square", [12, 0], 0)
+    tone = ("a tone", [[10, 1], [20, 2], [30, 3]], 0)
+
+    def start(source, target, mapping=0):
+        return ("start", source, target, 50, 200, 1, 1, 0) + ((mapping,) if mapped else ())
+    kinds = [
+        lambda target: {0: start(1, target), 9: start(4, 14), 15: ("stop",),
+                        18: start(3, target)},
+        lambda target: {0: start(3, target), 5: ("retune", 50, 180, 0, 0),
+                        9: ("retune", 64, 90, 0, 0), 14: start(1, target),
+                        20: ("retune", 64, 100, 1, 0)},
+        lambda target: {0: start(1, target, [1]), 7: ("retune", 50, 200, 0, 1),
+                        16: start(2, target, [1]),
+                        **({4: ("remap", 0), 12: ("remap", [1])} if mapped else {})},
+        lambda target: {0: start(1, target), 8: ("retune", 50, 150, 0, 0),
+                        17: start(3, target)}]
+    # by the tests of a head, the offset and the first byte of its branch
+    more = 4 if mapped else 0
+    branches = {(): (4, 0x6A), ("count",): (4, 0x6B), ("control",): (8 + more, 0x6B),
+                ("target", "count"): (12 + more, 0x6B)}
+    frames = ticks = 0
+    before, SHORT_HEADS = SHORT_HEADS, True
+    try:
+        for turn in range(4):
+            # kind k is on effect (k + turn) & 3, and writes the volume of
+            # voice A, B or C. One timer in each tune writes the noise period.
+            on = {(k + turn) & 3: k for k in range(4)}
+            timers = {"ADBC"[e]: kinds[k]((8, 9, 10, 6)[k]) for e, k in on.items()}
+            made = effects_tune("Heads in turn %d" % turn, 24, [loop, once, square, tone], timers,
+                                transformations=[("half", [v // 2 for v in range(32)])]
+                                if mapped else None)
+            at = built("heads", made)[0]
+            with open(at, "rb") as f:
+                file = f.read()
+            # the control column alone, and the target alone, which no writer
+            # of a tune makes (SPEC.md 6, rule 2(c))
+            control, target = (EFFECT + 4 * ((k + turn) & 3) for k in (2, 3))
+            file = edited(file, {(7, control + 2): 0xA0 | 4, (7, control + 3): 0,
+                                 (5, target): 0x80 | 6})
+            with open(at, "wb") as f:
+                f.write(file)
+            work = tempfile.mkdtemp()
+            bound = bind(file, work)
+            tests = head_tests(Tune(bound, work))
+            machine = Machine(code, symbols, bound)
+            assert machine.call("init", a0=FILE, a1=WORK + 0x100) == 0, "init rejects the tune"
+            for e, k in on.items():
+                needed = tuple(name for name in HEAD_TESTS if "%s%d" % (name, e) in tests)
+                assert needed == ((), ("count",), ("control",), ("target", "count"))[k], \
+                    "the timer of kind %d needs the tests %s" % (k, needed)
+                offset, first = branches[needed]
+                head = CODE + symbols["ymxr_tick%d_over" % e]
+                found = next((at, machine.byte(head + at)) for at in range(4, 20, 4)
+                             if machine.byte(head + at) & 0xFE == 0x6A)
+                assert found == (offset, first), \
+                    "effect %d has its branch %02x at %d, and the tests %s have %02x at %d" % (
+                        e, found[1], found[0], needed, first, offset)
+            played = check(at, code, symbols)
+            frames, ticks = frames + played[0], ticks + played[1]
+    finally:
+        SHORT_HEADS = before
+    return "the four heads on each of the four timers: %d frames, %d ticks" % (frames, ticks)
 
 
 def effects_tune(title, rows, sources, timers, registers=None, repeat=0,
@@ -10820,10 +10969,11 @@ def pieces_of(name):
     return pieces, masks, zeros, twins, aligns, fields
 
 
-def link(core, table, blocks_out):
+def link(core, table, blocks_out, tests):
     """Links the core without the pieces of the blocks in blocks_out
     (doc/LINKER.md, The link). Returns the bytes, and how many bytes each
-    piece loses. The output of the tool is compared with this link.
+    piece loses. The output of the tool is compared with this link. tests has
+    the names of the blocks without code that remain (head_tests).
 
     Each gap gets the length that its align sets. Every field is lowered by
     c times the bytes that each piece in it loses. Each mask is written for
@@ -10889,7 +11039,7 @@ def link(core, table, blocks_out):
             # error.
             form = ">b" if width == 1 else ">H" if at == 26 else ">h"
             moved[at:at + width] = struct.pack(form, struct.unpack(form, core[at:at + width])[0] - by)
-    kept = set(one[0].rsplit("_", 1)[0] for one in pieces) - set(blocks_out)
+    kept = set(one[0].rsplit("_", 1)[0] for one in pieces) - set(blocks_out) | tests
     for at, prefix in masks:
         moved[at:at + 2] = struct.pack(">H", sum(1 << i for i in range(16)
                                                  if "%s%d" % (prefix, i) in kept))
@@ -10950,7 +11100,12 @@ def linked_file(ym, defines):
         core_name(flags), name)
     core_code, core_symbols = build(flagged(flags), "YMXR_sndh.S")
     table = pieces_of(name)
-    ours, lost = link(core_code, table, blocks_out)
+    # The report has only the blocks with code. What the heads test is read
+    # from the rows of each tune here.
+    tests = set()
+    for one in ym if isinstance(ym, list) else [ym]:
+        tests |= head_tests(Tune(bind(convert(one, work)[0], work), work))
+    ours, lost = link(core_code, table, blocks_out, tests)
     assert len(ours) == int(said.group(2)), "the rig links %d bytes, and the tool %s" % (
         len(ours), said.group(2))
     # the longs at 28 and 32, and in a core with the lookup also the one at
@@ -17450,6 +17605,7 @@ def main():
                           ("envelope", lambda: envelope(code, symbols)),
                           ("wholebyte", lambda: wholebyte(code, symbols)),
                           ("outofreach", lambda: outofreach(code, symbols)),
+                          ("heads", lambda: short_heads(code, symbols)),
                           ("sizes", lambda: sizes(code, symbols)),
                           ("claims", lambda: claim_cycles(defines)),
                           ("program", program)):
@@ -17457,7 +17613,11 @@ def main():
             # cycles of 22 runs, switches plays the set of the kit through
             # every switch, claims counts seven tunes on two players, and
             # program checks the program of the tools and not the player.
+            # outofreach is for PC-relative addresses, and heads for the
+            # players that can have a shorter head, which are the ones without
+            # the ring.
             if wanted(name) and (PCREL or name != "outofreach") \
+                    and ("ymxr_k_target" in symbols or name != "heads") \
                     and (name not in ("sizes", "switches", "claims", "program")
                          or only is not None):
                 print("    %s" % run())

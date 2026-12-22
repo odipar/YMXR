@@ -294,6 +294,57 @@ YMXR_init:
 ; The branches past the steps of the envelope, for a tune that never sets it
 ; (play.S).
                 bsr     ymxr_envinit
+                .if     HEADS
+; A link can find in the rows of its tunes that an effect needs fewer tests
+; (tables.S, ymxr_k_target). This loop then copies a shorter head over that of
+; the effect (play.S, ymxr_head2). It also writes the reads of the new head,
+; and its branch to _done, which goes to the same place as the branch after the
+; write of a count. d5 has the kinds of the sources and must keep its value.
+                PIECE   effects_12
+                lea     ymxr_overs(pc),a2
+                moveq   #3,d2
+.test:          move.w  (a2)+,d1                ; the head, from ymxr_frame
+                btst    d2,ymxr_k_effect+1(pc)
+                beq.s   .tested
+                btst    d2,ymxr_k_target+1(pc)
+                bne.s   .tested
+                lea     ymxr_head2(pc),a3
+                btst    d2,ymxr_k_control+1(pc)
+                bne.s   .shorter
+                lea     ymxr_head1(pc),a3
+                btst    d2,ymxr_k_count+1(pc)
+                bne.s   .shorter
+                lea     ymxr_head0(pc),a3
+.shorter:       movea.l a3,a1
+                lea     (a4,d1.w),a5
+                moveq   #HEAD_SIZE/2-1,d4
+.word:          move.w  (a1)+,(a5)+
+                dbra    d4,.word
+                move.w  LEFT_AT-HEAD_SIZE(a5),d4
+                moveq   #0,d0
+                move.b  -(a3),d0                ; the branch to _done
+                sub.w   d0,d4
+                add.w   #LEFT_AT,d4
+                move.w  d4,-HEAD_SIZE(a5,d0.w)
+.column:        moveq   #0,d0
+                move.b  -(a3),d0                ; a column of effect 0, or 0
+                beq.s   .tested
+                move.w  d2,d4
+                .if     YMXR_MAP
+                cmp.w   #30,d0                  ; one mapping column for each
+                beq.s   .mapping                ; effect, and four others
+                .endif
+                add.w   d4,d4
+                add.w   d4,d4
+.mapping:       add.w   d4,d0
+                moveq   #0,d4
+                move.b  -(a3),d4                ; its operand in the head
+                add.w   d1,d4
+                bsr     ymxr_col
+                bra.s   .column
+.tested:        dbra    d2,.test
+                ENDPIECE effects_12
+                .endif
                 .if     YMXR_MAP
 ; The same for the register steps of copy from frame, and the branch to them
 ; (play.S).
@@ -970,6 +1021,10 @@ YMXR_init:
 ;
 ; A link keeps the code for the cut if a row sets the cut column of the
 ; effect. An effect without that code runs as in a tune without cuts.
+                .if     HEADS
+                btst    d2,ymxr_k_target+1(pc)  ; a shorter head has its branch
+                beq.s   .head
+                .endif
                 move.w  #HEAD_SOME,HEAD_AT(a1)
                 cmp.b   #$60,d3
                 bne.s   .head

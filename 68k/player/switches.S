@@ -148,3 +148,10 @@ SQ_TWO          equ     0
                 .else
 SQ_TWO          equ     1
                 .endif
+; Whether init can write a shorter head for an effect (tables.S,
+; ymxr_k_target). The buffered player always has the complete one.
+                .if     YMXR_BUFFERED
+HEADS           equ     0
+                .else
+HEADS           equ     1
+                .endif

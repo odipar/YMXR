@@ -24,6 +24,12 @@ var Kinds = []string{"square", "one", "counted", "two", "three", "envelope", "co
 // for the buzzer, and counted for a voice.
 var Lookups = []string{"lk", "lc", "lt", "ln", "lb", "lv", "le", "lf", "lg", "lh"}
 
+// Tests are the tests that the head of an effect can have besides the one of
+// the source column. Each is a block without code, such as target0. The mask
+// for its name tells init of the player which effects need it
+// (68k/player/tables.S, ymxr_k_target).
+var Tests = []string{"target", "control", "count"}
+
 // Blocks are the names of all blocks, in the order of doc/LINKER.md, which
 // has a description of each. A handler kind has a block for its loop in init,
 // and one for its handler on each effect.
@@ -40,6 +46,11 @@ var Blocks = func() []string {
 		all = append(all, fmt.Sprintf("effect%d", i))
 	}
 	all = append(all, "effects")
+	for _, test := range Tests {
+		for i := 0; i < 4; i++ {
+			all = append(all, fmt.Sprintf("%s%d", test, i))
+		}
+	}
 	for _, part := range []string{"map", "defer"} {
 		for i := 0; i < 4; i++ {
 			all = append(all, fmt.Sprintf("%s%d", part, i))
@@ -317,6 +328,7 @@ func Kind(source *dtx.Table, counted bool) string {
 //   - for each source that an effect starts, the handler of its kind on that
 //     effect, and the loop of init for that kind
 //   - several if it starts a source that is counted or has several columns
+//   - target0 to count3 for the tests that the head of an effect needs
 //   - lookup if it has transformations, with the handlers of the lookup kinds
 //     that it uses
 //   - cut, and cut0 to cut3, for each effect that cuts a source, with the
@@ -371,6 +383,9 @@ func BlocksOf(tunes []ymxr.File) []string {
 			}
 			needed[fmt.Sprintf("effect%d", i)] = true
 			needed["effects"] = true
+			for _, test := range TestsOf(tune, i) {
+				needed[fmt.Sprintf("%s%d", test, i)] = true
+			}
 			cuts := CutsOf(tune, i)
 			if cuts {
 				needed["cut"] = true
@@ -522,6 +537,44 @@ func CopiesOf(tune ymxr.File, i int) []int {
 				seen[kept] = true
 				out = append(out, kept)
 			}
+		}
+	}
+	return out
+}
+
+// TestsOf returns the Tests that the head of effect i needs. The test of the
+// source finds every row that sets it. So the others only depend on the rows
+// that leave it unset:
+//
+//   - target if such a row sets the target or the cut
+//   - control if such a row sets the mapping, or the control column without a
+//     count
+//   - count if such a row has a count
+func TestsOf(tune ymxr.File, i int) []string {
+	t := ymxr.Effect + 4*i
+	none := make([]byte, tune.Table.Rows())
+	mappings, cuts := none, none
+	if ymxr.HasMapping(tune.Effects) {
+		mappings = tune.Table.Column(tune.Mapping(i))
+	}
+	if ymxr.HasCuts(tune.Effects) {
+		cuts = tune.Table.Column(tune.CutColumn(i))
+	}
+	targets, sources := tune.Table.Column(t), tune.Table.Column(t+1)
+	controls, counts := tune.Table.Column(t+2), tune.Table.Column(t+3)
+	target, control, count := false, false, false
+	for r := range sources {
+		if sources[r]&0x80 != 0 {
+			continue
+		}
+		target = target || (targets[r]|cuts[r])&0x80 != 0
+		control = control || mappings[r]&0x80 != 0 || controls[r]&0x80 != 0 && counts[r] == 0
+		count = count || counts[r] != 0
+	}
+	var out []string
+	for n, needed := range []bool{target, control, count} {
+		if needed {
+			out = append(out, Tests[n])
 		}
 	}
 	return out

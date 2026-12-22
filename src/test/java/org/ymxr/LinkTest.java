@@ -103,8 +103,14 @@ final class LinkTest {
             // level, nor, without callbacks, the loop that writes it into the
             // handlers of one row. A core without lookups does not have their
             // instances, and the gap before the second bank is only in a core
-            // with deferred starts and lookups.
+            // with deferred starts and lookups. The tests of a head are blocks
+            // without code.
             Set<String> all = new LinkedHashSet<>(Link.BLOCKS);
+            for (String test : Link.TESTS) {
+                for (int i = 0; i < 4; i++) {
+                    all.remove(test + i);
+                }
+            }
             if (binary.defines().contains("-dYMXR_NEST=0")
                     && !binary.defines().contains("-dYMXR_CALLBACKS=1")) {
                 all.remove("one");

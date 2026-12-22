@@ -16,6 +16,22 @@ ymxr_k_two:     dc.w    $000F
 ymxr_k_three:   dc.w    $000F
 ymxr_k_envelope: dc.w   $000F
 ymxr_k_countedthree: dc.w $000F
+                .if     HEADS
+; What the head of an effect has to test besides the source column, one bit for
+; each effect. A link reads every row that leaves the source of the effect
+; unset, and sets a bit if one of these rows needs the test (doc/LINKER.md):
+;
+; - ymxr_k_target: a row that sets the target or the cut
+; - ymxr_k_control: a row that sets the mapping, or the control column without
+;   a count
+; - ymxr_k_count: a row with a count
+;
+; If the bit in ymxr_k_target is clear, init writes a shorter head for the
+; effect (play.S, ymxr_head2).
+ymxr_k_target:  dc.w    $000F
+ymxr_k_control: dc.w    $000F
+ymxr_k_count:   dc.w    $000F
+                .endif
 ; The handlers for a sync target, in the block of that kind.
                 PIECE   synced_6
 ymxr_k_synced:  dc.w    $000F
