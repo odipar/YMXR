@@ -1973,8 +1973,8 @@ on how the ticks read the rows:
 
 A bank adds 150 bytes to the player and, to each tune with K tables in
 it, 12 + 8K bytes. If none of the tunes named has a table in the bank,
-the player is the one without a bank, and cannot use one. A tune without a table in the bank
-is of version 1.
+the player is the one without a bank, and cannot use one. A tune without
+a table in the bank is of version 1.
 
 Keep the bank unchanged while a tune plays. With absolute reads, or if
 the sources do not fit in the room, init writes the index entries in the
