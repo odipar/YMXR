@@ -4,6 +4,8 @@
 
 MFP_VECTOR      equ     $FFFFFA17       ; bits 7 to 4 the vector's high half,
                                         ; bit 3 the software end of interrupt
+MFP_ISRA        equ     $FFFFFA0F       ; the in-service bits of Timers A and B,
+                                        ; and 2 bytes further those of C and D
 
 ; The raster monitor (ticks.S, MARK).
 PERF_COLOUR     equ     $FFFF8240       ; the background

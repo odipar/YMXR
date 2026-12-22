@@ -193,9 +193,23 @@
 ; UNMARK: the same exclusive or again, which restores the background. It comes
 ; after the writes of the tick and before the end of interrupt, so the marks
 ; of a nested tick of a higher timer are inside those of this one.
+;
+; DROP: lowers the interrupt level after the writes of a tick, so that a timer
+; of higher priority can interrupt the rest of it (SPEC.md 5.1.2). It is the
+; first instruction of the end of a handler, at the label \at. For the effect
+; with the highest priority in the tune, init leaves it out, with two
+; exceptions (init.S, YMXR_init). A lean tick does not have it.
                 .macro  UNMARK  colour
                 MARK    \colour
                 .endm
+                .macro  DROP    at
+\at:
+                .if     YMXR_NEST
+                move.w  #$2500,sr
+                .endif
+                .endm
+DROPW           equ     $46FC2500               ; that instruction
+NODROPW         equ     $4E714E71               ; two nops in its place
 
 ; RETURN: the end of a path through a handler, an rte with the label \at. With
 ; callbacks, there are four more bytes. Init can then replace the rte by a jmp
@@ -206,6 +220,13 @@
                 dc.w    0,0
                 .endif
                 .endm
+; TAIL_SIZE: the bytes of the end of a tick after the drop. That is the end of
+; the mark, the end of interrupt, and the rte with the four bytes after it.
+                .if     YMXR_AEOI
+TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+2
+                .else
+TAIL_SIZE       equ     YMXR_PERF*6+(YMXR_CALLBACKS*4)+8
+                .endif
 
 ; PASSEND: the end of a path that ends a pass, because the source repeats or
 ; halts.
@@ -219,7 +240,6 @@
 ;
 ; In any other core it is the end of interrupt and the rte, at \at.
                 .macro  PASSEND inst,colour,eoi,eoir,at
-                UNMARK  \colour
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 .if     ^^defined ymxr_bank1
                 bra.w   \{inst}_pass1
@@ -227,6 +247,7 @@
                 bra.w   \{inst}_pass0
                 .endif
                 .else
+                UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -245,6 +266,10 @@
 ; place at the next row, as it would after the rte. A frame from the VBL waits,
 ; because the VBL has a lower level (SPEC.md 5.1.2). The handler clears the
 ; in-service bit itself, as the MFP requires with software end of interrupt.
+;
+; The end of a tick that writes a row is at \{name}_sr, and that of a tick that
+; ends a pass at \{name}_tail. Init copies the second to the first in every
+; handler of the effect (init.S, ymxr_tail).
 ;
 ; The path for the marker begins with a move whose immediate is the loop cell,
 ; the place of row RR. If the source plays once, a start replaces the first
@@ -266,9 +291,7 @@
                 .else
                 addq.l  #1,($12345678).l        ; +2: the place, stepped
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -282,12 +305,10 @@
                 move.l  #0,($12345678).l        ; +2 the loop cell, +6 the
                 .endif                          ; place's address
                 .if     YMXR_BUFFERED&YMXR_DEFER
-                UNMARK  \colour
                 bra.w   \{name}_pass            ; as every kind's (PASSEND)
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w ; and the latched tick
                                                 ; is dropped, as below
-                UNMARK  \colour
 ; The end of a pass, for this effect in this bank. The halt above and every
 ; other handler of the effect branch to it (PASSEND). It adds 1 to the pass
 ; count, a byte in WS_NPASS whose address init writes. Then it lowers the
@@ -313,16 +334,14 @@
                 .endif
 \{name}_pass:
 \{name}_padd:   addq.b  #1,($12345678).l        ; +2 the pass count's address
-                .if     YMXR_NEST
-\{name}_psr:    move.w  #$2500,sr
-                .endif
-\{name}_peoi:
+                DROP    \{name}_psr
+\{name}_tail:   UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x2
                 .else
-                UNMARK  \colour
+\{name}_tail:   UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
                 .endif
@@ -382,9 +401,7 @@
                 .else
                 addq.l  #1,($12345678).l
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -605,9 +622,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_step3:  addq.l  #1,($12345678).l
                 .endif
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
 \{name}_eoi:    move.b  #\eoi,\eoir.w
@@ -668,9 +683,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
                 .endif
 \{name}_after:
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -706,9 +719,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
                                                 ; +4: the source's one row
 \{name}_end:
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 PASSEND \inst,\colour,\eoi,\eoir,\{name}_x1
                 .else
@@ -771,13 +782,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .if     YMXR_DEFER
 \{p}_HOOK       equ     \{name}_hook-\name
                 .endif
-\{p}_X1         equ     \{name}_x1-\name     ; the three ends, of which
-                .if     YMXR_BUFFERED&YMXR_DEFER ; the loop's and the halt's
-\{p}_X2         equ     \{p}_X1              ; are the tail's (PASSEND),
-\{p}_X3         equ     \{p}_X1              ; and the list names the
-                .else                           ; first three times
-\{p}_X2         equ     \{name}_x2-\name
-\{p}_X3         equ     \{name}_x3-\name
+\{p}_SR         equ     \{name}_sr-\name     ; the end after a row
+                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
+\{p}_X2         equ     \{name}_x2-\name     ; those of a pass and of a
+\{p}_X3         equ     \{name}_x3-\name     ; halt (PASSEND)
                 .endif
                 .endm
 

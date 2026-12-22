@@ -1227,15 +1227,14 @@ TICK_LOOPW      equ     ymxr_tick0_mark-ymxr_tick0+2+CELL_SIZE ; the same
 TICK_CELL       equ     ymxr_tick0_mark-ymxr_tick0+2  ; row RR, or 0 once
 TICK_LAST       equ     ymxr_tick0_mark-ymxr_tick0    ; the loop word
 TICK_ONCEW      equ     $6000|(ymxr_tick0_halt-ymxr_tick0_mark-2)
-                .if     YMXR_NEST
-TICK_SR         equ     ymxr_tick0_sr-ymxr_tick0      ; the level it drops
-                .endif
 TICK_SIZE       equ     ymxr_e_effect0_2-ymxr_tick0
-TICK_X1         equ     ymxr_tick0_x1-ymxr_tick0      ; the three ends (RETURN)
+; The ends of the handler: after a row, at the end of a pass, whose first byte
+; is at TICK_TAIL (init.S, ymxr_tail), and at a halt. In a buffered core with
+; deferred starts, a halt has the end of a pass.
+TICK_SR         equ     ymxr_tick0_sr-ymxr_tick0
+TICK_TAIL       equ     ymxr_tick0_tail-ymxr_tick0
 TICK_X2         equ     ymxr_tick0_x2-ymxr_tick0
-                .if     YMXR_BUFFERED&YMXR_DEFER
-TICK_X3         equ     TICK_X2         ; the halt's end is the tail's
-                .else
+                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
 TICK_X3         equ     ymxr_tick0_x3-ymxr_tick0
                 .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
@@ -1248,7 +1247,7 @@ TICK_PADD       equ     ymxr_tick0_padd-ymxr_tick0    ; the add's first word
 ; addq.b #1,(xxx).l. Otherwise it is a bra.s past the add and the write of the
 ; interrupt level, to the end of interrupt.
 TICK_PADDW      equ     $5239
-TICK_PSKIP      equ     $6000|(ymxr_tick0_peoi-ymxr_tick0_padd-2)
+TICK_PSKIP      equ     $6000|(ymxr_tick0_tail-ymxr_tick0_padd-2)
                 .endif
                 .endif
 
@@ -1266,12 +1265,9 @@ TICKC_CELL      equ     ymxr_cnt0_mark-ymxr_cnt0+2
 TICKC_LAST      equ     ymxr_cnt0_mark-ymxr_cnt0
 TICKC_ONCEW     equ     $6000|(ymxr_cnt0_halt-ymxr_cnt0_mark-2)
 TICKC_SIZE      equ     ymxr_e_counted0_1-ymxr_cnt0
-TICKC_X1        equ     ymxr_cnt0_x1-ymxr_cnt0
-                .if     YMXR_BUFFERED&YMXR_DEFER
-TICKC_X2        equ     TICKC_X1        ; the loop's end and the halt's
-TICKC_X3        equ     TICKC_X1        ; are the tail's (PASSEND), and
-                .else                   ; the list names the first three
-TICKC_X2        equ     ymxr_cnt0_x2-ymxr_cnt0 ; times
+TICKC_SR        equ     ymxr_cnt0_sr-ymxr_cnt0
+                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
+TICKC_X2        equ     ymxr_cnt0_x2-ymxr_cnt0
 TICKC_X3        equ     ymxr_cnt0_x3-ymxr_cnt0
                 .endif
 
@@ -1282,11 +1278,8 @@ SQ_SEL          equ     ymxr_sq0_sel-ymxr_sq0+2
 SQ_VAL          equ     ymxr_sq0_sel-ymxr_sq0+4
 SQ_MASK         equ     ymxr_sq0_tog-ymxr_sq0+3
 SQ_PTR          equ     ymxr_sq0_tog-ymxr_sq0+4
-                .if     YMXR_NEST
-SQ_SR           equ     ymxr_sq0_sr-ymxr_sq0
-                .endif
+SQ_SR           equ     ymxr_sq0_sr-ymxr_sq0          ; the end
 SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
-SQ_X1           equ     ymxr_sq0_x1-ymxr_sq0          ; the end
                 .if     YMXR_BUFFERED&YMXR_DEFER
 SQ_PASSA        equ     ymxr_sq0_pass-ymxr_sq0+2      ; the pass count's
                                                       ; address
@@ -1302,13 +1295,8 @@ SQ_PSKIP        equ     $6000|(ymxr_sq0_after-ymxr_sq0_pass)
 ; value that it writes. A start writes only these two immediates.
 ONE_SEL         equ     ymxr_one0_sel-ymxr_one0+2
 ONE_VAL         equ     ymxr_one0_sel-ymxr_one0+4
-                .if     YMXR_NEST
-ONE_SR          equ     ymxr_one0_sr-ymxr_one0        ; the level it drops
-                .endif
+ONE_SR          equ     ymxr_one0_sr-ymxr_one0        ; the end
 ONE_SIZE        equ     ymxr_e_one0_1-ymxr_one0
-                .if     (YMXR_BUFFERED&YMXR_DEFER)=0  ; the end, which is the
-ONE_X1          equ     ymxr_one0_x1-ymxr_one0        ; general handler's
-                .endif                                ; tail otherwise
 
                 TWAT    TW2,ymxr_two0
                 TWAT    TW3,ymxr_three0
@@ -1345,7 +1333,7 @@ TWS_SIZE        equ     ymxr_e_synced0_1-ymxr_p_synced0_1
                 .if     (ymxr_syn0_ptr1-ymxr_syn0)<>(ymxr_env0_ptr1-ymxr_env0)
                 .error  "the handler of a target of a sync has its place apart from TWC"
                 .endif
-                .if     (ymxr_syn0_x1-ymxr_syn0)<>TWC_X1
+                .if     (ymxr_syn0_sr-ymxr_syn0)<>TWC_SR
                 .error  "the handler of a target of a sync has its ends apart from TWC"
                 .endif
 ; The operands in the head. A start writes the registers (sync.S,
@@ -1462,6 +1450,8 @@ INSTS_X1        equ     ymxr_inst1_x1-ymxr_inst1      ; two layouts
 
 ; These tests check what the player assumes about the layout of the handlers:
 ;
+; - The end of a pass in the general handler has the size that init copies
+;   (ymxr_tail).
 ; - Every handler with a place has it at the same offset, since a start reads
 ;   it through the vector for every shape.
 ; - The halt is one move for each column after the loop word. The word for a
@@ -1470,6 +1460,9 @@ INSTS_X1        equ     ymxr_inst1_x1-ymxr_inst1      ; two layouts
 ;   kind (KD_ONCEW).
 ; - Bank 1 has the same layout as bank 0.
 ; - Each hook is near enough for a bra.s.
+                .if     (ymxr_tick0_x2-ymxr_tick0_tail)<>(TAIL_SIZE-2-(YMXR_CALLBACKS*4))
+                .error  "the end of a pass has another size than TAIL_SIZE"
+                .endif
                 .if     (TICKC_PTR<>TICK_PTR)|(TW2_PTR1<>TICK_PTR)|(TW3_PTR1<>TICK_PTR)|(TWC_PTR1<>TICK_PTR)
                 .error  "a handler that steps a place keeps it at another offset"
                 .endif

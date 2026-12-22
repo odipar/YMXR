@@ -507,9 +507,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
 \{name}_peoi:
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -522,7 +520,7 @@ ymxr_cx2:       CXH     ymxr_cx2,$FE,$FFFFFA0F,PERF_FX2
 ymxr_cx3:       CXH     ymxr_cx3,$DF,$FFFFFA11,PERF_FX3
 CX_SIZE         equ     ymxr_cx1-ymxr_cx0
 CX_W3           equ     ymxr_cx0_w3-ymxr_cx0
-CX_X1           equ     ymxr_cx0_x1-ymxr_cx0          ; the end
+CX_SR           equ     ymxr_cx0_sr-ymxr_cx0          ; the end
                 .if     YMXR_BUFFERED&YMXR_DEFER
 ; The two words that init can write at the start of that add: the first word
 ; of addq.b #1,(xxx).l, for an effect that counts its passes, and a bra.s past

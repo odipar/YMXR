@@ -49,9 +49,7 @@
                 .else
                 addq.l  #1,($12345678).l
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -116,9 +114,7 @@
 \{name}_step3:  addq.l  #1,($12345678).l
                 .endif
                 .endif
-                .if     YMXR_NEST
-\{name}_sr:     move.w  #$2500,sr
-                .endif
+                DROP    \{name}_sr
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
                 move.b  #\eoi,\eoir.w
@@ -166,13 +162,26 @@
 ; LINKKEY then calculates the page byte of page 0 from the address of the
 ; handler and the reference of its effect. It is written into the handler, and
 ; into the table of page bytes at \kind(a4), which has LOOK_KINDS bytes for
-; each effect. With callbacks, the ends of the handler are also written
-; (ymxr_ends). d0 to d2, a1 to a3 and a5 are clobbered.
+; each effect. The ends of the handler are written before that (LENDS). d0 to
+; d2, a0 to a3 and a5 are clobbered.
                 .macro  LINKKEY p
                 lea     \{p}_KEY(a5),a3
                 move.l  a3,\{p}_KEYA(a5)
                 lea     \{p}_PAGE(a5),a3
                 bsr     ymxr_page0
+                .endm
+
+; LENDS: writes the ends of a handler of kind \p for effect d2 (init.S,
+; ymxr_ends, ymxr_tail).
+                .macro  LENDS   p
+                .if     YMXR_CALLBACKS&((YMXR_BUFFERED&YMXR_DEFER)=0)
+                bsr     ymxr_ends
+                dc.w    \{p}_X2,0
+                .endif
+                .if     YMXR_NEST|YMXR_CALLBACKS
+                bsr     ymxr_tail
+                dc.w    \{p}_SR
+                .endif
                 .endm
 
 ; LEACH: the beginning of a loop over the handlers of a kind. If the mask has
@@ -184,7 +193,7 @@
                 bsr     ymxr_inst
                 .endm
 
-                .macro  LINK1   p,mask,kind,counted,drop
+                .macro  LINK1   p,mask,kind,counted
                 lea     ymxr_kinds(pc),a1       ; the kind's descriptor: rmac
                 adda.w  #\kind*KD_SIZE,a1       ; reads left to right
                 lea     \kind(a4),a2
@@ -197,13 +206,7 @@
                 lea     \{p}_PTR+PLACE_LO(a5),a3
                 move.l  a3,\{p}_CNTA(a5)       ; the place, compared
                 .endif
-                .if     \drop&YMXR_NEST
-                move.l  d3,\{p}_SR(a5)
-                .endif
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends
-                dc.w    \{p}_X1,\{p}_X2,0
-                .endif
+                LENDS   \p
                 LINKKEY \p
 .n\~:           lea     LOOK_KINDS(a2),a2
                 addq.w  #1,d2
@@ -232,10 +235,7 @@
                 lea     \{p}_PTR1+PLACE_LO(a5),a3
                 move.l  a3,\{p}_CNT(a5)        ; the first place, compared
                 .endif
-                .if     YMXR_CALLBACKS
-                bsr     ymxr_ends
-                dc.w    \{p}_X1,\{p}_X2,0
-                .endif
+                LENDS   \p
                 LINKKEY \p
 .n\~:           lea     LOOK_KINDS(a2),a2
                 addq.w  #1,d2
@@ -323,14 +323,9 @@ KD_SIZE         equ     32
 \{p}_KEYA       equ     \{name}_key-\name-4     ; the key write's destination
 \{p}_PAGE       equ     \{name}_key-\name+2
 \{p}_SIZE       equ     \{name}_end-\name
-\{p}_X1         equ     \{name}_x1-\name     ; the two ends, of which
-                .if     YMXR_BUFFERED&YMXR_DEFER ; the loop's is the tail's
-\{p}_X2         equ     \{p}_X1              ; (PASSEND), and the list
-                .else                           ; names the first twice
-\{p}_X2         equ     \{name}_x2-\name
-                .endif
-                .if     YMXR_NEST
-\{p}_SR         equ     \{name}_sr-\name
+\{p}_SR         equ     \{name}_sr-\name     ; the end after a row
+                .if     (YMXR_BUFFERED&YMXR_DEFER)=0
+\{p}_X2         equ     \{name}_x2-\name     ; that of a pass (PASSEND)
                 .endif
                 .if     YMXR_DEFER
 \{p}_HOOK       equ     \{name}_hook-\name
@@ -397,8 +392,9 @@ LOOK_KINDS      equ     10
 ; address modulo 256. If the code of such a handler is 128 bytes, it therefore
 ; has two bytes after its last instruction (TICKWL). In a buffered core with
 ; deferred starts, the path of the loop ends in a bra.w to the end of a pass
-; (ticks.S, PASSEND), instead of an end of interrupt and an rte.
-LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)))
+; (ticks.S, PASSEND), instead of the end of the mark, an end of interrupt and
+; an rte.
+LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)-(6*YMXR_PERF)))
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2
                 .else

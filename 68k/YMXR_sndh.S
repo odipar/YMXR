@@ -69,6 +69,10 @@
 
 ; The switches that this file itself needs, before it includes the player
 ; below.
+                .if     ^^defined YMXR_NEST
+                .else
+YMXR_NEST       equ     1
+                .endif
                 .if     ^^defined YMXR_MAP
                 .else
 YMXR_MAP        equ     0
@@ -195,10 +199,10 @@ sndh_workspace:
 ; ------------------------------------------------------------------ play
 
 ; While no tune plays, the first word of play is an rts, and play returns at
-; once. Init writes three things here, so that a call does not have to look
-; them up: the first word of the movem, the address of the workspace, and the
-; routine for a row. That is ymxr_row of the player, or sndh_once for a tune
-; that plays once.
+; once. Init writes four things here, so that a call does not have to look
+; them up: the first word of the movem, the address of the workspace, the
+; byte for ISRB (see below), and the routine for a row. That is ymxr_row of
+; the player, or sndh_once for a tune that plays once.
 ;
 ; Play saves the registers that the player clobbers. With the ring the player
 ; keeps a6 as well.
@@ -210,6 +214,10 @@ sndh_workspace:
 ; row. $DF clears bit 5 of ISRB. A 1 that is written to an in-service bit does
 ; not change it. If the host clears the bit again after play, that has no
 ; effect.
+;
+; If the tune uses Timer C, the host calls play from another handler. One of
+; Timer A or B can have interrupted a tick of Timer C, and that tick still
+; needs its bit. In such a tune init writes $FF here, which leaves every bit.
 PLAY_ON         equ     $48E7                   ; movem.l registers,-(sp)
 PLAY_OFF        equ     $4E75                   ; rts
 sndh_play:      dc.w    PLAY_OFF
@@ -415,6 +423,13 @@ sndh_init:
 ; A, D, B and C. The player restores each explicit timer itself (SPEC.md 4.7).
 ; The instructions that leave these out are a piece of the claims block.
 .playing:       bsr     sndh_workspace
+                .if     YMXR_NEST
+                moveq   #-33,d3                 ; $DF, for the write in play
+                btst    #3,d6
+                beq.s   .clears
+                moveq   #-1,d3                  ; the tune uses Timer C
+.clears:
+                .endif
                 PIECE   claims_8
                 move.b  WS_CLAIM+CL_EXPLICIT(a1),d0
                 not.b   d0
@@ -438,6 +453,9 @@ sndh_init:
 ; the rts.
                 lea     sndh_play(pc),a2
                 move.l  a1,sndh_pwork+2-sndh_play(a2)
+                .if     YMXR_NEST
+                move.b  d3,sndh_pwork+9-sndh_play(a2)
+                .endif
                 lea     ymxr_row(pc),a3
                 move.l  WS_RR(a1),d0
                 cmp.l   WS_R(a1),d0             ; RR is R where a tune plays
