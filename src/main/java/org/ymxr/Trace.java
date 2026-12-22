@@ -1,6 +1,13 @@
 package org.ymxr;
 
-import java.io.PrintStream;
+import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.UncheckedIOException;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -15,6 +22,9 @@ import org.ymxs.tool.Tool;
  */
 final class Trace {
 
+    /** The size of the blocks in which a record is written, in bytes. */
+    private static final int BLOCK = 64 << 10;
+
     private Trace() {
     }
 
@@ -28,14 +38,14 @@ final class Trace {
     }
 
     /**
-     * The first line of a record: the rate, the effects and the sources, then
+     * Writes the first line of a record: the rate, the effects and the sources, then
      * the transformations if the file has mapping columns, and the cuts if it
      * has cut columns (SPEC.md 7.2). Copy from frame does not have a table,
      * and is left out.
      */
-    static String header(TuneFile tune) {
-        StringBuilder line = new StringBuilder("{\"rate\":").append(tune.frameRate())
-                .append(",\"effects\":").append(tune.effects() & 0xFF).append(",\"sources\":[");
+    private static void header(Writer line, TuneFile tune) throws IOException {
+        line.append("{\"rate\":" + tune.frameRate() + ",\"effects\":" + (tune.effects() & 0xFF)
+                + ",\"sources\":[");
         for (int i = 0; i < tune.sources().size(); i++) {
             Table s = tune.sources().get(i);
             line.append(i == 0 ? "" : ",").append("{\"rows\":[");
@@ -43,10 +53,11 @@ final class Trace {
             byte[][] columns = Columns.of(s);
             for (int r = 0; r < s.rows(); r++) {
                 for (int c = 0; c < columns.length; c++) {
-                    line.append(r == 0 && c == 0 ? "" : ",").append(columns[c][r] & 0xFF);
+                    line.append(r == 0 && c == 0 ? "" : ",")
+                            .append(String.valueOf(columns[c][r] & 0xFF));
                 }
             }
-            line.append("],\"repeat\":").append(s.repeat()).append('}');
+            line.append("],\"repeat\":" + s.repeat() + '}');
         }
         line.append(']');
         if (Columns.maps(tune.effects())) {
@@ -55,7 +66,7 @@ final class Trace {
                 byte[] entries = tune.transformations().get(n);
                 line.append(n == 0 ? "" : ",").append('[');
                 for (int k = 0; k < entries.length; k++) {
-                    line.append(k == 0 ? "" : ",").append(entries[k] & 0xFF);
+                    line.append(k == 0 ? "" : ",").append(String.valueOf(entries[k] & 0xFF));
                 }
                 line.append(']');
             }
@@ -65,22 +76,27 @@ final class Trace {
             line.append(",\"cuts\":[");
             for (int n = 0; n < tune.cuts().size(); n++) {
                 TuneFile.Cut one = tune.cuts().get(n);
-                line.append(n == 0 ? "" : ",").append("{\"first\":").append(one.first())
-                        .append(",\"last\":").append(one.last()).append('}');
+                line.append(n == 0 ? "" : ",").append("{\"first\":" + one.first()
+                        + ",\"last\":" + one.last() + '}');
             }
             line.append(']');
         }
-        return line.append("}\n").toString();
+        line.append("}\n");
     }
 
     /**
-     * Writes the first line and a line for each frame to {@code out}, up to
+     * Writes the first line and a line for each frame to {@code to}, up to
      * {@code calls} frames. A line with result -1 is the last one. From
      * version 10 on an effect has its mapping, and from version 11 on its cut
      * (SPEC.md 7.3).
+     *
+     * <p>A record can be much larger than its tune, so it is written in
+     * blocks while it is made.
      */
-    static void trace(TuneFile tune, int calls, PrintStream out) {
-        out.print(header(tune));
+    static void trace(TuneFile tune, int calls, OutputStream to) throws IOException {
+        Writer out = new OutputStreamWriter(new BufferedOutputStream(to, BLOCK),
+                StandardCharsets.US_ASCII);
+        header(out, tune);
         boolean mapped = tune.version() >= Tune.VERSION;
         boolean cuts = tune.version() >= Tune.CUT;
         Table table = tune.table();
@@ -88,8 +104,8 @@ final class Trace {
         int before = -1;
         for (int call = 0; call < calls; call++) {
             if (model.row() == table.rows()) {
-                out.print("{\"result\":-1}\n");
-                return;
+                out.append("{\"result\":-1}\n");
+                break;
             }
             int f = model.row();
             model.step();
@@ -141,8 +157,9 @@ final class Trace {
                 first = false;
             }
             line.append("}}\n");
-            out.print(line);
+            out.append(line);
         }
+        out.flush();
     }
 
     /** The record of a tune file, which is empty if this reader does not
@@ -154,10 +171,12 @@ final class Trace {
         } catch (IllegalArgumentException another) {
             return new byte[0];
         }
-        java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-        PrintStream out = new PrintStream(bytes, false, java.nio.charset.StandardCharsets.US_ASCII);
-        trace(tune, calls < 0 ? calls(tune.table()) : calls, out);
-        out.flush();
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        try {
+            trace(tune, calls < 0 ? calls(tune.table()) : calls, bytes);
+        } catch (IOException none) {
+            throw new UncheckedIOException(none);
+        }
         return bytes.toByteArray();
     }
 
@@ -176,11 +195,9 @@ final class Trace {
             throw tool.wrong(Tool.WRONG, "this is a multi file of several tunes, and a record"
                     + " is of one tune");
         }
-        // A file that this reader does not support has no record (SPEC.md 6,
-        // R6.1). The report therefore ignores the error here, and the message
-        // comes below.
+        TuneFile file;
         try {
-            TuneFile file = TuneFile.read(tune);
+            file = TuneFile.read(tune);
             report.say("the tune file: " + Report.count(tune.length, "byte", "bytes"));
             report.row("the table", Report.count(file.table().rows(), "row", "rows") + " of "
                     + Report.count(file.table().columns(), "column", "columns")
@@ -192,15 +209,18 @@ final class Trace {
         } catch (IllegalArgumentException wrong) {
             report.say("the tune file: " + Report.count(tune.length, "byte", "bytes")
                     + ", which this reader does not read: " + wrong.getMessage());
-        }
-        byte[] rows = record(tune, calls);
-        if (rows.length == 0) {
-            // Without a record the exit code is an error, for programs that
-            // test it (R6.1).
+            // A file that this reader does not support has no record (SPEC.md
+            // 6). The exit code is then an error, for programs that test it
+            // (R6.1).
             throw tool.wrong(Tool.WRONG, "no record: this reader does not read the file");
         }
-        tool.report(Report.count(rows.length, "byte", "bytes") + " of rows");
-        Out.write(tool, rows);
+        Out.Counted rows = new Out.Counted(tool);
+        try {
+            trace(file, calls < 0 ? calls(file.table()) : calls, rows);
+        } catch (IOException wrong) {
+            throw tool.wrong(Tool.FAILED, "cannot write standard output");
+        }
+        tool.report(Report.count(rows.bytes(), "byte", "bytes") + " of rows");
     }
 
     /** Writes a list with the numbers of the effects in {@code bits}, in

@@ -29,7 +29,8 @@ func Main() {
 	// A file that this reader does not support has no record (SPEC.md 6,
 	// R6.1). The report therefore ignores the error here, and the message
 	// comes below.
-	if file, err := ymxr.Read(tune); err == nil {
+	file, err := ymxr.Read(tune)
+	if err == nil {
 		said.Say("the tune file: " + report.Count(len(tune), "byte", "bytes"))
 		said.Row("the table", fmt.Sprintf("%s of %s, repeating at row %d",
 			report.Count(file.Table.Rows(), "row", "rows"),
@@ -44,13 +45,28 @@ func Main() {
 	} else {
 		said.Say(fmt.Sprintf("the tune file: %s, which this reader does not read: %s",
 			report.Count(len(tune), "byte", "bytes"), err.Error()))
-	}
-	rows := trace.Record(tune, calls)
-	if len(rows) == 0 {
 		// Without a record the exit code is an error, for programs that test
 		// it (R6.1).
 		t.Wrong(tool.Wrong, "no record: this reader does not read the file")
 	}
-	t.Report(report.Count(len(rows), "byte", "bytes") + " of rows")
-	t.WriteBytes(rows)
+	if calls < 0 {
+		calls = trace.Calls(file.Table)
+	}
+	rows := counted{to: t}
+	if trace.Trace(&rows, file, calls) != nil {
+		t.Wrong(tool.Failed, "cannot write standard output")
+	}
+	t.Report(report.Count(rows.bytes, "byte", "bytes") + " of rows")
+}
+
+// counted writes to the standard output of a tool, and counts the bytes.
+type counted struct {
+	to    *tool.Tool
+	bytes int
+}
+
+func (c *counted) Write(rows []byte) (int, error) {
+	c.to.WriteBytes(rows)
+	c.bytes += len(rows)
+	return len(rows), nil
 }
