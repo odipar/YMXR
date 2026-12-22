@@ -17834,15 +17834,19 @@ class FrameWalk:
                              lambda n, v=v: not r[v] & 0x80)
                    for v, stop in ((8, 9), (9, 10), (10, 7)))
 
+    def envelope(self, r):
+        """The rest of step 5: the test of R11, R12 and the shape together,
+        and the writes of R11 and R12."""
+        fine, coarse, shape = r[11:14]
+        went = [True] if fine else [False, not coarse | shape, not shape & 0x40]
+        went += [True] if coarse else [False, not shape & 0x20]
+        return self.walk(self.at["c_13"], self.at["c_8"], lambda n: went[n])
+
     def registers(self, r):
         """Steps 4 to 8 for the row, from ymxr_regs to ymxr_played."""
         at = self.at
         total = self.tones(r) + self.walk(at["c_6"], at["c_13"], lambda n: not r[6] & 0x80)
-        total += self.walk(at["c_13"], at["c_11"], lambda n: False)
-        for column, bit, stop in ((11, 6, "c_12"), (12, 5, "c_8")):
-            went = [True] if r[column] else [False, not r[13] >> bit & 1]
-            total += self.walk(at["c_%d" % column], at[stop], lambda n, w=went: w[n])
-        total += self.volumes(r)
+        total += self.envelope(r) + self.volumes(r)
         return total + self.walk(at["c_7"], at["ymxr_played"],
                                  lambda n: not r[7] & 0x80 if n == 0 else not r[13] & 0x80)
 

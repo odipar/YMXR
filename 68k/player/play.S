@@ -112,16 +112,30 @@ ymxr_regs:
                 TONE    _0,_1,$0000,$0100
                 TONE    _2,_3,$0200,$0300
                 TONE    _4,_5,$0400,$0500
-; Step 5: the noise period and the envelope period. The bytes of the envelope
-; period do not have a marker. One is written if it is not 0, or if its bit in
-; the shape column is set, which means that 0 is the value. After R0 to R5,
-; the register steps of the sync continue here (sync.S).
+; Step 5: the noise period and the envelope period. After R0 to R5, the
+; register steps of the sync continue here (sync.S).
+;
+; The bytes of the envelope period do not have a marker. One is written if it
+; is not 0, or if its bit in the shape column is set, which means that 0 is
+; the value. In most rows R11, R12 and the shape are all 0, and one test covers
+; the three. The test of R11 comes first, because more rows set R11 than the
+; other two. d2 is the shape from here to step 8.
 ymxr_noise:     WRITE   _6,$0600
                 READ2   _13
-                RESERVED _11,6,$0B00
-                RESERVED _12,5,$0C00
+                READ    _11
+                bne.s   ymxr_envfine
+                QREAD   _12
+                or.b    d2,d1
+                beq.s   ymxr_volumes            ; the row leaves all three
+                moveq   #0,d1                   ; the value, if bit 6 is set
+                btst    #6,d2
+                beq.s   ymxr_envcoarse
+ymxr_envfine:   move.w  #$0B00,d0
+                move.b  d1,d0
+                YMW     d0
+ymxr_envcoarse: RESERVED _12,5,$0C00
 ; Step 6: the volumes.
-                WRITE   _8,$0800
+ymxr_volumes:   WRITE   _8,$0800
                 WRITE   _9,$0900
                 WRITE   _10,$0A00
 ; Step 7: the mixer, with the port directions of the host.
@@ -818,7 +832,7 @@ SITE_DEFER      equ     $0200
 SITE_CUT        equ     $0400
 ymxr_sites:
                 dc.w    q_1-ymxr_frame+2,1,q_3-ymxr_frame+2,3
-                dc.w    q_5-ymxr_frame+2,5
+                dc.w    q_5-ymxr_frame+2,5,q_12-ymxr_frame+2,12
                 dc.w    q_14-ymxr_frame+2,14,q_15-ymxr_frame+2,15
                 dc.w    q_16-ymxr_frame+2,16,q_17-ymxr_frame+2,17
                 dc.w    q_18-ymxr_frame+2,18,q_19-ymxr_frame+2,19
