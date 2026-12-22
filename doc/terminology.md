@@ -262,10 +262,10 @@ SID, which the converter reports and drops (tools.md). A player does not
 know these kinds. It only sees the table of a source (SPEC.md 2.2).
 
 **5.6 Fade.** A fade makes a sample softer in steps, without starting it
-again. It uses transformations. For keys 0 to 15, `Vn[k] = floor(k * n /
-15)` scales the sample to volume n. On `setVoiceA`, start with
-`[identity, identity, V15]`, and then change the last part to lower and
-lower tables, down to `V0`. The pitch does not change. On `setR8` the
-mapping has only that one part. Without a transformation a source plays
-as it is, with the identity ([writing.md](writing.md) 5.7; SPEC.md 1.10,
-2.1.5).
+again. It uses transformations. For keys 0 to 15,
+`Vn[k] = floor(k * n / 15)` scales the sample to volume n. On
+`setVoiceA`, start with `[identity, identity, V15]`, and then change the
+last part to lower and lower tables, down to `V0`. The pitch does not
+change. On `setR8` the mapping has only that one part. Without a
+transformation a source plays as it is, with the identity
+([writing.md](writing.md) 5.7; SPEC.md 1.10, 2.1.5).

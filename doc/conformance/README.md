@@ -55,11 +55,11 @@ nor any implementation of YMXR, YMXS, DTX or ST4.
    these are excluded (rule 2 of the task). What the implementer has
    already read goes in `READ.md`.
 3. Collect `decode.py`, `READ.md` and `NOTES.md`.
-4. For each tune X and line count L in the task, run `python3 decode.py
-   tunes/X.ymxr tunes/X.rows L`. Compare the output with `bin/ymxr-trace
-   -silent < tunes/X.ymxr` or the SHA256 and byte count for `X.jsonl` in
-   `MANIFEST.txt`. For `wrong-version` the reference tool exits 1 with
-   empty output.
+4. For each tune X and line count L in the task, run
+   `python3 decode.py tunes/X.ymxr tunes/X.rows L`. Compare the output
+   with `bin/ymxr-trace -silent < tunes/X.ymxr` or the SHA256 and byte
+   count for `X.jsonl` in `MANIFEST.txt`. For `wrong-version` the
+   reference tool exits 1 with empty output.
 
 **5. Pass criteria.** Every byte matches, also in the empty record.
 `READ.md` lists only documents. Every entry in `NOTES.md` is marked

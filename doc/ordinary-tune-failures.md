@@ -111,9 +111,9 @@ tunes of four rows that play once, with `ymxs-to-prg -r8`. Release
 
 With `-r3` and `-r4` the program did stop, in the first subtune. **After
 0.40.0** there is one count for all subtunes, and the call that reports
-an end is not a row. R0 is then 64 to 67, and 96 to 99. `test_ymxr.py
--onlyprogram` checks limits before, at and after the end of a subtune,
-for both pairs of rates, and also the menu cases below.
+an end is not a row. R0 is then 64 to 67, and 96 to 99.
+`test_ymxr.py -onlyprogram` checks limits before, at and after the end
+of a subtune, for both pairs of rates, and also the menu cases below.
 
 ## A title can hide the subtune names
 
@@ -175,8 +175,8 @@ Only the rows were too fast. The effect itself still ran at 2,560 Hz.
 
 **After 0.40.0.** On any display other than 50 Hz colour, the program
 uses Timer C, or Timer D if an effect has Timer C. If effects have both,
-or if `-vbl` or `-perf` needs the VBL, it prints `This tune needs a 50
-Hz colour display`, and ends at a key press.
+or if `-vbl` or `-perf` needs the VBL, it prints
+`This tune needs a 50 Hz colour display`, and ends at a key press.
 
 ## Two fast tone effects can stall an 8 MHz ST
 
@@ -296,9 +296,9 @@ same fault. A letter went on repeating: 36 times in two seconds in TOS
 
 **After 0.40.0** TOS receives every byte of the keyboard
 ([BINARIES.md](BINARIES.md) 4.6). In all three systems both Shift keys
-and the other three are now released at the end. `test_ymxr.py
--onlyprogram` checks a release during playback and one at the end. See
-the [Hatari trace procedure][keys].
+and the other three are now released at the end.
+`test_ymxr.py -onlyprogram` checks a release during playback and one at
+the end. See the [Hatari trace procedure][keys].
 
 [keys]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/ordinary-tune-failures.md#shift-can-stay-active-after-playback-ends
 
