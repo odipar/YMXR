@@ -13,9 +13,9 @@ one Atari ST program.
 1. [Download YMXR](https://github.com/odipar/YMXR/releases) for Windows,
    macOS or Linux (x64 or arm64). Unzip it and add the tools folder to
    your `PATH`. The YMXS editing tools are included.
-2. Save Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`.
-   For your music, export **YMXS** from [RhYMe](https://rhyme.st/) and
-   substitute its filename.
+2. Save Steen's [*Hydrophobic Sealant*][song] as `hydrophobic.ymxs`. To
+   play your music, export **YMXS** from [RhYMe](https://rhyme.st/) and
+   use the name of that file.
 3. Open a terminal in the song folder (Command Prompt on Windows).
 
 ```bash
@@ -160,13 +160,12 @@ and [releases](doc/RELEASES.md) for version differences.
 <details>
 <summary>Building and testing</summary>
 
-For the [Java tools](src/main/java/org/ymxr), use Maven, rmac and
-the Java release in [pom.xml](pom.xml). Check out the listed
+For the [Java tools](src/main/java/org/ymxr), use Maven, rmac and the
+Java release in [pom.xml](pom.xml). It also has the versions of
 [DTX](https://github.com/odipar/DTX) and
-[YMXS](https://github.com/odipar/YMXS) versions. Run `mvn install`
-in each dependency checkout.
-Run the [scripts](bin) from the YMXR root. See
-[playing and recording in Hatari](doc/ymxs.md#the-tools).
+[YMXS](https://github.com/odipar/YMXS) that you need. Check out both,
+and run `mvn install` in each. Run the [scripts](bin) from the YMXR
+root. See [playing and recording in Hatari](doc/ymxs.md#the-tools).
 
 For the [Go tools](go), use the versions in [go.mod](go/go.mod).
 From the repository root, save the executables in `dist/`.

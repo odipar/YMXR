@@ -1,8 +1,10 @@
 # Run YMXR tools in a browser or Node
 
-Use the module and scripts from one [WebAssembly release][release].
-`ymxr.wasm` runs sixteen tools, eleven from YMXR and five from YMXS.
-For the flags in your archive, run the command with `-help`.
+The YMXR tools also run in a web page or in Node, without an
+installation. `ymxr.wasm` has sixteen tools, eleven from YMXR and five
+from YMXS. Download the [WebAssembly release][release], and use the
+module and the scripts of the same release together. `-help` lists the
+flags of a tool.
 
 [release]: https://github.com/odipar/YMXR/releases
 
@@ -40,10 +42,10 @@ Exit 2 indicates an invalid invocation or I/O failure.
 | `files` | Map input paths to bytes for named files. |
 | `signal` | Cancel with an `AbortSignal`. The `Promise` rejects with `AbortError`. |
 
-One worker compiles once and runs calls in order. With at least two cores,
-a large `ymxs-to-prg` export can use up to eight workers for columns
-(worker threads in Node). The exporter selects the ring and assembles the
-result.
+The module is compiled once, in a worker, and runs your calls one after
+another. On a computer with two cores or more, a large export with
+`ymxs-to-prg` packs its columns in up to eight workers, or worker
+threads in Node.
 
 | file | call |
 |---|---|

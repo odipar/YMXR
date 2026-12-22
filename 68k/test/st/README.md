@@ -1,20 +1,22 @@
 # Which displacement does the 68000 read?
 
-`XPATCH.PRG` checks whether a `move.b d16(pc),d0` uses the old or
-new displacement after a nearby store. The 68000 can fetch the
-extension word before the store changes it.
+The player changes some of its instructions while it runs: it writes a new
+displacement into a `move.b d16(pc),d0` shortly before that instruction.
+The 68000 reads instructions ahead, so it may already have the old
+displacement at that moment. `XPATCH.PRG` tests which one it uses.
 
-Hatari's cycle-exact 68000 reads the new displacement in cases A, H,
-I and P below. Compare the counts at the end of this file with those
-from an ST, STE or Mega STE.
+In Hatari, with exact cycles, it is the new one in the cases A, H, I and
+P below, as the player needs. Run the program on an ST, STE or Mega STE,
+and compare its counts with those at the end of this file.
 
 ## The cases
 
-Restore the old displacement from a register, store the key and read one
-byte. Case Z stores to a spare byte as a control. Other cases overwrite
-the displacement's low byte.
+Each iteration puts the old displacement back from a register, writes
+the new low byte, and reads one byte through the instruction. Case Z is
+a control, and writes to a spare byte in place of the displacement.
 
-N counts new `N` bytes, O old `O` bytes and X all others.
+The new displacement reads an `N` and the old one an `O`. The program
+counts both, and any other byte as X.
 
 | case | the store | where it stores | between it and the read |
 |---|---|---|---|
@@ -25,14 +27,16 @@ N counts new `N` bytes, O old `O` bytes and X all others.
 | I | `move.b abs.l,abs.l` | the read's displacement | adjacent |
 | P | `move.b d16(pc),abs.l` | the read's displacement | adjacent |
 
-I uses absolute addresses like `YMXR_PCREL=0`. P uses A's instruction
-pair in a PSG tick handler. Select register 0 via `$FFFF8800` before
-the store, write the byte to `$FFFF8802` and read it back via `$FFFF8800`.
+Case I has absolute addresses, as the player with `YMXR_PCREL=0`. Case P
+has the two instructions of A inside a tick handler. It selects register
+0 through `$FFFF8800` before the store, writes the byte to `$FFFF8802`,
+and reads it back through `$FFFF8800`.
 
-Each case starts at TOS level 3 (VBL and MFP interrupts), then runs
-at 4 and 5 (MFP only), then 6 and 7 (both masked). On Mega STE,
-`$FFFF8E21` selects 8 MHz without cache (0), then 16 MHz with cache
-(3). Restore its initial value after both runs.
+Each case runs at five interrupt levels. At 3, the level of TOS, both
+the VBL and the MFP can interrupt, at 4 and 5 only the MFP, and at 6 and
+7 neither. On a Mega STE all this runs twice, at 8 MHz without the cache
+and at 16 MHz with it (`$FFFF8E21` = 0 and 3). The program then puts the
+first value of that register back.
 
 ## XPATCH.TXT
 
