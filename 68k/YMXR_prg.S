@@ -1325,9 +1325,9 @@ barred:         movem.l d0-d1/a1-a2,-(sp)
 ;
 ; It stores the address of the row pointer, which is the long at 8 in the
 ; state block of DTX (DTX abi.md 3), and the displacement of the column from
-; it, its slot times N. If the column is constant it stores the value instead
-; (DTX SPEC.md 2.4 to 2.6), and if bit 4 of byte 10 in the bound tune is
-; clear, the value 0.
+; it, its slot times N, or times 256 for DTX7. If the column is constant it
+; stores the value instead (DTX SPEC.md 2.4 to 2.8), and if bit 4 of byte 10
+; in the bound tune is clear, the value 0.
 ;
 ; The workspace is at the address of the core plus the offset at 32, rounded
 ; up to a long. The state block is in it at the offset in the word at 20 of
@@ -1361,16 +1361,20 @@ locate:         btst    #5,flags+1(pc)
                 adda.l  20(a0),a2               ; its table
                 move.w  8(a2),d1                ; C
                 subq.w  #1,d1                   ; the bar column, the last
-                lea     24(a2),a0               ; the column map, at 8 of the
-                cmp.b   #5,3(a2)                ; payload, and behind D
-                bcs.s   .map                    ; under DTX5 and DTX6
-                addq.l  #2,a0
-.map:           lea     bar_live(pc),a3
+                moveq   #1,d2                   ; the column map, at 8 of the
+                add.b   3(a2),d2                ; payload, or at 10 behind D
+                and.w   #2,d2                   ; for DTX5 and DTX6, where bit
+                lea     24(a2,d2.w),a0          ; 1 of the variant plus 1 is
+                lea     bar_live(pc),a3         ; set
                 moveq   #0,d0
                 move.b  (a0,d1.w),d0
                 cmp.b   #$FF,d0
                 beq.s   .constant
-                mulu    16(a2),d0               ; its slot times N
+                move.w  16(a2),d2               ; N
+                cmp.b   #7,3(a2)
+                bne.s   .strided
+                move.w  #256,d2                 ; DTX7 has 256 at every N
+.strided:       mulu    d2,d0                   ; its slot times the stride
                 st      (a3)
                 lea     bar_at(pc),a3
                 move.w  d0,(a3)
