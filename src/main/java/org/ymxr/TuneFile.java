@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.dtx.Dtx;
+import org.dtx.Dtx7;
 import org.dtx.Table;
 
 /**
@@ -134,13 +135,13 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         }
         byte[] packed = Arrays.copyOfRange(file, (int) tableAt, end);
         int variant = packed.length > 3 ? packed[3] & 0xFF : 0;
-        if (variant < Dtx.DTX3 || variant > Dtx.DTX6) {
+        if (variant < Dtx.DTX3 || variant > Dtx.DTX7) {
             throw new IllegalArgumentException("the table is DTX" + variant
-                    + ", and a tune's table is DTX3 to DTX6 (SPEC.md 3.3.3)");
+                    + ", and a tune's table is DTX3 to DTX7 (SPEC.md 3.3.3)");
         }
         // The number of columns is checked before the payload is read. A
         // payload has one byte for each column, so with another number it
-        // would not be a valid one (DTX, SPEC.md 2.4 to 2.7).
+        // would not be a valid one (DTX, SPEC.md 2.4 to 2.8).
         Dtx.Header shape = Dtx.header(packed);
         // in version 16, bit 14 of the word at 10 is for the sync length
         // columns (SPEC.md 3.3)
@@ -160,6 +161,9 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
         // The limit is therefore checked before a column is unpacked.
         if (shape.rows() > Tune.MOST_ROWS) {
             throw Tune.tooManyRows(shape.rows());
+        }
+        if (variant == Dtx.DTX7) {
+            playable(packed);
         }
         Table table = Dtx.read(packed);
         if (version == Tune.CLAIM) {
@@ -203,6 +207,23 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                         | ((claiming ? (marks & Tune.LENGTH_MARK) != 0 : version == Tune.LENGTH)
                         ? Columns.LENGTHS : 0) | (bar ? Columns.BAR : 0), packed, table,
                 sources, counted, transformations, cutList, claims);
+    }
+
+    /** Checks that a tune can have this DTX7 table. The player reads each
+     *  live column from its slot, and one reader plays all tunes of a unit
+     *  (SPEC.md 3.3.3). */
+    private static void playable(byte[] packed) {
+        Dtx7.Payload payload = Dtx7.payload(packed);
+        if (payload.groups() > 0) {
+            throw new IllegalArgumentException("the table has columns in groups, and in a"
+                    + " tune's DTX7 table each live column has a slot (SPEC.md 3.3.3)");
+        }
+        int refill = payload.rows().refill();
+        if (refill != Tune.REFILL) {
+            throw new IllegalArgumentException("the table has refills of " + refill
+                    + " bytes, and a tune's DTX7 table has refills of " + Tune.REFILL
+                    + " (SPEC.md 3.3.3)");
+        }
     }
 
     /**

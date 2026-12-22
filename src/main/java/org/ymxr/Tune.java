@@ -9,6 +9,7 @@ import org.dtx.Dtx;
 import org.dtx.Dtx1;
 import org.dtx.Dtx3;
 import org.dtx.Dtx4;
+import org.dtx.Dtx7;
 import org.dtx.Packager;
 import org.dtx.Packer;
 import org.dtx.St4;
@@ -17,7 +18,7 @@ import org.dtx.Table;
 /**
  * A tune file (SPEC.md 3.3). It has, in this order: the header, the index of
  * the sources, the name, the optional transformations, cuts and claim list,
- * the DTX3 to DTX6 table of the tune, and a DTX1 table for each source.
+ * the DTX3 to DTX7 table of the tune, and a DTX1 table for each source.
  * SPEC.md 3.3 has the offset of each field. A block begins on a long, and
  * offsets are from the first byte of the file, except for those inside the
  * transformation index.
@@ -197,7 +198,7 @@ final class Tune {
     }
 
     /** The multiples of the period that a payload can have: 1, 2 and 4 (DTX
-     *  SPEC.md 2.4 to 2.7). */
+     *  SPEC.md 2.4 to 2.7). A DTX7 table does not have one. */
     static final int[] MULTIPLES = {1, 2, 4};
 
     /** The period of a table with this number of columns at this unit: the
@@ -276,13 +277,18 @@ final class Tune {
         return List.of(new St4(), new St4(true, seconds));
     }
 
-    /** The format of a tune's table, DTX3 to DTX6, as selected by
-     *  {@code -dtx3}, the default, to {@code -dtx6}, and the limit T of
+    /** The number of bytes in a refill of a DTX7 table. DTX also has refills
+     *  of 16 bytes, but with one size a reader can play every DTX7 tune of
+     *  its unit, as a host player and a set need (SPEC.md 3.3.3). */
+    static final int REFILL = 32;
+
+    /** The format of a tune's table, DTX3 to DTX7, as selected by
+     *  {@code -dtx3}, the default, to {@code -dtx7}, and the limit T of
      *  {@code -capT}, or 0 without one. Only DTX4 and DTX5 have such a limit.
      */
     record Variant(int dtx, int cap) {
 
-        /** Whether this variant packs with MAAT: DTX4 to DTX6. */
+        /** Whether this variant packs with MAAT: DTX4 to DTX7. */
         boolean maat() {
             return dtx != Dtx.DTX3;
         }
@@ -292,17 +298,51 @@ final class Tune {
             return dtx == Dtx.DTX4 || dtx == Dtx.DTX5;
         }
 
-        /** Whether this variant has nested calls: DTX5 and DTX6. */
+        /** Whether this variant has nested calls: DTX5 to DTX7. */
         boolean nested() {
             return dtx >= Dtx.DTX5;
+        }
+
+        /** Whether this variant has a period multiple: DTX3 to DTX6. */
+        boolean periods() {
+            return dtx != Dtx.DTX7;
+        }
+
+        /** The default unit for this variant: 1 for DTX7, and otherwise
+         *  {@link YmToYmxr#UNIT}. */
+        int unit() {
+            return dtx == Dtx.DTX7 ? 1 : YmToYmxr.UNIT;
+        }
+
+        /** Checks that this variant has this unit. DTX7 has 1 and 2, and the
+         *  others also have 4. */
+        void checkUnit(int unit) {
+            if (dtx == Dtx.DTX7 && unit != 1 && unit != 2) {
+                throw new IllegalArgumentException("the unit of DTX7 is 1 or 2, not " + unit);
+            }
+            if (!Tune.unit(unit)) {
+                throw new IllegalArgumentException("the unit is 1, 2 or 4, not " + unit);
+            }
+        }
+
+        /** The unit for a table that has this one in its file. DTX7 does not
+         *  have a unit of 4, and packs such a table at 2. */
+        int unitOf(int unit, Report report) {
+            if (dtx == Dtx.DTX7 && unit > 2) {
+                report.note("packed at unit 2: the unit of DTX7 is 1 or 2");
+                return 2;
+            }
+            return unit;
         }
 
         /** The reason why the ring is {@code at} bytes and not the size of
          *  {@code -m}. */
         String ringNote(int at) {
-            return "the ring is " + Report.count(at, "byte", "bytes") + (dtx == Dtx.DTX6
-                    ? ": the ring of DTX6"
-                    : ": a multiple of the period within the player's reach");
+            return "the ring is " + Report.count(at, "byte", "bytes") + switch (dtx) {
+                case Dtx.DTX6 -> ": the ring of DTX6";
+                case Dtx.DTX7 -> ": DTX7 has the multiples of 32 from 64 to 256";
+                default -> ": a multiple of the period within the player's reach";
+            };
         }
     }
 
@@ -315,7 +355,7 @@ final class Tune {
     /** The default variant. */
     static final Variant DTX3 = new Variant(Dtx.DTX3, 0);
 
-    /** The packers for a variant: for DTX4 to DTX6 a {@link Maat}, for which
+    /** The packers for a variant: for DTX4 to DTX7 a {@link Maat}, for which
      *  {@code -copies} does not have an effect, and for DTX3 those of
      *  {@link #packers(double)} with copies, or of {@link #packers()}
      *  without. */
@@ -326,12 +366,12 @@ final class Tune {
         return copies ? packers(seconds) : packers();
     }
 
-    /** DTX4 to DTX6 in a list of packers. It is not a packer of columns,
+    /** DTX4 to DTX7 in a list of packers. It is not a packer of columns,
      *  since DTX packs all live columns of such a table in one call.
      *  {@link #table} therefore writes the table itself if the first packer
      *  is this one, and {@link #pack} throws. The cap is the highest number
-     *  of tokens in a refill, or 0 (DTX SPEC.md 2.5). DTX5 and DTX6 have at
-     *  most {@link Dtx4#DEPTH} calls open at once (DTX SPEC.md 2.6, 2.7).
+     *  of tokens in a refill, or 0 (DTX SPEC.md 2.5). DTX5 to DTX7 have at
+     *  most {@link Dtx4#DEPTH} calls open at once (DTX SPEC.md 2.6 to 2.8).
      *  {@code packing} is called with the number of live columns before a
      *  table is written, so the progress of {@link Watched} advances by a
      *  table, where with ST4 it advances by a column. */
@@ -350,7 +390,7 @@ final class Tune {
 
 
     /** Writes the tune file, with its table packed at {@code unit}, as DTX3,
-     *  or as DTX4 to DTX6 if the first packer is a {@link Maat}. {@code ring}
+     *  or as DTX4 to DTX7 if the first packer is a {@link Maat}. {@code ring}
      *  is the size of the ring, or {@link #CHOOSE}. A DTX6 table always has a
      *  ring of {@link Dtx4#RING6}. The table has the rows of the tune,
      *  without padding. The number of rows and the repeat row must be
@@ -367,10 +407,11 @@ final class Tune {
      *  packer through each of the rings that the player can reach. It uses
      *  the one for which the table and the state block are smallest together.
      *  With a second packer, it packs again with all packers through the best
-     *  two rings, and uses the better of these. A ring that the caller
-     *  selects is rounded to the nearest multiple of the period that the
-     *  player can reach. DTX's reader replays a loop that is longer than the
-     *  ring. */
+     *  two rings, and uses the better of these. For DTX7 it uses the ring
+     *  that DTX chooses. A ring that the caller selects is rounded to the
+     *  nearest multiple of the period that the player can reach, or for DTX7
+     *  of {@link #REFILL}. DTX's reader replays a loop that is longer than
+     *  the ring. */
     static Written write(Columns columns, Sources sources, int frameRate, int unit, int ring,
                          Report report) {
         return write(columns, sources, frameRate, unit, ring, packers(), report, "");
@@ -611,7 +652,7 @@ final class Tune {
      *  a note (DTX abi.md 4).
      *
      *  @throws IllegalArgumentException if all rings are left out. If there
-     *      was only one, as for DTX6, the message is that of DTX */
+     *      was only one, as for DTX6 and DTX7, the message is that of DTX */
     static SortedMap<Integer, Packed> candidates(byte[][] column, int frames, int repeat,
                                                  int unit, int multiple, List<Integer> rings,
                                                  Packer packer, Report report) {
@@ -647,11 +688,15 @@ final class Tune {
         return rings;
     }
 
-    /** The same for a variant. DTX6 has only one ring. */
+    /** The same for a variant. DTX6 has only one ring, and for DTX7 the choice
+     *  is that of DTX, so {@link #CHOOSE} is the only one. */
     static List<Integer> rings(int live, int columns, int unit, int multiple,
                                Variant variant) {
-        return variant.dtx() == Dtx.DTX6 ? List.of(Dtx4.RING6)
-                : rings(live, columns, unit, multiple);
+        return switch (variant.dtx()) {
+            case Dtx.DTX6 -> List.of(Dtx4.RING6);
+            case Dtx.DTX7 -> List.of(CHOOSE);
+            default -> rings(live, columns, unit, multiple);
+        };
     }
 
     /**
@@ -728,7 +773,7 @@ final class Tune {
         return new String(file, at, end - at, java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    /** Packs the columns as a DTX3 file, or as a DTX4 to DTX6 file if the
+    /** Packs the columns as a DTX3 file, or as a DTX4 to DTX7 file if the
      *  first packer is a {@link Maat}. */
     static byte[] table(byte[][] column, int frames, int repeat, int unit, int multiple,
                         int ring, List<Packer> packers) {
@@ -738,6 +783,8 @@ final class Tune {
             maat.packing().accept(live(column));
             Variant variant = maat.variant();
             return switch (variant.dtx()) {
+                case Dtx.DTX7 -> Dtx7.write(table,
+                        Dtx7.Options.DEFAULT.at(unit, ring, REFILL));
                 case Dtx.DTX6 -> Dtx4.write6(table, unit, Dtx4.DEPTH, multiple);
                 case Dtx.DTX5 -> Dtx4.write5(table, unit, ring, variant.cap(), Dtx4.DEPTH,
                         multiple);
@@ -747,10 +794,11 @@ final class Tune {
         return Dtx3.write(table, packers, unit, ring, multiple);
     }
 
-    /** The fields of the payload of a DTX3 to DTX6 table (DTX SPEC.md 2.4 to
-     *  2.7). The cap is 0 for a variant without one, and so is D. For each
-     *  column there is the value, if it is constant, and the number of bytes
-     *  of its stream, which is -1 for a constant column. */
+    /** The fields of the payload of a DTX3 to DTX7 table (DTX SPEC.md 2.4 to
+     *  2.8). The cap is 0 for a variant without one, and so is D. The
+     *  multiple of DTX7 is 1. For each column there is the value, if it is
+     *  constant, and the number of bytes of its stream, which is -1 for a
+     *  constant column. */
     record Payload(int variant, int ring, int unit, int multiple, int cap, int depth,
                    long[] constants, int[] bytes) {
 
@@ -769,10 +817,28 @@ final class Tune {
         }
     }
 
-    /** Reads the payload of a DTX3 to DTX6 table. */
+    /** Reads the payload of a DTX3 to DTX7 table. */
     static Payload payload(byte[] table) {
         int size = table.length - Dtx.HEADER;
         int variant = Dtx.header(table).variant();
+        if (variant == Dtx.DTX7) {
+            Dtx7.Payload p = Dtx7.payload(table);
+            int[] starts = p.rows().starts();
+            int[] bytes = new int[p.map().length];
+            for (int c = 0; c < bytes.length; c++) {
+                bytes[c] = -1;
+                if (p.live(c)) {
+                    // the stream of a slot ends where that of the next one
+                    // begins
+                    int slot = p.map()[c];
+                    int end = slot + 1 < starts.length ? starts[slot + 1]
+                            : p.rows().bytes().length;
+                    bytes[c] = end - starts[slot];
+                }
+            }
+            return new Payload(variant, p.rows().ring(), p.rows().unit(), 1, 0,
+                    p.rows().depth(), p.constants(), bytes);
+        }
         if (variant != Dtx.DTX3) {
             Dtx4.Payload p = Dtx4.payload(table);
             int[] bytes = new int[p.map().length];
@@ -815,8 +881,8 @@ final class Tune {
      *  columns. The last slot is one ring less than that number from the
      *  first, and the displacement has 16 bits. DTX3 also has a limit of
      *  32,512 bytes. DTX4 and DTX5 permit 32,768, but the limit of DTX3 is
-     *  used for them too, so that all have the same rings. The ring of DTX6
-     *  is always within reach. */
+     *  used for them too, so that all have the same rings. The rings of DTX6
+     *  and DTX7 are always within reach. */
     static int reach(int live) {
         return Math.min(Dtx3.MAX_RING, live < 2 ? Dtx3.MAX_RING : REACH / (live - 1));
     }
@@ -867,12 +933,18 @@ final class Tune {
         int columns = Dtx.header(table).columns();
         int effects = marked(written.file());
         Payload payload = payload(table);
+        String chosen = switch (payload.variant()) {
+            case Dtx.DTX6 -> "";
+            // for each table, also in a set (tools.md 4.7)
+            case Dtx.DTX7 -> chose.isEmpty() ? "" : CHOSE;
+            default -> chose;
+        };
         report.say("the table: " + Report.count(columns, "column", "columns") + " of "
                 + Report.count(frames, "row", "rows") + ", "
                 + Report.count((long) columns * frames, "byte", "bytes") + ", packed at unit "
                 + written.unit() + (payload.multiple() > 1 ? " and period multiple "
                 + payload.multiple() : "") + " through a ring of " + payload.ring()
-                + (payload.variant() == Dtx.DTX6 ? "" : chose)
+                + chosen
                 + ", " + Report.count(payload.live(), "live column", "live columns")
                 + (payload.variant() == Dtx.DTX3 ? "" : ", as DTX" + payload.variant()
                 + (payload.cap() > 0 ? " under a cap of " + payload.cap() : "")
@@ -968,11 +1040,16 @@ final class Tune {
         return Math.max(2 * period, Math.min(reach(live) / period * period, nearest));
     }
 
-    /** The same for a variant. DTX6 has only one ring. */
+    /** The same for a variant. DTX6 has only one ring, and DTX7 has the
+     *  multiples of {@link #REFILL} from two of them to 256. */
     static int ringOf(int ring, int live, int columns, int unit, int multiple,
                       Variant variant) {
-        return variant.dtx() == Dtx.DTX6 ? Dtx4.RING6
-                : ringOf(ring, live, columns, unit, multiple);
+        return switch (variant.dtx()) {
+            case Dtx.DTX6 -> Dtx4.RING6;
+            case Dtx.DTX7 -> (int) Math.max(2 * REFILL,
+                    Math.min(Math.round((double) ring / REFILL) * REFILL, Dtx7.STRIDE));
+            default -> ringOf(ring, live, columns, unit, multiple);
+        };
     }
 
     static int align(int at) {

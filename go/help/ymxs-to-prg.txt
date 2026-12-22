@@ -24,9 +24,13 @@ flags:
   -dtx6       pack the columns that change with MAAT in its jump form,
               with a ring of 256 bytes (DTX6). The play call needs fewer
               cycles than with -dtx5. -copies and -m are ignored
+  -dtx7       pack the columns that change with MAAT as one table (DTX7).
+              The play call needs the fewest cycles. The unit is 1 or 2,
+              and the default is 1. -mN is a multiple of 32 bytes from 64
+              to 256. -copies and -periodQ are ignored
   -capT       for -dtx4 and -dtx5: a refill of P rows reads at most T
-              tokens. There is no limit by default. -dtx3 and -dtx6
-              ignore it
+              tokens. There is no limit by default. -dtx3, -dtx6 and
+              -dtx7 ignore it
   -perf       add the bar column, and show each play call in red and
               then the cycles of its ticks in yellow. The program plays
               from the VBL at 50 Hz

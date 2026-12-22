@@ -16,9 +16,10 @@ import org.ymxs.tool.Tool;
  * files (SPEC.md 3.3).
  *
  * <p>{@code ymxr-multi tune.ymxr more.ymxr [-nNAME]... [-mN] [-copies[S]]
- * [-dtx3|-dtx4|-dtx5|-dtx6] [-capT]} writes one to standard output. Each
- * table is packed again, with a ring that is chosen for the set (tools.md
- * 4.7). {@code ymxs-to-ymxr} also writes one if its input has several tunes.
+ * [-dtx3|-dtx4|-dtx5|-dtx6|-dtx7] [-capT]} writes one to standard output.
+ * Each table is packed again, with a ring that is chosen for the set
+ * (tools.md 4.7). {@code ymxs-to-ymxr} also writes one if its input has
+ * several tunes.
  */
 final class Multi {
 
@@ -163,7 +164,7 @@ final class Multi {
         Help.of("ymxr-multi", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ymxr-multi", flags, "-n", "-m", "-copies", "-dtx3", "-dtx4",
-                "-dtx5", "-dtx6", "-cap");
+                "-dtx5", "-dtx6", "-dtx7", "-cap");
         List<String> named = new ArrayList<>();
         List<String> files = new ArrayList<>();
         List<String> packing = new ArrayList<>();
@@ -184,7 +185,7 @@ final class Multi {
         Ymxs.Packing packed = Ymxs.Packing.of(tool, packing);
         if (files.isEmpty()) {
             throw tool.usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN]"
-                    + " [-copies[S]] [-dtx3|-dtx4|-dtx5|-dtx6] [-capT]");
+                    + " [-copies[S]] [-dtx3|-dtx4|-dtx5|-dtx6|-dtx7] [-capT]");
         }
         if (named.size() > files.size()) {
             throw tool.usage(named.size() + " names for " + files.size() + " tune files");
