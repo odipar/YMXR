@@ -595,9 +595,10 @@ final class Bound {
         System.arraycopy(tuneFile, 0, bound, 0, Tune.TABLE_AT);
         System.arraycopy(MAGIC, 0, bound, 0, 4);
         Tune.putWord(bound, 4, version);
-        // a tune file's bit 13 of the word at 10, the bar column, is bit 4
-        // of byte 10 here, where bit 5 marks the claim list
-        bound[SYNC_AT] &= (byte) ~(Tune.BAR_MARK >> 8);
+        // bits 7 to 4 of byte 10 are marks here and part of the name's
+        // offset in a tune file of version 7 to 15, so the marks begin
+        // clear (BINARIES.md 1.1)
+        bound[SYNC_AT] &= 0x0F;
         if (Columns.bar(tune.effects())) {
             bound[SYNC_AT] |= (byte) BAR_MARK;
         }

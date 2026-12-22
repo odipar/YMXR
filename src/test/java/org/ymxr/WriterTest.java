@@ -45,6 +45,19 @@ final class WriterTest {
                 "a player is called at least once a second");
     }
 
+    /** SPEC.md 3.3.3: the most rows of a table, the padding included. A
+     *  row more is an error of the writer (6.5) and of the reader. */
+    @Test
+    void aRowPastTheMostIsAFaultOfTheWriter() {
+        byte[][] column = new byte[Columns.C][Tune.MOST_ROWS + 1];
+        column[0][0] = (byte) 0x80;
+        assertEquals("the table is 1048769 rows, and a tune's table is 1048768 at most"
+                        + " (SPEC.md 3.3.3)",
+                assertThrows(IllegalArgumentException.class,
+                        () -> Tune.write(new Columns(column, 0, 0), new Sources(List.of()), 50,
+                                1, BuiltTunes.RING, new Report())).getMessage());
+    }
+
     @Test
     void theRateTheWordCarriesIsWritten() {
         for (int rate : new int[] {1, 50, 60, Tune.MOST_RATE}) {

@@ -454,6 +454,7 @@ func TargetsOf(tune ymxr.File, i int) map[int]map[int]bool {
 	out := map[int]map[int]bool{}
 	table := tune.Table
 	t := ymxr.Effect + 4*i
+	targets, sources := table.Column(t), table.Column(t+1)
 	kept := 0
 	for pass := 0; pass < 2; pass++ {
 		from := 0
@@ -461,11 +462,11 @@ func TargetsOf(tune ymxr.File, i int) map[int]map[int]bool {
 			from = table.Repeat()
 		}
 		for r := from; r < table.Rows(); r++ {
-			target := int(table.Column(t)[r])
+			target := int(targets[r])
 			if target&0x80 != 0 {
 				kept = target & 0x7F
 			}
-			s := int(table.Column(t + 1)[r])
+			s := int(sources[r])
 			if s&0x80 != 0 && s&0x7F > 0 && s&0x7F <= len(tune.Sources) {
 				if out[s&0x7F] == nil {
 					out[s&0x7F] = map[int]bool{}
@@ -505,6 +506,7 @@ func CopiesOf(tune ymxr.File, i int) []int {
 	var out []int
 	seen := map[int]bool{}
 	t := ymxr.Effect + 4*i
+	targets, sources := tune.Table.Column(t), tune.Table.Column(t+1)
 	kept := 0
 	rows, repeat := tune.Table.Rows(), tune.Table.Repeat()
 	for pass := 0; pass < 2; pass++ {
@@ -513,10 +515,10 @@ func CopiesOf(tune ymxr.File, i int) []int {
 			from = repeat
 		}
 		for r := from; r < rows; r++ {
-			if target := int(tune.Table.Column(t)[r]); target&0x80 != 0 {
+			if target := int(targets[r]); target&0x80 != 0 {
 				kept = target & 0x7F
 			}
-			if int(tune.Table.Column(t + 1)[r]) == 0x80|tune.Count() && !seen[kept] {
+			if int(sources[r]) == 0x80|tune.Count() && !seen[kept] {
 				seen[kept] = true
 				out = append(out, kept)
 			}
@@ -571,8 +573,9 @@ func LookupsOf(tune ymxr.File) []string {
 	var target, mapping [4]int
 	running := [4]map[int]bool{{}, {}, {}, {}}
 	table := tune.Table
+	columns := ymxr.TableColumns(table)
 	for row := 0; row < table.Rows(); row++ {
-		lookupRow(tune, row, &target, &mapping, &running, add)
+		lookupRow(tune, columns, row, &target, &mapping, &running, add)
 	}
 	states := map[string]bool{}
 	for table.Repeat() < table.Rows() {
@@ -589,7 +592,7 @@ func LookupsOf(tune ymxr.File) []string {
 		}
 		states[state.String()] = true
 		for row := table.Repeat(); row < table.Rows(); row++ {
-			lookupRow(tune, row, &target, &mapping, &running, add)
+			lookupRow(tune, columns, row, &target, &mapping, &running, add)
 		}
 	}
 	return out
@@ -606,17 +609,17 @@ func sortedKeys(set map[int]bool) []int {
 
 // lookupRow is one row's effect columns for LookupsOf: a running source is
 // kept with its target, its number times 64 plus the target.
-func lookupRow(tune ymxr.File, row int, target, mapping *[4]int, running *[4]map[int]bool,
-	add func(string)) {
+func lookupRow(tune ymxr.File, columns [][]byte, row int, target, mapping *[4]int,
+	running *[4]map[int]bool, add func(string)) {
 	for i := 0; i < 4; i++ {
 		if tune.Effects&(1<<i) == 0 {
 			continue
 		}
 		t := ymxr.Effect + 4*i
-		tg := int(tune.Table.Column(t)[row])
-		src := int(tune.Table.Column(t + 1)[row])
-		control := int(tune.Table.Column(t + 2)[row])
-		m := int(tune.Table.Column(tune.Mapping(i))[row])
+		tg := int(columns[t][row])
+		src := int(columns[t+1][row])
+		control := int(columns[t+2][row])
+		m := int(columns[tune.Mapping(i)][row])
 		if tg&0x80 != 0 {
 			target[i] = tg & 0x7F
 		}
@@ -689,8 +692,9 @@ func CountedOf(tune ymxr.File) []string {
 		all[i].runs = map[runs]bool{}
 	}
 	table := tune.Table
+	columns := ymxr.TableColumns(table)
 	for row := 0; row < table.Rows(); row++ {
-		countedRow(tune, row, &all, add)
+		countedRow(tune, columns, row, &all, add)
 	}
 	states := map[string]bool{}
 	for table.Repeat() < table.Rows() {
@@ -704,7 +708,7 @@ func CountedOf(tune ymxr.File) []string {
 		}
 		states[state.String()] = true
 		for row := table.Repeat(); row < table.Rows(); row++ {
-			countedRow(tune, row, &all, add)
+			countedRow(tune, columns, row, &all, add)
 		}
 	}
 	return out
@@ -737,21 +741,22 @@ func (u under) String() string {
 }
 
 // countedRow is one row's effect columns for CountedOf.
-func countedRow(tune ymxr.File, row int, all *[4]under, add func(string)) {
+func countedRow(tune ymxr.File, columns [][]byte, row int, all *[4]under,
+	add func(string)) {
 	for i := 0; i < 4; i++ {
 		if tune.Effects&(1<<i) == 0 {
 			continue
 		}
 		one := &all[i]
 		t := ymxr.Effect + 4*i
-		tg := int(tune.Table.Column(t)[row])
-		src := int(tune.Table.Column(t + 1)[row])
-		control := int(tune.Table.Column(t + 2)[row])
+		tg := int(columns[t][row])
+		src := int(columns[t+1][row])
+		control := int(columns[t+2][row])
 		m := 0
 		if ymxr.HasMapping(tune.Effects) {
-			m = int(tune.Table.Column(tune.Mapping(i))[row])
+			m = int(columns[tune.Mapping(i)][row])
 		}
-		x := int(tune.Table.Column(tune.CutColumn(i))[row])
+		x := int(columns[tune.CutColumn(i)][row])
 		if tg&0x80 != 0 {
 			one.target = tg & 0x7F
 		}

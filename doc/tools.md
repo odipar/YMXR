@@ -639,7 +639,7 @@ Stop after the first `{"result":-1}`.
 | `the sources` | `S` |
 | `the rows to record` | `one pass and the loop once` or ROWS |
 
-C is 30, 33, 34, 37, 38 or 41 (SPEC.md 3.3.3).
+C is 30 to 42 (SPEC.md 3.3.3).
 The summary is `ymxr-trace: B bytes of rows`.
 
 **9.3 Errors.** Exit 1 for either error.
@@ -668,11 +668,13 @@ one JSON line per part (BINARIES.md 6).
 `the sources` and `the images`. Skip zero counts and use the singular
 for one. The summary is `ymxr-layout: N lines`.
 
-**9.7 Errors.** Exit 1 for either error.
+**9.7 Errors.** Exit 1 for these errors.
 
 - For an unknown kind (BINARIES.md 6.1), print `not a file BINARIES.md
   defines: no YMXM, YMXB, $601A or SNDH`.
 - For truncated input, print `the record runs past the file's B bytes`.
+- For a tag that fails [the check of an SNDH file](BINARIES.md#program-errors),
+  print the line there.
 
 **9.8** The [binaries kit](conformance-binaries/README.md) uses these
 records as references.
@@ -879,7 +881,7 @@ before and after binding. Number images from 1. For a buffered core append
 once a set of tunes that share one`. For each image print `image I` and
 `<shape>, N tunes`.
 
-- Start with `DTXV at unit K`, V = 3, 4 or 5.
+- Start with `DTXV at unit K`, V = 3 to 6.
 - For C other than 30 (including 34 or 38), append `, C columns`.
 - For Q = 2 or 4 append `, period multiple Q` (BINARIES.md 1.4).
 - End with `, values of W`, W in bytes.

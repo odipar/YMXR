@@ -140,14 +140,14 @@ final class Layout {
         while (at + 16 <= file.length && !ascii(file, at + 12, 4).equals("SNDH")) {
             at += 2;
         }
-        out.append("{\"part\":\"prg\",\"text\":").append(Tune.getLong(file, 2)).append("}\n");
+        out.append("{\"part\":\"prg\",\"text\":").append(unsigned(file, 2)).append("}\n");
         int version = word(file, 28 + 8);
         out.append("{\"part\":\"stub\",\"at\":28,\"bytes\":").append(at - 28)
                 .append(",\"version\":").append(version)
                 .append(",\"subtunes\":").append(word(file, 28 + 10))
                 .append(",\"flags\":").append(word(file, 28 + 12))
                 .append(",\"rate\":").append(word(file, 28 + 14))
-                .append(",\"rows\":").append(Tune.getLong(file, 28 + 16))
+                .append(",\"rows\":").append(unsigned(file, 28 + 16))
                 .append(",\"core\":").append(at + Tune.getLong(file, 28 + 20));
         if (version >= 2) {
             // the timer the stub arms (4.10), which a program of an
@@ -158,14 +158,25 @@ final class Layout {
         }
         out.append("}\n");
         out.append("{\"part\":\"sndh\",\"at\":").append(at).append("}\n");
-        sndh(out, file, at, 28 + Tune.getLong(file, 2));
+        sndh(out, file, at, 28 + unsigned(file, 2));
     }
 
     /** 6.4: the entry triple, the tags, the core, the subtune table, a
      *  subtunes and their sources, the shared source tables, images,
      *  and the workspace. The SNDH file runs from {@code from} to {@code ends},
-     *  and every offset counts from the file's first byte. */
-    private static void sndh(StringBuilder out, byte[] file, int from, int ends) {
+     *  and every offset counts from the file's first byte. A tag block
+     *  that fails the check of 4.5 is that error, and one cut short is read
+     *  to the file's end (tools.md 9.7). */
+    private static void sndh(StringBuilder out, byte[] file, int from, long ends) {
+        if (from + 16 <= file.length) {
+            try {
+                Prg.tags(Arrays.copyOfRange(file, from, file.length));
+            } catch (IllegalArgumentException wrong) {
+                if (!Prg.NO_END.equals(wrong.getMessage())) {
+                    throw wrong;
+                }
+            }
+        }
         out.append("{\"part\":\"entry\",\"to\":[");
         for (int i = 0; i < 3; i++) {
             out.append(i == 0 ? "" : ",").append(from + 4 * i + 2
@@ -289,7 +300,7 @@ final class Layout {
                 int to = zero(file, at + 2);
                 out.append("{\"part\":\"tag\",\"name\":\"").append(name, 0, 2)
                         .append("\",\"at\":").append(at).append(",\"rate\":")
-                        .append(Integer.parseInt(ascii(file, at + 2, to - at - 2)))
+                        .append(rate(file, at + 2, to))
                         .append("}\n");
                 at = to + 1;
             } else if (name.equals("FRMS")) {
@@ -325,7 +336,8 @@ final class Layout {
                 int to = zero(file, at + 4);
                 out.append("{\"part\":\"tag\",\"name\":\"").append(name).append("\",\"at\":")
                         .append(at).append(",\"text\":")
-                        .append(text(ascii(file, at + 4, to - at - 4))).append("}\n");
+                        .append(text(new String(file, at + 4, to - at - 4,
+                                StandardCharsets.UTF_8))).append("}\n");
                 at = to + 1;
             }
         }
@@ -423,6 +435,19 @@ final class Layout {
     private static String ascii(byte[] file, int at, int bytes) {
         return at + bytes > file.length ? ""
                 : new String(file, at, bytes, StandardCharsets.US_ASCII);
+    }
+
+    /** The leading decimal digits of a clock tag (BINARIES.md 4.5). */
+    private static int rate(byte[] file, int at, int to) {
+        int rate = 0;
+        for (int i = at; i < to && file[i] >= '0' && file[i] <= '9'; i++) {
+            rate = rate * 10 + file[i] - '0';
+        }
+        return rate;
+    }
+
+    private static long unsigned(byte[] file, int at) {
+        return Integer.toUnsignedLong(Tune.getLong(file, at));
     }
 
     private static int word(byte[] file, int at) {

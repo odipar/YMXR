@@ -32,12 +32,13 @@ func Header(tune ymxr.File) string {
 		}
 		line.WriteString("{\"rows\":[")
 		// a byte a column of the row, row 0's columns first (SPEC.md 7.2)
+		columns := ymxr.TableColumns(s)
 		for r := 0; r < s.Rows(); r++ {
-			for c := 0; c < s.Columns(); c++ {
+			for c := range columns {
 				if r > 0 || c > 0 {
 					line.WriteByte(',')
 				}
-				fmt.Fprintf(&line, "%d", s.Column(c)[r])
+				fmt.Fprintf(&line, "%d", columns[c][r])
 			}
 		}
 		fmt.Fprintf(&line, "],\"repeat\":%d}", s.Repeat())

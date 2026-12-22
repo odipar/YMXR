@@ -159,6 +159,11 @@ record TuneFile(int version, int frameRate, int effects, byte[] packed, Table ta
                     + " columns of " + shape.width() + " bytes, and a tune's table is "
                     + columns + " of one (SPEC.md 3.3.3)");
         }
+        // A payload that loops is a few bytes for any R, so R is read
+        // against the most before a column is unpacked.
+        if (shape.rows() > Tune.MOST_ROWS) {
+            throw Tune.tooManyRows(shape.rows());
+        }
         Table table = Dtx.read(packed);
         if (version == Tune.CLAIM) {
             owners(claims, table.rows(), table.repeat(), file);

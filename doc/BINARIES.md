@@ -125,7 +125,9 @@ unpacked rows byte for byte. Preserve effects byte and versions
 one from file S and omit the final zero index entry. Preserve source
 numbers. Copy uses bound S + 1 even for S = 0 (SPEC.md 3.1.7).
 
-**Byte 10.** Clear bit 5, then set the flags below in every bound version.
+**Byte 10.** Clear bits 7 to 4, which are bits of the name offset in a
+tune file through version 15. Then set the flags below in every bound
+version.
 
 | Bit | Set when |
 |---|---|
@@ -162,7 +164,7 @@ word U (SPEC.md 3.5.2).
 | Rate | 6 | 2 | Original rate in Hz |
 | Effects | 8 | 1 | Original effects byte |
 | Sources | 9 | 1 | `S`, the number of source tables (1.1) |
-| Flags | 10 | 2 | Copy bytes 10 and 11, updating flags (1.1). Read only bits 7 to 4. Name offsets < 4,096 leave bit 4 clear and, through version 15, bits 7 to 5 (SPEC.md 3.3). |
+| Flags | 10 | 2 | Copy bytes 10 and 11, then write the flags to bits 7 to 4 (1.1). Read only those four bits. |
 | State | 12 | 4 | Unsigned state size in bytes, from image format block +4 |
 | Image | 16 | 4 | Signed image offset after DTX1 tables (1.3) or SNDH subtunes (3.1) |
 | Table | 20 | 4 | Unsigned image-relative offset. Use format block +8 for one table, packager offset otherwise (1.4). |
@@ -969,6 +971,7 @@ in file order.
 | Missing `YMXS` after `HDNS` | `the SNDH file has no core: no YMXS past its tags` |
 | R before tag end or entry triple fails to reach C (3.1, 3.4) | `the core begins at C, and the entry triple reaches R` |
 | B bytes from C to file end, B < 36 | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
+| An offset in the core, a bound tune or an image past the file's B bytes | `the SNDH file's offsets run past its B bytes` |
 | `-perf` with any non-50 Hz subtune | `-perf paints the play call from the VBL, and every subtune plays at 50 Hz there` |
 | `-perf` with X = `-pal` or `-tc` | `-perf paints the play call from the VBL, and X names another clock` |
 

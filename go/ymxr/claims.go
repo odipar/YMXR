@@ -255,17 +255,18 @@ func owner(table *dtx.Table, effects, i int, fill Fill) []bool {
 	m := MappingColumnOf(effects, i)
 	x := CutColumnOf(effects, i)
 	any := false
+	columns := TableColumns(table)
 	for f := 0; f < rows; f++ {
-		source := table.Column(t + 1)[f]
-		control := table.Column(t + 2)[f]
+		source := columns[t+1][f]
+		control := columns[t+2][f]
 		var mapping, cut byte
 		if m >= 0 {
-			mapping = table.Column(m)[f]
+			mapping = columns[m][f]
 		}
 		if x >= 0 {
-			cut = table.Column(x)[f]
+			cut = columns[x][f]
 		}
-		runs[f] = (source|control|mapping|cut)&0x80 != 0 || table.Column(t + 3)[f] != 0
+		runs[f] = (source|control|mapping|cut)&0x80 != 0 || columns[t+3][f] != 0
 		stops[f] = source == 0x80
 		any = any || runs[f]
 	}

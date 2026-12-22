@@ -241,14 +241,16 @@ final class Link {
         }
         Table table = tune.table();
         int t = Columns.EFFECT + 4 * i;
+        byte[] targets = table.column(t);
+        byte[] sources = table.column(t + 1);
         int kept = 0;
         for (int pass = 0; pass < 2; pass++) {
             for (int r = pass == 0 ? 0 : table.repeat(); r < table.rows(); r++) {
-                int target = table.column(t)[r] & 0xFF;
+                int target = targets[r] & 0xFF;
                 if ((target & 0x80) != 0) {
                     kept = target & 0x7F;
                 }
-                if ((table.column(t + 1)[r] & 0xFF) == (0x80 | tune.count())) {
+                if ((sources[r] & 0xFF) == (0x80 | tune.count())) {
                     out.add(kept);
                 }
             }
@@ -263,14 +265,16 @@ final class Link {
         Map<Integer, Set<Integer>> out = new java.util.HashMap<>();
         Table table = tune.table();
         int t = Columns.EFFECT + 4 * i;
+        byte[] targets = table.column(t);
+        byte[] sources = table.column(t + 1);
         int kept = 0;
         for (int pass = 0; pass < 2; pass++) {
             for (int r = pass == 0 ? 0 : table.repeat(); r < table.rows(); r++) {
-                int target = table.column(t)[r] & 0xFF;
+                int target = targets[r] & 0xFF;
                 if ((target & 0x80) != 0) {
                     kept = target & 0x7F;
                 }
-                int s = table.column(t + 1)[r] & 0xFF;
+                int s = sources[r] & 0xFF;
                 if ((s & 0x80) != 0 && (s & 0x7F) > 0 && (s & 0x7F) <= tune.sources().size()) {
                     out.computeIfAbsent(s & 0x7F, k -> new LinkedHashSet<>()).add(kept);
                 }
@@ -319,6 +323,7 @@ final class Link {
             return out;
         }
         Table table = tune.table();
+        byte[][] columns = Columns.of(table);
         int[] target = new int[4];
         int[] mapping = new int[4];
         List<Set<Integer>> running = new ArrayList<>();
@@ -326,7 +331,7 @@ final class Link {
             running.add(new java.util.TreeSet<>());
         }
         for (int row = 0; row < table.rows(); row++) {
-            lookupRow(tune, table, row, target, mapping, running, out);
+            lookupRow(tune, columns, row, target, mapping, running, out);
         }
         Set<List<Integer>> seen = new java.util.HashSet<>();
         while (table.repeat() < table.rows()) {
@@ -341,7 +346,7 @@ final class Link {
                 break;
             }
             for (int row = table.repeat(); row < table.rows(); row++) {
-                lookupRow(tune, table, row, target, mapping, running, out);
+                lookupRow(tune, columns, row, target, mapping, running, out);
             }
         }
         return out;
@@ -349,7 +354,7 @@ final class Link {
 
     /** One row's effect columns for {@link #lookups}: a running source is
      *  kept with its target, its number times 64 plus the target. */
-    private static void lookupRow(TuneFile tune, Table table, int row, int[] target,
+    private static void lookupRow(TuneFile tune, byte[][] columns, int row, int[] target,
                                   int[] mapping, List<Set<Integer>> running,
                                   Set<String> out) {
         for (int i = 0; i < 4; i++) {
@@ -357,10 +362,10 @@ final class Link {
                 continue;
             }
             int t = Columns.EFFECT + 4 * i;
-            int tg = table.column(t)[row] & 0xFF;
-            int src = table.column(t + 1)[row] & 0xFF;
-            int control = table.column(t + 2)[row] & 0xFF;
-            int map = table.column(tune.mapping(i))[row] & 0xFF;
+            int tg = columns[t][row] & 0xFF;
+            int src = columns[t + 1][row] & 0xFF;
+            int control = columns[t + 2][row] & 0xFF;
+            int map = columns[tune.mapping(i)][row] & 0xFF;
             if ((tg & 0x80) != 0) {
                 target[i] = tg & 0x7F;
             }
@@ -427,9 +432,10 @@ final class Link {
             return out;
         }
         Table table = tune.table();
+        byte[][] columns = Columns.of(table);
         Under[] under = {new Under(), new Under(), new Under(), new Under()};
         for (int row = 0; row < table.rows(); row++) {
-            countedRow(tune, row, under, out);
+            countedRow(tune, columns, row, under, out);
         }
         Set<String> seen = new java.util.HashSet<>();
         while (table.repeat() < table.rows()) {
@@ -437,7 +443,7 @@ final class Link {
                 break;
             }
             for (int row = table.repeat(); row < table.rows(); row++) {
-                countedRow(tune, row, under, out);
+                countedRow(tune, columns, row, under, out);
             }
         }
         return out;
@@ -470,19 +476,19 @@ final class Link {
     }
 
     /** One row's effect columns for {@link #counted}. */
-    private static void countedRow(TuneFile tune, int row, Under[] under, Set<String> out) {
-        Table table = tune.table();
+    private static void countedRow(TuneFile tune, byte[][] columns, int row, Under[] under,
+                                   Set<String> out) {
         for (int i = 0; i < 4; i++) {
             if ((tune.effects() & 1 << i) == 0) {
                 continue;
             }
             Under one = under[i];
             int t = Columns.EFFECT + 4 * i;
-            int tg = table.column(t)[row] & 0xFF;
-            int src = table.column(t + 1)[row] & 0xFF;
-            int control = table.column(t + 2)[row] & 0xFF;
-            int map = Columns.maps(tune.effects()) ? table.column(tune.mapping(i))[row] & 0xFF : 0;
-            int cut = table.column(tune.cut(i))[row] & 0xFF;
+            int tg = columns[t][row] & 0xFF;
+            int src = columns[t + 1][row] & 0xFF;
+            int control = columns[t + 2][row] & 0xFF;
+            int map = Columns.maps(tune.effects()) ? columns[tune.mapping(i)][row] & 0xFF : 0;
+            int cut = columns[tune.cut(i)][row] & 0xFF;
             if ((tg & 0x80) != 0) {
                 one.target = tg & 0x7F;
             }

@@ -57,8 +57,9 @@ type Replay struct {
 	// set in version 14, and 1 otherwise (SPEC.md 1.12.2).
 	Lengths [3]int
 
-	table *dtx.Table
-	row   int
+	table   *dtx.Table
+	columns [][]byte
+	row     int
 
 	// effects is the effects used, whose bits 5 and 6 lay out the columns
 	// after 29 (SPEC.md 3.3.5).
@@ -67,7 +68,7 @@ type Replay struct {
 
 // Of is a model at the first row of a table of that effects byte.
 func Of(table *dtx.Table, effects int) *Replay {
-	out := &Replay{table: table, effects: effects}
+	out := &Replay{table: table, columns: ymxr.TableColumns(table), effects: effects}
 	for i := range out.Registers {
 		out.Registers[i] = -1
 	}
@@ -86,10 +87,9 @@ func (m *Replay) Rows() int {
 
 // Step reads one frame: the next row, as section 4 writes it.
 func (m *Replay) Step() {
-	columns := m.table.Columns()
-	r := make([]byte, columns)
-	for c := 0; c < columns; c++ {
-		r[c] = m.table.Column(c)[m.row]
+	r := make([]byte, len(m.columns))
+	for c := range r {
+		r[c] = m.columns[c][m.row]
 	}
 	m.Syncs = 0
 	m.Evens = 0

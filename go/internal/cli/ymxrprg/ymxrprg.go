@@ -49,7 +49,8 @@ func Main() {
 		one = read
 	}
 	var file []byte
-	if one != nil && !ymxrsndh.IsTunes(one) {
+	written := one != nil && !ymxrsndh.IsTunes(one)
+	if written {
 		for _, flag := range args {
 			if !flags.CountsRows(flag) &&
 				!slices.Contains(flags.Clocks, flag) && !strings.HasPrefix(flag, "-fill") &&
@@ -68,18 +69,31 @@ func Main() {
 		}
 		file = ymxrsndh.Linked(t, options, read, said)
 	}
-	prg, err := sndh.ProgramBands(file, rows, asked, pal, slices.Contains(args, sndh.Bands[0]))
-	if err == nil {
-		prg, err = sndh.Filled(prg, file, ring)
+	var prg []byte
+	program := func() (err error) {
+		prg, err = sndh.ProgramBands(file, rows, asked, pal, slices.Contains(args, sndh.Bands[0]))
+		if err == nil {
+			prg, err = sndh.Filled(prg, file, ring)
+		}
+		if err == nil {
+			prg, err = detailed(prg, file, options, notes)
+		}
+		if err == nil {
+			made(said, file, prg, rows, asked, notes)
+			flags.Warn(t, file, prg)
+		}
+		return err
 	}
-	if err == nil {
-		prg, err = detailed(prg, file, options, notes)
+	var err error
+	if written {
+		err = sndh.Inside(fmt.Errorf("the SNDH file's offsets run past its %d bytes",
+			len(file)), program)
+	} else {
+		err = program()
 	}
 	if err != nil {
 		t.Wrong(tool.Wrong, err.Error())
 	}
-	made(said, file, prg, rows, asked, notes)
-	flags.Warn(t, file, prg)
 	rowed := "until a key stops it"
 	if rows != 0 {
 		rowed = report.Count(rows, "row", "rows")

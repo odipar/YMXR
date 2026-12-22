@@ -708,12 +708,14 @@ Read from the supplied offset even if different from I + 4S.
 Stop before the first zero or at EOF. Treat offset 0 or ≥ file
 length as empty.
 
-**3.3.3** Include the complete DTX header and payload (DTX, SPEC.md
-1, 2.4 to 2.7). Require R ≥ 1, W = 1 and both R and RR divisible
-by unit k (1, 2 or 4, rule 6). RR is the repeat row or R for one
-pass. Require C = K, where K is 30 plus 4 per set effects bit
-among 5 and 6, plus 3 for lengths (1.12.2) and 1 for the bar (1.13)
-when present.
+**3.3.3** Include the complete DTX header and payload (DTX,
+SPEC.md 1, 2.4 to 2.7). Require R from 1 to 1,048,768, W = 1 and
+both R and RR divisible by unit k (1, 2 or 4, rule 6). The most
+rows are the 1,048,576 of a tune structure (YMXS, SPEC.md 1.11)
+and 192 of padding (6.3). RR is the repeat row or R for one pass.
+Require C = K, where K is 30 plus 4 per set effects bit among 5
+and 6, plus 3 for lengths (1.12.2) and 1 for the bar (1.13) when
+present.
 
 Read constant columns directly from the payload. Decode live
 columns in units of k.
@@ -813,6 +815,7 @@ excluding copy. A is the start, B the next start or F (exclusive).
 | Tune table offsets fail 0 ≤ A ≤ B ≤ F | `the table is at A to B, and the file has F bytes` |
 | DTX header variant X outside 3 to 6 (3.3.3, DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 to DTX6 (SPEC.md 3.3.3)` |
 | Tune table differs from K one-byte columns (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
+| R > 1,048,768 (3.3.3) | `the table is R rows, and a tune's table is 1048768 at most (SPEC.md 3.3.3)` |
 | Entry J at row Y ≥ R (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
 | Entry J at row Y claims effect D while the tune owns its timer (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
 | Entry J at row Y restores effect D while the host owns its timer (3.6) | `entry J of the claim list restores the timer of effect D at row Y, which the host has already` |
@@ -1732,6 +1735,7 @@ changes (3.5.1).
 | Transformed `setR7` key K > 63 at row R (rule 2(f)) | `the source NAME has the key K in row R on setR7, and a key on setR7 is 0 to 63` |
 | Column C, row R, value V > 255 (3.2.1) | `the source NAME has the value V in row R of column C, and a column is one byte` |
 | Rate H outside 1 to 65,535 at offset 6 (3.3) | `a frame rate of H, and the frame rate is a word, 1 to 65535` |
+| R > 1,048,768, padding included (3.3.3) | `the table is R rows, and a tune's table is 1048768 at most (SPEC.md 3.3.3)` |
 
 ---
 

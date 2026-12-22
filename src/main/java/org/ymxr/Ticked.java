@@ -682,7 +682,9 @@ final class Ticked {
             } else {
                 byte[][] columns = source.columns();
                 int marker = Math.min(marker(fx.using), columns.length - 1);
-                last = (columns[marker][(int) fx.place] & 0x80) != 0;
+                // a source without a marker is damaged, and ends at its last row
+                last = fx.place == fl[1]
+                        || (columns[marker][(int) fx.place] & 0x80) != 0;
             }
             if (!last) {
                 fx.place++;

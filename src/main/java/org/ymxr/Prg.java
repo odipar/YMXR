@@ -688,8 +688,10 @@ final class Prg {
         return subtunes;
     }
 
+    static final String NO_END = "not an SNDH file: no HDNS ends its tags";
+
     private static IllegalArgumentException noEnd() {
-        return new IllegalArgumentException("not an SNDH file: no HDNS ends its tags");
+        return new IllegalArgumentException(NO_END);
     }
 
     /**
@@ -776,7 +778,8 @@ final class Prg {
             }
         }
         byte[] sndh;
-        if (one != null && !Sndh.tunes(one)) {
+        boolean written = one != null && !Sndh.tunes(one);
+        if (written) {
             for (String flag : flags) {
                 if (!Sndh.countsRows(flag)
                         && !Arrays.asList(Ymxs.CLOCKS).contains(flag)
@@ -786,7 +789,7 @@ final class Prg {
                             + " and the input is an SNDH file");
                 }
             }
-            sndh = one;
+            sndh = Objects.requireNonNull(one);
         } else {
             sndh = Sndh.linked(tool, call,
                     files.isEmpty() ? Sndh.tunes(tool, Objects.requireNonNull(one))
@@ -798,11 +801,17 @@ final class Prg {
                     ring);
             prg = Details.under(prg, sndh, tags(sndh).credits(call.composer(),
                     call.writer()), notes);
+            made(report, sndh, prg, rows, asked, notes);
+            Ticked.print("ymxr-prg", Ticked.warnings(sndh, prg));
         } catch (IllegalArgumentException wrong) {
             throw tool.wrong(Tool.WRONG, String.valueOf(wrong.getMessage()));
+        } catch (IndexOutOfBoundsException past) {
+            if (!written) {
+                throw past;
+            }
+            throw tool.wrong(Tool.WRONG, "the SNDH file's offsets run past its "
+                    + sndh.length + " bytes");
         }
-        made(report, sndh, prg, rows, asked, notes);
-        Ticked.print("ymxr-prg", Ticked.warnings(sndh, prg));
         tool.report(Report.count(prg.length, "byte", "bytes") + ", "
                 + (rows == 0 ? "until a key stops it" : Report.count(rows, "row", "rows")));
         Out.write(tool, prg);
