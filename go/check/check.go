@@ -89,6 +89,7 @@ func Of(dumped []byte, args []string) ([]string, error) {
 	if len(wrong) > 0 {
 		return wrong, nil
 	}
+	noise, envelope := heard(ymxr.TableColumns(tune.Table))
 	model := trace.Of(tune.Table, tune.Effects)
 	drumEnd := [2]int{-1, -1}
 	calls := trace.Calls(tune.Table)
@@ -183,13 +184,13 @@ func Of(dumped []byte, args []string) ([]string, error) {
 					wrong = append(wrong, fmt.Sprintf("%d: R%d's column is set to %d while"+
 						" an effect runs on it", f, c, model.Written[c]))
 				}
-			} else if model.Registers[c] != want {
+			} else if model.Registers[c] != want && (c != 6 || noise) && (c < 11 || envelope) {
 				wrong = append(wrong, fmt.Sprintf("%d: R%d is %d, not %d", f, c,
 					model.Registers[c], want))
 			}
 		}
-		if model.EnvelopeWritten != (dump[13] >= 0) ||
-			(dump[13] >= 0 && model.Registers[13] != dump[13]) {
+		if envelope && (model.EnvelopeWritten != (dump[13] >= 0) ||
+			(dump[13] >= 0 && model.Registers[13] != dump[13])) {
 			was := "not written"
 			if model.EnvelopeWritten {
 				was = fmt.Sprintf("written %d", model.Registers[13])
@@ -202,6 +203,19 @@ func Of(dumped []byte, args []string) ([]string, error) {
 		}
 	}
 	return wrong, nil
+}
+
+// heard reports whether a tune has noise, and whether it uses the envelope.
+// Without noise the converter leaves R6 unset in every row, and without the
+// envelope R11 to R13. The check then leaves them out.
+func heard(columns [][]byte) (noise, envelope bool) {
+	for r := range columns[0] {
+		mixer := columns[7][r]
+		noise = noise || columns[6][r] != 0 || mixer&ymxr.Mark != 0 && mixer&0x38 != 0x38
+		envelope = envelope || columns[11][r]|columns[12][r]|columns[13][r] != 0 ||
+			(columns[8][r]|columns[9][r]|columns[10][r])&0x10 != 0
+	}
+	return noise, envelope
 }
 
 // registers returns R0 to R13 of a frame, without the flag bits of the dump.

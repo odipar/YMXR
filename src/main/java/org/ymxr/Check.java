@@ -98,6 +98,9 @@ final class Check {
         if (!wrong.isEmpty()) {
             return wrong;
         }
+        byte[][] columns = Columns.of(tune.table());
+        boolean noise = noise(columns);
+        boolean envelope = envelope(columns);
         Replay model = new Replay(tune.table(), tune.effects());
         int[] drumEnd = {-1, -1};
         int calls = Trace.calls(tune.table());
@@ -189,18 +192,43 @@ final class Check {
                         wrong.add(f + ": R" + c + "'s column is set to " + model.written[c]
                                 + " while an effect runs on it");
                     }
-                } else if (model.registers[c] != want) {
+                } else if (model.registers[c] != want && (c != 6 || noise)
+                        && (c < 11 || envelope)) {
                     wrong.add(f + ": R" + c + " is " + model.registers[c] + ", not " + want);
                 }
             }
-            if (model.envelopeWritten != (dump[13] >= 0)
-                    || (dump[13] >= 0 && model.registers[13] != dump[13])) {
+            if (envelope && (model.envelopeWritten != (dump[13] >= 0)
+                    || (dump[13] >= 0 && model.registers[13] != dump[13]))) {
                 wrong.add(f + ": R13 " + (model.envelopeWritten ? "written " + model.registers[13]
                         : "not written") + ", the dump " + (dump[13] >= 0 ? "writes " + dump[13]
                         : "does not write"));
             }
         }
         return wrong;
+    }
+
+    /** Whether a row sets R6, or turns the noise of a voice on. Without either
+     *  the converter leaves R6 unset, and the check leaves it out. */
+    private static boolean noise(byte[][] columns) {
+        for (int r = 0; r < columns[0].length; r++) {
+            if (columns[6][r] != 0 || columns[7][r] < 0 && (columns[7][r] & 0x38) != 0x38) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether a row sets one of R11 to R13, or uses the envelope as a volume.
+     *  Without either the converter leaves the three unset, and the check
+     *  leaves them out. */
+    private static boolean envelope(byte[][] columns) {
+        for (int r = 0; r < columns[0].length; r++) {
+            if ((columns[11][r] | columns[12][r] | columns[13][r]) != 0
+                    || ((columns[8][r] | columns[9][r] | columns[10][r]) & 0x10) != 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** The number of the source in the file that has the rows of

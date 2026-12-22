@@ -3,6 +3,7 @@ package org.ymxr;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -146,6 +147,7 @@ final class Schema {
                     + Columns.MOST_TRANSFORMATIONS);
         }
         boolean[] synced = synced(rows, passes);
+        Set<Register> quiet = silent(tune, rows, passes, used);
         byte[][] column = new byte[Columns.WHOLE][size];
         int effects = 0;
         for (int f = 0; f < size; f++) {
@@ -159,7 +161,7 @@ final class Schema {
             }
             Row row = rows.get(f);
             byte[] out = new byte[Columns.WHOLE];
-            registers(row, out);
+            registers(row, quiet, out);
             syncs(row, out);
             lengths(passes, f, synced, out, frames[f]);
             for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
@@ -1231,11 +1233,89 @@ final class Schema {
         return Columns.CUT + i;
     }
 
+    /** The bits of R7 that turn the noise of a voice off, and the bit of R8 to
+     *  R10 that uses the envelope as the volume. */
+    private static final int NOISE_OFF = 0x38;
+    private static final int ENVELOPE_ON = 0x10;
+
+    /** The registers of the three volumes, and those of the envelope. */
+    private static final Set<Register> VOLUMES =
+            Set.copyOf(EnumSet.range(Register.R8, Register.R10));
+    private static final Set<Register> ENVELOPE =
+            Set.copyOf(EnumSet.range(Register.R11, Register.R13));
+
+    /**
+     * The registers through which the tune is never heard: R6 if the noise of
+     * every voice is off, and R11 to R13 if no voice uses the envelope. The
+     * first frame of a dump sets them in every case. Their columns stay unset,
+     * so that they are constant, and a player does not unpack them.
+     *
+     * <p>The chip keeps R7 to R10 from before the tune, so row 0 must set
+     * them, or start an effect on them. An effect that writes R6 or R7 counts
+     * as noise, and one that writes R11 to R13 as the envelope. A tune with
+     * transformations counts as both, because they change what the effects
+     * write.
+     */
+    private static Set<Register> silent(org.ymxs.YMXS.Tune tune, List<Row> rows, Passes passes,
+                                        List<Integer> used) {
+        boolean noise = !used.isEmpty();
+        boolean envelope = !used.isEmpty();
+        // what row 0 sets, or starts an effect on
+        Set<Register> first = EnumSet.noneOf(Register.class);
+        Set<Integer> volumes = new TreeSet<>();
+        for (int f = 0; f < rows.size(); f++) {
+            Row row = rows.get(f);
+            for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
+                Register register = one.getKey();
+                if (f == 0) {
+                    first.add(register);
+                }
+                noise |= register == Register.R7 && (one.getValue() & NOISE_OFF) != NOISE_OFF;
+                envelope |= VOLUMES.contains(register) && (one.getValue() & ENVELOPE_ON) != 0;
+            }
+            for (Map.Entry<Timer, Operation> one : Tunes.operations(row).entrySet()) {
+                if (!(one.getValue() instanceof Start start)) {
+                    continue;
+                }
+                for (Target target : passes.targets(f, one.getKey())) {
+                    for (Register register : Tunes.registers(target)) {
+                        if (f == 0) {
+                            first.add(register);
+                        }
+                        noise |= register == Register.R6 || register == Register.R7;
+                        envelope |= ENVELOPE.contains(register);
+                        if (VOLUMES.contains(register) && start.source() != Tunes.FRAME) {
+                            volumes.add(start.source());
+                        }
+                    }
+                }
+            }
+        }
+        // the volume is the last value of every target that has one
+        for (int number : volumes) {
+            for (List<Integer> values : tune.sources().get(number - 1).table().rows()) {
+                envelope |= (values.get(values.size() - 1) & ENVELOPE_ON) != 0;
+            }
+        }
+        Set<Register> out = EnumSet.noneOf(Register.class);
+        if (!noise && first.contains(Register.R7)) {
+            out.add(Register.R6);
+        }
+        if (!envelope && first.containsAll(VOLUMES)) {
+            out.addAll(ENVELOPE);
+        }
+        return out;
+    }
+
     /** Writes the registers that the row sets into their columns, with the
      *  bit that marks the column as set. For a register that needs all eight
-     *  bits, that bit is in another column (SPEC.md 1.1). */
-    private static void registers(Row row, byte[] out) {
+     *  bits, that bit is in another column (SPEC.md 1.1). The registers in
+     *  {@code quiet} stay unset. */
+    private static void registers(Row row, Set<Register> quiet, byte[] out) {
         for (Map.Entry<Register, Integer> one : Tunes.registers(row).entrySet()) {
+            if (quiet.contains(one.getKey())) {
+                continue;
+            }
             int c = Chip.number(one.getKey());
             int value = one.getValue();
             if (c < Columns.BESIDE_COLUMN.length && Columns.BESIDE_COLUMN[c] >= 0) {
