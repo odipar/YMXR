@@ -1,21 +1,21 @@
 --- a/68k/player/columns.S
 +++ b/68k/player/columns.S
-@@ -20,8 +20,8 @@
+@@ -21,8 +21,8 @@
                  move.b  $7FFF(a1),d1
                  .endm
  
--; The same, at a column's third site: the mapping column the cut's path
--; of an effect reads (effect.S).
-+; The same, at a column's third site: the copy of steps 6 and 7 the row
-+; that sets no envelope column falls into.
+-; A third read of a column: the mapping column, in the code for a cut
+-; (effect.S).
++; A third read of a column, in the copy of steps 6 and 7 for a row that does
++; not set an envelope column.
                  .macro  RREAD   col
  r\{col}:
                  move.b  $7FFF(a1),d1
-@@ -42,11 +42,32 @@
+@@ -43,11 +43,32 @@
                  move.b  $7FFF(a1),d1
                  .endm
  
-+; A column with a set bit, written at that third site.
++; WRITE with this third read.
 +                .macro  RWRITE  col,select
 +                RREAD   \col
 +                bpl.s   .no\~
@@ -30,8 +30,8 @@
                  or.b    $7FFF(a1),d1
                  .endm
  
-+; A column that fills its byte, on the row where the column beside it is
-+; 0: written where it is not 0, with no further test.
++; A column that uses all bits of its byte, in a row in which the shape column
++; is 0. It is written if it is not 0, without another test.
 +                .macro  PLAIN   col,select
 +                QREAD   \col
 +                beq.s   .no\~
@@ -41,34 +41,34 @@
 +.no\~:
 +                .endm
 +
- ; A register's select and value, the word in d0 or d1, to the chip at
- ; a2 by one movep; in the buffered player, to the frame's register block
- ; at a3, and 6 off d3, the block's count.
+ ; Writes a register: the word in d0 or d1 has its number in the high byte and
+ ; the value in the low byte. One movep writes both to the chip at a2. The
+ ; buffered player adds the word to the register block at a3 instead, and
 --- a/68k/player/play.S
 +++ b/68k/player/play.S
-@@ -80,11 +80,11 @@
+@@ -99,11 +99,11 @@
                  TONE    _2,_3,$0200,$0300
                  TONE    _4,_5,$0400,$0500
- ; 5: the noise period, and the envelope period beside the shape's bits:
--;    a period byte is written where it is not 0, and a 0 where its bit in
--;    the shape column is set. The sync's register steps of R0 to R5 come
--;    back here (sync.S).
-+;    where the shape column is 0, no bit beside is set, and a period byte
-+;    is written where it is not 0, with no further test.
+ ; Step 5: the noise period and the envelope period. The bytes of the envelope
+-; period do not have a marker. One is written if it is not 0, or if its bit in
+-; the shape column is set, which means that 0 is the value. After R0 to R5,
+-; the register steps of the sync continue here (sync.S).
++; period do not have a marker. If the shape column is 0, both bits for a value
++; of 0 are clear, and a byte is written if it is not 0, without another test.
  ymxr_noise:     WRITE   _6,$0600
                  READ2   _13
 +                beq.w   ymxr_plain
                  RESERVED _11,6,$0B00
                  RESERVED _12,5,$0C00
- ; 6: the volumes.
-@@ -99,14 +99,29 @@
+ ; Step 6: the volumes.
+@@ -118,14 +118,29 @@
                  move.b  d1,d0
                  YMW     d0
  .no7:
--; 8: the shape, read above into d2: a row that leaves the column 0
--; leaves its set bit clear.
-+; 8: the shape, read above into d2. Step 5 found the column set, so the
-+; test here is of its set bit alone.
+-; Step 8: the shape, which was read into d2 above. If the row leaves this
+-; column 0, the marker is clear and the register keeps its value.
++; Step 8: the shape, which was read into d2 above. Step 5 found that the
++; column is not 0, so only its marker is tested here.
                  tst.b   d2
                  bpl.s   ymxr_played
                  move.w  #$0D00,d1
@@ -76,9 +76,9 @@
                  YMW     d1
 +                bra.s   ymxr_played
  
-+; Steps 6 and 7 again, for the row whose envelope column step 5 found 0:
-+; step 8 leaves every register as it is on that row, and this copy ends without
-+; the test that would say so.
++; Steps 6 and 7 again, for a row in which step 5 found a shape column of 0.
++; Step 8 does not write a register for such a row, so this copy ends without
++; its test.
 +ymxr_plain:     PLAIN   _11,$0B00
 +                PLAIN   _12,$0C00
 +                RWRITE  _8,$0800
@@ -90,10 +90,10 @@
 +                move.w  #$0700,d0
 +                move.b  d1,d0
 +                YMW     d0
- ; The row is written: the claim list's entries of the row are performed
- ; now (SPEC.md 3.6, 4.2), and the next row is read, after every write this
- ; call makes, so no part of the advance's cost is between a host's clock
-@@ -760,6 +775,9 @@
+ ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
+ ; 4.2), and then the next row is read. The next row is read after all writes
+ ; of this call, so that its time does not delay a write to the chip.
+@@ -815,6 +830,9 @@
                  dc.w    q_24-ymxr_frame+2,24,q_25-ymxr_frame+2,25
                  dc.w    q_26-ymxr_frame+2,26,q_27-ymxr_frame+2,27
                  dc.w    q_28-ymxr_frame+2,28,q_29-ymxr_frame+2,29
