@@ -277,7 +277,7 @@ def main():
         m.mu.mem_write(PLAYER, player)
         m.mu.mem_write(WORK + size, b"\x5A" * 256)
         m.mu.mem_write(GAME, game)
-        m.mu.mem_write(VARIABLES, struct.pack(">IIH", PLAYER, WORK, 0))
+        m.mu.mem_write(VARIABLES, struct.pack(">IIHI", PLAYER, WORK, 0, 0))
         for vector in VECTORS:
             m.mu.mem_write(vector, struct.pack(">I", 0xC0DE00 + vector))
         host = [m.read(vector, 4) for vector in VECTORS]

@@ -6,9 +6,11 @@ The conformance kit's tunes by default. ymxr-sndh -bank writes the source
 tables that two of them use, and with -all every source table, by naming
 each tune twice. The player and the host tunes are written with that bank.
 The check loads the bank below the player and then above it, and one tune
-after another at five addresses. It inits each tune twice, and compares
-the chip writes of its frames, ticks included, with its SNDH file on the
-full core. The tools are those of bin/, or of the directory YMXR_TOOLS
+after another at five addresses. It inits each tune twice, first at the
+player's entries and then through the example host of 68k/examples/game.S,
+which -buffered and -callbacks leave out, as their init reads more
+registers. It compares the chip writes of the frames, ticks included, with
+the SNDH file of the tune on the full core. The tools are those of bin/, or of the directory YMXR_TOOLS
 names.
 """
 import os
@@ -18,7 +20,9 @@ import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 
-from loaded_tunes import HEAD, Machine, PLAYER, ROOT, WORK, alone, long, word
+from loaded_tunes import (GAME, HEAD, Machine, PLAYER, ROOT, VARIABLES, WORK, alone, long,
+                          word)
+from test_ymxr import assemble
 
 TOOLS = os.environ.get("YMXR_TOOLS", os.path.join(ROOT, "bin"))
 HEAD2, FAILED = 40, 0xFFFFFFFF
@@ -51,6 +55,8 @@ def main():
             "ymxr-bind", "-host", "-use" + path, *fills, data=open(file, "rb").read()), files))
         sndhs = dict(zip(files, pool.map(lambda file: tool(
             "ymxr-sndh", "-carried", *flags, file), files)))
+    direct = bool({"-buffered", "-callbacks"} & set(flags))
+    game, _ = assemble("game.S", sources=os.path.join(ROOT, "68k", "examples"))
     shapes = {}
     for file, tune in zip(files, tunes):
         shapes.setdefault(bytes(tune[6:8]), []).append((file, tune))
@@ -71,6 +77,8 @@ def main():
             m.mu.mem_write(PLAYER, player)
             m.mu.mem_write(WORK + size, b"\x5A" * 256)
             m.mu.mem_write(where, bank)
+            m.mu.mem_write(GAME, game)
+            m.mu.mem_write(VARIABLES, struct.pack(">IIHI", PLAYER, WORK, 0, where))
             places = (0x200000, 0x20002, (PLAYER + len(player) + 3) & ~3, 0x400000, 0x480006)
             for n, (file, tune) in enumerate(of):
                 name, at = os.path.basename(file), places[n % len(places)]
@@ -81,9 +89,13 @@ def main():
                 if file not in wants:
                     wants[file] = alone(file, sndhs[file], count)
                 for turn in ("first", "second"):
-                    said, advance = m.call(PLAYER, a4=ring or 0, a5=at, a6=WORK, d3=where)
+                    if direct or turn == "first":
+                        said, advance = m.call(PLAYER, a4=ring or 0, a5=at, a6=WORK, d3=where)
+                        got = m.frames(PLAYER + 8, count, advance if ring else 0, tune[head:])
+                    else:
+                        said, _ = m.call(GAME, a0=at, a1=VARIABLES)
+                        got = m.frames(GAME + 4, count, 0, tune[head:], a1=VARIABLES)
                     assert said == 0, "%s: the %s init fails" % (name, turn)
-                    got = m.frames(PLAYER + 8, count, advance if ring else 0, tune[head:])
                     for frame, (one, other) in enumerate(zip(got, wants[file])):
                         assert one == other, "%s at $%X, the bank at $%X, %s init: frame %d" \
                             " differs from its SNDH file: %s where %s" % (
@@ -108,6 +120,14 @@ def main():
                 m.log.clear()
                 m.call(PLAYER + 8)
                 assert not m.log, "play writes the chip where init failed"
+                if direct:
+                    continue
+                m.mu.mem_write(VARIABLES + 10, struct.pack(">I", address))
+                assert m.call(GAME, a0=0x200000, a1=VARIABLES)[0] == FAILED, \
+                    "the example plays a tune with another bank"
+                m.log.clear()
+                m.call(GAME + 4, a1=VARIABLES)
+                assert not m.log, "the example writes the chip where init failed"
         # the player without a bank reports a tune that uses one
         if uses:
             m = Machine()
