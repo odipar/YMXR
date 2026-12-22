@@ -11,37 +11,40 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// An SNDH file from tune files (doc/BINARIES.md 3): the entry triple, the
-// tag block, the core with its two offsets patched, the subtune table,
-// each tune bound on an even address, and the workspace, two bytes more
-// than the state needs, since init rounds its address up to a long. Any
-// SNDH host plays it, and the prg package puts a program around it.
+// An SNDH file made from tune files (doc/BINARIES.md 3). Any SNDH host can
+// play it, and the prg package makes a program of it. The file has, in this
+// order: the three entries of an SNDH file, the tags, the player core, the
+// subtune table, the bound tunes, each at an even address, and the workspace.
+// The workspace is two bytes larger than needed, because init rounds its
+// address up to a multiple of four.
 //
-// The core's descriptor, from the core's first byte:
+// This is the descriptor of the core, with offsets from the first byte of the
+// core:
 //
 //	offset  bytes  what it is
 //	0       12     three bra.w, to init, exit and play
 //	12      4      YMXS
-//	16      2      the descriptor's version, 1
-//	18      2      the bound tune's version the core reads
-//	20      2      YMXR_FIXED, the workspace's bytes before the state block
-//	22      2      flags: bit 0 the raster monitor, bit 1 the lean tick,
-//	               bit 2 the row read through the program counter, bit 3
-//	               the deferred start, bit 4 the lookup
-//	24      2      where the core's state byte is
-//	26      2      where the handlers begin, the reach measured from there
-//	28      4      the subtune table's offset, patched here
-//	32      4      the workspace's offset, patched here
-//	36      4      with the lookup in, the page area's offset, patched
-//	               here
+//	16      2      the version of the descriptor, 1
+//	18      2      the version of the bound tunes that the core reads
+//	20      2      YMXR_FIXED, the bytes of the workspace before the
+//	               state block
+//	22      2      flags: the features of the core, below
+//	24      2      the offset of the core's state byte
+//	26      2      the offset of the first handler, from which the reach
+//	               is measured
+//	28      4      the offset of the subtune table, written here
+//	32      4      the offset of the workspace, written here
+//	36      4      only with the lookup: the offset of the page area,
+//	               written here
 
-// MaxSubtunes is the most the '##' tag's two digits number.
+// MaxSubtunes is the highest number of subtunes, since the '##' tag has two
+// digits.
 const MaxSubtunes = ymxr.MaxSubtunes
 
-// MaxSeconds is the most seconds a TIME word reaches.
+// MaxSeconds is the longest length in a TIME tag, which has a word for it.
 const MaxSeconds = 65535
 
-// The core's descriptor.
+// The fields of the core's descriptor.
 var coreMagic = []byte{'Y', 'M', 'X', 'S'}
 
 const (
@@ -56,57 +59,57 @@ const (
 	coreTableAt   = 28
 	coreWorkAt    = 32
 	coreLength    = 36
-	// CorePagesAt is the page area's offset in a core with the lookup in
-	// (BINARIES.md 2.2, 3.1), 0 where the file has none.
+	// CorePagesAt is the offset of the page area, in the descriptor of a core
+	// with the lookup (BINARIES.md 2.2, 3.1). It is 0 if the file does not
+	// have such an area.
 	CorePagesAt = 36
 )
 
-// coreMonitor is the core's flag bit 0: the player's raster monitor
-// assembled in (doc/performance.md).
+// coreMonitor is bit 0 of the flags: the core has the raster monitor
+// (doc/performance.md).
 const coreMonitor = 1
 
-// coreLean is the core's flag bit 1: a tick neither drops the interrupt
-// level nor writes an end of interrupt (doc/performance.md).
+// coreLean is bit 1 of the flags: a tick does not lower the interrupt level
+// and does not write an end of interrupt (doc/performance.md).
 const coreLean = 2
 
-// corePcrel is the core's flag bit 2: a tick reads its row through a
-// displacement from the instruction that reads it (the player's
-// YMXR_PCREL=1, doc/performance.md), which reaches 32,767 bytes, so the
-// file's tunes are within that of the core (BINARIES.md 5.5).
+// corePcrel is bit 2 of the flags: a tick reads its row relative to the
+// program counter (YMXR_PCREL=1, doc/performance.md). This only reaches
+// 32,767 bytes, so all tunes of the file must be within that distance
+// (BINARIES.md 5.5).
 const corePcrel = 4
 
-// coreDefer is the core's flag bit 3: the deferred start assembled in (the
-// player's YMXR_DEFER=1, doc/performance.md), which a tune whose effects
-// byte sets bit 4 requires (SPEC.md 3.3).
+// coreDefer is bit 3 of the flags: the core has the deferred start
+// (YMXR_DEFER=1, doc/performance.md). A tune needs it if bit 4 of its effects
+// used is set (SPEC.md 3.3).
 const coreDefer = 8
 
-// coreMap is core flag bit 4, transformation support (YMXR_MAP=1).
-// Effects byte bit 5 and bit 6 require this core, which reads bound
-// versions 7 to 11 (SPEC.md 1.10, 1.11, 3.3).
+// coreMap is bit 4 of the flags: the core has the lookup (YMXR_MAP=1), for
+// transformations, cuts and copy from frame. It reads bound tunes of versions
+// 7 to 11 (SPEC.md 1.10, 1.11, 3.3).
 const coreMap = 16
 
-// CoreLazy is the core's flag bit 5: lazy claims, in a core of release
-// 0.26.0 (doc/lazy.md). A core of a later release has bit 5 at 0, and every
-// core reads the claim list (doc/claims.md 4.4).
+// CoreLazy is bit 5 of the flags, which was only set in release 0.26.0, in a
+// core that claims timers late (doc/lazy.md). In later releases it is 0, and
+// every core reads the claim list (doc/claims.md 4.4).
 const CoreLazy = 32
 
-// CoreCallbacks is the core's flag bit 6: callbacks (the player's
-// YMXR_CALLBACKS=1), the room for a jmp after each handler's rte
+// CoreCallbacks is bit 6 of the flags: the core has callbacks
+// (YMXR_CALLBACKS=1), with space for a jmp after the rte of each handler
 // (BINARIES.md 2.11).
 const CoreCallbacks = 64
 
-// CoreBuffered is the core's flag bit 7: the ring of slots (the
-// player's YMXR_BUFFERED=1), filled ahead of play by the advance whose
-// address init returns (BINARIES.md 2.12).
+// CoreBuffered is bit 7 of the flags: the core prepares frames in a ring of
+// slots (YMXR_BUFFERED=1). The host calls advance for this, and init returns
+// its address (BINARIES.md 2.12).
 const CoreBuffered = 128
 
-// CoreFrameAt is where a buffered core records its largest frame in
-// bytes, a word, in a core without the lookup; past the page area's
-// offset, at 40, in a core with it.
+// CoreFrameAt is where a buffered core records the size of its largest frame,
+// a word. In a core with the lookup the offset of the page area is here, so
+// there it is at 40.
 const CoreFrameAt = 36
 
-// FrameAt is where a buffered core of the flags word records its largest
-// frame.
+// FrameAt returns that place for a core with these flags.
 func FrameAt(flags int) int {
 	if flags&16 != 0 {
 		return CoreFrameAt + 4
@@ -114,23 +117,19 @@ func FrameAt(flags int) int {
 	return CoreFrameAt
 }
 
-// GEffects is G of a subtune that runs an effect, in MFP cycles: the most
-// the play call's start moved over four frames of a VBL or Timer C host,
-// measured (#473, decision 12). GSyncs is G of a subtune that runs an
-// effect and syncs a voice, measured as GEffects on a tune whose handler
-// syncs a voice.
+// The values of G, the time in MFP cycles by which the start of play can
+// move, for a subtune with effects and for one that also syncs a voice. They
+// were measured over four frames with a host on the VBL or on Timer C (#473,
+// decision 12).
 const (
 	GEffects = 102
 	GSyncs   = 506
 )
 
-// G is G of subtune subtune, from 0, of the file whose core begins at core
-// in bytes (#473, decision 12): 0 where its bound tune starts no effect,
-// bits 0 to 3 of byte 8 clear, since it arms no timer; GSyncs where it
-// starts one and bit 7 of byte 10 is set, a tune that syncs a voice;
-// GEffects otherwise. The warning of a subtune whose reads of a select the
-// model of the ticks answers otherwise is TickedWarnings' (#473, decision
-// 17).
+// G returns the value of G for a subtune, counted from 0, of the file whose
+// core begins at core (#473, decision 12). It is 0 without effects, since the
+// subtune then does not use a timer. The effects are bits 0 to 3 of byte 8 of
+// the bound tune, and the sync is bit 7 of byte 10.
 func G(bytes []byte, core, subtune int) int {
 	table := core + ymxr.GetLong(bytes, core+coreTableAt)
 	tune := core + ymxr.GetLong(bytes, table+2+4*subtune)
@@ -143,16 +142,13 @@ func G(bytes []byte, core, subtune int) int {
 	return GEffects
 }
 
-// The terms of S, the bytes of a slot of a subtune (#473, decision 29),
-// the core's equates of the same names (equates.S): SlotFrame, SB_FRAME,
-// the slot's head and the frame's last instruction; SlotEnd, SB_END, the
-// least S, the frame of the end of the tune; SlotSync, SB_SYNC, the writes
-// of a frame's sync, where the subtune syncs a voice; SlotClaims,
-// SB_CLAIMS, the call of the register block and eight of its entries,
-// where the subtune has a claim list; SlotCopy, FX_COPY, the writes of
-// copy from frame, where the subtune copies from frame on a core with the
-// lookup; SlotNear, FX_NEAR, the tests of the events near a frame's start,
-// where G is other than 0.
+// The parts of S, the size of a slot of a subtune (#473, decision 29). They
+// have the values of equates.S: SB_FRAME, for the start and the end of every
+// slot; SB_END, the smallest size, which is that of the frame that ends a
+// tune; SB_SYNC, for the writes of a sync; SB_CLAIMS, for a claim list, with
+// eight entries; FX_COPY, for the writes of copy from frame, on a core with
+// the lookup; and FX_NEAR, for the tests of events near the start of a frame,
+// if G is not 0.
 const (
 	SlotFrame  = 40
 	SlotEnd    = 42
@@ -162,10 +158,10 @@ const (
 	SlotNear   = 48
 )
 
-// An effect's longest path on the buffered cores without the lookup, then
-// with it and ticks through the program counter, then with it and ticks
-// through an absolute address: each without the deferred start, then with
-// it.
+// The longest code of an effect in a slot, for the buffered cores: without
+// the lookup, with it and ticks relative to the program counter, and with it
+// and ticks with an absolute address. Each comes without the deferred start
+// and with it.
 var (
 	longest            = [16]int{86, 86, 86, 86, 86, 86, 86, 86, 96, 96, 96, 96, 96, 96, 96, 96}
 	longestDefer       = [16]int{86, 98, 86, 98, 86, 98, 86, 98, 96, 104, 96, 104, 96, 104, 96, 104}
@@ -175,13 +171,12 @@ var (
 	longestAbsDeferMap = [16]int{104, 112, 104, 206, 174, 230, 174, 254, 114, 122, 114, 206, 184, 240, 184, 264}
 )
 
-// Longest is an effect's longest path on the buffered core of the flags
-// word flags, the 16 words of the core's ymxr_sbe: word i where bit 0 of i
-// is the deferred start, bit 1 the lookup and bit 2 the cut, bits 4 to 6
-// of the bound tune's effects byte, and bit 3 a sync of a voice, bit 7 of
-// its byte 10. The words follow the ticks, the deferred start and the
-// lookup of the core; the raster monitor and callbacks leave them as they
-// are, and so do the ticks of a core without the lookup.
+// Longest returns the longest code of an effect in a slot, for a buffered
+// core with these flags. It is the table ymxr_sbe of the core, with 16 words.
+// The index has bit 0 for the deferred start, bit 1 for the lookup and bit 2
+// for cuts, which are bits 4 to 6 of the effects used, and bit 3 for a sync,
+// which is bit 7 of byte 10. The raster monitor and callbacks do not change
+// the lengths.
 func Longest(flags int) [16]int {
 	deferred, pcrel := flags&coreDefer != 0, flags&corePcrel != 0
 	switch {
@@ -199,14 +194,12 @@ func Longest(flags int) [16]int {
 	return longestAbsMap
 }
 
-// Slot is S, the bytes of a slot of a subtune on the buffered core of the
-// flags word flags (#473, decision 29; BINARIES.md 2.12), as the core's
-// init computes it (buffer.S, ymxr_bslot): SlotFrame; an effect's longest
-// path (Longest) for each effect the subtune runs, bits 0 to 3 of effects,
-// the bound tune's byte 8; SlotSync and SlotClaims where bits 7 and 5 of
-// sync, its byte 10, are set; SlotCopy where bit 7 of effects is set on a
-// core with the lookup; SlotNear where g is other than 0; and SlotEnd
-// where the sum is less.
+// Slot returns S, the size of a slot of a subtune, for a buffered core with
+// these flags (#473, decision 29; BINARIES.md 2.12). effects is byte 8 of the
+// bound tune, and sync is byte 10. It is the sum of the parts above that the
+// subtune needs, with the longest code for each of its effects, and at least
+// the size of the last frame. Init of the core calculates the same (buffer.S,
+// ymxr_bslot).
 func Slot(flags, effects, sync, g int) int {
 	i := effects >> 4 & 7
 	if sync&0x80 != 0 {
@@ -228,8 +221,8 @@ func Slot(flags, effects, sync, g int) int {
 	return max(size, SlotEnd)
 }
 
-// SlotOf is S of subtune subtune, from 0, of the file whose buffered core
-// begins at core in bytes, at the G a program writes for it (G).
+// SlotOf returns S of a subtune, counted from 0, of the file whose core
+// begins at core, with the value of G that a program uses for it.
 func SlotOf(bytes []byte, core, subtune int) int {
 	table := core + ymxr.GetLong(bytes, core+coreTableAt)
 	tune := core + ymxr.GetLong(bytes, table+2+4*subtune)
@@ -237,8 +230,8 @@ func SlotOf(bytes []byte, core, subtune int) int {
 		int(bytes[tune+10]), G(bytes, core, subtune))
 }
 
-// LargestSlot is the largest S of the subtunes subtunes of that file, the
-// slot a program sizes its ring by (BINARIES.md 4.11).
+// LargestSlot returns the largest S of the subtunes of a file, from which a
+// program calculates the size of its ring (BINARIES.md 4.11).
 func LargestSlot(bytes []byte, core, subtunes int) int {
 	largest := 0
 	for i := 0; i < subtunes; i++ {
@@ -247,69 +240,67 @@ func LargestSlot(bytes []byte, core, subtunes int) int {
 	return largest
 }
 
-// pcrelReach is the bytes from the core's first byte plus its field at 26
-// a bound tune of a file built on the core above ends within, which a
-// displacement reaches.
+// pcrelReach is how far from the first handler a bound tune can end, if the
+// ticks read relative to the program counter.
 const pcrelReach = 32767
 
-// braW is the word of a bra.w, before its displacement.
+// braW is the first word of a bra.w.
 const braW = 0x6000
 
-// WorkRounding is the workspace's bytes past what the state needs: the
-// player uses its workspace on a long, an SNDH host loads the file on an
-// even address, and init rounds the workspace's address up to a long.
+// WorkRounding is the number of bytes that the workspace has more than the
+// player needs. The player uses it at a multiple of four, but an SNDH host
+// only loads the file at an even address, so init can round the address up by
+// two.
 const WorkRounding = 2
 
-// Converter is the CONV tag's text where the caller names no converter:
-// the player, and the converter that writes its tune files.
+// Converter is the text of the CONV tag if the caller does not select one:
+// the player, and the tool that writes its tune files.
 const Converter = "YMXR (ym-to-ymxr)"
 
-// timerOfEffect is the timer each of the four effects runs, a bit a timer,
-// A to D: effects 0 to 3 run Timers A, D, B and C.
+// timerOfEffect has the timer of each effect, 0 to 3 for A to D. Effects 0 to
+// 3 use Timers A, D, B and C.
 var timerOfEffect = [4]int{0, 3, 1, 2}
 
-// TimerC is Timer C's bit in a claims byte, the third of A to D.
+// TimerC is the bit of Timer C in the byte of claimed timers, which has a bit
+// for each of A to D.
 const TimerC = 1 << 2
 
-// ClockTimerC and ClockVBL are the clock tag's two names: Timer C, and
-// the VBL.
+// ClockTimerC and ClockVBL are the two names of the clock tag, for Timer C
+// and the VBL.
 const (
 	ClockTimerC = "TC"
 	ClockVBL    = "!V"
 )
 
-// Ticks names the ticks the file's core reads a row with (BINARIES.md
-// 2.1). A tool writes Chosen unasked: it puts the core that reads a row
-// through the program counter under a file whose tunes end within the
-// reach (5.5), and the one that reads an absolute address under a file
-// whose tunes end further off. Pcrel reports such a file rather than putting the other
-// core under it, and Absolute writes the core that reads an address at
-// any length of file.
+// Ticks selects how the ticks of the core read a row (BINARIES.md 2.1). With
+// Chosen, a tool uses the program counter if all tunes are within reach
+// (BINARIES.md 5.5), and an absolute address if not. With Pcrel, tunes out of
+// reach are an error. With Absolute, it is always an absolute address.
 type Ticks int
 
-// The three.
+// The three choices.
 const (
 	Chosen Ticks = iota
 	Pcrel
 	Absolute
 )
 
-// Asked is the clock the caller asks the tag block to name: the one the
-// set and the core select, the VBL, or Timer C (tools.md 12.1).
+// Asked is the clock that the caller wants in the tags: the one that follows
+// from the tunes and the core, the VBL, or Timer C (tools.md 12.1).
 type Asked int
 
-// The three.
+// The three choices.
 const (
 	AskedChosen Asked = iota
 	AskedVBL
 	AskedTimerC
 )
 
-// Options is the tag block's text: the title, the composer where there is
-// one, a name a subtune where the caller names them, and the converter,
-// Converter where it is blank; the core the file uses, which Monitor and
-// Lean select a switch of and Ticks the third; and the claims Fill writes
-// for the implicit timers (doc/claims.md 4.3).
+// Options has the texts of the tags and the choice of the core. Composer can
+// be empty, and so can Names, which has a name for each subtune. If Converter
+// is blank, the CONV tag has the default text. Monitor, Lean and Ticks select
+// the core. Fill selects the claims for the implicit timers (doc/claims.md
+// 4.3).
 type Options struct {
 	Title     string
 	Composer  string
@@ -319,26 +310,23 @@ type Options struct {
 	Lean      bool
 	Ticks     Ticks
 	Asked     Asked
-	// Link links the core for the set, its blocks the subtunes need
+	// Link links the core with only the blocks that the set needs
 	// (doc/LINKER.md).
 	Link bool
 	Fill ymxr.Fill
-	// Callbacks selects the core with callbacks (BINARIES.md 2.11).
+	// Callbacks selects a core with callbacks (BINARIES.md 2.11).
 	Callbacks bool
-	// Buffered selects the core with the ring of slots
-	// (BINARIES.md 2.12).
+	// Buffered selects a core with the ring of slots (BINARIES.md 2.12).
 	Buffered bool
 }
 
-// Of builds an SNDH file from tune files in subtune order. Options
-// select raster monitoring, lean ticks and source addressing. Any
-// subtune with deferred starts enables that support; any subtune using
-// a transformation enables lookups.
+// Of returns an SNDH file with these tune files as its subtunes, in this
+// order. The core has the deferred start or the lookup if a subtune needs it.
 func Of(tuneFiles [][]byte, options Options) ([]byte, error) {
 	return around(nil, tuneFiles, options)
 }
 
-// With is the same, around the core named.
+// With does the same with this core.
 func With(core []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	return around(core, tuneFiles, options)
 }
@@ -397,9 +385,9 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 				" for playback and a subtune claims it for an effect")
 		}
 	}
-	// The tunes are bound as a set, so those that agree on what an image
-	// fixes once share one and the reader's code appears once for them
-	// (DTX abi.md 1, doc/BINARIES.md 2).
+	// The tunes are bound as a set, so tunes with the same kind of table
+	// share one image, and the code of its reader is in the file once (DTX
+	// abi.md 1, doc/BINARIES.md 2).
 	set, err := BindClaims(tuneFiles, lists)
 	if err != nil {
 		return nil, err
@@ -423,15 +411,13 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// Which core is under the tunes: the one the caller named, or the
-	// one the switches select, which reads a row through the program
-	// counter unless the file's tunes end past the reach (BINARIES.md
-	// 5.5).
+	// The core is that of the caller, or the one that the options select. The
+	// latter reads relative to the program counter, unless a tune is out of
+	// reach (BINARIES.md 5.5).
 	pcrel := options.Ticks != Absolute
 	core := named
 	if core != nil && options.Ticks == Chosen {
-		// the caller chose by handing a core over: its flags word says
-		// which ticks it has
+		// with a core of the caller, its flags tell which ticks it has
 		pcrel = ymxr.GetWord(core, CoreFlagsAt)&corePcrel != 0
 	}
 	if core == nil {
@@ -448,8 +434,8 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	// A front writes the period of the subtune into the one reader of its
-	// variant and unit, so the set of several periods has fewer readers.
+	// A front writes the period of the subtune into the reader. Tunes with
+	// different periods can then share one reader for each variant and unit.
 	parts, fronts := place(core, set, one, len(front))
 	if pcrel && parts.after(core, fronts) > pcrelReach {
 		if near, fits := roomed(core, one, len(front)); fits {
@@ -479,10 +465,9 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 			" bit 7 set", CoreFlagsAt, flags)
 	}
 	if pcrel {
-		// A tick of this core reads its row through a displacement from
-		// the instruction that reads it, which reaches pcrelReach bytes,
-		// so every row of every subtune is within that of the
-		// handlers (BINARIES.md 5.5).
+		// This core reads the rows of a source relative to the program
+		// counter, so every source must end within reach of the handlers
+		// (BINARIES.md 5.5).
 		last := parts.after(core, fronts)
 		handlers := ymxr.GetWord(core, coreHandlers)
 		if last > pcrelReach && handlers == 0 {
@@ -511,9 +496,9 @@ func around(named []byte, tuneFiles [][]byte, options Options) ([]byte, error) {
 	return combine(core, set, tags, workspace, clock, parts, fronts)
 }
 
-// place is the arrangement of a set whose subtunes stay where the file has
-// them, and the bytes of the front, 0 for a set whose tunes need one period
-// of each reader.
+// place returns the layout of a set in which the subtunes stay where the file
+// has them, and the size of the front. A front is only used if with it the
+// set needs fewer readers, and otherwise the size is 0.
 func place(core []byte, set, one Set, front int) (arrangement, int) {
 	if len(one.Images) < len(set.Images) {
 		return arrange(core, one, front, inOrder(one), len(one.Tunes), 0), front
@@ -521,23 +506,23 @@ func place(core []byte, set, one Set, front int) (arrangement, int) {
 	return arrange(core, set, 0, inOrder(set), len(set.Tunes), 0), 0
 }
 
-// errBufferedLean is the error of a call with -buffered and -lean.
+// errBufferedLean is the error for -buffered together with -lean.
 var errBufferedLean = errors.New("-buffered is built without the lean ticks: -lean" +
 	" names another core")
 
-// needsDefer is whether the tune needs the core with the deferred start.
+// needsDefer reports whether the tune needs a core with the deferred start.
 func needsDefer(tune ymxr.File) bool {
 	return tune.Effects&ymxr.Defers != 0
 }
 
-// needsMap is whether the tune needs the core with the lookup, which reads
-// cuts and copy from frame too.
+// needsMap reports whether the tune needs a core with the lookup, which is
+// also for cuts and copy from frame.
 func needsMap(tune ymxr.File) bool {
 	return tune.Effects&(ymxr.Maps|ymxr.Cuts|ymxr.Copies) != 0
 }
 
-// checkArea is an error where the fallback pages of a subtune of the set
-// end past the reach of a page read.
+// checkArea returns an error if the page area of the set does not fit within
+// the reach of a page read, even with only the fallback pages.
 func checkArea(core []byte, set Set) error {
 	if Area(core, set) < 0 {
 		handlers := ymxr.GetWord(core, coreHandlers)
@@ -556,22 +541,21 @@ func checkArea(core []byte, set Set) error {
 	return nil
 }
 
-// The page area's bytes for a list of P pages besides its tables: 256
-// bytes a page, and the 255 bytes over which each effect's pages begin at
-// its offset modulo 256 (BINARIES.md 3.1). PageReach is the reach of a
-// page read, whose displacement is a signed word from the instruction
-// that reads it (68k/player/lookup_ticks.S, LKEY).
+// The size of a page, and what the page area has more than its pages and
+// tables: the pages of an effect begin at a fixed offset from a multiple of
+// 256, for which up to 255 bytes are skipped (BINARIES.md 3.1). PageReach is
+// how far a tick can read a page, with a displacement of a signed word
+// (68k/player/lookup_ticks.S, LKEY).
 const (
 	PageBytes = 256
 	PageSpan  = 255
 	PageReach = 32767
 )
 
-// Area is the page area's bytes (BINARIES.md 3.1, 5.6): for a core with
-// the lookup in, the largest area a subtune's list needs within the reach
-// of the core's first handler, from the area's offset right after the
-// core (AreaOf); -1 where a list's fallback pages do not fit, and 0 for a
-// core without the lookup.
+// Area returns the size of the page area: the largest that a subtune needs,
+// as far as it fits within reach of the first handler (AreaOf; BINARIES.md
+// 3.1, 5.6). It is 0 for a core without the lookup, and -1 if not even the
+// fallback pages of a subtune fit.
 func Area(core []byte, set Set) int {
 	if len(core) < CorePagesAt+4 || ymxr.GetWord(core, CoreFlagsAt)&coreMap == 0 {
 		return 0
@@ -591,14 +575,14 @@ func Area(core []byte, set Set) int {
 	return most
 }
 
-// Reach is the bytes past the page area's offset that the core's first
-// handler reaches (BINARIES.md 5.6).
+// Reach returns how many bytes of the page area are within reach of the first
+// handler of the core (BINARIES.md 5.6).
 func Reach(core []byte) int {
 	return PageReach - (even(len(core)) - ymxr.GetWord(core, coreHandlers))
 }
 
-// Fallback is the fallback pages of an effect, two a bank of handlers
-// (BINARIES.md 5.6).
+// Fallback returns the number of fallback pages for an effect: two for each
+// bank of handlers (BINARIES.md 5.6).
 func Fallback(core []byte) int {
 	if ymxr.GetWord(core, CoreFlagsAt)&coreDefer != 0 {
 		return 4
@@ -606,25 +590,26 @@ func Fallback(core []byte) int {
 	return 2
 }
 
-// TunesEnd returns the end of the bound tunes and their sources relative
-// to the first handler, at the core's field 26 (BINARIES.md 2.1, 3.1).
-// Program-counter displacements are measured from there. Cores without
-// the lookup or the ring have field 26 set to 0, so their reach is
-// measured from the core's first byte.
+// TunesEnd returns the end of the bound tunes with their sources, as the
+// distance from the first handler, which is the field at 26 of the core
+// (BINARIES.md 2.1, 3.1). The program counter of a tick is there or further
+// on. In a core without the lookup and without the ring this field is 0, and
+// the distance is from the first byte of the core.
 func TunesEnd(core []byte, set Set, tags []byte) int {
 	return arrange(core, set, 0, inOrder(set), len(set.Tunes), 0).after(core, 0)
 }
 
-// Binds is the version the tune files bind at: 10 where one of them is
-// version 10, and 9 otherwise (SPEC.md 3.3.5).
+// Binds returns the version of these tune files as a set: 11 if a tune has
+// cuts, otherwise 10 if a tune has transformations, and otherwise 9. For a
+// tune of version 12 or higher, the effects used tell this (tools.md 11.1).
 func Binds(tuneFiles [][]byte) int {
 	return ymxr.BindsAt(tuneFiles)
 }
 
-// CheckCore reads the core's descriptor against what this writes, and its
-// flags against the switches requested: the flags word records whether the
-// raster monitor is in and whether the ticks are the lean ones, and the
-// file the core was read from does not.
+// CheckCore checks the descriptor of a core, that it can read tunes of this
+// version, and that it has the raster monitor and lean ticks if these are
+// selected. The flags in the core tell what it has, and not the name of the
+// file.
 func CheckCore(core []byte, monitor, lean bool, binds int) error {
 	return checkCore(core, monitor, lean, false, false, false, binds)
 }
@@ -668,7 +653,8 @@ func checkCore(core []byte, monitor, lean, pcrel, defers, maps bool, binds int) 
 	return nil
 }
 
-// Claims is the timers a tune's effects claim, a bit a timer, A to D.
+// Claims returns the timers of a tune with these effects, a bit for each of A
+// to D.
 func Claims(effects int) int {
 	claimed := 0
 	for i, timer := range timerOfEffect {
@@ -679,8 +665,8 @@ func Claims(effects int) int {
 	return claimed
 }
 
-// Flag is the FLAG tag's text: '~', a letter for each timer claimed, a to
-// d, and y for the YM2149.
+// Flag returns the text of the FLAG tag: '~', a letter a to d for each timer,
+// and y for the YM2149.
 func Flag(claimed int) string {
 	text := "~"
 	for timer := 0; timer < 4; timer++ {
@@ -691,10 +677,10 @@ func Flag(claimed int) string {
 	return text + "y"
 }
 
-// Clock is the clock tag: '!V' and the rate, the VBL, where the claims
-// byte has Timer C, since the player's handler then has that timer, or
-// where the VBL is asked for; 'TC' and the rate, Timer C, otherwise. A
-// host calls play from that clock (BINARIES.md 5.4).
+// Clock returns the clock tag, which tells the host when to call play
+// (BINARIES.md 5.4). It is Timer C, 'TC' and the rate, unless the tunes use
+// Timer C or the caller selects the VBL. Then it is the VBL, '!V' and the
+// rate.
 func Clock(claimed, rate int, asked Asked) (string, error) {
 	if claimed&TimerC != 0 {
 		if asked == AskedTimerC {
@@ -716,12 +702,13 @@ const (
 	clockRateAt  = 18
 )
 
-// Mixed reports whether the file has mixed-rate entries at at.
+// Mixed reports whether the file has, at at, the entries for subtunes with
+// different rates.
 func Mixed(file []byte, at int) bool {
 	return at >= 0 && at <= len(file)-clockRateAt-2 && ymxr.GetLong(file, at+clockMagicAt) == clockMagic
 }
 
-// CoreAt is the core's start after the entries at at.
+// CoreAt returns the start of the core, after the entries at at.
 func CoreAt(file []byte, at int) int {
 	if Mixed(file, at) {
 		return at + ymxr.GetWord(file, at+clockCoreAt)
@@ -736,7 +723,10 @@ func checkVbl(asked Asked, subtunes, rate int, mixed bool) error {
 	return nil
 }
 
-// mixedRate is the Timer C callback rate shared by the subtunes.
+// mixedRate returns the rate at which Timer C calls the clock entry for
+// subtunes with different rates. If Timer C can exactly make a rate that is a
+// multiple of all of them, it is that. Otherwise it is 200 or 400 calls a
+// second, and the clock entry counts when each frame is due.
 func mixedRate(rates []int) (int, error) {
 	fastest := 0
 	for _, rate := range rates {
@@ -760,8 +750,8 @@ func mixedRate(rates []int) (int, error) {
 	return mostTicks, nil
 }
 
-// Conv is the CONV tag's text before cleaning: the converter named, or
-// Converter where it is blank.
+// Conv returns the text of the CONV tag before cleaning: that of the options,
+// or Converter if it is blank.
 func Conv(options Options) string {
 	if strings.TrimSpace(options.Converter) == "" {
 		return Converter
@@ -769,14 +759,14 @@ func Conv(options Options) string {
 	return options.Converter
 }
 
-// Tags is the tag block, 'SNDH' through 'HDNS': TITL, COMM where there is
-// a composer, CONV, '##' and two digits, the clock tag and the rate, FLAG,
-// each text ended by a zero byte, a pad to an even length, FRMS with a
-// long a subtune, '!#SN' where the caller names them with a word a
-// subtune, the name's offset from the tag's first byte, then the names
-// each ended by a zero byte, a pad to an even length, TIME with a word a
-// subtune, and HDNS. The '##' count is before FRMS, the names and
-// TIME, since a reader sizes each by it.
+// Tags returns the tags, from 'SNDH' to 'HDNS'. They are TITL, COMM if there
+// is a composer, CONV, '##' with two digits, the clock tag with the rate,
+// FLAG, FRMS with a long for each subtune, '!#SN' if the subtunes have names,
+// and TIME with a word for each subtune. '!#SN' has a word for each subtune,
+// the offset of its name from the start of the tag, and then the names. A
+// text ends with a zero byte, and FRMS, TIME and HDNS are at even addresses.
+// '##' comes before FRMS, the names and TIME, because a reader needs the
+// number of subtunes to know how long these are.
 func Tags(options Options, rate, n int, frames []int, claimed int) ([]byte, error) {
 	return tagsOf(options, rate, n, frames, claimed, nil)
 }
@@ -838,9 +828,9 @@ func tagsOf(options Options, rate, n int, frames []int, claimed int, rates []int
 	return out.Bytes(), nil
 }
 
-// seconds is the seconds that many frames last at rate frames a second,
-// rounded up and at most MaxSeconds: 0 frames, a tune that repeats, is 0
-// seconds, and a tune that plays once for under a second is 1.
+// seconds returns the length of this many frames in seconds, rounded up, and
+// at most MaxSeconds. A tune that repeats has 0 frames here, and so 0
+// seconds. A tune that plays once has at least 1.
 func seconds(frames, rate int) int {
 	s := (int64(frames) + int64(rate) - 1) / int64(rate)
 	if s > MaxSeconds {
@@ -849,14 +839,13 @@ func seconds(frames, rate int) int {
 	return int(s)
 }
 
-// Combine writes entries, tags, patched core, page area, subtune table,
-// bound tunes and workspace. Each entry branches to the corresponding core
-// entry. Bound tunes start at even addresses.
-//
-// Shared source tables follow the tunes, then the images. The transformation
-// blocks follow the images, each distinct transformation once
-// (Transformations). Patch each tune's ImageAt and BoundTransformationsAt
-// relative to that tune (doc/BINARIES.md 3.1).
+// Combine returns the complete file from its parts: the entries, the tags,
+// the core with its offsets, the page area, the subtune table, the bound
+// tunes, each at an even address, the shared sources, the images, the
+// transformation blocks, and the workspace. An entry branches to the same
+// entry of the core. The offsets of the image and the transformation block in
+// each bound tune are written here, relative to that tune (doc/BINARIES.md
+// 3.1).
 func Combine(core []byte, set Set, tags []byte, workspace int) ([]byte, error) {
 	return combine(core, set, tags, workspace, nil,
 		arrange(core, set, 0, inOrder(set), len(set.Tunes), 0), 0)
@@ -872,24 +861,24 @@ func combine(core []byte, set Set, tags []byte, workspace int, clock []byte, par
 			len(tags), 32767)
 	}
 	n := len(tunes)
-	// The page area right after the core, within reach of the lookup
-	// handlers, the core's last bytes, then the bound tunes, each on an
-	// even address (5.1), and the shared sources: a player whose ticks read
-	// a row through a displacement reaches 32,767 bytes
-	// (68k/player/switches.S, YMXR_PCREL), and an image between them
-	// would be in the way (BINARIES.md 3.1).
+	// The page area is directly after the core, within reach of the lookup
+	// handlers, which are the last part of the core. After it come the bound
+	// tunes, each at an even address (BINARIES.md 5.1), and the shared
+	// sources. The images are not between them, because ticks that read
+	// relative to the program counter only reach 32,767 bytes
+	// (68k/player/switches.S, YMXR_PCREL; BINARIES.md 3.1).
 	at := parts.end
-	// Then the images, each on a long: the reader's code appears once a
-	// set of tunes that agree on what an image fixes once (DTX abi.md 1),
-	// and every bound tune of that set reaches it.
+	// Then the images, each at a multiple of four. All tunes with the same
+	// kind of table use the same image, so the code of its reader is there
+	// once (DTX abi.md 1).
 	imageAt := make([]int, len(set.Images))
 	for i := range imageAt {
 		at = ymxr.Align(at)
 		imageAt[i] = at
 		at += len(set.Images[i])
 	}
-	// Then the transformation blocks, which frames read, each distinct
-	// transformation once (Transformations).
+	// Then the transformation blocks, which only frames read. Each different
+	// transformation is there once.
 	blockAt := make([]int, n)
 	transformations, within := Transformations(set.Blocks)
 	transformationsAt := 0
@@ -916,16 +905,16 @@ func combine(core []byte, set Set, tags []byte, workspace int, clock []byte, par
 			return nil, err
 		}
 		copy(file[header:], behind)
-		// The core's table of one subtune is in the front, and init
-		// writes its entry.
+		// The core only sees a table of one subtune. This table is in the
+		// front, and init writes its entry.
 		ymxr.PutLong(file, header+front+coreTableAt, frontTableAt-front)
 		ymxr.PutLong(file, header+front+coreWorkAt, workAt-front)
 		if parts.area > 0 {
 			ymxr.PutLong(file, header+front+CorePagesAt, parts.pages-front)
 		}
 		ymxr.PutLong(file, header+frontRoomAt, parts.room)
-		// The play entry, the file's or the clock's, branches past the
-		// front to the core's, so a call costs what it costs without one.
+		// The play entry of the file branches directly to that of the core,
+		// past the front, so a call costs the same as without one.
 		play := 8
 		if len(clock) > 0 {
 			for play = entries + clockRateAt + 2; ymxr.GetWord(file, play) != braW ||
@@ -961,8 +950,7 @@ func combine(core []byte, set Set, tags []byte, workspace int, clock []byte, par
 			ymxr.PutLong(tune, entry, (parts.tables[table]-offset)|counted)
 		}
 		if len(imageAt) > 0 {
-			// The bound tune reaches its image from its first byte, and
-			// the images are after it.
+			// the offset of the image, from the first byte of the bound tune
 			ymxr.PutLong(tune, ImageAt, imageAt[set.Image[i]]-offset)
 		}
 		if blockAt[i] > 0 {
@@ -983,29 +971,29 @@ func even(at int) int {
 	return at + (at & 1)
 }
 
-// tag writes one text tag: the name, the text, a zero byte.
+// tag writes a tag with a text: the name, the text and a zero byte.
 func tag(out *bytes.Buffer, name, said string) {
 	text(out, name)
 	text(out, said)
 	out.WriteByte(0)
 }
 
-// text writes a text one byte a character, as the tags have them.
+// text writes a text with one byte for each character, as in the tags.
 func text(out *bytes.Buffer, said string) {
 	for _, r := range said {
 		out.WriteByte(byte(r))
 	}
 }
 
-// pad writes a zero byte where the block's length is odd.
+// pad writes a zero byte if the length is odd.
 func pad(out *bytes.Buffer) {
 	if out.Len()&1 != 0 {
 		out.WriteByte(0)
 	}
 }
 
-// Clean is the printable ASCII of a text: a title comes out of a dump's
-// header, which accepts any bytes.
+// Clean returns only the printable ASCII characters of a text. A title can
+// come from the header of a dump, which can have any bytes.
 func Clean(said string) string {
 	out := make([]rune, 0, len(said))
 	for _, c := range said {
@@ -1016,8 +1004,8 @@ func Clean(said string) string {
 	return string(out)
 }
 
-// chosen is the core the switches select, and with Link that core linked
-// for the blocks the set needs (doc/LINKER.md).
+// chosen returns the core that the options select, and with Link the same
+// core with only the blocks that the set needs (doc/LINKER.md).
 func chosen(options Options, pcrel, defers, maps bool, tunes []ymxr.File) ([]byte, error) {
 	name := binaries.Named(options.Monitor, options.Lean, pcrel, defers, maps, options.Callbacks,
 		options.Buffered)

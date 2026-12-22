@@ -13,36 +13,40 @@ import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
 
 /**
- * An SNDH file from tune files (doc/BINARIES.md 3): the entry triple, the
- * tag block, the core with its two offsets patched, the subtune table,
- * each tune bound ({@link Bound}) on an even address, and the workspace,
- * two bytes more than the state needs, since init rounds its address up
- * to a long. Any SNDH host plays it, and {@link Prg} puts a program
- * around it.
+ * An SNDH file made from tune files (doc/BINARIES.md 3). Any SNDH host can
+ * play it, and {@link Prg} makes a program of it. The file has, in this
+ * order: the three entries of an SNDH file, the tags, the player core, the
+ * subtune table, the bound tunes ({@link Bound}), each at an even address,
+ * and the workspace. The workspace is two bytes larger than needed, because
+ * init rounds its address up to a multiple of four.
  *
- * <p>The core's descriptor, from the core's first byte:
+ * <p>This is the descriptor of the core, with offsets from the first byte of
+ * the core:
  *
  * <pre>
- *  offset  bytes  what it is
- *  0       12     three bra.w, to init, exit and play
- *  12      4      YMXS
- *  16      2      the descriptor's version, 1
- *  18      2      the bound tune's version the core reads
- *  20      2      YMXR_FIXED, the workspace's bytes before the state block
- *  22      2      flags: bits 0 to 5, the six switches below
- *  24      2      where the core's state byte is
- *  26      2      where the handlers begin, the reach measured from there
- *  28      4      the subtune table's offset, patched here
- *  32      4      the workspace's offset, patched here
- *  36      4      with the lookup in, the page area's offset, patched here
+ *   offset  bytes  what it is
+ *   0       12     three bra.w, to init, exit and play
+ *   12      4      YMXS
+ *   16      2      the version of the descriptor, 1
+ *   18      2      the version of the bound tunes that the core reads
+ *   20      2      YMXR_FIXED, the bytes of the workspace before the
+ *                 state block
+ *   22      2      flags: the features of the core, below
+ *   24      2      the offset of the core's state byte
+ *   26      2      the offset of the first handler, from which the reach
+ *                 is measured
+ *   28      4      the offset of the subtune table, written here
+ *   32      4      the offset of the workspace, written here
+ *   36      4      only with the lookup: the offset of the page area,
+ *                 written here
  * </pre>
  */
 final class Sndh {
 
-    /** The most the '##' tag's two digits reach. */
+    /** The highest number of subtunes, since the '##' tag has two digits. */
     static final int MAX_SUBTUNES = 99;
 
-    /** The most seconds a TIME word reaches. */
+    /** The longest length in a TIME tag, which has a word for it. */
     static final int MAX_SECONDS = 65535;
 
     static final byte[] CORE_MAGIC = {'Y', 'M', 'X', 'S'};
@@ -58,89 +62,86 @@ final class Sndh {
     static final int CORE_WORK_AT = 32;
     static final int CORE_DESCRIPTOR = 36;
 
-    /** The page area's offset in a core with the lookup in (BINARIES.md
-     *  2.2, 3.1), 0 where the file has none. */
+    /** The offset of the page area, in the descriptor of a core with the
+     *  lookup (BINARIES.md 2.2, 3.1). It is 0 if the file does not have such
+     *  an area. */
     static final int CORE_PAGES_AT = 36;
 
-    /** The page area's bytes for a list of P pages besides its tables:
-     *  256 bytes a page, and the 255 bytes over which each effect's pages
-     *  begin at its offset modulo 256 (BINARIES.md 3.1). */
+    /** The size of a page, and what the page area has more than its pages and
+     *  tables: the pages of an effect begin at a fixed offset from a multiple
+     *  of 256, for which up to 255 bytes are skipped (BINARIES.md 3.1). */
     static final int PAGE_BYTES = 256;
     static final int PAGE_SPAN = 255;
 
-    /** What a page read reaches: its displacement is a signed word from
-     *  the instruction that reads it (68k/player/lookup_ticks.S, LKEY). */
+    /** How far a tick can read a page, with a displacement of a signed word
+     *  (68k/player/lookup_ticks.S, LKEY). */
     static final int PAGE_REACH = 32767;
 
-    /** The core's flag bit 0: the player's raster monitor assembled in
+    /** Bit 0 of the flags: the core has the raster monitor
      *  (doc/performance.md). */
     static final int CORE_MONITOR = 1;
 
-    /** The core's flag bit 1: a tick neither drops the interrupt level
-     *  nor writes an end of interrupt (the player's YMXR_NEST=0 and
-     *  YMXR_AEOI=1, doc/performance.md). */
+    /** Bit 1 of the flags: a tick does not lower the interrupt level and does
+     *  not write an end of interrupt (YMXR_NEST=0 and YMXR_AEOI=1,
+     *  doc/performance.md). */
     static final int CORE_LEAN = 2;
 
-    /** The core's flag bit 2: a tick reads its row through a displacement
-     *  from the instruction that reads it (the player's YMXR_PCREL=1,
-     *  doc/performance.md), which reaches 32,767 bytes, so the file's
-     *  tunes are within that of the core (BINARIES.md 5.5). */
+    /** Bit 2 of the flags: a tick reads its row relative to the program
+     *  counter (YMXR_PCREL=1, doc/performance.md). This only reaches 32,767
+     *  bytes, so all tunes of the file must be within that distance
+     *  (BINARIES.md 5.5). */
     static final int CORE_PCREL = 4;
 
-    /** The core's flag bit 3: the deferred start assembled in (the
-     *  player's YMXR_DEFER=1, doc/performance.md), which a tune whose
-     *  effects byte sets bit 4 requires (SPEC.md 3.3). */
+    /** Bit 3 of the flags: the core has the deferred start (YMXR_DEFER=1,
+     *  doc/performance.md). A tune needs it if bit 4 of its effects used is
+     *  set (SPEC.md 3.3). */
     static final int CORE_DEFER = 8;
 
     /**
-     * core flag bit 4, transformation support (YMXR_MAP=1). Effects
-     * byte bit 5 and bit 6 require this core, which reads bound versions
-     * 7 to 11 (SPEC.md 1.10, 1.11, 3.3).
+     * Bit 4 of the flags: the core has the lookup (YMXR_MAP=1), for
+     * transformations, cuts and copy from frame. It reads bound tunes of
+     * versions 7 to 11 (SPEC.md 1.10, 1.11, 3.3).
      */
     static final int CORE_MAP = 16;
 
-    /** The core's flag bit 5: lazy claims, in a core of release 0.26.0
-     *  (doc/lazy.md). A core of a later release has bit 5 at 0, and every
-     *  core reads the claim list (doc/claims.md 4.4). */
+    /** Bit 5 of the flags, which was only set in release 0.26.0, in a core
+     *  that claims timers late (doc/lazy.md). In later releases it is 0, and
+     *  every core reads the claim list (doc/claims.md 4.4). */
     static final int CORE_LAZY = 32;
 
-    /** The core's flag bit 6: callbacks (the player's YMXR_CALLBACKS=1),
-     *  the room for a jmp after each handler's rte (BINARIES.md 2.11). */
+    /** Bit 6 of the flags: the core has callbacks (YMXR_CALLBACKS=1), with
+     *  space for a jmp after the rte of each handler (BINARIES.md 2.11). */
     static final int CORE_CALLBACKS = 64;
 
-    /** The core's flag bit 7: the ring of slots (the player's
-     *  YMXR_BUFFERED=1), filled ahead of play by the advance whose address
-     *  init returns (BINARIES.md 2.12). */
+    /** Bit 7 of the flags: the core prepares frames in a ring of slots
+     *  (YMXR_BUFFERED=1). The host calls advance for this, and init returns
+     *  its address (BINARIES.md 2.12). */
     static final int CORE_BUFFERED = 128;
 
-    /** Where a buffered core records its largest frame in bytes, a word,
-     *  in a core without the lookup; past the page area's offset, at 40,
-     *  in a core with it. */
+    /** Where a buffered core records the size of its largest frame, a word.
+     *  In a core with the lookup the offset of the page area is here, so
+     *  there it is at 40. */
     static final int CORE_FRAME_AT = 36;
 
-    /** Where a buffered core of the flags word records its largest frame. */
+    /** That place for a core with these flags. */
     static int frameAt(int flags) {
         return (flags & CORE_MAP) != 0 ? CORE_FRAME_AT + 4 : CORE_FRAME_AT;
     }
 
-    /** G of a subtune that runs an effect, in MFP cycles: the most the
-     *  play call's start moved over four frames of a VBL or Timer C host,
-     *  measured (#473, decision 12). */
+    /** The value of G for a subtune with effects: the time in MFP cycles by
+     *  which the start of play can move. It was measured over four frames
+     *  with a host on the VBL or on Timer C (#473, decision 12). */
     static final int G_EFFECTS = 102;
 
-    /** G of a subtune that runs an effect and syncs a voice, measured as
-     *  {@link #G_EFFECTS} on a tune whose handler syncs a voice. */
+    /** The value of G for a subtune with effects that also syncs a voice,
+     *  measured in the same way. */
     static final int G_SYNCS = 506;
 
     /**
-     * G of subtune {@code subtune}, from 0, of the file whose core begins
-     * at {@code core} in {@code bytes} (#473, decision 12): 0 where its
-     * bound tune starts no effect, bits 0 to 3 of byte 8 clear, since it
-     * arms no timer; {@link #G_SYNCS} where it starts one and bit 7 of
-     * byte 10 is set, a tune that syncs a voice; {@link #G_EFFECTS}
-     * otherwise. The warning of a subtune whose reads of a select the
-     * model of the ticks answers otherwise is {@link Ticked}'s (#473,
-     * decision 17).
+     * The value of G for a subtune, counted from 0, of the file whose core
+     * begins at {@code core} (#473, decision 12). It is 0 without effects,
+     * since the subtune then does not use a timer. The effects are bits 0 to
+     * 3 of byte 8 of the bound tune, and the sync is bit 7 of byte 10.
      */
     static int g(byte[] bytes, int core, int subtune) {
         int table = core + Tune.getLong(bytes, core + CORE_TABLE_AT);
@@ -151,65 +152,61 @@ final class Sndh {
         return (bytes[tune + 10] & 0x80) != 0 ? G_SYNCS : G_EFFECTS;
     }
 
-    /** S's first term, the slot's head and the frame's last instruction
-     *  (#473, decision 29): the core's {@code SB_FRAME} (equates.S). */
+    /** The part of S, the size of a slot, for the start and the end of every
+     *  slot (#473, decision 29): {@code SB_FRAME} of equates.S. */
     static final int SLOT_FRAME = 40;
 
-    /** The least S, the frame of the end of the tune: {@code SB_END}. */
+    /** The smallest S, for the frame that ends a tune: {@code SB_END}. */
     static final int SLOT_END = 42;
 
-    /** S's term where the subtune syncs a voice, the writes of a frame's
-     *  sync: {@code SB_SYNC}. */
+    /** The part of S for the writes of a sync: {@code SB_SYNC}. */
     static final int SLOT_SYNC = 78;
 
-    /** S's term where the subtune has a claim list, the call of the
-     *  register block and eight of its entries: {@code SB_CLAIMS}. */
+    /** The part of S for a claim list with eight entries: {@code SB_CLAIMS}. */
     static final int SLOT_CLAIMS = 52;
 
-    /** S's term where the subtune copies from frame on a core with the
-     *  lookup, the writes of copy from frame: {@code FX_COPY}. */
+    /** The part of S for the writes of copy from frame, on a core with the
+     *  lookup: {@code FX_COPY}. */
     static final int SLOT_COPY = 244;
 
-    /** S's term where G is other than 0, the tests of the events near a
-     *  frame's start: {@code FX_NEAR}. */
+    /** The part of S for the tests of events near the start of a frame, if G
+     *  is not 0: {@code FX_NEAR}. */
     static final int SLOT_NEAR = 48;
 
-    /** An effect's longest path on the buffered cores without the lookup
-     *  and without the deferred start, either ticks. */
+    /** The longest code of an effect in a slot, for the buffered cores
+     *  without the lookup and without the deferred start. */
     private static final int[] LONGEST = {86, 86, 86, 86, 86, 86, 86, 86,
         96, 96, 96, 96, 96, 96, 96, 96};
 
-    /** The same with the deferred start in, either ticks. */
+    /** The same with the deferred start. */
     private static final int[] LONGEST_DEFER = {86, 98, 86, 98, 86, 98, 86, 98,
         96, 104, 96, 104, 96, 104, 96, 104};
 
-    /** The same with the lookup in, ticks through the program counter. */
+    /** The same with the lookup, and ticks relative to the program counter. */
     private static final int[] LONGEST_MAP = {98, 98, 98, 98, 156, 156, 156, 156,
         108, 108, 108, 108, 166, 166, 166, 166};
 
-    /** The same with the lookup in, ticks through an absolute address. */
+    /** The same with the lookup, and ticks with an absolute address. */
     private static final int[] LONGEST_ABS_MAP = {104, 104, 104, 104, 174, 174, 174, 174,
         114, 114, 114, 114, 184, 184, 184, 184};
 
-    /** The same with the deferred start and the lookup in, ticks through
+    /** The same with the lookup and the deferred start, and ticks relative to
      *  the program counter. */
     private static final int[] LONGEST_DEFER_MAP = {98, 106, 98, 188, 156, 206, 156, 230,
         108, 116, 108, 188, 166, 216, 166, 240};
 
-    /** The same with the deferred start and the lookup in, ticks through
-     *  an absolute address. */
+    /** The same with the lookup and the deferred start, and ticks with an
+     *  absolute address. */
     private static final int[] LONGEST_ABS_DEFER_MAP = {104, 112, 104, 206, 174, 230, 174,
         254, 114, 122, 114, 206, 184, 240, 184, 264};
 
     /**
-     * An effect's longest path on the buffered core of the flags word
-     * {@code flags}, the 16 words of the core's {@code ymxr_sbe}: word i
-     * where bit 0 of i is the deferred start, bit 1 the lookup and bit 2
-     * the cut, bits 4 to 6 of the bound tune's effects byte, and bit 3 a
-     * sync of a voice, bit 7 of its byte 10. The words follow the ticks,
-     * the deferred start and the lookup of the core; the raster monitor
-     * and callbacks leave them as they are, and so do the ticks of a core
-     * without the lookup.
+     * The longest code of an effect in a slot, for a buffered core with these
+     * flags. It is the table {@code ymxr_sbe} of the core, with 16 words. The
+     * index has bit 0 for the deferred start, bit 1 for the lookup and bit 2
+     * for cuts, which are bits 4 to 6 of the effects used, and bit 3 for a
+     * sync, which is bit 7 of byte 10. The raster monitor and callbacks do
+     * not change the lengths.
      */
     static int[] longest(int flags) {
         boolean defer = (flags & CORE_DEFER) != 0;
@@ -222,16 +219,12 @@ final class Sndh {
     }
 
     /**
-     * S, the bytes of a slot of a subtune on the buffered core of the
-     * flags word {@code flags} (#473, decision 29; BINARIES.md 2.12), as
-     * the core's init computes it (buffer.S, ymxr_bslot): {@link
-     * #SLOT_FRAME}; an effect's longest path ({@link #longest}) for each
-     * effect the subtune runs, bits 0 to 3 of {@code effects}, the bound
-     * tune's byte 8; {@link #SLOT_SYNC} and {@link #SLOT_CLAIMS} where
-     * bits 7 and 5 of {@code sync}, its byte 10, are set; {@link
-     * #SLOT_COPY} where bit 7 of {@code effects} is set on a core with the
-     * lookup; {@link #SLOT_NEAR} where {@code g} is other than 0; {@link
-     * #SLOT_END} where the sum is less.
+     * S, the size of a slot of a subtune, for a buffered core with these
+     * flags (#473, decision 29; BINARIES.md 2.12). {@code effects} is byte 8
+     * of the bound tune, and {@code sync} is byte 10. It is the sum of the
+     * parts above that the subtune needs, with the longest code for each of
+     * its effects, and at least the size of the last frame. Init of the core
+     * calculates the same (buffer.S, ymxr_bslot).
      */
     static int slot(int flags, int effects, int sync, int g) {
         int i = (effects >> 4 & 7) + ((sync & 0x80) != 0 ? 8 : 0);
@@ -251,9 +244,8 @@ final class Sndh {
         return Math.max(bytes, SLOT_END);
     }
 
-    /** S of subtune {@code subtune}, from 0, of the file whose buffered
-     *  core begins at {@code core} in {@code bytes}, at the G a program
-     *  writes for it ({@link #g}). */
+    /** S of a subtune, counted from 0, of the file whose core begins at
+     *  {@code core}, with the value of G that a program uses for it. */
     static int slot(byte[] bytes, int core, int subtune) {
         int table = core + Tune.getLong(bytes, core + CORE_TABLE_AT);
         int tune = core + Tune.getLong(bytes, table + 2 + 4 * subtune);
@@ -261,8 +253,8 @@ final class Sndh {
                 bytes[tune + 10] & 0xFF, g(bytes, core, subtune));
     }
 
-    /** The largest S of the {@code subtunes} subtunes of that file, the
-     *  slot a program sizes its ring by (BINARIES.md 4.11). */
+    /** The largest S of the subtunes of a file, from which a program
+     *  calculates the size of its ring (BINARIES.md 4.11). */
     static int largestSlot(byte[] bytes, int core, int subtunes) {
         int largest = 0;
         for (int i = 0; i < subtunes; i++) {
@@ -271,66 +263,63 @@ final class Sndh {
         return largest;
     }
 
-    /** What a displacement reaches, the bytes from the core's first byte
-     *  plus its field at 26 a bound tune of a file built on the core above
-     *  ends within. */
+    /** How far from the first handler a bound tune can end, if the ticks read
+     *  relative to the program counter. */
     static final int PCREL_REACH = 32767;
 
-    /** The word of a bra.w, before its displacement. */
+    /** The first word of a bra.w. */
     static final int BRA_W = 0x6000;
 
-    /** The workspace's bytes past what the state needs: the player uses
-     *  its workspace on a long, an SNDH host loads the file on an even
-     *  address, and init rounds the workspace's address up to a long. */
+    /** The number of bytes that the workspace has more than the player needs.
+     *  The player uses it at a multiple of four, but an SNDH host only loads
+     *  the file at an even address, so init can round the address up by two.
+     */
     static final int WORK_ROUNDING = 2;
 
-    /** The CONV tag's text where the caller names no converter: the
-     *  player, and the converter that writes its tune files. */
+    /** The text of the CONV tag if the caller does not select one: the
+     *  player, and the tool that writes its tune files. */
     static final String CONVERTER = "YMXR (ym-to-ymxr)";
 
-    /** The timer each of the four effects runs, a bit a timer, A to D:
-     *  effects 0 to 3 run Timers A, D, B and C. */
+    /** The timer of each effect, 0 to 3 for A to D. Effects 0 to 3 use Timers
+     *  A, D, B and C. */
     private static final int[] TIMER_OF_EFFECT = {0, 3, 1, 2};
 
-    /** Timer C's bit in a claims byte, the third of A to D. */
+    /** The bit of Timer C in the byte of claimed timers, which has a bit for
+     *  each of A to D. */
     static final int TIMER_C = 1 << 2;
 
-    /** The clock tag's two names: Timer C, and the VBL. */
+    /** The two names of the clock tag, for Timer C and the VBL. */
     static final String TIMER_C_CLOCK = "TC";
     static final String VBL_CLOCK = "!V";
 
     /**
-     * Which ticks the file's core reads a row with (BINARIES.md 2.1).
-     * A tool writes {@code CHOSEN} unasked: it puts the core that reads
-     * a row through the program counter under a file whose tunes end
-     * within the reach (5.5), and the one that reads an absolute address
-     * under a file whose tunes end further off. {@code PCREL} reports
-     * such a file rather than putting the other core under it, and
-     * {@code ABSOLUTE} writes the core that reads an address at any
-     * length of file.
+     * How the ticks of the core read a row (BINARIES.md 2.1). With
+     * {@code CHOSEN}, a tool uses the program counter if all tunes are within
+     * reach (BINARIES.md 5.5), and an absolute address if not. With
+     * {@code PCREL}, tunes out of reach are an error. With {@code ABSOLUTE},
+     * it is always an absolute address.
      */
     enum Ticks { CHOSEN, PCREL, ABSOLUTE }
 
-    /** The clock the caller asks the tag block to name: the one the set
-     *  and the core select, the VBL, or Timer C (tools.md 12.1). */
+    /** The clock that the caller wants in the tags: the one that follows from
+     *  the tunes and the core, the VBL, or Timer C (tools.md 12.1). */
     enum Asked { CHOSEN, VBL, TIMER_C }
 
-    /** The tag block's text: the title, the composer where there is one,
-     *  and a name a subtune where the caller names them; and the core the
-     *  file uses, which {@code monitor} and {@code lean} select a switch
-     *  of and {@code ticks} the third; and with {@code link}, the core
-     *  linked for the set, its blocks the subtunes need (doc/LINKER.md);
-     *  the converter, {@link #CONVERTER} where it is null or blank; and
-     *  the claims {@code fill} writes for the implicit timers
-     *  (doc/claims.md 4.3); and with {@code callbacks}, the core with
-     *  callbacks (BINARIES.md 2.11); and with {@code buffered}, the core
-     *  with the ring of slots (BINARIES.md 2.12). */
+    /** The texts of the tags and the choice of the core. {@code composer} can
+     *  be null, and so can {@code names}, which has a name for each subtune.
+     *  If {@code converter} is null or blank, the CONV tag is
+     *  {@link #CONVERTER}. {@code monitor}, {@code lean} and {@code ticks}
+     *  select the core. With {@code link} it is linked with only the blocks
+     *  that the set needs (doc/LINKER.md), with {@code callbacks} it has
+     *  callbacks (BINARIES.md 2.11), and with {@code buffered} it has the
+     *  ring of slots (BINARIES.md 2.12). {@code fill} selects the claims for
+     *  the implicit timers (doc/claims.md 4.3). */
     record Options(String title, @Nullable String composer, @Nullable List<String> names,
             boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
             @Nullable String converter, Claims.Fill fill, boolean callbacks,
             boolean buffered) {
 
-        /** The core without the ring. */
+        /** Without the ring of slots. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
                 @Nullable String converter, Claims.Fill fill, boolean callbacks) {
@@ -338,7 +327,7 @@ final class Sndh {
                     callbacks, false);
         }
 
-        /** The core without callbacks. */
+        /** The same without callbacks. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
                 @Nullable String converter, Claims.Fill fill) {
@@ -346,7 +335,8 @@ final class Sndh {
                     false);
         }
 
-        /** Each implicit timer claimed at init. */
+        /** The same without claims for the implicit timers, so init claims
+         *  them. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
                 @Nullable String converter) {
@@ -354,33 +344,32 @@ final class Sndh {
                     Claims.Fill.NONE);
         }
 
-        /** The CONV tag's text, {@link #CONVERTER} by default. */
+        /** The same with the default text of the CONV tag. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link) {
             this(title, composer, names, monitor, lean, ticks, asked, link, null);
         }
 
-        /** The core as carried, not linked for the set. */
+        /** The same with the complete core, not linked for the set. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked) {
             this(title, composer, names, monitor, lean, ticks, asked, false);
         }
 
-        /** The two switches the tag block reads, the third chosen, and the
-         *  clock tag left to the set. */
+        /** The same with the ticks and the clock chosen by the tool. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
                 boolean monitor, boolean lean) {
             this(title, composer, names, monitor, lean, Ticks.CHOSEN, Asked.CHOSEN);
         }
 
-        /** The same, with the ticks named. */
+        /** The same with these ticks. */
         Options(String title, @Nullable String composer, @Nullable List<String> names,
                 boolean monitor, boolean lean, Ticks ticks) {
             this(title, composer, names, monitor, lean, ticks, Asked.CHOSEN);
         }
 
-        /** The CONV tag's text before cleaning: the converter named, or
-         *  {@link #CONVERTER} where it is null or blank. */
+        /** The text of the CONV tag before cleaning: that of the options, or
+         *  {@link #CONVERTER} if it is null or blank. */
         String conv() {
             String named = converter();
             return named == null || named.isBlank() ? CONVERTER : named;
@@ -391,20 +380,14 @@ final class Sndh {
     }
 
     /**
-     * Builds an SNDH file from tune files in subtune order. Options
-     * select raster monitoring, lean ticks and source addressing. Any
-     * subtune with deferred starts enables that support; any subtune
-     * using a transformation enables lookups.
-     *
-     * @throws IllegalArgumentException for unreadable tune files,
-     * incompatible core versions, clock conflicts or too many
-     * subtunes for the '##' tag
+     * An SNDH file with these tune files as its subtunes, in this order. The
+     * core has the deferred start or the lookup if a subtune needs it.
      */
     static byte[] of(List<byte[]> tuneFiles, Options options) {
         return build(null, tuneFiles, options);
     }
 
-    /** The same, around the core named. */
+    /** The same with this core. */
     static byte[] of(byte[] core, List<byte[]> tuneFiles, Options options) {
         return build(core, tuneFiles, options);
     }
@@ -464,9 +447,9 @@ final class Sndh {
                         + " for playback and a subtune claims it for an effect");
             }
         }
-        // The tunes are bound as a set, so those that agree on what an
-        // image fixes once share one and the reader's code appears once for
-        // them (DTX abi.md 1, doc/BINARIES.md 2).
+        // The tunes are bound as a set, so tunes with the same kind of table
+        // share one image, and the code of its reader is in the file once
+        // (DTX abi.md 1, doc/BINARIES.md 2).
         Bound.Set set = Bound.of(tuneFiles, lists);
         int state = 0;
         for (byte[] b : set.tunes()) {
@@ -474,23 +457,21 @@ final class Sndh {
         }
         int rate = mixed ? mixedRate(rates) : rates[0];
         byte[] tags = tags(options, rate, n, frames, claimed, mixed ? rates : null);
-        // Which core is under the tunes: the one the caller named, or
-        // the one the switches select, which reads a row through the
-        // program counter unless the file's tunes end past the reach
-        // (BINARIES.md 5.5).
+        // The core is that of the caller, or the one that the options select.
+        // The latter reads relative to the program counter, unless a tune is
+        // out of reach (BINARIES.md 5.5).
         boolean pcrel = options.ticks() != Ticks.ABSOLUTE;
         byte[] core = named;
         if (core != null && options.ticks() == Ticks.CHOSEN) {
-            // the caller chose by handing a core over: its flags word says
-            // which ticks it has
+            // with a core of the caller, its flags tell which ticks it has
             pcrel = (Tune.getWord(core, CORE_FLAGS_AT) & CORE_PCREL) != 0;
         }
         if (core == null) {
             core = chosen(options, pcrel, defers, maps, read);
         }
-        // A front writes the period of the subtune into the one reader of
-        // its variant and unit, so a set of several periods has fewer
-        // readers.
+        // A front writes the period of the subtune into the reader. Tunes
+        // with different periods can then share one reader for each variant
+        // and unit.
         Bound.Set one = Front.oneReader(set, tuneFiles);
         Front.Arrangement parts = place(core, set, one);
         if (pcrel && parts.after(core) > PCREL_REACH) {
@@ -520,10 +501,9 @@ final class Sndh {
                     + " bit 7 set");
         }
         if (pcrel) {
-            // A tick of this core reads its row through a displacement
-            // from the instruction that reads it, which reaches
-            // PCREL_REACH bytes, so every row of every subtune is
-            // within that of the handlers (BINARIES.md 5.5).
+            // This core reads the rows of a source relative to the program
+            // counter, so every source must end within reach of the handlers
+            // (BINARIES.md 5.5).
             int last = parts.after(core);
             int handlers = Tune.getWord(core, CORE_HANDLERS_AT);
             if (last > PCREL_REACH && handlers == 0) {
@@ -546,34 +526,34 @@ final class Sndh {
         return combine(core, set, tags, workspace, clock, parts);
     }
 
-    /** The arrangement of a set whose subtunes stay where the file has them,
-     *  behind the front where one reader serves several of its images. */
+    /** The layout of a set in which the subtunes stay where the file has
+     *  them. A front is only used if with it the set needs fewer readers. */
     private static Front.Arrangement place(byte[] core, Bound.Set set, Bound.Set one) {
         return one.images().size() < set.images().size()
                 ? Front.arranged(core, one, Binaries.carried(Binaries.FRONT.name()).length)
                 : Front.arranged(core, set, 0);
     }
 
-    /** The message of a call with {@code -buffered} and {@code -lean}. */
+    /** The message for {@code -buffered} together with {@code -lean}. */
     static final String BUFFERED_LEAN = "-buffered is built without the lean"
             + " ticks: -lean names another core";
 
-    /** Whether the tune needs the core with the deferred start. */
+    /** Whether the tune needs a core with the deferred start. */
     static boolean defers(TuneFile tune) {
         return (tune.effects() & Columns.DEFERS) != 0;
     }
 
-    /** Whether the tune needs the core with the lookup, which reads cuts
-     *  and copy from frame too. */
+    /** Whether the tune needs a core with the lookup, which is also for cuts
+     *  and copy from frame. */
     static boolean maps(TuneFile tune) {
         return (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
     }
 
-    /** Whether the page area of the set fits the reach of a page read.
+    /** Checks that the page area of the set fits within the reach of a page
+     *  read.
      *
-     *  @throws IllegalArgumentException where a subtune's fallback pages
-     *      end past it
-     */
+     *  @throws IllegalArgumentException if it does not fit, even with only
+     *      the fallback pages */
     static void checkArea(byte[] core, Bound.Set set) {
         if (area(core, set) < 0) {
             int handlers = Tune.getWord(core, CORE_HANDLERS_AT);
@@ -611,9 +591,10 @@ final class Sndh {
         }
     }
 
-    /** A common Timer C callback rate. Use an exact multiple of each
-     *  subtune's rate where the timer can generate it, or count each
-     *  subtune's phase against 200 or 400 callbacks a second. */
+    /** The rate at which Timer C calls the clock entry for subtunes with
+     *  different rates. If Timer C can exactly make a rate that is a multiple
+     *  of all of them, it is that. Otherwise it is 200 or 400 calls a second,
+     *  and the clock entry counts when each frame is due. */
     private static int mixedRate(int[] rates) {
         int fastest = Arrays.stream(rates).max().orElseThrow();
         if (fastest > Prg.MOST_TICKS) {
@@ -630,8 +611,9 @@ final class Sndh {
         return fastest <= Prg.OS_CLOCK.ticks() ? Prg.OS_CLOCK.ticks() : Prg.MOST_TICKS;
     }
 
-    /** The core the switches select, linked for the blocks the set needs
-     *  unless the caller selects the carried core (doc/LINKER.md). */
+    /** The core that the options select, linked with only the blocks that the
+     *  set needs, unless the caller wants the complete one (doc/LINKER.md).
+     */
     static byte[] chosen(Options options, boolean pcrel, boolean defers, boolean maps,
                                  List<TuneFile> tunes) {
         Binaries.Binary binary = Binaries.binary(options.monitor(), options.lean(), pcrel,
@@ -644,11 +626,10 @@ final class Sndh {
     }
 
     /**
-     * The page area's bytes (BINARIES.md 3.1, 5.6): for a core with the
-     * lookup in, the largest area a subtune's list needs within the reach
-     * of the core's first handler, from the area's offset right after the
-     * core ({@link Bound#area}); -1 where a list's fallback pages do not
-     * fit, and 0 for a core without the lookup.
+     * The size of the page area: the largest that a subtune needs, as far as
+     * it fits within reach of the first handler ({@link Bound#area};
+     * BINARIES.md 3.1, 5.6). It is 0 for a core without the lookup, and -1 if
+     * not even the fallback pages of a subtune fit.
      */
     static int area(byte[] core, Bound.Set set) {
         if (core.length < CORE_PAGES_AT + 4
@@ -669,34 +650,33 @@ final class Sndh {
         return most;
     }
 
-    /** The bytes past the page area's offset that the core's first handler
-     *  reaches (BINARIES.md 5.6). */
+    /** How many bytes of the page area are within reach of the first handler
+     *  of the core (BINARIES.md 5.6). */
     static int reach(byte[] core) {
         return PAGE_REACH - (even(core.length) - Tune.getWord(core, CORE_HANDLERS_AT));
     }
 
-    /** The fallback pages of an effect, two a bank of handlers (BINARIES.md
-     *  5.6). */
+    /** The number of fallback pages for an effect: two for each bank of
+     *  handlers (BINARIES.md 5.6). */
     static int fallback(byte[] core) {
         return (Tune.getWord(core, CORE_FLAGS_AT) & CORE_DEFER) != 0 ? 4 : 2;
     }
 
     /**
-     * The end of the bound tunes and their sources relative to the first
-     * handler, at the core's field 26 (BINARIES.md 2.1, 3.1). Program-counter
-     * displacements are measured from there. Cores without the lookup or
-     * the ring have field 26 set to 0, so their reach is measured from the
-     * core's first byte.
+     * The end of the bound tunes with their sources, as the distance from the
+     * first handler, which is the field at 26 of the core (BINARIES.md 2.1,
+     * 3.1). The program counter of a tick is there or further on. In a core
+     * without the lookup and without the ring this field is 0, and the
+     * distance is from the first byte of the core.
      */
     static int tunesEnd(byte[] core, Bound.Set set, byte[] tags) {
         return Front.arranged(core, set, 0).after(core);
     }
 
-    /** The version a set of these tune files binds at, and the version of
-     *  a multi file of them: 11 where one of them is version 11, 10 where
-     *  one is version 10 and none 11, and 9 otherwise, a tune file of
-     *  version 12 to 15 counted at the version it binds at (tools.md
-     *  11.1). */
+    /** The version of these tune files as a set, which is also that of a
+     *  multi file: 11 if a tune has cuts, otherwise 10 if a tune has
+     *  transformations, and otherwise 9. For a tune of version 12 or higher,
+     *  the effects used tell this (tools.md 11.1). */
     static int binds(List<byte[]> tuneFiles) {
         int most = Tune.UNMAPPED;
         for (byte[] tune : tuneFiles) {
@@ -716,13 +696,13 @@ final class Sndh {
     }
 
     /**
-     * Checks the core descriptor, supported bound version and required
-     * switches. Descriptor flags determine capabilities, independently
-     * of the filename.
+     * Checks the descriptor of a core, that it can read tunes of this
+     * version, and that it has the features that the caller selects. The
+     * flags in the core tell what it has, and not the name of the file.
      *
-     * @throws IllegalArgumentException for an invalid descriptor,
-     * unsupported bound version or missing raster, lean-tick,
-     * deferred-start or lookup support requested by the arguments
+     * @throws IllegalArgumentException for a wrong descriptor, a version that
+     *     the core cannot read, or a missing feature: raster monitor, lean
+     *     ticks, deferred start or lookup
      */
     static void checkCore(byte[] core, boolean monitor, boolean lean, int binds) {
         checkCore(core, monitor, lean, false, binds);
@@ -779,7 +759,7 @@ final class Sndh {
         }
     }
 
-    /** The timers a tune's effects claim, a bit a timer, A to D. */
+    /** The timers of a tune with these effects, a bit for each of A to D. */
     static int claims(int effects) {
         int claimed = 0;
         for (int i = 0; i < TIMER_OF_EFFECT.length; i++) {
@@ -790,8 +770,8 @@ final class Sndh {
         return claimed;
     }
 
-    /** The FLAG tag's text: '~', a letter for each timer claimed, a to d,
-     *  and y for the YM2149. */
+    /** The text of the FLAG tag: '~', a letter a to d for each timer, and y
+     *  for the YM2149. */
     static String flag(int claimed) {
         StringBuilder text = new StringBuilder("~");
         for (int timer = 0; timer < 4; timer++) {
@@ -802,14 +782,12 @@ final class Sndh {
         return text.append('y').toString();
     }
 
-    /** The clock tag: '!V' and the rate, the VBL, where the claims byte
-     *  has Timer C, since the player's handler then has that timer, or
-     *  where the VBL is asked for; 'TC' and the rate, Timer C,
-     *  otherwise. A host calls play from that clock (BINARIES.md 5.4).
+    /** The clock tag, which tells the host when to call play (BINARIES.md
+     *  5.4). It is Timer C, 'TC' and the rate, unless the tunes use Timer C
+     *  or the caller selects the VBL. Then it is the VBL, '!V' and the rate.
      *
-     *  @throws IllegalArgumentException where Timer C is asked for and
-     *      the claims byte has it
-     */
+     *  @throws IllegalArgumentException if the caller selects Timer C and the
+     *      tunes use it */
     static String clock(int claimed, int rate, Asked asked) {
         if ((claimed & TIMER_C) != 0) {
             if (asked == Asked.TIMER_C) {
@@ -822,14 +800,15 @@ final class Sndh {
     }
 
     /**
-     * The tag block, 'SNDH' through 'HDNS': TITL, COMM where there is a
-     * composer, CONV, '##' and two digits, the clock tag and the rate,
-     * FLAG, each text ended by a zero byte, a pad to an even length, FRMS
-     * with a long a subtune, '!#SN' where the caller names them with a
-     * word a subtune, the name's offset from the tag's first byte, then
-     * the names each ended by a zero byte, a pad to an even length, TIME
-     * with a word a subtune, and HDNS. The '##' count is before FRMS,
-     * the names and TIME, since a reader sizes each by it.
+     * The tags, from 'SNDH' to 'HDNS'. They are TITL, COMM if there is a
+     * composer, CONV, '##' with two digits, the clock tag with the rate,
+     * FLAG, FRMS with a long for each subtune, '!#SN' if the subtunes have
+     * names, and TIME with a word for each subtune. '!#SN' has a word for
+     * each subtune, the offset of its name from the start of the tag, and
+     * then the names. A text ends with a zero byte, and FRMS, TIME and HDNS
+     * are at even addresses. '##' comes before FRMS, the names and TIME,
+     * because a reader needs the number of subtunes to know how long these
+     * are.
      */
     static byte[] tags(Options options, int rate, int n, int[] frames, int claimed) {
         return tags(options, rate, n, frames, claimed, null);
@@ -890,21 +869,20 @@ final class Sndh {
     }
 
     /**
-     * The seconds {@code frames} frames last at {@code rate} frames a
-     * second, rounded up and at most {@link #MAX_SECONDS}: 0 frames, a
-     * tune that repeats, is 0 seconds, and a tune that plays once for
-     * under a second is 1.
+     * The length of this many frames in seconds, rounded up, and at most
+     * {@link #MAX_SECONDS}. A tune that repeats has 0 frames here, and so 0
+     * seconds. A tune that plays once has at least 1.
      */
     static int seconds(int frames, int rate) {
         return (int) Math.min(((long) frames + rate - 1) / rate, MAX_SECONDS);
     }
 
     /**
-     * The file: the entry triple, the tag block padded even, the core with
-     * its offsets patched, the subtune table, the bound tunes each on an
-     * even address, and {@code workspace} zero bytes. Each entry is a
-     * bra.w to the same entry of the core's triple, so all three
-     * displacements are the header's bytes less 2.
+     * The complete file from its parts: the entries, the tags, the core with
+     * its offsets, the subtune table, the bound tunes, each at an even
+     * address, and a workspace of zeros. An entry is a bra.w to the same
+     * entry of the core, so all three have the same displacement, the size of
+     * the header minus 2.
      */
     static byte[] combine(byte[] core, List<byte[]> tunes, byte[] tags, int workspace) {
         return combine(core, new Bound.Set(List.of(), List.of(), tunes,
@@ -913,12 +891,12 @@ final class Sndh {
     }
 
     /**
-     * Combines a set with shared images: the page area follows the core,
-     * bound tunes follow the subtune table, then shared source tables,
-     * images and transformation blocks, each distinct transformation once.
-     * Patch each tune's offsets relative to that tune.
-     * A tune without a shared image is packaged separately with its
-     * image and block.
+     * The same for a set with shared images: after the core comes the page
+     * area, and after the bound tunes come the shared sources, the images and
+     * the transformation blocks. The offsets of the image and the
+     * transformation block in each bound tune are written here, relative to
+     * that tune. A tune without a shared image has its image and
+     * transformation block in its bound tune.
      */
     static byte[] combine(byte[] core, Bound.Set set, byte[] tags, int workspace) {
         return combine(core, set, tags, workspace, new byte[0],
@@ -935,24 +913,24 @@ final class Sndh {
                     + " bytes, and a bra.w reaches " + Short.MAX_VALUE);
         }
         int n = tunes.size();
-        // The page area right after the core, within reach of the lookup
-        // handlers, the core's last bytes, then the bound tunes, each on an
-        // even address (5.1), and the shared sources: a player whose ticks
-        // read a row through a displacement reaches 32,767 bytes
-        // (68k/player/switches.S, YMXR_PCREL), and an image between them
-        // would be in the way (BINARIES.md 3.1).
+        // The page area is directly after the core, within reach of the
+        // lookup handlers, which are the last part of the core. After it come
+        // the bound tunes, each at an even address (BINARIES.md 5.1), and the
+        // shared sources. The images are not between them, because ticks that
+        // read relative to the program counter only reach 32,767 bytes
+        // (68k/player/switches.S, YMXR_PCREL; BINARIES.md 3.1).
         int at = parts.end();
-        // Then the images, each on a long: the reader's code appears once a
-        // set of tunes that agree on what an image fixes once (DTX abi.md
-        // 1), and every bound tune of that set reaches it.
+        // Then the images, each at a multiple of four. All tunes with the
+        // same kind of table use the same image, so the code of its reader is
+        // there once (DTX abi.md 1).
         int[] imageAt = new int[set.images().size()];
         for (int i = 0; i < imageAt.length; i++) {
             at = Tune.align(at);
             imageAt[i] = at;
             at += set.images().get(i).length;
         }
-        // Then the transformation blocks, which frames read, each distinct
-        // transformation once (Bound.transformations).
+        // Then the transformation blocks, which only frames read. Each
+        // different transformation is there once.
         int[] blockAt = new int[n];
         Bound.Transformations transformations = Bound.transformations(set.blocks());
         int transformationsAt = 0;
@@ -977,17 +955,16 @@ final class Sndh {
         if (front > 0) {
             byte[] behind = Front.with(core);
             System.arraycopy(behind, 0, file, header, behind.length);
-            // The core's table of one subtune is in the front, and init
-            // writes its entry.
+            // The core only sees a table of one subtune. This table is in the
+            // front, and init writes its entry.
             Tune.putLong(file, header + front + CORE_TABLE_AT, Front.TABLE_AT - front);
             Tune.putLong(file, header + front + CORE_WORK_AT, workAt - front);
             if (parts.area() > 0) {
                 Tune.putLong(file, header + front + CORE_PAGES_AT, parts.pages() - front);
             }
             Tune.putLong(file, header + Front.ROOM_AT, parts.room());
-            // The play entry, the file's or the clock's, branches past the
-            // front to the core's, so a call costs what it costs without
-            // one.
+            // The play entry of the file branches directly to that of the
+            // core, past the front, so a call costs the same as without one.
             int play = 8;
             if (clock.length > 0) {
                 play = entries + CLOCK_RATE_AT + 2;
@@ -1030,8 +1007,8 @@ final class Sndh {
                 entry += 4;
             }
             if (imageAt.length > 0) {
-                // The bound tune reaches its image from its first byte,
-                // and the images are after it.
+                // the offset of the image, from the first byte of the bound
+                // tune
                 Tune.putLong(file, tune + Bound.IMAGE_AT, imageAt[set.image()[i]] - offset);
             }
             if (blockAt[i] > 0) {
@@ -1050,7 +1027,7 @@ final class Sndh {
         return at + (at & 1);
     }
 
-    /** One text tag: the name, the text, a zero byte. */
+    /** Writes a tag with a text: the name, the text and a zero byte. */
     private static void tag(ByteArrayOutputStream out, String name, String text) {
         text(out, name);
         text(out, text);
@@ -1061,15 +1038,15 @@ final class Sndh {
         out.writeBytes(text.getBytes(StandardCharsets.ISO_8859_1));
     }
 
-    /** A zero byte where the block's length is odd. */
+    /** Writes a zero byte if the length is odd. */
     private static void pad(ByteArrayOutputStream out) {
         if ((out.size() & 1) != 0) {
             out.write(0);
         }
     }
 
-    /** The printable ASCII of a text: a title comes out of a dump's
-     *  header, which accepts any bytes. */
+    /** Only the printable ASCII characters of a text. A title can come from
+     *  the header of a dump, which can have any bytes. */
     static String clean(String text) {
         StringBuilder out = new StringBuilder();
         for (char c : text.toCharArray()) {
@@ -1080,37 +1057,37 @@ final class Sndh {
         return out.toString();
     }
 
-    /** The core selection flags of the three tools that write SNDH files.
-     *  {@code -link} is accepted as the default for existing calls. */
+    /** The flags for the choice of the core, in the three tools that write
+     *  SNDH files. {@code -link} is the default, and is only accepted for
+     *  scripts that still use it. */
     static final String[] LINKS = {"-carried", "-link"};
 
-    /** The flags that fill in the claims of the implicit timers
-     *  (doc/claims.md 4.3), which the two SNDH writers and the two program
-     *  writers read: {@code -lazy}, and {@code -restoreG}, G a whole number
-     *  of frames or absent. */
+    /** The flags for the claims of the implicit timers (doc/claims.md 4.3),
+     *  in the tools that write SNDH files and programs: {@code -lazy}, and
+     *  {@code -restoreG} with an optional number of frames. */
     static final String[] FILLS = {"-lazy", "-restore"};
 
-    /** The flag of the restores, before its G. */
+    /** The flag for restores, without its number. */
     private static final String RESTORE = "-restore";
 
-    /** Whether {@code flag} is {@code -restoreG}, which the flags that
-     *  begin with {@code -r} leave to this class. */
+    /** Whether this is {@code -restoreG}, and not another flag that begins
+     *  with {@code -r}. */
     static boolean restores(String flag) {
         return flag.startsWith(RESTORE);
     }
 
-    /** The flag of the rasters of the ticks: the core with the raster
-     *  monitor in. */
+    /** The flag for a core with the raster monitor. */
     static final String RASTER = "-raster";
 
-    /** Whether {@code flag} is {@code -rROWS}: a flag that begins with
-     *  {@code -r}, other than {@code -restoreG} and {@link #RASTER}. */
+    /** Whether this is {@code -rROWS}, and not {@code -restoreG} or
+     *  {@link #RASTER}. */
     static boolean countsRows(String flag) {
         return flag.startsWith("-r") && !restores(flag) && !flag.equals(RASTER);
     }
 
-    /** The fill the flags name: {@code -lazy}, and {@code -restoreG} with
-     *  its gap, {@link Claims.Fill#GAP} frames where G is absent. */
+    /** The claims that the flags select: {@code -lazy}, and
+     *  {@code -restoreG}, with {@link Claims.Fill#GAP} frames if there is no
+     *  number. */
     static Claims.Fill fill(Tool tool, List<String> flags) {
         boolean lazy = false;
         int gap = -1;
@@ -1131,8 +1108,8 @@ final class Sndh {
         return new Claims.Fill(lazy, gap);
     }
 
-    /** The tune with the claim list {@code fill} writes for its implicit
-     *  timers (doc/claims.md 4.3). */
+    /** The tune with claims added for its implicit timers, as {@code fill}
+     *  selects them (doc/claims.md 4.3). */
     static TuneFile filled(TuneFile tune, Claims.Fill fill) {
         return fill.any() ? tune.withClaims(Claims.fill(tune.claims(), tune.table(),
                 tune.effects(), fill)) : tune;
@@ -1146,27 +1123,27 @@ final class Sndh {
     }
 
     /**
-     * {@code ymxr-sndh}: a tune file or a multi file (doc/BINARIES.md 0)
-     * on standard input, an SNDH file on standard output. A multi file's
-     * tunes are subtunes 1 up in its order, each named by the name the
-     * multi file records for it. The title is the first tune's name unless
-     * {@code -tTITLE} names another, and the CONV tag's text is
-     * {@link #CONVERTER} unless {@code -wWRITER} names another.
-     * {@code -lean} puts the core whose ticks neither drop the interrupt
-     * level nor write an end of interrupt under the tunes,
-     * {@code -raster} puts the core with the raster monitor in there, for
-     * reading a run, and {@code -pcrel} the core whose ticks read a row
-     * through the program counter (BINARIES.md 5.5). The three are one
-     * switch each, and any two together select the core that is both, so
-     * {@code -raster -lean} marks the ticks of a lean run. The core is linked
-     * for the subtunes by default (doc/LINKER.md). {@code -carried} writes
-     * the full core selected by the switches. {@code -lazy} claims each
-     * implicit timer at the first row that runs its effect, and
-     * {@code -restoreG} restores it at each Stop followed by G frames or
-     * more before its effect runs again, 50 where G is absent; the player
-     * restores the host's settings of each such timer at stop
-     * (doc/claims.md 4.3). {@code -host} writes a host player in place of
-     * the SNDH file ({@link Host}).
+     * {@code ymxr-sndh}: reads a tune file or a multi file (doc/BINARIES.md
+     * 0) from standard input and writes an SNDH file to standard output. The
+     * tunes of a multi file become subtunes 1 and up, with the names in that
+     * file.
+     *
+     * <p>The title is the name of the first tune, or that of {@code -tTITLE}.
+     * The CONV tag is {@link #CONVERTER}, or the text of {@code -wWRITER}.
+     *
+     * <p>These flags select the core, and can be combined: {@code -lean} for
+     * lean ticks, which do not lower the interrupt level and do not write an
+     * end of interrupt, {@code -raster} for the raster monitor, and
+     * {@code -pcrel} for ticks that read relative to the program counter
+     * (BINARIES.md 5.5). By default the core is linked with only the blocks
+     * that the subtunes need (doc/LINKER.md), and with {@code -carried} it is
+     * complete.
+     *
+     * <p>{@code -lazy} claims each implicit timer just before the first row
+     * that uses it, and {@code -restoreG} restores it after a Stop if the
+     * effect is then idle for at least G frames, or 50 without a number
+     * (doc/claims.md 4.3). {@code -host} writes a host player instead of an
+     * SNDH file ({@link Host}).
      */
     public static void main(String[] args) {
         Help.of("ymxr-sndh", args);
@@ -1193,17 +1170,16 @@ final class Sndh {
         Out.write(tool, sndh);
     }
 
-    /** The flags of {@code ymxr-sndh}, which {@code ymxr-prg} reads of a
-     *  tune file or a multi file: the tags they name, null where they name
-     *  none, the core's switches, the clock asked for, the claims filled
-     *  in, the core with callbacks and the core with the ring. */
+    /** The flags of {@code ymxr-sndh}, which {@code ymxr-prg} also has for a
+     *  tune file or a multi file: the texts of the tags, or null, the choice
+     *  of the core, the clock, and the claims for the implicit timers. */
     record Call(@Nullable String title, @Nullable String composer, @Nullable String writer,
                 boolean monitor, boolean lean, Ticks ticks, Asked asked, boolean link,
                 Claims.Fill fill, boolean callbacks, boolean buffered) {
     }
 
-    /** The flags of {@code ymxr-sndh} in {@code flags}, which the caller
-     *  has read against the flags of its tool. */
+    /** Reads the flags of {@code ymxr-sndh}. The caller has already checked
+     *  that its tool has them. */
     static Call call(Tool tool, List<String> flags) {
         @Nullable String title = null;
         @Nullable String composer = null;
@@ -1222,7 +1198,7 @@ final class Sndh {
             } else if (flag.equals("-lean")) {
                 lean = true;
             } else if (flag.equals("-lazy") || restores(flag)) {
-                // the claims filled in, read by fill above
+                // the claims, already read by fill
                 continue;
             } else if (flag.equals("-pcrel")) {
                 ticks = Ticks.PCREL;
@@ -1233,7 +1209,7 @@ final class Sndh {
             } else if (flag.equals("-callbacks")) {
                 callbacks = true;
             } else if (flag.equals("-buffered") || flag.startsWith("-fill")) {
-                // -fill, a flag of ymxr-prg, fills a ring of a buffered core
+                // -fill of ymxr-prg fills a ring, so it needs a buffered core
                 buffered = true;
             } else if (flag.startsWith("-copies") || flag.startsWith("-cap")
                     || flag.startsWith(Ymxs.Packing.PERIOD)) {
@@ -1241,8 +1217,8 @@ final class Sndh {
                         + "; a tune file is packed already");
             } else if (flag.equals("-vbl") || flag.equals("-tc") || flag.equals("-pal")
                     || flag.startsWith("-r")) {
-                // the clock asked for, read by Ymxs.asked above, and the
-                // flags of ymxr-prg, which that tool reads
+                // the clock, already read by Ymxs.asked, and the flags that
+                // only ymxr-prg has, which it reads itself
                 continue;
             } else if (flag.startsWith("-t")) {
                 title = flag.substring(2);
@@ -1256,20 +1232,18 @@ final class Sndh {
                 callbacks, buffered);
     }
 
-    /** The subtunes of the files read, each with its name. */
+    /** The subtunes of the input files, each with its name. */
     record Tunes(List<byte[]> tunes, List<String> names) {
     }
 
-    /** Whether {@code file} is a tune file or a multi file, which
-     *  {@code ymxr-sndh} reads, by its first four bytes. */
+    /** Whether this is a tune file or a multi file, from its first bytes. */
     static boolean tunes(byte[] file) {
         return Multi.is(file) || file.length >= 4
                 && new String(file, 0, 4, StandardCharsets.ISO_8859_1).equals("YMXR");
     }
 
-    /** The subtunes of a file on standard input: a tune file, one subtune
-     *  without a name, or a multi file, its tunes and the names it
-     *  records. */
+    /** The subtunes of the file on standard input: that of a tune file,
+     *  without a name, or those of a multi file, with their names. */
     static Tunes tunes(Tool tool, byte[] file) {
         if (!Multi.is(file)) {
             return new Tunes(List.of(file), List.of(""));
@@ -1282,11 +1256,11 @@ final class Sndh {
         }
     }
 
-    /** The subtunes of the files named, in order: a tune file one, named by
-     *  the name it records, else by the stem of its file name, as
-     *  {@code ymxr-multi} names it, and a multi file its tunes and the
-     *  names it records. A file that fails to read exits 2; a multi file
-     *  the reader rejects exits 1, the file's name before the message. */
+    /** The subtunes of these files, in order. The name of a tune file is the
+     *  one in it, or else the name of the file without its extension, as in
+     *  {@code ymxr-multi}. A multi file has the names of its tunes. If a file
+     *  cannot be read the exit code is 2, and for a multi file with an error
+     *  it is 1, with the name of the file before the message. */
     static Tunes tunes(Tool tool, List<String> files) {
         List<byte[]> tunes = new ArrayList<>();
         List<String> names = new ArrayList<>();
@@ -1315,10 +1289,9 @@ final class Sndh {
         return new Tunes(tunes, names);
     }
 
-    /** The SNDH file of the subtunes read, as the flags of
-     *  {@code ymxr-sndh} ask for it, and its report. The title is the
-     *  first subtune's name unless {@code -t} names one, and the subtunes
-     *  are named where there are several. */
+    /** The SNDH file for these subtunes and flags, with a report. The title
+     *  is that of {@code -t}, or else the name of the first subtune. The
+     *  subtunes only get names if there are several. */
     static byte[] linked(Tool tool, Call call, Tunes read, Report report) {
         List<byte[]> tunes = read.tunes();
         List<String> names = read.names();
@@ -1340,9 +1313,8 @@ final class Sndh {
         return sndh;
     }
 
-    /** What the file was made of: the core that went under the tunes,
-     *  read back off the file's flags word, the tags written, each
-     *  subtune's bound tune, and the workspace under them. */
+    /** Reports what is in the file: the core, as its flags tell it, the tags,
+     *  the bound tune of each subtune, and the workspace. */
     private static void made(Report report, Options options, List<String> names,
                              List<byte[]> tunes, byte[] sndh) {
         if (!report.says()) {
@@ -1455,8 +1427,8 @@ final class Sndh {
         for (int i = 0; i < tunes.size(); i++) {
             int bytes = set.tuneBytes(i);
             bound += bytes;
-            // A subtune is called by the name the multi file records for
-            // it; a tune file records none, and one tune is one subtune.
+            // The name of a subtune is the one in the multi file. A single
+            // tune file does not have one here.
             report.row(names.get(i).isBlank() ? "the tune" : names.get(i),
                     Report.count(tunes.get(i).length, "byte", "bytes") + " bound to " + bytes
                     + ", its table in image " + (set.image()[i] + 1)
@@ -1468,10 +1440,9 @@ final class Sndh {
         report.say("the images: " + Report.count(set.images().size(), "image", "images")
                 + " of " + Report.count(images, "byte", "bytes")
                 + ", DTX's reader once a set of tunes that share one");
-        // What an image fixes once splits a set into more than one,
-        // and only a flag moves the unit, -k on one dump and not another:
-        // a tune whose row count or repeat row is odd is padded to the
-        // unit named (SPEC.md 6, rule 6; tools.md, experiments.md).
+        // A set has more than one image if its tables are not of the same
+        // kind. This happens if the tune files were packed with different
+        // units, with -k (SPEC.md 6, rule 6; tools.md, experiments.md).
         for (int i = 0; i < set.images().size(); i++) {
             int of = 0;
             for (int which : set.image()) {
