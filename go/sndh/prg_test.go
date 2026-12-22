@@ -10,7 +10,7 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// tuneOf is a tune file of the conformance kit, at the rate named.
+// tuneOf returns a tune file of the conformance kit with this rate.
 func tuneOf(t *testing.T, name string, rate int) []byte {
 	t.Helper()
 	file, err := os.ReadFile("../../doc/conformance/tunes/" + name + ".ymxr")
@@ -21,8 +21,8 @@ func tuneOf(t *testing.T, name string, rate int) []byte {
 	return file
 }
 
-// sndhOf is the SNDH file around the tune files, the clock tag the one
-// asked for.
+// sndhOf returns the SNDH file with these tune files and the clock tag that
+// asked selects.
 func sndhOf(t *testing.T, asked sndh.Asked, tunes ...[]byte) []byte {
 	t.Helper()
 	file, err := sndh.Of(tunes, sndh.Options{Title: "Clock", Asked: asked})
@@ -32,13 +32,14 @@ func sndhOf(t *testing.T, asked sndh.Asked, tunes ...[]byte) []byte {
 	return file
 }
 
-// stubFlags is the stub's flags word in a program.
+// stubFlags returns the flags of the stub in a program.
 func stubFlags(prg []byte) int {
 	return ymxr.GetWord(prg, sndh.Header+sndh.StubFlagsAt)
 }
 
-// -pal on a file that leaves the stub Timer C (BINARIES.md 4.3): bit 2 of
-// the flags word set, and every other byte of the program as without it.
+// With -pal and a file that leaves Timer C to the stub (BINARIES.md 4.3), bit
+// 2 of the flags must be set, and every other byte of the program must be the
+// same as without it.
 func TestTheClockLeftToTheDisplaySetsBitTwo(t *testing.T) {
 	file := sndhOf(t, sndh.AskedChosen, tuneOf(t, "chambers", 50))
 	plain, err := sndh.Program(file, 0, sndh.AskedChosen)
@@ -59,9 +60,10 @@ func TestTheClockLeftToTheDisplaySetsBitTwo(t *testing.T) {
 	}
 }
 
-// The frame timer of a set that claims Timer C is Timer D, at 50 Hz beside
-// the VBL of a colour display and at another rate alone; and a set that
-// claims the two plays from the VBL alone, or is an error.
+// If a set claims Timer C, the program uses Timer D for its frames, at 50 Hz
+// only if the display is not 50 Hz colour, which has the VBL, and at another
+// rate always. If the set claims both timers, the program needs the VBL, or
+// is an error.
 func TestTheFrameTimerIsOneTheSetLeavesFree(t *testing.T) {
 	for _, one := range []struct {
 		flag string
@@ -89,8 +91,9 @@ func TestTheFrameTimerIsOneTheSetLeavesFree(t *testing.T) {
 	}
 }
 
-// flagged is an SNDH file at a rate with the FLAG letters named, its clock
-// tag !V where they claim Timer C and TC otherwise, as the writer sets it.
+// flagged returns an SNDH file with this rate and these letters in FLAG. Its
+// clock tag is !V if they include Timer C and TC otherwise, as the writer
+// does it.
 func flagged(t *testing.T, letters string, rate int) []byte {
 	t.Helper()
 	file := sndhOf(t, sndh.AskedChosen, tuneOf(t, "four-timers", rate))
@@ -108,9 +111,9 @@ func flagged(t *testing.T, letters string, rate int) []byte {
 	return file
 }
 
-// The program of a -raster core plays from the clock of the plain core's
-// program, at 50 Hz and at another rate, with Timer C claimed and with it
-// free.
+// A program with the core of -raster must use the same clock as with the
+// plain core, at 50 Hz and at another rate, and with and without a claim of
+// Timer C.
 func TestTheRasterCorePlaysFromThePlainCoresClock(t *testing.T) {
 	flagsOf := func(monitor bool, rate int, letters string) int {
 		file, err := sndh.Of([][]byte{tuneOf(t, "four-timers", rate)},
@@ -146,8 +149,9 @@ func TestTheRasterCorePlaysFromThePlainCoresClock(t *testing.T) {
 	}
 }
 
-// -pal on a file whose clock tag is !V and whose set leaves Timer C free:
-// the caller's clock is over the tag's, so bit 2 is set and bit 1 clear.
+// With -pal and a file whose clock tag is !V and whose set does not use Timer
+// C, the flag has priority over the tag, so bit 2 must be set and bit 1
+// clear.
 func TestTheClockLeftToTheDisplayIsOverTheClockTag(t *testing.T) {
 	file := sndhOf(t, sndh.AskedVBL, tuneOf(t, "chambers", 50))
 	for pal, want := range map[bool]int{false: sndh.FlagVBL, true: sndh.FlagPAL} {
@@ -161,8 +165,9 @@ func TestTheClockLeftToTheDisplayIsOverTheClockTag(t *testing.T) {
 	}
 }
 
-// -pal on a set with a subtune at another rate than 50 Hz, a single tune
-// or a set of one rate or of two: the stub's VBL is a 50 Hz clock.
+// -pal is an error if a subtune has another rate than 50 Hz, for a single
+// tune and for a set with one or two rates. The VBL is only used as a clock
+// of 50 Hz.
 func TestTheClockLeftToTheDisplayRequiresFiftyHertz(t *testing.T) {
 	fifty, sixty := tuneOf(t, "chambers", 50), tuneOf(t, "chambers", 60)
 	for _, set := range [][][]byte{{sixty}, {sixty, sixty}, {fifty, sixty}} {
@@ -177,10 +182,10 @@ func TestTheClockLeftToTheDisplayRequiresFiftyHertz(t *testing.T) {
 	}
 }
 
-// The frame timer of each rate of 1 to 400: the ticks are a multiple of
-// the rate, and the frame is the nearest to the rate's that the MFP counts
-// at 400 ticks a second or fewer, within 0.41% of it. At 88 Hz it is 27,904
-// MFP cycles, against 27,927.27.
+// For each rate from 1 to 400, the number of ticks per second must be a
+// multiple of the rate and at most 400. The frame must be the one closest to
+// that of the rate that the MFP can count in this way, and be within 0.41% of
+// it. At 88 Hz it is 27,904 MFP cycles instead of 27,927.27.
 func TestTheFrameTimerTicksEvenlyAtEachRate(t *testing.T) {
 	for rate, want := range map[int]sndh.Timer{
 		50:  {Prescaler: 5, Count: 256, Ticks: 150},
@@ -209,10 +214,10 @@ func TestTheFrameTimerTicksEvenlyAtEachRate(t *testing.T) {
 	}
 }
 
-// A program on a buffered core fills a ring 4 frames ahead without -fill:
-// five slots of the largest S of the subtunes in the stub (#473, decision
-// 29), two bytes more in the BSS, and the data a word a subtune, G, after
-// the SNDH file.
+// A program with a buffered core fills a ring 4 frames ahead, also without
+// -fill. The stub must have five slots of the largest S of the subtunes
+// (#473, decision 29), the BSS two bytes more, and the data after the SNDH
+// file a word with G for each subtune.
 func TestAProgramOnABufferedCoreFillsARing(t *testing.T) {
 	file, err := sndh.Of([][]byte{tuneOf(t, "chambers", 50), tuneOf(t, "chambers", 50)},
 		sndh.Options{Title: "Ring", Buffered: true, Link: true})

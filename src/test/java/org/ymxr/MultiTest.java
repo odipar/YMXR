@@ -16,12 +16,12 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * The multi file (doc/BINARIES.md 0): several tune files in one, a name
- * each.
+ * Tests the multi file (doc/BINARIES.md 0), which has several tune files,
+ * each with a name.
  *
- * <p>A multi file leaves the tune files in it as they were: a tune read
- * back out of one is the file that went in, byte for byte, so an SNDH file
- * of subtunes is the file the tune files make.
+ * <p>A multi file does not change the tune files in it. A tune that is read
+ * from it must be the original file, byte for byte. An SNDH file must
+ * therefore be the same from a multi file as from its tune files.
  */
 final class MultiTest {
 
@@ -53,7 +53,7 @@ final class MultiTest {
         byte[] file = Multi.of(tunes, List.of("one", "two"));
         assertEquals("YMXM", new String(file, 0, 4, UTF_8), "the four bytes it opens with");
         assertEquals(Tune.UNMAPPED, Tune.getWord(file, 4), "the version of the tune files in it");
-        // with a tune file of version 10 in it, a multi file is version 10
+        // a multi file with a tune file of version 10 is version 10 too
         byte[] mapped = Multi.of(List.of(tunes.get(0), BuiltTunes.mapped().file()),
                 List.of("one", "mapped"));
         assertEquals(Tune.VERSION, Tune.getWord(mapped, 4), "a set with a mapped tune");

@@ -2,16 +2,20 @@
 
 Usage: resident_bank.py [-framesN] [-all] [flag ...] [tune.ymxr ...]
 
-The conformance kit's tunes by default. ymxr-sndh -bank writes the source
-tables that two of them use, and with -all every source table, by naming
-each tune twice. The player and the host tunes are written with that bank.
-The check loads the bank below the player and then above it, and one tune
-after another at five addresses. It inits each tune twice, first at the
-player's entries and then through the example host of 68k/examples/game.S,
-which -buffered and -callbacks leave out, as their init reads more
-registers. It compares the chip writes of the frames, ticks included, with
-the SNDH file of the tune on the full core. The tools are those of bin/, or of the directory YMXR_TOOLS
-names.
+The default tunes are those of the conformance kit. ymxr-sndh -bank writes
+a bank with the source tables that two or more of them share. With -all each
+tune is in that call twice, so that the bank has every source table. The
+player and the host tunes are made with this bank.
+
+The check loads the bank below the player in memory, and then above it. It
+loads one tune after another, at five addresses, and starts each tune twice:
+first with a direct call to the player, and then through the example host of
+68k/examples/game.S. With -buffered and -callbacks both starts are direct
+calls, because init then reads more registers than the example sets.
+
+The chip writes of the frames, with those of the ticks, must be the same as
+in the SNDH file of the tune with the full core. The tools are those of bin/,
+or of the directory in YMXR_TOOLS.
 """
 import os
 import struct
@@ -46,7 +50,7 @@ def main():
         os.path.join(kit, one) for one in os.listdir(kit)
         if one.endswith(".ymxr") and one != "wrong-version.ymxr")
     fills = [a for a in flags if a == "-lazy" or a.startswith("-restore")]
-    # the first tool of the run builds the classes where a build is owed
+    # this first tool also builds the classes if needed, so it runs alone
     bank = tool("ymxr-sndh", "-bank", *files * twice)
     path = os.path.join(tempfile.mkdtemp(), "game.ymi")
     open(path, "wb").write(bank)
@@ -110,7 +114,8 @@ def main():
                 banked += head == HEAD2
             if not uses:
                 continue
-            # a bank with another id, and an address without a bank
+            # init must fail for a bank with another id, and for an address
+            # without a bank
             tune = uses[0][1]
             m.mu.mem_write(0x200000, tune)
             m.mu.mem_write(where + 8, bytes([bank[8] ^ 1]))
@@ -128,7 +133,7 @@ def main():
                 m.log.clear()
                 m.call(GAME + 4, a1=VARIABLES)
                 assert not m.log, "the example writes the chip where init failed"
-        # the player without a bank reports a tune that uses one
+        # a player made without a bank must not play a tune that uses one
         if uses:
             m = Machine()
             m.mu.mem_write(PLAYER, plain)

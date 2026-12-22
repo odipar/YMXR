@@ -17,27 +17,27 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The assembled 68000 SNDH cores and program stub (doc/BINARIES.md).
- * Seven switches select ninety-six cores: raster monitor, lean ticks,
- * absolute source reads, deferred starts, transformation lookups,
- * callbacks and the ring of slots. The ring is in thirty-two
- * cores, with each switch but the lean ticks or without it.
- * Each core performs a tune's claim list (SPEC.md 3.6). The tools select
- * lookup support only when a subtune requires it, and deferred support
- * only when a subtune defers a start. Source reads use the program
- * counter by default.
+ * The assembled 68000 programs: the cores for SNDH files and the stubs of the
+ * programs (doc/BINARIES.md).
  *
- * <p>The build assembles the binaries under {@code 68k} and copies them
- * into the classes. Tools read those resources without running an
- * assembler.
+ * <p>There are ninety-six cores, which differ in seven switches: the raster
+ * monitor, lean ticks, sources that are read through absolute addresses,
+ * deferred starts, lookups for mappings and cuts, callbacks, and the ring of
+ * slots for a buffered player. The ring and lean ticks do not go together.
+ * Every core supports the claim list of a tune (SPEC.md 3.6). A tool only
+ * selects the lookups and the deferred starts if a subtune needs them. By
+ * default a source is read through the program counter.
+ *
+ * <p>The build assembles the files in {@code 68k}, and copies them into the
+ * classes. A tool therefore does not need an assembler.
  */
 final class Binaries {
 
-    /** Where the classes carry them. */
+    /** Where the files are in the classes. */
     static final String CARRIED = "/org/ymxr/68k/";
 
-    /** One binary: the file it is carried as, the source it is assembled
-     *  from, and the switches rmac assembles it with. */
+    /** A file: its name, the source that it is assembled from, and the
+     *  switches for rmac. */
     record Binary(String name, String source, List<String> defines) {
     }
 
@@ -50,7 +50,7 @@ final class Binaries {
     static final Binary HOST = new Binary("YMXR_host.bin", "YMXR_host.S", List.of());
     static final Binary FRONT = new Binary("YMXR_set.bin", "YMXR_set.S", List.of());
 
-    /** The front of a host player with a resident bank. */
+    /** The front of a host player that can use a resident bank. */
     static final Binary HOST_BANK = new Binary("YMXR_host-bank.bin", "YMXR_host.S",
             List.of("-dYMXR_BANK=1"));
 
@@ -58,11 +58,10 @@ final class Binaries {
     }
 
     /**
-     * The ninety-six cores in build order, the thirty-two without
-     * callbacks first, then the thirty-two with them, then the
-     * thirty-two buffered cores in the same order, then the two program
-     * stubs, the mixed-rate clock, the front of a host player and the
-     * front of the core of a set.
+     * All files in the order of the build: the thirty-two cores without
+     * callbacks, the same thirty-two with callbacks, the thirty-two buffered
+     * cores in the same order, the two stubs, the clock for mixed rates, the
+     * front of a host player, and the front of a set.
      */
     static List<Binary> all() {
         List<Binary> all = new ArrayList<>();
@@ -99,83 +98,88 @@ final class Binaries {
         return all;
     }
 
-    /** The core with no switch set, as carried. */
+    /** The core without switches. */
     static byte[] core() {
         return carried(CORE.name());
     }
 
-    /** The core of the three switches without the deferred start, as
-     *  carried. */
+    /** The core with these three switches, without deferred starts. */
     static byte[] core(boolean monitor, boolean lean, boolean pcrel) {
         return core(monitor, lean, pcrel, false);
     }
 
     /**
-     * The carried core selected by four switches, with transformation
-     * support disabled.
+     * The core with these four switches, without lookups.
      */
     static byte[] core(boolean monitor, boolean lean, boolean pcrel, boolean defer) {
         return core(monitor, lean, pcrel, defer, false);
     }
 
-    /** The core of the five switches without callbacks, as carried. */
+    /** The core with these five switches, without callbacks. */
     static byte[] core(boolean monitor, boolean lean, boolean pcrel, boolean defer,
                        boolean map) {
         return core(monitor, lean, pcrel, defer, map, false);
     }
 
-    /** The core of the six switches, as carried. */
+    /** The core with these six switches, without the ring. */
     static byte[] core(boolean monitor, boolean lean, boolean pcrel, boolean defer,
                        boolean map, boolean callbacks) {
         return carried(binary(monitor, lean, pcrel, defer, map, callbacks).name());
     }
 
-    /** The core of the seven switches, as carried. */
+    /** The core with these seven switches. */
     static byte[] core(boolean monitor, boolean lean, boolean pcrel, boolean defer,
                        boolean map, boolean callbacks, boolean buffered) {
         return carried(binary(monitor, lean, pcrel, defer, map, callbacks, buffered).name());
     }
 
-    /** The binary of the three switches without the deferred start. */
+    /** The file for these three switches, without deferred starts. */
     static Binary binary(boolean monitor, boolean lean, boolean pcrel) {
         return binary(monitor, lean, pcrel, false);
     }
 
     /**
-     * The binary selected by four switches, with transformation support
-     * disabled.
+     * The file for these four switches, without lookups.
      */
     static Binary binary(boolean monitor, boolean lean, boolean pcrel, boolean defer) {
         return binary(monitor, lean, pcrel, defer, false);
     }
 
     /**
-     * The binary of the five switches without callbacks.
+     * The file for these five switches, without callbacks.
      */
     static Binary binary(boolean monitor, boolean lean, boolean pcrel, boolean defer,
                          boolean map) {
         return binary(monitor, lean, pcrel, defer, map, false);
     }
 
-    /** The binary of the six switches, without the ring. */
+    /** The file for these six switches, without the ring. */
     static Binary binary(boolean monitor, boolean lean, boolean pcrel, boolean defer,
                          boolean map, boolean callbacks) {
         return binary(monitor, lean, pcrel, defer, map, callbacks, false);
     }
 
     /**
-     * Selects the core by seven switches. Suffixes occur in this order:
-     * {@code -perf} for the raster monitor; {@code -lean} for ticks
-     * without interrupt nesting or an end-of-interrupt write; {@code
-     * -abs} for absolute source reads; {@code -defer} for deferred
-     * starts; {@code -map} for transformation lookups; {@code -cb} for
-     * callbacks; {@code -buf} for the ring of slots (BINARIES.md
-     * 2.12), in a core without the lean ticks.
+     * The core with these switches. They add their names to the file name in
+     * this order:
      *
-     * <p>Without {@code -abs}, ticks use program-counter displacements.
-     * A subtune with effects bit 4 requires {@code -defer}; bit 5 and
-     * bit 6 require {@code -map}. Lookup cores read bound versions 7 to
-     * 11; other cores read 7 to 9 (doc/BINARIES.md 2).
+     * <ul>
+     * <li>-perf: the raster monitor, with which ticks mark the background
+     * <li>-lean: ticks that do not lower the interrupt level and do not write
+     *     an end of interrupt
+     * <li>-abs: sources that are read through absolute addresses, instead of
+     *     through the program counter
+     * <li>-defer: deferred starts, which a subtune with bit 4 of the effects
+     *     byte needs
+     * <li>-map: lookups, which a subtune with bit 5 or 6 of the effects byte
+     *     needs
+     * <li>-cb: callbacks
+     * <li>-buf: the ring of slots, for a buffered player (BINARIES.md 2.12);
+     *     it does not go together with -lean
+     * </ul>
+     *
+     * <p>A core with -map reads bound tunes of versions 7 to 11, and the
+     * others 7 to 9 (doc/BINARIES.md 2).
      */
     static Binary binary(boolean monitor, boolean lean, boolean pcrel, boolean defer,
                          boolean map, boolean callbacks, boolean buffered) {
@@ -216,15 +220,15 @@ final class Binaries {
         return new Binary(name + ".bin", "YMXR_sndh.S", List.copyOf(defines));
     }
 
-    /** The program stub as carried. */
+    /** The stub of a program. */
     static byte[] stub() {
         return carried(STUB.name());
     }
 
     /**
-     * A binary as the classes carry it.
+     * The bytes of a file in the classes.
      *
-     * @throws IllegalStateException where none of that name is carried
+     * @throws IllegalStateException if the classes do not have it
      */
     static byte[] carried(String name) {
         try (InputStream in = Binaries.class.getResourceAsStream(CARRIED + name)) {
@@ -239,11 +243,11 @@ final class Binaries {
     }
 
     /**
-     * rmac's assembly of one source under {@code sources}, raw, for the
-     * 68000, with {@code sources} on the include path for the player the
-     * core includes and the binary's switches after it.
+     * Assembles a source with rmac, as raw code for the 68000. The include
+     * path is {@code sources}, where the core finds the player, and the
+     * switches of the binary come after it.
      *
-     * @throws IllegalStateException where rmac does not run or fails
+     * @throws IllegalStateException if rmac does not run or fails
      */
     static byte[] assemble(Path rmac, Path sources, Binary binary) throws IOException {
         Path work = Files.createTempDirectory("ymxr68k");
@@ -278,14 +282,13 @@ final class Binaries {
     }
 
     /**
-     * {@code Binaries DIR... [-aRMAC] [-sSOURCES]}: the ninety-six cores
-     * and the stubs and fronts written into each directory named, one line
-     * each with its bytes, and beside each core without the deferred start
-     * and the lookup, the table of its pieces the build cuts from it
-     * (doc/LINKER.md). The assembler is {@code rmac} on the path unless
-     * {@code -a} names another, and the sources are under {@code 68k}
-     * unless {@code -s} names another directory. A failure to assemble
-     * stops the build with the message.
+     * {@code Binaries DIR... [-aRMAC] [-sSOURCES]}: assembles all files,
+     * writes them into each directory, and prints a line with the size of
+     * each. For a core without deferred starts and lookups it also writes the
+     * table of its pieces, which the linker needs (doc/LINKER.md). {@code -a}
+     * sets the assembler, which is {@code rmac} by default, and {@code -s}
+     * the directory of the sources, which is {@code 68k} by default. If a
+     * file cannot be assembled, the build stops with the message.
      */
     public static void main(String[] args) throws IOException {
         List<Path> into = new ArrayList<>();
@@ -310,9 +313,9 @@ final class Binaries {
         for (Path at : into) {
             Files.createDirectories(at);
         }
-        // Each assembly runs rmac in a separate temporary directory, so the
-        // binaries assemble on every processor at once; the writes and the
-        // lines below follow the order of all().
+        // Each run of rmac uses a separate temporary directory, so that the
+        // files can be assembled on all processors at the same time. They are
+        // written and reported in the order of all().
         Path assembler = rmac;
         Path from = sources;
         List<Binary> binaries = all();
@@ -355,8 +358,8 @@ final class Binaries {
         }
     }
 
-    /** One binary as assembled, the table of its pieces where the build
-     *  cuts one, or the message of the step that failed. */
+    /** The result for a file: its code, the table of its pieces if there is
+     *  one, or the message of the step that failed. */
     private record Built(byte[] code, @Nullable Pieces table, @Nullable String failed) {
 
         static Built of(Path rmac, Path sources, Binary binary) throws IOException {

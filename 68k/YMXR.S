@@ -1,73 +1,77 @@
-; YMXR.S - the player: a tune's rows to the YM2149 and the MFP, one row a
-; frame, and a source's rows to one register at a timer's rate.
+; YMXR.S - the player. It writes one row of a tune to the YM2149 and the MFP
+; in each frame, and the rows of a source to a target at the rate of a timer.
 ;
-; doc/SPEC.md is the contract: section 4 is YMXR_play and section 5 the
-; tick handlers. This player reads the bound tune of doc/BINARIES.md: the
-; tune file's tables, and no code, bound by a tool with the image DTX
-; packaged the table with. The player calls that image's slots (DTX,
-; doc/abi.md) and reads the row they return.
+; doc/SPEC.md defines what it does: section 4 is YMXR_play, and section 5 the
+; tick handlers. The player reads the bound tune of doc/BINARIES.md. That is
+; made by a tool from the tables of a tune file, without any code, and the
+; image that DTX made for its table. The player calls the routines of that
+; image (DTX, doc/abi.md), and reads the row that they return.
 ;
-; The calls, by the jump table at the top of the binary:
+; These are the calls, in the order of the jump table at the start of the
+; binary:
 ;
-;   YMXR_init   a0 the bound tune, on an even address; a1 the workspace,
-;               on a long. d0 is 0, or -1 for one this player does not
-;               read.
-;   YMXR_play   a0 the workspace. One row. d0 is 0, or -1 where the tune
-;               has played its last row and does not repeat: no register
-;               is written then.
-;   YMXR_stop   a0 the workspace. The claimed timers stopped, disabled and
-;               masked; the three volumes silenced.
+;   YMXR_init   a0 is the bound tune, on an even address; a1 is the
+;               workspace, on a long. Returns 0 in d0, or -1 for a tune
+;               that this player cannot read.
+;   YMXR_play   a0 is the workspace. Plays one row. Returns 0 in d0, or
+;               -1 without a write to a register, if the tune has played
+;               its last row and does not repeat.
+;   YMXR_stop   a0 is the workspace. Stops, disables and masks the
+;               claimed timers, and silences the three volumes.
 ;
-; Every call clobbers d0-d5 and a0-a5 and leaves d6, d7 and a6 as they
-; were. YMXR_play runs in supervisor mode, at any interrupt level: every
-; write of a select and a value is one movep, which no tick lands inside.
+; The buffered player has a fourth, YMXR_advance (player/play.S), and its
+; other calls are described in player/buffer.S.
 ;
-; A call writes the row the call before it read, and reads the next when
-; its writes are made: the row's writes then leave a host's clock at one
-; offset, where an advance before them would move by what the refill of
-; the row costs. Init reads the first row.
+; Every call clobbers d0-d5 and a0-a5, and keeps d6, d7 and a6. YMXR_play runs
+; in supervisor mode, at any interrupt level. It writes a register number and
+; its value with one movep, so a tick cannot come between the two.
 ;
-; The workspace is YMXR_FIXED bytes, then the state block the image's
-; format block requires, which the bound tune records at offset 12
-; (BINARIES.md): a host allocates YMXR_FIXED plus that. The row a call
-; writes is the image's pointer, IM_POINTER of that state block
-; (DTX, abi.md 3), which an advance leaves at column 0's value, so the
-; player keeps no copy of it.
+; A call writes the row that the call before it has read, and then reads the
+; next one. The time to read a row differs, because DTX sometimes has to
+; refill its ring. In this order that does not change the moment of the
+; writes. Init reads the first row.
 ;
-; The host owns the machine. This player saves and restores no vector, no
-; timer control and no interrupt enable: around init and stop a host keeps
-; what it needs of the vectors at $134, $120, $114 and $110, of TACR, TBCR
-; and both nibbles of TCDCR, and of bits 5 and 0 of IERA and IMRA and bits
-; 5 and 4 of IERB and IMRB. A timer an effect does not run is left
-; alone. The MFP runs in software end-of-interrupt mode, as TOS leaves
-; it, and the vectors are the 68000's at zero.
+; The workspace is YMXR_FIXED bytes, and after it the state block of the DTX
+; image. The bound tune has the size of that block at offset 12 (BINARIES.md),
+; so a host allocates YMXR_FIXED plus that size. The row to write is at
+; IM_POINTER in the state block (DTX, abi.md 3). An advance leaves it at the
+; value of column 0, so the player does not need a copy.
 ;
-; A host also needs a handler at $60 while this player runs. A write here
-; that clears a pending or an enable bit between the MFP raising an
-; interrupt and the 68000 acknowledging it leaves the MFP with no vector
-; to place on the bus, and the 68000 runs exception 24 rather than the
-; timer's handler. An rte is the handler: the tick the acknowledge
-; belonged to is the one the write cancelled. YMXR_sndh.S keeps the host's vector
-; and puts an rte there for as long as a tune plays.
+; The host has the machine. This player does not save or restore a vector, a
+; timer control register or an interrupt enable bit. Before init, and after
+; stop, the host saves and restores what it needs of these: the vectors at
+; $134, $120, $114 and $110, TACR, TBCR and both nibbles of TCDCR, bits 5 and
+; 0 of IERA and IMRA, and bits 5 and 4 of IERB and IMRB. The player does not
+; change a timer that no effect uses. It assumes that the MFP is in software
+; end-of-interrupt mode, as under TOS, and that the vector table is at address
+; 0.
 ;
-; The player patches itself: the row's displacements and the branches
-; over the effects the tune does not run at init, and the tick handlers'
-; operands at every start. It runs from RAM, and one loaded copy serves
-; one workspace.
+; While this player runs, the host also needs a handler at $60, which can be
+; an rte. The player sometimes clears a pending or an enable bit just after
+; the MFP has raised that interrupt, and before the 68000 acknowledges it. The
+; MFP then has no vector to put on the bus, and the 68000 runs exception 24
+; instead of the handler of the timer. An rte is enough, because the write was
+; meant to cancel that tick. YMXR_sndh.S puts an rte there while a tune plays,
+; and restores the vector of the host afterwards.
 ;
-; YMXR_PERF equ 1 assembles the raster monitor in: each tick combines a
-; colour with the background where the beam is, by an exclusive or at its
-; start and the same one at its end (player/ticks.S, MARK), 40 cycles a
-; tick. The play call leaves the background as it is: a program that
-; paints the call's work and the load of the ticks reads that load from
-; the tune's bar column (SPEC.md 1.13). With the switch off, the default,
-; no byte and no cycle of the monitor remains.
+; The player patches itself. Init writes the displacements in the row, and
+; branches over the effects that the tune does not use. Every start writes the
+; operands of a tick handler. The player must therefore run from RAM, and one
+; loaded copy can only play with one workspace.
+;
+; YMXR_PERF equ 1 adds the raster monitor. Each tick changes the background
+; colour with an exclusive or at its start, and changes it back at its end
+; (player/ticks.S, MARK). This costs 40 cycles a tick. The call of play does
+; not change the background. A program that shows the work of the call and the
+; load of the ticks reads that load from the bar column of the tune (SPEC.md
+; 1.13). With the switch off, the default, the monitor does not add a byte or
+; a cycle.
 
 YMXR_MAGIC      equ     $594D5842       ; YMXB, the bound tune
 
-; The player's parts are under player/, included below in the order rmac
-; assembles them. A file included inside an .if is assembled where that
-; switch is set.
+; The parts of the player are in player/. They are included below, in the
+; order in which rmac assembles them. A file inside an .if is only assembled
+; with that switch.
                 .include "player/switches.S"
                 .include "player/equates.S"
 
@@ -99,11 +103,12 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/stop.S"
                 .include "player/play.S"
 
-; Handler and offset macros. Without lookups, expand both here; with
-; lookups, expand them after the lookup routines below. This keeps
-; handlers and padding, and outside the buffered core the installers,
-; together from ymxr_handlers for reach measurement. Offsets follow
-; their labels because rmac requires prior definitions.
+; The macros with the handlers and their offsets. Without the lookup they are
+; used here. With it, they come after the lookup routines below, so that the
+; handlers and their padding are together, from ymxr_handlers on, where the
+; distance is measured. Except in the buffered core, the installers are there
+; too. The offsets come after the labels, because rmac needs these to be
+; defined first.
                 .include "player/handlers.S"
 
                 .if     YMXR_MAP=0
@@ -127,20 +132,24 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/lookup_pages.S"
                 .include "player/lookup_prefill.S"
                 .include "player/lookup_kinds.S"
-; Every page of the lookup is within 32,767 bytes of ymxr_handlers, and so
-; is every row of a source on a core whose ticks read a row through the
-; program counter. The page area begins at ymxr_end, so the bytes from
-; ymxr_handlers to ymxr_end come off the reach a tune has past the core.
-; The lookup instances are padded to their pages' offsets modulo 256 from
-; ymxr_ref. In the buffered core those offsets begin at the first
-; instance's page read (handlers.S, FB_AT0), so the bytes from ymxr_ref to
-; the handlers leave that padding as it is. The buffered player's code and
-; its installers, which read no row and no page, go before ymxr_handlers,
-; but for the pass counts of the deferred start in the ticks (ticks.S,
-; PASSEND). A run of the rig with -map fails where the buffered
-; core's bytes from ymxr_handlers to its end are more than the plain
-; core's (buffered_builds). The rig builds the buffered cores without the
-; lean tick, the ones the tools carry (BINARIES.md 2.1).
+; Every page of the lookup must be within 32,767 bytes of ymxr_handlers. The
+; same is true for every row of a source, on a core whose ticks read the row
+; relative to the program counter. The page area begins at ymxr_end. Every
+; byte between ymxr_handlers and ymxr_end therefore leaves a tune less room
+; after the core.
+;
+; For that reason the code of the buffered player and its installers come
+; before ymxr_handlers, since they do not read a row or a page. Only the pass
+; counts for the deferred starts are inside the ticks (ticks.S, PASSEND). A
+; run of the rig with -map fails if the buffered core has more bytes from
+; ymxr_handlers to its end than the plain core (buffered_builds). The rig
+; builds the buffered cores without the lean tick, as the tools have them
+; (BINARIES.md 2.1).
+;
+; The lookup handlers are padded to match the position of their pages modulo
+; 256, counted from ymxr_ref. In the buffered core that position begins at the
+; page read of the first handler (handlers.S, FB_AT0). The number of bytes
+; between ymxr_ref and the handlers therefore does not change that padding.
                 .include "player/lookup_ref.S"
                 .include "player/cut.S"
                 .include "player/copy.S"
@@ -153,5 +162,5 @@ ymxr_base:      bra.w   YMXR_init
                 .include "player/lookup_checks.S"
                 .endif
 
-; The player's last byte, which a page area begins at or past (5.1).
+; The end of the player. A page area begins here or later (5.1).
 ymxr_end:

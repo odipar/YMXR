@@ -1,14 +1,17 @@
-ymxr-trace: a tune file's record, a line of JSON a frame
+ymxr-trace: writes the values of a tune file, a line of JSON for each
+frame
 
 usage: ymxr-trace [flag ...] < tune.ymxr > tune.jsonl
 
-Reads a tune file on standard input and writes what a reader reports of
-it each frame (SPEC.md 7), the form the conformance kit compares.
+Reads a tune file from standard input and writes what the player does
+with it in each frame (SPEC.md 7). The conformance kit compares files in
+this form.
 
 flags:
-  -rROWS      record ROWS frames; one pass and the loop once by default
-  -silent     leave out the report and the summary line
-  -help       this text; -h and --help as well
+  -rROWS      write ROWS frames. The default is all rows once, and then
+              the loop once
+  -silent     do not print the report and the summary line
+  -help       print this text, as do -h and --help
 
 doc/tools.md 9 defines the tool:
 https://github.com/odipar/YMXR/blob/main/doc/tools.md

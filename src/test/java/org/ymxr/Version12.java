@@ -22,21 +22,26 @@ import org.ymxs.YMXS.Timer;
 import org.ymxs.YMXS.Voice;
 
 /**
- * A tune built as version 12 of the structure, read into version 13 as
- * YMXS json.md 2.4 reads a file of version 12: the sources in first-start
- * order, two equal sources one; the transformations in first-use order,
- * rows, then timers A to D, then parts from part 0, two equal
- * transformations one; a start that sets its target, its rate, its cut and
- * the part of every register of its target; a remap that sets, for each
- * target a start on its timer runs on, part i for register i of that
- * target; a retune and a recut as changes; and the sync lengths a row
- * sets where the length of a voice differs from the row before, or at the
- * repeat row from the last row.
+ * A tune of version 12 of the structure, which is converted to version 13 in
+ * the way that YMXS reads a file of version 12 (json.md 2.4):
  *
- * <p>The tests written against version 12 build their tunes here, so the
- * bytes they pin are the bytes YMXR writes for a file of version 12 of the
- * tune. The records and the functions are those of YMXS 0.12.0, with the
- * targets of version 13.
+ * <ul>
+ * <li>The sources are in the order of their first start, and equal sources
+ *     become one.
+ * <li>The transformations are in the order of their first use: by row, then
+ *     by timer from A to D, then by part from 0. Equal ones become one.
+ * <li>A start sets its target, its rate, its cut and the mapping of every
+ *     register of its target.
+ * <li>A remap sets part i for register i of each target that a start on its
+ *     timer uses.
+ * <li>A retune and a recut become changes.
+ * <li>A row sets the sync length of a voice if it differs from the row
+ *     before, or in the repeat row also if it differs from the last row.
+ * </ul>
+ *
+ * <p>Tests that were written for version 12 make their tunes with this class,
+ * so they check what YMXR writes for a file of that version. The records and
+ * the methods are those of YMXS 0.12.0, with the targets of version 13.
  */
 final class Version12 {
 
@@ -154,7 +159,7 @@ final class Version12 {
         return new Mapping(List.of(parts));
     }
 
-    /** The mapping of a start or a remap, and none for another effect. */
+    /** The mapping of a start or a remap, or null for another effect. */
     static @Nullable Mapping mapping(Effect effect) {
         return switch (effect) {
             case Start start -> start.mapping();
@@ -169,7 +174,7 @@ final class Version12 {
         return tune.table().rows();
     }
 
-    /** The effects of a row in timer order. */
+    /** The effects of a row, in the order of the timers. */
     static Map<Timer, Effect> effects(Row row) {
         Map<Timer, Effect> out = new LinkedHashMap<>();
         for (Timer timer : Timer.values()) {
@@ -269,8 +274,8 @@ final class Version12 {
                 new Timing(prescaler, count, true, true), false, NO_PARTS);
     }
 
-    /** The sources the rows start, in first-start order, two equal sources
-     *  one. */
+    /** The sources that the rows start, in the order of their first start,
+     *  without duplicates. */
     static List<Source> sources(Tune tune) {
         List<Source> out = new ArrayList<>();
         for (Row row : rows(tune)) {
@@ -286,8 +291,8 @@ final class Version12 {
         return out;
     }
 
-    /** The transformations the rows map through, in first-use order, two
-     *  equal transformations one. */
+    /** The transformations that the rows use, in the order of their first
+     *  use, without duplicates. */
     static List<Transformation> transformations(Tune tune) {
         List<Transformation> out = new ArrayList<>();
         for (Row row : rows(tune)) {
@@ -305,13 +310,13 @@ final class Version12 {
         return out;
     }
 
-    /** The number of {@code part} in {@code list}: 0 for the identity. */
+    /** The number of {@code part} in {@code list}, where 0 is the identity. */
     static int number(List<Transformation> list, Part part) {
         return part instanceof Transformation transformation ? list.indexOf(transformation) + 1
                 : Tunes.IDENTITY;
     }
 
-    /** The tunes, each read into version 13, as a multi. */
+    /** These tunes as version 13, in a multi. */
     static Multi multi(Tune... tunes) {
         List<org.ymxs.YMXS.Tune> out = new ArrayList<>();
         for (Tune tune : tunes) {
@@ -320,7 +325,7 @@ final class Version12 {
         return new Multi(out);
     }
 
-    /** {@code tune} read into version 13. */
+    /** {@code tune} as version 13. */
     static org.ymxs.YMXS.Tune read(Tune tune) {
         List<Source> sources = sources(tune);
         List<Transformation> used = transformations(tune);
@@ -383,7 +388,7 @@ final class Version12 {
                 listed, transformations, new Table<>(rows, tune.table().repeat()));
     }
 
-    /** The rows of a source, each a list of its values. */
+    /** The rows of a source, each as a list of its values. */
     static Table<List<Integer>> rows(Source source) {
         return switch (source) {
             case Single single -> new Table<>(single.table().rows().stream()
@@ -397,9 +402,9 @@ final class Version12 {
         };
     }
 
-    /** Part i of {@code mapping} for register i of {@code target}, each
-     *  numbered in {@code used}, and the identity for every register where
-     *  the mapping has no parts. */
+    /** Sets part i of {@code mapping} for register i of {@code target}, with
+     *  its number in {@code used}. If the mapping does not have any parts, it
+     *  sets the identity for every register. */
     private static void put(Map<Register, Integer> out, Target target, Mapping mapping,
                             List<Transformation> used) {
         List<Register> registers = Tunes.registers(target);
@@ -409,9 +414,9 @@ final class Version12 {
         }
     }
 
-    /** The sync lengths row {@code at} sets: the length of each voice where
-     *  it differs from the row before, 1 before row 0, and at the repeat
-     *  row also where it differs from the last row's. */
+    /** The sync lengths that row {@code at} must set: for each voice whose
+     *  length differs from the row before it, where the length before row 0
+     *  is 1, and in the repeat row also if it differs from the last row. */
     private static Map<Voice, Integer> lengths(List<Row> rows, int at, OptionalInt repeat) {
         Map<Voice, Integer> out = new EnumMap<>(Voice.class);
         for (Voice voice : Voice.values()) {

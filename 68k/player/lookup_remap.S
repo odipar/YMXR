@@ -1,34 +1,40 @@
-; lookup_remap.S - a remap: the mapping of a running source replaced,
-; the source moved between identity and lookup handlers, and a pending
-; hook moved with it.
+; lookup_remap.S - a remap. It replaces the mapping of a running source, moves
+; the source between a handler with a lookup and one without, and moves the
+; hook of a deferred start with it.
 
-; Each timer's select bits in its control register, by effect. The
-; buffered player reads the select the frames left in the record, bits 2
-; to 0 for every timer (effect.S, _remap).
+; The bits of the select in the control register, for the timer of each
+; effect. The buffered player reads the select from the record of the effect
+; instead, where it is in bits 2 to 0 for every timer (effect.S, _remap).
                 .if     YMXR_BUFFERED
 ymxr_sels:      dc.b    $07,$07,$07,$07
                 .else
 ymxr_sels:      dc.b    $07,$07,$07,$70
                 .endif
 
-; Remap (SPEC.md 1.10.2). Inputs: d1=mapping number 0 to 127, d4=effect,
-; a3 its record, d0 its timer's control register, d2=control byte,
-; d3=pre-reset timer control when applicable.
-; Replace kept. If running, replace its mapping while preserving source,
-; place and rate; if stopped, preserve the new mapping for a later start.
+; ymxr_remap: a remap (SPEC.md 1.10.2). It stores the mapping for later
+; starts. If the timer is running, it also replaces the mapping of the running
+; source. The place and the rate of that source do not change.
 ;
-; The frame switches the page itself where the cache is in force (the
-; remap of EFFECT). Here squares and one-row sources replace immediate
-; entries, and stepping sources switch the running instance's page
-; (ymxr_page) or move between identity and lookup handlers (ymxr_move);
-; the record caches a lookup instance. Clobbers d0, d1, d3 to d5 and a3
-; to a5; returns a2 at the chip select register.
+; - d1 is the mapping, 0 to 127, d4 the effect, a3 its record, d0 the control
+;   register of its timer and d2 the control byte. If the row resets the
+;   timer, d3 is the control register from before that.
+; - d0, d1, d3 to d5 and a3 to a5 are clobbered. On return a2 is the select
+;   register of the chip.
 ;
-; A pending start retains its captured mapping. First update the record
-; for any completed installation, then remap at level 7. Page filling
-; alone enables interrupts; if installation occurs during the fill,
-; remap the newly running source. Moving handlers also moves the pending
-; hook (ymxr_rehook), including a square's mask.
+; If the cache is valid, the frame changes the page itself (the remap in
+; EFFECT) and does not call this. Here, a square or a source of one row gets
+; new values in its immediates. For any other source, either the page of its
+; lookup handler changes (ymxr_page), or it moves between a handler with a
+; lookup and one without (ymxr_move). The record then caches the lookup
+; handler.
+;
+; A deferred start keeps the mapping that it had when it was deferred. The
+; record is first updated if a tick has performed the start, and then the
+; remap is done at level 7. Interrupts are only enabled while a page is
+; filled. If the start is performed during that time, the source that is then
+; running is remapped. If the source moves to another handler, the hook moves
+; too (ymxr_rehook). The hook of a square has a copy of the mask, which
+; changes as well.
 ymxr_remap:     move.b  d1,FX_MAP(a3)           ; the kept mapping
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
                 tst.b   FX_PENDING(a3)          ; a start pending: below
@@ -44,16 +50,18 @@ ymxr_remap:     move.b  d1,FX_MAP(a3)           ; the kept mapping
                 cmp.b   FX_RUN(a3),d1           ; the mapping it runs
                 bne.s   .moved
 .kept:          rts
-; Every other remap on a running timer: the running mapping in d7 and the
-; new one in the record, and the vector in a6. The frame enters here with
-; the kept mapping written, the timer running and no start pending.
+; Any other remap while the timer is running. d7 gets the running mapping, the
+; record the new one, and a6 the address of the vector. The frame enters here
+; if it has already stored the mapping, the timer is running and no start is
+; deferred.
 .moved:
 ymxr_rmove      equ     *
                 .if     YMXR_BUFFERED
-; The buffered player reads the running handler out of the model
-; (buffer.S, ymxr_brun) and appends the remap's writes to the frame's
-; code at a6. A start pending in the model is pending at play: the
-; record's switch comes in the pass of its frame (buffer.S, ymxr_mperf).
+; The buffered player finds the running handler from the model (buffer.S,
+; ymxr_brun), and appends the writes of the remap to the code of the frame at
+; a6. A start that is deferred in the model is also deferred at play, because
+; the record changes in the pass of the frame in which the switch happens
+; (buffer.S, ymxr_mperf).
                 movem.l d2/d6-d7/a1,-(sp)
                 move.w  d4,d6                   ; the effect
                 move.b  FX_RUN(a3),d7
@@ -80,8 +88,8 @@ ymxr_rmove      equ     *
                 movea.w (a6,d4.w),a6            ; the vector
                 .if     YMXR_DEFER
                 bra.s   .vec
-; A start pending: the record follows a switch the tick has made, then
-; the timer's select bits as above.
+; If a start is deferred, the record is first updated if a tick has performed
+; it. Then the bits of the select are read as above.
 .slow:          movem.l d2/d6-d7/a1/a6,-(sp)
                 move.w  sr,-(sp)
                 move.w  d4,d6                   ; the effect
@@ -133,9 +141,9 @@ ymxr_rmove      equ     *
                 adda.w  d0,a2
                 move.b  KD_FILL(a2),d5
                 .if     YMXR_BUFFERED
-; The buffered player's shape SHAPE_SYNCED is the handler of a target of
-; a sync, past the marked shapes, and the model has the running handler's
-; first register.
+; In the buffered player the shape SHAPE_SYNCED, the handler for a sync
+; target, is above the shapes for a marked source with a cut. The first
+; register of the running handler comes from the model.
                 cmp.b   #7,FX_SHAPE(a3)         ; a marked source on a counted
                 bcs.s   .unmarked               ; kind, under a cut
                 cmp.b   #SHAPE_SYNCED,FX_SHAPE(a3)
@@ -267,9 +275,9 @@ ymxr_rmove      equ     *
                 .endif
                 bra     .done
                 .if     YMXR_DEFER&(YMXR_BUFFERED=0)
-; Fill with interrupts enabled, then re-read the vector at level 7. If a
-; tick installed the pending start meanwhile, update the record and
-; remap the new running source.
+; Fills the page with interrupts enabled, and then reads the vector again at
+; level 7. If a tick has performed the deferred start in the meantime, the
+; record is updated, and the remap is done for the new source.
 .pfill:         move.w  (sp),sr
                 bsr     ymxr_page
                 ori.w   #$0700,sr
@@ -284,7 +292,8 @@ ymxr_rmove      equ     *
                 move.b  d1,FX_RUN(a3)
                 bra     .vec
                 .endif
-; A square: both levels, and the one its immediate is at by bit 7.
+; A square: maps the values of both rows. Bit 7 of the immediate tells which
+; of the two it has now.
 .square:        movea.l FX_FIRST(a3),a4
                 move.b  (a4),d1
                 move.b  1(a4),d3
@@ -302,8 +311,9 @@ ymxr_rmove      equ     *
                 move.b  d1,d4
                 eor.b   d3,d4
                 .if     YMXR_BUFFERED
-; The buffered player appends the call of ymxr_psq (buffer.S), which
-; reads bit 7 at play: the square, the mask, row 1's level and row 0's.
+; The buffered player appends the call of ymxr_psq (buffer.S), which reads bit
+; 7 at play. The values are the handler, the mask, and those of row 1 and of
+; row 0.
                 ECALL   ymxr_psq
                 move.l  a5,(a6)+
                 move.b  d4,(a6)+
@@ -325,7 +335,7 @@ ymxr_rlevel     equ     *                       ; between the mask and the
                 move.w  (sp)+,sr
                 bra.s   .done
                 .endif
-; A source of one row: its entry, one write.
+; A source of one row: its value is one write.
 .one:           movea.l FX_FIRST(a3),a4
                 move.b  (a4),d1
                 moveq   #0,d0
@@ -355,8 +365,8 @@ ymxr_rlevel     equ     *                       ; between the mask and the
                 .endif
                 lea     YM_SELECT.w,a2
                 rts
-; The marked form of the kind's page (ymxr_xfill), the piece cut_2 of the
-; cut's block.
+; A marked source with a cut uses the marked form of the page (ymxr_xfill).
+; This is the piece cut_2 of the block for the cut.
                 ENDPIECE lookup_1
                 PIECE   cut_2
 .marked:        moveq   #0,d0
@@ -366,15 +376,19 @@ ymxr_rlevel     equ     *                       ; between the mask and the
                 ENDPIECE cut_2
                 PIECE   lookup_2
 
-; The running source moved from the handler a5, which a2 describes, to
-; the handler a4 of the same shape, which a1 describes: each column's
-; register and loop cell with interrupts on, since no tick reads a
-; handler the vector does not name; then behind level 7 each column's
-; place, the last row's place and the vector a6, so the next tick reads
-; the row the last one left. Under YMXR_PCREL a place and a loop cell are
-; displacements from the column's read, moved by the distance between the
-; two reads, and the last row's place by the first place's. d0 to d5 and
-; d7 clobbered.
+; ymxr_move: moves the running source from the handler at a5, which a2
+; describes, to that at a4, which a1 describes. Both have the same shape.
+;
+; The register and the loop cell of each column are copied with interrupts
+; enabled, because the vector does not point at the new handler yet. Then, at
+; level 7, it copies the place of each column and that of the last row, and
+; writes the vector at a6. The next tick therefore reads the row after that of
+; the last tick.
+;
+; With YMXR_PCREL, a place and a loop cell are displacements from the read of
+; their column. They are corrected for the distance between the two reads. The
+; place of the last row is corrected with that of the first column. d0 to d5
+; and d7 are clobbered.
 ymxr_move:      move.w  KD_COLS(a2),d4
                 moveq   #0,d3                   ; four bytes a column
                 moveq   #0,d7                   ; CELL_STRIDE a column
@@ -440,14 +454,19 @@ ymxr_move:      move.w  KD_COLS(a2),d4
                 ENDPIECE lookup_2
 
                 .if     YMXR_DEFER
-; Move a pending hook when remapping to handler a4, kind d0 in
-; ymxr_kinds, once the move or the recut has written a4's loop word.
-; Restore the old handler's end-path word, hook a4, and save its
-; overwritten word for installation or cancellation. Runs at level 7, so
-; no tick reads either handler before a4 is hooked. Where a4 is the hooked
-; handler, the word saved is the loop word a recut has written over the
-; hook, and a hook still in place stays. a3=record, d6=effect; clobbers
-; d0.
+; ymxr_rehook: moves the hook of a deferred start after a remap, or puts it
+; back after a cut change. a4 is the handler, d0 its kind in ymxr_kinds, a3
+; the record and d6 the effect. The loop word of that handler has already been
+; written. d0 is clobbered.
+;
+; It restores the hooked word in the old handler and writes the hook in a4.
+; The word that this replaces is saved, for the installer and for a row that
+; drops the start. All is at level 7, so that a tick cannot use either handler
+; before a4 has the hook.
+;
+; If a4 is the handler that had the hook, a cut change may have written a new
+; loop word over it. That word is then saved and the hook written again. If
+; the hook is still there, it stays as it is.
 ymxr_rehook:    tst.b   FX_PENDING(a3)
                 beq.s   .none
                 movem.l d1/a1-a2,-(sp)

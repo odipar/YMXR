@@ -1,17 +1,19 @@
-"""An SNDH file whose core has the front of a set (BINARIES.md 3.5), under
-emulation.
+"""Checks an SNDH file whose core has the front of a set (BINARIES.md 3.5),
+under emulation.
 
 Usage: set_front.py [-framesN] [flag ...]
 
-ymxr-sndh writes two files, with the flags named. The first is the set of
-the conformance kit's tunes of 50 Hz, whose tables need each reader at
-several periods. The second is six synthetic tunes of two rates past the
-reach of the ticks (source_sharing.py), each with a different sample, so
-the file has a room and the mixed-rate clock. The check calls the entries
-of the file and compares the chip writes of each subtune's frames, ticks
-included, with the same tune alone in an SNDH file on the full core. Every
-second init follows an init without an exit. After the last subtune the
-bound tunes and the shared sources of the file have the bytes written.
+ymxr-sndh writes two files, with the flags in the arguments. The first has
+the tunes of the conformance kit at 50 Hz, whose tables need each reader at
+several periods. The second has six synthetic tunes with two rates that are
+out of the reach of the ticks (source_sharing.py). Each has a different
+sample, so the file has a room and the clock for mixed rates.
+
+The check calls the entries of the file. It compares the chip writes in the
+frames of each subtune, including those of ticks, with the same tune alone
+in an SNDH file on the full core. Every second init comes after an init
+without an exit between them. After the last subtune, the bound tunes and
+the shared sources in the file must be unchanged.
 """
 import json
 import os
@@ -24,11 +26,12 @@ from loaded_tunes import MFP_CLOCK, PLAYER, ROOT, VECTORS, Machine, alone, long,
 from source_sharing import source_sharing
 from test_ymxr import Timers
 
-FRONT = 256                     # bit 8 of the flags word: the front
+FRONT = 256                     # bit 8 of the word of flags: the front
 
 
 def far(work):
-    """The six tune files of the set past the reach."""
+    """Writes the tune files of the six tunes that are out of reach. Returns
+    their paths."""
     out = []
     whole = source_sharing(6000)
     for i, tune in enumerate(whole["tunes"]):
@@ -43,7 +46,7 @@ def far(work):
 
 
 def play(files, flags, count, pool):
-    """The set in one file: what the line of the check has of it."""
+    """Checks a set in one file. Returns the part of the last line for it."""
     sndh = tool("ymxr-sndh", *flags, *files)
     lone = list(pool.map(lambda file: tool("ymxr-sndh", "-carried", *flags, file), files))
     at = (word(sndh, 2) + 3) & ~1
@@ -103,11 +106,11 @@ def main():
             with open(os.path.join(kit, one), "rb") as file:
                 if struct.unpack(">H", file.read(8)[6:])[0] == 50:
                     files.append(os.path.join(kit, one))
-    # the first tool of the run builds the classes where a build is owed
+    # the first tool of the run builds the classes if that is needed
     tool("ymxr-bind", "-host", data=open(files[0], "rb").read())
     with ThreadPoolExecutor(4) as pool:
         sets = [files]
-        if "-abs" not in flags:         # a tick of absolute reads needs no room
+        if "-abs" not in flags:         # absolute reads need no room
             sets.append(far(tempfile.mkdtemp()))
         said = [play(one, flags, count, pool) for one in sets]
     print("ymxr-sndh%s: %s: each subtune plays its first %d frames as alone on the full core"

@@ -16,82 +16,60 @@ import (
 	"github.com/odipar/ymxr/go/report"
 )
 
-// A tune file: metadata, DTX3 to DTX6 tune table and DTX1 sources
-// (SPEC.md 3.3).
-// Version 10 adds optional transformation tables; identity-only tunes use
-// version 9. Files contain data alone; binding adds DTX's reader for
-// playback (doc/BINARIES.md).
+// A tune file (SPEC.md 3.3) has, in this order: the header, the index of the
+// sources, the name, the optional transformations, cuts and claim list, the
+// DTX3 to DTX6 table of the tune, and a DTX1 table for each source. SPEC.md
+// 3.3 has the offset of each field. A block begins on a long, and offsets are
+// from the first byte of the file, except for those inside the transformation
+// index.
 //
-//	offset  bytes  what it is
-//	0       4      YMXR
-//	4       2      the version, $0009, or $000A where a row maps a value
-//	6       2      the frame rate, in Hz
-//	8       1      effects used: bits 3 to 0 the effects, bit 4 a
-//	               deferred start, bit 5 the mapping columns
-//	9       1      S, the source count, 0 to 127
-//	10      2      where the name begins, or zero where the tune has none
-//	12      4      where the DTX3 to DTX6 table begins
-//	16      4S     versions 7 to 9: the source index, where source 1 to
-//	               S's DTX1 table begins
-//	16      4      version 10: where the transformation index begins
-//	20      4S     version 10: the source index
-//	        ..     the name, its bytes and a zero, where there is one
-//	        ..     version 10: the transformation index, on a long: T,
-//	               a word, then T longs, where transformation 1 to T
-//	               begins from the index's first byte
-//	        ..     version 10: transformation 1 to T, each on a long: E,
-//	               a word, then E bytes, entry k the value of key k
-//	        ..     the DTX3 to DTX6 table, on a long
-//	        ..     the DTX1 tables, each on a long
-//
-// Every other offset counts from the file's first byte.
+// The file only has data. To play it, bind it first, which adds DTX's reader
+// (doc/BINARIES.md).
 
-// Magic is the four bytes a tune file opens with.
+// Magic is the first four bytes of a tune file.
 var Magic = []byte{'Y', 'M', 'X', 'R'}
 
-// Version is the version written when a row selects a transformation and
-// every cut is the whole table. Its table has Mapped columns and the file
-// includes transformation tables (SPEC.md 3.3.5).
+// Version is the version with transformations and without cuts. The table has
+// the four mapping columns, and the header the offset of the transformation
+// index, at 16 (SPEC.md 3.3.5).
 const Version = 0x000A
 
-// VersionCut is the version written when a row selects a cut 1 to 127:
-// four cut columns, after the mapping columns where bit 5 of the effects
-// used is set, and the cut index at the header's long at 20 (SPEC.md
-// 3.3.5).
+// VersionCut is the version with a cut 1 to 127. The table has four cut
+// columns, after the mapping columns if there are any, and the header the
+// offset of the cut index, at 20 (SPEC.md 3.3.5).
 const VersionCut = 0x000B
 
-// VersionCopy is the version written where a row starts copy from frame
-// and syncs no voice: the header of version 11, the mapping and the cut
-// columns where bits 5 and 6 of the effects used are set, and index entry S
-// 0 (SPEC.md 3.1.7, 3.3.5).
+// VersionCopy is the version with copy from frame and without a sync. The
+// header is that of version 11. The mapping and the cut columns are there if
+// bits 5 and 6 of the effects used are set. Entry S of the source index is 0
+// (SPEC.md 3.1.7, 3.3.5).
 const VersionCopy = 0x000C
 
-// VersionSync is the version written where a row syncs a voice, at its frame
-// or through a target of a sync, and every sync length is 1: the header of
-// version 12, bit 7 of the effects used where a row starts copy from frame,
-// and bit 5 of each coarse column read on every row (SPEC.md 1.12, 3.3.5).
+// VersionSync is the version with a sync, at a frame or by a sync target,
+// with all sync lengths 1. The header is that of version 12, and bit 7 of the
+// effects used is set if there is copy from frame. Bit 5 of the coarse
+// columns is read in every row (SPEC.md 1.12, 3.3.5).
 const VersionSync = 0x000D
 
-// VersionEven is version 13 with bit 4 of each coarse column read on every
-// row, a sync length of 2 or 1, which a reader reads and a writer writes as
-// version 15 (SPEC.md 1.12.2, 3.3.5).
+// VersionEven is version 13 with a sync length of 1 or 2 in bit 4 of the
+// coarse columns. A reader reads it, but a writer writes version 15 instead
+// (SPEC.md 1.12.2, 3.3.5).
 const VersionEven = 0x000E
 
-// VersionLength is the version written where a row has a sync length
-// above 1: version 13 with the three sync length columns after the mapping
-// and the cut columns (SPEC.md 1.12.2, 3.3.5).
+// VersionLength is the version with a sync length above 1. It is version 13
+// with three sync length columns, after the mapping and cut columns (SPEC.md
+// 1.12.2, 3.3.5).
 const VersionLength = 0x000F
 
-// VersionClaim is the highest supported version, written where a row
-// claims or restores a timer: version 15 with the claim list at the
-// header's long at 24 and the source index at 28, bit 15 of the word at 10
-// where a row syncs a voice and bit 14 where the table has the sync length
-// columns (SPEC.md 3.3.5, 3.6).
+// VersionClaim is the highest version, with a claim list or a bar column. The
+// header has the offset of the claim list at 24, and the source index begins
+// at 28. Bits 15 to 13 of the word at 10 are marks for syncs, sync length
+// columns and the bar column (SPEC.md 3.3.5, 3.6).
 const VersionClaim = 0x0010
 
-// In version 16, the bits of the word at 10 that mark a tune that syncs a
-// voice, a table with the sync length columns and a table with the bar
-// column, and the bits of the name's offset (SPEC.md 3.3).
+// In version 16, the marks in the word at 10: the tune has a sync, the table
+// has sync length columns, the table has a bar column. The other bits are the
+// offset of the name (SPEC.md 3.3).
 const (
 	SyncMark   = 0x8000
 	LengthMark = 0x4000
@@ -99,34 +77,33 @@ const (
 	NameBits   = 0x1FFF
 )
 
-// Unmapped is the writer version for identity-only tunes. It uses
-// thirty DTX3 columns without a transformation index. Deferred starts
-// remain available (SPEC.md 3.3.5).
+// Unmapped is the version of a tune without any of these: thirty columns and
+// no transformation index. It can have deferred starts (SPEC.md 3.3.5).
 const Unmapped = 0x0009
 
-// VersionDeferred is the first version with a deferred start: a file of
-// version 8 reads as version 9 (SPEC.md 3.3.5).
+// VersionDeferred is the first version with deferred starts. A file of
+// version 8 is read as one of version 9 (SPEC.md 3.3.5).
 const VersionDeferred = 0x0008
 
-// Oldest is the oldest version a reader reads: a file of version 7 has bit
-// 3 of every control column at 0 (SPEC.md 3.3.5).
+// Oldest is the oldest version that a reader reads. In version 7, bit 3 of
+// every control column is 0 (SPEC.md 3.3.5).
 const Oldest = 0x0007
 
-// Reads is the versions a reader reads, as its report names them.
+// Reads has the versions that a reader reads, as text for an error.
 var Reads = fmt.Sprintf("%d, %d, %d, %d, %d, %d, %d, %d, %d or %d", Oldest,
 	VersionDeferred, Unmapped, Version, VersionCut, VersionCopy, VersionSync, VersionEven,
 	VersionLength, VersionClaim)
 
-// ReadsVersion is whether a reader reads a file of that version.
+// ReadsVersion reports whether a reader reads this version.
 func ReadsVersion(version int) bool {
 	return version >= Oldest && version <= VersionClaim
 }
 
-// VersionOf is the version of a table of those effects: 16 where the tune
-// has a claim list, 15 where a row has a sync length above 1, 13 where a
-// row syncs a voice, 12 where it copies from frame, 11 where it cuts a
-// source, 10 where it maps a value and cuts none, and 9 otherwise (SPEC.md
-// 3.3.5); and 14 for the columns of a file of version 14 read back.
+// VersionOf returns the version of a tune with these effects, the lowest one
+// that has what the tune uses (SPEC.md 3.3.5). It is 16 for a claim list or a
+// bar column, 15 for a sync length above 1, 13 for a sync, 12 for copy from
+// frame, 11 for a cut, 10 for a transformation, and otherwise 9. Only columns
+// that were read from a file of version 14 have that version again.
 func VersionOf(effects int) int {
 	switch {
 	case HasClaims(effects), HasBar(effects):
@@ -147,11 +124,10 @@ func VersionOf(effects int) int {
 	return Unmapped
 }
 
-// ColumnsOf is the column count of a table of that version and effects
-// byte: 34 in version 10, 34 or 38 in version 11 by bit 5, 30, 34 or 38 in
-// versions 12 to 14 by bits 5 and 6, 33, 37 or 41 in version 15, the count
-// of version 14 or 15 in version 16 by the mark of the sync length columns,
-// the bit Lengths of the effects, and 30 in 7 to 9 (SPEC.md 3.3.3).
+// ColumnsOf returns the number of columns of a table of this version with
+// these effects (SPEC.md 3.3.3). Versions 7 to 9 have 30 and version 10 has
+// 34. From version 11 on there are 30, plus 4 for mappings, 4 for cuts, 3 for
+// sync lengths and 1 for the bar, for those that the table has.
 func ColumnsOf(version, effects int) int {
 	switch version {
 	case VersionLength:
@@ -164,22 +140,22 @@ func ColumnsOf(version, effects int) int {
 	return C
 }
 
-// VersionDtx2 and VersionDtx2Last are the first and the last version whose
-// table is DTX2, which a reader reports with the tool that writes the tune
-// again (SPEC.md 3.3.4).
+// VersionDtx2 and VersionDtx2Last are the first and the last version with a
+// DTX2 table. A reader reports these with the tool that writes the tune again
+// (SPEC.md 3.3.4).
 const (
 	VersionDtx2     = 0x0003
 	VersionDtx2Last = 0x0006
 )
 
-// Counted is bit 31 of a source's index entry: the source's rows are
-// whole bytes and a player counts them (SPEC.md 3.1).
+// Counted is bit 31 of an entry of the source index: the rows of the source
+// are whole bytes, without a marker, and the player counts them (SPEC.md
+// 3.1).
 const Counted = 1 << 31
 
-// IndexAt returns the source-index offset: 16 in versions 7 to 9; 20 in
-// version 10, after the transformation-index pointer; 24 in versions 11 to
-// 15, after the cut-index pointer; 28 in version 16, after the claim list's
-// pointer (SPEC.md 3.3).
+// IndexAt returns the offset of the source index. It comes after the header,
+// which is a long larger for each optional block: 16 in versions 7 to 9, 20
+// in version 10, 24 in versions 11 to 15 and 28 in version 16 (SPEC.md 3.3).
 func IndexAt(version int) int {
 	switch version {
 	case VersionClaim:
@@ -192,85 +168,82 @@ func IndexAt(version int) int {
 	return HeaderLength
 }
 
-// Where each header field is.
+// The offsets of the header fields.
 const (
 	FrameRateAt = 6
 
-	// MostRate is the largest frame rate the word at FrameRateAt reads. A
-	// YMXS rate reaches 2,147,483,647 (YMXS, SPEC.md 1.3), so a writer
-	// reads this bound rather than writing the low sixteen bits of a rate
-	// above it.
+	// MostRate is the highest frame rate that fits the word at FrameRateAt.
+	// YMXS permits rates up to 2,147,483,647 (YMXS, SPEC.md 1.3), so a writer
+	// must check this.
 	MostRate = 65535
 
-	// MostRows is the most rows of a tune's table (SPEC.md 3.3.3): the
-	// 1,048,576 of a tune structure and the 192 of its padding, 3 rows
-	// before the repeat row and three copies of a loop of 63 (6.3).
+	// MostRows is the highest number of rows of a table (SPEC.md 3.3.3). A
+	// tune structure has at most 1,048,576. Padding can add 192: 3 rows
+	// before the repeat row, and three copies of a loop of 63 rows (SPEC.md
+	// 6.3).
 	MostRows  = 1<<20 + 192
 	EffectsAt = 8
 	CountAt   = 9
 	NameAt    = 10
-	// MostName is the most bytes a name reaches, its zero aside.
+	// MostName is the highest number of bytes of a name, without its zero.
 	MostName = 255
 	TableAt  = 12
 
-	// HeaderLength is the bytes of the fields every version has, which a
-	// tune file is at least.
+	// HeaderLength is the size of the fields that every version has. A tune
+	// file is at least this long.
 	HeaderLength = 16
 
-	// TransformationsAt is the header offset of the version 10
-	// transformation-index pointer.
+	// TransformationsAt is the offset of the field for the transformation
+	// index, from version 10 on.
 	TransformationsAt = 16
 
-	// CutsAt is the header offset of the version 11 cut-index pointer
+	// CutsAt is the offset of the field for the cut index, from version 11 on
 	// (SPEC.md 3.3, 3.5.2).
 	CutsAt = 20
 
-	// ClaimsAt is the header offset of the version 16 claim list's pointer
+	// ClaimsAt is the offset of the field for the claim list, in version 16
 	// (SPEC.md 3.3, 3.6).
 	ClaimsAt = 24
 )
 
-// Choose, as a writer's ring, has the writer choose one of Rings (SPEC.md
-// 3.3.3): no ring is named.
+// Choose is the ring size with which the writer chooses one of Rings (SPEC.md
+// 3.3.3).
 const Choose = 0
 
-// Period is the period of a table of that many columns packed at that
-// unit: the column count rounded up to a multiple of the unit, the least
-// period DTX's packager writes at that unit (DTX abi.md 4). At unit 2 it
-// is the column count where that is even, and one row more for the 33, 37
-// or 41 columns of version 15.
+// Period returns the period of a table with this number of columns at this
+// unit: the number of columns, rounded up to a multiple of the unit. This is
+// the shortest that DTX's packager writes (DTX abi.md 4). For example, 33
+// columns at unit 2 have a period of 34 rows.
 func Period(columns, unit int) int {
 	return PeriodAt(columns, unit, 1)
 }
 
-// Multiples is the period multiples a payload records: 1, 2 and 4 (DTX
-// SPEC.md 2.4 to 2.7).
+// Multiples has the multiples of the period that a payload can have: 1, 2 and
+// 4 (DTX SPEC.md 2.4 to 2.7).
 var Multiples = []int{1, 2, 4}
 
-// PeriodFlag is the flag of the period multiple, -periodQ.
+// PeriodFlag is the flag for the multiple of the period, -periodQ.
 const PeriodFlag = "-period"
 
-// IsMultiple reports whether a payload records multiple: 1, 2 or 4.
+// IsMultiple reports whether multiple is 1, 2 or 4.
 func IsMultiple(multiple int) bool {
 	return slices.Contains(Multiples, multiple)
 }
 
-// PeriodAt is the period of the same table at a period multiple of
-// multiple: the multiple of the column count rounded up to a multiple of
-// the unit.
+// PeriodAt returns the same for a period multiple: the number of columns
+// times multiple, rounded up to a multiple of the unit.
 func PeriodAt(columns, unit, multiple int) int {
 	return (multiple*columns + unit - 1) / unit * unit
 }
 
-// Rings is the rings a writer chooses among for a table of that many
-// columns packed at that unit: two periods and each double of that, to 64
-// periods; at unit 2, 60 to 1,920 for C columns and 68 to 2,176 for Mapped.
-// The packager finds the period for each.
+// Rings returns the ring sizes from which a writer chooses: two periods, and
+// that doubled again and again, up to 64 periods. At unit 2 that is 60 to
+// 1,920 bytes for 30 columns, and 68 to 2,176 for 34.
 func Rings(columns, unit int) []int {
 	return RingsAt(columns, unit, 1)
 }
 
-// RingsAt is the same at a period multiple of multiple.
+// RingsAt returns the same for a period multiple.
 func RingsAt(columns, unit, multiple int) []int {
 	rings := make([]int, 6)
 	for i := range rings {
@@ -279,53 +252,50 @@ func RingsAt(columns, unit, multiple int) []int {
 	return rings
 }
 
-// Reach is the furthest the player reads a column from the row pointer: a
-// 16-bit displacement.
+// Reach is how far from the row pointer the player can read a column, with a
+// displacement of 16 bits.
 const Reach = 32767
 
-// Plain is the packer of a live column by default: ST4 without copies
-// from the literal stream (SPEC.md 3.3.3).
+// Plain returns the default packer of a live column: ST4 without copies from
+// the literal stream (SPEC.md 3.3.3).
 func Plain() []dtx.Packer {
 	return []dtx.Packer{st4.Packer{}}
 }
 
-// Packers are the packers a live column packs with under -copies: ST4 with
-// copies and without, the smaller kept, the copies searched for seconds
-// beyond ST4's opening passes.
+// Packers returns the packers for -copies: ST4 without copies and with them,
+// of which the smaller result is used. The search for copies runs for this
+// number of seconds after the first passes of ST4.
 func Packers(seconds float64) []dtx.Packer {
 	return []dtx.Packer{st4.Packer{}, st4.Packer{CopiesFlag: true, Seconds: seconds}}
 }
 
-// Variant is the variant of a tune's table the flags name, and its cap:
-// DTX3 under -dtx3, the default, DTX4 under -dtx4, DTX5 under -dtx5 and
-// DTX6 under -dtx6, and under -dtx4 and -dtx5 the T of -capT, 0 for no cap.
+// Variant is the format of a tune's table, DTX3 to DTX6, as selected by
+// -dtx3, the default, to -dtx6, and the limit T of -capT, or 0 without one.
 type Variant struct {
 	DTX int // dtx.DTX3 to dtx.DTX6
-	Cap int // 0 under DTX3 and DTX6
+	Cap int // 0 for DTX3 and DTX6
 }
 
-// DTX3 is the variant of -dtx3, the default.
+// DTX3 is the default variant.
 var DTX3 = Variant{DTX: dtx.DTX3}
 
-// MAAT reports whether the variant packs a live column with MAAT: DTX4 to
-// DTX6.
+// MAAT reports whether this variant packs with MAAT: DTX4 to DTX6.
 func (v Variant) MAAT() bool {
 	return v.DTX != dtx.DTX3
 }
 
-// Capped reports whether the variant has a cap: DTX4 and DTX5.
+// Capped reports whether this variant can have a cap: DTX4 and DTX5.
 func (v Variant) Capped() bool {
 	return v.DTX == dtx.DTX4 || v.DTX == dtx.DTX5
 }
 
-// Nested reports whether the variant has calls inside a call: DTX5 and
-// DTX6.
+// Nested reports whether this variant has nested calls: DTX5 and DTX6.
 func (v Variant) Nested() bool {
 	return v.DTX >= dtx.DTX5
 }
 
-// ringNote is why a table packs through a ring of at bytes where -m names
-// another.
+// ringNote returns the reason why the ring is at bytes and not the size of
+// -m.
 func (v Variant) ringNote(at int) string {
 	why := ": a multiple of the period within the player's reach"
 	if v.DTX == dtx.DTX6 {
@@ -334,8 +304,8 @@ func (v Variant) ringNote(at int) string {
 	return "the ring is " + report.Count(at, "byte", "bytes") + why
 }
 
-// packedAs is the variant the packers write: that of the mark under -dtx4
-// to -dtx6, and otherwise DTX3.
+// packedAs returns the variant that these packers write: that of a Maat, or
+// otherwise DTX3.
 func packedAs(packers []dtx.Packer) Variant {
 	if maat, ok := packers[0].(Maat); ok {
 		return maat.Variant
@@ -343,9 +313,9 @@ func packedAs(packers []dtx.Packer) Variant {
 	return DTX3
 }
 
-// PackersOf returns the packers the flags name: under -dtx4 to -dtx6 the
-// mark of the variant with its cap, where -copies is ignored, and under
-// -dtx3 ST4 as Plain and Packers pack.
+// PackersOf returns the packers for a variant: for DTX4 to DTX6 a Maat, for
+// which -copies does not have an effect, and for DTX3 those of Packers with
+// copies, or of Plain without.
 func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
 	if variant.MAAT() {
 		return []dtx.Packer{Maat{Variant: variant}}
@@ -356,10 +326,9 @@ func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
 	return Plain()
 }
 
-// VariantOf returns the variant the flags name: the last of -dtx3, -dtx4,
-// -dtx5 and -dtx6, DTX3 where none is named, and under -dtx4 and -dtx5 the
-// T of -capT, 0 where -cap is absent. -capT is ignored under -dtx3 and
-// -dtx6.
+// VariantOf returns the variant that the flags select: the last of -dtx3 to
+// -dtx6, or DTX3 without any. The cap is the T of -capT, or 0. It is ignored
+// for DTX3 and DTX6.
 func VariantOf(args []string) (Variant, error) {
 	variant, cap := dtx.DTX3, 0
 	for _, flag := range args {
@@ -391,52 +360,47 @@ func VariantOf(args []string) (Variant, error) {
 	return named, nil
 }
 
-// Maat is the mark of DTX4 to DTX6 among the packers: the table is written
-// as the variant, every live column a MAAT stream and at most Cap tokens a
-// refill of P rows reads, 0 for no cap (DTX SPEC.md 2.5), and under DTX5
-// and DTX6 at most dtx.DepthDtx5 calls open at once (DTX SPEC.md 2.6,
-// 2.7). DTX packs the live columns of a table in one call, so packTable
-// writes the table where the first packer is a Maat, and the call of Pack
-// is an error. count, where it is set, advances by the live columns of a
-// table before it is written, so the progress advances by a table where
-// ST4 advances it by a column.
+// Maat selects DTX4 to DTX6 in a list of packers. It does not pack a column
+// itself: DTX packs all live columns of such a table in one call. packTable
+// therefore writes the table itself if the first packer is a Maat, and Pack
+// returns an error. Cap is the highest number of tokens in a refill, or 0
+// (DTX SPEC.md 2.5). DTX5 and DTX6 have at most dtx.DepthDtx5 calls open at
+// once (DTX SPEC.md 2.6, 2.7). count, if it is set, advances by all live
+// columns of a table at once, where with ST4 it advances by one.
 type Maat struct {
 	Variant
 	count *watched
 }
 
-// Pack is an error: DTX4 to DTX6 pack the live columns of a table in one
+// Pack returns an error: DTX4 to DTX6 pack all live columns of a table in one
 // call.
 func (m Maat) Pack(column []byte, unit, ring, loop int) ([]byte, error) {
 	return nil, fmt.Errorf("DTX%d packs the live columns of a table in one call", m.DTX)
 }
 
-// Copies reports false: a MAAT stream copies within the ring.
+// Copies returns false. A MAAT stream only copies within the ring.
 func (Maat) Copies() bool {
 	return false
 }
 
-// Chose and ChoseForSet are the heading's words for a ring the writer
-// chose: for the tune, and for the set it is a subtune of (tools.md 4.5,
-// 4.7).
+// Chose and ChoseForSet are the words in the heading of a report if the
+// writer chose the ring, for one tune or for a set (tools.md 4.5, 4.7).
 const (
 	Chose       = ", the one the writer chose"
 	ChoseForSet = ", the one the writer chose for the set"
 )
 
-// Packed is a table packed: its bytes, and the state block its reader
-// needs.
+// Packed is a packed table and the size of the state block for its reader.
 type Packed struct {
 	Table []byte
 	State int
 }
 
-// Written is a tune file written: the file, the row it repeats to, R where
-// it plays once, its table, the table's rows and unit, and the
-// sources' tables, rows and bytes the packing report reads (tools.md 4.5).
-// Plain is the table packed without copies through each ring the writer
-// chose among, by ring, and empty where a ring was named: a set's rings are
-// chosen among these (tools.md 4.7).
+// Written is a tune file, with the figures for the packing report (tools.md
+// 4.5): the repeat row, or R for a tune that plays once, the table, its rows
+// and unit, and the tables, rows and bytes of the sources. If the writer
+// chose the ring, Plain has the table for each ring that it tried, packed
+// without copies. The ring of a set is chosen from these (tools.md 4.7).
 type Written struct {
 	File        []byte
 	Repeat      int
@@ -450,46 +414,41 @@ type Written struct {
 	Plain       map[int]Packed
 }
 
-// Write is the file: its table packed at unit through a ring of that many
-// bytes, or the ring the writer chooses where ring is Choose, as a DTX3
-// file, or as a DTX4 to DTX6 file where the first packer is a Maat. A DTX6
-// table packs through its one ring, dtx.RingDtx6.
+// Write returns the tune file, with its table packed at unit, as DTX3, or as
+// DTX4 to DTX6 if the first packer is a Maat. ring is the size of the ring,
+// or Choose. A DTX6 table always has a ring of dtx.RingDtx6. The table has
+// the rows of the tune, without padding. The number of rows and the repeat
+// row must be multiples of the unit (DTX's R8.9), for which the rows are
+// padded before the columns are made (SPEC.md 6, rule 6). A table for which
+// they are not is packed at unit 1.
 //
-// The table is the tune's rows, the row it repeats to the tune's, and
-// this adds no row. A column's bytes and its loop begin on a unit (DTX's
-// R8.9), which PadToUnit provides before the columns are made (SPEC.md 6,
-// rule 6); a table that does not divide packs at unit 1. A constant
-// column is its value, and each live column is packed by every packer
-// named, the smallest kept: with copies from the literal stream and
-// without, the smaller kept, where -copies names both. The table packs at a
-// period of its column count's rows, the smallest DTX allows, since a
-// refill decodes a period's rows of one column at once and a refill costs
-// a period; the ring is a multiple of the column count for that. The
-// writer packs the table with the first packer through each of Rings the
-// player reaches and keeps the one whose bytes and state block come to the
-// least; with a second packer, it packs with every packer through the two
-// that came to the least and keeps the one of those two that comes to the
-// less. A ring named is the multiple of the column count nearest it within
-// that reach. A loop longer than the ring is replayed at its exact rows by
-// DTX's reader.
+// A constant column is stored as its value. A live column is packed by each
+// of the packers, and the smallest result is used. The period is the shortest
+// that DTX permits, because a refill unpacks a period of one column at once,
+// so a longer one costs more in a frame.
 //
-// A table with Mapped columns produces version 10, with transformation
-// tables after the name. Identity-only tables produce version 9.
+// If the writer chooses the ring, it packs the table with the first packer
+// through each of the rings that the player can reach. It uses the one for
+// which the table and the state block are smallest together. With a second
+// packer, it packs again with all packers through the best two rings, and
+// uses the better of these. A ring that the caller selects is rounded to the
+// nearest multiple of the period that the player can reach. DTX's reader
+// replays a loop that is longer than the ring.
 func Write(columns Columns, sources *Sources, frameRate, unit, ring int,
 	said *report.Report) (Written, error) {
 	return WriteNamed(columns, sources, frameRate, unit, ring, Plain(), said, "")
 }
 
-// WriteWith is the same, packed by the packers the tool's flags asked for.
+// WriteWith does the same with these packers.
 func WriteWith(columns Columns, sources *Sources, frameRate, unit, ring int,
 	packers []dtx.Packer, said *report.Report) (Written, error) {
 	return WriteNamed(columns, sources, frameRate, unit, ring, packers, said, "")
 }
 
-// namedBytes is a name as the file has it: its UTF-8 and a zero,
-// cut to MostName bytes. A name of no printable characters writes none,
-// and the file records zero for it. Bytes under a space are dropped, since
-// a name reaches an ST screen and an SNDH tag.
+// namedBytes returns the bytes of a name in the file: UTF-8, at most MostName
+// bytes, and a zero. Characters below a space are left out, since a name is
+// shown on the screen of an ST and in an SNDH tag, and so are spaces at both
+// ends. A name without any other character is left out of the file.
 func namedBytes(name string) []byte {
 	kept := make([]rune, 0, len(name))
 	for _, one := range name {
@@ -505,7 +464,7 @@ func namedBytes(name string) []byte {
 	if cut > MostName {
 		cut = MostName
 	}
-	// a cut lands on a whole character, so the name stays UTF-8
+	// do not cut inside a character of UTF-8
 	for cut > 0 && cut < len(said) && said[cut]&0xC0 == 0x80 {
 		cut--
 	}
@@ -514,14 +473,13 @@ func namedBytes(name string) []byte {
 	return out
 }
 
-// TuneName is the name a tune file records, or an empty string where it
-// records none. A file written before the name reads as none, since the
-// word was zero there.
+// TuneName returns the name in a tune file, or an empty string without one.
+// In files from before there were names, the word is 0.
 func TuneName(file []byte) string {
 	if len(file) < HeaderLength {
 		return ""
 	}
-	// in version 16 bits 15 and 14 of the word mark the sync (3.3)
+	// in version 16 the upper bits of this word are marks (SPEC.md 3.3)
 	at := GetWord(file, NameAt)
 	if GetWord(file, 4) == VersionClaim {
 		at &= NameBits
@@ -536,14 +494,13 @@ func TuneName(file []byte) string {
 	return string(file[at:end])
 }
 
-// WriteNamed is the same, with the tune named.
+// WriteNamed does the same with a name for the tune.
 func WriteNamed(columns Columns, sources *Sources, frameRate, unit, ring int,
 	packers []dtx.Packer, said *report.Report, name string) (Written, error) {
 	return WritePeriod(columns, sources, frameRate, unit, 1, ring, packers, said, name)
 }
 
-// WritePeriod is the same at a period multiple of multiple: the table packs
-// at the least period of multiple times its column count's rows or more.
+// WritePeriod does the same for a period multiple.
 func WritePeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ring int,
 	packers []dtx.Packer, said *report.Report, name string) (Written, error) {
 	written, err := PackPeriod(columns, sources, frameRate, unit, multiple, ring, packers,
@@ -561,14 +518,14 @@ func WritePeriod(columns Columns, sources *Sources, frameRate, unit, multiple, r
 	return written, nil
 }
 
-// Pack is the tune file WriteNamed writes, without the packing report: a
-// set reports its tunes once their rings are chosen for it.
+// Pack returns the file of WriteNamed without a packing report. The tunes of
+// a set are reported later, when their ring has been chosen.
 func Pack(columns Columns, sources *Sources, frameRate, unit, ring int,
 	packers []dtx.Packer, said *report.Report, name string) (Written, error) {
 	return PackPeriod(columns, sources, frameRate, unit, 1, ring, packers, said, name)
 }
 
-// PackPeriod is the same at a period multiple of multiple.
+// PackPeriod does the same for a period multiple.
 func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ring int,
 	packers []dtx.Packer, said *report.Report, name string) (Written, error) {
 	if frameRate < 1 || frameRate > MostRate {
@@ -585,9 +542,9 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	chosen := ring == Choose
 	unit, rings := packingRings(frames, repeat, unit, multiple, ring, live, columnCount,
 		packedAs(packers), said)
-	// The copies search is the most of a packing's time, so every ring is
-	// tried with the first packer alone, and the two that come to the least
-	// with every packer, where there is a second.
+	// The search for copies is the slowest part. Every ring is therefore
+	// tried with the first packer only, and just the best two with all
+	// packers.
 	tried := 1
 	if len(packers) > 1 && len(rings) > 1 {
 		tried = 2
@@ -616,8 +573,8 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		if err != nil {
 			return Written{}, err
 		}
-		// in ring order, and the sort is stable: of two that come to the
-		// same, the smaller ring is first
+		// the sort is stable, so of two equal results the smaller ring is
+		// first
 		cheapest := sortedRings(plain)
 		cost := func(one int) int { return len(plain[one].Table) + plain[one].State }
 		sort.SliceStable(cheapest, func(a, b int) bool {
@@ -627,8 +584,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		if tried > len(cheapest) {
 			tried = len(cheapest)
 		}
-		// With one packer the pass above is the packing: its least is the
-		// table.
+		// With one packer, the table is already packed.
 		if len(packers) > 1 {
 			rings, least = cheapest[:tried], -1
 		} else {
@@ -665,7 +621,8 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	named := namedBytes(name)
 	version := VersionOf(columns.Effects)
 	index := IndexAt(version)
-	// Copy from frame is index entry S, after the tables (SPEC.md 3.1.7).
+	// Copy from frame is entry S of the index, after the tables (SPEC.md
+	// 3.1.7).
 	entries := len(tables)
 	if HasCopies(columns.Effects) {
 		entries++
@@ -676,9 +633,9 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		nameAt = after
 	}
 	here := Align(after + len(named))
-	// Place the transformations after the name, then the version 11 cut
-	// index, and the table after both. The table then ends at source
-	// 1, as in version 9 (SPEC.md 3.4.3, 3.5.3).
+	// The transformations come after the name, then the cut index and the
+	// claim list, and then the table. The table therefore always ends where
+	// source 1 begins (SPEC.md 3.4.3, 3.5.3).
 	maps := HasMapping(columns.Effects)
 	transformationsAt := here
 	var block []byte
@@ -711,8 +668,7 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 	PutWord(file, FrameRateAt, frameRate)
 	file[EffectsAt] = byte(columns.Effects)
 	file[CountAt] = byte(entries)
-	// In version 16 the word at 10 marks the sync beside the name's offset,
-	// as the bound tune does (SPEC.md 3.3).
+	// In version 16 the word at 10 also has the marks (SPEC.md 3.3).
 	marks := 0
 	if version == VersionClaim && HasSyncs(columns.Effects) {
 		marks |= SyncMark
@@ -757,9 +713,10 @@ func PackPeriod(columns Columns, sources *Sources, frameRate, unit, multiple, ri
 		SourceBytes: sourceBytes, Plain: plain}, nil
 }
 
-// transformationBlock encodes from offset 0: word T, then T long
-// offsets relative to the block. Each aligned table has a word E
-// followed by E byte entries (SPEC.md 3.4).
+// transformationBlock returns the transformation index with its tables. It
+// begins with a word T and T longs, the offsets of the tables from the start
+// of the block. Each table begins on a long, with a word E and then E bytes
+// (SPEC.md 3.4).
 func transformationBlock(tables [][]byte) []byte {
 	at := make([]int, len(tables))
 	here := Align(2 + 4*len(tables))
@@ -777,8 +734,8 @@ func transformationBlock(tables [][]byte) []byte {
 	return block
 }
 
-// CutIndex is the cut index from offset 0: a word U, then each cut's first
-// row and last row, a long each (SPEC.md 3.5.2).
+// CutIndex returns the cut index: a word U, and for each cut the first and
+// the last row, a long each (SPEC.md 3.5.2).
 func CutIndex(cuts []Cut) []byte {
 	index := make([]byte, 2+8*len(cuts))
 	PutWord(index, 0, len(cuts))
@@ -789,11 +746,10 @@ func CutIndex(cuts []Cut) []byte {
 	return index
 }
 
-// Candidates is the table packed with packer through each of rings, by
-// ring. A ring with no period at this unit and period multiple is left
-// out, with a note (DTX abi.md 4): at a unit of 4 a period divides by 4.
-// Where no ring has a period it is an error: DTX's message where there is
-// one ring, as DTX6 has.
+// Candidates packs the table with packer through each of the rings. A ring
+// that cannot have a period at this unit and multiple is left out, with a
+// note (DTX abi.md 4). If all are, that is an error. If there was only one,
+// as for DTX6, the error is that of DTX.
 func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int,
 	packer dtx.Packer, said *report.Report) (map[int]Packed, error) {
 	plain := map[int]Packed{}
@@ -820,9 +776,8 @@ func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int
 	return plain, nil
 }
 
-// RingsOf is the rings the writer chooses among for a table of that many
-// columns packed at that unit and period multiple, live of them live: each
-// of RingsAt the player reaches.
+// RingsOf returns the rings of RingsAt that the player can reach with this
+// number of live columns.
 func RingsOf(live, columns, unit, multiple int) []int {
 	var rings []int
 	for _, one := range RingsAt(columns, unit, multiple) {
@@ -833,7 +788,7 @@ func RingsOf(live, columns, unit, multiple int) []int {
 	return rings
 }
 
-// sortedRings is the rings of plain, in ascending order.
+// sortedRings returns the rings of plain, from small to large.
 func sortedRings(plain map[int]Packed) []int {
 	rings := make([]int, 0, len(plain))
 	for one := range plain {
@@ -843,10 +798,9 @@ func sortedRings(plain map[int]Packed) []int {
 	return rings
 }
 
-// WithTable is the tune file with table in place of its table, every
-// other part as it is: the source tables after it move by what the table's
-// length moves them, and the index records where each now begins; the entry
-// of copy from frame stays 0 (SPEC.md 3.1.7, 3.3).
+// WithTable returns the file with another table. The source tables after it
+// move, and their offsets in the index are changed. The entry of copy from
+// frame stays 0 (SPEC.md 3.1.7, 3.3).
 func WithTable(file, table []byte) []byte {
 	tableAt := GetLong(file, TableAt)
 	count := int(file[CountAt])
@@ -870,8 +824,8 @@ func WithTable(file, table []byte) []byte {
 	return out
 }
 
-// packTable is the columns as a DTX3 file, packed, or as a DTX4 to DTX6
-// file where the first packer is a Maat.
+// packTable packs the columns as a DTX3 file, or as a DTX4 to DTX6 file if
+// the first packer is a Maat.
 func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 	packers []dtx.Packer) ([]byte, error) {
 	table, err := dtx.NewTable(frames, min(repeat, frames), 1, column)
@@ -895,11 +849,10 @@ func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 	return dtx.WriteDtx3Period(table, packers, unit, ring, multiple)
 }
 
-// Payload is the payload of a tune's table, under DTX3 to DTX6 (DTX
-// SPEC.md 2.4 to 2.7): the variant, the ring, the unit, the period
-// multiple, the cap of DTX4 and DTX5 or 0, D of DTX5 and DTX6 or 0, a
-// constant column's value in its column, and a live column's stream bytes
-// in its column, -1 in a constant column's.
+// Payload has the fields of the payload of a DTX3 to DTX6 table (DTX SPEC.md
+// 2.4 to 2.7). The cap is 0 for a variant without one, and so is D. For each
+// column there is the value, if it is constant, and the number of bytes of
+// its stream, which is -1 for a constant column.
 type Payload struct {
 	Variant   int
 	Ring      int
@@ -911,7 +864,7 @@ type Payload struct {
 	Bytes     []int
 }
 
-// Live returns the live columns.
+// Live returns the number of live columns.
 func (p Payload) Live() int {
 	live := 0
 	for _, b := range p.Bytes {
@@ -927,7 +880,7 @@ func (p Payload) IsLive(c int) bool {
 	return p.Bytes[c] >= 0
 }
 
-// PayloadOf returns the Payload of the DTX3 to DTX6 table table.
+// PayloadOf reads the payload of a DTX3 to DTX6 table.
 func PayloadOf(table []byte) (Payload, error) {
 	header, err := dtx.ReadHeader(table)
 	if err != nil {
@@ -967,8 +920,8 @@ func PayloadOf(table []byte) (Payload, error) {
 	return Payload{dtx.DTX3, p.Ring, p.Unit, p.Multiple, 0, 0, p.Constants, bytes}, nil
 }
 
-// State is the state block a reader of this table needs, in bytes, as
-// the format block of its image defines it (DTX abi.md 1).
+// State returns the size of the state block for a table, as DTX has it in the
+// format block of the image (DTX abi.md 1).
 func State(table []byte) (int, error) {
 	header, err := dtx.ReadHeader(table)
 	if err != nil {
@@ -977,8 +930,8 @@ func State(table []byte) (int, error) {
 	return pack.AnyStateBytes(table, header)
 }
 
-// Live is the columns whose values change, which DTX3 to DTX6 pack:
-// every other is constant and is its value.
+// Live returns the number of columns whose value changes. Only these are
+// packed.
 func Live(column [][]byte) int {
 	live := 0
 	for _, c := range column {
@@ -998,12 +951,11 @@ func liveColumn(column []byte) bool {
 	return false
 }
 
-// packingRings selects the unit and the rings for a tune whose table is
-// of that variant.
+// packingRings returns the unit and the rings with which to pack a table.
 func packingRings(frames, repeat, unit, multiple, ring, live, columns int, variant Variant,
 	said *report.Report) (int, []int) {
-	// The tools pad before this step (SPEC.md 6, rule 6). A table that
-	// does not divide packs at unit 1.
+	// The tools pad the rows before this (SPEC.md 6, rule 6). Otherwise the
+	// table is packed at unit 1.
 	if unit > 1 && (frames%unit != 0 || (repeat < frames && repeat%unit != 0)) {
 		what := fmt.Sprintf("the repeat row %d", repeat)
 		if frames%unit != 0 {
@@ -1022,9 +974,8 @@ func packingRings(frames, repeat, unit, multiple, ring, live, columns int, varia
 	return unit, []int{at}
 }
 
-// PlainJobs visits the live columns at the rings the tune writer tries at
-// that period multiple. The callback receives the same arguments as a DTX
-// packer.
+// PlainJobs calls visit for each live column and each ring that the writer
+// will try, with the arguments for a DTX packer.
 func PlainJobs(columns Columns, unit, multiple, ring int,
 	visit func([]byte, int, int, int) error) error {
 	frames := len(columns.Column[0])
@@ -1053,12 +1004,12 @@ func PlainJobs(columns Columns, unit, multiple, ring int,
 	return nil
 }
 
-// ReachOf is the widest ring the player reaches with live live columns: the
-// last slot is that many less one rings past the first, through a 16-bit
-// displacement, and DTX3 bounds a ring at 32,512. DTX4 and DTX5 bound it
-// at 32,768, and a DTX4 or DTX5 table is bound at DTX3's ring as well, so
-// the rings of a writer are the same under each. The one ring of DTX6 is
-// within the reach of any row.
+// ReachOf returns the largest ring that the player can reach with this number
+// of live columns. The last slot is one ring less than that number from the
+// first, and the displacement has 16 bits. DTX3 also has a limit of 32,512
+// bytes. DTX4 and DTX5 permit 32,768, but the limit of DTX3 is used for them
+// too, so that all have the same rings. The ring of DTX6 is always within
+// reach.
 func ReachOf(live int) int {
 	if live < 2 || Reach/(live-1) > dtx.MaxRingDtx3 {
 		return dtx.MaxRingDtx3
@@ -1066,16 +1017,15 @@ func ReachOf(live int) int {
 	return Reach / (live - 1)
 }
 
-// watched counts how far through the packing a write is: the count runs
-// over each pack of a live column. DTX packs the columns at once, so the
-// count is one every pack shares.
+// watched is the progress of a packing. All packers of a file share one
+// count, because DTX packs several columns at the same time.
 type watched struct {
 	said  *report.Report
 	total int
 	done  atomic.Int64
 }
 
-// counted is a packer that reports through a watched count.
+// counted is a packer that advances such a count.
 type counted struct {
 	inner dtx.Packer
 	count *watched
@@ -1090,8 +1040,8 @@ func (c counted) Copies() bool {
 	return c.inner.Copies()
 }
 
-// around is packer reporting through count: a Maat advances it by a
-// table, since DTX packs the live columns in one call.
+// around returns packer with a count. A Maat advances it by a whole table,
+// since DTX packs that in one call.
 func around(packer dtx.Packer, count *watched) dtx.Packer {
 	if maat, ok := packer.(Maat); ok {
 		maat.count = count
@@ -1100,7 +1050,7 @@ func around(packer dtx.Packer, count *watched) dtx.Packer {
 	return counted{inner: packer, count: count}
 }
 
-// packed says what the packing came to, a column at a time and in all.
+// packed prints the result of the packing, for each column and in total.
 func packed(said *report.Report, written Written, chose string) error {
 	if !said.Says() {
 		return nil
@@ -1156,9 +1106,8 @@ func packed(said *report.Report, written Written, chose string) error {
 	return nil
 }
 
-// variantOf returns the text the table report adds for a DTX4 to DTX6
-// table: the variant, the cap where the payload sets one, and D of DTX5
-// and DTX6.
+// variantOf returns the text for DTX4 to DTX6 in the report of a table: the
+// variant, the cap if there is one, and D for DTX5 and DTX6.
 func variantOf(payload Payload) string {
 	if payload.Variant == dtx.DTX3 {
 		return ""
@@ -1173,10 +1122,9 @@ func variantOf(payload Payload) string {
 	return out
 }
 
-// RingOf is the ring a table of that many columns packed at that unit and
-// period multiple packs through: the multiple of the period nearest the one
-// asked for, at least two periods and at most what the player reaches with
-// live live columns.
+// RingOf returns the ring for a table if ring is asked with -m: the nearest
+// multiple of the period, at least two periods, and at most what the player
+// can reach with this number of live columns.
 func RingOf(ring, live, columns, unit, multiple int) int {
 	period := PeriodAt(columns, unit, multiple)
 	nearest := int((float64(ring)/float64(period))+0.5) * period
@@ -1189,8 +1137,7 @@ func RingOf(ring, live, columns, unit, multiple int) int {
 	return nearest
 }
 
-// ringsOf is RingsOf for a table of the variant: the one ring of DTX6, and
-// otherwise the rings the writer chooses among.
+// ringsOf returns the rings to try for this variant. DTX6 has only one.
 func (v Variant) ringsOf(live, columns, unit, multiple int) []int {
 	if v.DTX == dtx.DTX6 {
 		return []int{dtx.RingDtx6}
@@ -1198,7 +1145,8 @@ func (v Variant) ringsOf(live, columns, unit, multiple int) []int {
 	return RingsOf(live, columns, unit, multiple)
 }
 
-// ringOf is RingOf for a table of the variant: under DTX6 its one ring.
+// ringOf returns the ring for this variant if ring is selected with -m. DTX6
+// has only one.
 func (v Variant) ringOf(ring, live, columns, unit, multiple int) int {
 	if v.DTX == dtx.DTX6 {
 		return dtx.RingDtx6
@@ -1206,38 +1154,37 @@ func (v Variant) ringOf(ring, live, columns, unit, multiple int) int {
 	return RingOf(ring, live, columns, unit, multiple)
 }
 
-// Align rounds an offset up to a long.
+// Align rounds an offset up to a multiple of four.
 func Align(at int) int {
 	return (at + 3) &^ 3
 }
 
-// PutWord writes a 16-bit value, most significant byte first.
+// PutWord writes 16 bits, with the high byte first.
 func PutWord(b []byte, at, value int) {
 	b[at] = byte(value >> 8)
 	b[at+1] = byte(value)
 }
 
-// PutLong writes a 32-bit value, most significant byte first.
+// PutLong writes 32 bits, with the high byte first.
 func PutLong(b []byte, at, value int) {
 	PutWord(b, at, int(uint32(value)>>16))
 	PutWord(b, at+2, value)
 }
 
-// GetWord reads a 16-bit value.
+// GetWord reads 16 bits.
 func GetWord(b []byte, at int) int {
 	return int(b[at])<<8 | int(b[at+1])
 }
 
-// GetLong reads a 32-bit value.
+// GetLong reads 32 bits.
 func GetLong(b []byte, at int) int {
 	return GetWord(b, at)<<16 | GetWord(b, at+2)
 }
 
-// File contains decoded metadata, packed DTX3 to DTX6 table and the
-// table it unpacks to, sources and optional transformation entries.
-// Versions below 10 have an empty transformation list (SPEC.md 3.3, 3.4).
-// The sources are the tables; in version 12 copy from frame is source S,
-// after them, and has none (3.1.7).
+// File is a tune file that was read: the header fields, the table as packed
+// and unpacked, the sources, and the optional transformations, cuts and
+// claims (SPEC.md 3.3 to 3.6). Copy from frame is source S, but it is not in
+// the list of sources, since it does not have a table (SPEC.md 3.1.7).
 type File struct {
 	Version         int
 	FrameRate       int
@@ -1251,8 +1198,8 @@ type File struct {
 	Claims          Claims
 }
 
-// WithClaims is the tune with list in place of its claim list, the list a
-// tool fills in for the implicit timers (doc/claims.md 4.3).
+// WithClaims returns the tune with another claim list, for a tool that fills
+// in the implicit timers (doc/claims.md 4.3).
 func (f File) WithClaims(list Claims) File {
 	f.Claims = list
 	if list.Empty() {
@@ -1263,13 +1210,13 @@ func (f File) WithClaims(list Claims) File {
 	return f
 }
 
-// Copies is whether a row starts copy from frame, source S (SPEC.md 3.1.7).
+// Copies reports whether a row starts copy from frame (SPEC.md 3.1.7).
 func (f File) Copies() bool {
 	return HasCopies(f.Effects)
 }
 
-// Count is S, the source count: the tables, and copy from frame where a row
-// starts it (SPEC.md 3.1.7, 3.3).
+// Count returns S, the number of sources, with copy from frame if the tune
+// has it (SPEC.md 3.1.7, 3.3).
 func (f File) Count() int {
 	if f.Copies() {
 		return len(f.Sources) + 1
@@ -1277,21 +1224,21 @@ func (f File) Count() int {
 	return len(f.Sources)
 }
 
-// Mapping is the table's mapping column of effect i, or -1 where it has
-// none.
+// Mapping returns the mapping column of effect i, or -1 if the table does not
+// have one.
 func (f File) Mapping(i int) int {
 	return MappingColumnOf(f.Effects, i)
 }
 
-// CutColumn is the table's cut column of effect i, or -1 where it has
-// none.
+// CutColumn returns the cut column of effect i, or -1 if the table does not
+// have one.
 func (f File) CutColumn(i int) int {
 	return CutColumnOf(f.Effects, i)
 }
 
-// Marked is the effects byte of a tune file, with the bits above it of
-// the marks of the word at 10 in version 16: the sync length columns and
-// the bar column (SPEC.md 3.3).
+// Marked returns the effects byte of a tune file. In version 16, the marks
+// for sync length columns and the bar column are added in the bits above it
+// (SPEC.md 3.3).
 func Marked(file []byte) int {
 	effects := int(file[EffectsAt])
 	if GetWord(file, 4) == VersionClaim {
@@ -1306,15 +1253,16 @@ func Marked(file []byte) int {
 	return effects
 }
 
-// Read is the tune file in those bytes.
+// Read reads a tune file. It checks everything in the order of SPEC.md 3.3.4
+// and stops at the first error.
 func Read(file []byte) (File, error) {
 	if len(file) < HeaderLength || string(file[:4]) != string(Magic) {
 		return File{}, errors.New("not a YMXR file")
 	}
 	version := GetWord(file, 4)
-	// SPEC.md 3.3.5: versions 3 to 6 have a DTX2 table, which a player of
-	// this version reads wrongly, and the tools write the tune again from
-	// what it was converted from.
+	// Versions 3 to 6 have a DTX2 table, which a player of this version
+	// cannot read. The tool that made the tune must write it again (SPEC.md
+	// 3.3.5).
 	if version >= VersionDtx2 && version <= VersionDtx2Last {
 		return File{}, fmt.Errorf("version %d has a DTX2 table, and this reads %s: write"+
 			" the tune again with ym-to-ymxr or ymxs-to-ymxr", version, Reads)
@@ -1323,10 +1271,10 @@ func Read(file []byte) (File, error) {
 		return File{}, fmt.Errorf("version %d is not %s", version, Reads)
 	}
 	effects := int(file[EffectsAt])
-	// SPEC.md 3.3: bit 5 of the effects used is 1 in version 10, either in
-	// versions 11 to 13, and 0 in versions 7 to 9; bit 6 is 1 in version 11,
-	// either in versions 12 and 13, and 0 in every other version; bit 7 is 1
-	// in version 12, either in version 13, and 0 in every other version.
+	// Bits 5, 6 and 7 of the effects used are for mappings, cuts and copy
+	// from frame. Each is 1 in the version that added it, 10, 11 and 12, is 0
+	// in the versions before that, and can be either in later ones (SPEC.md
+	// 3.3).
 	maps := HasMapping(effects)
 	if version == Version && !maps || version < Version && maps {
 		return File{}, fmt.Errorf("version %d with bit 5 of the effects used %s", version,
@@ -1370,21 +1318,21 @@ func Read(file []byte) (File, error) {
 		}
 		claims = read
 	}
-	// In version 16 bits 15 and 14 of the word at 10 mark a tune that syncs
-	// a voice and a table with the sync length columns (SPEC.md 3.3).
+	// In version 16 the word at 10 has marks for syncs, sync length columns
+	// and the bar column (SPEC.md 3.3).
 	marks := 0
 	if version == VersionClaim {
 		marks = GetWord(file, NameAt)
 	}
 	index := IndexAt(version)
 	count := int(file[CountAt])
-	// SPEC.md 3.3.4: the source index is read against the file's length
-	// before the table, which ends at its first entry
+	// the source index must be inside the file; this comes before the table,
+	// which ends at the first entry of the index (SPEC.md 3.3.4)
 	if index+4*count > len(file) {
 		return File{}, fmt.Errorf("the source index at %d is outside the file", index)
 	}
-	// SPEC.md 3.1.7: where bit 7 is set index entry S is copy from frame, 0,
-	// and every entry before it is the offset of a table.
+	// with bit 7 set, entry S of the index is 0, for copy from frame, and all
+	// others are offsets of tables (SPEC.md 3.1.7)
 	if copies && (count == 0 || GetLong(file, index+4*(count-1)) != 0) {
 		return File{}, fmt.Errorf("version %d with source %d other than copy from frame",
 			version, count)
@@ -1417,9 +1365,9 @@ func Read(file []byte) (File, error) {
 		return File{}, fmt.Errorf("the table is DTX%d, and a tune's table is DTX3 to"+
 			" DTX6 (SPEC.md 3.3.3)", variant)
 	}
-	// The shape is read off the header before the payload: a DTX3 to DTX6
-	// payload's map is a byte a column, so a table of another C reads as no
-	// payload at all (DTX, SPEC.md 2.4 to 2.7).
+	// The number of columns is checked before the payload is read. A payload
+	// has one byte for each column, so with another number it would not be a
+	// valid one (DTX, SPEC.md 2.4 to 2.7).
 	shape, err := dtx.ReadHeader(packed)
 	if err != nil {
 		return File{}, err
@@ -1428,7 +1376,7 @@ func Read(file []byte) (File, error) {
 	if marks&LengthMark != 0 {
 		marked = Lengths
 	}
-	// and bit 13 the bar column
+	// and bit 13 for the bar column
 	if marks&BarMark != 0 {
 		marked |= Bar
 	}
@@ -1437,8 +1385,8 @@ func Read(file []byte) (File, error) {
 		return File{}, fmt.Errorf("the table is %d columns of %d bytes, and a tune's"+
 			" table is %d of one (SPEC.md 3.3.3)", shape.Columns, shape.Width, columns)
 	}
-	// A payload that loops is a few bytes for any R, so R is read against
-	// the most before a column is unpacked.
+	// A payload with a loop can be a few bytes for any number of rows. The
+	// limit is therefore checked before a column is unpacked.
 	if shape.Rows > MostRows {
 		return File{}, tooManyRows(shape.Rows)
 	}
@@ -1469,11 +1417,9 @@ func Read(file []byte) (File, error) {
 		if err != nil {
 			return File{}, err
 		}
-		// SPEC.md 3.1.3: a source is one, two or three columns of one byte,
-		// the row shape the target that runs it reads (2.1). A wider value
-		// is a later version's, and the player would read its rows a byte
-		// at a time and play something else, so it is rejected here as a
-		// tune of another version is.
+		// A source has one, two or three columns of one byte, as its target
+		// needs (SPEC.md 2.1, 3.1.3). The player would read wider values
+		// wrongly, so they are an error here.
 		if source.Columns() < 1 || source.Columns() > 3 || source.Width() != 1 {
 			return File{}, fmt.Errorf("source %d is %d columns of %d bytes, and a"+
 				" source is one, two or three columns of one (SPEC.md 3.1)", i+1,
@@ -1481,11 +1427,10 @@ func Read(file []byte) (File, error) {
 		}
 		sources = append(sources, source)
 	}
-	// SPEC.md 3.3.5: versions 13 to 15 are tunes that sync a voice, 14 one
-	// whose bit 4 of a coarse column is a sync length and 15 one with the
-	// sync length columns, which the effects carry in the bits above their
-	// byte; version 16 a tune with a claim list, and the two others as bits
-	// 15 and 14 of the word at 10 mark them.
+	// The columns of a tune also have these marks in the bits above the
+	// effects byte (SPEC.md 3.3.5): version 13 has a sync, 14 also a sync
+	// length in bit 4 of the coarse columns, and 15 sync length columns. In
+	// version 16 the word at 10 has the marks, and there is a claim list.
 	if version == VersionClaim {
 		effects |= ClaimList | marked
 		if marks&SyncMark != 0 {
@@ -1513,10 +1458,10 @@ func tooManyRows(rows int) error {
 		" 3.3.3)", rows, MostRows)
 }
 
-// ReadClaims reads the claim list at at, that of a tune file of version 16
-// or of a bound tune, in validation order: its first four bytes, the
-// entries' bytes, the claims at init, then each entry in order, its effect,
-// its change and its place after the entry before it (SPEC.md 3.3.4, 3.6).
+// ReadClaims reads the claim list at at, in a tune file of version 16 or in a
+// bound tune. It checks, in this order, the first four bytes, the size, the
+// claims at init, and then each entry: its effect, its operation, and that it
+// comes after the entry before it (SPEC.md 3.3.4, 3.6).
 func ReadClaims(file []byte, at int) (Claims, error) {
 	if at < 0 || at+ClaimHead > len(file) {
 		return Claims{}, fmt.Errorf("the claim list at %d is outside the file", at)
@@ -1553,11 +1498,11 @@ func ReadClaims(file []byte, at int) (Claims, error) {
 	return Claims{Init: init, Entries: entries}, nil
 }
 
-// owners reads each entry of the claim list against the table: its row
-// below R, and which of the host and the tune has the timer it claims or
-// restores, read in the list's order from init; then, in a tune that
-// repeats, which has each timer after the last row's call against the
-// frame of the repeat row in the first pass (SPEC.md 3.3.4, 3.6).
+// owners checks the claim list against the table. The row of each entry must
+// be below R. A claim must be for a timer that the host has, and a restore
+// for one that the tune has, in the order of the list from init on. In a tune
+// that repeats, each timer must have the same owner after the last row as at
+// the repeat row in the first pass (SPEC.md 3.3.4, 3.6).
 func owners(claims Claims, rows, repeat int) error {
 	tune := claims.Init
 	for k, entry := range claims.Entries {
@@ -1581,8 +1526,7 @@ func owners(claims Claims, rows, repeat int) error {
 	if repeat >= rows {
 		return nil
 	}
-	// the frame of row RR in the first pass reads the timers as the calls
-	// before it left them
+	// the owners at row RR in the first pass, after all calls before it
 	before := claims.Init
 	for _, entry := range claims.Entries {
 		if entry.Row < repeat {
@@ -1610,9 +1554,9 @@ func setOrClear(set bool) string {
 	return "clear"
 }
 
-// ReadCuts reads the cut index at at, that of a tune file or of a bound
-// tune, in validation order: the word U, its count, the 8U bytes after it,
-// then each cut's two rows in number order (SPEC.md 3.3.4, 3.5).
+// ReadCuts reads the cut index at at, in a tune file or in a bound tune. It
+// checks, in this order, the count U, the size, and then the two rows of each
+// cut (SPEC.md 3.3.4, 3.5).
 func ReadCuts(file []byte, at int) ([]Cut, error) {
 	if at < 0 || at+2 > len(file) {
 		return nil, fmt.Errorf("the cut index at %d is outside the file", at)
@@ -1639,11 +1583,11 @@ func ReadCuts(file []byte, at int) ([]Cut, error) {
 }
 
 // readTransformations reads the transformations of a file with mapping
-// columns in validation order: header offset, index bounds and count,
-// then each table's bounds and entry count in number order (SPEC.md
-// 3.3.4). Offsets are unsigned and checked before reading entries.
+// columns. It checks, in this order, the offset in the header, the index and
+// its count, and then the position and the size of each table (SPEC.md
+// 3.3.4). An offset is an unsigned number, and is checked before it is used.
 func readTransformations(file []byte) ([][]byte, error) {
-	// the header of version 10 has the long at 16 before the source index
+	// from version 10 on, the header has the offset at 16
 	if len(file) < TransformationsAt+4 {
 		return nil, errors.New("not a YMXR file")
 	}

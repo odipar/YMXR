@@ -1,5 +1,5 @@
-; stop.S - YMXR_stop: the implicit timers released, the explicit timers
-; the player has restored, and the chip silenced.
+; stop.S - YMXR_stop: releases the implicit timers, restores the explicit
+; timers that the player still has, and silences the chip.
 
 YMXR_stop:
                 move.l  a6,-(sp)
@@ -10,11 +10,11 @@ YMXR_stop:
                 .endif
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
-; Each release of an implicit timer, with the write-back of its hook, is
-; a piece of its effect's block; each restore of an explicit timer, a
-; piece of the effect's claims block, where the player has the timer, and
-; it leaves an explicit timer the host has as it is (play.S,
-; ymxr_restore0; SPEC.md 4.7).
+; Each implicit timer is released, and the original word is written back over
+; its hook. This is in the block of the effect. Each explicit timer is
+; restored if the player has it, and stays as it is if the host has it
+; (play.S, ymxr_restore0; SPEC.md 4.7). That is in the block for the claims of
+; the effect.
                 PIECE   claim0_3
                 btst    #0,WS_CLAIM+CL_EXPLICIT(a6)
                 beq.w   .release0
@@ -60,16 +60,16 @@ YMXR_stop:
 .done3:
                 ENDPIECE effect3_9
                 move.w  (sp)+,sr
-; The chip left as the next tune finds it. A row sets the registers it
-; names alone (SPEC.md 4), so a tune whose first row leaves one
-; unset would read the register the tune before it wrote: the envelope
-; shape reaches furthest, since writing it retriggers the generator and
-; a tune that sets it late runs on the shape the tune before it left.
-; The three
-; voices go first, so the rest is written into silence, then every
-; register is zero and the mixer has each channel off. A long write
-; selects and writes in one bus operation, so these are outside the
-; mask a host's interrupts reach the chip through.
+; The chip is reset for the next tune. A row only writes the registers that it
+; sets (SPEC.md 4), so a tune whose first row leaves out a register would play
+; with the value of the tune before it. This matters most for the envelope
+; shape. A write to it starts the envelope again, so a tune that sets it late
+; would play with the old shape until then.
+;
+; The three volumes are cleared first, so that the other writes cannot be
+; heard. Then every register becomes 0, and the mixer turns each channel off.
+; A long write selects the register and writes it in one instruction, so an
+; interrupt of the host cannot come between the two.
                 move.l  #$08000000,YM_SELECT.w
                 move.l  #$09000000,YM_SELECT.w
                 move.l  #$0A000000,YM_SELECT.w
@@ -80,7 +80,8 @@ YMXR_stop:
                 move.l  d1,YM_SELECT.w          ; byte, the value zero
                 dbra    d0,.hush
                 move.l  #$0700FF00,YM_SELECT.w  ; $3F, each channel off,
-                                                ; beside the port directions
+                                                ; together with the port
+                                                ; directions
                 .if     YMXR_AEOI
                 move.b  WS_VECTOR(a6),MFP_VECTOR.w
                 .endif

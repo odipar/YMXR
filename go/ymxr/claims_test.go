@@ -8,9 +8,10 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// A table of thirty columns, rows long and repeating to repeat, whose
-// source column of effect i is runs[i]: 0x81 a start, 0x80 a Stop and 0 a
-// row that leaves the effect as it is.
+// runsTable returns a table of thirty columns and this many rows that repeats
+// to repeat. runs has the source column of each effect: 0x81 for a start and
+// 0x80 for a stop. A row that is not in it has 0 and leaves the effect as it
+// is.
 func runsTable(t *testing.T, rows, repeat int, runs map[int]map[int]byte) *dtx.Table {
 	t.Helper()
 	columns := make([][]byte, ymxr.C)
@@ -39,8 +40,8 @@ func filled(t *testing.T, list ymxr.Claims, table *dtx.Table, effects int,
 	return out
 }
 
-// One effect of a tune that plays once: started at row 2, stopped at row
-// 5, started again at row 9.
+// onceTable has an effect in a tune that plays once: it starts in row 2,
+// stops in row 5 and starts again in row 9.
 func onceTable(t *testing.T) *dtx.Table {
 	return runsTable(t, 10, 10, map[int]map[int]byte{0: {2: 0x81, 5: 0x80, 9: 0x81}})
 }
@@ -61,8 +62,8 @@ func TestLazyClaimsAtTheCallBeforeTheFirstRun(t *testing.T) {
 }
 
 func TestRestoreReturnsATimerOverAGapOfGFramesOrMore(t *testing.T) {
-	// the Stop at row 5, then rows 6 to 8 before the run at row 9: a gap of
-	// three calls
+	// after the stop in row 5, rows 6 to 8 come before the start in row 9,
+	// which is a gap of three calls
 	got := filled(t, ymxr.Claims{}, onceTable(t), 1, ymxr.Fill{Restores: true, Gap: 2})
 	want := ymxr.Claims{Init: 1, Entries: []ymxr.ClaimEntry{
 		{Row: 5, Effect: 0, Restore: true}, {Row: 8, Effect: 0}}}
@@ -94,15 +95,16 @@ func TestATuneThatPlaysOnceRestoresAfterItsLastStop(t *testing.T) {
 }
 
 func TestAChangeMovesUntilItIsTheOnlyChangeOfItsCall(t *testing.T) {
-	// effects 0 and 1 start at row 2: effect 0's claim is at call 1, and
-	// effect 1's moves one call earlier
+	// effects 0 and 1 both start in row 2: the claim of effect 0 is in call
+	// 1, and that of effect 1 one call earlier
 	table := runsTable(t, 10, 10, map[int]map[int]byte{0: {2: 0x81}, 1: {2: 0x81}})
 	got := filled(t, ymxr.Claims{}, table, 3, ymxr.Fill{Lazy: true})
 	want := ymxr.Claims{Entries: []ymxr.ClaimEntry{{Row: 0, Effect: 1}, {Row: 1, Effect: 0}}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("two claims fill %+v, not %+v", got, want)
 	}
-	// both start at row 1: effect 1's claim moves before row 0, to init
+	// both start in row 1: the claim of effect 1 would be before row 0, so it
+	// is in init
 	table = runsTable(t, 10, 10, map[int]map[int]byte{0: {1: 0x81}, 1: {1: 0x81}})
 	got = filled(t, ymxr.Claims{}, table, 3, ymxr.Fill{Lazy: true})
 	want = ymxr.Claims{Init: 2, Entries: []ymxr.ClaimEntry{{Row: 0, Effect: 0}}}
@@ -112,8 +114,8 @@ func TestAChangeMovesUntilItIsTheOnlyChangeOfItsCall(t *testing.T) {
 }
 
 func TestAChangeMovesPastTheWritersChanges(t *testing.T) {
-	// effect 1 is explicit, claimed at the end of call 1; effect 0's lazy
-	// claim moves to call 0
+	// the claim of effect 1 is explicit, at the end of call 1, so the lazy
+	// claim of effect 0 is in call 0
 	table := runsTable(t, 10, 10, map[int]map[int]byte{0: {2: 0x81}, 1: {2: 0x81}})
 	list := ymxr.Claims{Entries: []ymxr.ClaimEntry{{Row: 1, Effect: 1}}}
 	got := filled(t, list, table, 3, ymxr.Fill{Lazy: true})
@@ -124,9 +126,9 @@ func TestAChangeMovesPastTheWritersChanges(t *testing.T) {
 }
 
 func TestAGapEndsAtTheWrap(t *testing.T) {
-	// a tune of 10 rows repeating to row 4: the effect starts at row 6 and
-	// stops at row 8, so the loop runs it; the tune has the timer at the
-	// wrap, and the lazy claim comes before the loop
+	// A tune of 10 rows that repeats to row 4. The effect starts in row 6 and
+	// stops in row 8, so it runs in the loop. The tune then has the timer
+	// when it repeats, and the lazy claim comes before the loop.
 	table := runsTable(t, 10, 4, map[int]map[int]byte{0: {6: 0x81, 8: 0x80}})
 	got := filled(t, ymxr.Claims{}, table, 1, ymxr.Fill{Lazy: true})
 	want := ymxr.Claims{Entries: []ymxr.ClaimEntry{{Row: 3, Effect: 0}}}

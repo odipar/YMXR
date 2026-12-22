@@ -1,20 +1,21 @@
 #!/usr/bin/env python3
-"""The program's keys, pressed under Hatari.
+"""Tests the keys of the program in Hatari.
 
-BINARIES.md 4.6 step 4 defines how a program picks a subtune: LEFT and UP
-step back, RIGHT and DOWN step on, both wrapping, and a typed number reaches
-any subtune of the set, one digit or two. Until this rig every check read
-those keys out of the stub's source rather than pressing them.
+BINARIES.md 4.6 step 4 defines how the keys select a subtune. LEFT and UP
+go to the previous one, and RIGHT and DOWN to the next one, also from one
+end of the list to the other. A number of one or two digits selects any
+subtune. The other tests only read the code of the stub for this, and do
+not press the keys.
 
-It builds a program of twelve subtunes, each writing the number it is to
-R0 - tune i writes 16i and 16i + 1 - so the register trace says which
-subtune is playing at any moment. Then it starts Hatari with a command fifo, presses
-keys through it, and reads the trace back.
+The test makes a program of twelve subtunes, in which tune i writes 16i and
+16i + 1 to R0, so that a trace of the register shows which one is playing.
+It starts Hatari with a pipe for commands, presses the keys with it, and
+reads the trace.
 
     python3 ym/keys.py [--keep]
 
-HATARI and TOS name the emulator and a TOS image, as ym/hatari.sh reads
-them. --keep leaves the work directory behind.
+HATARI and TOS are the emulator and a TOS image, as in ym/hatari.sh. With
+--keep the directory of the run is kept.
 """
 import json
 import os
@@ -28,32 +29,33 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 HATARI = os.environ.get('HATARI', 'hatari')
-# Hatari ends the run itself at this many VBLs, so no dialog is opened and
-# no key of the host's is pressed: 50 a second, where a boot with the TOS
-# patch and the keys below run for eight.
+# Hatari ends the run after this many VBLs, so that it does not need a dialog
+# or a key press. There are 50 in a second, and the start of TOS with its
+# patch and the keys below need eight seconds.
 VBLS = 400
 TOS = os.environ.get('TOS', str(Path.home() / 'hatari-2.6.1_macos/tos-2.06.rom'))
 TUNES = 12
 
 
 def headless():
-    """The environment of the run: SDL's dummy video and audio drivers where
-    SDL_VIDEODRIVER and SDL_AUDIODRIVER are unset, so Hatari runs headless
-    and silent."""
+    """The environment of the run. If SDL_VIDEODRIVER and SDL_AUDIODRIVER are
+    not set, they are the dummy drivers of SDL, so that Hatari runs without
+    a window and without sound."""
     env = dict(os.environ)
     env.setdefault('SDL_VIDEODRIVER', 'dummy')
     env.setdefault('SDL_AUDIODRIVER', 'dummy')
     return env
 
-# Hatari reads a one-character argument as that character and a longer one
-# as an ST scancode, so a digit goes in as itself and a key with no
-# character goes in as the scancode BINARIES.md 4.6 names:
-# LEFT $4B, RIGHT $4D, UP $48, DOWN $50, SPACE $39.
+# Hatari reads an argument of one character as that character, and a longer
+# one as a scancode of the ST. A digit is therefore passed as it is, and a key
+# without a character as its scancode in BINARIES.md 4.6: LEFT $4B, RIGHT $4D,
+# UP $48, DOWN $50 and SPACE $39.
 KEY = {'LEFT': '75', 'RIGHT': '77', 'UP': '72', 'DOWN': '80', 'SPACE': '57'}
 
 
 def program(work: Path) -> Path:
-    """A program of twelve subtunes, each known by what it writes to R0."""
+    """Makes a program of twelve subtunes, each of which writes other values
+    to R0."""
     tunes = [{'title': f'tune {i:02d}', 'composer': '', 'writer': 'ym/keys.py',
               'rate': 50, 'rows': 2, 'repeat': 0, 'sources': [],
               'registers': {'r0': [16 * i, 16 * i + 1], 'r7': [63, 63]}}
@@ -70,7 +72,7 @@ def program(work: Path) -> Path:
 
 
 def playing(trace: Path) -> list:
-    """The subtunes the trace shows, in the order they played."""
+    """The subtunes in the trace, in the order in which they played."""
     seen = []
     if not trace.exists():
         return seen
@@ -112,21 +114,20 @@ def main() -> int:
                 time.sleep(0.1)
 
     def waits_for(subtune, seconds=6.0):
-        """Whether that subtune is the one playing before the time runs out.
-        The trace is the answer, so a rig reads what the chip was written
-        rather than what a sleep hoped for."""
+        """Whether this subtune is playing before the time is over. The test
+        reads this from the trace instead of waiting for a fixed time."""
         until = time.time() + seconds
         while time.time() < until:
             seen = playing(trace)
             if seen and seen[-1] == subtune:
                 return True
             if hatari.poll() is not None:
-                return False            # the run ended at its VBL count
+                return False            # the run ended at its last VBL
             time.sleep(0.1)
         return False
 
-    # The steps, each a claim of BINARIES.md 4.6 step 4 and the subtune it
-    # leaves playing.
+    # The steps of the test. Each has a statement of BINARIES.md 4.6 step 4,
+    # the keys, and the subtune that must play after them.
     steps = [('the program starts on subtune 1', (), 1),
              ('RIGHT steps on', (KEY['RIGHT'],), 2),
              ('DOWN steps on', (KEY['DOWN'],), 3),
@@ -137,7 +138,7 @@ def main() -> int:
              ('two digits reach subtune 12', ('1', '2'), 12),
              ('a digit no second can grow starts at once', ('9',), 9)]
     wrong = []
-    if not waits_for(1, seconds=40.0):      # TOS, then the program's banner
+    if not waits_for(1, seconds=40.0):      # TOS, then the banner
         print('ym/keys.py: the program did not reach subtune 1 under Hatari')
         hatari.kill()
         return 2
@@ -152,8 +153,8 @@ def main() -> int:
     press(KEY['SPACE'])
     time.sleep(2.0)
     ended = playing(trace)
-    # Hatari ends the run at its VBL count. A run that outlives it by a
-    # margin is killed rather than left behind.
+    # Hatari ends the run at its last VBL. If it is still running some time
+    # later, it is stopped here.
     try:
         hatari.wait(timeout=VBLS / 50.0 + 15)
     except subprocess.TimeoutExpired:

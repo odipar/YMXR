@@ -1,119 +1,119 @@
 #!/bin/sh
-# A tune played, or recorded: a dump or a tune file, or several of
-# either, into one SNDH file and a program around it, and the program run
-# under Hatari with its sound on. tools.md has the tools this drives and
-# BINARIES.md the files they write.
+# Plays or records a tune with its sound on in Hatari. The script makes an
+# SNDH file and a program from one or more YM dumps or tune files, and runs
+# the program. tools.md describes the tools that it uses, and BINARIES.md the
+# files that they write.
 #
 #   ym/play.sh [options] tune.ym [more.ym ...] [out.wav]
 #   ym/play.sh [options] tune.ymxr [more.ymxr ...] [out.wav]
 #
-# The first name is a YM dump or a tune file. After it, a name ending in
-# .ym or .ymxr, in either case, is another tune, and any other name
-# records the run instead of playing it: Hatari writes an AVI, video and
-# sound, which ym/avi.py reads back as a WAV, with the run's last frame
-# beside it as a PNG of the same name.
+# The first name is a YM dump or a tune file. Every other name that ends in
+# .ym or .ymxr, in small or capital letters, is another tune. With any other
+# name the run is recorded: Hatari writes an AVI with video and sound, and
+# ym/avi.py makes a WAV from it. The last frame of the run is stored beside it
+# as a PNG with the same name.
 #
-# Several tunes go into one file, a subtune each in the order named, and
-# the program picks between them with the arrow keys or a number typed,
-# one digit or two (BINARIES.md 4.6). Each is named by its file.
-# Timer C is the default where the tunes leave it free. A set with a
-# non-50 Hz subtune requires Timer C.
+# Several tunes become the subtunes of one file, in the order of their names
+# here, and each has the name of its file. In the program, the arrow keys or a
+# number of one or two digits select a subtune (BINARIES.md 4.6). By default
+# the program runs from Timer C. If the tunes use that timer, it runs from
+# Timer D, or from the VBL if they have 50 Hz and the display is 50 Hz colour
+# (BINARIES.md 4.3).
 #
-# The converter's options, which a tune file is packed already and needs
-# none of:
+# These options are for the converter. A tune file is already packed, so they
+# are an error for one:
 #
-#   -kK        the unit the table packs at, 1, 2 or 4; 2 by default, and
-#              above 1 a tune whose row count or repeat row fails to
-#              divide by K is padded until both divide (SPEC.md 6, rule 6)
-#   -mN        the ring in bytes; without it the writer chooses the one
-#              whose table and state block come to the least
-#   -rRR       the row the tune repeats to; -r alone plays it once
-#   -copies[S] each live column packs with copies from its literal stream
-#              and without, the smaller kept; -copiesS searches S seconds
-#              for a better parse, and a search of some seconds packs
-#              another parse every run
-#   -periodQ   a period of Q times the column count's rows, 1, 2 or 4
-#   -dtxV      the table's variant, 3 to 6; 3 by default (tools.md 4.9)
-#   -capT      under -dtx4 and -dtx5, T tokens at most a refill of P rows
-#              reads
+#   -kK        the unit of the table: 1, 2 or 4. The default is 2. If the
+#              number of rows or the repeat row is not a multiple of K,
+#              rows are added (SPEC.md 6, rule 6)
+#   -mN        the ring in bytes. By default the writer chooses the ring
+#              with the smallest sum of the table and the state block
+#   -rRR       the row to which the tune repeats. With only -r it plays
+#              once
+#   -copies[S] also try copies from the literal stream for each column
+#              that changes, and use the smaller result. -copiesS
+#              searches S seconds for a better one. With such a time
+#              limit, the result can differ from run to run
+#   -periodQ   a period of Q times the number of columns: 1, 2 or 4
+#   -dtxV      the variant of the table, 3 to 6. The default is 3
+#              (tools.md 4.9)
+#   -capT      for -dtx4 and -dtx5: a refill of P rows reads at most T
+#              tokens
 #
-# Several tunes are a set, whose rings ymxr-multi chooses for it
-# (tools.md 4.7): -mN reaches it beside the converter, and -copies[S],
-# -dtxV and -capT reach it in place of the converter.
+# For several tunes, ymxr-multi chooses the rings for the set (tools.md 4.7).
+# It then gets -mN as well as the converter, and -copies[S], -dtxV and -capT
+# instead of the converter.
 #
 # The tags:
 #
-#   -tTITLE    the title, the dump's or the file's name by default
+#   -tTITLE    the title. The default is the name of the first file,
+#              without its extension
 #   -cCOMPOSER the composer
 #
-# The core the file uses, the plain one by default:
+# The core, which is the plain one by default:
 #
-#   -raster    the core with the raster monitor in, so the run marks
-#              each tick on the screen the program clears (performance.md,
-#              Measure)
-#   -vbl       VBL playback. Every subtune in a set must be at 50 Hz.
-#   -tc        Timer C playback, where the tunes leave the timer free.
-#   -lean      the core whose ticks neither drop the interrupt level nor
-#              write an end of interrupt, 32 cycles cheaper on a
-#              tick that writes a row and 16 on one that ends a source,
-#              which asks that no MFP interrupt of the host's nest inside
-#              another and that the MFP's vector register be the player's
+#   -raster    the core with the raster monitor, which shows each tick on
+#              the screen (performance.md, Measure)
+#   -vbl       play from the VBL. Every subtune must have 50 Hz
+#   -tc        play from Timer C, if the tunes do not use it
+#   -lean      the core whose ticks do not lower the interrupt level and
+#              do not write the end of the interrupt. A tick that writes
+#              a row is 32 cycles shorter, and one that ends a source 16.
+#              No other MFP interrupt may then interrupt a tick, and the
+#              vector register of the MFP must be that of the player
 #              (performance.md, BINARIES.md)
 #
-# The two are a switch each: both together select the core that is both,
-# and the bars a run paints are then the lean ticks'.
+# With both -raster and -lean, the monitor shows the lean ticks.
 #
-#   -carried   the full core selected by the switches. By default the
-#              core is linked for the subtunes (LINKER.md).
+#   -carried   the complete core for these switches. By default the core
+#              is linked for the subtunes (LINKER.md)
 #
 # The run:
 #
-#   -vN        stop after N frames; the tune plays on without it
-#   The SNDH file and the program stay under a directory this says on
-#   stderr, so either can be read back or run again.
+#   -vN        stop after N frames. By default the tune continues
 #
-#   -silent    the tools report their notes alone: this script reads
-#              their standard output, and without the flag each says
-#              what it read, the flags it took and what it made, on
-#              standard error (tools.md)
+# The SNDH file and the program stay in a directory, whose name is printed on
+# standard error, so that you can examine or run them again.
+#
+#   -silent    the tools only report their notes. By default each also
+#              reports its input, its flags and its output on standard
+#              error (tools.md)
 #   -h         this text
 #
-# HATARI and TOS name the emulator and a TOS image (ym/hatari.sh). The
-# emulator is asked for its modelled YM mixing, through which a voice
-# whose volume a timer moves is heard.
+# HATARI and TOS are the emulator and a TOS image (ym/hatari.sh). The script
+# sets the YM mixing of Hatari to its model of the chip, which is needed to
+# hear a voice whose volume a timer changes.
 #
 # Examples:
 #
 #   ym/play.sh "ym/test/Turrican - world 4-3.ym"
-#       the dump converted at the defaults and played until SPACE or ESC
+#       convert the dump with the defaults, and play until SPACE or ESC
 #
 #   ym/play.sh -k1 -tTurrican -cHippel tune.ym
-#       packed a byte a unit, and the two tags set
+#       the same with unit 1 and with the two tags
 #
 #   ym/play.sh -v3000 tune.ym run.wav
-#       sixty seconds recorded to run.wav, with run.png beside it
+#       record sixty seconds to run.wav, with run.png beside it
 #
 #   ym/play.sh a.ym b.ym c.ym
-#       the three as subtunes 1, 2 and 3 of one file, played from the
-#       first, the keys 1 to 3 picking between them
+#       the three as subtunes 1, 2 and 3 of one file, which starts with
+#       the first; the keys 1 to 3 select one
 #
 #   ym/play.sh -raster -v300 tune.ym ticks.wav
-#       the same on the monitor's core, so ticks.png shows the ticks of
-#       each frame
+#       record with the raster monitor, so that ticks.png shows the ticks
+#       of a frame
 #
 #   ym/play.sh -silent tune.ym
-#       the same run with the tools reporting their notes alone
+#       play, with only the notes of the tools
 #
 #   ym/play.sh -lean tune.ymxr
-#       a tune file already packed, on the core whose ticks cost less
+#       play a tune file on the core with the shorter ticks
 #
 #   ym/play.sh -raster -lean -v300 tune.ym lean.wav
-#       the lean core read on the monitor, against the marks the same
-#       run paints without -lean
+#       record the lean ticks, to compare them with a run without -lean
 #
 #   TOS=~/tos206.rom HATARI=~/bin/hatari ym/play.sh tune.ym
-#       another emulator, and another TOS image
-#
+#       play with another emulator and another TOS image
 set -e
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 out=
@@ -133,9 +133,8 @@ clock=
 carried=
 silent=
 vbls=
-# The flags read off, and the names left in the positional parameters:
-# each is shifted off and a name put back at the end, so the loop reaches
-# every argument once and what remains is the names in that order.
+# Read the flags. Each argument is shifted off, and a name is put back at the
+# end. After the loop only the names are left, in their order.
 left=$#
 while [ "$left" -gt 0 ]; do
     arg=$1
@@ -170,15 +169,15 @@ while [ "$left" -gt 0 ]; do
     esac
 done
 if [ -n "$help" ] || [ $# -eq 0 ]; then
-    # the head of this file, to the first line that is not a comment
+    # the top of this file, up to the first line that is not a comment
     sed -n '2,/^[^#]/p' "$0" | sed '$d' | cut -c3-
     if [ -n "$help" ]; then
         exit 0
     fi
     exit 2
 fi
-# The first name is a tune. After it a .ym or .ymxr is another tune, one
-# subtune each, and any other name is the file the run is recorded to.
+# The first name is a tune. After it, a .ym or .ymxr is another tune, and any
+# other name is the file for the recording.
 left=$#
 at=0
 while [ "$left" -gt 0 ]; do
@@ -204,9 +203,9 @@ done
 if [ -n "$out" ]; then
     case $out in /*) ;; *) out=$(pwd)/$out ;; esac
 fi
-# A tune file is packed already, so the converter's flags have no work to
-# pack. Said over every name before any dump is converted, so the same
-# mistake costs the same under every name.
+# The flags for the converter are an error for a tune file, which is already
+# packed. All names are checked before any dump is converted, so that the
+# error is always reported at once.
 if [ -n "$unit$ring$repeat$copies$period$variant$cap" ]; then
     left=$#
     while [ "$left" -gt 0 ]; do
@@ -223,15 +222,14 @@ if [ -n "$unit$ring$repeat$copies$period$variant$cap" ]; then
         set -- "$@" "$arg"
     done
 fi
-# The SNDH file and the program are kept, and their place is reported
-# on stderr: a run is often the start of reading one of them, with
-# bin/ymxr-trace or a debugger or another host, and a path that has been
-# cleared prints no line.
+# The SNDH file and the program are kept, and their directory is printed on
+# standard error, because they are often needed after a run, for
+# bin/ymxr-trace, a debugger or another player.
 work=$(mktemp -d)
 echo "ym/play.sh: TUNE.SND and TUNE.PRG are under $work" >&2
-# Each tune converted where it is a dump, and the tune files left as they
-# are, into the arguments ymxr-sndh reads: one subtune a name, in that
-# order, each named by its file where there is more than one.
+# Convert each dump, and use a tune file as it is. The results are the
+# arguments for ymxr-sndh, one for each subtune, in the same order. If there
+# are several, each has the name of its file.
 tunes=$#
 stem=
 at=0
@@ -249,13 +247,12 @@ while [ "$left" -gt 0 ]; do
             file=$tune
             ;;
         *)
-            # A directory a tune, so the file a dump converts into is named
-            # for the tune: the tools name a subtune by the file they
-            # were passed, and two tunes may share a name.
+            # A directory for each tune, because the tools use the name of the
+            # file for the subtune, and two tunes can have the same name.
             mkdir -p "$work/$at"
             file=$work/$at/${name%.*}.ymxr
-            # a set's tables pack again through its rings, so -copies and
-            # the variant with its cap reach ymxr-multi alone there
+            # the tables of a set are packed again for its rings, so only
+            # ymxr-multi gets -copies and the variant with its cap
             if [ "$tunes" -gt 1 ]; then
                 "$here/bin/ym-to-ymxr" ${unit:+"$unit"} ${ring:+"$ring"} \
                     ${repeat:+"$repeat"} ${period:+"$period"} $silent \
@@ -274,9 +271,8 @@ while [ "$left" -gt 0 ]; do
         set -- "$@" "$file"
     fi
 done
-# The tune files into one multi file, which an SNDH file of several
-# subtunes is made from (BINARIES.md 0); one tune goes in as the
-# tune file it is.
+# Several tune files become one multi file, from which the SNDH file is made
+# (BINARIES.md 0). A single tune file is used as it is.
 if [ "$tunes" -gt 1 ]; then
     "$here/bin/ymxr-multi" "$@" ${ring:+"$ring"} ${copies:+"$copies"} \
         ${variant:+"$variant"} ${cap:+"$cap"} $silent > "$work/TUNE.YMXR"

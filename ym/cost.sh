@@ -1,27 +1,32 @@
 #!/bin/sh
-# The play call's cost, measured: a program of ymxr-prg -perf with the
-# core of the raster monitor for each tune, run under a cycle-exact Hatari
-# tracing the background's palette writes, and every call's span read
-# back. doc/performance.md has the figures this produced and the method.
+# Measures the cycles of the play call. For each tune, the script makes a
+# program with ymxr-prg -perf and the core with the raster monitor, and runs
+# it in a cycle-exact Hatari that traces the changes of the background colour.
+# The cycles of every call follow from that trace. doc/performance.md has the
+# figures and the method.
 #
 #   ym/cost.sh [-lean] [-silent] tune.ymxr [more.ymxr ...]
 #   VBLS=3000 ym/cost.sh tune.ymxr        # a longer run
 #
-# -lean reads the core whose ticks neither drop the interrupt level nor
-# write an end of interrupt, so what comes back is that core's
-# cost against the plain one's (BINARIES.md, performance.md).
+# -lean uses the core whose ticks do not lower the interrupt level and do not
+# write the end of the interrupt, so that you can compare it with the plain
+# one (BINARIES.md, performance.md).
 #
-# performance.md's figures are a VBLS=2300 run, which plays 2,039 calls.
-# From 0.42.0 a program prints the details of its subtune first, and the
-# same run plays 2,033.
-# Hatari boots with fast boot: TOS 2.06 then skips its test of the memory,
-# which with fast boot off in the emulator's configuration leaves no call
-# in such a run. Both floppy drives are off, as in test_ymxr.py -cost: with
-# a drive on, the figures of one tune under TOS 2.06 move with the length
-# of the program's title. Where SDL_VIDEODRIVER and SDL_AUDIODRIVER are
-# unset or empty, it runs headless and silent, with SDL's dummy video and
-# audio drivers; it quits with no confirmation and opens a dialog only for a
-# fatal message.
+# The figures in performance.md are from a run with VBLS=2300, which has 2,039
+# calls. Since 0.42.0 a program first prints the details of its subtune, and
+# the same run has 2,033.
+#
+# The script sets several options of Hatari, so that the user's configuration
+# does not change the result:
+#
+# - Fast boot is on, so that TOS 2.06 skips its test of the memory. With the
+#   test, a run of this length ends before the first call.
+# - Both floppy drives are off, as in test_ymxr.py -cost. With a drive on, the
+#   figures for a tune with TOS 2.06 depend on the length of the title of the
+#   program.
+# - If SDL_VIDEODRIVER and SDL_AUDIODRIVER are not set or empty, Hatari uses
+#   the dummy drivers of SDL, without a window and without sound.
+# - Hatari ends without a question, and only opens a dialog for a fatal error.
 set -e
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 HATARI=${HATARI:-hatari}

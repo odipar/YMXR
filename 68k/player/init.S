@@ -1,11 +1,11 @@
-; init.S - YMXR_init, and the routines it calls to measure a source's
-; reach, patch a read site and link a handler.
+; init.S - YMXR_init, and the routines with which it measures the distance to
+; a source, patches a read site and links a handler.
 
-; A branch's displacement whose target is past the head of an effect's
-; frame code, into the word at the offset of the effect's head a1: the
-; displacement within the target's piece, and the bytes from the head's end
-; to that piece in the effect, at \res in its record at a2 (start.S). d4
-; clobbered.
+; AIM: writes the displacement of a branch from the head of an effect to code
+; in another piece of that effect. a1 is the head, and \at the offset of the
+; word in it. The displacement is that within the piece, \disp, plus the
+; distance from the end of the head to that piece, which is at \res in the
+; record of the effect at a2 (start.S). d4 is clobbered.
                 .macro  AIM     disp,at,res
                 move.w  #\disp,d4
                 add.w   \res(a2),d4
@@ -42,27 +42,32 @@ YMXR_init:
                 bne     .bad6                   ; needs a core with them
                 .endif
                 .if     YMXR_MAP=0
-; A tune that copies from frame needs the core with the lookup (3.1.7):
-; the block copy, which a link keeps for a song a tune of which copies
-; from frame alone, and such a song links on that core (doc/LINKER.md).
+; A tune that copies from frame needs the core with the lookup (3.1.7), and so
+; the block copy. A link only keeps that block for a song that copies from
+; frame, and links such a song on that core (doc/LINKER.md).
                 PIECE   copy_5
                 tst.b   WS_EFFECTS(a6)
                 bmi     .bad6
                 ENDPIECE copy_5
                 .endif
-; The first reads of the register steps put back before the read sites
-; are written, for the block sync, which a link keeps for a song a tune of
-; which syncs a voice (sync.S, doc/LINKER.md).
+; For a sync, the first reads of the register steps are put back here, before
+; the read sites are written. This is in the block sync, which a link keeps
+; for a song that syncs a voice (sync.S, doc/LINKER.md).
                 PIECE   sync_1
                 bsr     ymxr_syncfix
                 ENDPIECE sync_1
                 .if     YMXR_MAP
-; Version 10 bound layout: signed transformation-block offset at 24,
-; source index at 28 (BINARIES.md 1.2). Version 11: the block at 24, or 0
-; where the tune maps no value, the cut index at 28 and the source index
-; at 32. Earlier versions use identity and a zero block pointer. Effects
-; bit 5 marks the mapping columns, and bit 6 the cut columns of version
-; 11 (SPEC.md 3.3.5).
+; Where the transformations are in the bound tune (BINARIES.md 1.2):
+;
+; - Version 10 has the signed offset of the transformation block at 24, and
+;   the source index at 28.
+; - Version 11 has the block at 24, or 0 if the tune does not map a value, the
+;   cut index at 28 and the source index at 32.
+; - Earlier versions do not have a block. Their pointer is 0, and they use the
+;   identity.
+;
+; Bit 5 of the effects byte is set if there are mapping columns, and bit 6 if
+; there are cut columns, only in version 11 (SPEC.md 3.3.5).
                 moveq   #0,d1
                 subq.w  #3,d0                   ; the version less 10
                 bmi.s   .v9
@@ -87,11 +92,11 @@ YMXR_init:
                 .endif
                 cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 to DTX6 image, 3 or
                 bcs     .bad6                   ; more: its rows come round
-; The table to read, which the image may carry beside others: subtunes
-; that agree on what an image fixes once share one, so the code in it
-; appears once for them and every bound tune names its table (DTX abi.md
-; 1). R and RR come out of that table's header (DTX SPEC.md 1) and not out
-; of the metadata call, which returns the image's first table.
+; The table to read. An image can have more than one table: subtunes for which
+; the fixed parts of the image are the same share one image, so that its code
+; is in the file once, and each bound tune tells which table it uses (DTX
+; abi.md 1). R and RR are therefore read from the header of that table (DTX
+; SPEC.md 1). The metadata call would return those of the first table.
                 movea.l a2,a1
                 adda.l  TF_TABLE(a0),a1
                 move.l  DT_ROWS(a1),d0
@@ -104,21 +109,24 @@ YMXR_init:
                 lea     -WS_STATE(a6),a6        ; header, and the workspace
                                                 ; back at a fixed offset of it
 
-; Every source resolved once: its first row, and its loop cell, which is
-; row RR where it repeats, 0 where it plays once, -1 where it is two
-; rows repeating to row 0, and -2 where it is one row repeating. The
-; last two are the shapes with a separate handler. A start then
-; reads two longs where it walked the index and read the source's
-; header.
+; Init resolves every source once, so that a start only has to read two longs:
+; the first row, and the loop cell. The loop cell is
+;
+; - the address of row RR, if the source repeats
+; - 0, if it plays once
+; - -1 for two rows that repeat from row 0, and -2 for one row that repeats.
+;   These two have separate handlers.
+; - -3 to -7 for a source of several columns or a counted source. Its loop
+;   cell is then in the second table, WS_WIDE.
                 movea.l WS_TUNE(a6),a1
                 moveq   #0,d1
                 moveq   #0,d5                   ; bit 0 a square among the
                 move.b  TF_SOURCES(a1),d1       ; sources, bit 1 one row
                 subq.w  #1,d1
                 bmi     .resolved
-; The loop is a piece of the block a link keeps for a song that runs an
-; effect, as the rest of init's work for the effects is: a song that runs
-; none starts no source (doc/LINKER.md).
+; This loop is in the block that a link keeps for a song with effects, like
+; the rest of the work for effects in init. A song without effects does not
+; start a source (doc/LINKER.md).
                 PIECE   effects_1
                 lea     WS_SOURCES(a6),a4
                 moveq   #0,d4
@@ -131,10 +139,11 @@ YMXR_init:
                 .endif
 .source:        movea.l a1,a3
                 move.l  TF_INDEX(a3,d4.w),d0
-                add.l   d0,d0                   ; the index's bit 31: a source
-                scs     d3                      ; whose column fills its byte
-                asr.l   #1,d0                   ; bits 30 to 0, signed: a table
-                                                ; before the tune or after it
+                add.l   d0,d0                   ; bit 31 of the entry: a counted
+                scs     d3                      ; source, with 8-bit values
+                asr.l   #1,d0                   ; bits 30 to 0 are signed, since
+                                                ; the table can be before the
+                                                ; tune (BINARIES.md 7.7)
                 adda.l  d0,a3                   ; the source's DTX1 table
                 lea     DT_PAYLOAD(a3),a5       ; its first row
                 move.l  a5,(a4)+
@@ -160,12 +169,13 @@ YMXR_init:
                 not.l   d2                      ; bit 1, or -1 and bit 0
                 bset    d2,d5
                 bra.s   .cell
-; A source whose one column fills its byte: its rows carry no marker, so
-; R is in the table beside, with its loop cell, and the tag in the
-; cell's place sends a start to the routine every effect shares, which
-; tells this tag from the tags of a source of several columns. A counted
-; source of several columns: the stride from one column to the next and
-; R are beside its loop cell (SPEC.md 3.1.6).
+; A counted source of one column uses all bits of its byte, so its rows do not
+; have a marker. R and its loop cell are in the second table. Its tag, -5,
+; sends a start to the routine for several columns, which tells the tags
+; apart.
+;
+; A counted source of several columns also has the distance between two
+; columns there (SPEC.md 3.1.6).
 .counted:       move.l  d0,WS_WIDE-WS_SOURCES-4(a4)
                 cmp.w   #1,DT_COLUMNS(a3)       ; a counted source of several
                 bne.s   .ccolumns               ; columns
@@ -178,9 +188,9 @@ YMXR_init:
                 beq.s   .stride
                 moveq   #-7,d0                  ; counted, three columns
                 bra.s   .stride
-; A source of several columns: its loop cell and the stride from one
-; column to the next are in the table beside, and the tag in the cell's
-; place sends a start to the handler its columns pick.
+; A source of several columns. Its loop cell and the distance between two
+; columns are in the second table, and the tag sends a start to the handler
+; for its number of columns.
 .several:       move.l  d0,WS_WIDE-WS_SOURCES-4(a4)
                 moveq   #-3,d0                  ; two columns
                 cmp.w   #2,DT_COLUMNS(a3)
@@ -196,21 +206,22 @@ YMXR_init:
                 ENDPIECE effects_1
 .resolved:
                 .if     YMXR_MAP
-; A tune that copies from frame: copy from frame as source S, and the
-; start of several columns aimed at ymxr_copywide (copy.S).
+; For a tune that copies from frame: copy from frame becomes source S, and the
+; start for several columns is aimed at ymxr_copywide (copy.S).
                 PIECE   copy_1
                 bsr     ymxr_copyinit
                 ENDPIECE copy_1
                 .endif
 
-; The row's columns, as the table's column map defines them (DTX, abi.md
-; 2 and SPEC.md 2.4): a live column is its slot's ring, slot times N past
-; the pointer, and a constant column is its value. Every read site is
-; written whole, an immediate of the value where its column is constant:
-; a set inits one loaded copy for each subtune, and a column live in one
-; tune is constant in another. A player linked for a song has the frame
-; code of the effects the song runs, and the sites of the others are
-; left as they are (ymxr_kept).
+; The reads of the row, as the column map of the table defines them (DTX,
+; abi.md 2 and SPEC.md 2.4). A live column is read from the ring of its slot,
+; slot times N after the pointer. For a constant column the read becomes an
+; immediate with its value.
+;
+; Init writes every read completely, because a set uses one loaded copy for
+; all of its subtunes, and a column that is live in one can be constant in
+; another. A linked player only has the code for the effects of its song, so
+; the reads of the others are skipped (ymxr_kept).
                 movea.l WS_IMAGE(a6),a0
                 adda.l  TF_TABLE(a1),a0
                 lea     DT_PAYLOAD(a0),a0       ; the table's payload
@@ -244,18 +255,19 @@ YMXR_init:
                 bsr     ymxr_col
 .away:          dbra    d2,.site
                 .if     YMXR_MAP
-; And its register steps' read sites, with the branch to them (play.S).
+; The same for the register steps of copy from frame, and the branch to them
+; (play.S).
                 PIECE   copy_2
                 bsr     ymxr_copysites
                 ENDPIECE copy_2
                 .endif
-; And the sync's: its frame values, its read sites, and for a tune that
+; The same for the sync: its frame values, its reads, and for a tune that
 ; syncs a voice the branch to its register steps (sync.S).
                 PIECE   sync_2
                 bsr     ymxr_syncinit
                 ENDPIECE sync_2
-; And each effect's start of several columns aimed at the targets of a
-; sync for a tune that syncs, or back (sync.S).
+; The start for several columns of each effect: aimed at the code for the sync
+; targets in a tune that syncs, and otherwise back (sync.S).
                 PIECE   synced_3
                 bsr     ymxr_syncaim
                 ENDPIECE synced_3
@@ -267,17 +279,19 @@ YMXR_init:
 
                 PIECE   effects_3
                 .if     YMXR_NEST
-; A tune that runs one effect has no second timer to nest inside a tick,
-; so the level that tick drops buys it no safety: two nops are where the
-; drop would be. A tune running two or more keeps the drop. The word is
-; written into the general handler, the square's and the one-row source's
-; of every effect, and into the general handler's pass tail in a buffered
-; core with the deferred start, where an effect that counts its passes has
-; two nops in its one-row source's handler: a timer the tune does not run
-; is left unclaimed, and its handlers do not run. Every handler's word is
-; written on every init: a set inits one loaded copy for each subtune, and
-; a subtune that ran one effect alone left its nops where the next,
-; running that effect beside another, needs the drop.
+; If the tune uses only one effect, a tick cannot be interrupted by a second
+; timer, so it does not have to lower the interrupt level. Two nops then
+; replace that instruction. With two or more effects it stays.
+;
+; Init writes this into the general handler, that for a square and that for a
+; source of one row, of every effect. In a buffered core with deferred starts,
+; it also writes it at the end of a pass in the general handler. There an
+; effect that counts its passes has the nops in its handler for a source of
+; one row, because the level is lowered later. For a timer that the tune does
+; not use it does not matter, since its handlers do not run.
+;
+; Init writes every handler for every subtune, because the nops of a subtune
+; with one effect must not stay for the next one, which may use two.
                 move.l  #$46FC2500,d3           ; move.w #$2500,sr, the drop,
                 move.b  WS_EFFECTS(a6),d0       ; which a handler keeps unless
                 and.b   #$0F,d0                 ; its effect runs alone
@@ -289,20 +303,21 @@ YMXR_init:
 .nests:
                 .endif
 
-; Where deferred starts are assembled in, every handler is in two banks
-; (4.8), and each bank is patched the same way: the loop below runs bank 0
-; with d6 at 0 and bank 1 with d6 at BANK; otherwise it runs bank 0
-; alone.
+; With deferred starts there are two banks with every handler (4.8), and both
+; are patched in the same way. The loop below runs for bank 0 with 0 in d6,
+; and for bank 1 with BANK in d6. Otherwise it runs only for bank 0.
                 move.l  d6,-(sp)
                 moveq   #0,d6
 .banks:
-; The tick handlers: each one's step and loop operands name a
-; separate pair of cells, its place is parked on a marker until a start,
-; and the register it selects is R0 until a start aims it (SPEC.md 5.2.1).
-; Each loop below walks the instances of one kind the player has, a bit
-; an effect in the kind's mask: a player linked for a song has the
-; instances of the effects that start a source of the kind, one after
-; the other (doc/LINKER.md).
+; The tick handlers. In each one, init writes the addresses of its cells into
+; the instructions that step the place and that repeat the source. Until a
+; start, the place is the parked one with a marker, and the register is R0
+; (SPEC.md 5.2.1).
+;
+; Each loop below goes through the handlers of one kind that this player has,
+; one bit for each effect in the mask of that kind. In a linked player, these
+; are the effects that start a source of that kind, one after the other
+; (doc/LINKER.md).
                 lea     ymxr_tick0(pc),a5
                 adda.w  d6,a5
                 move.b  ymxr_k_effect+1(pc),d4
@@ -376,9 +391,9 @@ YMXR_init:
                 ENDPIECE one_1
                 .endif
 
-; A square's handler names the row it is at in the one instruction
-; that moves between the two, and so does the copy of that instruction in
-; its hook (4.8).
+; The handler of a square has its current row in the instruction that switches
+; between the two. The hook has a copy of that instruction (4.8). Both get the
+; address of the row.
                 PIECE   square_1
                 lea     ymxr_sq0(pc),a5
                 adda.w  d6,a5
@@ -415,11 +430,11 @@ YMXR_init:
 .nosq:          dbra    d2,.sq
                 ENDPIECE square_1
 
-; The handlers of several columns: the places they step are in the
-; handler, so one link writes every address the loop path and the step
-; write, as a general handler's link does. A start writes the values,
-; the loop cells and the loop word, and no timer reaches one of these
-; handlers before a start has aimed its vector there.
+; The handlers for several columns. The places are in the handler, so init
+; writes the addresses that the step and the repeat use, as for the general
+; handler. A start writes the values, the loop cells and the loop word. A
+; timer only reaches one of these handlers after a start has aimed its vector
+; at it.
                 PIECE   two_1
                 lea     ymxr_two0(pc),a5
                 adda.w  d6,a5
@@ -525,10 +540,11 @@ YMXR_init:
                 lea     TWCT_SIZE(a5),a5
 .nolinkcwide:     dbra    d2,.linkcwide
                 ENDPIECE countedthree_1
-; The handlers of a target of a sync, linked as the counted handler of two
-; columns is, an instance its head and that handler, in bank 0 alone
-; (handlers.S), but for the second place, which is in the head, and the
-; immediates the two moves of the head write.
+; The handlers for a sync target. Each has a head, and then the counted
+; handler for two columns, which is linked in the same way as above. They are
+; only in bank 0 (handlers.S). Two things differ: the second place is in the
+; head, and init writes the addresses of the immediates that the two moves in
+; the head write.
                 PIECE   synced_1
                 tst.w   d6
                 bne.s   .linkedsyn
@@ -562,9 +578,9 @@ YMXR_init:
 .linkedsyn:
                 ENDPIECE synced_1
                 .if     YMXR_MAP
-; Link lookup instances as above, selecting page 0 from the bank's
-; page-byte table. Clearing the records below leaves every page
-; uncached.
+; The lookup handlers, linked as above. Each begins with page 0, from the
+; table with the page bytes of its bank. The records are cleared below, so no
+; page counts as filled.
                 lea     ymxr_htab(pc),a4
                 tst.w   d6
                 beq.s   .htab
@@ -611,10 +627,10 @@ YMXR_init:
                 .endif
                 move.l  (sp)+,d6
 
-; The effects' records: the kept target, select, count and shape empty
-; until a start, the first row the parked place, so a start that moves
-; no place is at row 0 of the source it names (SPEC.md 4.1 step 4), and
-; no start pending.
+; The records of the effects. Until a start, the target, the select, the count
+; and the shape are 0, the first row is the parked place, and no start is
+; deferred. A start that does not reset the place therefore begins at row 0 of
+; its source (SPEC.md 4.1 step 4).
                 lea     WS_FX(a6),a0
                 lea     ymxr_park(pc),a1
                 moveq   #3,d0
@@ -631,9 +647,9 @@ YMXR_init:
                 sf      WS_ARMING(a6)
                 .endif
                 .if     YMXR_BUFFERED&YMXR_DEFER
-; In each installer the player keeps, an effect's where it keeps its
-; deferred start, the address of the effect's pass count, which the
-; start sets to 0 (ticks.S, INSTALL).
+; Each installer gets the address of the pass count of its effect, which the
+; start sets to 0 (ticks.S, INSTALL). The player has an installer for each
+; effect with deferred starts.
                 moveq   #3,d2
 .npass:         btst    d2,ymxr_k_defer+1(pc)
                 beq.s   .nonpass
@@ -648,12 +664,13 @@ YMXR_init:
                 .endif
                 ENDPIECE effects_4
 
-; With callbacks, the ends of the handlers outside the loops above, in
-; bank 0 alone
-; (ymxr_ends): each installer the player keeps, an effect's where it
-; keeps its deferred start, laid out for a control register of one timer
-; on effects 0 and 2 and for a shared one on effects 1 and 3 (ticks.S,
-; INSTALL); and the four handlers of copy from frame.
+; With callbacks, the ends of the handlers that are not in the loops above,
+; and only in bank 0 (ymxr_ends):
+;
+; - The installer of each effect with deferred starts. It has one layout for
+;   effects 0 and 2, whose timers have a control register each, and another
+;   for effects 1 and 3, which share one (ticks.S, INSTALL).
+; - The four handlers of copy from frame.
                 .if     YMXR_CALLBACKS&YMXR_DEFER
                 PIECE   effects_10
                 .endif
@@ -702,16 +719,16 @@ YMXR_init:
                 bmi     .bad6
                 .endif
 
-; The start tells three shapes apart off one cell, and a tune using one
-; of the two shapes with a separate handler and not the other needs no
-; test: the branch that leaves the general handler's path goes straight
-; to that shape's block, and the start pays no test for the shape it
-; does not use. A tune using both, or neither, keeps the test. The word
-; is written on every path: a tune before this one that used one shape
-; wrote its block there, and a set inits one loaded copy for every
-; subtune.
-; Bit 16 of d1 and bit 8 of d0 mark a branch to the start of a source of
-; one row, past the square's, whose bytes init adds for each effect.
+; A start has to know whether a source is a square, has one row, or is
+; neither, and it finds that in one cell. If the tune has squares but no
+; sources of one row, or the other way round, one test is enough: the branch
+; out of the path for the general handler then goes directly to that shape. A
+; tune with both, or with neither, keeps both tests.
+;
+; Init writes the branch for every subtune, because a set uses one loaded copy
+; for all of them. Bit 16 of d1 and bit 8 of d0 mark a branch to the start for
+; a source of one row. That is after the start for a square, so init adds the
+; size of that part for each effect.
                 PIECE   effects_5
                 move.l  #PICK_BOTH&$FFFF,d1
                 move.b  d5,d0
@@ -726,20 +743,19 @@ YMXR_init:
                 beq.s   .only
                 move.l  #PICK_SQ&$FFFF,d1
 .only:          move.l  #((WIDE_ONE&$FFFF)<<16)|$100|(RESET_DONE&$FF),d0
-                btst    #2,d5                   ; and the three branches that
-                beq.s   .aims                   ; lie elsewhere where it has
+                btst    #2,d5                   ; and the two branches that go
+                beq.s   .aims                   ; elsewhere for such a source
                 move.l  #((WIDE_WIDEN&$FFFF)<<16)|(RESET_WIDE&$FF),d0
 .aims:
 
-; The effects the tune runs are read every row; the others are jumped
-; over by the branch at each macro's head, where the tune does not run
-; its effect.
-; The head of each effect: the effect's first read where the tune runs
-; it, and where it does not, a branch, its displacement to the head of
-; the next effect the tune does run or past the last of them. A run of
-; effects the tune does not run then costs one branch. This is after the
-; sites above, which write the read whole into the two words a skipped
-; effect's branch occupies, so a head the tune runs is that read already.
+; Every frame reads the columns of the effects that the tune uses. The code of
+; the other effects is skipped by a branch at its head. That branch goes to
+; the head of the next effect that is used, or past the last one, so several
+; unused effects in a row cost one branch.
+;
+; For an effect that is used, the head is its first read. The sites above have
+; just been written, and that writes this read back completely over a branch
+; of an earlier subtune.
                 lea     ymxr_frame(pc),a4
                 lea     ymxr_overs(pc),a3
                 lea     ymxr_resets(pc),a2
@@ -761,11 +777,11 @@ YMXR_init:
                 move.w  d3,2(a1)
 .pick:          move.l  d0,d5
                 .if     YMXR_MAP
-; Bits 5 and 6 of the effects byte as the effect runs them, in d3: bit 6
-; where the effect keeps the cut's piece (ymxr_k_cut), and a tune of
-; version 11 otherwise as one that cuts no source. An effect that cuts
-; runs the counted handler at any shape, whose place's reset reads the
-; running cut.
+; d3 has bits 5 and 6 of the effects byte, as they are for this effect. Bit 6
+; is only kept if the player has the code for the cut of this effect
+; (ymxr_k_cut). Otherwise the effect behaves as in a tune without cuts. An
+; effect with cuts uses the counted handler for every shape, and a reset of
+; its place reads the running cut.
                 move.b  WS_EFFECTS(a6),d3
                 and.b   #$60,d3
                 btst    d2,ymxr_k_cut+1(pc)
@@ -790,11 +806,11 @@ YMXR_init:
 .wset:          move.w  d5,WIDE_AT(a1)
 
                 .if     YMXR_DEFER
-; A tune that defers a start, bit 4 of the effects used (SPEC.md 3.3),
-; aims three branches of every effect at the paths that read a pending
-; start (4.8); every other tune keeps the three the assembler wrote, so
-; its frame costs what it cost before deferred starts. Each is written
-; on every init, as the heads are.
+; If the tune defers starts, which is bit 4 of the effects byte (SPEC.md 3.3),
+; three branches of each effect are aimed at the code for a deferred start
+; (4.8). In every other tune they are the ones that the assembler wrote, so
+; that its frame does not cost more. Init writes them for every subtune, like
+; the heads.
                 btst    #4,WS_EFFECTS(a6)
                 beq.s   .plain
                 btst    d2,ymxr_k_defer+1(pc)   ; and an effect that keeps the
@@ -813,27 +829,34 @@ YMXR_init:
                 .endif
 
                 .if     YMXR_MAP
-; For effects bit 5, redirect each effect's start, unset-source and
-; timer-reset branches to mapping-aware paths. Reset preserves the
-; control byte in d3 for remaps. Other tunes use identity start and
-; ordinary rate/reset paths. Rewrite every branch at each init.
+; If the tune has mappings, which is bit 5 of the effects byte, the branches
+; of an effect for a start, for a row without a source and for a reset of the
+; timer are aimed at the code that reads the mapping. The reset then keeps the
+; control byte in d3 for a remap. For other tunes they go to the start without
+; a mapping and to the normal code for the rate and the reset. Init writes
+; every branch for every subtune.
 ;
-; With deferred support, an unset mapping continues through _retune when
-; the tune also defers starts. That path updates the record after a tick
-; installs a pending start; other tunes continue directly to rate
-; processing.
+; If the tune also defers starts, a row without a new mapping goes through
+; _retune. That updates the record after a tick has performed a deferred
+; start. In other tunes it goes directly to the code for the rate.
 ;
-; For effects bit 6, version 11, in an effect that keeps the cut's
-; piece, the start and the unset source are aimed at the paths that read
-; the cut column first (_xnow, _xunset), and the timer's reset as for bit
-; 5, at the path that keeps the control byte before the reset in d3 for
-; the recut (_rmk); where the tune defers a start, the start's test as
-; well, so the arming captures the kept cut after the row (_xcheck). The
-; head ors the column at 30 + i, the cut column where the tune maps no
-; value; where it maps one, the head's branch on the set bits is aimed
-; past the count at the or of the cut column at 34 + i (_xhead). A link
-; keeps the piece where a row sets the effect's cut column, and an effect
-; without it runs the tune as one that cuts no source.
+; If the tune has cuts, which is bit 6 in version 11, and the player has the
+; code for the cut of this effect:
+;
+; - A start and a row without a source go to the code that reads the cut
+;   column first (_xnow, _xunset).
+; - The reset of the timer goes to the code that keeps the control byte in d3
+;   (_rmk), as with mappings, for the cut change.
+; - If the tune defers starts, the test for one is replaced as well, so that
+;   the deferred start uses the cut after this row (_xcheck).
+;
+; The head tests whether any column of the effect is set. It includes the
+; column at 30 + i, which is the cut column if the tune does not have
+; mappings. If it has both, the branch of the head goes to code that also
+; includes the cut column at 34 + i (_xhead).
+;
+; A link keeps the code for the cut if a row sets the cut column of the
+; effect. An effect without that code runs as in a tune without cuts.
                 move.w  #HEAD_SOME,HEAD_AT(a1)
                 cmp.b   #$60,d3
                 bne.s   .head
@@ -885,9 +908,10 @@ YMXR_init:
                 dbra    d2,.over
                 ENDPIECE effects_5
 
-; The advance's address, written into the call that plays: a slot is
-; a bra.w (DTX, abi.md 1), so the body is two bytes past the slot
-; plus the branch's displacement, and a play call reaches it in one jsr.
+; The address of DTX advance, written into the call in play. The routine in
+; the image begins with a bra.w (DTX, abi.md 1). Its target is two bytes after
+; that instruction begins, plus the displacement, so play reaches it with one
+; jsr.
                 movea.l WS_IMAGE(a6),a2
                 lea     IM_ADVANCE(a2),a3
                 move.w  2(a3),d0
@@ -896,20 +920,20 @@ YMXR_init:
                 lea     ymxr_call+2(pc),a4
                 move.l  a3,(a4)
 
-; The first row, read here so that a call writes a row it already has
-; (SPEC.md 4): the writes then leave a host's clock at one offset,
-; by the advance for the next row.
+; The first row is read here, because a call of play writes a row that was
+; read before (SPEC.md 4). The time that a read costs then does not change the
+; moment of the writes.
                 move.l  a6,-(sp)
                 lea     WS_STATE(a6),a6         ; the block, in a6
                 jsr     (a3)                    ; a1 the row
                 movea.l (sp)+,a6
 
-; The claim list (SPEC.md 3.6, 4.1 step 6; BINARIES.md 1.2): the claims
-; block cleared; then, where bit 5 of byte 10 marks a list after the
-; source index, the claims at init, the list's end, the entry the wrap
-; returns to, the first whose row is RR or later, and the explicit
-; effects, those the list names; and the list's place at its first entry,
-; which aims the end-of-call site (play.S, ymxr_clkey).
+; The claim list (SPEC.md 3.6, 4.1 step 6; BINARIES.md 1.2). The claims block
+; is cleared. If bit 5 of byte 10 is set, there is a list after the source
+; index. From that, init stores the claims at init, the end of the list, the
+; effects in the list, and the entry to which the loop returns, which is the
+; first one with a row at RR or later. The next entry is the first one of the
+; list, and ymxr_clkey (play.S) writes the test for it at the end of the call.
                 PIECE   claims_2
                 movea.l a6,a0
                 lea     WS_CLAIM(a0),a3
@@ -957,9 +981,9 @@ YMXR_init:
                 move.b  d1,WS_CLAIM+CL_EXPLICIT(a0)
 .clkey:         bsr.w   ymxr_clkey
                 ENDPIECE claims_2
-; The implicit timers the tune runs, claimed, each claim a piece of its
-; effect's block, and the test that leaves an explicit effect to the list
-; a piece of the effect's claims block. The others are left as they are.
+; Claims the implicit timers that the tune uses. Each claim is in the block of
+; its effect. An effect that is in the claim list is skipped by a test, in the
+; block for the claims of the effect. Other timers stay as they are.
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 PIECE   claim0_4
@@ -995,10 +1019,9 @@ YMXR_init:
 .implicit3:
                 ENDPIECE effect3_8
                 move.w  (sp)+,sr
-; The claims at init: each effect of the byte kept and claimed, effects 0
-; to 3 (play.S, ymxr_claim0); then the implicit effects the tune runs,
-; claimed above, among the claims, and every select mask as the claims
-; set it.
+; The claims at init: each of these effects is saved and claimed, from 0 to 3
+; (play.S, ymxr_claim0). Then the implicit effects from above are added to the
+; claims, and every select mask is set for them.
                 PIECE   claims_7
                 moveq   #0,d4
 .clinit:        btst    d4,WS_CLAIM+CL_INIT(a6)
@@ -1053,14 +1076,14 @@ YMXR_init:
 .bad:           moveq   #-1,d0
                 rts
 
-; Under YMXR_PCREL a tick reads its row through a signed word
-; displacement from the instruction that reads it, so every row of every
-; source is within reach of every handler. a5 the source's first row,
-; a3 its DTX1 table: the rows run (C - 1) strides and R bytes from the
-; first (SPEC.md 3.1.2), and the handlers run from ymxr_handlers, the
-; head of the first handler of a target of a sync, to ymxr_reach. Carry
-; marks a source a displacement does not reach, which init reports -1
-; for. d0, d2 and a0 clobbered.
+; ymxr_inreach: tests whether every row of a source is within reach of every
+; handler. With YMXR_PCREL a tick reads its row with a signed word
+; displacement from the instruction. a5 is the first row of the source, and a3
+; its DTX1 table. The rows are (C - 1) columns, each padded to a word, and R
+; bytes (SPEC.md 3.1.2). The handlers are from ymxr_handlers, which is the
+; head of the first handler for a sync target, to ymxr_reach. Carry is set if
+; the source is too far away, and init then returns -1. d0, d2 and a0 are
+; clobbered.
                 .if     YMXR_PCREL
                 PIECE   effects_2
 ymxr_inreach:   move.l  DT_ROWS(a3),d0
@@ -1090,19 +1113,22 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
                 ENDPIECE effects_2
                 .endif
 
-; One read site written whole, of column d0, out of the payload in a0 and
-; N in d3 (DTX, SPEC.md 2.4 to 2.7): the word at (a4,d4.w) is its operand
-; and the word before it its opcode. The column map is at +8 of the
-; payload, and at +10 under DTX5 and DTX6, behind D. A live column is
-; read at its displacement, its slot times N, and a constant column's
-; read is the same instruction with its value as an immediate, which
-; costs 8 cycles to the displacement's 12 and sets the flags as the read
-; sets them. The constant values follow the map in column order, so a
-; constant column's value is one byte past the value of each constant
-; column before it. The opcode as it is defines the read, whichever the last init wrote: an
-; or into d1, its bits 14 to 12 clear; a move into d2, bit 10 set; or a
-; move into d1, the head of an effect's bra.w being one. a6 the workspace;
-; d0, d4, a1 and a5 clobbered.
+; ymxr_col: writes one read site for column d0 (DTX, SPEC.md 2.4 to 2.7). a0
+; is the payload of the table, d3 is N, and a4 plus d4 is the operand, with
+; the opcode in the word before it. a6 is the workspace. d0, d4, a1 and a5 are
+; clobbered.
+;
+; The column map is at +8 of the payload, or at +10 for DTX5 and DTX6, which
+; have D before it. A live column is read with a displacement, its slot times
+; N. For a constant column, the same instruction gets the value as an
+; immediate. That costs 8 cycles instead of 12, and sets the flags in the same
+; way. The constant values come after the map, in column order, so the value
+; of a column is found by counting the constant columns before it.
+;
+; The old opcode tells what kind of read this is, whichever form init wrote
+; before: an or into d1, with bits 14 to 12 clear; a move into d2, with bit 10
+; set; or otherwise a move into d1. The bra.w at the head of an effect also
+; counts as the last one.
 ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 .if     YMXR_MAP
                 move.w  DT_COLUMNS-DT_PAYLOAD(a0),d4    ; C, less the sync
@@ -1119,7 +1145,7 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 bra.s   .put                    ; constant 0
 .in:
                 .endif
-; A sync length column's site enters here, a5 its operand (sync.S).
+; A read of a sync length column enters here, with its operand at a5 (sync.S).
 ymxr_colsync    equ     *
                 lea     8(a0),a1                ; the map
                 cmp.b   #5,DT_VARIANT-DT_PAYLOAD(a0)
@@ -1165,12 +1191,14 @@ ymxr_colsync    equ     *
                 rts
 
                 .if     YMXR_MAP
-; The column a site reads in a tune of version 11 (SPEC.md 3.3.5): a cut
-; column, 34 + i in the table of sites, is at 30 + i where the tune maps
-; no value, and a mapping column's site then reads the constant 0, past
-; the table's columns. The head's or of the column at 30 + i, an entry
-; without a piece's mark, reads that column: the cut column there. d0 the
-; column, d1 the site's entry.
+; ymxr_xcol: changes the column of a read site in a tune of version 11
+; (SPEC.md 3.3.5). d0 is the column, and d1 the entry in the table of sites.
+;
+; The table has the cut columns at 34 + i. If the tune does not have mappings,
+; they are at 30 + i. A read of a mapping column then gets column $FF, which
+; is after the columns of the table, so that it reads the constant 0. The or
+; in the head for the column at 30 + i does need the cut column. Its entry is
+; not marked as part of an optional piece, which is how it is recognized.
 ymxr_xcol:      cmp.w   #30,d0
                 bcs.s   .done                   ; a column of every version
                 btst    #6,WS_EFFECTS(a6)
@@ -1187,8 +1215,9 @@ ymxr_xcol:      cmp.w   #30,d0
 .done:          rts
                 .endif
 
-; Z set where a link left out the read site. The low byte of d1 is
-; the column, and the high byte marks an optional piece. d0 is scratch.
+; ymxr_kept: sets Z if a link has left out this read site. The low byte of d1
+; is the column, and the high byte tells of which optional piece it is a part.
+; d0 is a scratch register.
 ymxr_kept:      and.w   #$FF,d0
                 sub.w   #14,d0
                 bcs.s   .register
@@ -1224,23 +1253,24 @@ ymxr_kept:      and.w   #$FF,d0
 .register:      moveq   #1,d0
 .done:          rts
 
-; a5 a tick handler: its operands linked, its place parked and its loop
-; word the halt's, so a tick before the first start stops the timer.
+; ymxr_link: links the tick handler at a5. It writes the addresses of its
+; operands, the parked place, and the loop word that goes to the halt. A tick
+; before the first start therefore stops the timer.
                 PIECE   effects_6
                 .if     YMXR_BUFFERED&YMXR_DEFER
-; Whether effect d0 counts its passes (ticks.S, PASSEND): Z clear where
-; the tune defers a start, bit 4 of the effects used, and the effect's
-; bit of ymxr_k_defer is 1, the effects whose branches init aims at the
-; deferred start's piece: every effect in the carried core, and in a
-; linked core each effect whose rows defer a start (doc/LINKER.md); Z set
-; otherwise. ymxr_ptailn reads an effect's count at an arming of the
-; effect's deferred start alone. a6 the workspace.
+; ymxr_counts: tells whether effect d0 counts its passes (ticks.S, PASSEND).
+; a6 is the workspace. Z is clear if the tune defers starts, which is bit 4 of
+; the effects byte, and the bit of the effect in ymxr_k_defer is 1. In the
+; complete core that is so for every effect, and in a linked core for each
+; effect whose rows defer a start (doc/LINKER.md). Otherwise Z is set. The
+; count is only read when a start of that effect is deferred (ymxr_ptailn).
 ymxr_counts:    btst    #4,WS_EFFECTS(a6)
                 beq.s   .none
                 btst    d0,ymxr_k_defer+1(pc)
 .none:          rts
-; The address of the pass count of effect d0 in a3, at the bits of its
-; vector (equates.S, WS_NPASS), a6 the workspace. d0 clobbered.
+; ymxr_npass: returns the address of the pass count of effect d0 in a3. It is
+; found from bits of the vector (equates.S, WS_NPASS). a6 is the workspace,
+; and d0 is clobbered.
 ymxr_npass:     lsl.w   #3,d0
                 lea     ymxr_timers(pc),a3
                 move.w  (a3,d0.w),d0            ; the vector
@@ -1275,13 +1305,17 @@ ymxr_link:
                 clr.b   TICK_SEL(a5)            ; R0, the register of the kept
                 rts                             ; target init leaves (SPEC.md 5.2.1)
 
-; The ends of the handler at a5 (ticks.S, RETURN), an offset a word in the
-; list after the call and a 0 after the last: an rte at each where the
-; effect's entry in ymxr_jumps is negative, and a jmp (xxx).l to the entry
-; where it is 0 or above, its address in the four bytes after the rte.
-; ymxr_ends writes the ends of effect d2, and ymxr_ends3 those of effect
-; 3 - d2, as a loop that counts d2 down from 3 has it. The call returns
-; after the list, and every register is as it was.
+; ymxr_ends: writes the ends of the handler at a5 for effect d2 (ticks.S,
+; RETURN). The offsets of the ends are in a list after the call, a word each,
+; with a 0 after the last. The call returns after the list, and every register
+; is kept.
+;
+; If the entry of the effect in ymxr_jumps is negative, each end becomes an
+; rte. Otherwise it becomes a jmp (xxx).l to that entry, whose address is in
+; the four bytes after the rte.
+;
+; ymxr_ends3 does the same for effect 3 - d2, for a loop that counts d2 down
+; from 3.
                 .if     YMXR_CALLBACKS
 ymxr_ends3:     movem.l d0-d2/a3-a4,-(sp)
                 neg.w   d2
@@ -1309,10 +1343,10 @@ ymxr_endsat:    movea.l 20(sp),a4               ; the list
                 ENDPIECE effects_6
 
                 PIECE   counted_2
-; a5 a counted handler, the same way: its operands linked, its last
-; row's place at its place, its cell at 0 and its loop word the halt's,
-; so a tick before the first start writes the parked marker and stops the
-; timer, as the handler above does.
+; ymxr_linkc: links the counted handler at a5 in the same way. The place of
+; the last row is equal to its place, the loop cell is 0, and the loop word
+; goes to the halt. A tick before the first start therefore writes the parked
+; marker and stops the timer, as in the handler above.
 ymxr_linkc:
                 lea     TICKC_PTR(a5),a3
                 move.l  a3,TICKC_STEP(a5)

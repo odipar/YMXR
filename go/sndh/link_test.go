@@ -8,8 +8,9 @@ import (
 	"github.com/odipar/ymxr/go/sndh"
 )
 
-// Each carried table reads and writes back as the same text, its fields'
-// runs of pieces included, and a run reads as a move a piece.
+// The text of every table of pieces must be the same after it is read and
+// written, also for a field with several pieces, which is read as one move
+// for each piece.
 func TestPiecesReadBack(t *testing.T) {
 	runs := 0
 	for _, core := range binaries.All() {

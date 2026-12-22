@@ -7,74 +7,77 @@ import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The warning of #473, decision 17: the reads of a select where the
- * buffered core's model of the ticks answers otherwise than the timer.
+ * Finds the frames in which a buffered core is wrong about a timer, so that a
+ * tool can warn about them (#473, decision 17).
  *
- * <p>The buffered core prepares a frame ahead of its play call, and where
- * the frame's code reads an effect's select it reads the model of the
- * ticks, which follows the timer of each source that plays once from its
- * start, and from each row after it that changes the timer, to its halt
- * (buffered.md). This class plays a subtune twice without a 68000, frame
- * by frame at L, the time from one play call to the next. The plain
- * player's side is the timers as SPEC.md 4 and 5.1 define them, tick by
- * tick, in the rig's model of the MFP: each timer counts in MFP cycles,
- * the play calls are L apart, and a tick at the instant of a play call
- * comes after it. The buffered core's side is the record of each effect
- * as the core's advance computes it: the following of a source that plays
- * once, the rows that change its timer without a start (pass 3b), the
- * lists of the recuts and their resolves (decisions 18 and 19), the
- * switch of a deferred start, at the tick of the plain player that
- * performs it, and the test of copy from frame, which starts again in a
- * frame where a start is pending in the player without the ring. A read
- * counts as the rig's {@code -ticked} check counts it: the first access
- * of a frame's code to the select of an effect the tune has claimed,
- * before the frame's play call, where that access is a read; the model
- * answers it otherwise where the select it reads and the timer's control
- * register differ in whether the timer counts. A recut's read of a select
- * other than 0 of a start the model has not read is left out, and the
- * frame's next access is then its first: the recut joins the list, whose
- * testing entry reads the timer at play, or the list resolves first
- * (buffer.S, ymxr_bxhead).
+ * <p>A buffered core prepares a frame before it is played. If the code of the
+ * frame needs to know whether a timer runs, it cannot read the timer, because
+ * that only shows the state now. It reads a model instead, which calculates
+ * when a source that plays once will stop its timer (buffered.md). The model
+ * follows a source from its start, and again from every row that changes the
+ * timer.
  *
- * <p>The model runs {@link #FRAMES} frames, or the first pass and one
- * pass of the loop where those are more. A tool that writes a file of a
- * buffered core names each subtune with such reads in a warning, and
- * writes the file as it does without one (tools.md 7.2, 12.5, 13.1).
+ * <p>This program plays a subtune twice without a 68000, frame by frame:
+ *
+ * <ul>
+ * <li>The plain player has the timers as SPEC.md 4 and 5.1 define them, tick
+ *     by tick, with the MFP model of the rig. The calls of play are L MFP
+ *     cycles apart. A tick at the same time as a call comes after it.
+ * <li>The buffered player has the record of each effect, as advance of the
+ *     core calculates it. The routines of the core have their names in the
+ *     comments below.
+ * </ul>
+ *
+ * <p>A read counts in the same way as in the -ticked check of the rig. For
+ * each effect whose timer the tune has claimed, it is the first access of a
+ * frame's code to the prescaler select, if that access is a read. It is wrong
+ * if one of the two players has a running timer and the other does not.
+ *
+ * <p>One read is not counted. When a row changes the cut of a source that was
+ * just started, the core can postpone the decision until play, which looks at
+ * the real timer (buffer.S, ymxr_bxhead). The next access of the frame is
+ * then its first.
+ *
+ * <p>The run has at least 3,000 frames, and at least the first pass and one
+ * pass of the loop. A tool that writes a file with a buffered core prints a
+ * warning for each subtune with wrong reads. The file is the same as without
+ * the warning (tools.md 7.2, 12.5, 13.1).
  */
 final class Ticked {
 
-    /** The frames the model runs at least: those of the rig's run. */
+    /** The least number of frames of a run, as in the rig. */
     static final int FRAMES = 3000;
 
-    /** The frames a warning lists before the count of the rest. */
+    /** How many frames a warning lists. After these it only has the number of
+     *  the others. */
     static final int LISTED = 5;
 
-    /** The length of a frame of a PAL VBL, 49,100 and 15,729 / 65,536 MFP
-     *  cycles, in 1 / 65,536 of an MFP cycle (BINARIES.md 4.11). */
+    /** The time between two VBLs of a PAL display, in units of 1/65,536 MFP
+     *  cycle: 49,100 and 15,729/65,536 cycles (BINARIES.md 4.11). */
     static final long VBL_LENGTH = 49100L * 65536 + 15729;
 
-    /** L0 of a rate, 2,457,600 MFP cycles over the rate, in 1 / 65,536 of
-     *  an MFP cycle, rounded down. */
+    /** The default length of a frame at this rate, L0, in units of 1/65,536
+     *  MFP cycle: 2,457,600 cycles divided by the rate, rounded down. */
     static long length(int rate) {
         return (long) Columns.MFP * 65536 / rate;
     }
 
-    /** The timer each effect runs, A, D, B and C. */
+    /** The letter of the timer of each effect. */
     private static final String[] TIMER = {"A", "D", "B", "C"};
 
-    /** The core under the tunes: with the lookup ({@code mapped}) and
-     *  the deferred start ({@code defers}), and three masks, bit i set
-     *  where effect i has the paths of a mapping, of a cut and of a
-     *  deferred start (doc/LINKER.md). */
+    /** The features of the core that matter here: the lookup ({@code
+     *  mapped}), the deferred start ({@code defers}), and for each effect, as
+     *  bit i of a mask, whether the core has its code for mappings, cuts and
+     *  deferred starts (doc/LINKER.md). */
     record Core(boolean mapped, boolean defers, int map, int cut, int defer) {
 
-        /** A core as carried, every path of each effect in. */
+        /** A complete core, with the code of every effect. */
         static Core carried(boolean mapped, boolean defers) {
             return new Core(mapped, defers, 0xF, 0xF, 0xF);
         }
 
-        /** The core linked for {@code tunes}, its masks those of the
-         *  blocks the link keeps (Link#blocks). */
+        /** The core that is linked for these tunes, with only the code that
+         *  they need ({@link Link#blocks}). */
         static Core linked(boolean mapped, boolean defers, List<TuneFile> tunes) {
             int map = 0;
             int cut = 0;
@@ -101,8 +104,7 @@ final class Ticked {
         }
     }
 
-    /** Whether a row sets column {@code c}, bit 7, with {@code bits} set
-     *  too. */
+    /** Whether a row sets column {@code c} and has all of these bits in it. */
     private static boolean sets(Table table, int c, int bits) {
         if (c < 0 || c >= table.columns()) {
             return false;
@@ -115,21 +117,19 @@ final class Ticked {
         return false;
     }
 
-    /** A read the model answers otherwise: the frame, from 0, and the
-     *  effect. */
+    /** A wrong read: the frame, from 0, and the effect. */
     record Read(int frame, int effect) {
     }
 
-    /** A run of the model: the reads of a select it counts, and those it
-     *  answers otherwise than the timer. */
+    /** The result of a run: the number of reads, and the wrong ones. */
     record Run(int reads, List<Read> otherwise) {
     }
 
     private Ticked() {
     }
 
-    /** The frames the model runs of a tune: {@link #FRAMES}, or the first
-     *  pass and one pass of the loop where those are more. */
+    /** The number of frames to run for a tune: at least {@link #FRAMES}, and
+     *  at least the first pass and one pass of the loop. */
     static int frames(TuneFile tune) {
         Table table = tune.table();
         long pass = 2L * table.rows() - table.repeat();
@@ -137,10 +137,9 @@ final class Ticked {
     }
 
     /**
-     * The model's run over the first {@code frames} frames of {@code tune}
-     * at a frame of {@code length}, in 1 / 65,536 of an MFP cycle, on
-     * {@code core}; null where a row starts a source or selects a cut the
-     * file does not have, which the model does not read.
+     * Runs the first frames of a tune on this core. {@code length} is the
+     * length of a frame in units of 1/65,536 MFP cycle. The result is null if
+     * a row starts a source or selects a cut that the file does not have.
      */
     static @Nullable Run run(TuneFile tune, long length, Core core, int frames) {
         Song song = Song.of(tune);
@@ -173,9 +172,8 @@ final class Ticked {
         return new Run(reads, out);
     }
 
-    /** The warning's text for {@code reads}, or null where there are
-     *  none: each timer with such reads, its frames, the first
-     *  {@link #LISTED} and a count of the rest. */
+    /** The text of the warning for these reads, or null without any. It has
+     *  each timer with wrong reads and their frames. */
     static @Nullable String warning(List<Read> reads) {
         if (reads.isEmpty()) {
             return null;
@@ -198,8 +196,8 @@ final class Ticked {
                 + " than the timer: " + String.join("; ", timers);
     }
 
-    /** {@code frame F}, or {@code frames F1, F2 and F3}, the first
-     *  {@link #LISTED} and then {@code and N more}. */
+    /** {@code frame F} or {@code frames F1, F2 and F3}. It has the first
+     *  {@link #LISTED}, and then {@code and N more}. */
     static String listed(List<Integer> frames) {
         if (frames.size() == 1) {
             return "frame " + frames.get(0);
@@ -219,11 +217,11 @@ final class Ticked {
     }
 
     /**
-     * The warnings of a file of a buffered core around {@code tunes}, the
-     * subtunes with their claims filled in, each frame of subtune i of
-     * one of the lengths {@code lengths.get(i)} lists: a line a subtune
-     * with reads the model answers otherwise at any of them,
-     * {@code tune N: } before it where there are several subtunes.
+     * The warnings for these subtunes, whose claims are already filled in, on
+     * a buffered core. {@code lengths.get(i)} has the lengths that a frame of
+     * subtune i can have. There is a line for each subtune with a wrong read
+     * at any of these. If there are several subtunes, the line begins with
+     * {@code tune N: }.
      */
     static List<String> warnings(List<TuneFile> tunes, List<long[]> lengths, Core core) {
         List<String> out = new ArrayList<>();
@@ -247,15 +245,15 @@ final class Ticked {
     }
 
     /**
-     * The warnings of {@code sndh}, an SNDH file; with {@code prg} the
-     * program around it, whose stub writes the frame's length: those of the
-     * load ({@link Load}), and on a buffered core those of the ticks. The
-     * subtunes, their claims and the core's paths are read from the file.
-     * Empty where a subtune does not read. A subtune of an SNDH file plays
-     * at L0 of its rate; in a program the stub writes L: the VBL's from the
-     * VBL, the frame timer's on a stub of one rate, L0 on a stub of several
-     * rates, and both of the first two where the display selects the clock
-     * (BINARIES.md 4.11).
+     * The warnings for an SNDH file, or for a program with that file in it if
+     * {@code prg} is not null: those of the load ({@link Load}), and with a
+     * buffered core those of the ticks. There are none if a subtune cannot be
+     * read.
+     *
+     * <p>The length of a frame depends on the clock (BINARIES.md 4.11). In an
+     * SNDH file it is L0 for the rate. A program sets it: to that of the VBL
+     * or of the frame timer, or both are tried if the display decides. For a
+     * program with mixed rates it is L0.
      */
     static List<String> warnings(byte[] sndh, byte @Nullable [] prg) {
         int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
@@ -285,10 +283,11 @@ final class Ticked {
         return out;
     }
 
-    /** The core at {@code at} of {@code sndh}: as carried where its bytes
-     *  past the descriptor are those of the carried core of its flags word,
-     *  and otherwise linked for {@code tunes}. The SNDH writer fills in the
-     *  descriptor's offsets. */
+    /** The features of the core at {@code at} in the file. The flags tell
+     *  what kind of core it is. If its bytes after the descriptor are those
+     *  of the complete core of that kind, it is that one, and otherwise it
+     *  was linked for these tunes. The descriptor is not compared, because
+     *  the SNDH writer fills in some of its fields. */
     static Core core(byte[] sndh, int at, int flags, List<TuneFile> tunes) {
         boolean mapped = (flags & Sndh.CORE_MAP) != 0;
         boolean defers = (flags & Sndh.CORE_DEFER) != 0;
@@ -303,8 +302,8 @@ final class Ticked {
                 ? Core.carried(mapped, defers) : Core.linked(mapped, defers, tunes);
     }
 
-    /** The lengths a frame of a subtune at {@code rate} may have, in
-     *  {@code prg} or, where it is null, in an SNDH file. */
+    /** The lengths that a frame of a subtune at this rate can have, in a
+     *  program, or in an SNDH file if {@code prg} is null. */
     private static long[] lengths(int rate, byte @Nullable [] prg) {
         if (prg == null
                 || Tune.getWord(prg, Prg.HEADER + Prg.STUB_VERSION_AT) != Prg.STUB_VERSION) {
@@ -321,8 +320,8 @@ final class Ticked {
         return new long[] {timer};
     }
 
-    /** Each warning on standard error, after the tool's name and
-     *  {@code warning: }, as YMXS's warnings are (tools.md 7.2). */
+    /** Prints the warnings on standard error, each after the name of the tool
+     *  and {@code warning: }, as YMXS does (tools.md 7.2). */
     static void print(String tool, List<String> warnings) {
         for (String one : warnings) {
             System.err.println(tool + ": warning: " + one);
@@ -331,27 +330,26 @@ final class Ticked {
 
     // ------------------------------------------------------------ the tune
 
-    /** The column of the marker of each target (SPEC.md 2.1), as the
-     *  rig's model reads it. */
+    /** The column of the marker for each target (SPEC.md 2.1), as the model
+     *  of the rig reads it. */
     private static final int[] MARKER = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
                                          1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 1, 1, 1};
 
-    /** The column of the marker of target t, 0 past the table. */
+    /** The column of the marker for target {@code t}, or 0 for a number that
+     *  is not a target. */
     private static int marker(int t) {
         return t < MARKER.length ? MARKER[t] : 0;
     }
 
     private static final int EFFECT = Columns.EFFECT;
 
-    /** A source: its rows, its repeat row and its columns, null for copy
-     *  from frame. */
+    /** A source: the number of rows, the repeat row, and the columns, which
+     *  are null for copy from frame. */
     record Source(int rows, int repeat, byte @Nullable [][] columns, boolean counted) {
     }
 
-    /** The tune as the model reads it: the table's columns, its rows and
-     *  repeat row, the effects byte, the columns of the mappings and the
-     *  cuts, the sources from 1, the cuts from 1, copy from frame's source
-     *  or -1, and the claim list. */
+    /** A tune in the form that is used here. Sources and cuts have numbers
+     *  from 1, and {@code copy} is the number of copy from frame, or -1. */
     static final class Song {
         final byte[][] columns;
         final int rows;
@@ -399,7 +397,7 @@ final class Ticked {
             claims = tune.claims();
         }
 
-        /** The tune, or null where a row starts a source or selects a cut
+        /** The tune, or null if a row starts a source or selects a cut that
          *  the file does not have. */
         static @Nullable Song of(TuneFile tune) {
             Song song = new Song(tune);
@@ -418,7 +416,7 @@ final class Ticked {
             return song;
         }
 
-        /** The value of column c of row r. */
+        /** The value of column {@code c} in row {@code r}. */
         int at(int r, int c) {
             return columns[c][r] & 0xFF;
         }
@@ -433,12 +431,13 @@ final class Ticked {
             return source != null && source.repeat() == source.rows();
         }
 
-        /** The first and the last row of cut c of a source of R rows. */
+        /** The first and the last row of cut {@code c}, for a source of
+         *  {@code r} rows. */
         long[] cutRows(int c, int r) {
             return c == 0 ? new long[] {0, r - 1} : cuts[c - 1];
         }
 
-        /** The effects whose timers the tune has at init (SPEC.md 3.6). */
+        /** The effects whose timers the tune has after init (SPEC.md 3.6). */
         int owned() {
             int explicit = 0;
             for (Claims.Entry entry : claims.entries()) {
@@ -452,8 +451,9 @@ final class Ticked {
 
     private static final int[] PRESCALER = Columns.PRESCALER;
 
-    /** The floor of {@code x} over {@code y}, as Python's operator {@code
-     *  //} computes it for two floats, which the rig's model uses. */
+    /** {@code x} divided by {@code y}, rounded down, exactly as Python's
+     *  operator {@code //} does it for floats. The model of the rig uses that
+     *  operator. */
     static double floorDiv(double x, double y) {
         double mod = x % y;
         double div = (x - mod) / y;
@@ -470,10 +470,10 @@ final class Ticked {
         return Math.copySign(0.0, x / y);
     }
 
-    /** The rig's model of the MFP's four timers, one an effect: each
-     *  timer's control value, its count, the count written while it
-     *  counts or -1, and the cycles to its next tick from the current
-     *  play call. */
+    /** The rig's model of the four timers of the MFP, one for each effect:
+     *  the control value, the count, a count that was written while the timer
+     *  runs, or -1, and the cycles from the current call of play to the next
+     *  tick. */
     private static final class Timers {
         final int[] mode = new int[4];
         final int[] count = {256, 256, 256, 256};
@@ -522,7 +522,7 @@ final class Ticked {
         }
     }
 
-    /** A deferred start a row leaves pending on the plain player. */
+    /** A deferred start in the plain player that has not happened yet. */
     private record Pending(int source, int using, boolean reset, boolean timer, int select,
                            int count, int cut) {
     }
@@ -540,14 +540,14 @@ final class Ticked {
         int count;
     }
 
-    /** The switch of a deferred start, which a tick performs: the
-     *  effect, the tick's cycles past its play call, and the row the next
-     *  tick reads. */
+    /** A switch: the tick in which a deferred start happens. It has the
+     *  effect, the time of the tick in cycles after the call of play, and the
+     *  row for the next tick. */
     private record Switch(int effect, double now, long place) {
     }
 
-    /** The plain player of a tune, a frame at a time: its play call, then
-     *  the ticks before the next. */
+    /** The plain player of a tune. It plays one frame at a time: the call of
+     *  play, and then the ticks before the next call. */
     static class Plain {
         final Song song;
         final double clocks;
@@ -660,7 +660,7 @@ final class Ticked {
             }
         }
 
-        /** A tick of effect i is due, before it runs (Load). */
+        /** Called just before a tick of effect {@code i}, for {@link Load}. */
         void due(int i) {
         }
 
@@ -682,7 +682,8 @@ final class Ticked {
             } else {
                 byte[][] columns = source.columns();
                 int marker = Math.min(marker(fx.using), columns.length - 1);
-                // a source without a marker is damaged, and ends at its last row
+                // a source without a marker is damaged, and ends at its last
+                // row here
                 last = fx.place == fl[1]
                         || (columns[marker][(int) fx.place] & 0x80) != 0;
             }
@@ -784,53 +785,61 @@ final class Ticked {
 
     // ------------------------------------------------------------ the buffered core
 
-    /** The mark of a record whose start or recuts a list records. */
+    /** A value of {@code mark} in a record, which tells what the model
+     *  follows. With 0 it does not follow the effect, 1 is a source that
+     *  plays once, from its start, and 3 is one from a row that changed its
+     *  timer. This one means that the record has a list of cut changes, for
+     *  which the time of the end is not calculated yet. */
     private static final int RECUTS = 2;
-    /** The frames to a halt 2^32 cycles or more past its start. */
+    /** The number of frames to an end that is 2^32 cycles or more away. */
     private static final long FAR = 0x7FFF0000L;
-    /** The mark of a source a switch follows. */
+    /** A source that plays once, from the switch of a deferred start. */
     private static final int SWITCHED = 4;
-    /** The mark of a timer a row of pass 3b leaves stopped. */
+    /** A timer that a row has stopped. */
     private static final int MARK_STOP = 6;
-    /** The mark of a row of pass 3b until the pass of the next frame. */
+    /** A timer that a row of this frame changes without a new start of its
+     *  period and its place, called a timer change below. The model follows
+     *  it again from the pass at the next frame. */
     private static final int MARK_ROW = 7;
-    /** The mark of a start of a source that loops whose row resets the
-     *  timer and the place. */
+    /** A source that repeats, from a start that resets its period and its
+     *  place. */
     private static final int MARK_LOOP = 8;
-    /** The mark of the following of a source that loops, from a row of
-     *  pass 3b. */
+    /** A source that repeats, from a row that changed its timer. */
     private static final int MARK_LROW = 9;
-    /** The mark of a source that loops after a deferred start's switch,
-     *  which the anchor follows. */
+    /** A source that repeats, from the switch of a deferred start. */
     private static final int MARK_LSWITCH = 10;
-    /** The bit of the mark of a following whose timer has halted. */
+    /** A bit that is added when the timer has reached its end. */
     private static final int MARK_DONE = 0x10;
-    /** The flags of a row of pass 3b: a start of the gap, a count, a
-     *  stop; bits 7 to 5 are those of the control column, and bit 0 a
-     *  timer that counts at the row. */
+    /** Flags for what a row changes of a timer: it starts a source, writes
+     *  the count, or stops the timer. Bits 7 to 5 are those of the control
+     *  column, and bit 0 is set if the timer runs. */
     private static final int ROW_START = 8;
     private static final int ROW_COUNT = 0x10;
     private static final int ROW_STOP = 2;
-    /** The list's count of a start the model has not read. */
+    /** The length of the list if the record has a start that no frame has
+     *  read yet. */
     private static final int XN_START = -1;
-    /** The bit of the list's count of a start's list. */
+    /** A bit in the length of the list, for a list that begins at a start. */
     private static final int XN_LIST = 0x40;
-    /** The most entries a list records. */
+    /** The highest number of entries in a list. */
     private static final int XN_MOST = 7;
-    /** An entry of a select the row writes. */
+    /** An entry for a row that writes the prescaler select, where others have
+     *  the number of a cut. */
     private static final int XC_SELECT = 0xFF;
-    /** The square handler, a shape. */
+    /** The handler for a square. The numbers of the others are in
+     *  {@link #shape}. */
     private static final int SQUARE = 0xFF;
-    /** The first access of a frame's code to a select: none, or a write;
-     *  a read is the select it reads, 0 or above. */
+    /** The first access of a frame's code to a select: there was none, or it
+     *  was a write. For a read it is the value, which is 0 or higher. */
     private static final int NONE = -1;
     private static final int WRITE = -2;
 
-    /** The armed start of a deferred start. */
+    /** The values of a deferred start until its switch. */
     private record Armed(int source, int control, int cut, int map) {
     }
 
-    /** An effect's record on the buffered core (buffer.S, equates.S). */
+    /** The values that the buffered core keeps for an effect (buffer.S,
+     *  equates.S). The names of the fields are those of equates.S. */
     private static final class Record {
         int sel;
         int count;
@@ -862,35 +871,38 @@ final class Ticked {
         double ao;
         long ar;
         int acount;
-        /** The count of the pending start, once a row has written the
-         *  running timer's rate. */
+        /** The count of the deferred start, if a row has changed the rate of
+         *  the running timer after it. */
         int acn;
-        /** Whose rate {@code sel} and {@code count} are: 0 the running
-         *  timer's, 1 the pending start's, and -1 from a row that writes
-         *  the rate while the start is pending, where {@code acn} is the
-         *  start's count. At the switch it stays -1, with {@code count}
-         *  the count the row kept and {@code key} the running rate, until
-         *  a later row writes the count (equates.S, FX_ARATE). */
+        /** Tells what {@code sel} and {@code count} belong to while a start
+         *  is deferred. 0 is the running timer, and 1 is the deferred start.
+         *  It becomes -1 when a row changes the rate of the running timer in
+         *  that time. The count of the deferred start is then in {@code acn}.
+         *  After the switch it stays -1 until a row writes the count. In that
+         *  time {@code count} is the one that the row wrote, and {@code key}
+         *  has the rate of the timer (equates.S, FX_ARATE). */
         int arate;
-        /** The row the first tick of a following from a row reads. */
+        /** The row of the first tick after a timer change. */
         long place;
     }
 
-    /** The buffered core's model of the ticks and its frame code's
-     *  accesses to each select (buffer.S, effect.S, deferred.S). */
+    /** The buffered player: its model of the timers, and for each effect the
+     *  first access of a frame's code to the select (buffer.S, effect.S,
+     *  deferred.S). */
     private static final class Following {
         final Song song;
         final long length;
-        /** The player without the ring, at the play call of the frame
-         *  being prepared. */
+        /** The plain player, at the call of play for the frame that is
+         *  prepared. */
         final Plain plain;
         final boolean mapped;
         final boolean defers;
         final Record[] rec = new Record[4];
         final boolean[] mapE = new boolean[4];
         final boolean[] cutE = new boolean[4];
-        /** Each effect that defers a start (FX_DEFERS): the model
-         *  follows each row of it on a source that loops. */
+        /** Which effects have deferred starts (FX_DEFERS). On these the model
+         *  also follows a source that repeats through every row that changes
+         *  its timer. */
         final boolean[] deferE = new boolean[4];
         final boolean early;
         long next = 65535;
@@ -911,8 +923,8 @@ final class Ticked {
             this.mapped = core.mapped();
             this.defers = core.defers();
             for (int e = 0; e < 4; e++) {
-                // before its first start a timer is stopped at place 0,
-                // its count unknown, FPH 0 (ymxr_minit)
+                // before its first start a timer is stopped at row 0, and its
+                // count is not known, for which fph is 0 (ymxr_minit)
                 rec[e] = new Record();
                 rec[e].mark = MARK_STOP;
                 mapE[e] = mapped && (song.effects & Columns.MAPS) != 0
@@ -926,8 +938,8 @@ final class Ticked {
             claims = song.owned();
         }
 
-        /** WS_EARLY: a source that plays once has a marker before its last
-         *  row in its last column (buffer.S, ymxr_minit). */
+        /** Whether a source that plays once has a marker before its last row,
+         *  in its last column (WS_EARLY; buffer.S, ymxr_minit). */
         static boolean early(Song song) {
             for (int s = 1; s < song.sources.length; s++) {
                 Source source = song.sources[s];
@@ -970,10 +982,10 @@ final class Ticked {
             return d * 65536 / length;
         }
 
-        /** q of d cycles and the fraction {@code fr} / 65,536 after a row
-         *  of pass 3b (ymxr_mqf): q of d, plus 1 where that frame's play
-         *  call comes at most d cycles and the fraction on, and q + 1 is
-         *  below 65,536. */
+        /** How many calls of play there are within {@code d} cycles and the
+         *  fraction {@code fr}/65,536 (ymxr_mqf). It is {@code q} of
+         *  {@code d}, plus 1 if the fraction reaches one more, up to 65,535.
+         */
         long qf(long d, int fr) {
             long q = q(d);
             if (fr != 0 && q + 1 <= 65535 && (q + 1) * length <= d * 65536 + fr) {
@@ -999,8 +1011,9 @@ final class Ticked {
             return rows;
         }
 
-        /** The first row with a marker before {@code last} in the column
-         *  of the running handler (buffer.S, ymxr_mrows). */
+        /** The first row with a marker in the column that the handler tests,
+         *  or {@code last} if there is none before it (buffer.S, ymxr_mrows).
+         */
         int rowsTo(Record r, int last) {
             if (r.shape > 3 || r.shape < 0) {
                 return last;
@@ -1020,11 +1033,10 @@ final class Ticked {
             return last;
         }
 
-        /** The row that stops the timer of r from {@code place}, where
-         *  WS_EARLY is set (buffer.S, ymxr_mstop): the first row from the
-         *  place to the row before {@code last} whose marker is set in the
-         *  column of the running handler, and otherwise {@code last}, also
-         *  the row of a counted source and a square (rowsTo). */
+        /** The row at which the source stops its timer when it continues from
+         *  {@code place}, for a tune with early markers (buffer.S,
+         *  ymxr_mstop). It is the first row with a marker, or {@code last}.
+         *  For a counted source and a square it is always {@code last}. */
         long stopFrom(Record r, long place, long last) {
             if (r.shape > 3 || r.shape < 0) {
                 return last;
@@ -1044,9 +1056,10 @@ final class Ticked {
             return last;
         }
 
-        /** The following of the start of r from frame n (ymxr_mone): q,
-         *  or -1 where the following ends; a halt in frame n leaves the
-         *  select 0 and the mark 1 with {@link #MARK_DONE}. */
+        /** After how many frames the source ends that is started in frame
+         *  {@code n}, or -1 if the model does not have to follow it
+         *  (ymxr_mone). If it ends within that frame, the select is 0 from
+         *  there on, and the mark is that of a source that is done. */
         long one(Record r, long n) {
             long key = (long) r.sel << 16 | r.count;
             if (key != r.key) {
@@ -1072,9 +1085,10 @@ final class Ticked {
             return q;
         }
 
-        /** The pass at the head of frame n's advance (ymxr_mfol), which
-         *  follows the timer of a row of pass 3b in frame n - 1 from that
-         *  row (ymxr_mnew). */
+        /** The first part of advance for frame {@code n} (ymxr_mfol). It sets
+         *  the select to 0 for each source that has ended, calculates when
+         *  the next one ends, and follows the timers again that a row of the
+         *  frame before has changed (ymxr_mnew). */
         void pass(long n, boolean switched) {
             int hi = leftHi;
             leftHi = 0;
@@ -1147,7 +1161,10 @@ final class Ticked {
             next = n + least;
         }
 
-        /** The resolve of the record of effect e at frame n (ymxr_bres). */
+        /** Calculates when a source ends whose cut has changed, from the list
+         *  in the record of effect {@code e} (ymxr_bres). It goes through the
+         *  list, and calculates for each change at which row the source was.
+         */
         void resolve(int e, long n) {
             Record r = rec[e];
             if (r.xn == XN_START) {
@@ -1269,10 +1286,9 @@ final class Ticked {
             r.fhalt = r.fstart + q;
             r.mark = 3;
             if (r.fhalt <= n) {
-                // the halt in frame n or before it clears the select: a
-                // write of the frame's code, but in the resolve of the
-                // recuts of a start the model has not read, which the
-                // reads leave out (ymxr_bstl)
+                // The source has ended, so the select is set to 0. This is a
+                // write of the frame's code, except for a list that begins at
+                // a start, since those reads are not counted (ymxr_bstl).
                 if (listed) {
                     r.sel = 0;
                 } else {
@@ -1299,10 +1315,10 @@ final class Ticked {
             return n - r.fstart + 1;
         }
 
-        /** A row of pass 3b on effect e at frame n, which changes a timer
-         *  the model follows without a start (emits.S, ETAKE; buffer.S,
-         *  ymxr_mtake): the timer at the row and {@code flags}, the
-         *  row's, in the record. */
+        /** A timer change by a row of frame {@code n} on effect {@code e}
+         *  (emits.S, ETAKE; buffer.S, ymxr_mtake). At the first change in the
+         *  frame it calculates where the timer is. {@code flags} has what the
+         *  row changes, and is added to the record. */
         void timerRow(int e, int flags, long n) {
             Record r = rec[e];
             if (r.mark == 0) {
@@ -1317,28 +1333,28 @@ final class Ticked {
             r.rowf |= flags;
         }
 
-        /** Whether a count alone is the one the counting timer of effect e
-         *  reloads already: the row changes no tick, and the record keeps
-         *  its following (emits.S, ECOUNT). */
+        /** Whether a row writes the count that the running timer already has.
+         *  This does not change a tick, so the model continues as before
+         *  (emits.S, ECOUNT). */
         boolean again(int e, int count) {
             Record r = rec[e];
             return r.count == count && r.sel != 0 && r.arate == 0;
         }
 
-        /** A row of pass 3b that sets the control column k: its bits 7 to
-         *  5 the flags (ETAKEK). */
+        /** A row that sets the control column to {@code k} (ETAKEK). */
         void controlRow(int e, int k, long n) {
             if ((k & 0x80) != 0) {
                 timerRow(e, k & 0xE0, n);
             }
         }
 
-        /** A start of source s with the control byte k below 0xE0, the gap
-         *  (ETAKES, ymxr_mtakes): a row of pass 3b where s plays once,
-         *  where s is a square or a source of one row after a source that
-         *  plays once, and on an effect that defers a start where s is
-         *  any source. Another start after a source that loops makes the
-         *  mark 0. */
+        /** A start of source {@code s} that does not reset both the period
+         *  and the place, so with a control value {@code k} below $E0
+         *  (ETAKES, ymxr_mtakes). The source then continues with the timer of
+         *  the one before. The model follows this for a source that plays
+         *  once, for a square or a source of one row after one that plays
+         *  once, and for any source on an effect with deferred starts.
+         *  Otherwise, after a source that repeats, it stops following. */
         void gapStart(int e, int s, int k, long n) {
             Source source = song.sources[s];
             Record r = rec[e];
@@ -1356,21 +1372,22 @@ final class Ticked {
             timerRow(e, ROW_START | ((k & 0x80) != 0 ? k & 0xE0 : 0), n);
         }
 
-        /** Whether the model counts the place of a source that loops. */
+        /** Whether the model follows a source that repeats. */
         static boolean loops(Record r) {
             return r.mark == MARK_LOOP || r.mark == MARK_LROW || r.mark == MARK_LSWITCH;
         }
 
-        /** A square or a source of one row: one column, at most two rows,
-         *  repeating to row 0 and not counted. */
+        /** Whether the source is a square or has one row: one column with at
+         *  most two rows, which repeats from row 0 and is not counted. */
         static boolean small(Source source) {
             return source.columns() != null && source.columns().length == 1
                     && !source.counted() && source.repeat() == 0 && source.rows() <= 2;
         }
 
-        /** Row F of the running cut and the row that stops the timer
-         *  (ymxr_mlast): the cut's F and L under a cut 1 to 127 on shapes
-         *  4 to 10, and 0 and R - 1 otherwise. */
+        /** The first row that the source plays, and the one at which it stops
+         *  its timer (ymxr_mlast). These are the rows of the cut with a
+         *  counted handler, shapes 4 to 10, and otherwise 0 and the last row.
+         */
         long[] last(Record r) {
             if (mapped && r.crun != 0 && r.shape >= 4 && r.shape != SQUARE) {
                 return song.cuts[r.crun - 1].clone();
@@ -1378,11 +1395,11 @@ final class Ticked {
             return new long[] {0, song.rowsOf(r.first) - 1};
         }
 
-        /** The row whose tick ends a pass of the running source, and its
-         *  loop row, of a source that loops (ymxr_mend): rows 1 and 0 of
-         *  a square, row 0 of a source of one row, under a running cut 1
-         *  to 127 its L and the cut's loop row (cut.S, ymxr_xpass), and
-         *  R - 1 and RR otherwise. */
+        /** For a source that repeats, the last row of a pass and the row to
+         *  which it returns (ymxr_mend). For a square these are 1 and 0, and
+         *  for a source of one row 0 and 0. With a cut they are its last row,
+         *  and the repeat row if that is in the cut, or else the first row of
+         *  the cut (cut.S, ymxr_xpass). */
         long[] end(Record r) {
             if (r.shape == SQUARE) {
                 return new long[] {1, 0};
@@ -1398,16 +1415,19 @@ final class Ticked {
             return new long[] {song.rowsOf(r.first) - 1, rr};
         }
 
-        /** The timer of effect e at the play call of frame n, at a row of
-         *  pass 3b (ymxr_mat): where it counts, the cycles to its next
-         *  tick in FPH and FPHF, in 1 / 65,536 of a cycle, and the row
-         *  that tick reads in FHALT; where it is stopped, the count in
-         *  FPH and the place in FHALT. The mark is then MARK_ROW until
-         *  the pass of frame n + 1; another source's start leaves the
-         *  mark 0. MARK_LOOP counts as mark 1 and MARK_LROW as mark 3,
-         *  the place folded into the loop past the first pass, at a start
-         *  and on an effect that defers one at every row; another row leaves
-         *  the mark 0. After a switch the timer counts from the anchor. */
+        /** Calculates where the timer of effect {@code e} is at the call of
+         *  play of frame {@code n}, when a row of that frame changes it
+         *  (ymxr_mat). For a running timer, {@code fph} and {@code fphf} get
+         *  the cycles to its next tick, and {@code fhalt} the row for that
+         *  tick. For a stopped timer, {@code fph} gets the count, and
+         *  {@code fhalt} the row. The mark becomes {@link #MARK_ROW}, until
+         *  the pass of the next frame.
+         *
+         *  <p>If the model cannot tell where the timer is, the mark becomes
+         *  0. It then does not follow the effect until its next start. That
+         *  is so when the source is not the one that it followed. It is also
+         *  so for a source that repeats, on an effect without deferred
+         *  starts, if the row does not start another one. */
         void at(int e, int flags, long n) {
             Record r = rec[e];
             int m = r.mark & 0xFF;
@@ -1519,16 +1539,16 @@ final class Ticked {
             atRow(r, 0);
         }
 
-        /** The row the first tick of the following of r reads, from a row
-         *  or a resolve (ymxr_mrow1): on the counted shapes the row the cut
-         *  or the source ends at less J, plus 1, and otherwise the row's,
-         *  since a marker before the last row can stop the timer. */
+        /** The row of the first tick from which the model follows
+         *  (ymxr_mrow1). For a counted handler this follows from the number
+         *  of rows to the end. For others it is the stored row, since a
+         *  marker can end the source before its last row. */
         long firstRow(Record r) {
             return r.shape >= 4 && r.shape != SQUARE ? last(r)[1] + r.fstop + 1 : r.place;
         }
 
-        /** The record at a row of pass 3b, {@code counting} 1 where the
-         *  timer counts. */
+        /** Marks the record as changed by a row. {@code counting} is 1 if the
+         *  timer runs. */
         void atRow(Record r, int counting) {
             r.rowf = counting;
             r.mark = MARK_ROW;
@@ -1538,18 +1558,17 @@ final class Ticked {
             }
         }
 
-        /** The following of the timer of r from a row of pass 3b in frame
-         *  n - 1, at the pass of frame n (ymxr_mnew), in the order of
-         *  SPEC.md 4.3: the stop, the reset or the select, the count, then
-         *  the place. A counting timer has mark 3 from the row's frame,
-         *  O = phi - T, J the rows from the place to the row that stops
-         *  the timer, and the halt; on a source that loops it has
-         *  MARK_LROW, J the rows from the place to the end of the pass,
-         *  and no halt; a stopped timer has MARK_STOP, the
-         *  count in FPH and the place in FHALT. Before the first start,
-         *  source 0, the timer stays stopped at its place; a row that
-         *  starts it there, or a select that starts a stopped timer at a
-         *  count no row has written, FPH 0, ends the following. */
+        /** Follows a timer again after a row of frame {@code n} - 1 has
+         *  changed it, in the pass of frame {@code n} (ymxr_mnew). The
+         *  changes are applied in the order of SPEC.md 4.3: the stop, the
+         *  reset or the select, the count, and then the row.
+         *
+         *  <p>A source that plays once gets mark 3, with the frame of its
+         *  end. A source that repeats gets the mark for that, and does not
+         *  have an end. A timer that is stopped now gets the mark for that,
+         *  with its count and its row. The model stops following if the timer
+         *  starts to run without a source, or with a count that no row has
+         *  written yet. */
         void fresh(Record r, long n) {
             if (r.arate == 0) {
                 following(r, n);
@@ -1557,8 +1576,8 @@ final class Ticked {
                 following(r, n);
                 r.arate = 0;
             } else {
-                // the record's count is another than the running timer's
-                // (ymxr_mnewr)
+                // here the count in the record is not that of the running
+                // timer (ymxr_mnewr)
                 int kept = r.count;
                 r.count = (int) (r.key & 0xFF);
                 following(r, n);
@@ -1675,17 +1694,18 @@ final class Ticked {
             r.mark = 3;
         }
 
-        /** The count a stop leaves on a counting timer whose next tick is
-         *  w and the fraction fr past the play call: phi over the
-         *  prescaler, rounded up, at least 1. */
+        /** The count that remains in a timer when it is stopped, if its next
+         *  tick was {@code w} cycles and the fraction {@code fr} later: that
+         *  time divided by the prescaler, rounded up, and at least 1. */
         static long stopped(long w, int fr, int prescaler) {
             long c = ((fr != 0 ? w + 1 : w) + prescaler - 1) / prescaler & 0xFFFF;
             return c == 0 ? 1 : c;
         }
 
-        /** A recut's read of the select where the record lists recuts
-         *  (ymxr_bxsel): the select, or -1 or 7 where the recut joins the
-         *  list. */
+        /** The read of the select by a row that changes the cut, when the
+         *  record has a list or a start that is not read yet (ymxr_bxsel). It
+         *  returns the select, or, if the change is added to the list, the
+         *  value of {@link #joins}. */
         int recutRead(int e, int k, long n) {
             Record r = rec[e];
             boolean reset = (k & 0xC0) == 0xC0;
@@ -1715,10 +1735,10 @@ final class Ticked {
                 r.from = r.first;
                 r.fstop = -1;
             }
-            // the select of a start the model has not read (ymxr_bxhead):
-            // other than 0, the recut joins the list, whose testing entry
-            // reads the timer at play, or the list resolves first, so the
-            // read is left out of the reads, and 0 is a read
+            // The select of a start that no frame has read yet (ymxr_bxhead).
+            // If it is not 0, this read is not counted: either the change
+            // goes in the list, and play tests the real timer, or the list is
+            // resolved first. If it is 0, it is a normal read.
             int v = (r.sel & 7) != 0 ? r.sel : read(e);
             if ((v & 7) == 0 || !room(r)) {
                 return resolved(e, k, n);
@@ -1745,7 +1765,7 @@ final class Ticked {
             return v;
         }
 
-        /** BXROOM: whether a list records the recut of r. */
+        /** Whether the change of the cut can go in a list (BXROOM). */
         boolean room(Record r) {
             if (r.cut == 0 && r.crun == 0) {
                 return false;
@@ -1753,14 +1773,15 @@ final class Ticked {
             return r.shape >= 4 && r.shape != SQUARE;
         }
 
-        /** JCLASS: -1 where the recut leaves the counted handler of one
-         *  column, 7 otherwise. */
+        /** Returns -1 if the source is already on the counted handler for one
+         *  column, so that the handler does not change, and otherwise 7,
+         *  which is the same as a running timer (JCLASS). */
         int joins(Record r) {
             return r.run == 0 && (r.shape == 4 || r.shape == 7) ? -1 : 7;
         }
 
-        /** A select the row writes where the record lists recuts
-         *  (ymxr_bxrun). */
+        /** Adds a write of the select to the list of cut changes, or resolves
+         *  the list if it cannot be added (ymxr_bxrun). */
         void selectListed(int e, int sel, long n) {
             Record r = rec[e];
             if (r.first != r.from || sel == 0 || (r.xn & (XN_LIST - 1)) >= XN_MOST
@@ -1786,9 +1807,10 @@ final class Ticked {
             }
         }
 
-        /** A recut of a source the model follows, listed (ymxr_bfol); a
-         *  recut of a source that loops is a row of pass 3b on an effect
-         *  that defers a start, and makes the mark 0 on another. */
+        /** Begins a list when the cut of a source changes that the model
+         *  follows (ymxr_bfol). For a source that repeats this is a timer
+         *  change on an effect with deferred starts. On others the model
+         *  stops following. */
         void follow(int e, long n) {
             Record r = rec[e];
             if (loops(r)) {
@@ -1807,7 +1829,8 @@ final class Ticked {
                 return;
             }
             if (r.mark == SWITCHED) {
-                // from the anchor: frame AS + 1, AO, and AR complemented
+                // begin from the switch: the frame after as, the time ao, and
+                // the complement of the row ar
                 long o = Math.round(r.ao * 65536);
                 r.fstart = r.as + 1;
                 r.fph = o >> 16;
@@ -1836,7 +1859,7 @@ final class Ticked {
             r.xn = 1;
         }
 
-        /** A recut of a running timer (ymxr_brecut). */
+        /** Changes the cut of a source on a running timer (ymxr_brecut). */
         void recutRunning(int e, long n) {
             Record r = rec[e];
             if (r.mark == RECUTS && r.xn != XN_START) {
@@ -1867,9 +1890,9 @@ final class Ticked {
             r.crun = r.cut;
         }
 
-        /** The handler a start of source s selects (lookup_kinds.S): under
-         *  a cut 1 to 127 a counted one, for a square and a source of one
-         *  row as well (cut.S, ymxr_kone). */
+        /** The number of the handler with which source {@code s} starts
+         *  (lookup_kinds.S). With a cut it is always a counted one, also for
+         *  a square and a source of one row (cut.S, ymxr_kone). */
         int shape(Record r, int s) {
             Source source = song.sources[s];
             if (source == null || source.columns() == null) {
@@ -1897,9 +1920,9 @@ final class Ticked {
             return columns > 1 ? columns : 0;
         }
 
-        /** A start of source s (emits.S, EMARK and EHEAD; buffer.S,
-         *  ymxr_bcopystart). The model follows copy from frame on an effect
-         *  that defers a start. */
+        /** Starts source {@code s} (emits.S, EMARK and EHEAD; buffer.S,
+         *  ymxr_bcopystart). The model also follows copy from frame, on an
+         *  effect with deferred starts. */
         void start(int e, int s, int k, long n) {
             Record r = rec[e];
             r.first = s;
@@ -1928,7 +1951,8 @@ final class Ticked {
             }
         }
 
-        /** The frame code of effect e in the row (effect.S, EFFECT). */
+        /** Does the work of the frame for effect {@code e} in this row
+         *  (effect.S, EFFECT). */
         void effect(int e, int row, long n) {
             Record r = rec[e];
             int c = EFFECT + 4 * e;
@@ -1951,9 +1975,9 @@ final class Ticked {
             some[e] = true;
             d3 = 0;
             if (defers && mapped && (r.pending == 0 || r.pending == 0xFE)) {
-                // the row's read of the record, where the switch has come,
-                // no start is armed or the model does not predict the
-                // switch (BCSOME)
+                // The row reads the record here. This is noted if a switch
+                // has happened, if no start is deferred, or if the model
+                // cannot predict the switch (BCSOME).
                 xpend &= ~(1 << e);
             }
             boolean defer = deferE[e];
@@ -2067,8 +2091,8 @@ final class Ticked {
             }
         }
 
-        /** A count the row writes without a control byte, other than the
-         *  one the counting timer reloads (emits.S, ECOUNT). */
+        /** A row that writes a new count without a control value (emits.S,
+         *  ECOUNT). */
         void countRow(int e, long n) {
             Record r = rec[e];
             if (r.pending != 0) {
@@ -2079,8 +2103,8 @@ final class Ticked {
             r.aok = false;
         }
 
-        /** The count the row writes: the running timer's where a start is
-         *  pending. */
+        /** Stores the count of a row. While a start is deferred, it is that
+         *  of the running timer. */
         void count(Record r, int count) {
             r.count = count;
             if (r.pending != 0) {
@@ -2088,9 +2112,9 @@ final class Ticked {
             }
         }
 
-        /** A row that writes the running timer's rate while a start is
-         *  pending, before its writes: the record keeps the count of the
-         *  start (ymxr_mprow). */
+        /** Called before a row changes the rate of the running timer while a
+         *  start is deferred. It saves the count of that start (ymxr_mprow).
+         */
         void pendRow(Record r) {
             if (r.arate >= 0) {
                 r.acn = r.count;
@@ -2098,7 +2122,8 @@ final class Ticked {
             }
         }
 
-        /** The anchor of a start at the frame (ymxr_banchor). */
+        /** Notes whether the start in this frame can be the anchor from which
+         *  a later switch is predicted (ymxr_banchor). */
         void anchor(int e, int k, long n) {
             Record r = rec[e];
             if (k >= 0xE0) {
@@ -2111,9 +2136,9 @@ final class Ticked {
             }
         }
 
-        /** A row that acts on an effect with a start pending (ymxr_pend):
-         *  the start dropped where {@code drop} is set, and the running
-         *  timer followed from frame n's play call. */
+        /** A row that uses an effect with a deferred start (ymxr_pend). If
+         *  {@code drop} is set, that start is dropped, and the model follows
+         *  the running timer from the call of play of frame {@code n}. */
         void pend(int e, boolean drop, long n) {
             if (drop) {
                 rec[e].arate = 0;
@@ -2128,11 +2153,11 @@ final class Ticked {
             }
         }
 
-        /** The running timer of effect e where frame n drops the start
-         *  pending on it (ymxr_mdrop): the record as after a switch, the
-         *  anchor at frame n's play call, tick 1 the timer's next tick, and
-         *  the key the running rate, since the record's count is the
-         *  start's. */
+        /** Sets the record for the running timer when frame {@code n} drops
+         *  the deferred start (ymxr_mdrop). It is as after a switch, with the
+         *  call of play of this frame as the anchor and the next tick as the
+         *  first. The rate is in {@code key}, since {@code count} is still
+         *  that of the dropped start. */
         void dropped(int e, long n) {
             Record r = rec[e];
             Timers timers = plain.timers;
@@ -2147,8 +2172,8 @@ final class Ticked {
             r.mark = song.playsOnce(r.first) ? SWITCHED : MARK_LSWITCH;
         }
 
-        /** A deferred start (ymxr_arm): whether it is armed; false where the
-         *  timer is stopped and the start is at the frame. */
+        /** A deferred start (ymxr_arm). It returns false if the timer is
+         *  stopped, because the start then happens in the frame. */
         boolean arm(int e, int s, int k, int count, long n) {
             Record r = rec[e];
             if (r.pending == 0) {
@@ -2163,7 +2188,8 @@ final class Ticked {
                     return false;
                 }
                 if ((r.mark == 3 || r.mark == MARK_LROW) && r.first == r.from) {
-                    // the anchor out of the following (ymxr_manch)
+                    // the anchor follows from what the model follows
+                    // (ymxr_manch)
                     r.aok = true;
                 }
                 r.acount = r.arate == 0 ? r.count : (int) (r.key & 0xFF);
@@ -2229,8 +2255,8 @@ final class Ticked {
             write(e, value);
         }
 
-        /** A sync's busy voices, where the row syncs one (sync.S,
-         *  SBUSY). */
+        /** A row with a sync, which reads the select of each effect to know
+         *  which voices are in use (sync.S, SBUSY). */
         void syncs(int row, long n) {
             if (!song.syncs) {
                 return;
@@ -2249,7 +2275,8 @@ final class Ticked {
             }
         }
 
-        /** Copy from frame's read of the records (play.S, ymxr_cread). */
+        /** Reads the selects of all effects for copy from frame, after a row
+         *  has changed one (play.S, ymxr_cread). */
         void copyRead(long n) {
             if (song.copy < 0 || !dirty) {
                 return;
@@ -2266,8 +2293,8 @@ final class Ticked {
             xnew = 0x8F;
         }
 
-        /** The test of one effect a frame for its handler of copy from
-         *  frame (buffer.S, ymxr_bcxon). */
+        /** Tests one effect in each frame, for whether it still runs copy
+         *  from frame (buffer.S, ymxr_bcxon). */
         void copyTest(long n) {
             if (song.copy < 0 || xnew == 0) {
                 return;
@@ -2277,8 +2304,8 @@ final class Ticked {
                 return;
             }
             if (defers && mapped && xpend != 0) {
-                // a start pending in the player without the ring: the
-                // four tested again, and no effect aimed in the frame
+                // while a start is deferred, no effect is tested, and all
+                // four are tested again later
                 xnew = 0x0F;
                 return;
             }
@@ -2311,11 +2338,11 @@ final class Ticked {
             }
         }
 
-        /** The switch of the start armed on effect e, which a tick made in
-         *  frame n - 1, {@code now} cycles past its play call, the armed
-         *  source's next tick at row {@code place}: the record the armed
-         *  start's, and its source followed where it plays once (buffer.S,
-         *  ymxr_mperf). */
+        /** The switch of effect {@code e} in a tick of frame {@code n} - 1
+         *  (buffer.S, ymxr_mperf). The tick was {@code now} cycles after the
+         *  call of play, and the next one is for row {@code place} of the new
+         *  source. The record gets the values of the deferred start, and the
+         *  model follows its source. */
         void switchTo(int e, long n, double now, long place) {
             Record r = rec[e];
             Armed a = r.armed;
@@ -2336,8 +2363,9 @@ final class Ticked {
             boolean rate = r.arate < 0;
             r.arate = 0;
             if (rate) {
-                // a row wrote the rate while the start was pending, whose
-                // count and select are the start's (ymxr_mperfr)
+                // a row changed the rate while the start was deferred, so the
+                // count and the select of the start come from where they were
+                // saved (ymxr_mperfr)
                 r.count = r.acn;
                 r.sel = a.control() & 7;
             }
@@ -2385,10 +2413,10 @@ final class Ticked {
             }
         }
 
-        /** Frame n: the switches the ticks of frame n - 1 made, the pass,
-         *  then the frame code of {@code row}, -1 past the end of a tune
-         *  that plays once; the first access of the frame's code to each
-         *  select in {@link #first}. */
+        /** Prepares frame {@code n}: first the switches in the ticks of the
+         *  frame before, then the pass, and then the work for the row.
+         *  {@code row} is -1 after the end of a tune that plays once. The
+         *  first access to each select goes in {@link #first}. */
         void frame(long n, int row, List<Switch> switches) {
             for (Record r : rec) {
                 if (r.pending == 0x80) {

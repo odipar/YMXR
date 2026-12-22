@@ -14,14 +14,15 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.ymxr.Details.Credits;
 
-/** The details of a program's subtunes (BINARIES.md 4.13). */
+/** Tests the details of the subtunes in a program (BINARIES.md 4.13). */
 class DetailsTest {
 
     private static byte[] tune(String name) throws IOException {
         return Files.readAllBytes(Path.of("doc", "conformance", "tunes", name + ".ymxr"));
     }
 
-    /** The texts of a program's details, by the longs that open them. */
+    /** The texts of the details in a program, which are found with the longs
+     *  at their start. */
     private static List<String> texts(byte[] prg) {
         int subtunes = Tune.getWord(prg, Prg.HEADER + Prg.STUB_SUBTUNES_AT);
         int at = Prg.HEADER + Tune.getLong(prg, 2);
@@ -73,8 +74,8 @@ class DetailsTest {
         assertArrayEquals(Arrays.copyOf(plain, plain.length - 4), same);
     }
 
-    /** An SNDH file of an odd length: a zero byte follows it, and the longs
-     *  are at an even address. */
+    /** An SNDH file with an odd length is followed by a zero byte, so that
+     *  the longs are at an even address. */
     @Test
     void theLongsAreAtAnEvenAddress() throws IOException {
         byte[] even = sndh("chambers");
@@ -97,8 +98,9 @@ class DetailsTest {
                         List.of("", ""))).getMessage());
     }
 
-    /** The length is the table's: its rows at the tune's rate, a part of a
-     *  second counted as one, and the second of the row it loops to. */
+    /** The length follows from the table: its rows at the rate of the tune,
+     *  rounded up to a second, and the time of the row to which it repeats.
+     */
     @Test
     void theLengthIsThatOfTheTable() throws IOException {
         for (String name : List.of("chambers", "plays-once", "circus")) {
@@ -118,8 +120,9 @@ class DetailsTest {
         }
     }
 
-    /** A text is in the ST's font: its letters past ASCII are $80 to $BF,
-     *  and a character the font lacks is a plain one or left out. */
+    /** A text uses the font of the ST: its letters that are not ASCII are $80
+     *  to $BF, and a character that the font lacks becomes a plain one or is
+     *  left out. */
     @Test
     void aTextIsInTheLettersOfTheFont() {
         assertEquals("Zo\u0089", Details.clean("Zo\u00eb"));
@@ -137,8 +140,8 @@ class DetailsTest {
         assertEquals("\1Length:   \0010:01", Details.text(new Credits("", "", ""), "0:01", ""));
     }
 
-    /** The author comes first, the four values are in one column, and an
-     *  author the composer repeats has no row. */
+    /** The author comes first, and the four values are in one column. If the
+     *  author is the same as the composer, the row is left out. */
     @Test
     void theAuthorComesFirstWhereItDiffersFromTheComposer() {
         assertEquals(String.join("\n", "\1Author:   \1Steen", "\1Composer: \1Sandor",

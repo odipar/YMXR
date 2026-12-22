@@ -10,8 +10,8 @@ import (
 	"github.com/odipar/ymxr/go/sndh"
 )
 
-// plays is the row "it plays from" of the report (tools.md 13.3), for
-// the program around the conformance kit's tune, with -pal or without.
+// plays returns the row "it plays from" of the report (tools.md 13.3) for a
+// program with the tune of the conformance kit, with or without -pal.
 func plays(t *testing.T, name string, asked sndh.Asked, pal bool) string {
 	t.Helper()
 	tune, err := os.ReadFile("../../../../doc/conformance/tunes/" + name + ".ymxr")

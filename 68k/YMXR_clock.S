@@ -1,5 +1,5 @@
-; The entries of a mixed-rate SNDH file. The ordinary core follows
-; this code. The writer patches the callback rate at 18.
+; The entries of an SNDH file with subtunes at several rates. The normal core
+; follows this code. The writer patches the rate of the callback at 18.
 clock:
                 bra.w   init
                 bra.w   core+4
@@ -8,7 +8,8 @@ clock:
                 dc.w    core-clock
 rate:           dc.w    0
 
-; Read the selected bound tune's rate and start a new phase.
+; Reads the rate of the selected subtune from its bound tune, and starts with
+; a phase of 0.
 init:
                 movem.l d0/a0-a1,-(sp)
                 lea     core(pc),a0
@@ -26,8 +27,9 @@ init:
                 movem.l (sp)+,d0/a0-a1
                 bra.w   core
 
-; Add the subtune rate once a callback. A row is due when the phase
-; reaches the callback rate. The program stub counts the rows played.
+; Adds the rate of the subtune to the phase in each callback. When the phase
+; reaches the rate of the callback, a row is played. The byte at `played`
+; tells the stub of a program whether that was so.
 play:
                 movem.l d0-d1/a0,-(sp)
                 lea     phase(pc),a0

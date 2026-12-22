@@ -8,20 +8,20 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.tool.Tool;
 
 /**
- * {@code ymxs-to-prg}: a YMXS structure as JSON on standard input, a TOS
- * program on standard output.
+ * {@code ymxs-to-prg}: reads a YMXS structure as JSON on standard input, and
+ * writes a program for TOS on standard output.
  *
- * <p>The SNDH file {@code ymxs-to-sndh} makes, with the program stub in
- * front of it (doc/BINARIES.md 4): a program that claims the machine under
- * Supexec, plays the tune from the VBL or a timer, switches subtunes on
- * the keys 1 to 9, and releases the machine on SPACE or ESC.
+ * <p>The program is the SNDH file of {@code ymxs-to-sndh} with a stub before
+ * it (doc/BINARIES.md 4). It plays the tune from the VBL or a timer in
+ * supervisor mode. The keys 1 to 9 select a subtune, and SPACE or ESC ends
+ * the program and restores the machine.
  *
- * <p>{@code -rROWS} stops the run after that many rows, 0 to play on
- * until a key stops it, and {@code -pal} plays from the VBL on a colour
- * display at 50 Hz and from a timer on another. A {@code -noteTEXT} a
- * tune, in order, is its note, which the program prints under its
- * composer, writer and length ({@link Details}). Every other flag is
- * {@code ymxs-to-sndh}'s.
+ * <p>{@code -rROWS} stops the program after this number of rows. With 0 it
+ * plays until a key stops it. With {@code -pal} it plays from the VBL on a
+ * colour display at 50 Hz, and from a timer on others. Each {@code -noteTEXT}
+ * is the note of a tune, in order. The program prints it below the composer,
+ * the writer and the length ({@link Details}). The other flags are those of
+ * {@code ymxs-to-sndh}.
  */
 public final class YmxsToPrg {
 
@@ -60,9 +60,9 @@ public final class YmxsToPrg {
         }
     }
 
-    /** The note of each tune: its comments, or the {@code -note} at its
-     *  place where the flags set one, an empty one included.
-     *  {@link Details#under} reports more notes than tunes. */
+    /** The note of each tune: the {@code -note} at its place, which can be
+     *  empty, or else the comments of the tune. {@link Details#under} reports
+     *  an error if there are more notes than tunes. */
     private static List<String> notes(Multi multi, List<String> flags) {
         List<String> notes = new ArrayList<>(flags);
         for (int i = notes.size(); i < multi.tunes().size(); i++) {
@@ -71,8 +71,8 @@ public final class YmxsToPrg {
         return notes;
     }
 
-    /** The author, the composer and the writer of each tune, those
-     *  {@code -c} and {@code -w} name over the composer and the writer. */
+    /** The author, the composer and the writer of each tune. {@code -c} and
+     *  {@code -w} replace the composer and the writer. */
     private static List<Details.Credits> credits(Multi multi, List<String> flags) {
         String composer = "";
         String writer = "";

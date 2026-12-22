@@ -12,68 +12,53 @@ import org.ymxs.ym.Dump;
 import org.ymxs.ym.Read;
 
 /**
- * A YM3!, YM3b, YM5! or YM6! dump into a tune file.
+ * {@code ym-to-ymxr}: converts a YM3!, YM3b, YM5! or YM6! dump to a tune
+ * file. The frames of the dump become a YMXS tune first, and the schema
+ * converts that to columns (doc/ymxs.md). The result is therefore the same as
+ * that of {@code ym-to-ymxs} and {@code ymxs-to-ymxr} together.
  *
- * <pre>
- * ym-to-ymxr in.ym out.ymxr [-kK] [-mN] [-rRR|-r] [-copies[S]]
- * [-dtx3|-dtx4|-dtx5|-dtx6] [-capT] [-silent]
- * </pre>
- *
- * {@code -k} is the unit the table packs at, 2 by default; {@code -m} the
- * ring in bytes, which the writer chooses by default; {@code -copies} packs
- * each live column with copies and without and keeps the smaller, and
- * {@code -copiesS} searches the copies S seconds; {@code -dtx4} packs
- * the table as DTX4, every live column a MAAT stream, under a cap of T
- * tokens a refill where {@code -capT} names T, and ignores
- * {@code -copies}; {@code -dtx5} packs it as DTX5 as {@code -dtx4} packs
- * DTX4, with at most six calls open at once; {@code -dtx6} packs it as
- * DTX6, those calls in MAAT's jump form through a ring of 256 bytes, and
- * ignores {@code -capT} as well; {@code -dtx3}, the default, packs it as
- * DTX3. {@code -rRR} repeats the tune to row RR and {@code -r} plays it
- * once. By default the tune repeats to the dump's loop frame, or to row 0
- * where that is past the last row. The import and the repeat rules are
- * those of YMXS's {@code ym-to-ymxs} (YMXS, doc/tools.md 9.2), so this
- * writes the file {@code ym-to-ymxs} and {@code ymxs-to-ymxr} write in
- * turn. The tool reports what it read, the flags it took, the sources it
- * found and what each column packed to; {@code -silent} leaves the notes.
+ * <p>The flags are those of {@code go/help/ym-to-ymxr.txt}. The report has
+ * what was read, the flags, the sources that were found, and the packed size
+ * of each column.
  */
 public final class YmToYmxr {
 
-    /** The unit a table packs at unless {@code -k} names another. */
+    /** The default unit of a table. */
     static final int UNIT = 2;
 
-    /** The flag that turns a tool's report off. Every tool reads it, and
-     *  the tools that accept the converter's flags pass it through. */
+    /** The flag that turns the report of a tool off. Every tool has it. */
     static final String SILENT = "-silent";
 
-    /** Attribute bit 0 of a dump: the frames are a vector a register, and
-     *  a record a frame where the bit is clear. */
+    /** Attribute bit 0 of a dump: the frames are stored as a vector for each
+     *  register. If it is clear, they are stored as a record for each frame.
+     */
     private static final int VECTORS = 1;
 
     private YmToYmxr() {
     }
 
-    /** A conversion: the tune file written, its sources, and what the tool
-     *  prints of it. {@code frames} is the frame of the dump each row of
-     *  the table answers to, once the table is padded to its unit (SPEC.md
-     *  6, rule 6): -1 for a row that sets no column, and the rows of a loop
-     *  written again answer to its frames again. */
+    /** The result of a conversion: the tune file, its sources, and the text
+     *  that the tool prints. {@code frames} has the frame of the dump for
+     *  each row of the table (SPEC.md 6, rule 6). It is -1 for a row that
+     *  does not set a column. When rows of a loop are repeated in the table,
+     *  their frames are repeated here too. */
     record Converted(Tune.Written written, Sources sources, String said, int[] frames) {
     }
 
-    /** A call with a wrong repeat option, an exit of 2 (YMXS, doc/tools.md
-     *  9.2). */
+    /** An error in the flags for the repeat row, for which the exit code is 2
+     *  (YMXS, doc/tools.md 9.2). */
     static final class WrongCall extends IllegalArgumentException {
         WrongCall(String message) {
             super(message);
         }
     }
 
-    /** The repeat option of a call: {@code -rRR}, {@code -r}, which has no
-     *  row, or neither. */
+    /** The choice of the call: {@code -rRR} with row RR, or {@code -r} for a
+     *  tune that plays once, or neither. */
     record Repeat(boolean given, OptionalInt row) {
 
-        /** The option among the flags. A call has one at most. */
+        /** Reads this choice from the flags. A call can have only one of
+         *  them. */
         static Repeat of(List<String> flags) {
             OptionalInt row = OptionalInt.empty();
             String chosen = "";
@@ -100,16 +85,15 @@ public final class YmToYmxr {
                     return OptionalInt.of(row);
                 }
             } catch (NumberFormatException no) {
-                // the same line as a row below 0
+                // the same message as for a row below 0
             }
             throw new WrongCall(flag + " is not a row number");
         }
     }
 
-    /** The dump converted with the tool's flags, {@code -kK}, {@code -mN},
-     *  {@code -rRR} or {@code -r}, {@code -copies[S]}, {@code -dtx3},
-     *  {@code -dtx4}, {@code -dtx5} or {@code -dtx6}, {@code -capT}, as
-     *  the tool does it. */
+    /** Converts a dump with the flags of the tool. The rules for the import
+     *  and for the repeat row are those of {@code ym-to-ymxs} (YMXS,
+     *  doc/tools.md 9.2). */
     static Converted convert(byte[] dump, List<String> flags, Report report) {
         return convert(Dump.read(dump), flags, report);
     }
@@ -120,8 +104,8 @@ public final class YmToYmxr {
         int ring = Tune.CHOOSE;
         boolean copies = false;
         double seconds = 0;
-        // the variant of the table: DTX3, the default, DTX4 or DTX5 under a
-        // cap of T tokens a refill, 0 for no cap, or DTX6
+        // the variant of the table, and the cap for DTX4 and DTX5, or 0
+        // without a cap
         Tune.Variant variant = Ymxs.Packing.variant(flags);
         for (String flag : flags) {
             if (flag.startsWith("-dtx") || flag.startsWith("-cap")) {
@@ -138,10 +122,9 @@ public final class YmToYmxr {
                             + multiple);
                 }
             } else if (flag.startsWith("-copies")) {
-                // the packer's, spelled as DTX's dtx-write spells it: a
-                // live column is packed with copies from its literal stream
-                // and without, the smaller kept, and -copiesS searches S
-                // seconds for a better parse with them
+                // -copies packs a live column with and without copies, and
+                // uses the smaller result; -copiesS searches S seconds for
+                // better copies (as in dtx-write)
                 copies = true;
                 seconds = flag.length() > 7 ? Double.parseDouble(flag.substring(7)) : 0;
             } else if (!flag.equals(SILENT) && !Sndh.countsRows(flag)) {
@@ -152,7 +135,8 @@ public final class YmToYmxr {
         OptionalInt repeat = option.given() ? option.row() : OptionalInt.of(Read.row(song));
         Read.Reading reading;
         try {
-            // the tune ym-to-ymxs writes, which has the name of that tool
+            // the tune has the name of the tool ym-to-ymxs in it, as if that
+            // tool had written it
             reading = Read.of(song, "ym-to-ymxs", repeat);
         } catch (IllegalArgumentException outside) {
             throw new WrongCall(String.valueOf(outside.getMessage()));
@@ -183,8 +167,8 @@ public final class YmToYmxr {
         return new Converted(written, sources, said, padded.frames());
     }
 
-    /** The repeat row of a report: the row, and the option or the frame of
-     *  the dump it is from. */
+    /** The repeat row for the report, and where it comes from: the flag, the
+     *  loop frame of the dump, or the default. */
     private static String repeated(Dump.Song song, Repeat option) {
         if (option.given()) {
             return option.row().isPresent() ? option.row().getAsInt() + ", asked for"
@@ -194,7 +178,7 @@ public final class YmToYmxr {
                 : ", the first row");
     }
 
-    /** The dump as it was read. */
+    /** Reports what the dump is. */
     private static void read(Report report, Dump.Song song) {
         String title = song.name().isBlank() ? "(untitled)" : song.name().strip();
         report.say(song.format() + ": " + title
@@ -215,7 +199,7 @@ public final class YmToYmxr {
         }
     }
 
-    /** The flags the tool read and what each came to. */
+    /** Reports the flags and the settings that follow from them. */
     private static void flagsRead(Report report, List<String> flags, int unit, int multiple,
                                   int ring, String repeat, boolean copies, double seconds,
                                   Tune.Variant variant) {
@@ -248,7 +232,7 @@ public final class YmToYmxr {
                 + ", where copies pack a live column smaller");
     }
 
-    /** The row of a {@code -capT} the variant ignores. */
+    /** Reports a {@code -capT} that the variant ignores. */
     private static void capIgnored(Report report, List<String> flags, Tune.Variant variant) {
         if (!variant.capped() && flags.stream().anyMatch(f -> f.startsWith("-cap"))) {
             report.row("-cap", "ignored: the cap is DTX4's and DTX5's, and the table is DTX"
@@ -256,7 +240,7 @@ public final class YmToYmxr {
         }
     }
 
-    /** The sources and the effects the dump's frames came to. */
+    /** Reports the sources and the effects of the dump. */
     private static void found(Report report, Sources sources, Columns columns) {
         if (!report.says()) {
             return;
@@ -277,7 +261,7 @@ public final class YmToYmxr {
         }
     }
 
-    /** What a source of a kind is called. */
+    /** The name of a kind of source. */
     private static String kindName(int kind) {
         return switch (kind) {
             case Effects.SID -> "square waves";
@@ -294,8 +278,8 @@ public final class YmToYmxr {
         Tool tool = Tool.of("ym-to-ymxr", flags, "-k", "-m", "-copies", "-r", "-dtx3", "-dtx4",
                 "-dtx5", "-dtx6", "-cap", Ymxs.Packing.PERIOD);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.ROWS);
-        // The call is read before the input is, so a flag that is not a
-        // number is an exit of 2 and standard input is left unread.
+        // The flags are read before the input, so that an error in a number
+        // ends the tool with exit 2 before it reads standard input.
         Ymxs.numbers(tool, flags);
         Report report = new Report(tool.reports());
         Converted converted;
@@ -307,9 +291,8 @@ public final class YmToYmxr {
             throw tool.wrong(Tool.WRONG, String.valueOf(no.getMessage()));
         }
         tool.report(converted.said());
-        // A note is a warning and is written whether the report is on or off.
-        // Where the report is on, a note it said where it happened is not
-        // said twice, and the counted ones are reached only here.
+        // Warnings are printed even with -silent. With the report on, those
+        // that were already printed are left out here.
         for (String note : report.unsaid()) {
             System.err.println("  " + note);
         }

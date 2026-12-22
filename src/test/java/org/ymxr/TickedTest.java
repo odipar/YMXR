@@ -21,12 +21,13 @@ import org.ymxs.Text;
 import org.ymxs.YMXS.Multi;
 
 /**
- * The model of the ticks (Ticked) against the 68000 rig's {@code -ticked}
- * check (tools.md 17): on each tune of the kit and of ym/ticked, the reads
- * of a select it counts and those it answers otherwise are the rig's, over
- * the rig's 3,000 frames at L0 of the tune's rate, on the core the tools
- * build for the tune alone. The figures are those of the rig at the same
- * 68000 source.
+ * Compares the model of the ticks (Ticked) with the {@code -ticked} check of
+ * the rig (tools.md 17). For each tune of the conformance kit and of
+ * ym/ticked, the number of reads of a select, and which of them are wrong,
+ * must be the same as in the rig. The run has the 3,000 frames of the rig,
+ * with L0 of the rate of the tune, on the core that the tools link for that
+ * tune alone. The figures are from a run of the rig with the current 68000
+ * source.
  */
 final class TickedTest {
 
@@ -34,8 +35,8 @@ final class TickedTest {
 
     private static final Path TICKED = Path.of("ym/ticked");
 
-    /** The rig's reads of a select in each tune of the kit with any; the
-     *  others have none. */
+    /** The number of reads of a select in each tune of the kit, as the rig
+     *  counted them. A tune that is not in the list does not have any. */
     private static final Map<String, Integer> KIT_READS = Map.ofEntries(
             Map.entry("copy-from-frame.ymxr", 2250),
             Map.entry("cut.ymxr", 2750),
@@ -51,80 +52,79 @@ final class TickedTest {
             Map.entry("sync-volume.ymxr", 2250),
             Map.entry("sync.ymxr", 4875));
 
-    /** The rig's reads of a select in each case of a deferred start, in
-     *  the order of deferred-starts.json. */
+    /** The reads in each tune of deferred-starts.json, in their order. */
     private static final int[] DEFERRED_READS = {125, 125, 250, 125, 250, 125, 125, 125, 125,
         125, 125, 125, 125, 250, 375, 875, 375, 500, 875, 750};
 
-    /** The rig's reads of a select in p1 to p14, a recut's read of a
-     *  select other than 0 of a start the model has not read left out. */
+    /** The reads in p1 to p14. The one of a recut, for a start that the model
+     *  has not followed yet, is not counted if the select is not 0. */
     private static final int[] PROBE_READS = {250, 250, 250, 250, 500, 500, 500, 750, 500,
         500, 500, 750, 1000, 1000};
 
-    /** The rig's reads of a select in w1, a remap after the halt of a
-     *  start the model does not follow. */
+    /** The reads in w1, a remap after the end of a source whose start the
+     *  model does not follow. */
     private static final int WARNED_READS = 750;
 
-    /** The rig's reads of a select in s12 and s2, a remap and a select
-     *  after the halt of a start without the place's reset, after a
-     *  source that loops and after no source. */
+    /** The reads in s12 and s2, a remap and a select after the end of a
+     *  source that was started without a reset of the place. In s12 a source
+     *  that repeats runs before it, and in s2 there is none. */
     private static final int[] LOOP_READS = {750, 500};
 
-    /** The first frame of w1 the rig answers otherwise, on Timer A, one
-     *  every 12 frames after it. */
+    /** The first frame with a wrong read in w1, on Timer A. After it there is
+     *  one in every 12 frames. */
     private static final int WARNED_FIRST = 3;
 
-    /** The rig's reads of a select in c4, c4p, c4b and c5, copy from
-     *  frame beside a deferred start. */
+    /** The reads in c4, c4p, c4b and c5, with copy from frame beside a
+     *  deferred start. */
     private static final int[] COPY_READS = {500, 500, 1000, 1126};
 
-    /** The rig's reads of a select in h1 to h6, sources of two columns on
-     *  setNoiseA and copy from frame on syncToneC. */
+    /** The reads in h1 to h6, with sources of two columns on setNoiseA and
+     *  copy from frame on syncToneC. */
     private static final int[] COLUMN_READS = {0, 376, 376, 376, 751, 751};
 
-    /** The rig's reads of a select in s15, a remap after the halt of a
-     *  recut of a lookup kind. */
+    /** The reads in s15, a remap after the end of a source with a recut and a
+     *  mapping. */
     private static final int RESOLVE_READS = 751;
 
-    /** The rig's reads of a select in q1 to q12, the rows of pass 3b. */
+    /** The reads in q1 to q12, with timer changes. */
     private static final int[] ROW_READS = {0, 0, 0, 0, 0, 750, 0, 0, 0, 0, 250, 0};
 
-    /** The rig's reads of a select in g1 to g7, the gap to a square or a
-     *  source of one row. */
+    /** The reads in g1 to g7, with the gap to a square or to a source of one
+     *  row. */
     private static final int[] GAP_READS = {375, 375, 375, 375, 375, 187, 375};
 
-    /** The first frame of g7 the rig answers otherwise, on Timer A, one
-     *  every 16 frames after it. */
+    /** The first frame with a wrong read in g7, on Timer A. After it there is
+     *  one in every 16 frames. */
     private static final int GAP_FIRST = 11;
 
-    /** The rig's reads of a select in d1 to d17, a deferred start after a
-     *  row of pass 3b or a recut, or after the halt of a switch, and a
-     *  switch to a square under a cut. */
+    /** The reads in d1 to d17: a deferred start after a timer change or a
+     *  recut, or after the end of a source that a switch started, and a
+     *  switch to a square with a cut. */
     private static final int[] DEFERRED_ROW_READS = {563, 563, 563, 563, 751, 563, 751, 563,
             563, 751, 563, 751, 938, 564, 834, 750, 375};
 
-    /** The rig's reads of a select in n1 to n5, rows that write the timer
-     *  while a deferred start is pending. */
+    /** The reads in n1 to n5, with rows that write the timer while a deferred
+     *  start is waiting. */
     private static final int[] PENDING_ROW_READS = {1125, 1250, 1500, 1500, 1250};
 
-    /** The rig's reads of a select in m1 to m5, rows that drop a deferred
-     *  start before its switch. */
+    /** The reads in m1 to m5, with rows that drop a deferred start before its
+     *  switch. */
     private static final int[] DROPPED_READS = {1625, 2000, 1500, 1875, 1750};
 
-    /** The rig's reads of a select in e1 to e8, a marker before the last
-     *  row of the fall. */
+    /** The reads in e1 to e8, with a marker before the last row of the
+     *  falling source. */
     private static final int[] MARKER_READS = {0, 0, 0, 0, 500, 500, 376, 751};
 
-    /** The row of the fall whose marker e1 to e8 set, before its last. */
+    /** The row of the falling source with the extra marker in e1 to e8. */
     private static final int MARKED = 5;
 
-    /** The tune file of each structure of a file under ym/ticked, as
+    /** The tune file of each structure in a file of ym/ticked, as
      *  {@code ymxs-to-ymxr} writes it. */
     private static List<byte[]> files(String name) throws IOException {
         return files(name, Tune.DTX3);
     }
 
-    /** The same, the table packed as {@code variant}. */
+    /** The same, with the table in {@code variant}. */
     private static List<byte[]> files(String name, Tune.Variant variant) throws IOException {
         List<byte[]> out = new ArrayList<>();
         for (Multi multi : Text.readAll(Files.readString(TICKED.resolve(name)))) {
@@ -139,19 +139,19 @@ final class TickedTest {
         return out;
     }
 
-    /** The same, read. */
+    /** The same, as tunes that have been read. */
     static List<TuneFile> tunes(String name) throws IOException {
         return files(name).stream().map(TuneFile::read).toList();
     }
 
-    /** The core the tools build for {@code tune} alone, as carried. */
+    /** The core that the tools select for {@code tune} alone, complete. */
     private static Ticked.Core core(TuneFile tune) {
         int effects = tune.effects();
         boolean mapped = (effects & (Columns.MAPS | Columns.CUTS | Columns.COPIES)) != 0;
         return Ticked.Core.carried(mapped, (effects & Columns.DEFERS) != 0);
     }
 
-    /** The model's run over the rig's frames. */
+    /** Runs the model over the frames of the rig. */
     private static Ticked.Run run(TuneFile tune) {
         Ticked.Run run = Ticked.run(tune, Ticked.length(tune.frameRate()), core(tune),
                 Ticked.FRAMES);
@@ -159,14 +159,14 @@ final class TickedTest {
         return run;
     }
 
-    /** The reads of Timer A from {@code first}, one every 12 frames, to
-     *  the rig's last frame. */
+    /** A wrong read of Timer A in frame {@code first}, and in every 12th
+     *  frame after it, up to the last one of the rig. */
     private static List<Ticked.Read> everyTwelfth(int first) {
         return every(first, 12);
     }
 
-    /** The reads of Timer A from {@code first}, one every {@code rows}
-     *  frames, to the rig's last frame. */
+    /** A wrong read of Timer A in frame {@code first}, and then every
+     *  {@code rows} frames, up to the last one of the rig. */
     private static List<Ticked.Read> every(int first, int rows) {
         return IntStream.iterate(first, f -> f < Ticked.FRAMES, f -> f + rows)
                 .mapToObj(f -> new Ticked.Read(f, 0)).toList();
@@ -176,7 +176,8 @@ final class TickedTest {
     void theKitHasTheReadsOfTheRigAndAnswersEachAsTheTimer() throws IOException {
         List<Path> files;
         try (Stream<Path> at = Files.list(KIT)) {
-            // every tune but the one of a version past the readers'
+            // every tune except the one with a version that the readers do
+            // not know
             files = at.filter(one -> one.toString().endsWith(".ymxr")
                     && !one.endsWith("wrong-version.ymxr")).sorted().toList();
         }
@@ -219,10 +220,10 @@ final class TickedTest {
         }
     }
 
-    /** A recut's read of a select other than 0 of a start the model has
-     *  not read is left out (buffer.S, ymxr_bxhead): p1 recuts its start
-     *  under the cut (0, 2) after the halt, the select 4, and warns of no
-     *  read. */
+    /** A recut can read a select that is not 0 for a start that the model has
+     *  not followed yet, and this read is not counted (buffer.S,
+     *  ymxr_bxhead). In p1, a recut to the cut (0, 2) comes after the end of
+     *  the source, when the select is 4, and there must not be a warning. */
     @Test
     void aRecutOfAStartTheModelHasNotReadWarnsOfNoRead() throws IOException {
         List<TuneFile> tunes = tunes("probes.json").subList(0, 1);
@@ -230,12 +231,11 @@ final class TickedTest {
                 List.of(new long[] {Ticked.length(50)}), core(tunes.get(0))));
     }
 
-    /** A remap after the halt of a start of a source that plays once
-     *  whose row leaves the place as it is, after a source that loops
-     *  and a row that writes the count alone (w1): a row that writes the
-     *  count alone ends the model's count, the model does not follow the
-     *  start, and the frame code's read of the select remains in the
-     *  warning. */
+    /** w1: a row that only writes the count makes the model lose the count of
+     *  the timer, here for a source that repeats. The model then cannot
+     *  follow the next start, of a source that plays once, because it leaves
+     *  the place as it is. A remap after the end of that source reads the
+     *  select, which is wrong, and gets a warning. */
     @Test
     void aRemapAfterAStartTheModelDoesNotFollowWarns() throws IOException {
         List<TuneFile> tunes = tunes("warned.json");
@@ -245,9 +245,10 @@ final class TickedTest {
         assertEquals(everyTwelfth(WARNED_FIRST), run.otherwise(), "w1");
     }
 
-    /** w2, whose source halts between L0 of 108 Hz and the 22,784 MFP cycles
-     *  of a program's frame from Timer C: the model answers each read as the
-     *  timer at L0, and the remap's otherwise in the program. */
+    /** w2: its source ends at a time between L0 of 108 Hz and 22,784 MFP
+     *  cycles, which is the length of a frame in a program with Timer C. With
+     *  L0 every read of the model is right, and in the program the read of
+     *  the remap is wrong. */
     @Test
     void aHaltBetweenTheTwoLengthsWarnsInTheProgramAlone() throws IOException {
         List<byte[]> files = files("lengths.json");
@@ -267,11 +268,11 @@ final class TickedTest {
         assertEquals(1, Ticked.warnings(sndh, prg).size(), "the program");
     }
 
-    /** A start of a source that plays once whose row leaves the place as
-     *  it is, after a start of a source that loops whose row resets the
-     *  timer and the place (s12): the model counts the place of the loop
-     *  from its start and follows the start (emits.S, ETAKES); s2
-     *  has the same start after no source. */
+    /** A source that plays once and starts without a reset of the place. In
+     *  s12 it comes after a source that repeats, whose start reset the timer
+     *  and the place. The model counts the place of that source from its
+     *  start, and can follow the new one (emits.S, ETAKES). s2 has the same
+     *  start without a source before it. */
     @Test
     void aStartAfterASourceThatLoopsHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
             throws IOException {
@@ -285,14 +286,15 @@ final class TickedTest {
         }
     }
 
-    /** Copy from frame beside a deferred start, on the core with the
-     *  lookup and the deferred start: a read in the frame of a start the
-     *  model has not read (c4), one deferred start and two after a rate
-     *  change, which the model follows on copy from frame (c4p, c5), and an
-     *  aim while another timer has a start pending (c4b). The test of copy
-     *  from frame starts again and aims no effect in a frame where a start
-     *  is pending in the player without the ring (WS_XPEND), so the frame
-     *  code reads the select where the rig reads it. */
+    /** Copy from frame together with deferred starts, on the core with
+     *  lookups and deferred starts. c4 has a read in the frame of a start
+     *  that the model has not followed yet. c4p and c5 have one and two
+     *  deferred starts after a change of the rate, which the model follows
+     *  for copy from frame. In c4b, copy from frame gets a new target while a
+     *  deferred start waits on another timer. In the player without the ring,
+     *  the check for copy from frame does not restart or change any effect in
+     *  a frame in which a start waits (WS_XPEND). The code of the frame then
+     *  reads the select in the same places as in the rig. */
     @Test
     void theCopiesBesideADeferredStartHaveTheReadsOfTheRig() throws IOException {
         List<TuneFile> tunes = tunes("copies.json");
@@ -305,10 +307,10 @@ final class TickedTest {
         }
     }
 
-    /** A target whose first register's place is past the source's first
-     *  row: the second column on setNoiseA (h1 to h4), and the frame value
-     *  of register 4 for copy from frame on syncToneC (h5, h6). h1 defers
-     *  no start, and the others defer two. */
+    /** A target whose first register does not have the first column of the
+     *  source: the second column on setNoiseA (h1 to h4), and the frame value
+     *  of register 4 for copy from frame on syncToneC (h5, h6). h1 does not
+     *  have a deferred start, and the others have two. */
     @Test
     void theColumnsHaveTheReadsOfTheRig() throws IOException {
         List<TuneFile> tunes = tunes("columns.json");
@@ -321,10 +323,10 @@ final class TickedTest {
         }
     }
 
-    /** A remap after the halt of a recut of a lookup kind (s15): the
-     *  resolve of the recuts finds the halt in the frame or before it and
-     *  writes the select, the frame's first access to it in each pass but
-     *  the first. */
+    /** s15: a remap after the end of a source with a recut and a mapping. The
+     *  resolve of the recuts finds that the source ended in this frame or
+     *  before it, and writes the select. That is the first access to the
+     *  select in the frame, in each pass except the first. */
     @Test
     void aResolvePastTheHaltWritesTheSelect() throws IOException {
         List<TuneFile> tunes = tunes("resolves.json");
@@ -335,9 +337,9 @@ final class TickedTest {
     }
 
     /** A row that changes the timer of a source that plays once without a
-     *  start, and a start whose row leaves the timer or the place as it
-     *  is: the model follows the timer from the row (pass 3b), and
-     *  answers each read as the timer. */
+     *  start, and a start that does not reset the timer or the place. The
+     *  model follows the timer from that row, and every read must be right.
+     */
     @Test
     void theRowsOfPass3bHaveTheReadsOfTheRigAndAnswerEachAsTheTimer() throws IOException {
         List<TuneFile> tunes = tunes("rows.json");
@@ -350,13 +352,13 @@ final class TickedTest {
         }
     }
 
-    /** The gap from a source that plays once to a square and to a source
-     *  of one row, and back, and a first start of a square whose row
-     *  leaves the timer and the place as they are (g1 to g6): the model
-     *  counts the place of the source that loops from the row, and answers
-     *  each read as the timer. The gap from a square to a square (g7) ends
-     *  the model's count in a tune whose starts are each at the frame, and
-     *  the read of the select after the halt remains in the warning. */
+    /** The gap from a source that plays once to a square or to a source of
+     *  one row, and back, and a first start of a square without resets (g1 to
+     *  g6). The model counts the place of the source that repeats from the
+     *  row, and every read must be right. In g7, the gap from a square to a
+     *  square makes the model lose the count, in a tune without deferred
+     *  starts, so the read of the select after the end of the source gets a
+     *  warning. */
     @Test
     void theGapToASquareHasTheReadsOfTheRigAndAnswersEachAsTheTimer() throws IOException {
         List<TuneFile> tunes = tunes("gaps.json");
@@ -369,11 +371,11 @@ final class TickedTest {
         }
     }
 
-    /** A deferred start after a row of pass 3b, a recut, a switch or the
-     *  halt of a switch's source: the model derives the start's anchor from
-     *  the timer it follows, and answers each read as the timer. After a
-     *  switch to a square under a cut of its second row the place is that
-     *  row. */
+    /** A deferred start after a timer change, a recut or a switch, or after
+     *  the end of a source that a switch started. The model calculates the
+     *  time of the start from the timer that it follows, and every read must
+     *  be right. After a switch to a square with a cut of its second row, the
+     *  place must be that row. */
     @Test
     void aDeferredStartAfterARowHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
             throws IOException {
@@ -388,11 +390,11 @@ final class TickedTest {
         }
     }
 
-    /** A row that writes the running timer's count or select while a
-     *  deferred start is pending (SPEC.md 4.8), the rows after its switch,
-     *  and a switch to a cut's rows: the model keeps the count of the
-     *  start apart from the running timer's, ends a source that plays once
-     *  at the cut's last row, and answers each read as the timer. */
+    /** A row that writes the count or the select of the running timer while a
+     *  deferred start is waiting (SPEC.md 4.8), the rows after the switch,
+     *  and a switch to the rows of a cut. The model has separate counts for
+     *  the waiting start and for the running timer, and ends a source that
+     *  plays once at the last row of the cut. Every read must be right. */
     @Test
     void aRowWhileAStartIsPendingHasTheReadsOfTheRigAndAnswersEachAsTheTimer()
             throws IOException {
@@ -408,9 +410,9 @@ final class TickedTest {
     }
 
     /** A start and a stop that drop a deferred start before its switch
-     *  (SPEC.md 4.8): the model follows the running timer on, has the halt
-     *  of the source a later row starts, and answers each read as the
-     *  timer. */
+     *  (SPEC.md 4.8). The model still follows the running timer, and finds
+     *  the end of the source that a later row starts. Every read must be
+     *  right. */
     @Test
     void aStartDroppedBeforeItsSwitchLeavesTheTimerFollowed() throws IOException {
         List<TuneFile> tunes = tunes("dropped-starts.json");
@@ -424,11 +426,11 @@ final class TickedTest {
         }
     }
 
-    /** A row of pass 3b, the gap and a remap on the fall with the marker
-     *  of row 5 set, which ends the pass at that row (SPEC.md 3.2.2): the
-     *  model follows the timer from the place to the first marked row,
-     *  answers each read as the timer, and e5 and e6 read the select after
-     *  that row's halt, before the last row's. */
+    /** A timer change, the gap and a remap for a falling source with an extra
+     *  marker in row 5, where it ends (SPEC.md 3.2.2). The model follows the
+     *  timer from the place to the first row with a marker, and every read
+     *  must be right. e5 and e6 read the select after the end in that row,
+     *  and before the time of the last row. */
     @Test
     void aMarkerBeforeTheLastRowStopsTheFollowingAndEachReadIsTheTimers()
             throws IOException {
@@ -451,8 +453,8 @@ final class TickedTest {
         }
     }
 
-    /** The first place of {@code part} in {@code file} from {@code from},
-     *  or -1. */
+    /** The first position of {@code part} in {@code file} from {@code from}
+     *  on, or -1. */
     private static int find(byte[] file, byte[] part, int from) {
         for (int at = from; at + part.length <= file.length; at++) {
             if (Arrays.equals(file, at, at + part.length, part, 0, part.length)) {
@@ -462,9 +464,9 @@ final class TickedTest {
         return -1;
     }
 
-    /** The warning lists the first five frames of a timer and a count of
-     *  the rest, a timer after another, and the subtune where the file
-     *  has several (tools.md 7.2). */
+    /** A warning lists the first five frames of a timer and the number of the
+     *  others, then the next timer. If the file has several subtunes, it has
+     *  the number of the subtune (tools.md 7.2). */
     @Test
     void theWarningListsTheFramesOfEachTimer() throws IOException {
         String said = "the buffered core's model of the ticks answers reads of a select"
@@ -486,8 +488,8 @@ final class TickedTest {
                 Ticked.warnings(tunes.subList(0, 1), lengths, core(tunes.get(0))));
     }
 
-    /** An SNDH file warns on a buffered core alone, and the file is the
-     *  same with the warning as without it. */
+    /** An SNDH file only gets a warning with a buffered core, and the file is
+     *  the same with the warning as without it. */
     @Test
     void aFileWarnsOnABufferedCoreAlone() throws IOException {
         List<byte[]> files = files("warned.json");
@@ -502,14 +504,15 @@ final class TickedTest {
         }
     }
 
-    /** The SNDH file of {@code files} on a buffered core. */
+    /** The SNDH file of {@code files} with a buffered core. */
     private static byte[] buffered(List<byte[]> files, boolean link, Claims.Fill fill) {
         return Sndh.of(files, new Sndh.Options("a set", null, null, false, false,
                 Sndh.Ticks.CHOSEN, Sndh.Asked.CHOSEN, link, null, fill, false, true));
     }
 
-    /** Whether each subtune of {@code sndh} reads as its tune file with the
-     *  claims {@code fill} fills in, and the core as it was linked. */
+    /** Checks that each subtune of {@code sndh} is read as the same tune as
+     *  its tune file, with the claims that {@code fill} adds, and that
+     *  {@link Ticked#core} finds how the core was linked. */
     private static void reads(byte[] sndh, List<byte[]> files, boolean link,
                               Claims.Fill fill, String named) {
         int at = Sndh.coreAt(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2));
@@ -521,7 +524,8 @@ final class TickedTest {
             TuneFile got = Bound.read(sndh, at + Tune.getLong(sndh, table + 2 + 4 * i));
             assertEquals(Bound.layout(want), got.version(), one);
             assertEquals(want.frameRate(), got.frameRate(), one);
-            // the mark of version 14, and of an empty claim list, is left out
+            // the mark of version 14 and that of an empty claim list are left
+            // out
             int marks = Columns.EVENS | (want.claims().empty() ? Columns.CLAIMS : 0);
             assertEquals(want.effects() & ~marks, got.effects(), one);
             assertArrayEquals(Dtx1.write(want.table()), Dtx1.write(got.table()), one);
@@ -543,10 +547,11 @@ final class TickedTest {
                 named);
     }
 
-    /** A subtune reads out of an SNDH file as its tune file (Bound.read):
-     *  each tune of the kit alone, those of 50 Hz as a set, and each set of
-     *  ym/ticked, whose subtunes share an image and sources, linked and
-     *  carried, with the claims of the fills, under DTX3 to DTX6. */
+    /** A subtune in an SNDH file must be read as the same tune as its tune
+     *  file (Bound.read). This is tested with each tune of the kit alone,
+     *  with those of 50 Hz as a set, and with each set of ym/ticked, whose
+     *  subtunes share an image and sources. The core is linked or complete,
+     *  the flags can add claims, and the tables are DTX3 to DTX6. */
     @Test
     void aSubtuneReadsAsItsTuneFile() throws IOException {
         Claims.Fill lazy = new Claims.Fill(true, 50);
@@ -581,10 +586,10 @@ final class TickedTest {
         }
     }
 
-    /** An SNDH file with a subtune that does not read has no warning: an
-     *  offset of the subtune table past the file, a bound tune without its
-     *  magic, an image whose table has another magic than DTX, and a file
-     *  cut short past its core. */
+    /** An SNDH file with a subtune that cannot be read does not get a
+     *  warning: an offset in the subtune table after the end of the file, a
+     *  bound tune without its magic, an image whose table does not start with
+     *  DTX, and a file that is cut off after its core. */
     @Test
     void aSubtuneThatDoesNotReadHasNoWarning() throws IOException {
         byte[] sndh = buffered(files("warned.json"), true, Claims.Fill.NONE);

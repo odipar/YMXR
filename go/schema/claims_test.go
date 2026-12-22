@@ -13,9 +13,10 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The tune of YMXS's conformance kit, claims.json: six rows repeating to
-// row 2. Timer C, effect 3, is claimed at rows 1 and 5 and restored at row
-// 3; timer D, effect 1, is claimed and restored at row 2, the repeat row.
+// claimsTune is the tune of claims.json in the conformance kit of YMXS, with
+// six rows that repeat to row 2. Timer C, effect 3, is claimed in rows 1 and
+// 5 and restored in row 3. Timer D, effect 1, is claimed and restored in row
+// 2, the repeat row.
 const claimsTune = `{
   "format": "ymxs",
   "version": 14,
@@ -67,7 +68,7 @@ const claimsTune = `{
   ]
 }`
 
-// claimsMade is the columns of the claims tune.
+// claimsMade returns the columns of that tune.
 func claimsMade(t *testing.T) schema.Made {
 	t.Helper()
 	multi, err := text.Read(claimsTune)
@@ -84,10 +85,10 @@ func claimsMade(t *testing.T) schema.Made {
 	return out
 }
 
-// The list doc/claims.md 4.1 reads from the claims tune: a claim at row N
-// an entry at the end of call N - 1, the claim at the repeat row an entry
-// at the end of the last row's call as well, and a restore at row N an
-// entry at the end of call N.
+// claimsList is the list of that tune (SPEC.md 3.6.3). A claim in row N is an
+// entry at the end of call N - 1. A claim in the repeat row is also an entry
+// at the end of the call for the last row. A restore in row N is an entry at
+// the end of call N.
 var claimsList = ymxr.Claims{Entries: []ymxr.ClaimEntry{
 	{Row: 0, Effect: 3},
 	{Row: 1, Effect: 1},
@@ -141,9 +142,9 @@ func TestTheRecordOfAVersion16TuneHasTheClaimsAndTheRestores(t *testing.T) {
 		}
 		keys = append(keys, claims+" "+restores)
 	}
-	// row 0 to 5, then rows 2 and 3 of the loop: a frame's claims are the
-	// entries at the end of the call before it, and its restores those at
-	// the end of its call
+	// rows 0 to 5, and then rows 2 and 3 of the loop: the claims of a frame
+	// are the entries at the end of the call before it, and its restores
+	// those at the end of its call
 	want := []string{" ", "[3] ", "[1] [1]", " [3]", " ", "[3] ", "[1] [1]", " [3]"}
 	if !reflect.DeepEqual(keys, want) {
 		t.Fatalf("the claims and the restores of the record are %q, not %q", keys, want)

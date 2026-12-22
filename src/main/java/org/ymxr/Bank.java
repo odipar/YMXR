@@ -16,31 +16,34 @@ import org.jspecify.annotations.Nullable;
 import org.ymxs.tool.Tool;
 
 /**
- * The resident bank of a host player (issue 543): the source tables that
- * several tunes of a game share, in a file the host loads once. Init reads
- * its address in d3.l.
+ * The resident bank of a host player (issue 543, BINARIES.md 7.7). It is a
+ * file with the source tables that several tunes of a game share. The host
+ * loads it once, and passes its address to init in d3.l.
  *
  * <pre>
  *  the bank         bytes  what it is
  *  0                4      YMXI
  *  4                2      the version, 1
- *  6                2      the tables
+ *  6                2      the number of tables
  *  8                4      the id, the CRC-32 of the tables
  *  12               ..     the DTX1 tables, each on a long
  * </pre>
  *
  * A host tune with tables in the bank has version 2 ({@link Host}). Its
- * header has three more longs, and a list follows the near part:
+ * header has three more longs, and after the near part comes a list:
  *
  * <pre>
  *  28               4      the id of its bank
- *  32               4      the near part's bytes with its bank tables
- *  36               4      the entries of the list
- *  40               ..     the near part, whose index has bit 31 alone in
- *                          the entry of a bank table, then the list: a
- *                          long for where that entry is in the near part,
- *                          and one for the table's offset in the bank
+ *  32               4      the size of the near part together with the
+ *                          tune's tables in the bank
+ *  36               4      the number of entries in the list
+ *  40               ..     the near part, then the list
  * </pre>
+ *
+ * The list has two longs for each table in the bank: the offset of its entry
+ * of the source index in the near part, and the offset of the table in the
+ * bank. In the file such an index entry is 0, or only has bit 31 if the
+ * source is counted. Init writes the offset of the table to the other bits.
  */
 final class Bank {
 
@@ -50,19 +53,19 @@ final class Bank {
     private static final int ID_AT = 8;
     private static final int HEAD = 12;
 
-    /** The bytes of an entry of a host tune's list. */
+    /** The size of an entry in the list of a host tune. */
     static final int ENTRY = 8;
 
-    /** The fewest tunes that share a table of the bank, where the call
-     *  names no count. */
+    /** The default N of {@code -bankN}, and its lowest value: a table is in
+     *  the bank if at least this number of tunes use it. */
     static final int LEAST = 2;
 
-    /** The flag of {@code ymxr-sndh} that writes a bank, {@code -bankN}
-     *  for the source tables that N tunes or more use. */
+    /** The flag of {@code ymxr-sndh} for a resident bank. {@code -bankN}
+     *  writes the source tables that N or more of the tunes use. */
     static final String[] FLAG = {"-bank"};
 
-    /** The flag that names the bank of a host player or a host tune,
-     *  {@code -useFILE}. */
+    /** The flag {@code -useFILE}, in which FILE is the bank for a host player
+     *  or a host tune. */
     static final String[] USE = {"-use"};
 
     private final int id;
@@ -73,21 +76,22 @@ final class Bank {
         this.at = at;
     }
 
-    /** The CRC-32 of the tables, which a host tune of this bank has. */
+    /** The CRC-32 of the tables. A host tune with tables in this bank has the
+     *  same id. */
     int id() {
         return id;
     }
 
-    /** A bank as written, and what the report has of it: the tables and
-     *  bytes in the bank, those left in the tunes, and those of the tunes
-     *  without a bank. */
+    /** The file of a bank, and the figures for the report: the number of
+     *  tables in the bank and their bytes, the same for the tables that remain
+     *  in the tunes, and the bytes of all tables in tunes without a bank. */
     record Made(byte[] file, int tables, int bytes, int left, int leftBytes, int before) {
     }
 
     /**
-     * The count of {@code -bankN}, {@link #LEAST} where N is absent, and 0
-     * where the call has no such flag. The bank has the source tables
-     * alone, so every other flag is wrong beside it.
+     * The N of {@code -bankN}, or {@link #LEAST} if the flag has no N. It is
+     * 0 if the call does not have the flag. A bank only has source tables, so
+     * any other flag in the same call is an error.
      */
     static int least(Tool tool, List<String> flags) {
         int least = 0;
@@ -102,7 +106,7 @@ final class Bank {
                 try {
                     least = Integer.parseInt(n);
                 } catch (NumberFormatException wrong) {
-                    // under LEAST, the error below
+                    // least is still 0, which is an error below
                 }
                 if (least < LEAST) {
                     throw tool.usage("-bank reads a number of tunes, " + LEAST + " or more: "
@@ -117,8 +121,10 @@ final class Bank {
         return least;
     }
 
-    /** The bank {@code -useFILE} names, null without the flag. Only a host
-     *  player and a host tune have one. */
+    /** The bank in FILE of {@code -useFILE}, or null without the flag.
+     *  {@code host} is true if the call has {@code -host}. Without that the
+     *  flag is an error, since only a host player and a host tune can use a
+     *  bank. */
     static @Nullable Bank used(Tool tool, List<String> flags, boolean host) {
         @Nullable Bank bank = null;
         for (String flag : flags) {
@@ -148,7 +154,7 @@ final class Bank {
         return bank;
     }
 
-    /** The bank {@code ymxr-sndh -bank} writes, and its report. */
+    /** The bank that {@code ymxr-sndh -bank} writes, and its report. */
     static byte[] made(Tool tool, List<byte[]> tunes, int least, Report report) {
         Made bank;
         try {
@@ -169,12 +175,13 @@ final class Bank {
         return bank.file();
     }
 
-    /** The bytes of a table as a key of a map. */
+    /** The bytes of a table as a string, which can be the key of a map. */
     private static String key(byte[] table) {
         return new String(table, StandardCharsets.ISO_8859_1);
     }
 
-    /** The DTX1 tables of a near part, each with its padding to a long. */
+    /** The DTX1 tables of a near part, each with its padding up to the next
+     *  long. */
     private static List<byte[]> tables(byte[] near) {
         int index = Bound.indexAt(Tune.getWord(near, 4));
         int count = near[Tune.COUNT_AT];
@@ -189,12 +196,12 @@ final class Bank {
     }
 
     /**
-     * The bank of these tune files: each source table that {@code least}
-     * of them use or more, in first-use order. A tune counts once for a
-     * table.
+     * The bank for these tune files. It has each source table that {@code
+     * least} or more of them use, in the order of first use. A tune that has a
+     * table twice counts once for it.
      *
-     * @throws IllegalArgumentException for one tune, an unreadable tune
-     *     file, or tunes that share no table
+     * @throws IllegalArgumentException if there is only one tune, if a tune
+     *     file cannot be read, or if the bank would be empty
      */
     static Made of(List<byte[]> tuneFiles, int least) {
         if (tuneFiles.size() < 2) {
@@ -265,10 +272,10 @@ final class Bank {
     }
 
     /**
-     * The bank of a file.
+     * The bank in a file.
      *
-     * @throws IllegalArgumentException where it is not a bank, or its
-     *     tables are not those of its id
+     * @throws IllegalArgumentException if the file is not a bank, or if its
+     *     tables do not match its id
      */
     static Bank read(byte[] file) {
         if (file.length < HEAD || !Arrays.equals(MAGIC, Arrays.copyOf(file, MAGIC.length))) {
@@ -285,7 +292,8 @@ final class Bank {
         Map<String, Integer> tables = new HashMap<>();
         int at = HEAD;
         for (int i = 0; i < Tune.getWord(file, TABLES_AT); i++) {
-            // a DTX1 table: its header, then its columns, each on a word
+            // a DTX1 table is a header of 16 bytes and then the columns,
+            // each on a word
             long end = at + 16L;
             if (end <= file.length) {
                 long rows = Integer.toUnsignedLong(Tune.getLong(file, at + 4));
@@ -301,7 +309,8 @@ final class Bank {
         return new Bank(id, tables);
     }
 
-    /** Whether a tune of these bound tunes has a table of the bank. */
+    /** Whether at least one of these bound tunes has a table that is in the
+     *  bank. */
     boolean uses(List<byte[]> tunes) {
         for (byte[] tune : tunes) {
             for (byte[] table : tables(tune)) {
@@ -313,13 +322,13 @@ final class Bank {
         return false;
     }
 
-    /** A near part without the tables the bank has, and the list of its
-     *  entries that have one there. */
+    /** A near part without the tables that are in the bank, and the list for
+     *  those tables. */
     record Split(byte[] near, byte[] listed) {
     }
 
-    /** The near part split into the tables of the tune and those of the
-     *  bank. */
+    /** Removes the tables that are in the bank from a near part, and makes the
+     *  list for them. */
     Split split(byte[] near) {
         int index = Bound.indexAt(Tune.getWord(near, 4));
         List<byte[]> tables = tables(near);

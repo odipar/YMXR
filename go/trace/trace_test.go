@@ -22,7 +22,8 @@ func record(t *testing.T, columns ymxr.Columns) []string {
 	return strings.Split(strings.TrimSuffix(string(rows), "\n"), "\n")
 }
 
-// effect is the entry of effect 0 in a record of built.Mapped's rows.
+// effect returns the entry of effect 0 in a record of the rows of
+// built.Mapped.
 func effect(source, selects int, reset bool, mapping string) string {
 	b := "false"
 	if reset {
@@ -39,13 +40,14 @@ func TestAVersion10RecordHasTheTransformationsAndTheMappings(t *testing.T) {
 		`{"rate":50,"effects":33,"sources":[{"rows":[12,128],"repeat":0}],` +
 			`"transformations":[[15,14,13,12,11,10,9,8,7,6,5,4,3,2,1,0],[0,0,1]]}`,
 		effect(1, 1, true, `,"mapping":1`),
-		// Remap preserves source and selects mapping 2.
+		// a remap leaves the source as it is and selects mapping 2
 		effect(1, 1, false, `,"mapping":2`),
-		// An unset start mapping reuses kept.
+		// a start with an unset mapping column uses the kept mapping
 		effect(1, 1, false, `,"mapping":2`),
-		// A stop ignores its set mapping column and preserves kept.
+		// a stop does not use its mapping column, and leaves the kept mapping
+		// as it is
 		effect(0, 1, false, `,"mapping":2`),
-		// a remap on the idle timer
+		// a remap on the stopped timer
 		effect(0, 1, false, `,"mapping":0`),
 		`{"result":0,"w":{},"e":{}}`,
 		`{"result":-1}`,

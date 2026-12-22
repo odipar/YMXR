@@ -1,28 +1,29 @@
-; pieces.S - PIECE and ENDPIECE, the bounds of a piece: bytes a player
-; linked for one song leaves out where the song needs none of the piece's
-; block (doc/LINKER.md). A piece is named for its block and numbered
-; within it, as square_1, and its bounds are the labels ymxr_p_<name> and
-; ymxr_e_<name>.
+; pieces.S - PIECE and ENDPIECE, the bounds of a piece. A piece is a part of
+; the code or the data that a link leaves out if no tune of the song needs its
+; block (doc/LINKER.md). Its name is that of the block and a number, for
+; example square_1. The bounds are the labels ymxr_p_<name> and ymxr_e_<name>.
 ;
-; Neither macro writes a byte. Where the assembly defines YMXR_PAD_<name>
-; (rmac -dYMXR_PAD_square_1=1 -dYMXR_PADSIZE=2), ENDPIECE writes
-; YMXR_PADSIZE zero bytes past the piece's last byte: the tool that cuts
-; the library assembles the player once with each piece padded, and a
-; field whose value moves with the pad refers across the piece's end.
-; Both labels are equates of the location counter, so a local label
-; before a piece is in scope past it.
+; The macros normally do not add a byte. If the assembly defines
+; YMXR_PAD_<name> (rmac -dYMXR_PAD_square_1=1 -dYMXR_PADSIZE=2), ENDPIECE adds
+; YMXR_PADSIZE zero bytes after the piece. The tool that makes the library
+; assembles the player once for each piece with this padding. If the value of
+; a field changes, that field refers to something across the end of the piece.
 ;
-; The SNDH core includes this file before its code, and the player where
-; it is assembled alone (68k/YMXR.S).
+; Both labels are equates of the location counter, so that a local label from
+; before a piece is still valid after it.
+;
+; The SNDH core includes this file before its code. A player that is assembled
+; alone includes it in 68k/YMXR.S.
 YMXR_PIECES     equ     1
 
                 .macro  PIECE   name
 ymxr_p_\name    equ     *
                 .endm
 
-; A piece of the second bank (deferred.S), the copy of a piece of the
-; first: the two keep one layout, so the cut pads both at once and a link
-; leaves both out. The label ymxr_t_<name>__<twin> names the first one.
+; A piece in the second bank (deferred.S), which is a copy of a piece in the
+; first. The two banks have the same layout, so the tool pads both pieces at
+; once, and a link leaves both out. The label ymxr_t_<name>__<twin> connects
+; it to the first one.
                 .macro  PIECE2  name,twin
 ymxr_p_\name    equ     *
 ymxr_t_\{name}__\{twin} equ   *

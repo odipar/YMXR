@@ -17,9 +17,8 @@ import org.dtx.Dtx3;
 import org.junit.jupiter.api.Test;
 
 /**
- * The rings of a set's tables, chosen for the set (tools.md 4.7): the rule
- * on options made up for it, and the tools' tune files packed through the
- * rings it chooses.
+ * Tests the choice of the rings for a set (tools.md 4.7): the rule itself
+ * with invented sizes, and the tune files that the tools pack with it.
  */
 final class SetRingsTest {
 
@@ -31,10 +30,10 @@ final class SetRingsTest {
         return one;
     }
 
-    /** A tune whose state block is within the largest at a wider ring
-     *  packs through it: the first tune comes to 1,500 bytes through 60 and
-     *  1,700 through 120 alone, and the set of both comes to 7,800 with it
-     *  at 120 against 8,000 with each tune at the ring of the tune alone. */
+    /** A tune can use a larger ring if its state block is still not larger
+     *  than the largest one in the set. The first tune alone is 1,500 bytes
+     *  with a ring of 60, and 1,700 with 120. The set of both is 7,800 bytes
+     *  with that tune at 120, and 8,000 if each tune has its best ring. */
     @Test
     void aTuneTakesAWiderRingWhereTheSetsStateBlockHasRoomForIt() {
         List<SortedMap<Integer, int[]>> options = List.of(
@@ -54,9 +53,9 @@ final class SetRingsTest {
                 "the first tune's 60 and 120 are both 700 bytes under the B of 1,500");
     }
 
-    /** A set of one tune comes to the ring a tune alone is written at: the
-     *  least of its table and state block, the smaller of two that come to
-     *  the same. */
+    /** A set of one tune has the same ring as the tune alone: the one with
+     *  the smallest sum of the table and the state block, and the smaller one
+     *  if two are equal. */
     @Test
     void aSetOfOneComesToTheRingOfTheTuneAlone() {
         SortedMap<Integer, int[]> one = option(60, 4000, 1000, 120, 3500, 1500,
@@ -87,8 +86,7 @@ final class SetRingsTest {
     private static final List<String> SET = List.of("DBA 2.ym", "DBA 5.ym",
             "Synergy Credits.ym");
 
-    /** The bytes of a set: its tables, and the largest state block among
-     *  them. */
+    /** The size of a set: its tables and the largest state block. */
     private static long footprint(List<Tune.Written> set) {
         long tables = 0;
         int state = 0;
@@ -99,9 +97,10 @@ final class SetRingsTest {
         return tables + state;
     }
 
-    /** The tunes of the set packed again: each the same table read back,
-     *  the set's tables and state block no more than the tunes' at their
-     *  rings alone, and less on these three. */
+    /** The tunes of a set after they are packed again. Each must have the
+     *  same rows. The tables and the state block must not be larger than with
+     *  the best ring for each tune alone, and for these three they are
+     *  smaller. */
     @Test
     void aSetsRingsPackItsTablesInNoMoreBytes() throws IOException {
         List<Tune.Written> alone = new ArrayList<>();
@@ -124,9 +123,9 @@ final class SetRingsTest {
                 + footprint(alone));
     }
 
-    /** ymxr-multi's route, through the tune files, and the route of a tool
-     *  of tools.md 7, through the tunes as they are written, come to one set
-     *  of files. */
+    /** ymxr-multi starts from tune files, and the tools of tools.md 7 from
+     *  tunes that they are writing. Both must result in the same files for a
+     *  set. */
     @Test
     void theTwoRoutesToASetWriteTheSameFiles() throws IOException {
         List<Tune.Written> alone = new ArrayList<>();
@@ -164,8 +163,8 @@ final class SetRingsTest {
         }
     }
 
-    /** A table put in place of another of another length: the sources
-     *  after it move, and every other part of the file is as it was. */
+    /** A table is replaced by one of another length: the sources after it
+     *  must move, and every other part of the file must stay the same. */
     @Test
     void aTableInPlaceOfAnotherMovesTheSourcesAfterIt() throws IOException {
         Tune.Written tune = converted("DBA 2.ym");
@@ -185,9 +184,9 @@ final class SetRingsTest {
                 "the table is where it was");
     }
     /**
-     * Repacking a mixed version 9/10 set preserves each column-count
-     * period. In version 10, transformation tables remain before the
-     * replaced DTX3 table.
+     * A set of version 9 and version 10 that is packed again: each tune must
+     * have the period for its number of columns, and in version 10 the
+     * transformations must still come before the new DTX3 table.
      */
     @Test
     void aMappedTuneOfASetPacksThroughAMultipleOfItsColumns() {

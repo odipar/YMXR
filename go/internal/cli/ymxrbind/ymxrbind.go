@@ -18,8 +18,8 @@ import (
 
 func Main() {
 	help.Of("ymxr-bind", os.Args[1:])
-	// -silent, -help, -host and the two fills are its flags: any other
-	// argument is a wrong call
+	// -silent, -help, -host, -useFILE, -lazy and -restoreG are the only flags,
+	// and any other argument is an error
 	t, args := tool.Of("ymxr-bind", os.Args[1:],
 		append(append(append([]string(nil), flags.Fills...), flags.Host...), flags.Uses...)...)
 	flags.Only(t, args, flags.Fills, flags.Host, flags.Uses)
@@ -52,7 +52,7 @@ func Main() {
 	t.WriteBytes(bound)
 }
 
-// read says what the tune file was.
+// read reports what the tune file is.
 func read(said *report.Report, tune []byte) {
 	if !said.Says() {
 		return
@@ -69,8 +69,7 @@ func read(said *report.Report, tune []byte) {
 	said.Row("the sources", fmt.Sprintf("%d", len(file.Sources)))
 }
 
-// bound_ says what the binding came to, and what the player needs of a
-// host.
+// bound_ reports the bound tune, and what the player needs from its host.
 func bound_(said *report.Report, tune, bound []byte) {
 	if !said.Says() {
 		return
@@ -81,9 +80,9 @@ func bound_(said *report.Report, tune, bound []byte) {
 	}
 	state := ymxr.GetLong(bound, sndh.StateAt)
 	image := ymxr.GetLong(bound, sndh.ImageAt)
-	// Sources occupy the bytes between their first table and the image.
-	// The image ends at the transformation block when present, or at the
-	// file's end (BINARIES.md 1.3).
+	// The sources are between their first table and the image. The image ends
+	// at the transformation block if there is one, and otherwise at the end
+	// of the file (BINARIES.md 1.3).
 	sources := len(file.Sources)
 	block := 0
 	if file.Version >= ymxr.Version {
@@ -121,7 +120,8 @@ func bound_(said *report.Report, tune, bound []byte) {
 		report.Count(len(bound), "byte", "bytes"), len(bound)-len(tune)))
 }
 
-// loaded is the parts of a host tune, and what its player needs of a host.
+// loaded reports the parts of a host tune, and what its player needs from its
+// host.
 func loaded(said *report.Report, tune, host []byte) {
 	if !said.Says() {
 		return
@@ -157,7 +157,8 @@ func loaded(said *report.Report, tune, host []byte) {
 		report.Count(len(host), "byte", "bytes"), len(host)-len(tune)))
 }
 
-// effects is the effects of a byte, bit i for effect i, as a list in words.
+// effects returns the effects in bits, bit i for effect i, as a list in
+// words.
 func effects(bits int) string {
 	var named []string
 	for i := 0; i < 4; i++ {

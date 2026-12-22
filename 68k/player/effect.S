@@ -1,9 +1,10 @@
-; effect.S - EFFECT, the four columns of one effect at the frame, which
-; play.S expands once an effect.
+; effect.S - EFFECT, which does the work of one frame for the four
+; columns of one effect. play.S expands it once for each effect.
 
-; A piece of an effect's frame code that some songs run alone: the piece
-; \{kind}<e>\n of effect e, whose record is at \fx, \n the piece's number
-; after its underscore, as _3 (doc/LINKER.md).
+; Begins a piece: a part of the frame code of an effect that only some
+; songs run. The piece is \{kind}<e>\n for effect e, whose record is at
+; \fx. \n is the number of the piece with an underscore before it, such
+; as _3 (doc/LINKER.md).
                 .macro  EPIECE  kind,n,fx
                 .if     (\fx-WS_FX)=0
                 PIECE   \{kind}0\n
@@ -33,9 +34,10 @@
                 .endif
                 .endm
 
-; a5 the counted instance of one column of the effect whose record is at
-; fx, in bank 0: EFFECT has rmac's twenty arguments, so the record's
-; offset picks the instance.
+; Loads a5 with the counted instance for one column of the effect with
+; its record at fx, in bank 0. The offset of the record selects the
+; instance, since EFFECT already has the twenty arguments that rmac
+; allows.
                 .if     YMXR_MAP
                 .macro  CNTOF   fx
                 .if     (\fx-WS_FX)/FX_SIZE=0
@@ -53,11 +55,13 @@
                 .endm
                 .endif
 
-; The record at rec updated once the installer has performed its start
-; (SPEC.md 4.8; deferred.S, ymxr_take): the armed shape, row-0 places and
-; row count copied, then pending cleared. With the lookup in, the
-; captured mapping runs and the kept one stays (1.10.3), the square's
-; level copied for a reset; FX_USE selects the armed bank's prepared page.
+; Updates the record at rec after the installer has made its deferred
+; start (SPEC.md 4.8; deferred.S, ymxr_take). It copies the armed shape,
+; the places at row 0 and the row count, and then clears the pending
+; start. With the lookup, the mapping that was captured at the arming
+; now runs, and the kept one stays (1.10.3). The level of the square is
+; copied for a reset. FX_USE selects the prepared page of the armed
+; bank.
                 .if     YMXR_DEFER
                 .macro  COPYARM rec
                 move.b  FX_SHAPE+ARMOFF(\rec),FX_SHAPE(\rec)
@@ -82,22 +86,29 @@
                 .endm
                 .endif
 
-; One effect: the target kept, the source started or stopped, the timer's
-; count and select written, with the timer's and the place's reset. Its
-; frame code is pieces: the head, \{eff}_1, up to the branch that tells
-; the shapes apart; the start of a square, square<e>_3; the start of a
-; source of one row, one<e>_3; with the lookup in, the paths that read
-; the cut column, cut<e>_1, and the start through a transformation and
-; the remap, map<e>_1; with the deferred start in, the paths that arm and
-; read a pending start, defer<e>_1; and the rest, \{eff}_5, which play.S
-; ends. A link leaves a piece out where the effect runs none of it, and
-; init reads the bytes of the pieces the effect keeps out of ymxr_resets
-; wherever a branch it aims reaches past them.
+; The frame code of one effect. It keeps the target, starts or stops the
+; source, writes the count and the select of the timer, and resets the
+; timer and the place.
+;
+; It has these pieces:
+;
+; - the head, \{eff}_1, up to the branch that separates the shapes;
+; - the start of a square, square<e>_3;
+; - the start of a source of one row, one<e>_3;
+; - with the lookup, the code that reads the cut column, cut<e>_1, and
+;   the start through a transformation with the remap, map<e>_1;
+; - with the deferred start, the code that arms and reads a pending
+;   start, defer<e>_1;
+; - the rest, \{eff}_5, which play.S ends.
+;
+; A link leaves out a piece that the effect does not run. If a branch
+; that init aims has to reach past pieces that stay, init reads how many
+; bytes these have from ymxr_resets.
                 .macro  EFFECT  fx,ct,cs,cc,cn,cm,ctrl,data,ier,bit,keep,shift,shared,tick,sq,one,eff,vector,lk,cx
-; The head is the effect's first read where the tune runs the effect, and
-; a branch over its columns where it does not: init writes the one word
-; that separates them, and the word after it has the read's
-; displacement or the branch's, by which head it is.
+; If the tune runs the effect, the head is its first read. If not, it is
+; a branch over its columns. Init writes the word that makes the
+; difference. The word after it is the displacement of the read or of
+; the branch.
 \{tick}_over:
 q\{ct}:         bra.w   \{tick}_done
                 QOR     \cs                     ; the set bits at once
@@ -110,9 +121,9 @@ q\{ct}:         bra.w   \{tick}_done
                 QREAD   \cn                     ; the count alone, or no column
                 beq.w   \{tick}_done
                 .if     YMXR_BUFFERED
-                ECOUNT  \fx                     ; a row of pass 3b, which
-                                                ; resolves a start the model
-                                                ; has not read first
+                ECOUNT  \fx                     ; a timer change: first it
+                                                ; resolves a start that the
+                                                ; model has not read yet
                 .if     YMXR_DEFER
                 ENEAR   \fx                     ; a write of the timer
                 .endif
@@ -123,9 +134,10 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\fx+FX_COUNT(a0)
                 bra.w   \{tick}_done
                 .if     YMXR_MAP
-; A tune of version 11 that maps a value has its cut columns past the
-; mapping columns, and init aims the branch above here: the cut column's
-; set bit is ored with the four (SPEC.md 3.3.5).
+; A tune of version 11 that maps a value has its cut columns after the
+; mapping columns. For such a tune init aims the branch above here, and
+; the set bit of the cut column is added to the other four (SPEC.md
+; 3.3.5).
 \{tick}_xhead:  QOR     \cx
                 bpl.s   \{tick}_count
                 .endif
@@ -154,12 +166,14 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_unset:  bpl.w   \{tick}_rate            ; _retune where a row defers
                 and.w   #$7F,d1                 ; a start, and bra.w _check
 \{tick}_set:    beq.w   \{tick}_stop            ; below (4.8)
-; a start: the source as init resolved it, the handler aimed at its rows
+; A start: uses the source as init has resolved it, and aims the handler
+; at its rows.
 \{tick}_now:
-; The gap of pass 3b, and with the lookup a start whose row leaves the
-; select as it is, which ends the list of recuts with the select the list
-; resolves (buffer.S, ymxr_mtakes); with the deferred start ymxr_banchor
-; tests them after the anchor's test of the control byte.
+; This tells the model about a start that keeps the period or the place
+; (buffer.S, ymxr_mtakes). With the lookup, a start that leaves the
+; select as it is also ends the list of recuts, with the select to which
+; the list resolves. With the deferred start, ymxr_banchor does this,
+; after it has tested the control byte for the anchor.
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 lea     \fx(a0),a3              ; the anchor of a start at
                 bsr.w   ymxr_banchor            ; the frame (buffer.S)
@@ -178,42 +192,53 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_pick:   bmi.w   \{tick}_shaped  ; 0 where it plays once,
                                                     ; -1 for a square and -2
                                                     ; for a source of one row
-; the handler's three operands are under one mask, since the timer may
-; run: a tick between the target register and the place writes the old
-; source's row to the new target, and one between the place and the loop
-; cell reads the new place against the cell the old source left
+; The three operands of the handler are written in one window with
+; interrupts masked, since the timer may be running. Without it, a tick
+; between the target register and the place would write a row of the old
+; source to the new target. A tick between the place and the loop cell
+; would compare the new place with the cell of the old source.
 \{tick}_aim:    lea     \tick(pc),a5
                 .if     YMXR_BUFFERED
-; The buffered player makes the same writes at play, in a window its
-; writer opens before it reads the place (buffer.S, PTFX).
+; The buffered player makes the same writes at play. Its writer opens
+; the window before it reads the place (buffer.S, PTFX).
                 lea     \fx(a0),a3
                 move.l  #(((\fx-WS_FX)/FX_SIZE)<<16)|((\{tick}_pz-ymxr_bbase)&$FFFF),d4
                 bsr.w   ymxr_etick
                 .else
-; The three behind level 7, so a tick reads none of them half made, and
-; the vector's write with them, so a tick due in the window runs the new
-; handler. With the window three writes wide, the ticks of a tune running
-; one effect kept their period to 0.31 per cent with it and to 0.31
-; without, where the reference player's keep 0.33; the vector's write
-; adds 16 cycles to it. The place the row does not reset is read in the
-; window too, since a tick between the read and the write steps it (1.9).
-; Under YMXR_PCREL the arithmetic that turns a row's address into a
-; displacement is in the window as well, a dozen instructions more.
+; The three operands are written at level 7, so that a tick cannot read
+; some old and some new ones. The vector is written in the same window,
+; so that a tick that comes due in it runs the new handler. This was
+; measured on a tune with one effect: its ticks kept their period to
+; 0.31 per cent with the three writes in a window, and also to 0.31
+; without it. The reference player keeps 0.33. The write of the vector
+; makes the window 16 cycles longer.
+;
+; If the row does not reset the place, the place is also read in the
+; window, since a tick between the read and the write would step it
+; (1.9). With YMXR_PCREL, the window also has the calculation from the
+; address of a row to a displacement, which is about a dozen
+; instructions more.
+;
+; The place is the first row, or the row where the running handler is,
+; modulo R of this source (1.8.4). Every handler that steps a place has
+; it at the same offset. A square has it in bit 7 of its immediate, and
+; a source of one row is always at row 0. With two banks, the running
+; handler is the one that the vector points to.
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 move.b  \fx+FX_TARGET(a0),TICK_SEL(a5)
-                move.l  a4,d1                   ; the place: the first row,
-                btst    #5,d2                   ; or the row the running
-                bne.s   \{tick}_put             ; handler is at, modulo R of
-                move.b  \fx+FX_SHAPE(a0),d3     ; this source (1.8.4): every
-                beq.s   \{tick}_tickat          ; handler that steps a place
-                bpl.s   \{tick}_other           ; keeps it at one offset, a
-                .if     YMXR_DEFER              ; square in bit 7 of its
-                movea.l \vector.w,a3            ; immediate, and a source of
-                .else                           ; one row is at row 0. With
-                lea     \sq(pc),a3              ; two banks the running one
-                .endif                          ; is the one the vector
-                tst.b   SQ_VAL(a3)              ; names
+                move.l  a4,d1                   ; the first row
+                btst    #5,d2
+                bne.s   \{tick}_put
+                move.b  \fx+FX_SHAPE(a0),d3
+                beq.s   \{tick}_tickat
+                bpl.s   \{tick}_other
+                .if     YMXR_DEFER
+                movea.l \vector.w,a3
+                .else
+                lea     \sq(pc),a3
+                .endif
+                tst.b   SQ_VAL(a3)
                 bpl.s   \{tick}_put
                 moveq   #1,d3
                 bra.s   \{tick}_putm
@@ -261,19 +286,20 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 move.l  a4,\fx+FX_FIRST(a0)
                 clr.b   \fx+FX_SHAPE(a0)
-; the start placed the source, so the row's place reset is made: a tick
-; before the select steps the place on, and the reset below would undo it
+; The start has set the place, so the place reset of the row is already
+; done, and its bit is cleared. A tick before the select can step the
+; place, and the reset below would undo that.
                 .if     YMXR_BUFFERED&YMXR_DEFER
                 clr.w   \fx+FX_BBANK(a0)        ; bank 0 once the start's
                 .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
 
-; A start of a source of several columns (SPEC.md 3.1.3), in the routine
-; every effect shares: the effect alone is here, since the branch
-; above has a byte's displacement and the routine is further off than
-; that. The routine aims the vector at the handler its columns pick, and
-; returns Z where the source is one row.
+; The start of a source with several columns (SPEC.md 3.1.3), in a
+; routine that all effects share. Only the number of the effect is
+; loaded here. The branch above has a displacement of one byte, and
+; could not reach the routine itself. The routine aims the vector at the
+; handler for these columns. It returns Z if the source has one row.
 \{tick}_widen:  moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 bsr.w   ymxr_widestart
                 beq.w   \{tick}_one
@@ -283,18 +309,20 @@ q\{ct}:         bra.w   \{tick}_done
                 bclr    #5,d2
                 bra.w   \{tick}_rated
 
-; The cell separates the two shapes: -1 two rows alternating, -2 one
-; row repeating. Init drops this test where the tune uses one of the two
-; and not the other, the branch above going straight to that shape. The
-; branch is a word: it reaches the start of a source of one row past the
-; square's, which a link can leave out.
+; The loop cell separates the two shapes: -1 is a square, with two rows
+; in turn, and -2 is a source of one row, which repeats. If the tune
+; uses only one of the two, init removes this test, and the branch above
+; goes straight to that shape. The branch has a word displacement,
+; because the start of a source of one row comes after that of the
+; square, which a link can leave out.
 \{tick}_shaped: addq.l  #1,d0
 \{tick}_wide:   bne.w   \{tick}_one
                 ENDPIECE \{eff}_1
-; A square: the two rows into the handler's immediate and the difference
-; of the two into the one instruction that moves between them. The row the
-; immediate is at is the place, and a start that moves no place leaves
-; the half it is in, which bit 7 marks.
+; A square: its first row goes into the immediate of the handler, and
+; the difference between its two rows into the one instruction that
+; switches between them. The place is the row that is in the immediate,
+; which bit 7 marks. A start that does not reset the place keeps the
+; half in which the square is.
                 EPIECE  square,_3,\fx
 \{tick}_square: lea     \sq(pc),a5
                 .if     YMXR_BUFFERED
@@ -312,16 +340,20 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d5,SQ_MASK(a5)
                 btst    #5,d2
                 bne.s   .first\~
+; The square starts at the row of the two where the running handler is
+; (1.8.4). A running square has its row in its immediate, and a source of
+; one row is at row 0. For every other handler it is its row number
+; modulo 2. With one bank, a running square is this one.
                 .if     YMXR_DEFER|YMXR_MAP
-                movea.l \vector.w,a3            ; the running handler: a
-                .endif                          ; square at the row of its
-                move.b  \fx+FX_SHAPE(a0),d0     ; immediate, a source of one
-                beq.s   .tick\~                 ; row at row 0, and every
-                bpl.s   .other\~                ; other at its place, whose
-                .if     YMXR_DEFER|YMXR_MAP     ; row number modulo 2 is the
-                tst.b   SQ_VAL(a3)              ; row of the two (1.8.4).
-                .else                           ; With one bank the running
-                tst.b   SQ_VAL(a5)              ; square is this one
+                movea.l \vector.w,a3
+                .endif
+                move.b  \fx+FX_SHAPE(a0),d0
+                beq.s   .tick\~
+                bpl.s   .other\~
+                .if     YMXR_DEFER|YMXR_MAP
+                tst.b   SQ_VAL(a3)
+                .else
+                tst.b   SQ_VAL(a5)
                 .endif
                 bmi.s   .marked\~
                 bra.s   .first\~
@@ -372,8 +404,8 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.w   \{tick}_rated
                 EENDPIECE square,_3,\fx
 
-; A source of one row: the row into the handler's immediate. The
-; handler moves no place, so a start resets none.
+; A source of one row: the row goes into the immediate of the handler.
+; The handler does not move a place, so a start does not reset one.
                 EPIECE  one,_3,\fx
 \{tick}_one:
                 .if     YMXR_BUFFERED
@@ -402,29 +434,32 @@ q\{ct}:         bra.w   \{tick}_done
                 EENDPIECE one,_3,\fx
                 .if     YMXR_MAP
                 EPIECE  cut,_1,\fx
-; The paths of a tune of version 11 that read the cut column, a piece of
-; the effect's cut block (doc/LINKER.md): a link keeps it where a row
-; sets the effect's cut column, and keeps the remap's piece after it, into
-; which the start at its end falls through.
+; The code that reads the cut column, for a tune of version 11. It is a
+; piece of the cut block of the effect (doc/LINKER.md). A link keeps it
+; if a row sets the cut column of the effect. It then also keeps the
+; piece of the remap after it, because the start at the end of this
+; piece falls through into that one.
 ;
-; A row of version 11 that leaves the source column unset (SPEC.md 4.3.2):
-; a recut where it sets the cut column, then the remap's test below. The
-; player makes the recut first: the recut writes the place and the loop of
-; the running handler and a remap its page, and either order leaves the
-; handler the same. A timer stopped before the row keeps its running cut,
-; its place and its handler; the control byte before the row's reset is in
-; d3 (_rmk).
+; First a row that leaves the source column unset (SPEC.md 4.3.2). If it
+; sets the cut column, it is a recut. After that comes the test for a
+; remap below. The recut is made first here. This does not matter for
+; the result: a recut writes the place and the loop of the running
+; handler, and a remap writes its page. If the timer was stopped before
+; the row, its running cut, its place and its handler stay as they are.
+; If the row resets the timer, d3 has the control register from before
+; that (_rmk).
 \{tick}_xunset: MREAD   \cx                     ; the cut column
                 bpl.w   \{tick}_remapck
                 and.b   #$7F,d1
                 move.b  d1,\fx+FX_CUT(a0)       ; the kept cut
                 .if     YMXR_BUFFERED
-; The buffered player reads the select in the record, bits 2 to 0 for
-; every timer, and appends the recut to the frame's code (buffer.S,
-; ymxr_brecut). Where the record lists the recuts of a followed source,
-; the recut joins the list and its writer reads the timer at play, cnt's
-; through ymxr_blcnt, or the list is resolved first (#473, decision 18;
-; buffer.S, ymxr_bxsel).
+; The buffered player reads the select from the record, where it is in
+; bits 2 to 0 for every timer, and adds the recut to the code of the
+; frame (buffer.S, ymxr_brecut). If the record has a list of the recuts
+; of a source that the model follows, there are two cases (#473,
+; decision 18; buffer.S, ymxr_bxsel). The recut goes into the list, and
+; its writer reads the timer at play, with ymxr_blcnt for cnt. Or the
+; list is resolved first.
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 beq.s   .xsel\~
                 move.b  \fx+FX_SELECT(a0),d0
@@ -462,11 +497,11 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_recut
                 .endif
                 bra.w   \{tick}_remapck
-; A start under a cut 1 to 127: the mapping column, then the counted
-; kind of the source's columns, through the identity or the mapping
-; (ymxr_kone). The buffered player sends a start under cut 0 here too
-; (_xnow), and one through a mapping on to the general lookup kind
-; (_look).
+; A start with a cut from 1 to 127. It reads the mapping column, and
+; then uses the counted kind for the columns of the source, through the
+; identity or the mapping (ymxr_kone). The buffered player also uses
+; this for a start with cut 0 (_xnow). If that has a mapping, it goes on
+; to the general kind of the lookup (_look).
 \{tick}_xcut:   RREAD   \cm                     ; the mapping column
                 bpl.s   .xmap\~
                 and.b   #$7F,d1
@@ -493,9 +528,9 @@ q\{ct}:         bra.w   \{tick}_done
                 bclr    #5,d2
                 bra.w   \{tick}_rated
                 .if     YMXR_DEFER
-; A start or a stop in a tune of version 11 that defers a start: a start
-; reads the cut column first, so an arming captures the kept cut after
-; the row (SPEC.md 4.8); a stop ignores it (4.3.2).
+; A start or a stop in a tune of version 11 that defers a start. A start
+; reads the cut column first, so that an arming captures the cut that is
+; kept after the row (SPEC.md 4.8). A stop does not read it (4.3.2).
 \{tick}_xcheck: beq.w   \{tick}_check
                 move.w  d1,d3
                 DREAD   \cx                     ; the cut column
@@ -505,10 +540,11 @@ q\{ct}:         bra.w   \{tick}_done
 .xk\~:          move.w  d3,d1                   ; the source, other than 0
                 bra.w   \{tick}_check
                 .endif
-; A start in a tune of version 11 (SPEC.md 4.3.2): the cut column read,
-; the kept cut replaced where the row sets it, and the kept cut made the
-; running cut (4.3 step 3). Under cut 0 the start is the start below, and
-; under a cut 1 to 127 the start above (_xcut). d1 is the source number.
+; A start in a tune of version 11 (SPEC.md 4.3.2). If the row sets the
+; cut column, that becomes the kept cut. The kept cut then becomes the
+; running cut (4.3 step 3). With cut 0 the start goes on below, and with
+; a cut from 1 to 127 it is the one above (_xcut). d1 is the number of
+; the source.
 \{tick}_xnow:   move.w  d1,d3
                 READ    \cx                     ; the cut column
                 bpl.s   .xkept\~
@@ -518,10 +554,11 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  \fx+FX_CUT(a0),\fx+FX_CRUN(a0)  ; the kept cut runs
                 bne.w   \{tick}_xcut
                 .if     YMXR_BUFFERED
-; Under cut 0 a source of one column that plays once starts in cnt from
-; row 0 to row R - 1, as under a cut, where WS_EARLY is clear: its last
-; row is then its first marked row, and a recut joins its start's list
-; through ymxr_blcnt (buffer.S, ymxr_bkcnt).
+; With cut 0, a source of one column that plays once can also start in
+; cnt, from row 0 to row R - 1, as it would with a cut. This needs
+; WS_EARLY to be clear, because its last row is then its first marked
+; one. A recut can then join the list of its start through ymxr_blcnt
+; (buffer.S, ymxr_bkcnt).
                 tst.b   WS_EARLY(a0)
                 bne.s   .xwhole\~
                 move.w  d1,d0
@@ -532,10 +569,11 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 EENDPIECE cut,_1,\fx
                 EPIECE  map,_1,\fx
-; Start with optional lookup support (SPEC.md 1.10.2). Init redirects
-; _now here. A set mapping column replaces kept; an unset column reuses
-; it. Identity uses the start above; a transformation uses the shared
-; lookup-start routine. d1 is the source number.
+; A start with the lookup (SPEC.md 1.10.2). Init aims _now here. If the
+; row sets the mapping column, that becomes the kept mapping, and
+; otherwise the kept one is used. For the identity, the start above is
+; used, and for a transformation the shared routine that starts a
+; lookup. d1 is the number of the source.
 \{tick}_mapped: move.w  d1,d3
                 READ    \cm                     ; the mapping column
                 bpl.s   .kept\~
@@ -569,27 +607,29 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif                          ; writes are appended
                 bclr    #5,d2
                 bra.w   \{tick}_rated
-; Remap entry (SPEC.md 1.10.2). Init redirects _unset here for a tune
-; using lookups. A set mapping column changes current ticks; an unset
-; one continues to rate processing.
+; The remap (SPEC.md 1.10.2). Init aims _unset here for a tune with
+; lookups. If the row sets the mapping column, the ticks of the running
+; source change. If not, it goes on to the rate.
 \{tick}_remapck:
                 MREAD   \cm
 \{tick}_mexit:  bpl.w   \{tick}_rate            ; _retune where a row defers
                 and.w   #$7F,d1                 ; a start (4.8)
-; With the cache in force (FX_LOK) and the timer running, a remap between
-; two transformations reads its page in the table of the instance's fill
-; kind (FX_LMAP) and writes its page byte. Where the table has 0, the
-; fallback page the instance does not read is compared with the new one
-; and filled where it differs (ymxr_lfill). A stopped timer and the
-; mapping it runs keep the mapping alone. Every other remap is
-; ymxr_remap's.
+; A remap from one transformation to another is fast if the cache is
+; valid (FX_LOK) and the timer runs. It then looks up its page in the
+; table for the fill kind of the instance (FX_LMAP), and writes its page
+; byte. If the table has 0 there, it uses the fallback page that the
+; instance does not read, and fills that first if it has another
+; transformation (ymxr_lfill). If the timer is stopped, or already runs
+; this mapping, only the kept mapping changes. ymxr_remap does every
+; other remap.
 \{tick}_remap:  lea     \fx(a0),a3              ; the record and the effect
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 .if     YMXR_BUFFERED
-; The buffered player reads the select the frames left in the record,
-; bits 2 to 0 for every timer (sync.S, SBUSY), the recuts the record
-; lists resolved first (buffer.S, ymxr_bres), and with them, where the
-; row resets the timer, the select before the reset (_rmk).
+; The buffered player reads the select that the frames have left in the
+; record, in bits 2 to 0 for every timer (sync.S, SBUSY). If the record
+; has a list of recuts, it is resolved first (buffer.S, ymxr_bres). If
+; the row resets the timer, this also resolves the select from before
+; the reset (_rmk).
                 cmp.b   #MARK_RECUTS,FX_MARK(a3)
                 bne.s   .rsel\~
                 bsr.w   ymxr_brest
@@ -619,8 +659,8 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.s   \{tick}_rmiss
 \{tick}_rhigh:  add.b   FX_LHIGH(a3),d0         ; its page byte
                 .if     YMXR_BUFFERED
-; The buffered player appends the write, move.b #page,(page byte).l,
-; which the play call makes.
+; The buffered player adds this write to the code of the frame: move.b
+; #page,(page byte).l.
 \{tick}_rpage:  move.w  #$13FC,(a6)+
                 move.w  d0,(a6)+
                 move.l  FX_LBYTE(a3),(a6)+
@@ -635,9 +675,8 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d3,d0
                 bra.s   \{tick}_rrun
                 .if     YMXR_BUFFERED
-; The slow remap and the move to the identity are stage 2b-2's: the
-; routines of the player without the ring, the slot in a2 kept around
-; them.
+; The slow remap and the move to the identity are routines that all
+; effects share. a2, the slot, is saved around them.
 \{tick}_rid:    move.l  a2,-(sp)
                 bsr.w   ymxr_rmove              ; past the tests above
                 bra.s   \{tick}_rback
@@ -651,9 +690,10 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_rslow:  bsr.w   ymxr_remap
                 bra.w   \{tick}_rate
                 .endif
-; Outside the pages: the fallback page of the bank the instance does not
-; read, filled where it has another transformation or fill kind, its
-; page 2 times the bank plus the page in the bank.
+; For a transformation outside the pages: uses the fallback page of the
+; bank that the instance does not read. The page is filled if it has
+; another transformation or fill kind. Its number is 2 times the bank
+; plus the page in the bank.
 \{tick}_rmiss:  move.b  d1,FX_LKEY(a3)          ; the transformation and the
                 move.w  FX_LKEY(a3),d5          ; fill kind
                 .if     YMXR_DEFER
@@ -683,17 +723,18 @@ q\{ct}:         bra.w   \{tick}_done
                 lsr.w   #1,d0
                 add.b   FX_LFB(a3),d0           ; past the effect's pages
                 bra.s   \{tick}_rhigh
-; Timer reset with lookup support. Init redirects the reset test here.
-; Preserve the pre-reset control byte in d3 so remap processing reads
-; the timer's state before this row: remap precedes retune (SPEC.md
-; 1.10.2). A deferred row delays reset until installation, as at _rck
+; The reset of the timer with the lookup. Init aims the test for a reset
+; here. A remap comes before the rate (SPEC.md 1.10.2), so it needs the
+; state of the timer from before this row. The control register is
+; therefore saved in d3 before the reset. A row with a deferred start
+; does not reset here, but when the start is installed, as at _rck
 ; below.
 \{tick}_rmk:    btst    #6,d2
                 beq.w   \{tick}_kept
                 .if     YMXR_BUFFERED
-; Where the record lists recuts, the reader that needs the select before
-; the reset resolves them and writes it into d3 (buffer.S, ymxr_bxsel;
-; _remap); a start replaces the list.
+; If the record has a list of recuts, the code that needs the select
+; from before the reset resolves the list, and writes the select into d3
+; (buffer.S, ymxr_bxsel; _remap). A start replaces the list.
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 beq.s   .mk\~
                 move.b  \fx+FX_SELECT(a0),d3    ; the select in the record
@@ -710,12 +751,12 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 .if     YMXR_DEFER
                 EPIECE  defer,_1,\fx
-; A tune whose rows defer a start (SPEC.md 3.3, 4.8) has init aim three
-; branches of each effect here: the timer's reset, which a deferred start
-; makes at the switch; a start or a stop, with a start pending or one to
-; arm; and a row that leaves the source column unset. Every other tune
-; runs the branches the assembler wrote, and the frame of a version 7
-; tune.
+; For a tune with deferred starts (SPEC.md 3.3, 4.8), init aims three
+; branches of each effect here: the reset of the timer, which a deferred
+; start only makes at its switch; a start or a stop, since a start may
+; be pending or may have to be armed; and a row that leaves the source
+; column unset. Every other tune runs the branches as they were
+; assembled, and with them the frame of a version 7 tune.
 \{tick}_rck:    btst    #6,d2
                 beq.w   \{tick}_kept
                 btst    #3,d2
@@ -728,10 +769,10 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.w   \{tick}_now
                 btst    #3,d2
                 beq.w   \{tick}_now
-; on a running timer it is armed, its rate and the handler it aims at
-; written into the installer and the running handler hooked, and the row
-; leaves the timer as it is; on a stopped timer it is a start at the
-; frame. d1 the source.
+; A deferred start. If the timer runs, the start is armed: its rate and
+; its handler are written into the installer, the running handler is
+; hooked, and the row leaves the timer as it is. If the timer is
+; stopped, it becomes a normal start in this frame. d1 is the source.
 \{tick}_defer:  move.w  d1,d3
                 .if     YMXR_MAP
                 DREAD   \cm                     ; the mapping column, the
@@ -746,8 +787,9 @@ q\{ct}:         bra.w   \{tick}_done
                 beq.w   \{tick}_done
                 bclr    #3,d2                   ; the timer is stopped: d1 the
                 bra.w   \{tick}_now             ; source, started at once
-; the record follows a switch the tick has made, a start at the frame
-; drops the pending start, and a deferred start replaces it
+; A start while another one is pending. If a tick has already made the
+; switch, the record is updated first. A normal start drops the pending
+; one, and a deferred start replaces it.
 \{tick}_pending:
                 moveq   #(\fx-WS_FX)/FX_SIZE,d4
                 moveq   #1,d5                   ; dropped
@@ -770,9 +812,10 @@ q\{ct}:         bra.w   \{tick}_done
                 bsr.w   ymxr_pend
                 bra.w   \{tick}_stop
                 .endif
-; a row that leaves the source column unset leaves a pending start
-; pending, and reads the record a switch has made; the buffered player's
-; model reads the row's control byte (buffer.S, ymxr_mprow)
+; A row that leaves the source column unset. A pending start stays
+; pending, and if a tick has made the switch, the record is updated. In
+; the buffered player the model reads the control byte of the row
+; (buffer.S, ymxr_mprow).
 \{tick}_retune: tst.b   \fx+FX_PENDING(a0)
                 beq.w   \{tick}_rate
                 .if     YMXR_BUFFERED
@@ -791,10 +834,11 @@ q\{ct}:         bra.w   \{tick}_done
 \{tick}_stop:
                 .if     YMXR_BUFFERED
                 ESTOP   \keep,\ctrl,255-(1<<\bit),\ier+4
-; A row of pass 3b, which resolves the list of recuts or a start the
-; model has not read first, for the running cut (buffer.S, ymxr_mat).
-; The record's select is 0 for the stopped timer (sync.S, SBUSY). A
-; reset sets it at _sel, after its stop at _rstop.
+; A stop is a timer change. It first resolves the list of recuts, or a
+; start that the model has not read yet, because it needs the running
+; cut (buffer.S, ymxr_mat). The select in the record becomes 0, since
+; the timer is stopped (sync.S, SBUSY). A row with a reset stops the
+; timer at _rstop and writes the select at _sel.
                 ETSTOP  \fx
 \{tick}_stopped:
                 clr.b   \fx+FX_SELECT(a0)
@@ -802,12 +846,13 @@ q\{ct}:         bra.w   \{tick}_done
                 andi.b  #\keep,\ctrl.w          ; select 0: the timer stops
                 move.b  #255-(1<<\bit),(\ier+4).w ; and drops its latched tick
                 .endif
-; the count and the select of the row: a row without a start resolves a
-; start the model has not read first (emits.S, ETAKEK), and a start goes
-; on at _rated
+; The count and the select of the row. A row without a start first
+; first a start the model has
+                                                ; not read (emits.S, ETAKEK). A
+; start continues at _rated.
 \{tick}_rate:
                 .if     YMXR_BUFFERED
-                ETAKEK  \fx                     ; a row of pass 3b
+                ETAKEK  \fx                     ; a timer change
                 .endif
 \{tick}_rated:
                 .if     YMXR_BUFFERED&YMXR_DEFER
@@ -818,9 +863,10 @@ q\{ct}:         bra.w   \{tick}_done
                 bpl.s   .live\~
                 btst    #6,d2
                 beq.s   .set\~
-; the timer's reset: stopped above, the count, then the select. Bit 4
-; marks a count column of 0 as the value the MFP counts 256 for (1.9), so
-; the kept count is used only where the row sets neither.
+; A reset of the timer. It was stopped above, and now gets its count and
+; then its select. A count column of 0 is a value if bit 4 is set, with
+; which the MFP counts 256 (1.9). The kept count is only used if the
+; count is 0 and bit 4 is not set.
                 tst.b   d1
                 bne.s   .cnt\~
                 btst    #4,d2
@@ -847,36 +893,37 @@ q\{ct}:         bra.w   \{tick}_done
                 bra.w   \{tick}_done
 .set\~:
                 .if     YMXR_BUFFERED&YMXR_DEFER
-                sf      \fx+FX_AOK(a0)          ; a select written alone
+                sf      \fx+FX_AOK(a0)          ; a select alone
                 .endif
                 tst.b   d1
                 bne.s   .put\~
-                btst    #4,d2                 ; a count of 0, marked a value
+                btst    #4,d2                 ; a count of 0, as a value
                 beq.s   \{tick}_sel
 .put\~:
                 .if     YMXR_BUFFERED
-; A count of a row of pass 3b, which ymxr_mnew reads where FX_MARK is
-; MARK_ROW; ymxr_mat writes FX_ROWF before it makes a row MARK_ROW, so the
-; bit is set without a test (buffer.S).
+; This is a timer change with a count, which ymxr_mnew reads if FX_MARK
+; is MARK_ROW. The bit can be set without a test, because ymxr_mat
+; writes FX_ROWF before it sets MARK_ROW (buffer.S).
                 bset    #4,\fx+FX_ROWF(a0)
                 EMB     d1,\data
                 .else
                 move.b  d1,\data.w
                 .endif
                 move.b  d1,\fx+FX_COUNT(a0)
-; The select, from bits 2 to 0 of the control column. In a tune that syncs
-; a voice init writes a bsr.w and a bne.s to _done over these two
-; instructions (sync.S, ymxr_ssel): where the write below starts a stopped
-; timer that runs the effect's handler of a target of a sync, the routine
-; performs steps 5 to 7, the write, the place's reset and the sync at a
+; The select, from bits 2 to 0 of the control column. If the tune syncs
+; a voice, init writes a bsr.w and a bne.s to _done over these two
+; instructions (sync.S, ymxr_ssel). If the write below then starts a
+; stopped timer whose handler has a target of a sync, the routine does
+; steps 5 to 7: the write, the reset of the place, and the sync at a
 ; start (SPEC.md 4.3 step 7).
 \{tick}_sel:    move.b  d2,d1
                 and.b   #7,d1
                 .if     YMXR_BUFFERED&YMXR_MAP
-; Where the record lists recuts, the select joins the list as a restart
-; (buffer.S, ymxr_bxrun). A start the model has not read, FX_XN XN_START,
-; stays as it is: the select of the start's row is the start's, and a row
-; without a start resolved it at _rate (ETAKEK).
+; If the record has a list of recuts, the select is added to it as a
+; restart (buffer.S, ymxr_bxrun). A start that the model has not read
+; yet, with XN_START in FX_XN, stays as it is. The select is then that
+; of the start itself, since a row without a start has already resolved
+; it at _rate (ETAKEK).
                 cmp.b   #MARK_RECUTS,\fx+FX_MARK(a0)
                 bne.s   .sl\~
                 tst.b   \fx+FX_XN(a0)
@@ -889,13 +936,15 @@ q\{ct}:         bra.w   \{tick}_done
                 .if     \shift
                 lsl.b   #\shift,d1
                 .endif
-; the control register needs one write: a select written to a running
-; timer neither stops nor reloads the running count (SPEC.md 1.9), and
-; select 0 in front of the new select stops the timer and costs it the
-; prescaler's partial count. Timer A's and Timer B's control register is
-; the timer's alone, so one move writes it and no interrupt can fall
-; inside an instruction; Timers C and D share theirs, and only there
-; does the read, the mask and the or run at level 7.
+; The control register is written once. A new select on a running timer
+; does not stop it and does not reload its count (SPEC.md 1.9). A select
+; of 0 before the new one would stop the timer, and it would lose the
+; part that the prescaler has counted.
+;
+; Timers A and B each have a control register to themselves. One move
+; writes it, and an interrupt cannot come inside an instruction. Timers
+; C and D share a register, so for these the read, the mask and the or
+; are done at level 7.
                 .if     YMXR_BUFFERED
 ; The buffered player reads the shared register at play (buffer.S,
 ; ymxr_pcdd and ymxr_pcdc).
@@ -913,11 +962,11 @@ q\{ct}:         bra.w   \{tick}_done
                 EMB     d1,\ctrl
                 .endif
                 .else
-; The data register read just before the write. On the MC68901 a read
-; leaves the timer as it is and costs its cycles alone. Hatari restarts
-; a select of another mode on a running timer from the count it kept at
-; the last start, timeout, stop or read, so the read makes the restart
-; come from the live count, as on the chip.
+; The data register is read just before the write. On the MC68901 such a
+; read only costs its cycles, and does not change the timer. It is here
+; for Hatari. When the select of a running timer changes, Hatari
+; continues from the count that it kept at the last start, timeout, stop
+; or read. After this read that is the current count, as on the chip.
                 .if     \shared
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
@@ -932,8 +981,8 @@ q\{ct}:         bra.w   \{tick}_done
                 move.b  d1,\ctrl.w
                 .endif
                 .endif
-                btst    #5,d2                 ; the place's reset, on the
-                beq.s   \{tick}_done                ; handler the effect runs
+                btst    #5,d2                 ; resets the place of the
+                beq.s   \{tick}_done                ; handler that runs
                 tst.b   \fx+FX_SHAPE(a0)
                 beq.s   \{tick}_place
 \{tick}_reset:  bpl.s   \{tick}_done    ; a source of one row is at
@@ -941,8 +990,8 @@ q\{ct}:         bra.w   \{tick}_done
                 lea     \sq(pc),a5              ; with two banks the square
                 .if     YMXR_DEFER              ; is in the model's bank in
                 adda.w  \fx+FX_BBANK(a0),a5     ; the buffered player, and
-                .endif                          ; otherwise the one the
-                .else                           ; vector names
+                .endif                          ; otherwise in the one that
+                .else                           ; the vector points to
                 .if     YMXR_DEFER
                 movea.l \vector.w,a5
                 .else
@@ -969,15 +1018,16 @@ q\{ct}:         bra.w   \{tick}_done
                 .endif
                 .endif
                 bra.s   \{tick}_done
-; The place's reset on a handler of several columns, in the routine every
-; effect shares: the effect alone is here, since the branch that
-; reaches it has a byte's displacement and the routine is further off.
+; The reset of the place for a handler with several columns, in a
+; routine that all effects share. Only the number of the effect is
+; loaded here. The branch to this has a displacement of one byte, and
+; could not reach the routine itself.
 \{tick}_wrow:   moveq   #(\fx-WS_FX)/FX_SIZE,d3
 \{tick}_wcall:  bsr.w   ymxr_widereset          ; ymxr_syncreset in a tune
                 bra.s   \{tick}_done            ; that syncs a voice
                 .if     YMXR_MAP
-; The place's reset in a tune that cuts a source, through the running
-; cut (ymxr_xreset, and in the buffered player ymxr_bxreset).
+; The reset of the place in a tune that cuts a source. It uses the
+; running cut (ymxr_xreset, or ymxr_bxreset in the buffered player).
 \{tick}_xrow:   lea     \fx(a0),a3             ; the record
                 moveq   #(\fx-WS_FX)/FX_SIZE,d3
                 .if     YMXR_BUFFERED

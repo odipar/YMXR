@@ -1,9 +1,10 @@
-// Command ymxr-prg reads an SNDH file on standard input and writes the
-// program around it on standard output, playing -rROWS rows, or the tune's
-// row count without. The program plays from the clock the file's tag
-// names, Timer C or the VBL, and from the VBL where -vbl is passed
-// (BINARIES.md 4.3). The stub clears the screen before its banner every
-// run.
+// Command ymxr-prg writes a TOS program that plays an SNDH file, which it
+// reads on standard input. It also accepts tune files and multi files, and
+// links these as ymxr-sndh does.
+//
+// The program plays until a key stops it, or for ROWS rows with -rROWS. It
+// plays from the clock in the tag of the file, which is a timer or the VBL.
+// -vbl, -tc and -pal select another (BINARIES.md 4.3).
 package main
 
 import "github.com/odipar/ymxr/go/internal/cli/ymxrprg"

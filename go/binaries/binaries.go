@@ -1,16 +1,17 @@
-// Package binaries contains the assembled 68000 SNDH cores and program
-// stub (doc/BINARIES.md). Seven switches select ninety-six cores: raster
-// monitor, lean ticks, absolute source reads, deferred starts,
-// transformation lookups, callbacks and the ring of slots. The
-// ring is in thirty-two cores, with each switch but the lean ticks or
-// without it. Each core performs a tune's claim list (SPEC.md 3.6). Tools
-// select lookup support only when a subtune requires it, and deferred
-// support only when a subtune defers a start. Source reads use the
-// program counter by default.
+// Package binaries has the assembled 68000 programs: the cores for SNDH files
+// and the stubs of the programs (doc/BINARIES.md).
 //
-// The Maven build copies these files into data/ for go:embed. Read
-// returns nil for absent resources; callers then use the directory
-// named by YMXR_68K.
+// There are ninety-six cores, which differ in seven switches: the raster
+// monitor, lean ticks, sources that are read through absolute addresses,
+// deferred starts, lookups for mappings and cuts, callbacks, and the ring of
+// slots for a buffered player. The ring and lean ticks do not go together.
+// Every core supports the claim list of a tune (SPEC.md 3.6). A tool only
+// selects the lookups and the deferred starts if a subtune needs them. By
+// default a source is read through the program counter.
+//
+// The Maven build copies the files into data/, and go:embed adds them to the
+// executable. If the environment variable YMXR_68K is set, they come from
+// that directory.
 package binaries
 
 import (
@@ -20,16 +21,15 @@ import (
 	"path/filepath"
 )
 
-// The directory rather than the files in it: a tree whose build has not
-// run does not have a .bin here, and a pattern that did not match a file
-// would not compile.
+// This names the directory instead of the files. Before the first Maven build
+// it has no .bin files, and a pattern without matching files does not
+// compile.
 //
 //go:embed data
 var data embed.FS
 
-// The core with no switch set, the stubs, the mixed-rate clock, the front
-// of a host player and the front of the core of a set, by the file each is
-// carried as.
+// The file names of the core without switches, the two stubs, the clock for
+// mixed rates, the front of a host player, and the front of a set.
 const (
 	Core      = "YMXR_sndh.bin"
 	Stub      = "YMXR_prg.bin"
@@ -37,12 +37,11 @@ const (
 	Clock     = "YMXR_clock.bin"
 	Host      = "YMXR_host.bin"
 	Front     = "YMXR_set.bin"
-	// HostBank is the front of a host player with a resident bank.
+	// HostBank is the front of a host player that can use a resident bank.
 	HostBank = "YMXR_host-bank.bin"
 )
 
-// all lists the binaries by name, so release/publish.sh reads the list
-// off this file.
+// all has the names of the files. release/publish.sh reads them from here.
 var all = []string{
 	Core, "YMXR_sndh-perf.bin", "YMXR_sndh-lean.bin", "YMXR_sndh-perf-lean.bin",
 	"YMXR_sndh-abs.bin", "YMXR_sndh-perf-abs.bin", "YMXR_sndh-lean-abs.bin",
@@ -92,25 +91,31 @@ var all = []string{
 	Stub, MixedStub, Clock, Host, Front, HostBank,
 }
 
-// All returns the ninety-six cores in build order, the thirty-two
-// without callbacks first, then the thirty-two with them, then the
-// thirty-two buffered cores in the same order, then the two program stubs,
-// the mixed-rate clock and the front of a host player.
+// All returns the names of the files in the order of the build: the
+// thirty-two cores without callbacks, the same thirty-two with callbacks, the
+// thirty-two buffered cores in the same order, the two stubs, the clock for
+// mixed rates, the front of a host player, and the front of a set.
 func All() []string {
 	return append([]string(nil), all...)
 }
 
-// Named selects a core by seven switches. Suffixes occur in this order:
-// -perf for ticks that mark the background; -lean for ticks without
-// interrupt nesting or an end-of-interrupt write; -abs when pcrel is
-// false; -defer for deferred starts; -map for transformation lookups; -cb
-// for callbacks; -buf for the ring of slots (BINARIES.md 2.12), in a core
-// without the lean ticks.
+// Named returns the file name of the core with these switches. The switches
+// add their names in this order:
 //
-// Without -abs, ticks use program-counter displacements. A subtune with
-// effects bit 4 requires -defer; bit 5 and bit 6 require -map. Lookup
-// cores read bound versions 7 to 11; other cores read 7 to 9
-// (doc/BINARIES.md 2).
+//   - -perf: the raster monitor, with which ticks mark the background
+//   - -lean: ticks that do not lower the interrupt level and do not write an
+//     end of interrupt
+//   - -abs: sources that are read through absolute addresses, instead of
+//     through the program counter
+//   - -defer: deferred starts, which a subtune with bit 4 of the effects byte
+//     needs
+//   - -map: lookups, which a subtune with bit 5 or 6 of the effects byte needs
+//   - -cb: callbacks
+//   - -buf: the ring of slots, for a buffered player (BINARIES.md 2.12); it
+//     does not go together with -lean
+//
+// A core with -map reads bound tunes of versions 7 to 11, and the others 7 to
+// 9 (doc/BINARIES.md 2).
 func Named(monitor, lean, pcrel, deferred, mapped, callbacks, buffered bool) string {
 	name := "YMXR_sndh"
 	if monitor {
@@ -137,8 +142,8 @@ func Named(monitor, lean, pcrel, deferred, mapped, callbacks, buffered bool) str
 	return name + ".bin"
 }
 
-// Read is a binary as this executable contains it, or as YMXR_68K names a
-// directory to read it from.
+// Read returns a file, from this executable or from the directory in
+// YMXR_68K. It is an error if there is none with this name.
 func Read(name string) ([]byte, error) {
 	if where := os.Getenv("YMXR_68K"); where != "" {
 		return os.ReadFile(filepath.Join(where, name))
@@ -151,8 +156,8 @@ func Read(name string) ([]byte, error) {
 	return file, nil
 }
 
-// Embedded is how many binaries this executable contains, which a test
-// reads to skip where the build has not run.
+// Embedded returns the number of files in this executable. A test uses it to
+// skip its checks if the build has not run.
 func Embedded() int {
 	said, err := data.ReadDir("data")
 	if err != nil {

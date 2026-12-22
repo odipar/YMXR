@@ -27,8 +27,8 @@ func files(t *testing.T) (nine, ten []byte) {
 	return nine, ten
 }
 
-// block extracts the tune-file transformation index and entries, ending
-// before the aligned DTX3 table, and the list of pages after them.
+// block returns the transformation index and the entries of a tune file, up
+// to the DTX3 table, and the list of pages after them.
 func block(t *testing.T, ten []byte) []byte {
 	t.Helper()
 	at := ymxr.GetLong(ten, ymxr.TransformationsAt)
@@ -126,7 +126,7 @@ func TestASetOf30And34ColumnsBindsIntoTwoImages(t *testing.T) {
 	}
 }
 
-// mappingCore returns a lookup core supporting bound versions 10 and 11.
+// mappingCore returns a core with lookups, which plays versions 10 and 11.
 func mappingCore(t *testing.T) []byte {
 	t.Helper()
 	core, err := binaries.Read(binaries.Named(false, false, true, false, true, false, false))
@@ -210,8 +210,8 @@ func TestAnSndhFileSharesBlocksAfterTheImages(t *testing.T) {
 	}
 }
 
-// flagsOf is the flags word of the core under an SNDH file, without the
-// bit of a front.
+// flagsOf returns the flags of the core in an SNDH file, without the bit for
+// a front.
 func flagsOf(file []byte) int {
 	return ymxr.GetWord(file, (ymxr.GetWord(file, 2)+3)&^1+sndh.CoreFlagsAt) &^ sndh.CoreFront
 }
@@ -234,8 +234,8 @@ func TestASetThatMapsAValueIsOnTheCoreWithTheLookupIn(t *testing.T) {
 	}
 }
 
-// The mapped fixture requires both deferred-start and lookup support
-// (BINARIES.md 2.1).
+// The mapped tune needs a core with deferred starts and lookups (BINARIES.md
+// 2.1).
 func TestASubtuneThatDefersAndMapsIsOnTheCoreWithBoth(t *testing.T) {
 	both, err := os.ReadFile("../../doc/conformance/tunes/mapped.ymxr")
 	if err != nil {
@@ -289,8 +289,8 @@ func TestTheReachCountsFromTheFirstHandler(t *testing.T) {
 		t.Fatalf("the tunes end %d from the core's first byte and %d from the field at"+
 			" 26, %d", end, sndh.TunesEnd(core, set, nil), handlers)
 	}
-	// the core padded so that the tune ends a byte past the reach from
-	// its first handler
+	// the core is made larger, so that the tune ends one byte out of reach of
+	// the first handler
 	padded := append(append([]byte(nil), core...),
 		make([]byte, 32767-sndh.TunesEnd(core, set, nil)+2)...)
 	line := fmt.Sprintf("the tunes end %d bytes past the core's first handler, at %d,"+
@@ -406,9 +406,9 @@ func TestASetBindsAtVersion10WhereATuneFileIs(t *testing.T) {
 	}
 }
 
-// transformationBlock is a tune file's block of transformations of these
-// entries, the index and each transformation on a long from the block's
-// first byte (SPEC.md 3.4.3), then the list.
+// transformationBlock returns the block of a tune file with these
+// transformations: the index, each transformation at a multiple of 4 from the
+// start of the block (SPEC.md 3.4.3), and then the list.
 func transformationBlock(list []byte, entries ...[]byte) []byte {
 	at := 2 + 4*len(entries)
 	where := make([]int, len(entries))
@@ -427,10 +427,10 @@ func transformationBlock(list []byte, entries ...[]byte) []byte {
 	return out
 }
 
-// TestTransformations is BinariesTest's
-// aTransformationTwoBlocksIndexIsStoredOnce: three blocks that share
-// transformations, the first again whole, and a subtune without a block,
-// laid out in the same bytes (BINARIES.md 3.1).
+// TestTransformations is the same test as
+// aTransformationTwoBlocksIndexIsStoredOnce in BinariesTest, with the same
+// bytes: three blocks with transformations in common, the first block again,
+// and a subtune without a block (BINARIES.md 3.1).
 func TestTransformations(t *testing.T) {
 	a, b, c := []byte{1, 2}, []byte{3, 4, 5}, []byte{9}
 	one := transformationBlock([]byte{0x59, 0x50, 1, 0, 0, 1}, a, b)
@@ -451,8 +451,8 @@ func TestTransformations(t *testing.T) {
 	}
 }
 
-// A table of a period multiple of 2 goes into an image apart from one of 1:
-// the period is an image's (BINARIES.md 1.4).
+// Tables with period multiples 1 and 2 need separate images, because the
+// image has the period (BINARIES.md 1.4).
 func TestTwoPeriodMultiplesBindToTwoImages(t *testing.T) {
 	one, err := built.File(built.Unmapped(), "")
 	if err != nil {

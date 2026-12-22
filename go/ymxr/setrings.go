@@ -10,23 +10,22 @@ import (
 	"github.com/odipar/ymxr/go/report"
 )
 
-// The rings of a set's tables, chosen for the set (tools.md 4.7). A set's
-// subtunes share one workspace, sized for the largest state block among
-// them (BINARIES.md 3.1), so the workspace grows with the largest alone: a
-// tune whose state block stays within it packs through the ring of the
-// fewest table bytes there.
+// Choosing the rings for the tables of a set (tools.md 4.7). The subtunes of
+// a set share one workspace, which is as large as the largest state block
+// needs (BINARIES.md 3.1). A tune with a smaller one can therefore use a
+// larger ring, up to that size, without making the workspace larger.
 //
-// Each tune's table is packed without copies through each ring the writer
-// chooses among, as one tune's is (tools.md 4.2). For each state block B one
-// of those packings needs, each tune packs through the ring whose table is
-// the fewest bytes among those whose state block is B or less, the smaller
-// ring of two of the same bytes, and the set keeps the B whose tables and B
-// come to the least, the smaller B of two that come to the same. Under
-// -copies each tune then packs with copies through its ring where they pay.
+// Each table is first packed without copies through all rings, as for a
+// single tune (tools.md 4.2). Then each size of state block that was found is
+// tried as the limit. Each tune uses the ring with the smallest table within
+// the limit, and the result is the size of all tables plus the limit. The set
+// uses the limit with the smallest result. With -copies, each tune is then
+// packed again with copies through its ring, and that is used if it is
+// smaller.
 
-// ChooseRings is each tune's ring for the set, in the order of options: an
-// option of a tune maps a ring to the table's bytes and the state block its
-// reader needs, through that ring. A tune with no option is an error.
+// ChooseRings returns the ring for each tune. The options of a tune have, for
+// each ring, the size of the table and of the state block for its reader. A
+// tune without options is an error.
 func ChooseRings(options []map[int][2]int) ([]int, error) {
 	seen := map[int]bool{}
 	var budgets []int
@@ -50,7 +49,8 @@ func ChooseRings(options []map[int][2]int) ([]int, error) {
 		fits := true
 		for i := 0; i < len(options) && fits; i++ {
 			ring, bytes := -1, math.MaxInt
-			// in ring order, so of two of the same bytes the smaller ring
+			// from small to large, so of two equal tables the smaller ring is
+			// used
 			for _, one := range ascending(options[i]) {
 				if cost := options[i][one]; cost[1] <= budget && cost[0] < bytes {
 					ring, bytes = one, cost[0]
@@ -67,7 +67,7 @@ func ChooseRings(options []map[int][2]int) ([]int, error) {
 	return best, nil
 }
 
-// ascending is the rings an option names, in ascending order.
+// ascending returns the rings of a tune, from small to large.
 func ascending(option map[int][2]int) []int {
 	rings := make([]int, 0, len(option))
 	for one := range option {
@@ -77,10 +77,11 @@ func ascending(option map[int][2]int) []int {
 	return rings
 }
 
-// ForSet is the set's tunes with each table packed through the ring chosen
-// for the set among the plain packings each was written with, and with
-// every packer through it where there are several. A tune written through a
-// ring named has no plain packings to choose among, and is an error.
+// ForSet returns the tunes of a set, each packed through the ring that is
+// chosen for the set. The choice is among the tables without copies that each
+// tune has from the first packing. If there are several packers, the tune is
+// packed with all of them through that ring. A tune that was packed through
+// one selected ring does not have these tables, which is an error.
 func ForSet(tunes []Written, packers []dtx.Packer, said *report.Report) ([]Written, error) {
 	options := make([]map[int][2]int, len(tunes))
 	for i, tune := range tunes {
@@ -131,11 +132,11 @@ func ForSet(tunes []Written, packers []dtx.Packer, said *report.Report) ([]Writt
 	return out, nil
 }
 
-// OfFiles is the tune files of a set, read back and each table packed
-// again: through the rings chosen for the set where ring is Choose, and
-// otherwise each through the multiple of the period nearest ring within its
-// reach, with every packer. A file that is not a tune file of this version
-// is the reader's error (writing.md 7).
+// OfFiles reads the tune files of a set and packs each table again. If ring
+// is Choose, the rings are chosen for the set. Otherwise each tune uses the
+// nearest multiple of its period that the player can reach. The unit and the
+// period multiple stay those of the file. A file that cannot be read is an
+// error, with the message of the reader (writing.md 7).
 func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 	said *report.Report) ([]Written, error) {
 	read := make([]File, len(files))
@@ -186,7 +187,7 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 			if err != nil {
 				return nil, err
 			}
-			// the table through the set's ring is put in its place below
+			// any of the tables will do here, since it is replaced below
 			packed = plain[sortedRings(plain)[0]].Table
 		} else {
 			at := packedAs(packers).ringOf(ring, live, len(column), unit, multiple)
@@ -210,8 +211,8 @@ func OfFiles(files [][]byte, packers []dtx.Packer, ring int,
 	return tunes, nil
 }
 
-// SaySet is the set's heading in the report: its tunes, their tables' bytes
-// and the largest state block among them (tools.md 4.7).
+// SaySet writes the heading of the report for a set: the number of tunes, the
+// size of their tables, and the largest state block (tools.md 4.7).
 func SaySet(said *report.Report, set []Written) error {
 	tables, state := 0, 0
 	for _, tune := range set {
@@ -230,8 +231,8 @@ func SaySet(said *report.Report, set []Written) error {
 	return nil
 }
 
-// Report is the packing report of a tune written, with the heading's words
-// for how its ring was chosen (tools.md 4.5).
+// Report writes the packing report of a tune. chose is the text that tells
+// how the ring was chosen (tools.md 4.5).
 func Report(said *report.Report, written Written, chose string) error {
 	return packed(said, written, chose)
 }

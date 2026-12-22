@@ -1,16 +1,16 @@
-// The sixteen tools, eleven of YMXR and five of YMXS, in a web page
-// (doc/tools.md 20). A run is the tool's executable run once: its flags,
-// standard input in, standard output and the exit code out, and standard
-// error a line at a time while it runs. The tools run in a Web Worker, one
-// run at a time in the order they are asked for, from ymxr.wasm beside this
-// file.
+// The sixteen tools in a web page, eleven of YMXR and five of YMXS
+// (doc/tools.md 20). A run is the same as one run of the program of the tool:
+// it gets the flags and standard input, and returns standard output and the
+// exit code. The lines of standard error arrive while it runs. The tools run
+// in a Web Worker, one at a time in the order of the calls, from the
+// ymxr.wasm beside this file.
 //
 //   import { run } from "./ymxr/ymxr.js";
 //   const { exitCode, output, report } = await run("ymxs-to-sndh", ["-silent"], json,
 //       { onReport: (line) => console.log(line) });
 //
-// exitCode is 0 where the tool wrote its output, 1 where it rejected the
-// input and 2 where the call is wrong, as for the executable.
+// As for the program, exitCode is 0 if the tool wrote its output, 1 for an
+// error in the input and 2 for an error in the call.
 
 import { runParallel } from "./ymxr-wasi.js";
 
@@ -20,7 +20,7 @@ const script = new URL("./ymxr-worker.js", import.meta.url);
 let worker;
 let runs = 0;
 let queue = Promise.resolve();
-// the stop of the run in progress, which stop() calls
+// the function that stops the current run, which stop() calls
 let running;
 
 function started() {
@@ -76,16 +76,17 @@ function call(at, tool, flags, { input, files, onReport }, signal, module) {
 /**
  * Runs a tool once.
  *
- * @param tool the tool's name: ymxs-to-sndh, ymxs-to-prg, ymxs-to-ymxr,
+ * @param tool the name of the tool: ymxs-to-sndh, ymxs-to-prg, ymxs-to-ymxr,
  *     ymxs-check or any other of the sixteen
- * @param flags the tool's arguments, as its executable reads them
- * @param input standard input: a Uint8Array, a string, an ArrayBuffer or
- *     an array of byte values
- * @param options onReport, called with each line of standard error as the
- *     tool writes it; files, an object of path to bytes a tool reads by
- *     name; signal, an AbortSignal that stops the run, its {@code Promise} then
- *     rejected with an AbortError
- * @returns a {@code Promise} of { exitCode, output: Uint8Array, report: string }
+ * @param flags the arguments of the tool, as for its program
+ * @param input standard input: a Uint8Array, a string, an ArrayBuffer or an
+ *     array of byte values
+ * @param options onReport, a function that gets each line of standard error
+ *     when the tool writes it; files, an object with the bytes of each file
+ *     that the tool can read, by path; signal, an AbortSignal that stops the
+ *     run, after which its {@code Promise} is rejected with an AbortError
+ * @returns a {@code Promise} of { exitCode, output: Uint8Array, report:
+ *     string }
  */
 export function run(tool, flags = [], input = new Uint8Array(0), { onReport, files = {}, signal } = {}) {
   const bytes = typeof input === "string" ? new TextEncoder().encode(input)
@@ -135,17 +136,18 @@ export function run(tool, flags = [], input = new Uint8Array(0), { onReport, fil
 }
 
 /**
- * {@link run} with the lines of standard error as a fourth argument, for a
- * caller whose interop passes a function but no object of options.
+ * {@link run} with the function for the lines of standard error as its fourth
+ * argument, for a language that can pass a function to JavaScript but not an
+ * object with options.
  */
 export function runTool(tool, flags, input, onReport) {
   return run(tool, flags, input, { onReport });
 }
 
 /**
- * Stops the run in progress as its signal would, for a caller whose
- * interop passes no AbortSignal: its {@code Promise} rejects with an
- * AbortError, and the runs after it start as asked for.
+ * Stops the current run in the same way as its signal, for a language that
+ * cannot pass an AbortSignal. Its {@code Promise} is rejected with an
+ * AbortError, and the runs after it start as usual.
  */
 export function stop() {
   running?.();

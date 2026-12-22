@@ -7,32 +7,35 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The forms of a page (SPEC.md 3.4.4): entry k at k; a marked column's,
-// entry k at k and at k + 128 with bit 7 set; and setR7's, entry k at
-// k + 192 with bits 7 and 6 set.
+// The form of a page, which tells where the entry for the value k is (SPEC.md
+// 3.4.4). In PagePlain it is at k. In PageMarked, for a column with a marker,
+// it is at k, and at k + 128 with bit 7 set. In PagePorts, for a counted
+// source on setR7, it is at k + 192 with bits 7 and 6 set.
 const (
 	PagePlain  = 0
 	PageMarked = 1
 	PagePorts  = 2
 )
 
-// MostPages is the most pages a list counts, its count being a byte.
+// MostPages is the highest number of pages in a list, since its count is a
+// byte.
 const MostPages = 255
 
-// PagesTag is the two bytes a list begins with, which mark it after the
-// block.
+// PagesTag is the two bytes at the start of a list, by which it is found
+// after the transformation block.
 var PagesTag = []byte{'Y', 'P'}
 
-// The first target that maps its first value, setNoiseA, the target of
-// three columns that maps its last, setBuzzer (SPEC.md 1.10.1, 2.1), and
-// setR7, whose counted source writes the ports' bits (2.1.5).
+// Targets for which the form of a page is different: setNoiseA is the first
+// target that maps its first value, setBuzzer has three columns and maps its
+// last one (SPEC.md 1.10.1, 2.1), and a counted source on setR7 writes the
+// bits of the ports (2.1.5).
 const (
 	pagesNoise  = 22
 	pagesBuzzer = 21
 	pagesMixer  = 7
 )
 
-// pagesEffect is one effect as the rows leave it.
+// pagesEffect is the state of an effect while the rows are read.
 type pagesEffect struct {
 	target  int
 	mapping int
@@ -49,19 +52,22 @@ func (one *pagesEffect) state() string {
 	return fmt.Sprint(one.target, one.mapping, one.running, forms)
 }
 
-// Pages is the list of the pages a version 10 tune maps through (SPEC.md
-// 3.4.4), as the bound tune lists them after its transformation block
-// (doc/BINARIES.md 1.2): the tag YP, a count, then for each page its
-// effect, its form and its transformation, a byte each; nil below version
-// 10. A page is one transformation in one form on one effect, the 256
-// bytes a lookup handler reads its key through.
+// Pages returns the list of the pages that a tune needs for its mappings
+// (SPEC.md 3.4.4). A page is a table of 256 bytes, in which the handler looks
+// up a value. It is for one transformation, in one form, on one effect.
 //
-// The rows are read in the order a player reads them, through the repeat
-// row until each effect's state there is one it has had before. An
-// effect's state is its kept target, its kept mapping, whether a start
-// runs it, and the forms of the handlers its timer may run: a deferred
-// start adds its form to the forms before it, since the tick that
-// performs it is outside what the rows record.
+// A bound tune has the list after its transformation block (doc/BINARIES.md
+// 1.2): the tag YP, a count, and for each page its effect, its form and its
+// transformation, a byte each.
+//
+// The rows are read in the order in which a player reads them. The loop is
+// read again and again, until every effect is at the repeat row in a state
+// that it had there before. The state of an effect has its target, its
+// mapping, whether a source runs on it, and the forms of the handlers that
+// its timer can run. A deferred start adds its form to those before it, since
+// the rows do not tell in which tick it happens.
+//
+// The result is nil for a tune without mapping columns.
 func Pages(tune ymxr.File) []byte {
 	if !ymxr.HasMapping(tune.Effects) {
 		return nil
@@ -84,13 +90,13 @@ func Pages(tune ymxr.File) []byte {
 	for c := ymxr.Effect; c < ymxr.Mapped; c++ {
 		columns[c] = table.Column(c)
 	}
-	// the mapping columns are 30 to 33 in every table that has them
-	// (SPEC.md 3.3.5)
+	// the mapping columns are 30 to 33 in every table that has them (SPEC.md
+	// 3.3.5)
 	for row := 0; row < table.Rows(); row++ {
 		pagesPlay(tune, columns, row, effects, add)
 	}
-	// the loop, played again until each effect is at the repeat row as a
-	// pass before left it
+	// the loop, until every effect is at the repeat row in a state that it
+	// had there before
 	seen := map[string]bool{}
 	for table.Repeat() < table.Rows() {
 		state := ""
@@ -118,8 +124,8 @@ func Pages(tune ymxr.File) []byte {
 	return list
 }
 
-// pagesPlay reads one row's effect columns, each effect the tune runs
-// (SPEC.md 4.3, 1.10.2).
+// pagesPlay reads the columns of each effect in one row (SPEC.md 4.3,
+// 1.10.2).
 func pagesPlay(tune ymxr.File, columns [][]byte, row int, effects []*pagesEffect,
 	add func(i, key int)) {
 	for i := 0; i < 4; i++ {
@@ -138,7 +144,7 @@ func pagesPlay(tune ymxr.File, columns [][]byte, row int, effects []*pagesEffect
 		if source&0x80 != 0 {
 			s := source & 0x7F
 			if s == 0 {
-				// a stop, its mapping column left unread
+				// a stop, which ignores its mapping column
 				one.running = false
 				one.forms = map[int]bool{}
 				continue
@@ -174,9 +180,9 @@ func pagesPlay(tune ymxr.File, columns [][]byte, row int, effects []*pagesEffect
 	}
 }
 
-// CopyForm is the form of copy from frame on target, the form of the counted
-// source its target's handler runs (SPEC.md 3.4.4): the ports' on setR7 and
-// plain on every other target.
+// CopyForm returns the form of a page for copy from frame on this target. It
+// is that of a counted source: PagePorts on setR7, and PagePlain on the
+// others (SPEC.md 3.4.4).
 func CopyForm(target int) int {
 	if target == pagesMixer {
 		return PagePorts
@@ -184,14 +190,18 @@ func CopyForm(target int) int {
 	return PagePlain
 }
 
-// PageForm is the form source s runs on target through a
-// transformation, or -1 for a square or a source of one row in a tune whose
-// rows cut no source, whose entries are in the handler; in version 11, and in
-// version 12 where a row cuts a source, a tick under a cut reads such a source
-// as a marked source of one column (SPEC.md 3.4.4): a counted source plain,
-// and the ports' form on setR7; a marked source of one column marked; of
-// two, plain on the noise targets and marked on the others; of three,
-// marked on setBuzzer and plain on the voices.
+// PageForm returns the form of a page for source s on this target, or -1 if
+// it does not need a page (SPEC.md 3.4.4).
+//
+//   - A square or a source of one row does not need a page, because the handler
+//     has the mapped values itself. This is different in version 11, and in
+//     version 12 if a row cuts a source: with a cut, a tick reads such a source
+//     like any other source of one column.
+//   - A counted source is plain, or has the form of the ports on setR7.
+//   - A source of one column with a marker is marked.
+//   - One of two columns is plain on the targets for noise, and marked on the
+//     others.
+//   - One of three columns is marked on setBuzzer, and plain on the voices.
 func PageForm(tune ymxr.File, s, target int) int {
 	if tune.Copies() && s == tune.Count() {
 		return CopyForm(target)
@@ -225,8 +235,8 @@ func PageForm(tune ymxr.File, s, target int) int {
 	return PagePlain
 }
 
-// PagesOf is the count of the list after a bound transformation block that
-// begins at at in bytes, 0 where no list follows it (BINARIES.md 1.1).
+// PagesOf returns the number of pages in the list after the transformation
+// block at at, or 0 if there is no list (BINARIES.md 1.1).
 func PagesOf(bytes []byte, at int) int {
 	end := listAt(bytes, at)
 	if !tagged(bytes, end) {
@@ -235,14 +245,14 @@ func PagesOf(bytes []byte, at int) int {
 	return int(bytes[end+len(PagesTag)])
 }
 
-// tagged is whether the list's tag is at at.
+// tagged reports whether the tag of a list is at at.
 func tagged(bytes []byte, at int) bool {
 	return at+len(PagesTag) < len(bytes) && bytes[at] == PagesTag[0] &&
 		bytes[at+1] == PagesTag[1]
 }
 
-// listAt is where the list is after the transformation block at at: past
-// its index and its last transformation.
+// listAt returns where the list is that belongs to the transformation block
+// at at: after its index and its last transformation.
 func listAt(bytes []byte, at int) int {
 	count := ymxr.GetWord(bytes, at)
 	end := at + 2 + 4*count
@@ -255,10 +265,11 @@ func listAt(bytes []byte, at int) int {
 	return end
 }
 
-// AreaOf is the page area a bound transformation block needs within reach
-// bytes, its pages placed by the rule of BINARIES.md 5.6, fallback pages
-// for each effect a page of the list falls back on; 0 where the list
-// counts no page, and -1 where even the fallback pages do not fit.
+// AreaOf returns the size of the page area for a transformation block, if the
+// area can have at most reach bytes. The pages are placed by the rule of
+// BINARIES.md 5.6: those that do not fit share the fallback pages of their
+// effect, fallback for each. The result is 0 if the list is empty, and -1 if
+// even the fallback pages do not fit.
 func AreaOf(block []byte, reach, fallback int) int {
 	pages := PagesOf(block, 0)
 	if pages == 0 {
@@ -290,8 +301,8 @@ func AreaOf(block []byte, reach, fallback int) int {
 	return tables + PageBytes*(placed+fallback*dropped)
 }
 
-// LeastOf is the least page area a block needs: its tables and a fallback
-// for each effect of its list (BINARIES.md 5.6).
+// LeastOf returns the smallest page area that a block can have: its tables,
+// and the fallback pages of each effect in its list (BINARIES.md 5.6).
 func LeastOf(block []byte, fallback int) int {
 	pages := PagesOf(block, 0)
 	first := listAt(block, 0) + len(PagesTag) + 1

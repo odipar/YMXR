@@ -3,38 +3,44 @@ package org.ymxr;
 import java.util.List;
 
 /**
- * The two YM dumps under {@code ym/test} that are built rather than
- * recorded, and the effects they carry that no recorded file does. The
- * files were written by the rig YMX had, and {@code BuiltTunesTest} checks
- * them against this one.
+ * The tunes that are made by a program: the two dumps under {@code ym/test}
+ * with effects that no recorded file has, and the tunes for the conformance
+ * kit. The two dumps came from the rig of YMX, and {@code BuiltTunesTest}
+ * compares them with the ones made here.
  *
- * <p>A YM6 frame files an effect in two slots, each three fields spread
- * across spare register bits: slot 1's code is R1 bits 7-4, its prescaler
- * R6 bits 7-5 and its count R14; slot 2's are R3, R8 and R15. A code's
- * bits 7-6 select the kind, 00 SID, 01 DigiDrum, 11 Sync-Buzzer, and its
- * bits 5-4 the voice plus one, so 00 leaves the slot idle. The parameter
- * is in that voice's volume register: a SID's maximum volume, a
- * drum's sample number, a buzzer's envelope shape.
+ * <p>A YM6 frame has two slots for effects. Each has three fields in register
+ * bits that are not used otherwise:
+ *
+ * <pre>
+ *   slot  code        prescaler   count
+ *   1     R1 bits 7-4  R6 bits 7-5  R14
+ *   2     R3 bits 7-4  R8 bits 7-5  R15
+ * </pre>
+ *
+ * <p>Bits 7-6 of a code are the kind: 00 for a SID, 01 for a DigiDrum and 11
+ * for a Sync-Buzzer. Bits 5-4 are the voice plus one, and 00 is an empty
+ * slot. The volume register of the voice has the parameter: the highest
+ * volume of a SID, the sample number of a drum, or the envelope shape of a
+ * buzzer.
  */
 final class BuiltTunes {
 
-    /** The ring a test packs through: one ring named, so a test packs once
-     *  rather than through the rings the writer chooses among. */
+    /** The ring for a test. With a fixed ring a test packs only once, instead
+     *  of once for each ring that the writer can choose. */
     static final int RING = 960;
 
-    /** The frames the preempt tune runs for. */
+    /** The number of frames of the preempt tune. */
     static final int PREEMPT_FRAMES = 400;
-    /** The frames the retrigger-retune tune runs for. */
+    /** The number of frames of the retrigger-retune tune. */
     static final int RETRIGGER_RETUNE_FRAMES = 600;
 
     private BuiltTunes() {
     }
 
     /**
-     * A sync buzzer whose shape and rate move on the same frame, running
-     * unbroken from frame 8 on voice C: both step every fiftieth frame
-     * together, so the row that sets them restarts a running source
-     * with a new rate and a new shape, and the buzzer is never stopped.
+     * A sync buzzer on voice C, which runs from frame 8 to the end. Its shape
+     * and its rate change together in every fiftieth frame. That row restarts
+     * a running source with a new rate and a new shape, without a stop.
      */
     static byte[] retriggerRetune() {
         int frames = RETRIGGER_RETUNE_FRAMES;
@@ -56,11 +62,10 @@ final class BuiltTunes {
     }
 
     /**
-     * A drum arriving on the voice a SID runs on, which no recorded file
-     * does: both slots address voice A, and the SID stays flagged on the
-     * frame the drum lands, so it is running when the drum claims the
-     * voice. The drum's start stops the SID first, and the SID starts
-     * again when the drum ends.
+     * A drum on a voice on which a SID runs, which no recorded file has. Both
+     * slots are for voice A, and the SID is still set in the frame of the
+     * drum. The start of the drum therefore stops the SID, which starts again
+     * after the drum.
      */
     static byte[] preempt() {
         int frames = PREEMPT_FRAMES;
@@ -84,29 +89,33 @@ final class BuiltTunes {
     }
 
     /**
-     * A tune built row by row rather than from a dump, so that it reaches
-     * what no dump can: all four effects at once, on Timers A, D, B and C,
-     * a frame rate of 60 Hz, and the rows section 4 allows that the
-     * converter never writes. 120 rows repeating at row 30, every register
-     * and every effect set on that row, so the wrap lands on a known state.
+     * A tune made row by row, with what a dump cannot have: all four effects
+     * at the same time, on Timers A, D, B and C, a frame rate of 60 Hz, and
+     * rows that section 4 allows but the converter never writes. It has 120
+     * rows and repeats to row 30. That row sets every register and every
+     * effect, so that the state is known when the tune repeats.
      *
-     * <p>Effect 0, Timer A, a two-row SID source on R8 from row 2: a count
-     * change alone, a select change alone with the count column 0, bit 5
-     * alone with the select it has, bit 5 alone with a new source on the
-     * running timer, bit 6 alone with the count column 0, a stop with the
-     * volume set, the same source started again, its target set to R1
-     * while it runs and read at the next start. Effect 1, Timer D, a
-     * drum of 40 rows on R10 at select 7 from row 5, ending by its
-     * marker, its closing row 5. Effect 2, Timer B, a one-row buzzer on
-     * R13 from row 3, a row setting R13 beside it, restarted with a new
-     * rate. Effect 3, Timer C, a five-row source repeating to its row 2 on
-     * R9 from row 30 while effect 1 runs at another select, a count
-     * change, a stop, and a stop with no source running. Rows 12 and 13
-     * write a tone fine byte 0 and one that is not 0 with the coarse
-     * column's bit 6, with and without the coarse set bit; rows 14 and 16
-     * an envelope period byte 0 and one that is not 0 by the bit beside it
-     * with R13 unset. Unset columns carry the arbitrary bits 1.1 allows: values
-     * under a clear bit 7.
+     * <ul>
+     * <li>Effect 0, Timer A: a SID source of two rows on R8, from row 2.
+     *     Later rows only change the count, only change the select, only set
+     *     bit 5 with the same select, only set bit 5 with a new source, and
+     *     only set bit 6. Then it stops, with a volume in the row, and starts
+     *     again with the same source. While it runs, its target is set to R1,
+     *     which the next start uses.
+     * <li>Effect 1, Timer D: a drum of 40 rows on R10 with select 7, from row
+     *     5. It ends at its marker, with the value 5 in the last row.
+     * <li>Effect 2, Timer B: a buzzer of one row on R13, from row 3. A row
+     *     sets R13 while it runs, and another restarts it with a new rate.
+     * <li>Effect 3, Timer C: a source of five rows on R9 that repeats to its
+     *     row 2, from row 30, while effect 1 runs with another select. Then a
+     *     change of the count, a stop, and a stop without a running source.
+     * </ul>
+     *
+     * <p>Rows 12 and 13 write a fine byte of tone A that is 0 and one that is
+     * not, with bit 6 of the coarse column, and with and without the set bit
+     * of that column. Rows 14 and 16 do the same for the envelope period,
+     * with the bit in the column beside it and R13 unset. Columns that are
+     * not set can have any value with bit 7 clear (1.1), and here they do.
      */
     static Tune.Written fourTimers() {
         int frames = 120;
@@ -131,8 +140,9 @@ final class BuiltTunes {
             if (f % 11 == 4) {
                 c[6][f] = (byte) (0x80 | f % 32);
             }
-            // what an unset column may have in it: values under a clear bit 7,
-            // off bits 6 and 5 of the columns beside a fine byte and R13
+            // the values that a column can have while it is not set: bit 7 is
+            // clear, and also bits 6 and 5 in the columns that have a bit for
+            // a fine byte or for R13
             if (f % 9 == 8) {
                 c[8][f] = 0x0F;
                 c[Columns.EFFECT + 1][f] = 0x05;
@@ -162,12 +172,12 @@ final class BuiltTunes {
         c[e0 + 1][2] = (byte) (0x80 | 1);
         c[e0 + 2][2] = (byte) (start | 5);
         c[e0 + 3][2] = 100;
-        c[e0 + 3][10] = 90;                              // the count alone
-        c[e0 + 2][20] = (byte) (0x80 | 4);               // the select alone, the count kept
-        c[e0 + 2][34] = (byte) (0x80 | Columns.PLACE_RESET | 4);   // bit 5 alone
-        c[e0 + 1][38] = (byte) (0x80 | 5);               // a new source, bit 5 alone
+        c[e0 + 3][10] = 90;                              // only the count
+        c[e0 + 2][20] = (byte) (0x80 | 4);               // only the select, with the same count
+        c[e0 + 2][34] = (byte) (0x80 | Columns.PLACE_RESET | 4);   // only bit 5
+        c[e0 + 1][38] = (byte) (0x80 | 5);               // a new source, only bit 5
         c[e0 + 2][38] = (byte) (0x80 | Columns.PLACE_RESET | 4);
-        c[e0 + 2][42] = (byte) (0x80 | Columns.TIMER_RESET | 4);   // bit 6 alone, the count kept
+        c[e0 + 2][42] = (byte) (0x80 | Columns.TIMER_RESET | 4);   // only bit 6, with the same count
         c[e0 + 1][50] = (byte) 0x80;                     // a stop, the volume set
         c[8][50] = (byte) (0x80 | 12);
         c[e0 + 1][60] = (byte) (0x80 | 1);               // the same source again
@@ -178,19 +188,19 @@ final class BuiltTunes {
         c[e0 + 2][80] = (byte) (start | 5);
         c[e0 + 3][80] = 100;
         c[8][80] = (byte) (0x80 | 12);
-        c[e0][repeat] = (byte) (0x80 | 8);               // the keyframe restarts it on R8
+        c[e0][repeat] = (byte) (0x80 | 8);               // the repeat row restarts it on R8
         c[e0 + 1][repeat] = (byte) (0x80 | 1);
         c[e0 + 2][repeat] = (byte) (start | 5);
         c[e0 + 3][repeat] = 100;
-        // effect 1, Timer D: the drum on R10, ending by its marker
+        // effect 1, Timer D: the drum on R10, which ends at its marker
         c[e1][5] = (byte) (0x80 | 10);
         c[e1 + 1][5] = (byte) (0x80 | 2);
         c[e1 + 2][5] = (byte) (start | 7);
         c[e1 + 3][5] = (byte) 200;
-        c[e1 + 1][repeat] = (byte) (0x80 | 2);           // the keyframe strikes it again
+        c[e1 + 1][repeat] = (byte) (0x80 | 2);           // the repeat row starts it again
         c[e1 + 2][repeat] = (byte) (start | 6);
         c[e1 + 3][repeat] = (byte) 100;
-        c[e1 + 1][95] = (byte) (0x80 | 2);               // again, running into the wrap
+        c[e1 + 1][95] = (byte) (0x80 | 2);               // again, still running at the end
         c[e1 + 2][95] = (byte) (start | 7);
         c[e1 + 3][95] = (byte) 200;
         // effect 2, Timer B: the buzzer on R13
@@ -202,19 +212,20 @@ final class BuiltTunes {
         c[e2 + 1][25] = (byte) (0x80 | 3);               // restarted with a new rate
         c[e2 + 2][25] = (byte) (start | 7);
         c[e2 + 3][25] = 60;
-        c[e2][repeat] = (byte) (0x80 | 13);              // the keyframe restarts it
+        c[e2][repeat] = (byte) (0x80 | 13);              // the repeat row restarts it
         c[e2 + 1][repeat] = (byte) (0x80 | 3);
         c[e2 + 2][repeat] = (byte) (start | 6);
         c[e2 + 3][repeat] = 80;
-        // effect 3, Timer C: the looping source on R9, beside Timer D
+        // effect 3, Timer C: the source that repeats, on R9, together with
+        // Timer D
         c[e3][repeat] = (byte) (0x80 | 9);
         c[e3 + 1][repeat] = (byte) (0x80 | 4);
         c[e3 + 2][repeat] = (byte) (start | 3);
         c[e3 + 3][repeat] = (byte) 150;
-        c[e3 + 3][50] = (byte) 120;                      // the count alone
+        c[e3 + 3][50] = (byte) 120;                      // only the count
         c[e3 + 1][100] = (byte) 0x80;                    // a stop, R9 set
         c[9][100] = (byte) (0x80 | 12);
-        c[e3 + 1][105] = (byte) 0x80;                    // a stop with no source running
+        c[e3 + 1][105] = (byte) 0x80;                    // a stop without a running source
         byte[] sid = {12, (byte) 0x80};
         byte[] drum = new byte[40];
         for (int i = 0; i < 39; i++) {
@@ -235,29 +246,28 @@ final class BuiltTunes {
     }
 
     /**
-     * The four kinds of target that write several registers (SPEC.md
-     * 2.1), one an effect, so the kit has a tune of each: a voice on
-     * Timer A, a noise on Timer D, a buzzer on Timer B and a tone on Timer
-     * C. The marker is in a different column under each kind - the
-     * coarse nibble of a voice and a tone, the noise period of a noise,
-     * the envelope shape of a buzzer - so a reader that reads the marker
-     * in column 0 alone reports the wrong rows for three of the four.
+     * A tune with each of the four kinds of targets that write several
+     * registers (SPEC.md 2.1): a voice on Timer A, a noise on Timer D, a
+     * buzzer on Timer B and a tone on Timer C. The marker is in a different
+     * column for each kind: in the coarse byte of a voice and a tone, in the
+     * noise period of a noise, and in the envelope shape of a buzzer. A
+     * reader that only looks at column 0 therefore reports wrong rows for
+     * three of the four.
      *
-     * <p>The shapes beside that: a source of several columns repeating to
-     * row 0, one repeating to a row above it, one that plays once and
-     * stops its timer at its marker, and a start over a running source of
-     * the same row count on the same kept target, which leaves the place
-     * where it is (rule 3(a)).
+     * <p>There are sources that repeat to row 0, that repeat to a later row,
+     * and that play once and stop their timer at the marker. One start has a
+     * source with the same number of rows on the same target as the running
+     * one, and leaves the place where it is (rule 3(a)).
      */
     static Tune.Written voices() {
         int frames = 96;
         int repeat = 32;
         byte[][] c = new byte[Columns.C][frames];
-        // The registers no effect runs: the mixer with all three voices
-        // heard and the noise on voice C, voice B's period, and voice C's
-        // fine byte. An effect owns R0, R1 and R8 on Timer A, R6 and R10
-        // on Timer D, R11 to R13 on Timer B and R2 and R3 on Timer C, and
-        // rule 1 has every row leave those columns unset.
+        // The registers without an effect: the mixer with all three voices
+        // and with noise on voice C, the period of voice B, and the fine byte
+        // of voice C. The effects write R0, R1 and R8 on Timer A, R6 and R10
+        // on Timer D, R11 to R13 on Timer B, and R2 and R3 on Timer C. Every
+        // row leaves those columns unset (rule 1).
         for (int f : new int[] {0, repeat}) {
             c[4][f] = (byte) 0x60;
             c[5][f] = (byte) (0x80 | 1);
@@ -269,8 +279,9 @@ final class BuiltTunes {
         int e1 = Columns.EFFECT + 4;
         int e2 = Columns.EFFECT + 8;
         int e3 = Columns.EFFECT + 12;
-        // effect 0, Timer A: setVoiceA, three registers, the marker in the
-        // coarse nibble; started again at the repeat row on the same target
+        // effect 0, Timer A: setVoiceA with three registers, and the marker
+        // in the coarse byte; it starts again in the repeat row on the same
+        // target
         c[e0][0] = (byte) (0x80 | 17);
         c[e0 + 1][0] = (byte) (0x80 | 1);
         c[e0 + 2][0] = (byte) (start | 5);
@@ -278,9 +289,9 @@ final class BuiltTunes {
         c[e0 + 1][repeat] = (byte) (0x80 | 1);
         c[e0 + 2][repeat] = (byte) (start | 5);
         c[e0 + 3][repeat] = 100;
-        c[e0 + 3][40] = 80;                              // the count alone
-        // effect 1, Timer D: setNoiseC, two registers, the marker in the
-        // noise period, which the handler writes last of the two
+        c[e0 + 3][40] = 80;                              // only the count
+        // effect 1, Timer D: setNoiseC with two registers, and the marker in
+        // the noise period, which the handler writes last
         c[e1][1] = (byte) (0x80 | 24);
         c[e1 + 1][1] = (byte) (0x80 | 2);
         c[e1 + 2][1] = (byte) (start | 6);
@@ -288,9 +299,9 @@ final class BuiltTunes {
         c[e1 + 1][repeat] = (byte) (0x80 | 2);
         c[e1 + 2][repeat] = (byte) (start | 6);
         c[e1 + 3][repeat] = (byte) 200;
-        // effect 2, Timer B: setBuzzer, three registers, the marker in the
-        // envelope shape; the source plays once, so a tick stops the timer
-        // at its last row, and R13 is outside rule 1 (1(c))
+        // effect 2, Timer B: setBuzzer with three registers, and the marker
+        // in the envelope shape; the source plays once, so a tick stops the
+        // timer at its last row, and rule 1 does not apply to R13 (1(c))
         c[e2][2] = (byte) (0x80 | 21);
         c[e2 + 1][2] = (byte) (0x80 | 3);
         c[e2 + 2][2] = (byte) (start | 7);
@@ -303,10 +314,10 @@ final class BuiltTunes {
         c[11][70] = 0;
         c[12][70] = 0;
         c[13][70] = (byte) 0x80;
-        // effect 3, Timer C: setToneB, two registers, the marker in the
-        // coarse nibble; the second start has the row count of the first on
-        // the kept target and leaves bit 5 at 0, so the place is where
-        // the ticks left it (rule 3(a))
+        // effect 3, Timer C: setToneB with two registers, and the marker in
+        // the coarse byte; the second start has the same number of rows on
+        // the same target and does not set bit 5, so the source continues at
+        // its place (rule 3(a))
         c[e3][4] = (byte) (0x80 | 15);
         c[e3 + 1][4] = (byte) (0x80 | 4);
         c[e3 + 2][4] = (byte) (start | 4);
@@ -316,9 +327,9 @@ final class BuiltTunes {
         c[e3 + 1][repeat] = (byte) (0x80 | 4);
         c[e3 + 2][repeat] = (byte) (start | 4);
         c[e3 + 3][repeat] = (byte) 150;
-        // A source of C columns: column i is the value register i of its
-        // target reads, and the marker is in bit 7 of the column the
-        // target names (SPEC.md 2.1, 3.2.1).
+        // A source of C columns. Column i has the values for register i of
+        // its target, and the marker is in bit 7 of the column that the
+        // target defines (SPEC.md 2.1, 3.2.1).
         byte[][] voice = {{0, (byte) 0x80, 0, (byte) 0x40, 0, (byte) 0xC0},
                           {1, 1, 2, 2, 3, (byte) (0x80 | 3)},
                           {15, 13, 11, 9, 7, 5}};
@@ -342,24 +353,24 @@ final class BuiltTunes {
     }
 
     /**
-     * `setEnvelope` (SPEC.md 2.1.3), the one target whose marked register
-     * reads eight bits: the column the marker is in is the envelope
-     * period's high byte, a value of 0 to 127, and the column beside it
-     * the low byte, a whole byte. A reader that reads the marker's column
-     * as a whole byte reports periods 32,768 too high from its last row.
+     * `setEnvelope` (SPEC.md 2.1.3). The marker is in the column of the high
+     * byte of the envelope period, which can therefore be 0 to 127. The
+     * column of the low byte has whole bytes. This is the only target with a
+     * marker on a register of eight bits. A reader that does not remove the
+     * marker reports a period in the last row that is 32,768 too high.
      *
-     * <p>The shapes beside that: a source of two columns repeating to a
-     * row above 0, one that plays once and stops its timer at its marker,
-     * a start that changes the source on a running timer, and the
-     * envelope shape set from column 13 while the period ticks.
+     * <p>There is a source of two columns that repeats to a row above 0, and
+     * one that plays once and stops its timer at the marker. One start
+     * changes the source on a running timer. Column 13 sets the envelope
+     * shape while the period changes in the ticks.
      */
     static Tune.Written envelope() {
         int frames = 64;
         byte[][] c = new byte[Columns.C][frames];
-        // The registers no effect runs: the mixer with voice A's tone
-        // alone and no noise, voice A's period, and its volume on the
-        // envelope. The effect owns R11 and R12, which rule 1 has every
-        // row leave unset.
+        // The registers without an effect: the mixer with only the tone of
+        // voice A, its period, and its volume on the envelope. The effect
+        // writes R11 and R12, so every row leaves those columns unset (rule
+        // 1).
         c[7][0] = (byte) (0x80 | 0x3E);
         c[0][0] = 0x60;
         c[1][0] = (byte) (0x80 | 1);
@@ -368,8 +379,8 @@ final class BuiltTunes {
         c[13][20] = (byte) (0x80 | 14);                  // the shape while it runs
         int start = 0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET;
         int e0 = Columns.EFFECT;
-        // effect 0, Timer A: setEnvelope, the period swept by a source
-        // repeating to row 2, and at row 40 a second source on the running
+        // effect 0, Timer A: setEnvelope, with a source for the period that
+        // repeats to row 2; at row 40 another source starts on the running
         // timer, which plays once and stops the timer at its marker
         c[e0][0] = (byte) (0x80 | 20);
         c[e0 + 1][0] = (byte) (0x80 | 1);
@@ -378,10 +389,10 @@ final class BuiltTunes {
         c[e0 + 1][40] = (byte) (0x80 | 2);
         c[e0 + 2][40] = (byte) (start | 7);
         c[e0 + 3][40] = (byte) 200;
-        // A source of two columns: column 0 the low byte of the period,
-        // column 1 the high byte with the marker in bit 7 (SPEC.md 2.1.3).
-        // The high byte reaches 127 in a row of the second source, one
-        // short of the marker's bit.
+        // A source of two columns: the low byte of the period, and the high
+        // byte with the marker in bit 7 (SPEC.md 2.1.3). In one row of the
+        // second source the high byte is 127, the highest value beside the
+        // marker.
         byte[][] sweep = {{0, (byte) 0x80, 0x40, (byte) 0xC0, 0x20, (byte) 0xA0},
                           {1, 1, 2, 2, 3, (byte) (0x80 | 3)}};
         byte[][] fall = {{(byte) 0xFF, (byte) 0xAA, 0x55, 0},
@@ -394,19 +405,27 @@ final class BuiltTunes {
     }
 
     /**
-     * Deferred starts, bit 3 of the control column (SPEC.md 1.9, 4.8): on
-     * Timer A a loop of four rows, then a fall that waits for the loop's
-     * last row, then a source of three rows with the place at its number
-     * modulo its R, bit 5 at 0; a deferred start a stop drops before the
-     * switch; and a deferred start on the stopped timer, which starts at
-     * its frame. On Timer C, whose control register Timer D shares, a loop
-     * and then a deferred start with both resets.
+     * Deferred starts, bit 3 of the control column (SPEC.md 1.9, 4.8). On
+     * Timer A there are:
+     *
+     * <ul>
+     * <li>a loop of four rows
+     * <li>a falling source that waits for the last row of the loop
+     * <li>a source of three rows without bit 5, which continues at the place
+     *     modulo its number of rows
+     * <li>a deferred start that a stop drops before the switch
+     * <li>a deferred start on the stopped timer, which starts in its frame
+     * </ul>
+     *
+     * <p>Timer C shares its control register with Timer D. It has a loop, and
+     * then a deferred start with both resets.
      */
     static Tune.Written deferred() {
         int frames = 48;
         byte[][] c = new byte[Columns.C][frames];
-        // the mixer with the tones of voices A and B alone, their periods;
-        // R8 and R9 are the two effects', which every row leaves unset
+        // the mixer with only the tones of voices A and B, and their periods;
+        // the two effects write R8 and R9, so every row leaves those columns
+        // unset
         c[7][0] = (byte) (0x80 | 0x3C);
         c[0][0] = 0x60;
         c[1][0] = (byte) (0x80 | 1);
@@ -456,9 +475,9 @@ final class BuiltTunes {
     }
 
     /**
-     * Sixteen volume tables: transformation n is V(16 - n), entry k =
-     * floor(k * (16 - n) / 15). Thus table 1 is V15 and table 16 is V0
-     * (YMXS, SPEC.md 3.6.5).
+     * Sixteen volume tables. Transformation n is V(16 - n), with entry k =
+     * floor(k * (16 - n) / 15), so table 1 is V15 and table 16 is V0 (YMXS,
+     * SPEC.md 3.6.5).
      */
     static List<byte[]> fade() {
         List<byte[]> fade = new java.util.ArrayList<>();
@@ -473,22 +492,24 @@ final class BuiltTunes {
     }
 
     /**
-     * Version 10 mapping fixture (SPEC.md 1.10, 3.4). Timer A fades
-     * through the volume tables, reuses the final kept mapping on
-     * another source, then restores identity. Timer C checks a remap
-     * before first start, deferred capture followed by remap, later
-     * reuse of kept, and remap with retune. Every key is below 16.
+     * A tune of version 10 with mappings (SPEC.md 1.10, 3.4), in which every
+     * key is below 16. Timer A fades through the volume tables, starts
+     * another source with the last mapping, and returns to the identity.
+     * Timer C has a remap before its first start, a deferred start followed
+     * by a remap, a later start with the kept mapping, and a remap together
+     * with a retune.
      */
     static Tune.Written mapped() {
         return mapped(new Report());
     }
 
-    /** The same, its packing reported to {@code report}. */
+    /** The same, with a report of the packing. */
     static Tune.Written mapped(Report report) {
         int frames = 48;
         byte[][] c = new byte[Columns.MAPPED][frames];
-        // the mixer with the tones of voices A and B alone, their periods;
-        // R8 and R9 are the two effects', which every row leaves unset
+        // the mixer with only the tones of voices A and B, and their periods;
+        // the two effects write R8 and R9, so every row leaves those columns
+        // unset
         c[7][0] = (byte) (0x80 | 0x3C);
         c[0][0] = 0x60;
         c[1][0] = (byte) (0x80 | 1);
@@ -506,13 +527,13 @@ final class BuiltTunes {
         c[e0 + 3][0] = (byte) 200;
         c[m0][0] = (byte) (0x80 | 1);                    // through V15
         for (int r = 1; r < 16; r++) {
-            c[m0][r] = (byte) (0x80 | (r + 1));          // a remap a row, to V0
+            c[m0][r] = (byte) (0x80 | (r + 1));          // a remap in each row, to V0
         }
         c[e0 + 1][20] = (byte) (0x80 | 2);               // the mapping kept, V0
         c[e0 + 2][20] = (byte) (start | 4);
         c[e0 + 3][20] = 100;
         c[m0][36] = (byte) 0x80;                         // back to the identity
-        c[m3][0] = (byte) (0x80 | 3);                    // a remap on the idle timer
+        c[m3][0] = (byte) (0x80 | 3);                    // a remap on the stopped timer
         c[e3][2] = (byte) (0x80 | 9);                    // setR9 on Timer C, through 3
         c[e3 + 1][2] = (byte) (0x80 | 1);
         c[e3 + 2][2] = (byte) (start | 7);
@@ -521,7 +542,7 @@ final class BuiltTunes {
         c[e3 + 2][6] = (byte) (defer | Columns.PLACE_RESET | 7);
         c[e3 + 3][6] = (byte) 120;
         c[m3][6] = (byte) (0x80 | 1);
-        c[m3][7] = (byte) (0x80 | 2);                    // a remap while it is pending
+        c[m3][7] = (byte) (0x80 | 2);                    // a remap before it starts
         c[e3 + 1][12] = (byte) (0x80 | 1);               // the mapping kept, 2
         c[e3 + 2][12] = (byte) (start | 7);
         c[e3 + 3][12] = (byte) 180;
@@ -544,31 +565,29 @@ final class BuiltTunes {
     }
 
     /**
-     * The six targets whose register reads every bit of its byte (SPEC.md
-     * 2.1.2), each running a counted source, so the kit has a tune of
-     * each: `setR0` and `setR4` on Timer A, `setR7` on Timer D,
-     * `setR11` on Timer B, and `setR12` and `setR2` on Timer C. Rows with
-     * bit 7 set are in every one of the six sources, where a source the
-     * marker ends reads that bit as its end (3.2.1), and bit 31 of each of
-     * their index entries is 1, where bits 30 to 0 are the offset
+     * A tune with each of the six targets whose register uses all bits of its
+     * byte (SPEC.md 2.1.2), and which therefore run a counted source: `setR0`
+     * and `setR4` on Timer A, `setR7` on Timer D, `setR11` on Timer B, and
+     * `setR12` and `setR2` on Timer C. Each of the six sources has rows with
+     * bit 7 set, which would be the end of a source with a marker (3.2.1).
+     * Bit 31 of their index entries is 1, and bits 30 to 0 are the offset
      * (3.1.1).
      *
-     * <p>The shapes beside that: a square on R8 in the same file, which
-     * the marker ends, so a player reads the end of a source from its
-     * index entry rather than from the version word; a counted source of
-     * one row, one that plays once and stops its timer at its count, one
-     * repeating to a row above 0; a target set while an effect runs and
-     * read at the next start; and a row that sets R12 as it stops the
-     * effect running on it (rule 1(a)).
+     * <p>The same file also has a square on R8 with a marker, so a player
+     * must use the index entry to know how a source ends, and not the
+     * version. There is a counted source of one row, one that plays once and
+     * stops its timer after its last row, and one that repeats to a row above
+     * 0. A target is set while an effect runs, and used by the next start.
+     * One row sets R12 and stops the effect that writes it (rule 1(a)).
      */
     static Tune.Written counted() {
         int frames = 64;
         int repeat = 48;
         byte[][] c = new byte[Columns.C][frames];
-        // The registers no effect runs at row 0: the mixer, which effect 1
-        // runs on from row 2, the three volumes, R8 until effect 1 runs on
-        // it at row 20, the three coarse bytes beside the fine bytes the
-        // counted sources sweep, and the envelope shape.
+        // The registers that no effect writes at row 0: the mixer, on which
+        // effect 1 runs from row 2, the three volumes, of which effect 1 uses
+        // R8 from row 20, the three coarse bytes beside the fine bytes in the
+        // counted sources, and the envelope shape.
         c[7][0] = (byte) (0x80 | 0x38);
         c[8][0] = (byte) (0x80 | 12);
         c[9][0] = (byte) (0x80 | 12);
@@ -584,21 +603,21 @@ final class BuiltTunes {
         int e1 = Columns.EFFECT + 4;
         int e2 = Columns.EFFECT + 8;
         int e3 = Columns.EFFECT + 12;
-        // effect 0, Timer A: setR0, the tone A fine byte swept by a source
-        // repeating to its row 2; at row 40 the target setR4, read at the
-        // start two rows later on the running timer
+        // effect 0, Timer A: setR0, with a source for the fine byte of tone A
+        // that repeats to its row 2; row 40 sets the target setR4, which the
+        // start two rows later uses on the running timer
         c[e0][0] = (byte) (0x80 | 0);
         c[e0 + 1][0] = (byte) (0x80 | 1);
         c[e0 + 2][0] = (byte) (start | 5);
         c[e0 + 3][0] = 100;
-        c[e0 + 3][24] = 80;                              // the count alone
+        c[e0 + 3][24] = 80;                              // only the count
         c[e0][40] = (byte) (0x80 | 4);                   // the target, for the next start
         c[e0 + 1][42] = (byte) (0x80 | 4);
         c[e0 + 2][42] = (byte) (0x80 | Columns.PLACE_RESET | 5);
-        // effect 1, Timer D: setR7, the mixer, a source of three rows that
-        // plays once, so the tick that reads row 2 stops the timer; at row
-        // 20 the target setR8 and a square the marker ends; at row 56 a
-        // counted source of one row on setR7, which stops the timer again
+        // effect 1, Timer D: setR7, the mixer, with a source of three rows
+        // that plays once, so the tick that reads row 2 stops the timer; at
+        // row 20 the target setR8 with a square that has a marker; at row 56
+        // a counted source of one row on setR7, which stops the timer again
         c[e1][2] = (byte) (0x80 | 7);
         c[e1 + 1][2] = (byte) (0x80 | 2);
         c[e1 + 2][2] = (byte) (start | 6);
@@ -611,15 +630,15 @@ final class BuiltTunes {
         c[e1 + 1][56] = (byte) (0x80 | 8);
         c[e1 + 2][56] = (byte) (start | 7);
         c[e1 + 3][56] = (byte) 220;
-        // effect 2, Timer B: setR11, the envelope period's low byte,
-        // repeating to its row 1 under the shape R13 sets
+        // effect 2, Timer B: setR11, the low byte of the envelope period,
+        // which repeats to its row 1, with the shape in R13
         c[e2][4] = (byte) (0x80 | 11);
         c[e2 + 1][4] = (byte) (0x80 | 3);
         c[e2 + 2][4] = (byte) (start | 7);
         c[e2 + 3][4] = (byte) 250;
-        // effect 3, Timer C: setR12, the envelope period's high byte,
-        // stopped at row 30 by a row that sets R12 with it (1(a)), then
-        // setR2, the tone B fine byte, from row 32
+        // effect 3, Timer C: setR12, the high byte of the envelope period,
+        // until row 30 stops it and sets R12 (1(a)); then setR2, the fine
+        // byte of tone B, from row 32
         c[e3][6] = (byte) (0x80 | 12);
         c[e3 + 1][6] = (byte) (0x80 | 6);
         c[e3 + 2][6] = (byte) (start | 4);
@@ -630,8 +649,9 @@ final class BuiltTunes {
         c[e3 + 1][32] = (byte) (0x80 | 7);
         c[e3 + 2][32] = (byte) (start | 3);
         c[e3 + 3][32] = (byte) 120;
-        // The repeat row starts every effect on the target it names, so the
-        // first start at or after it sets the target column (rule 2(c)).
+        // The repeat row starts every effect on its target. The first start
+        // in or after that row must therefore set the target column (rule
+        // 2(c)).
         c[e0][repeat] = (byte) (0x80 | 0);
         c[e0 + 1][repeat] = (byte) (0x80 | 1);
         c[e0 + 2][repeat] = (byte) (start | 5);
@@ -648,9 +668,9 @@ final class BuiltTunes {
         c[e3 + 1][repeat] = (byte) (0x80 | 7);
         c[e3 + 2][repeat] = (byte) (start | 3);
         c[e3 + 3][repeat] = (byte) 120;
-        // Every row of a counted source is a whole byte, bit 7 the value's
-        // (SPEC.md 3.1.6). The mixer's rows write bits 7 and 6 as 1, the
-        // two port directions a player writes for a row (1.4.2).
+        // Every row of a counted source is a whole byte, and bit 7 is part of
+        // the value (SPEC.md 3.1.6). The rows for the mixer have bits 7 and 6
+        // set, which are the directions of the two ports (1.4.2).
         byte[] tone = {0x40, (byte) 0x80, (byte) 0xC0, (byte) 0xFF, 0x20, (byte) 0x90};
         byte[] mixer = {(byte) 0xF8, (byte) 0xC7, (byte) 0xFE};
         byte[] fine = {0, 0x33, (byte) 0x80, (byte) 0xCC, (byte) 0xFF, 0x11};
@@ -672,31 +692,31 @@ final class BuiltTunes {
         return Tune.write(columns, sources, 50, YmToYmxr.UNIT, RING, new Report());
     }
 
-    /** A counted source of one column: the rows and the row it repeats to,
-     *  R where it plays once (SPEC.md 3.1.6). */
+    /** A counted source of one column: its rows and its repeat row, which is
+     *  R if it plays once (SPEC.md 3.1.6). */
     private static Sources.Source source(byte[] rows, int repeat) {
         return new Sources.Source(Effects.SID, 0, new byte[][] {rows}, repeat, true);
     }
 
     /**
-     * `setEnvelope` with a counted source (SPEC.md 2.1.3), so the kit has
-     * a tune of it: both registers of that target read every bit of
-     * their byte, so the rows of a source on it are whole bytes and a tick
-     * counts them. The high byte reaches 255, an envelope period of 65,323
-     * and a cycle of 8.36 seconds, which a marked source could not write:
-     * bit 7 of its column would be the marker.
+     * `setEnvelope` with a counted source (SPEC.md 2.1.3). Both registers use
+     * all bits of their byte, so the rows are whole bytes, and a tick counts
+     * them. The high byte can be up to 255, for an envelope period of 65,323
+     * and a cycle of 8.36 seconds. A source with a marker cannot have this
+     * value, because bit 7 is its marker.
      *
-     * <p>The shapes beside that: a counted source of two columns repeating
-     * to a row above 0, one that plays once and stops its timer at its
-     * count, a start that changes the source on a running timer, and the
-     * envelope shape set from column 13 while the period ticks.
+     * <p>There is a counted source of two columns that repeats to a row above
+     * 0, and one that plays once and stops its timer after its last row. One
+     * start changes the source on a running timer. Column 13 sets the
+     * envelope shape while the period changes in the ticks.
      */
     static Tune.Written envelopeCounted() {
         int frames = 64;
         byte[][] c = new byte[Columns.C][frames];
-        // The registers no effect runs: the mixer with voice A's tone
-        // alone, voice A's period, and its volume on the envelope. The
-        // effect owns R11 and R12, which rule 1 has every row leave unset.
+        // The registers without an effect: the mixer with only the tone of
+        // voice A, its period, and its volume on the envelope. The effect
+        // writes R11 and R12, so every row leaves those columns unset (rule
+        // 1).
         c[7][0] = (byte) (0x80 | 0x3E);
         c[0][0] = 0x60;
         c[1][0] = (byte) (0x80 | 1);
@@ -705,9 +725,9 @@ final class BuiltTunes {
         c[13][20] = (byte) (0x80 | 14);                  // the shape while it runs
         int start = 0x80 | Columns.TIMER_RESET | Columns.PLACE_RESET;
         int e0 = Columns.EFFECT;
-        // effect 0, Timer A: setEnvelope, the period swept by a source
-        // repeating to row 2, and at row 40 a second source on the running
-        // timer, which plays once and stops the timer at its count
+        // effect 0, Timer A: setEnvelope, with a source for the period that
+        // repeats to row 2; at row 40 another source starts on the running
+        // timer, which plays once and stops the timer after its last row
         c[e0][0] = (byte) (0x80 | 20);
         c[e0 + 1][0] = (byte) (0x80 | 1);
         c[e0 + 2][0] = (byte) (start | 5);
@@ -715,10 +735,10 @@ final class BuiltTunes {
         c[e0 + 1][40] = (byte) (0x80 | 2);
         c[e0 + 2][40] = (byte) (start | 7);
         c[e0 + 3][40] = (byte) 200;
-        // A counted source of two columns: column 0 the low byte of the
-        // period and column 1 the high byte, both whole (SPEC.md 3.1.6).
-        // The high byte runs past 127 in both, which is where a marked
-        // source of this target stops.
+        // A counted source of two columns: the low and the high byte of the
+        // period, both whole bytes (SPEC.md 3.1.6). In both sources the high
+        // byte is above 127 in some rows, which a source with a marker cannot
+        // have.
         byte[][] sweep = {{0, (byte) 0x80, 0x40, (byte) 0xC0, 0x20, (byte) 0xA0},
                           {1, 60, (byte) 130, (byte) 200, (byte) 255, (byte) 180}};
         byte[][] fall = {{(byte) 0xFF, (byte) 0xAA, 0x55, (byte) 0xEB},
@@ -730,7 +750,7 @@ final class BuiltTunes {
         return Tune.write(columns, sources, 50, YmToYmxr.UNIT, RING, new Report());
     }
 
-    /** Three tones and no noise, the same under both tunes' effects. */
+    /** Three tones without noise, for the effects of both tunes. */
     private static byte[][] bed(int frames) {
         byte[][] v = new byte[16][frames];
         for (int f = 0; f < frames; f++) {

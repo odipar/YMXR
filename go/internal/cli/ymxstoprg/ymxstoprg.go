@@ -22,7 +22,7 @@ func Main() {
 	Run(nil)
 }
 
-// invocation is the tool, the files named and the flags.
+// invocation returns the tool, the files and the flags of the call.
 func invocation() (*tool.Tool, []string, []string) {
 	help.Of("ymxs-to-prg", os.Args[1:])
 	t, args := tool.Of("ymxs-to-prg", os.Args[1:], append(append([]string(nil),
@@ -33,7 +33,8 @@ func invocation() (*tool.Tool, []string, []string) {
 	return t, files, args
 }
 
-// Run writes the program with the supplied plain packer, or the default.
+// Run writes the program. plain is the packer for the columns without copies,
+// or nil for the default.
 func Run(plain dtx.Packer) {
 	t, files, args := invocation()
 	rows := flags.RowsOf(t, args, 0)
@@ -66,9 +67,9 @@ func Run(plain dtx.Packer) {
 	}
 }
 
-// notesOf is the note of each tune: its comments, or the -note at its place
-// where the flags set one, an empty one included. sndh.Details reports more
-// notes than tunes.
+// notesOf returns the note of each tune: the -note at its place, which can be
+// empty, or else the comments of the tune. sndh.Details reports an error if
+// there are more notes than tunes.
 func notesOf(multi ymxs.Multi, flagged []string) []string {
 	notes := append([]string(nil), flagged...)
 	for i := len(notes); i < len(multi.Tunes); i++ {
@@ -77,8 +78,8 @@ func notesOf(multi ymxs.Multi, flagged []string) []string {
 	return notes
 }
 
-// credits is the author, the composer and the writer of each tune, those -c
-// and -w name over the composer and the writer.
+// credits returns the author, the composer and the writer of each tune. -c
+// and -w replace the composer and the writer.
 func credits(multi ymxs.Multi, args []string) []sndh.Credits {
 	composer, writer := "", ""
 	for _, flag := range args {
@@ -104,9 +105,8 @@ func credits(multi ymxs.Multi, args []string) []sndh.Credits {
 	return all
 }
 
-// Plan visits the jobs for the plain packer of the same command. Under
-// -dtx4 to -dtx6 the plain packer is not called, so the plan is empty and
-// the command runs alone.
+// Plan visits the columns that the plain packer of this call will pack. DTX4
+// to DTX6 do not use that packer, so there are none then.
 func Plan(visit func([]byte, int, int, int) error) error {
 	t, files, args := invocation()
 	flags.RowsOf(t, args, 0)

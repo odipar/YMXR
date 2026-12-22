@@ -10,31 +10,34 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// A TOS program around an SNDH file (doc/BINARIES.md 4): the PRG header,
-// the stub with its descriptor patched, the SNDH file, and the relocation
-// table, one zero long.
+// A TOS program made from an SNDH file (doc/BINARIES.md 4). It has the PRG
+// header, the stub with its descriptor filled in, the SNDH file, and an empty
+// relocation table, which is one long of 0.
 //
-// The stub's descriptor, from the stub's first byte:
+// This is the descriptor of the stub, with offsets from the first byte of the
+// stub. The fields from 10 on are written here:
 //
 //	offset  bytes  what it is
 //	0       4      bra.w to the program
 //	4       4      YMXT
-//	8       2      the descriptor's version, 6, or 5 for a mixed-rate file
-//	10      2      the subtunes, patched here from the '##' tag
-//	12      2      flags, patched here
-//	14      2      the rate, rows a second, patched here from the clock tag
-//	16      4      the rows to play, patched here; 0 plays on until a key stops it
-//	20      4      the core's offset from the SNDH file's first byte, patched here
-//	24      2      the frame timer's prescaler, 1 to 7, patched here
-//	26      2      the timer's count, 1 to 255 or 0 for 256, patched here
-//	28      2      the timer's rate, the ticks a row is counted against
-//	30      4      the ring's bytes where flag bit 3 is set, patched here
-//	34      4      the frame's length from the frame timer in MFP cycles
-//	               where flag bit 3 is set, patched here
+//	8       2      the version of the descriptor: 6, or 5 for a file with
+//	               mixed rates
+//	10      2      the number of subtunes, from the '##' tag
+//	12      2      flags, below
+//	14      2      the rate in rows a second, from the clock tag
+//	16      4      the number of rows to play, or 0 to play until a key is
+//	               pressed
+//	20      4      the offset of the core in the SNDH file
+//	24      2      the prescaler of the frame timer, 1 to 7
+//	26      2      the count of the frame timer, 1 to 255, or 0 for 256
+//	28      2      the ticks a second of the frame timer
+//	30      4      with flag bit 3: the size of the ring
+//	34      4      with flag bit 3: the length of a frame of the frame
+//	               timer, in MFP cycles
 //
-// Where flag bit 3 is set, the program's data begins with a word a subtune,
-// its G (BINARIES.md 4.11), and where flag bit 6 is set, it ends with the
-// details of each subtune (details.go).
+// After the SNDH file come the data of the program. With flag bit 3 they
+// begin with a word for each subtune, its G (BINARIES.md 4.11), and with flag
+// bit 6 they end with the details of each subtune (details.go).
 
 var stubMagic = []byte{'Y', 'M', 'X', 'T'}
 
@@ -56,38 +59,40 @@ const (
 	stubLength       = 38
 )
 
-// Timer is the timer the stub arms for a rate (BINARIES.md 4.10): the
-// prescaler, 1 to 7; the count, 1 to 256; and the ticks a second, a
-// multiple of the rate, which a row is counted against.
+// Timer is a setting of the frame timer for a rate (BINARIES.md 4.10): the
+// prescaler, 1 to 7, the count, 1 to 256, and the ticks a second, which is a
+// multiple of the rate. The program counts these ticks to know when a row is
+// due.
 type Timer struct {
 	Prescaler int
 	Count     int
 	Ticks     int
 }
 
-// MfpClock is the MFP's clock, and divisors are the seven the nibbles
-// select (SPEC.md 1.9.2).
+// MfpClock is the clock of the MFP, and divisors has the division of that
+// clock for each prescaler (SPEC.md 1.9.2).
 const MfpClock = 2457600
 
 var divisors = [8]int{0, 4, 10, 16, 50, 64, 100, 200}
 
-// mostTicks is the ticks a second the timer is armed at, at most: twice
-// the operating system's clock.
+// mostTicks is the highest number of ticks a second for the frame timer,
+// twice that of the clock of the operating system.
 const mostTicks = 400
 
-// OSClock is the operating system's clock, 2,457,600 / 64 / 192: the
-// callbacks of a set of mixed rates where the MFP counts no common
-// multiple.
+// OSClock is the clock of the operating system, 2,457,600 / 64 / 192. It is
+// used for a set with mixed rates if the MFP cannot make a common multiple of
+// these.
 var OSClock = Timer{Prescaler: 5, Count: 192, Ticks: 200}
 
-// TimerFor is the timer for a rate: of the multiples of the rate up to
-// mostTicks, or of the rate alone where it is above that, the prescaler and
-// the count whose ticks a row are nearest 2,457,600 over the rate. A row
-// lands every few ticks, the same number each time. Among equals the lowest
-// multiple is first, then the lowest prescaler, then the lower count. A
-// tune at 50 Hz is 150 ticks a second and a row every third, one at 60 Hz
-// is 240 and a row every fourth; at 88 Hz, which the MFP counts no multiple
-// of, a row is two ticks of 64 times 218 cycles, 88.07 rows a second.
+// TimerFor returns the setting for a rate that is nearest to it. It tries the
+// multiples of the rate up to mostTicks, or only the rate itself if that is
+// higher. Of two settings that are equally near it uses the lower multiple,
+// then the lower prescaler, and then the lower count.
+//
+// At 50 Hz the result is 150 ticks a second with a row at every third tick,
+// and at 60 Hz it is 240 with a row at every fourth. The MFP cannot make a
+// multiple of 88 Hz. There a row is two ticks of 64 times 218 cycles, which
+// is 88.07 rows a second.
 func TimerFor(rate int) Timer {
 	best, off := OSClock, -1
 	for k := 1; k == 1 || k*rate <= mostTicks; k++ {
@@ -108,37 +113,38 @@ func TimerFor(rate int) Timer {
 	return best
 }
 
-// exact is whether the MFP counts the ticks of a timer exactly.
+// exact reports whether the MFP can make this number of ticks exactly.
 func exact(timer Timer) bool {
 	return divisors[timer.Prescaler]*timer.Count*timer.Ticks == MfpClock
 }
 
-// FrameLength is the MFP cycles of a frame of a timer at a rate: the
-// prescaler's divisor, the count and the ticks a row.
+// FrameLength returns the length of a frame in MFP cycles, for this timer and
+// rate.
 func FrameLength(timer Timer, rate int) int {
 	return divisors[timer.Prescaler] * timer.Count * (timer.Ticks / rate)
 }
 
-// FlagVBL is flag bit 1: play from the VBL alone. On another display than
-// colour at 50 Hz the program prints the display it needs and ends. Set
-// where the VBL is asked for, where the clock tag names the VBL and Timer C
-// is free, and where the set claims Timers C and D; the set plays at 50 Hz.
+// FlagVBL is flag bit 1: play only from the VBL. The tunes have 50 Hz. On a
+// display other than colour at 50 Hz, the program prints which display it
+// needs, and ends. The bit is set if the caller selects the VBL, if the clock
+// tag is that of the VBL and Timer C is free, and if the set uses both Timers
+// C and D.
 const FlagVBL = 2
 
-// FlagPAL is flag bit 2: play from the VBL on a colour display at 50 Hz
-// and from the frame timer on another, read as the stub starts a subtune.
-// Set where -pal is passed or the set claims Timer C, and FlagVBL is clear;
-// the set plays at 50 Hz.
+// FlagPAL is flag bit 2: play from the VBL on a colour display at 50 Hz, and
+// from the frame timer on any other. The tunes have 50 Hz, and the program
+// looks at the display when it starts a subtune. The bit is set with -pal, or
+// if the set uses Timer C, but not together with bit 1.
 const FlagPAL = 4
 
-// FlagTimerD is flag bit 4: the frame timer is Timer D, and Timer C where it
-// is clear. Set where the set claims Timer C. Timer D ranks below every
-// timer of the MFP, so a row comes after a tick of an effect; from Timer A
-// or B it can come inside one of Timer C, whose in-service bit play clears
-// (BINARIES.md 4.3).
+// FlagTimerD is flag bit 4: the frame timer is Timer D and not Timer C,
+// because the set uses Timer C. Timer D has the lowest priority of all timers
+// of the MFP, so a row never interrupts a tick of an effect. A row on Timer A
+// or B could interrupt one of Timer C, and play clears the in-service bit of
+// that timer (BINARIES.md 4.3).
 const FlagTimerD = 16
 
-// TimerOf is the letter of the frame timer of a flags word.
+// TimerOf returns the letter of the frame timer for these flags.
 func TimerOf(flags int) string {
 	if flags&FlagTimerD != 0 {
 		return "D"
@@ -146,64 +152,63 @@ func TimerOf(flags int) string {
 	return "C"
 }
 
-// Free is whether the FLAG letters leave the program a timer for its rows:
-// Timer C or Timer D.
+// Free reports whether the set leaves Timer C or Timer D free for the rows.
+// flag has the letters of the FLAG tag.
 func Free(flag string) bool {
 	return !strings.Contains(flag, "c") || !strings.Contains(flag, "d")
 }
 
-// FlagFill is flag bit 3: the program's key loop fills a ring through
-// the advance of a buffered core (BINARIES.md 2.12, 4.11), of the bytes at
-// StubRingAt. Set on a file of a buffered core.
+// FlagFill is flag bit 3, for a buffered core: while the program waits for a
+// key, it calls advance to fill the ring (BINARIES.md 2.12, 4.11). StubRingAt
+// has the size of the ring.
 const FlagFill = 8
 
-// FlagBands is flag bit 5: the program paints the background red for the
-// play call and yellow after it for the lines of the row's bar column
-// (SPEC.md 1.13), counted by the HBL, and 0 lines for a subtune without the
-// column. Set under -perf, with FlagVBL; every subtune plays at 50 Hz.
+// FlagBands is flag bit 5, for -perf: the program shows the load of the
+// processor in the background colour. It is red during play, and then yellow
+// for as many lines as the bar column of the row has (SPEC.md 1.13). The HBL
+// counts these lines. A subtune without that column does not have a yellow
+// part. The bit is only used together with that for the VBL, and all subtunes
+// must have 50 Hz.
 const FlagBands = 32
 
-// BarShift is, under FlagBands on a buffered core, the power of 2 of the
-// ring's bytes the BSS has a byte for after the ring: the bar value of the
-// frame of the slot at that offset. A slot is 42 bytes or more, so each
-// slot has a separate byte.
+// BarShift is for FlagBands with a buffered core. After the ring there is a
+// table with the bar value of each slot. A slot at offset n has the byte n >>
+// BarShift. Since a slot has at least 42 bytes, two slots never have the same
+// byte.
 const BarShift = 5
 
-// Bands is the flag of the two bands, FlagBands.
+// Bands is the flag for the colours of FlagBands.
 var Bands = []string{"-perf"}
 
-// FillFrames is the frames ahead where -fill names none, and on a file of
-// a buffered core without -fill: the ring of the rig's checks (#473,
-// decision 5). MostRing is the most bytes of a ring the core divides into
-// slots, since its indices are words.
+// FillFrames is the number of frames ahead for -fill without a number, and
+// for a buffered core without -fill. The rig tests with the same ring (#473,
+// decision 5). MostRing is the largest ring that the core can use, because
+// its indexes are words.
 const (
 	FillFrames = 4
 	MostRing   = 32766
 )
 
-// PrgDataAt is where the PRG header records the data's bytes, a word a
-// subtune.
+// PrgDataAt is the offset of the size of the data in the PRG header.
 const PrgDataAt = 6
 
-// VBLFrame is a PAL VBL in MFP cycles, as a report lists it.
+// VBLFrame is the time between two VBLs of a PAL display, as a report shows
+// it.
 const VBLFrame = "49,100.24 MFP cycles"
 
-// PrgBssAt is where the PRG header records the BSS's bytes, which the
-// program stub's ring is, two bytes more so that it begins on an even
-// address.
+// PrgBssAt is the offset of the size of the BSS in the PRG header. The BSS is
+// for the ring, with two bytes more so that it can begin at an even address.
 const PrgBssAt = 10
 
-// Filled is the program around file with its key loop filling a ring
-// through the advance of the file's buffered core (BINARIES.md 4.11): of
-// ring bytes, or where ring is -N, N frames ahead, N + 1 slots of the
-// largest S of the subtunes (#473, decision 29; LargestSlot), and where
-// ring is 0, FillFrames frames ahead at that slot.
-// The program's data is a word a subtune, its G (#473, decision 12), and
-// on a stub of one rate the frame's length at 34 is the MFP cycles of the
-// frame timer's. On a core without the ring and
-// ring 0 it is the program as it is. It is an error where ring is not 0
-// and the core under the file is not buffered, or the ring is under two
-// slots or over MostRing bytes.
+// Filled returns the program with a ring for its buffered core, which it
+// fills while it waits for a key (BINARIES.md 4.11). ring is the size in
+// bytes, or -N for N frames ahead, or 0 for FillFrames frames ahead. For N
+// frames the ring has N + 1 slots of the largest size that a subtune needs
+// (#473, decision 29). The data of the program get the value of G for each
+// subtune (#473, decision 12), and the descriptor gets the length of a frame
+// of the frame timer, unless the rates are mixed. A program without a
+// buffered core is returned as it is if ring is 0, and is otherwise an error,
+// and so is a ring of less than two slots or one that is too large.
 func Filled(prg, file []byte, ring int) ([]byte, error) {
 	core := len(prg) - 4 - len(file) + ymxr.GetLong(prg, Header+stubCoreAt)
 	flags := ymxr.GetWord(prg, core+CoreFlagsAt)
@@ -257,26 +262,24 @@ func Filled(prg, file []byte, ring int) ([]byte, error) {
 	return out, nil
 }
 
-// StubCoreAt and StubTicksAt are where the stub's descriptor records the
-// core's offset from the SNDH file's first byte, and the timer's rate,
-// the ticks a row is counted against.
+// The offsets in the descriptor of the stub of the offset of the core, and of
+// the ticks a second of the frame timer.
 const (
 	StubCoreAt  = stubCoreAt
 	StubTicksAt = stubTicksAt
 )
 
-// The PRG header's bytes, and its magic.
+// The size of the PRG header, and its first word.
 const (
 	Header   = 28
 	PrgMagic = 0x601A
 )
 
-// tagsAt is where the tag block begins in an SNDH file, past the entry
-// triple: its SNDH, then the tags.
+// tagsAt is the offset of the tags in an SNDH file, after the three entries.
 const tagsAt = 12
 
-// Tagged is the tag block read out: the subtunes, the clock tag and its
-// rate, the FLAG letters and where the block ends.
+// Tagged has what the tags of a file contain: the number of subtunes, the
+// clock and its rate, the letters of FLAG, and the offset of their end.
 type Tagged struct {
 	Subtunes int
 	Clock    string
@@ -288,30 +291,29 @@ type Tagged struct {
 	Converter string
 }
 
-// Program is the program around an SNDH file, playing that many rows, or
-// playing on where rows is 0, from the clock the file names. A clock
-// asked for is over that one, at the file's rate.
+// Program returns the program for an SNDH file. rows is the number of rows to
+// play, or 0 to play until a key is pressed. The clock is that of the file,
+// unless the caller selects one.
 func Program(sndh []byte, rows int64, asked Asked) ([]byte, error) {
 	return ProgramWith(nil, sndh, rows, asked)
 }
 
-// ProgramPAL is the same, with pal the clock left to the display: the VBL
-// on a colour display at 50 Hz, and on another a timer the set leaves free
-// (BINARIES.md 4.3). With pal set, a subtune at a rate other than 50 Hz is
-// an error.
+// ProgramPAL does the same. With pal the display decides the clock: the VBL
+// on a colour display at 50 Hz, and otherwise a timer that the set does not
+// use (BINARIES.md 4.3). A subtune with a rate other than 50 Hz is then an
+// error.
 func ProgramPAL(sndh []byte, rows int64, asked Asked, pal bool) ([]byte, error) {
 	return program(nil, sndh, rows, asked, pal, false)
 }
 
-// ProgramBands is the same as ProgramPAL, with bands the red band of each
-// play call and the yellow bar of the cycles of its ticks painted
-// (FlagBands). With bands set, a subtune at a rate other than 50 Hz, or a
-// clock other than the VBL asked for, is an error.
+// ProgramBands does the same as ProgramPAL. With bands the program shows the
+// load of the processor in colours (FlagBands). A subtune with a rate other
+// than 50 Hz, or a clock other than the VBL, is then an error.
 func ProgramBands(sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byte, error) {
 	return program(nil, sndh, rows, asked, pal, bands)
 }
 
-// ProgramWith is the same as Program, from the stub named.
+// ProgramWith does the same as Program with this stub.
 func ProgramWith(stub, sndh []byte, rows int64, asked Asked) ([]byte, error) {
 	return program(stub, sndh, rows, asked, false, false)
 }
@@ -406,10 +408,9 @@ func program(stub, sndh []byte, rows int64, asked Asked, pal, bands bool) ([]byt
 	return prg, nil
 }
 
-// clockFlags is the clock's bits of the flags word (BINARIES.md 4.3): the
-// VBL alone, the VBL or the free timer as the display is, or the free
-// timer. A set at another rate than 50 Hz plays from the timer on every
-// display.
+// clockFlags returns the flags for the clock (BINARIES.md 4.3): only the VBL,
+// the VBL or a timer depending on the display, or only a timer. A set with a
+// rate other than 50 Hz always uses a timer.
 func clockFlags(tags Tagged, asked Asked, pal bool) int {
 	timer := 0
 	if strings.ContainsRune(tags.Flag, 'c') {
@@ -428,7 +429,7 @@ func clockFlags(tags Tagged, asked Asked, pal bool) int {
 	return 0
 }
 
-// CheckStub reads the stub's descriptor against what this patches.
+// CheckStub checks the descriptor of a stub.
 func CheckStub(stub []byte) error {
 	if len(stub) < stubLength ||
 		!bytes.Equal(stubMagic, stub[stubMagicAt:stubMagicAt+4]) {
@@ -446,14 +447,18 @@ func CheckStub(stub []byte) error {
 	return nil
 }
 
-// ReadTags walks the tag block from its first tag to HDNS. A zero byte
-// where a tag name would begin is a pad, one byte. '##' is four bytes, its
-// two digits the subtunes; the clock tag, 'TC' or '!V', and each text tag,
-// TITL, COMM, CONV and FLAG, run to their zero byte and one past; FRMS is
-// 4 + 4 bytes a subtune, TIME 4 + 2 bytes a subtune, and '!#SN' 4 + 2
-// bytes a subtune, then a name a subtune, each to its zero byte and one
-// past. The subtunes, the rate and the FLAG letters come from those tags
-// alone, so a title or a composer that reads like a tag patches no field.
+// ReadTags reads the tags of an SNDH file, from the first to HDNS. It goes
+// from tag to tag, and does not search for their names. A title that looks
+// like a tag is therefore not mistaken for one. The size of a tag follows
+// from its name:
+//
+//   - '##' is four bytes, with the number of subtunes in two digits.
+//   - A text, TITL, COMM, CONV, FLAG or the clock, 'TC' or '!V', ends with a
+//     zero byte.
+//   - FRMS has a long for each subtune, and TIME a word.
+//   - '!#SN' has a word for each subtune, and then the names, each with a zero
+//     byte at its end.
+//   - A zero byte before a tag is padding.
 func ReadTags(sndh []byte) (Tagged, error) {
 	if len(sndh) < tagsAt+4 || string(sndh[tagsAt:tagsAt+4]) != "SNDH" {
 		return Tagged{}, fmt.Errorf("not an SNDH file: no SNDH at %d", tagsAt)
@@ -555,7 +560,7 @@ func ReadTags(sndh []byte) (Tagged, error) {
 		End: at, Composer: composer, Converter: converter}, nil
 }
 
-// zero is where the next zero byte from there is.
+// zero returns the offset of the next zero byte.
 func zero(sndh []byte, from int) (int, error) {
 	for at := from; at < len(sndh); at++ {
 		if sndh[at] == 0 {
@@ -565,8 +570,8 @@ func zero(sndh []byte, from int) (int, error) {
 	return 0, noEnd()
 }
 
-// sized is the subtunes a tag sized by '##' runs over: '##' is before
-// it.
+// sized returns the number of subtunes for a tag whose size depends on it,
+// and an error if '##' did not come before that tag.
 func sized(subtunes int, name string, at int) (int, error) {
 	if subtunes < 0 {
 		return 0, fmt.Errorf("the SNDH file's %s tag at %d comes before the '##' count"+
@@ -581,7 +586,7 @@ func noEnd() error {
 	return errNoEnd
 }
 
-// latin is the text of a tag's bytes, a character a byte.
+// latin returns the text of these bytes, with one character for each.
 func latin(bytes []byte) string {
 	text := make([]rune, len(bytes))
 	for i, b := range bytes {
@@ -590,9 +595,10 @@ func latin(bytes []byte) string {
 	return string(text)
 }
 
-// Core is where the core begins: its YMXS, past the tags, less the magic's
-// offset. The first entry must reach the core or the mixed-rate clock
-// immediately before it. The core's descriptor fits in the file.
+// Core returns the offset of the core, which it finds by its YMXS after the
+// tags. The first entry of the file must branch to the core, or to the clock
+// for mixed rates directly before it, and the descriptor of the core must be
+// inside the file.
 func Core(sndh []byte, from int) (int, error) {
 	at := find(sndh, string(coreMagic), from, len(sndh))
 	if at < 0 {
@@ -618,7 +624,7 @@ func digit(b byte) bool {
 	return b >= '0' && b <= '9'
 }
 
-// find is where a text first is in [from, end), or -1.
+// find returns the first offset of a text in [from, end), or -1.
 func find(said []byte, text string, from, end int) int {
 	wanted := []byte(text)
 	for at := from; at+len(wanted) <= end; at++ {

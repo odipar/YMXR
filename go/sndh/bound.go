@@ -1,5 +1,5 @@
-// Package sndh binds a tune file with DTX's reader and puts it behind the
-// SNDH core and the program stub (doc/BINARIES.md).
+// Package sndh binds tune files with DTX's reader, and makes SNDH files and
+// host players from them (doc/BINARIES.md).
 package sndh
 
 import (
@@ -11,42 +11,44 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// A tune bound with DTX's reader for playback (doc/BINARIES.md 1).
-// Sources precede the reader image; optional transformation tables follow
-// it. Frames prepare lookups from those tables; ticks read source rows
-// and prepared lookup pages.
+//   A bound tune is a tune file prepared for the player, with DTX's reader and
+//   the table together in an image (doc/BINARIES.md 1). The sources come before
+//   the image, and the transformations after it. Only frames read the
+//   transformations. The ticks read the sources, and the lookup pages that the
+//   frames made.
 //
 //	offset  bytes  what it is
 //	0       4      YMXB
-//	4       2      the version, the tune file's, $0007 to $000A
+//	4       2      the version, $0007 to $000B
 //	6       2      the frame rate, in Hz
-//	8       1      effects used, the tune file's
-//	9       1      S, the source count, 0 to 127
-//	10      2      bytes 10 and 11 of the tune file, which a player skips
-//	12      4      the state block's bytes the image's reader needs
-//	16      4      where the image begins, signed
-//	20      4      where this tune's table is, from the image's first byte
-//	24      4S     versions 7 to 9: the source index, where source 1 to
-//	               S's DTX1 table begins
-//	24      4      version 10: where the transformation block begins,
-//	               signed
-//	28      4S     version 10: the source index
-//	        ..     the DTX1 tables, each on a long
-//	        ..     the image, on a long, in a bound tune written alone
-//	        ..     version 10: the transformation block, on a long, in a
-//	               bound tune written alone: the tune file's transformation
-//	               index and transformations, byte for byte, then the list
-//	               of the pages the tune maps through (Pages)
+//	8       1      the effects used, as in the tune file
+//	9       1      S, the number of sources with a table, 0 to 127
+//	10      2      flags in bits 7 to 4 of the first byte, below
+//	12      4      the size of the state block for the reader
+//	16      4      the offset of the image, signed
+//	20      4      the offset of the table in the image
+//	24      4      from version 10: the offset of the transformation
+//	               block, signed
+//	28      4      version 11: the offset of the cut index, signed
+//	I       4S     the source index: the offset of the DTX1 table of each
+//	               source. I is 24, 28 in version 10 and 32 in version 11
+//	        ..     the claim list, the cut index and the DTX1 tables
+//	        ..     in a separate bound tune: the image
+//	        ..     in a separate bound tune: the transformation block,
+//	               which is that of the tune file and then the list of
+//	               its lookup pages (Pages)
 //
-// Every offset counts from the first byte.
+//   An offset is from the first byte of the bound tune. In a set, the image and
+//   the transformation block are elsewhere in the file, since tunes can share
+//   them.
 
-// BoundMagic is the four bytes a bound tune opens with.
+// BoundMagic is the first four bytes of a bound tune.
 var BoundMagic = []byte{'Y', 'M', 'X', 'B'}
 
-// Bound field offsets: BoundIndexAt is the source index in versions 7
-// to 9; versions 10 and 11 replace that position with
-// BoundTransformationsAt, the transformation-block pointer, and version
-// 11 the next with BoundCutsAt, the cut-index pointer.
+// The offsets of the header fields. The source index is at BoundIndexAt in
+// versions 7 to 9. Version 10 has the offset of the transformation block
+// there, and version 11 also that of the cut index after it, so their source
+// index comes later.
 const (
 	StateAt                = 12
 	ImageAt                = 16
@@ -56,30 +58,26 @@ const (
 	BoundCutsAt            = 28
 )
 
-// SyncAt is the byte of the bound tune whose bit 7, SyncMark, marks a tune
-// that syncs a voice, a tune file of version 13, 14 or 15, or of version 16
-// with bit 15 of its word at 10 set, and bit 6, LengthMark, a table with
-// the sync length columns, a tune file of version 15, or of version 16 with
-// bit 14 of that word set: byte 10, the high byte of the name's offset,
-// whose bit 5 is 0 in a tune file, and bits 7 and 6 in versions 7 to 15,
-// the name being within 8,192 bytes of the start (BINARIES.md 1.1, 1.2).
+// SyncAt is the offset of the byte with flags. SyncMark, bit 7, means that
+// the tune syncs a voice, and LengthMark, bit 6, that the table has sync
+// length columns (BINARIES.md 1.1, 1.2). In a tune file this is the high byte
+// of the offset of the name, which a bound tune does not need.
 const (
 	SyncAt     = 10
 	SyncMark   = 0x80
 	LengthMark = 0x40
 )
 
-// ClaimMark is bit 5 of byte 10: the claim list follows the source index
+// ClaimMark is bit 5 of that byte: a claim list follows the source index
 // (BINARIES.md 1.2; SPEC.md 3.6).
 const ClaimMark = 0x20
 
-// BarMark is bit 4 of byte 10: the table has the bar column, the last
-// (SPEC.md 3.3.5), the name being within 4,096 bytes of the start.
+// BarMark is bit 4 of that byte: the last column of the table is the bar
+// column (SPEC.md 3.3.5).
 const BarMark = 0x10
 
-// claimBytes is the bytes of the claim list of a bound tune at at, the end
-// of its source index, and 0 where bit 5 of byte 10 is clear (BINARIES.md
-// 1.2).
+// claimBytes returns the size of the claim list at at, the end of the source
+// index, or 0 without one (BINARIES.md 1.2).
 func claimBytes(bound []byte, at int) int {
 	if bound[SyncAt]&ClaimMark == 0 {
 		return 0
@@ -87,9 +85,8 @@ func claimBytes(bound []byte, at int) int {
 	return ymxr.ClaimHead + ymxr.ClaimEntryBytes*ymxr.GetWord(bound, at)
 }
 
-// BoundIndex returns the source-index offset: 24 in versions 7 to 9; 28
-// in version 10, after the transformation-block pointer; 32 in version 11,
-// after the cut-index pointer.
+// BoundIndex returns the offset of the source index: 24 in versions 7 to 9,
+// 28 in version 10 and 32 in version 11 (BINARIES.md 1.2).
 func BoundIndex(version int) int {
 	switch version {
 	case ymxr.VersionCut:
@@ -100,50 +97,51 @@ func BoundIndex(version int) int {
 	return BoundIndexAt
 }
 
-// The image's format block, and where the state block's bytes and the
-// first table are in it (DTX, abi.md 1).
+// Where the format block is in an image, and where in that block are the size
+// of the state block and the offset of the first table (DTX, abi.md 1).
 const (
 	FormatAt      = 16
 	FormatStateAt = 4
 	FormatTableAt = 8
 )
 
-// Set contains shared images and bound tunes in input order. Tunes with
-// the same image parameters share reader code (DTX abi.md 1). Each
-// bound tune omits its image and transformation block; ImageAt and
-// BoundTransformationsAt are 0 until the caller places and patches
-// them.
+// Set is a set of bound tunes in the order of the tune files, with their
+// images. Tunes with the same kind of table share an image, and with it the
+// code of the reader (DTX abi.md 1). The bound tunes here do not have an
+// image or a transformation block in them. ImageAt and BoundTransformationsAt
+// are 0 until the caller has put these in the file.
 type Set struct {
 	Images []([]byte)
 	Shapes []string
 	Tunes  [][]byte
 
-	// Image is which image each tune's table is in, and Table where it
-	// is in that image.
+	// Image has, for each tune, the number of its image, and Table the offset
+	// of its table in that image.
 	Image []int
 	Table []int
 
-	// Periods is each tune's period, which the front of the core writes
-	// into the reader, in a set of OneReader and nil in another.
+	// Periods has the period of each tune, if a front writes it into the
+	// reader (OneReader), and is nil otherwise.
 	Periods []int
 
-	// Blocks contains each tune's transformation block, nil below version
+	// Blocks has the transformation block of each tune, or nil below version
 	// 10.
 	Blocks [][]byte
 
 	sources sourcePool
 }
 
-// sourcePool is the shared source tables: each distinct table, which of
-// them each source of each tune is, and the bytes of all, each on a long.
+// sourcePool has the shared source tables: each different table once, for
+// each source of each tune the number of its table, and the size of all
+// tables together, each rounded up to a multiple of four.
 type sourcePool struct {
 	tables [][]byte
 	tune   [][]int
 	bytes  int
 }
 
-// of is the shared table of each source of tune i, and none where the set
-// shares none.
+// of returns the numbers of the tables for the sources of tune i, or none if
+// the set does not share tables.
 func (pool sourcePool) of(i int) []int {
 	if pool.bytes == 0 {
 		return nil
@@ -151,16 +149,15 @@ func (pool sourcePool) of(i int) []int {
 	return pool.tune[i]
 }
 
-// TuneBytes is the number of bytes placed for tune i before any shared
-// source tables.
+// TuneBytes returns the size of tune i in the file, without the shared source
+// tables.
 func (set Set) TuneBytes(i int) int {
 	tune := set.Tunes[i]
 	if set.sources.bytes == 0 {
 		return len(tune)
 	}
-	// with the sources pooled a subtune keeps its header, its index and the
-	// claim list and, in version 11, the cut index after the index
-	// (BINARIES.md 1.3)
+	// with shared sources a subtune only has its header, the source index,
+	// the claim list, and in version 11 the cut index (BINARIES.md 1.3)
 	if ymxr.GetWord(tune, 4) == ymxr.VersionCut {
 		cuts := ymxr.GetLong(tune, BoundCutsAt)
 		return cuts + 2 + 8*ymxr.GetWord(tune, cuts)
@@ -169,14 +166,15 @@ func (set Set) TuneBytes(i int) int {
 	return index + claimBytes(tune, index)
 }
 
-// SharedSourceBytes is the size of the shared source tables, including
-// padding between tables.
+// SharedSourceBytes returns the size of the shared source tables, with the
+// padding between them.
 func (set Set) SharedSourceBytes() int {
 	return set.sources.bytes
 }
 
-// poolSources places whole DTX1 tables in first-use order when at least
-// two tunes share a table. The counted bit belongs to the index entry.
+// poolSources returns the source tables of a set in the order of their first
+// use, if at least two tunes have the same table. Whether a source is counted
+// is in the index entry, not in the table, so it does not matter here.
 func poolSources(tunes [][]byte) sourcePool {
 	if len(tunes) < 2 {
 		return sourcePool{}
@@ -215,19 +213,18 @@ func poolSources(tunes [][]byte) sourcePool {
 	return pool
 }
 
-// readable is the tune file read, as every binder reads it.
+// readable reads the tune file, as everything that binds does.
 func readable(tuneFile []byte) (ymxr.File, error) {
 	return ymxr.Read(tuneFile)
 }
 
-// BoundVersion is the version a bound tune of the tune file records, the layout of
-// its header and index (BINARIES.md 1.2): the tune file's, and for a tune
-// file of version 12 to 15 the version of its columns, 11 where it cuts a
-// source, 10 where it maps a value and cuts none, and 9 otherwise. Bit 7 of
-// its effects byte marks copy from frame, which the index leaves out: copy
-// from frame is source S, the tables plus 1 (SPEC.md 3.1.7). Bits 7 and 6
-// of byte 10 mark a tune file of versions 13 to 15 and of version 15
-// (SyncAt).
+// BoundVersion returns the version for the bound tune, which determines its
+// header (BINARIES.md 1.2). For tune files up to version 11 it is the same.
+// After that it is 11 if the tune has cuts, 10 if it only has
+// transformations, and otherwise 9. The rest is in flags: copy from frame in
+// bit 7 of the effects used, and syncs, sync lengths, claims and the bar
+// column in byte 10. Copy from frame does not have an entry in the source
+// index here. It is the source after the last table (SPEC.md 3.1.7).
 func BoundVersion(tune ymxr.File) int {
 	switch {
 	case tune.Version < ymxr.VersionCopy:
@@ -240,7 +237,7 @@ func BoundVersion(tune ymxr.File) int {
 	return ymxr.Unmapped
 }
 
-// Bind is the set of tunes bound with as few images as the figures allow.
+// Bind returns these tunes as a set, bound with as few images as possible.
 func Bind(tuneFiles [][]byte) (Set, error) {
 	lists := make([]ymxr.Claims, len(tuneFiles))
 	for i, file := range tuneFiles {
@@ -253,13 +250,12 @@ func Bind(tuneFiles [][]byte) (Set, error) {
 	return BindClaims(tuneFiles, lists)
 }
 
-// BindClaims is the set of tunes bound with as few images as the figures
-// allow, each tune with the claim list of lists at its place, the list a
-// tool fills in (doc/claims.md 4.3).
+// BindClaims does the same with a claim list for each tune, in which a tool
+// has filled in the implicit timers (doc/claims.md 4.3).
 func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
-	// A tune joins the first group whose image would carry its table: the
-	// packager reads a table that does not fit, so the key names what it
-	// reads it against.
+	// A tune joins the group with the same kind of table. The shape tells the
+	// kind, and has everything for which DTX's packager would not accept two
+	// tables in one image.
 	var groups [][]int
 	var keys []string
 	image := make([]int, len(tuneFiles))
@@ -322,14 +318,12 @@ func BindClaims(tuneFiles [][]byte, lists []ymxr.Claims) (Set, error) {
 		Blocks: blocks, sources: poolSources(tunes)}, nil
 }
 
-// shape is the values an image fixes once, as a key two tables are
-// grouped by and as a reader of the report sees it: the variant, the width,
-// the unit, and the column count of a table of 34 (DTX abi.md 1). Under
-// DTX3 to DTX6 each table defines its ring, under DTX5 and DTX6 its D, and
-// the image has the copy code where a table of it has copies, so none of
-// the three separates two tables. The period follows C at the writer's unit, so
-// tables of 30, 34 and 38 columns go into separate images, and the key of a
-// table of 30 is the key of version 9.
+// shape returns what all tables of an image must have in common, as text,
+// which is also used in the report: the variant, the unit, the number of
+// columns, the period multiple, and the size of a value (DTX abi.md 1).
+// Thirty columns and a multiple of 1 are not mentioned. Tables with other
+// rings, depths or copies can share an image: each table has its ring and
+// depth, and the image has the code for copies if one of its tables needs it.
 func shape(packed []byte) (string, error) {
 	header, err := dtx.ReadHeader(packed)
 	if err != nil {
@@ -347,15 +341,14 @@ func shape(packed []byte) (string, error) {
 		int(packed[payload+2]), columns, header.Width), nil
 }
 
-// Bound binds a tune file: header, recomputed source index, unchanged
-// DTX1 tables, packaged DTX3 image and, in version 10, transformation
-// block (doc/BINARIES.md 1).
+// Bound returns a tune file as a bound tune with its image and transformation
+// block (doc/BINARIES.md 1). The DTX1 tables stay as they are.
 func Bound(tuneFile []byte) ([]byte, error) {
 	return BoundFilled(tuneFile, ymxr.NoFill)
 }
 
-// BoundFilled is the bound tune of a tune file, with the claim list fill
-// writes for its implicit timers (doc/claims.md 4.3).
+// BoundFilled does the same with claims added for the implicit timers, as
+// fill selects them (doc/claims.md 4.3).
 func BoundFilled(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 	read, err := readable(tuneFile)
 	if err != nil {
@@ -373,13 +366,13 @@ func BoundFilled(tuneFile []byte, fill ymxr.Fill) ([]byte, error) {
 		ymxr.GetLong(image, FormatAt+FormatStateAt), tune.Claims)
 }
 
-// Block is the bound tune's transformation block of a version 10 tune
-// file, or nil for versions 7 to 9: the tune file's block, copied
-// unchanged, then the list of the pages the tune maps through (Pages,
-// BINARIES.md 1.2). The tune file's block begins at the header's long at
-// 16 and ends after its index or last entry, whichever is later. Index
-// offsets are relative to the block, so relocation preserves them. The
-// reader has already checked bounds (SPEC.md 3.4.2).
+// Block returns the transformation block of the bound tune, or nil for a tune
+// without transformations. It is the block of the tune file, and then the
+// list of the lookup pages (Pages, BINARIES.md 1.2). The block of the tune
+// file begins at the offset at 16 in its header and ends after the index or
+// the last table, whichever comes later. The offsets inside it are from its
+// first byte, so they stay correct when it moves. The reader has already
+// checked them (SPEC.md 3.4.2).
 func Block(tuneFile []byte) []byte {
 	if !ymxr.HasMapping(int(tuneFile[ymxr.EffectsAt])) {
 		return nil
@@ -400,16 +393,16 @@ func Block(tuneFile []byte) []byte {
 	return block
 }
 
-// Transformations is the transformation blocks of a set laid out from an
-// offset on a long (BINARIES.md 3.1): the index of each distinct block, then
-// each distinct transformation once, and each block's list right after the
-// last transformation the block indexes first, or after a copy of its
-// shortest where an earlier block indexes each of its transformations. A
-// block's list is then past the furthest end of its index and of each
-// transformation it indexes, where init reads it (1.1, 1.5), and a frame
-// reads a transformation through its index entry at any offset. Returns the
-// bytes and the offset of each tune's block in them, -1 for a tune without
-// one.
+// Transformations returns the transformation blocks of a set together, and
+// the offset of each tune's block in them, or -1 for a tune without one
+// (BINARIES.md 3.1). First come the indexes of all different blocks, and then
+// the transformations, each different one only once.
+//
+// Init finds the list of a block after the last byte of its index and its
+// transformations (BINARIES.md 1.1, 1.5). The list is therefore directly
+// after the last transformation that this block adds. If a block does not add
+// one, because earlier blocks already have all of them, a copy of its
+// shortest is added for this.
 func Transformations(blocks [][]byte) ([]byte, []int) {
 	type parsed struct {
 		entries [][]byte
@@ -497,17 +490,17 @@ func Transformations(blocks [][]byte) ([]byte, []int) {
 	return out, at
 }
 
-// build writes the bound header, source index, the claim list and DTX1
-// tables. If image is supplied, append it and the version 10
-// transformation block. With nil image, the caller places the shared image
-// and block and patches ImageAt and BoundTransformationsAt.
+// build writes a bound tune: the header, the source index, the claim list,
+// the cut index and the DTX1 tables. With an image, this and the
+// transformation block follow. With a nil image, the caller puts these
+// elsewhere and writes ImageAt and BoundTransformationsAt.
 func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, error) {
 	read, err := ymxr.Read(tuneFile)
 	if err != nil {
 		return nil, err
 	}
 	version := BoundVersion(read)
-	// the tables; copy from frame, source S, is the count plus 1
+	// only the sources with a table, so without copy from frame
 	count := len(read.Sources)
 	from := ymxr.IndexAt(read.Version)
 	index := BoundIndex(version)
@@ -520,14 +513,14 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 		}
 		tables[i] = tuneFile[at:to]
 	}
-	// Place sources before the image to preserve their reach through the
-	// player's signed word displacements. Put the transformation block
-	// last: frames read it, while ticks read sources and prepared lookup
-	// pages. The cut index follows the source index, where a subtune whose
-	// sources an SNDH file pools keeps it (BINARIES.md 1.3).
+	// The sources come before the image, because ticks can only reach them
+	// with a signed word as displacement. The transformation block is last,
+	// because only frames read it. The cut index comes directly after the
+	// source index and the claim list, as it does when the sources are shared
+	// (BINARIES.md 1.3).
 	here := ymxr.Align(index + 4*count)
-	// The claim list follows the source index, on a long, as the cut index
-	// does where a subtune's sources are pooled (BINARIES.md 1.2).
+	// The claim list is directly after the source index, at a multiple of
+	// four, also when the sources are shared (BINARIES.md 1.2).
 	var claims []byte
 	if !list.Empty() {
 		claims = list.Bytes()
@@ -561,9 +554,9 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	copy(bound, tuneFile[:ymxr.TableAt])
 	copy(bound, BoundMagic)
 	ymxr.PutWord(bound, 4, version)
-	// bits 7 to 4 of byte 10 are marks here and part of the name's offset in
-	// a tune file of version 7 to 15, so the marks begin clear (BINARIES.md
-	// 1.1)
+	// In a tune file up to version 15, bits 7 to 4 of byte 10 are part of the
+	// offset of the name. Here they are flags, so they are cleared first
+	// (BINARIES.md 1.1).
 	bound[SyncAt] &= 0x0F
 	if ymxr.HasBar(read.Effects) {
 		bound[SyncAt] |= BarMark
@@ -581,9 +574,9 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	bound[ymxr.CountAt] = byte(count)
 	ymxr.PutLong(bound, StateAt, state)
 	ymxr.PutLong(bound, ImageAt, imageAt)
-	// Where this tune's table is in the image it is packaged into. An
-	// image of one names it in its format block; one of several names the
-	// first, so a tune past the first records a separate offset.
+	// The offset of this table in its image. The format block of an image
+	// only has that of the first table, so every bound tune has the offset of
+	// its table here.
 	ymxr.PutLong(bound, BoundTableAt, table)
 	if block != nil {
 		ymxr.PutLong(bound, BoundTransformationsAt, blockAt)
@@ -593,8 +586,8 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 		copy(bound[cutsAt:], cuts)
 	}
 	for i := 0; i < count; i++ {
-		// A counted source's mark is in the index a player reads, so
-		// bit 31 is in the binding beside the offset (SPEC.md 3.1).
+		// bit 31 of the entry means that the source is counted, and it stays
+		// set here for the player (SPEC.md 3.1)
 		entry := sourceAt[i]
 		if read.Counted[i] {
 			entry |= ymxr.Counted
@@ -611,14 +604,14 @@ func build(tuneFile, image []byte, table, state int, list ymxr.Claims) ([]byte, 
 	return bound, nil
 }
 
-// ReadBound is the tune of the bound tune at at of file, an SNDH file or a
-// bound tune written alone: its rate, its effects, its claim list as the
-// file has it, its sources and its cuts, and its table unpacked from the
-// image (BINARIES.md 1.2). The version is the bound tune's. The packed
-// table and the transformations are left empty, and a tune file of version
-// 14 reads as one of version 13, whose rows are the same.
+// ReadBound reads the bound tune at at in a file, which is an SNDH file or a
+// single bound tune. It reads the rate, the effects, the claim list, the
+// sources, the cuts, and the table, unpacked from the image (BINARIES.md
+// 1.2). The packed table and the transformations are left empty. The version
+// is that of the bound tune, and a tune file of version 14 reads as one of
+// version 13, with the same rows.
 //
-// It is an error where at is not a bound tune, or an offset or a table of
+// It returns an error if there is not a bound tune at at, or if something in
 // it is outside the file.
 func ReadBound(file []byte, at int) (ymxr.File, error) {
 	if at < 0 || at+BoundIndexAt+8 > len(file) ||
@@ -675,8 +668,8 @@ func ReadBound(file []byte, at int) (ymxr.File, error) {
 	return tune, nil
 }
 
-// tableAt is the table at at of file, which runs to the file's end or
-// short of it.
+// tableAt reads the table at at in the file. The bytes after its end are
+// ignored.
 func tableAt(file []byte, at int) (*dtx.Table, error) {
 	if at < 0 || at > len(file) {
 		return nil, fmt.Errorf("%d is outside the file", at)
@@ -684,7 +677,7 @@ func tableAt(file []byte, at int) (*dtx.Table, error) {
 	return dtx.Read(file[at:])
 }
 
-// signed is the signed long at at of b.
+// signed reads a signed long at at.
 func signed(b []byte, at int) int {
 	return int(int32(ymxr.GetLong(b, at)))
 }

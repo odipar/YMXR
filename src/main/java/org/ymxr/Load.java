@@ -6,46 +6,51 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The warning of #356: the frames whose ticks leave the play call less
- * than {@link #CALL} of an 8 MHz ST's cycles.
+ * Finds the frames whose ticks do not leave enough time for play, so that a
+ * tool can warn about them (#356).
  *
- * <p>A tick of a timer that comes again before the tick ends waits for it,
- * and runs before the program under it. Where the ticks need every cycle of
- * the CPU the play call never ends, and where a handler drops the interrupt
- * level each tick enters inside the one before it, until the supervisor
- * stack overflows. This class plays a subtune on the plain player's model
- * ({@link Ticked.Plain}) and adds, for each tick of a frame, the cycles of
- * the handler it runs, as measured on the ST (performance.md, The cycles
- * of a tick on the ST).
+ * <p>If a timer comes again before its tick has ended, the next tick waits,
+ * and then runs before the program continues. If the ticks need all cycles of
+ * the CPU, a call of play therefore never ends. If a handler lowers the
+ * interrupt level, each tick then even starts inside the one before it, until
+ * the supervisor stack overflows.
+ *
+ * <p>The model is the plain player of {@link Ticked.Plain}. For each tick of
+ * a frame it adds the cycles of the handler, as measured on the ST
+ * (performance.md, The cycles of a tick on the ST). A frame has too little
+ * time left if that is less than {@link #CALL} cycles.
  */
 final class Load extends Ticked.Plain {
 
-    /** The cycles of an 8 MHz ST's CPU a second. */
+    /** The number of CPU cycles in a second on an 8 MHz ST. */
     static final long CPU = 8_021_247;
 
-    /** The most cycles of a play call (requirements.md R4.5). */
+    /** The highest number of cycles that a call of play may need
+     *  (requirements.md R4.5). */
     static final int CALL = 6_656;
 
-    /** The cycles of a tick on the ST, with its interrupt's entry, its
-     *  {@code rte} and its waits on the bus, as the core is and on the lean
-     *  core: of a source of one row and of a square. */
+    /** The cycles of a tick on the ST. They include the interrupt entry, the
+     *  {@code rte} and the waits for the bus. The first of each pair is for
+     *  the normal core, and the second for the lean core. These two are for a
+     *  source of one row and for a square. */
     static final int[] ONE = {140, 104};
     static final int[] SQUARE = {164, 128};
 
-    /** Of a row of one, two and three columns, the last row marked; of a
-     *  row of a counted source or under a cut; and of copy from frame. */
+    /** A pair for a row of one, two and three columns: for a source with a
+     *  marker on its last row, for a counted source or a source with a cut,
+     *  and for copy from frame. */
     static final int[][] MARKED = {{184, 148}, {248, 212}, {312, 276}};
     static final int[][] COUNTED = {{204, 168}, {268, 232}, {332, 296}};
     static final int[][] COPIED = {{192, 172}, {256, 236}, {320, 300}};
 
-    /** Of a target of a sync at a sync length of 1, and of copy from frame
-     *  on one. */
+    /** For a target with sync and a sync length of 1, and for copy from frame
+     *  on such a target. */
     static final int[] SYNC = {440, 404};
     static final int[] SYNC_COPIED = {300, 280};
 
-    /** The cycles added by each step of the sync length past the first, by
-     *  a transformation, by the raster monitor, and by a column read
-     *  through an absolute address. */
+    /** The cycles that are added for each step of the sync length after the
+     *  first, for a transformation, for the raster monitor, and for each
+     *  column that is read through an absolute address. */
     static final int STEP = 64;
     static final int MAPPED = 24;
     static final int MONITOR = 40;
@@ -72,7 +77,7 @@ final class Load extends Ticked.Plain {
         absolute = (flags & Sndh.CORE_PCREL) != 0 ? 0 : ABSOLUTE;
     }
 
-    /** The cycles of the ticks of the next frame. */
+    /** The cycles of the ticks in the next frame. */
     private long next() {
         cycles = 0;
         if (!ended) {
@@ -99,8 +104,8 @@ final class Load extends Ticked.Plain {
         }
     }
 
-    /** The cycles of a tick of {@code effect}, the raster monitor's left
-     *  out. */
+    /** The cycles of a tick of {@code effect}, without those for the raster
+     *  monitor. */
     private int tick(Ticked.Effect effect, boolean mapped) {
         boolean copied = effect.source == song.copy;
         if (effect.using >= Columns.SYNC_TARGET) {
@@ -121,20 +126,24 @@ final class Load extends Ticked.Plain {
         return row[columns - 1][lean] + absolute * columns + (mapped ? MAPPED : 0);
     }
 
-    /** The rate whose frame is the PAL VBL's, which a program plays a
-     *  tune at that rate from (Ticked#VBL_LENGTH). */
+    /** The rate at which a program plays a tune from the VBL on a PAL
+     *  display. Its frame has the length {@link Ticked#VBL_LENGTH}. */
     static final int VBL_RATE = 50;
 
     /**
-     * The bar column of {@code tune} (SPEC.md 1.13): for each group of
-     * {@link Columns#BAR_ROWS} rows from a row that divides by it, the most
-     * cycles of the ticks of a frame of those rows on the core with the row
-     * read through the program counter, as a value V that a host draws as
-     * 2V lines of 512 cycles: 0 where those frames run no tick, and
-     * otherwise 1 and the cycles over 1,024, at most 255. The model plays
-     * the frames of {@link Ticked#frames}, a frame of a 50 Hz tune the PAL
-     * VBL's, and leaves every value 0 where a row starts a source or selects
-     * a cut the file does not have.
+     * The bar column of a tune (SPEC.md 1.13), which shows how much time the
+     * ticks need. Every group of {@link Columns#BAR_ROWS} rows has one value.
+     * It comes from the frame of the group whose ticks need the most cycles,
+     * on a core that reads rows through the program counter.
+     *
+     * <p>The value is 0 if there are no ticks. Otherwise it is 1 plus the
+     * cycles divided by 1,024, and at most 255. A host draws a value V as 2V
+     * lines of 512 cycles.
+     *
+     * <p>The model plays at least 3,000 frames, and at least the first pass
+     * and one pass of the loop. A frame of a tune at 50 Hz has the length of
+     * a PAL VBL. All values are 0 if a row starts a source or selects a cut
+     * that the file does not have.
      */
     static byte[] bar(TuneFile tune) {
         int rows = tune.table().rows();
@@ -166,16 +175,16 @@ final class Load extends Ticked.Plain {
         return bar;
     }
 
-    /** The cycles of an 8 MHz ST in a frame of {@code length}, in 1 /
-     *  65,536 of an MFP cycle. */
+    /** The number of CPU cycles of an 8 MHz ST in a frame of this length,
+     *  which is in units of 1/65,536 MFP cycle. */
     static long cycles(long length) {
         return length * CPU / (65536L * Columns.MFP);
     }
 
-    /** The warning of a subtune on a core of those flags, each frame of
-     *  {@code length}, or null where every frame leaves the play call
-     *  {@link #CALL} and where a row starts a source or selects a cut the
-     *  file does not have. */
+    /** The warning for a subtune on a core with these flags and with frames
+     *  of this length. It is null if every frame leaves {@link #CALL} cycles
+     *  or more. It is also null if a row starts a source or selects a cut
+     *  that the file does not have. */
     static @Nullable String warning(TuneFile tune, long length, int flags) {
         Ticked.Song song = Ticked.Song.of(tune);
         if (song == null) {
@@ -197,10 +206,10 @@ final class Load extends Ticked.Plain {
                 + " cycles in " + Ticked.listed(over);
     }
 
-    /** The warnings of {@code tunes}, the subtunes of a file on a core of
-     *  those flags, subtune i at the shortest of the lengths {@code
-     *  lengths.get(i)} lists: a line a subtune, {@code tune N: } before it
-     *  where there are several subtunes. */
+    /** The warnings for the subtunes of a file on a core with these flags, a
+     *  line for each subtune that needs one. A subtune is tested with the
+     *  shortest of its lengths, which are in {@code lengths.get(i)}. If there
+     *  are several subtunes, the line begins with {@code tune N: }. */
     static List<String> warnings(List<TuneFile> tunes, List<long[]> lengths, int flags) {
         List<String> out = new ArrayList<>();
         for (int i = 0; i < tunes.size(); i++) {

@@ -1,37 +1,39 @@
-; XPATCH.S - the read of a displacement that the instruction before it
-; has patched, measured on the machine the program runs on (README.md
-; beside this file).
+; XPATCH.S - measures what a read returns if the instruction before it has
+; just patched its displacement, on the machine that runs the program
+; (README.md beside this file).
 ;
-; Each case but Z stores a key into the low byte of the displacement of a
-; move.b d16(pc), the read that follows the store, and Z stores it onto a
-; spare byte. A case counts which byte the read returns: 'N' through the
-; new displacement, 'O' through the old one, anything else X. An
-; iteration first writes the old displacement back from d3, set from an
-; immediate before the loop, so each iteration starts from the old one.
-; The 68000 fetches an instruction's extension word ahead of it, and a
-; case reads N where that fetch comes after the store.
+; In each case except Z, an instruction stores a key into the low byte of the
+; displacement of a move.b d16(pc), the read that follows it. Z stores the key
+; onto a spare byte. The program counts the byte that the read returns: 'N' if
+; it used the new displacement, 'O' if it used the old one, and X for any
+; other. Each iteration first restores the old displacement from d3, which was
+; set before the loop. The 68000 fetches the extension word of an instruction
+; ahead of it. A case reads N if that fetch comes after the store.
 ;
-;   Z   the key stored elsewhere, move.b d16(pc),abs.l onto a spare byte:
-;       the read is through the old displacement every time
-;   A   move.b d16(pc),abs.l, the read adjacent
-;   H   move.b d16(pc),-(An), one nop between it and the read
-;   E   move.b d16(pc),-(An), the read adjacent: the read's extension
-;       word is fetched before the store, unless an interrupt between the
-;       two refills the prefetch
-;   I   move.b abs.l,abs.l, the read adjacent: the addressing of the core
-;       built with YMXR_PCREL=0
-;   P   A's pair onto the PSG: register 0 selected, the read writing the
-;       data port and the byte read back through the select port
+;   Z   the key is stored elsewhere, with move.b d16(pc),abs.l onto a
+;       spare byte: the read uses the old displacement every time
+;   A   move.b d16(pc),abs.l, and the read directly after it
+;   H   move.b d16(pc),-(An), one nop, and the read
+;   E   move.b d16(pc),-(An), and the read directly after it: the
+;       extension word of the read is fetched before the store, unless an
+;       interrupt between the two refills the prefetch
+;   I   move.b abs.l,abs.l, and the read directly after it: the addressing
+;       of the core built with YMXR_PCREL=0
+;   P   the pair of A with the PSG: register 0 is selected, the read
+;       writes the data port, and the byte is read back through the select
+;       port
 ;
-; Each case runs ITER iterations at the interrupt level TOS leaves, 3,
-; and then at 4, 5, 6 and 7, and writes a line: its letter and level, the
-; counts N, O and X, and its form. On a Mega STE every case runs twice:
-; at 8 MHz with the cache off and at 16 MHz with the cache on, $FFFF8E21
-; at 0 and then at 3, set back to its first value at the end.
+; Each case runs ITER iterations at the interrupt level that TOS leaves, 3,
+; and then at 4, 5, 6 and 7. For each level it writes a line with its letter
+; and the level, the counts N, O and X, and its form. On a Mega STE every case
+; runs twice: at 8 MHz with the cache off, and at 16 MHz with the cache on.
+; For that $FFFF8E21 is set to 0 and then to 3, and its first value is
+; restored at the end.
 ;
-; The lines go to the screen and to XPATCH.TXT in the folder the program
-; runs from, after a line naming the machine by its _MCH and _CPU cookies
-; and one naming the TOS by its header. The program then waits for a key.
+; The lines go to the screen, and to XPATCH.TXT in the folder from which the
+; program runs. Before them come a line with the machine, from its _MCH and
+; _CPU cookies, and a line with the TOS, from its header. At the end the
+; program waits for a key.
 
 GEMDOS          equ     1
 Pterm0          equ     0
@@ -55,15 +57,16 @@ PSG_WRITE       equ     $FFFF8802
 SPEED           equ     $FFFF8E21               ; a Mega STE's clock and cache
 MEGA_STE        equ     $00010010               ; _MCH on a Mega STE
 
-; The bytes the lines are kept in for XPATCH.TXT: on a Mega STE, the
-; three opening lines, the two lines that name the clock and the sixty
-; lines of the six cases, each of 41 bytes at most with its CR and LF.
+; The size of the buffer for the lines of XPATCH.TXT. On a Mega STE these are
+; the three opening lines, the two lines for the clock, and the sixty lines of
+; the six cases, each of at most 41 bytes with its CR and LF.
 KEPT            equ     4096
 
 ; ---------------------------------------------------------------- macros
 
-; The start of a case's routine: a0 the low byte of the read's
-; displacement, d3 the old displacement, a1 the store, a2 the spare byte.
+; HEAD: the start of the routine of a case. It sets a0 to the low byte of the
+; displacement of the read, d3 to the old displacement, a1 to the store and a2
+; to the spare byte.
                 .macro  HEAD    L
 run\{L}:        lea     inst\{L}+3(pc),a0
                 move.b  #old\{L}-inst\{L}-2,d3
@@ -71,7 +74,8 @@ run\{L}:        lea     inst\{L}+3(pc),a0
                 lea     spare(pc),a2
                 .endm
 
-; The counts cleared, d4 N, d5 O and d6 X, and d7 the iterations.
+; COUNTS: clears the counts, d4 for N, d5 for O and d6 for X, and sets d7 to
+; the number of iterations.
                 .macro  COUNTS
                 moveq   #0,d4
                 moveq   #0,d5
@@ -79,11 +83,11 @@ run\{L}:        lea     inst\{L}+3(pc),a0
                 move.w  #ITER-1,d7
                 .endm
 
-; The byte the read returned, in d0, counted, and the bytes the case
-; reads: the old byte, the new byte, and the key, the new displacement.
-; The two displacements are under 128, so the high byte of the
-; displacement is 0 for both and the store of the low byte alone moves
-; the read from one to the other.
+; TAIL: counts the byte in d0, which the read returned, and ends the loop.
+; After it come the bytes that the case reads: the old byte, the new byte, and
+; the key, which is the new displacement. Both displacements are below 128, so
+; their high byte is 0, and a store of the low byte alone moves the read from
+; one to the other.
                 .macro  TAIL    L
                 cmp.b   #'N',d0
                 beq.s   n\{L}
@@ -108,7 +112,7 @@ key\{L}:        dc.b    new\{L}-inst\{L}-2
                 .endc
                 .endm
 
-; A case at every level, by its routine and its name.
+; CASE: runs a case at every level, with its routine and its name.
                 .macro  CASE    L
                 lea     run\{L}(pc),a4
                 lea     name\{L}(pc),a5
@@ -190,7 +194,8 @@ start:          clr.l   -(sp)
                 move.w  #Pterm0,-(sp)
                 trap    #GEMDOS
 
-; The first three lines: the iterations, the machine and the TOS.
+; opening: prints the first three lines: the iterations, the machine and the
+; TOS.
 opening:        lea     line(pc),a1
                 lea     title(pc),a0
                 bsr     copy
@@ -200,8 +205,8 @@ opening:        lea     line(pc),a1
                 bsr     copy
                 bsr     ended
                 bsr     print
-; The cookie jar, which TOS 1.06 and later set up: a cookie is a name and
-; a value, and the jar ends at a name of 0.
+; The cookie jar, which TOS 1.06 and later make. A cookie is a name and a
+; value, and the jar ends at a name of 0.
                 moveq   #-1,d6                  ; _MCH, -1 where it is absent
                 moveq   #-1,d7                  ; _CPU
                 move.l  COOKIES.w,d0
@@ -251,8 +256,9 @@ opening:        lea     line(pc),a1
                 bsr     decimal
 .tos:           bsr     ended
                 bsr     print
-; The TOS: the header of the ROM, at os_beg of the header _sysbase points
-; at, its version a word of BCD at 2, and EmuTOS's 'ETOS' at $2C.
+; The TOS. _sysbase points to a header, and os_beg in it to the header of the
+; ROM. That has the version at 2, a word in BCD, and 'ETOS' at $2C if it is
+; EmuTOS.
                 lea     line(pc),a1
                 movea.l SYSBASE.w,a3
                 movea.l 8(a3),a3
@@ -284,7 +290,7 @@ opening:        lea     line(pc),a1
 .named:         bsr     ended
                 bra     print
 
-; The six cases, each at every level.
+; cases: runs the six cases, each at every level.
 cases:          CASE    Z
                 CASE    A
                 CASE    H
@@ -293,7 +299,8 @@ cases:          CASE    Z
                 CASE    P
                 rts
 
-; The case a4 at the level TOS leaves, then at 4 to 7, a line each.
+; levels: runs the case at a4 at the level that TOS leaves and then at 4 to 7,
+; and prints a line for each.
 levels:         move.w  sr,d2
                 lsr.w   #8,d2
                 and.w   #7,d2
@@ -307,7 +314,7 @@ levels:         move.w  sr,d2
                 bcs.s   .up
                 rts
 
-; The case a4 at level d2, and its line.
+; once: runs the case at a4 at level d2, and prints its line.
 once:           move.w  d2,-(sp)
                 move.w  sr,-(sp)
                 move.w  sr,d1
@@ -318,8 +325,8 @@ once:           move.w  d2,-(sp)
                 jsr     (a4)
                 move.w  (sp)+,sr
                 move.w  (sp)+,d2
-; The line of a case: the letter a5 points at, the level d2, the counts N
-; d4, O d5 and X d6, and the form after the letter.
+; The line of a case: the letter at a5, the level in d2, the counts N in d4, O
+; in d5 and X in d6, and the form, which is the text after the letter.
                 lea     line(pc),a1
                 move.b  (a5),(a1)+
                 move.b  d2,d0
@@ -346,14 +353,16 @@ once:           move.w  d2,-(sp)
                 bsr     ended
                 bra     print
 
-; XPATCH.TXT written from the kept lines into the current directory, the
-; folder the desktop runs the program from, and a line on the screen
-; alone with the file's path and "written", or "not written:" and the
-; GEMDOS error or the bytes Fwrite wrote short of the whole.
-; The path is the current drive's letter, a colon, Dgetpath's path, and
-; the name after a backslash. Where the file exists, the lines are
-; appended to it, so runs on several machines from one disk come one
-; after another in the file.
+; file: writes the lines in the buffer to XPATCH.TXT in the current directory,
+; which is the folder from which the desktop runs the program. It then prints
+; a line on the screen only: the path of the file and "written", or "not
+; written:" with the GEMDOS error or, if Fwrite wrote too few bytes, the two
+; numbers.
+;
+; The path is the letter of the current drive, a colon, the path from
+; Dgetpath, a backslash and the name. If the file exists, the lines are
+; appended to it. One disk can therefore collect the runs of several machines
+; in one file.
 file:           move.w  #Dgetdrv,-(sp)
                 trap    #GEMDOS
                 addq.l  #2,sp
@@ -432,8 +441,9 @@ file:           move.w  #Dgetdrv,-(sp)
                 bsr     copy
                 bsr     ended
                 bra     screen
-; d0 the error, or the bytes Fwrite wrote short of the d6 bytes kept: the
-; error as a negative number, or the two counts as "N of M bytes"
+; d0 is the error, or the number of bytes that Fwrite wrote if that is less
+; than the d6 bytes in the buffer. It prints the error as a negative number,
+; or the two numbers as "N of M bytes".
 .failed:        move.l  d0,d4
                 dc.w    $A00A                   ; Line-A: the mouse hidden
                 lea     line(pc),a1
@@ -459,7 +469,8 @@ file:           move.w  #Dgetdrv,-(sp)
 
 ; ---------------------------------------------------------------- lines
 
-; a0 a line, to the screen and kept for XPATCH.TXT
+; print: writes the line at a0 to the screen, and adds it to the buffer for
+; XPATCH.TXT.
 print:          movea.l fill(pc),a1
                 movea.l a0,a2
 .copy:          move.b  (a2)+,(a1)+
@@ -467,27 +478,28 @@ print:          movea.l fill(pc),a1
                 subq.l  #1,a1
                 lea     fill(pc),a2
                 move.l  a1,(a2)
-; a0 a line, to the screen alone
+; screen: writes the line at a0 to the screen only.
 screen:         move.l  a0,-(sp)
                 move.w  #Cconws,-(sp)
                 trap    #GEMDOS
                 addq.l  #6,sp
                 rts
 
-; the string a0 to a1, a1 left on its 0
+; copy: copies the string at a0 to a1. On return a1 is at its zero byte.
 copy:           move.b  (a0)+,(a1)+
                 bne.s   copy
                 subq.l  #1,a1
                 rts
 
-; CR, LF and the 0 at a1, and a0 the line
+; ended: writes CR, LF and a zero byte at a1, and returns the address of the
+; line in a0.
 ended:          move.b  #13,(a1)+
                 move.b  #10,(a1)+
                 clr.b   (a1)
                 lea     line(pc),a0
                 rts
 
-; d1.w as five decimal digits at a1
+; dec5: writes d1.w as five decimal digits at a1.
 dec5:           moveq   #0,d2
                 move.w  d1,d2
                 lea     5(a1),a1
@@ -502,7 +514,7 @@ dec5:           moveq   #0,d2
                 lea     5(a1),a1
                 rts
 
-; d1.l, under 655,360, in decimal at a1
+; decimal: writes d1.l, which must be below 655,360, in decimal at a1.
 decimal:        moveq   #0,d0
 .divide:        divu    #10,d1
                 swap    d1
@@ -519,7 +531,7 @@ decimal:        moveq   #0,d0
                 bne.s   .digit
                 rts
 
-; d1.l as eight hex digits at a1
+; hex8: writes d1.l as eight hex digits at a1.
 hex8:           moveq   #7,d0
 .digit:         rol.l   #4,d1
                 move.w  d1,d2
@@ -529,15 +541,15 @@ hex8:           moveq   #7,d0
                 rts
 hex:            dc.b    '0123456789ABCDEF'
 
-; the low nibble of d0 as a hex digit at a1
+; nibble: writes the low nibble of d0 as a hex digit at a1.
 nibble:         and.w   #15,d0
                 move.b  hex(pc,d0.w),(a1)+
                 rts
 
 ; ---------------------------------------------------------------- the cases
 
-; Z: the store's address is the spare byte, so the read's displacement
-; keeps the old value.
+; Z: the store goes to the spare byte, so the displacement of the read keeps
+; its old value.
                 HEAD    Z
                 move.l  a2,4(a1)
                 COUNTS
@@ -549,7 +561,7 @@ patchZ:         move.b  keyZ(pc),$12345678
 instZ:          move.b  oldZ(pc),d0
                 TAIL    Z
 
-; A: move.b d16(pc),abs.l onto the read after it.
+; A: move.b d16(pc),abs.l patches the read directly after it.
                 HEAD    A
                 move.l  a0,4(a1)
                 COUNTS
@@ -561,7 +573,8 @@ patchA:         move.b  keyA(pc),$12345678
 instA:          move.b  oldA(pc),d0
                 TAIL    A
 
-; H: move.b d16(pc),-(An), a2 one past the low byte, and a nop between.
+; H: move.b d16(pc),-(An), with a2 one after the low byte, and a nop before
+; the read.
                 HEAD    H
                 COUNTS
 loopH:          move.b  d3,(a0)
@@ -573,7 +586,7 @@ patchH:         move.b  keyH(pc),-(a2)
 instH:          move.b  oldH(pc),d0
                 TAIL    H
 
-; E: move.b d16(pc),-(An) onto the read after it.
+; E: move.b d16(pc),-(An) patches the read directly after it.
                 HEAD    E
                 COUNTS
 loopE:          move.b  d3,(a0)
@@ -584,8 +597,7 @@ patchE:         move.b  keyE(pc),-(a2)
 instE:          move.b  oldE(pc),d0
                 TAIL    E
 
-; I: move.b abs.l,abs.l, the key's address the source and the low byte
-; the destination.
+; I: move.b abs.l,abs.l, from the address of the key to the low byte.
                 HEAD    I
                 lea     keyI(pc),a3
                 move.l  a3,2(a1)
@@ -599,9 +611,9 @@ patchI:         move.b  $12345678,$12345678
 instI:          move.b  oldI(pc),d0
                 TAIL    I
 
-; P: A's pair, the read writing the PSG's register 0 and the byte read
-; back through the select port. Another register selected between the
-; select and the read-back reads as X.
+; P: the pair of A. The read writes to register 0 of the PSG, and the byte is
+; read back through the select port. If another register has been selected in
+; between, that counts as X.
                 HEAD    P
                 move.l  a0,4(a1)
                 COUNTS
@@ -635,15 +647,15 @@ unwritten:      dc.b    ' not written: ',0
 of:             dc.b    ' of ',0
 bytes:          dc.b    ' bytes',0
 press:          dc.b    'Press a key.',13,10,0
-; a case's letter, then its form
+; For each case, its letter and then its form.
 nameZ:          dc.b    'Zelsewhere',0
 nameA:          dc.b    'Apc,abs.l',0
 nameH:          dc.b    'Hpc,-(An) nop',0
 nameE:          dc.b    'Epc,-(An)',0
 nameI:          dc.b    'Iabs.l,abs.l',0
 nameP:          dc.b    'Ppc,abs.l PSG',0
-; the machines _MCH names: a value, then the offset of its name from
-; machines; the list ends at an offset of 0
+; The machines that _MCH can name: a value, and then the offset of the name
+; from machines. The list ends at an offset of 0.
                 even
 machines:       dc.l    $00000000
                 dc.w    st-machines

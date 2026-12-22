@@ -21,24 +21,23 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * The player's equates against the bound tune's constants: the bound
- * tune's offsets, its version and the column count appear in both, and
- * this fails where the two differ. The tune file's constants are checked
- * against SPEC.md 3.3, and the bound tune against the file it is bound
- * from.
+ * Compares the constants of the player with those of the binder. Both have
+ * the offsets in a bound tune, its version and the number of columns. The
+ * test also compares the constants of a tune file with SPEC.md 3.3, and a
+ * bound tune with its file.
  */
 final class PlayerTest {
 
     private static final Path PLAYER = Path.of("68k/YMXR.S");
 
-    /** A line that includes a file, and the file's path under 68k. */
+    /** A line that includes a file, with the path of the file in 68k. */
     private static final Pattern INCLUDE = Pattern.compile("^\\s+\\.include\\s+\"([^\"]+)\"");
 
     private static final Path BINARIES = Path.of("doc/BINARIES.md");
 
     /**
-     * The player's source as rmac reads it: each {@code .include} line
-     * replaced by the lines of the file it includes, under {@code 68k}.
+     * The source of the player as rmac reads it, in which each line with
+     * {@code .include} is replaced by the file in {@code 68k}.
      */
     static String source() throws IOException {
         return expanded(PLAYER);
@@ -58,42 +57,42 @@ final class PlayerTest {
     }
 
     /**
-     * Player equates for the build without deferred-start or lookup
-     * support.
+     * The constants of the player without deferred starts and lookups.
      */
     static Map<String, Integer> equates() throws IOException {
         return equates(false, false);
     }
 
     /**
-     * Read player equates for the selected deferred and lookup
-     * switches, in a core that claims at init.
+     * The constants of the player for these two switches, in a core that
+     * claims the timers in init.
      */
     /**
-     * Read player equates for the selected deferred and lookup switches.
-     * Follow the active YMXR_PCREL branch, whose default is 1, and the
-     * raster monitor's; scan both sides of unrelated conditions
-     * (68k/YMXR.S). An equate is a number, or a sum of numbers and of
-     * equates read above it.
+     * The constants of the player for these two switches. For YMXR_PCREL,
+     * which is 1 by default, and for the raster monitor, only the branch that
+     * is in use is read. For other conditions both are (68k/YMXR.S). The
+     * value of a constant is a number, or a sum of numbers and of constants
+     * that come before it.
      */
     static Map<String, Integer> equates(boolean defer, boolean map) throws IOException {
         return equates(defer, map, false);
     }
 
-    /** The equates with the raster monitor in or out. */
+    /** The same, with or without the raster monitor. */
     static Map<String, Integer> equates(boolean defer, boolean map, boolean monitor)
             throws IOException {
         Map<String, Integer> switches = Map.of("YMXR_PCREL", 1, "YMXR_DEFER", defer ? 1 : 0,
                 "YMXR_MAP", map ? 1 : 0, "YMXR_PERF", monitor ? 1 : 0);
         Map<String, Integer> out = new HashMap<>();
-        // a number alone: CELL_SIZE-2 opens with two hexadecimal digits
-        // and is an expression
+        // only a number: CELL_SIZE-2 begins with two hexadecimal digits, but
+        // is an expression
         Pattern equate = Pattern.compile("^(\\w+)\\s+equ\\s+(\\$[0-9A-Fa-f]+|\\d+)\\s*(;|$)");
         Pattern sum = Pattern.compile("^(\\w+)\\s+equ\\s+"
                 + "((?:[A-Z_][A-Z0-9_]*|\\d+)(?:\\+(?:[A-Z_][A-Z0-9_]*|\\d+))*)\\s*(;|$)");
         Pattern on = Pattern.compile("^\\.if\\s+(\\w+)(?:=(\\d+))?\\s*(?:;.*)?$");
-        // a block a switch decides: whether the assembly reads its first
-        // branch, empty for a block on another condition
+        // the conditions around the current line: whether the assembler reads
+        // the first branch, or empty for a condition that is not one of these
+        // switches
         Deque<Optional<Boolean>> blocks = new ArrayDeque<>();
         Deque<Boolean> second = new ArrayDeque<>();
         for (String line : source().split("\n")) {
@@ -157,9 +156,10 @@ final class PlayerTest {
     }
 
     /**
-     * Compare bound-layout fields in BINARIES.md, player equates and
-     * binder constants. Version 10 places the block pointer at 24, read
-     * as TF_TRANS, and the source index after it.
+     * The fields of a bound tune in BINARIES.md, in the player and in the
+     * binder must be the same. In version 10 the offset of the transformation
+     * block is at 24, which is TF_TRANS in the player, and the source index
+     * comes after it.
      */
     @Test
     void theBoundTuneIsLaidOutAsBinariesDefines() throws IOException {
@@ -196,8 +196,8 @@ final class PlayerTest {
     }
 
     /**
-     * The SNDH core's descriptor and its flags word as BINARIES.md 2
-     * defines them, against the packager that writes them.
+     * The descriptor and the flags of an SNDH core in BINARIES.md 2 must be
+     * those that the tool writes.
      */
     @Test
     void theSndhCoreIsLaidOutAsBinariesDefines() throws IOException {
@@ -238,10 +238,10 @@ final class PlayerTest {
     }
 
     /**
-     * Compare core-version and workspace figures in BINARIES.md with
-     * equates for all combinations of deferred and lookup support, the
-     * bytes of the claims block, and the minimum and maximum workspace
-     * over the two switches.
+     * The versions of the cores and the sizes of the workspace in BINARIES.md
+     * must follow from the constants, for each combination of deferred starts
+     * and lookups. This includes the size of the block for claims, and the
+     * smallest and largest workspace of these combinations.
      */
     @Test
     void theCoresFiguresAreThePlayers() throws IOException {
@@ -274,8 +274,8 @@ final class PlayerTest {
         assertEquals(List.of("2 × `FRAME_MAX`", "Buffered"), Figures.row(binaries, "Workspace block", "Ring slots"));
     }
 
-    /** The figures of a text, in order, each read with its commas, and
-     *  a section cited in parentheses left out. */
+    /** The numbers in a text, in order, with their commas removed. A
+     *  reference to a section in parentheses is left out. */
     private static List<Integer> figures(String text) {
         List<Integer> out = new java.util.ArrayList<>();
         Matcher figure = Pattern.compile("\\d[\\d,]*\\d|\\d")
@@ -287,8 +287,8 @@ final class PlayerTest {
     }
 
     /**
-     * The program stub's descriptor and its flags word as BINARIES.md 4
-     * defines them, against the tool that patches them.
+     * The descriptor and the flags of the stub in BINARIES.md 4 must be those
+     * that the tool fills in.
      */
     @Test
     void theProgramStubIsLaidOutAsBinariesDefines() throws IOException {
@@ -324,11 +324,11 @@ final class PlayerTest {
         assertTrue(e.size() > 20, "the player's equates read as " + e.size());
         assertEquals(java.nio.ByteBuffer.wrap(Bound.MAGIC).getInt(), e.get("YMXR_MAGIC"),
                 "the player's magic is the bound tune's");
-        // Version 9 has its source index at 24. Version 10 adds the block
-        // pointer at 24 and the source index after it, and version 11 the
-        // cut index at 28 and the source index after it; the player reads
-        // the column count off the table's header (BINARIES.md 1.2; SPEC.md
-        // 3.3.5).
+        // In version 9 the source index is at 24. In version 10 the offset of
+        // the transformation block is at 24, and in version 11 also that of
+        // the cut index at 28, with the source index after them. The player
+        // reads the number of columns in the header of the table (BINARIES.md
+        // 1.2; SPEC.md 3.3.5).
         for (boolean defer : new boolean[] {false, true}) {
             Map<String, Integer> plain = equates(defer, false);
             Map<String, Integer> mapped = equates(defer, true);
@@ -361,9 +361,9 @@ final class PlayerTest {
         assertEquals(Tune.REACH, 32767, "a 16-bit displacement's reach");
     }
 
-    /** The rows of performance.md's lean table, and the cycles the level
-     *  drop adds to each: 16 on the three paths that write a row's value
-     *  and none on the two that end a source. */
+    /** The rows in the table with lean ticks of performance.md, with the
+     *  cycles for lowering the interrupt level: 16 on the three paths that
+     *  write the value of a row, and 0 on the two that end a source. */
     private static final Map<String, Integer> TICKS = Map.of(
             "a row written, the place stepped", 16,
             "the marker, the place to row `RR`", 0,
@@ -371,8 +371,8 @@ final class PlayerTest {
             "a square's two rows, no place stepped", 16,
             "a source of one row, no place stepped", 16);
 
-    /** The cycles an end of interrupt written by hand adds to every
-     *  path. */
+    /** The cycles for the end of the interrupt, if the handler does it
+     *  itself, on every path. */
     private static final int END = 16;
 
     @Test
@@ -387,8 +387,9 @@ final class PlayerTest {
         });
     }
 
-    /** The equates of the cycles of a tick in both branches of
-     *  {@code YMXR_AEOI}, the level dropped and the lean tick's. */
+    /** The constants for the cycles of a tick in both branches of
+     *  {@code YMXR_AEOI}: the one that lowers the interrupt level, and the
+     *  one of the lean tick. */
     private static int[] cost(String name) throws IOException {
         Matcher m = Pattern.compile("^" + name + "\\s+equ\\s+(\\d+)", Pattern.MULTILINE)
                 .matcher(source());
@@ -397,9 +398,9 @@ final class PlayerTest {
         return new int[] {first, m.find() ? Integer.parseInt(m.group(1)) : first};
     }
 
-    /** The raster monitor's cycles of a tick (68k/player/ticks.S, COST)
-     *  are the ones the tools' warning adds (Load), which performance.md
-     *  has (LoadTest). */
+    /** The cycles of the raster monitor in a tick (COST_ONE and the others in
+     *  68k/player/equates.S) must be those that the warning of the tools adds
+     *  (Load), which are in performance.md (LoadTest). */
     @Test
     void theMonitorHasTheCyclesOfTheLoad() throws IOException {
         assertArrayEquals(Load.ONE, cost("COST_ONE"), "a source of one row");
@@ -423,9 +424,9 @@ final class PlayerTest {
 
     @Test
     void theTuneFileIsLaidOutAsTheSpecificationDefines() {
-        // SPEC.md 3.3: the versions, where the DTX3 table's offset is,
-        // where the source index begins, and in version 10 the long of
-        // the transformation index before it
+        // SPEC.md 3.3: the versions, the place of the offset of the DTX3
+        // table, the start of the source index, and in version 10 the offset
+        // of the transformation index before it
         assertEquals(0x0009, Tune.UNMAPPED);
         assertEquals(0x000A, Tune.VERSION);
         assertEquals(12, Tune.TABLE_AT);
@@ -433,9 +434,9 @@ final class PlayerTest {
         assertEquals(16, Tune.indexAt(Tune.UNMAPPED));
         assertEquals(16, Tune.TRANSFORMATIONS_AT);
         assertEquals(20, Tune.indexAt(Tune.VERSION));
-        // the bound tune keeps the header to offset 12 and puts the state
-        // block's bytes, the image's place and this tune's table in it
-        // before the index
+        // the bound tune has the header up to offset 12, and then the size of
+        // the state block, the offset of the image and the offset of the
+        // table of this tune, before the index
         assertEquals(24, Bound.INDEX_AT);
     }
 
@@ -452,11 +453,12 @@ final class PlayerTest {
                 Arrays.copyOfRange(bound, Tune.FRAME_RATE_AT, Tune.TABLE_AT));
         int count = tune.sources().size();
         int imageAt = Tune.getLong(bound, Bound.IMAGE_AT);
-        // the state block's bytes are the image's format block's
+        // the size of the state block must be that in the format block of the
+        // image
         assertEquals(Tune.getLong(bound, imageAt + Bound.FORMAT_AT + Bound.FORMAT_STATE_AT),
                 Tune.getLong(bound, Bound.STATE_AT));
-        // the DTX1 tables are between the index and the image, each on a
-        // long, as the file has them
+        // the DTX1 tables are between the index and the image, each at a
+        // multiple of 4, as in the file
         assertEquals(Tune.align(Bound.INDEX_AT + 4 * count),
                 Tune.getLong(bound, Bound.INDEX_AT), "source 1 follows the index");
         for (int i = 0; i < count; i++) {
@@ -479,30 +481,32 @@ final class PlayerTest {
 
     @Test
     void theRingIsAMultipleOfThePeriodWithinReach() {
-        // the ring asked for, a multiple of 30 already
+        // the ring that was requested, which is already a multiple of 30
         assertEquals(960, Tune.ringOf(960, Columns.C, Columns.C, 2));
         // the nearest multiple of 30
         assertEquals(90, Tune.ringOf(100, Columns.C, Columns.C, 2));
-        // two periods at least
+        // at least two periods
         assertEquals(60, Tune.ringOf(30, Columns.C, Columns.C, 2));
-        // the widest ring the player reads at thirty live columns: slot 29
-        // is 29 rings past slot 0, through a 16-bit displacement
+        // the largest ring that the player can read with thirty columns that
+        // change: slot 29 is 29 rings after slot 0, which must fit in a
+        // displacement of 16 bits
         assertEquals(1110, Tune.ringOf(4000, Columns.C, Columns.C, 2));
-        // and at thirteen, slot 12 twelve rings on
+        // and with thirteen, where slot 12 is twelve rings after slot 0
         assertEquals(2730, Tune.ringOf(4000, 13, Columns.C, 2));
-        // at one live column, DTX3's bound
+        // with one column that changes, the limit of DTX3
         assertEquals(32490, Tune.ringOf(40000, 1, Columns.C, 2));
-        // a table of thirty-four columns: multiples of 34, two periods at
-        // least, and at thirty-four live columns slot 33 is 33 rings past
+        // a table of thirty-four columns: multiples of 34, at least two
+        // periods, and if all thirty-four change, slot 33 is 33 rings after
         // slot 0
         assertEquals(952, Tune.ringOf(960, Columns.MAPPED, Columns.MAPPED, 2));
         assertEquals(68, Tune.ringOf(30, Columns.MAPPED, Columns.MAPPED, 2));
         assertEquals(986, Tune.ringOf(4000, Columns.MAPPED, Columns.MAPPED, 2));
-        // at unit 2 an odd column count packs at the even period above it:
-        // a multiple of 38 for 37 columns, and of 32 for thirty at unit 4
+        // With unit 2, an odd number of columns uses the next even period: a
+        // multiple of 38 for 37 columns. With unit 4 it is a multiple of 32
+        // for thirty.
         assertEquals(114, Tune.ringOf(100, 2, 37, 2));
         assertEquals(96, Tune.ringOf(100, 2, Columns.C, 4));
-        // the rings the writer chooses among
+        // the rings that the writer tries
         assertArrayEquals(new int[] {60, 120, 240, 480, 960, 1920}, Tune.ringsOf(Columns.C, 2));
         assertArrayEquals(new int[] {68, 136, 272, 544, 1088, 2176},
                 Tune.ringsOf(Columns.MAPPED, 2));

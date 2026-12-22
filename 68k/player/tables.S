@@ -1,13 +1,13 @@
-; tables.S - each effect's timer, the registers of the targets that write
-; several, and the parked place.
+; tables.S - the timer of each effect, the registers of the targets with
+; several registers, and the parked place.
 
-; The effects whose frame code and general handler a player has, a bit
-; an effect: init writes the read sites, the head and the reset of these
-; effects alone, and links their handlers. A core as carried has all
-; four, and a link writes the effects of the song (doc/LINKER.md).
+; The effects for which this player has the code of the frame and the general
+; handler, one bit each. Init patches and links only these. The complete core
+; has all four, and a link writes the effects that the song uses
+; (doc/LINKER.md).
 ymxr_k_effect:  dc.w    $000F
-; The instances of each kind of handler a player has, a bit an effect,
-; which init links: a link writes the effects that start a source of the
+; The effects for which this player has a handler of each kind, one bit each.
+; Init links only these. A link writes the effects that start a source of that
 ; kind.
 ymxr_k_square:  dc.w    $000F
 ymxr_k_one:     dc.w    $000F
@@ -16,14 +16,13 @@ ymxr_k_two:     dc.w    $000F
 ymxr_k_three:   dc.w    $000F
 ymxr_k_envelope: dc.w   $000F
 ymxr_k_countedthree: dc.w $000F
-; The handlers of a target of a sync, a piece of their kind's block.
+; The handlers for a sync target, in the block of that kind.
                 PIECE   synced_6
 ymxr_k_synced:  dc.w    $000F
                 ENDPIECE synced_6
-; The effects that keep the remap's piece, the cut's and the deferred
-; start's of their frame code, a bit an effect: init aims an effect's
-; branches at the three where its bit is set and the tune maps a value,
-; is of version 11 or defers a start.
+; The effects whose code has the part for the remap, for the cut and for
+; deferred starts, one bit each. If the bit is set and the tune uses this
+; feature, init writes the branches to it.
                 .if     YMXR_MAP
 ymxr_k_map:     dc.w    $000F
 ymxr_k_cut:     dc.w    $000F
@@ -32,8 +31,9 @@ ymxr_k_cut:     dc.w    $000F
 ymxr_k_defer:   dc.w    $000F
                 .endif
 
-; Each effect's handler of a kind, from the kind's table: a start reads
-; the instance there, which a link moves as it leaves instances out.
+; For each kind, a table with the handler of each effect. A start reads its
+; handler from there, because a link moves the handlers when it leaves some
+; out.
                 .macro  AT      kind,first
 ymxr_at_\kind:  dc.w    \{first}0-ymxr_at_\kind,\{first}1-ymxr_at_\kind
                 dc.w    \{first}2-ymxr_at_\kind,\{first}3-ymxr_at_\kind
@@ -44,8 +44,9 @@ ymxr_at_\kind:  dc.w    \{first}0-ymxr_at_\kind,\{first}1-ymxr_at_\kind
                 AT      one,ymxr_one
                 .endif
                 .if     YMXR_MAP
-; The instances of each lookup kind a player has, a bit an effect, which
-; init links: a link writes the effects that map a source of the kind.
+; The effects for which this player has a lookup handler of each kind, one bit
+; each. Init links only these. A link writes the effects that map a source of
+; that kind.
 ymxr_k_lk:      dc.w    $000F
 ymxr_k_lc:      dc.w    $000F
 ymxr_k_lt:      dc.w    $000F
@@ -58,11 +59,12 @@ ymxr_k_lg:      dc.w    $000F
 ymxr_k_lh:      dc.w    $000F
                 .endif
 
-; Each effect's timer, as a start reads it: its vector, by which a start
-; finds the running handler, and where deferred starts are assembled in,
-; its control register, its installer from this table, the select bits of
-; that register, and the shift of the select into them, bit 7 set where
-; two timers share the register.
+; What a start needs to know about the timer of an effect. The first word is
+; its vector, through which it finds the running handler. With deferred
+; starts, the others are its control register, its installer as an offset from
+; this table, the mask of the select in that register, and the shift of the
+; select to that mask. Bit 7 of the shift is set if two timers share the
+; register.
                 .macro  TIMERAT vector,ctrl,inst,mask,shift
                 .if     YMXR_DEFER
                 dc.w    \vector,\ctrl,\inst-ymxr_timers
@@ -71,26 +73,26 @@ ymxr_k_lh:      dc.w    $000F
                 .endif
                 dc.b    \mask,\shift
                 .endm
-; The four timers, a piece of the block of the effects.
+; The four timers, in the block of the effects.
                 PIECE   effects_9
 ymxr_timers:    TIMERAT $134,$FA19,ymxr_inst0,$07,$00
                 TIMERAT $110,$FA1D,ymxr_inst1,$07,$80
                 TIMERAT $120,$FA1B,ymxr_inst2,$07,$00
                 TIMERAT $114,$FA1D,ymxr_inst3,$70,$84
-; Each effect's callback, a long an effect: init ends every handler of
-; the effect in a jmp (xxx).l to it where it is 0 or above, and in an rte
-; where it is negative (init.S, ymxr_ends). The SNDH core's init writes
-; the four before the player's (BINARIES.md 2.7).
+; The callback of each effect, a long each. If it is 0 or higher, init ends
+; every handler of the effect in a jmp (xxx).l to it. If it is negative, they
+; end in an rte (init.S, ymxr_ends). Init of the SNDH core writes the four
+; before that of the player runs (BINARIES.md 2.7).
                 .if     YMXR_CALLBACKS
 ymxr_jumps:     dc.l    -1,-1,-1,-1
                 .endif
                 ENDPIECE effects_9
 
                 PIECE   several_2
-; The targets that write several registers (SPEC.md 2.1): a register and
-; the column that writes it, one slot a column and eight bytes a target,
-; from target 14. The column the marker is in comes last, so the move
-; that writes it leaves the marker in N and the handler tests it there.
+; The targets with several registers (SPEC.md 2.1), from target 14. Each has
+; eight bytes, with a register and the number of its column for each write.
+; The column with the marker is last, so that the move that writes it leaves
+; the marker in N, where the handler tests it.
 ymxr_wide:      dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
                 dc.b    2,0,  3,1,  0,0,  0,0   ; 15 setToneB:     R2 R3
                 dc.b    4,0,  5,1,  0,0,  0,0   ; 16 setToneC:     R4 R5
@@ -103,17 +105,17 @@ ymxr_wide:      dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
                 dc.b    9,1,  6,0,  0,0,  0,0   ; 23 setNoiseB:    R6 R9
                 dc.b   10,1,  6,0,  0,0,  0,0   ; 24 setNoiseC:    R6 R10
                 ENDPIECE several_2
-; The targets of a sync, the map's rows after setNoiseC, a piece of the
-; block of their handler (handlers.S).
+; The sync targets, which follow setNoiseC in the table, in the block of their
+; handler (handlers.S).
                 PIECE   synced_5
                 dc.b    0,0,  1,1,  0,0,  0,0   ; 25 syncToneA:    R0 R1
                 dc.b    2,0,  3,1,  0,0,  0,0   ; 26 syncToneB:    R2 R3
                 dc.b    4,0,  5,1,  0,0,  0,0   ; 27 syncToneC:    R4 R5
                 ENDPIECE synced_5
-; The counted handlers. The buffered player reads this table for a source
-; under a cut as well (buffer.S, ymxr_bshapes), which a link plays without
-; the start of several columns, so there the table is a piece of the block
-; of its kind (doc/LINKER.md).
+; The counted handlers. The buffered player also uses this table for a source
+; with a cut (buffer.S, ymxr_bshapes). A link can need that without the start
+; for several columns, so in that player the table is in the block of its kind
+; (doc/LINKER.md).
                 .if     YMXR_BUFFERED
                 PIECE   counted_3
                 AT      counted,ymxr_cnt
@@ -128,15 +130,16 @@ ymxr_wide:      dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
                 AT      envelope,ymxr_env
                 AT      countedthree,ymxr_cwide
                 ENDPIECE several_3
-; The handler of a target of a sync, a piece of its kind's block. A start
-; compares the running handler with it, and a link writes 0, the table's
-; first byte, for a handler it leaves out (doc/LINKER.md).
+; The handlers for a sync target, in the block of that kind. A start compares
+; the running handler with this one. For a handler that is left out, a link
+; writes 0, which is the first byte of the table (doc/LINKER.md).
                 PIECE   synced_2
 ymxr_z_synced:
                 AT      synced,ymxr_syn
                 ENDPIECE synced_2
 
-; A parked place: a marker with no loop cell, so a tick of a timer no row
-; has started writes $80 to R0 and stops its timer (SPEC.md 5.2.1).
+; The parked place, for a timer that a row has not started yet. It is a row
+; with a marker that does not repeat. If the timer ticks, it writes $80 to R0
+; and stops (SPEC.md 5.2.1).
 ymxr_park:      dc.b    $80
                 .even

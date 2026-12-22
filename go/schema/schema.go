@@ -1,23 +1,27 @@
-// Package schema encodes YMXS tune data as YMXR columns (doc/ymxs.md).
-// Every converter uses this stage after constructing a YMXS tune.
-// Register writes follow the row; effect columns are omitted when the
-// player can reuse kept values.
+// Package schema encodes a YMXS tune as YMXR columns (doc/ymxs.md). Every
+// converter makes a YMXS tune first, and then uses this package. A row that
+// writes a register sets its column. The columns of an effect are left unset
+// where the player already keeps the value.
 //
-// Transformation lookups are optional. Identity-only tunes use version
-// 9. Version 10 permits a lookup on the target's last value alone.
-// Kept, running and pending mappings are tracked separately because a
-// deferred start can change the running mapping between frames (SPEC.md
-// 6, rule 2(g)). Version 11 adds the cut columns and the cut index, whose
-// kept, running and pending cuts follow the same rules (rule 2(i)).
+// The version of the tune follows from what it uses. Without transformations
+// it is version 9. Version 10 adds a transformation of the last value of a
+// target, version 11 the cut columns and the cut index, and version 12 copy
+// from frame, which is source S, after the tables (SPEC.md 3.1.7).
 //
-// A start runs with the target, the prescaler, the count and the parts
-// its timer keeps after its row (YMXS, SPEC.md 1.7), and in a tune that
-// repeats, a value a start leaves may differ between the first pass and
-// the loop. The select, the count and the mapping of one value in every
-// pass are written as a start that sets them; a start leaves the column of
-// a field of two values unset, and the target column wherever it leaves
-// the target, and the columns are read back in both passes to verify that
-// the player keeps the value YMXS keeps there.
+// A mapping has three values for each effect: the one the player keeps for
+// the next start, the one the running source uses, and the one of a pending
+// start. They can differ, because a deferred start changes the running
+// mapping at a tick, between two frames (SPEC.md 6, rule 2(g)). The same is
+// true of a cut (rule 2(i)).
+//
+// A start can leave a value to its timer: the target, the prescaler, the
+// count or a part of the mapping (YMXS, SPEC.md 1.7). In a tune that repeats,
+// that value can be another in the loop than in the first pass. If it is the
+// same in both, the select, the count and the mapping are encoded as if the
+// start sets them. If it is not, the column stays unset, and so does the
+// target column of every start that leaves the target. At the end the columns
+// are read back, over both passes, to check that the player then keeps the
+// same value as YMXS.
 package schema
 
 import (
@@ -31,25 +35,24 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// timers is the effect each timer runs, SPEC.md 2.3: A, D, B, C.
+// timers is the timer of each effect, 0 to 3 (SPEC.md 2.3).
 var timers = [4]ymxs.Timer{ymxs.TimerA, ymxs.TimerD, ymxs.TimerB, ymxs.TimerC}
 
-// Timer is the timer effect i runs (SPEC.md 2.3).
+// Timer returns the timer of effect i (SPEC.md 2.3).
 func Timer(i int) ymxs.Timer {
 	return timers[i]
 }
 
-// Made contains encoded columns, sources in first-start order and frame
-// rate. Columns also includes optional transformation tables (SPEC.md
-// 3.1, 3.4).
+// Made is an encoded tune: the columns, with the tables of the
+// transformations if there are any, the sources in the order in which they
+// first start, and the frame rate (SPEC.md 3.1, 3.4).
 type Made struct {
 	Columns ymxr.Columns
 	Sources *ymxr.Sources
 	Rate    int
 }
 
-// Of is the tune as columns and sources, the line of an error numbering a
-// row of the tune.
+// Of encodes a tune. A row number in an error is a row of this tune.
 func Of(tune ymxs.Tune) (Made, error) {
 	frames := make([]int, len(ymxs.Rows(tune)))
 	for i := range frames {
@@ -58,19 +61,16 @@ func Of(tune ymxs.Tune) (Made, error) {
 	return Padded(tune, frames)
 }
 
-// Padded encodes a padded tune as columns and sources. frames maps each
-// output row to its original structure row, or -1 for an added row;
-// diagnostics use original row numbers (SPEC.md 6.5).
+// Padded encodes a tune that was padded for the packer. frames has, for each
+// row, its number in the original tune, or -1 for a row that was added.
+// Errors use the original numbers (SPEC.md 6.5).
 //
-// A row selecting a transformation produces version 10. Identity-only
-// rows produce version 9, without mapping columns or tables.
-//
-// An error reports an unencodable structure: excess sources or
-// transformations, count outside byte range, lookup before the last
-// target value, unsupported target, incompatible shared-source markers
-// or setR7 use, a source value or lookup key outside the encoded range,
-// or a value a start leaves to its timer that differs between the first
-// pass and the loop where the player keeps another.
+// An error reports a tune that cannot be encoded: it has too many sources or
+// transformations, a count that is not a byte, a transformation of another
+// value than the last of the target, a target this version does not play, a
+// source whose targets need different markers, a source that is shared with
+// setR7, a value or a key that is out of range, or a start that leaves a
+// value to its timer where the player would keep another one.
 func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	rows := ymxs.Rows(tune)
 	size := len(rows)
@@ -82,8 +82,8 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	if err := targets(rows, passes, frames); err != nil {
 		return Made{}, err
 	}
-	// Sources are numbered in first-start order, and copy from frame is
-	// source S, after the tables (SPEC.md 3.1.5, 3.1.7).
+	// Sources are numbered in the order in which they first start. Copy from
+	// frame is source S, after the tables (SPEC.md 3.1.5, 3.1.7).
 	started := startedOf(rows)
 	sources := make([]ymxs.Source, len(started))
 	for n, number := range started {
@@ -97,8 +97,8 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		return Made{}, fmt.Errorf("the tune runs %d sources, and a source column numbers"+
 			" %d", count, ymxr.Most)
 	}
-	// The transformations a part selects, in the order of the tune's list.
-	// Version 10 includes them; version 9 omits them (SPEC.md 3.4.1).
+	// The transformations that a part selects, in the order of the tune's
+	// list (SPEC.md 3.4.1).
 	used := usedOf(rows)
 	list := make([]ymxs.Transformation, len(used))
 	for n, number := range used {
@@ -108,9 +108,9 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	for _, timer := range ymxs.TimersOf(tune) {
 		claimed[timer] = true
 	}
-	// Cuts are numbered in first-use order, row order then timer order A to
-	// D; a start under the whole table of its source selects cut 0 (SPEC.md
-	// 3.5.1).
+	// Cuts are numbered in the order in which they are first used, by row and
+	// then by timer, A to D. A start with the whole table of its source has
+	// cut 0 (SPEC.md 3.5.1).
 	cuts := cutsOf(tune, rows, claimed)
 	if err := syncCuts(tune, rows, passes, frames); err != nil {
 		return Made{}, err
@@ -119,7 +119,8 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		return Made{}, fmt.Errorf("the tune cuts through %d cuts, and a cut column numbers"+
 			" %d", len(cuts), ymxr.MostCuts)
 	}
-	// The counted handler counts a cut's rows in a word (SPEC.md section 8).
+	// The counted handler counts the rows of a cut in a word (SPEC.md section
+	// 8).
 	for _, cut := range cuts {
 		if length := cut.Last - cut.First + 1; length > ymxr.MostCountedRows {
 			return Made{}, fmt.Errorf("the tune cuts rows %d to %d, %d rows, and a cut is %d"+
@@ -127,9 +128,9 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 		}
 	}
 	kept := keptOf(tune, rows, passes, used, claimed, cuts)
-	// Ignore remaps on timers outside the tune. The transformation-count
-	// limit applies only when an encoded start or remap uses a lookup
-	// (SPEC.md 6, rule 2(a)).
+	// A remap on a timer that the tune does not use is left out. The limit on
+	// transformations is therefore only for a tune in which a start or a
+	// remap uses one (SPEC.md 6, rule 2(a)).
 	if kept.transforms() && len(list) > ymxr.MostTransformations {
 		return Made{}, fmt.Errorf("the tune maps through %d transformations, and a mapping"+
 			" column numbers %d", len(list), ymxr.MostTransformations)
@@ -141,10 +142,11 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	}
 	effects := 0
 	for f := 0; f < size; f++ {
-		// The wrap preserves player state. Write targets again after the
-		// repeat row, restore mappings for effects using lookups, and restore
-		// rate values that differ from the end of the tune (SPEC.md 6, rules
-		// 2(g), 4(e)).
+		// At the repeat the player keeps its values from the last row. From
+		// the repeat row on, a value that can differ from the first pass must
+		// be written again: the targets, the mappings of effects with a
+		// transformation, and a rate that is another one at the end of the
+		// tune (SPEC.md 6, rules 2(g), 4(e)).
 		if f == repeat {
 			kept.wrap()
 		}
@@ -169,18 +171,17 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	if err := verify(column, repeat, kept.relies); err != nil {
 		return Made{}, err
 	}
-	// The claim list: the claims and the restores of the explicit timers,
-	// and each effect it names among the effects used (SPEC.md 3.3, 3.6).
+	// The claim list has the claims and restores of explicit timers. Their
+	// effects count as used, also without a start (SPEC.md 3.3, 3.6).
 	claims, err := claimsOf(rows, repeat)
 	if err != nil {
 		return Made{}, err
 	}
 	effects |= claims.Effects()
-	// A table has a group of four columns where the tune uses it: the
-	// mapping columns where a row selects a transformation, and the cut
-	// columns where a row selects a cut 1 to 127, after the mapping columns;
-	// and the three sync length columns after both where a row has a sync
-	// length above 1 (SPEC.md 1.12.2, 3.3.5).
+	// A tune only has the optional columns that it uses: four mapping columns
+	// if a row selects a transformation, then four cut columns if a row
+	// selects a cut 1 to 127, then three sync length columns if a sync length
+	// is above 1 (SPEC.md 1.12.2, 3.3.5).
 	long := lengthy(column)
 	if anyOf(synced) || long {
 		effects |= ymxr.Syncs
@@ -219,12 +220,12 @@ func Padded(tune ymxs.Tune, frames []int) (Made, error) {
 	return Made{Columns: columns, Sources: ymxr.Passed(built), Rate: tune.Rate}, nil
 }
 
-// claimsOf is the claim list of a structure's rows, repeat the repeat row
-// or the row count for a tune that plays once (doc/claims.md 4.1): a claim
-// at row 0 is a claim at init; a claim at row N, N 1 or more, an entry at
-// the end of call N - 1; a claim at the repeat row also an entry at the end
-// of the last row's call; and a restore at row N an entry at the end of
-// call N.
+// claimsOf returns the claim list of the rows (doc/claims.md 4.1). repeat is
+// the repeat row, or the number of rows for a tune that plays once. A claim
+// at row 0 is done at init. A claim at a later row N is an entry at the end
+// of call N - 1, so that the timer is ready before its row. A claim at the
+// repeat row is also an entry at the end of the last call. A restore at row N
+// is an entry at the end of call N.
 func claimsOf(rows []ymxs.Row, repeat int) (ymxr.Claims, error) {
 	size := len(rows)
 	var list ymxr.Claims
@@ -259,21 +260,19 @@ func claimsOf(rows []ymxs.Row, repeat int) (ymxr.Claims, error) {
 	return list, nil
 }
 
-// passes is the values each timer keeps after each row, and the sync length
-// of each voice after each row, in the first pass and in the loop (YMXS,
-// SPEC.md 1.6, 1.7). The loop's values at a row before the repeat row are
-// the first pass's; from the repeat row on, they begin at the values after
-// the last row of the first pass. A third pass begins at the values after
-// the last row of the loop, which are those after the last row of the first
-// pass, so it has the loop's values. A timer absent from an entry keeps
-// ymxs.KeptNone.
+// passes has the values that each timer keeps after each row, and the sync
+// length of each voice, for the first pass and for the loop (YMXS, SPEC.md
+// 1.6, 1.7). The loop begins at the repeat row, with the values from the end
+// of the first pass. Before that row its values are those of the first pass.
+// Two passes are enough: the loop ends with the same values as the first
+// pass, so every later pass is like the loop.
 type passes struct {
 	first, loop          []map[ymxs.Timer]ymxs.Kept
 	lengths, loopLengths [][3]int
 }
 
-// passesOf is the passes of the rows, repeating to repeat, or playing once
-// where repeat is their count.
+// passesOf returns the passes of the rows. repeat is the repeat row, or the
+// number of rows for a tune that plays once.
 func passesOf(rows []ymxs.Row, repeat int) passes {
 	size := len(rows)
 	first := ymxs.KeptAfter(rows)
@@ -300,8 +299,8 @@ func passesOf(rows []ymxs.Row, repeat int) passes {
 	return passes{first: first, loop: loop, lengths: lengths, loopLengths: loopLengths}
 }
 
-// steps is the sync length of each voice after row, before the lengths
-// before it.
+// steps returns the sync length of each voice after row. before has those
+// after the row before it.
 func steps(row ymxs.Row, before [3]int) [3]int {
 	var out [3]int
 	for v, voice := range ymxs.Voices {
@@ -310,8 +309,8 @@ func steps(row ymxs.Row, before [3]int) [3]int {
 	return out
 }
 
-// after is the values timer keeps after row f, the first pass's and then
-// the loop's where the two differ.
+// after returns the values that timer keeps after row f: those of the first
+// pass, and also those of the loop if they differ.
 func (p passes) after(f int, timer ymxs.Timer) []ymxs.Kept {
 	once, again := p.first[f][timer], p.loop[f][timer]
 	if keptEqual(once, again) {
@@ -320,8 +319,8 @@ func (p passes) after(f int, timer ymxs.Timer) []ymxs.Kept {
 	return []ymxs.Kept{once, again}
 }
 
-// afterOf is the values of field after row f on timer, the first pass's
-// and then the loop's where the two differ.
+// afterOf returns one field of the values that timer keeps after row f: that
+// of the first pass, and also that of the loop if it differs.
 func afterOf[T comparable](p passes, f int, timer ymxs.Timer, field func(ymxs.Kept) T) []T {
 	once, again := field(p.first[f][timer]), field(p.loop[f][timer])
 	if once == again {
@@ -330,22 +329,22 @@ func afterOf[T comparable](p passes, f int, timer ymxs.Timer, field func(ymxs.Ke
 	return []T{once, again}
 }
 
-// targets is the targets a start at row f on timer runs on, the first
-// pass's and then the loop's where the two differ. A start where the timer
-// keeps no target is an error of the structure (YMXS, SPEC.md 1.11), which
-// the tools report before this reads it.
+// targets returns the targets of a start at row f on timer: that of the first
+// pass, and also that of the loop if it differs. There is always one. A start
+// on a timer without a target is an error of the structure, which the tools
+// report before this (YMXS, SPEC.md 1.11).
 func (p passes) targets(f int, timer ymxs.Timer) []ymxs.Target {
 	return afterOf(p, f, timer, func(kept ymxs.Kept) ymxs.Target { return kept.Target })
 }
 
-// keptEqual is whether two values a timer keeps are the same values.
+// keptEqual reports whether a timer keeps the same values in a and b.
 func keptEqual(a, b ymxs.Kept) bool {
 	return a.Target == b.Target && pointedEqual(a.Prescaler, b.Prescaler) &&
 		pointedEqual(a.Count, b.Count) && maps.Equal(a.Parts, b.Parts)
 }
 
-// pointedEqual is whether two fields are both absent, or both present and
-// the same value.
+// pointedEqual reports whether both pointers are nil, or both point to the
+// same value.
 func pointedEqual[T comparable](a, b *T) bool {
 	if a == nil || b == nil {
 		return a == b
@@ -353,9 +352,8 @@ func pointedEqual[T comparable](a, b *T) bool {
 	return *a == *b
 }
 
-// startedOf is the source numbers the rows start, 1 upward, in the order a
-// row first starts each: row order, then timer order A to D (SPEC.md
-// 3.1.5).
+// startedOf returns the numbers of the sources, from 1, in the order in which
+// they first start: by row, and then by timer, A to D (SPEC.md 3.1.5).
 func startedOf(rows []ymxs.Row) []int {
 	var out []int
 	for _, row := range rows {
@@ -369,8 +367,8 @@ func startedOf(rows []ymxs.Row) []int {
 	return out
 }
 
-// usedOf is the transformation numbers a part of a start or a change
-// selects, 1 upward, in the order of the tune's list.
+// usedOf returns the numbers of the transformations, from 1, that a start or
+// a change selects, in the order of the tune's list.
 func usedOf(rows []ymxs.Row) []int {
 	var out []int
 	for _, row := range rows {
@@ -398,16 +396,16 @@ func copiesFrom(rows []ymxs.Row) bool {
 	return false
 }
 
-// isSync reports whether a target is a target of a sync this version plays,
-// 25 to 27 (SPEC.md 2.1).
+// isSync reports whether target is a sync that this version plays, 25 to 27
+// (SPEC.md 2.1).
 func isSync(target ymxs.Target) bool {
 	tone, ok := target.(ymxs.SetTone)
 	return ok && tone.Sync
 }
 
-// targets reports a start on targets 28 to 30, the voice targets of a sync,
-// in either pass: a later version of the player plays them (SPEC.md
-// section 8), and a start on one is an error of the writer.
+// targets reports an error for a start on targets 28 to 30, in either pass.
+// These are the voice targets of a sync, for a later version of the player
+// (SPEC.md section 8).
 func targets(rows []ymxs.Row, passes passes, frames []int) error {
 	for f, row := range rows {
 		for _, one := range ymxs.Operations(row) {
@@ -426,10 +424,10 @@ func targets(rows []ymxs.Row, passes passes, frames []int) error {
 	return nil
 }
 
-// syncCuts reports a target of a sync under a cut or deferred, which is a
-// later version's (SPEC.md rule 2(k), section 8): a start on one under a cut
-// other than the whole table of its source, a change of the cut of a timer
-// whose last start is on one, and a deferred start on one.
+// syncCuts reports an error for a sync target with a cut or a deferred start,
+// which are for a later version (SPEC.md rule 2(k), section 8). These are a
+// start with a cut that is not the whole table, a change of the cut on a
+// timer whose last start is on a sync target, and a deferred start.
 func syncCuts(tune ymxs.Tune, rows []ymxs.Row, passes passes, frames []int) error {
 	runs := map[ymxs.Timer][]ymxs.Target{}
 	for f, row := range rows {
@@ -462,21 +460,21 @@ func syncCuts(tune ymxs.Tune, rows []ymxs.Row, passes passes, frames []int) erro
 	return nil
 }
 
-// whole reports whether a start runs under the whole table of its source:
-// it has no cut, or its cut is rows 0 to R - 1 (YMXS, SPEC.md 3.7.1).
+// whole reports whether a start uses the whole table of its source: it does
+// not have a cut, or its cut is rows 0 to R - 1 (YMXS, SPEC.md 3.7.1).
 func whole(tune ymxs.Tune, start ymxs.Start) bool {
 	return ymxs.StartCut(tune, start) ==
 		ymxs.Cut{First: 0, Last: ymxs.SizeOf(tune, start.Source) - 1}
 }
 
-// anyOf reports whether any value of values is true.
+// anyOf reports whether one of the values is true.
 func anyOf(values [3]bool) bool {
 	return slices.Contains(values[:], true)
 }
 
-// syncedOf is the voices a row syncs at its frame or a start on a target of
-// a sync syncs, in voice order: the voices whose sync length a frame or a
-// tick reads (SPEC.md 1.12, 3.3.5).
+// syncedOf returns, for each voice, whether the tune syncs it: at a frame, or
+// by a start on a sync target. Only for these voices is the sync length read
+// (SPEC.md 1.12, 3.3.5).
 func syncedOf(rows []ymxs.Row, passes passes) [3]bool {
 	var out [3]bool
 	for f, row := range rows {
@@ -497,8 +495,8 @@ func syncedOf(rows []ymxs.Row, passes passes) [3]bool {
 	return out
 }
 
-// selects reports whether any row sets one of the four columns from first
-// to a number 1 to 127, a transformation or a cut (SPEC.md 3.3.5).
+// selects reports whether a row sets one of the four columns from first on to
+// 1 to 127, which is a transformation or a cut (SPEC.md 3.3.5).
 func selects(column [][]byte, first int) bool {
 	for c := first; c < first+4; c++ {
 		for _, value := range column[c] {
@@ -510,10 +508,10 @@ func selects(column [][]byte, first int) bool {
 	return false
 }
 
-// cutsOf is the cuts the rows select, in first-use order: row order, then
-// timer order A to D. A start under a cut other than the whole table of its
-// source selects one, and so does a change of the cut on a timer of the
-// tune; two cuts of the same rows are one (SPEC.md 3.5.1).
+// cutsOf returns the cuts of the tune, in the order in which they are first
+// used: by row, and then by timer, A to D. They are those of the starts,
+// except for the whole table of a source, and those of the changes on a timer
+// that the tune uses. Two cuts with the same rows are one (SPEC.md 3.5.1).
 func cutsOf(tune ymxs.Tune, rows []ymxs.Row, claimed map[ymxs.Timer]bool) []ymxs.Cut {
 	var out []ymxs.Cut
 	for _, row := range rows {
@@ -538,8 +536,8 @@ func cutsOf(tune ymxs.Tune, rows []ymxs.Row, claimed map[ymxs.Timer]bool) []ymxs
 	return out
 }
 
-// tables is the lookup tables in transformation-number order, with key k at
-// entry k (SPEC.md 3.4.1).
+// tables returns the tables of the transformations, in the order of their
+// numbers. The entry for key k is at k (SPEC.md 3.4.1).
 func tables(list []ymxs.Transformation) [][]byte {
 	var out [][]byte
 	for _, one := range list {
@@ -552,17 +550,17 @@ func tables(list []ymxs.Transformation) [][]byte {
 	return out
 }
 
-// none marks a timer with no deferred start pending, and open a value the
-// writer leaves open: the player may keep one of several.
+// none marks a timer without a pending deferred start. open marks a value
+// that the rows do not determine: the player can keep one of several.
 const (
 	none = -2
 	open = -1
 )
 
-// idle is a timer idle in every pass: before its first start, or after a
-// stop (YMXS, SPEC.md 6.2 c). running is a timer a start has started in
-// every pass, and no stop has stopped since: it runs, or its source that
-// plays once has run out. mixed is a timer idle in one pass and started in
+// These describe a timer over all passes. An idle timer has not been
+// started in any pass, or was stopped since (YMXS, SPEC.md 6.2 c). A running
+// one was started in every pass and not stopped since, though a source that
+// plays once can have ended. A mixed one is idle in one pass and running in
 // the other.
 const (
 	idle = iota
@@ -570,35 +568,33 @@ const (
 	mixed
 )
 
-// rates is the rate the rows leave each effect (SPEC.md 6, rule 4(e)): the
-// kept select and count, each open where the rows leave it open, after a
-// deferred start or at the repeat row, the rate a deferred start can still
-// set, whether the timer is known to be counting, and whether it is idle.
+// rates is the rate of each effect, as far as the rows determine it (SPEC.md
+// 6, rule 4(e)). The kept select and count are open after a deferred start,
+// and where the loop can have another value.
 type rates struct {
 	selects, count [4]int
 
 	// pendingSelect and pendingCount are the rate of the last deferred start,
-	// which the tick of its switch sets (4.8), none after a start at its
-	// frame and open where the passes differ. The rows leave that tick
-	// open, so both remain to the next start.
+	// which is written at the tick that makes the switch (SPEC.md 4.8). The
+	// rows do not determine when that is, so the rate remains here until the
+	// next start. It is none after a start that is not deferred, and open if
+	// the passes differ.
 	pendingSelect, pendingCount [4]int
 
-	// counting is whether the timer is known to be counting: a start sets
-	// it where the source it runs repeats, and a stop clears it.
+	// counting reports whether the timer certainly counts: it was started
+	// with a source that repeats, and not stopped since.
 	counting [4]bool
 
 	// idle is idle, running or mixed.
 	idle [4]int
 }
 
-// start is a start on effect i at the select now and the count rate, either
-// open where the passes differ. A start sets the select and the count, and
-// sets the flag where its source repeats. Until the tick that performs a
-// deferred start the timer counts at the rate of the effect before it,
-// apart from the rate a row keeps, so a deferred start opens the select and
-// the count and clears the flag: the next row that sets a rate sets both
-// columns (4.8). pends is whether the start can be pending after its row: a
-// deferred start on an idle timer is performed at its frame.
+// start is a start on effect i, with the select now and the count rate, each
+// open if the passes differ. pends reports whether the start can be pending
+// after its row, which a deferred start on an idle timer cannot: it is done
+// at once. Until the switch of a deferred start, the timer counts at the old
+// rate. The select and the count are therefore open after it, so the next row
+// that sets a rate writes both columns (SPEC.md 4.8).
 func (r *rates) start(i int, deferred, pends bool, now, rate int, repeats bool) {
 	r.selects[i], r.count[i], r.counting[i] = now, rate, repeats
 	if deferred {
@@ -611,11 +607,10 @@ func (r *rates) start(i int, deferred, pends bool, now, rate int, repeats bool) 
 	r.idle[i] = running
 }
 
-// change is a change on effect i: on a timer that runs, the select and the
-// count it has, each open where a deferred start can still set another: the
-// timer counts at the change's until the switch and at the start's from it.
-// A change on an idle timer sets the values YMXS keeps and leaves the timer
-// idle, and the row leaves the rate columns unset (YMXS, SPEC.md 4.3).
+// change is a change on effect i. On a timer that runs, it sets the select
+// and the count. Each is open if a pending start can still write another
+// value at its switch. On an idle timer YMXS keeps the values and the timer
+// stays idle, so the rate columns are left unset (YMXS, SPEC.md 4.3).
 func (r *rates) change(i int, change ymxs.Change) {
 	if r.idle[i] == idle {
 		return
@@ -628,8 +623,8 @@ func (r *rates) change(i int, change ymxs.Change) {
 	}
 }
 
-// known is the value of a change, or open where a deferred start can still
-// set another, pending.
+// known returns the value of a change, or open if a pending start can still
+// write another one.
 func known(value, pending int) int {
 	if pending == none || pending == value {
 		return value
@@ -637,20 +632,17 @@ func known(value, pending int) int {
 	return open
 }
 
-// stop is a stop on effect i: the timer is idle.
+// stop is a stop on effect i: the timer is idle after it.
 func (r *rates) stop(i int) {
 	r.counting[i] = false
 	r.idle[i] = idle
 }
 
-// wrap is the repeat row: the select and the count, each open where its
-// value before the repeat row differs from its value after the last row,
-// last, the flag cleared where it differs from the flag there, and the
-// timer mixed where it is idle before the repeat row and started after the
-// last row, or the other way. A value equal to it keeps its value: the
-// second pass starts from that value, as the first does. The rate of a
-// deferred start before the repeat row or after it remains, open where the
-// two differ.
+// wrap makes the rates those at the repeat row, for the first pass and the
+// loop together. last has the rates after the last row. A value that is the
+// same in both stays. One that differs becomes open, a timer that counts in
+// only one of them does not certainly count, and one that is idle in only one
+// of them is mixed. The rate of a deferred start is treated in the same way.
 func (r *rates) wrap(last rates) {
 	for i := range r.selects {
 		if r.selects[i] != last.selects[i] {
@@ -670,8 +662,8 @@ func (r *rates) wrap(last rates) {
 	}
 }
 
-// either is the rate of the deferred start before the repeat row or after
-// it, open where the two differ.
+// either returns the rate of a deferred start before the repeat row or after
+// it, or open if both have one and they differ.
 func either(one, other int) int {
 	switch {
 	case one == none || one == other:
@@ -682,9 +674,9 @@ func either(one, other int) int {
 	return open
 }
 
-// field is a column a start leaves unset where its value differs between
-// the first pass and the loop: the player then reads the value it keeps,
-// which verify reads back.
+// field is a column that a start leaves unset because its value differs
+// between the first pass and the loop. The player then uses the value that it
+// keeps, which verify checks.
 type field int
 
 const (
@@ -694,9 +686,9 @@ const (
 	mappingField
 )
 
-// rely is a start at row f on effect i that leaves the column of field
-// unset, the value YMXS keeps there in the first pass and in the loop, what
-// the line of an error calls the value, and the row at of that line.
+// rely is a start at row f on effect i that leaves the column of field unset.
+// first and loop are the values that YMXS keeps there in the two passes. An
+// error has the name of the value and the row at.
 type rely struct {
 	f, i        int
 	timer       ymxs.Timer
@@ -706,59 +698,57 @@ type rely struct {
 	at          int
 }
 
-// kept tracks kept target, select, count and mapping per effect, plus
-// information needed to omit redundant writes. open marks a value not
-// determined by the rows. Running and pending mappings differ from the
-// kept mapping after deferred operations (SPEC.md 6, rule 2(g)).
+// kept has the values that the player keeps for each effect, as far as the
+// rows determine them. A column is only written if its value differs from the
+// kept one. A value that the rows do not determine is open.
 type kept struct {
 	target [4]int
 
-	// rate is the kept select, count, counting flag and idle state, as the
-	// rows read so far leave them, and last the same after the last row of
-	// the first pass, which the repeat row reads (rule 4(e)).
+	// rate has the rates after the rows so far. last has those after the last
+	// row of the first pass, for the repeat row (rule 4(e)).
 	rate, last rates
 
-	// mapping is the mapping reused by later starts, initially 0 for
-	// identity (SPEC.md 1.10.3); running the mapping used by current ticks,
-	// or open when a deferred start may have installed a different mapping
-	// between frames; and pending the captured mapping of a possibly
-	// pending start, none when absent, or open after the wrap.
+	// mapping is the one that the next start uses, at first 0, the identity
+	// (SPEC.md 1.10.3). running is the one that the ticks use now. It is open
+	// if a deferred start can have changed it between two frames. pending is
+	// that of a start that can be pending, none without one, and open after
+	// the repeat.
 	mapping, running, pending [4]int
 
-	// maps marks effects with an encoded start or remap through a
-	// transformation, and claimed the effects whose timer is a timer of the
-	// tune, which a row starts a source on (YMXS, SPEC.md 1.10).
+	// maps marks the effects with a start or a remap through a
+	// transformation. claimed marks those whose timer the tune uses, which is
+	// a timer with a start (YMXS, SPEC.md 1.10).
 	maps, claimed [4]bool
 
-	// runs is the targets the effect may run on: those of the latest start,
-	// and also those of the start before it while a deferred start may be
-	// pending; before the first start, those of the first start. A change
-	// of the mapping is read against them.
+	// runs has the targets that the effect can run on: that of the last
+	// start, and that of the start before it while a deferred start can be
+	// pending. Before the first start it has those of the first one. A change
+	// of the mapping depends on them.
 	runs [4][]ymxs.Target
 
 	tune   ymxs.Tune
 	passes passes
 
-	// used is the transformation numbers of the tune a part selects,
-	// mapping number n at n - 1 (SPEC.md 3.4.1), and cuts the cut index, cut
-	// n at n - 1 (SPEC.md 3.5.1).
+	// used has the numbers of the transformations that are used, mapping n at
+	// n - 1 (SPEC.md 3.4.1). cuts is the cut index, cut n at n - 1 (SPEC.md
+	// 3.5.1).
 	used []int
 	cuts []ymxs.Cut
 
-	// cut is the cut reused by later starts, cutRunning the cut current
-	// ticks read under, and cutPending a pending start's captured cut, as
-	// the mappings above (rule 2(i)).
+	// cut, cutRunning and cutPending are the cut of the next start, that of
+	// the ticks now, and that of a pending start, as for the mappings (rule
+	// 2(i)).
 	cut, cutRunning, cutPending [4]int
 
-	// cutting marks the effects a start or a change of the cut runs under a
-	// cut 1 to 127, whose three cuts the repeat row opens.
+	// cutting marks the effects with a cut 1 to 127. At the repeat row their
+	// three cuts become open.
 	cutting [4]bool
 
-	// relies is the columns starts leave unset that verify reads back.
+	// relies has the columns that starts leave unset, for verify.
 	relies []rely
 }
 
-// keptOf is the kept values before row 0, and the rate after the last row
+// keptOf returns the values before row 0, with the rates after the last row
 // of the first pass.
 func keptOf(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int,
 	claimed map[ymxs.Timer]bool, cuts []ymxs.Cut) *kept {
@@ -777,7 +767,8 @@ func keptOf(tune ymxs.Tune, rows []ymxs.Row, passes passes, used []int,
 			first := passes.first[f][one.Timer]
 			switch o := one.Operation.(type) {
 			case ymxs.Start:
-				// Idle in the first pass, the timer can run in the loop.
+				// The timer is idle in the first pass, but it can run in the
+				// loop.
 				out.last.start(i, o.Deferred, o.Deferred, selectOf(*first.Prescaler), *first.Count,
 					ymxs.RepeatsOf(tune, o.Source))
 				for _, after := range passes.after(f, one.Timer) {
@@ -810,17 +801,17 @@ func isIdentity(parts []int) bool {
 	return true
 }
 
-// transforms reports whether an encoded start or remap uses a
-// transformation. Its first selection requires version 10 (SPEC.md
-// 3.3.5).
+// transforms reports whether a start or a remap uses a transformation, so
+// that the tune needs version 10 (SPEC.md 3.3.5).
 func (k *kept) transforms() bool {
 	return slices.Contains(k.maps[:], true)
 }
 
-// wrap restores required writes at the repeat row. Open targets and all
-// three mapping values for effects using lookups; identity-only effects
-// retain mapping 0. Open rate values only when the end state differs from
-// the state before the repeat row (SPEC.md 6, rules 2(g), 4(e)).
+// wrap opens, at the repeat row, the values that can differ in the loop, so
+// that the rows after it write them again. These are the targets, the three
+// mappings of an effect with a transformation, and a rate that differs at the
+// end of the tune. An effect with only the identity keeps mapping 0 (SPEC.md
+// 6, rules 2(g), 4(e)).
 func (k *kept) wrap() {
 	for i := range k.target {
 		k.target[i] = open
@@ -836,10 +827,9 @@ func (k *kept) wrap() {
 	}
 }
 
-// value is the cut number a start or a change of the cut on effect i
-// selects: 0 for a start under the whole table of its source, the number of
-// its cut otherwise, and -1 for every other operation and a change on a
-// timer outside the tune (rule 2(i)).
+// value returns the number of the cut that a start or a change on effect i
+// selects. It is 0 for a start with the whole table, and -1 for another
+// operation or a timer that the tune does not use (rule 2(i)).
 func (k *kept) value(i int, operation ymxs.Operation) int {
 	switch o := operation.(type) {
 	case ymxs.Start:
@@ -857,17 +847,18 @@ func (k *kept) value(i int, operation ymxs.Operation) int {
 	return -1
 }
 
-// encode encodes one operation into effect i's four columns and its mapping
-// and cut columns, returning the bits of the effects used it sets. f is the
-// row of the padded tune, at the original structure row for diagnostics,
-// started the source numbers in first-start order and tables their count.
+// encode writes one operation into the four columns of effect i and its
+// mapping and cut columns. It returns the bits for the effects used. f is the
+// row in the padded tune, and at the row in the original one, for errors.
+// started has the source numbers in the order of their first start, and
+// tables is their count.
 func (k *kept) encode(out []byte, i int, timer ymxs.Timer, operation ymxs.Operation,
 	f, at int, started []int, tables int) (int, error) {
 	switch o := operation.(type) {
 	case ymxs.Stop:
-		// A stop sets source 0 and leaves rate and mapping columns unset. It
-		// cancels a pending start but preserves the kept mapping for later
-		// starts (SPEC.md 6, rule 3(c)).
+		// A stop is source 0, with the rate and mapping columns unset. It
+		// cancels a pending start, but the next start still uses the kept
+		// mapping (SPEC.md 6, rule 3(c)).
 		out[ymxr.Effect+4*i+1] = 0x80
 		k.rate.stop(i)
 		k.pending[i] = none
@@ -876,8 +867,8 @@ func (k *kept) encode(out []byte, i int, timer ymxs.Timer, operation ymxs.Operat
 		k.cutRunning[i] = k.cut[i]
 		return 0, nil
 	case ymxs.Change:
-		// A change on a timer outside the tune leaves every column unset
-		// (SPEC.md 6, rule 2(a)): the tune starts no source on that timer.
+		// A change on a timer without a start in the whole tune leaves every
+		// column unset (SPEC.md 6, rule 2(a)).
 		if k.claimed[i] {
 			if err := k.remap(out, i, timer, o, at); err != nil {
 				return 0, err
@@ -894,14 +885,12 @@ func (k *kept) encode(out []byte, i int, timer ymxs.Timer, operation ymxs.Operat
 	panic(fmt.Sprintf("no operation %T", operation))
 }
 
-// remap writes the mapping column of a change on a timer of the tune: the
-// number of the part of the last register of the target the effect runs
-// on, where the change sets that part, written with the source column unset
-// where it differs from the running mapping, even if it equals the kept
-// mapping, since a deferred start may have changed current ticks (SPEC.md
-// 6, rule 2(g)). A part of another register of that target other than the
-// identity is an error, and so is a change that maps the effect through two
-// numbers where it may run on two targets.
+// remap writes the mapping column of a change, with the source column unset.
+// The mapping is the part for the last register of the target that the effect
+// runs on. It is compared with the running mapping and not with the kept one,
+// since a deferred start can have changed the running one (SPEC.md 6, rule
+// 2(g)). It is an error if the part for another register is not the identity,
+// or if the effect can run on two targets that need different numbers.
 func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, at int) error {
 	if len(change.Mapping) == 0 {
 		return nil
@@ -951,8 +940,8 @@ func (k *kept) remap(out []byte, i int, timer ymxs.Timer, change ymxs.Change, at
 	return nil
 }
 
-// recut writes the cut column of a change of the cut on a timer of the
-// tune, where its cut differs from the running cut (rule 2(i)).
+// recut writes the cut column of a change, if its cut differs from the
+// running one (rule 2(i)).
 func (k *kept) recut(out []byte, i int, change ymxs.Change) {
 	v := k.value(i, change)
 	if v < 0 || v == k.cutRunning[i] {
@@ -966,14 +955,13 @@ func (k *kept) recut(out []byte, i int, change ymxs.Change) {
 	}
 }
 
-// retune writes the rate columns of a change on a timer of the tune. On an
-// idle timer YMXS keeps the values and leaves the timer idle, and a select
-// written there starts it (SPEC.md 4.3 step 5), so the row leaves both
-// columns unset (rule 4); the next start on the timer writes both. On a
-// timer that runs, the row writes the count column where the count differs
-// from the kept count, and the control column where the change sets a
-// reset, a select other than the kept select, or a count of 0: the change's
-// select, and the select the effect counts at where the change has none.
+// retune writes the rate columns of a change. On an idle timer it leaves both
+// unset (rule 4), because a select would start the timer (SPEC.md 4.3 step
+// 5). The next start then writes both. On a timer that runs, the count column
+// is written if the count differs from the kept one. The control column is
+// written for a reset, for a new select and for a count of 0. It always has a
+// select: that of the change, or otherwise the one at which the effect
+// counts.
 func (k *kept) retune(out []byte, i int, timer ymxs.Timer, change ymxs.Change, at int) error {
 	t := ymxr.Effect + 4*i
 	selects, count := k.rate.selects, k.rate.count
@@ -993,10 +981,10 @@ func (k *kept) retune(out []byte, i int, timer ymxs.Timer, change ymxs.Change, a
 			}
 			value = written
 		}
-		// A count of 0 is the value the MFP counts 256 for, and the count
-		// column reserves 0 for the row that does not set it, so bit 4 of the
-		// control column marks it (SPEC.md 1.9). The row then sets the control
-		// column whether the select moved or not.
+		// In the count column 0 means that the row does not set it. The MFP
+		// however counts 256 for a count of 0, so bit 4 of the control column
+		// marks that count (SPEC.md 1.9). The row must then set the control
+		// column, also if the select is the same.
 		mark := 0
 		if counts && value != count[i] {
 			mark = marked(value)
@@ -1027,20 +1015,19 @@ func (k *kept) retune(out []byte, i int, timer ymxs.Timer, change ymxs.Change, a
 	return nil
 }
 
-// start writes the columns of a start: its cut, its mapping, its target, its
-// source, and its rate. Each value is the one the timer keeps after the row
-// (YMXS, SPEC.md 1.7). A start that sets its target writes the target column
-// where it differs from the kept target; a start that leaves it leaves the
-// column unset, the kept target of the player being the target YMXS keeps.
-// The select, the count and the mapping are written as a start that sets
-// them where they are one value in every pass, and left unset where the
-// first pass and the loop differ.
+// start writes the columns of a start: cut, mapping, target, source and rate,
+// with the values that the timer keeps after the row (YMXS, SPEC.md 1.7). The
+// target column is written if the start sets a target that differs from the
+// kept one. If the start leaves the target, the column stays unset, since the
+// player then keeps the same target as YMXS. The select, the count and the
+// mapping are written as if the start sets them, unless the first pass and
+// the loop differ. Then they stay unset.
 func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, at int,
 	started []int, tables int) (int, error) {
 	t := ymxr.Effect + 4*i
 	ons := k.passes.targets(f, timer)
-	// The start's cut column, where its cut differs from the kept cut; a
-	// deferred start captures it (rule 2(i)).
+	// The cut column is written if the cut differs from the kept one. A
+	// deferred start captures the cut at this row (rule 2(i)).
 	v := k.value(i, start)
 	if v != k.cut[i] {
 		out[ymxr.CutColumn+i] = byte(0x80 | v)
@@ -1055,8 +1042,9 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 		k.cutRunning[i] = v
 		k.cutPending[i] = none
 	}
-	// An unset mapping column reuses the kept value. A deferred start
-	// captures it now for installation at the boundary (SPEC.md 1.10.3).
+	// With an unset mapping column the start uses the kept mapping. A
+	// deferred start captures it at this row, and installs it at the switch
+	// (SPEC.md 1.10.3).
 	var ms []int
 	for _, one := range k.passes.after(f, timer) {
 		number, err := k.mapped(one, one.Target, at)
@@ -1099,7 +1087,7 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 		}
 	}
 	copies := start.Source == ymxs.Frame
-	// Copy from frame is source S, after the tables (3.1.7).
+	// Copy from frame is source S, after the tables (SPEC.md 3.1.7).
 	number := slices.Index(started, start.Source) + 1
 	if copies {
 		number = tables + 1
@@ -1123,13 +1111,12 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 	reset := resets(start.Change.TimerReset, start.Change.PlaceReset)
 	deferred := start.Deferred
 	selects, count := k.rate.selects, k.rate.count
-	// A start on a timer already counting, at the rate it counts, sets no
-	// rate column: step 2 resolves the source and the ticks read it from
-	// here on, at the rate the control register already has (SPEC.md 4).
-	// The timer is known to be counting only where the source it runs
-	// repeats, since a source that plays once stops it at its marker
-	// (section 5) and no row says when. A deferred start sets the control
-	// column, whose bit 3 marks it (1.9).
+	// If the timer already counts at this rate, the start does not need to
+	// set a rate column. The ticks go on at the same rate and read the new
+	// source (SPEC.md 4). That is only certain if the running source repeats:
+	// one that plays once stops the timer at its marker, and the rows do not
+	// show when (SPEC.md section 5). A deferred start always sets the control
+	// column, for its bit 3 (SPEC.md 1.9).
 	if reset != 0 || now != open && now != selects[i] ||
 		value != open && value != count[i] || !k.rate.counting[i] || deferred {
 		if now == open {
@@ -1161,8 +1148,8 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 	k.rate.start(i, deferred, deferred && k.rate.idle[i] != idle, now, value,
 		ymxs.RepeatsOf(k.tune, start.Source))
 	if deferred {
-		// A deferred start preserves current ticks until the boundary; frame
-		// rows alone do not determine when it is installed.
+		// The ticks go on with the old mapping until the switch, and the rows
+		// do not show when that is.
 		if k.running[i] != m {
 			k.running[i] = open
 		}
@@ -1189,14 +1176,12 @@ func (k *kept) start(out []byte, i int, timer ymxs.Timer, start ymxs.Start, f, a
 	return bits, nil
 }
 
-// mapped is the mapping number of the last register of target through the
-// parts kept has: 0 for the identity, otherwise its number among the
-// transformations a part selects. The parts of the other registers of the
-// target are the identity (SPEC.md 1.10.1). The last value is volume for
-// voice/noise targets, shape for buzzer, the coarse nibble for tone,
-// envelope high byte for envelope, or the sole register value. An earlier
-// register's part through a transformation is an error with structure row
-// at.
+// mapped returns the mapping number of target: 0 for the identity, or the
+// number of the transformation for its last value. That is the volume for a
+// voice and for noise, the shape for the buzzer, the coarse nibble for a
+// tone, and the high byte for the envelope. The parts for its other registers
+// must be the identity (SPEC.md 1.10.1), and otherwise there is an error for
+// row at.
 func (k *kept) mapped(kept ymxs.Kept, target ymxs.Target, at int) (int, error) {
 	parts := kept.PartsOf(target)
 	last := len(parts) - 1
@@ -1209,9 +1194,9 @@ func (k *kept) mapped(kept ymxs.Kept, target ymxs.Target, at int) (int, error) {
 	return k.number(parts[last], target, at)
 }
 
-// number is the mapping number of part on target: 0 for the identity, and
-// the number of the transformation among those a part selects. A lookup on
-// a target of a sync is a later version's (SPEC.md section 8).
+// number returns the mapping number of one part: 0 for the identity, or the
+// number of its transformation among those that are used. A transformation on
+// a sync target is for a later version (SPEC.md section 8).
 func (k *kept) number(part int, target ymxs.Target, at int) (int, error) {
 	number := 0
 	if part != ymxs.Identity {
@@ -1225,7 +1210,7 @@ func (k *kept) number(part int, target ymxs.Target, at int) (int, error) {
 	return number, nil
 }
 
-// names is the names of targets, joined with "or".
+// names returns the names of the targets, joined with "or".
 func names(targets []ymxs.Target) string {
 	var out []string
 	for _, one := range targets {
@@ -1234,13 +1219,12 @@ func names(targets []ymxs.Target) string {
 	return strings.Join(out, " or ")
 }
 
-// verify reads the columns back in the first pass and in the loop, and
-// verifies each column a start leaves unset: the player's kept target,
-// select, count or mapping at that row is the value YMXS keeps there in
-// that pass (SPEC.md 4.3). A select or a count the timer counts at rather
-// than one a row writes is the kept one where no deferred start may have
-// written the timer since the last row that wrote it (4.8). The error is
-// the line of the first start whose kept value differs.
+// verify reads the columns as a player does, in the first pass and in the
+// loop. For each column that a start leaves unset, it checks that the player
+// then keeps the same target, select, count or mapping as YMXS (SPEC.md 4.3).
+// A rate can only be relied on if a deferred start cannot have written the
+// timer after the last row that did (SPEC.md 4.8). The error is that of the
+// first start with another value.
 func verify(column [][]byte, repeat int, relies []rely) error {
 	if len(relies) == 0 {
 		return nil
@@ -1275,7 +1259,7 @@ func verify(column [][]byte, repeat int, relies []rely) error {
 	return nil
 }
 
-// shown is a value of a field as a line names it.
+// shown returns a value of a field as an error prints it.
 func shown(field field, value int) string {
 	switch field {
 	case targetField:
@@ -1290,28 +1274,26 @@ func shown(field field, value int) string {
 	return strconv.Itoa(value)
 }
 
-// reader is the values a player keeps for each effect as it reads the
-// columns in frame order (SPEC.md 4.3), and whether a deferred start may
-// have written the timer's registers since a row wrote them (4.8).
+// reader has the values that a player keeps for each effect while it reads
+// the columns, row by row (SPEC.md 4.3).
 type reader struct {
 	target, selects, count, mapping [4]int
 
-	// pending is whether a deferred start may be pending.
+	// pending reports whether a deferred start can be pending.
 	pending [4]bool
 
-	// selectStale and countStale are whether the timer's control register,
-	// or its data register, may have a select or a count a pending start
-	// wrote at a tick.
+	// selectStale and countStale report whether a deferred start can have
+	// written another select or count to the timer, at a tick, since a row
+	// wrote it (SPEC.md 4.8).
 	selectStale, countStale [4]bool
 }
 
-// at is the value of field of effect i that a start at row f reads where
-// it leaves its column unset, or open where the timer may count at
-// another.
+// at returns the value of field that a start on effect i uses if row f leaves
+// its column unset, or open if the timer can have another one.
 func (r *reader) at(column [][]byte, f, i int, field field) int {
 	control := int(column[ymxr.Effect+4*i+2][f])
-	// bit 6 of the control column writes the kept count to the timer; a row
-	// that leaves it leaves the count the timer has
+	// Bit 6 of the control column writes the kept count to the timer. Without
+	// it the timer goes on with the count that it has.
 	writes := control&0x80 != 0 && control&ymxr.TimerReset != 0
 	switch field {
 	case targetField:
@@ -1330,7 +1312,7 @@ func (r *reader) at(column [][]byte, f, i int, field field) int {
 	return open
 }
 
-// row is the player's values after row f.
+// row reads row f.
 func (r *reader) row(column [][]byte, f int) {
 	for i := 0; i < 4; i++ {
 		t := ymxr.Effect + 4*i
@@ -1371,9 +1353,9 @@ func (r *reader) row(column [][]byte, f int) {
 	}
 }
 
-// registers writes the registers the row sets, each in its column: the set
-// bit where the column has one, and the bit beside it where a column that
-// fills its byte is 0 (SPEC.md 1.1).
+// registers writes the registers that the row sets into their columns, with
+// the bit that marks the column as set. For a register that needs all eight
+// bits, that bit is in another column (SPEC.md 1.1).
 func registers(row ymxs.Row, out []byte) {
 	for _, one := range ymxs.Registered(row) {
 		c := ymxs.Number(one.Register)
@@ -1389,9 +1371,8 @@ func registers(row ymxs.Row, out []byte) {
 	}
 }
 
-// syncs writes bit 5 of the coarse column of each voice the row syncs,
-// which the row sets or leaves unset as the structure has it (SPEC.md
-// 1.2.2, 1.12).
+// syncs writes bit 5 of the coarse column for each voice that the row syncs
+// (SPEC.md 1.2.2, 1.12). The row does not need to set that register.
 func syncs(row ymxs.Row, out []byte) {
 	for v, voice := range ymxs.Voices {
 		if row.Syncs[v] {
@@ -1400,13 +1381,12 @@ func syncs(row ymxs.Row, out []byte) {
 	}
 }
 
-// lengths writes the sync length less 1 of each voice after row f, in the
-// sync length columns of the layout of 41 (SPEC.md 1.12.2): the length the
-// row sets, and where it leaves the voice, the length the voice keeps
-// (YMXS, SPEC.md 1.6). A column has one length a row, so a length that
-// differs between the first pass and the loop is an error where a frame or
-// a tick syncs the voice, synced, and is written as the first pass has it
-// where neither does.
+// lengths writes the sync length of each voice, less 1, into the last three
+// of 41 columns (SPEC.md 1.12.2). It is the length that the row sets, or
+// otherwise the one that the voice keeps (YMXS, SPEC.md 1.6). A row has one
+// length for both passes. If the first pass and the loop differ, that is an
+// error for a voice in synced, whose length is read. For another voice the
+// length of the first pass is written.
 func lengths(passes passes, f int, synced [3]bool, out []byte, at int) error {
 	for v, voice := range ymxs.Voices {
 		length := passes.lengths[f][v]
@@ -1421,8 +1401,8 @@ func lengths(passes passes, f int, synced [3]bool, out []byte, at int) error {
 	return nil
 }
 
-// lengthy reports whether a row has a sync length above 1, a sync length
-// column other than 0 (SPEC.md 1.12.2, 3.3.5).
+// lengthy reports whether a sync length is above 1, so that one of its
+// columns is not 0 (SPEC.md 1.12.2, 3.3.5).
 func lengthy(column [][]byte) bool {
 	for c := ymxr.LengthColumn; c < ymxr.Whole; c++ {
 		for _, value := range column[c] {
@@ -1434,38 +1414,37 @@ func lengthy(column [][]byte) bool {
 	return false
 }
 
-// unstarted marks a source no row starts, which no target names a marker
-// column for.
+// unstarted marks a source that is never started, so that its marker column
+// does not follow from a target.
 const unstarted = -1 << 30
 
-// marks records source encoding attributes: marker column (-1 for
-// counted full-byte targets), target number, whether every start uses a
-// lookup, and whether a setR7 start uses one. These select counted
-// encoding for high keys and preserve mixer port bits (SPEC.md 3.1.6;
-// rule 2(f)).
+// marks has, for each source, the column of its marker, or -1 for a target
+// that fills its byte, the number of its target, whether every start of it
+// uses a transformation, and whether one on setR7 does. The last two select
+// the counted form for high keys, and the bits for the ports of the mixer
+// (SPEC.md 3.1.6; rule 2(f)).
 type marks struct {
 	column, target []int
 	keyed, mixer   []bool
 }
 
-// markers is the column of each source's row the marker is in, off the
-// targets the tune starts that source on in either pass (SPEC.md 2.1,
-// 3.2.1). sources are the sources in first-start order, the numbers of the
-// tune's list in started.
+// markers returns the marks of the sources, which follow from the targets of
+// their starts in both passes (SPEC.md 2.1, 3.2.1). sources has the sources
+// in the order of their first start, and started their numbers in the tune.
 //
-// The error names two targets of one source that name different columns
-// (rule 2(d)), or a source on setR7 and on another target (rule 2(f)).
+// It is an error if two targets of one source need the marker in different
+// columns (rule 2(d)), or if a source is used on setR7 and on another target
+// (rule 2(f)).
 func markers(rows []ymxs.Row, passes passes, started []int,
 	sources []ymxs.Source) (marks, error) {
 	out := marks{column: make([]int, len(sources)), target: make([]int, len(sources)),
 		keyed: make([]bool, len(sources)), mixer: make([]bool, len(sources))}
 	identity := make([]bool, len(sources))
-	// last is the target of the last start of each source, for the line of
+	// last has the target of the last start of each source, for the error of
 	// rule 2(f).
 	last := make([]ymxs.Target, len(sources))
-	// unstarted: no row starts the source, so no target names a column and
-	// the marker is in column 0, as every version before this one
-	// wrote every source.
+	// A source that is never started has its marker in column 0, as in all
+	// earlier versions.
 	for i := range out.column {
 		out.column[i] = unstarted
 		out.target[i] = unstarted
@@ -1473,8 +1452,8 @@ func markers(rows []ymxs.Row, passes passes, started []int,
 	for f, row := range rows {
 		for _, one := range ymxs.Operations(row) {
 			start, is := one.Operation.(ymxs.Start)
-			// copy from frame has no table, and its marker is the player's
-			// (SPEC.md 3.1.7)
+			// Copy from frame does not have a table. Its marker is in the
+			// player (SPEC.md 3.1.7).
 			if !is || start.Source == ymxs.Frame {
 				continue
 			}
@@ -1486,17 +1465,18 @@ func markers(rows []ymxs.Row, passes passes, started []int,
 				through := !isIdentity(kept.PartsOf(on))
 				identity[n] = identity[n] || !through
 				out.mixer[n] = out.mixer[n] || through && number == ymxr.MixerTarget
-				// -1: the target's register fills its byte, so the rows carry
-				// no marker and a player counts them (SPEC.md 3.1).
+				// -1 is a target whose register needs all eight bits. Its
+				// rows do not have room for a marker, so the player counts
+				// them (SPEC.md 3.1).
 				at := ymxr.Marker[number]
 				if out.column[n] != unstarted && out.column[n] != at {
 					return marks{}, fmt.Errorf("the source %s runs on targets that mark"+
 						" column %d and column %d, and a source has one marker column"+
 						" (SPEC.md rule 2(d))", name, out.column[n], at)
 				}
-				// Every row of a source on setR7 has the two port directions,
-				// and a tick on another target writes the row whole to its
-				// register (rule 2(f)).
+				// On setR7 every row of the source has the direction bits of
+				// the two ports. A tick on another target would write them to
+				// its register too (rule 2(f)).
 				if out.target[n] != unstarted && out.target[n] != number &&
 					(out.target[n] == ymxr.MixerTarget || number == ymxr.MixerTarget) {
 					other := on
@@ -1519,11 +1499,12 @@ func markers(rows []ymxs.Row, passes passes, started []int,
 	return out, nil
 }
 
-// sourceTables encodes DTX1 sources with one byte column per target
-// value. Marked sources set bit 7 of the marker column on the last row
-// alone; counted sources preserve all byte bits. Full-byte targets
-// require counting. A one-column source used only through lookups also
-// requires counting when a key reaches 128 (SPEC.md 3.1.6, 3.2).
+// sourceTables encodes the sources as DTX1 tables, with a column of bytes for
+// each value of the target. In a marked source, bit 7 of the marker column is
+// only set in the last row. In a counted source every bit belongs to the
+// value. A target that needs all eight bits must have a counted source. So
+// must a source of one column that is only used through transformations, if
+// one of its keys is 128 or more (SPEC.md 3.1.6, 3.2).
 func sourceTables(sources []ymxs.Source, marks marks) ([]ymxr.Source, error) {
 	var out []ymxr.Source
 	for n, source := range sources {
@@ -1534,7 +1515,7 @@ func sourceTables(sources []ymxs.Source, marks marks) ([]ymxr.Source, error) {
 			marker = -1
 		}
 		counted := marker == -1
-		// A player keeps the stride of the columns, align(R), in a word
+		// A player stores the stride of the columns, align(R), in a word
 		// (SPEC.md 3.1.3, section 8).
 		if columns := ymxs.SourceColumns(source); columns > 1 &&
 			len(values) > ymxr.MostWideRows {
@@ -1548,9 +1529,9 @@ func sourceTables(sources []ymxs.Source, marks marks) ([]ymxr.Source, error) {
 				" source is %d rows at most", source.Name, len(values),
 				ymxr.MostCountedRows)
 		}
-		// A tick of a counted source on setR7 writes the row whole, so the
-		// two port directions are in the source rather than in the
-		// player (SPEC.md rule 2(f)).
+		// A tick of a counted source writes the whole byte. On setR7 the
+		// direction bits of the two ports must therefore be in the source
+		// (SPEC.md rule 2(f)).
 		ports := 0
 		if counted && marks.target[n] == ymxr.MixerTarget {
 			ports = ymxr.Ports
@@ -1566,8 +1547,8 @@ func sourceTables(sources []ymxs.Source, marks marks) ([]ymxr.Source, error) {
 		for r, row := range values {
 			for c := range columns {
 				value := row[c]
-				// Store setR7 key k as k + 192, preserving both port directions
-				// (SPEC.md 6, rule 2(f)).
+				// On setR7 key k is stored as k + 192, which has the
+				// direction bits of both ports (SPEC.md 6, rule 2(f)).
 				if marks.mixer[n] && value > ymxr.MostMixerKey {
 					return nil, fmt.Errorf("the source %s has the key %d in row %d on"+
 						" setR7, and a key on setR7 is 0 to %d", source.Name, value, r,
@@ -1601,8 +1582,8 @@ func sourceTables(sources []ymxs.Source, marks marks) ([]ymxr.Source, error) {
 	return out, nil
 }
 
-// pastMarker is whether a row of a source of one column is 128 or more,
-// where bit 7 of a marked source is the marker (3.2.1).
+// pastMarker reports whether a source of one column has a value of 128 or
+// more, for which bit 7 cannot be the marker (SPEC.md 3.2.1).
 func pastMarker(values [][]int) bool {
 	for _, row := range values {
 		if row[0] >= ymxr.Mark {
@@ -1612,8 +1593,8 @@ func pastMarker(values [][]int) bool {
 	return false
 }
 
-// counted is the count column, which is the timer's data register
-// (SPEC.md 1.9). Every value of that register is a count, 0 among them.
+// counted returns the value for the count column, which is the data register
+// of the timer (SPEC.md 1.9). All 256 values are valid, also 0.
 func counted(count, at int) (int, error) {
 	if count < 0 || count > ymxs.MostCount {
 		return 0, fmt.Errorf("row %d: a count of %d, and the count column reaches 0 to %d",
@@ -1622,8 +1603,8 @@ func counted(count, at int) (int, error) {
 	return count, nil
 }
 
-// marked is bit 4 of the control column, which marks the count column's 0
-// as the value the MFP counts 256 for (SPEC.md 1.1, 1.9).
+// marked returns bit 4 of the control column for a count of 0, which the MFP
+// counts as 256 (SPEC.md 1.1, 1.9).
 func marked(count int) int {
 	if count == 0 {
 		return ymxr.CountValue
@@ -1642,8 +1623,8 @@ func resets(timer, place bool) int {
 	return out
 }
 
-// selectOf is the prescaler select the control register reads (SPEC.md
-// 1.9). Every prescaler has one.
+// selectOf returns the value of the control register for a prescaler (SPEC.md
+// 1.9).
 func selectOf(prescaler ymxs.Prescaler) int {
 	by := ymxs.Divides(prescaler)
 	for i := 1; i < len(ymxr.Prescaler); i++ {
@@ -1654,7 +1635,7 @@ func selectOf(prescaler ymxs.Prescaler) int {
 	panic(fmt.Sprintf("no select divides by %d", by))
 }
 
-// effectOf is the effect a timer runs (SPEC.md 2.3). Every timer runs one.
+// effectOf returns the effect of a timer (SPEC.md 2.3).
 func effectOf(timer ymxs.Timer) int {
 	for i, one := range timers {
 		if one == timer {
@@ -1664,8 +1645,9 @@ func effectOf(timer ymxs.Timer) int {
 	panic(fmt.Sprintf("no effect runs on Timer %s", timer))
 }
 
-// kind names what a source of this shape sounds, for a report: the format
-// names no kind, and a tune's use of the shape settles it (SPEC.md 2.2).
+// kind returns the kind of a source for a report, by its shape. The format
+// itself does not have kinds: the use of a source determines what it is
+// (SPEC.md 2.2).
 func kind(source ymxs.Source) int {
 	_, repeats := source.Table.Repeat()
 	if !repeats {

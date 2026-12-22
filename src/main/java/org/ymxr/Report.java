@@ -6,61 +6,57 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * What a conversion has to say beside the file it writes: the notes and
- * warnings a caller reads back, and, where a tool requires it, a running
- * account of what the conversion did.
+ * Prints what a tool does, and collects its warnings.
  *
- * <p>A tool reports by default and {@code -silent} turns it off. The
- * library's callers pass a report that emits no line, so a test or a
- * corpus run over thousands of dumps prints only what it prints itself.
+ * <p>A tool prints its report by default, and -silent turns it off. Code that
+ * uses this as a library passes a quiet report, so that a test or a run over
+ * thousands of dumps only prints its lines.
  *
- * <p>Lines go to standard error, and what a tool is for goes to standard
- * output: the summary line, and the trace tool's rows. A run whose
- * output is read through a pipe or a file reads the same with the report
- * on as with it off, and the report is on the terminal beside it.
+ * <p>The report goes to standard error, and the result of the tool to
+ * standard output. A program or a file that reads the result therefore gets
+ * the same with and without the report.
  *
- * <p>A long run reports its progress on separate lines, spaced
- * apart by a tenth of the run and by a second of the clock: a run that
- * ends within a second reports no progress, and one of minutes produces
- * about ten such lines. They are ordinary lines, so a run read into a file
- * contains them with the rest, and no run needs to know whether a
- * terminal is reading it.
+ * <p>A long run prints its progress. A line comes when another tenth of the
+ * run is done, but not within a second after the one before it. A short run
+ * therefore does not print progress, and one of minutes prints about ten
+ * lines. These are ordinary lines, so a log file has them too.
  */
 final class Report {
 
-    /** How wide a name is in a reported row. */
+    /** The width of the name in a row of the report. */
     private static final int NAME = 22;
 
-    /** How long a run stays quiet about its progress, in nanoseconds. */
+    /** The shortest time between two lines of progress, in nanoseconds. */
     private static final long APART = 1_000_000_000L;
 
     private final List<String> notes = new ArrayList<>();
 
-    /** Whether this report prints what the conversion does. */
+    /** Whether this report prints anything besides warnings. */
     private final boolean says;
 
     private final PrintStream to;
 
-    /** The tenth of a run the last progress line gave, and the clock it
-     *  was at. A run over many files counts them from several threads,
-     *  so progress claims this object's lock and both are read under it. */
+    /** The tenth of the run at the last line of progress, and the time of
+     *  that line. A run over many files counts them in several threads, so
+     *  these are only used while this object is locked. */
     private int tenth = -1;
 
     private long last;
 
-    /** Frames on which a drum on a voice kept a SID there from running. */
+    /** The number of frames in which a drum kept a SID on the same voice from
+     *  running. */
     int preempted;
 
     int sinus;
     int missingDrums;
     int cutAtRepeat;
 
-    /** A report that prints no line. */
+    /** A report that does not print. */
     Report() {
         this(false, System.err);
     }
 
-    /** A report that prints what the conversion does where {@code says}. */
+    /** A report that prints if {@code says} is set. */
     Report(boolean says) {
         this(says, System.err);
     }
@@ -71,31 +67,31 @@ final class Report {
         this.last = System.nanoTime();
     }
 
-    /** A count and its noun: {@code one} for a count of 1 and {@code many}
-     *  for any other (tools.md 1.9). */
+    /** A count with its noun: {@code one} for a count of 1, and {@code many}
+     *  for the others (tools.md 1.9). */
     static String count(long count, String one, String many) {
         return count + " " + (count == 1 ? one : many);
     }
 
-    /** Whether anything printed here is read: a caller that builds a line
-     *  at some cost asks first. */
+    /** Whether this report prints. Code that needs much work for a line tests
+     *  this first. */
     boolean says() {
         return says;
     }
 
-    /** One line, at the left margin. */
+    /** Prints a line, without an indent. */
     synchronized void say(String line) {
         if (says) {
             to.println(line);
         }
     }
 
-    /** One line under the line above it. */
+    /** Prints a line with an indent, as a detail of the line above it. */
     void step(String line) {
         say("  " + line);
     }
 
-    /** One row of a reported table: a name, then its value. */
+    /** Prints a row of a table: a name and its value. */
     void row(String name, String what) {
         if (says) {
             say(String.format(Locale.ROOT, "  %-" + NAME + "s %s", name, what));
@@ -103,11 +99,9 @@ final class Report {
     }
 
     /**
-     * How far through a run of {@code of} steps this is. A line is said
-     * where the tenth of the run it is in has moved and a second has
-     * passed since the last, so a run that ends within a second says
-     * no progress and one of minutes produces about ten such
-     * lines.
+     * Prints how many steps of a run are done. It only prints when another
+     * tenth of the run is done, and at least a second after the last line of
+     * progress.
      */
     synchronized void progress(String what, int done, int of) {
         if (!says || of <= 0) {
@@ -129,9 +123,9 @@ final class Report {
         say("  note: " + text);
     }
 
-    /** The notes a tool has still to print: the counted ones, which are
-     *  reached only here, and, where the report is off, the ones it
-     *  would have said where they happened. */
+    /** The warnings that the tool still has to print. These are the counts,
+     *  which are only complete at the end, and with a quiet report also the
+     *  other ones. */
     synchronized List<String> unsaid() {
         List<String> all = notes();
         return says ? all.subList(notes.size(), all.size()) : all;

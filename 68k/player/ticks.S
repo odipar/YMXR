@@ -1,10 +1,11 @@
-; ticks.S - the macros of the tick handlers (SPEC.md 5): a timer claimed
-; and released, the raster monitor's marks and waits, each shape of
-; handler, the hook of a deferred start and the installer that performs
-; it. init.S, stop.S, handlers.S and lookup_checks.S expand them.
+; ticks.S - the macros for the ticks (SPEC.md 5): the claim and the release of
+; a timer, the marks of the raster monitor, every kind of tick handler, the
+; hook of a deferred start, and the installer that performs that start.
+; init.S, stop.S, handlers.S and lookup_checks.S use them.
 
-; One timer claimed, where the tune runs its effect: stopped, aimed at
-; its handler, enabled and unmasked.
+; CLAIM: claims the timer of effect \i, if the tune uses that effect. The
+; timer is stopped, its vector aimed at its handler, and its interrupt enabled
+; and unmasked.
                 .macro  CLAIM   i,ctrl,keep,vector,ier,bit,tick
                 btst    #\i,WS_EFFECTS(a6)
                 beq.s   .no\~
@@ -17,7 +18,8 @@
 .no\~:
                 .endm
 
-; One timer handed back: stopped, disabled, masked, its pending dropped.
+; RELEASE: releases the timer of effect \i, if the tune uses that effect. It
+; is stopped, disabled and masked, and a pending tick is dropped.
                 .macro  RELEASE i,ctrl,keep,ier,bit
                 btst    #\i,WS_EFFECTS(a6)
                 beq.s   .no\~
@@ -28,13 +30,16 @@
 .no\~:
                 .endm
 
-; A claim of a timer the claim list names (SPEC.md 3.6, 4.2), a6 the
-; workspace: in one window at level 7, the timer's vector, control
-; register, enable register and mask register read, then the writes of
-; CLAIM, the vector aimed at the handler the last restore of the timer
-; replaced, or at the tick handler before the timer's first restore;
-; past the window, the four stored in the timer's slot of the claims block
-; and its bit of the claims set. d0 to d3 and a3 clobbered.
+; KEEP: claims a timer that is in the claim list, and saves what the host had
+; there (SPEC.md 3.6, 4.2). a6 is the workspace. d0 to d3 and a3 are
+; clobbered.
+;
+; At level 7, it reads the vector and the control, enable and mask registers
+; of the timer. Then it does what CLAIM does. The vector is that of the
+; handler which the last restore of this timer replaced, or of the tick
+; handler if there was no restore yet. After that, back at the old level, it
+; stores the four values in the slot of the timer in the claims block, and
+; sets its bit in the claims.
                 .macro  KEEP    i,ctrl,keep,vector,ier,bit,tick
                 movea.l \i*CL_STRIDE+WS_CLAIM(a6),a3
                 move.l  a3,d0
@@ -60,15 +65,20 @@
                 bset    #\i,WS_CLAIM+CL_CLAIMS(a6)
                 .endm
 
-; A restore (SPEC.md 3.6, 4.2, 4.7), a6 the workspace, at level 7, where
-; the player has the timer of effect i: the timer stopped and its pending
-; bit cleared; the host's count written to the stopped timer's data
-; register where the host wrote one, which sets the count and the reload
-; value, 256 as 0; the kept vector, and the player's handler kept in its
-; place for the next claim (KEEP); the enable bit and the mask bit as the
-; kept registers have them; and last the timer's bits of the control
-; register as kept, the other timer's as they are, which starts the host's
-; timer counting again. d0 and a3 clobbered.
+; RESTORE: restores the timer of effect \i for the host, if the player has it
+; (SPEC.md 3.6, 4.2, 4.7). a6 is the workspace, and the level is 7. d0 and a3
+; are clobbered. In this order:
+;
+; - The timer is stopped, and its pending bit cleared.
+; - If the host wrote a count, it goes to the data register of the stopped
+;   timer. That sets both the count and the value for the next periods. 256 is
+;   written as 0.
+; - The saved vector is written. The vector of the player is saved in its
+;   place, for the next claim (KEEP).
+; - The enable bit and the mask bit get their saved values.
+; - The bits of this timer in the control register get their saved value,
+;   which starts the timer of the host again. The bits of the other timer stay
+;   as they are.
                 .macro  RESTORE i,ctrl,keep,vector,ier,bit,data
                 btst    #\i,WS_CLAIM+CL_CLAIMS(a6)
                 beq.s   .no\~
@@ -99,9 +109,9 @@
 .no\~:
                 .endm
 
-; One select mask of the timers' table (tables.S) as the claims in d0 set
-; it: the timer's where the player has it, 0 otherwise. a3 the table's
-; first mask. d1 clobbered.
+; SELMASK: writes one select mask in the table of the timers (tables.S). It is
+; \mask if the player has the timer, which is bit \i of d0, and otherwise 0.
+; a3 is the address of the first mask of the table. d1 is clobbered.
                 .macro  SELMASK i,mask,at
                 moveq   #0,d1
                 btst    #\i,d0
@@ -110,8 +120,9 @@
 .z\~:           move.b  d1,\at(a3)
                 .endm
 
-; The same for the immediate of a sync's test of the voices a counting
-; timer writes (sync.S, SBUSY), at \site. a3 and d1 clobbered.
+; SELBUSY: the same for an immediate at \site. That is the test of a sync for
+; the voices that a running timer writes (sync.S, SBUSY). a3 and d1 are
+; clobbered.
                 .macro  SELBUSY i,mask,site
                 moveq   #0,d1
                 btst    #\i,d0
@@ -121,15 +132,16 @@
                 move.b  d1,(a3)
                 .endm
 
-; A start pending at the stop has its hook in the running handler, and
-; the next init of the same loaded player runs that handler: the hooked
-; word is written back and the start dropped, as a row that drops it
-; does (deferred.S, ymxr_pend). a3 clobbered.
+; UNHOOK: drops a deferred start when the player stops. Its hook is in the
+; running handler, and the next init of the same loaded player would use that
+; handler. The hooked word is therefore written back, as in a row that drops
+; the start (deferred.S, ymxr_pend). a3 is clobbered.
                 .macro  UNHOOK  i
                 .if     YMXR_DEFER
                 .if     YMXR_BUFFERED
-; The buffered player's records run ahead of the play calls: the stop
-; reads the installer (deferred.S, ymxr_bunhook). d0 and d1 clobbered.
+; In the buffered player the records are ahead of the calls of play, so the
+; stop reads the installer instead (deferred.S, ymxr_bunhook). d0 and d1 are
+; clobbered.
                 moveq   #\i,d1
                 bsr.w   ymxr_bunhook
                 move.w  d0,(a3)
@@ -145,11 +157,11 @@
                 .endif
                 .endm
 
-; UNHOOK in two parts around the window of a restore (play.S,
-; ymxr_restore0): UNHOOKP before the window and UNHOOKW in it. In the
-; buffered player UNHOOKP reads the installer into d2 and d3 (deferred.S,
-; ymxr_bunhook) and UNHOOKW writes the word; in the player without the
-; ring UNHOOKW is UNHOOK. d0 to d3 clobbered.
+; UNHOOKP and UNHOOKW: UNHOOK in two parts, for a restore (play.S,
+; ymxr_restore0). UNHOOKP is before the part at level 7, and UNHOOKW in it. In
+; the buffered player UNHOOKP reads the installer into d2 and d3 (deferred.S,
+; ymxr_bunhook), and UNHOOKW writes the word. In the player without the ring
+; UNHOOKW is the same as UNHOOK. d0 to d3 are clobbered.
                 .macro  UNHOOKP i
                 .if     YMXR_DEFER
                 .if     YMXR_BUFFERED
@@ -170,25 +182,24 @@
                 .endif
                 .endm
 
-; The monitor's mark: this handler's colour on the background by an
-; exclusive or, 20 cycles.
+; MARK: combines the background colour with the colour of this handler, by an
+; exclusive or, for the raster monitor. 20 cycles.
                 .macro  MARK    colour
                 .if     YMXR_PERF
                 eori.w  #\colour,PERF_COLOUR.w
                 .endif
                 .endm
 
-; The other end of a mark: the same exclusive or, which puts the
-; background back. It is after the write the tick makes and before the end
-; of interrupt, so a nested tick of a higher timer marks and unmarks
-; inside it.
+; UNMARK: the same exclusive or again, which restores the background. It comes
+; after the writes of the tick and before the end of interrupt, so the marks
+; of a nested tick of a higher timer are inside those of this one.
                 .macro  UNMARK  colour
                 MARK    \colour
                 .endm
 
-; The end of a handler's path: an rte, and with callbacks four bytes after
-; it, the room a jmp (xxx).l needs where init writes one over the rte to a
-; host's callback (init.S, ymxr_ends). The label \at is the rte's.
+; RETURN: the end of a path through a handler, an rte with the label \at. With
+; callbacks, there are four more bytes. Init can then replace the rte by a jmp
+; (xxx).l to a callback of the host (init.S, ymxr_ends).
                 .macro  RETURN  at
 \at:            rte
                 .if     YMXR_CALLBACKS
@@ -196,14 +207,17 @@
                 .endif
                 .endm
 
-; The end of a path that ends a pass, the loop's or the halt's. With the
-; deferred start in a buffered core, a branch to the pass tail of the
-; effect \inst in this bank, the general handler's (TICK), which adds 1
-; to the effect's pass count before its end of interrupt, so ymxr_ptailn
-; reads whether the tick that ends the running pass has come (buffer.S).
-; A label of the second bank is past ymxr_bank1, and the handlers of the
-; first come before it. Otherwise the end of interrupt, and the rte at
-; \at.
+; PASSEND: the end of a path that ends a pass, because the source repeats or
+; halts.
+;
+; In a buffered core with deferred starts, it is a branch to code in the
+; general handler of the effect, \inst, in the same bank (TICK). That adds 1
+; to the pass count of the effect before the end of interrupt, so ymxr_ptailn
+; can read whether the tick that ends the running pass has already happened
+; (buffer.S). The second bank comes after ymxr_bank1, so that label tells for
+; which bank this is assembled.
+;
+; In any other core it is the end of interrupt and the rte, at \at.
                 .macro  PASSEND inst,colour,eoi,eoir,at
                 UNMARK  \colour
                 .if     YMXR_BUFFERED&YMXR_DEFER
@@ -220,17 +234,22 @@
                 .endif
                 .endm
 
-; A tick (SPEC.md 5): the place's row to the target, the place advanced;
-; on the marker, the place to row RR, or the timer stopped. No register is
-; used: the place is the write's operand, stepped in place. The interrupt
-; level drops once the place is stepped, so a higher timer may nest in the
-; rest of the tick, and a frame that nests there reads the place at the
-; next row, as after the rte (SPEC.md 5.1.2); the in-service bit is
-; cleared by hand, as software end-of-interrupt mode requires. The loop
-; cell, the place of row RR, is the immediate of the move at the head of
-; the marker's path; a start writes a bra.s to the halt over that move's
-; first word where the source plays once (TICK_ONCEW), and the move's
-; first word where it repeats (LOOPW).
+; TICK: the general tick handler (SPEC.md 5). It writes the row at the place
+; to the target and advances the place. If the row has the marker, the place
+; goes to row RR, or the timer is stopped.
+;
+; The handler does not use a register. The place is the operand of the
+; instruction that writes the row, and the step changes it there. After the
+; step the interrupt level is lowered, so that a higher timer can interrupt
+; the rest of the tick. If that timer calls the frame, the frame reads the
+; place at the next row, as it would after the rte. A frame from the VBL waits,
+; because the VBL has a lower level (SPEC.md 5.1.2). The handler clears the
+; in-service bit itself, as the MFP requires with software end of interrupt.
+;
+; The path for the marker begins with a move whose immediate is the loop cell,
+; the place of row RR. If the source plays once, a start replaces the first
+; word of that move by a bra.s to the halt (TICK_ONCEW). If it repeats, the
+; start writes the first word of the move (LOOPW).
                 .macro  TICK    name,eoi,eoir,ctrl,keep,ier,bit,colour,inst
 \name:
                 MARK    \colour
@@ -267,23 +286,26 @@
                 bra.w   \{name}_pass            ; as every kind's (PASSEND)
 \{name}_halt:   andi.b  #\keep,\ctrl.w
                 move.b  #255-(1<<\bit),(\ier+4).w ; and the latched tick
-                                                ; dropped, as below
+                                                ; is dropped, as below
                 UNMARK  \colour
-; The effect's pass tail in this bank, which the halt above and every
-; other handler of the effect reach at the end of a pass (PASSEND): 1
-; added to the effect's pass count, a byte of WS_NPASS whose address init
-; writes; then the level dropped as the step's path drops it, where init
-; writes the drop or two nops; and the end of interrupt. Every write to
-; the chip and to the count comes before the drop, and the in-service bit
-; masks this timer and every lower one until the end of interrupt, so a
-; tick of a higher timer can nest after the add, where without the drop it
-; comes after the rte, and an arming in a frame that nests there reads the
-; count with this tick's 1 in it. A tick of another effect leaves this
-; count as it is. ymxr_ptailn reads an effect's count at an arming of the
-; effect's deferred start alone: init writes the add's first word and the
-; drop where the effect counts its passes (init.S, ymxr_counts), and a
-; bra.s over the add and the drop to the end of interrupt for any other
-; effect (TICK_PSKIP).
+; The end of a pass, for this effect in this bank. The halt above and every
+; other handler of the effect branch to it (PASSEND). It adds 1 to the pass
+; count, a byte in WS_NPASS whose address init writes. Then it lowers the
+; interrupt level, or has two nops there, as init decides, and ends the
+; interrupt.
+;
+; The writes to the chip and to the count all come before the level is
+; lowered. Until the end of interrupt, the in-service bit masks this timer and
+; every lower one. A tick of a higher timer can therefore only interrupt after
+; the add. Without the lower level it comes after the rte. In both cases a
+; start that is deferred in a frame which interrupts there reads a count that
+; includes this tick. A tick of another effect does not change this count.
+;
+; The count of an effect is only read when a start of that effect is deferred
+; (ymxr_ptailn). For an effect that counts its passes, init writes the first
+; word of the add and the instruction for the level (init.S, ymxr_counts). For
+; any other effect it writes a bra.s past both, to the end of interrupt
+; (TICK_PSKIP).
                 .if     ^^defined ymxr_bank1
 \{inst}_pass1:
                 .else
@@ -306,11 +328,11 @@
                 .endif
                 RETURN  \{name}_x2
 \{name}_halt:   andi.b  #\keep,\ctrl.w
-; The timer may have counted to zero again while this handler ran, which
-; latches a tick the stop above does not withdraw: at a rate whose
-; period is near the handler's cost the two race, and that tick would
-; read a place past the source's last row. The row that stops an effect
-; drops it the same way (EFFECT, .stop).
+; The timer can reach zero again while this handler runs. That leaves a
+; pending tick, which stopping the timer does not remove. It can happen at a
+; rate whose period is about the length of the handler. Such a tick would read
+; past the last row of the source, so it is dropped here. The row that stops
+; an effect does the same (EFFECT, .stop).
                 move.b  #255-(1<<\bit),(\ier+4).w
                 UNMARK  \colour
                 .if     YMXR_AEOI=0
@@ -319,30 +341,30 @@
                 RETURN  \{name}_x3
                 .endif
                 .if     YMXR_DEFER
-; A start pending on the timer writes one word at the head of the last
-; row's path, a bra.s here, so the source ends at its last row and the
-; effect's installer performs the start (SPEC.md 4.8).
+; For a deferred start, the first word of the path for the last row is
+; replaced by a bra.s to here. The source then ends at its last row, and the
+; installer of the effect performs the start (SPEC.md 4.8).
 \{name}_hook:   bra.w   \inst
                 .endif
                 .endm
 
-; A tick of a source whose one column fills its byte: every bit of the
-; byte is the register's, so bit 7 is a value rather than a marker and
-; the end of a pass is the place of the last row, an immediate the
-; handler compares the place with: Z on the row last. Under YMXR_PCREL=0
-; the compare reads the low word of the place's address, which differs
-; between any two rows of a pass of fewer than 65,536 rows. The place is
-; stepped after that test, so the last row leaves it at R - 1 (SPEC.md 5.1
-; step 5), as the handler above does. The register, the place and the
-; last row's place are the immediates a start patches, with the loop cell
-; and the loop word as the handler above has them, so this handler uses
-; no register either. A source whose column leaves bit 7 runs the
-; handler above, which reads the marker and costs 20 cycles less
-; (doc/performance.md).
+; TICKC: a tick of a counted source of one column. All eight bits of a byte
+; are for the register, so bit 7 is a value and not a marker. Instead, the
+; handler compares the place with that of the last row, which is an immediate.
+; Z is set on the last row.
 ;
-; The two branch targets are named rather than local: the labels the
-; patching reads are between a branch and its target, and a label ends
-; the run a local one belongs to.
+; - With YMXR_PCREL=0 the compare reads the low word of the address. That
+;   differs between any two rows of a pass of fewer than 65,536 rows.
+; - The place is stepped after that test, so it stays at R - 1 after the last
+;   row (SPEC.md 5.1 step 5), as in the handler above.
+; - A start patches the register, the place, that of the last row, the loop
+;   cell and the loop word, so this handler does not use a register either.
+; - A source that does not need bit 7 uses the handler above, which costs 20
+;   cycles less (doc/performance.md).
+;
+; The two branch targets have full names. The labels for the patches are
+; between a branch and its target, and a local label is only valid up to the
+; next full one.
                 .macro  TICKC   name,eoi,eoir,ctrl,keep,ier,bit,colour,inst
 \name:
                 MARK    \colour
@@ -368,8 +390,8 @@
                 move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
-; The last row leaves the place where it is, so a select after this tick
-; reads the last row again and stops the timer again.
+; The last row does not change the place. After a select, the next tick
+; therefore reads the last row again, and stops the timer again.
 \{name}_last:
 \{name}_mark:
                 .if     YMXR_PCREL
@@ -386,28 +408,32 @@
                 .endif
                 .endm
 
-; A tick of a target that writes several registers (SPEC.md 2.1): a
-; select and a value a column, a place a column stepped where the row is
-; not the last, and the column the target names for the marker written
-; last, so the move that writes it leaves the marker in N and this
-; handler tests it as the general one does. A start puts the columns in
-; that order, and the places, the registers, the loop cells and the loop
-; word are the immediates it patches, so this handler uses no register
-; either. A tune whose sources are one column enters none of this.
-; The sync of a tick of a target of a sync (SPEC.md 1.12.3, 5.1), timed
-; in steps of the tone generator, 32 cycles of an 8 MHz 68000: SYNC_STEP1
-; the nops from write 1, the fine register's 2, to write 2, the coarse
-; register's 0; SYNC_STEP2 those after write 2 before the branch into the
-; pads; and SYNC_STEP3 those from write 3, the coarse register's 15, to
-; write 4; each pad is two steps. A gap runs from one write's bus access
-; to the next one's. Each write is a move of an immediate, which reaches
-; the chip at the cycles of the 68000's table, 24 into a move of a long
-; and 16 into a move of a byte, and under Hatari a move that writes the
-; chip is 4 cycles longer: a gap is those 4, the nops, the branch into the
-; pads where it is, 12 cycles on the ST's bus, the pads, and the next
-; write's 24 or 16. Writes 1 and 2 are 28 cycles apart and writes 2 and 3
-; 64n - 28, so write 3 comes 64n cycles, 2n steps, after write 1. The rig
-; reads each gap off Hatari's trace (68k/test/emu/test_ymxr.py).
+; TICKW, below: a tick for a target with several registers (SPEC.md 2.1). For
+; each column it writes a select and a value, and steps a place if this is not
+; the last row. The column with the marker is written last. N then has the
+; marker, and the handler tests it as the general one does. A start puts the
+; columns in that order. It patches the places, the registers, the loop cells
+; and the loop word, so this handler does not use a register either. It is not
+; used in a tune whose sources have one column.
+;
+; First, the timing of the sync in a tick for a sync target (SPEC.md 1.12.3,
+; 5.1). Its unit is a step of the tone generator, 32 cycles of an 8 MHz 68000.
+; A pad is two steps. The nops are
+;
+; - SYNC_STEP1: from write 1, 2 to the fine register, to write 2, 0 to the
+;   coarse register
+; - SYNC_STEP2: after write 2, before the branch into the pads
+; - SYNC_STEP3: from write 3, 15 to the coarse register, to write 4
+;
+; A gap is the time between the bus accesses of two writes. Each write is a
+; move of an immediate, which reaches the chip after the cycles in the table
+; of the 68000: 24 for a move of a long and 16 for a move of a byte. In Hatari
+; a move that writes the chip is 4 cycles longer. A gap is therefore those 4,
+; the nops, the branch into the pads if it is there, 12 cycles on the bus of
+; the ST, the pads, and the 24 or 16 of the next write. Writes 1 and 2 are 28
+; cycles apart, and writes 2 and 3 are 64n - 28, so write 3 comes 64n cycles,
+; or 2n steps, after write 1. The rig measures each gap in the trace of Hatari
+; (68k/test/emu/test_ymxr.py).
 SYNC_STEP1      equ     0
 SYNC_STEP2      equ     1
 SYNC_STEP3      equ     0
@@ -419,9 +445,9 @@ SYNC_STEP3      equ     0
                 .endif
                 .endm
 
-; The pads of the frame's sync, each two steps, 64 cycles in PAD bytes:
-; two shifts of 24 cycles and two adds of 8, one prefetch each. A sync
-; length of n runs n - 1 of the 15. d2 clobbered.
+; SPADS: the pads for the sync in a frame. Each is two steps, 64 cycles, in
+; PAD bytes: two shifts of 24 cycles and two adds of 8, with one prefetch
+; each. A sync length of n uses n - 1 of the 15. d2 is clobbered.
 PAD             equ     8
 PADS            equ     15
                 .macro  SPADS
@@ -433,9 +459,9 @@ PADS            equ     15
                 .endr
                 .endm
 
-; The pads of a tick's sync, each two steps, 64 cycles in TPAD bytes: four
-; tst.l of the long of RAM at TPAD_RAM, 16 cycles each, the address and
-; two reads of the long, which set the flags alone.
+; TPADS: the pads for the sync in a tick. Each is two steps, 64 cycles, in
+; TPAD bytes: four times a tst.l of the long at TPAD_RAM. That is 16 cycles
+; each, for the address and two reads, and it only changes the flags.
 TPAD            equ     16
 TPAD_RAM        equ     $0008                   ; the bus error vector
                 .macro  TPADS
@@ -449,43 +475,53 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 
                 .macro  TICKW   name,columns,counted,eoi,eoir,ctrl,keep,ier,bit,colour,inst,sync
                 .if     \sync
-; With \sync, the handler of a target of a sync (SPEC.md 5.1): the head
-; below, before the first byte, which the first read's slot branches to,
-; and the first select's slot to that; the slot keeps the register at +3,
-; where a start writes it and the remap and the recut read it. At the
-; timer's level, which masks every other timer, the head writes the sync
-; of SPEC.md 1.12.3 from the row at the places: 2 to the voice's fine
-; register, 0 to its coarse one less than a step later, 15 to the coarse
-; one 2n steps after the first write, which write 2 left selected, and
-; then the row's fine and the row's coarse; it then goes on to the
-; handler's test of the last row. The branch at \{name}_first runs n - 1
-; pads: its displacement is the sync length, a word the frame writes, and
-; after the coarse the tick writes it from the immediate at
-; \{name}_rowl, the row's, which the frame writes too (sync.S,
-; ymxr_sfirst). The bra.w is 10 cycles, as a bra.s is, and reaches the 15
-; pads. The registers are immediates the start writes (sync.S,
-; ymxr_syncwide).
+; If \sync is 1, this is the handler for a sync target (SPEC.md 5.1). It has a
+; head before its first byte. The slot for the first select has a branch to
+; the first read, and that has one to the head. The register stays at +3 of
+; the slot, where a start writes it and where a remap and a cut change read
+; it.
 ;
-; The head uses no register. The row's fine and coarse are immediates of
-; writes 4 and 5, which a move fills from each column's place before the
-; first write: the fine's in the first read's slot, its operand at
-; TWC_PTR1 the first place, and the coarse's in the head, its operand the
-; second place, at TWS_P2, where the start, the place's reset, the step
-; and the loop write it (sync.S, init.S). A tick reads each place before
-; it steps it, and a branch is between the step and the next tick's read:
-; the rig's emulator translates a run of instructions up to its branch
-; once, and a read later in the run of a write would read the operand as
-; it was.
+; The head does the sync of SPEC.md 1.12.3 for the row at the places. The
+; level of the timer masks every other timer. The writes are
 ;
-; A start of copy from frame on the handler makes it the handler of copy
-; from frame on a target of a sync: the first select's slot branches to
-; write 1, the branch after the coarse to the head of the path that ends
-; a pass, and the loop word there is a bra.s past the loop's moves, to
-; the end of interrupt. The frame writes the row's fine and coarse into
-; the immediates of their writes (sync.S, ymxr_sfirst), so the tick runs
-; writes 1 to 5 and the end of interrupt; a hook of a pending start
-; replaces the loop word, as it replaces the general handler's. Any other
-; start makes it the handler of a source's rows again, as the link does.
+; - 1: 2 to the fine register of the voice
+; - 2: 0 to its coarse register, less than one step later
+; - 3: 15 to the coarse register, which is still selected, 2n steps after the
+;   first write
+; - 4: the fine value of the row
+; - 5: the coarse value of the row
+;
+; After that it continues at the test for the last row. The branch at
+; \{name}_first goes into the pads, so that n - 1 of them run. Its
+; displacement is the sync length, a word that the frame writes. After write
+; 5, the tick writes it from the immediate at \{name}_rowl, which is the
+; length of the row and is also written by the frame (sync.S, ymxr_sfirst).
+; The bra.w costs 10 cycles, the same as a bra.s, and reaches all 15 pads. The
+; registers are immediates that the start writes (sync.S, ymxr_syncwide).
+;
+; The head does not use a register. The values of the row are the immediates
+; of writes 4 and 5. Before the first write, a move fills each of them from
+; the place of its column:
+;
+; - The move for the fine value is in the slot of the first read. Its operand,
+;   at TWC_PTR1, is the first place.
+; - The move for the coarse value is in the head. Its operand, at TWS_P2, is
+;   the second place. The start, the reset of the place, the step and the loop
+;   write it there (sync.S, init.S).
+;
+; A tick reads each place before it steps it, and there is a branch between
+; the step and the read by the next tick. The emulator of the rig needs that
+; branch. It translates all instructions up to a branch at once, so a read
+; later in the same part would still use the old operand.
+;
+; After a start of copy from frame, this is the handler of copy from frame for
+; a sync target. The slot of the first select then branches to write 1, and
+; the branch after write 5 goes to the path that ends a pass. The loop word
+; there is a bra.s past the moves of the loop, to the end of interrupt. The
+; frame writes the two values into the immediates (sync.S, ymxr_sfirst), so
+; the tick only does writes 1 to 5 and the end of interrupt. The hook of a
+; deferred start replaces the loop word, as in the general handler. Any other
+; start makes it a handler for the rows of a source again, as init did.
 \{name}_pads:
                 TPADS
 \{name}_w3:     move.b  #15,YM_SELECT+2.w       ; 15 to the coarse register
@@ -509,12 +545,13 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_sel1:   bra.s   \{name}_ptr1
                 dc.b    0,8                     ; +3: the first register
                 dc.w    0
-; The slots of TWC's two selects and two reads: the fine's move, a bcs.s,
-; the branch to the head, and four bytes at TWC_PTR2, where a start and
-; the place's reset write the second place before they copy it to
-; TWS_P2. The move clears C, so the bcs.s falls through, and its
-; displacement is the byte at TWC_SEL2, where a start writes the second
-; column's register.
+; These are the slots that TWC has for two selects and two reads. Here they
+; have the move for the fine value, a bcs.s, the branch to the head, and four
+; bytes at TWC_PTR2. A start and a reset of the place write the second place
+; there, before they copy it to TWS_P2.
+;
+; The move clears C, so the bcs.s never branches. Its displacement is the byte
+; at TWC_SEL2, where a start writes the register of the second column.
                 .if     YMXR_PCREL
 \{name}_ptr1:   move.b  \{name}_last(pc),($12345678).l ; +2 the first place,
 \{name}_bcs:    bcs.s   \{name}_ptr1            ; +4 the fine's immediate
@@ -576,9 +613,9 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_eoi:    move.b  #\eoi,\eoir.w
                 .endif
                 RETURN  \{name}_x1
-; The head of the path that ends a pass, as the general handler has it: a
-; column's loop cell, the move's immediate, to its place, the loop word
-; where the source repeats and a bra.s to the halt where it plays once.
+; The path that ends a pass, as in the general handler. The loop cell of each
+; column, an immediate, goes to its place. If the source repeats, the first
+; word is the loop word, and if it plays once, a bra.s to the halt.
 \{name}_last:
                 .if     YMXR_PCREL
 \{name}_loop1:  move.w  #0,($12345678).l        ; +2 the cell, +4 the place's
@@ -601,21 +638,20 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_hook:   bra.w   \inst                   ; a pending start, as above
                 .endif
                 .if     \sync
-; The handler's end, where TWC's ends (handlers.S).
+; The end of the handler, at the offset where TWC ends (handlers.S).
 \{name}_past:
                 .endif
                 .endm
 
-; A square's tick: a source of two rows that repeats to row 0 is two
-; values and no more, so this handler encodes them as its immediate and
-; moves between them by the difference of the two. It steps no place,
-; tests no marker and reads no row. The place SPEC.md 1.9 defines for a
-; square is which of the two rows the immediate is at, and bit 7 tells
-; them apart, the last row of a source being its marker (3.2). The
-; interrupt level drops after the move to the other row, and after the add
-; to the pass count where the tick makes one, as it drops after the
-; general handler's step. A source of any other shape runs the handler
-; above.
+; SQUARE: a tick for a square, a source of two rows that repeats from row 0.
+; The handler has the value of a row as its immediate, and switches to the
+; other one by an exclusive or with the difference of the two. It does not
+; have to step a place, test a marker or read a row. The place that SPEC.md
+; 1.9 defines is the row that the immediate now has. Bit 7 tells which one,
+; because the last row of a source has the marker (3.2). The interrupt level
+; is lowered after that switch, and after the add to the pass count if there
+; is one, as in the general handler after the step. For any other source one
+; of the handlers above is used.
                 .macro  SQUARE  name,eoi,eoir,colour,inst
 \name:
                 MARK    \colour
@@ -623,11 +659,11 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                                                 ; +4: the row it is at
 \{name}_tog:    eori.b  #$0F,($12345678).l      ; +3 the two rows' difference,
                 .if     YMXR_BUFFERED&YMXR_DEFER ; +4 the row's address
-; Row 0 next, bit 7 clear: the tick wrote row 1, the end of a pass, and
-; adds 1 to the effect's pass count, whose address init writes (PASSEND).
-; Init writes the bmi.s where the effect counts its passes (SQ_PTESTW;
-; init.S, ymxr_counts), and a bra.s past the add for any other effect
-; (SQ_PSKIP).
+; If row 0 is next, bit 7 is clear: the tick wrote row 1, the end of a pass,
+; and adds 1 to the pass count of the effect. Init writes the address of the
+; count (PASSEND). For an effect that counts its passes, init writes the bmi.s
+; here (SQ_PTESTW; init.S, ymxr_counts), and for any other a bra.s past the
+; add (SQ_PSKIP).
 \{name}_ptest:  bmi.s   \{name}_after
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
                 .endif
@@ -641,10 +677,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 RETURN  \{name}_x1
                 .if     YMXR_DEFER
-; A start pending on the timer writes a bra.s here over the eori's first
-; word: the row written last ends the source where it is the marker, row
-; 1, and the installer performs the start; at row 0 the eori below moves
-; to row 1 as the handler's does (SPEC.md 4.8).
+; For a deferred start, the first word of the eori is replaced by a bra.s to
+; here. If the row just written has the marker, which is row 1, the source
+; ends and the installer performs the start. If it is row 0, the eori below
+; switches to row 1, like that of the handler (SPEC.md 4.8).
 \{name}_hook:   btst    #7,\{name}_sel+4(pc)
                 bne.w   \inst
 \{name}_htog:   eori.b  #$0F,($12345678).l      ; +3 and +4, as the eori above
@@ -652,18 +688,18 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 .endm
 
-; A source of one row repeating writes that row on every tick and moves no
-; place (SPEC.md 1.9, 3.2), so this handler encodes the row as its
-; immediate and writes it. It steps no place, tests no marker, reads no
-; row and reads no loop cell. The place SPEC.md 1.9 defines for such a
-; source is row 0, which it is at from the start, so bit 5 of the control
-; column places no requirement on it. The target belongs to the effect, as
-; in the two handlers above: a start writes the register into the select,
-; and the source's shape picks the handler where the register does not. In
-; a buffered core with the deferred start each tick ends a pass, and on an
-; effect that counts its passes init writes two nops over the drop, so the
-; level drops in the general handler's tail after the add to the pass
-; count (PASSEND).
+; ONEROW: a tick for a source of one row that repeats (SPEC.md 1.9, 3.2). The
+; handler has the row as its immediate and writes it. It does not have to step
+; a place, test a marker, or read a row or a loop cell. The place of such a
+; source is always row 0, so bit 5 of the control column does not change
+; anything. As in the handlers above, a start writes the register into the
+; select. The shape of the source, and not the register, decides which handler
+; is used.
+;
+; In a buffered core with deferred starts, every tick ends a pass. For an
+; effect that counts its passes, init writes two nops here instead of lowering
+; the level. The level is then lowered in the general handler, after the add
+; to the pass count (PASSEND).
                 .macro  ONEROW  name,eoi,eoir,colour,inst
 \name:
                 MARK    \colour
@@ -683,17 +719,18 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 RETURN  \{name}_x1
                 .endif
                 .if     YMXR_DEFER
-; A start pending on the timer writes a bra.s here over the first word
-; after the row's write: the one row is the last (SPEC.md 4.8), and each
-; tick ends a pass.
+; For a deferred start, the first word after the write of the row is replaced
+; by a bra.s to here. The only row is also the last one (SPEC.md 4.8), and
+; every tick ends a pass.
 \{name}_hook:   bra.w   \inst
                 .endif
                 .endm
 
-; The loop word of the handler a5, whose first loop cell is at \cell: the
-; loop's first move where Z is clear, the move or test before this macro
-; having read that cell, and \once, a bra.s to the halt, where Z is set
-; and the source plays once. Where the source repeats, one branch runs.
+; LOOPHD: writes the loop word of the handler at a5, whose first loop cell is
+; at \cell. The instruction before this macro has moved or tested that cell.
+; If it is not 0 the source repeats, and the loop word is the first word of
+; the move. If it is 0 the source plays once, and the word is \once, a bra.s
+; to the halt. For a source that repeats only one branch runs.
                 .macro  LOOPHD  cell,once
                 bne.s   .l\~
                 move.w  #\once,\cell-2(a5)
@@ -702,9 +739,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 .d\~:
                 .endm
 
-; The word a hook writes: a bra.s to the stub, or a nop where the stub
-; follows the word, as in a one-row handler of the lean tick, whose word
-; is its rte; a bra.s of 0 would read the next word as a displacement.
+; HOOKW: the word that a hook writes, a bra.s to the code for a deferred
+; start. If that code comes directly after the word, it is a nop instead,
+; because a bra.s with 0 would use the next word as its displacement. That is
+; so in a one-row handler of the lean tick, whose word is its rte.
                 .macro  HOOKW   p
                 .if     (\{p}_HOOK-\{p}_LAST-2)=0
 \{p}_HOOKW      equ     $4E71
@@ -713,11 +751,11 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 .endm
 
-; The handlers of a target that writes several registers, the same way:
-; a register and a place a column, a place a column stepped, the loop
-; cells written into the places, and the head of the path that ends a
-; pass with the word that halts there. The two macro instances lay out
-; two shapes, so a shape's offsets are its four handlers'.
+; TWAT: the offsets in the handlers for a target with several registers. There
+; is a register and a place for each column, a step for each place, the loop
+; cells that are written to the places, and the word that begins the path at
+; the end of a pass, which can halt instead. handlers.S uses it for each kind
+; of these handlers. The four handlers of a kind have the same offsets.
                 .macro  TWAT    p,name
 \{p}_SEL1       equ     \{name}_sel1-\name+3
 \{p}_PTR1       equ     \{name}_ptr1-\name+2
@@ -743,17 +781,17 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 .endm
 
-; An effect's installer, which the hook of 4.8 branches to at the tick
-; that reads the last row of the running source. Every operand is
-; patched at the frame that arms the start: the hooked word and its
-; address, the skip over the stop where the start leaves timerReset
-; clear, the count, the armed handler and the select. The tick runs at
-; the timer's level, so no tick of the other timer of a shared control
-; register lands between the read and the write of it.
+; INSTALL: the installer of an effect, which performs a deferred start. The
+; hook branches to it in the tick that reads the last row of the running
+; source (4.8). The frame that defers the start patches every operand: the
+; hooked word and its address, the branch past the stop, for a start without
+; timerReset, the count, the new handler and the select. The tick runs at the
+; level of its timer, so a tick of the other timer cannot come between the
+; read and the write of a shared control register.
                 .macro  INSTALL name,ctrl,data,keep,ier,bit,shift,shared,vector,eoi,eoir,colour
 \name:
                 .if     YMXR_BUFFERED
-; The effect's pass count to 0, the start's (PASSEND); init writes its
+; A start sets the pass count of the effect to 0 (PASSEND). Init writes the
 ; address.
 \{name}_zero:   clr.b   ($12345678).l           ; +2 the pass count's address
                 .endif
@@ -764,11 +802,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
 \{name}_run:
 \{name}_cnt:    move.b  #0,\data.w              ; +3: the count
 \{name}_vec:    move.l  #$12345678,\vector.w    ; +2: the armed handler
-; The data register read just before the select's write, as at the
-; effect's select (effect.S): Hatari restarts a select of another mode on
-; a running timer from the count it kept at the last start, timeout, stop
-; or read, so the read makes the restart come from the live count, as on
-; the chip.
+; The data register is read just before the select is written, as in effect.S.
+; If a running timer gets a select of another mode, Hatari continues from the
+; count that it stored at the last start, timeout, stop or read. After this
+; read that is the current count, as on the chip.
                 .if     \shared
                 move.w  d0,-(sp)                ; the other timer's bits kept, at
                 ori.w   #$0700,sr               ; level 7 as the frame keeps them:
@@ -789,10 +826,10 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endif
                 RETURN  \{name}_x1
                 .if     YMXR_BUFFERED
-; The run at play of the tick that performs the start before the timer's
-; tick comes (buffer.S, ymxr_pnact), where _skip branches here: the vector
-; aimed at the armed handler, and the stop, the count and the select left
-; to the timer's tick.
+; A call of play can perform the start itself, before the tick of the timer
+; comes (buffer.S, ymxr_pnact). _skip then branches to here. Only the vector
+; is aimed at the new handler. The stop, the count and the select are left to
+; the tick of the timer.
 \{name}_play:   move.l  \{name}_vec+2(pc),\vector.w
                 bra.s   \{name}_rest
                 .endif

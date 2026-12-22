@@ -33,8 +33,8 @@ func Main() {
 			files = append(files, flag)
 		}
 	}
-	// The call is read before a file is, so a flag that is not a number
-	// is an exit of 2 and every file is left unread.
+	// The flags are read before the files, so that an error in a number ends
+	// the tool with exit 2 before it reads a file.
 	packing := flags.PackingOf(t, asked)
 	if len(files) == 0 {
 		t.Usage("ymxr-multi tune.ymxr [more.ymxr ...] [-nNAME]... [-mN] [-copies[S]]" +
@@ -51,8 +51,8 @@ func Main() {
 			t.Wrong(tool.Failed, "cannot read "+name+": "+err.Error())
 		}
 		tunes = append(tunes, file)
-		// -n names a tune, then the name the tune file records, then
-		// the file it was read from
+		// the name is that of -n, or that in the tune file, or that of the
+		// file
 		switch recorded := ymxr.TuneName(file); {
 		case i < len(named):
 			names = append(names, named[i])
@@ -63,7 +63,7 @@ func Main() {
 		}
 	}
 	if len(tunes) > ymxr.MostTunes {
-		// before the packing, which would run for every tune first
+		// before the packing, which can be slow
 		t.Wrong(tool.Wrong, fmt.Sprintf("%d tunes, and a multi file has %d at most",
 			len(tunes), ymxr.MostTunes))
 	}

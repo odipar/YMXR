@@ -25,14 +25,14 @@ import org.ymxr.doc.Documents;
 import org.junit.jupiter.api.Test;
 
 /**
- * The documents against themselves: every reference that can be followed,
- * every figure that can be recomputed.
+ * Checks the documents against each other: every reference that can be
+ * followed, and every figure that can be calculated again.
  *
- * <p>{@code HouseStyleTest} checks the prose against {@code AGENTS.md} and
- * {@code GlossaryTest} the terms against the glossary. This checks the
- * numbers and the pointers, which drift as a document is
- * edited: a requirement renumbered, a section renamed, a column added, a
- * ratio left over from the figures before it.
+ * <p>{@code HouseStyleTest} compares the text with {@code AGENTS.md}, and
+ * {@code GlossaryTest} compares the terms with the glossary. This test checks
+ * the numbers and the references, which can become wrong when a document is
+ * edited: a requirement gets another number, a section gets another name, a
+ * column is added, or a ratio stays while its figures change.
  */
 final class ConsistencyTest {
 
@@ -45,11 +45,11 @@ final class ConsistencyTest {
     private static final Path PLAN = Path.of("doc/plan.md");
     private static final Path WRITING = Path.of("doc/writing.md");
 
-    /** Every document of the repository, which every check here reads.
-     *  dist/ is the output of release/publish.sh, which git ignores: the
-     *  copy of wasm/README.md there links what the zip lacks. Under
-     *  .claude/worktrees/, which git ignores too, are checkouts of other
-     *  branches. */
+    /** Every document of the repository, for all tests here. dist/ is the
+     *  output of release/publish.sh, which git ignores, and its copy of
+     *  wasm/README.md has links to files that are not in the zip. The
+     *  checkouts of other branches in .claude/worktrees/ are ignored by git
+     *  too. */
     private static final List<Path> DOCUMENTS = documents();
 
     private static List<Path> documents() {
@@ -71,12 +71,14 @@ final class ConsistencyTest {
         return Files.readString(p);
     }
 
-    /** A claim in prose, where any space may be the line wrap. */
+    /** A pattern for a sentence in a document, in which each space can be the
+     *  end of a line. */
     private static Pattern wrapped(String claim) {
         return Pattern.compile(claim.replace(" ", "\\s+"));
     }
 
-    /** The rows of the column table: first index, last index, its text. */
+    /** The rows of the column table: the first and the last index, and the
+     *  text. */
     private static List<Object[]> columnTable(String spec) {
         int at = spec.indexOf("| column | what it reaches |");
         assertTrue(at >= 0, "SPEC.md has no column table");
@@ -94,9 +96,8 @@ final class ConsistencyTest {
 
     @Test
     void everyColumnIsNamedAsTheSpecificationNamesIt() throws IOException {
-        // The report names a column on every row, in the player's
-        // vocabulary for that column (AGENTS.md, one vocabulary), so
-        // SPEC.md's table is the reference for it.
+        // The report names a column in every row, so the names must be those
+        // of the table in SPEC.md (AGENTS.md, one vocabulary).
         List<Object[]> rows = columnTable(read(SPEC));
         List<String> astray = new ArrayList<>();
         for (Object[] r : rows) {
@@ -105,9 +106,9 @@ final class ConsistencyTest {
             String reaches = (String) r[2];
             for (int c = first; c <= last; c++) {
                 String name = Tune.name(c);
-                // A row is the column's name, and anything further
-                // follows a comma: "R0, voice A tone period, fine",
-                // "effect 0 timer control, Timer A's control register".
+                // A row has the name of the column, and can have more after a
+                // comma: "R0, voice A tone period, fine", "effect 0 timer
+                // control, Timer A's control register".
                 boolean named = reaches.equals(name) || reaches.startsWith(name + ",");
                 if (first == last && !named) {
                     astray.add("column " + c + " is named " + name
@@ -137,7 +138,7 @@ final class ConsistencyTest {
             if (first != next) {
                 gaps.add("column " + next + " is where " + first + " is");
             }
-            // columns 0 to 13 reach R0 to R13, one a register
+            // columns 0 to 13 write R0 to R13, one register each
             if (first <= 13 && !((String) r[2]).startsWith("R" + first + ",")) {
                 astray.add("column " + first + " reads " + r[2]);
             }
@@ -167,9 +168,9 @@ final class ConsistencyTest {
             defined.add(d.group(1));
         }
         List<String> dangling = new ArrayList<>();
-        // A citation a document qualifies with DTX is DTX's requirements and
-        // not this repository's: tools.md cites DTX's R5.6 and R5.11 for
-        // what a unit requires of a column's bytes. Those are read out first.
+        // A reference with DTX before it is to a requirement of DTX and not
+        // of this repository. For example, tools.md refers to R5.6 and R5.11
+        // of DTX for the unit. These are removed first.
         Pattern theirs = Pattern.compile("DTX'?s?\\s+R\\d+\\.\\d+(\\s+and\\s+R\\d+\\.\\d+)*");
         for (Path p : DOCUMENTS) {
             Matcher c = Pattern.compile("\\bR\\d+\\.\\d+\\b")
@@ -208,7 +209,8 @@ final class ConsistencyTest {
                 + "\nits headings are " + headings);
     }
 
-    /** Every row of the glossary's table, its term and where it points. */
+    /** Every row of the glossary: the term and the document that it refers
+     *  to. */
     @Test
     void theGlossaryIsInOrder() throws IOException {
         List<String[]> rows = Documents.glossaryRows(read(GLO));
@@ -274,9 +276,9 @@ final class ConsistencyTest {
     }
 
     /**
-     * The two envelope cycles of SPEC.md 2.1.3 against the formula of
-     * terminology.md 1.4 at the periods the clause names, and the high
-     * period against the marker's bit.
+     * The two envelope cycles in SPEC.md 2.1.3 must follow from the formula
+     * in terminology.md 1.4, with the periods in that clause. The high period
+     * must not fit in a source with a marker.
      */
     @Test
     void theEnvelopeCyclesAreTheFormulaAtThosePeriods() throws IOException {
@@ -295,10 +297,10 @@ final class ConsistencyTest {
     }
 
     /**
-     * The payload of a DTX1 table against the row it has in SPEC.md 3.1.2.
-     * That row read "C times align(R)" for a release, which is a byte too
-     * long for an odd R: the last column of a table has no padding after
-     * it, as the writer shows at every R and C below.
+     * The size of a DTX1 table must be the one in SPEC.md 3.1.2. For a while
+     * that row had "C times align(R)", which is a byte too much if R is odd,
+     * because the last column does not have padding after it. The writer
+     * shows this below for several R and C.
      */
     @Test
     void theDtx1PayloadIsTheRowOfTheTable() throws IOException {
@@ -343,9 +345,10 @@ final class ConsistencyTest {
         Pattern againstRaw = Pattern.compile("(\\d+\\.\\d)x");
         Pattern againstFirst = Pattern.compile("(\\d+\\.\\d\\d)x");
 
-        // A table's per-frame column is read against the frame count nearest
-        // above it: the corpus tables count all 543 tunes, the gain table the
-        // 41 with a .ymx beside them.
+        // The column with figures for a frame uses the last number of frames
+        // before it in the text: the tables of the corpus count all 543
+        // tunes, and the table with the gain counts the 41 tunes with a .ymx
+        // file.
         long over = 0;
         long raw = 0;
         long first = 0;
@@ -390,8 +393,9 @@ final class ConsistencyTest {
                         + " over " + over + " frames is " + got
                         + " a frame, not " + said);
             }
-            // "against raw" divides the raw rows by the row; every other
-            // ratio column divides the row by the table's first row
+            // "against raw" divides the size of the raw rows by the row, and
+            // every other column with a ratio divides the row by the first
+            // row of the table
             if (against.equals("against raw")) {
                 Matcher a = againstRaw.matcher(row.group(4));
                 if (a.find() && raw > 0) {
@@ -428,11 +432,11 @@ final class ConsistencyTest {
     }
 
     /**
-     * performance.md's play-call table by tune: the call on average, the
-     * call at most, the advance on average, and the advance in the
-     * costliest frame. The rig writes these figures and fails where the
-     * table is not what it counts, so the table is the measurement and
-     * the checks below recompute the summary tables from it.
+     * The table with the play calls in performance.md, by tune: the average
+     * and the highest number of cycles of a call, the average of the advance,
+     * and the advance in the slowest frame. The rig measures these figures,
+     * and fails if the table has others. The tests below calculate the
+     * summary tables from this one.
      */
     private static Map<String, long[]> playCalls(String perf) {
         Map<String, long[]> calls = new LinkedHashMap<>();
@@ -455,7 +459,7 @@ final class ConsistencyTest {
         return calls;
     }
 
-    /** The least and the greatest of one figure over that table. */
+    /** The lowest and the highest value of one figure in that table. */
     private static long[] range(Map<String, long[]> calls,
             ToLongFunction<long[]> of) {
         long least = Long.MAX_VALUE;
@@ -468,12 +472,12 @@ final class ConsistencyTest {
     }
 
     /**
-     * The program's clock in performance.md against itself: the handler's
-     * cycles a tick at 50 Hz and at 60 Hz, the routine around the play call,
-     * and the 44 cycles of the interrupt's entry, and the section's sums,
-     * percentages and rounded savings read against those.
-     * {@code test_ymxr.py -clock} reads the three figures against Hatari;
-     * this reads what the section builds on them.
+     * The section about the clock of a program in performance.md. It has
+     * three measured figures: the cycles of the handler per tick at 50 Hz and
+     * at 60 Hz, and those of the routine around the play call. Together with
+     * the 44 cycles for the entry of the interrupt, the sums, the percentages
+     * and the rounded savings in the section must follow from them.
+     * {@code test_ymxr.py -clock} compares the three figures with Hatari.
      */
     @Test
     void theClockCostsAreTheSumsTheSectionReports() throws IOException {
@@ -588,8 +592,8 @@ final class ConsistencyTest {
         assertEquals(advance, Figures.value(perf, "Measure", "Advance in the costliest frame", 1));
     }
 
-    /** The table against YMX by tune and player: the call on average, at
-     *  the 99th call in a hundred and at most. */
+    /** The table that compares YMXR with YMX, by tune and player: the average
+     *  number of cycles of a call, the 99th percentile, and the maximum. */
     private static Map<String, long[]> againstYmx(String section) {
         Map<String, long[]> rows = new LinkedHashMap<>();
         Matcher m = Pattern.compile("^\\| ([^|]+?) \\| (YMX 0\\.10\\.1|YMXR) \\| (\\d+)"
@@ -601,7 +605,8 @@ final class ConsistencyTest {
         return rows;
     }
 
-    /** Compare both players on the same samples and check the YMX split. */
+    /** Both players must be compared with the same samples, and the parts of
+     *  the YMX figure must add up. */
     @Test
     void theComparisonWithYmxReadsItsTables() throws IOException {
         String perf = read(PERF);
@@ -658,11 +663,11 @@ final class ConsistencyTest {
     }
 
     /**
-     * The raster monitor's section against what it names: a scanline
-     * against ym/cost.py's, the entry and the rte against the section on
-     * the program's clock and the rig's ENTRY, the cycles of a tick's
-     * colour against the player's COST_MARK and the colours against
-     * ym/cost.py's.
+     * The section about the raster monitor must have the same figures as the
+     * code: the length of a line as in ym/cost.py, the entry and the rte as
+     * in the section about the clock and as ENTRY in the rig, the cycles for
+     * the colour of a tick as COST_MARK in the player, and the colours as in
+     * ym/cost.py.
      */
     @Test
     void theRasterMonitorReadsTheFiguresItNames() throws IOException {
@@ -685,10 +690,10 @@ final class ConsistencyTest {
                 "the colours of the ticks in ym/cost.py");
     }
 
-    /** The colours of the four ticks over black, white and the program's
-     *  two bands (68k/YMXR_prg.S): apart from one another, from the
-     *  background and from the two, so each band on the screen is one
-     *  thing. */
+    /** The colours of the four ticks on the screen, combined with black,
+     *  white and the two bands of the program (68k/YMXR_prg.S). They must be
+     *  different from each other, from the background and from the bands, so
+     *  that each colour on the screen has one meaning. */
     @Test
     void theColoursOfTheTicksAreApart() throws IOException {
         String player = PlayerTest.source();
@@ -707,8 +712,9 @@ final class ConsistencyTest {
         }
     }
 
-    /** The colours the program sets (68k/YMXR_prg.S) and that of its bar are
-     *  the words of BINARIES.md 4.6 and 4.12, and ym/cost.py reads the bar's. */
+    /** The colours that the program sets (68k/YMXR_prg.S), and the colour of
+     *  its bar, must be those in BINARIES.md 4.6 and 4.12, and ym/cost.py
+     *  must use the colour of the bar. */
     @Test
     void theColoursOfTheProgramAreTheDocuments() throws IOException {
         String stub = read(Path.of("68k/YMXR_prg.S"));
@@ -725,7 +731,7 @@ final class ConsistencyTest {
         assertEquals("0x" + bar, only("^BAR = (0x\\w+)", read(Path.of("ym/cost.py"))));
     }
 
-    /** The one group of the one line of a source a pattern finds. */
+    /** The group of a pattern that must match exactly one line of a source. */
     private static String only(String pattern, String source) {
         Matcher m = Pattern.compile(pattern, Pattern.MULTILINE).matcher(source);
         assertTrue(m.find(), "no line " + pattern);
@@ -735,11 +741,12 @@ final class ConsistencyTest {
     }
 
     /**
-     * The section on a counted tick of two columns against its table and
-     * the marker's arithmetic: the rig reads each build's two columns
-     * against its count, a run a build, and this reads the differences the
-     * section draws against both builds at once. The section's table had
-     * the absolute build's figures under the plain build's name.
+     * The section about a counted tick of two columns must agree with its
+     * table and with the cycles for a marker. The rig compares the two
+     * columns of one build with its count in each run. This test calculates
+     * the differences between the builds, for which the rig would need both
+     * at once. The table once had the figures of the build with absolute
+     * addresses under the name of the plain one.
      */
     @Test
     void theCountedTickReadsItsTable() throws IOException {
@@ -793,8 +800,9 @@ final class ConsistencyTest {
     }
 
     /**
-     * Checks writing.md's column counts, mapping positions, key limits
-     * and volume-table example against the implementation.
+     * The numbers of the columns, the positions of the mappings, the limits
+     * of the keys and the example of a volume table in writing.md must agree
+     * with the code.
      */
     @Test
     void theWritersGuideReadsTheMappingColumns() throws IOException {
@@ -841,7 +849,8 @@ final class ConsistencyTest {
         }
     }
 
-    /** Check the budget, tick paths and change in refill window. */
+    /** Checks the budget, the paths of a tick, and the change in the refill
+     *  window. */
     @Test
     void thePlanReadsTheBudgetAndTheTables() throws IOException {
         String plan = read(PLAN);
@@ -901,14 +910,13 @@ final class ConsistencyTest {
     }
 
     /**
-     * Every glossary row names the document that explains its term, and
-     * and no check opened that document. requirements.md R0.7 allows no second
-     * word for a thing that has one, so the document explaining a term
-     * names it: SPEC.md 3.1 wrote "the index's entry" where the glossary
-     * lists "index entry".
+     * Every row of the glossary names the document that explains the term, so
+     * that document must have the term. A thing has only one name
+     * (requirements.md R0.7), but SPEC.md 3.1 once had "the index's entry"
+     * for the "index entry" of the glossary.
      *
-     * <p>A term of a letter or two is found in any prose, so those rows
-     * pass on anything; the check reaches the rest.
+     * <p>Terms of one or two letters occur in any text, so for those rows
+     * this does not test much.
      */
     @Test
     void everyGlossaryTermIsNamedWhereItIsExplained() throws IOException {
@@ -941,10 +949,10 @@ final class ConsistencyTest {
     }
 
     /**
-     * SPEC.md 4.8's table of the row a source begins at, recomputed from
-     * the rule: a deferred start with bit 5 at 0 at R modulo R', a start at
-     * its frame at the place P modulo R', which is P where R' is R or
-     * more, and either with bit 5 at 1 at row 0.
+     * The table in SPEC.md 4.8 with the row in which a source begins must
+     * follow from the rule. A deferred start without bit 5 begins at R modulo
+     * R'. A start in its frame begins at place P modulo R', which is P itself
+     * if R' is R or more. With bit 5, both begin at row 0.
      */
     @Test
     void theTableOfTheRowASourceBeginsAtFollowsTheRule() throws IOException {
@@ -969,8 +977,9 @@ final class ConsistencyTest {
     }
 
     /**
-     * Checks SPEC.md's target/mapping columns, key ranges, effects byte
-     * and version 9 header example against constants and fixture bytes.
+     * The target and mapping columns, the ranges of the keys, the byte with
+     * the effects and the example of a header of version 9 in SPEC.md must
+     * agree with the constants and with the bytes of a file.
      */
     @Test
     void theMappingFiguresOfTheSpecificationAreTheTrees() throws IOException {
@@ -1035,7 +1044,7 @@ final class ConsistencyTest {
 
     private static final Path RIG = Path.of("68k/test/emu/test_ymxr.py");
 
-    /** A Python list of fourteen bytes under that name. */
+    /** The list of fourteen bytes with this name in a Python file. */
     private static List<Integer> table(Path at, String named) throws IOException {
         Matcher said = Pattern.compile(named + "\\s*=\\s*\\[([^\\]]*)\\]")
                 .matcher(read(at));
@@ -1065,9 +1074,10 @@ final class ConsistencyTest {
     }
 
     /**
-     * The crossover table of a set: every row's share against the two
-     * figures beside it, and the three sentences below it against the
-     * table's first and last rows.
+     * The crossover table in experiments.md, with the size of a set for two
+     * rings: the share in every row must follow from the two figures beside
+     * it, and the three sentences below the table from its first and last
+     * rows.
      */
     @Test
     void theSetCrossoverRecomputes() throws IOException {
@@ -1120,8 +1130,8 @@ final class ConsistencyTest {
     private static final Path POM = Path.of("pom.xml");
     private static final Path GO_MOD = Path.of("go/go.mod");
 
-    /** The clause numbers a document defines: its numbered headings and
-     *  the bold number that opens a clause. */
+    /** The numbers of the clauses in a document: those of its headings, and
+     *  the bold numbers at the start of a clause. */
     private static Set<String> clauses(Path at) throws IOException {
         Set<String> out = new TreeSet<>();
         String said = read(at);
@@ -1139,16 +1149,14 @@ final class ConsistencyTest {
     }
 
     /**
-     * Every clause a document cites in another document is one that
-     * document defines. tools.md cited ymxs.md 1, 3, 3.4, 3.6 and 5 of a
-     * numbering ymxs.md never had, written the day the tools became a
-     * specification, and no check opened ymxs.md against them.
+     * Every reference to a clause of another document must be to a clause
+     * that exists. tools.md once referred to clauses 1, 3, 3.4, 3.6 and 5 of
+     * ymxs.md, which has never had numbers.
      *
-     * <p>A citation qualified with YMXS or DTX names that repository's
-     * document, and the qualifier is anywhere from the parenthesis it
-     * opens; a document this repository does not have is that repository's
-     * too. RELEASES.md records what was true at each release, so a clause
-     * renumbered after one leaves its entry as it was.
+     * <p>A reference with YMXS or DTX before it, anywhere after the opening
+     * parenthesis, is to a document of that repository, and so is a reference
+     * to a document that is not here. RELEASES.md describes each release as
+     * it was, so its references can be to old numbers.
      */
     @Test
     void everyClauseCitedInAnotherDocumentIsDefined() throws IOException {
@@ -1193,7 +1201,7 @@ final class ConsistencyTest {
         assertTrue(dangling.isEmpty(), () -> String.join("\n", dangling));
     }
 
-    /** The version of one Maven dependency of the pom. */
+    /** The version of a Maven dependency in pom.xml. */
     private static String artifact(String pom, String named) {
         Matcher said = Pattern.compile("<artifactId>" + named
                 + "</artifactId>\\s*<version>([^<]+)</version>").matcher(pom);
@@ -1201,7 +1209,7 @@ final class ConsistencyTest {
         return said.group(1);
     }
 
-    /** The version of one module of go.mod. */
+    /** The version of a module in go.mod. */
     private static String module(String mod, String named) {
         Matcher said = Pattern.compile("github\\.com/odipar/" + named
                 + "/go (v[^\\s]+)").matcher(mod);
@@ -1210,12 +1218,10 @@ final class ConsistencyTest {
     }
 
     /**
-     * The releases of DTX and YMXS the documents name against the ones the
-     * two trees require. tools.md 19.2 and 19.3 and requirements.md R1 read
-     * DTX 0.10.1 and YMXS 0.3.2 while the pom required 0.11.5 and 0.3.4,
-     * five releases of one and two of the other later: the versions move
-     * with every release of either repository and the prose moved with
-     * none of them.
+     * The versions of DTX and YMXS in the documents must be those that the
+     * two trees use. They change with every release of these repositories,
+     * and tools.md 19.2 and 19.3 and requirements.md R1 were once several
+     * releases behind.
      */
     @Test
     void everyReleaseTheDocumentsNameIsTheOneTheBuildRequires()
@@ -1239,8 +1245,8 @@ final class ConsistencyTest {
                 Figures.row(tools, "Dependency", "YMXS"));
     }
 
-    /** The clauses one document defines: `**N.N**` and `## N.N`, a section
-     *  number marking itself and the clauses under it. */
+    /** The clauses of a document, `**N.N**` and `## N.N`. The number of a
+     *  section counts for the section and for the clauses in it. */
     private static Set<String> clausesOf(String said) {
         Set<String> out = new HashSet<>();
         Matcher m = Pattern.compile("(?m)^(?:\\*\\*|#+ )R?(\\d+(?:\\.\\d+)*)").matcher(said);
@@ -1255,24 +1261,24 @@ final class ConsistencyTest {
     }
 
     /**
-     * Every citation of a specification lands on a clause of it.
+     * Every reference to a clause of a specification must be to a clause that
+     * exists.
      *
-     * <p>A citation in these documents is the clause in brackets, `(3.1.2)`,
-     * and a reader follows it. ST4's 3.4 pointed at a value no clause set
-     * and YMXS's 3.1.1 at a 2.6 no document has, both found by a reader
-     * with the documents alone; this reads every one of them at once. The
-     * documents outside the list cite SPEC.md by the same brackets, which
-     * the Conventions allow and this leaves alone.
+     * <p>A reference is the number in parentheses, `(3.1.2)`. A reader found
+     * one in ST4 and one in YMXS to a clause that did not exist, and this
+     * test checks all of them. The documents that are not in the list also
+     * use such references, but to SPEC.md, as the Conventions allow, and are
+     * not checked here.
      */
     /**
-     * Check messages from BINARIES.md, tools.md and SPEC.md 6.5.
-     * For each documented fragment found in Java, require the same
-     * fragment in Go. Skip variable letters and numbers.
+     * The messages in BINARIES.md, tools.md and SPEC.md 6.5 must be the same
+     * in both trees. For each part of a message that is in the Java code, the
+     * Go code must have the same text. Letters for values and numbers are
+     * left out.
      *
-     * <p>The check that a figure reads the same is
-     * {@code BinariesTest.theVersionsTheDocumentsReportAreTheOnesWritten}:
-     * 0.4.11 took the stub's descriptor to version 2 in BINARIES.md 4.2
-     * and left 4.5 reading 1, which a reader of the kit found.
+     * <p>{@code BinariesTest.theVersionsTheDocumentsReportAreTheOnesWritten}
+     * checks the numbers. In 0.4.11, the descriptor of the stub became
+     * version 2 in BINARIES.md 4.2, but 4.5 still had 1.
      */
     @Test
     void everyLineATableReportsReadsTheSameInBothTrees() throws IOException {
@@ -1300,14 +1306,14 @@ final class ConsistencyTest {
                 if (parts.isEmpty()) {
                     continue;
                 }
-                // the longest run of words between the figures: a name
-                // the tool writes into a line, a tag's or a tool's,
-                // is between two such runs and moves with the file
+                // The longest part of the message between the figures. A name
+                // that the tool fills in, such as that of a tag or a tool, is
+                // between two parts as well.
                 String part = parts.stream().max(Comparator.comparingInt(String::length))
                         .orElseThrow();
                 if (!java.contains(part)) {
-                    // a line of the shared tool or of a script, which
-                    // is outside these two trees
+                    // a message of the shared tool or of a script, which is
+                    // not in these two trees
                     continue;
                 }
                 read.add(said);
@@ -1319,9 +1325,9 @@ final class ConsistencyTest {
         assertTrue(read.size() >= 30, "the tables report " + read.size() + " lines of the tools");
     }
 
-    /** The lines the tables of a document report: the last cell of a row,
-     *  each code span in it of three words or more that opens in lower
-     *  case. */
+    /** The messages in the tables of a document: in the last cell of a row,
+     *  each text between backquotes with three or more words that starts with
+     *  a small letter. */
     private static List<String> reported(String document) {
         List<String> out = new ArrayList<>();
         Matcher row = Pattern.compile("^\\|(.*)\\|\\s*$", Pattern.MULTILINE)
@@ -1342,7 +1348,7 @@ final class ConsistencyTest {
         return out;
     }
 
-    /** Every source of a tree, read as one text. */
+    /** All sources of a tree as one text. */
     private static String tree(Path at, String ending) throws IOException {
         StringBuilder out = new StringBuilder();
         try (Stream<Path> found = Files.walk(at)) {
@@ -1350,7 +1356,8 @@ final class ConsistencyTest {
                 out.append(Files.readString(one)).append('\n');
             }
         }
-        // a line a tool builds from two strings reads as one here
+        // a message that the code makes from two strings becomes one text
+        // here
         return out.toString().replaceAll("\"\\s*\\+\\s*\"", "")
                 .replaceAll("\"\\s*\\+\\n?\\s*\"", "");
     }
@@ -1371,7 +1378,7 @@ final class ConsistencyTest {
         assertTrue(wrong.isEmpty(), String.join("\n", wrong));
     }
 
-    /** Candidate ring sizes at the default unit. */
+    /** The ring sizes that the writer tries for the default unit. */
     private static List<Long> rings(int columns) {
         return java.util.Arrays.stream(Tune.ringsOf(columns, YmToYmxr.UNIT)).asLongStream()
                 .boxed().toList();
@@ -1396,9 +1403,9 @@ final class ConsistencyTest {
         }
     }
 
-    /** The rule of tools.md's -hatari row for the stamps Hatari writes late
-     *  on line 310 is the rig's: the line, the cycle the late stamps begin
-     *  at, the cycle they end at and how late they are. */
+    /** The row for -hatari in tools.md must have the same rule as the rig for
+     *  the times that Hatari reports too late on line 310: the line, the
+     *  first and the last cycle of these times, and how late they are. */
     @Test
     void theLateStampsOfLine310AreTheRigs() throws IOException {
         String rig = read(RIG);

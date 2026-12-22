@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""The halves a square wave is made of, out of a Hatari trace.
+"""Measures the halves of the square waves in a Hatari trace.
 
   hatari --trace psg_write,video_vbl --trace-file trace.txt TUNE.PRG
   python3 ym/halves.py trace.txt
 
-A square wave on a voice is that voice's volume register moving between
-a level and 0 at the timer's rate, and the ear hears the length of each
-half. A comparison of values, of counts, or of the register at each
-frame boundary passes a player that writes the right values at the wrong
-times; this reads the times.
+For a square wave on a voice, a timer changes its volume register between a
+level and 0, and you hear the length of each half. If you only compare the
+values, their number, or the register at the end of each frame, a player
+that writes the right values at the wrong times passes the test. This
+program therefore looks at the times.
 
-For every volume register the trace writes, it reports the writes, the
-edges among them, the median half and how many halves are far from the
-median. A player that breaks a square's phase reads high there: the row
-that started a square used to write 0 to the voice between two ticks, and
-DBA 5 came out at 2.4 per cent against the reference player's 0.2
+For every volume register in the trace it prints the number of writes, the
+number of edges, the median length of a half, and how many halves are far
+from it. That last figure is high for a player that breaks the phase of a
+square. Once, the row that started a square wrote 0 to the voice between
+two ticks, and DBA 5 had 2.4 per cent, against 0.2 for the reference player
 (SPEC.md 1.9, experiments.md).
 
-The register a digidrum owns moves through a recording's levels and its
-halves mean little. The tool marks the registers only a row writes,
-which no timer drives, and reports the halves of the rest.
+The halves do not have a meaning for a register with a digidrum, which has
+the levels of a recording. A register that only rows write does not have a
+timer. The program marks these, and reports the halves of the others.
 """
 import re
 import statistics
@@ -32,8 +32,8 @@ FRAME = 160256                  # a 50 Hz frame in 8 MHz cycles
 
 
 def writes(path):
-    """Every write a program made to R8, R9 and R10: the cycle it was
-    at, the register, the value, and the address it was written from."""
+    """Returns every write of a program to R8, R9 and R10: the cycle, the
+    register, the value, and the address of the instruction."""
     out = []
     frame = -1
     for line in open(path, errors="replace"):
@@ -53,8 +53,8 @@ def writes(path):
 
 
 def halves(all, reg):
-    """The times the voice moved between silent and loud, and the spans
-    between them."""
+    """Returns the times at which the voice changed between silent and loud,
+    and the lengths between them."""
     edges = []
     on = None
     for at, r, value, _ in all:
@@ -84,8 +84,8 @@ def main(argv):
             continue
         places = sorted({w[3] for w in of})
         edges, spans = halves(all, reg)
-        # a voice a timer drives receives writes far faster than a frame;
-        # one a row writes receives one a frame at most, and its spans are notes
+        # A timer writes a voice many times in a frame. A row writes it at
+        # most once in a frame, and then the lengths are those of notes.
         driven = len(of) > 4 * frames
         head = "R%d: %d writes from %s, %d edges" % (
             reg, len(of), " ".join("%06x" % p for p in places), len(edges))

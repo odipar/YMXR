@@ -15,10 +15,11 @@ import org.dtx.Table;
 import org.junit.jupiter.api.Test;
 
 /**
- * Version 10 file and reader checks: mapping columns, transformation
- * layout, frame records, malformed-file errors and writer diagnostics.
- * SNDH conversion must select lookup support; a core limited to version
- * 9 reports an unsupported version (SPEC.md 1.10, 3.3, 3.4).
+ * Tests files of version 10: the mapping columns, the layout of the
+ * transformations, the record, the errors in damaged files, and the errors of
+ * the writer. An SNDH file must have a core with lookups, and a core that
+ * only plays version 9 must result in an error about the version (SPEC.md
+ * 1.10, 3.3, 3.4).
  */
 final class MappedTest {
 
@@ -34,15 +35,16 @@ final class MappedTest {
         assertEquals(Tune.VERSION, Tune.getWord(file, 4), "34 columns write version 10");
         int effects = Columns.MAPS | Columns.DEFERS | 0b1001;
         assertEquals(effects, file[Tune.EFFECTS_AT] & 0xFF, "bit 5 of the effects used");
-        // the source index at 20, after the long at 16
+        // the source index is at 20, after the long at 16
         int count = file[Tune.COUNT_AT] & 0xFF;
         assertEquals(3, count);
         int index = Tune.getLong(file, Tune.TRANSFORMATIONS_AT);
         assertEquals(Tune.align(Tune.indexAt(Tune.VERSION) + 4 * count), index,
                 "the transformation index follows the source index, the name empty");
         assertEquals(0, Tune.getWord(file, Tune.NAME_AT), "no name");
-        // the index: a word T and T longs from its first byte, each
-        // transformation on a long, a word E and its entries
+        // the index has a word T and T longs, which are offsets from its
+        // first byte; each transformation is at a multiple of 4 and has a
+        // word E and its entries
         List<byte[]> fade = BuiltTunes.fade();
         assertEquals(fade.size(), Tune.getWord(file, index));
         int end = 0;
@@ -54,7 +56,8 @@ final class MappedTest {
                     "the entries of transformation " + (n + 1));
             end = at + 18;
         }
-        // the DTX3 table after the last transformation, and source 1 after it
+        // the DTX3 table comes after the last transformation, and source 1
+        // after the table
         int tableAt = Tune.getLong(file, Tune.TABLE_AT);
         assertEquals(Tune.align(end), tableAt, "the DTX3 table follows the transformations");
         assertArrayEquals(written.table(), Arrays.copyOfRange(file, tableAt,
@@ -87,8 +90,8 @@ final class MappedTest {
         assertEquals(3, read.sources().get(2).rows());
     }
 
-    /** The columns {@link BuiltTunes#mapped} builds, read back out of the
-     *  table the writer packed. */
+    /** The columns of {@link BuiltTunes#mapped}, from the packed table of the
+     *  file. */
     private static byte[][] columns() {
         Table table = org.dtx.Dtx3.read(BuiltTunes.mapped().table());
         byte[][] out = new byte[table.columns()][];
@@ -125,17 +128,17 @@ final class MappedTest {
         assertTrue(lines[0].startsWith("{\"rate\":50,\"effects\":57,\"sources\":[{\"rows\":"
                 + "[15,12,9,134],\"repeat\":0},"), lines[0]);
         assertTrue(lines[0].endsWith("],\"transformations\":[" + entries + "]}"), lines[0]);
-        // row r is line r + 1; the kept mapping after each row
+        // row r is in line r + 1; this is the kept mapping after each row
         assertEffect(lines[1], 0, "{\"target\":8,\"source\":1,\"select\":7,\"count\":200,"
                 + "\"timer\":true,\"place\":true,\"deferred\":false,\"mapping\":1}");
         assertEffect(lines[1], 3, "{\"target\":0,\"source\":0,\"select\":0,\"count\":0,"
                 + "\"timer\":false,\"place\":false,\"deferred\":false,\"mapping\":3}");
-        // a remap: the source as it was, the control column unset
+        // a remap: the source stays the same, and the control column is unset
         assertEffect(lines[6], 0, "{\"target\":8,\"source\":1,\"select\":7,\"count\":200,"
                 + "\"timer\":false,\"place\":false,\"deferred\":false,\"mapping\":6}");
         assertEffect(lines[16], 0, "{\"target\":8,\"source\":1,\"select\":7,\"count\":200,"
                 + "\"timer\":false,\"place\":false,\"deferred\":false,\"mapping\":16}");
-        // a start that leaves the mapping column unset keeps V0
+        // a start without a mapping column keeps V0
         assertEffect(lines[21], 0, "{\"target\":8,\"source\":2,\"select\":4,\"count\":100,"
                 + "\"timer\":true,\"place\":true,\"deferred\":false,\"mapping\":16}");
         assertEffect(lines[37], 0, "{\"target\":8,\"source\":2,\"select\":4,\"count\":100,"
@@ -144,8 +147,8 @@ final class MappedTest {
                 + "\"timer\":true,\"place\":true,\"deferred\":false,\"mapping\":3}");
         assertEffect(lines[7], 3, "{\"target\":9,\"source\":3,\"select\":7,\"count\":120,"
                 + "\"timer\":false,\"place\":true,\"deferred\":true,\"mapping\":1}");
-        // Remap current ticks while a start is pending; the later start
-        // reuses kept.
+        // a remap changes the running ticks while a start waits, and the
+        // later start uses the kept mapping
         assertEffect(lines[8], 3, "{\"target\":9,\"source\":3,\"select\":7,\"count\":120,"
                 + "\"timer\":false,\"place\":false,\"deferred\":false,\"mapping\":2}");
         assertEffect(lines[13], 3, "{\"target\":9,\"source\":1,\"select\":7,\"count\":180,"
@@ -153,19 +156,20 @@ final class MappedTest {
         // a remap and a retune in one row
         assertEffect(lines[25], 3, "{\"target\":9,\"source\":1,\"select\":5,\"count\":90,"
                 + "\"timer\":false,\"place\":false,\"deferred\":false,\"mapping\":4}");
-        // a row that sets no column of an effect leaves it out
+        // an effect is not in the record of a row that does not set any of
+        // its columns
         assertFalse(lines[18].contains("\"0\":{"), lines[18]);
     }
 
-    /** The effect {@code i} of an entry of the record, as {@code want}. */
+    /** Checks that effect {@code i} in a line of the record is {@code want}. */
     private static void assertEffect(String line, int i, String want) {
         assertTrue(line.contains("\"" + i + "\":" + want), () -> "effect " + i + " of " + line
                 + " is not " + want);
     }
 
     /**
-     * Files of version 10 written wrong, each with the line a reader
-     * reports of it (SPEC.md 3.3.4), in the order the reader reads them.
+     * Files of version 10 with an error, each with the message that a reader
+     * must report (SPEC.md 3.3.4), in the order of the checks.
      * {@code ParityTest} reads each in both trees.
      */
     static Map<String, byte[]> wrong() {
@@ -189,7 +193,8 @@ final class MappedTest {
         byte[] many = file.clone();
         Tune.putWord(many, index, 128);
         out.put("the file has 128 transformations, and a version 10 file has 1 to 127", many);
-        // an index of four transformations two bytes from the end
+        // an index of four transformations that starts two bytes before the
+        // end
         byte[] cut = file.clone();
         Tune.putLong(cut, Tune.TRANSFORMATIONS_AT, file.length - 2);
         Tune.putWord(cut, file.length - 2, 4);
@@ -205,14 +210,15 @@ final class MappedTest {
         byte[] wide = file.clone();
         Tune.putWord(wide, first, 257);
         out.put("transformation 1 has 257 entries, and a transformation has 1 to 256", wide);
-        // transformation 16 at the file's last four bytes, of sixteen entries
+        // transformation 16 in the last four bytes of the file, with sixteen
+        // entries
         byte[] end = file.clone();
         Tune.putLong(end, index + 2 + 4 * 15, file.length - 4 - index);
         Tune.putWord(end, file.length - 4, 16);
         out.put("transformation 16 at " + (file.length - 4) + " is outside the file", end);
-        // 127 sources, an index of 508 bytes at 20, in a file of 527 bytes,
-        // past the transformations; and a version 9 file cut inside its
-        // index
+        // 127 sources need an index of 508 bytes at 20, after the
+        // transformations, in a file of 527 bytes; and a file of version 9
+        // that is cut off in its index
         byte[] index127 = Arrays.copyOf(file, Tune.indexAt(Tune.VERSION) + 4 * 127 - 1);
         index127[Tune.COUNT_AT] = 127;
         out.put("the source index at 20 is outside the file", index127);
@@ -249,9 +255,9 @@ final class MappedTest {
     }
 
     /**
-     * Version 10 check failures: transformation number above the file
-     * count and a stop with its mapping column set. Java and Go must
-     * report the same lines (SPEC.md 6.4).
+     * Tunes that the check must reject: one with a transformation number that
+     * is too high, and one with a stop that sets the mapping column. Both
+     * trees must print the same lines (SPEC.md 6.4).
      */
     static Map<List<String>, byte[]> unchecked() {
         Map<List<String>, byte[]> out = new LinkedHashMap<>();
@@ -266,7 +272,7 @@ final class MappedTest {
         stop[Columns.MAPPING][40] = (byte) (0x80 | 2);
         out.put(List.of("40: effect 0 stops and sets its mapping column, and a stop leaves"
                 + " the mapping as it is"), written(stop, BuiltTunes.fade()));
-        // one transformation, and a row that maps through a second
+        // one transformation, and a row that uses a second one
         byte[][] one = columns();
         for (int i = 0; i < 4; i++) {
             Arrays.fill(one[Columns.MAPPING + i], (byte) 0);
@@ -278,8 +284,8 @@ final class MappedTest {
         return out;
     }
 
-    /** The tune of these columns, the sources of {@link BuiltTunes#mapped}
-     *  and these transformations. */
+    /** The tune with these columns and transformations, and the sources of
+     *  {@link BuiltTunes#mapped}. */
     private static byte[] written(byte[][] column, List<byte[]> transformations) {
         TuneFile mapped = TuneFile.read(file());
         List<Sources.Source> sources = new java.util.ArrayList<>();
@@ -305,8 +311,8 @@ final class MappedTest {
 
     @Test
     void theStopLeavesTheKeptMappingAsItIs() {
-        // A stop ignores its mapping column and preserves the identity
-        // selected earlier (SPEC.md 1.10.3).
+        // A stop does not use its mapping column, so the identity that was
+        // set before stays (SPEC.md 1.10.3).
         byte[] stop = unchecked().values().toArray(new byte[0][])[1];
         String[] lines = new String(Trace.record(stop, -1), StandardCharsets.US_ASCII)
                 .split("\n");
@@ -315,9 +321,9 @@ final class MappedTest {
     }
 
     /**
-     * A mixed deferred/mapped set requires both core features. An
-     * explicit core without lookups reports the unsupported version
-     * (BINARIES.md 2.1, 2.10).
+     * A set in which one tune has deferred starts and another has mappings
+     * needs a core with both. A core without lookups that the caller passes
+     * must result in an error about the version (BINARIES.md 2.1, 2.10).
      */
     @Test
     void theSndhWriterPutsTheCoreWithTheLookupUnderVersionTen() {
@@ -327,7 +333,7 @@ final class MappedTest {
         assertEquals(2, Bound.of(set).tunes().size());
         Sndh.Options options = new Sndh.Options("Mapped", null, null, false, false);
         byte[] sndh = Sndh.of(set, options);
-        // tables of 30 and 34 columns share one reader behind a front
+        // tables of 30 and 34 columns share one reader with a front
         // (BINARIES.md 3.5)
         assertEquals(Front.FLAG | Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP,
                 Tune.getWord(sndh, Sndh.even(Tune.getWord(sndh, 2) + 2) + Sndh.CORE_FLAGS_AT));

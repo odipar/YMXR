@@ -1,6 +1,6 @@
-// Command ymxs-csv-to-json reads a YMXS structure as CSV on standard input
-// and writes it as JSON on standard output. It is the command of YMXS at
-// the version go.mod requires, built here so a release of YMXR ships it
+// Command ymxs-csv-to-json reads a YMXS structure as CSV on standard input,
+// and writes it as JSON on standard output. It is the command of YMXS, in the
+// version of go.mod. It is built here so that a release of YMXR has it too
 // (doc/tools.md 22).
 package main
 

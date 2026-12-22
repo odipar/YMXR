@@ -1,43 +1,49 @@
-; cut.S - a source under a cut (SPEC.md 1.11): the rows of the running
-; cut, the loop of the counted handler under it, and a start, a recut and
-; a place's reset under it. YMXR.S includes it where YMXR_MAP is 1.
+; cut.S - sources that run under a cut (SPEC.md 1.11): the rows of the
+; running cut, the loop of the counted handler, and a start, a recut and
+; a reset of the place with a cut. YMXR.S includes this file if YMXR_MAP
+; is 1.
 ;
-; A start or a recut under a cut 1 to 127 runs the counted kind of the
-; source's columns, through the identity or through the mapping, whose
-; counter of rows left ends a pass at the cut's last row L, and whose loop
-; cells are at the cut's loop row (TICKC and TICKW, ticks.S; the lookup's
-; counted kinds, lookup_ticks.S). It writes each byte of a marked source
-; whole, its marker bit included, and through a mapping reads the page of
-; the marked form, and the record has the shape of a marked source on a
-; counted kind at 7 to 9, of one to three columns (equates.S).
+; With a cut from 1 to 127, a start or a recut runs the counted kind for
+; the columns of the source, through the identity or the mapping. Such a
+; handler does not test a marker. It ends a pass when its place is at
+; the last row, which is the last row L of the cut here, and its loop
+; cells are at the loop row of the cut (TICKC and TICKW, ticks.S; the
+; counted kinds of the lookup, lookup_ticks.S). It writes each byte of a
+; marked source as it is, with its marker bit. Through a mapping it
+; therefore reads the page of the marked form. In the record, a marked
+; source on a counted kind has shape 7 to 9, for one to three columns
+; (equates.S).
 
-; The routines are the piece cut_1 of the cut's block, which a link keeps
-; where it keeps an effect's cut piece (doc/LINKER.md).
+; These routines are the piece cut_1 of the cut block. A link keeps it
+; if it keeps the cut piece of an effect (doc/LINKER.md).
                 PIECE   cut_1
 
-; A kind's descriptor is KD_SIZE bytes, so a kind times 32 is a shift.
+; The descriptor of a kind has KD_SIZE bytes. This is 32, so that a
+; shift can multiply by it.
 KD_SHIFT        equ     5
                 .if     KD_SIZE<>(1<<KD_SHIFT)
                 .error  "a kind's descriptor is not 1 << KD_SHIFT bytes"
                 .endif
 
-; The rows F and L of the running cut of the record a3, or of cut d0 at
-; ymxr_xrows, in d0 and d1, out of the cut index the bound tune's field
-; at 28 locates (BINARIES.md 1.2): a word U, then a long first row and a
-; long last row a cut. a1 clobbered.
+; Returns the rows F and L of a cut in d0 and d1. ymxr_xcut does this
+; for the running cut of the record a3, and ymxr_xrows for cut d0. The
+; rows come from the cut index, which the bound tune has at the offset
+; in its field at 28 (BINARIES.md 1.2): a word U, and then for each cut
+; a long for the first row and a long for the last. a1 is clobbered.
 ymxr_xcut:      moveq   #0,d0
                 move.b  FX_CRUN(a3),d0
 ymxr_xrows:     movea.l WS_TUNE(a0),a1
                 adda.l  TF_CUTS(a1),a1
                 lsl.w   #3,d0
-                move.l  -2(a1,d0.w),d1          ; L, 8n - 2 bytes on for cut n
+                move.l  -2(a1,d0.w),d1          ; L, at 8n - 2 for cut n
                 move.l  -6(a1,d0.w),d0          ; F
                 rts
 
-; The running source's first row in a4, out of the record a3: the lowest
-; of its columns' rows 0, FX_FIRST to FX_FIRST3 by the shape, since a
-; handler of several columns writes each column once, in the order of
-; the target's map. d0 clobbered.
+; Returns the first row of the running source in a4, from the record a3.
+; It is the lowest of the addresses of row 0 of its columns, FX_FIRST to
+; FX_FIRST3, as many as the shape has. It need not be FX_FIRST, because
+; a handler of several columns writes the columns in the order of the
+; map of the target. d0 is clobbered.
 ymxr_xhead:     movea.l FX_FIRST(a3),a4
                 moveq   #0,d0
                 move.b  FX_SHAPE(a3),d0
@@ -62,10 +68,11 @@ ymxr_xhead:     movea.l FX_FIRST(a3),a4
 .cols:          dc.b    0,0,1,2,0,1,2,0,1,2     ; by FX_SHAPE, 0 to 9
                 .endif
 
-; The loop of the cut F to L, d0 and d1, of the source whose first row is
-; a4 (SPEC.md 1.11.4): in d3 the loop row, row RR where F to L includes it
-; and row F where it excludes it, and -1 where the source plays once; in
-; d6 the rows of a pass, L + 1 less the loop row.
+; Returns the loop row for the cut from F to L, in d0 and d1, of the
+; source whose first row is a4 (SPEC.md 1.11.4). d3 becomes row RR if
+; that is in the cut, and row F if it is not, or -1 if the source plays
+; once. d6 becomes the number of rows of a pass, L + 1 less the loop
+; row.
 ymxr_xpass:     move.l  DT_REPEAT-DT_PAYLOAD(a4),d3     ; RR
                 cmp.l   DT_ROWS-DT_PAYLOAD(a4),d3
                 beq.s   .once                   ; RR at R: it plays once
@@ -82,21 +89,24 @@ ymxr_xpass:     move.l  DT_REPEAT-DT_PAYLOAD(a4),d3     ; RR
                 moveq   #1,d6
                 rts
 
-; The operands of a counted kind under a cut, at level 7: in the handler
-; a5, which the descriptor a2 describes, each column's place at row d3
-; and its loop cell at row d5, 0 where d5 is -1, past the column's row 0
-; in the record a3 (FX_FIRST, FX_FIRST2, FX_FIRST3); and the last row's
-; place, row d1, the first place's word and d1 less d3. Under
-; YMXR_PCREL a place and a cell are displacements from the column's read.
-; d0, d4, d6, d7 and a1 clobbered.
+; Writes the operands of a counted kind for a cut. It must be called at
+; level 7. a5 is the handler, and the descriptor a2 describes it.
+;
+; Each column gets its place at row d3 and its loop cell at row d5, or 0
+; if d5 is -1. They are counted from row 0 of the column, which is in
+; the record a3 (FX_FIRST, FX_FIRST2, FX_FIRST3). The handler also gets
+; the place of the last row, row d1. This is the word of the first place
+; plus d1 less d3. With YMXR_PCREL, a place and a cell are displacements
+; from the instruction that reads the column. d0, d4, d6, d7 and a1 are
+; clobbered.
 ymxr_xput:      movem.l d2/a2,-(sp)
                 move.w  KD_COLS(a2),d7
                 move.w  KD_CELLS(a2),d4
                 lea     FX_FIRST(a3),a1
 .col:           move.l  (a1)+,d2                ; the column's row 0
                 .if     YMXR_PCREL
-; a displacement is a word: the column's row 0 less its read's address,
-; to which the loop row and the place add
+; A displacement is a word: row 0 of the column less the address of its
+; read. The loop row and the place are added to that.
                 move.w  KD_PTR(a2),d0           ; its read
                 sub.w   a5,d2
                 sub.w   d0,d2
@@ -138,11 +148,12 @@ ymxr_xput:      movem.l d2/a2,-(sp)
 .head:          movem.l (sp)+,d2/a2
                 rts
 
-; The fill kind of the lookup kind d2 on the record's shape d0, d1 the
-; first register: on a marked source, shape 7 to 9, the marker's mirror
-; where the kind maps the marker's column, as the marked kind of its
-; columns reads; on a counted one the plain page, and the ports' bits on
-; setR7 (ymxr_lstart). Returns d5.
+; Returns the fill kind for lookup kind d2 in d5. d0 is the shape in the
+; record, and d1 the first register. For a marked source, shape 7 to 9,
+; it is the form with the marker if the kind maps the column of the
+; marker, as in the marked kind for these columns. For a counted source
+; it is the plain page, or the one with the bits of the ports on setR7
+; (ymxr_lstart).
 ymxr_xfill:     moveq   #0,d5
                 cmp.b   #7,d0
                 bcs.s   .counted
@@ -156,11 +167,13 @@ ymxr_xfill:     moveq   #0,d5
 .done:          rts
 .mirror:        dc.b    0,1,0,0,0,0,1,0,1,0     ; lc, le and lg map the marker
 
-; The page byte of the lookup instance a5 of kind d2, which the descriptor
-; a2 describes, in bank d4 of effect d6, for the fill kind d5: the page
-; ymxr_page finds or fills, past the page byte of the instance's first
-; fallback page, in d0 and FX_LCUR; and the record's cache, which a remap
-; between two transformations reads (equates.S). a3 the record.
+; Finds the page byte for the lookup instance a5 of kind d2, which the
+; descriptor a2 describes, in bank d4 of effect d6, for fill kind d5.
+; ymxr_page finds the page or fills one. Its number is added to the page
+; byte of the first fallback page of the instance. The result goes into
+; d0 and FX_LCUR. This also sets the cache in the record, which a remap
+; from one transformation to another reads (equates.S). a3 is the
+; record.
 ymxr_xpage:     movem.l d1/a4,-(sp)
                 bsr     ymxr_page               ; d0 the page
                 moveq   #0,d1
@@ -190,10 +203,11 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
                 movem.l (sp)+,d1/a4
                 rts
 
-; The operands of the counted kind of one column under a cut, at level
-; 7, as ymxr_xput writes them: in the instance a5, the place at row d0
-; and the loop cell at row d3, 0 where d3 is -1, past row 0 at a4; and
-; the last row's place, row L in d1. d1 and d4 clobbered.
+; Writes the operands of the counted kind of one column for a cut, at
+; level 7, as ymxr_xput does. In the instance a5, the place becomes row
+; d0 and the loop cell row d3, or 0 if d3 is -1. Row 0 is at a4. The
+; place of the last row becomes that of row L, which is in d1. d1 and d4
+; are clobbered.
                 .macro  KPUT1
                 sub.l   d0,d1                   ; the rows past the place
                 move.l  a4,d4
@@ -225,8 +239,8 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
                 LOOPHD  TICKC_CELL,TICKC_ONCEW
                 .endm
 
-; The rows F and L of the running cut of the record a3 in d0 and d1, out
-; of the cut index, a2 clobbered (ymxr_xcut).
+; Returns the rows F and L of the running cut of the record a3 in d0 and
+; d1, from the cut index, as ymxr_xcut does. a2 is clobbered.
                 .macro  XROWS
                 moveq   #0,d0
                 move.b  FX_CRUN(a3),d0
@@ -237,8 +251,9 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
                 move.l  -6(a2,d0.w),d0          ; F
                 .endm
 
-; The loop row of the cut F to L, d0 and d1, of the source whose row 0 is
-; at a2, in d3, -1 where the source plays once (ymxr_xpass).
+; Returns the loop row in d3 for the cut from F to L, in d0 and d1, or
+; -1 if the source plays once (ymxr_xpass). Row 0 of the source is at
+; a2.
                 .macro  XLOOP
                 move.l  DT_REPEAT-DT_PAYLOAD(a2),d3     ; RR
                 cmp.l   DT_ROWS-DT_PAYLOAD(a2),d3
@@ -253,18 +268,25 @@ ymxr_xpage:     movem.l d1/a4,-(sp)
 .loop\~:
                 .endm
 
-; A start under a cut 1 to 127 at the frame, from the effect's frame code
-; (_xcut): a3 the record, a5 the effect's counted instance of one column
-; in bank 0, d1 the source, d2 the control byte and d4 the effect, with
-; the running cut and the running mapping in the record. A source of one
-; column through the identity runs that instance; a source of two or
-; three columns through the identity runs the identity's counted kind of
-; its columns, env or cwide, its instance of the effect in bank 0 out of
-; the kind's descriptor (.wide); every other source starts in
-; ymxr_kstartr. The place is row F where the row sets bit 5, and
-; otherwise the running row modulo R, row F where that row is outside the
-; cut. Returns a5 the handler, a3 the record and a2 at the chip's select
-; register; clobbers d0, d1, d3 to d5 and a4.
+; Starts a source with a cut from 1 to 127, for the frame code of an
+; effect (_xcut). a3 is the record, which already has the running cut
+; and the running mapping. a5 is the counted instance of the effect for
+; one column in bank 0, d1 the source, d2 the control byte and d4 the
+; effect.
+;
+; A source of one column through the identity runs that instance. A
+; source of two or three columns through the identity runs env or cwide,
+; the counted kinds of the identity for these. Their instance for the
+; effect, in bank 0, comes from the descriptor of the kind (.wide).
+; Every other source is started by ymxr_kstartr.
+;
+; If the row sets bit 5, the place is row F. Otherwise it is the row
+; where the running handler is, modulo R, or row F if that row is
+; outside the cut.
+;
+; Returns the handler in a5, the record in a3, and the address of the
+; select register of the YM in a2. d0, d1, d3 to d5 and a4 are
+; clobbered.
 ymxr_kone:      tst.b   FX_RUN(a3)
                 bne.w   ymxr_kstartr            ; through the mapping
                 move.w  d1,d0
@@ -310,11 +332,12 @@ ymxr_kone:      tst.b   FX_RUN(a3)
                 sf      FX_LOK(a3)
                 lea     YM_SELECT.w,a2
                 rts
-; Several columns: the shape with bit 7 set, the columns less 1 in d7, the
-; stride in d6, the kind's descriptor in a6, the instance in a5 and the
-; target's row of ymxr_wide in a1, then the rows and the place above. d3
-; the tag, -3 or -4 marked and -6 or -7 counted, of two or three columns
-; (init.S).
+; A source of several columns. d3 is the tag from init.S: -3 or -4 for a
+; marked source of two or three columns, and -6 or -7 for a counted one.
+; This sets the shape in d5 with bit 7 set, the number of columns less 1
+; in d7, the stride in d6, the descriptor of the kind in a6, the
+; instance in a5, and the row of ymxr_wide for the target in a1. It then
+; goes on with the rows and the place above.
 .wide:          movem.l d6-d7/a1/a6,-(sp)
                 neg.w   d3                      ; 3, 4, 6 or 7
                 move.w  d3,d5
@@ -345,10 +368,12 @@ ymxr_kone:      tst.b   FX_RUN(a3)
                 lea     ymxr_wide(pc),a1
                 adda.w  d1,a1                   ; the target's row
                 bra.w   .rows
-; Each column's register and row 0 out of the target's row, its row 0 at
-; the stride times its column past the source's first row, then its
-; place and its loop cell, and the last row's place, as ymxr_xput writes
-; them: the rows past the place, to which the first place's word adds.
+; For each column, the register and the column to read come from the row
+; for the target. Row 0 of the column is at the first row of the source
+; plus the stride times the number of the column. The place, the loop
+; cell and the place of the last row are written as in ymxr_xput. For
+; the last row, first the number of rows after the place is written, and
+; the word of the first place is added to it at the end.
 .columns:       and.b   #$7F,d5
                 move.b  d5,FX_SHAPE(a3)
                 sub.l   d0,d1                   ; the rows past the place
@@ -412,20 +437,25 @@ ymxr_kone:      tst.b   FX_RUN(a3)
                 lea     YM_SELECT.w,a2
                 rts
 
-; A start under a cut 1 to 127 (SPEC.md 4.3 step 3): the counted kind of
-; the source's columns, through the identity or through the mapping,
-; aimed at the cut's rows with the kept target. Its place is row F of the
-; cut where the row sets bit 5, and otherwise the row the running handler
-; is at, modulo R of this source, and row F where that row is outside the
-; cut; its counter and loop are ymxr_xput's. At the frame the running cut
-; is the kept cut (_xnow), the mapping the running one and the handler
-; bank 0's, and the vector is aimed in the window that reads the place.
-; With WS_ARMING set the start is the armed one (4.8): its cut FX_CUT,
-; its mapping FX_MAP, its place FX_APLACE and its bank FX_ABANK, written
-; into the record's mirror, and the installer aims the vector. d1 the
-; source, d2 the control byte, d4 the effect. Returns a5 the handler, a3
-; the record and a2 at the chip's select register; clobbers d0, d1, d3 to
-; d5 and a4.
+; Starts a source with a cut from 1 to 127 (SPEC.md 4.3 step 3). It uses
+; the counted kind for the columns of the source, through the identity
+; or the mapping, with the kept target and the rows of the cut.
+;
+; If the row sets bit 5, the place is row F of the cut. Otherwise it is
+; the row where the running handler is, modulo R of this source, or row
+; F if that row is outside the cut. ymxr_xput writes the operands. For a
+; start in the frame, the running cut is the kept one (_xnow), and the
+; mapping is the running one. It uses the handler in bank 0, and aims
+; the vector in the same window in which it reads the place.
+;
+; If WS_ARMING is set, this is the armed start (4.8). It then uses the
+; cut FX_CUT, the mapping FX_MAP, the place FX_APLACE and the bank
+; FX_ABANK, and writes into the mirror of the record. The installer aims
+; the vector later.
+;
+; d1 is the source, d2 the control byte and d4 the effect. Returns the
+; handler in a5, the record in a3, and the address of the select
+; register of the YM in a2. d0, d1, d3 to d5 and a4 are clobbered.
 XS_SHAPE        equ     -2                      ; the shape, 4 to 9
 XS_KIND         equ     -4                      ; the kind, in ymxr_kinds
 XS_STRIDE       equ     -6                      ; the stride of the columns
@@ -447,8 +477,8 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 move.l  WS_SOURCES-4(a0,d1.w),d0    ; its cell, or its tag
                 lea     WS_WIDE(a0),a2
                 move.w  -4(a2,d1.w),XS_STRIDE(a6)
-; The shape: 4 to 6 a counted source of one to three columns, 7 to 9 a
-; marked one, by the tag init wrote (init.S).
+; The shape, from the tag that init wrote (init.S): 4 to 6 for a counted
+; source of one to three columns, and 7 to 9 for a marked one.
                 moveq   #7,d4
                 tst.l   d0
                 bpl.s   .shaped                 ; marked, of one column
@@ -464,8 +494,9 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 subq.w  #2,d0
                 add.w   d0,d4
 .shaped:        move.w  d4,XS_SHAPE(a6)
-; The kind: the identity's counted kind of the columns, or the lookup's,
-; by the target where the source has several (ymxr_kindof).
+; The kind: the counted kind of the identity for these columns, or that
+; of the lookup, which depends on the target if the source has several
+; columns (ymxr_kindof).
                 moveq   #0,d0
                 move.b  FX_RUN(a3),d0
                 .if     YMXR_DEFER
@@ -529,7 +560,7 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 bsr     ymxr_xpage
                 move.b  d0,XS_PAGE(a6)
                 move.l  (sp)+,d2
-; The rows: F and L of the cut, and the cut's loop.
+; The rows F and L of the cut, and its loop.
 .paged:         moveq   #0,d0
                 move.b  FX_CRUN(a3),d0
                 .if     YMXR_DEFER
@@ -581,8 +612,8 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 cmp.l   d1,d3
                 bls.s   .placed
 .outside:       move.l  d0,d3
-; Each column's register and row 0, out of the target's row of the map
-; where the source has several (ymxr_wide), then ymxr_xput.
+; The register and row 0 of each column, from the row for the target in
+; ymxr_wide if the source has several, and then ymxr_xput.
 .placed:        tst.w   d7
                 bne.s   .several
                 move.b  FX_TARGET(a3),TICK_SEL(a5)
@@ -638,30 +669,41 @@ ymxr_kstartr:   movem.l d2/d6-d7/a1/a6,-(sp)    ; with the record in a3
                 lea     YM_SELECT.w,a2
                 rts
 
-; A recut on a running timer (SPEC.md 4.3.2): the kept cut runs, and the
-; running source moves to the counted kind of its columns in the running
-; bank, through its running mapping, with its running registers, at the
-; row the running handler is at where the cut includes it and at row F
-; where it excludes it; its counter and loop are ymxr_xput's. Under cut
-; 0 the rows are 0 to R - 1, and a recut from cut 0 to cut 0 leaves the
-; handler as it is; a timer before the first start has no source to cut.
-; With a start pending after the record's settling (ymxr_pend) the recut
-; is at level 7 to the vector's write, a page's fill among it, so the
-; switch is before the recut or after it, and the hook (ymxr_rehook) and
-; the armed place (ymxr_xplace) follow the new cut. From the effect's
-; frame code (_xunset): a3 the record, a5 the effect's counted instance
-; of one column in bank 0, and d4 the effect. With no start pending, the
-; square's handler under a cut of its two rows and the one-row source's
-; under any cut, which is its whole table, run on: the recut sets the
-; running cut alone (.fkeep). A source of one column through the
-; identity with no start pending moves to that instance here, in bank 0
-; as a start at the frame does, since the second bank has no armed
-; handler, and a marked source of two or three columns through the
-; identity to the identity's counted kind of its columns, env or cwide,
-; in bank 0 too (.fwide); a source the counted kind already runs is
-; recut in its handler (.within); and every other below (.general).
-; Clobbers d0, d1, d4, d5, a4 and a5; returns a2 at the chip's select
-; register.
+; Changes the cut of a running source (SPEC.md 4.3.2). The kept cut
+; becomes the running one. The source moves to the counted kind for its
+; columns, with its running mapping and registers. It goes on at the row
+; where it is if the new cut has that row, and at row F otherwise.
+; ymxr_xput writes the operands. With cut 0 the rows are 0 to R - 1. A
+; recut from cut 0 to cut 0 leaves the handler as it is, and before the
+; first start there is no source to cut.
+;
+; If a start is still pending after ymxr_pend has settled the record,
+; the recut runs at level 7 until the vector is written, even if it has
+; to fill a page. The switch is then either before the recut or after
+; it. The hook (ymxr_rehook) and the armed place (ymxr_xplace) follow
+; the new cut.
+;
+; If no start is pending, these cases are faster:
+;
+; - a square with a cut of both its rows, and a source of one row with
+;   any cut, keep their handler, and only the running cut changes
+;   (.fkeep);
+; - a source of one column through the identity moves to the instance in
+;   a5 (.fone);
+; - a marked source of two or three columns through the identity moves
+;   to env or cwide, the counted kinds of the identity for these
+;   (.fwide);
+; - a source that already runs a counted kind is changed in its handler
+;   (.within).
+;
+; .fone and .fwide use bank 0, as a start in the frame does, since the
+; other bank does not have an armed handler then. Every other recut uses
+; the running bank (.general).
+;
+; This is for the frame code of an effect (_xunset). a3 is the record,
+; a5 the counted instance of the effect for one column in bank 0, and d4
+; the effect. d0, d1, d4, d5, a4 and a5 are clobbered, and a2 is the
+; address of the select register of the YM on return.
 XR_EFFECT       equ     -2                      ; the effect
 XR_VECTOR       equ     -4                      ; its vector's address
 XR_OLD          equ     -5                      ; the running shape
@@ -725,8 +767,8 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.w  d4,-(sp)                ; the vector's address
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
-; the running row and register: a square's by bit 7 of its immediate,
-; and every other's at TICK_PTR and TICK_SEL
+; The running row and register. A square has its row in bit 7 of its
+; immediate. Every other handler has them at TICK_PTR and TICK_SEL.
                 moveq   #0,d4
                 tst.b   d5
                 bpl.s   .fsteps
@@ -763,12 +805,12 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.l  (sp)+,d3
                 lea     YM_SELECT.w,a2
 .none:          rts
-; A marked source of two or three columns through the identity, shape 2
-; or 3, on the handler of its columns: the identity's counted kind of
-; its columns, env or cwide, in bank 0, out of the kind's descriptor, as
-; .general aims it; each column's register out of the running handler at
-; the offsets the running kind's descriptor lists, and the place, the
-; loop cell and the counters as ymxr_xput writes them.
+; Moves a marked source of two or three columns through the identity,
+; shape 2 or 3, from the handler for its columns to env or cwide in bank
+; 0, as .general would. The register of each column comes from the
+; running handler, at the offsets in the descriptor of the running kind.
+; The place, the loop cell and the place of the last row are written as
+; in ymxr_xput.
 .fwide:         movem.l d2-d3/d6-d7/a1/a6,-(sp)
                 move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
                 lea     ymxr_kinds+(12<<KD_SHIFT)(pc),a1    ; two's, the
@@ -866,10 +908,10 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 movem.l (sp)+,d2-d3/d6-d7/a1/a6
                 lea     YM_SELECT.w,a2
                 rts
-; A recut of a source the counted kind already runs, shape 4 to 9: the
-; counted kind of its columns is the running handler, so the recut writes
-; its places, loop cells and counters (ymxr_xput) and leaves its
-; registers, its page byte, the vector and the cache as they are.
+; Changes the cut of a source that already runs a counted kind, shape 4
+; to 9. The handler stays the same, so only its places, its loop cells
+; and the place of its last row are written (ymxr_xput). Its registers,
+; its page byte, the vector and the cache stay as they are.
 .within:        movem.l d3/d6-d7/a1,-(sp)
                 move.b  FX_CUT(a3),FX_CRUN(a3)  ; the kept cut runs
                 lea     ymxr_timers(pc),a4
@@ -951,9 +993,10 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.w  #1,XR_BANK(a6)
 .bank:
                 .endif
-; The counted kind's shape, a marked source's 7 to 9 and a counted one's
-; as it is, and its kind by ymxr_kindof on that shape; the running kind,
-; where the running handler steps a place, for its registers.
+; The shape for the counted kind: 7 to 9 for a marked source, and
+; unchanged for a counted one. ymxr_kindof then finds the kind for that
+; shape. It also finds the running kind, if the running handler steps a
+; place, because the registers are read from that.
                 moveq   #0,d0
                 move.b  FX_SHAPE(a3),d0
                 move.b  d0,XR_OLD(a6)
@@ -1005,8 +1048,8 @@ ymxr_recut:     lea     ymxr_park(pc),a4
 .one:           cmp.b   #1,d0
                 bne.s   .rsel
                 move.b  ONE_SEL(a4),d7
-; Through a mapping, the page of the source's form (ymxr_xpage), which
-; the running instance reads where it is a lookup kind.
+; With a mapping, the page for the form of the source (ymxr_xpage),
+; which the instance reads if it is a lookup kind.
 .rsel:          cmp.w   #LOOK_KINDS,XR_KIND(a6)
                 bcc.s   .paged
                 move.w  XR_KIND(a6),d2
@@ -1018,7 +1061,7 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 move.w  XR_EFFECT(a6),d6
                 bsr     ymxr_xpage
                 move.w  d0,XR_PAGE(a6)
-; The rows: F and L of the cut, R - 1 under cut 0, and the cut's loop.
+; The rows F and L of the cut, or 0 and R - 1 for cut 0, and the loop.
 .paged:         move.l  a4,-(sp)                ; the running handler
                 bsr     ymxr_xhead              ; the running source
                 move.l  DT_ROWS-DT_PAYLOAD(a4),FX_ROWS(a3)
@@ -1041,7 +1084,8 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 cmp.l   d1,d3                   ; and row F where it excludes
                 bls.s   .placed                 ; it
 .outside:       move.l  d0,d3
-; The registers: the first, or each column's out of the running kind's.
+; The registers: the first one, or that of each column from the running
+; kind.
 .placed:        move.w  KD_COLS(a2),d4
                 bne.s   .several
                 move.b  d7,TICK_SEL(a5)
@@ -1090,11 +1134,13 @@ ymxr_recut:     lea     ymxr_park(pc),a4
                 rts
 
                 .if     YMXR_DEFER
-; A recut while a start is pending whose place is L + 1 of the running
-; cut (SPEC.md 4.8), at level 7: the armed handler placed again at L + 1
-; of the new cut, d1 its L, modulo R of the armed source and inside the
-; armed cut, the place a column and the rows left of a counted kind; a
-; square at the level of that row. a3 the record.
+; For a recut while a start is pending: moves the place of the armed
+; handler (SPEC.md 4.8). Without a reset, that start begins at L + 1 of
+; the running cut, so it is now L + 1 of the new cut, modulo R of the
+; armed source and inside the armed cut. d1 is L of the new cut. This
+; writes the place of each column, and the place of the last row for a
+; counted kind. A square gets the level of the row. a3 is the record. It
+; must be called at level 7.
 ymxr_xplace:    btst    #7,FX_ACUT(a3)
                 bne.w   .kept                   ; at its cut's first row
                 movem.l d0-d5/a1-a2/a4-a5,-(sp)
@@ -1162,13 +1208,12 @@ ymxr_xplace:    btst    #7,FX_ACUT(a3)
 .kept:          rts
                 .endif
 
-; The place's reset in a tune that cuts a source (SPEC.md 4.3 step 6):
-; under a cut 1 to 127, the place in every column at row F of the running
-; cut and the last row's place at row L, through the kind of the running
-; handler;
-; under cut 0, ymxr_widereset's; and of a source of one row, none, at
-; either. a3 the record and d3 the effect; clobbers d0 to d5, a3 and
-; a5.
+; Resets the place in a tune that cuts a source (SPEC.md 4.3 step 6).
+; With a cut from 1 to 127, the place of every column becomes row F of
+; the running cut, and the place of the last row that of row L, at the
+; offsets for the kind of the running handler. With cut 0 it goes on to
+; ymxr_widereset. A source of one row does not have a place to reset. a3
+; is the record and d3 the effect. d0 to d5, a3 and a5 are clobbered.
 ymxr_xreset:    cmp.b   #1,FX_SHAPE(a3)         ; a source of one row is at
                 bne.s   .cut                    ; row 0 and moves no place
                 rts

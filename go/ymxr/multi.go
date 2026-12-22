@@ -7,37 +7,38 @@ import (
 	"strings"
 )
 
-// A multi file: several tune files in one, a name each, which ymxr-sndh
-// reads as a set of subtunes (doc/BINARIES.md 0). A player reads a tune
-// file (SPEC.md 3.3) and never this: a multi file passes tune files
-// between tools, so that a tool reads one input and writes one output.
+// A multi file has several tune files, each with a name (doc/BINARIES.md 0).
+// It is only for passing a set of tunes between tools, such as to ymxr-sndh,
+// which makes a subtune of each. A player only reads tune files (SPEC.md
+// 3.3).
 
-// MultiMagic is the four bytes a multi file opens with.
+// MultiMagic is the first four bytes of a multi file.
 var MultiMagic = []byte{'Y', 'M', 'X', 'M'}
 
-// Where a multi file's header fields are.
+// The offsets of the header fields of a multi file.
 const (
 	MultiCountAt = 6
 	MultiIndexAt = 8
 )
 
-// entry is where a tune file begins, and its bytes.
+// entry is the size of an entry: the offset of a tune file and its length.
 const entry = 8
 
-// MostTunes is the most tunes in one, the subtunes an SNDH file numbers.
+// MostTunes is the highest number of tunes in a file, which is that of the
+// subtunes in an SNDH file.
 const MostTunes = MaxSubtunes
 
-// MultiRead is the tune files a multi file has in it, and the name of
-// each, both in the file's order.
+// MultiRead has the tune files of a multi file and their names, in the order
+// of the file.
 type MultiRead struct {
 	Tunes [][]byte
 	Names []string
 }
 
-// BindsAt is the version a set of these tune files binds at, and the
-// version of a multi file of them: 11 where one of them is version 11, 10
-// where one is version 10 and none 11, and 9 otherwise, a tune file of
-// version 12 or 13 counted at the version it binds at (tools.md 11.1).
+// BindsAt returns the version of a set of tune files, in a multi file and
+// when they are bound: 11 if a tune has cuts, otherwise 10 if a tune has
+// transformations, and otherwise 9. For a tune of version 12 or higher, the
+// effects used tell this (tools.md 11.1).
 func BindsAt(tunes [][]byte) int {
 	most := Unmapped
 	for _, tune := range tunes {
@@ -62,12 +63,12 @@ func BindsAt(tunes [][]byte) int {
 	return most
 }
 
-// IsMulti is whether the file opens as a multi file.
+// IsMulti reports whether a file begins as a multi file.
 func IsMulti(file []byte) bool {
 	return len(file) >= MultiIndexAt && string(file[:4]) == string(MultiMagic)
 }
 
-// Multi is the multi file of these tune files, named one for one.
+// Multi returns a multi file with these tune files and their names.
 func Multi(tunes [][]byte, names []string) ([]byte, error) {
 	if len(tunes) != len(names) {
 		return nil, fmt.Errorf("%d names for %d tunes", len(names), len(tunes))
@@ -109,7 +110,7 @@ func Multi(tunes [][]byte, names []string) ([]byte, error) {
 	return file, nil
 }
 
-// ReadMulti is the tune files and names the file has in it.
+// ReadMulti returns the tune files of a multi file and their names.
 func ReadMulti(file []byte) (MultiRead, error) {
 	if !IsMulti(file) {
 		return MultiRead{}, errors.New("not a YMXM file")
@@ -153,7 +154,8 @@ func ReadMulti(file []byte) (MultiRead, error) {
 	return out, nil
 }
 
-// Stem is the stem of a file's name, which names its tune.
+// Stem returns the name of a file without its directory and extension, which
+// is used as the name of the tune.
 func Stem(file string) string {
 	name := filepath.Base(file)
 	if dot := strings.LastIndex(name, "."); dot > 0 {

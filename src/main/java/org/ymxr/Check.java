@@ -13,37 +13,43 @@ import org.ymxs.tool.Tool;
 import org.ymxs.ym.Lha;
 
 /**
- * Compares a converted tune with its YM recording, frame by frame:
- * register writes, effect source, target and rate. Registers used by
- * effects are checked against unset frame columns because ticks write
- * them.
+ * Compares a converted tune with the dump that it was converted from. It
+ * plays the rows of the tune file with the model of {@link Replay}, and
+ * compares the registers of each frame, and the source, the target, the rate
+ * and the count of each effect. While an effect writes a volume register, it
+ * checks instead that the row does not set that register.
  *
- * <p>For a tune file alone, {@link #places} checks source and
- * transformation numbers against file counts and reports a set mapping
- * column on a stop (SPEC.md 6.4).
+ * <p>For a tune file without a dump, {@link #places} checks the numbers of
+ * sources, transformations and cuts, and the columns that a stop ignores
+ * (SPEC.md 6.4).
  */
 final class Check {
 
-    /** The wrong frames listed for one tune, at most. */
+    /** The number of listed differences after which the check of a tune
+     *  stops. The differences of the last frame are still all listed. */
     static final int MOST = 20;
 
     private Check() {
     }
 
-    /** What is wrong with the dump's conversion at the tool's defaults, or
-     *  an empty list where every frame replays to the dump. */
+    /** The differences between a dump and its conversion with the default
+     *  flags. The list is empty if every frame is the same. */
     static List<String> of(byte[] dump) {
         return of(dump, List.of());
     }
 
     /**
-     * What is wrong with the dump's conversion at the tool's flags, or
-     * an empty list where every frame replays to the dump: the tune's rows are
-     * stepped through one pass and the loop once, as the kit's record runs
-     * (SPEC.md 7), each row checked against its frame of the dump. The
-     * converter reads the dump through YMXS, and the frames, slots and
-     * sources it is checked against are read here ({@link YmDump},
-     * {@link Effects}, {@link Sounds}).
+     * The differences between a dump and its conversion with these flags. The
+     * list is empty if every frame is the same.
+     *
+     * <p>It plays the first pass and one pass of the loop, as the records of
+     * the conformance kit do (SPEC.md 7), and compares each row with its
+     * frame of the dump.
+     *
+     * <p>The converter reads the dump through YMXS. This check reads the
+     * frames, the slots and the sources itself ({@link YmDump},
+     * {@link Effects}, {@link Sounds}), so that it compares two independent
+     * readings.
      */
     static List<String> of(byte[] dumped, List<String> flags) {
         List<String> wrong = new ArrayList<>();
@@ -56,9 +62,9 @@ final class Check {
         if (tune.frameRate() != song.playerHz()) {
             wrong.add("the frame rate is " + tune.frameRate() + ", not " + song.playerHz());
         }
-        // the frame of the dump each row of the table answers to (SPEC.md
-        // 6, rule 6): -1 for a row that sets no column, and the rows of a
-        // loop written again answer to its frames again
+        // the frame of the dump for each row of the table (SPEC.md 6, rule
+        // 6): -1 for a row that does not set a column; when rows of a loop
+        // are repeated in the table, their frames are repeated here too
         int[] frames = converted.frames();
         int rows = frames.length;
         if (tune.table().rows() != rows) {
@@ -98,13 +104,13 @@ final class Check {
         for (int call = 0; call < calls && wrong.size() < MOST; call++) {
             int r = model.row();
             if (r == rows) {
-                break;                              // a tune that plays once has played
+                break;                              // a tune that plays once ends
             }
             model.step();
             int f = frames[r];
             if (f < 0) {
-                // a row that sets no column: every register keeps its value, and the
-                // effects run on through it
+                // a row that does not set a column: the registers keep their
+                // values, and the effects continue
                 for (int c = 0; c < 13; c++) {
                     if (model.written[c] >= 0) {
                         wrong.add(r + ": a row that sets no column wrote R" + c);
@@ -122,9 +128,9 @@ final class Check {
             for (int i = 0; i < 2; i++) {
                 Replay.Effect e = model.effect[i];
                 Effects.Slot slot = slots[i];
-                // A drum on a voice preempts a SID there: while the other
-                // effect runs a drum on this slot's voice, the SID the dump
-                // flags runs no source.
+                // A drum has priority over a SID on the same voice. While the
+                // other effect plays a drum on the voice of this slot, the
+                // SID of the dump does not run.
                 Replay.Effect o = model.effect[1 - i];
                 boolean preempted = slot.kind() == Effects.SID && o.source() != 0
                         && Sounds.kind(tune.sources().get(o.source() - 1)) == Effects.DRUM
@@ -177,8 +183,8 @@ final class Check {
             for (int c = 0; c < 13; c++) {
                 int want = c == 7 ? dump[7] | mixer : dump[c];
                 if ((owned & 1 << c) != 0) {
-                    // While an effect runs on a volume register no row sets
-                    // that column (SPEC.md 1.3, section 6 rule 1).
+                    // While an effect writes a volume register, a row does
+                    // not set that column (SPEC.md 1.3, section 6 rule 1).
                     if (c >= 8 && c <= 10 && model.written[c] >= 0) {
                         wrong.add(f + ": R" + c + "'s column is set to " + model.written[c]
                                 + " while an effect runs on it");
@@ -197,9 +203,9 @@ final class Check {
         return wrong;
     }
 
-    /** The number of the file's source with the rows of {@code sound}: the
-     *  running one where it has them, else the first, and 0 where the file
-     *  has none. */
+    /** The number of the source in the file that has the rows of
+     *  {@code sound}: the running one if it has them, otherwise the first
+     *  one, and 0 if there is none. */
     private static int number(List<Table> sources, Sources.Source sound, int running) {
         if (Sounds.same(sources.get(running - 1), sound)) {
             return running;
@@ -212,28 +218,32 @@ final class Check {
         return 0;
     }
 
-    /** What a file is to the tool: a dump, a tune file, or neither. */
+    /** The kind of a file: a dump, a tune file, or neither. */
     enum Kind { DUMP, TUNE, NEITHER }
 
-    /** What one line of the tool reports of a file: its kind, and an empty
-     *  list, or the faults. */
+    /** The result for a file: its kind, and its faults, which can be none. */
     record Result(Path file, Kind kind, List<String> wrong) {
     }
 
     /**
-     * reports source numbers above the file's source count,
-     * transformation numbers above its transformation count, cut numbers
-     * above its cut count, stops with a set mapping or cut column, and a
-     * start or a recut under a cut that ends past the last row of the
-     * source it runs (SPEC.md 6.4, rules 2(b), 2(i), 3(c)). A stop ignores
-     * those two columns.
+     * Checks a tune file without a dump (SPEC.md 6.4, rules 2(b), 2(i),
+     * 3(c)). It reports:
+     *
+     * <ul>
+     * <li>the number of a source, a transformation or a cut that the file
+     *     does not have
+     * <li>a stop that sets a mapping or a cut column, which a stop ignores
+     * <li>a start or a change of the cut after which the cut ends beyond the
+     *     last row of its source
+     * </ul>
      */
     static List<String> places(TuneFile file) {
         Table table = file.table();
         int transformations = file.transformations().size();
-        // S counts copy from frame, source S without a table (3.1.7)
+        // this count includes copy from frame, the last source, which does
+        // not have a table (3.1.7)
         int sources = file.count();
-        // the kept cut of each effect after the row, and the source last
+        // the cut of each effect after the row, and the source that was last
         // started on it, 0 before the first start (SPEC.md 1.11.3)
         int[] kept = new int[4];
         int[] last = new int[4];
@@ -295,8 +305,9 @@ final class Check {
         return said;
     }
 
-    /** The file at {@code path}, checked at the tool's flags; a dump the
-     *  converter rejects is one line saying why. */
+    /** Checks the file at {@code path} with the flags of the tool. For a dump
+     *  that the converter does not accept, the fault is the message of the
+     *  converter. */
     static Result of(Path path, List<String> flags) {
         byte[] data;
         try {
@@ -307,8 +318,8 @@ final class Check {
         return of(data, path, flags);
     }
 
-    /** The dump or the tune file in {@code data}, under the name it is
-     *  reported by. */
+    /** Checks a dump or a tune file in {@code data}. {@code path} is its name
+     *  in the result. */
     static Result of(byte[] data, Path path, List<String> flags) {
         if (data.length >= 4 && Arrays.equals(Arrays.copyOf(data, 4), Tune.MAGIC)) {
             try {
@@ -337,8 +348,8 @@ final class Check {
         }
     }
 
-    /** The files named, and every {@code .ym} and {@code .ymxr} under a
-     *  directory named. */
+    /** The files to check: those that are named, and for a directory the
+     *  {@code .ym} and {@code .ymxr} files directly in it. */
     static List<Path> dumps(String[] args) throws IOException {
         List<Path> out = new ArrayList<>();
         for (String arg : args) {
@@ -356,18 +367,18 @@ final class Check {
     }
 
     /**
-     * {@code ymxr-check}: a YM5!/YM6! dump on standard input, one line on
-     * standard output saying whether the tune it converts to replays to
-     * that dump, and the wrong frames under it where it does not. The
-     * flags are the converter's, and an exit of 1 marks a dump that does not
-     * replay. A tune file on standard input is read as SPEC.md 6.4
-     * defines ({@link #places}), and exit 1 marks one with a line of it.
+     * {@code ymxr-check}: reads a dump or a tune file on standard input, and
+     * prints a line with the result, with the faults below it. The exit code
+     * is 1 if there are faults.
      *
-     * <p>A corpus is read by naming files and directories instead:
-     * {@code ymxr-check corpus/} reads every {@code .ym} and {@code .ymxr}
-     * under it, in parallel, one line a file and a count at the end. The tool reports how
-     * far through it is on standard error, which a run of thousands runs
-     * for minutes.
+     * <p>A dump is converted with the flags of the converter and compared
+     * with the result. A tune file is checked by {@link #places}.
+     *
+     * <p>With files and directories as arguments, it checks all of these in
+     * parallel, and prints a line for each and the totals at the end. For a
+     * directory these are the {@code .ym} and {@code .ymxr} files directly in
+     * it. The progress is on standard error, because thousands of files can
+     * need minutes.
      */
     public static void main(String[] args) {
         Help.of("ymxr-check", args);
@@ -428,7 +439,7 @@ final class Check {
         System.exit(failed == 0 && placed == 0 ? Tool.DONE : Tool.WRONG);
     }
 
-    /** One file's verdict, on standard output, which the tool is for. */
+    /** Prints the result for a file on standard output. */
     private static void said(Result result) {
         String name = result.file().getFileName().toString();
         if (result.kind() == Kind.NEITHER) {

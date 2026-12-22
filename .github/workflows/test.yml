@@ -1,24 +1,30 @@
-# The Java suite and the Python rigs, run by hand, in parallel jobs: the
-# suite but RigCallsTest; RigCallsTest but its matrix; the matrix of
-# sixty-four runs of the cores in eight jobs of eight; the sixteen sets of
-# switches of linked players in four jobs of four; the generated tunes on
-# those sets in two jobs of eight; the three runs that read performance.md
-# back, a job each; and the runs under Hatari. That is twenty jobs, as
-# many as GitHub runs at once for a public repository, after the job
-# maven, which fills the cache of the local Maven repository they restore.
-# doc/tools.md 19.2 lists them.
+# The Java tests and the Python rigs, in parallel jobs. They only run if
+# somebody starts them. The jobs are:
+#
+# - the suite without RigCallsTest
+# - RigCallsTest without its matrix
+# - the matrix with the sixty-four runs of the cores, in eight jobs of eight
+# - the matrix with the sixteen sets of switches for linked players, in four
+#   jobs of four
+# - the matrix with the random tunes for these sets, in two jobs of eight
+# - the three runs that check performance.md, with a job each
+# - the runs in Hatari
+#
+# These are twenty jobs, the number that GitHub runs at the same time for a
+# public repository. Before them, the job maven fills the cache with the local
+# Maven repository that they all use. doc/tools.md 19.2 lists the jobs.
 name: test
 
-# Off by default: no push and no pull request starts it. A caller starts
-# it from the Actions tab, or with `gh workflow run test.yml`.
+# A push or a pull request does not start this. Start it in the Actions tab,
+# or with `gh workflow run test.yml`.
 on:
   workflow_dispatch:
 
 jobs:
-  # The local Maven repository every other job restores: the plugins and
-  # libraries of this build, of DTX's and of YMXS's, kept under a key of
-  # pom.xml, which names the releases of DTX and YMXS. Where a cache has
-  # the key, the job ends after the lookup.
+  # The local Maven repository for all other jobs, with the plugins and
+  # libraries for this build, for DTX and for YMXS. The key of the cache is a
+  # hash of pom.xml, which has the versions of DTX and YMXS. If the cache
+  # already has the key, the job ends.
   maven:
     runs-on: ubuntu-latest
     steps:
@@ -42,11 +48,11 @@ jobs:
           path: ~/.m2/repository
           key: maven-${{ runner.os }}-${{ hashFiles('pom.xml') }}
 
-  # A skipped test is a check that did not run, and a run that skips one
-  # is green and asleep. bin/suite (doc/tools.md 19.6) requires what the
-  # skipping tests need, reads gofmt -l go and runs go test beside them,
-  # runs the suite and ends with 1 where the count is above 0. Here it
-  # runs every test but RigCallsTest, which the jobs below run.
+  # A test that is skipped does not check anything, but the run would still be
+  # green. bin/suite (doc/tools.md 19.6) therefore requires everything that
+  # the tests need, and ends with exit code 1 if a test was skipped. It also
+  # runs gofmt -l go and go test. Here it runs every test except RigCallsTest,
+  # which has the jobs below.
   suite:
     needs: maven
     runs-on: ubuntu-latest
@@ -56,9 +62,8 @@ jobs:
       - name: the suite but RigCallsTest, and no skip
         run: bin/suite '-Dtest=!RigCallsTest'
 
-  # RigCallsTest with the shard none: every test of it but the matrix of
-  # cores, of linked players and of generated tunes, which the jobs below
-  # run.
+  # RigCallsTest without its matrix (shard none). The jobs below run the
+  # matrix: the cores, the linked players and the random tunes.
   rig:
     needs: maven
     runs-on: ubuntu-latest
@@ -68,10 +73,11 @@ jobs:
       - name: RigCallsTest but its matrix, and no skip
         run: bin/suite -Dtest=RigCallsTest -Drig.shard=none
 
-  # The built tunes in the sixty-four runs of the cores, the thirty-two
-  # each with and without the fill, in eight shards of eight.
-  # RigCallsTest's theShardsOfTheWorkflowAreEveryRunOnce, in the rig job,
-  # reads that the shards of each matrix below are its runs, once each.
+  # The two dumps that are made for effects, in the sixty-four runs of the
+  # cores: thirty-two cores, each with and without the flags for the timers.
+  # There are eight jobs with eight runs. The test
+  # theShardsOfTheWorkflowAreEveryRunOnce of RigCallsTest, in the job rig,
+  # checks that the jobs of each matrix below have every run exactly once.
   cores:
     needs: maven
     runs-on: ubuntu-latest
@@ -87,9 +93,9 @@ jobs:
           bin/suite '-Dtest=RigCallsTest#theRigPlaysTheBuiltTunesOnEveryCore'
           -Drig.shard=${{ matrix.shard }}/8
 
-  # The kit and the checks of deferred starts, of tunes that map a value,
-  # of cuts and of copy from frame on linked players, with each of the
-  # sixteen sets of switches, in four shards of four.
+  # The conformance kit and the tunes for deferred starts, mappings, cuts and
+  # copy from frame, on linked players, with each of the sixteen sets of
+  # switches. There are four jobs with four sets.
   linked:
     needs: maven
     runs-on: ubuntu-latest
@@ -105,11 +111,11 @@ jobs:
           bin/suite '-Dtest=RigCallsTest#theRigPlaysOnLinkedPlayersOfEverySetOfSwitches'
           -Drig.shard=${{ matrix.shard }}/4
 
-  # The rig's generated tunes on the players linked for them, with each of
-  # the sixteen sets of switches of linked players, in two shards of
-  # eight: RigCallsTest's run of the generator (doc/LINKER.md, The check).
-  # The rig writes a tune that fails to the folder YMXR_GENERATED names,
-  # which the job keeps as an artifact.
+  # The random tunes of the rig, on the players that are linked for them, with
+  # each of the sixteen sets of switches (RigCallsTest; doc/LINKER.md, The
+  # check). There are two jobs with eight sets. If a tune fails, the rig
+  # writes it to the directory in YMXR_GENERATED, which the job keeps as an
+  # artifact.
   generated:
     needs: maven
     runs-on: ubuntu-latest
@@ -134,13 +140,15 @@ jobs:
           path: ${{ runner.temp }}/generated
           if-no-files-found: ignore
 
-  # performance.md's sentences over the whole set. -refill reads which
-  # tunes fit the ring, a refill's cost outside and inside the decoder,
-  # the ends of the fit, the three costs of a refill that parses no
-  # operation, and each tune's bound tune and state block; -cycles -abs
-  # reads the tables of the player whose ticks read a row through an
-  # absolute address; -cycles -map reads the lookup's ticks, the remaps at
-  # the frame and the cost of 34 columns.
+  # The figures in performance.md about all tunes:
+  #
+  # - -refill checks which tunes fit in the ring, the cycles of a refill
+  #   outside and inside the decoder, the limits of the fit, the three figures
+  #   for a refill that does not read an operation, and the bound tune and the
+  #   state block of each tune.
+  # - -cycles -abs checks the tables for the player with absolute addresses.
+  # - -cycles -map checks the ticks with lookups, the remaps in a frame, and
+  #   the cycles for 34 columns.
   figures:
     needs: maven
     runs-on: ubuntu-latest
@@ -154,12 +162,12 @@ jobs:
       - name: test_ymxr.py ${{ matrix.run }} over the whole set
         run: python3 68k/test/emu/test_ymxr.py ${{ matrix.run }}
 
-  # -stub and -hatari play the tunes on a real MFP, under Hatari. Its
-  # version is pinned, built from its tag and kept between runs: the rig
-  # reads Hatari's trace, whose lines 2.4.1, the version Ubuntu ships,
-  # writes another way. TOS 2.06, the image a caller runs them under, is
-  # Atari's; EmuTOS is free, and its PAL image boots the ST at the 50 Hz
-  # the two modes require.
+  # -stub and -hatari play the tunes on the MFP that Hatari emulates. The
+  # version of Hatari is fixed. It is built from its tag and kept between
+  # runs, because the rig reads the trace of Hatari, and 2.4.1, the version in
+  # Ubuntu, writes the lines in another form. TOS 2.06, which users have,
+  # belongs to Atari. EmuTOS is free, and its PAL image starts the ST at the
+  # 50 Hz that these two modes need.
   hatari:
     needs: maven
     runs-on: ubuntu-latest

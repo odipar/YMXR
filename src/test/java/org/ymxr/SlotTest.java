@@ -22,33 +22,35 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 
 /**
- * S, the bytes of a slot of a subtune on a buffered core (#473, decision
- * 29; BINARIES.md 2.12): the figures of the tools against the core's
- * words, and S of each tune of the kit against the rig's figure.
+ * Tests S, the size of a slot for a subtune on a buffered core (#473,
+ * decision 29; BINARIES.md 2.12). The figures of the tools must be those in
+ * the core, and S of each tune in the conformance kit must be that of the
+ * rig.
  */
 class SlotTest {
 
     private static final Path RMAC = Path.of("rmac");
 
-    /** A symbol table entry: the name, its value in 16 hex digits, a type. */
+    /** An entry of the symbol table: the name, the value in 16 hex digits,
+     *  and a type. */
     private static final Pattern SYMBOL = Pattern.compile(
             "\\b([A-Za-z_]\\w*) ([0-9A-F]{16})\\s+[a-z]");
 
-    /** The kit: the tunes of the conformance kit, the one of a later
-     *  version aside. */
+    /** The tunes of the conformance kit, of which the one with a later
+     *  version is left out. */
     private static final Path KIT = Path.of("doc/conformance/tunes");
 
-    /** The rig's S of each tune of the kit, a line a tune and core: the
-     *  tune, the core, and S at G 0, 102 and 506, as the rig of #473
-     *  computes it from the core's symbols (test_ymxr.py, slot_bytes). On
-     *  the core each tune needs, the figure at G 0 is the one init wrote
-     *  in the rig's runs. */
+    /** S of each tune of the kit according to the rig, with a line for each
+     *  tune and core: the tune, the core, and S with G = 0, 102 and 506. The
+     *  rig calculated them from the symbols of the core (test_ymxr.py,
+     *  slot_bytes). On the core that the tune needs, init wrote the figure
+     *  for G = 0 in the runs of the rig. */
     private static final Path RIG = Path.of("ym/slots/kit.txt");
 
-    /** The G of the three columns of {@link #RIG}. */
+    /** The values of G for the three columns of {@link #RIG}. */
     private static final int[] GS = {0, 102, 506};
 
-    /** The flags word of a buffered core of each name in {@link #RIG}. */
+    /** The flags of a buffered core for each name in {@link #RIG}. */
     private static final Map<String, Integer> CORES = Map.of(
             "plain", Sndh.CORE_BUFFERED | Sndh.CORE_PCREL,
             "defer", Sndh.CORE_BUFFERED | Sndh.CORE_PCREL | Sndh.CORE_DEFER,
@@ -58,9 +60,9 @@ class SlotTest {
                     | Sndh.CORE_MAP,
             "abs-defer-map", Sndh.CORE_BUFFERED | Sndh.CORE_DEFER | Sndh.CORE_MAP);
 
-    /** S of each tune of the kit on six buffered cores at three G is the
-     *  rig's figure, from the effects byte and byte 10 of its bound
-     *  tune. */
+    /** S of each tune of the kit on six buffered cores with three values of G
+     *  must be that of the rig. It follows from the byte with the effects and
+     *  byte 10 in the bound tune. */
     @Test
     void theSlotOfEachTuneOfTheKitIsTheRigs() throws IOException {
         Map<String, byte[]> bound = new HashMap<>();
@@ -85,14 +87,14 @@ class SlotTest {
     }
 
     /**
-     * The figures of S of each buffered core are the core's: its equates
-     * {@code SB_FRAME}, {@code SB_END}, {@code SB_SYNC},
-     * {@code SB_CLAIMS}, {@code FX_COPY} and {@code FX_NEAR}, and the 16 words at
-     * {@code ymxr_sbe}, read from a listing of each of the thirty-two
-     * buffered cores. The sources are those under 68k, or under the folder
-     * the environment variable {@code YMXR_SLOTS_68K} names; a source
-     * without {@code ymxr_sbe}, a core of a release before decision 29,
-     * skips the test.
+     * The figures for S of each buffered core must be those in the core: the
+     * constants {@code SB_FRAME}, {@code SB_END}, {@code SB_SYNC},
+     * {@code SB_CLAIMS}, {@code FX_COPY} and {@code FX_NEAR}, and the 16
+     * words at {@code ymxr_sbe}. The test reads them from a listing of each
+     * of the thirty-two cores. The sources are those in 68k, or in the
+     * directory in the environment variable {@code YMXR_SLOTS_68K}. The test
+     * is skipped if they do not have {@code ymxr_sbe}, as in a release before
+     * decision 29.
      */
     @Test
     void theFiguresOfEachBufferedCoreAreTheCores() throws IOException {
@@ -126,8 +128,8 @@ class SlotTest {
         assertEquals(32, cores, "the buffered cores");
     }
 
-    /** The columns of the table of BINARIES.md 2.12, the longest path of
-     *  an effect, by the flags word of their cores. */
+    /** The columns of the table in BINARIES.md 2.12 with the longest path of
+     *  an effect, by the flags of their cores. */
     private static final List<Integer> COLUMNS = List.of(
             Sndh.CORE_BUFFERED | Sndh.CORE_PCREL,
             Sndh.CORE_BUFFERED | Sndh.CORE_PCREL | Sndh.CORE_DEFER,
@@ -136,9 +138,9 @@ class SlotTest {
             Sndh.CORE_BUFFERED | Sndh.CORE_PCREL | Sndh.CORE_DEFER | Sndh.CORE_MAP,
             Sndh.CORE_BUFFERED | Sndh.CORE_DEFER | Sndh.CORE_MAP);
 
-    /** BINARIES.md 2.12 defines S as the tools compute it: the terms of
-     *  its steps, and the table of the longest path of an effect, row i
-     *  and a column a core. */
+    /** S in BINARIES.md 2.12 must be calculated as in the tools: the terms of
+     *  its steps, and the table with the longest path of an effect, with a
+     *  row for each i and a column for each core. */
     @Test
     void binariesMdDefinesTheSlotOfTheTools() throws IOException {
         String text = Files.readString(Path.of("doc/BINARIES.md"), StandardCharsets.UTF_8);
@@ -161,9 +163,9 @@ class SlotTest {
         }
     }
 
-    /** {@code FRAME_MAX} of each buffered core of the tree is the
-     *  largest S: four effects at row 15, a sync of a voice, a claim list,
-     *  copy from frame and G other than 0 (BINARIES.md 2.12). */
+    /** {@code FRAME_MAX} of each buffered core must be the largest possible
+     *  S: with four effects at row 15, a sync of a voice, a claim list, copy
+     *  from frame, and G other than 0 (BINARIES.md 2.12). */
     @Test
     void frameMaxIsTheLargestSlot() {
         int cores = 0;
@@ -180,7 +182,7 @@ class SlotTest {
         assertEquals(32, cores, "the buffered cores");
     }
 
-    /** The equate {@code name} of a core's symbols. */
+    /** The constant {@code name} in the symbols of a core. */
     private static int equate(Map<String, Long> symbols, String name, Binaries.Binary binary) {
         return Objects.requireNonNull(symbols.get(name), binary.name() + ": no " + name)
                 .intValue();
@@ -195,8 +197,8 @@ class SlotTest {
         }
     }
 
-    /** The core assembled from the sources under {@code root} as the
-     *  build assembles it, its symbols into {@code symbols}. */
+    /** The core from the sources in {@code root}, assembled as in the build,
+     *  with its symbols in {@code symbols}. */
     private static byte[] assembled(Path root, Binaries.Binary binary,
                                     Map<String, Long> symbols) throws IOException {
         Path work = Files.createTempDirectory("ymxrslot");

@@ -12,12 +12,12 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Layout is the record of BINARIES.md 6: a file this repository writes
-// read back and reported part by part, one line of JSON a part. The
-// reader here reads the file alone, as an implementer of the document
-// does, so a record that differs from the reference is the document read
-// two ways. A read past the file's end is the error of tools.md 9.7,
-// where the Java tree catches the same read.
+// Layout returns the record of BINARIES.md 6: it reads a file that this
+// repository writes, and reports each part as a line of JSON.
+//
+// It uses only the file, as someone does who implements the document. If two
+// of these records differ, the document was therefore read in two ways. A
+// read after the end of the file is the error of tools.md 9.7.
 func Layout(file []byte) (string, error) {
 	record := ""
 	past := fmt.Errorf("the record runs past the file's %d bytes", len(file))
@@ -31,8 +31,8 @@ func Layout(file []byte) (string, error) {
 	return record, nil
 }
 
-// Inside is the error of read, and past where read reads an offset past
-// the end of a slice.
+// Inside returns the error of read. If read uses an offset after the end of a
+// slice, it returns past instead.
 func Inside(past error, read func() error) (err error) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -67,8 +67,8 @@ func layoutOf(file []byte) (string, error) {
 	return out.String(), err
 }
 
-// kindOf is the kind of 6.1, read off the file's first bytes, the four in
-// the order the clause lists them.
+// kindOf returns the kind of a file (6.1) from its first bytes. It tests the
+// four kinds in the order of that clause.
 func kindOf(file []byte) (string, error) {
 	if ascii(file, 0, 4) == "YMXM" {
 		return "multi", nil
@@ -85,7 +85,8 @@ func kindOf(file []byte) (string, error) {
 	return "", fmt.Errorf("not a file BINARIES.md defines: no YMXM, YMXB, $601A or SNDH")
 }
 
-// layoutMulti is 6.2: the header, then a line a tune.
+// layoutMulti reports a tune set (6.2): the header, and then a line for each
+// tune.
 func layoutMulti(out *bytes.Buffer, file []byte) {
 	tunes := ymxr.GetWord(file, 6)
 	fmt.Fprintf(out, "{\"part\":\"header\",\"version\":%d,\"tunes\":%d}\n",
@@ -100,9 +101,9 @@ func layoutMulti(out *bytes.Buffer, file []byte) {
 	}
 }
 
-// layoutBound reports the bound header, the cut index in version 11,
-// sources and image, plus the transformation block where the tune maps a
-// value (BINARIES.md 6.3).
+// layoutBound reports a bound tune (6.3): the header, the cut index in
+// version 11, the sources, the image, and the transformation block if the
+// tune has mappings.
 func layoutBound(out *bytes.Buffer, file []byte) {
 	fmt.Fprintf(out, "{\"part\":\"header\"%s}\n", boundFields(file, 0))
 	layoutClaims(out, file, 0)
@@ -113,8 +114,8 @@ func layoutBound(out *bytes.Buffer, file []byte) {
 		block = signedLong(file, BoundTransformationsAt)
 	}
 	if image := signedLong(file, 16); image > 0 {
-		// The image ends at the transformation block when offset 24 is set;
-		// otherwise it ends at the file's end.
+		// The image ends at the transformation block if the long at 24 is
+		// set, and otherwise at the end of the file.
 		ends := len(file)
 		if block > 0 {
 			ends = block
@@ -128,13 +129,14 @@ func layoutBound(out *bytes.Buffer, file []byte) {
 	}
 }
 
-// layoutProgram is 6.5: the PRG header, the stub, where the SNDH file
-// begins, and that file's lines. The SNDH file ends at 28 plus the long
-// at 2, the relocation table after it.
+// layoutProgram reports a program (6.5): the PRG header, the stub, where the
+// SNDH file begins, and the lines of that file. The SNDH file ends at 28 plus
+// the long at 2, where the relocation table begins.
 func layoutProgram(out *bytes.Buffer, file []byte) error {
 	at := 28
-	// the first SNDH on an even offset; a file cut before it ends the
-	// search at its end, and the tags below read past it (tools.md 9.7)
+	// Find the first SNDH at an even offset. If the file is cut off before
+	// it, the search stops at the end, and the read of the tags below then
+	// fails (tools.md 9.7).
 	for at+16 <= len(file) && ascii(file, at+12, 4) != "SNDH" {
 		at += 2
 	}
@@ -146,8 +148,8 @@ func layoutProgram(out *bytes.Buffer, file []byte) error {
 		ymxr.GetWord(file, 28+12), ymxr.GetWord(file, 28+14),
 		ymxr.GetLong(file, 28+16), at+ymxr.GetLong(file, 28+20))
 	if version >= 2 {
-		// the timer the stub arms (4.10), which a program of an earlier
-		// version has no field for
+		// the timer that the stub starts (4.10), for which a program of an
+		// older version does not have a field
 		fmt.Fprintf(out, ",\"prescaler\":%d,\"count\":%d,\"ticks\":%d",
 			ymxr.GetWord(file, 28+stubPrescalerAt), ymxr.GetWord(file, 28+stubCountAt),
 			ymxr.GetWord(file, 28+stubTicksAt))
@@ -157,11 +159,13 @@ func layoutProgram(out *bytes.Buffer, file []byte) error {
 	return layoutSndh(out, file, at, 28+ymxr.GetLong(file, 2))
 }
 
-// layoutSndh is 6.4: the entry triple, the tags, the core, the subtune
-// table, subtunes and their sources, the shared source tables, images,
-// and the workspace. The SNDH file runs from `from` to `ends`, and every offset
-// counts from the file's first byte. A tag block that fails the check of 4.5
-// is that error, and one cut short is read to the file's end (tools.md 9.7).
+// layoutSndh reports an SNDH file (6.4): the three entries, the tags, the
+// core, the subtune table, the subtunes with their sources, the tables of
+// shared sources, the images, and the workspace.
+//
+// The SNDH file runs from from to ends, and every offset counts from its
+// first byte. A tag block that fails the check of 4.5 is an error, and one
+// that is cut off is read to the end of the file (tools.md 9.7).
 func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 	if from+16 <= len(file) {
 		if _, err := ReadTags(file[from:]); err != nil && err != errNoEnd {
@@ -185,8 +189,8 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 		core, ymxr.GetWord(file, core+16), ymxr.GetWord(file, core+18),
 		ymxr.GetWord(file, core+20), ymxr.GetWord(file, core+22),
 		core+ymxr.GetWord(file, core+24), table, work)
-	// with the lookup in, the page area's offset at 36, and the area to the
-	// subtune table (BINARIES.md 2.2, 3.1)
+	// with the lookup, the offset of the page area is at 36, and the area
+	// runs to the subtune table (BINARIES.md 2.2, 3.1)
 	mapped := ymxr.GetWord(file, core+22)&coreMap != 0
 	pages := 0
 	if mapped {
@@ -198,7 +202,7 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 		fmt.Fprintf(out, ",\"pages\":%d", at)
 	}
 	out.WriteString("}\n")
-	// the front of a set, and the room within the reach (BINARIES.md 3.5)
+	// the front of a set, and its room (BINARIES.md 3.5)
 	words := 0
 	if behind := InnerCore(file, core); behind != core {
 		words = frontWords
@@ -237,9 +241,9 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 		}
 	}
 	sort.Ints(images)
-	// A subtune ends where the next begins, the last at the shared sources
-	// or the first image. The sources of every subtune are shared where one
-	// before the last has a source past the next.
+	// A subtune ends where the next one begins, and the last at the shared
+	// sources or the first image. The sources are shared if a subtune before
+	// the last has one that lies after the next subtune.
 	placed := append([]int(nil), tunes...)
 	sort.Ints(placed)
 	after := func(at int) int {
@@ -283,8 +287,8 @@ func layoutSndh(out *bytes.Buffer, file []byte, from, ends int) error {
 	return nil
 }
 
-// layoutTags is the tags of 3.2, a line each from 16 to HDNS, and where
-// HDNS is.
+// layoutTags reports the tags (3.2), a line for each from 16 to HDNS, and
+// returns where HDNS is.
 func layoutTags(out *bytes.Buffer, file []byte, from int) int {
 	at := from + 16
 	subtunes := 0
@@ -357,9 +361,10 @@ func layoutTags(out *bytes.Buffer, file []byte, from int) int {
 	}
 }
 
-// layoutSources is a line a source of the bound tune at `at`, in index
-// order: the index at 24, at 28 in version 10 and at 32 in version 11, each
-// entry's bit 31 the mark of a counted source and outside the offset.
+// layoutSources reports the sources of the bound tune at at, in the order of
+// the index. The index is at 24, or at 28 in version 10, or at 32 in version
+// 11. Bit 31 of an entry marks a counted source, and is not part of the
+// offset.
 func layoutSources(out *bytes.Buffer, file []byte, at int) {
 	index := at + BoundIndex(ymxr.GetWord(file, at+4))
 	for i := 0; i < int(file[at+9]); i++ {
@@ -368,9 +373,9 @@ func layoutSources(out *bytes.Buffer, file []byte, at int) {
 	}
 }
 
-// boundFields reports the bound fields at the supplied offset,
-// resolving the image, the transformation block where the tune maps a
-// value and the version 11 cut index (BINARIES.md 1.2).
+// boundFields reports the fields of the bound tune at at, with where they
+// point to: the image, the transformation block if the tune has mappings, and
+// the cut index in version 11 (BINARIES.md 1.2).
 func boundFields(file []byte, at int) string {
 	fields := fmt.Sprintf(",\"version\":%d,\"rate\":%d,\"effects\":%d,\"sources\":%d,"+
 		"\"stateblock\":%d,\"image\":%d,\"table\":%d",
@@ -388,9 +393,9 @@ func boundFields(file []byte, at int) string {
 	return fields
 }
 
-// layoutClaims reports the line of the claim list of the bound tune at at,
-// where bit 5 of byte 10 is set: where it is, after the source index, its
-// count N and its 4 + 6N bytes (BINARIES.md 1.2).
+// layoutClaims reports the claim list of the bound tune at at, if bit 5 of
+// byte 10 is set: where it is, which is after the source index, its count N,
+// and its size of 4 + 6N bytes (BINARIES.md 1.2).
 func layoutClaims(out *bytes.Buffer, file []byte, at int) {
 	if file[at+SyncAt]&ClaimMark == 0 {
 		return
@@ -401,8 +406,8 @@ func layoutClaims(out *bytes.Buffer, file []byte, at int) {
 		claims, count, ymxr.ClaimHead+ymxr.ClaimEntryBytes*count)
 }
 
-// layoutCuts reports the line of the cut index of the bound tune at at, in
-// version 11: where it is, its count U and its 2 + 8U bytes.
+// layoutCuts reports the cut index of the bound tune at at, in version 11:
+// where it is, its count U, and its size of 2 + 8U bytes.
 func layoutCuts(out *bytes.Buffer, file []byte, at int) {
 	if ymxr.GetWord(file, at+4) != ymxr.VersionCut {
 		return
@@ -413,13 +418,13 @@ func layoutCuts(out *bytes.Buffer, file []byte, at int) {
 		count, 2+8*count)
 }
 
-// signedLong is the long at `at` as a signed number, as BINARIES.md 1.2
+// signedLong returns the long at at as a signed number, as BINARIES.md 1.2
 // defines the fields at 16 and 24.
 func signedLong(b []byte, at int) int {
 	return int(int32(uint32(ymxr.GetLong(b, at))))
 }
 
-// zeroFrom is where the next zero byte from `from` is.
+// zeroFrom returns where the next zero byte is, from from on.
 func zeroFrom(file []byte, from int) int {
 	at := from
 	for file[at] != 0 {
@@ -428,8 +433,8 @@ func zeroFrom(file []byte, from int) int {
 	return at
 }
 
-// jsonText is JSON text: the quotes, the escapes JSON defines, and a
-// character above $7E escaped as \uXXXX.
+// jsonText returns a JSON string, with its quotes. It has the escapes that
+// JSON defines, and \uXXXX for a character above $7E.
 func jsonText(said string) string {
 	out, err := json.Marshal(said)
 	if err != nil {

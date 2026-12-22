@@ -19,41 +19,41 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * The library of a core (doc/LINKER.md): its pieces, the runs of bytes a
- * player linked for one song leaves out, and its fields, the values that
- * move where a piece is left out. The build cuts a table from the
- * assembly of each core, and writes it beside the core as
- * {@code <core>.pieces}.
+ * Everything that the linker needs to know about a core (doc/LINKER.md): the
+ * pieces that it can leave out, and the fields, which are the values that
+ * change when it does. The build finds these by assembling each core several
+ * times, and writes them next to the core as {@code <core>.pieces}.
  *
- * @param pieces the pieces in the core's order
- * @param masks the words a link writes the blocks it keeps into
- * @param zeros the tables of each effect's handler a link writes 0 into
- *        for a handler it leaves out
- * @param twins the pieces of the second bank, each with the piece of the
- *        first it copies
- * @param aligns the pieces whose length a link sets, each before a lookup
- *        instance or the second bank
- * @param fields the fields in the core's order
+ * @param pieces the pieces, in the order of the core
+ * @param masks the words in which the linker marks the blocks that it keeps
+ * @param zeros the tables with the handlers of each effect, in which the
+ *     linker writes 0 for a handler that it leaves out
+ * @param twins the pieces of the second bank of handlers, each with the same
+ *     piece of the first bank
+ * @param aligns the pieces of padding whose size the linker calculates,
+ *     before a lookup handler or before the second bank
+ * @param fields the fields, in the order of the core
  */
 record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin> twins,
               List<Align> aligns, List<Field> fields) {
 
-    /** The suffix of a table beside its core. */
+    /** The suffix of the file with this table, which is next to the core. */
     static final String SUFFIX = ".pieces";
 
-    /** The pads the cut assembles each piece with: one that moves every
-     *  byte of a field, and one that moves the high byte of a word and
-     *  a byte field by 0. */
+    /** The sizes of the padding with which the build finds the fields. The
+     *  small one changes every field, in its low byte. The wide one is a
+     *  multiple of 256, so it only changes the high byte of a word, and does
+     *  not change a byte field. */
     static final int PAD = 2;
     static final int WIDE_PAD = 256;
 
     /**
-     * A piece: its name, {@code <block>_<n>}, its first byte and the byte
-     * past its last, offsets from the core's first byte.
+     * A piece: its name, {@code <block>_<n>}, the offset of its first byte in
+     * the core, and that of the byte after its last.
      */
     record Piece(String name, int from, int to) {
 
-        /** The block the piece is of. */
+        /** The block to which the piece belongs. */
         String block() {
             return name.substring(0, name.lastIndexOf('_'));
         }
@@ -64,64 +64,68 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
     }
 
     /**
-     * A mask: a word of the core, at the label {@code ymxr_k_<prefix>}, that
-     * a link writes with bit i set where it keeps block {@code <prefix>i}.
-     * The core as carried has every bit of its blocks set.
+     * A mask: a word in the core, at the label {@code ymxr_k_<prefix>}. The
+     * linker sets bit i if it keeps block {@code <prefix>i}. In the complete
+     * core the bits of all blocks are set.
      */
     record Mask(String prefix, int at) {
     }
 
     /**
-     * A table of four words, each effect's handler of a kind, at the label
-     * {@code ymxr_z_<prefix>}: a link writes word i with 0, the table's
-     * first byte, where it leaves block {@code <prefix>i} out. A start
-     * compares the running handler with the table.
+     * A table of four words, at the label {@code ymxr_z_<prefix>}, with the
+     * handler of a kind for each effect. A start compares the running handler
+     * with it. If block {@code <prefix>i} is left out, the linker writes 0 in
+     * word i.
      */
     record Zero(String prefix, int at) {
     }
 
     /**
-     * A piece of the second bank, {@code copy}, and the piece of the first it
-     * copies, {@code first}: a link leaves both out or keeps both, at one
-     * length, and a field's coefficient for the two is {@code first}'s.
+     * A piece of the second bank of handlers, {@code copy}, and the same
+     * piece in the first bank, {@code first}. They have the same size, and a
+     * link keeps both or neither. The coefficients of {@code first} in a
+     * field are for both together.
      */
     record Twin(String copy, String first) {
     }
 
     /**
-     * A piece of padding, {@code gap}, whose length a link sets: the byte
-     * {@code base} past its end, linked, is the byte {@code add} past
-     * {@code anchor}, linked, modulo 256. A lookup instance's page read is
-     * {@code base} past the gap before it, and its effect's reference is
-     * {@code add} past {@code ymxr_ref} (68k/player/lookup_ref.S), the word
-     * at {@code word}, which a link writes with the reference it picks; -1
-     * where {@code add} is a constant.
+     * A piece of padding, {@code gap}, whose size the linker calculates. In
+     * the linked core, the byte at {@code base} after the gap must have the
+     * same offset modulo 256 as the byte at {@code add} after {@code anchor}.
+     *
+     * <p>The gap before a lookup handler is for its read of a page. The
+     * address of that byte must match the reference of its effect,
+     * {@code add} after {@code ymxr_ref} (68k/player/lookup_ref.S). The
+     * linker chooses the reference and writes it in the word at {@code word}.
+     * If {@code word} is -1, {@code add} is a constant.
      */
     record Align(String gap, int base, int anchor, int add, int word) {
     }
 
     /**
-     * A field: its offset, its width in bytes, and for each piece whose end
-     * it refers across, the coefficient c: a link that leaves the piece out
-     * moves the value by -c times the piece's bytes.
+     * A field: its offset, its width in bytes, and a coefficient c for each
+     * piece that it refers across. Without such a piece, -c times the size of
+     * the piece is added to the value.
      */
     record Field(int at, int width, Map<String, Integer> moves) {
     }
 
-    /** Whether the build cuts a table from this core: every core. */
+    /** Whether the build makes a table for this core, which it does for every
+     *  core. */
     static boolean cuts(Binaries.Binary binary) {
         return binary.source().equals(Binaries.CORE.source());
     }
 
-    /** The name a core's table is carried as. */
+    /** The name of the file with the table of a core. */
     static String name(Binaries.Binary binary) {
         return binary.name().replace(".bin", SUFFIX);
     }
 
     /**
-     * The table carried beside a core.
+     * The table that is included for a core.
      *
-     * @throws IllegalStateException where the classes carry none for it
+     * @throws IllegalStateException if the classes do not have one for it
      */
     static Pieces carried(Binaries.Binary binary) {
         String name = name(binary);
@@ -136,8 +140,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
         }
     }
 
-    /** The table as text: a line a piece, a mask, a zero, a twin, an align
-     *  and a field. */
+    /** The table as text, with a line for each piece, mask, zero, twin, align
+     *  and field. */
     String text() {
         StringBuilder out = new StringBuilder();
         for (Piece piece : pieces) {
@@ -166,8 +170,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
         }
         for (Field field : fields) {
             out.append("field ").append(field.at()).append(' ').append(field.width());
-            // A run of pieces in the table's order with one coefficient is
-            // one word, first..last+c.
+            // Successive pieces with the same coefficient are one word,
+            // first..last+c.
             int first = -1;
             int last = -1;
             int c = 0;
@@ -203,9 +207,9 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
             "([a-z][a-z0-9]*_[0-9]+)(?:\\.\\.([a-z][a-z0-9]*_[0-9]+))?([+-][0-9]+)");
 
     /**
-     * A table out of its text.
+     * Reads a table from text.
      *
-     * @throws IllegalArgumentException for a line of another shape
+     * @throws IllegalArgumentException for a line that is not one of these
      */
     static Pieces read(String text) {
         List<Piece> pieces = new ArrayList<>();
@@ -256,17 +260,18 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                 List.copyOf(twins), List.copyOf(aligns), List.copyOf(fields));
     }
 
-    /** One assembly: the bytes, and the labels of the text section with
-     *  their offsets, out of rmac's listing. */
+    /** The result of the assembler: the bytes, and the labels of the text
+     *  section with their offsets, from the listing of rmac. */
     record Assembly(byte[] code, Map<String, Integer> labels) {
     }
 
     /**
-     * The table of one core, cut from its assembly with a pad past each
-     * piece (doc/LINKER.md, The library).
+     * Makes the table of a core. It assembles the core again with padding
+     * after each piece, and sees from the bytes that change which fields
+     * refer across that piece (doc/LINKER.md, The library).
      *
-     * @throws IllegalStateException where rmac fails, or a pad moves the
-     *         core in a way a field does not explain
+     * @throws IllegalStateException if rmac fails, or if the padding changes
+     *     the core in a way that a field cannot explain
      */
     static Pieces cut(Path rmac, Path sources, Binaries.Binary binary) throws IOException {
         Assembly base = assemble(rmac, sources, binary, List.of(), true);
@@ -282,7 +287,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                 pieces.add(new Piece(name, label.getValue(), to));
             }
         }
-        // a gap of 0 bytes before the piece at its end
+        // if two pieces begin at the same offset, a gap of 0 bytes comes
+        // first
         pieces.sort(Comparator.comparingInt(Piece::from).thenComparingInt(Piece::to));
         List<Mask> masks = new ArrayList<>();
         for (Map.Entry<String, Integer> label : base.labels().entrySet()) {
@@ -302,10 +308,10 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
         zeros.sort(Comparator.comparingInt(Zero::at));
         Map<Integer, Integer> widths = new TreeMap<>();
         Map<Integer, Map<String, Integer>> moves = new TreeMap<>();
-        // A piece of the second bank and the piece of the first it copies
-        // keep one layout: the cut pads both at once, and the first one's
-        // coefficient is the sum of the two, which a link that leaves both
-        // out moves a field by with the one length.
+        // A piece of the second bank and the same piece of the first one are
+        // padded together, so that they stay the same. The coefficient of the
+        // first is then the sum for both, which is right because the linker
+        // also leaves out both or neither.
         Map<String, List<Piece>> twins = new LinkedHashMap<>();
         Set<String> copies = new java.util.HashSet<>();
         for (Piece piece : pieces) {
@@ -334,9 +340,10 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
             twins.computeIfAbsent(first.name(), k -> new ArrayList<>()).add(piece);
             copies.add(piece.name());
         }
-        // A core whose padding keeps an offset modulo 256, the lookup's, is
-        // padded 256 and 512 bytes, which leave that padding as it is: a
-        // field is then a word, its high byte the byte that moves.
+        // The core with the lookup has padding that depends on offsets modulo
+        // 256. The padding here is therefore 256 and 512 bytes, which does
+        // not change that. Every field of this core is a word, of which only
+        // the high byte changes.
         List<Align> aligns = new ArrayList<>();
         for (Piece piece : pieces) {
             Integer at = base.labels().get("ymxr_a_" + piece.name());
@@ -363,9 +370,10 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                 if (small[i] == core[i] || taken[i]) {
                     continue;
                 }
-                // a word where the byte before it, or this byte, moves with
-                // the wide pad; a byte otherwise; in an aligned core, a word
-                // at an even offset, whose high byte moves
+                // The field is a word if the wide padding changes this byte
+                // or the one before it, and otherwise a byte. In the core
+                // with the lookup it is always a word at an even offset,
+                // whose high byte changes.
                 int at;
                 int width;
                 if (aligned) {
@@ -386,9 +394,10 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                     at = i;
                     width = 1;
                 }
-                // a move read modulo the field's width: in a core past 32 KB
-                // a pad moves a field past the range of a signed word, and a
-                // link that leaves pieces out moves it back
+                // A change is calculated modulo the width of the field. In a
+                // core above 32 KB the padding can bring a displacement
+                // outside the range of a signed word. This does not matter,
+                // because a link only makes the distances smaller.
                 int was = value(core, at, width);
                 int c = wrapped(value(small, at, width) - was, width);
                 int far = wrapped(value(wide, at, width) - was, width);
@@ -433,9 +442,9 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
                 List.copyOf(twinned), List.copyOf(aligns), List.copyOf(fields));
     }
 
-    /** The core assembled with a pad of {@code pad} bytes past each of the
-     *  pieces, the pads cut out again, so each byte is at its offset in the
-     *  core. */
+    /** The core assembled with {@code pad} bytes after each of these pieces,
+     *  and then without those bytes, so that every byte is at its offset in
+     *  the core. */
     private static byte[] padded(Path rmac, Path sources, Binaries.Binary binary,
                                  List<Piece> padding, int pad, int length) throws IOException {
         List<String> defines = new ArrayList<>(List.of("-dYMXR_PADSIZE=" + pad));
@@ -464,8 +473,8 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
         return out;
     }
 
-    /** A difference of two values of a field, read as a signed value of the
-     *  field's width. */
+    /** The difference of two values of a field, as a signed number of its
+     *  width. */
     private static int wrapped(int difference, int width) {
         return width == 1 ? (byte) difference : (short) difference;
     }
@@ -476,8 +485,9 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
     }
 
     /**
-     * rmac's assembly of a binary with more defines, and with its listing
-     * where {@code listed}, read for the labels of the text section.
+     * Assembles a binary with rmac and these extra defines. With
+     * {@code listed} it also reads the listing, for the labels of the text
+     * section.
      */
     static Assembly assemble(Path rmac, Path sources, Binaries.Binary binary, List<String> more,
                              boolean listed) throws IOException {
@@ -503,8 +513,9 @@ record Pieces(List<Piece> pieces, List<Mask> masks, List<Zero> zeros, List<Twin>
             }
             Map<String, Integer> labels = new LinkedHashMap<>();
             if (listed) {
-                // the symbol table at the listing's end: a name, its value in
-                // sixteen hex digits, and t for a label of the text section
+                // the symbol table at the end of the listing: a name, its
+                // value in sixteen hexadecimal digits, and t for a label in
+                // the text section
                 for (String line : Files.readAllLines(list, StandardCharsets.ISO_8859_1)) {
                     String[] part = line.trim().split("\\s+");
                     for (int i = 0; i + 2 < part.length; i += 3) {

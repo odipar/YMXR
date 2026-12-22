@@ -1,9 +1,6 @@
-// Package convert reads a YM dump into a tune file: the one call
-// ym-to-ymxr makes, and what the check replays against the dump.
-//
-// Every conversion passes through the structure (doc/ymxs.md): the
-// register streams become a YMXS tune, and the schema maps that onto the
-// columns.
+// Package convert converts a YM dump to a tune file, for ym-to-ymxr and for
+// the check of that conversion. The frames of the dump become a YMXS tune
+// first, and the schema converts that to columns (doc/ymxs.md).
 package convert
 
 import (
@@ -19,27 +16,24 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Unit is the unit a table packs at by default.
+// Unit is the default unit of a table.
 const Unit = 2
 
-// Converted is a conversion: the tune file written, its sources, and what
-// the tool prints of it.
+// Converted is the result of a conversion: the tune file, its sources, and
+// the text that the tool prints.
 type Converted struct {
 	Written ymxr.Written
 	Sources *ymxr.Sources
 	Said    string
 	Effects int
-	// Frames is the frame of the dump each row of the table answers to,
-	// once the table is padded to its unit (SPEC.md 6, rule 6): -1 for a
-	// row that sets no column, and the rows of a loop written again
-	// answer to its frames again.
+	// Frames has the frame of the dump for each row of the table (SPEC.md 6,
+	// rule 6). It is -1 for a row that does not set a column. When rows of a
+	// loop are repeated in the table, their frames are repeated here too.
 	Frames []int
 }
 
-// Of is the dump converted with the tool's flags, -kK, -periodQ, -mN, -rRR
-// or -r, -copies[S], -dtx3, -dtx4, -dtx5 or -dtx6, -capT, as the tool
-// does it. The import and the repeat rules are those of ym-to-ymxs (YMXS,
-// doc/tools.md 9.2).
+// Of converts a dump with the flags of the tool. The rules for the import and
+// for the repeat row are those of ym-to-ymxs (YMXS, doc/tools.md 9.2).
 func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 	song, err := ym.Read(dump)
 	if err != nil {
@@ -50,8 +44,8 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 	ring := ymxr.Choose
 	copies := false
 	seconds := 0.0
-	// the variant of the table: DTX3, the default, DTX4 or DTX5 under a cap
-	// of T tokens a refill, 0 for no cap, or DTX6
+	// the variant of the table, and the cap for DTX4 and DTX5, or 0 without a
+	// cap
 	variant, err := ymxr.VariantOf(args)
 	if err != nil {
 		return Converted{}, err
@@ -71,10 +65,9 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 					multiple)
 			}
 		case strings.HasPrefix(flag, "-copies"):
-			// the packer's, spelled as DTX's dtx-write spells it: a live
-			// column is packed with copies from its literal stream and
-			// without, the smaller kept, and -copiesS searches S seconds
-			// for a better parse with them
+			// -copies packs a live column with and without copies, and uses
+			// the smaller result; -copiesS searches S seconds for better
+			// copies (as in dtx-write)
 			copies = true
 			if len(flag) > 7 {
 				seconds, err = strconv.ParseFloat(flag[7:], 64)
@@ -95,7 +88,8 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 	if !option.Given {
 		repeat, repeats = ym.Row(song), true
 	}
-	// the tune ym-to-ymxs writes, which has the name of that tool
+	// the tune has the name of the tool ym-to-ymxs in it, as if that tool had
+	// written it
 	reading, err := ym.AtRow(song, "ym-to-ymxs", repeat, repeats)
 	if err != nil {
 		return Converted{}, WrongCall{err.Error()}
@@ -135,8 +129,8 @@ func Of(dump []byte, args []string, said *report.Report) (Converted, error) {
 			report.Count(len(written.File), "byte", "bytes")), Frames: frames}, nil
 }
 
-// WrongCall is a call with a wrong repeat option, an exit of 2 (YMXS,
-// doc/tools.md 9.2).
+// WrongCall is an error in the flags for the repeat row, for which the exit
+// code is 2 (YMXS, doc/tools.md 9.2).
 type WrongCall struct {
 	Said string
 }
@@ -145,7 +139,7 @@ func (w WrongCall) Error() string {
 	return w.Said
 }
 
-// Repeat is the repeat option of a call: -rRR, whose row is Row, -r, which
+// Repeat is the choice of the call: -rRR with row RR, or -r for a tune that
 // plays once, or neither.
 type Repeat struct {
 	Given   bool
@@ -153,7 +147,8 @@ type Repeat struct {
 	Row     int
 }
 
-// RepeatOf is the repeat option among the flags. A call has one at most.
+// RepeatOf reads this choice from the flags. A call can have only one of
+// them.
 func RepeatOf(args []string) (Repeat, error) {
 	var out Repeat
 	chosen := ""
@@ -177,15 +172,15 @@ func RepeatOf(args []string) (Repeat, error) {
 	return out, nil
 }
 
-// countsRows is whether flag is -r or -rRR: a flag that begins with -r,
-// other than -restoreG and -raster.
+// countsRows reports whether flag is -r or -rRR: it begins with -r, but it is
+// not -restoreG or -raster.
 func countsRows(flag string) bool {
 	return strings.HasPrefix(flag, "-r") && !strings.HasPrefix(flag, "-restore") &&
 		flag != "-raster"
 }
 
-// repeated is the repeat row of a report: the row, and the option or the
-// frame of the dump it is from.
+// repeated returns the repeat row for the report, and where it comes from:
+// the flag, the loop frame of the dump, or the default.
 func repeated(song ym.Song, option Repeat) string {
 	switch {
 	case option.Repeats:
@@ -198,11 +193,11 @@ func repeated(song ym.Song, option Repeat) string {
 	return fmt.Sprintf("%d, the first row", ym.Row(song))
 }
 
-// vectors is attribute bit 0 of a dump: the frames are a vector a register,
-// and a record a frame where the bit is clear.
+// vectors is attribute bit 0 of a dump: the frames are stored as a vector for
+// each register. If it is clear, they are stored as a record for each frame.
 const vectors = 1
 
-// read says what the dump was.
+// read reports what the dump is.
 func read(said *report.Report, song ym.Song) {
 	if !said.Says() {
 		return
@@ -238,7 +233,7 @@ func read(said *report.Report, song ym.Song) {
 	}
 }
 
-// flagsRead says which flags the tool read and what each came to.
+// flagsRead reports the flags and the settings that follow from them.
 func flagsRead(said *report.Report, args []string, unit, multiple, ring int, repeat string,
 	copies bool, seconds float64, variant ymxr.Variant) {
 	if !said.Says() {
@@ -304,7 +299,7 @@ func flagsRead(said *report.Report, args []string, unit, multiple, ring int, rep
 	}
 }
 
-// capIgnored is the row of a -capT the variant ignores.
+// capIgnored reports a -capT that the variant ignores.
 func capIgnored(said *report.Report, args []string, variant ymxr.Variant) {
 	if variant.Capped() {
 		return
@@ -318,12 +313,12 @@ func capIgnored(said *report.Report, args []string, variant ymxr.Variant) {
 	}
 }
 
-// said2 writes a count of seconds as the Java tree writes it.
+// said2 returns a number of seconds in the form in which Java writes it.
 func said2(seconds float64) string {
 	return strconv.FormatFloat(seconds, 'f', -1, 64)
 }
 
-// found says what the sources and the effects the dump's frames came to.
+// found reports the sources and the effects of the dump.
 func found(said *report.Report, sources *ymxr.Sources, effects int) {
 	if !said.Says() {
 		return
@@ -343,7 +338,7 @@ func found(said *report.Report, sources *ymxr.Sources, effects int) {
 	}
 }
 
-// kindName names a source of a kind.
+// kindName returns the name of a kind of source.
 func kindName(kind int) string {
 	switch kind {
 	case ymxr.SID:

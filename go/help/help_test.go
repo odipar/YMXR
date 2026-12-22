@@ -8,13 +8,13 @@ import (
 	ymxs "github.com/odipar/ymxs/go/help"
 )
 
-// shared is the commands of YMXS, whose texts are those of YMXS.
+// shared has the commands of YMXS, whose help comes from there.
 var shared = map[string]bool{"ym-to-ymxs": true, "ymxs-check": true, "ymxs-merge": true,
 	"ymxs-json-to-csv": true, "ymxs-csv-to-json": true}
 
-// Each command under go/cmd has a text, here or in YMXS, which begins with
-// the tool's name and ends with the section of tools.md that defines the
-// tool.
+// Every command in go/cmd must have a help text, here or in YMXS. It must
+// begin with the name of the tool, and end with the section of tools.md about
+// the tool.
 func TestEachCommandHasAText(t *testing.T) {
 	entries, err := os.ReadDir("../cmd")
 	if err != nil {
@@ -45,8 +45,8 @@ func TestEachCommandHasAText(t *testing.T) {
 	}
 }
 
-// Each of the three names is the flag, at any place among the arguments; an
-// argument that begins with one of them is another flag.
+// Each of the three names for the help is a flag anywhere in the arguments.
+// An argument that only begins with one of them is another flag.
 func TestAsked(t *testing.T) {
 	for _, args := range [][]string{{"-help"}, {"-h"}, {"--help"}, {"-zz", "-h"}, {"one.ymxs", "--help"}} {
 		if !Asked(args) {

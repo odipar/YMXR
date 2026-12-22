@@ -1,25 +1,28 @@
-; YMXR_host.S - the entries of a host player: one player for tunes a host
-; loads at any address (doc/BINARIES.md 7). The core follows this code,
-; then its page area, the room and one DTX reader. The writer patches the
-; fields at 18 to 39 and the core's table offset. Entries:
+; YMXR_host.S - the entries of a host player: one player for tunes that a host
+; loads at any address (doc/BINARIES.md 7). After this code come the core, its
+; page area, the room, and one DTX reader. The tool that writes the file fills
+; in the fields at 20 to 39, and in the core the offsets of the subtune table
+; and of the page area. The entries:
 ;
-;   +0   init  a5 a host tune, on an even address; a6 the workspace, on a
-;              long; d1.l and d2.l both 'YMXR'. a0 to a3 are the callbacks
-;              and a4 the ring's header where the core reads them. d0.l is
-;              0 where the tune plays and -1 otherwise, and a0 the address
-;              of the advance in a core with the ring.
+;   +0   init  a5 is a host tune, at an even address. a6 is the workspace,
+;              at a multiple of four. d1.l and d2.l are both 'YMXR'. a0 to
+;              a3 are the callbacks and a4 the header of the ring, if the
+;              core uses them. On return, d0.l is 0 if the tune plays, and
+;              otherwise -1. In a core with the ring, a0 is the address of
+;              advance.
 ;   +4   exit
-;   +8   play  one tune row
+;   +8   play  one row of the tune
 ;
-; Every other register keeps its value. An init while a tune plays exits
-; that tune first, through the workspace of its init.
+; Every other register is kept. If a tune is playing, init first exits that
+; one, with the workspace of its init.
 ;
-; YMXR_BANK=1 assembles the front of a player with a resident bank, the
-; source tables several tunes share (issue 543). Init then reads the
-; address of the bank in d3.l, on a long, for a host tune of version 2,
-; whose header is 40 bytes. The list after the near part of that tune has
-; two longs a bank table: the entry of the source index, from the near
-; part, and the table's offset in the bank.
+; With YMXR_BANK=1 this is the front of a player with a resident bank, a file
+; with the source tables that several tunes share (issue 543). A host tune
+; with tables in the bank has version 2 and a header of 40 bytes, and for such
+; a tune init reads the address of the bank in d3.l, a multiple of four. After
+; the near part of that tune comes a list, with two longs for each table in
+; the bank: the offset of its entry of the source index in the near part, and
+; the offset of the table in the bank.
 
                 .if     ^^defined YMXR_BANK
                 .else
@@ -38,17 +41,17 @@ HT_HEAD         equ     28              ; the near part, a bound tune's
                                         ; header, index, claims, cuts and
                                         ; sources
                 .if     YMXR_BANK
-HT_BANK         equ     28              ; version 2: the id of the bank,
-HT_ROOM         equ     32              ; the near part's bytes with the
-                                        ; bank tables of the tune,
-HT_LISTED       equ     36              ; and the entries of the list
+HT_BANK         equ     28              ; in version 2: the id of the bank,
+HT_ROOM         equ     32              ; the size of the near part with the
+                                        ; tune's tables in the bank,
+HT_LISTED       equ     36              ; and the number of entries in the list
 HT_HEAD2        equ     40
 
-BK_VERSION      equ     4               ; the bank: its version, a word,
+BK_VERSION      equ     4               ; the version of the bank, a word,
 BK_ID           equ     8               ; and its id
 
-DTX_R           equ     4               ; a source table's rows, and its
-DTX_C           equ     8               ; columns, a byte each
+DTX_R           equ     4               ; the number of rows of a source table,
+DTX_C           equ     8               ; and of its columns, a byte each
 DTX_HEAD        equ     16
 MAGIC_YMXI      equ     $594D5849
                 .endif
@@ -118,15 +121,15 @@ init:
                 bhi     .bad
                 move.w  HT_PERIOD(a5),RD_PERIOD(a2)
 
-; The near part copied into the room, within reach of the ticks. Each of
-; its offsets counts from its first byte, so the copy is a bound tune at
-; any address. Where the room is smaller the core reads the near part in
-; the host tune, and its init tests the reach of each source.
+; Copies the near part into the room, within reach of the ticks. All its
+; offsets are from its first byte, so the copy is a bound tune at any address.
+; If the room is too small, the core reads the near part in the host tune, and
+; its init tests the reach of each source.
                 .if     YMXR_BANK
                 lea     HT_HEAD(a5),a0
                 move.l  HT_NEAR(a5),d0
-                move.l  d0,d1                   ; the bytes it needs of the
-                moveq   #0,d2                   ; room, and the bank tables
+                move.l  d0,d1                   ; the space it needs in the room
+                moveq   #0,d2                   ; the tables it has in the bank
                 cmp.w   #1,HT_VERSION(a5)
                 beq.s   .sized
                 movea.l d3,a3
@@ -141,21 +144,21 @@ init:
                 move.l  HT_ROOM(a5),d1
                 move.l  HT_LISTED(a5),d2
 .sized:         lea     0(a0,d0.l),a4           ; the list
-                moveq   #-1,d4                  ; -1 in the host tune
+                moveq   #-1,d4                  ; -1: the host tune is read
                 cmp.l   room_bytes(pc),d1
                 bhi.s   .banked
-                moveq   #0,d4                   ; 0 in the room
+                moveq   #0,d4                   ; 0: the room is read
                 adda.l  room(pc),a1
                 move.l  a1,-(sp)
                 lsr.l   #2,d0
                 bsr.s   .longs
                 movea.l (sp)+,a0
 
-; Each entry of the index that has a bank table: its offset, from the near
-; part to the table in the bank, or to a copy past the near part in the
-; room. Bit 31 of the entry keeps its value, so a second init of the same
-; host tune writes the same entries. a0 the near part, a1 the end of it in
-; the room.
+; Writes the offset of each table that is in the bank to its index entry. The
+; offset is from the near part to the table in the bank, or to the copy of the
+; table that this makes in the room, after the near part. Bit 31 of the entry
+; keeps its value, so another init of the same host tune writes a correct
+; entry again. a0 is the near part, and a1 the end of its copy in the room.
 .banked:        bra.s   .next
 .entry:         move.l  (a4)+,d1
                 movea.l (a4)+,a3
@@ -172,8 +175,8 @@ init:
 .write:         move.l  d0,0(a0,d1.l)
                 tst.w   d4
                 bne.s   .next
-                moveq   #1,d0                   ; the table's longs, each
-                add.w   DTX_R+2(a3),d0          ; column on a word
+                moveq   #1,d0                   ; the size of the table in longs.
+                add.w   DTX_R+2(a3),d0          ; Each column is on a word
                 bclr    #0,d0
                 mulu    DTX_C(a3),d0
                 add.l   #DTX_HEAD+3,d0
@@ -186,7 +189,7 @@ init:
                 bcc.s   .entry
                 bra.s   .place
 
-; d0 longs from a0 to a1, both past them after it.
+; Copies d0 longs from a0 to a1, and leaves both after the last one.
 .longs:         move.l  (a0)+,(a1)+
                 subq.l  #1,d0
                 bne.s   .longs
@@ -205,8 +208,9 @@ init:
                 movea.l a3,a0
                 .endif
 
-; a0 the near part, a2 the reader: the three offsets between them, the
-; packed table and the transformation block.
+; a0 is the near part and a2 the reader. This writes the three offsets that
+; depend on where they are: those of the reader, the packed table and the
+; transformation block.
 .place:
                 move.l  a2,d0
                 sub.l   a0,d0

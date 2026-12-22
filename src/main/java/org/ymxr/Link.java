@@ -9,30 +9,26 @@ import java.util.Set;
 import org.dtx.Table;
 
 /**
- * A player linked for one song (doc/LINKER.md): the core of the song's
- * switches with the pieces of each block the song does not need left out,
- * and every field across a piece left out moved by the piece's bytes.
+ * The linker (doc/LINKER.md). It makes a smaller core for one set of tunes:
+ * it leaves out the pieces of each block that the set does not need, and
+ * corrects every value that refers across a removed piece.
  */
 final class Link {
 
-    /** The handler kinds that are blocks: the general handler is in each
-     *  effect's block. */
+    /** The kinds of tick handler with a block. The general handler does not
+     *  have one, because it is part of the block of each effect. */
     static final List<String> KINDS = List.of("square", "one", "counted", "two", "three",
             "envelope", "countedthree", "synced");
 
-    /** The lookup kinds, each a block on each effect: the general, the
-     *  counted, two columns, noise, buzzer, voice, the counted of two
-     *  columns and the counted on noise (68k/player/lookup_kinds.S). */
+    /** The kinds of tick handler with a lookup (68k/player/lookup_kinds.S),
+     *  in this order: general, counted, two columns, noise, buzzer, voice,
+     *  counted with two columns, counted for noise, counted for the buzzer,
+     *  and counted for a voice. */
     static final List<String> LOOKUPS = List.of("lk", "lc", "lt", "ln", "lb", "lv", "le", "lf", "lg", "lh");
 
-    /** The blocks a core's pieces belong to, in the order the document
-     *  lists them: each handler kind, which init's loop over it is, and its
-     *  instance on each effect; the start of several columns; each effect's
-     *  frame code, general handler and timer code; init's and stop's work
-     *  for the effects; each effect's remap and deferred start; the cut's
-     *  routines and each effect's paths that read the cut column; the
-     *  lookup's routines and tables; each lookup kind and its instances;
-     *  and align. */
+    /** The names of all blocks, in the order of doc/LINKER.md, which has a
+     *  description of each. A handler kind has a block for its loop in init,
+     *  and one for its handler on each effect. */
     static final List<String> BLOCKS = blocks();
 
     private static List<String> blocks() {
@@ -80,34 +76,38 @@ final class Link {
     private Link() {
     }
 
-    /** Whether a song with these effects links: every song does, on the
-     *  core its switches and its effects select. */
+    /** Whether a set with these effects can be linked, which is always so. */
     static boolean links(boolean defers, boolean maps) {
         return true;
     }
 
     /**
-     * The blocks a set of tunes needs: {@code effects}, init's and stop's
-     * work for the effects, where a tune runs an effect; the block of each
-     * effect a tune runs, bits 0 to 3 of its effects byte, and its remap
-     * where the tune maps a value and a row sets the effect's mapping column,
-     * and its deferred start where the tune defers a start and a row of the
-     * effect does; for each source an effect's rows start, the instance of
-     * its handler kind on that effect and the kind's loop of init; {@code
-     * several} where a start is of a counted source or one of several
-     * columns; {@code lookup}, the lookup's routines and tables, where a
-     * tune is of version 10 or maps a value, bit 5 of its effects byte; the
-     * lookup instance of each kind an effect maps a source through, and the
-     * kind's loop of init; and {@code align}, the padding before the second
-     * bank. An effect that cuts a source, in a tune of version 11 whose row
-     * sets the effect's cut column, needs its paths that read the column,
-     * {@code cut0} for effect 0, the cut's routines, its remap, and the
-     * counted kinds and {@code several} that {@link #counted} reads in its
-     * rows. A tune of versions 13 to 16, which syncs a voice, needs
-     * {@code sync}, and {@code copysync} where it copies from frame. A tune
-     * with a claim list needs {@code claims} and the claims block of each
-     * effect the list names, and where it syncs a voice as well, {@code
-     * claimsync}, and {@code claimcopysync} where it copies from frame.
+     * The blocks that a set of tunes needs. A block is needed if one tune
+     * needs it:
+     * <ul>
+     * <li>{@code effects} if it uses any effect, and {@code effect0} to
+     *     {@code effect3} for each effect that it uses
+     * <li>{@code map0} to {@code map3} for each effect with a mapping or a
+     *     cut, and {@code defer0} to {@code defer3} for each effect with a
+     *     deferred start
+     * <li>for each source that an effect starts, the handler of its kind on
+     *     that effect, and the loop of init for that kind
+     * <li>{@code several} if it starts a source that is counted or has
+     *     several columns
+     * <li>{@code lookup} if it has transformations, with the handlers of the
+     *     lookup kinds that it uses
+     * <li>{@code cut}, and {@code cut0} to {@code cut3}, for each effect that
+     *     cuts a source, with the counted handlers that this needs
+     * <li>{@code copy} for copy from frame, and {@code sync} for syncs, with
+     *     {@code copysync} if it has both
+     * <li>{@code claims} for a claim list, {@code claim0} to {@code claim3}
+     *     for the effects in it, and {@code claimsync} and
+     *     {@code claimcopysync} if it also has syncs, or syncs and copy from
+     *     frame
+     * </ul>
+     *
+     * <p>{@code align}, the padding before the second bank of handlers, is
+     * always needed.
      */
     static Set<String> blocks(List<TuneFile> tunes) {
         Set<String> needed = new LinkedHashSet<>();
@@ -122,7 +122,7 @@ final class Link {
                 if (tune.copies()) {
                     needed.add("copysync");
                 }
-                // the writes of the select masks in the sync's tests
+                // with a claim list, the tests of a sync use the select masks
                 if (claims) {
                     needed.add("claimsync");
                     if (tune.copies()) {
@@ -130,8 +130,8 @@ final class Link {
                     }
                 }
             }
-            // the claim list, and the claim and the restore of each effect
-            // it names (doc/claims.md 4.4)
+            // the claim list, and the code to claim and restore the timer of
+            // each effect in it (doc/claims.md 4.4)
             if (claims) {
                 needed.add("claims");
                 for (int i = 0; i < 4; i++) {
@@ -165,9 +165,9 @@ final class Link {
                     needed.add("defer" + i);
                 }
                 for (int target : copies(tune, i)) {
-                    // copy from frame runs the counted handler of its
-                    // target's columns, of the kinds the start of several
-                    // columns finds in its tables (copy.S)
+                    // Copy from frame uses the counted handler for the number
+                    // of columns of its target. The start of several columns
+                    // has the tables with which it is found (copy.S).
                     needed.add("copy");
                     String kind = copyKind(target);
                     needed.add(kind);
@@ -180,8 +180,8 @@ final class Link {
                     boolean counted = tune.counted().get(s - 1);
                     String kind = kind(source, counted);
                     Set<Integer> on = targets.getOrDefault(s, Set.of());
-                    // a target of a sync runs its handler at every shape of
-                    // source (start.S, ymxr_widestart)
+                    // a sync target has one handler for all kinds of source
+                    // (start.S, ymxr_widestart)
                     if (on.stream().anyMatch(n -> n >= Columns.SYNC_TARGET)) {
                         needed.add("synced");
                         needed.add("synced" + i);
@@ -206,9 +206,9 @@ final class Link {
         return ordered;
     }
 
-    /** The handler kind copy from frame runs on a target (copy.S): the
-     *  counted handler of the target's columns, whose count of one row ends
-     *  each pass, so a frame value has no marker. */
+    /** The kind of handler that copy from frame uses on a target (copy.S). It
+     *  is a counted one, with one row for each pass, since a value from the
+     *  frame does not have a marker. */
     static String copyKind(int target) {
         if (target >= Columns.SYNC_TARGET) {
             return "synced";
@@ -220,20 +220,20 @@ final class Link {
         };
     }
 
-    /** The lookup kind copy from frame runs on a target through a
-     *  transformation, the counted lookup kind of its columns. */
+    /** The kind of lookup handler that copy from frame uses on a target with
+     *  a transformation: the counted one for the columns of the target. */
     static String copyLookup(int target) {
         return countedLookup(copyColumns(target), target);
     }
 
-    /** The columns of copy from frame on a target, a register each. */
+    /** The number of columns of copy from frame on a target, one for each
+     *  register. */
     static int copyColumns(int target) {
         return target < 14 ? 1 : target >= 17 && target <= 21 && target != 20 ? 3 : 2;
     }
 
-    /** The kept targets of effect i at each start of copy from frame,
-     *  source S of a tune of version 12 (SPEC.md 3.1.7): the target column
-     *  last set on the effect, through the wrap, 0 before a row sets it. */
+    /** The targets on which effect {@code i} starts copy from frame (SPEC.md
+     *  3.1.7). The target of a start is found as in {@link #targets}. */
     static Set<Integer> copies(TuneFile tune, int i) {
         Set<Integer> out = new LinkedHashSet<>();
         if (!tune.copies()) {
@@ -258,9 +258,9 @@ final class Link {
         return out;
     }
 
-    /** The kept targets of effect i at each start of each table source,
-     *  by source number: the target column last set on the effect, through
-     *  the wrap, 0 before a row sets it. */
+    /** For each source with a table that effect {@code i} starts, the targets
+     *  on which it is started. The target of a start is the last that a row
+     *  set, also in the pass before, or 0 if no row has set one yet. */
     static Map<Integer, Set<Integer>> targets(TuneFile tune, int i) {
         Map<Integer, Set<Integer>> out = new java.util.HashMap<>();
         Table table = tune.table();
@@ -283,16 +283,16 @@ final class Link {
         return out;
     }
 
-    /** Whether effect i cuts a source: the tune is of version 11, bit 6
-     *  of its effects byte, and a row sets the effect's cut column. */
+    /** Whether effect {@code i} cuts a source: the tune has cut columns, and
+     *  a row sets that of this effect. */
     static boolean cuts(TuneFile tune, int i) {
         return Columns.cuts(tune.effects()) && sets(tune, tune.cut(i), 0);
     }
 
-    /** Whether a row of the tune sets column {@code c}, bit 7, with the
-     *  bits of {@code bits} set too: the remap's piece of an effect's
-     *  frame code runs where its mapping column is set, and the deferred
-     *  start's where its control column defers a start. */
+    /** Whether a row sets column {@code c} and has all of these bits in it.
+     *  For the mapping column this tells whether an effect needs its code for
+     *  a remap, and for the control column whether it needs that for a
+     *  deferred start. */
     private static boolean sets(TuneFile tune, int c, int bits) {
         if (c >= tune.table().columns()) {
             return false;
@@ -306,16 +306,17 @@ final class Link {
     }
 
     /**
-     * The lookup instances a tune runs, as blocks such as {@code lt1}: for
-     * each start of a source through a transformation, the kept mapping
-     * not 0, and each remap of a running source to a transformation, the
-     * lookup kind of the source on the target it started on. A square and
-     * a source of one row keep their entries in the identity handler. The
-     * rows are read as a player reads them, through the repeat row until
-     * each effect's state there is one it has had before, as Pages reads
-     * them; a deferred start on a running timer adds its source to the
-     * ones a remap reaches. The counted kinds under a cut are
-     * {@link #counted}'s.
+     * The lookup handlers that a tune uses, as blocks such as {@code lt1}. An
+     * effect needs one when it starts a source with a transformation, and
+     * when a remap changes a running source to a transformation. The kind
+     * follows from the source and from the target on which it was started. A
+     * square and a source of one row use their normal handler, which has the
+     * result in its values.
+     *
+     * <p>The rows are followed as the player reads them. The loop is repeated
+     * until each effect is in a state in which it was before. After a
+     * deferred start on a running timer there are two sources that a remap
+     * can reach, the old and the new one.
      */
     static Set<String> lookups(TuneFile tune) {
         Set<String> out = new LinkedHashSet<>();
@@ -352,8 +353,9 @@ final class Link {
         return out;
     }
 
-    /** One row's effect columns for {@link #lookups}: a running source is
-     *  kept with its target, its number times 64 plus the target. */
+    /** Handles the effect columns of one row for {@link #lookups}. A running
+     *  source is kept with its target in one number, 64 times the source plus
+     *  the target. */
     private static void lookupRow(TuneFile tune, byte[][] columns, int row, int[] target,
                                   int[] mapping, List<Set<Integer>> running,
                                   Set<String> out) {
@@ -397,8 +399,8 @@ final class Link {
         }
     }
 
-    /** The lookup instance on effect i of source {@code s} mapped on
-     *  {@code target}, the kind of its shape. */
+    /** Adds the lookup handler on effect {@code i} for source {@code s} with
+     *  a transformation on this target. */
     private static void mapped(TuneFile tune, int s, int target, int i, Set<String> out) {
         String kind = lookup(tune, s, target);
         if (kind != null) {
@@ -407,24 +409,28 @@ final class Link {
     }
 
     /**
-     * The counted kinds a tune runs under a cut, as blocks such as
-     * {@code counted} and {@code counted0}, or {@code lc} and {@code lc1}:
-     * on each effect, the counted kind of the columns of each source the
-     * counted handler runs after a start under a cut 1 to 127 or a recut,
-     * the identity's where the source runs through it and the lookup's on
-     * the source's target where it runs through a transformation; and
-     * {@code several} where a recut to cut 0 leaves a source on the
-     * counted handler, whose place's reset under cut 0 runs
-     * ymxr_widereset. The rows are read as {@link #lookups} reads
-     * them. A stop leaves the effect no source; a start runs under the
-     * kept cut, on the counted handler where that cut is 1 to 127; a
-     * deferred start on an effect that runs a source keeps the cut and the
-     * mapping of its row while it is pending and may switch at any row
-     * after it; a remap moves a source between the identity's counted kind
-     * and the lookup's; and a recut aims the counted handler, but from cut
-     * 0 to cut 0 and where a recut with no start pending leaves the
-     * square's or the one-row source's handler running under the source's
-     * whole table (68k/player/cut.S, ymxr_recut).
+     * The counted handlers that a tune with cuts uses, as blocks such as
+     * {@code counted} and {@code counted0}, or {@code lc} and {@code lc1}
+     * with a transformation. The rows are followed as for the lookup
+     * handlers, with these rules (68k/player/cut.S, ymxr_recut):
+     *
+     * <ul>
+     * <li>A start with cut 1 to 127 runs on the counted handler. The cut can
+     *     be one that an earlier row set.
+     * <li>A row that changes the cut of a running source, a recut, also moves
+     *     it to the counted handler. The exception is a square or a source of
+     *     one row if the new cut is its whole table. It then keeps its
+     *     handler, unless a start is still pending.
+     * <li>After a recut to cut 0 the source stays on the counted handler.
+     *     That needs {@code several}, which has the routine ymxr_widereset
+     *     for this.
+     * <li>A remap changes between the counted handler without and with a
+     *     transformation.
+     * <li>A deferred start on a running timer has the cut and the mapping of
+     *     its row, and can happen at any later row. Until then both sources
+     *     are followed.
+     * <li>A Stop ends the source of the effect.
+     * </ul>
      */
     static Set<String> counted(TuneFile tune) {
         Set<String> out = new LinkedHashSet<>();
@@ -449,15 +455,15 @@ final class Link {
         return out;
     }
 
-    /** A source an effect runs, or runs once a pending start switches: its
-     *  target, whether a cut 1 to 127 runs, its mapping, and whether the
-     *  counted handler runs it. */
+    /** A source that an effect runs, or will run when a pending start
+     *  happens: its target, whether it has a cut 1 to 127, its mapping, and
+     *  whether it is on the counted handler. */
     private record Runs(int source, int target, boolean cut, int mapping, boolean counting,
                         boolean pending) {
     }
 
-    /** An effect's state for {@link #counted}: the kept target, cut and
-     *  mapping, and the sources it runs. */
+    /** The state of an effect for {@link #counted}: the last target, cut and
+     *  mapping that rows set, and its sources. */
     private static final class Under {
         int target;
         int cut;
@@ -475,7 +481,7 @@ final class Link {
         }
     }
 
-    /** One row's effect columns for {@link #counted}. */
+    /** Handles the effect columns of one row for {@link #counted}. */
     private static void countedRow(TuneFile tune, byte[][] columns, int row, Under[] under,
                                    Set<String> out) {
         for (int i = 0; i < 4; i++) {
@@ -560,12 +566,11 @@ final class Link {
         }
     }
 
-    /** Whether cut {@code n} is the whole table of source {@code s}, where
-     *  a recut leaves its handler running: any cut of a source of the
-     *  one-row kind, and cut 0 and rows 0 and 1 of a square ({@link #kind};
-     *  68k/player/cut.S, ymxr_recut). A source of one row and several
-     *  columns, and one that plays once, runs another handler, which a recut
-     *  moves to the counted kind of its columns. */
+    /** Whether cut {@code n} is the whole table of source {@code s}, in the
+     *  cases where a recut then keeps the handler (68k/player/cut.S,
+     *  ymxr_recut). These are the sources with the handler for one row, with
+     *  any cut, and squares, with cut 0 or with a cut of rows 0 and 1. All
+     *  other sources change to the counted handler. */
     private static boolean whole(TuneFile tune, int s, int n) {
         if (s < 1 || s > tune.sources().size()) {
             return false;
@@ -590,7 +595,7 @@ final class Link {
         }
     }
 
-    /** The lookup's counted kind of a source of that many columns on that
+    /** The counted lookup kind for a source with this many columns on this
      *  target (68k/player/cut.S, ymxr_kstart). */
     private static String countedLookup(int columns, int target) {
         return switch (columns) {
@@ -600,7 +605,7 @@ final class Link {
         };
     }
 
-    /** The lookup kind of source {@code s} on {@code target}, or null for a
+    /** The lookup kind for source {@code s} on this target, or null for a
      *  square or a source of one row (68k/player/lookup_start.S, .kind). */
     static @org.jspecify.annotations.Nullable String lookup(TuneFile tune, int s, int target) {
         if (tune.copies() && s == tune.count()) {
@@ -628,14 +633,15 @@ final class Link {
         }
     }
 
-    /** The first target that maps its first value, setNoiseA, and the target
-     *  of three columns that maps its last, setBuzzer (SPEC.md 1.10.1). */
+    /** Two targets for which the transformation is not for the usual column:
+     *  from setNoiseA on it is for the first value, and for setBuzzer, with
+     *  three columns, it is for the last (SPEC.md 1.10.1). */
     private static final int NOISE = 22;
     private static final int BUZZER = 21;
 
-    /** The sources effect {@code i}'s rows start: a source column with
-     *  its bit 7 set and a number from 1 up (SPEC.md 1.8.3), a number of
-     *  a source the tune has. */
+    /** The sources that effect {@code i} starts: the numbers in its source
+     *  column with bit 7 set, from 1 up to the number of sources (SPEC.md
+     *  1.8.3). */
     static Set<Integer> started(TuneFile tune, int i) {
         byte[] column = tune.table().column(Columns.EFFECT + 4 * i + 1);
         Set<Integer> out = new java.util.TreeSet<>();
@@ -648,9 +654,9 @@ final class Link {
         return out;
     }
 
-    /** The block of a source's handler kind, or {@code general} for the
-     *  general handler, which every player has (68k/player/init.S
-     *  resolves the same shapes). */
+    /** The kind of tick handler for a source, which is also the name of its
+     *  block, or {@code general}. Init of the player chooses in the same way
+     *  (68k/player/init.S). */
     static String kind(Table source, boolean counted) {
         if (counted) {
             return switch (source.columns()) {
@@ -675,18 +681,15 @@ final class Link {
     }
 
     /**
-     * The core linked for the blocks named: every piece of another block
-     * left out, every field in the bytes kept moved by -c times the bytes
-     * of each piece left out it refers across, each mask written with the
-     * blocks kept, and 0 in each table of a zero line for a handler left
-     * out.
+     * The core with only these blocks (doc/LINKER.md, The link). It leaves
+     * out the pieces of the others, sets the size of each gap, corrects each
+     * field, and writes the masks and the zeros for the blocks.
      *
-     * @throws IllegalArgumentException where a value no longer fits its
-     *         field
+     * @throws IllegalArgumentException if a value does not fit its field
      */
     static byte[] link(byte[] core, Pieces table, Set<String> blocks) {
-        // the bytes each piece loses: all of a piece left out, and a kept
-        // gap's length less the length the alignment sets
+        // the bytes that are removed from each piece: all of them for a piece
+        // that is left out, and a part of a gap that gets smaller
         Map<String, Integer> lost = new java.util.HashMap<>();
         for (Pieces.Piece piece : table.pieces()) {
             if (!blocks.contains(piece.block())) {
@@ -697,8 +700,9 @@ final class Link {
         for (Pieces.Piece piece : table.pieces()) {
             byName.put(piece.name(), piece);
         }
-        // the gaps on the references as carried, and on the references
-        // picked; the link keeps the shorter, and the carried on a tie
+        // The gaps are calculated twice, with the references of the complete
+        // core and with newly chosen ones. The link uses the smaller result,
+        // or the first if they are equal.
         Map<Integer, Integer> carried = new java.util.LinkedHashMap<>();
         for (Pieces.Align align : table.aligns()) {
             if (align.word() >= 0) {
@@ -739,13 +743,14 @@ final class Link {
             if (by == 0) {
                 continue;
             }
-            // the field at 26 is an offset from the core's first byte, and
-            // every other word field a displacement
+            // the field at 26 is an offset from the start of the core, and
+            // all other fields of a word are displacements
             int value = (field.at() == Sndh.CORE_HANDLERS_AT
                     ? Tune.getWord(core, field.at())
                     : Pieces.value(core, field.at(), field.width())) - by;
             if (field.width() == 1) {
-                // a short branch of 0 is a word branch on the 68000
+                // a short branch with displacement 0 does not exist, since on
+                // a 68000 it is a branch with a word
                 if (value < Byte.MIN_VALUE || value > Byte.MAX_VALUE || value == 0) {
                     throw new IllegalArgumentException("the byte field at " + field.at()
                             + " is " + value + " linked");
@@ -788,7 +793,8 @@ final class Link {
                 continue;
             }
             linked.write(moved, from, piece.from() - from);
-            // a gap kept at its new length is zeros, as the assembler pads
+            // a gap with another size is filled with zeros, as the assembler
+            // does
             linked.write(new byte[piece.size() - loses], 0, piece.size() - loses);
             from = piece.to();
         }
@@ -797,12 +803,13 @@ final class Link {
     }
 
     /**
-     * The bytes each gap the link keeps loses, into {@code lost}: a gap's
-     * length puts the byte its align names on the offset modulo 256 of its
-     * anchor and add, the add of an instance's gap its effect's reference.
-     * Where {@code pick}, the link picks an effect's reference on its first
-     * gap it keeps: the reference that gap is 0 bytes for, or 2 bytes on
-     * from it where another effect's reference is on that offset.
+     * Calculates how many bytes are removed from each gap that the link
+     * keeps, and adds this to {@code lost}. A gap gets the size with which
+     * the byte after it has the required offset modulo 256. For a lookup
+     * handler that offset is the reference of its effect. With {@code pick},
+     * the first gap of an effect chooses the reference, so that this gap is
+     * empty. If another effect already has that reference, it is the next
+     * free one, in steps of 2 bytes.
      */
     private static void gaps(Pieces table, Map<String, Pieces.Piece> byName,
                              Map<String, Integer> lost, Map<Integer, Integer> references,
@@ -835,8 +842,8 @@ final class Link {
         return sum;
     }
 
-    /** The first offset modulo 256 from {@code at} on, 2 bytes a step, that
-     *  no reference picked is on. */
+    /** The first reference from {@code at} on, in steps of 2 bytes and modulo
+     *  256, that is not in use. */
     private static int free(Map<Integer, Integer> references, int at) {
         int offset = at;
         while (references.containsValue(offset)) {
@@ -845,8 +852,8 @@ final class Link {
         return offset;
     }
 
-    /** Where a byte of the core is in the linked core: its offset less the
-     *  bytes each piece that ends at or before it loses. */
+    /** The offset in the linked core of the byte at {@code at}: less all
+     *  bytes that were removed before it. */
     private static int linked(Pieces table, Map<String, Integer> lost, int at) {
         int by = 0;
         for (Pieces.Piece piece : table.pieces()) {
@@ -857,7 +864,7 @@ final class Link {
         return at - by;
     }
 
-    /** The blocks a table has that the set named leaves out, in the order
+    /** The blocks of the table that are not in {@code blocks}, in the order
      *  of {@link #BLOCKS}. */
     static List<String> leftOut(Pieces table, Set<String> blocks) {
         Set<String> all = new LinkedHashSet<>();

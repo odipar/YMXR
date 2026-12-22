@@ -13,9 +13,10 @@ import (
 	"github.com/odipar/ymxr/go/internal/cli/ymxstoprg"
 )
 
-// The runner sends records prefixed with their length as a big-endian
-// long. Each body starts with three longs, unit, ring and signed loop.
-// Jobs then carry column bytes. Results carry the column hash and ST4 data.
+// The runner and this program exchange records. Each has its length before
+// it, as a big-endian long, and begins with three longs: the unit, the ring
+// and the signed loop. A job then has the bytes of a column. A result has the
+// hash of the column and its ST4 data.
 const (
 	packedFile = "/.ymxr-packed-columns"
 	maxPlan    = 32 << 20

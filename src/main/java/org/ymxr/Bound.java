@@ -13,76 +13,75 @@ import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A tune bound with DTX's reader for playback (doc/BINARIES.md 1).
- * Sources precede the reader image; optional transformation tables follow
- * it. Frames prepare lookups from those tables; ticks read source rows
- * and prepared lookup pages.
+ * A bound tune: a tune file prepared for the player, with DTX's reader and
+ * the table together in an image (doc/BINARIES.md 1). The sources come before
+ * the image, and the transformations after it. Only frames read the
+ * transformations. The ticks read the sources, and the lookup pages that the
+ * frames made.
  *
  * <pre>
- *  offset  bytes  what it is
- *  0       4      YMXB
- *  4       2      the version, the tune file's, $0007 to $000A
- *  6       2      the frame rate, in Hz
- *  8       1      effects used, the tune file's
- *  9       1      S, the source count, 0 to 127
- *  10      2      bytes 10 and 11 of the tune file, which a player skips
- *  12      4      the state block's bytes the image's reader needs
- *  16      4      where the image begins, signed
- *  20      4      where this tune's table is, from the image's first byte
- *  24      4      versions 10 and 11: where the transformation block
- *                 begins, signed, 0 in version 11 without mapping columns
- *  28      4      version 11: where the cut index begins, signed
- *  24..32  4S     the source index, at 24, at 28 in version 10 and at 32 in
- *                 version 11: where source 1 to S's DTX1 table begins, bit
- *                 31 the mark of a counted source
- *          ..     version 11: the cut index, on a long, the tune file's
- *          ..     the DTX1 tables, each on a long
- *          ..     the image, on a long
- *          ..     version 10: the transformation block, on a long
+ *   offset  bytes  what it is
+ *   0       4      YMXB
+ *   4       2      the version, $0007 to $000B
+ *   6       2      the frame rate, in Hz
+ *   8       1      the effects used, as in the tune file
+ *   9       1      S, the number of sources with a table, 0 to 127
+ *   10      2      flags in bits 7 to 4 of the first byte, below
+ *   12      4      the size of the state block for the reader
+ *   16      4      the offset of the image, signed
+ *   20      4      the offset of the table in the image
+ *   24      4      from version 10: the offset of the transformation
+ *                 block, signed
+ *   28      4      version 11: the offset of the cut index, signed
+ *   I       4S     the source index: the offset of the DTX1 table of each
+ *                 source. I is 24, 28 in version 10 and 32 in version 11
+ *           ..     the claim list, the cut index and the DTX1 tables
+ *           ..     in a separate bound tune: the image
+ *           ..     in a separate bound tune: the transformation block,
+ *                 which is that of the tune file and then the list of
+ *                 its lookup pages ({@link Pages})
  * </pre>
  *
- * Every offset counts from the first byte. The transformation block is
- * the tune file's transformation index and transformations byte for byte
- * (SPEC.md 3.4), each offset of its index counted from its first byte,
- * then the list of the pages the tune maps through ({@link Pages}).
+ * <p>An offset is from the first byte of the bound tune. In a set, the image
+ * and the transformation block are elsewhere in the file, since tunes can
+ * share them.
  */
 final class Bound {
 
     static final byte[] MAGIC = {'Y', 'M', 'X', 'B'};
 
     static final int STATE_AT = 12;
-    /** The byte of the bound tune whose bit 7, SYNC_MARK, marks a tune that
-     *  syncs a voice, a tune file of version 13, 14 or 15, or of version 16
-     *  with bit 15 of its word at 10 set, and bit 6, LENGTH_MARK, a table
-     *  with the sync length columns, a tune file of version 15, or of
-     *  version 16 with bit 14 of that word set: byte 10, the high byte of
-     *  the name's offset, whose bit 5 is 0 in a tune file, and bits 7 and 6
-     *  in versions 7 to 15, the name being within 8,192 bytes of the start
-     *  (BINARIES.md 1.1, 1.2). */
+    /** The offset of the byte with flags. {@code SYNC_MARK}, bit 7, means
+     *  that the tune syncs a voice, and {@code LENGTH_MARK}, bit 6, that the
+     *  table has sync length columns (BINARIES.md 1.1, 1.2). In a tune file
+     *  this is the high byte of the offset of the name, which a bound tune
+     *  does not need. */
     static final int SYNC_AT = 10;
     static final int SYNC_MARK = 0x80;
     static final int LENGTH_MARK = 0x40;
-    /** Bit 5 of byte 10: the claim list follows the source index (BINARIES.md
+    /** Bit 5 of that byte: a claim list follows the source index (BINARIES.md
      *  1.2; SPEC.md 3.6). */
     static final int CLAIM_MARK = 0x20;
-    /** Bit 4 of byte 10: the table has the bar column, the last (SPEC.md
-     *  3.3.5), the name being within 4,096 bytes of the start. */
+    /** Bit 4 of that byte: the last column of the table is the bar column
+     *  (SPEC.md 3.3.5). */
     static final int BAR_MARK = 0x10;
     static final int IMAGE_AT = 16;
     static final int TABLE_AT = 20;
     static final int INDEX_AT = 24;
 
     /**
-     * Offset of the version 10 transformation-block pointer
-     * (BINARIES.md 1.2).
+     * The offset of the field for the transformation block, from version 10
+     * on (BINARIES.md 1.2).
      */
     static final int TRANSFORMATIONS_AT = 24;
 
-    /** Offset of the version 11 cut-index pointer (BINARIES.md 1.2). */
+    /** The offset of the field for the cut index, in version 11 (BINARIES.md
+     *  1.2). */
     static final int CUTS_AT = 28;
 
-    /** The image's format block, and where the state block's bytes and the
-     *  first table are in it (DTX, abi.md 1). */
+    /** Where the format block is in an image, and where in that block are the
+     *  size of the state block and the offset of the first table (DTX, abi.md
+     *  1). */
     static final int FORMAT_AT = 16;
     static final int FORMAT_STATE_AT = 4;
     static final int FORMAT_TABLE_AT = 8;
@@ -91,9 +90,8 @@ final class Bound {
     }
 
     /**
-     * Source-index offset: 24 in versions 7 to 9; 28 in version 10, after
-     * the transformation-block pointer; 32 in version 11, after the
-     * cut-index pointer (BINARIES.md 1.2).
+     * The offset of the source index: 24 in versions 7 to 9, 28 in version 10
+     * and 32 in version 11 (BINARIES.md 1.2).
      */
     static int indexAt(int version) {
         return version == Tune.CUT ? CUTS_AT + 4
@@ -101,21 +99,21 @@ final class Bound {
     }
 
     /**
-     * Shared images and bound tunes in input order. Tunes with the same
-     * image parameters share reader code (DTX abi.md 1). Each bound
-     * tune omits its image and transformation block; their offsets
-     * remain 0 until the caller places and patches them.
+     * A set of bound tunes in the order of the tune files, with their images.
+     * Tunes with the same kind of table share an image, and with it the code
+     * of the reader (DTX abi.md 1). The bound tunes here do not have an image
+     * or a transformation block in them. The offsets of these are 0 until the
+     * caller has put them in the file.
      *
-     * @param image image number for each tune
+     * @param image for each tune, the number of its image
      *
-     * @param table table offset within each tune's image
+     * @param table for each tune, the offset of its table in the image
      *
-     * @param periods each tune's period, which the front of the core
-     * writes into the reader, in a set of {@link Front#oneReader} and
-     * empty in another
+     * @param periods for each tune, its period, if a front writes this into
+     *     the reader ({@link Front#oneReader}), and otherwise empty
      *
-     * @param blocks transformation block per tune, empty below version
-     * 10
+     * @param blocks for each tune, its transformation block, which is empty
+     *     below version 10
      */
     record Set(List<byte[]> images, List<String> shapes, List<byte[]> tunes,
             int[] image, int[] table, int[] periods, List<byte[]> blocks,
@@ -130,9 +128,9 @@ final class Bound {
             if (sources.bytes() == 0) {
                 return tune.length;
             }
-            // with the sources pooled a subtune keeps its header, its index
-            // and the claim list and, in version 11, the cut index after the
-            // index (1.3)
+            // with shared sources a subtune only has its header, the source
+            // index, the claim list, and in version 11 the cut index
+            // (BINARIES.md 1.3)
             if (Tune.getWord(tune, 4) == Tune.CUT) {
                 int cuts = Tune.getLong(tune, CUTS_AT);
                 return cuts + 2 + 8 * Tune.getWord(tune, cuts);
@@ -142,21 +140,23 @@ final class Bound {
         }
     }
 
-    /** The shared source tables: each distinct table, which of them each
-     *  source of each tune is, and the bytes of all, each on a long. */
+    /** The shared source tables: each different table once, for each source
+     *  of each tune the number of its table, and the size of all tables
+     *  together, each rounded up to a multiple of four. */
     record SourcePool(List<ByteBuffer> tables, int[][] tune, int bytes) {
         static final SourcePool EMPTY = new SourcePool(List.of(), new int[0][], 0);
 
-        /** The shared table of each source of tune {@code i}, and none
-         *  where the set shares none. */
+        /** The numbers of the tables for the sources of tune {@code i}, or
+         *  none if the set does not share tables. */
         int[] of(int i) {
             return bytes == 0 ? new int[0] : tune[i];
         }
     }
 
     /**
-     * Whole DTX1 tables in first-use order, where at least two tunes share
-     * a table. The counted bit belongs to the index entry.
+     * The source tables of a set in the order of their first use, if at least
+     * two tunes have the same table. Whether a source is counted is in the
+     * index entry, not in the table, so it does not matter here.
      */
     private static SourcePool poolSources(List<byte[]> tunes) {
         if (tunes.size() < 2) {
@@ -194,28 +194,27 @@ final class Bound {
         return shared ? new SourcePool(tables, which, bytes) : SourcePool.EMPTY;
     }
 
-    /** The bytes of the claim list of a bound tune at {@code at}, the end
-     *  of its source index, and 0 where bit 5 of byte 10 is clear
-     *  (BINARIES.md 1.2). */
+    /** The size of the claim list at {@code at}, the end of the source index,
+     *  or 0 without one (BINARIES.md 1.2). */
     static int claimBytes(byte[] bound, int at) {
         return (bound[SYNC_AT] & CLAIM_MARK) == 0 ? 0
                 : Claims.HEAD + Claims.ENTRY * Tune.getWord(bound, at);
     }
 
-    /** The tune file read, as every binder reads it. */
+    /** Reads the tune file, as everything that binds does. */
     static TuneFile readable(byte[] tuneFile) {
         return TuneFile.read(tuneFile);
     }
 
     /**
-     * The version a bound tune of the tune file records, the layout of its
-     * header and index (BINARIES.md 1.2): the tune file's, and for a tune
-     * file of version 12 to 15 the version of its columns, 11 where it cuts
-     * a source, 10 where it maps a value and cuts none, and 9 otherwise.
-     * Bit 7 of its effects byte marks copy from frame, which the index
-     * leaves out: copy from frame is source S, the tables plus 1 (SPEC.md
-     * 3.1.7). Bits 7 and 6 of byte 10 mark a tune file of versions 13 to 15
-     * and of version 15 (SYNC_AT).
+     * The version for the bound tune, which determines its header
+     * (BINARIES.md 1.2). For tune files up to version 11 it is the same.
+     * After that it is 11 if the tune has cuts, 10 if it only has
+     * transformations, and otherwise 9. The rest is in flags: copy from frame
+     * in bit 7 of the effects used, and syncs, sync lengths, claims and the
+     * bar column in byte 10. Copy from frame does not have an entry in the
+     * source index here. It is the source after the last table (SPEC.md
+     * 3.1.7).
      */
     static int layout(TuneFile tune) {
         if (tune.version() < Tune.COPY) {
@@ -225,7 +224,7 @@ final class Bound {
                 : Columns.maps(tune.effects()) ? Tune.VERSION : Tune.UNMAPPED;
     }
 
-    /** The set of tunes bound with as few images as the figures allow. */
+    /** These tunes as a set, bound with as few images as possible. */
     static Set of(List<byte[]> tuneFiles) {
         List<Claims> lists = new ArrayList<>();
         for (byte[] tuneFile : tuneFiles) {
@@ -234,13 +233,12 @@ final class Bound {
         return of(tuneFiles, lists);
     }
 
-    /** The set of tunes bound with as few images as the figures allow, each
-     *  tune with the claim list of {@code lists} at its place, the list a
-     *  tool fills in (doc/claims.md 4.3). */
+    /** The same with a claim list for each tune, in which a tool has filled
+     *  in the implicit timers (doc/claims.md 4.3). */
     static Set of(List<byte[]> tuneFiles, List<Claims> lists) {
-        // A tune joins the first group whose image would carry its table:
-        // the packager reads a table that does not fit, so the key names what
-        // it reads it against.
+        // A tune joins the group with the same kind of table. The shape tells
+        // the kind, and has everything for which DTX's packager would not
+        // accept two tables in one image.
         List<List<Integer>> groups = new ArrayList<>();
         List<String> keys = new ArrayList<>();
         int[] image = new int[tuneFiles.size()];
@@ -280,14 +278,13 @@ final class Bound {
                 poolSources(tunes));
     }
 
-    /** What an image fixes once, as a key two tables are grouped by and as
-     *  a reader of the report sees it: the variant, the width, the unit,
-     *  the column count of a table of 34 or 38, and a period multiple of 2
-     *  or 4 (DTX abi.md 1). Under DTX3 to DTX6 each table defines its ring,
-     *  under DTX5 and DTX6 its D, and the image has the copy code where a
-     *  table of it has copies, so none of the three separates two tables. The period follows C at the writer's
-     *  unit, so tables of 30, 34 and 38 columns go into separate images,
-     *  and the key of a table of 30 is the key of version 9. */
+    /** What all tables of an image must have in common, as text, which is
+     *  also used in the report: the variant, the unit, the number of columns,
+     *  the period multiple, and the size of a value (DTX abi.md 1). Thirty
+     *  columns and a multiple of 1 are not mentioned. Tables with other
+     *  rings, depths or copies can share an image: each table has its ring
+     *  and depth, and the image has the code for copies if one of its tables
+     *  needs it. */
     private static String shape(byte[] packed) {
         Dtx.Header header = Dtx.header(packed);
         int payload = header.length();
@@ -299,16 +296,15 @@ final class Bound {
     }
 
     /**
-     * Binds a tune file: header, recomputed source index, unchanged
-     * DTX1 tables, packaged DTX3 to DTX6 image and, in version 10,
-     * transformation block (doc/BINARIES.md 1).
+     * A tune file as a bound tune with its image and transformation block
+     * (doc/BINARIES.md 1). The DTX1 tables stay as they are.
      */
     static byte[] of(byte[] tuneFile) {
         return of(tuneFile, Claims.Fill.NONE);
     }
 
-    /** The bound tune of a tune file, with the claim list {@code fill}
-     *  writes for its implicit timers (doc/claims.md 4.3). */
+    /** The same with claims added for the implicit timers, as {@code fill}
+     *  selects them (doc/claims.md 4.3). */
     static byte[] of(byte[] tuneFile, Claims.Fill fill) {
         TuneFile tune = Sndh.filled(readable(tuneFile), fill);
         byte[] image = Packager.image(tune.packed());
@@ -318,14 +314,13 @@ final class Bound {
     }
 
     /**
-     * The bound tune's transformation block of a version 10 tune file, or
-     * an empty array for versions 7 to 9: the tune file's block, copied
-     * unchanged, then the list of the pages the tune maps through
-     * ({@link Pages}, BINARIES.md 1.2). The tune file's block begins at
-     * the header's long at 16 and ends after its index or last entry,
-     * whichever is later. Index offsets are relative to the block, so
-     * relocation preserves them. The reader has already checked bounds
-     * (SPEC.md 3.4.2).
+     * The transformation block of the bound tune, or an empty array for a
+     * tune without transformations. It is the block of the tune file, and
+     * then the list of the lookup pages ({@link Pages}, BINARIES.md 1.2). The
+     * block of the tune file begins at the offset at 16 in its header and
+     * ends after the index or the last table, whichever comes later. The
+     * offsets inside it are from its first byte, so they stay correct when it
+     * moves. The reader has already checked them (SPEC.md 3.4.2).
      */
     static byte[] block(byte[] tuneFile) {
         if (!Columns.maps(tuneFile[Tune.EFFECTS_AT] & 0xFF)) {
@@ -345,22 +340,21 @@ final class Bound {
         return block;
     }
 
-    /** The transformation blocks of a set laid out one after another, and
-     *  the offset of each tune's block in them, -1 for a tune without
-     *  one. */
+    /** The transformation blocks of a set together, and the offset of each
+     *  tune's block in them, or -1 for a tune without one. */
     record Transformations(byte[] bytes, int[] at) {
     }
 
     /**
-     * The transformation blocks of a set laid out from an offset on a long
-     * (BINARIES.md 3.1): the index of each distinct block, then each
-     * distinct transformation once, and each block's list right after the
-     * last transformation the block indexes first, or after a copy of its
-     * shortest where an earlier block indexes each of its transformations.
-     * A block's list is then past the furthest end of its index and of each
-     * transformation it indexes, where init reads it (1.1, 1.5), and a
-     * frame reads a transformation through its index entry at any
-     * offset.
+     * Puts the transformation blocks of a set together (BINARIES.md 3.1).
+     * First come the indexes of all different blocks, and then the
+     * transformations, each different one only once.
+     *
+     * <p>Init finds the list of a block after the last byte of its index and
+     * its transformations (BINARIES.md 1.1, 1.5). The list is therefore
+     * directly after the last transformation that this block adds. If a block
+     * does not add one, because earlier blocks already have all of them, a
+     * copy of its shortest is added for this.
      */
     static Transformations transformations(List<byte[]> blocks) {
         List<List<byte[]>> entries = new ArrayList<>();
@@ -447,22 +441,21 @@ final class Bound {
         return new Transformations(out, at);
     }
 
-    /** The pages the list after a bound tune's transformation block at
-     *  {@code block} counts, 0 where no list follows it (BINARIES.md
-     *  1.1). */
+    /** The number of pages in the list after the transformation block at
+     *  {@code block}, or 0 without a list (BINARIES.md 1.1). */
     static int pages(byte[] bound, int block) {
         int at = listAt(bound, block);
         return tagged(bound, at) ? bound[at + Pages.TAG.length] & 0xFF : 0;
     }
 
-    /** Whether the list's tag is at {@code at}. */
+    /** Whether the tag of such a list is at {@code at}. */
     private static boolean tagged(byte[] bytes, int at) {
         return at + Pages.TAG.length < bytes.length && bytes[at] == Pages.TAG[0]
                 && bytes[at + 1] == Pages.TAG[1];
     }
 
-    /** Where the list is after the transformation block at {@code block}:
-     *  past its index and its last transformation. */
+    /** Where the list of a transformation block is: after its index and its
+     *  last transformation. */
     private static int listAt(byte[] bound, int block) {
         int count = Tune.getWord(bound, block);
         int end = block + 2 + 4 * count;
@@ -474,11 +467,11 @@ final class Bound {
     }
 
     /**
-     * The page area the transformation block {@code block} needs within
-     * {@code reach} bytes, its pages placed by the rule of BINARIES.md 5.6,
-     * {@code fallback} pages for each effect a page of the list falls back
-     * on; 0 where the list counts no page, and -1 where even the fallback
-     * pages do not fit.
+     * The size of the page area for this transformation block, if at most
+     * {@code reach} bytes are possible (BINARIES.md 5.6). Pages that do not
+     * fit are left out, and each effect with such a page gets
+     * {@code fallback} pages instead. The result is 0 if the list is empty,
+     * and -1 if not even the fallback pages fit.
      */
     static int area(byte[] block, int reach, int fallback) {
         int at = listAt(block, 0);
@@ -511,8 +504,8 @@ final class Bound {
         return tables + Sndh.PAGE_BYTES * (placed + fallback * dropped);
     }
 
-    /** The least page area the block {@code block} needs: its tables and a
-     *  fallback for each effect of its list (BINARIES.md 5.6). */
+    /** The smallest page area for this block: its tables, and the fallback
+     *  pages of each effect in the list (BINARIES.md 5.6). */
     static int least(byte[] block, int fallback) {
         int at = listAt(block, 0);
         int pages = pages(block, 0);
@@ -527,22 +520,22 @@ final class Bound {
                 + Sndh.PAGE_BYTES * fallback * effects.size();
     }
 
-    /** The near part of a host tune (BINARIES.md 7.2): the bound tune as
-     *  far as the end of its sources, with the offsets of the reader, the
-     *  table and the transformation block at 0 until init writes them. */
+    /** The near part of a host tune (BINARIES.md 7.2): the bound tune up to
+     *  the end of its sources. The offsets of the reader, the table and the
+     *  transformation block are 0 until init writes them. */
     static byte[] near(byte[] tuneFile, int state, Claims list) {
         return build(tuneFile, null, 0, state, list);
     }
 
     /**
-     * Builds the bound header, source index and DTX1 tables. If an
-     * image is supplied, append it and the version 10 transformation
-     * block.
+     * Writes a bound tune: the header, the source index, the claim list, the
+     * cut index and the DTX1 tables. With an image, this and the
+     * transformation block follow.
      *
-     * @param image the image to append, or null for a shared image
-     * placed by the caller, which patches {@code IMAGE_AT} and version
-     * 10 {@code TRANSFORMATIONS_AT}
-     * @param list the claim list the bound tune has
+     * @param image the image, or null if the caller puts it and the
+     *     transformation block elsewhere, and writes {@code IMAGE_AT} and
+     *     {@code TRANSFORMATIONS_AT}
+     * @param list the claim list for the bound tune
      */
     private static byte[] build(byte[] tuneFile, byte @Nullable [] image, int table,
                                 int state, Claims list) {
@@ -550,7 +543,7 @@ final class Bound {
         int version = layout(tune);
         int from = Tune.indexAt(tune.version());
         int index = indexAt(version);
-        // the tables; copy from frame, source S, is the count plus 1
+        // only the sources with a table, so without copy from frame
         int count = tune.sources().size();
         byte[][] tables = new byte[count][];
         for (int i = 0; i < count; i++) {
@@ -560,15 +553,14 @@ final class Bound {
                     : tuneFile.length;
             tables[i] = Arrays.copyOfRange(tuneFile, at, to);
         }
-        // Place sources before the image to preserve their reach
-        // through the player's signed word displacements. Put the
-        // transformation block last: frames read it, while ticks read
-        // sources and prepared lookup pages. The cut index follows the
-        // source index, where a subtune whose sources an SNDH file pools
-        // keeps it (BINARIES.md 1.3).
+        // The sources come before the image, because ticks can only reach
+        // them with a signed word as displacement. The transformation block
+        // is last, because only frames read it. The cut index comes directly
+        // after the source index and the claim list, as it does when the
+        // sources are shared (BINARIES.md 1.3).
         int here = Tune.align(index + 4 * count);
-        // The claim list follows the source index, on a long, as the cut
-        // index does where a subtune's sources are pooled (BINARIES.md 1.2).
+        // The claim list is directly after the source index, at a multiple of
+        // four, also when the sources are shared (BINARIES.md 1.2).
         byte[] claims = list.empty() ? new byte[0] : list.bytes();
         here = Tune.align(here + claims.length);
         byte[] cuts = new byte[0];
@@ -595,9 +587,9 @@ final class Bound {
         System.arraycopy(tuneFile, 0, bound, 0, Tune.TABLE_AT);
         System.arraycopy(MAGIC, 0, bound, 0, 4);
         Tune.putWord(bound, 4, version);
-        // bits 7 to 4 of byte 10 are marks here and part of the name's
-        // offset in a tune file of version 7 to 15, so the marks begin
-        // clear (BINARIES.md 1.1)
+        // In a tune file up to version 15, bits 7 to 4 of byte 10 are part of
+        // the offset of the name. Here they are flags, so they are cleared
+        // first (BINARIES.md 1.1).
         bound[SYNC_AT] &= 0x0F;
         if (Columns.bar(tune.effects())) {
             bound[SYNC_AT] |= (byte) BAR_MARK;
@@ -615,9 +607,9 @@ final class Bound {
         bound[Tune.COUNT_AT] = (byte) count;
         Tune.putLong(bound, STATE_AT, state);
         Tune.putLong(bound, IMAGE_AT, imageAt);
-        // Where this tune's table is in the image it is packaged into. An
-        // image of one names it in its format block; one of several
-        // names the first, so a tune past the first records a separate offset.
+        // The offset of this table in its image. The format block of an image
+        // only has that of the first table, so every bound tune has the
+        // offset of its table here.
         Tune.putLong(bound, TABLE_AT, table);
         if (version >= Tune.VERSION) {
             Tune.putLong(bound, TRANSFORMATIONS_AT, blockAt);
@@ -626,8 +618,8 @@ final class Bound {
             Tune.putLong(bound, CUTS_AT, cutsAt);
             System.arraycopy(cuts, 0, bound, cutsAt, cuts.length);
         }
-        // A counted source's mark is in the index a player reads, so
-        // bit 31 is in the binding beside the offset (SPEC.md 3.1).
+        // bit 31 of the entry means that the source is counted, and it stays
+        // set here for the player (SPEC.md 3.1)
         for (int i = 0; i < count; i++) {
             Tune.putLong(bound, index + 4 * i,
                     sourceAt[i] | (tune.counted().get(i) ? Tune.COUNTED : 0));
@@ -643,16 +635,15 @@ final class Bound {
     }
 
     /**
-     * The tune of the bound tune at {@code at} of {@code file}, an SNDH file
-     * or a bound tune written alone: its rate, its effects, its claim list
-     * as the file has it, its sources and its cuts, and its table unpacked
-     * from the image (BINARIES.md 1.2). The version is the bound tune's.
-     * The packed table and the transformations are left empty, and a tune
-     * file of version 14 reads as one of version 13, whose rows are the
-     * same.
+     * Reads the bound tune at {@code at} in a file, which is an SNDH file or
+     * a single bound tune. It reads the rate, the effects, the claim list,
+     * the sources, the cuts, and the table, unpacked from the image
+     * (BINARIES.md 1.2). The packed table and the transformations are left
+     * empty. The version is that of the bound tune, and a tune file of
+     * version 14 reads as one of version 13, with the same rows.
      *
-     * @throws IllegalArgumentException where {@code at} is not a bound tune,
-     *     or an offset or a table of it is outside the file
+     * @throws IllegalArgumentException if there is not a bound tune at
+     *     {@code at}, or if something in it is outside the file
      */
     static TuneFile read(byte[] file, long at) {
         byte[] header = part(file, at, INDEX_AT + 8);
@@ -675,7 +666,8 @@ final class Bound {
             int entry = Tune.getLong(index, 4 * i);
             long from = at + (entry & ~Tune.COUNTED);
             Dtx.Header shape = Dtx.header(part(file, from, Dtx.HEADER));
-            // a column at most a byte past its values (DTX, SPEC.md 2.2)
+            // a column has at most one byte more than its values (DTX,
+            // SPEC.md 2.2)
             sources.add(Dtx.read(part(file, from, shape.length()
                     + (long) shape.columns() * (shape.rows() * (long) shape.width() + 1))));
             counted.add((entry & Tune.COUNTED) != 0);
@@ -695,8 +687,8 @@ final class Bound {
                         : Claims.NONE);
     }
 
-    /** The {@code bytes} bytes of {@code file} at {@code at}, or those up to
-     *  its end where that is nearer. */
+    /** The bytes of the file from {@code at} on, at most {@code bytes} of
+     *  them. */
     private static byte[] part(byte[] file, long at, long bytes) {
         if (at < 0 || at > file.length) {
             throw new IllegalArgumentException(at + " is outside the file");

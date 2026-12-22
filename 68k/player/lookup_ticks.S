@@ -1,17 +1,18 @@
-; lookup_ticks.S - the macros of the lookup instances of the tick
-; handlers (SPEC.md 1.10), the links init writes into them, the kinds'
-; descriptors and the checks of the instances' layout; and the offset of
-; an instance's page read and the stride from one effect's to the next.
+; lookup_ticks.S - the macros of the tick handlers with a lookup (SPEC.md
+; 1.10), those with which init links them, the descriptions of the kinds, the
+; checks of their layout, the offset of the page read in each kind, and the
+; distance between the handlers of two effects.
 
-; Lookup instances of TICK, TICKC and TICKW. A tick writes its source
-; key into the next read's low displacement byte; the high byte selects
-; an effect page. The read writes the lookup entry. For a marked column,
-; page[k + 128] is page[k] with bit 7 set, preserving the marker in N.
-; Counted sources end on the place of their last row.
+; The lookup handlers are versions of TICK, TICKC and TICKW. The value of the
+; row is the key. The tick writes it into the low byte of the displacement of
+; the next instruction, whose high byte selects a page of the effect. That
+; instruction reads the entry and writes it to the chip. If the column has the
+; marker, page[k + 128] is page[k] with bit 7 set, so N still has the marker.
+; A counted source ends at the place of its last row.
 ;
-; Each kind branches to the general handler's halt of its effect, through
-; a bra.w after its loop that the loop word reaches where the source plays
-; once. The key write's source operand is the place at +8, as in TICK.
+; Each kind uses the halt of the general handler of its effect. It has a bra.w
+; to it after its loop, which the loop word branches to if the source plays
+; once. The move of the key has the place at +8, as in TICK.
                 .macro  LKEY    name,ptr,at,page
                 .if     YMXR_PCREL
 \{name}_\{ptr}: move.b  \{name}_\{at}(pc),($12345678).l ; +2 the place,
@@ -21,7 +22,7 @@
 \{name}_key:    move.b  \{name}_key+2(pc),YM_SELECT+2.w ; init writes the page
                 .endm
 
-; A column the instance writes as TICKW writes it.
+; A column that is written without a lookup, as in TICKW.
                 .macro  LROW    name,ptr,at
                 .if     YMXR_PCREL
 \{name}_\{ptr}: move.b  \{name}_\{at}(pc),YM_SELECT+2.w
@@ -30,7 +31,7 @@
                 .endif
                 .endm
 
-; The general and the counted lookup instance of one column.
+; TICKL: the general and the counted lookup handler for one column.
                 .macro  TICKL   name,counted,page,halt,eoi,eoir,ctrl,keep,ier,bit,colour,inst
 \name:
                 MARK    \colour
@@ -70,9 +71,9 @@
                 .endif
                 .endm
 
-; Multi-column lookup instance. Only column \look of \columns uses a
-; transformation; all other columns follow TICKW unchanged (SPEC.md
-; 1.10.1).
+; TICKWL: the lookup handler for several columns. Only column \look of
+; \columns uses the transformation. The others are written as in TICKW
+; (SPEC.md 1.10.1).
                 .macro  TICKWL  name,columns,counted,look,page,halt,eoi,eoir,ctrl,keep,ier,bit,colour,inst
 \name:
                 MARK    \colour
@@ -149,21 +150,24 @@
                 .endif
                 .endm
 
-; The pad to a residue: the next instance's page read, \key bytes into
-; it, has its displacement word on \page modulo 256, so the page byte
-; selects a page and the key indexes it.
+; LPAD: padding before a handler, so that the displacement word of its page
+; read, \key bytes further, is at the same address modulo 256 as \page. The
+; page byte then selects a page, and the key is the index in it.
                 .macro  LPAD    key,page
                 ds.b    (\page-(*+\key))&255
                 .endm
 
-; Link the instances of a lookup kind the player has at init, in bank d6,
-; a bit an effect in the kind's mask (doc/LINKER.md): each instance's
-; address out of the kind's descriptor, \kind in ymxr_kinds; step, loop,
-; compare and key addresses patched, and the page byte of page 0
-; computed from the instance's address and its effect's reference and
-; written into the instance and into the page-byte table at \kind(a4),
-; LOOK_KINDS bytes an effect; and with callbacks the instance's ends
-; written (ymxr_ends). d0 to d2, a1 to a3 and a5 clobbered.
+; LINK1 and LINKW: link the handlers of one lookup kind in bank d6, for each
+; effect whose bit in the mask of that kind is set (doc/LINKER.md). \kind is
+; the number of the kind in ymxr_kinds, whose description has the address of
+; each handler. They write the addresses for the step, the loop, the compare
+; and the key.
+;
+; LINKKEY then calculates the page byte of page 0 from the address of the
+; handler and the reference of its effect. It is written into the handler, and
+; into the table of page bytes at \kind(a4), which has LOOK_KINDS bytes for
+; each effect. With callbacks, the ends of the handler are also written
+; (ymxr_ends). d0 to d2, a1 to a3 and a5 are clobbered.
                 .macro  LINKKEY p
                 lea     \{p}_KEY(a5),a3
                 move.l  a3,\{p}_KEYA(a5)
@@ -171,8 +175,9 @@
                 bsr     ymxr_page0
                 .endm
 
-; The head of a loop over a kind's instances: a5 the instance of effect
-; d2 where the mask has its bit, and a branch past where it has not.
+; LEACH: the beginning of a loop over the handlers of a kind. If the mask has
+; the bit of effect d2, it returns the handler in a5, and otherwise it
+; branches to \next.
                 .macro  LEACH   kind,mask,next
                 btst    d2,\mask+1(pc)
                 beq.w   \next
@@ -238,13 +243,19 @@
                 bne.w   .l\~
                 .endm
 
-; Stepping-handler descriptor: each effect's instance from ymxr_tick0, a
-; word an effect, which a link moves as it leaves instances out
-; (doc/LINKER.md); column count minus 1, first loop cell, whose loop word
-; is the word before it, the last row's place of a counted kind (0 for a
-; marked one), the word that halts at the head of the path that ends a
-; pass, page byte (0 for identity), shape, fill kind, then register and
-; place offsets per column.
+; The description of a kind of handler that steps a place:
+;
+; - KD_AT: the handler of each effect, a word each, counted from ymxr_tick0. A
+;   link changes them if it leaves out handlers (doc/LINKER.md).
+; - KD_COLS: the number of columns less 1.
+; - KD_CELLS: the first loop cell. The loop word is the word before it.
+; - KD_LASTP: the place of the last row in a counted kind, or 0 in a marked
+;   one.
+; - KD_ONCEW: the word that halts, at the beginning of the path that ends a
+;   pass.
+; - KD_PAGE: the page byte, or 0 in a kind without a mapping.
+; - KD_SHAPE and KD_FILL: the shape and the fill kind.
+; - KD_SEL and KD_PTR: the register and the place of each column.
 KD_AT           equ     0
 KD_COLS         equ     8
 KD_CELLS        equ     10
@@ -264,8 +275,8 @@ KD_SIZE         equ     32
                 dc.w    \s1,\p1,\s2,\p2,\s3,\p3
                 .endm
 
-; Offsets within an effect-0 lookup instance, plus assertions for each
-; instance.
+; The offsets in a lookup handler, measured in that of effect 0, and the
+; checks that every kind has to pass.
                 .macro  LOOKAT1 p,name,counted
 \{p}_SEL        equ     \{name}_row-\name+3
 \{p}_PTR        equ     \{name}_ptr-\name+2
@@ -338,8 +349,8 @@ KD_SIZE         equ     32
                 .endif
                 .endm
 
-; An instance's read on its effect's pages modulo 256 and within reach of
-; them, and the instance inside its bank.
+; LCHECK: tests that a handler reads its page at the right address modulo 256,
+; and that it is inside its bank.
                 .macro  LCHECK  inst,page,lo,hi
                 .if     ((\page-(\{inst}_key+2))&255)<>0
                 .error  "a lookup instance reads its page off the residue"
@@ -349,7 +360,8 @@ KD_SIZE         equ     32
                 .endif
                 .endm
 
-; Bank 1's instance BANK bytes from its twin in bank 0.
+; LTWIN: tests that a handler in bank 1 is BANK bytes after the same one in
+; bank 0.
                 .macro  LTWIN   inst
                 .if     (\{inst}b-\inst)<>BANK
                 .error  "a lookup instance of bank 1 is apart from its twin in bank 0"
@@ -358,10 +370,10 @@ KD_SIZE         equ     32
 
 
                 .if     YMXR_MAP
-; The displacement word of the page read, from the first byte of an
-; instance of each kind: the monitor's mark, the select's write, then the
-; writes of the columns before the key's, then the key's write. rmac
-; places an instance by these before it has assembled one.
+; The offset of the displacement word of the page read, in a handler of each
+; kind. Before it come the mark of the monitor, the write of the select, the
+; writes of the columns before the one with the lookup, and the move of the
+; key. rmac places a handler by these offsets before it has assembled one.
 LOOK_MK         equ     6*YMXR_PERF             ; the monitor's mark
 LOOK_KW         equ     10-(2*YMXR_PCREL)       ; the key's write
 LOOK_RD         equ     8-(2*YMXR_PCREL)        ; a column's read
@@ -376,15 +388,16 @@ KEY_LB          equ     LOOK_MK+6+LOOK_RD+6+LOOK_RD+6+LOOK_KW+2
 KEY_LG          equ     KEY_LB
 KEY_LH          equ     KEY_LV
 LOOK_KINDS      equ     10
-; The step between the effects' references modulo 256, the size of a
-; marked instance of three columns, with the monitor the word of its
-; cycles among them (ticks.S, COST): the gap before each instance puts its
-; page read e * LOOK_STRIDE past effect 0's modulo 256, matching effect
-; e's pages. A step of 128 puts two effects on one residue, so such an
-; instance has two bytes after its last instruction where its code is
-; 128 bytes (TICKWL). With the deferred start in a buffered core, the
-; loop's path ends in a bra.w to the pass tail (ticks.S, PASSEND) in
-; place of an end of interrupt and an rte.
+; The distance between the references of two effects, modulo 256. It is the
+; size of a marked handler of three columns. The padding before each handler
+; puts its page read at e * LOOK_STRIDE after that of effect 0, modulo 256,
+; where the pages of effect e are.
+;
+; With a distance of 128, two effects would have their reads at the same
+; address modulo 256. If the code of such a handler is 128 bytes, it therefore
+; has two bytes after its last instruction (TICKWL). In a buffered core with
+; deferred starts, the path of the loop ends in a bra.w to the end of a pass
+; (ticks.S, PASSEND), instead of an end of interrupt and an rte.
 LOOK_CODE       equ     96+(8*YMXR_CALLBACKS)+(4*YMXR_NEST)+(12*(1-YMXR_AEOI))+(18*YMXR_PERF)+(12*(1-YMXR_PCREL))+(4*YMXR_DEFER)+((YMXR_BUFFERED&YMXR_DEFER)*(2-(6*(1-YMXR_AEOI))-(4*YMXR_CALLBACKS)))
                 .if     (LOOK_CODE&127)=0
 LOOK_PAD        equ     2

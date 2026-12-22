@@ -10,8 +10,9 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The resident bank (issue 543): each table is in the bank or in the tune,
-// and the files of tunes without a shared table are those without a bank.
+// Each table must be either in the resident bank (issue 543) or in the tune.
+// If no table of a tune is in the bank, its files must be those without a
+// bank.
 func TestBank(t *testing.T) {
 	long := func(file []byte, at int) int { return int(binary.BigEndian.Uint32(file[at:])) }
 	tune, other := tuneOf(t, "counted", 50), tuneOf(t, "mapped", 50)
@@ -32,7 +33,8 @@ func TestBank(t *testing.T) {
 		t.Errorf("the near part is at %d, %d bytes in the room, %d tables in the bank",
 			head, room, listed)
 	}
-	// each entry of the list: the table in the bank is the one in the tune
+	// for each entry of the list, the table in the bank must be the one that
+	// the tune had
 	list := head + long(host, 12)
 	for i := 0; i < listed; i++ {
 		entry, at := long(host, list+8*i), long(host, list+8*i+4)

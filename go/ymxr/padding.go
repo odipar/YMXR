@@ -7,39 +7,37 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Short is the loop length under which a loop of odd length is written
-// again rather than padded: a frame added to a loop of a few rows
-// lengthens every pass by a sixty-fourth or more (experiments.md), and
-// the rows written again keep the period the tune had, for a match a
-// column.
+// Short is the length from which a loop gets empty rows. A shorter loop is
+// repeated instead, since one more frame would make each pass of it more than
+// a sixty-fourth longer, which slows the tune down (experiments.md). Repeated
+// rows keep the tempo, and cost only one match in each packed column.
 const Short = 64
 
-// Unset is a row that sets no register, leaves every timer running and
-// leaves each voice at its sync length, so the ticks of its frame have the
-// lengths they had (SPEC.md 1.12.2, 6.3; YMXS, SPEC.md 1.6).
+// Unset is an empty row. It does not set a register or stop a timer, and it
+// keeps the sync length of each voice, so that the ticks in its frame are as
+// long as before (SPEC.md 1.12.2, 6.3; YMXS, SPEC.md 1.6).
 var Unset = ymxs.Row{}
 
-// PadToUnit is tune with rows added so that its table packs at unit,
-// each addition noted on said (SPEC.md 6, rule 6), and the frame of the
-// dump each row of the table answers to: -1 for a row that sets no
-// column, and the rows of a loop written again answer to its frames
-// again. Row for row where the tune divided as it was.
+// PadToUnit returns the tune with rows added, so that its table can be packed
+// at unit (SPEC.md 6, rule 6), with a note in the report for each addition.
+// It also returns, for each row, the row of the original tune, or -1 for an
+// empty one.
 //
-// DTX packs a column in units of k bytes, so the row count divides by k
-// and so does the repeat row (DTX R5.6, R5.11). A tune whose row count or
-// repeat row does not divide packed at unit 1 instead, and a refill at
-// unit 1 spans twice the rows of one at unit 2 and parses up to twice the
-// blocks (experiments.md). So the table is lengthened. At the repeat row,
-// rows that set no column go in until it divides, which moves the loop's
-// first row later and lengthens what plays before it. Then, where the
-// count does not divide, a loop of fewer than Short rows is written
-// again until it does, and a longer loop, or a tune that plays once, gets
-// rows that set no column at the end. A row that sets no column leaves
-// every register as it is and every timer running, so the tune plays one more
-// frame there with its effects running through it; a loop written again
-// plays as it did, since a pass plays the same rows. At most k minus one
-// rows that set no column go in each place, and a tune that already
-// divides is returned as it is.
+// DTX packs a column in units of k bytes, so the number of rows and the
+// repeat row must both be multiples of k (DTX R5.6, R5.11). If they are not,
+// the table can only be packed at unit 1, which costs more in the player: a
+// refill then has twice as many rows as at unit 2, and up to twice as many
+// blocks to read (experiments.md).
+//
+// Empty rows are therefore added in two places. The first is before the
+// repeat row, until that is a multiple of the unit. The second is the end of
+// the tune. If the loop is shorter than Short rows, it is repeated there
+// instead, until the number of rows is a multiple.
+//
+// An empty row does not set a register or stop a timer, so the tune lasts one
+// frame longer there and its effects continue. A repeated loop sounds the
+// same as before. Each place gets at most k - 1 empty rows, and a tune that
+// already fits is not changed.
 func PadToUnit(tune ymxs.Tune, unit int, said *report.Report) (ymxs.Tune, []int) {
 	rows := append([]ymxs.Row(nil), tune.Table.Rows...)
 	frames := make([]int, len(rows))
@@ -106,8 +104,7 @@ func unsetFrames(n int) []int {
 	return out
 }
 
-// noted is the note for rows that set no column, which the Java tree
-// writes word for word.
+// noted returns the note for empty rows. The Java tree has the same text.
 func noted(added, at int, beforeRepeat bool, unit int) string {
 	before := ""
 	if beforeRepeat {
@@ -117,8 +114,8 @@ func noted(added, at int, beforeRepeat bool, unit int) string {
 		report.Count(added, "unset row", "unset rows"), at, before, unit)
 }
 
-// written is the note for a loop written again, which the Java tree
-// writes word for word.
+// written returns the note for a repeated loop. The Java tree has the same
+// text.
 func written(loop, times, unit int) string {
 	how := "twice"
 	if times != 2 {

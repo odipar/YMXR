@@ -8,21 +8,22 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// park is the level a digidrum's last row leaves its register at:
-// mid-scale, so the frame write that sets the register back does not click.
+// park is the level of the last row of a digidrum: the middle of the scale,
+// so that there is no click when a frame sets the register again.
 const park = 13
 
-// sounds is the sources the slots of a dump select, built from the dump
-// alone: a SID voice is two rows, its level and 0, a sync buzzer one row,
-// its shape, and a digidrum the recording's levels and a closing row at
-// mid-scale (YMXS, SPEC.md 3.2). The converter's sources are YMXS's, so the
-// check compares two readings of one dump.
+// sounds makes the sources for the slots of a dump, from the dump alone. A
+// SID voice has two rows, its level and 0. A sync buzzer has one row, its
+// shape. A digidrum has the levels of the recording, and a last row in the
+// middle of the scale (YMXS, SPEC.md 3.2). The converter gets its sources
+// from YMXS, so the check compares two independent readings of a dump.
 type sounds struct {
 	drums [][]byte
 }
 
-// soundsOf is the song's digidrums as 4-bit levels: the high nibble of an
-// 8-bit sample, or the byte as it is where the file has 4-bit values.
+// soundsOf returns the digidrums of the song as levels of 4 bits: the high
+// four bits of an 8-bit sample, or the byte as it is if the file has values
+// of 4 bits.
 func soundsOf(song ym.Song) sounds {
 	fourBit := song.Attributes&ym.Drums4Bit != 0
 	out := sounds{drums: make([][]byte, len(song.Drums))}
@@ -39,8 +40,8 @@ func soundsOf(song ym.Song) sounds {
 	return out
 }
 
-// of is the source of a slot, and false where the slot is empty, a sinus
-// SID or a digidrum outside the dump.
+// of returns the source for a slot. It returns false if the slot is empty,
+// for a sinus SID, and for a digidrum that the dump does not have.
 func (s sounds) of(slot ym.Slot) (ymxr.Source, bool) {
 	data := slot.Data & 15
 	if slot.Kind == ymxr.Drum {
@@ -62,15 +63,16 @@ func (s sounds) drum(data int) ymxr.Source {
 	return ymxr.SourceOf(ymxr.Drum, data, rows, len(rows))
 }
 
-// same is whether a source of a tune file has the rows and the repeat row
-// of sound.
+// same reports whether a source of a tune file has the same rows and the same
+// repeat row as sound.
 func same(source *dtx.Table, sound ymxr.Source) bool {
 	return source.Columns() == 1 && source.Repeat() == sound.Repeat &&
 		bytes.Equal(source.Column(0), sound.Columns[0])
 }
 
-// kindOf is the kind of a source of a tune file, by its shape: a digidrum
-// plays once, a sync buzzer repeats one row and a SID voice two.
+// kindOf returns the kind of a source in a tune file, which follows from its
+// form: a digidrum plays once, a sync buzzer repeats one row, and a SID voice
+// two.
 func kindOf(source *dtx.Table) int {
 	if source.Repeat() == source.Rows() {
 		return ymxr.Drum
@@ -81,9 +83,9 @@ func kindOf(source *dtx.Table) int {
 	return ymxr.SID
 }
 
-// value is the value of a source of a tune file: the level of a SID voice,
-// the shape of a sync buzzer, or the first digidrum of the dump with its
-// rows, -1 where the dump has none.
+// value returns the value of a source in a tune file: the level of a SID
+// voice, the shape of a sync buzzer, or the number of the first digidrum in
+// the dump with the same rows, or -1 if there is none.
 func (s sounds) value(source *dtx.Table) int {
 	if kindOf(source) != ymxr.Drum {
 		return int(source.Column(0)[0]) &^ ymxr.Mark
@@ -96,9 +98,9 @@ func (s sounds) value(source *dtx.Table) int {
 	return -1
 }
 
-// numberOf is the number of the file's source with the rows of sound: the
-// running one where it has them, else the first, and 0 where the file has
-// none.
+// numberOf returns the number of the source in the file that has the rows of
+// sound: the running one if it has them, otherwise the first one, and 0 if
+// there is none.
 func numberOf(sources []*dtx.Table, sound ymxr.Source, running int) int {
 	if same(sources[running-1], sound) {
 		return running

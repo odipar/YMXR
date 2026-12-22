@@ -1,66 +1,73 @@
-; YMXR_sndh.S - SNDH host for the player (doc/BINARIES.md).
-; Tools append bound tunes and patch the descriptor's table and workspace
-; offsets, and with lookup support the page area's, which init passes the
-; player. Entries preserve all registers:
+; YMXR_sndh.S - the player as an SNDH file (doc/BINARIES.md). The tools append
+; the bound tunes, and write the offsets of the table of subtunes, of the
+; workspace and, with the lookup, of the page area into the descriptor. Init
+; passes that area to the player.
 ;
-;   +0   init  d0.w=subtune, numbered from 1; out of range selects 1
+; The entries, which keep every register:
+;
+;   +0   init  d0.w is the subtune, from 1. Any other number selects 1
 ;   +4   exit
-;   +8   play  one tune row
+;   +8   play  one row of the tune
 ;
-; With callbacks (YMXR_CALLBACKS=1), init also installs them where d1.l
-; and d2.l are both 'YMXR': a0, a1, a2 and a3 are addresses for Timers A,
-; B, C and D, and init writes a jmp to each address of 0 or above over the
-; rte of every handler of that timer where the bound tune runs an effect
-; on it. A negative address leaves the timer's handlers ending in rte. A
-; callback ends in rte. An init without the magic writes the rte back.
+; With callbacks (YMXR_CALLBACKS=1), init installs them if d1.l and d2.l are
+; both 'YMXR'. a0, a1, a2 and a3 are then the addresses for Timers A, B, C and
+; D. For each timer with an effect in the bound tune, init replaces the rte of
+; its handlers by a jmp to that address. A callback ends in rte. If an address
+; is negative, the handlers of that timer end in rte. An init without 'YMXR'
+; writes every rte back.
 ;
-; With the ring (YMXR_BUFFERED=1, BINARIES.md 2.12), init where d1.l and
-; d2.l are both 'YMXR' reads a4 as the ring's header, 24 bytes, the
-; host's frame length at 16 and 20 of it and G at 22, and returns in a0
-; the address of the advance, which a host calls with d0.w the most
-; frames, 0 for as many as the ring has room for: the advance appends
-; each where the ring has room and returns in d0.l the frames appended,
-; and preserves every other register. Without the magic the ring is two
-; slots in the workspace.
+; With the ring (YMXR_BUFFERED=1, BINARIES.md 2.12) and both 'YMXR', a4 is the
+; header of the ring. It has 24 bytes, with the length of a frame of the host
+; at 16 and 20, and G at 22. Init then returns the address of advance in a0. A
+; host calls advance with the highest number of frames in d0.w, or 0 for as
+; many as fit in the ring. It appends each frame for which the ring has room,
+; and returns their number in d0.l. Every other register is kept. Without
+; 'YMXR' the ring has two slots in the workspace.
 ;
-; Init saves timer vectors, control and interrupt bits, and vector $60.
-; Exit restores vector $60 and the implicit timers claimed by this tune.
-; Timers outside the tune remain available to the host. Data registers
-; read the live count rather than the reload value, so a host restores
-; reloads separately when required. The player keeps each explicit timer
-; at its claim and restores it at stop (SPEC.md 3.6), before exit
-; restores vector $60.
+; Init saves the vectors, the control and the interrupt bits of the timers,
+; and the vector at $60. Exit restores that vector and the implicit timers
+; that this tune claimed. The host can use any timer that the tune does not
+; use. A read of a data register returns the current count and not the value
+; that is loaded for the next period, so a host has to restore that value
+; itself if it needs it. The player saves an explicit timer when it claims it,
+; and restores it at stop (SPEC.md 3.6), before exit restores the vector at
+; $60.
 ;
-; Descriptor offsets from the core's first byte:
+; The descriptor, with offsets from the first byte of the core:
 ;
 ;   +12  'YMXS'
-;   +16  descriptor version, 1
-;   +18  highest supported bound version: 9, or 10 with lookup support
-;   +20  fixed workspace bytes before DTX state, YMXR_FIXED
+;   +16  the version of the descriptor, 1
+;   +18  the highest version of a bound tune: 9, or 11 with the lookup
+;   +20  the fixed bytes of the workspace, before the state of DTX: YMXR_FIXED
 ;   +22  flags, a word:
-;          bit 0  raster monitor, YMXR_PERF=1
-;          bit 1  lean ticks, YMXR_NEST=0 and YMXR_AEOI=1
-;          bit 2  program-counter source reads, YMXR_PCREL=1
-;          bit 3  deferred starts, YMXR_DEFER=1; required by effects bit 4
-;          bit 4  optional lookups, YMXR_MAP=1; required by effects bit 5
-;          bit 5  0; lazy claims, YMXR_LAZY=1, in release 0.26.0
+;          bit 0  the raster monitor, YMXR_PERF=1
+;          bit 1  the lean tick, YMXR_NEST=0 and YMXR_AEOI=1
+;          bit 2  rows read relative to the program counter, YMXR_PCREL=1
+;          bit 3  deferred starts, YMXR_DEFER=1. Bit 4 of the effects byte
+;                 needs it
+;          bit 4  the lookup, YMXR_MAP=1. Bit 5 of the effects byte needs it
+;          bit 5  0. In release 0.26.0 it was lazy claims, YMXR_LAZY=1
 ;          bit 6  callbacks, YMXR_CALLBACKS=1
 ;          bit 7  the ring, YMXR_BUFFERED=1
-;   +24  state-byte offset: bit 0 while playing, bit 1 after a tune ends
-;   +26  source-reach origin: first handler with lookup support or the
-;        ring, else 0
-;   +28  patched subtune-table offset: word count, then one long per tune
-;   +32  patched workspace offset
-;   +36  with lookup support, the patched page area's offset, or 0 where
-;        the file reserves no area; with the ring, the bytes of a slot,
-;        FRAME_MAX, a word after it
+;   +24  the offset of the state byte. Its bit 0 is set while a tune plays,
+;        and bit 1 after a tune has ended
+;   +26  the offset from which the reach of a source is measured: the first
+;        handler with the lookup or the ring, and otherwise 0
+;   +28  the offset of the table of subtunes, which the tools write: a word
+;        with their number, and a long for each
+;   +32  the offset of the workspace, which the tools write
+;   +36  with the lookup, the offset of the page area, which the tools
+;        write, or 0 if the file does not have one
+;   then with the ring, the size of a slot in bytes, FRAME_MAX, a word
 ;
-; Lean ticks require host MFP handlers without nesting and player control
-; of the vector register. Program-counter reads require sources within
-; signed-word reach of the origin at +26. Init aligns workspace to four
-; bytes; tools reserve two extra bytes for an SNDH loaded even.
+; With the lean tick, the MFP handlers of the host must not be interrupted by
+; another one, and the player sets the vector register. With reads relative to
+; the program counter, every source has to be within reach of a signed word
+; from the offset at +26. Init rounds the address of the workspace up to a
+; multiple of four. The tools reserve two bytes more, for an SNDH file that is
+; loaded at an even address.
 
-; The lookup and callback switches, read before the player is included
+; The switches that this file itself needs, before it includes the player
 ; below.
                 .if     ^^defined YMXR_MAP
                 .else
@@ -75,8 +82,8 @@ YMXR_CALLBACKS  equ     0
 YMXR_BUFFERED   equ     0
                 .endif
 
-; The bounds of a piece, for the pieces of this code before the player's:
-; each effect's claim of its timer and its put-back (doc/LINKER.md).
+; The macros for the pieces, for the code here that comes before the player:
+; for each effect the claim of its timer and its restore (doc/LINKER.md).
                 .include "player/pieces.S"
 
 sndh_core:
@@ -88,12 +95,11 @@ sndh_core:
                 dc.w    YMXR_VERSION
                 dc.w    YMXR_FIXED
                 dc.w    YMXR_PERF|(YMXR_AEOI<<1)|(YMXR_PCREL<<2)|(YMXR_DEFER<<3)|(YMXR_MAP<<4)|(YMXR_CALLBACKS<<6)|(YMXR_BUFFERED<<7)
-                                        ; flags: monitor, lean, PC-relative,
-                                        ; deferred start, optional lookup,
-                                        ; callbacks, the ring
+                                        ; the flags, in the order of their
+                                        ; bits
                 dc.w    sndh_state-sndh_core
                 dc.w    (ymxr_handlers-sndh_core)*(YMXR_MAP|YMXR_BUFFERED)
-                                        ; where the reach is measured from
+                                        ; from where the reach is measured
 sndh_table:     dc.l    0
 sndh_work:      dc.l    0
                 .if     YMXR_MAP
@@ -103,7 +109,7 @@ sndh_pages:     dc.l    0               ; the page area (BINARIES.md 3.1)
                 dc.w    FRAME_MAX       ; a slot of the ring, in bytes
                 .endif
 
-; The kept state of the timers, in timer order A, B, C, D.
+; The saved state of the timers, in the order A, B, C, D.
 SAV_VEC         equ     0               ; four vectors
 SAV_CTRL        equ     16              ; TACR, TBCR, TCDCR
 SAV_IER         equ     19              ; IERA, IERB
@@ -111,11 +117,12 @@ SAV_IMR         equ     21              ; IMRA, IMRB
 SAV_SPUR        equ     24              ; the vector at $60
 SAV_SIZE        equ     28
 
-; A timer restored where d2 has its bit: its vector, its bits of its
-; control register (keep is the other timer's), and its enable and mask
-; bits as they were kept. slot is its byte's place in the kept control
-; bytes, and ier the enable register, IERA or IERB, with the kept byte at
-; kept: the mask register and its kept byte are 12 and 2 on.
+; PUTBACK: restores timer \i, if its bit in d2 is set: its vector, its bits in
+; the control register, and its enable and mask bits. \keep has the bits of
+; the other timer in the control register, \slot is the index in the saved
+; control bytes, and \ier is the enable register, IERA or IERB, whose saved
+; byte is at \kept. The mask register is 12 bytes after \ier, and its saved
+; byte 2 after \kept.
                 .macro  PUTBACK i,vector,ctrl,keep,slot,ier,bit,kept
                 btst    #\i,d2
                 beq.s   .no\~
@@ -136,11 +143,12 @@ SAV_SIZE        equ     28
 .no\~:
                 .endm
 
-; 'YMXR', the magic init reads in d1.l and d2.l before it reads callbacks.
+; 'YMXR'. Init only reads the callbacks if d1.l and d2.l have this value.
 MAGIC_YMXR      equ     $594D5852
 
-; The callback of the bound tune's effect i, where the tune runs it: the
-; address in the register at slot bytes into init's saved registers.
+; JUMP: stores the callback for effect \i, if the bound tune uses it. The
+; address is that of the register at offset \slot in the registers that init
+; saved.
                 .macro  JUMP    i,slot
                 btst    #\i,d6
                 beq.s   .no\~
@@ -148,7 +156,7 @@ MAGIC_YMXR      equ     $594D5852
 .no\~:
                 .endm
 
-; The bound tune's effect i runs the timer with bit t in the claims.
+; CLAIMS: sets the bit of timer \t, if the bound tune uses effect \i.
                 .macro  CLAIMS  i,t
                 btst    #\i,d6
                 beq.s   .no\~
@@ -156,10 +164,10 @@ MAGIC_YMXR      equ     $594D5852
 .no\~:
                 .endm
 
-; Exit, play and the state come first, init and stop last: each effect's
-; claim and put-back are pieces of init and stop a link leaves out, and
-; the entries' branches and the state's offset in the descriptor refer
-; across none of them (doc/LINKER.md).
+; Exit, play and the state come first, and init and stop last. The claim and
+; the restore of each effect are pieces of init and stop that a link can leave
+; out. In this order, the branches of the entries and the offset of the state
+; in the descriptor do not have to cross such a piece (doc/LINKER.md).
 
 ; ------------------------------------------------------------------ exit
 
@@ -172,8 +180,9 @@ sndh_exit:
 .done:          movem.l (sp)+,d0-d7/a0-a6
                 rts
 
-; a1 the workspace: the patched offset from the core, rounded up to a
-; long. d0 clobbered.
+; sndh_workspace: returns the address of the workspace in a1. That is the core
+; plus the offset that the tools have written, rounded up to a long. d0 is
+; clobbered.
 sndh_workspace:
                 lea     sndh_core(pc),a1
                 adda.l  sndh_work(pc),a1
@@ -185,13 +194,13 @@ sndh_workspace:
 
 ; ------------------------------------------------------------------ play
 
-; A host that calls play from its Timer C handler in software
-; end-of-interrupt mode leaves Timer C's in-service bit set until that
-; handler ends, and the MFP serves Timer D, which ranks below Timer C,
-; once the bit is clear. Play clears the bit first, so that Timer D ticks
-; through the row; $DF clears bit 5 of ISRB, and a 1 written to an
-; in-service bit leaves it as it is. A host that clears the bit after
-; play writes a bit already clear.
+; A host can call play from its handler of Timer C. In software end of
+; interrupt mode, the in-service bit of Timer C then stays set until that
+; handler ends. Timer D has a lower priority, so it would have to wait until
+; then. Play therefore clears the bit first, and Timer D also ticks during the
+; row. $DF clears bit 5 of ISRB. A 1 that is written to an in-service bit does
+; not change it. If the host clears the bit again after play, that has no
+; effect.
 sndh_play:
                 movem.l d0-d7/a0-a6,-(sp)
                 lea     sndh_state(pc),a6
@@ -208,16 +217,17 @@ sndh_play:
                 rts
 
                 .if     YMXR_BUFFERED
-; The advance, from the host's main loop: d0.w the most frames, 0 for as
-; many as the ring has room for, each appended to the ring where it has
-; room, while the tune plays; d0.l the frames appended. Every other
-; register is preserved. A host's loop calls the advance at every pass,
-; and the ring is full at nearly every pass, so the test of the ring comes
-; before the save of the registers the advance writes: a tick waits for
-; the instruction it lands in to finish, and the test saves two registers
-; and runs instructions of 16 cycles at most, where the save of fourteen
-; is 120 cycles and their restore 124. Busy is -1 from the test on, as in
-; the advance (BINARIES.md 2.12).
+; sndh_advance: advance, for the main loop of the host. d0.w is the highest
+; number of frames, or 0 for as many as fit. While the tune plays, it appends
+; each frame for which the ring has room, and returns their number in d0.l.
+; Every other register is kept.
+;
+; A host calls this in every pass of its loop, and in nearly every pass the
+; ring is full. The test for that therefore comes before the registers are
+; saved. A tick has to wait for the end of the current instruction. The test
+; only saves two registers, and its instructions are at most 16 cycles, but
+; saving fourteen registers is 120 cycles and restoring them 124. Busy is -1
+; from this test on, as in advance itself (BINARIES.md 2.12).
 sndh_advance:
                 move.l  a0,-(sp)
                 move.l  d1,-(sp)
@@ -256,8 +266,8 @@ sndh_advance:
                 rts
                 .endif
 
-; Exception 24, for as long as a tune plays: the acknowledge found no
-; vector, and the tick it belonged to is one the player already cancelled.
+; Exception 24, while a tune plays. The MFP did not have a vector at the
+; acknowledge, because the player had already dropped the tick.
 sndh_spurious:  rte
 
 sndh_state:     dc.b    0
@@ -275,16 +285,16 @@ sndh_init:
                 beq.s   .fresh
                 bsr     sndh_stop               ; an init without an exit
 .fresh:
-; The vector at $60, the 68000's spurious interrupt, before the player's
-; init claims a timer. The MFP raises an interrupt and the 68000
-; acknowledges it an instruction or more later, and a write of the
-; player's that clears the pending bit or the enable bit inside that
-; window leaves the MFP with no vector to place on the bus: the 68000
-; runs exception 24 rather than the timer's handler. The handler above
-; returns from it, since the tick it would have run is the one the write
-; cancelled. Raising the interrupt level around the write is no
-; substitute: an acknowledge the 68000 has begun runs to its end at any
-; level. The host's vector is back at exit.
+; Installs a handler for the vector at $60, the spurious interrupt of the
+; 68000, before the player claims a timer.
+;
+; The 68000 acknowledges an interrupt one or more instructions after the MFP
+; requests it. If the player clears the pending or the enable bit in between,
+; the MFP does not have a vector to put on the bus. The 68000 then runs
+; exception 24 instead of the handler of the timer. The handler above only
+; returns, because the tick was the one that the player dropped. A higher
+; interrupt level around the write would not help, since an acknowledge that
+; has begun is always completed. Exit restores the vector of the host.
                 move.w  sr,-(sp)
                 ori.w   #$0700,sr
                 lea     sndh_saved(pc),a5
@@ -304,7 +314,7 @@ sndh_init:
                 move.l  a1,$60.w
                 move.w  (sp)+,sr
 
-; The subtune's bound tune, and the workspace.
+; The bound tune of the subtune, and the workspace.
                 lea     sndh_core(pc),a0
                 movea.l a0,a1
                 adda.l  sndh_table(pc),a1
@@ -319,12 +329,12 @@ sndh_init:
                 moveq   #0,d6
                 move.b  TF_EFFECTS(a0),d6       ; kept through the call
 
-; The callbacks, a long an effect (tables.S, ymxr_jumps), which the
-; player's init writes over the end of each handler: where d1.l and d2.l
-; were both MAGIC_YMXR at the call, a0 to a3 were the addresses for Timers
-; A to D, and each effect the bound tune runs has its timer's address.
-; Every other entry is -1, an rte, so an init without the magic writes
-; the rte back where an earlier one wrote a jmp.
+; The callbacks, a long for each effect (tables.S, ymxr_jumps), which the init
+; of the player writes at the end of each handler. If d1.l and d2.l were both
+; MAGIC_YMXR, a0 to a3 were the addresses for Timers A to D, and each effect
+; of the bound tune gets that of its timer. Every other entry is -1, for an
+; rte. An init without 'YMXR' therefore also writes the rte back over an
+; earlier jmp.
                 .if     YMXR_CALLBACKS
                 PIECE   effects_11
                 .if     YMXR_BUFFERED
@@ -358,8 +368,8 @@ sndh_init:
 .area:
                 .endif
                 .if     YMXR_BUFFERED
-; The ring's header: a4 where d1.l and d2.l were both MAGIC_YMXR at the
-; call, and otherwise 0, the ring of two slots in the workspace.
+; The header of the ring. It is a4, if d1.l and d2.l were both MAGIC_YMXR.
+; Otherwise it is 0, for the ring of two slots in the workspace.
                 suba.l  a3,a3
                 cmpi.l  #MAGIC_YMXR,4(sp)       ; d1
                 bne.s   .ring
@@ -375,9 +385,9 @@ sndh_init:
                 move.l  SAV_SPUR(a5),$60.w      ; back
                 bra.w   .done
 
-; The implicit timers the player claimed: effects 0 to 3 run Timers A, D,
-; B, C. The player restores each explicit timer itself (SPEC.md 4.7), and
-; the test that leaves them out is a piece of the claims block.
+; The implicit timers that the player has claimed. Effects 0 to 3 use Timers
+; A, D, B and C. The player restores each explicit timer itself (SPEC.md 4.7).
+; The instructions that leave these out are a piece of the claims block.
 .playing:
                 PIECE   claims_8
                 bsr     sndh_workspace
@@ -413,8 +423,8 @@ sndh_init:
 
 ; ------------------------------------------------------------------ stop
 
-; a6 the state byte: the player stopped, the claimed timers put back as
-; they were kept.
+; sndh_stop: stops the player, and restores the timers that it had claimed. a6
+; is the state byte.
 sndh_stop:
                 clr.b   (a6)
                 bsr     sndh_workspace

@@ -11,20 +11,18 @@ import org.dtx.Packer;
 import org.dtx.Table;
 
 /**
- * The rings of a set's tables, chosen for the set (tools.md 4.7). A set's
- * subtunes share one workspace, sized for the largest state block among
- * them (BINARIES.md 3.1), so the workspace grows with the largest alone: a
- * tune whose state block stays within it packs through the ring of the
- * fewest table bytes there.
+ * Chooses the rings for the tables of a set (tools.md 4.7). The subtunes of a
+ * set share one workspace, which is as large as the largest state block needs
+ * (BINARIES.md 3.1). A tune with a smaller one can therefore use a larger
+ * ring, up to that size, without making the workspace larger.
  *
- * <p>Each tune's table is packed without copies through each ring the writer
- * chooses among, as one tune's is (tools.md 4.2). For each state block B one
- * of those packings needs, each tune packs through the ring whose table is
- * the fewest bytes among those whose state block is B or less, the smaller
- * ring of two of the same bytes, and the set keeps the B whose tables and B
- * come to the least, the smaller B of two that come to the same. Under
- * {@code -copies} each tune then packs with copies through its ring where
- * they pay.
+ * <p>Each table is first packed without copies through all rings, as for a
+ * single tune (tools.md 4.2). Then each size of state block that was found is
+ * tried as the limit. Each tune uses the ring with the smallest table within
+ * the limit, and the result is the size of all tables plus the limit. The set
+ * uses the limit with the smallest result. With {@code -copies}, each tune is
+ * then packed again with copies through its ring, and that is used if it is
+ * smaller.
  */
 final class SetRings {
 
@@ -32,11 +30,10 @@ final class SetRings {
     }
 
     /**
-     * Each tune's ring for the set, in the order of {@code options}: an
-     * option of a tune maps a ring to the table's bytes and the state
-     * block its reader needs, through that ring.
+     * The ring for each tune. The options of a tune have, for each ring, the
+     * size of the table and of the state block for its reader.
      *
-     * @throws IllegalArgumentException where a tune has no option
+     * @throws IllegalArgumentException if a tune does not have options
      */
     static int[] choose(List<SortedMap<Integer, int[]>> options) {
         TreeSet<Integer> budgets = new TreeSet<>();
@@ -58,7 +55,8 @@ final class SetRings {
             for (int i = 0; i < options.size() && fits; i++) {
                 int ring = -1;
                 int bytes = Integer.MAX_VALUE;
-                // in ring order, so of two of the same bytes the smaller ring
+                // from small to large, so of two equal tables the smaller
+                // ring is used
                 for (Map.Entry<Integer, int[]> one : options.get(i).entrySet()) {
                     if (one.getValue()[1] <= budget && one.getValue()[0] < bytes) {
                         ring = one.getKey();
@@ -78,12 +76,13 @@ final class SetRings {
     }
 
     /**
-     * The set's tunes with each table packed through the ring chosen for
-     * the set among the plain packings each was written with, and with
-     * every packer through it where there are several.
+     * The tunes of a set, each packed through the ring that is chosen for the
+     * set. The choice is among the tables without copies that each tune has
+     * from the first packing. If there are several packers, the tune is
+     * packed with all of them through that ring.
      *
-     * @throws IllegalArgumentException where a tune was written through a
-     *     ring named, and so has no plain packings to choose among
+     * @throws IllegalArgumentException if a tune was packed through one
+     *     selected ring, and so does not have these tables
      */
     static List<Tune.Written> forSet(List<Tune.Written> tunes, List<Packer> packers,
                                      Report report) {
@@ -132,14 +131,12 @@ final class SetRings {
     }
 
     /**
-     * The tune files of a set, read back and each table packed again:
-     * through the rings chosen for the set where {@code ring} is
-     * {@link Tune#CHOOSE}, and otherwise each through the multiple of the
-     * period nearest {@code ring} within its reach, with every packer. A
-     * table packs again at the unit and period multiple its payload records.
-     *
-     * @throws IllegalArgumentException where a file is not a tune file of
-     *     this version, with the reader's line (writing.md 7)
+     * Reads the tune files of a set and packs each table again. If
+     * {@code ring} is {@link Tune#CHOOSE}, the rings are chosen for the set.
+     * Otherwise each tune uses the nearest multiple of its period that the
+     * player can reach. The unit and the period multiple stay those of the
+     * file. A file that cannot be read is an error, with the message of the
+     * reader (writing.md 7).
      */
     static List<Tune.Written> ofFiles(List<byte[]> files, List<Packer> packers, int ring,
                                       Report report) {
@@ -185,7 +182,7 @@ final class SetRings {
                 plain = Tune.candidates(column, table.rows(), table.repeat(), unit, multiple,
                         Tune.rings(tableLive, column.length, unit, multiple,
                                 Tune.variant(packers)), first, report);
-                // the table through the set's ring is put in its place below
+                // any of the tables will do here, since it is replaced below
                 packed = plain.values().iterator().next().table();
             } else {
                 Tune.Variant variant = Tune.variant(packers);
@@ -203,8 +200,8 @@ final class SetRings {
         return ring == Tune.CHOOSE ? forSet(tunes, packers, report) : tunes;
     }
 
-    /** The set's heading in the report: its tunes, their tables' bytes and
-     *  the largest state block among them (tools.md 4.7). */
+    /** Writes the heading of the report for a set: the number of tunes, the
+     *  size of their tables, and the largest state block (tools.md 4.7). */
     static void say(Report report, List<Tune.Written> set) {
         long tables = 0;
         int state = 0;

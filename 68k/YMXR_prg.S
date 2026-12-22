@@ -1,93 +1,106 @@
-; YMXR_prg.S - the program stub: a block a tool puts in front of an SNDH
-; file to make a TOS program (doc/BINARIES.md). Position-independent; the
-; SNDH file begins after the stub's last byte, and the tool patches the
-; descriptor:
+; YMXR_prg.S - the program stub. A tool puts this in front of an SNDH file to
+; make a TOS program (doc/BINARIES.md). It runs at any address, and the SNDH
+; file begins after its last byte.
+;
+; The tool fills in this descriptor:
 ;
 ;   +4   'YMXT'
-;   +8   the descriptor's version, 6, and 5 for a mixed-rate file
-;   +10  the subtunes, a word
-;   +12  flags, a word: bit 0 is zero; bit 1 plays from the VBL alone,
-;        and the program ends with a message on another display than
-;        colour at 50 Hz; bit 2 plays from the VBL on a colour display at
-;        50 Hz; with both clear, or bit 2 on another display, the program
-;        plays from the frame timer at the rate; bit 4 selects that
-;        timer, which the effects of the set leave free: clear Timer C,
-;        set Timer D; bit 5, with bit 1, paints the bands of each play
-;        call from the HBL (below); bit 6 prints the details of each
-;        subtune (below)
-;   +14  the rate, a word, rows a second
-;   +16  the rows to play, a long, 0 to play on until a key stops it
-;   +20  the core's offset from the SNDH file's first byte, a long
-;   +24  the prescaler, a word: TCDCR's nibble, 1 to 7
-;   +26  the timer's count, a word: 1 to 255, or 0 for the 256 the MFP
-;        counts
-;   +28  the timer's rate, a word: the ticks a row is counted against
-;   +30  the ring's bytes, a long, where bit 3 of the flags is set
-;   +34  the frame's length from the frame timer in MFP cycles, a long,
-;        where bit 3 of the flags is set
+;   +8   the version of the descriptor: 6, or 5 for a file with mixed rates
+;   +10  the number of subtunes, a word
+;   +12  flags, a word:
+;          bit 0  0
+;          bit 1  play only from the VBL. On a display that is not colour at
+;                 50 Hz, the program ends with a message
+;          bit 2  play from the VBL on a colour display at 50 Hz
+;          If both are clear, or with bit 2 on another display, the program
+;          plays from the frame timer at the rate below
+;          bit 3  the core is buffered (see below)
+;          bit 4  the frame timer, which no effect of the set uses: clear for
+;                 Timer C, set for Timer D
+;          bit 5  with bit 1: paint bands for each call of play, from the HBL
+;                 (see below)
+;          bit 6  print the details of each subtune (see below)
+;   +14  the rate, a word: rows a second
+;   +16  the number of rows to play, a long, or 0 to play until a key
+;   +20  the offset of the core from the first byte of the SNDH file, a long
+;   +24  the prescaler, a word: 1 to 7, as in TCDCR
+;   +26  the count of the timer, a word: 1 to 255, or 0 for 256, as the MFP
+;        has it
+;   +28  the rate of the timer, a word: the number of ticks in a second
+;   +30  with bit 3, the size of the ring in bytes, a long
+;   +34  with bit 3, the length of a frame of the frame timer in MFP cycles,
+;        a long
 ;
-; With bit 3 of the flags set, the SNDH file's core is buffered
-; (BINARIES.md 2.12): the ring of the bytes at +30 is the program's BSS,
-; which the tool sizes to the ring and two bytes more, so the ring begins
-; on an even address, and the program's data is a word a subtune, its G
-; (BINARIES.md 4.11). Before each init the program writes into the ring's
-; header the frame's length of the clock it plays from, the PAL VBL's
-; 49,100.24 MFP cycles or the length at +34, and the subtune's G; it
-; passes the header to init with the magic and calls the advance init
-; returns, which fills the ring before the first tick, and its key loop
-; calls the advance again to keep the ring ahead of play.
+; What the program does: it saves the state of the machine under Supexec,
+; which is the VBL vector, the vectors of the four timers, and the enable,
+; mask and control registers. It switches off every interrupt of the MFP and
+; stops every timer. Then it calls the init of the core, and plays the rows
+; from the VBL or the frame timer. SPACE or ESC ends the program, and so does
+; the end of the number of rows at +16. It then restores the state. Timer C
+; gets the count 192, that of the 200 Hz of the system, because a read of that
+; register returns the current count and not the value it starts from.
 ;
-; The machine is claimed under Supexec: the VBL vector, the four
-; timers' vectors and the enable, mask and control registers kept, every
-; MFP interrupt off and every timer stopped, the core's init called, the
-; rows played from the VBL or the frame timer, and the state put back once
-; SPACE or ESC has stopped the program, or the rows patched in have played. A
-; tune that plays its last row stops no program: it goes quiet and the
-; keys are. 1 to 9 pick a subtune, and in a set the row after the banner
-; lists the keys, each row under forty columns. Timer C's
-; count is written back as the 192 of the system's 200 Hz, since the
-; register reads as the live count and writes as the reload. The SNDH
-; file's address is printed first, so that a trace can be read against
-; the core's addresses (the rig, 68k/test/emu/test_ymxr.py, -hatari).
+; The end of a tune does not end the program. In a set the next subtune
+; begins. A single tune goes quiet, and the program waits for a key. A number
+; selects a subtune, and in a set the row after the banner lists the keys.
+; Each row has fewer than forty columns. The address of the SNDH file is
+; printed first, so that a trace can be compared with the addresses of the
+; core (the rig, 68k/test/emu/test_ymxr.py, -hatari).
 ;
-; The keyboard's interrupt is off with the MFP's others, so a byte the
-; IKBD sends waits in its ACIA. The key loop calls TOS's routine for it,
-; ikbdsys of Kbdvbase, outside an interrupt, so a tick comes at its time.
-; TOS then reads each byte: a key released, which ends its repeat or its
-; Shift, and a report of the mouse or a joystick. The loop reads the keys
-; pressed from the BIOS, one a pass until its buffer is empty.
+; The keyboard: its interrupt is off, like the others of the MFP, so a byte
+; from the IKBD waits in its ACIA. The main loop calls the routine of TOS for
+; it, ikbdsys in Kbdvbase, outside an interrupt, so that it does not delay a
+; tick. TOS then reads every byte. These are also the release of a key, which
+; ends its repeat or Shift, and the reports of the mouse or a joystick. The
+; main loop reads the pressed keys from the BIOS, one in each pass, until its
+; buffer is empty.
 ;
-; The mouse is turned off at the chip while the program runs and set back
-; to reporting where it moves before the machine is handed back. TOS reads
-; what the chip has already sent between the two.
+; The mouse is switched off in the keyboard chip while the program runs. At
+; the end it is set to report its movements again. Before that, TOS reads the
+; bytes that the chip has already sent.
 ;
-; With bit 5 of the flags set, the HBL plays the frame: the VBL aims the HBL vector at hbl
-; and lowers the mask of the code it returns to to 1. At the first line
-; where the video address counter moves, hbl paints the background red,
-; plays the frame at the VBL's level and paints it yellow for 2V lines, V
-; the bar column of the frame's row (SPEC.md 1.13), 0 where the subtune
-; has none; the last of those lines puts back the
-; background, the HBL vector the program found and the mask 3. On a
-; buffered core the key loop runs the advance one frame at a time and
-; writes each frame's V first, at a byte after the ring for each 32 bytes
-; of it, which the slot's offset selects.
+; With bit 3, the core of the SNDH file is buffered (BINARIES.md 2.12). The
+; ring is in the BSS of the program. The tool makes that two bytes larger than
+; the ring, so that the ring can begin at an even address. The data of the
+; program has a word for each subtune, its G (BINARIES.md 4.11). Before each
+; init, the program writes into the header of the ring the length of a frame
+; of its clock and the G of the subtune. That length is the 49,100.24 MFP
+; cycles of a PAL VBL, or the length at +34. It passes the header to init with
+; 'YMXR', and init returns the address of advance. The program calls that
+; before the first tick to fill the ring, and again in its main loop to keep
+; the ring ahead of play.
 ;
-; With bit 6 of the flags set, the program's data ends with the details of
-; each subtune (BINARIES.md 4.13): from the first even address after the Gs a
-; long a subtune, the offset of its text from the first long, and the texts,
-; a line feed between two paragraphs and a zero byte after the last. A
-; paragraph may begin with a label, between two bytes of 1, and its rows
-; after the first are indented by the label's columns. A label and the keys
-; of the pages are in colour 1, red, and the playing line is in colour 2,
-; green. The palette is the program's while it runs (dark), and the text is
-; white on black. The program wraps a text at the words. Where every text of
-; the set fits the rows under the playing line, it is written there. Where
-; one is longer, a text is on the pages, screens in the memory after the BSS:
-; DOWN shows the first page and each page after it, UP the page before, and
-; before the first the list. A subtune selected has its pages written between
-; the exit of the one before and its init, so a page is shown by the video
-; base's two bytes while the tune plays. Every row is placed by the cursor's
-; address and ends before the last column, so a screen keeps its rows.
+; With bit 5, the HBL plays the frame. The VBL aims the HBL vector at hbl, and
+; lowers the interrupt mask of the code to which it returns to 1. At the first
+; line where the counter of the video address changes, hbl makes the
+; background red and plays the frame at the level of the VBL. Then it makes
+; the background yellow for 2V lines, where V is the bar column of the row of
+; that frame (SPEC.md 1.13), or 0 if the subtune does not have one. The last
+; of these lines restores the background, the HBL vector that the program
+; found, and mask 3. With a buffered core, the main loop calls advance for one
+; frame at a time, and first writes the V of that frame after the ring. There
+; is a byte there for each 32 bytes of the ring, and the offset of the slot
+; selects it.
+;
+; With bit 6, the data of the program ends with the details of each subtune
+; (BINARIES.md 4.13). They begin at the first even address after the Gs: a
+; long for each subtune, which is the offset of its text from the first long,
+; and then the texts. A text has a line feed between two paragraphs, and a
+; zero byte at the end. A paragraph can begin with a label, between two bytes
+; of 1. Its other rows are then indented by the width of the label. A label
+; and the keys of the pages are in colour 1, red, and the playing line is in
+; colour 2, green. Other text is white on black. The program sets a
+; separate palette while it runs (dark).
+;
+; It wraps a text between words. If every text of the set fits in the rows
+; under the playing line, it is written there. If one is longer, the texts are
+; on pages. These are screens in the memory after the BSS. DOWN shows the
+; first page and then the next ones, and UP goes back, and from the first page
+; to the list. When a subtune is selected, its pages are written after the
+; exit of the previous subtune and before its init. While the tune plays, a
+; page is then shown by writing the two bytes of the video base. Every row
+; begins with the address of the cursor and ends before the last column, so a
+; screen never scrolls.
 
 GEMDOS          equ     1
 BIOS            equ     13
@@ -102,8 +115,8 @@ conterm         equ     $484                    ; bit 0 the key click
 Getrez          equ     4
 v_bas_ad        equ     $44E                    ; the screen TOS writes
 VIDEO           equ     $FFFF8201               ; the screen shown: bits 16 to
-                                                ; 23 of its address, and at 2
-                                                ; its bits 8 to 15
+                                                ; 23 of its address. Two bytes
+                                                ; further, bits 8 to 15
 Cconws          equ     9
 Crawcin         equ     7
 Pterm0          equ     0
@@ -111,8 +124,9 @@ Supexec         equ     38
 P_DBASE         equ     16                      ; the basepage's data address
 P_BBASE         equ     24                      ; the basepage's BSS address
 P_BLEN          equ     28                      ; and its bytes
-; A PAL VBL in MFP cycles: 2,457,600 times the 160,256 CPU cycles of a
-; frame over the CPU's 8,021,247 a second, 49,100 and 15,729/65,536.
+; A PAL VBL in MFP cycles: the 160,256 CPU cycles of a frame, times 2,457,600
+; and divided by the 8,021,247 CPU cycles of a second. That is 49,100 and
+; 15,729/65,536.
 PAL_VBL         equ     49100
 PAL_VBLF        equ     15729
 VBL             equ     $70
@@ -136,47 +150,45 @@ RIGHT           equ     $4D
 UP              equ     $48
 DOWN            equ     $50
 
-; The bytes a line is built in, wide enough for the longest line either
-; kind makes: a name of LIST_WIDE and the six columns before it, or a
-; name of eighty columns, the row before it and the bytes that place and
-; colour the two.
+; The size of the buffer in which a line is made. The longest line is either a
+; name of LIST_WIDE with six columns before it, or a name of eighty columns,
+; the row before it, and the bytes for the position and the colour of the two.
 LINE_WIDE       equ     128
 
-; The name a line of the list writes, at most. The list writes a name
-; whole, so this is the guard on the buffer and not a width the screen
-; fixes.
+; The longest name in a line of the list. The list writes complete names, so
+; this protects the buffer. It is not a width of the screen.
 LIST_WIDE       equ     96
 
-; The rows of the screen, twenty-five in every resolution.
+; The number of rows of the screen. It is twenty-five in every resolution.
 SCREEN_ROWS     equ     25
 
-; The rows the list of subtunes may use: the banner, the header, the
-; playing line and the name under it account for the rest. A set of
-; more than this is in two columns or more, so no part of it scrolls away.
+; The number of rows for the list of subtunes. The others are for the banner,
+; the header, the playing line and the name under it. A larger set gets two
+; columns or more, so that every entry stays on the screen.
 LIST_ROWS       equ     18
 
-; The row the list begins at, after the banner and the header, and the row
-; of the playing line in a set of one, after the banner.
+; The first row of the list, after the banner and the header, and the row of
+; the playing line for a single tune, after the banner.
 LIST_AT         equ     3
 ALONE_AT        equ     1
 
-; A page: its bytes, a multiple of the 256 the video base counts in; the
-; first row of its text, after the playing line and the name; the row of
-; its keys; and the row its text ends before.
+; A page: its size in bytes, a multiple of 256 because that is the unit of the
+; video base; the first row of its text, after the playing line and the name;
+; the row of its keys; and the row before which its text ends.
 PAGE            equ     32000
 PAGE_AT         equ     3
 KEYS_AT         equ     SCREEN_ROWS-1
 PAGE_END        equ     KEYS_AT-1
 
-; The byte before and after a label of the details.
+; The byte before and after a label in the details.
 LABEL           equ     1
 
-; The bytes under the stack the program begins with that the pages leave
-; to it.
+; The number of bytes under the initial stack pointer that the pages leave
+; free for the stack.
 STACK           equ     4096
 
-; The columns the row under the playing line leaves its name: the screen's,
-; less the two spaces before it and the column an auto-wrap would use.
+; The columns of a row that the name under the playing line cannot use: the
+; two spaces before it, and the last column, which would make the cursor wrap.
 SAYING_LESS     equ     3
 
 stub:           bra.w   main
@@ -265,8 +277,8 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 move.w  #Cconws,-(sp)
                 trap    #GEMDOS
                 addq.l  #6,sp
-; A program that plays from the VBL alone ends on a display of another
-; rate than its rows': it prints the display it needs and waits for a key.
+; A program that only plays from the VBL needs a display with the rate of its
+; rows. On another one, it prints what it needs, waits for a key and ends.
                 btst    #1,flags+1(pc)
                 beq.s   .shows
                 pea     clock(pc)               ; the shifter is read in
@@ -284,12 +296,14 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 addq.l  #2,sp
                 bra.w   .out
 .shows:
-; The set: its number and the name the SNDH file's '!#SN' tag names it by
-; (BINARIES.md 3), a subtune an entry. A set of one has no list, since the
-; banner names the tune already. A column has LIST_ROWS entries at most,
-; so a longer set is in as many columns as it needs and every entry
-; is on the screen; a column is the screen's width divided by their
-; number, and the entries run down one column before the next.
+; Prints the list of the set: for each subtune its number, and its name from
+; the '!#SN' tag of the SNDH file (BINARIES.md 3). A single tune does not have
+; a list, because the banner has its name.
+;
+; A column has at most LIST_ROWS entries, so a longer set gets as many columns
+; as it needs, and every entry is on the screen. The width of a column is that
+; of the screen divided by their number. The entries go down one column, and
+; then continue in the next.
                 move.w  subtunes(pc),d0
                 cmp.w   #1,d0
                 bls.w   .alone
@@ -328,8 +342,8 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
 .past:          addq.w  #1,d3
                 cmp.w   d7,d3
                 bcs.s   .col
-; the spaces a last column leaves off the end, so a row that fills the
-; screen does not move the cursor down a row of its accord
+; Removes the spaces at the end of the last column, because a row that fills
+; the screen would move the cursor to the next one.
 .trim:          lea     line(pc),a0
                 cmpa.l  a0,a1
                 bls.s   .ends
@@ -364,10 +378,10 @@ main:           movea.l 4(sp),a0                ; the basepage's data, G a
                 clr.w   -(sp)
                 trap    #GEMDOS
 
-; Under Supexec: the palette kept and the screen's colours written, black
-; under INK, INK_LABEL and INK_PLAYS. Text is colour 3 in medium resolution
-; and 15 in low. In high resolution bit 0 of the first word selects the
-; background, and a 0 is white text on black.
+; dark: saves the palette, and sets the colours of the screen: black, INK,
+; INK_LABEL and INK_PLAYS. Runs under Supexec. Text is colour 3 in medium
+; resolution and 15 in low. In high resolution, bit 0 of the first word
+; selects the background, and 0 is white text on black.
 dark:           lea     COLOUR.w,a0
                 lea     palette(pc),a1
                 bsr.s   sixteen
@@ -376,7 +390,7 @@ dark:           lea     COLOUR.w,a0
                 move.w  #INK,COLOUR+30.w
                 rts
 
-; Under Supexec: the palette kept written back.
+; light: restores the palette. Runs under Supexec.
 light:          lea     palette(pc),a0
                 lea     COLOUR.w,a1
 sixteen:        moveq   #7,d0
@@ -384,13 +398,15 @@ sixteen:        moveq   #7,d0
                 dbra    d0,.two
                 rts
 
-; Where the details are written (BINARIES.md 4.13): the row after the name
-; of what plays, with an empty row between the two where three rows or more
-; are left after it. Where a text of the set is longer than the rows from
-; there on, the texts are on pages: as many as the memory from pages_at to
-; the stack has room for, on the ST's three resolutions. Where it has none,
-; a text under the list ends with three points. A set of one begins on its
-; first page. Every register is clobbered.
+; arranged: decides where the details are written (BINARIES.md 4.13). Every
+; register is clobbered.
+;
+; Normally they begin on the row after the name of the playing subtune, with
+; an empty row between them if three rows or more are left after it. If a text
+; of the set does not fit there, the texts are on pages. That needs one of the
+; three resolutions of the ST. There are as many pages as fit in the memory
+; from pages_at to the stack. If not even one fits, a text under the list ends
+; with three points. A single tune begins on its first page.
 arranged:       move.w  said_row(pc),d6
                 addq.w  #2,d6
                 cmp.w   #SCREEN_ROWS-4,d6
@@ -440,9 +456,9 @@ arranged:       move.w  said_row(pc),d6
                 addq.l  #6,sp
 .out:           rts
 
-; Under Supexec: the machine's state kept, every MFP interrupt and timer
-; stopped, the first subtune started, the keys read until the tune is
-; over, the state put back.
+; play: the main program, under Supexec. It saves the state of the machine,
+; stops every interrupt and timer of the MFP, and starts the first subtune. It
+; reads the keys until the program has to end, and then restores the state.
 play:
                 move.w  sr,-(sp)
                 move.w  #$2700,sr
@@ -511,8 +527,8 @@ play:
                 moveq   #0,d0
 .typed:         bsr     typed
                 bra.w   .read
-; UP and DOWN turn the pages where the program has them, and are LEFT and
-; RIGHT where it has none.
+; If the program has pages, UP and DOWN go to another one. Otherwise they do
+; the same as LEFT and RIGHT.
 .up:            move.w  room(pc),d0
                 beq.s   .back
                 move.w  page(pc),d0
@@ -524,8 +540,9 @@ play:
                 addq.w  #1,d0
 .turn:          bsr     turned
                 bra.s   .read
-; The arrows walk the set and wrap at each end, so a set of any size is
-; reached by them where the nine keys run out.
+; The arrows go to the previous and the next subtune, and from one end of the
+; set to the other. They also reach the subtunes for which one digit is not
+; enough.
 .back:          move.w  playing(pc),d0
                 subq.w  #1,d0
                 bne.s   .pick
@@ -559,7 +576,8 @@ play:
 .stop:          move.w  #$2700,sr
                 lea     sndh(pc),a0
                 jsr     4(a0)                   ; exit
-; TOS reads what the chip has already sent before the mouse wakes.
+; TOS reads the bytes that the chip has already sent, before the mouse is
+; switched on.
 .drain:         btst    #0,$FFFFFC00.w
                 beq.s   .drained
                 bsr     heard
@@ -596,12 +614,15 @@ play:
 
 ; ---------------------------------------------------------- the subtunes
 
-; a0 the SNDH file's '!#SN' tag, or 0 where the file has none. d0 is
-; clobbered. The tag block is read a tag at a time from the first, at 16
-; (BINARIES.md 3.2): FRMS is a long a subtune and TIME a word, and every
-; other tag, and a pad, ends at its zero byte, so the letters of a tag
-; inside a title are text. The tags this reads are at even addresses.
-; HDNS ends the block, and the core's first byte ends the search.
+; names: returns the address of the '!#SN' tag of the SNDH file in a0, or 0 if
+; it does not have one. d0 is clobbered.
+;
+; It reads the tag block one tag at a time, from the first one at 16
+; (BINARIES.md 3.2). FRMS has a long for each subtune, and TIME a word. Every
+; other tag, and a pad, ends at its zero byte, so the letters of a tag inside
+; a title are read as text. The tags that matter here are at even addresses.
+; The search ends at HDNS, the end of the block, or at the first byte of the
+; core.
 names:
                 move.l  a1,-(sp)
                 lea     sndh(pc),a0
@@ -636,14 +657,14 @@ names:
 .found:         movea.l (sp)+,a1
                 rts
 
-; a0 the name of subtune d0.w, 0 up, or 0 where the file has none to
-; give. d0 and d1 are clobbered.
+; name_of: returns the address of the name of subtune d0.w, from 0, in a0, or
+; 0 if the file does not have one. d0 and d1 are clobbered.
 ;
-; A file that names its subtunes has the '!#SN' tag, and each name's
-; offset is in the word table after it, counted from the tag's first
-; byte. A file of one subtune has no such tag, and its title is the name:
-; 'TITL' opens the block and its text follows, so the two are at a
-; fixed place (BINARIES.md 3).
+; A file with several subtunes has the '!#SN' tag. After it is a table with a
+; word for each name, which is its offset from the first byte of the tag. A
+; file with one subtune does not have this tag, and its title is the name. The
+; block begins with 'TITL' and that text, so these are always at the same
+; place (BINARIES.md 3).
 name_of:
                 move.w  d0,d1
                 bsr     names
@@ -660,9 +681,9 @@ name_of:
 .none:          suba.l  a0,a0
                 rts
 
-; d1.b and d2.b the two digits of d0.w, which is 0 to 99. d0 is
-; clobbered: the set is at
-; most 99 subtunes, the two digits of the '##' tag (BINARIES.md 3).
+; two: returns the two digits of d0.w, 0 to 99, in d1.b and d2.b. d0 is
+; clobbered. A set has at most 99 subtunes, because the '##' tag has two
+; digits (BINARIES.md 3).
 two:
                 ext.l   d0
                 divu    #10,d0
@@ -674,10 +695,10 @@ two:
                 swap    d0
                 rts
 
-; The name of subtune d0.w, 0 up, into (a1), the columns the screen
-; leaves it: a longer name is cut and a shorter one padded, so the line
-; covers the one written over it. a1 ends past the last byte. Clobbers
-; d0-d3/a0.
+; padded: writes the name of subtune d0.w, from 0, to (a1). A name that is too
+; long for the screen is cut, and a shorter one gets spaces, so that it covers
+; the previous name. On return a1 is after the last byte. d0 to d3 and a0 are
+; clobbered.
 padded:
                 bsr     name_of
                 move.l  a0,d1
@@ -695,11 +716,11 @@ padded:
                 dbra    d3,.pad
                 rts
 
-; The list's cell for subtune d0.w, 0 up, appended at (a1) and padded to
-; d5.w characters, which a1 is left past: two spaces, its number 1 up,
-; two spaces, and its name cut to what the column leaves. Every register
-; but a1 is kept, since the row loop reads the count and the widths out
-; of them across a GEMDOS call.
+; entry: writes the entry of subtune d0.w, from 0, for the list to (a1): two
+; spaces, its number from 1, two spaces, and as much of its name as fits. It
+; is padded to d5.w characters, and a1 is after them on return. Every other
+; register is kept, because the loop over the rows has its counts and widths
+; in them.
 entry:
                 movem.l d0-d7/a0/a2,-(sp)
                 move.w  d0,d4                   ; two and name_of clobber d0
@@ -718,11 +739,11 @@ entry:
                 move.l  a0,d1
                 bne.s   .named
                 lea     unnamed(pc),a0
-; six columns are before the name and one space after it, so a name
-; reaches the width less seven, which dbra counts from one under that. A
-; cell is then a character short of its column, and a row of full cells a
-; character short of the screen, where a row the width of the screen
-; would wrap the cursor and cost a row
+; Six columns are before the name, and one space comes after it. A name
+; therefore has at most the width less seven, and dbra counts from one less.
+; An entry is then one character shorter than its column, and a row of full
+; entries one character shorter than the screen. A row with the width of the
+; screen would move the cursor to the next row, and use an extra one.
 .named:         move.w  d5,d3
                 subq.w  #8,d3
                 bmi.s   .filled
@@ -741,9 +762,9 @@ entry:
 .done:          movem.l (sp)+,d0-d7/a0/a2
                 rts
 
-; Subtune d0.w selected, at level 7: the one playing stopped, the
-; playing line and the details written, and the subtune started. d0 and
-; a0 are clobbered.
+; select: selects subtune d0.w, at level 7. It stops the current one, writes
+; the playing line and the details, and starts the new one. d0 and a0 are
+; clobbered.
 select:         move.w  #$2700,sr
                 lea     playing(pc),a0
                 move.w  d0,(a0)
@@ -755,10 +776,10 @@ select:         move.w  #$2700,sr
                 move.w  #$2300,sr
                 rts
 
-; What the screens have of the subtune that plays: the playing line and its
-; name, over the two before them at said_row, and its details, in the rows
-; from under or on the pages. Where a page was shown, the first of the new
-; pages is. Every register kept.
+; written: writes the text for the playing subtune. The playing line and its
+; name go to said_row, over the previous ones. The details go to the rows from
+; under, or to the pages. If a page was shown, the first of the new pages is
+; shown now. Every register is kept.
 written:        movem.l d0-d7/a0-a6,-(sp)
                 move.w  said_row(pc),d0
                 bsr     saying
@@ -809,8 +830,9 @@ written:        movem.l d0-d7/a0-a6,-(sp)
 .out:           movem.l (sp)+,d0-d7/a0-a6
                 rts
 
-; The playing line, on row d0.w of the screen TOS writes, and its name on
-; the row after it. Clobbers d0-d3/a0-a2.
+; saying: writes the playing line on row d0.w of the screen to which TOS
+; writes, and the name on the row after it. d0 to d3 and a0 to a2 are
+; clobbered.
 saying:         move.w  d0,d3
                 lea     line(pc),a1
                 bsr     placed
@@ -840,10 +862,11 @@ saying:         move.w  d0,d3
                 subq.w  #1,d0
                 bsr     padded
 
-; The line at line, which ends at (a1), written by TOS, and the colour of
-; the text set after it. The BIOS writes each byte: GEMDOS uses more time
-; for one, and moves the keys pressed from the BIOS's buffer to another,
-; which pressed does not read. Clobbers d0-d2/a0-a2.
+; said: prints the buffer at line, which ends at (a1), and then sets the
+; normal colour of the text. The BIOS writes each byte. GEMDOS would need more
+; time for a byte, and would move the pressed keys from the buffer of the BIOS
+; to another one, which pressed does not read. d0 to d2 and a0 to a2 are
+; clobbered.
 said:           bsr     plain
 printed:        clr.b   (a1)
                 move.l  a3,-(sp)
@@ -860,14 +883,17 @@ printed:        clr.b   (a1)
 .out:           movea.l (sp)+,a3
                 rts
 
-; The text at (a4) in the rows from d5.w to the one before d7.w, and the
-; rest of each row cleared. a4 ends at the text left. A row is a column
-; short of the screen, where an auto-wrap would cost a row. The last row of
-; page d6.w ends with three points where the text goes on and the memory has
-; no page after it, and so does the last row under the list, page 0. A byte
-; of the keyboard is read between two rows, so the next one finds the ACIA
-; empty, and unread is set for the key loop. d5 ends at d7. Clobbers
-; d0-d4/a0-a3.
+; filled: writes the text at (a4) in the rows from d5.w to the one before
+; d7.w, and clears the rest of each row. On return a4 is at the text that is
+; left, and d5 is equal to d7. d0 to d4 and a0 to a3 are clobbered.
+;
+; A row is one column shorter than the screen, so that the cursor does not
+; wrap. d6.w is the page, or 0 for the rows under the list. If the text
+; continues after the last row, but there is no room for another page, that
+; row ends with three points. The same is so for the last row under the list.
+;
+; Between two rows it reads a byte of the keyboard, so that the ACIA is empty
+; for the next one, and sets unread for the main loop.
 filled:         lea     line(pc),a1
                 move.w  d5,d0
                 bsr     placed
@@ -907,9 +933,9 @@ filled:         lea     line(pc),a1
                 bcs.s   filled
                 rts
 
-; The keys of page d6.w on its last row: UP, DOWN where the text at (a4)
-; goes on and the memory has a page for it, and the two that end the
-; program. Clobbers d0-d2/a0-a2.
+; keyed: writes the keys of page d6.w on its last row: UP, DOWN if the text at
+; (a4) continues and there is a page for it, and the two that end the program.
+; d0 to d2 and a0 to a2 are clobbered.
 keyed:          lea     line(pc),a1
                 moveq   #KEYS_AT,d0
                 bsr     placed
@@ -932,9 +958,10 @@ keyed:          lea     line(pc),a1
                 bsr     joined
                 bra.w   said
 
-; Page d0.w shown from the next frame on, 1 up, or the list, 0: the video
-; base's two bytes written. A page the subtune does not have, and a program
-; without pages, leave the screen as it is. Clobbers d0/a0.
+; turned: shows page d0.w, from 1, or the list for 0. It writes the two bytes
+; of the video base, and the display changes from the next frame on. If the
+; subtune does not have that page, or the program does not have pages, the
+; screen stays as it is. d0 and a0 are clobbered.
 turned:         move.w  room(pc),-(sp)
                 tst.w   (sp)+
                 beq.s   .out
@@ -954,8 +981,9 @@ turned:         move.w  room(pc),-(sp)
                 move.b  (a0),VIDEO+2.w
 .out:           rts
 
-; a0 the text of subtune d0.w, 1 up: its long of the details, an offset
-; from the first; its first row has no indent. d0 is clobbered.
+; origin: returns the text of subtune d0.w, from 1, in a0. The details have a
+; long for it, the offset from the first long. It also clears the indent for
+; the first row. d0 is clobbered.
 origin:         lea     indent(pc),a0
                 clr.w   (a0)
                 movea.l details(pc),a0
@@ -965,8 +993,8 @@ origin:         lea     indent(pc),a0
                 adda.l  (a0,d0.w),a0
                 rts
 
-; The cursor's address into (a1), the first column of row d0.w. a1 ends
-; past it, and d0 is clobbered.
+; placed: writes to (a1) the bytes that move the cursor to the first column of
+; row d0.w. On return a1 is after them. d0 is clobbered.
 placed:         move.b  #27,(a1)+
                 move.b  #'Y',(a1)+
                 add.b   #32,d0
@@ -974,9 +1002,10 @@ placed:         move.b  #27,(a1)+
                 move.b  #32,(a1)+
                 rts
 
-; The colour of the text after it into (a1): 1; or 15, INK in each
-; resolution, whose planes it is cut to; or bits 0 to 3 of d0.b. Clobbers
-; d0.
+; These write to (a1) the bytes that set the colour of the text after them.
+; coloured is colour 1. plain is 15, which is INK in each resolution, because
+; only the bits for its planes count. colour uses bits 0 to 3 of d0.b. d0 is
+; clobbered.
 coloured:       moveq   #'1',d0
                 bra.s   colour
 plain:          moveq   #'?',d0
@@ -985,20 +1014,23 @@ colour:         move.b  #27,(a1)+
                 move.b  d0,(a1)+
                 rts
 
-; The text at (a0), to its zero byte, into (a1), which ends past it.
-; Clobbers a0.
+; joined: copies the text at (a0), up to its zero byte, to (a1). On return a1
+; is after it. a0 is clobbered.
 joined:         move.b  (a0)+,(a1)+
                 bne.s   joined
                 subq.l  #1,a1
                 rts
 
-; The text at (a0) that fits a row of d3.w columns, into (a1): to the end of
-; its paragraph, or to the last space the row reaches, or a word longer than
-; the row cut where the row ends. A label opens a paragraph and is shorter
-; than a row; its columns are kept in indent, and the rows after the first
-; of the paragraph begin with as many spaces. a0 ends at the text of the
-; next row, past the line feed or the spaces, and at the zero byte after the
-; last. a1 ends past the row. Clobbers d0-d2/d4/a3.
+; wrapped: copies as much of the text at (a0) as fits in a row of d3.w columns
+; to (a1). d0 to d2, d4 and a3 are clobbered.
+;
+; The row ends at the end of the paragraph, or at the last space that fits. A
+; word that is longer than a row is cut at the end of the row. A label is at
+; the beginning of a paragraph and is shorter than a row. Its width is stored
+; in indent, and the other rows of that paragraph begin with as many spaces.
+;
+; On return a0 is at the text for the next row, after the line feed or the
+; spaces, or at the zero byte at the end. a1 is after the row.
 wrapped:        lea     indent(pc),a3
                 moveq   #0,d4                   ; the characters of the row
                 cmpi.b  #LABEL,(a0)
@@ -1020,7 +1052,8 @@ wrapped:        lea     indent(pc),a3
                 bcs.s   .space_in
 .begins:        move.w  d4,d0
                 suba.l  a3,a3                   ; the space the row may end
-                                                ; at, or 0, and d4 the
+                                                ; at which the row can end, or
+                                                ; 0. d4 is the number of
                                                 ; characters before it
 .byte:          move.b  (a0),d1
                 beq.s   .out
@@ -1050,14 +1083,14 @@ wrapped:        lea     indent(pc),a3
                 clr.w   (a3)
 .out:           rts
 
-; One digit d0.b, 0 to 9, onto the number typed, and the pause started:
-; half a second in ticks at the clock's rate, which a digit after it has
-; to arrive in. A set of more than nine needs two digits, and a digit is
-; the whole number where no second follows it. A digit that would put the
-; number past the set starts it again at that digit, so 9 in a set of
-; thirteen is 9 and 1 then 3 is 13. A number no second digit can grow
-; reaches the set at once, so 2 in that set starts its subtune as the key
-; is read.
+; typed: adds the digit d0.b, 0 to 9, to the number that is being typed, and
+; starts the pause. That is half a second, counted in calls of play, in which
+; the next digit has to come. A set with more than nine subtunes needs two
+; digits. If the second does not come, the first is the complete number.
+;
+; If the number would be larger than the set, it begins again with this digit.
+; In a set of thirteen, 9 is 9, and 1 and then 3 is 13. If a second digit is
+; not possible, the subtune is started at once, as for 2 in that set.
 typed:
                 movem.l d0-d1/a0,-(sp)
                 move.w  pending(pc),d1
@@ -1079,8 +1112,8 @@ typed:
 .wait:          movem.l (sp)+,d0-d1/a0
                 rts
 
-; The number typed, once the pause after its last digit has run out: the
-; subtune it names started, and one outside the set left alone.
+; After the pause, this starts the subtune with the number that was typed. A
+; number outside the set is ignored.
 take:
                 movem.l d0-d1/a0,-(sp)
                 move.w  pending(pc),d0
@@ -1094,8 +1127,8 @@ take:
 .no:            movem.l (sp)+,d0-d1/a0
                 rts
 
-; The byte in the keyboard's ACIA, read by TOS's routine, which TOS calls
-; with a5 at 0. Every register kept.
+; heard: lets the routine of TOS read the byte in the ACIA of the keyboard.
+; TOS calls that routine with 0 in a5. Every register is kept.
 heard:          movem.l d0-d7/a0-a6,-(sp)
                 movea.l vectors(pc),a0
                 movea.l IKBDSYS(a0),a0
@@ -1104,8 +1137,8 @@ heard:          movem.l d0-d7/a0-a6,-(sp)
                 movem.l (sp)+,d0-d7/a0-a6
                 rts
 
-; d0.b, and the flags of it: the scan code of the next key pressed in the
-; BIOS's buffer, 0 where the buffer is empty.
+; pressed: returns the scan code of the next pressed key from the buffer of
+; the BIOS in d0.b, and sets the flags for it. It is 0 if the buffer is empty.
 pressed:        movem.l d1-d2/a0-a2,-(sp)
                 move.w  #CON,-(sp)
                 move.w  #Bconstat,-(sp)
@@ -1122,17 +1155,18 @@ pressed:        movem.l d1-d2/a0-a2,-(sp)
                 tst.b   d0
                 rts
 
-; One byte to the keyboard chip, d0.b, once its ACIA accepts one.
+; ikbd: sends the byte in d0.b to the keyboard chip, when its ACIA is ready
+; for it.
 ikbd:           btst    #1,$FFFFFC00.w
                 beq.s   ikbd
                 move.b  d0,$FFFFFC02.w
                 rts
 
-; d0.w the subtune: this one started and its clock armed, at level 7: the
-; VBL or the frame timer, as clock below reads the flags word and the
-; display. The one before has had its exit (select). The rows left to play,
-; their mark and a number half typed keep their values, since a subtune
-; that ends starts the next one.
+; start: starts subtune d0.w and its clock, at level 7. That is the VBL or the
+; frame timer, as clock below decides. The previous subtune has already been
+; stopped (select). The number of rows that are left, the byte done, and a
+; number that is being typed are not changed, because at the end of a subtune
+; the next one starts here as well.
 start:
                 lea     over(pc),a0
                 clr.b   (a0)
@@ -1142,11 +1176,12 @@ start:
                 bne.s   .ring
                 jsr     (a0)                    ; init
                 bra.s   .inited
-; The ring's header in a4 with the magic in d1 and d2, a0 to a3 -1 for no
-; callbacks, and the advance's address kept from a0, or -1 where init
-; reads no tune. Before init the header has the frame's length of the
-; clock, 0 for 2,457,600 over each subtune's rate in a mixed-rate file,
-; and the subtune's G, the word d0 counts to in the program's data.
+; Passes the header of the ring in a4, with 'YMXR' in d1 and d2, and -1 in a0
+; to a3 because there are no callbacks. Before init, the header gets the
+; length of a frame of the clock, or in a file with mixed rates 0, for
+; 2,457,600 divided by the rate of each subtune. It also gets the G of the
+; subtune, a word in the data of the program. Init returns the address of
+; advance in a0, which is stored. It stays -1 if init did not accept the tune.
 .ring:          movem.l d1-d2/a0-a5,-(sp)
                 movea.l a0,a5
                 lea     ring_head+16(pc),a4
@@ -1177,8 +1212,8 @@ start:
                 lea     advance(pc),a1
                 move.l  a0,(a1)
                 bsr     locate
-; The advance fills the ring at once, at level 7, so that the ring is full
-; at the first tick after the start (BINARIES.md 4.7 step 2).
+; Fills the ring at once, at level 7, so that it is full at the first tick
+; after the start (BINARIES.md 4.7 step 2).
                 move.l  a0,d0
                 bmi.s   .filled
                 btst    #5,flags+1(pc)
@@ -1196,11 +1231,11 @@ start:
                 lea     vbl_first(pc),a0
                 move.l  a0,VBL.w
                 rts
-; The frame timer: Timer D where bit 4 of the flags is set, and Timer C
-; otherwise. The VBL vector is written with vbl_none, the count of rows
-; begins again, the vector is written with the handler, the count and the
-; prescaler are written, the other timer's bits of TCDCR as they are, the
-; pending bit is cleared, and the interrupt is enabled and unmasked.
+; The frame timer: Timer D if bit 4 of the flags is set, and otherwise Timer
+; C. The VBL vector gets vbl_none, and the count of the rows begins again.
+; Then the vector, the count and the prescaler of the timer are written, and
+; the bits of the other timer in TCDCR stay as they are. The pending bit is
+; cleared, and the interrupt is enabled and unmasked.
 .timer:         lea     vbl_none(pc),a0
                 move.l  a0,VBL.w
                 lea     accumulated(pc),a0
@@ -1228,10 +1263,11 @@ start:
                 bset    #4,$FFFFFA15.w
                 rts
 
-; The clock of a start into vbled: 1 for the VBL, where bit 1 or bit 2 of
-; the flags word is set and the display is colour at 50 Hz: the shifter's
-; resolution low or medium, bit 1 of $FF8260 clear, and bit 1 of the sync
-; mode at $FF820A set; 0 for the frame timer. Every register kept.
+; clock: decides from which clock a subtune plays, and stores it in vbled. It
+; is 1 for the VBL. That needs bit 1 or bit 2 of the flags, and a colour
+; display at 50 Hz: bit 1 of the resolution at $FF8260 is clear, for low or
+; medium, and bit 1 of the sync mode at $FF820A is set. Otherwise it is 0, for
+; the frame timer. Every register is kept.
 clock:          move.l  a0,-(sp)
                 lea     vbled(pc),a0
                 clr.b   (a0)
@@ -1247,8 +1283,8 @@ clock:          move.l  a0,-(sp)
 .out:           movea.l (sp)+,a0
                 rts
 
-; The main loop's share of a buffered core: the advance called for as
-; many frames as the ring has room for. Every register kept.
+; fill: with a buffered core, the main loop calls advance here for as many
+; frames as the ring has room for. Every register is kept.
 fill:           btst    #3,flags+1(pc)
                 beq.s   .none
                 movem.l d0/a0,-(sp)
@@ -1264,9 +1300,10 @@ fill:           btst    #3,flags+1(pc)
 .barred:        bsr     barred
                 bra.s   .kept
 
-; The advance in a0 one frame at a time, each frame's V first at its
-; slot's byte after the ring, until the ring is full: value counts 2V, and
-; the byte is V, which shown doubles. Every register kept.
+; barred: calls the advance in a0 for one frame at a time until the ring is
+; full. For each frame it first writes V to the byte after the ring that
+; belongs to its slot. value returns 2V, so that is halved, and shown doubles
+; it again. Every register is kept.
 barred:         movem.l d0-d1/a1-a2,-(sp)
 .frame:         lea     ring_head(pc),a1
                 move.w  10(a1),d1               ; the slot the advance writes
@@ -1283,13 +1320,18 @@ barred:         movem.l d0-d1/a1-a2,-(sp)
                 movem.l (sp)+,d0-d1/a1-a2
                 rts
 
-; The bar column of the subtune that starts (SPEC.md 1.13), with bit 5 of
-; the flags set: where the workspace has the row pointer, its state block's
-; long at 8 (DTX abi.md 3), and the column's displacement from it, its
-; slot times N; or its value where the column is constant (DTX SPEC.md 2.4
-; to 2.6), and 0 where bit 4 of the bound tune's byte 10 is clear. The workspace is the core's address plus the offset at 32,
-; rounded up to a long, and the state block is at the core's word at 20
-; in it (BINARIES.md 2.2). Every register kept.
+; locate: with bit 5 of the flags, finds the bar column of the subtune that
+; starts (SPEC.md 1.13). Every register is kept.
+;
+; It stores the address of the row pointer, which is the long at 8 in the
+; state block of DTX (DTX abi.md 3), and the displacement of the column from
+; it, its slot times N. If the column is constant it stores the value instead
+; (DTX SPEC.md 2.4 to 2.6), and if bit 4 of byte 10 in the bound tune is
+; clear, the value 0.
+;
+; The workspace is at the address of the core plus the offset at 32, rounded
+; up to a long. The state block is in it at the offset in the word at 20 of
+; the core (BINARIES.md 2.2).
 locate:         btst    #5,flags+1(pc)
                 beq.w   .none
                 movem.l d0-d2/a0-a3,-(sp)
@@ -1352,12 +1394,15 @@ locate:         btst    #5,flags+1(pc)
 .out:           movem.l (sp)+,d0-d2/a0-a3
 .none:          rts
 
-; 2V into d0.w of the frame play runs next: 0 where the core plays no
-; tune or has played its last row, where a buffered core keeps the slot of
-; the end of the tune at the read index; on a buffered core the byte of
-; the slot at the read index, and the row's (value) where the ring is
-; empty and play runs the advance; otherwise the row's. Every other
-; register kept.
+; shown: returns 2V for the frame that play does next in d0.w. Every other
+; register is kept. It is
+;
+; - 0 if the core does not play a tune, or has played its last row. In a
+;   buffered core, the slot at the read index is then that for the end of the
+;   tune.
+; - with a buffered core, from the byte for the slot at the read index.
+; - in other cases that of the row (value). That is also so if the ring is
+;   empty, because play then runs advance itself.
 shown:          movem.l d1/a0-a1,-(sp)
                 moveq   #0,d0
                 movea.l state_at(pc),a0
@@ -1381,10 +1426,10 @@ shown:          movem.l d1/a0-a1,-(sp)
 .none:          movem.l (sp)+,d1/a0-a1
                 rts
 
-; 2V into d0.w, V the bar column of the row play reads next: the
-; constant, or the byte at the column's displacement from the row
-; pointer; 0 where the core plays no tune or has played its last row.
-; Every other register kept.
+; value: returns 2V in d0.w, where V is the bar column of the row that play
+; reads next. That is the constant, or the byte at the displacement from the
+; row pointer. It is 0 if the core does not play a tune, or has played its
+; last row. Every other register is kept.
 value:          movem.l d1/a0,-(sp)
                 moveq   #0,d0
                 movea.l state_at(pc),a0
@@ -1403,10 +1448,11 @@ value:          movem.l d1/a0,-(sp)
                 movem.l (sp)+,d1/a0
                 rts
 
-; The first VBL after a start: the vector aimed at vbl, and a return. The
-; 68000 acknowledges a VBL that comes while a start runs at level 7 as
-; the level drops, part way through a frame, so the first row plays at
-; the VBL after this one, at the start of a frame (doc/BINARIES.md 4.7).
+; vbl_first: the first VBL after a start. It only aims the vector at vbl, or
+; at vbl_bands. If a VBL comes during a start, which is at level 7, the 68000
+; acknowledges it when the level is lowered, in the middle of a frame. The
+; first row therefore plays at the next VBL, at the beginning of a frame
+; (doc/BINARIES.md 4.7).
 vbl_first:
                 move.l  a0,-(sp)
                 lea     vbl(pc),a0
@@ -1417,16 +1463,16 @@ vbl_first:
                 movea.l (sp)+,a0
                 rte
 
-; The VBL: one row a frame.
+; vbl: the VBL, which plays one row in each frame.
 vbl:
                 bsr     tick
                 rte
 
-; The VBL with bit 5 of the flags set: a bar the masked HBL left counting
-; ends with the background put back; 2V of the frame play runs next is
-; read (shown), the counter's low byte kept, the HBL vector aimed at hbl,
-; and the mask of the code the VBL returns to lowered to 1, where that
-; code is outside hbl, at mask 3 or 1.
+; vbl_bands: the VBL with bit 5 of the flags. If a bar did not end because the
+; HBL was masked, it restores the background. It then reads 2V for the next
+; frame (shown), stores the low byte of the counter, and aims the HBL vector
+; at hbl. If the code to which it returns has mask 3 or 1, and so is not hbl
+; itself, it lowers that mask to 1.
 vbl_bands:
                 movem.l d0/a0,-(sp)
                 lea     lines(pc),a0
@@ -1450,12 +1496,12 @@ vbl_bands:
 .out:           movem.l (sp)+,d0/a0
                 rte
 
-; The HBL with bit 5 of the flags set. Before the display: at the first
-; line where the counter has moved, the frame played at level 4, where a
-; VBL waits for the call, between the two bands (banded), and the 2V lines
-; the VBL read installed. Each line after it counts one down, and the last
-; puts back the background, the HBL vector the program found and the mask
-; 3 of the code under it.
+; hbl: the HBL with bit 5 of the flags. Before the display, it waits for the
+; first line where the counter has changed. It then plays the frame between
+; the two bands (banded), at level 4, so that a VBL waits for this call, and
+; stores the 2V lines that the VBL has read. Each following line counts one
+; down. The last one restores the background, the HBL vector that the program
+; found, and mask 3 of the interrupted code.
 hbl:            movem.l d0/a0,-(sp)
                 lea     lines(pc),a0
                 move.w  (a0),d0
@@ -1478,26 +1524,28 @@ hbl:            movem.l d0/a0,-(sp)
                 beq.s   .end
                 bra.s   .out
 
-; The VBL while the frame timer plays: a return. TOS's handler reads
-; Timer C's data register in a loop until it changes, as a delay of its
-; floppy routine, and a tune that stops Timer C keeps the processor in
-; that loop at level 4 (doc/BINARIES.md 4.7).
+; vbl_none: the VBL while the frame timer plays. It only returns. The handler
+; of TOS has a delay in its floppy routine that reads the data register of
+; Timer C until it changes. If a tune stops Timer C, the processor would stay
+; in that loop, at level 4 (doc/BINARIES.md 4.7).
 vbl_none:       rte
 
-; One call of the core's play, and the program's counts. The rows asked
-; for, counted down in the descriptor, run out and the program is done; a
-; tune that plays its last row does not end the program, and the core's
-; play leaves every register as it is after that row, so a subtune that
-; ends leaves the keys to pick another. Every register kept. A core with
-; the raster monitor in marks each tick (the player, doc/performance.md)
-; on the screen this program clears every run.
+; tick: calls play once, and then counts for the program. Every register is
+; kept.
 ;
-; The call after a tune's last row plays no row: bit 1 of the core's state
-; byte marks it (BINARIES.md 2.4). In a set it sets over and is left out of
-; the rows. The key loop reads the mark and starts the next subtune, since
-; starting one calls the core's exit and init and arms the clock, which no
-; handler does to itself. A set of one has no next, so its tune goes quiet
-; where it ends, and every call counts as a row, which ends the program.
+; The number of rows to play is in the descriptor and is counted down. At 0
+; the byte done is set, and the program ends.
+;
+; The end of a tune does not end the program. In the call after the last row,
+; bit 1 of the state byte of the core is set (BINARIES.md 2.4). In a set, this
+; then sets over, and does not count a row. The main loop reads that and
+; starts the next subtune, because a start calls the exit and the init of the
+; core and sets up the clock, which a handler cannot do to itself. A single
+; tune goes quiet at its end. Every call then still counts as a row, so that
+; the program can end.
+;
+; A core with the raster monitor marks each tick (the player,
+; doc/performance.md) on the screen, which this program has cleared.
 tick:
                 movem.l d0-d7/a0-a6,-(sp)
                 lea     waiting(pc),a0          ; the pause after a digit,
@@ -1536,8 +1584,8 @@ tick_counts:
 tick_out:       movem.l (sp)+,d0-d7/a0-a6
                 rts
 
-; tick with the bands: the background red for the call of play alone and
-; yellow after it, then the counts of tick.
+; banded: tick with the bands. The background is red during the call of play
+; and yellow after it. Then it counts as tick does.
 banded:
                 movem.l d0-d7/a0-a6,-(sp)
                 lea     waiting(pc),a0
@@ -1552,16 +1600,18 @@ banded:
                 move.w  #BAND_BAR,COLOUR.w
                 bra.s   tick_counts
 
-; The frame timer, the descriptor's ticks times a second: the rate counted
-; against that figure, a row for every one of it the count reaches and
-; the remainder carried. The tool arms the timer at a multiple of the rate
-; (BINARIES.md 4.10), so a row lands every few ticks and the count returns
-; to zero. The interrupt is ended first and the level lowered so that the
-; effects' timers tick through the row; a tick of this timer that lands
-; inside the row adds its rate to the count and plays no row, and the row's
-; caller, or the next tick, plays what the count has reached. The count is
-; moved in single instructions below the level, which a tick cannot split.
-; Timer D has a separate end of interrupt before the handler of Timer C.
+; timer_d and timer_c: the frame timer. It ticks as often a second as the
+; descriptor has at +28. Each tick adds the rate to a count. When this reaches
+; that number, a row plays, and the number is subtracted. The tool sets the
+; timer to a multiple of the rate (BINARIES.md 4.10), so that a row plays
+; after a fixed number of ticks, and the count returns to 0.
+;
+; The interrupt is ended first, separately for Timer D and Timer C, and the
+; level is lowered, so that the timers of the effects also tick during the
+; row. If this timer ticks during a row, it only adds its rate. The loop of
+; the row that is playing, or the next tick, then plays what has been counted.
+; Below that level, the count is only changed by single instructions, which a
+; tick cannot interrupt.
 timer_d:        bclr    #4,$FFFFFA11.w
                 bra.s   row_tick
 timer_c:        bclr    #5,$FFFFFA11.w
@@ -1590,9 +1640,9 @@ row_tick:       move.l  a0,-(sp)
                 rte
 
 clear:          dc.b    27,"E",0                ; VT52: the screen cleared
-; The banner, a row, and in a set the row of the keys that select a subtune
-; and an empty one. The version is the first of pom.xml, the release's
-; (BinariesTest).
+; The banner, one row, and for a set the row with the keys that select a
+; subtune and an empty one. The version is the first one in pom.xml, that of
+; the release (BinariesTest).
 text:           dc.b    "YMXR 0.42.0 at $"
 hex:            dc.b    "00000000"
                 dc.b    ", SPACE ends",13,10,0
@@ -1601,8 +1651,8 @@ picks_a:        dc.b    " picks a tune",13,10,13,10,0
 needs:          dc.b    13,10,"This tune needs a 50 Hz colour display",13,10
                 dc.b    "Any key ends the program",13,10,0
 plays:          dc.b    "playing ",0
-; The keys of the pages: DOWN on the row of the list's keys, over the end
-; of its text, and what the last row of a page is joined of.
+; The keys of the pages. DOWN goes on the row with the keys of the list, over
+; the end of its text. The others are the parts of the last row of a page.
 turns:          dc.b    27,"Y",32+1,32+picks_a-picks,27,"b1, DOWN for notes",27,"b?",0
 turns_one:      dc.b    27,"Y",32+ALONE_AT+3,32,27,"b1DOWN for notes",27,"b?",0
 to_list:        dc.b    "UP list, ",0
@@ -1622,13 +1672,19 @@ ring_head:      dc.l    0,0                     ; the ring's first byte and
                 dc.w    0,0                     ; cycles and 1/65,536, and G
 advance:        dc.l    -1                      ; the advance init returned
 gs:             dc.l    0                       ; the program's data
-; The details, bit 6 of the flags: their first long, 0 where the program
-; has none; the first page's address; the pages the memory has room for, 0
-; where the details are under the list; the pages of the subtune that
-; plays; the one shown, 1 up, and 0 the list; bits 8 to 23 of its address;
-; the first row of the details under the list; the indent of the rows
-; after the first of a paragraph with a label; the row of the
-; playing line; and Getrez's resolution.
+; The details, with bit 6 of the flags, in this order:
+;
+; - their first long, or 0 if the program does not have any
+; - the address of the first page
+; - the number of pages that fit in the memory, or 0 if the details are under
+;   the list
+; - the number of pages of the playing subtune
+; - the page that is shown, from 1, or 0 for the list
+; - bits 8 to 23 of its address
+; - the first row of the details under the list
+; - the indent of the later rows in a paragraph with a label
+; - the row of the playing line
+; - the resolution from Getrez
 details:        dc.l    0
 pages_at:       dc.l    0
 room:           dc.w    0
@@ -1639,11 +1695,15 @@ under:          dc.w    0
 indent:         dc.w    0
 said_row:       dc.w    ALONE_AT
 resolution:     dc.w    0
-; The bands, bit 5 of the flags: the addresses of the row pointer and of
-; the core's state byte; the bar column's displacement from the row; 2V
-; of the frame play runs next; the lines of the bar left, -1 before the
-; display; a constant column's value; -1 where the column is live and 0
-; where it is constant; and the counter's low byte at the VBL.
+; The bands, with bit 5 of the flags, in this order:
+;
+; - the address of the row pointer, and that of the state byte of the core
+; - the displacement of the bar column from the row
+; - 2V for the frame that play does next
+; - the number of lines of the bar that are left, or -1 before the display
+; - the value of a constant column
+; - -1 if the column is live, and 0 if it is constant
+; - the low byte of the counter at the VBL
 row_at:         dc.l    0
 state_at:       dc.l    0
 bar_at:         dc.w    0

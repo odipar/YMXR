@@ -1,8 +1,9 @@
-// wasm/ymxr.js as a page runs it, under Node (doc/tools.md 20.6). The
-// scripts and the module go into a directory of their own, as a page
-// serves them, and the Web Worker ymxr.js starts is a thread of
-// worker_threads with the self, postMessage and fetch a page's worker has.
-// WasmTest runs this with YMXR_WASM naming the module it built:
+// Runs wasm/ymxr.js as in a page, but in Node (doc/tools.md 20.6). The
+// scripts and the module are copied into a separate directory, as a web
+// server would have them. The Web Worker of ymxr.js is a thread of
+// worker_threads, with the self, postMessage and fetch that a worker in a
+// page has. WasmTest runs this file, with the module that it built in
+// YMXR_WASM:
 //
 //   YMXR_WASM=ymxr.wasm node --test src/test/js/ymxr.test.mjs
 
@@ -21,9 +22,9 @@ for (const script of ["ymxr.js", "ymxr-worker.js", "ymxr-wasi.js"]) {
 }
 await copyFile(process.env.YMXR_WASM ?? "wasm/ymxr.wasm", join(served, "ymxr.wasm"));
 
-// What a page's worker reads its messages from and posts them through. A
-// message posted before the worker's script has run waits for it, as a
-// browser queues it.
+// The functions with which a worker in a page receives and sends its
+// messages. A message that is sent before the script of the worker has
+// started waits for it, as in a browser.
 const prelude = join(served, "worker-prelude.mjs");
 await writeFile(prelude, `
 import { parentPort, workerData } from "node:worker_threads";
@@ -38,7 +39,7 @@ await import(workerData.script);
 for (const data of early) self.onmessage({ data });
 `);
 
-// The Web Workers ymxr.js starts, one per thread.
+// The Web Workers that ymxr.js starts, one for each thread.
 Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 12 } });
 let started = 0;
 let terminated = 0;
@@ -46,7 +47,8 @@ globalThis.Worker = class {
   constructor(script) {
     started++;
     this.thread = new Thread(pathToFileURL(prelude), { workerData: { script: String(script) } });
-    // the page's worker lives as long as the page: here the tests end the process
+    // In a page the worker runs as long as the page. Here the process must be
+    // able to end after the tests.
     this.thread.unref();
     this.listening = new Map();
   }
@@ -77,13 +79,13 @@ const module = await WebAssembly.compile(await readFile(join(served, "ymxr.wasm"
 const dump = await readFile("ym/test/DBA 2.ym");
 const structure = (await page.run("ym-to-ymxs", ["-silent"], dump)).output;
 
-/** A report without its progress lines, which the clock spaces
+/** A report without its lines of progress, whose number depends on the time
  *  (WasmTest). */
 const steady = (report) =>
   report.split("\n").filter((line) => !/^ {2}(packing the columns|read) \d+ of \d+ \(\d+%\)$/.test(line)).join("\n");
 
-/** The run in this thread, through the WASI functions alone: what the
- *  worker's run is read against. */
+/** A run in this thread, with only the WASI functions. The run in the worker
+ *  is compared with it. */
 async function direct(tool, flags, input) {
   const ran = await wasi.run(module, tool, flags, { input });
   return { exitCode: ran.exitCode, output: ran.output, report: new TextDecoder().decode(ran.report) };
@@ -151,7 +153,8 @@ test("stopping a parallel export ends its workers", async () => {
 
 test("stop() ends the run in progress, and the run after it starts another worker", async () => {
   const stopped = page.run("ymxs-to-sndh", ["-copies"], structure);
-  // the run starts once the queue reaches it, a turn of the event loop on
+  // the run starts when the queue reaches it, in the next turn of the event
+  // loop
   await new Promise((resolve) => setTimeout(resolve, 0));
   page.stop();
   await assert.rejects(stopped, { name: "AbortError" });

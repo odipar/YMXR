@@ -2,10 +2,9 @@ package ym
 
 import "github.com/odipar/ymxr/go/ymxr"
 
-// Slot is one of the two effect slots in a dump's frame, read as the
-// schema's effects: a kind, the target its ticks write, the value its
-// source is built from, and the timer's select and count (SPEC.md 1.8,
-// 1.9).
+// Slot is one of the two effect slots in a frame of a dump, as an effect of
+// the schema: the kind, the target of the ticks, the value for the source,
+// and the select and the count of the timer (SPEC.md 1.8, 1.9).
 type Slot struct {
 	Kind   int
 	Voice  int
@@ -15,18 +14,19 @@ type Slot struct {
 	Count  int
 }
 
-// On is whether a player runs this slot.
+// On reports whether a player runs this slot.
 func (s Slot) On() bool {
 	return s.Kind != 0
 }
 
-// where is the registers a slot reads: its code, its select and its count.
+// where has the registers of each slot: those with its code, its select and
+// its count.
 var where = [2][3]int{{1, 6, 14}, {3, 8, 15}}
 
-// Slots is the two slots of one frame. YM6 files each slot's kind in its
-// code's bits 7 and 6; YM5 has no kind bits, its first slot being a SID
-// voice and its second a digidrum. A slot whose select or count is 0 is
-// empty, as the reference player reads it.
+// Slots returns the two slots of a frame. In YM6, bits 7 and 6 of the code
+// are the kind. YM5 does not have these: its first slot is always a SID
+// voice, and its second a digidrum. A slot is empty if its select or its
+// count is 0, as in the reference player.
 func Slots(song Song, frame int) [2]Slot {
 	ym6 := song.Format == "YM6!"
 	r := song.Values

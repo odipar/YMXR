@@ -16,17 +16,17 @@ import org.ymxr.Claims.Fill;
 import org.ymxs.Text;
 
 /**
- * The claim list (SPEC.md 3.6) and the fill (tools.md 4.8), as the Go
- * tree's claims tests read them: the list of a structure, a tune file of
- * version 16 read back, the record's claims and restores, and the entries
- * each fill writes.
+ * Tests the claim list (SPEC.md 3.6) and the flags that fill it (tools.md
+ * 4.8), with the same cases as in the Go tree: the list of a structure, a
+ * tune file of version 16 that is read back, the claims and restores in the
+ * record, and the entries that each flag adds.
  */
 final class ClaimsTest {
 
-    /** The tune of YMXS's conformance kit, claims.json: six rows repeating
-     *  to row 2. Timer C, effect 3, is claimed at rows 1 and 5 and restored
-     *  at row 3; timer D, effect 1, is claimed and restored at row 2, the
-     *  repeat row. */
+    /** The tune of claims.json in the conformance kit of YMXS, with six rows
+     *  that repeat to row 2. Timer C, effect 3, is claimed in rows 1 and 5
+     *  and restored in row 3. Timer D, effect 1, is claimed and restored in
+     *  row 2, the repeat row. */
     private static final String TUNE = """
             {
               "format": "ymxs",
@@ -80,16 +80,16 @@ final class ClaimsTest {
             }
             """;
 
-    /** The list of the claims tune: a claim at row N an entry at the end of
-     *  call N - 1, the claim at the repeat row an entry at the end of the
-     *  last row's call as well, and a restore at row N an entry at the end
-     *  of call N (SPEC.md 3.6.3). */
+    /** The list of that tune (SPEC.md 3.6.3). A claim in row N is an entry at
+     *  the end of call N - 1. A claim in the repeat row is also an entry at
+     *  the end of the call for the last row. A restore in row N is an entry
+     *  at the end of call N. */
     private static final Claims LIST = new Claims(0, List.of(
             new Entry(0, 3, false), new Entry(1, 1, false), new Entry(2, 1, true),
             new Entry(3, 3, true), new Entry(4, 3, false), new Entry(5, 1, false)));
 
-    /** The claims tune as a structure, the conformance kit's {@code
-     *  claims}. */
+    /** That tune as a structure, which is {@code claims} in the conformance
+     *  kit. */
     static org.ymxs.YMXS.Tune tune() {
         return Text.read(TUNE).tunes().get(0);
     }
@@ -131,24 +131,24 @@ final class ClaimsTest {
         for (String line : lines.subList(1, lines.size())) {
             keys.add(key(line, "\"claims\":") + " " + key(line, "\"restores\":"));
         }
-        // rows 0 to 5, then rows 2 and 3 of the loop: a frame's claims are
-        // the entries at the end of the call before it, and its restores
-        // those at the end of its call
+        // rows 0 to 5, and then rows 2 and 3 of the loop: the claims of a
+        // frame are the entries at the end of the call before it, and its
+        // restores those at the end of its call
         assertEquals(List.of(" ", "[3] ", "[1] [1]", " [3]", " ", "[3] ", "[1] [1]", " [3]"),
                 keys);
     }
 
-    /** The list after {@code name} in a line of the record, or empty where
-     *  the line has no such key. */
+    /** The list after {@code name} in a line of the record, or an empty text
+     *  if the line does not have it. */
     private static String key(String line, String name) {
         int at = line.indexOf(name);
         return at < 0 ? "" : line.substring(at + name.length(), line.indexOf(']', at) + 1);
     }
 
-    /** A table of thirty columns, {@code rows} long and repeating to
-     *  {@code repeat}, whose source column of effect i is {@code runs}'s
-     *  entry i: 0x81 a start, 0x80 a Stop and 0 a row that leaves the
-     *  effect as it is. */
+    /** A table of thirty columns and {@code rows} rows that repeats to
+     *  {@code repeat}. {@code runs} has the source column of each effect:
+     *  0x81 for a start and 0x80 for a stop. A row that is not in it has 0
+     *  and leaves the effect as it is. */
     private static Table runs(int rows, int repeat, Map<Integer, Map<Integer, Integer>> runs) {
         byte[][] columns = new byte[Columns.C][rows];
         runs.forEach((i, of) -> of.forEach((f, source) ->
@@ -156,8 +156,8 @@ final class ClaimsTest {
         return Table.of(rows, repeat, 1, columns);
     }
 
-    /** One effect of a tune that plays once: started at row 2, stopped at
-     *  row 5, started again at row 9. */
+    /** An effect in a tune that plays once: it starts in row 2, stops in row
+     *  5 and starts again in row 9. */
     private static Table once() {
         return runs(10, 10, Map.of(0, Map.of(2, 0x81, 5, 0x80, 9, 0x81)));
     }
@@ -175,8 +175,8 @@ final class ClaimsTest {
 
     @Test
     void restoreReturnsATimerOverAGapOfGFramesOrMore() {
-        // the Stop at row 5, then rows 6 to 8 before the run at row 9: a
-        // gap of three calls
+        // after the stop in row 5, rows 6 to 8 come before the start in row
+        // 9, which is a gap of three calls
         assertEquals(new Claims(1, List.of(new Entry(5, 0, true), new Entry(8, 0, false))),
                 Claims.fill(Claims.NONE, once(), 1, new Fill(false, 2)));
         assertEquals(new Claims(1, List.of()),
@@ -198,12 +198,13 @@ final class ClaimsTest {
 
     @Test
     void aChangeMovesUntilItIsTheOnlyChangeOfItsCall() {
-        // effects 0 and 1 start at row 2: effect 0's claim is at call 1,
-        // and effect 1's moves one call earlier
+        // effects 0 and 1 both start in row 2: the claim of effect 0 is in
+        // call 1, and that of effect 1 one call earlier
         Table table = runs(10, 10, Map.of(0, Map.of(2, 0x81), 1, Map.of(2, 0x81)));
         assertEquals(new Claims(0, List.of(new Entry(0, 1, false), new Entry(1, 0, false))),
                 Claims.fill(Claims.NONE, table, 3, new Fill(true, -1)));
-        // both start at row 1: effect 1's claim moves before row 0, to init
+        // both start in row 1: the claim of effect 1 would be before row 0,
+        // so it is in init
         table = runs(10, 10, Map.of(0, Map.of(1, 0x81), 1, Map.of(1, 0x81)));
         assertEquals(new Claims(2, List.of(new Entry(0, 0, false))),
                 Claims.fill(Claims.NONE, table, 3, new Fill(true, -1)));
@@ -211,8 +212,8 @@ final class ClaimsTest {
 
     @Test
     void aChangeMovesPastTheWritersChanges() {
-        // effect 1 is explicit, claimed at the end of call 1; effect 0's
-        // lazy claim moves to call 0
+        // the claim of effect 1 is explicit, at the end of call 1, so the
+        // lazy claim of effect 0 is in call 0
         Table table = runs(10, 10, Map.of(0, Map.of(2, 0x81), 1, Map.of(2, 0x81)));
         Claims list = new Claims(0, List.of(new Entry(1, 1, false)));
         assertEquals(new Claims(0, List.of(new Entry(0, 0, false), new Entry(1, 1, false))),
@@ -221,9 +222,9 @@ final class ClaimsTest {
 
     @Test
     void aGapEndsAtTheWrap() {
-        // a tune of 10 rows repeating to row 4: the effect starts at row 6
-        // and stops at row 8, so the loop runs it; the tune has the timer at
-        // the wrap, and the lazy claim comes before the loop
+        // A tune of 10 rows that repeats to row 4. The effect starts in row 6
+        // and stops in row 8, so it runs in the loop. The tune then has the
+        // timer when it repeats, and the lazy claim comes before the loop.
         Table table = runs(10, 4, Map.of(0, Map.of(6, 0x81, 8, 0x80)));
         Claims got = Claims.fill(Claims.NONE, table, 1, new Fill(true, -1));
         assertEquals(new Claims(0, List.of(new Entry(3, 0, false))), got);

@@ -1,8 +1,9 @@
-; columns.S - the macros that read a row's column and write it to the
-; chip, which the frame (play.S) and EFFECT (effect.S) expand.
+; columns.S - the macros that read a column of the row and write it to the
+; chip. The frame (play.S) and EFFECT (effect.S) use them.
 
-; A column into d1, or into d2. The displacement is i strides, patched at
-; init: rmac would fold a zero away, so a placeholder is here.
+; Reads a column into d1, or into d2. The displacement is i strides, which
+; init writes. The placeholder is not 0, because rmac would leave out a
+; displacement of 0.
                 .macro  READ    col
 c\{col}:
                 move.b  $7FFF(a1),d1
@@ -13,30 +14,30 @@ c\{col}:
                 move.b  $7FFF(a1),d2
                 .endm
 
-; A second read of a column, or a column ored into d1, at a separate site
-; that init patches from the table of sites (ymxr_sites).
+; A second read of a column, or a column ORed into d1. It has a separate
+; label, which init finds in the table of sites (ymxr_sites).
                 .macro  QREAD   col
 q\{col}:
                 move.b  $7FFF(a1),d1
                 .endm
 
-; The same, at a column's third site: the mapping column the cut's path
-; of an effect reads (effect.S).
+; A third read of a column: the mapping column, in the code for a cut
+; (effect.S).
                 .macro  RREAD   col
 r\{col}:
                 move.b  $7FFF(a1),d1
                 .endm
 
-; Deferred-start count-column site (SPEC.md 4.8). With lookup support,
-; the mapping-column site follows. Init patches both from the site
-; table.
+; The read of the count column by a deferred start (SPEC.md 4.8), and in a
+; core with the lookup also that of the mapping column. Init patches both from
+; the table of sites.
                 .macro  DREAD   col
 d\{col}:
                 move.b  $7FFF(a1),d1
                 .endm
 
-; Remap mapping-column site (SPEC.md 1.10.2), patched by init from the
-; site table.
+; The read of the mapping column by a remap (SPEC.md 1.10.2), which init
+; patches from the table of sites.
                 .macro  MREAD   col
 m\{col}:
                 move.b  $7FFF(a1),d1
@@ -47,9 +48,10 @@ q\{col}:
                 or.b    $7FFF(a1),d1
                 .endm
 
-; A register's select and value, the word in d0 or d1, to the chip at
-; a2 by one movep; in the buffered player, to the frame's register block
-; at a3, and 6 off d3, the block's count.
+; Writes a register: the word in d0 or d1 has its number in the high byte and
+; the value in the low byte. One movep writes both to the chip at a2. The
+; buffered player adds the word to the register block at a3 instead, and
+; subtracts 6 from the count of the block in d3.
                 .macro  YMW     word
                 .if     YMXR_BUFFERED
                 move.w  \word,(a3)+
@@ -59,8 +61,9 @@ q\{col}:
                 .endif
                 .endm
 
-; A column with a set bit, to its register: the column read, and where
-; it is set the select put above it and one movep for the pair.
+; A column with a marker: writes the value to its register if the marker is
+; set. The register number goes above the value, so that one movep writes
+; both.
                 .macro  WRITE   col,select
                 READ    \col
                 bpl.s   .no\~
@@ -70,8 +73,9 @@ q\{col}:
 .no\~:
                 .endm
 
-; A column that fills its byte, reserving 0: written where it is not 0,
-; or where the bit beside it, in d2, says 0 is the value.
+; A column that uses all bits of its byte, so that it does not have a marker,
+; and 0 means that the row leaves the register. It is written if it is not 0,
+; or if its bit in d2 is set, which means that 0 is the value.
                 .macro  RESERVED col,bit,select
                 READ    \col
                 bne.s   .go\~
@@ -83,8 +87,9 @@ q\{col}:
 .no\~:
                 .endm
 
-; A tone period: the coarse column into d2, for its bit 6 and its
-; value, then the fine column against it.
+; A tone period. The coarse column is read into d2, for its value and for bit
+; 6, which means that a fine value of 0 has to be written. Then the fine
+; column is read.
                 .macro  TONE    fine,coarse,fsel,csel
                 READ2   \coarse
                 READ    \fine
@@ -104,14 +109,15 @@ q\{col}:
 .nc\~:
                 .endm
 
-; The reads and the writes of the register steps of a frame that copies
-; from frame (play.S, ymxr_cregs): each read at a separate site, k_n, which
-; init writes as it writes c_n; each write the byte the frame writes to the
-; register, kept as its frame value masked to the register's width,
-; FV_STRIDE bytes a register from a3, and written to the chip where the
-; register's bit of d3, the registers the ticks of copy from frame write,
-; is 0, and to the register's immediate where the bit is 1 (SPEC.md
-; 3.1.7, 4.4).
+; The register steps of a frame in a tune that copies from frame (play.S,
+; ymxr_cregs). The reads have separate labels, k_n, which init patches like
+; c_n.
+;
+; Each value is masked to the width of the register, and stored as its frame
+; value, FV_STRIDE bytes apart from a3. d3 has a bit for each register that
+; the ticks of copy from frame write. If the bit is 0, the frame writes the
+; value to the chip. If it is 1, it writes the value into the handler that
+; writes this register (SPEC.md 3.1.7, 4.4).
                 .macro  KREAD   col
 k\{col}:
                 move.b  $7FFF(a1),d1
@@ -120,11 +126,13 @@ k\{col}:
 k\{col}:
                 move.b  $7FFF(a1),d2
                 .endm
-; The frame value of register \rn, in \dn, to the register's immediate
-; (copy.S, ymxr_cptr): the value of the move.l of the handler of copy from
-; frame that writes the register, or ymxr_cspare. a5 clobbered. The
-; buffered player appends the write to the frame's code where the
-; register has an owner (buffer.S, ymxr_bcput); d4, d5 and a5 clobbered.
+; Writes the frame value \dn of register \rn into the handler of copy from
+; frame that writes this register. ymxr_cptr (copy.S) has the address of the
+; immediate in its move.l, or that of ymxr_cspare if there is no such handler.
+; a5 is clobbered.
+;
+; If the register has an owner, the buffered player appends this write to the
+; code of the frame (buffer.S, ymxr_bcput). d4, d5 and a5 are then clobbered.
                 .macro  CPUT    rn,dn
                 .if     YMXR_BUFFERED
                 move.b  ymxr_cown+\rn(pc),d5    ; its owner
@@ -138,9 +146,9 @@ k\{col}:
                 move.b  \dn,(a5)
                 .endif
                 .endm
-; The frame value of register \rn, \dn, into ymxr_fv at a3; in the
-; buffered player into ymxr_afv at a4, and appended to the frame's code
-; (emits.S, EFV).
+; Stores the frame value \dn of register \rn in ymxr_fv, at a3. The buffered
+; player stores it in ymxr_afv, at a4, and also appends it to the code of the
+; frame (emits.S, EFV).
                 .macro  KFV     rn,dn
                 .if     YMXR_BUFFERED
                 EFV     \rn,\dn,a4
@@ -148,9 +156,9 @@ k\{col}:
                 move.b  \dn,\rn*FV_STRIDE(a3)
                 .endif
                 .endm
-; Z where the ticks of copy from frame leave register \rn to the frame:
-; its bit of d3, in the buffered player of d3's high word, whose low word
-; is the register block's count.
+; Sets Z if the frame has to write register \rn itself, because its bit of d3
+; is 0. In the buffered player the bits are in the high word of d3, since the
+; low word is the count of the register block.
                 .macro  KBIT    rn
                 .if     YMXR_BUFFERED
                 btst    #\rn+16,d3

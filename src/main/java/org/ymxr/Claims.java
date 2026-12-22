@@ -7,42 +7,41 @@ import org.jspecify.annotations.Nullable;
 import org.ymxs.YMXS.Row;
 
 /**
- * The claim list of a tune file of version 16 (SPEC.md 3.6): the effects
- * whose timers init keeps and claims, and the entries, each a claim or a
- * restore of an effect's timer at the end of a row's call, after the
- * call's last write. An effect the list names is explicit; init claims
- * each other effect the tune runs and stop releases it (SPEC.md 4.1,
- * 4.7).
+ * The claim list of a tune file of version 16 (SPEC.md 3.6): the timers that
+ * init claims, and then the claims and restores during the tune. Each of
+ * these happens at the end of the call for its row, after the last register
+ * write. An effect in the list is explicit. The timers of the other effects
+ * are implicit: init claims them and stop restores them (SPEC.md 4.1, 4.7).
  *
  * <pre>
- *  offset  bytes  what it is
- *  0       2      N, the entries
- *  2       1      the claims at init: bit i where init keeps and claims
- *                 effect i's timer, bits 7 to 4 0
- *  3       1      0
- *  4       6N     the entries: the row, a long; the effect, 0 to 3; 0 for
+ *   offset  bytes  what it is
+ *   0       2      N, the number of entries
+ *   2       1      the claims at init, bit i for effect i, bits 7 to 4 are 0
+ *   3       1      0
+ *   4       6N     the entries: the row, a long; the effect, 0 to 3; and 0 for
  *                 a claim or 1 for a restore
  * </pre>
  *
  * @param init the claims at init, bit i for effect i
- * @param entries the entries in row order, and within a row the restores
- *        before the claims, effects 0 to 3
+ * @param entries the entries in the order of their rows, within a row the
+ *     restores before the claims, and each of these in the order of the
+ *     effects
  */
 record Claims(int init, List<Claims.Entry> entries) {
 
-    /** The list of a tune whose timers are all implicit. */
+    /** The list of a tune with only implicit timers. */
     static final Claims NONE = new Claims(0, List.of());
 
-    /** The bytes before the entries, and the bytes of an entry. */
+    /** The size of the list without its entries, and the size of an entry. */
     static final int HEAD = 4;
     static final int ENTRY = 6;
 
-    /** The most entries the word N counts. */
+    /** The highest number of entries, which is a word. */
     static final int MOST = 65535;
 
     /**
-     * An entry: at the end of the call that reads {@code row}, a claim or,
-     * where {@code restore}, a restore of the timer of {@code effect}.
+     * A claim or a restore of the timer of an effect, at the end of the call
+     * for this row.
      */
     record Entry(int row, int effect, boolean restore) {
     }
@@ -51,13 +50,12 @@ record Claims(int init, List<Claims.Entry> entries) {
         entries = List.copyOf(entries);
     }
 
-    /** Whether every timer of the tune is implicit. */
+    /** Whether all timers of the tune are implicit. */
     boolean empty() {
         return init == 0 && entries.isEmpty();
     }
 
-    /** The effects the list names, bit i for effect i: the explicit
-     *  effects. */
+    /** The explicit effects, bit i for effect i. */
     int effects() {
         int out = init;
         for (Entry entry : entries) {
@@ -66,7 +64,7 @@ record Claims(int init, List<Claims.Entry> entries) {
         return out;
     }
 
-    /** The list's bytes (SPEC.md 3.6). */
+    /** The list as in the file (SPEC.md 3.6). */
     byte[] bytes() {
         byte[] out = new byte[HEAD + ENTRY * entries.size()];
         Tune.putWord(out, 0, entries.size());
@@ -82,11 +80,15 @@ record Claims(int init, List<Claims.Entry> entries) {
     }
 
     /**
-     * The list of a structure's rows, {@code repeat} the repeat row or the
-     * row count for a tune that plays once (doc/claims.md 4.1): a claim at
-     * row 0 is a claim at init; a claim at row N, N 1 or more, an entry at
-     * the end of call N - 1; a claim at the repeat row also an entry at the
-     * end of the last row's call; and a restore at row N an entry at the
+     * The list for the rows of a tune structure (doc/claims.md 4.1).
+     * {@code repeat} is the repeat row, or the number of rows for a tune that
+     * plays once.
+     *
+     * <p>In the structure a claim belongs to the row that first needs the
+     * timer, but the player claims it at the end of the call before that. A
+     * claim at row 0 is therefore made at init, and one at row N at the end
+     * of call N - 1. A claim at the repeat row is also made at the end of the
+     * last call, before the tune repeats. A restore at row N is made at the
      * end of call N.
      */
     static Claims of(List<Row> rows, int repeat) {
@@ -119,40 +121,42 @@ record Claims(int init, List<Claims.Entry> entries) {
     }
 
     /**
-     * The entries a tool fills in for the implicit timers of a tune
-     * (doc/claims.md 4.3): with {@code lazy} a claim at the first row that
-     * runs the effect, and with a {@code gap} of 0 or more a restore at
-     * each Stop followed by that many frames or more before the effect
-     * runs again. With a gap of -1, the player restores a filled timer at
-     * stop alone.
+     * Which entries a tool adds for the implicit timers of a tune
+     * (doc/claims.md 4.3). With {@code lazy}, a timer is claimed just before
+     * the first row that uses it. With a {@code gap} of 0 or more, it is
+     * restored after a Stop if the effect is then idle for at least that many
+     * frames. With a gap of -1, only stop restores it.
      */
     record Fill(boolean lazy, int gap) {
 
-        /** Each implicit timer claimed at init and released at stop. */
+        /** Do not add entries: init claims each implicit timer and stop
+         *  restores it. */
         static final Fill NONE = new Fill(false, -1);
 
-        /** The gap of {@code -restore} with G absent, in frames. */
+        /** The number of idle frames for {@code -restore} without a number. */
         static final int GAP = 50;
 
-        /** Whether the tool fills in any timer. */
+        /** Whether the tool adds entries. */
         boolean any() {
             return lazy || gap >= 0;
         }
     }
 
     /**
-     * The list with the implicit timers of a tune filled in (doc/claims.md
-     * 4.3), {@code effects} its effects byte with the bits above it and
-     * {@code table} its table. The tune has the timer of effect i after a
-     * call where the timer may run after it, in the first pass or a loop,
-     * and where the next row runs the effect (SPEC.md 4.1.1). The host has
-     * it in the other calls of a stretch the fill returns: the calls
-     * before the first run with {@code lazy}; with a gap, the calls after
-     * the Stop of the last run, and the calls between a Stop and the next
-     * run where they are the gap or more. In a tune that repeats, the one
-     * of the two that has the timer after the last row has it after row
-     * RR - 1, the host where the fill returns both stretches and the
-     * tune otherwise. The list's explicit effects keep their entries.
+     * The list with entries added for the implicit timers, as {@code fill}
+     * selects them (doc/claims.md 4.3). {@code effects} has the effects used
+     * with the bits above the byte. The explicit effects keep their entries.
+     * The tune must have a timer after a call if the timer can run then, or
+     * if the next row uses the effect (SPEC.md 4.1.1). Between these calls
+     * there are stretches in which the timer is idle, and there the host can
+     * have it: before the first use with {@code Lazy}, and after a Stop if
+     * the stretch is long enough. The stretch after the last Stop of a tune
+     * that plays once is always long enough.
+     *
+     * <p>When a tune repeats, the owner after the last row must be the owner
+     * after the row before the repeat row. If an idle stretch reaches both
+     * places, the host has the timer only if it could have it in both.
+     * Otherwise the tune keeps it.
      */
     static Claims fill(Claims list, Table table, int effects, Fill fill) {
         if (!fill.any()) {
@@ -179,8 +183,8 @@ record Claims(int init, List<Claims.Entry> entries) {
             if (tune[0]) {
                 init |= 1 << i;
             }
-            // index k is the state after the call that reads row k - 1,
-            // index 0 after init
+            // index k is for after the call for row k - 1, and index 0 for
+            // after init
             for (int k = 1; k <= rows; k++) {
                 if (tune[k] && !tune[k - 1]) {
                     int first = k - 1;
@@ -197,9 +201,9 @@ record Claims(int init, List<Claims.Entry> entries) {
                 }
             }
         }
-        // in row order, and within a row effects 0 to 3; a claim moves one
-        // call earlier and a restore one later until it is the only change
-        // of its call
+        // The order is that of the rows, and then of the effects. A call can
+        // only have one change here. If its place is in use, a claim moves to
+        // an earlier call and a restore to a later one.
         changes.sort((a, b) -> a.at() != b.at() ? Integer.compare(a.at(), b.at())
                 : Integer.compare(a.effect(), b.effect()));
         List<Entry> entries = new ArrayList<>(list.entries());
@@ -240,16 +244,16 @@ record Claims(int init, List<Claims.Entry> entries) {
         return new Claims(init, entries);
     }
 
-    /** A change the fill places: at the end of call {@code at}, where it
-     *  begins, and within calls {@code first} to {@code last}, -1 for
-     *  init. */
+    /** A claim or a restore that is to be added. The best place is the end of
+     *  call {@code at}, but any call from {@code first} to {@code last} is
+     *  possible, where -1 is init. */
     private record Change(int effect, boolean restore, int at, int first, int last) {
     }
 
     /**
-     * Which of the two has the timer of effect {@code i} after init and
-     * after each call, true for the tune, index k after the call that
-     * reads row k - 1; null where no row runs the effect.
+     * Whether the tune (true) or the host (false) has the timer of effect
+     * {@code i}: at index 0 after init, and at index k after the call for row
+     * k - 1. Null if the effect is not used.
      */
     private static boolean @Nullable [] owner(Table table, int effects, int i, Fill fill) {
         int rows = table.rows();
@@ -275,8 +279,8 @@ record Claims(int init, List<Claims.Entry> entries) {
         if (!any) {
             return null;
         }
-        // the timer may run after call f where the last row before it that
-        // runs the effect is other than a Stop, in the first pass or a loop
+        // The timer can run after call f if the last row that used the effect
+        // was not a Stop. In a loop, that can be a row of the pass before.
         boolean[] running = new boolean[rows];
         boolean on = false;
         for (int pass = 0; pass < (loops ? 3 : 1); pass++) {
@@ -296,9 +300,10 @@ record Claims(int init, List<Claims.Entry> entries) {
         }
         boolean host = false;
         if (loops && !need[repeat] && !need[rows]) {
-            // the stretch before the repeat row, and the one through the
-            // wrap: the host has the timer at the wrap where the fill returns
-            // both
+            // Here the timer is idle both at the repeat row and at the end.
+            // The host can have it there only if it can have it in both
+            // stretches: the one before the repeat row, and the one from the
+            // end back to the repeat row.
             int a = repeat;
             while (a > 0 && !need[a - 1]) {
                 a--;
@@ -350,14 +355,15 @@ record Claims(int init, List<Claims.Entry> entries) {
         return tune;
     }
 
-    /** Whether the fill returns a stretch of {@code frames} calls
-     *  between a Stop and the next run. */
+    /** Whether an idle stretch of this many frames after a Stop is long
+     *  enough for a restore. */
     private static boolean back(Fill fill, int frames) {
         return fill.gap() >= 0 && frames >= Math.max(fill.gap(), 1);
     }
 
-    /** The first entry the wrap returns to: the first whose row is
-     *  {@code repeat} or later, or the entry count where none is. */
+    /** The entry with which the list continues when the tune repeats: the
+     *  first with a row of at least {@code repeat}, or the number of entries
+     *  without one. */
     int wrap(int repeat) {
         int k = 0;
         while (k < entries.size() && entries.get(k).row() < repeat) {
@@ -366,10 +372,8 @@ record Claims(int init, List<Claims.Entry> entries) {
         return k;
     }
 
-    /** The claims of the frame that reads row {@code f}: those at init for
-     *  row 0 of the first pass, and those at the end of the call before
-     *  otherwise, the last row's call for the repeat row of a loop. Bit i
-     *  for effect i. */
+    /** The claims at the end of the call for row {@code before}, bit i for
+     *  effect i. */
     int claimed(int before) {
         int out = 0;
         for (Entry entry : entries) {
@@ -380,8 +384,8 @@ record Claims(int init, List<Claims.Entry> entries) {
         return out;
     }
 
-    /** The restores at the end of the call that reads row {@code f}, bit i
-     *  for effect i. */
+    /** The restores at the end of the call for row {@code f}, bit i for
+     *  effect i. */
     int restored(int f) {
         int out = 0;
         for (Entry entry : entries) {

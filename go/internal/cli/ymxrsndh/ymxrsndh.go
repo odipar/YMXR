@@ -58,7 +58,8 @@ func Main() {
 	t.WriteBytes(out)
 }
 
-// banked is the resident bank ymxr-sndh -bank writes, and its report.
+// banked returns the resident bank that ymxr-sndh -bank writes, and prints its
+// report. least is the N of -bankN.
 func banked(t *tool.Tool, read Tunes, least int, said *report.Report) []byte {
 	bank, err := sndh.BankOf(read.Tunes, least)
 	if err != nil {
@@ -77,7 +78,8 @@ func banked(t *tool.Tool, read Tunes, least int, said *report.Report) []byte {
 	return bank.File
 }
 
-// hosted is the host player ymxr-sndh -host writes, and its report.
+// hosted returns the host player that ymxr-sndh -host writes, and prints its
+// report.
 func hosted(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report) []byte {
 	player, err := sndh.Host(read.Tunes, options)
 	if err != nil {
@@ -109,9 +111,9 @@ func hosted(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report)
 	return player.File
 }
 
-// OptionsOf is the SNDH options the flags of ymxr-sndh ask for, which
-// ymxr-prg reads of a tune file or a multi file, the title empty where -t
-// names none. The caller has read the flags against those of its tool.
+// OptionsOf returns the options for the SNDH file according to the flags of
+// ymxr-sndh. ymxr-prg also uses this, for a tune file or a multi file. The
+// title is empty without -t. The caller has already checked the flags.
 func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 	options := sndh.Options{Asked: flags.AskedOf(t, args), Link: true,
 		Fill: flags.FillOf(t, args)}
@@ -122,7 +124,7 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 		case flag == "-lean":
 			options.Lean = true
 		case flag == "-lazy" || flags.Restores(flag):
-			// the claims filled in, read by FillOf above
+			// the claims, which FillOf has read above
 		case flag == "-pcrel":
 			options.Ticks = sndh.Pcrel
 		case flag == "-abs":
@@ -132,11 +134,12 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 		case flag == "-callbacks":
 			options.Callbacks = true
 		case flag == "-buffered" || strings.HasPrefix(flag, "-fill"):
-			// -fill, a flag of ymxr-prg, fills a ring of a buffered core
+			// -fill is a flag of ymxr-prg, and fills the ring of a buffered
+			// core
 			options.Buffered = true
 		case flag == "-vbl" || flag == "-tc" || flag == "-pal" || strings.HasPrefix(flag, "-r"):
-			// the clock asked for, read by AskedOf above, and the flags of
-			// ymxr-prg, which that tool reads
+			// the clock, which AskedOf has read above, and the flags that
+			// ymxr-prg reads itself
 		case strings.HasPrefix(flag, "-copies") || strings.HasPrefix(flag, "-cap") ||
 			strings.HasPrefix(flag, ymxr.PeriodFlag):
 			t.Usage("not a flag of the tool: " + flag + "; a tune file is packed already")
@@ -151,21 +154,20 @@ func OptionsOf(t *tool.Tool, args []string) sndh.Options {
 	return options
 }
 
-// Tunes is the subtunes of the files read, each with its name.
+// Tunes has the subtunes from the files, each with its name.
 type Tunes struct {
 	Tunes [][]byte
 	Names []string
 }
 
-// IsTunes is whether a file is a tune file or a multi file, which
-// ymxr-sndh reads, by its first four bytes.
+// IsTunes reports whether a file is a tune file or a multi file, according to
+// its first four bytes.
 func IsTunes(file []byte) bool {
 	return ymxr.IsMulti(file) || bytes.HasPrefix(file, []byte("YMXR"))
 }
 
-// TunesOf is the subtunes of a file on standard input: a tune file, one
-// subtune without a name, or a multi file, its tunes and the names it
-// records.
+// TunesOf returns the subtunes in a file from standard input. A tune file is
+// one subtune without a name. A multi file has several, with their names.
 func TunesOf(t *tool.Tool, file []byte) Tunes {
 	if !ymxr.IsMulti(file) {
 		return Tunes{Tunes: [][]byte{file}, Names: []string{""}}
@@ -177,11 +179,11 @@ func TunesOf(t *tool.Tool, file []byte) Tunes {
 	return Tunes{Tunes: read.Tunes, Names: read.Names}
 }
 
-// TunesOfFiles is the subtunes of the files named, in order: a tune file
-// one, named by the name it records, else by the stem of its file name, as
-// ymxr-multi names it, and a multi file its tunes and the names it
-// records. A file that fails to read exits 2; a multi file the reader
-// rejects exits 1, the file's name before the message.
+// TunesOfFiles returns the subtunes in these files, in order. A tune file is
+// one subtune. Its name is that in the file, or else the file name without
+// its extension, as in ymxr-multi. A multi file has several, with their
+// names. If a file cannot be read, the exit code is 2. If a multi file is not
+// correct, it is 1, and the name of the file comes before the message.
 func TunesOfFiles(t *tool.Tool, files []string) Tunes {
 	var out Tunes
 	for _, name := range files {
@@ -208,9 +210,9 @@ func TunesOfFiles(t *tool.Tool, files []string) Tunes {
 	return out
 }
 
-// Linked is the SNDH file of the subtunes read, as the options ask for
-// it, and its report. The title is the first subtune's name unless -t
-// names one, and the subtunes are named where there are several.
+// Linked returns the SNDH file for these subtunes, and prints its report. The
+// title is that of -t, or else the name of the first subtune. If there are
+// several subtunes, the file has the name of each.
 func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report) []byte {
 	if options.Title == "" {
 		options.Title = "(untitled)"
@@ -229,9 +231,8 @@ func Linked(t *tool.Tool, options sndh.Options, read Tunes, said *report.Report)
 	return out
 }
 
-// made says what the file was made of: the core that went under the
-// tunes, read back off the file's flags word, the tags written, and each
-// subtune's bound tune.
+// made reports how the file was made: the core, which it reads from the flags
+// in the file, the tags, and the bound tune of each subtune.
 func made(said *report.Report, options sndh.Options, names []string, tunes [][]byte,
 	file []byte) {
 	if !said.Says() {
@@ -390,10 +391,10 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 	said.Say(fmt.Sprintf("the images: %s of %s, DTX's reader once a set of tunes that"+
 		" share one", report.Count(len(set.Images), "image", "images"),
 		report.Count(images, "byte", "bytes")))
-	// What an image fixes once splits a set into more than one,
-	// and only a flag moves the unit, -k on one dump and not another:
-	// a tune whose row count or repeat row is odd is padded to the unit
-	// named (SPEC.md 6, rule 6; tools.md, experiments.md).
+	// A set has several images if its tables need different readers. With the
+	// same flags, the unit is always the same: a tune with an odd number of
+	// rows or an odd repeat row gets more rows until it fits (SPEC.md 6, rule
+	// 6).
 	for i := range set.Images {
 		of := 0
 		for _, which := range set.Image {
@@ -410,7 +411,7 @@ func made(said *report.Report, options sndh.Options, names []string, tunes [][]b
 		len(file)-core-images-bound))
 }
 
-// even is at rounded up to an even address, as the file's parts are
+// even returns at rounded up to an even address, as for the parts of the file
 // (doc/BINARIES.md 3.1).
 func even(at int) int {
 	return (at + 1) &^ 1

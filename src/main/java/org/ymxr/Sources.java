@@ -3,43 +3,45 @@ package org.ymxr;
 import java.util.List;
 
 /**
- * The sources a tune names (SPEC.md 2.2, 3.1), numbered from 1. What the
- * shape of a source sounds is YMXS's (YMXS, SPEC.md 3.2). The last row of
- * a source has bit 7 set, the marker a tick ends on, which is this
- * format's and not the structure's (SPEC.md 3.2).
+ * The sources of a tune, with numbers from 1 (SPEC.md 2.2, 3.1). What a
+ * source sounds like is part of YMXS (YMXS, SPEC.md 3.2). The marker, bit 7
+ * of the last row, with which a tick finds the end of the source, is only
+ * part of this format (SPEC.md 3.2).
  */
 final class Sources {
 
-    /** The most sources a tune names: the source column's seven bits. */
+    /** The highest number of sources in a tune, since the source column has
+     *  seven bits for it. */
     static final int MOST = 127;
 
-    /** Bit 7 of a source's last row. */
+    /** The marker, bit 7 of the last row of a source. */
     static final int MARK = 0x80;
 
-    /** One source: a column a value of the row (SPEC.md 2.2.1), each
-     *  column the R values of that column in row order, and the row it
-     *  repeats to, `R` where it plays once. The marker is in bit 7 of
-     *  the last row of the column the target names (SPEC.md 3.2.1), other
-     *  than on a source whose column fills its byte, where every row is a
-     *  whole byte and the end is in the count a player keeps. */
+    /** A source, with its values in columns (SPEC.md 2.2.1). {@code repeat}
+     *  is the row to which it repeats, or the number of rows if it plays
+     *  once. The marker is bit 7 of the last row, in the column that the
+     *  target selects (SPEC.md 3.2.1). A counted source does not have one,
+     *  because its values use all eight bits. There the player counts the
+     *  rows. */
     record Source(int kind, int data, byte[][] columns, int repeat, boolean counted) {
 
-        /** A source the marker ends. */
+        /** A source with a marker. */
         Source(int kind, int data, byte[][] columns, int repeat) {
             this(kind, data, columns, repeat, false);
         }
 
-        /** One column, the shape a YM dump converts to. */
+        /** A source with one column, as made from a YM dump. */
         static Source of(int kind, int data, byte[] rows, int repeat) {
             return new Source(kind, data, new byte[][] {rows}, repeat);
         }
 
-        /** The rows of every column. */
+        /** The number of rows. */
         int rows() {
             return columns[0].length;
         }
 
-        /** The values a row: C, the source's columns (SPEC.md 3.1.3). */
+        /** The number of columns, which is the number of values in a row
+         *  (SPEC.md 3.1.3). */
         int width() {
             return columns.length;
         }
@@ -47,12 +49,12 @@ final class Sources {
 
     private final List<Source> list;
 
-    /** The sources of a tune, numbered 1 upward in that order. */
+    /** The sources of a tune, with numbers from 1 in this order. */
     Sources(List<Source> passed) {
         list = List.copyOf(passed);
     }
 
-    /** Source `number`, 1 upward. */
+    /** The source with this number, from 1. */
     Source get(int number) {
         return list.get(number - 1);
     }

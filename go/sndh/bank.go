@@ -9,27 +9,30 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The resident bank of a host player (issue 543): the source tables that
-// several tunes of a game share, in a file the host loads once. Init reads
-// its address in d3.l.
+// The resident bank of a host player (issue 543, BINARIES.md 7.7). It is a
+// file with the source tables that several tunes of a game share. The host
+// loads it once, and passes its address to init in d3.l.
 //
 //	the bank         bytes  what it is
 //	0                4      YMXI
 //	4                2      the version, 1
-//	6                2      the tables
+//	6                2      the number of tables
 //	8                4      the id, the CRC-32 of the tables
 //	12               ..     the DTX1 tables, each on a long
 //
 // A host tune with tables in the bank has version 2. Its header has three
-// more longs, and a list follows the near part:
+// more longs, and after the near part comes a list:
 //
 //	28               4      the id of its bank
-//	32               4      the near part's bytes with its bank tables
-//	36               4      the entries of the list
-//	40               ..     the near part, whose index has bit 31 alone in
-//	                        the entry of a bank table, then the list: a
-//	                        long for where that entry is in the near part,
-//	                        and one for the table's offset in the bank
+//	32               4      the size of the near part together with the
+//	                        tune's tables in the bank
+//	36               4      the number of entries in the list
+//	40               ..     the near part, then the list
+//
+// The list has two longs for each table in the bank: the offset of its entry
+// of the source index in the near part, and the offset of the table in the
+// bank. In the file such an index entry is 0, or only has bit 31 if the
+// source is counted. Init writes the offset of the table to the other bits.
 const (
 	bankVersion  = 1
 	bankTablesAt = 6
@@ -40,33 +43,33 @@ const (
 	hostBankAt     = 28
 	hostRoomNeedAt = 32
 	hostListedAt   = 36
-	// HostBankHead is where the near part of a host tune of version 2
-	// begins.
+	// HostBankHead is the size of the header in a host tune of version 2.
 	HostBankHead = 40
 
-	// BankLeast is the fewest tunes that share a table of the bank, where
-	// the call names no count.
+	// BankLeast is the default N of -bankN, and its lowest value: a table is
+	// in the bank if at least this number of tunes use it.
 	BankLeast = 2
 )
 
 var bankMagic = []byte("YMXI")
 
-// Bank is a resident bank: its file, its id, and where each table is.
+// Bank is a resident bank: its file, its id, and the offset of each table.
 type Bank struct {
 	File []byte
 	ID   int
 	at   map[string]int
 }
 
-// BankMade is a bank, and what the report has of it: the tables and bytes
-// in the bank, and those left in the tunes.
+// BankMade is a bank and the figures for the report: the number of tables in
+// the bank and their bytes, the same for the tables that remain in the tunes,
+// and the bytes of all tables in tunes without a bank.
 type BankMade struct {
 	Bank
 	Tables, Bytes, Left, LeftBytes, Before int
 }
 
-// tablesOf is the DTX1 tables of a near part, each with its padding to a
-// long, and where the first begins.
+// tablesOf returns the DTX1 tables of a near part, each with its padding up
+// to the next long, and the offset of the first one.
 func tablesOf(near []byte) ([][]byte, int) {
 	index := BoundIndex(ymxr.GetWord(near, 4))
 	count := int(near[ymxr.CountAt])
@@ -83,8 +86,9 @@ func tablesOf(near []byte) ([][]byte, int) {
 	return tables, first
 }
 
-// BankOf is the bank of these tune files: each source table that least of
-// them use or more, in first-use order. A tune counts once for a table.
+// BankOf returns the bank for these tune files. It has each source table that
+// least or more of them use, in the order of first use. A tune that has a
+// table twice counts once for it.
 func BankOf(tuneFiles [][]byte, least int) (BankMade, error) {
 	var made BankMade
 	if len(tuneFiles) < 2 {
@@ -145,7 +149,7 @@ func BankOf(tuneFiles [][]byte, least int) (BankMade, error) {
 	return made, nil
 }
 
-// ReadBank is the bank of a file.
+// ReadBank returns the bank in a file.
 func ReadBank(file []byte) (*Bank, error) {
 	if len(file) < bankHead || !bytes.HasPrefix(file, bankMagic) {
 		return nil, errors.New("not a YMXI file, which ymxr-sndh -bank writes")
@@ -163,7 +167,8 @@ func ReadBank(file []byte) (*Bank, error) {
 		if at+16 > len(file) {
 			return nil, fmt.Errorf("table %d of the bank is outside the file", i+1)
 		}
-		// a DTX1 table: its header, then its columns, each on a word
+		// a DTX1 table is a header of 16 bytes and then the columns, each on
+		// a word
 		rows, columns := ymxr.GetLong(file, at+4), ymxr.GetWord(file, at+8)
 		end := at + ymxr.Align(16+columns*((rows+1)&^1))
 		if end > len(file) {
@@ -175,8 +180,9 @@ func ReadBank(file []byte) (*Bank, error) {
 	return bank, nil
 }
 
-// HostBanked is where the near part of a host tune begins, the bytes it
-// needs of the room, and its tables in the bank, 0 in version 1.
+// HostBanked returns the offset of the near part in a host tune, the space
+// that the tune needs in the room, and the number of its tables in the bank,
+// which is 0 in version 1.
 func HostBanked(host []byte) (head, room, listed int) {
 	if ymxr.GetWord(host, 4) != hostBankVersion {
 		return HostHead, ymxr.GetLong(host, HostNearAt), 0
@@ -184,7 +190,8 @@ func HostBanked(host []byte) (head, room, listed int) {
 	return HostBankHead, ymxr.GetLong(host, hostRoomNeedAt), ymxr.GetLong(host, hostListedAt)
 }
 
-// uses is whether a tune of these bound tunes has a table of the bank.
+// uses reports whether at least one of these bound tunes has a table that is
+// in the bank.
 func (bank *Bank) uses(tunes [][]byte) bool {
 	for _, tune := range tunes {
 		tables, _ := tablesOf(tune)
@@ -197,8 +204,8 @@ func (bank *Bank) uses(tunes [][]byte) bool {
 	return false
 }
 
-// split is a near part without the tables the bank has, and the list of
-// its entries that have one there.
+// split returns the near part without the tables that are in the bank, and
+// the list for those tables.
 func (bank *Bank) split(near []byte) (left, listed []byte) {
 	tables, first := tablesOf(near)
 	index := BoundIndex(ymxr.GetWord(near, 4))

@@ -29,23 +29,29 @@ import org.ymxr.Version12.Two;
 import org.ymxs.YMXS.Voice;
 
 /**
- * A tune that syncs a voice, written as version 13 and read back: bit 5 of
- * each coarse column marks a voice the row syncs, read on every row (SPEC.md
- * 1.12, 3.3.5). Its record (7.3), the errors of such a file (3.3.4), and the
- * binder, which binds it at the layout of version 9, 10 or 11 with bit 7 of
- * byte 10 set (BINARIES.md 1.2).
+ * Tunes that sync a voice, written as version 13 and read back. Bit 5 of each
+ * coarse column marks a voice that the row syncs, and a player reads it in
+ * every row (SPEC.md 1.12, 3.3.5). The tests cover the record (7.3), the
+ * errors in such a file (3.3.4), and the bound tune, which has the layout of
+ * version 9, 10 or 11 with bit 7 of byte 10 set (BINARIES.md 1.2).
  */
 class SyncTest {
 
-    /** Syncs at frames beside two effects, for the kit: rows 0, 5, 9 and 13
-     *  sync voice A, which no effect runs on; copy from frame runs on
-     *  setToneB on Timer A from row 1 to row 9, so the frame leaves the
-     *  syncs of voice B at rows 3 and 8 to it and makes the one at row 12;
-     *  a source of four rows runs on setToneC on Timer B from row 2, and a
-     *  deferred start at row 5 of a drum on setR8 waits for its last row
-     *  at about one tick a frame, so the frame leaves the syncs of voice C
-     *  at rows 5 to 7 to the running source and makes those at rows 11 and
-     *  14, after the drum took the timer and after the stop at row 13. */
+    /** Syncs in a frame beside two effects, for the conformance kit.
+     *
+     *  <ul>
+     *  <li>Voice A does not have an effect, and is synced in rows 0, 5, 9 and
+     *      13.
+     *  <li>Voice B has copy from frame on setToneB, with Timer A, from row 1
+     *      to row 9. The frame leaves the syncs in rows 3 and 8 to it, and
+     *      does the one in row 12.
+     *  <li>Voice C has a source of four rows on setToneC, with Timer B, from
+     *      row 2. In row 5, a deferred start of a drum on setR8 waits for the
+     *      last row of that source, with about one tick in a frame. The frame
+     *      leaves the syncs in rows 5 to 7 to the source. It does those in
+     *      row 11, when the drum has the timer, and in row 14, after the stop
+     *      in row 13.
+     *  </ul> */
     static Version12.Tune tune() {
         Pair tone = new Pair("tone C", Version12.repeating(List.of(new Two(50, 2),
                 new Two(55, 2), new Two(60, 2), new Two(65, 2)), 0));
@@ -97,14 +103,14 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** The targets of a sync, for the kit: the tune of the YMXS kit's
-     *  {@code sync.json} with timer C under the identity and Timers A and
-     *  C at a prescaler of 10, where that tune's is 4. Row 0 syncs the
-     *  three voices; copy from frame on syncToneA on Timer A from row 1,
-     *  a source of two rows on syncToneB on Timer B from row 3, and copy
-     *  from frame on syncToneC on Timer C from row 4; rows 2, 5, 6 and 7
-     *  sync a voice at their frame, row 5 while Timer A runs on it; Timers
-     *  A and B stop at row 6, and C at row 7. */
+    /** The targets of a sync, for the conformance kit. This is the tune in
+     *  {@code sync.json} of the YMXS kit, but Timer C uses the identity, and
+     *  Timers A and C have a prescaler of 10 instead of 4. Row 0 syncs the
+     *  three voices. On syncToneA there is copy from frame with Timer A from
+     *  row 1, on syncToneB a source of two rows with Timer B from row 3, and
+     *  on syncToneC copy from frame with Timer C from row 4. Rows 2, 5, 6 and
+     *  7 sync a voice in their frame, and in row 5 this is the voice on which
+     *  Timer A runs. Timers A and B stop in row 6, and C in row 7. */
     static Version12.Tune targets() {
         Pair pulse = new Pair("pulse", Version12.repeating(List.of(new Two(150, 0),
                 new Two(140, 0)), 0));
@@ -139,14 +145,20 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** A target of a sync beside volumes through transformations, for the
-     *  kit: a square of two rows on syncToneA on Timer A from row 1 under
-     *  the identity, a sample of ten rows on setR8, the volume of voice A,
-     *  through "half volume" on Timer B from row 2, and the same sample on
-     *  setR10 through "inverted", deferred, on Timer D from row 3. Rows 0
-     *  and 8 sync voice A at their frame, row 8 while Timer A runs on it,
-     *  and row 6 sets R0 under it. Timer A stops at row 9, B at 10 and D
-     *  at 11. */
+    /** A target of a sync together with volumes that have a mapping, for the
+     *  conformance kit:
+     *
+     *  <ul>
+     *  <li>Timer A: a square of two rows on syncToneA with the identity, from
+     *      row 1 to row 9.
+     *  <li>Timer B: a sample of ten rows on setR8, the volume of voice A,
+     *      with "half volume", from row 2 to row 10.
+     *  <li>Timer D: the same sample on setR10 with "inverted", as a deferred
+     *      start in row 3, to row 11.
+     *  </ul>
+     *
+     *  <p>Rows 0 and 8 sync voice A in their frame, row 8 while Timer A runs
+     *  on it, and row 6 sets R0 while Timer A runs. */
     static Version12.Tune volume() {
         Pair pulse = new Pair("pulse", Version12.repeating(List.of(new Two(150, 0),
                 new Two(140, 0)), 0));
@@ -185,20 +197,21 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** A row of the structure: its registers, its effects, the voices it
-     *  syncs and the sync length of each voice, 1 where {@code lengths} has
-     *  none (YMXS, SPEC.md 1.6). */
+    /** A row of the structure: its registers, its effects, the voices that it
+     *  syncs, and the sync length of each voice, which is 1 if
+     *  {@code lengths} does not have it (YMXS, SPEC.md 1.6). */
     static Row row(Map<Register, Integer> registers, Map<Timer, Effect> effects,
                    Set<Voice> syncs, Map<Voice, Integer> lengths) {
         return new Row(registers, effects, syncs, lengths);
     }
 
-    /** Sync lengths, for the kit: rows that sync each voice at their frame
-     *  with sync lengths 1 to 16, to periods whose fine is 0 and other than
-     *  0, rows 6 and 7 after a fine of 0; a square of four rows on
-     *  syncToneA on Timer A from row 8 to row 11, two of its rows a fine of
-     *  0, whose ticks rows 8 to 10 set lengths above 1 for; and row 14,
-     *  which sets the sync length of voice C without a sync. */
+    /** Sync lengths, for the conformance kit. The rows sync each voice in
+     *  their frame with the lengths 1 to 16, to periods with a fine byte of 0
+     *  and with others, and rows 6 and 7 come after a fine byte of 0. A
+     *  square of four rows runs on syncToneA with Timer A from row 8 to row
+     *  11. Two of its rows have a fine byte of 0, and rows 8 to 10 set
+     *  lengths above 1 for its ticks. Row 14 sets the sync length of voice C
+     *  without a sync. */
     static Version12.Tune lengths() {
         Pair square = new Pair("fine zero", Version12.repeating(List.of(new Two(0, 1),
                 new Two(150, 0), new Two(0, 2), new Two(90, 0)), 0));
@@ -243,12 +256,13 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** The ticks of a target of a sync, for the kit: copy from frame on
-     *  syncToneA on Timer A from row 1 to row 14 and on syncToneC on Timer
-     *  C from row 3 to row 14, and a source of four rows on syncToneB on
-     *  Timer B from row 2 to row 13, each with the sync lengths 1 to 16 the
-     *  rows set. Row 8 sets voice A's fine frame value to 0 and row 9 back,
-     *  and row 10 voice C's and row 11 back. */
+    /** The ticks of the targets of a sync, for the conformance kit, with the
+     *  sync lengths 1 to 16 that the rows set. Copy from frame runs on
+     *  syncToneA with Timer A from row 1 to row 14, and on syncToneC with
+     *  Timer C from row 3 to row 14. A source of four rows runs on syncToneB
+     *  with Timer B from row 2 to row 13. Row 8 sets the fine frame value of
+     *  voice A to 0, and row 9 sets it back. Rows 10 and 11 do the same for
+     *  voice C. */
     static Version12.Tune ticks() {
         Pair steps = new Pair("steps", Version12.repeating(List.of(new Two(150, 0),
                 new Two(140, 0), new Two(130, 1), new Two(120, 0)), 0));
@@ -293,16 +307,21 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** Copy from frame on the targets of a sync, for the kit: copy from
-     *  frame on syncToneA on Timer A from row 1, which a deferred start of a
-     *  drum on setR8 at row 12 replaces at the next tick; a source of four
-     *  rows on syncToneB on Timer B from row 2, whose timer and place a row
-     *  resets at row 6, the timer running; and copy from frame on syncToneC on
-     *  Timer C from row 3, a source of rows on the same target from row 7
-     *  at the running row, and copy from frame again from row 10. Rows set
-     *  the periods of voices A and C while copy from frame runs on them,
-     *  and the sync lengths 1, 8 and 16; Timer B stops at row 16, and A and
-     *  C at row 17. */
+    /** Copy from frame on the targets of a sync, for the conformance kit:
+     *
+     *  <ul>
+     *  <li>Timer A: copy from frame on syncToneA from row 1. In row 12, a
+     *      deferred start of a drum on setR8 replaces it at the next tick. It
+     *      stops in row 17.
+     *  <li>Timer B: a source of four rows on syncToneB from row 2. Row 6
+     *      resets the timer and the place while it runs. It stops in row 16.
+     *  <li>Timer C: copy from frame on syncToneC from row 3, then a source on
+     *      the same target from row 7, which continues at the current row,
+     *      and copy from frame again from row 10. It stops in row 17.
+     *  </ul>
+     *
+     *  <p>Rows set the periods of voices A and C while copy from frame runs
+     *  on them, and the sync lengths 1, 8 and 16. */
     static Version12.Tune copies() {
         Pair steps = new Pair("steps", Version12.repeating(List.of(new Two(150, 0),
                 new Two(140, 0), new Two(130, 1), new Two(120, 0)), 0));
@@ -353,22 +372,29 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** The syncs at a start, for the kit: each start of a target of a sync
-     *  on a whole period of its timer syncs the voice at once (SPEC.md 4.3
-     *  step 7). A source of four rows on syncToneA on Timer A starts at row 1
-     *  on an idle timer, a Retune resets the timer at row 4 and the timer and
-     *  the place at row 8, a Retune at row 6 writes another prescaler and
-     *  leaves the timer running, a source of three rows replaces it at row 11
-     *  with the timer's reset, and after a stop at row 14 the first source
-     *  starts again at row 16 at the place's number. A source of three rows
-     *  that plays once on syncToneB on Timer B runs out in the frame of row 2,
-     *  starts again at row 5, and the source of four rows replaces it at row
-     *  9, whose timer and place a Retune resets at row 12. The source of three
-     *  rows on syncToneC on Timer C starts at row 3, a Retune resets its timer
-     *  at row 7, and the source of four rows replaces it at row 13 with the
-     *  timer's reset, while a square on setR8 on Timer D, the timer the
-     *  control register shares, starts at row 3 and its timer is reset at row
-     *  10. The rows set the sync lengths 1, 2, 3, 4, 8 and 16 at the starts. */
+    /** The syncs at a start, for the conformance kit. A start on a target of
+     *  a sync with a whole period of its timer syncs the voice at once
+     *  (SPEC.md 4.3 step 7).
+     *
+     *  <ul>
+     *  <li>Timer A, syncToneA: a source of four rows starts in row 1 on a
+     *      stopped timer. A retune resets the timer in row 4, one in row 6
+     *      only writes another prescaler, and one in row 8 resets the timer
+     *      and the place. A source of three rows with a reset of the timer
+     *      replaces it in row 11. After a stop in row 14, the first source
+     *      starts again in row 16 at the kept place.
+     *  <li>Timer B, syncToneB: a source of three rows that plays once ends
+     *      within the frame of row 2 and starts again in row 5. The source of
+     *      four rows replaces it in row 9, and a retune in row 12 resets its
+     *      timer and place.
+     *  <li>Timer C, syncToneC: the source of three rows starts in row 3, and
+     *      a retune in row 7 resets its timer. The source of four rows
+     *      replaces it in row 13 with a reset of the timer.
+     *  <li>Timer D, which shares its control register with Timer C: a square
+     *      on setR8 starts in row 3, and row 10 resets its timer.
+     *  </ul>
+     *
+     *  <p>The rows with starts set the sync lengths 1, 2, 3, 4, 8 and 16. */
     static Version12.Tune starts() {
         Pair steps = new Pair("steps", Version12.repeating(List.of(new Two(150, 0),
                 new Two(140, 0), new Two(130, 1), new Two(120, 0)), 0));
@@ -433,22 +459,27 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** The syncs at a start of copy from frame, for the kit, on the core
-     *  with the lookup and the deferred start in. Copy from frame on
-     *  syncToneA on Timer A starts at row 1 on a row that sets both
-     *  registers of voice A's period, a Retune resets the timer at row 4 on
-     *  a row that sets its fine register alone and the timer and the place
-     *  at row 7 on one that sets neither, a source of four rows replaces
-     *  it at row 10 with the timer's reset, and copy from frame that source
-     *  at row 13, with the timer's reset and on a row that sets the coarse
-     *  register alone. Copy from frame on syncToneC on Timer C starts at row
-     *  2, a Retune at row 6 leaves the timer running and one at row 9 resets
-     *  it, and a source of four rows on syncToneB on Timer D, the timer the
-     *  control register shares, starts at row 3 and its timer and place
-     *  are reset at row 11. On Timer B a sample on setR10 runs through a
-     *  transformation from row 3, and a deferred start of a drum replaces it
-     *  at row 8. The rows set the sync lengths 1, 3, 8 and 16 at the
-     *  starts. */
+    /** The syncs at a start of copy from frame, for the conformance kit. The
+     *  core needs lookups and deferred starts.
+     *
+     *  <ul>
+     *  <li>Timer A, syncToneA: copy from frame starts in row 1, which sets
+     *      both registers of the period of voice A. A retune resets the timer
+     *      in row 4, which only sets the fine register, and one in row 7
+     *      resets the timer and the place in a row that sets neither. A
+     *      source of four rows with a reset of the timer replaces it in row
+     *      10. Copy from frame replaces that source in row 13, with a reset
+     *      of the timer, in a row that only sets the coarse register.
+     *  <li>Timer C, syncToneC: copy from frame starts in row 2. A retune in
+     *      row 6 does not reset the timer, and one in row 9 does.
+     *  <li>Timer D, which shares its control register with Timer C, on
+     *      syncToneB: a source of four rows starts in row 3, and row 11
+     *      resets its timer and place.
+     *  <li>Timer B, setR10: a sample runs with a mapping from row 3, and a
+     *      deferred start of a drum in row 8 replaces it.
+     *  </ul>
+     *
+     *  <p>The rows with starts set the sync lengths 1, 3, 8 and 16. */
     static Version12.Tune startCopies() {
         Pair steps = new Pair("steps", Version12.repeating(List.of(new Two(150, 0),
                 new Two(140, 0), new Two(130, 1), new Two(120, 0)), 0));
@@ -513,7 +544,7 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** {@link #targets} with one start changed at row {@code at} on timer
+    /** {@link #targets} with another operation in row {@code at} on timer
      *  {@code timer}. */
     static Version12.Tune changed(int at, Timer timer, Effect effect) {
         List<Row> rows = new ArrayList<>(targets().table().rows());
@@ -525,8 +556,8 @@ class SyncTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** Copy from frame on syncToneC through a transformation, which rule 2(k)
-     *  leaves to a later version (SPEC.md section 8). */
+    /** Copy from frame on syncToneC with a mapping, which rule 2(k) does not
+     *  allow yet (SPEC.md section 8). */
     static Version12.Tune throughATransformation() {
         Transformation up = new Transformation("coarse up", List.of(1, 2, 3, 4, 5, 6, 7, 8,
                 9, 10, 11, 12, 13, 14, 15, 15));
@@ -534,7 +565,7 @@ class SyncTest {
                 true, true, false, Version12.mapping(new Identity(), up), new Cut(0, 0)));
     }
 
-    /** The source of two rows on syncToneB under its second row alone. */
+    /** The source of two rows on syncToneB with a cut of its second row. */
     static Version12.Tune underACut() {
         Pair pulse = new Pair("pulse", Version12.repeating(List.of(new Two(150, 0),
                 new Two(140, 0)), 0));
@@ -542,7 +573,7 @@ class SyncTest {
                 Chip.prescaler(10), 80, true, true, false, Version12.NO_PARTS, new Cut(1, 1)));
     }
 
-    /** The source of two rows on syncToneB, started deferred. */
+    /** The source of two rows on syncToneB with a deferred start. */
     static Version12.Tune deferred() {
         Pair pulse = new Pair("pulse", Version12.repeating(List.of(new Two(150, 0),
                 new Two(140, 0)), 0));
@@ -564,9 +595,9 @@ class SyncTest {
                         () -> ConformanceTest.schema(underACut())).getMessage());
     }
 
-    /** A start of each target of a sync: the target column selects 25 to
-     *  27, the source of two rows is source 1 and copy from frame source 2,
-     *  and the record reads them (SPEC.md 2.1, 7.3). */
+    /** A start on each target of a sync: the target column must have 25 to
+     *  27, the source of two rows must be source 1 and copy from frame source
+     *  2, and the record must have the same (SPEC.md 2.1, 7.3). */
     @Test
     void aStartOnATargetOfASyncIsTwentyFiveToTwentySeven() {
         byte[] file = ConformanceTest.schema(targets()).file();
@@ -579,8 +610,8 @@ class SyncTest {
         assertTrue(record.contains("\"0\":{\"target\":25,\"source\":2,"), record);
     }
 
-    /** A tune that syncs voice B at its frame alone, at rows 0 and 2, and
-     *  sets R3 at row 0 alone. */
+    /** A tune that syncs voice B only in its frames, in rows 0 and 2, and
+     *  sets R3 only in row 0. */
     static Version12.Tune frames() {
         List<Row> rows = List.of(
                 new Row(Map.of(Register.R2, 100, Register.R3, 1), Map.of(), Set.of(Voice.B), Map.of()),
@@ -595,7 +626,8 @@ class SyncTest {
         return ConformanceTest.schema(tune()).file();
     }
 
-    /** The index entry of source n, 1 upward, of a version 13 file. */
+    /** The index entry of source n in a file of version 13, where the first
+     *  is 1. */
     private static int entry(byte[] file, int n) {
         return Tune.getLong(file, Tune.indexAt(Tune.SYNC) + 4 * (n - 1));
     }
@@ -648,10 +680,10 @@ class SyncTest {
         assertTrue(lines.get(6).contains("{\"0\":150},\"s\":[\"A\",\"C\"],"), lines.get(6));
     }
 
-    /** Version 15: a sync length column for each voice after the columns
-     *  of version 13, the length less 1, read on every row, and the
-     *  record's lengths after s; a tune whose rows have none above 1 stays
-     *  version 13 (SPEC.md 1.12.2, 3.3.5, 7.3). */
+    /** Version 15: after the columns of version 13 there is a column with the
+     *  sync length less 1 for each voice, which a player reads in every row.
+     *  The record has the lengths after s. A tune in which all lengths are 1
+     *  stays version 13 (SPEC.md 1.12.2, 3.3.5, 7.3). */
     @Test
     void aTuneOfSyncLengthsIsVersionFifteen() {
         byte[] file = ConformanceTest.schema(lengths()).file();
@@ -686,9 +718,9 @@ class SyncTest {
                 "a tune whose rows have no sync length above 1 stays version 13");
     }
 
-    /** Version 14, which a reader reads and a writer writes as version 15:
-     *  bit 4 of a coarse column, a sync length of 2, and the record's even
-     *  after s (SPEC.md 1.12.2, 3.3.5, 7.3). */
+    /** Version 14: a reader must read it, and the writer writes such a tune
+     *  as version 15. Bit 4 of a coarse column is a sync length of 2, which
+     *  the record has as even after s (SPEC.md 1.12.2, 3.3.5, 7.3). */
     @Test
     void aFileOfVersionFourteenReadsBitFourAsASyncLengthOfTwo() {
         Schema.Made made = Schema.of(Version12.read(tune()));
@@ -717,8 +749,9 @@ class SyncTest {
         assertTrue(!lines.get(1).contains("lengths"), lines.get(1));
     }
 
-    /** Files of version 13 written wrong, each with the line a reader reports
-     *  of it (SPEC.md 3.3.4). {@code ParityTest} reads each in both trees. */
+    /** Files of version 13 with an error, each with the message that a reader
+     *  must report (SPEC.md 3.3.4). {@code ParityTest} reads each in both
+     *  trees. */
     static Map<String, byte[]> wrong() {
         byte[] file = file();
         Map<String, byte[]> out = new LinkedHashMap<>();
@@ -742,11 +775,11 @@ class SyncTest {
         }
     }
 
-    /** The binder binds a tune file of version 13 at the layout of its
-     *  columns, version 9 for this one, which maps no value and cuts no
-     *  source: the effects byte as the file has it, the S - 1 tables in the
-     *  index, and bit 7 of byte 10 set; a tune of version 12 keeps that bit
-     *  clear (BINARIES.md 1.2). */
+    /** The binder uses the layout of the columns for a tune of version 13,
+     *  which is version 9 for this one, without mappings and cuts. The byte
+     *  with the effects must be that of the file, the index must have the S -
+     *  1 tables, and bit 7 of byte 10 must be set. For a tune of version 12
+     *  that bit must be clear (BINARIES.md 1.2). */
     @Test
     void theBinderMarksATuneThatSyncs() {
         byte[] tune = file();

@@ -1,25 +1,28 @@
 ; copy.S - copy from frame (SPEC.md 3.1.7): the frame values, the start of
-; copy from frame on a target, and init's work for a tune that copies.
-; YMXR.S includes it where the lookup is assembled in, the core that reads
-; a tune of version 12; play.S has the register steps of a frame that
-; leaves a register copy from frame runs on to the ticks. Every part is a
-; piece of the block `copy`, which a link keeps for a song a tune of which
-; copies from frame (doc/LINKER.md), and init aims a branch at it for such
-; a tune alone, so a tune that copies from no frame runs the frame and the
-; starts it ran before.
+; copy from frame on a target, and the work of init for a tune that uses it.
+; play.S has the register steps of a frame for such a tune.
+;
+; YMXR.S includes this file in a core with the lookup, which reads tunes of
+; version 12. All of it is in the block `copy`, which is linked if a tune
+; copies from frame (doc/LINKER.md). Init writes the branches to this code
+; only for such a tune, so for every other tune the frame and the starts stay
+; the same.
 
                 PIECE   copy_4
-; The frame value of each register, R0 to R13, FV_STRIDE bytes apart: the
-; value the frame last wrote to it, masked to the register's width, R7's
-; with the ports' bits (1.4.2), and the register's number in the byte
-; after it. Copy from frame is a source of one row repeating to row 0
-; whose column a register is the register's frame value, which a counted
-; handler runs, one row left and one row a pass, so a frame value has no
-; marker and is the key of a transformation as it is (2.1.5). Each frame
-; value is the first row of a source of one column, behind a source's
-; header (DTX, SPEC.md 1): R 1, C 1 and RR 0, which the start, the recut
-; and a deferred start read as they read a table's. Init writes the values
-; of ymxr_fv0, the frame value 0 of each, before the first frame.
+; The frame value of each register, R0 to R13, FV_STRIDE bytes apart. It is
+; the last value that the frame wrote to the register, masked to its width.
+; That of R7 includes the port bits (1.4.2). The byte after it is the number
+; of the register.
+;
+; Copy from frame is played as a source of one row that repeats, with the
+; frame value as the column of a register. A counted handler plays it, with
+; one row left and one row for each pass. The value therefore does not need a
+; marker, and a mapping can use it as the key without a change (2.1.5).
+;
+; Before each frame value is a header, as for the source of one column (DTX,
+; SPEC.md 1): R 1, C 1 and RR 0. A start, a cut change and a deferred start
+; read it in the same way as that of a table. Init sets the values from
+; ymxr_fv0 before the first frame.
                 .macro  FVROW   rn
                 dc.b    0,\rn                   ; the frame value, its register
                 dc.l    1                       ; R, C and RR of the next
@@ -53,21 +56,25 @@ ymxr_fvend:
                 .endif
 ymxr_fv0:       dc.b    $00,$00,$00,$00,$00,$00,$00,$C0,$00,$00,$00,$00,$00,$00
                 .even
-; The registers the ticks of copy from frame write, a bit each, as the
-; frame last read them out of the effects' records (play.S, ymxr_cregs).
+; The registers that the ticks of copy from frame write, one bit each, as they
+; were found when the frame last read the records of the effects (play.S,
+; ymxr_cregs).
 ymxr_cmask:     dc.w    0
 
-; Each effect's read of its control column at the head of the paths of a
-; row that sets a column of the effect (EFFECT, _some), in a tune that
-; copies from frame: init writes a bsr.w over that read to here, and this
-; read as it wrote that one. Such a row can start, stop, aim or settle
-; the effect's handler, so the stub marks the frame, which reads the
-; effects' records again (play.S, ymxr_cregs). Before the read, a vector
-; the frame aimed at the effect's handler of copy from frame (ymxr_cxon)
-; goes back to the handler the effect's record names, which a start, a
-; stop, an arming and a place's reset read through the vector. Effect 3
-; first, as ymxr_overs has the heads, each with its vector; CSOME_READ is
-; the read's offset.
+; In a tune that copies from frame, a row that sets a column of an effect
+; calls the stub of that effect here. Init writes the call, a bsr.w, over the
+; read of the control column with which that code begins (EFFECT, _some). It
+; has first copied that read to the end of the stub.
+;
+; Such a row can start, stop or change the handler of the effect. The stub
+; therefore marks the frame, so that it reads the records of the effects again
+; (play.S, ymxr_cregs). If the vector is aimed at the handler of copy from
+; frame of this effect (ymxr_cxon), the stub first aims it back at the handler
+; in the record. A start, a stop, a deferred start and a reset of the place
+; all reach that handler through the vector.
+;
+; Effect 3 is first, as in ymxr_overs, and each stub has its vector.
+; CSOME_READ is the offset of the read.
                 .macro  CSOME   i,vector
                 st      WS_CDIRTY(a0)
                 btst    #\i,ymxr_xon(pc)
@@ -87,15 +94,19 @@ ymxr_csome2:    CSOME   2,$120
 ymxr_csomeend:
 CSOME_SIZE      equ     ymxr_csome2-ymxr_csome
 CSOME_READ      equ     ymxr_csome2-ymxr_csome-6
-; Each effect's handler the record names where the frame aimed its vector
-; at its handler of copy from frame (ymxr_cxon); each register's
-; immediate, which the frame writes each value it keeps to as well
-; (columns.S, CPUT): the value of the move.l of the handler of copy from
-; frame the frame last aimed a vector at for the register, or ymxr_cspare;
-; each register's owner, the effect of that handler plus 1, or 0; and a
-; bit each, the effects whose vectors the frame aimed and those it tests
-; on the next frames that read no record, bit 7 set where the frame read
-; the records.
+; The variables of ymxr_cxon:
+;
+; - ymxr_xback: for each effect, the handler from its record, while the vector
+;   is aimed at the handler of copy from frame
+; - ymxr_cptr: for each register, where the frame also writes its value
+;   (columns.S, CPUT). This is the immediate in the handler of copy from frame
+;   that was last used for the register, or ymxr_cspare
+; - ymxr_cown: for each register, the owner: the effect of that handler plus
+;   1, or 0
+; - ymxr_xon: a bit for each effect whose vector is aimed at the handler of
+;   copy from frame
+; - ymxr_xnew: a bit for each effect that a later frame still has to test. Bit
+;   7 is set in the frame that read the records
 ymxr_xback:     dc.l    0,0,0,0
 ymxr_cptr:
                 .rept   14
@@ -106,10 +117,10 @@ ymxr_xon:       dc.b    0
 ymxr_xnew:      dc.b    0
 ymxr_cspare:    dc.w    0
 
-; The targets of several registers as copy from frame reads them: a
-; register and the column of copy from frame that writes it, which is the
-; register, FV_STRIDE bytes a column, one slot a column and eight bytes a
-; target, from target 14, in the order of ymxr_wide.
+; For each target of several registers, from target 14, which column of copy
+; from frame goes to which register, in the order of ymxr_wide. The two are
+; the same number, since the columns are the registers, FV_STRIDE bytes apart.
+; Each target has eight bytes, with two for each column.
 ymxr_wcopy:     dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
                 dc.b    2,2,  3,3,  0,0,  0,0   ; 15 setToneB:     R2 R3
                 dc.b    4,4,  5,5,  0,0,  0,0   ; 16 setToneC:     R4 R5
@@ -122,23 +133,26 @@ ymxr_wcopy:     dc.b    0,0,  1,1,  0,0,  0,0   ; 14 setToneA:     R0 R1
                 dc.b    9,9,  6,6,  0,0,  0,0   ; 23 setNoiseB:    R6 R9
                 dc.b   10,10, 6,6,  0,0,  0,0   ; 24 setNoiseC:    R6 R10
 
-; The start of a source the start's tag sends past the shapes of one
-; column, in a tune that copies from frame: copy from frame's tag, -8,
-; which the start passes as -7, starts copy from frame, and every other
-; tag the start of several columns. Init aims each effect's call of
-; ymxr_widestart and the arming's here for a tune that copies. The
-; buffered player runs this routine, ymxr_csome, ymxr_copystart and
-; ymxr_cxon in the forms buffer.S has.
+; A start that is not for a source of one column, in a tune that copies from
+; frame. If the tag is that of copy from frame, -8, which the start passes as
+; -7, this starts copy from frame. For every other tag it continues with the
+; start for several columns.
+;
+; Init aims each call of ymxr_widestart at this routine in such a tune, both
+; those of the effects and that of a deferred start. The buffered player has
+; its versions of this routine, ymxr_csome, ymxr_copystart and ymxr_cxon in
+; buffer.S.
 ymxr_copywide:  cmp.l   #-7,d0
                 beq.s   ymxr_copystart
                 bra.w   ymxr_widestart
 
-; A start of copy from frame on effect d4: the counted handler of the
-; kept target's columns aimed at their frame values, a source of one row
-; repeating to row 0 at row 0 (SPEC.md 3.1.7, 5.1). The registers and the
-; return are those of ymxr_widestart: a3 the record, its mirror where a
-; deferred start is armed (4.8), a5 the handler, and NZ, a source of
-; several columns' return. d0, d1, d3 to d5, a2 and a4 clobbered.
+; ymxr_copystart: starts copy from frame on effect d4 (SPEC.md 3.1.7, 5.1). It
+; sets the counted handler for the number of columns of the current target,
+; with each column at its frame value. The source has one row, which repeats.
+;
+; It returns the same as ymxr_widestart: a3 is the record, or its mirror for a
+; deferred start (4.8), a5 is the handler, and NZ is set, as for a source of
+; several columns. d0, d1, d3 to d5, a2 and a4 are clobbered.
 ymxr_copystart:
                 move.l  d6,-(sp)                ; the effect, kept while the
                 move.w  d4,d6                   ; handler is resolved
@@ -160,8 +174,8 @@ ymxr_copystart:
                 move.b  FX_TARGET(a3),d5
                 cmp.w   #14,d5
                 bcc.w   .wide
-; A target of one register: the counted handler at its frame value, the
-; place, the loop cell and the last row's place, all one row.
+; A target of one register. The place, the row to which it repeats and the
+; last row are all the frame value of that register.
                 move.w  d5,d4
                 mulu    #FV_STRIDE,d4
                 adda.w  d4,a4
@@ -187,8 +201,8 @@ ymxr_copystart:
                 move.b  #4,FX_SHAPE(a3)
                 move.l  a4,FX_FIRST(a3)
                 bra.w   .aimed
-; A target of several registers: the counted handler of its columns, the
-; slots of the map, each column at its register's frame value.
+; A target of several registers. Each column is at the frame value of its
+; register, in the order of the table above.
 .wide:          move.w  d5,d4
                 sub.w   #14,d4
                 lsl.w   #3,d4
@@ -212,9 +226,9 @@ ymxr_copystart:
                 move.b  #6,FX_SHAPE(a3)
                 bra.w   .aimed
 .two:           lea     ymxr_at_envelope(pc),a5 ; setTone, setNoise and
-; The counted handler of two columns of the kind a5's table names, which
-; copy from frame on a target of a sync enters with its registers set as
-; here (sync.S).
+; The counted handler of two columns, for the kind that is in the table at a5.
+; Copy from frame on a sync target enters here with the same registers
+; (sync.S).
 ymxr_copy_twoat equ *
                 bsr.w   .instance               ; setEnvelope
                 move.w  sr,-(sp)
@@ -224,7 +238,7 @@ ymxr_copy_twoat equ *
                 move.w  TWC_PTR1+PLACE_LO(a5),TWC_LASTP(a5) ; one row,
                 move.w  #LOOPW,TWC_LAST(a5)     ; repeating
                 move.b  #5,FX_SHAPE(a3)
-; The vector, at level 7, as ymxr_widestart aims it.
+; The vector is written at interrupt level 7, as in ymxr_widestart.
 .aimed:
                 .if     YMXR_DEFER
                 tst.b   WS_ARMING(a0)           ; an armed start (4.8)
@@ -239,8 +253,9 @@ ymxr_copy_twoat equ *
                 move.l  (sp)+,d6                ; which the frame reads it in
                 moveq   #1,d0                   ; NZ: several columns' return
                 rts
-; This effect's handler of the kind of table a5, in the bank of an armed
-; start. d4 clobbered.
+; .instance: returns in a5 the handler of this effect for the kind of the
+; table at a5. For a deferred start it is the one in the other bank. d4 is
+; clobbered.
 .instance:      move.w  d6,d4
                 add.w   d4,d4
                 adda.w  (a5,d4.w),a5
@@ -252,16 +267,19 @@ ymxr_copy_twoat equ *
                 .endif
                 rts
 
-; A start through a transformation in a tune that copies from frame (3.1.7,
-; 2.1.5): init aims each call of ymxr_lstart here, the frame's and the
-; arming's, and a source other than copy from frame goes on to it. Copy
-; from frame starts on the counted lookup instance of its target's
-; columns, at the frame values, through the path of the kinds of
-; ymxr_lstart: on a register, its frame value the first row and the loop
-; cell; on a target of several registers, a register a column, FV_STRIDE
-; bytes apart, which ymxr_wcopy maps in place of ymxr_wide while the path
-; runs. The registers, the return and the arming are ymxr_lstart's, a1 and
-; a2 kept across the map's write.
+; A start with a mapping, in a tune that copies from frame (3.1.7, 2.1.5).
+; Init aims each call of ymxr_lstart here, both those of the effects and those
+; of a deferred start. Any other source continues with ymxr_lstart.
+;
+; Copy from frame starts on the counted lookup handler for the columns of its
+; target, through ymxr_lkind like other sources. For one register, the frame
+; value is both the first row and the row to which it repeats. For several
+; registers there is a column for each, FV_STRIDE bytes apart. While
+; ymxr_lkind runs, ymxr_wcopy is then used instead of ymxr_wide to find the
+; register of each column.
+;
+; The registers and the result are those of ymxr_lstart. a1 and a2 are kept
+; while the table is replaced.
 ymxr_copylook:  move.w  d3,d0
                 lsl.w   #3,d0
                 cmp.l   #-8,WS_SOURCES-4(a0,d0.w)   ; copy from frame's tag
@@ -311,36 +329,47 @@ ymxr_copylook:  move.w  d3,d0
                 movem.l (sp)+,a1-a2
                 rts
 
-; The counted lookup kind copy from frame runs on each target, 0 to 24,
-; the index ymxr_lstart reads: 1 on a register, 6 on the tones and
-; setEnvelope, 7 on the noises, 8 on setBuzzer and 9 on the voices.
+; The kind of the counted lookup handler for copy from frame on each target, 0
+; to 24, with the numbers of ymxr_lstart: 1 for one register, 6 for the tones
+; and setEnvelope, 7 for the noises, 8 for setBuzzer, and 9 for the voices.
 ymxr_copykinds: dc.b    1,1,1,1,1,1,1,1,1,1,1,1,1,1
                 dc.b    6,6,6,9,9,9,6,8,7,7,7
                 .even
 
-; Each effect's call of ymxr_lstart at the frame, effect 3 first, as
-; ymxr_overs has the heads: its displacement from ymxr_frame.
+; Where the call of ymxr_lstart is for each effect, beginning with effect 3,
+; as in ymxr_overs. These are offsets from ymxr_frame.
 ymxr_lcalls:    dc.w    ymxr_tick3_lcall-ymxr_frame+2,ymxr_tick2_lcall-ymxr_frame+2
                 dc.w    ymxr_tick1_lcall-ymxr_frame+2,ymxr_tick0_lcall-ymxr_frame+2
 
-; Init's work on every tune, in a core with the block copy, after the
-; sources are resolved (4.1). On every tune: the frame's first read at
-; ymxr_regs and each effect's read at the head of the paths of a row that
-; sets its columns written back as the move into d2 that READ2 assembles,
-; where a tune before this one wrote a branch of ymxr_copysites over it,
-; so the site loop writes them as it writes them alone (ymxr_col reads the
-; opcode); the frame values at 0; and each call of ymxr_widestart aimed
-; back, each effect's the link kept and the arming's in a core with the
-; deferred start, which every link keeps. On a tune that copies from
-; frame: copy from frame as source S, after the tables, its first row the
-; frame values and its tag -8; bit 2 of d5, a tag among the sources, so
-; each effect's start keeps the test of the shapes; and those calls aimed
-; here. A set inits one loaded copy for each subtune, so each write is
-; made on every init; with the deferred start, in each handler of copy
-; from frame, the address of its effect's pass count (ticks.S, PASSEND),
-; and the add where the effect counts its passes (init.S, ymxr_counts),
-; or a bra.s past it.
-; a6 the workspace; d5 the bits of the shapes. Every other register kept.
+; ymxr_copyinit: the work of init in a core with the block `copy`, after the
+; sources are resolved (4.1). It runs for every tune. A set uses one loaded
+; copy of the player for all of its subtunes, so what an earlier tune has
+; changed must be set again.
+;
+; For every tune:
+;
+; - The first instruction of ymxr_regs, and the first read of each effect for
+;   a row that sets its columns, are written back, because ymxr_copysites may
+;   have put a branch there. Init then patches these reads as usual. It needs
+;   the original opcode for that (ymxr_col).
+; - The frame values are set to those of ymxr_fv0.
+; - The calls of ymxr_widestart are aimed at that routine again: that of each
+;   linked effect, and that of a deferred start.
+; - With the deferred start, in the buffered player, each handler of copy from
+;   frame gets the address of the pass count of its effect (ticks.S, PASSEND).
+;   If the effect counts its passes (init.S, ymxr_counts), it also gets the
+;   add. Otherwise it gets a bra.s past it.
+;
+; For a tune that copies from frame:
+;
+; - Copy from frame becomes source S, after the tables. Its first row is that
+;   of the frame values, and its tag is -8.
+; - Bit 2 of d5 is set, for a source with a tag, so that each effect keeps the
+;   test of the shapes at a start.
+; - The calls above are aimed at the routines in this file.
+;
+; a6 is the workspace, and d5 has the bits of the shapes. Every other register
+; is kept.
 ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 lea     ymxr_xback(pc),a1
                 moveq   #4-1,d0
@@ -399,7 +428,7 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 moveq   #-8,d1
                 move.l  d1,4(a4,d0.w)
                 bset    #2,d5
-; The call of each effect the link kept, at its head's distance.
+; The call of each linked effect, at a fixed distance from its head.
 .aim:           lea     ymxr_frame(pc),a4
                 lea     ymxr_overs(pc),a2
                 moveq   #3,d2
@@ -419,8 +448,8 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 sub.l   a1,d1
                 move.w  d1,(a1)
                 .endif
-; Each call of ymxr_lstart aimed here or back: each effect's the link
-; kept, with the effect's remap, and the arming's two.
+; The calls of ymxr_lstart, aimed at ymxr_copylook or back: that of each
+; effect with a remap that is linked, and the two of a deferred start.
                 lea     ymxr_lstart(pc),a3
                 btst    #7,WS_EFFECTS(a6)
                 beq.s   .look
@@ -448,12 +477,15 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
                 movem.l (sp)+,d0-d4/a1-a4
                 rts
 
-; The handler of copy from frame through the identity on effect \i's
-; timer, which the frame aims the vector at (ymxr_cxon): three writes of a
-; register and its frame value, each a move.l whose immediate the frame
-; writes, entered at the first, the second or the third for three, two or
-; one columns, so it reads no place, no counter and no loop cell. With the
-; monitor in each entry has its cycles before it and marks first.
+; The handler of copy from frame without a mapping, for effect \i. ymxr_cxon
+; aims the vector at it. It has three writes of a register and its frame
+; value. Each is a move.l in which the frame writes the immediate. A tick
+; enters at the first write for three columns, at the second for two, and at
+; the third for one. It therefore does not read a place, a counter or a row to
+; return to.
+;
+; With the raster monitor, each entry first changes the colour, and the cycles
+; of that come before it.
                 .macro  CXH     name,eoi,eoir,colour
                 .if     YMXR_PERF
 \{name}_e3:     MARK    \colour
@@ -467,11 +499,11 @@ ymxr_copyinit:  movem.l d0-d4/a1-a4,-(sp)
 \{name}_w2:     move.l  #$08000000,YM_SELECT.w
 \{name}_w1:     move.l  #$08000000,YM_SELECT.w
                 .if     YMXR_BUFFERED&YMXR_DEFER
-; Each tick ends a pass, as at the counted handler, and adds 1 to the
-; effect's pass count (ticks.S, PASSEND), whose address init writes,
-; before the interrupt level drops. Init writes the add's first word where
-; the effect counts its passes (CX_PADDW; init.S, ymxr_counts), and a
-; bra.s past the add for any other effect (CX_PSKIP).
+; Each tick ends a pass, as in the counted handler, and adds 1 to the pass
+; count of the effect (ticks.S, PASSEND). This is before the interrupt level
+; is lowered. Init writes the address of the count. It also writes the first
+; word: that of the add if the effect counts its passes (CX_PADDW; init.S,
+; ymxr_counts), and otherwise a bra.s past it (CX_PSKIP).
 \{name}_pass:   addq.b  #1,($12345678).l        ; +2 the pass count's address
 \{name}_peoi:
                 .endif
@@ -492,9 +524,9 @@ CX_SIZE         equ     ymxr_cx1-ymxr_cx0
 CX_W3           equ     ymxr_cx0_w3-ymxr_cx0
 CX_X1           equ     ymxr_cx0_x1-ymxr_cx0          ; the end
                 .if     YMXR_BUFFERED&YMXR_DEFER
-; The two words init writes at the head of the add to the pass count:
-; the add's first word, addq.b #1,(xxx).l, where the effect counts its
-; passes, and a bra.s past the add for any other effect.
+; The two words that init can write at the start of that add: the first word
+; of addq.b #1,(xxx).l, for an effect that counts its passes, and a bra.s past
+; the add for another.
 CX_PADDW        equ     $5239
 CX_PSKIP        equ     $6000|(ymxr_cx0_peoi-ymxr_cx0_pass-2)
                 .endif
@@ -503,20 +535,28 @@ CX_E3           equ     ymxr_cx0_e3-ymxr_cx0
 CX_ESTEP        equ     ymxr_cx0_e2-ymxr_cx0_e3
                 .endif
 
-; The handler of copy from frame of an effect the frame tests, one effect
-; a frame that reads no record, effect 3 first, after a frame that read
-; the records marked the four (play.S, ymxr_cread), so a start costs no
-; more. The frame aims the effect's vector at it where the effect runs
-; copy from frame through the identity, on a target other than a target
-; of a sync (sync.S, ymxr_syncwide), and in a tune that syncs a voice on
-; a target of registers other than R0 to R5, on a counted handler of one
-; to three columns, with its timer counting and no start armed, and where
-; no other aimed effect's handler of copy from frame writes one of its
-; registers: each column's register and frame value written into a slot,
-; the slot's value the register's immediate (ymxr_cptr) and the effect
-; its owner (ymxr_cown), the record's handler kept in ymxr_xback, and the
-; vector at the entry, written last. A frame value's register is the byte
-; after it (FVROW). a0 the workspace; d0 to d5 and a1 to a5 clobbered.
+; ymxr_cxon: aims the vector of an effect at its handler of copy from frame,
+; if that is possible. A frame that reads the records of the effects marks all
+; four for this test (play.S, ymxr_cread). Each later frame that does not read
+; the records tests one effect, beginning with effect 3. A start therefore
+; does not cost more.
+;
+; The handler is used if all of these are true:
+;
+; - The effect runs copy from frame without a mapping, on a counted handler of
+;   one to three columns.
+; - Its timer is running, and no start is deferred.
+; - The target is not a sync target (sync.S, ymxr_syncwide). In a tune that
+;   syncs a voice, it does not write R0 to R5 either.
+; - None of its registers is written by such a handler of another effect.
+;
+; For each column, the register and the frame value are written into the
+; handler. The address of that value goes in ymxr_cptr, and the effect becomes
+; the owner of the register in ymxr_cown. The handler from the record is saved
+; in ymxr_xback, and the vector is written last. The register of a frame value
+; is the byte after it (FVROW).
+;
+; a0 is the workspace; d0 to d5 and a1 to a5 are clobbered.
 ymxr_cxon:      move.b  ymxr_xnew(pc),d0        ; the effects to test
                 bne.s   .some
                 rts
@@ -547,10 +587,10 @@ ymxr_cxon:      move.b  ymxr_xnew(pc),d0        ; the effects to test
                 adda.w  d1,a1                   ; the effect's record
                 cmp.b   #25,FX_TARGET(a1)       ; a target of a sync
                 bcc.w   .out
-; In a tune that syncs a voice the frame values of R0 to R5 become the
-; row's out of ymxr_sfv (sync.S), and no register's immediate is written
-; with them, so a target on one of them, setR0 to setR5 and setToneA to
-; setVoiceC, runs its counted handler.
+; In a tune that syncs a voice, the sync replaces the frame values of R0 to R5
+; by those of the row, from ymxr_sfv (sync.S). It does not write them into a
+; handler. A target with one of these registers therefore stays on its counted
+; handler: setR0 to setR5, and setToneA to setVoiceC.
                 movea.l WS_TUNE(a0),a3
                 tst.b   TF_SYNC(a3)
                 bpl.s   .tone

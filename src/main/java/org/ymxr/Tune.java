@@ -15,141 +15,102 @@ import org.dtx.St4;
 import org.dtx.Table;
 
 /**
- * A tune file: metadata, DTX3 to DTX6 tune table and DTX1 sources
- * (SPEC.md 3.3).
- * Version 10 adds optional transformation tables, and version 11 a cut
- * index; identity-only tunes under the whole table use version 9. Files
- * contain data alone; {@link Bound} adds DTX's reader for playback
- * (doc/BINARIES.md).
+ * A tune file (SPEC.md 3.3). It has, in this order: the header, the index of
+ * the sources, the name, the optional transformations, cuts and claim list,
+ * the DTX3 to DTX6 table of the tune, and a DTX1 table for each source.
+ * SPEC.md 3.3 has the offset of each field. A block begins on a long, and
+ * offsets are from the first byte of the file, except for those inside the
+ * transformation index.
  *
- * <pre>
- *  offset  bytes  what it is
- *  0       4      YMXR
- *  4       2      the version, $0009, $000A where a row maps a value,
- *                 $000B where a row cuts a source, $000C where a row
- *                 starts copy from frame, or $000D where a row syncs a
- *                 voice
- *  6       2      the frame rate, in Hz
- *  8       1      effects used: bits 3 to 0 the effects, bit 4 a deferred
- *                 start, bit 5 the mapping columns, bit 6 the cut columns,
- *                 bit 7 copy from frame
- *  9       1      S, the source count, 0 to 127
- *  10      2      where the name begins, or zero where the tune has none
- *  12      4      where the DTX3 to DTX6 table begins
- *  16      4      versions 10 to 13: where the transformation index
- *                 begins, 0 in versions 11 to 13 where bit 5 is clear
- *  20      4      versions 11 to 13: where the cut index begins, 0 in
- *                 versions 12 and 13 where bit 6 is clear
- *  16..24  4S     the source index, at 16, at 20 in version 10 and at 24
- *                 in versions 11 to 13: where source 1 to S's DTX1 table
- *                 begins, and where bit 7 is set entry S 0, copy from
- *                 frame
- *          ..     the name, its bytes and a zero, where there is one
- *          ..     where bit 5 is set: the transformation index, on a long,
- *                 a word T and T longs, each where a transformation begins
- *                 counted from the index's first byte; then the T
- *                 transformations, each on a long, a word E and E entries
- *          ..     where bit 6 is set: the cut index, on a long, a word U and U
- *                 cuts, each a long first row and a long last row
- *          ..     the DTX3 to DTX6 table, on a long
- *          ..     the DTX1 tables, each on a long
- * </pre>
- *
- * Every offset but the T offsets of the transformation index counts from
- * the file's first byte. The name reads as the dump or the YMXS file
- * titles the tune, in UTF-8 and ended by a zero byte. It lies between the
- * source index and the tables, so its offset fits the word at 10.
+ * <p>The file only has data. To play it, bind it first, which adds DTX's
+ * reader ({@link Bound}, doc/BINARIES.md).
  */
 final class Tune {
 
     static final byte[] MAGIC = {'Y', 'M', 'X', 'R'};
 
     /**
-     * The version written when a row selects a transformation and every
-     * cut is the whole table. Its table has four mapping columns, and
-     * header offset 16 points to the transformation index (SPEC.md 3.3.5).
+     * The version with transformations and without cuts. The table has the
+     * four mapping columns, and the header the offset of the transformation
+     * index, at 16 (SPEC.md 3.3.5).
      */
     static final int VERSION = 0x000A;
 
     /**
-     * The version written when a row selects a cut 1 to 127: four cut columns, after the mapping columns where bit 5 of the
-     * effects used is set, and the cut index at the header's long at 20
-     * (SPEC.md 3.3.5).
+     * The version with a cut 1 to 127. The table has four cut columns, after
+     * the mapping columns if there are any, and the header the offset of the
+     * cut index, at 20 (SPEC.md 3.3.5).
      */
     static final int CUT = 0x000B;
 
     /**
-     * The version written where a row starts copy from frame and syncs
-     * no voice: the header of version 11, the mapping and the cut columns
-     * where bits 5 and 6 of the effects used are set, and index entry S 0
+     * The version with copy from frame and without a sync. The header is that
+     * of version 11. The mapping and the cut columns are there if bits 5 and
+     * 6 of the effects used are set. Entry S of the source index is 0
      * (SPEC.md 3.1.7, 3.3.5).
      */
     static final int COPY = 0x000C;
 
     /**
-     * The version written where a row syncs a voice, at its frame or
-     * through a target of a sync, and every sync length is 1: the header
-     * of version 12, bit 7 of the effects used where a row starts copy from
-     * frame, and bit 5 of each coarse column read on every row (SPEC.md
-     * 1.12, 3.3.5).
+     * The version with a sync, at a frame or by a sync target, with all sync
+     * lengths 1. The header is that of version 12, and bit 7 of the effects
+     * used is set if there is copy from frame. Bit 5 of the coarse columns is
+     * read in every row (SPEC.md 1.12, 3.3.5).
      */
     static final int SYNC = 0x000D;
 
-    /** Version 13 with bit 4 of each coarse column read on every row, a
-     *  sync length of 2 or 1, which a reader reads and a writer writes as
-     *  version 15 (SPEC.md 1.12.2, 3.3.5). */
+    /** Version 13 with a sync length of 1 or 2 in bit 4 of the coarse
+     *  columns. A reader reads it, but a writer writes version 15 instead
+     *  (SPEC.md 1.12.2, 3.3.5). */
     static final int EVEN = 0x000E;
 
-    /** The version written where a row has a sync length above 1:
-     *  version 13 with the three sync length columns after the mapping and
-     *  the cut columns (SPEC.md 1.12.2, 3.3.5). */
+    /** The version with a sync length above 1. It is version 13 with three
+     *  sync length columns, after the mapping and cut columns (SPEC.md
+     *  1.12.2, 3.3.5). */
     static final int LENGTH = 0x000F;
 
-    /** The highest supported version, written where a row claims or
-     *  restores a timer: version 15 with the claim list at the header's
-     *  long at 24 and the source index at 28, bit 15 of the word at 10 where
-     *  a row syncs a voice and bit 14 where the table has the sync length
-     *  columns (SPEC.md 3.3.5, 3.6). */
+    /** The highest version, with a claim list or a bar column. The header has
+     *  the offset of the claim list at 24, and the source index begins at 28.
+     *  Bits 15 to 13 of the word at 10 are marks for syncs, sync length
+     *  columns and the bar column (SPEC.md 3.3.5, 3.6). */
     static final int CLAIM = 0x0010;
 
-    /** In version 16, the bits of the word at 10 that mark a tune that
-     *  syncs a voice, a table with the sync length columns and a table
-     *  with the bar column, and the bits of the name's offset (SPEC.md
-     *  3.3). */
+    /** In version 16, the marks in the word at 10: the tune has a sync, the
+     *  table has sync length columns, the table has a bar column. The other
+     *  bits are the offset of the name (SPEC.md 3.3). */
     static final int SYNC_MARK = 0x8000;
     static final int LENGTH_MARK = 0x4000;
     static final int BAR_MARK = 0x2000;
     static final int NAME_BITS = 0x1FFF;
 
-    /** Writer version for identity-only tunes: thirty DTX3 columns without
-     *  a transformation index. Deferred starts remain available (SPEC.md
-     *  3.3.5). */
+    /** The version of a tune without any of these: thirty columns and no
+     *  transformation index. It can have deferred starts (SPEC.md 3.3.5). */
     static final int UNMAPPED = 0x0009;
 
-    /** The first version with a deferred start: a file of version 8 reads
-     *  as version 9 (SPEC.md 3.3.5). */
+    /** The first version with deferred starts. A file of version 8 is read as
+     *  one of version 9 (SPEC.md 3.3.5). */
     static final int DEFERRED = 0x0008;
 
-    /** The oldest version a reader reads: a file of version 7 has bit 3 of
-     *  every control column at 0 (SPEC.md 3.3.5). */
+    /** The oldest version that a reader reads. In version 7, bit 3 of every
+     *  control column is 0 (SPEC.md 3.3.5). */
     static final int OLDEST = 0x0007;
 
-    /** The versions a reader reads, as its report names them. */
+    /** The versions that a reader reads, as text for an error. */
     static final String READS = OLDEST + ", " + DEFERRED + ", " + UNMAPPED + ", " + VERSION
             + ", " + CUT + ", " + COPY + ", " + SYNC + ", " + EVEN + ", " + LENGTH + " or "
             + CLAIM;
 
-    /** Whether a reader reads a file of that version. */
+    /** Whether a reader reads this version. */
     static boolean reads(int version) {
         return version >= OLDEST && version <= CLAIM;
     }
 
-    /** The version of a table of those effects: 16 where the tune has a
-     *  claim list, 15 where a row has a sync
-     *  length above 1, 13 where a row syncs a voice, 12 where it copies from
-     *  frame, 11 where it cuts a source, 10 where it maps a value and cuts
-     *  none, and 9 otherwise (SPEC.md 3.3.5); and 14 for the columns of a
-     *  file of version 14 read back. */
+    /** The version of a tune with these effects, the lowest one that has what
+     *  the tune uses (SPEC.md 3.3.5). It is 16 for a claim list or a bar
+     *  column, 15 for a sync length above 1, 13 for a sync, 12 for copy from
+     *  frame, 11 for a cut, 10 for a transformation, and otherwise 9. Only
+     *  columns that were read from a file of version 14 have that version
+     *  again. */
     static int version(int effects) {
         return Columns.claims(effects) || Columns.bar(effects) ? CLAIM : Columns.lengths(effects) ? LENGTH : Columns.evens(effects) ? EVEN
                 : Columns.syncs(effects) ? SYNC
@@ -157,10 +118,10 @@ final class Tune {
                 : Columns.cuts(effects) ? CUT : Columns.maps(effects) ? VERSION : UNMAPPED;
     }
 
-    /** The column count of a table of that version and effects byte: 34
-     *  in version 10, 34 or 38 in version 11 by bit 5, 30, 34 or 38 in
-     *  versions 12 to 14 by bits 5 and 6, 33, 37 or 41 in version 15, and
-     *  30 in 7 to 9 (SPEC.md 3.3.3). */
+    /** The number of columns of a table of this version with these effects
+     *  (SPEC.md 3.3.3). Versions 7 to 9 have 30 and version 10 has 34. From
+     *  version 11 on there are 30, plus 4 for mappings, 4 for cuts, 3 for
+     *  sync lengths and 1 for the bar, for those that the table has. */
     static int columns(int version, int effects) {
         return version >= CUT
                 ? Columns.count(version == LENGTH ? effects | Columns.LENGTHS : effects)
@@ -168,96 +129,94 @@ final class Tune {
     }
 
     /**
-     * Source-index offset: 16 in versions 7 to 9; 20 in version 10, after
-     * the transformation-index pointer; 24 in versions 11 to 15, after the
-     * cut-index pointer; 28 in version 16, after the claim list's pointer
-     * (SPEC.md 3.3).
+     * The offset of the source index. It comes after the header, which is a
+     * long larger for each optional block: 16 in versions 7 to 9, 20 in
+     * version 10, 24 in versions 11 to 15 and 28 in version 16 (SPEC.md 3.3).
      */
     static int indexAt(int version) {
         return version == CLAIM ? CLAIMS_AT + 4 : version >= CUT ? CUTS_AT + 4
                 : version == VERSION ? TRANSFORMATIONS_AT + 4 : INDEX_AT;
     }
 
-    /** The first and the last version whose table is DTX2, which a reader
-     *  reports with the tool that writes the tune again (SPEC.md 3.3.4). */
+    /** The first and the last version with a DTX2 table. A reader reports
+     *  these with the tool that writes the tune again (SPEC.md 3.3.4). */
     static final int VERSION_DTX2 = 0x0003;
     static final int VERSION_DTX2_LAST = 0x0006;
 
-    /** Bit 31 of a source's index entry: the source's rows are whole
-     *  bytes and a player counts them (SPEC.md 3.1). */
+    /** Bit 31 of an entry of the source index: the rows of the source are
+     *  whole bytes, without a marker, and the player counts them (SPEC.md
+     *  3.1). */
     static final int COUNTED = 0x80000000;
 
     static final int FRAME_RATE_AT = 6;
 
-    /** The largest frame rate the word at {@link #FRAME_RATE_AT} reads. A
-     *  YMXS rate reaches 2,147,483,647 (YMXS, SPEC.md 1.3), so a writer
-     *  reads this bound rather than writing the low sixteen bits of a
-     *  rate above it. */
+    /** The highest frame rate that fits the word at {@link #FRAME_RATE_AT}.
+     *  YMXS permits rates up to 2,147,483,647 (YMXS, SPEC.md 1.3), so a
+     *  writer must check this. */
     static final int MOST_RATE = 65535;
 
-    /** The most rows of a tune's table (SPEC.md 3.3.3): the 1,048,576 of a
-     *  tune structure and the 192 of its padding, 3 rows before the repeat
-     *  row and three copies of a loop of 63 (6.3). */
+    /** The highest number of rows of a table (SPEC.md 3.3.3). A tune
+     *  structure has at most 1,048,576. Padding can add 192: 3 rows before
+     *  the repeat row, and three copies of a loop of 63 rows (SPEC.md 6.3).
+     */
     static final int MOST_ROWS = (1 << 20) + 192;
     static final int EFFECTS_AT = 8;
     static final int COUNT_AT = 9;
     static final int NAME_AT = 10;
     static final int TABLE_AT = 12;
 
-    /** Where the source index begins in versions 7 to 9, and the bytes of
-     *  their header. */
+    /** The offset of the source index in versions 7 to 9, which is also the
+     *  size of their header. */
     static final int INDEX_AT = 16;
 
     /**
-     * Offset of the version 10 transformation-index pointer (SPEC.md
-     * 3.3).
+     * The offset of the field for the transformation index, from version 10
+     * on (SPEC.md 3.3).
      */
     static final int TRANSFORMATIONS_AT = 16;
 
-    /** Offset of the version 11 cut-index pointer (SPEC.md 3.3, 3.5.2). */
+    /** The offset of the field for the cut index, from version 11 on (SPEC.md
+     *  3.3, 3.5.2). */
     static final int CUTS_AT = 20;
 
-    /** Offset of the version 16 claim list's pointer (SPEC.md 3.3, 3.6). */
+    /** The offset of the field for the claim list, in version 16 (SPEC.md
+     *  3.3, 3.6). */
     static final int CLAIMS_AT = 24;
 
-    /** The most bytes a name reaches, its zero aside. A longer one is cut
-     *  to this: the player reads a name onto a screen of forty columns and
-     *  an SNDH tag numbers its bytes in a word. */
+    /** The highest number of bytes of a name, without its zero. A longer name
+     *  is cut. */
     static final int MOST_NAME = 255;
 
-    /** What a writer's ring reads where none is named: the writer chooses
-     *  one of {@link #ringsOf} (SPEC.md 3.3.3). */
+    /** The ring size with which the writer chooses one of {@link #ringsOf}
+     *  (SPEC.md 3.3.3). */
     static final int CHOOSE = 0;
 
-    /** The period multiples a payload records: 1, 2 and 4 (DTX SPEC.md
-     *  2.4 to 2.7). */
+    /** The multiples of the period that a payload can have: 1, 2 and 4 (DTX
+     *  SPEC.md 2.4 to 2.7). */
     static final int[] MULTIPLES = {1, 2, 4};
 
-    /** The period of a table of {@code columns} columns packed at
-     *  {@code unit}: the column count rounded up to a multiple of the unit,
-     *  the least period DTX's packager writes at that unit (DTX abi.md 4).
-     *  At unit 2 it is the column count where that is even, and one row
-     *  more for the 33, 37 or 41 columns of version 15. */
+    /** The period of a table with this number of columns at this unit: the
+     *  number of columns, rounded up to a multiple of the unit. This is the
+     *  shortest that DTX's packager writes (DTX abi.md 4). For example, 33
+     *  columns at unit 2 have a period of 34 rows. */
     static int period(int columns, int unit) {
         return period(columns, unit, 1);
     }
 
-    /** The period of the same table at a period multiple of
-     *  {@code multiple}: the multiple of the column count rounded up to a
-     *  multiple of the unit. */
+    /** The same for a period multiple: the number of columns times
+     *  {@code multiple}, rounded up to a multiple of the unit. */
     static int period(int columns, int unit, int multiple) {
         return (multiple * columns + unit - 1) / unit * unit;
     }
 
-    /** The rings a writer chooses among for a table of {@code columns}
-     *  columns packed at {@code unit}: two periods and each double of that,
-     *  to 64 periods; at unit 2, 60 to 1,920 for thirty columns, and 68 to
-     *  2,176 for thirty-four. The packager finds the period for each. */
+    /** The ring sizes from which a writer chooses: two periods, and that
+     *  doubled again and again, up to 64 periods. At unit 2 that is 60 to
+     *  1,920 bytes for 30 columns, and 68 to 2,176 for 34. */
     static int[] ringsOf(int columns, int unit) {
         return ringsOf(columns, unit, 1);
     }
 
-    /** The same at a period multiple of {@code multiple}. */
+    /** The same for a period multiple. */
     static int[] ringsOf(int columns, int unit, int multiple) {
         int[] rings = new int[6];
         for (int i = 0; i < rings.length; i++) {
@@ -266,30 +225,30 @@ final class Tune {
         return rings;
     }
 
-    /** The furthest the player reads a column from the row pointer: a
-     *  16-bit displacement. */
+    /** How far from the row pointer the player can read a column, with a
+     *  displacement of 16 bits. */
     static final int REACH = 32767;
 
-    /** The heading's words for a ring the writer chose: for the tune, and
-     *  for the set it is a subtune of (tools.md 4.5, 4.7). */
+    /** The words in the heading of a report if the writer chose the ring, for
+     *  one tune or for a set (tools.md 4.5, 4.7). */
     static final String CHOSE = ", the one the writer chose";
     static final String CHOSE_FOR_SET = ", the one the writer chose for the set";
 
-    /** A table packed: its bytes, and the state block its reader needs. */
+    /** A packed table and the size of the state block for its reader. */
     record Packed(byte[] table, int state) {
     }
 
-    /** A tune file written: the file, the row it repeats to, `R` where it
-     *  plays once, its table, the table's rows and unit, and the
-     *  sources' tables, rows and bytes the packing report reads (tools.md
-     *  4.5). `plain` is the table packed without copies through each ring
-     *  the writer chose among, by ring, and empty where a ring was named:
-     *  a set's rings are chosen among these (tools.md 4.7). */
+    /** A tune file, with the figures for the packing report (tools.md 4.5):
+     *  the repeat row, or {@code R} for a tune that plays once, the table,
+     *  its rows and unit, and the tables, rows and bytes of the sources. If
+     *  the writer chose the ring, {@code plain} has the table for each ring
+     *  that it tried, packed without copies. The ring of a set is chosen from
+     *  these (tools.md 4.7). */
     record Written(byte[] file, int repeat, byte[] table, int frames, int unit, int multiple,
                    int sources, int sourceRows, int sourceBytes,
                    SortedMap<Integer, Packed> plain) {
 
-        /** The same tune in another file, its table as it is. */
+        /** The same tune in another file, with the same table. */
         Written withFile(byte[] other) {
             return new Written(other, repeat, table, frames, unit, multiple, sources,
                     sourceRows, sourceBytes, plain);
@@ -299,45 +258,42 @@ final class Tune {
     private Tune() {
     }
 
-    /** What a live column packs with by default: ST4 without copies from
-     *  the literal stream (SPEC.md 3.3.3). */
+    /** The default packer of a live column: ST4 without copies from the
+     *  literal stream (SPEC.md 3.3.3). */
     static List<Packer> packers() {
         return List.of(new St4());
     }
 
-    /** What a live column packs with under {@code -copies}: ST4 with copies
-     *  and without, the smaller kept, the copies searched for
-     *  {@code seconds} beyond ST4's opening passes. */
+    /** The packers for {@code -copies}: ST4 without copies and with them, of
+     *  which the smaller result is used. The search for copies runs for this
+     *  number of seconds after the first passes of ST4. */
     static List<Packer> packers(double seconds) {
         return List.of(new St4(), new St4(true, seconds));
     }
 
-    /** The variant of a tune's table the flags name, and its cap:
-     *  {@link Dtx#DTX3} under {@code -dtx3}, the default, {@link Dtx#DTX4}
-     *  under {@code -dtx4}, {@link Dtx#DTX5} under {@code -dtx5} and
-     *  {@link Dtx#DTX6} under {@code -dtx6}, and under {@code -dtx4} and
-     *  {@code -dtx5} the T of {@code -capT}, 0 for no cap. The cap is 0
-     *  under DTX3 and DTX6. */
+    /** The format of a tune's table, DTX3 to DTX6, as selected by
+     *  {@code -dtx3}, the default, to {@code -dtx6}, and the limit T of
+     *  {@code -capT}, or 0 without one. Only DTX4 and DTX5 have such a limit.
+     */
     record Variant(int dtx, int cap) {
 
-        /** Whether the variant packs a live column with MAAT: DTX4 to
-         *  DTX6. */
+        /** Whether this variant packs with MAAT: DTX4 to DTX6. */
         boolean maat() {
             return dtx != Dtx.DTX3;
         }
 
-        /** Whether the variant has a cap: DTX4 and DTX5. */
+        /** Whether this variant can have a cap: DTX4 and DTX5. */
         boolean capped() {
             return dtx == Dtx.DTX4 || dtx == Dtx.DTX5;
         }
 
-        /** Whether the variant has calls inside a call: DTX5 and DTX6. */
+        /** Whether this variant has nested calls: DTX5 and DTX6. */
         boolean nested() {
             return dtx >= Dtx.DTX5;
         }
 
-        /** Why a table packs through a ring of {@code at} bytes where
-         *  {@code -m} names another. */
+        /** The reason why the ring is {@code at} bytes and not the size of
+         *  {@code -m}. */
         String ringNote(int at) {
             return "the ring is " + Report.count(at, "byte", "bytes") + (dtx == Dtx.DTX6
                     ? ": the ring of DTX6"
@@ -345,19 +301,19 @@ final class Tune {
         }
     }
 
-    /** The variant the packers write: that of the mark under {@code -dtx4}
-     *  to {@code -dtx6}, and otherwise DTX3. */
+    /** The variant that these packers write: that of a {@link Maat}, or
+     *  otherwise DTX3. */
     static Variant variant(List<Packer> packers) {
         return packers.get(0) instanceof Maat maat ? maat.variant() : DTX3;
     }
 
-    /** The variant of {@code -dtx3}, the default. */
+    /** The default variant. */
     static final Variant DTX3 = new Variant(Dtx.DTX3, 0);
 
-    /** What the packing flags name: under {@code -dtx4} to {@code -dtx6}
-     *  the mark of the variant with its cap, where {@code -copies} is
-     *  ignored, and under {@code -dtx3} ST4 as {@link #packers()} and
-     *  {@link #packers(double)} pack. */
+    /** The packers for a variant: for DTX4 to DTX6 a {@link Maat}, for which
+     *  {@code -copies} does not have an effect, and for DTX3 those of
+     *  {@link #packers(double)} with copies, or of {@link #packers()}
+     *  without. */
     static List<Packer> packers(Variant variant, boolean copies, double seconds) {
         if (variant.maat()) {
             return List.of(new Maat(variant));
@@ -365,16 +321,15 @@ final class Tune {
         return copies ? packers(seconds) : packers();
     }
 
-    /** The mark of DTX4 to DTX6 among the packers: the table is written as
-     *  the variant, every live column a MAAT stream and at most the cap's
-     *  tokens a refill of P rows reads, 0 for no cap (DTX SPEC.md 2.5), and
-     *  under DTX5 and DTX6 at most {@link Dtx4#DEPTH} calls open at once
-     *  (DTX SPEC.md 2.6, 2.7). DTX packs the live columns of a table in one
-     *  call, so {@link #table} writes the table where the first packer is
-     *  this one, and the call of {@link #pack} is an error.
-     *  {@code packing} reads the live columns of a table before it is
-     *  written, so the progress of {@link Watched} advances by a table
-     *  where ST4 advances it by a column. */
+    /** DTX4 to DTX6 in a list of packers. It is not a packer of columns,
+     *  since DTX packs all live columns of such a table in one call.
+     *  {@link #table} therefore writes the table itself if the first packer
+     *  is this one, and {@link #pack} throws. The cap is the highest number
+     *  of tokens in a refill, or 0 (DTX SPEC.md 2.5). DTX5 and DTX6 have at
+     *  most {@link Dtx4#DEPTH} calls open at once (DTX SPEC.md 2.6, 2.7).
+     *  {@code packing} is called with the number of live columns before a
+     *  table is written, so the progress of {@link Watched} advances by a
+     *  table, where with ST4 it advances by a column. */
     record Maat(Variant variant, java.util.function.IntConsumer packing) implements Packer {
 
         Maat(Variant variant) {
@@ -389,55 +344,52 @@ final class Tune {
     }
 
 
-    /** The file: its table packed at `unit` through a ring of `ring` bytes,
-     *  or the ring the writer chooses where `ring` is {@link #CHOOSE}, as a
-     *  DTX3 file, or as a DTX4 to DTX6 file where the first packer is
-     *  {@link Maat}. A DTX6 table packs through its one ring, {@link
-     *  Dtx4#RING6}.
+    /** Writes the tune file, with its table packed at {@code unit}, as DTX3,
+     *  or as DTX4 to DTX6 if the first packer is a {@link Maat}. {@code ring}
+     *  is the size of the ring, or {@link #CHOOSE}. A DTX6 table always has a
+     *  ring of {@link Dtx4#RING6}. The table has the rows of the tune,
+     *  without padding. The number of rows and the repeat row must be
+     *  multiples of the unit (DTX's R8.9), for which the rows are padded
+     *  before the columns are made (SPEC.md 6, rule 6). A table for which
+     *  they are not is packed at unit 1.
      *
-     *  <p>The table is the tune's rows, the row it repeats to the tune's,
-     *  and this adds no row. A column's bytes and its loop begin on a
-     *  unit (DTX's R8.9), which {@link Padding} provides before
-     *  the columns are made (SPEC.md 6, rule 6); a table that does not
-     *  divide packs at unit 1. A constant column is its value, and each
-     *  live column is packed by every packer named, the smallest kept:
-     *  with copies from the literal stream and without, the smaller kept,
-     *  where `-copies` names both. The table packs at a period of `C`
-     *  rows, `C` its column count, the smallest DTX allows, since a refill
-     *  decodes a period's rows of one column at once and a refill costs a
-     *  period; the ring is a multiple of `C` for that. The writer packs the
-     *  table with the first packer through each of {@link #ringsOf} the
-     *  player reaches and keeps the one whose bytes and state block come to
-     *  the least; with a second packer, it packs with every packer through
-     *  the two that came to the least and keeps the one of those two that
-     *  comes to the less. A ring named is the multiple of `C` nearest it
-     *  within that reach. A loop longer than the ring is replayed at its
-     *  exact rows by DTX's reader. */
+     *  <p>A constant column is stored as its value. A live column is packed
+     *  by each of the packers, and the smallest result is used. The period is
+     *  the shortest that DTX permits, because a refill unpacks a period of
+     *  one column at once, so a longer one costs more in a frame.
+     *
+     *  <p>If the writer chooses the ring, it packs the table with the first
+     *  packer through each of the rings that the player can reach. It uses
+     *  the one for which the table and the state block are smallest together.
+     *  With a second packer, it packs again with all packers through the best
+     *  two rings, and uses the better of these. A ring that the caller
+     *  selects is rounded to the nearest multiple of the period that the
+     *  player can reach. DTX's reader replays a loop that is longer than the
+     *  ring. */
     static Written write(Columns columns, Sources sources, int frameRate, int unit, int ring,
                          Report report) {
         return write(columns, sources, frameRate, unit, ring, packers(), report, "");
     }
 
-    /** The same, with the tune named. */
+    /** The same with a name for the tune. */
     static Written write(Columns columns, Sources sources, int frameRate, int unit, int ring,
                          Report report, String name) {
         return write(columns, sources, frameRate, unit, ring, packers(), report, name);
     }
 
-    /** The same, packed by the packers the tool's flags asked for. */
+    /** The same with these packers. */
     static Written write(Columns columns, Sources sources, int frameRate, int unit, int ring,
                          List<Packer> packers, Report report) {
         return write(columns, sources, frameRate, unit, ring, packers, report, "");
     }
 
-    /** The same, with the tune named. */
+    /** The same with a name for the tune. */
     static Written write(Columns columns, Sources sources, int frameRate, int unit, int ring,
                          List<Packer> packers, Report report, String name) {
         return write(columns, sources, frameRate, unit, 1, ring, packers, report, name);
     }
 
-    /** The same, at a period multiple of {@code multiple}: the table packs
-     *  at the least period of {@code multiple} times `C` rows or more. */
+    /** The same for a period multiple. */
     static Written write(Columns columns, Sources sources, int frameRate, int unit,
                          int multiple, int ring, List<Packer> packers, Report report,
                          String name) {
@@ -452,14 +404,14 @@ final class Tune {
                 + " table is " + MOST_ROWS + " at most (SPEC.md 3.3.3)");
     }
 
-    /** The tune file {@link #write} writes, without the packing report: a
-     *  set reports its tunes once their rings are chosen for it. */
+    /** The file of {@link #write} without a packing report. The tunes of a
+     *  set are reported later, when their ring has been chosen. */
     static Written pack(Columns columns, Sources sources, int frameRate, int unit, int ring,
                         List<Packer> packers, Report report, String name) {
         return pack(columns, sources, frameRate, unit, 1, ring, packers, report, name);
     }
 
-    /** The same, at a period multiple of {@code multiple}. */
+    /** The same for a period multiple. */
     static Written pack(Columns columns, Sources sources, int frameRate, int unit,
                         int multiple, int ring, List<Packer> packers, Report report,
                         String name) {
@@ -472,9 +424,9 @@ final class Tune {
             throw tooManyRows(frames);
         }
         int repeat = columns.repeat;
-        // Padding runs before this in every tool (SPEC.md 6, rule 6), so a
-        // table reaching here divides; one from a caller that skipped it
-        // packs at unit 1, which the note reports.
+        // Every tool pads the rows before this (SPEC.md 6, rule 6). If a
+        // caller did not, the table is packed at unit 1, with a note in the
+        // report.
         if (unit > 1 && (frames % unit != 0 || (repeat < frames && repeat % unit != 0))) {
             report.note("packed at unit 1: " + (frames % unit != 0 ? "the row count " + frames
                     : "the repeat row " + repeat) + " does not divide by " + unit);
@@ -493,9 +445,9 @@ final class Tune {
             }
             rings.add(at);
         }
-        // The copies search is the most of a packing's time, so every ring
-        // is tried with the first packer alone, and the two that come to the
-        // least with every packer, where there is a second.
+        // The search for copies is the slowest part. Every ring is therefore
+        // tried with the first packer only, and just the best two with all
+        // packers.
         int tried = packers.size() > 1 ? Math.min(2, rings.size()) : 1;
         Watched watched = new Watched(report, live * (chosen ? rings.size() : 0)
                 + (packers.size() > 1 || !chosen ? live * packers.size() * tried : 0));
@@ -512,8 +464,8 @@ final class Tune {
         if (chosen) {
             plain = candidates(columns.column, frames, repeat, unit, multiple, rings,
                     first.get(0), report);
-            // in ring order, and the sort is stable: of two that come to the
-            // same, the smaller ring is first
+            // the sort is stable, so of two equal results the smaller ring is
+            // first
             List<java.util.Map.Entry<Integer, Packed>> cheapest =
                     new ArrayList<>(plain.entrySet());
             cheapest.sort(java.util.Comparator.comparingLong(
@@ -522,8 +474,7 @@ final class Tune {
             least = best.table().length + (long) best.state();
             table = best.table();
             at = cheapest.get(0).getKey();
-            // With one packer the pass above is the packing: its least is
-            // the table.
+            // With one packer, the table is already packed.
             kept = new ArrayList<>();
             if (packers.size() > 1) {
                 for (int i = 0; i < Math.min(tried, cheapest.size()); i++) {
@@ -554,14 +505,15 @@ final class Tune {
         byte[] named = named(name);
         int version = version(columns.effects);
         int index = indexAt(version);
-        // Copy from frame is index entry S, after the tables (SPEC.md 3.1.7).
+        // Copy from frame is entry S of the index, after the tables (SPEC.md
+        // 3.1.7).
         int count = tables.length + (Columns.copies(columns.effects) ? 1 : 0);
         int after = index + 4 * count;
         int nameAt = named.length == 0 ? 0 : after;
         int here = align(after + named.length);
-        // Place the transformations after the name, then the version 11
-        // cut index, and the table after both. The table then ends at
-        // source 1, as in version 9 (SPEC.md 3.4.3, 3.5.3).
+        // The transformations come after the name, then the cut index and the
+        // claim list, and then the table. The table therefore always ends
+        // where source 1 begins (SPEC.md 3.4.3, 3.5.3).
         boolean maps = Columns.maps(columns.effects);
         byte[] block = maps ? transformations(columns.transformations) : new byte[0];
         int blockAt = here;
@@ -585,8 +537,7 @@ final class Tune {
         putWord(file, FRAME_RATE_AT, frameRate);
         file[EFFECTS_AT] = (byte) columns.effects;
         file[COUNT_AT] = (byte) count;
-        // In version 16 the word at 10 marks the sync beside the name's
-        // offset, as the bound tune does (SPEC.md 3.3).
+        // In version 16 the word at 10 also has the marks (SPEC.md 3.3).
         putWord(file, NAME_AT, nameAt | (version == CLAIM && Columns.syncs(columns.effects)
                 ? SYNC_MARK : 0) | (version == CLAIM && Columns.lengths(columns.effects)
                 ? LENGTH_MARK : 0) | (Columns.bar(columns.effects) ? BAR_MARK : 0));
@@ -617,10 +568,9 @@ final class Tune {
     }
 
     /**
-     * Encodes a transformation block from offset 0: word T, then T long
-     * offsets relative to the block. Each aligned table has a word E
-     * followed by E byte entries. The block itself starts on a
-     * four-byte boundary (SPEC.md 3.4).
+     * The transformation index with its tables. It begins with a word T and T
+     * longs, the offsets of the tables from the start of the block. Each
+     * table begins on a long, with a word E and then E bytes (SPEC.md 3.4).
      */
     static byte[] transformations(List<byte[]> tables) {
         int here = align(2 + 4 * tables.size());
@@ -639,8 +589,8 @@ final class Tune {
         return block;
     }
 
-    /** The cut index from offset 0: a word U, then each cut's first row
-     *  and last row, a long each (SPEC.md 3.5.2). */
+    /** The cut index: a word U, and for each cut the first and the last row,
+     *  a long each (SPEC.md 3.5.2). */
     static byte[] cutIndex(List<org.ymxs.YMXS.Cut> cuts) {
         byte[] index = new byte[2 + 8 * cuts.size()];
         putWord(index, 0, cuts.size());
@@ -651,12 +601,12 @@ final class Tune {
         return index;
     }
 
-    /** The table packed with `packer` through each of `rings`, by ring. A
-     *  ring with no period at this unit and period multiple is left out,
-     *  with a note (DTX abi.md 4): at a unit of 4 a period divides by 4.
+    /** The table packed with {@code packer} through each of the rings. A ring
+     *  that cannot have a period at this unit and multiple is left out, with
+     *  a note (DTX abi.md 4).
      *
-     *  @throws IllegalArgumentException where no ring has a period: DTX's
-     *      message where there is one ring, as DTX6 has */
+     *  @throws IllegalArgumentException if all rings are left out. If there
+     *      was only one, as for DTX6, the message is that of DTX */
     static SortedMap<Integer, Packed> candidates(byte[][] column, int frames, int repeat,
                                                  int unit, int multiple, List<Integer> rings,
                                                  Packer packer, Report report) {
@@ -680,10 +630,8 @@ final class Tune {
         return plain;
     }
 
-    /** The rings the writer chooses among for a table of `columns`
-     *  columns packed at `unit`, `live` of them live: each of
-     *  {@link #ringsOf} the player reaches, at a period multiple of
-     *  `multiple`. */
+    /** The rings of {@link #ringsOf} that the player can reach with
+     *  {@code live} live columns. */
     static List<Integer> rings(int live, int columns, int unit, int multiple) {
         List<Integer> rings = new ArrayList<>();
         for (int one : ringsOf(columns, unit, multiple)) {
@@ -694,8 +642,7 @@ final class Tune {
         return rings;
     }
 
-    /** The same for a table of {@code variant}: the one ring of DTX6, and
-     *  otherwise the rings above. */
+    /** The same for a variant. DTX6 has only one ring. */
     static List<Integer> rings(int live, int columns, int unit, int multiple,
                                Variant variant) {
         return variant.dtx() == Dtx.DTX6 ? List.of(Dtx4.RING6)
@@ -703,10 +650,9 @@ final class Tune {
     }
 
     /**
-     * Replaces the table, moves following sources by the size
-     * difference and updates their index offsets. Earlier
-     * transformation tables remain unchanged, and so does the entry of
-     * copy from frame, 0 (SPEC.md 3.1.7, 3.3).
+     * The file with another table. The source tables after it move, and their
+     * offsets in the index are changed. The entry of copy from frame stays 0
+     * (SPEC.md 3.1.7, 3.3).
      */
     static byte[] withTable(byte[] file, byte[] table) {
         int tableAt = getLong(file, TABLE_AT);
@@ -728,10 +674,11 @@ final class Tune {
     }
 
     /**
-     * What a name comes to in the file: its UTF-8 and a zero, cut to
-     * {@link #MOST_NAME} bytes. A name of no printable characters writes
-     * none, and the file records zero for it. Bytes under a space are
-     * dropped, since a name reaches an ST screen and an SNDH tag.
+     * The bytes of a name in the file: UTF-8, at most {@link #MOST_NAME}
+     * bytes, and a zero. Characters below a space are left out, since a name
+     * is shown on the screen of an ST and in an SNDH tag, and so are spaces
+     * at both ends. A name without any other character is left out of the
+     * file.
      */
     private static byte[] named(String name) {
         StringBuilder kept = new StringBuilder();
@@ -747,7 +694,7 @@ final class Tune {
             return said;
         }
         int cut = Math.min(said.length, MOST_NAME);
-        // a cut lands on a whole character, so the name stays UTF-8
+        // do not cut inside a character of UTF-8
         while (cut > 0 && cut < said.length && (said[cut] & 0xC0) == 0x80) {
             cut--;
         }
@@ -757,15 +704,14 @@ final class Tune {
     }
 
     /**
-     * The name a tune file records, or an empty string where it records
-     * none. A file of a version before the name reads as none, since the
-     * word was zero there.
+     * The name in a tune file, or an empty string without one. In files from
+     * before there were names, the word is 0.
      */
     static String name(byte[] file) {
         if (file.length < INDEX_AT) {
             return "";
         }
-        // in version 16 bits 15 and 14 of the word mark the sync (3.3)
+        // in version 16 the upper bits of this word are marks (SPEC.md 3.3)
         int at = getWord(file, NAME_AT) & (getWord(file, 4) == CLAIM ? NAME_BITS : 0xFFFF);
         if (at == 0 || at >= file.length) {
             return "";
@@ -777,8 +723,8 @@ final class Tune {
         return new String(file, at, end - at, java.nio.charset.StandardCharsets.UTF_8);
     }
 
-    /** The columns as a DTX3 file, packed, or as a DTX4 to DTX6 file where
-     *  the first packer is {@link Maat}. */
+    /** Packs the columns as a DTX3 file, or as a DTX4 to DTX6 file if the
+     *  first packer is a {@link Maat}. */
     static byte[] table(byte[][] column, int frames, int repeat, int unit, int multiple,
                         int ring, List<Packer> packers) {
         int rr = repeat < frames ? repeat : frames;
@@ -796,15 +742,14 @@ final class Tune {
         return Dtx3.write(table, packers, unit, ring, multiple);
     }
 
-    /** What the payload of a tune's table defines, under DTX3 to DTX6
-     *  (DTX SPEC.md 2.4 to 2.7): the variant, the ring, the unit, the
-     *  period multiple, the cap of DTX4 and DTX5 or 0, D of DTX5 and DTX6
-     *  or 0, a constant column's value in its column, and a live column's stream
-     *  bytes in its column, -1 in a constant column's. */
+    /** The fields of the payload of a DTX3 to DTX6 table (DTX SPEC.md 2.4 to
+     *  2.7). The cap is 0 for a variant without one, and so is D. For each
+     *  column there is the value, if it is constant, and the number of bytes
+     *  of its stream, which is -1 for a constant column. */
     record Payload(int variant, int ring, int unit, int multiple, int cap, int depth,
                    long[] constants, int[] bytes) {
 
-        /** The live columns. */
+        /** The number of live columns. */
         int live() {
             int live = 0;
             for (int b : bytes) {
@@ -819,8 +764,7 @@ final class Tune {
         }
     }
 
-    /** What the payload of the DTX3 to DTX6 table {@code table}
-     *  defines. */
+    /** Reads the payload of a DTX3 to DTX6 table. */
     static Payload payload(byte[] table) {
         int size = table.length - Dtx.HEADER;
         int variant = Dtx.header(table).variant();
@@ -842,14 +786,13 @@ final class Tune {
                 bytes);
     }
 
-    /** The state block a reader of this table needs, in bytes, as the
-     *  format block of its image defines it (DTX abi.md 1). */
+    /** The size of the state block for a table, as DTX has it in the format
+     *  block of the image (DTX abi.md 1). */
     static int state(byte[] table) {
         return getLong(Packager.image(table), Bound.FORMAT_AT + Bound.FORMAT_STATE_AT);
     }
 
-    /** The columns whose values change, which DTX3 to DTX6 pack:
-     *  every other is constant and is its value. */
+    /** The number of columns whose value changes. Only these are packed. */
     static int live(byte[][] column) {
         int live = 0;
         for (byte[] c : column) {
@@ -863,21 +806,19 @@ final class Tune {
         return live;
     }
 
-    /** The widest ring the player reaches with `live` live columns: the
-     *  last slot is that many less one rings past the first, through a
-     *  16-bit displacement, and DTX3 bounds a ring at 32,512. DTX4 and
-     *  DTX5 bound it at 32,768, and a DTX4 or DTX5 table is bound at DTX3's
-     *  ring as well, so the rings of a writer are the same under each. The
-     *  one ring of DTX6 is within the reach of any row. */
+    /** The largest ring that the player can reach with this number of live
+     *  columns. The last slot is one ring less than that number from the
+     *  first, and the displacement has 16 bits. DTX3 also has a limit of
+     *  32,512 bytes. DTX4 and DTX5 permit 32,768, but the limit of DTX3 is
+     *  used for them too, so that all have the same rings. The ring of DTX6
+     *  is always within reach. */
     static int reach(int live) {
         return Math.min(Dtx3.MAX_RING, live < 2 ? Dtx3.MAX_RING : REACH / (live - 1));
     }
 
     /**
-     * A packer that reports how far through the packing a write is: every
-     * packer the file is written with is one of these around it, and the
-     * count runs over each pack of a live column. DTX packs the columns at
-     * once, so the count is one every pack shares.
+     * A packer that reports the progress of a packing. All packers of a file
+     * share one count, because DTX packs several columns at the same time.
      */
     static final class Watched {
 
@@ -911,7 +852,7 @@ final class Tune {
         }
     }
 
-    /** What the packing came to, a column at a time and in all. */
+    /** Prints the result of the packing, for each column and in total. */
     static void packed(Report report, Written written, String chose) {
         if (!report.says()) {
             return;
@@ -952,9 +893,9 @@ final class Tune {
                 Report.count(written.file().length, "byte", "bytes")));
     }
 
-    /** The effects byte of a tune file, with the bits above it of the
-     *  marks of the word at 10 in version 16: the sync length columns and
-     *  the bar column (SPEC.md 3.3). */
+    /** The effects byte of a tune file. In version 16, the marks for sync
+     *  length columns and the bar column are added in the bits above it
+     *  (SPEC.md 3.3). */
     static int marked(byte[] file) {
         int effects = file[EFFECTS_AT] & 0xFF;
         if (getWord(file, 4) == CLAIM) {
@@ -966,9 +907,8 @@ final class Tune {
     }
 
     /**
-     * Column label for a report, in the layout of a table that maps a
-     * value and cuts a source: register number, effect and part, effect
-     * mapping, or effect cut (SPEC.md 1).
+     * The name of a column in a report, for a table that has the mapping and
+     * the cut columns (SPEC.md 1).
      */
     static String name(int c) {
         if (c < Columns.EFFECT) {
@@ -992,10 +932,9 @@ final class Tune {
         };
     }
 
-    /** Column label for a report in the table of those effects, whose cut
-     *  columns are 30 to 33 where it has no mapping columns, whose sync
-     *  length columns follow the groups it has, and whose bar column is
-     *  the last (SPEC.md 1.12.2, 1.13, 3.3.5). */
+    /** The name of a column in a report, for a table with these effects. The
+     *  groups that it does not have are left out, so the later ones have
+     *  lower numbers (SPEC.md 1.12.2, 1.13, 3.3.5). */
     static String name(int c, int effects) {
         if (Columns.bar(effects) && c == Columns.count(effects) - 1) {
             return "the bar";
@@ -1010,22 +949,21 @@ final class Tune {
         return name(c);
     }
 
-    /** The ring a table of `columns` columns packed at `unit` packs
-     *  through: the multiple of the period nearest `ring`, at least two
-     *  periods and at most what the player reaches with `live` live
-     *  columns. */
+    /** The ring for a table if {@code ring} is selected with {@code -m}: the
+     *  nearest multiple of the period, at least two periods, and at most what
+     *  the player can reach with {@code live} live columns. */
     static int ringOf(int ring, int live, int columns, int unit) {
         return ringOf(ring, live, columns, unit, 1);
     }
 
-    /** The same at a period multiple of `multiple`. */
+    /** The same for a period multiple. */
     static int ringOf(int ring, int live, int columns, int unit, int multiple) {
         int period = period(columns, unit, multiple);
         int nearest = Math.round((float) ring / period) * period;
         return Math.max(2 * period, Math.min(reach(live) / period * period, nearest));
     }
 
-    /** The same for a table of {@code variant}: under DTX6 its one ring. */
+    /** The same for a variant. DTX6 has only one ring. */
     static int ringOf(int ring, int live, int columns, int unit, int multiple,
                       Variant variant) {
         return variant.dtx() == Dtx.DTX6 ? Dtx4.RING6

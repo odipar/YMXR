@@ -18,29 +18,30 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 /**
- * The filters run as programs (doc/tools.md, The structure): the file on
- * standard output, the report on standard error, and the exit the call
- * ends in.
+ * Runs the tools as separate programs (doc/tools.md, The structure): the file
+ * is on standard output, the report on standard error, and the exit code
+ * shows the result.
  *
- * <p>The exits are {@code org.ymxs.tool.Tool}'s: 0 the tool completed, 1
- * the input is wrong, 2 the call is wrong. A fault printed as a stack
- * trace is one a caller cannot read, so no run here prints one, and
- * {@code -silent} leaves standard output as it was.
+ * <p>The exit codes are those of {@code org.ymxs.tool.Tool}: 0 for success, 1
+ * for an error in the input and 2 for an error in the call. A tool must never
+ * print a stack trace, which a user cannot read, and {@code -silent} must not
+ * change standard output.
  */
 final class FilterTest {
 
-    /** The smallest dump under {@code ym/test}, so a run is short. */
+    /** The smallest dump in {@code ym/test}, so that a run is short. */
     private static final Path DUMP = Path.of("ym/test/Circus Attractions  2.ym");
 
     /** ym-to-ymxs, a command of YMXS (doc/tools.md 22). */
     private static final String IMPORT = "org.ymxs.ym.Main";
 
-    /** One run: what each stream carried, and the exit. */
+    /** The result of a run: both outputs and the exit code. */
     private record Ran(byte[] out, String err, int exit) {
     }
 
-    /** {@code tool} run on {@code in}, in this JVM's class path. Each
-     *  stream is drained as it fills, so neither buffer stops the run. */
+    /** Runs {@code tool} with {@code in} as its input and the class path of
+     *  this JVM. Both outputs are read while the tool runs, so that a full
+     *  buffer cannot stop it. */
     private Ran ran(String tool, byte[] in, String... args) throws Exception {
         List<String> command = new ArrayList<>(List.of(
                 ProcessHandle.current().info().command().orElse("java"),
@@ -53,8 +54,8 @@ final class FilterTest {
         try (OutputStream to = ran.getOutputStream()) {
             to.write(in);
         } catch (IOException ended) {
-            // A tool that ends before it reads its input closes the pipe,
-            // which is the run this call is here to read.
+            // The tool can end before it reads its input, which closes the
+            // pipe. This is one of the cases that the tests need.
         }
         said[1] = drained(ran.getInputStream());
         int exit = ran.waitFor();
@@ -103,8 +104,8 @@ final class FilterTest {
         }
     }
 
-    /** Every tool that reads one file on standard input, and the name it
-     *  reports under. */
+    /** Every tool that reads one file from standard input, with its name in
+     *  the report. */
     private static final Map<String, String> FILTERS = new LinkedHashMap<>(Map.of(
             IMPORT, "ym-to-ymxs", "YmxsToYmxr", "ymxs-to-ymxr",
             "YmxsToSndh", "ymxs-to-sndh", "YmxsToPrg", "ymxs-to-prg",
@@ -200,7 +201,7 @@ final class FilterTest {
         }
     }
 
-    /** The structure with its tune in it twice, which is a multi of two. */
+    /** The structure with its tune twice, which is a multi of two. */
     private static byte[] multi(byte[] structure) {
         String said = new String(structure, UTF_8);
         int tunes = said.indexOf("\"tunes\": [");

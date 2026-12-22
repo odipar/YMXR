@@ -1,13 +1,14 @@
-// Command ymxr-check reads a YM5!/YM6! dump on standard input and writes
-// one line on standard output saying whether the tune it converts to
-// replays to that dump, and the wrong frames under it where it does not.
-// The flags are the converter's, and an exit of 1 says a dump does not
-// replay. A tune file on standard input is read against rule 3 of SPEC.md
-// 6 (check.Places), and exit 1 marks one with a start outside it.
+// Command ymxr-check reads a dump or a tune file on standard input, and
+// prints a line with the result, with the faults below it. The exit code is 1
+// if there are faults.
 //
-// A corpus is read by naming files and directories instead: ymxr-check
-// corpus/ reads every .ym and .ymxr under it, one line a file and a count
-// at the end.
+// A dump is converted with the flags of the converter, and its frames are
+// compared with the result. For a tune file it checks the numbers of the
+// sources, transformations and cuts, and the rows of the cuts (check.Places).
+//
+// With files and directories as arguments, it checks all of these, and prints
+// a line for each and the totals at the end. For a directory these are the
+// .ym and .ymxr files directly in it.
 package main
 
 import "github.com/odipar/ymxr/go/internal/cli/ymxrcheck"

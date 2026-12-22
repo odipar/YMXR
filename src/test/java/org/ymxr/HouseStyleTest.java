@@ -20,26 +20,26 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The style check against itself, and the tree against the style check.
+ * Tests the style check, and runs it on this repository.
  *
- * <p>The first half reads STRUCK.md back: every construct is in each of its
- * samples and in none of its counter-samples, every rule is a heading of
- * AGENTS.md, and the list is parsed as its preamble describes. The
- * second half runs the check over this repository: every document, code
- * comment and string reads without a struck construct.
+ * <p>The first half checks STRUCK.md: every construct must be found in each
+ * of its samples and in none of its counter-samples, every rule must be a
+ * heading of AGENTS.md, and the list must have the format that its
+ * introduction describes. The second half checks that no document, comment or
+ * string in this repository has a construct of the list.
  *
- * <p>The check reads words. The layout of a document is left to its writer
- * and the review, under the AGENTS.md heading {@link #LAYOUT}, which the
- * report on a document names.
+ * <p>The check only looks at words. The layout of a document is a matter for
+ * its writer and the review, with the heading {@link #LAYOUT} of AGENTS.md,
+ * which the report on a document refers to.
  *
- * <p>This file is among the samples STRUCK.md lists, since its strings are
- * struck constructs written to test the check.
+ * <p>This file is in the list of samples in STRUCK.md, because its strings
+ * have such constructs as test data.
  */
 final class HouseStyleTest {
 
     private static final Path ROOT = Path.of(".");
 
-    /** The AGENTS.md heading a new document is laid out under. */
+    /** The heading in AGENTS.md about the layout of a new document. */
     private static final String LAYOUT = "Layout of a document";
 
     private static HouseStyle style() throws IOException {
@@ -194,11 +194,9 @@ final class HouseStyleTest {
 
     @Test
     void aCodeSpanIsQuotedWhereverTheWrapFallsInIt() throws IOException {
-        // The message of a tool is quoted material, and its words are the
-        // tool's rather than this tree's. A message as wide as the document
-        // wraps, and the words on each side of the wrap are as quoted as
-        // the ones in a message that fits a line. doc/tools.md 19.2 has
-        // such a message, and the wrap fell inside it.
+        // The message of a tool is a quotation, whose words cannot be changed
+        // here. This is also true if the message is split over two lines, as
+        // one in doc/tools.md 19.2 was.
         assertEquals(List.of(), style().document(Path.of("a.md"), List.of(
                 "A waiting process writes `run: a build holds the lock`.")));
         assertEquals(List.of(), style().document(Path.of("a.md"), List.of(
@@ -207,8 +205,8 @@ final class HouseStyleTest {
         assertEquals(List.of(), style().document(Path.of("a.md"), List.of(
                 "A waiting process writes",
                 "`run: a build holds the lock`.")));
-        // The prose around a span is read, and so is the prose after a
-        // lone backtick.
+        // The text around a quotation is checked, and so is the text after a
+        // single backquote.
         assertEquals(1, style().document(Path.of("a.md"), List.of(
                 "The lock `run` holds a build.")).size());
         assertEquals(1, style().document(Path.of("a.md"), List.of(
@@ -217,9 +215,9 @@ final class HouseStyleTest {
 
     @Test
     void anIndentedBlockIsQuotedAndAListItemIsRead() throws IOException {
-        // An indented block after a blank line is a code block,
-        // quoted as a fenced one is, and it runs to the first line that is
-        // neither blank nor indented.
+        // An indented block after a blank line is a code block, and is
+        // skipped like one between fences. It ends at the first line that is
+        // not blank and not indented.
         List<Hit> hits = style().document(Path.of("a.md"), List.of(
                 "The call is",
                 "",
@@ -229,9 +227,9 @@ final class HouseStyleTest {
                 "",
                 "The ring holds a row."));
         assertEquals(List.of(7), hits.stream().map(Hit::line).toList());
-        // An indented line under an open paragraph continues a list item,
-        // and is this tree's prose: it joins, so a construct the wrap of an
-        // item breaks is read at the line it begins on.
+        // An indented line that follows a line of text belongs to a list
+        // item, and is checked. The lines are joined, so a construct that is
+        // split over two lines is reported for the line in which it starts.
         hits = style().document(Path.of("a.md"), List.of(
                 "- (a) the row the effect reads, which is",
                 "         what makes the tick;",
@@ -243,9 +241,9 @@ final class HouseStyleTest {
 
     @Test
     void aJavadocTagIsQuotedAsACodeSpanIs() throws IOException {
-        // A comment quotes in the marks Javadoc reads, as a document quotes
-        // between backticks, and the words inside one are the quoted
-        // thing's. The prose around them is read, on the last line here.
+        // In a comment, the marks of Javadoc show a quotation, as backquotes
+        // do in a document. The text around it is checked, here in the last
+        // line.
         List<Hit> hits = style().source(Path.of("A.java"),
                 "class A {\n"
                         + "    /**\n"
@@ -274,9 +272,9 @@ final class HouseStyleTest {
 
     @Test
     void aTableRowIsReadAloneAndAFencedBlockIsQuoted() throws IOException {
-        // A table row is read apart from the paragraph around it; a fenced
-        // block is a command, a file or a run of output, whose words are
-        // the block's, and the prose after the closing fence is read again.
+        // A row of a table is checked separately from the text around it. A
+        // block between fences is a command, a file or the output of a
+        // program, and is skipped. The text after it is checked again.
         List<Hit> hits = style().document(Path.of("a.md"), List.of(
                 "| column | what it is |",
                 "| ring | what it holds |",
@@ -287,8 +285,8 @@ final class HouseStyleTest {
                 "The ring holds a row."));
         assertEquals(List.of(2, 7),
                 hits.stream().map(Hit::line).toList());
-        // A fence a document leaves open runs to the end of the document,
-        // as Markdown reads it.
+        // A fence that is not closed continues to the end of the document, as
+        // in Markdown.
         assertEquals(List.of(), style().document(Path.of("a.md"), List.of(
                 "```",
                 "the ring holds a row")));
@@ -312,8 +310,8 @@ final class HouseStyleTest {
                 + " \"states\" - The verb that says the action, stating, the"
                 + " third person"),
                 hits.stream().map(Hit::toString).toList());
-        // The strings of a file among the samples are left out, and its
-        // comments are read.
+        // In a file of the samples, the strings are skipped and the comments
+        // are checked.
         assertEquals(List.of("HouseStyleTest.java:1"), style().source(
                 Path.of("HouseStyleTest.java"),
                 "// the ring holds\nString s = \"the ring holds\";\n")
@@ -322,9 +320,10 @@ final class HouseStyleTest {
 
     @Test
     void theStringScannerJoinsWhatTheSourceJoins() {
-        // A message wrapped over lines is one string, read whole, and a
-        // hit in it is reported at the line of its words. Code between two
-        // literals ends a string; a hole of an interpolated string is code.
+        // A message that is split over several lines is one string, and an
+        // error in it is reported for the line with the words. Code between
+        // two strings ends the first one. The code inside an interpolated
+        // string is not part of the text.
         record Sample(String name, String text, List<String> strings) {}
         for (Sample one : List.of(
                 new Sample("a.java",
@@ -356,10 +355,9 @@ final class HouseStyleTest {
 
     @Test
     void theCommentScannerReadsCommentsAndNotStrings() {
-        // A struck phrase in a comment is a hit and one in a string is not,
-        // or the check would read a URL's // as prose and a literal as a
-        // sentence. Each language is tried in the marks it writes, XML
-        // among them.
+        // A comment must be checked, and a string must not be read as a
+        // comment. Otherwise the // in a URL would start one. The samples
+        // have the comment marks of each language, also those of XML.
         record Sample(String name, String text, String prose, String hidden) {}
         for (Sample one : List.of(
                 new Sample("a.java",

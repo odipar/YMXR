@@ -11,8 +11,9 @@ import (
 	"github.com/odipar/ymxs/go/tool"
 )
 
-// palArgs is the variable under which the test runs PalOf in a separate
-// process, since a wrong call exits.
+// palArgs is the environment variable with the arguments for PalOf in a
+// separate process. An error in a call ends the process, so the test starts
+// itself again.
 const palArgs = "YMXR_PAL_ARGS"
 
 func TestPalIsReadAlone(t *testing.T) {
@@ -32,8 +33,8 @@ func TestPalIsReadAlone(t *testing.T) {
 	}
 }
 
-// -pal with -vbl or -tc, and those two, name two clocks: the first two of
-// the three in that order, exit 2.
+// With two of -pal, -vbl and -tc, a call names two clocks. The error, with
+// exit code 2, must have the first two in this order.
 func TestPalWithAnotherClockNamesTwoClocks(t *testing.T) {
 	if args := os.Getenv(palArgs); args != "" {
 		tl, rest := tool.Of("ymxr-prg", strings.Fields(args), Rows...)

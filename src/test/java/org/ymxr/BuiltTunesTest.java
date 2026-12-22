@@ -8,8 +8,9 @@ import java.nio.file.Path;
 
 import org.junit.jupiter.api.Test;
 
-/** The two built dumps under {@code ym/test}, which {@link BuiltTunes}
- *  builds, so a file and the account of how it is made stay one thing. */
+/** The two dumps in {@code ym/test} that {@link BuiltTunes} makes must be the
+ *  same as the ones it makes now, so that the code still shows how they were
+ *  made. */
 final class BuiltTunesTest {
 
     @Test

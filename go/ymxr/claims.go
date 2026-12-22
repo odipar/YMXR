@@ -9,50 +9,48 @@ import (
 )
 
 // Claims is the claim list of a tune file of version 16 (SPEC.md 3.6): the
-// effects whose timers init keeps and claims, and the entries, each a
-// claim or a restore of an effect's timer at the end of a row's call,
-// after the call's last write. An effect the list names is explicit; init
-// claims each other effect the tune runs and stop releases it (SPEC.md
-// 4.1, 4.7).
+// timers that init claims, and then the claims and restores during the tune.
+// Each of these happens at the end of the call for its row, after the last
+// register write. An effect in the list is explicit. The timers of the other
+// effects are implicit: init claims them and stop restores them (SPEC.md 4.1,
+// 4.7).
 //
 //	offset  bytes  what it is
-//	0       2      N, the entries
-//	2       1      the claims at init: bit i where init keeps and claims
-//	               effect i's timer, bits 7 to 4 0
+//	0       2      N, the number of entries
+//	2       1      the claims at init, bit i for effect i, bits 7 to 4 are 0
 //	3       1      0
-//	4       6N     the entries: the row, a long; the effect, 0 to 3; 0 for
-//	               a claim or 1 for a restore
+//	4       6N     the entries: the row, a long; the effect, 0 to 3; and 0
+//	               for a claim or 1 for a restore
 //
-// The entries are in row order, and within a row the restores before the
-// claims, effects 0 to 3.
+// The entries are in the order of their rows. Within a row the restores come
+// before the claims, and each of these in the order of the effects.
 type Claims struct {
 	Init    int
 	Entries []ClaimEntry
 }
 
-// ClaimEntry is an entry of the claim list: at the end of the call that
-// reads Row, a claim or, where Restore, a restore of the timer of Effect.
+// ClaimEntry is a claim or a restore of the timer of an effect, at the end of
+// the call for this row.
 type ClaimEntry struct {
 	Row     int
 	Effect  int
 	Restore bool
 }
 
-// The bytes before the entries, the bytes of an entry, and the most
-// entries the word N counts.
+// The size of the list without its entries, the size of an entry, and the
+// highest number of entries, which is a word.
 const (
 	ClaimHead       = 4
 	ClaimEntryBytes = 6
 	MostClaims      = 65535
 )
 
-// Empty is whether every timer of the tune is implicit.
+// Empty reports whether all timers of the tune are implicit.
 func (c Claims) Empty() bool {
 	return c.Init == 0 && len(c.Entries) == 0
 }
 
-// Effects is the effects the list names, bit i for effect i: the explicit
-// effects.
+// Effects returns the explicit effects, bit i for effect i.
 func (c Claims) Effects() int {
 	out := c.Init
 	for _, entry := range c.Entries {
@@ -61,7 +59,7 @@ func (c Claims) Effects() int {
 	return out
 }
 
-// Bytes is the list's bytes (SPEC.md 3.6).
+// Bytes returns the list as in the file (SPEC.md 3.6).
 func (c Claims) Bytes() []byte {
 	out := make([]byte, ClaimHead+ClaimEntryBytes*len(c.Entries))
 	PutWord(out, 0, len(c.Entries))
@@ -78,8 +76,9 @@ func (c Claims) Bytes() []byte {
 	return out
 }
 
-// Wrap is the first entry the wrap returns to: the first whose row is
-// repeat or later, or the entry count where none is.
+// Wrap returns the entry with which the list continues when the tune repeats:
+// the first with a row of at least repeat, or the number of entries without
+// one.
 func (c Claims) Wrap(repeat int) int {
 	k := 0
 	for k < len(c.Entries) && c.Entries[k].Row < repeat {
@@ -88,8 +87,8 @@ func (c Claims) Wrap(repeat int) int {
 	return k
 }
 
-// Claimed is the claims at the end of the call that reads row before, bit
-// i for effect i.
+// Claimed returns the claims at the end of the call for row before, bit i for
+// effect i.
 func (c Claims) Claimed(before int) int {
 	out := 0
 	for _, entry := range c.Entries {
@@ -100,8 +99,8 @@ func (c Claims) Claimed(before int) int {
 	return out
 }
 
-// Restored is the restores at the end of the call that reads row f, bit i
-// for effect i.
+// Restored returns the restores at the end of the call for row f, bit i for
+// effect i.
 func (c Claims) Restored(f int) int {
 	out := 0
 	for _, entry := range c.Entries {
@@ -112,30 +111,31 @@ func (c Claims) Restored(f int) int {
 	return out
 }
 
-// Fill is the entries a tool fills in for the implicit timers of a tune
-// (doc/claims.md 4.3): with Lazy a claim at the first row that runs the
-// effect, and with Restores a restore at each Stop followed by Gap frames
-// or more before the effect runs again. With Restores false, the player
-// restores a filled timer at stop alone.
+// Fill selects which entries a tool adds for the implicit timers of a tune
+// (doc/claims.md 4.3). With Lazy, a timer is claimed just before the first
+// row that uses it. With Restores, it is restored after a Stop if the effect
+// is then idle for at least Gap frames. Without, only stop restores it.
 type Fill struct {
 	Lazy     bool
 	Restores bool
 	Gap      int
 }
 
-// NoFill claims each implicit timer at init and releases it at stop.
+// NoFill does not add entries: init claims each implicit timer and stop
+// restores it.
 var NoFill = Fill{}
 
-// Gap is the gap of -restore with G absent, in frames.
+// Gap is the number of idle frames for -restore without a number.
 const Gap = 50
 
-// Any is whether the tool fills in any timer.
+// Any reports whether the tool adds entries.
 func (f Fill) Any() bool {
 	return f.Lazy || f.Restores
 }
 
-// change is a change the fill places: at the end of call at, where it
-// begins, and within calls first to last, -1 for init.
+// change is a claim or a restore that is to be added. The best place is the
+// end of call at, but any call from first to last is possible, where -1 is
+// init.
 type change struct {
 	effect  int
 	restore bool
@@ -144,18 +144,20 @@ type change struct {
 	last    int
 }
 
-// FillClaims is the list with the implicit timers of a tune filled in
-// (doc/claims.md 4.3), effects its effects byte with the bits above it and
-// table its table. The tune has the timer of effect i after a call where
-// the timer may run after it, in the first pass or a loop, and where the
-// next row runs the effect (SPEC.md 4.1.1). The host has it in the other
-// calls of a stretch the fill returns: the calls before the first run
-// with Lazy; with a gap, the calls after the Stop of the last run, and the
-// calls between a Stop and the next run where they are the gap or more.
-// In a tune that repeats, the one of the two that has the timer after the
-// last row has it after row RR - 1, the host where the fill returns both
-// stretches and the tune otherwise. The list's explicit effects keep their
-// entries.
+// FillClaims returns the list with entries added for the implicit timers, as
+// fill selects them (doc/claims.md 4.3). effects has the effects used with
+// the bits above the byte. The explicit effects keep their entries. The tune
+// must have a timer after a call if the timer can run then, or if the next
+// row uses the effect (SPEC.md 4.1.1). Between these calls there are
+// stretches in which the timer is idle, and there the host can have it:
+// before the first use with Lazy, and after a Stop if the stretch is long
+// enough. The stretch after the last Stop of a tune that plays once is always
+// long enough.
+//
+// When a tune repeats, the owner after the last row must be the owner after
+// the row before the repeat row. If an idle stretch reaches both places, the
+// host has the timer only if it could have it in both. Otherwise the tune
+// keeps it.
 func FillClaims(list Claims, table *dtx.Table, effects int, fill Fill) (Claims, error) {
 	if !fill.Any() {
 		return list, nil
@@ -181,8 +183,8 @@ func FillClaims(list Claims, table *dtx.Table, effects int, fill Fill) (Claims, 
 		if tune[0] {
 			init |= 1 << i
 		}
-		// index k is the state after the call that reads row k - 1, index
-		// 0 after init
+		// index k is for after the call for row k - 1, and index 0 for after
+		// init
 		for k := 1; k <= rows; k++ {
 			if tune[k] && !tune[k-1] {
 				first := k - 1
@@ -199,9 +201,9 @@ func FillClaims(list Claims, table *dtx.Table, effects int, fill Fill) (Claims, 
 			}
 		}
 	}
-	// in row order, and within a row effects 0 to 3; a claim moves one call
-	// earlier and a restore one later until it is the only change of its
-	// call
+	// The order is that of the rows, and then of the effects. A call can only
+	// have one change here. If its place is in use, a claim moves to an
+	// earlier call and a restore to a later one.
 	slices.SortStableFunc(changes, func(a, b change) int {
 		return cmp.Or(cmp.Compare(a.at, b.at), cmp.Compare(a.effect, b.effect))
 	})
@@ -242,9 +244,9 @@ func FillClaims(list Claims, table *dtx.Table, effects int, fill Fill) (Claims, 
 	return Claims{Init: init, Entries: entries}, nil
 }
 
-// owner is which of the two has the timer of effect i after init and after
-// each call, true for the tune, index k after the call that reads row k -
-// 1; nil where no row runs the effect.
+// owner returns, for the timer of effect i, whether the tune has it (true) or
+// the host (false): at index 0 after init, and at index k after the call for
+// row k - 1. It returns nil if the effect is not used.
 func owner(table *dtx.Table, effects, i int, fill Fill) []bool {
 	rows := table.Rows()
 	repeat := table.Repeat()
@@ -273,8 +275,8 @@ func owner(table *dtx.Table, effects, i int, fill Fill) []bool {
 	if !any {
 		return nil
 	}
-	// the timer may run after call f where the last row before it that
-	// runs the effect is other than a Stop, in the first pass or a loop
+	// The timer can run after call f if the last row that used the effect was
+	// not a Stop. In a loop, that can be a row of the pass before.
 	running := make([]bool, rows)
 	on := false
 	passes := 1
@@ -306,8 +308,10 @@ func owner(table *dtx.Table, effects, i int, fill Fill) []bool {
 	}
 	host := false
 	if loops && !need[repeat] && !need[rows] {
-		// the stretch before the repeat row, and the one through the wrap:
-		// the host has the timer at the wrap where the fill returns both
+		// Here the timer is idle both at the repeat row and at the end. The
+		// host can have it there only if it can have it in both stretches:
+		// the one before the repeat row, and the one from the end back to the
+		// repeat row.
 		a := repeat
 		for a > 0 && !need[a-1] {
 			a--
@@ -368,8 +372,7 @@ func owner(table *dtx.Table, effects, i int, fill Fill) []bool {
 	return tune
 }
 
-// Filled is the tune with the claim list fill writes for its implicit
-// timers (doc/claims.md 4.3).
+// Filled returns the tune with the claim list that FillClaims returns.
 func Filled(tune File, fill Fill) (File, error) {
 	if !fill.Any() {
 		return tune, nil
@@ -381,14 +384,14 @@ func Filled(tune File, fill Fill) (File, error) {
 	return tune.WithClaims(list), nil
 }
 
-// back is whether the fill returns a stretch of frames calls between a
-// Stop and the next run.
+// back reports whether an idle stretch of this many frames after a Stop is
+// long enough for a restore.
 func back(fill Fill, frames int) bool {
 	return fill.Restores && frames >= max(fill.Gap, 1)
 }
 
-// compareEntries orders two entries as the list has them: in row order,
-// and within a row the restores before the claims, effects 0 to 3.
+// compareEntries compares two entries in the order of the list: by row, then
+// restores before claims, then by effect.
 func compareEntries(a, b ClaimEntry) int {
 	restore := func(e ClaimEntry) int {
 		if e.Restore {

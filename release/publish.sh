@@ -1,34 +1,32 @@
 #!/bin/sh
-# The standalone YMXR executables: the sixteen tools of doc/tools.md, one
-# set per platform, each containing the 68000 binaries and
-# DTX's sixty-seven images, so a machine with neither this repository nor a
-# toolchain can convert a dump and write a program that plays it.
+# Builds the standalone YMXR programs: the sixteen tools of doc/tools.md for
+# each platform. Each program has the 68000 binaries and the sixty-seven
+# images of DTX in it, so it can convert a dump and make a program on a
+# computer without this repository and without a compiler.
 #
 #   release/publish.sh [version]      # the six platforms below
 #   TARGETS="linux-x64" release/publish.sh
 #   OUT=dir release/publish.sh
 #
-# They are built from go/, so there are six of them: go build
-# cross-compiles to any target from any host, with no toolchain installed
-# for that target. A seventh target, wasm, is the sixteen as one
-# WebAssembly module beside the scripts a page and Node run it through
-# (doc/tools.md 20.5).
+# They are built from go/, because go build can compile for each of the six
+# platforms on any computer, without other tools. The seventh target, wasm,
+# has the sixteen tools in one WebAssembly module, with the scripts to run it
+# in a page and in Node (doc/tools.md 20.5).
 #
-# NO JAVA RUNS AT RELEASE TIME, but the Maven build runs first: it
-# assembles the binaries with rmac and writes them into
-# go/binaries/data, which go:embed reads. The Java tree is the reference
-# and ParityTest checks the two against one another, byte for byte; a
-# release is built from one tree.
+# This script does not run Java, but the Maven build must have run before it.
+# That build assembles the binaries with rmac and writes them to
+# go/binaries/data, from which go:embed reads them. The Java tree is the
+# reference, and ParityTest compares the two trees byte for byte. The release
+# has only the Go programs.
 #
-# A Go executable runs as it is: a Java tool runs through bin/run,
-# which finds the classpath first, and these run with no wrapper.
+# A Go program can be started directly, while a Java tool needs bin/run, which
+# finds the class path.
 set -e
 cd "$(dirname "$0")/.."
 REPO=$(pwd)
 OUT=${OUT:-dist}
-# A relative OUT counts from the repository, and every use below is the
-# resolved one: a build runs from go/, where a relative path counts from
-# somewhere else.
+# A relative OUT starts from the repository. It is made absolute here, because
+# the builds below run in go/.
 case $OUT in /*) ;; *) OUT=$REPO/$OUT ;; esac
 TARGETS=${TARGETS:-"win-x64 win-arm64 osx-x64 osx-arm64 linux-x64 linux-arm64 wasm"}
 TOOLS="ym-to-ymxs ymxs-to-ymxr ymxs-to-sndh ymxs-to-prg \
@@ -36,19 +34,18 @@ TOOLS="ym-to-ymxs ymxs-to-ymxr ymxs-to-sndh ymxs-to-prg \
        ymxr-trace ymxr-layout ymxr-check \
        ymxs-check ymxs-merge ymxs-json-to-csv ymxs-csv-to-json"
 
-# The version names the zips. The pom is where it is recorded, and this
-# reads the text rather than running anything.
+# The version is part of the names of the zips. It is read as text from
+# pom.xml, without running Maven.
 VERSION=${1:-$(sed -n 's/.*<version>\(.*\)<\/version>.*/\1/p' pom.xml | head -1)}
 if [ -z "$VERSION" ]; then
     echo "publish: pom.xml does not name a version" >&2
     exit 1
 fi
 
-# What go:embed reads: the cores, stubs and clock the build assembles.
-# A tree whose
-# build has not run has none of them, and a tool would then have no core
-# to put a tune behind. The names are read off the Go file that embeds
-# them, so the list here and the list there cannot drift.
+# The files that go:embed reads: the cores, the stubs and the clock from the
+# build. If the build has not run, they are missing, and the tools would not
+# have a core. Their names are read from the Go file that embeds them, so that
+# there is only one list.
 BINARIES=go/binaries/data
 EMBEDS=go/binaries/binaries.go
 names=$(grep -oE 'YMXR_[A-Za-z0-9_-]*\.bin' "$EMBEDS" | sort -u)
@@ -68,8 +65,9 @@ mkdir -p "$OUT/release"
 
 for target in $TARGETS; do
     if [ "$target" = wasm ]; then
-        # One WASI module for the sixteen, its first argument the tool, and
-        # the scripts beside it; -s -w as for the executables.
+        # One WASI module for the sixteen tools, whose first argument is the
+        # name of the tool, with its scripts beside it. -s -w as for the
+        # programs.
         rm -rf "$OUT/wasm"
         mkdir -p "$OUT/wasm"
         (cd go && GOOS=wasip1 GOARCH=wasm \
@@ -93,13 +91,14 @@ for target in $TARGETS; do
         *) echo "publish: $target does not name an architecture" >&2; exit 1 ;;
     esac
 
-    # The directory is where a built tool gets tried out, so the build
-    # starts from an empty one.
+    # Built tools are often tried out in this directory, so the build starts
+    # with an empty one.
     rm -rf "$OUT/$target"
     mkdir -p "$OUT/$target"
     for tool in $TOOLS; do
-        # CGO off makes the binary static and the cross-build runs; -s -w
-        # drop the symbol and debug tables, which no tool here reads.
+        # Without CGO the program is static, and can be built for another
+        # platform. -s -w leave out the symbols and the debug information,
+        # which the tools do not use.
         (cd go && CGO_ENABLED=0 GOOS=$os GOARCH=$arch \
             go build -ldflags="-s -w" -o "$OUT/$target/$tool$ext" \
             ./cmd/"$tool")
@@ -109,14 +108,14 @@ for target in $TARGETS; do
     echo "$OUT/release/$zip: $(wc -c < "$OUT/release/$zip" | tr -d ' ') bytes"
 done
 
-# What the release contains, by name, size and hash: release/manifest.sh.
+# The list of files in the release, with their sizes and hashes:
+# release/manifest.sh.
 release/manifest.sh "$VERSION" "$OUT/release"
 
-# The host's executables, tried as a user would: from a directory that is
-# not this repository, with no other file beside them and an empty
-# environment.
-# A dump goes in and a TOS program comes out, which is the whole pipeline
-# in one run.
+# Test the programs for this computer as a user would run them: from another
+# directory, without other files beside them and with an empty environment. A
+# dump becomes a TOS program in one run, which uses all steps of the
+# conversion.
 case "$(uname -s)-$(uname -m)" in
     Darwin-arm64) host=osx-arm64 ;;
     Darwin-x86_64) host=osx-x64 ;;
@@ -133,8 +132,8 @@ if [ -n "$host" ] && [ -d "$OUT/$host" ]; then
          "$(wc -c < "$try/TUNE.PRG" | tr -d ' ') bytes of program"
     rm -rf "$try"
 fi
-# The module, tried the same way under Node where it is on the path: the
-# runner and the module from the zip's directory alone.
+# Test the module in the same way, if Node is in the path, with only the
+# script and the module from the directory of the zip.
 if [ -d "$OUT/wasm" ] && command -v node >/dev/null 2>&1; then
     try=$(mktemp -d)
     cp "ym/test/Turrican - world 4-3.ym" "$try/tune.ym"

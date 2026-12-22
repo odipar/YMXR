@@ -7,13 +7,13 @@ import org.ymxs.YMXS.Multi;
 import org.ymxs.tool.Tool;
 
 /**
- * {@code ymxs-to-ymxr}: a YMXS structure as JSON on standard input, a tune
- * file (SPEC.md 3.3) on standard output.
+ * {@code ymxs-to-ymxr}: reads a YMXS structure as JSON on standard input, and
+ * writes a tune file (SPEC.md 3.3) on standard output.
  *
- * <p>The second stage of every conversion here (doc/ymxs.md). A tune file
- * has one tune in it, so a multi of several writes a multi file
- * (doc/BINARIES.md 0) instead: {@code ymxr-sndh} reads that as a set of
- * subtunes, each named by its tune's title.
+ * <p>Every conversion here uses this step (doc/ymxs.md). A tune file has only
+ * one tune, so several tunes become a multi file (doc/BINARIES.md 0).
+ * {@code ymxr-sndh} reads that as a set of subtunes, each with the title of
+ * its tune as its name.
  */
 public final class YmxsToYmxr {
 

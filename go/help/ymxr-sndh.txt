@@ -1,53 +1,60 @@
-ymxr-sndh: tune files and multi files to an SNDH file
+ymxr-sndh: makes an SNDH file from tune files and multi files
 
 usage: ymxr-sndh [flag ...] [tune.ymxr ...] > tune.sndh
 
-Reads the tune files and multi files named, else one on standard input,
-and writes an SNDH file whose subtunes are their tunes in that order, as
-the files have them, behind one player core linked for them.
+Reads the tune files and multi files in the call, or one from standard
+input. Their tunes become the subtunes of the SNDH file, in the same
+order and without a change. The file has one player core, which is
+linked for them.
 
 flags:
-  -tTITLE     the title; the first tune's name by default
+  -tTITLE     the title. The default is the name of the first tune
   -cCOMPOSER  the composer
   -wWRITER    the converter
-  -raster     the core whose ticks mark the background
-  -lean       the core whose ticks omit the level drop and the end of
-              interrupt
-  -pcrel      the core whose ticks read a row through the program counter
-  -abs        the core whose ticks read a row through an address; by
-              default the tool picks by the distance to the tunes
-  -callbacks  the core with the room after each handler's rte for a
-              jmp to a host's callback (BINARIES.md 2.11)
-  -buffered   the core with the ring, which an advance fills ahead of
-              play (BINARIES.md 2.12); a warning names each subtune
-              whose reads of a select the core's model of the ticks
-              answers otherwise than the timer, and the frames
-  -lazy       claim each implicit timer at the end of the call before the
-              first row that runs its effect, an entry of the claim list
-  -restore[G] restore each implicit timer at a Stop followed by G frames
-              or more before its effect runs again, and claim it again
-              before the next run; G is 50 where absent
+  -raster     the core with the raster monitor, which shows each tick on
+              the screen
+  -lean       the core whose ticks do not lower the interrupt level and
+              do not write the end of the interrupt
+  -pcrel      the core whose ticks read a row through the program
+              counter
+  -abs        the core whose ticks read a row through an absolute
+              address. By default the tool selects this core only if the
+              ticks cannot reach the tunes with -pcrel
+  -callbacks  the core with space after each handler for a jump to a
+              callback of the host (BINARIES.md 2.11)
+  -buffered   the core with a ring, for which an advance prepares frames
+              before play needs them (BINARIES.md 2.12). The advance
+              predicts the ticks of the timers. A warning lists the
+              frames in which the player would use a wrong prediction
+  -lazy       claim each implicit timer only when it is needed: at the
+              end of the call before the first row that uses it. The
+              claims are added to the claim list
+  -restore[G] restore each implicit timer at a stop if its effect does
+              not run for G frames or more after it, and at the last
+              stop of a tune that plays once. Claim it again before the
+              effect runs again. The default of G is 50
   -vbl        play from the VBL
-  -tc         play from Timer C, the default where the tunes leave it
-              free
-  -carried    the full core the switches select, in place of the core
-              linked for the tunes
-  -host       a player without a tune, for a host that loads host tunes
-              (ymxr-bind -host) and passes the address of each to init
-              (BINARIES.md 7); the tunes named select the core, the
-              workspace and the room for a tune's sources
-  -bank[N]    a resident bank: the source tables that N or more of the
-              tunes named use, for a game that keeps its tunes in memory;
-              N is 2 where absent, and -silent is the one flag it reads
-              beside it
-  -useFILE    with -host, a player that reads the source tables of the
-              resident bank FILE; the host passes the bank's address to
-              init in d3.l
-  -silent     leave out the report and the summary line
-  -help       this text; -h and --help as well
+  -tc         play from Timer C. This is the default if the tunes do not
+              use it
+  -carried    the complete core for these switches. By default the core
+              is linked for the tunes
+  -host       write a player without a tune, for a host that loads host
+              tunes (ymxr-bind -host) and passes the address of each to
+              init (BINARIES.md 7). The tool selects the core, the
+              workspace and the space for the sources so that every tune
+              in the call can play
+  -bank[N]    write a resident bank, for a game that keeps its tunes in
+              memory (BINARIES.md 7.7). It has the source tables that N
+              or more of the tunes in the call use. The default of N is
+              2. The only other flag allowed is -silent
+  -useFILE    with -host, write a player for tunes that have source
+              tables in the resident bank FILE. The host passes the
+              address of the bank to init in d3.l
+  -silent     do not print the report and the summary line
+  -help       print this text, as do -h and --help
 
-A warning names each subtune whose ticks leave the play call less than
-6656 cycles of a frame on an 8 MHz ST, and the frames.
+A warning lists the frames in which the ticks of a subtune leave less
+than 6656 cycles for the play call, on an 8 MHz ST.
 
 doc/tools.md 12 defines the tool:
 https://github.com/odipar/YMXR/blob/main/doc/tools.md

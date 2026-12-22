@@ -1,65 +1,72 @@
-ymxr-prg: an SNDH file, or tune files and multi files, to an Atari ST
-program
+ymxr-prg: makes an Atari ST program from an SNDH file, or from tune
+files and multi files
 
 usage: ymxr-prg [flag ...] < tune.sndh > TUNE.PRG
        ymxr-prg [flag ...] [tune.ymxr ...] > TUNE.PRG
 
-Reads an SNDH file of ymxr-sndh on standard input, or tune files and
-multi files, named or on standard input, which it links as ymxr-sndh
-does. It writes a TOS program around the SNDH file, which lists the
-subtunes and plays the one a key selects.
+Reads an SNDH file of ymxr-sndh from standard input. It can also read
+tune files and multi files, from the call or from standard input, and
+then links them as ymxr-sndh does. The result is a TOS program that
+lists the subtunes and plays the one that you select with a key.
 
 flags:
-  -rROWS      play ROWS rows and stop; 0, the default, plays until SPACE
-              or ESC
-  -pal        play from the VBL on a 50 Hz colour display, and on
-              another from Timer C, or Timer D where the tunes claim
-              Timer C; the default where they claim Timer C
-  -vbl        play from the VBL alone: on another display than 50 Hz
-              colour the program prints that it needs one, and ends
-  -tc         play from Timer C, the default where the tunes leave it
-              free
-  -fill[N]    the buffered core, and a key loop that fills a ring of N
-              bytes through its advance; 4 frames ahead where N is
-              absent, as on a buffered core without -fill
-  -fillNf     the same, N frames ahead: N + 1 slots, each the bytes
-              of the largest frame of the subtunes
-  -perf       each play call painted red and the cycles of its ticks
-              yellow after it, from the bar column of each subtune, 0
-              lines where it has none; plays from the VBL at 50 Hz
-  -noteTEXT   the note of a subtune, which the program prints under its
-              composer, writer and length; the first -note is that of the
-              first subtune, the next that of the second, and an empty
-              one skips a subtune
-  -silent     leave out the report and the summary line
-  -help       this text; -h and --help as well
+  -rROWS      play ROWS rows and end. With 0, the default, the program
+              plays until SPACE or ESC
+  -pal        play from the VBL on a colour display at 50 Hz. On any
+              other display, play from Timer C, or from Timer D if the
+              tunes use Timer C. This is the default if they use Timer C
+  -vbl        only play from the VBL. If the display is not a colour
+              display at 50 Hz, the program prints that it needs one,
+              and ends
+  -tc         play from Timer C. This is the default if the tunes do not
+              use it
+  -fill[N]    the buffered core with a ring of N bytes, which the
+              program fills while it waits for a key. By default the
+              ring has 4 frames, as for a buffered core without -fill
+  -fillNf     the same, but N frames ahead: a ring of N + 1 slots, each
+              with the size of the largest frame of the subtunes
+  -perf       show each play call in red, and then in yellow the cycles
+              of its ticks, from the bar column of the subtune. Without
+              that column there is no yellow. The program plays from the
+              VBL at 50 Hz
+  -noteTEXT   the note of a subtune, which the program prints below its
+              composer, writer and length. The first -note is for the
+              first subtune, the second for the next one, and so on. An
+              empty one skips a subtune
+  -silent     do not print the report and the summary line
+  -help       print this text, as do -h and --help
 
-flags of a tune file or a multi file, as ymxr-sndh reads them:
-  -tTITLE     the title; the first tune's name by default
+flags for tune files and multi files, as in ymxr-sndh:
+  -tTITLE     the title. The default is the name of the first tune
   -cCOMPOSER  the composer
   -wWRITER    the converter
-  -raster     the core whose ticks mark the background
-  -lean       the core whose ticks omit the level drop and the end of
-              interrupt
-  -pcrel      the core whose ticks read a row through the program counter
-  -abs        the core whose ticks read a row through an address
-  -callbacks  the core with the room after each handler's rte for a
-              jmp to a host's callback (BINARIES.md 2.11)
-  -buffered   the core with the ring, which an advance fills ahead of
-              play (BINARIES.md 2.12); a warning names each subtune
-              whose reads of a select the core's model of the ticks
-              answers otherwise than the timer at the program's frame,
-              and the frames
-  -lazy       claim each implicit timer at the end of the call before the
-              first row that runs its effect, an entry of the claim list
-  -restore[G] restore each implicit timer at a Stop followed by G frames
-              or more before its effect runs again, and claim it again
-              before the next run; G is 50 where absent
-  -carried    the full core the switches select, in place of the core
-              linked for the tunes
+  -raster     the core with the raster monitor, which shows each tick on
+              the screen
+  -lean       the core whose ticks do not lower the interrupt level and
+              do not write the end of the interrupt
+  -pcrel      the core whose ticks read a row through the program
+              counter
+  -abs        the core whose ticks read a row through an absolute
+              address. By default the tool selects this core only if the
+              ticks cannot reach the tunes with -pcrel
+  -callbacks  the core with space after each handler for a jump to a
+              callback of the host (BINARIES.md 2.11)
+  -buffered   the core with a ring, for which an advance prepares frames
+              before play needs them (BINARIES.md 2.12). The advance
+              predicts the ticks of the timers. A warning lists the
+              frames in which the player would use a wrong prediction
+  -lazy       claim each implicit timer only when it is needed: at the
+              end of the call before the first row that uses it. The
+              claims are added to the claim list
+  -restore[G] restore each implicit timer at a stop if its effect does
+              not run for G frames or more after it, and at the last
+              stop of a tune that plays once. Claim it again before the
+              effect runs again. The default of G is 50
+  -carried    the complete core for these switches. By default the core
+              is linked for the tunes
 
-A warning names each subtune whose ticks leave the play call less than
-6656 cycles of a frame on an 8 MHz ST, and the frames.
+A warning lists the frames in which the ticks of a subtune leave less
+than 6656 cycles for the play call, on an 8 MHz ST.
 
 doc/tools.md 13 defines the tool:
 https://github.com/odipar/YMXR/blob/main/doc/tools.md

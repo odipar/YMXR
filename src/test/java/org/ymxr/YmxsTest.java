@@ -37,16 +37,14 @@ import org.ymxr.Version12.Transformation;
 import org.ymxr.Version12.Tune;
 
 /**
- * The structure in the middle of a conversion (doc/ymxs.md): every tune
- * under {@code ym/test} read into a YMXS tune, written as JSON, read back
- * and mapped onto the columns.
+ * Tests the conversion through a YMXS structure (doc/ymxs.md). Every tune
+ * under {@code ym/test} becomes a YMXS tune, is written as JSON, read back,
+ * and converted to columns.
  *
- * <p>The claim under test is that the structure loses no part of a tune: a
- * tune mapped from the structure it was read into is the file the
- * converter writes, byte for byte, and one that passes through the JSON
- * form on the way is that file again. {@code ConformanceTest} pins
- * eleven of those files by their sha256, so the two together say the
- * conversion did not move.
+ * <p>No part of a tune may get lost on the way. The file from the structure,
+ * and the one from its JSON, must be the same as that of the converter, byte
+ * for byte. {@code ConformanceTest} has the sha256 of eleven of these files,
+ * so the conversion cannot change without a failure in one of the two.
  */
 final class YmxsTest {
 
@@ -56,19 +54,19 @@ final class YmxsTest {
         }
     }
 
-    /** The tune file the converter writes, from the dump's bytes. */
+    /** The tune file that the converter writes for a dump. */
     private static byte[] converted(Path dump) throws IOException {
         return YmToYmxr.convert(Files.readAllBytes(dump), List.of(), new Report()).written().file();
     }
 
-    /** The same dump through the structure and its JSON form. */
+    /** The tune file for the same dump through the structure and its JSON. */
     private static byte[] throughTheForm(Path dump) throws IOException {
         org.ymxs.YMXS.Tune tune = org.ymxs.ym.Read.of(
                 org.ymxs.ym.Dump.read(Files.readAllBytes(dump)), "ym-to-ymxs");
         org.ymxs.YMXS.Tune back = Text.read(Text.write(org.ymxs.Tunes.multi(tune))).tunes()
                 .get(0);
         Schema.Made made = Schema.of(Padding.toUnit(back, YmToYmxr.UNIT, new Report()).tune());
-        // the tune file records the tune's name, as ymxs-to-ymxr writes it
+        // the tune file has the name of the tune, as in ymxs-to-ymxr
         return org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
                 YmToYmxr.UNIT, org.ymxr.Tune.CHOOSE, new Report(), back.title()).file();
     }
@@ -103,7 +101,7 @@ final class YmxsTest {
         }
     }
 
-    /** A structure written by hand, for what a dump does not produce. */
+    /** A structure that a test makes itself, for what a dump cannot have. */
     private static Tune built(List<Row> rows, int repeat) {
         return new Tune("built", "", "YmxsTest", 50, Version12.repeating(rows, repeat));
     }
@@ -114,7 +112,7 @@ final class YmxsTest {
         return new Row(registers, effects, Set.of(), Map.of());
     }
 
-    /** A start of {@code source} on {@code register} through the identity. */
+    /** A start of {@code source} on {@code register} with the identity. */
     private static Start start(Register register, Single source, Timing timing,
                                boolean deferred) {
         return start(register, source, timing, deferred, Version12.NO_PARTS);
@@ -132,11 +130,11 @@ final class YmxsTest {
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, square, new Timing(
                 Chip.prescaler(4), 100, true, true), false)));
-        // the rate does not move: neither rate column is written
+        // the rate is the same, so neither of its columns is set
         rows.add(row(Map.of(), Timer.A, new Retune(new Timing(Chip.prescaler(4), 100, false, false))));
-        // the count alone
+        // only the count changes
         rows.add(row(Map.of(), Timer.A, new Retune(new Timing(Chip.prescaler(4), 90, false, false))));
-        // the select alone
+        // only the select changes
         rows.add(row(Map.of(), Timer.A, new Retune(new Timing(Chip.prescaler(10), 90, false, false))));
         byte[][] column = Schema.of(Version12.read(built(rows, 0))).columns().column;
         int control = Columns.EFFECT + 2;
@@ -152,8 +150,8 @@ final class YmxsTest {
         assertEquals(0, column[count][3] & 0xFF, "and leaves the count unwritten");
     }
 
-    /** A square, then a deferred start of a fall on its timer, then a
-     *  retune before the switch (SPEC.md 4.8). */
+    /** A square, then a deferred start of a falling source on its timer, and
+     *  a retune before the switch (SPEC.md 4.8). */
     static Tune deferred() {
         Version12.Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Version12.Single fall = Version12.once("fall", List.of(15, 10, 5, 0));
@@ -168,10 +166,11 @@ final class YmxsTest {
     }
 
     /**
-     * Starts on another target, across row counts and across the wrap, each
-     * with placeReset clear, and one on a timer that has run none. The tune
-     * repeats to row 1, so the start there follows the last start on its
-     * timer after the wrap, where it follows the start of row 0 before.
+     * Starts without placeReset on another target, with another number of
+     * rows, and after the tune repeats, and one on a timer that has not run
+     * yet. The tune repeats to row 1. The start in that row follows the start
+     * of row 0 in the first pass, and the last start on its timer in later
+     * passes.
      */
     static Tune outsideRule3a() {
         Version12.Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
@@ -194,8 +193,7 @@ final class YmxsTest {
     }
 
     /**
-     * Volume lookup with entry k = floor(k * most / 15) for sixteen
-     * keys.
+     * A volume table for sixteen keys, with entry k = floor(k * most / 15).
      */
     private static Transformation volume(int most) {
         List<Integer> entries = new ArrayList<>();
@@ -206,8 +204,8 @@ final class YmxsTest {
     }
 
     /**
-     * Fade: start a square through V15, remap through V10, V5 and V0,
-     * then stop (YMXS, SPEC.md 3.6).
+     * A fade: a square that starts through V15, is remapped through V10, V5
+     * and V0, and then stops (YMXS, SPEC.md 3.6).
      */
     static Tune fade() {
         Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
@@ -222,8 +220,9 @@ final class YmxsTest {
         return built(rows, 0);
     }
 
-    /** A start through V15 at row 3 of five rows that repeat to row 1, the
-     *  last a stop: padding to a unit of 2 adds a row before row 1. */
+    /** A start through V15 at row 3. The tune has five rows, of which the
+     *  last is a stop, and repeats to row 1. For unit 2, a row is added
+     *  before row 1. */
     static Tune mappedAfterPadding() {
         Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
@@ -237,7 +236,7 @@ final class YmxsTest {
         return built(rows, 1);
     }
 
-    /** A square, then a remap of its effect to the identity. */
+    /** A square, and then a remap of its effect to the identity. */
     static Tune remapped() {
         Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> rows = new ArrayList<>();
@@ -248,8 +247,8 @@ final class YmxsTest {
         return built(rows, 0);
     }
 
-    /** A sweep of the envelope period on timer A, two values a row, and a
-     *  voice on timer B, three. */
+    /** A sweep of the envelope period on Timer A, with two values in a row,
+     *  and a voice on Timer B, with three. */
     static Tune several() {
         Version12.Pair sweep = new Version12.Pair("period",
                 Version12.repeating(List.of(new Version12.Two(0, 200),
@@ -267,14 +266,14 @@ final class YmxsTest {
         return built(List.of(new Row(Map.of(), both, Set.of(), Map.of()), new Row(Map.of(), Map.of(), Set.of(), Map.of())), 0);
     }
 
-    /** The line the writer reports for {@code tune}. */
+    /** The message that the writer reports for {@code tune}. */
     private static String reported(Tune tune) {
         return String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Schema.of(Version12.read(tune))).getMessage());
     }
 
-    /** The tune file of {@code tune}, padded and named as
-     *  {@code ymxs-to-ymxr} pads and names it. */
+    /** The tune file of {@code tune}, with the padding and the name that
+     *  {@code ymxs-to-ymxr} uses. */
     private static byte[] file(Tune tune) {
         Schema.Made made = Schema.of(Padding.toUnit(Version12.read(tune), YmToYmxr.UNIT, new Report()));
         return org.ymxr.Tune.write(made.columns(), made.sources(), made.rate(),
@@ -287,8 +286,8 @@ final class YmxsTest {
     }
 
     /**
-     * A named lookup with size entries, entry k = floor(k / by). It
-     * remains distinct from identity.
+     * A table with a name and {@code size} entries, with entry k = floor(k /
+     * by). It is never the identity.
      */
     private static Transformation divided(String name, int size, int by) {
         List<Integer> entries = new ArrayList<>();
@@ -298,7 +297,7 @@ final class YmxsTest {
         return new Transformation(name, entries);
     }
 
-    /** A row of one operation on each of two timers. */
+    /** A row with an operation on each of two timers. */
     private static Row row(Timer one, Effect first, Timer two, Effect second) {
         Map<Timer, Effect> effects = new EnumMap<>(Timer.class);
         effects.put(one, first);
@@ -309,9 +308,9 @@ final class YmxsTest {
     private static final Timing STOPPED = new Timing(Chip.prescaler(4), 100, true, true);
 
     /**
-     * Identity remaps and remaps outside the tune produce no mapping
-     * writes. The version 9 output matches the tune without those
-     * operations (SPEC.md 3.3.5; rule 2(g)).
+     * A remap to the identity and a remap of a timer outside the tune do not
+     * write a mapping. The file must be the same as without these operations,
+     * in version 9 (SPEC.md 3.3.5; rule 2(g)).
      */
     @Test
     void aTuneThroughTheIdentityWithRemapsWritesTheFileOfVersionNine() {
@@ -333,45 +332,45 @@ final class YmxsTest {
     }
 
     /**
-     * A triangle of 32 rows on setR8, started on Timer A at row 0 under
-     * {@code cut}, {@code second} at row 1, and Timer A stopped at row 2,
-     * the repeat row (YMXS, SPEC.md 3.7.4).
+     * A triangle of 32 rows on setR8. It starts on Timer A at row 0 with
+     * {@code cut}, {@code second} is row 1, and Timer A stops at row 2, which
+     * is the repeat row (YMXS, SPEC.md 3.7.4).
      */
     private static Tune triangle(Cut cut, Row second) {
         return built(List.of(row(Map.of(), Timer.A, under(cut, Version12.NO_PARTS)), second,
                 row(Map.of(), Timer.A, Version12.STOP)), 2);
     }
 
-    /** The triangle started under the cut of rows 0 to 15. */
+    /** The triangle, which starts with the cut of rows 0 to 15. */
     static Tune cut() {
         return triangle(new Cut(0, 15), Version12.EMPTY);
     }
 
-    /** The triangle started under its whole table, and a recut to rows 16
+    /** The triangle, which starts with all its rows, and a recut to rows 16
      *  to 31 on {@code timer} at row 1. */
     static Tune recut(Timer timer) {
         return triangle(new Cut(0, 31), row(Map.of(), timer, new Recut(new Cut(16, 31))));
     }
 
-    /** The triangle of {@link #triangle}, on effect 0 alone. */
+    /** The source of {@link #triangle}, for effect 0. */
     private static Single triangle() {
         return Version12.repeating("triangle", IntStream.range(0, 32)
                 .map(n -> n < 16 ? n : 31 - n).boxed().toList(), 0);
     }
 
-    /** A start of the triangle on setR8 under {@code cut}, through {@code
-     *  mapping}. */
+    /** A start of the triangle on setR8 with {@code cut} and {@code mapping}. */
     private static Start under(Cut cut, Mapping mapping) {
         return new Start(new OneConnection(Version12.setting(Register.R8), triangle()), STOPPED,
                 false, mapping, cut);
     }
 
     /**
-     * A start under a cut writes version 11, thirty-four columns with the
-     * cut columns at 30 to 33 where the tune maps no value, and the cut
-     * index in first-use order; a recut on a timer of the tune writes its
-     * column alone, and one outside the tune leaves every column unset, as a
-     * remap there does (SPEC.md 1.11, 3.3.5, 3.5; rules 2(a), 2(i)).
+     * A start with a cut needs version 11. Without mappings the tune has
+     * thirty-four columns, with the cut columns at 30 to 33. The cut index
+     * has the cuts in the order of their first use. A recut on a timer of the
+     * tune only writes its cut column. One on a timer outside the tune does
+     * not write a column, as for a remap (SPEC.md 1.11, 3.3.5, 3.5; rules
+     * 2(a), 2(i)).
      */
     @Test
     void aTuneThatCutsASourceWritesVersionEleven() {
@@ -388,14 +387,14 @@ final class YmxsTest {
         assertEquals(0, recut.column[Columns.EFFECT + 1][1], "the recut's source column");
         assertArrayEquals(file(triangle(new Cut(0, 31), Version12.EMPTY)), file(recut(Timer.D)),
                 "the file of the tune without the recut");
-        // a recut outside the tune whose cut a start inside it numbers
+        // a recut outside the tune, with a cut that a start in the tune also
+        // uses
         assertArrayEquals(file(cut()), file(triangle(new Cut(0, 15), row(Map.of(), Timer.D,
                 new Recut(new Cut(0, 15))))), "the file of the tune without the recut on D");
     }
 
-    /** A tune that maps a value and cuts a source has thirty-eight columns:
-     *  the mapping columns at 30 to 33, then the cut columns (SPEC.md
-     *  3.3.5). */
+    /** A tune with mappings and cuts has thirty-eight columns: the mapping
+     *  columns at 30 to 33, and then the cut columns (SPEC.md 3.3.5). */
     @Test
     void aTuneThatMapsAndCutsHasThirtyEightColumns() {
         Tune tune = built(List.of(row(Map.of(), Timer.A,
@@ -410,9 +409,9 @@ final class YmxsTest {
         assertEquals("effect 0 cut", org.ymxr.Tune.name(Columns.MAPPING, Columns.CUTS));
     }
 
-    /** The rows of rule 2(i): a start, a recut to the running cut, a recut, a
-     *  start under the kept cut, a start under the whole table, a stop, a
-     *  recut of the idle timer and the repeat row's recut. */
+    /** The rows of rule 2(i): a start, a recut to the same cut, a recut to
+     *  another, a start with the kept cut, a start with all rows, a stop, a
+     *  recut of the stopped timer, and a recut in the repeat row. */
     static Tune keptCuts() {
         Cut low = new Cut(0, 15);
         Cut high = new Cut(16, 31);
@@ -428,10 +427,10 @@ final class YmxsTest {
     }
 
     /**
-     * Rule 2(i): a start writes the cut column where its value differs from
-     * the kept cut, 0 for the whole table; a recut where its cut differs
-     * from the running cut, on an idle timer as on a running one; a stop
-     * leaves the column unset and the running cut the kept cut.
+     * Rule 2(i): a start writes the cut column if its value differs from the
+     * kept cut, with 0 for all rows. A recut writes it if its cut differs
+     * from the current one, also if the timer is stopped. A stop does not
+     * write the column, and the current cut becomes the kept cut.
      */
     @Test
     void theCutColumnIsWrittenWhereItDiffersFromWhatThePlayerKeeps() {
@@ -446,8 +445,8 @@ final class YmxsTest {
                         + " a stop, a recut of the idle timer, and the repeat row's open cut");
     }
 
-    /** More cuts than a cut column numbers is an error of the writer
-     *  (SPEC.md 6.5). */
+    /** The writer must report an error if there are more cuts than the
+     *  numbers in a cut column (SPEC.md 6.5). */
     static Tune manyCuts() {
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, under(new Cut(0, 31), Version12.NO_PARTS)));
@@ -466,9 +465,9 @@ final class YmxsTest {
                         .getMessage());
     }
 
-    /** A source of 65,537 rows, the values 0 to 15 over and over, a marked
-     *  one on R8; and its start under a cut of 65,536 rows, more than the
-     *  counted handler counts (SPEC.md section 8). */
+    /** A source of 65,537 rows on R8, which repeats the values 0 to 15 and
+     *  has a marker. It starts with a cut of 65,536 rows, which is more than
+     *  the counted handler can count (SPEC.md section 8). */
     static Tune longCut() {
         List<Integer> values = IntStream.range(0, Columns.MOST_COUNTED_ROWS + 2)
                 .map(r -> r % 16).boxed().toList();
@@ -478,9 +477,9 @@ final class YmxsTest {
         return built(List.of(row(Map.of(), Timer.A, start), Version12.EMPTY), 0);
     }
 
-    /** A source of 65,536 rows on R0, whose register fills its byte, so a
-     *  player counts its rows, more than the counted handler counts
-     *  (SPEC.md section 8). */
+    /** A source of 65,536 rows on R0. This register uses all bits of its
+     *  byte, so a player must count the rows, and there are more than the
+     *  counted handler can count (SPEC.md section 8). */
     static Tune longCounted() {
         List<Integer> values = IntStream.range(0, Columns.MOST_COUNTED_ROWS + 1)
                 .map(r -> r & 0xFF).boxed().toList();
@@ -501,9 +500,10 @@ final class YmxsTest {
                         .getMessage());
     }
 
-    /** A source of {@code rows} rows on timer A in three tunes: on setToneA,
-     *  two marked columns; on setEnvelope, two columns a player counts
-     *  (SPEC.md 2.1.3); and on setVoiceA, three marked columns. */
+    /** A source of {@code rows} rows on Timer A in three tunes: on setToneA,
+     *  with two columns and a marker; on setEnvelope, with two columns that a
+     *  player counts (SPEC.md 2.1.3); and on setVoiceA, with three columns
+     *  and a marker. */
     static List<Tune> wide(int rows) {
         Timing stopped = new Timing(Chip.prescaler(4), 100, true, true);
         Version12.Pair pair = new Version12.Pair("tall", Version12.repeating(
@@ -541,8 +541,8 @@ final class YmxsTest {
     }
 
     /**
-     * A lookup used only by a remap outside the tune does not require
-     * version 10 (SPEC.md 6, rule 2(a)).
+     * A mapping that only a remap outside the tune uses does not need version
+     * 10 (SPEC.md 6, rule 2(a)).
      */
     @Test
     void aTransformationOnARemapOutsideTheTuneWritesVersionNine() {
@@ -557,9 +557,10 @@ final class YmxsTest {
     }
 
     /**
-     * The fade encodes as version 10: four mapping columns, effects bit
-     * 5, transformation-index pointer at 16, source index at 20 and
-     * lookup tables in YMXS first-use order (SPEC.md 1.10, 3.3, 3.4).
+     * The fade as version 10: four mapping columns, bit 5 of the effects, the
+     * offset of the transformation index at 16, the source index at 20, and
+     * the tables in the order of their first use in the YMXS tune (SPEC.md
+     * 1.10, 3.3, 3.4).
      */
     @Test
     void theFadeWritesVersionTen() {
@@ -571,7 +572,7 @@ final class YmxsTest {
             assertArrayEquals(new byte[5], mapping(made, i),
                     "effect " + i + " runs through the identity");
         }
-        // a remap sets the mapping column with the source column unset
+        // a remap sets the mapping column, and leaves the source column unset
         for (int r = 1; r < 4; r++) {
             assertEquals(0, made.columns().column[Columns.EFFECT + 1][r], "row " + r);
         }
@@ -598,8 +599,8 @@ final class YmxsTest {
     }
 
     /**
-     * Each fade remap's record reports the number of its mapping's last
-     * part, matching YMXS (SPEC.md 7.4).
+     * In the record, each remap of the fade has the number of the last part
+     * of its mapping, as in YMXS (SPEC.md 7.4).
      */
     @Test
     void theRecordOfARemapRowIsTheNumberOfItsLastPart() {
@@ -625,8 +626,8 @@ final class YmxsTest {
     }
 
     /**
-     * Starts reuse the kept mapping by leaving its column unset; a
-     * changed mapping requires a write (SPEC.md 6, rule 2(g)).
+     * A start with the kept mapping leaves the column unset, and one with
+     * another mapping writes it (SPEC.md 6, rule 2(g)).
      */
     @Test
     void aStartThatKeepsTheMappingLeavesTheColumnUnset() {
@@ -646,10 +647,10 @@ final class YmxsTest {
     }
 
     /**
-     * A remap writes its mapping with the source column unset, unless
-     * the running mapping already matches. On an idle timer of the
-     * tune, the written mapping is reused by the next start (SPEC.md 6,
-     * rule 2(g)).
+     * A remap writes its mapping and leaves the source column unset, except
+     * if the mapping is already the current one. On a stopped timer of the
+     * tune, the next start uses the mapping that was written (SPEC.md 6, rule
+     * 2(g)).
      */
     @Test
     void aRemapSetsTheMappingColumnWithTheSourceColumnUnset() {
@@ -674,10 +675,11 @@ final class YmxsTest {
     }
 
     /**
-     * Deferring a different mapping makes the running mapping
-     * uncertain. A remap equal to kept must still be written.
-     * Installation preserves kept, so a later start can reuse the remap
-     * value (SPEC.md 1.10.3).
+     * After a deferred start with another mapping, the current mapping
+     * depends on whether the start has happened. A remap must therefore be
+     * written even if it is the same as the kept mapping. The switch does not
+     * change the kept mapping, so a later start can use that of the remap
+     * (SPEC.md 1.10.3).
      */
     @Test
     void aRemapEqualToTheKeptMappingAfterADeferredStartIsWritten() {
@@ -703,9 +705,9 @@ final class YmxsTest {
     }
 
     /**
-     * Mappings survive the wrap. For an effect using lookups, the first
-     * start or remap after the repeat row restores its required mapping
-     * (SPEC.md 6, rule 2(g)).
+     * The mappings are still set when the tune repeats. The first start or
+     * remap of an effect after the repeat row must therefore write its
+     * mapping, if the effect uses tables (SPEC.md 6, rule 2(g)).
      */
     @Test
     void theRepeatRowWritesTheMappingColumn() {
@@ -721,8 +723,8 @@ final class YmxsTest {
     }
 
     /**
-     * Repeating version 10 fixture: effect 0 changes volume tables,
-     * while effect 1 uses identity before and after the repeat row.
+     * A tune of version 10 that repeats. Effect 0 changes its volume table,
+     * and effect 1 uses the identity before and after the repeat row.
      */
     static Tune identityBeside() {
         Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
@@ -743,9 +745,9 @@ final class YmxsTest {
     }
 
     /**
-     * An identity-only effect needs no mapping writes, even beside an
-     * effect using lookups in a repeating version 10 tune. Its mapping
-     * column packs as constant 0 (SPEC.md 6, rule 2(g)).
+     * An effect that only uses the identity does not write a mapping, also if
+     * another effect of the tune uses tables. Its mapping column is a
+     * constant 0 (SPEC.md 6, rule 2(g)).
      */
     @Test
     void anEffectThroughTheIdentityKeepsAConstantColumn() {
@@ -760,8 +762,8 @@ final class YmxsTest {
         assertArrayEquals(new byte[column.length], column, "read back as 0 in every row");
     }
 
-    /** A square started, then a remap a row through each of {@code count}
-     *  transformations. */
+    /** A square that starts, and then a remap in each row, through each of
+     *  {@code count} transformations. */
     static Tune remappedThrough(int count) {
         Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Row> rows = new ArrayList<>();
@@ -772,8 +774,8 @@ final class YmxsTest {
         return built(rows, 0);
     }
 
-    /** More than 127 transformations: the mapping column numbers 127
-     *  (SPEC.md 6.5). */
+    /** More than 127 transformations, which is the highest number in a
+     *  mapping column (SPEC.md 6.5). */
     @Test
     void moreTransformationsThanTheMappingColumnNumbersIsAnError() {
         assertEquals("the tune maps through 128 transformations, and a mapping column"
@@ -782,9 +784,9 @@ final class YmxsTest {
     }
 
     /**
-     * Starts a square, remaps Timer D outside the tune through count
-     * transformations, then optionally remaps the square through one
-     * more.
+     * A square that starts, then a remap of Timer D, which is not in the
+     * tune, through each of {@code count} transformations, and at the end, if
+     * {@code last} is set, a remap of the square through one more.
      */
     static Tune outsideThrough(int count, boolean last) {
         Single loud = Version12.repeating("square 12", List.of(12, 0), 0);
@@ -800,12 +802,11 @@ final class YmxsTest {
     }
 
     /**
-     * Remaps outside the tune are omitted and do not require version
-     * 10. A remap of version 12 on a timer no row starts reads as a row
-     * that leaves that timer alone (YMXS, json.md 6.8), so no part selects
-     * its transformations, and another encoded operation that uses a
-     * lookup numbers the transformations a part selects alone (SPEC.md
-     * 3.3.5, 6.5; rule 2(a)).
+     * A remap outside the tune is left out, and does not need version 10. In
+     * version 12, a remap of a timer that no row starts has no effect (YMXS,
+     * json.md 6.8), so its transformations are not used. Only the
+     * transformations that are used get a number (SPEC.md 3.3.5, 6.5; rule
+     * 2(a)).
      */
     @Test
     void transformationsOutsideTheTuneAreLeftOut() {
@@ -826,7 +827,7 @@ final class YmxsTest {
                 "the remap on Timer A selects transformation 1");
     }
 
-    /** The chord of the YMXS kit's transformations.json on `setVoiceB`. */
+    /** The chord on `setVoiceB` in transformations.json of the YMXS kit. */
     private static Version12.ThreeConnection chord() {
         Version12.Triple chord = new Version12.Triple("chord", Version12.repeating(
                 List.of(new Version12.Three(28, 1, 15),
@@ -836,9 +837,9 @@ final class YmxsTest {
     }
 
     /**
-     * YMXS transformation fixture: square volume on Timer A, chord
-     * volume on Timer B, then an unsupported remap of all chord values.
-     * The repeat row stops both timers.
+     * The tune with transformations of YMXS: the volume of a square on Timer
+     * A, the volume of a chord on Timer B, and then a remap of all values of
+     * the chord, which is not supported. The repeat row stops both timers.
      */
     static Tune chordRemapped() {
         Single loud = Version12.repeating("square 15", List.of(15, 0), 0);
@@ -854,10 +855,10 @@ final class YmxsTest {
     }
 
     /**
-     * Reject lookups before the target's last value for starts and
-     * remaps, reporting the original structure row. The YMXS fixture's
-     * three-part setVoiceB remap exceeds YMXR's restriction (SPEC.md
-     * 1.10.1, 6.5).
+     * A mapping of a value before the last one of its target is an error, in
+     * a start and in a remap. The message must have the row of the original
+     * structure. The tune of YMXS has such a remap, with three parts for
+     * setVoiceB (SPEC.md 1.10.1, 6.5).
      */
     @Test
     void aMappingOfAValueOtherThanTheLastIsAnError() {
@@ -867,14 +868,14 @@ final class YmxsTest {
                 Version12.mapping(Version12.IDENTITY, divided("half", 16, 2), volume(10))))), 0);
         assertEquals("row 0: the mapping maps value 1 of setVoiceB, and a mapping column maps"
                 + " its value 2 alone", reported(started));
-        // the volume alone is mapped
+        // only the volume has a mapping
         Tune fine = built(List.of(row(Map.of(), Timer.B, Version12.start(chord(), STOPPED, false,
                 Version12.mapping(Version12.IDENTITY, Version12.IDENTITY, volume(10))))), 0);
         assertArrayEquals(new byte[] {(byte) 0x81}, mapping(Schema.of(Version12.read(fine)), 2));
     }
 
-    /** The row of a line is the row of the structure, numbered before the
-     *  padding (SPEC.md 6.5). */
+    /** The row in a message is that of the structure, before the padding
+     *  (SPEC.md 6.5). */
     @Test
     void theRowOfAnErrorIsTheRowOfTheStructure() {
         Padding.Padded padded = Padding.toUnit(Version12.read(wrongAfterPadding()), 2, new Report());
@@ -884,8 +885,8 @@ final class YmxsTest {
                 IllegalArgumentException.class, () -> Schema.of(padded)).getMessage()));
     }
 
-    /** {@link #mappedAfterPadding} with the start at row 3 on `setNoiseA`
-     *  through a transformation of the noise period, its first value. */
+    /** {@link #mappedAfterPadding} with a start on `setNoiseA` at row 3, with
+     *  a transformation for the noise period, its first value. */
     static Tune wrongAfterPadding() {
         Version12.Pair hiss = new Version12.Pair("hiss", Version12.repeating(
                 List.of(new Version12.Two(31, 12), new Version12.Two(1, 0)), 0));
@@ -902,8 +903,9 @@ final class YmxsTest {
     }
 
     /**
-     * Byte-key sample on setR10 through a 256-entry table, entry k =
-     * floor(k / 16), replacing the YMXS fixture's table.
+     * A sample on setR10 with keys of a whole byte, and a table of 256
+     * entries with entry k = floor(k / 16). This replaces the table in the
+     * tune of YMXS.
      */
     static Tune sampled() {
         Single sample = Version12.repeating("sample", List.of(128, 200, 255, 200, 128, 56, 0, 56),
@@ -913,7 +915,7 @@ final class YmxsTest {
                 Version12.mapping(divided("8 bits to 4", 256, 16))))), 0);
     }
 
-    /** A source on `setR7` through a transformation, with a key of 64. */
+    /** A source on `setR7` with a transformation and a key of 64. */
     static Tune wideMixer() {
         Single wide = Version12.repeating("wide", List.of(63, 64), 0);
         return built(List.of(row(Map.of(), Timer.A, start(Register.R7, wide, STOPPED, false,
@@ -921,10 +923,11 @@ final class YmxsTest {
     }
 
     /**
-     * High lookup keys on one-column setR10 require counted encoding
-     * with index bit 31 set. Identity values there must fit the
-     * register. Multi-column setToneA retains a marker, so its lookup
-     * key must fit below bit 7 (SPEC.md 3.1.6, 6.5).
+     * A source of one column on setR10 with high keys must be a counted
+     * source, with bit 31 set in the index. If it also runs with the
+     * identity, its values must fit the register. A source on setToneA has
+     * several columns and keeps its marker, so its keys must be below 128
+     * (SPEC.md 3.1.6, 6.5).
      */
     @Test
     void aKeyOf128OrMoreOnSetR10ThroughATransformationIsCounted() {
@@ -937,14 +940,15 @@ final class YmxsTest {
         assertTrue(read.counted().get(0), "bit 31 of the index entry");
         assertArrayEquals(new byte[] {(byte) 128, (byte) 200, (byte) 255, (byte) 200,
                 (byte) 128, 56, 0, 56}, read.sources().get(0).column(0), "the keys, no marker");
-        // keys below 128 keep the marker
+        // with keys below 128 the source keeps its marker
         Single low = Version12.repeating("low", List.of(100, 50), 0);
         TuneFile marked = TuneFile.read(file(built(List.of(row(Map.of(), Timer.C,
                 start(Register.R10, low, timing, false, four))), 0)));
         assertEquals(List.of(false), marked.counted());
         assertEquals((byte) (0x80 | 50), marked.sources().get(0).column(0)[1], "the marker");
-        // a start of the source through the identity: an error of the
-        // structure, which YMXS's check reports before the writer reads it
+        // a start of this source with the identity is an error in the
+        // structure, which the check of YMXS reports before the writer reads
+        // it
         Tune both = built(List.of(row(Map.of(), Timer.C, start(Register.R10, sample, timing,
                 false, four)), row(Map.of(), Timer.A, start(Register.R10, sample, timing,
                 false))), 0);
@@ -960,12 +964,12 @@ final class YmxsTest {
     }
 
     /**
-     * setR7 key k is encoded as k + 192 to preserve both port bits.
-     * Reject keys above 63 (SPEC.md 6, rule 2(f)).
+     * A key k on setR7 is stored as k + 192, so that both bits of the ports
+     * are set. A key above 63 is an error (SPEC.md 6, rule 2(f)).
      */
     /**
-     * Shares a source between setR7 on Timer A and setR0 on Timer B in
-     * either order. The mixer start optionally uses a lookup.
+     * A source that is used on setR7 with Timer A and on setR0 with Timer B,
+     * in either order. The start on setR7 can have a mapping.
      */
     static Tune mixerAndTone(boolean mixerFirst, boolean mapped) {
         Single gate = Version12.repeating("gate", List.of(56, 57), 0);
@@ -977,9 +981,9 @@ final class YmxsTest {
     }
 
     /**
-     * Reject sharing a setR7 source with setR0: mandatory port bits
-     * would become data bits on R0. Identity and lookup mappings have
-     * the same restriction (SPEC.md 6, rule 2(f)).
+     * A source cannot be used on both setR7 and setR0, because the bits of
+     * the ports would be part of the value on R0. This is an error with and
+     * without a mapping (SPEC.md 6, rule 2(f)).
      */
     @Test
     void aSourceOnTheMixerAndOnAnotherTargetIsAnError() {
@@ -1010,8 +1014,8 @@ final class YmxsTest {
     }
 
     /**
-     * Explicit identity parts and an empty mapping produce identical
-     * start columns (YMXS, SPEC.md 3.6.3).
+     * A mapping with only identity parts and an empty mapping must result in
+     * the same columns for a start (YMXS, SPEC.md 3.6.3).
      */
     @Test
     void aStartThroughTheIdentityInEveryPartWritesTheSameColumns() {
@@ -1025,12 +1029,12 @@ final class YmxsTest {
     }
 
     /**
-     * Bit 5 of a start is the structure's placeReset (SPEC.md 1.8.4, rule
-     * 3): a start with it clear leaves the place at its number modulo R of
-     * the source it starts, on another target and across row counts, so the
-     * writer sets the bit exactly where the structure sets it. Every
-     * place is row 0 before the first frame (YMXS, SPEC.md 3.4.2), so
-     * YMXS's check reports none of these starts.
+     * Bit 5 of a start is placeReset of the structure (SPEC.md 1.8.4, rule
+     * 3). Without it, the source continues at the place of the one before,
+     * modulo its number of rows, also on another target or with another
+     * number of rows. The writer must set the bit exactly where the structure
+     * does. Before the first frame each place is row 0 (YMXS, SPEC.md 3.4.2),
+     * so the check of YMXS does not report these starts.
      */
     @Test
     void aStartWritesBit5AsItsPlaceReset() {
@@ -1051,10 +1055,10 @@ final class YmxsTest {
     }
 
     /**
-     * A deferred start sets the control column with bit 3 (SPEC.md 4.8),
-     * the effects used have bit 4 set, and the next row that sets a rate
-     * of the effect sets both columns, since the timer counts at the rate
-     * of the effect before the start until the tick that performs it.
+     * A deferred start sets bit 3 of the control column (SPEC.md 4.8), and
+     * bit 4 of the effects. The next row that sets a rate of this effect must
+     * write both columns, because the timer has the rate from before the
+     * start until the tick in which the start happens.
      */
     @Test
     void aDeferredStartSetsBit3AndTheEffectsUsedBit4() {
@@ -1079,13 +1083,13 @@ final class YmxsTest {
         List<Row> rows = new ArrayList<>();
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, new Timing(
                 Chip.prescaler(4), 100, true, true), false)));
-        // a second source on the running timer, at the rate it counts
+        // another source on the running timer, with the same rate
         rows.add(row(Map.of(), Timer.A, start(Register.R8, soft, new Timing(
                 Chip.prescaler(4), 100, false, false), false)));
-        // the same, with the count moved
+        // the same, with another count
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, new Timing(
                 Chip.prescaler(4), 90, false, false), false)));
-        // the timer stopped, then started again at the rate it last ran
+        // the timer stops, and then starts again with its last rate
         rows.add(new Row(Map.of(), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of()));
         rows.add(row(Map.of(), Timer.A, start(Register.R8, loud, new Timing(
                 Chip.prescaler(4), 90, false, false), false)));
@@ -1107,15 +1111,14 @@ final class YmxsTest {
     private static final Single LOUD = Version12.repeating("square 12", List.of(12, 0), 0);
     private static final Single SOFT = Version12.repeating("square 6", List.of(6, 0), 0);
 
-    /** A rate of the divisor {@code by} and {@code count}, both resets
-     *  clear. */
+    /** A rate with this divisor and count, without resets. */
     private static Timing rate(int by, int count) {
         return new Timing(Chip.prescaler(by), count, false, false);
     }
 
-    /** Three rows that repeat to row 1: a start at the divisor 4 and count
-     *  100, a retune to the same rate, then a retune to {@code by} and
-     *  {@code count}, the rate after the last row. */
+    /** Three rows that repeat to row 1: a start with divisor 4 and count 100,
+     *  a retune to the same rate, and a retune to {@code by} and
+     *  {@code count}, which is the rate after the last row. */
     private static Tune retunedAtTheRepeatRow(int by, int count) {
         return built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, LOUD, STOPPED, false)),
@@ -1123,22 +1126,23 @@ final class YmxsTest {
                 row(Map.of(), Timer.A, new Retune(rate(by, count)))), 1);
     }
 
-    /** The tune of the defect: the retune at the repeat row is at the
-     *  count the first pass has there, 100, and the last row retunes to
-     *  90, so the second pass reaches the repeat row at 90. */
+    /** The tune with the defect. The repeat row has a retune to a count of
+     *  100, which the timer already has in the first pass. The last row
+     *  changes the count to 90, so the timer has 90 when the second pass
+     *  reaches the repeat row. */
     static Tune repeatCount() {
         return retunedAtTheRepeatRow(4, 90);
     }
 
-    /** The same with the select: the last row retunes to the divisor 10
-     *  at count 100. */
+    /** The same with the select: the last row changes the divisor to 10, with
+     *  a count of 100. */
     static Tune repeatSelect() {
         return retunedAtTheRepeatRow(10, 100);
     }
 
-    /** A start at the repeat row at the rate the timer counts at in the
-     *  first pass, both resets clear, and a stop on the last row, so the
-     *  timer is stopped where the second pass reaches the repeat row. */
+    /** The repeat row has a start with the rate that the timer has in the
+     *  first pass, without resets. The last row is a stop, so the timer is
+     *  stopped when the second pass reaches the repeat row. */
     static Tune repeatCounting() {
         return built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, LOUD, STOPPED, false)),
@@ -1146,9 +1150,10 @@ final class YmxsTest {
                 new Row(Map.of(), Map.of(Timer.A, Version12.STOP), Set.of(), Map.of())), 1);
     }
 
-    /** The same start at the repeat row, and on the last row a deferred
-     *  start at count 90, pending across the wrap behind a source of
-     *  eight rows: until the tick that performs it the rate is open. */
+    /** The same start in the repeat row, and in the last row a deferred start
+     *  with a count of 90. It waits for a source of eight rows, also while
+     *  the tune repeats, and the rate is not known until the tick in which it
+     *  happens. */
     static Tune repeatPending() {
         Single eight = Version12.repeating("eight", List.of(9, 8, 7, 6, 5, 4, 3, 2), 0);
         return built(List.of(
@@ -1157,10 +1162,10 @@ final class YmxsTest {
                 row(Map.of(), Timer.A, start(Register.R8, SOFT, rate(4, 90), true))), 1);
     }
 
-    /** A retune at the repeat row at count 100, a retune to 90, and on the
-     *  last row a deferred start at 100: the record keeps 100 across the
-     *  wrap, and until the tick that performs the start the timer counts
-     *  at 90. */
+    /** A retune to a count of 100 in the repeat row, one to 90, and in the
+     *  last row a deferred start with 100. The record has 100 when the tune
+     *  repeats, but the timer runs with 90 until the tick in which the start
+     *  happens. */
     static Tune repeatDeferred() {
         return built(List.of(
                 row(Map.of(), Timer.A, start(Register.R8, LOUD, STOPPED, false)),
@@ -1169,10 +1174,10 @@ final class YmxsTest {
                 row(Map.of(), Timer.A, start(Register.R8, SOFT, rate(4, 100), true))), 1);
     }
 
-    /** A retune and a start at the repeat row at the rate the first pass
-     *  has there, both resets clear, and a last row that leaves both
-     *  timers at that rate, a source that repeats on each: the second pass
-     *  reaches the repeat row as the first does. */
+    /** A retune and a start in the repeat row with the rate of the first
+     *  pass, without resets. The last row leaves both timers at that rate,
+     *  each with a source that repeats. The second pass therefore reaches the
+     *  repeat row in the same state as the first. */
     static Tune repeatAgrees() {
         return built(List.of(
                 row(Timer.A, start(Register.R8, LOUD, STOPPED, false),
@@ -1187,15 +1192,22 @@ final class YmxsTest {
     }
 
     /**
-     * The record of {@code tune} over one pass and one loop (SPEC.md 7.4)
-     * against the rates of its rows, and its table against rules 4(b) and
-     * 4(d). At the frame of each start and retune of the structure, the
-     * kept select and count of its effect are the operation's (YMXS,
-     * SPEC.md 7.4); a start that leaves the control column unset follows a
-     * start of a repeating source with bit 3 at 0 and no stop between; and
-     * the first start or retune after a deferred start sets both rate
-     * columns. Returns the starts and retunes of the repeat row read a
-     * second time.
+     * Compares the record of {@code tune}, over the first pass and one pass
+     * of the loop (SPEC.md 7.4), with the rates in its rows, and its table
+     * with rules 4(b) and 4(d):
+     *
+     * <ul>
+     * <li>In the frame of each start and retune, the kept select and count of
+     *     the effect are those of the operation (YMXS, SPEC.md 7.4).
+     * <li>A start may only leave the control column unset if the start before
+     *     it has a source that repeats, does not have bit 3 set, and is not
+     *     followed by a stop.
+     * <li>The first start or retune after a deferred start sets both columns
+     *     of the rate.
+     * </ul>
+     *
+     * <p>It returns the number of starts and retunes in the repeat row when
+     * it is read for the second time.
      */
     private static int assertTheRatesOfTheStructure(Tune tune) {
         Padding.Padded padded = Padding.toUnit(Version12.read(tune), YmToYmxr.UNIT, new Report());
@@ -1273,18 +1285,18 @@ final class YmxsTest {
         return again;
     }
 
-    /** The repeat row of {@code tune}, a row of the columns
-     *  {@code Schema.of} writes without the padding of SPEC.md 6.3. */
+    /** The repeat row in the columns of {@code Schema.of}, before the padding
+     *  of SPEC.md 6.3. */
     private static int repeatRow(Tune tune) {
         return tune.table().repeat().orElseThrow();
     }
 
     /**
-     * The retune at the repeat row is at the count the timer counts at in
-     * the first pass, and the last row leaves another, so the repeat row
-     * writes the count column, and the second pass records the count of
-     * the structure (rule 4(e)). The select agrees across the wrap, and
-     * the control column stays unset.
+     * The retune in the repeat row has the count of the first pass, but the
+     * last row leaves another one. The repeat row must therefore write the
+     * count column, and the second pass must record the count of the
+     * structure (rule 4(e)). The select is the same, so the control column
+     * stays unset.
      */
     @Test
     void theRepeatRowWritesACountTheLastRowLeavesOtherwise() {
@@ -1297,9 +1309,9 @@ final class YmxsTest {
                 "the retune at the repeat row, read a second time");
     }
 
-    /** The select the last row leaves differs from the select before the
-     *  repeat row, and the count agrees: the repeat row writes the control
-     *  column alone (rule 4(e)). */
+    /** The last row leaves another select than before the repeat row, and the
+     *  same count. The repeat row must write only the control column (rule
+     *  4(e)). */
     @Test
     void theRepeatRowWritesASelectTheLastRowLeavesOtherwise() {
         Tune tune = repeatSelect();
@@ -1310,10 +1322,10 @@ final class YmxsTest {
         assertEquals(1, assertTheRatesOfTheStructure(tune));
     }
 
-    /** The timer counts before the repeat row and is stopped after the
-     *  last row: the start at the repeat row writes both rate columns, so
-     *  the select it writes starts the timer in the second pass (SPEC.md
-     *  4.3 step 5, rule 4(e)). */
+    /** The timer runs before the repeat row, and is stopped after the last
+     *  row. The start in the repeat row must write both columns of the rate,
+     *  so that its select starts the timer in the second pass (SPEC.md 4.3
+     *  step 5, rule 4(e)). */
     @Test
     void theRepeatRowStartsATimerTheLastRowStops() {
         Tune tune = repeatCounting();
@@ -1325,9 +1337,9 @@ final class YmxsTest {
         assertEquals(1, assertTheRatesOfTheStructure(tune));
     }
 
-    /** A deferred start on the last row leaves the rate open across the
-     *  wrap, so the start at the repeat row writes both rate columns
-     *  (rule 4(d), 4(e)). */
+    /** After a deferred start in the last row, the rate is not known when the
+     *  tune repeats. The start in the repeat row must therefore write both
+     *  columns of the rate (rule 4(d), 4(e)). */
     @Test
     void aStartPendingAcrossTheWrapOpensTheRate() {
         Tune tune = repeatPending();
@@ -1339,12 +1351,12 @@ final class YmxsTest {
     }
 
     /**
-     * A deferred start on the last row leaves the rate open across the
-     * wrap, so the retune at the repeat row sets both rate columns (rule
-     * 4(d), 4(e)). The record keeps 100 at the repeat row before the fix
-     * and after it; 9f66c42 left both columns unset there, and the timer
-     * counted at 90 in the second pass until the tick that performs the
-     * start.
+     * After a deferred start in the last row, the rate is not known when the
+     * tune repeats. The retune in the repeat row must therefore set both
+     * columns of the rate (rule 4(d), 4(e)). The record cannot show this,
+     * because it has 100 in the repeat row in either case. Commit 9f66c42
+     * left both columns unset, and the timer then ran with 90 in the second
+     * pass, until the tick in which the start happened.
      */
     @Test
     void theFirstRetuneAfterADeferredStartAcrossTheWrapSetsBothColumns() {
@@ -1357,10 +1369,10 @@ final class YmxsTest {
     }
 
     /**
-     * Where the last row leaves the select, the count and the counting
-     * flag of each effect as they are before the repeat row, the repeat
-     * row leaves its rate columns unset as in the first pass, and the
-     * file is byte for byte the one 9f66c42 wrote.
+     * If the last row leaves the select, the count and the state of each
+     * timer as they are before the repeat row, the repeat row does not write
+     * the columns of the rate. The file must be the same as that of commit
+     * 9f66c42, byte for byte.
      */
     @Test
     void aRateThatAgreesAcrossTheWrapIsLeftUnset() throws Exception {
@@ -1397,9 +1409,10 @@ final class YmxsTest {
                 () -> Schema.of(Version12.read(built(big, 0)))).getMessage());
         assertTrue(said.contains("count of 256"), "a count of 256 is past the timer's data"
                 + " register, which the count column is: " + said);
-        // A source on a register that fills its byte has no marker in it:
-        // its rows are whole bytes and a player counts them (3.1), which
-        // bit 31 of its index entry marks, in a file of version 7 (3.3.5).
+        // A register that uses all bits of its byte does not have room for a
+        // marker. The rows of its source are whole bytes, and a player counts
+        // them (3.1). Bit 31 of its index entry marks this, in a file of
+        // version 7 (3.3.5).
         Version12.Single whole = Version12.repeating("whole", List.of(200), 0);
         List<Row> counted = List.of(row(Map.of(), Timer.A, start(Register.R0,
                 whole, new Timing(Chip.prescaler(4), 100, true, true), false)));
@@ -1417,10 +1430,10 @@ final class YmxsTest {
 
     @Test
     void aSourceOnTheEnvelopePeriodIsCountedAndReachesTheWholeRange() {
-        // Both registers of `setEnvelope` read every bit of their byte, so
-        // a source on it is counted: its two columns are whole bytes, it
-        // reaches a period of 0 to 65,535, and the file is version 7
-        // (SPEC.md 2.1.3, 3.3.5).
+        // Both registers of `setEnvelope` use all bits of their byte, so a
+        // source on it is counted. Its two columns are whole bytes, its
+        // period can be 0 to 65,535, and the file has version 7 (SPEC.md
+        // 2.1.3, 3.3.5).
         Version12.Pair sweep = new Version12.Pair("period",
                 Version12.repeating(List.of(new Version12.Two(0, 200),
                         new Version12.Two(255, 255)), 0));
@@ -1443,9 +1456,9 @@ final class YmxsTest {
 
     @Test
     void aCountedSourceOnTheMixerCarriesTheTwoPortDirections() {
-        // A tick of a counted source writes the row whole, so the two
-        // port directions of R7 are in the source: the structure's
-        // value is the mixer's six bits and the writer sets bits 7 and 6
+        // A tick of a counted source writes the whole byte, so the source
+        // must have the directions of the two ports in R7. The structure has
+        // the six bits of the mixer, and the writer sets bits 7 and 6
         // (SPEC.md rule 2(f), 1.4.2).
         Version12.Single gate = Version12.repeating("gate", List.of(56, 57), 0);
         List<Row> rows = List.of(row(Map.of(), Timer.A, start(Register.R7, gate,
