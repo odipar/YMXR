@@ -58,12 +58,26 @@ ymxr_bmodeled:  move.l  a6,-(sp)
                 lea     BS_CODE(a3),a6          ; keep, and its code
                 movea.l WS_STATE+IM_POINTER(a0),a1  ; the row
                 .else
-YMXR_play:
-                tst.l   WS_ROWS(a0)
-                beq     ymxr_over
-                movea.l WS_STATE+IM_POINTER(a0),a1  ; the row this call
-                lea     YM_SELECT.w,a2          ; writes, where the advance
-                                                ; before it left the image
+; YMXR_play: the play call of a program that has the player alone (BINARIES.md
+; 5.1). a0 is the workspace. It returns 0 in d0, or -1 after the last row of a
+; tune that plays once. d0-d5 and a0-a5 are clobbered; d6, d7 and a6 are kept.
+; The play call of the SNDH core goes to ymxr_row directly (YMXR_sndh.S).
+YMXR_play:      tst.l   WS_ROWS(a0)
+                beq.s   .over
+                move.l  a6,-(sp)
+                bsr.s   ymxr_row
+                movea.l (sp)+,a6
+                moveq   #0,d0
+                rts
+.over:          moveq   #-1,d0
+                rts
+
+; ymxr_row: writes the row that the call before it has read, and reads the
+; next one. a0 is the workspace. It ends with a jump to DTX advance, whose rts
+; returns to the caller. d0-d5 and a0-a6 are clobbered.
+ymxr_row:       movea.l WS_STATE+IM_POINTER(a0),a1  ; the row, where the
+                lea     YM_SELECT.w,a2          ; advance of the call before
+                                                ; this one left the image
                 .endif
 
 ; ---------------------------------------------------------------- frame
@@ -130,6 +144,10 @@ ymxr_noise:     WRITE   _6,$0600
 ; 4.2), and then the next row is read. The next row is read after all writes
 ; of this call, so that its time does not delay a write to the chip.
 ;
+; In the player without the ring, only a tune that plays once or has a claim
+; list goes through ymxr_counted, which also counts the rows to the last one.
+; For every other tune init writes the address of DTX advance at ymxr_call.
+;
 ; Init and ymxr_clkey write the first instruction at ymxr_clsite. If the list
 ; has an entry left, it reads the number of rows left into d0. That is
 ; compared with the key of the entry, which is R minus its row. If there is no
@@ -182,6 +200,9 @@ ymxr_bnbra:     dc.w    $6000,ymxr_bnmove-ymxr_clpast-2
                 .error  "ymxr_bnmove is past a bra.w from ymxr_clpast"
                 .endif
                 .else
+                lea     WS_STATE(a0),a6         ; the state block, for DTX
+ymxr_call:      jmp     ($12345678).l           ; advance (DTX, abi.md 2)
+ymxr_counted:
                 PIECE   claims_1
 ymxr_clsite:    bra.w   ymxr_clpast
                 cmp.l   WS_CLAIM+CL_KEY(a0),d0
@@ -193,19 +214,9 @@ ymxr_clpast:    subq.l  #1,WS_ROWS(a0)
                 move.l  WS_R(a0),d0             ; the last row: the loop's
                 sub.l   WS_RR(a0),d0            ; rows, or none
                 move.l  d0,WS_ROWS(a0)
-                beq.s   ymxr_return             ; none: no row to read
-; DTX advance needs the state block in a6 (DTX, abi.md 2). The host needs its
-; a6 back, and advance clobbers d0-d5 and a0-a5, so a6 is saved on the stack.
-ymxr_next:      move.l  a6,-(sp)
-                lea     WS_STATE(a0),a6
-ymxr_call:      jsr     ($12345678).l           ; the advance's address,
-                                                ; resolved at init
-                movea.l (sp)+,a6
-ymxr_return:
-                moveq   #0,d0
-                rts
-ymxr_over:      moveq   #-1,d0
-                rts
+                bne.s   ymxr_next
+                rts                             ; none: no row to read
+ymxr_next:      jmp     ($12345678).l           ; DTX advance
                 .endif
 
 ; ymxr_clrun: performs the entries of the claim list for this row (SPEC.md

@@ -33,7 +33,10 @@ ymxr_bsy5:      tst.b   ($12345678).l           ; busy
 ymxr_bri5:      move.w  ($12345678).l,d0
                 bra.w   ymxr_bframe
 
+; The play call. ymxr_row is the name that the SNDH core uses in every player
+; (YMXR_sndh.S).
 YMXR_play:
+ymxr_row:
 ymxr_bri3:      move.w  ($12345678).l,d0        ; the read index
 ymxr_bwi4:      cmp.w   ($12345678).l,d0        ; the write index
                 beq.s   ymxr_bempty

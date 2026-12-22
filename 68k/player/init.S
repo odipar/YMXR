@@ -908,10 +908,9 @@ YMXR_init:
                 dbra    d2,.over
                 ENDPIECE effects_5
 
-; The address of DTX advance, written into the call in play. The routine in
-; the image begins with a bra.w (DTX, abi.md 1). Its target is two bytes after
-; that instruction begins, plus the displacement, so play reaches it with one
-; jsr.
+; The address of DTX advance, written into play. The routine in the image
+; begins with a bra.w (DTX, abi.md 1). Its target is two bytes after that
+; instruction begins, plus the displacement, so play goes to it directly.
                 movea.l WS_IMAGE(a6),a2
                 lea     IM_ADVANCE(a2),a3
                 move.w  2(a3),d0
@@ -919,6 +918,21 @@ YMXR_init:
                 lea     2(a3,d0.l),a3
                 lea     ymxr_call+2(pc),a4
                 move.l  a3,(a4)
+                .if     YMXR_BUFFERED=0
+; A tune that plays once, and one with a claim list, counts its rows. Play then
+; goes through ymxr_counted (play.S).
+                lea     ymxr_next+2(pc),a0
+                move.l  a3,(a0)
+                movea.l WS_TUNE(a6),a0
+                btst    #5,TF_SYNC(a0)
+                bne.s   .counts
+                move.l  WS_RR(a6),d0
+                cmp.l   WS_R(a6),d0
+                bne.s   .repeats
+.counts:        lea     ymxr_counted(pc),a0
+                move.l  a0,(a4)
+.repeats:
+                .endif
 
 ; The first row is read here, because a call of play writes a row that was
 ; read before (SPEC.md 4). The time that a read costs then does not change the
