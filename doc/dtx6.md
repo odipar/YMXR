@@ -5,14 +5,15 @@ each live column. Use it where the play call needs fewer cycles.
 
     ymxs-to-ymxr -dtx6 < tune.ymxs > tune.ymxr
 
-Every tool with `-dtx5` has `-dtx6`. It ignores `-m`, `-copies` and
-`-capT` ([command guide](tools.md), 4.9).
+Every tool with `-dtx5` has `-dtx6`. With it, `-m`, `-copies` and
+`-capT` do not have an effect ([command guide](tools.md), 4.9).
 
 ## Summary
 
-The table compares ten tunes at unit 2, each file with a separate state
-block. It has the mean of the ten mean play calls and the highest peak.
-DTX3 and DTX5 use automatic rings. The figures are from DTX 0.18.0.
+The table compares the formats on ten tunes at unit 2. The sizes are the
+sum of the files, each with a separate state block. The mean is that of
+the ten mean play calls, and the peak the highest of all ten tunes. DTX3
+and DTX5 use automatic rings. The figures are from DTX 0.18.0.
 
 | Format | Files plus state blocks (bytes) | Mean play (cycles) | Peak play (cycles) |
 |---|---:|---:|---:|
@@ -24,18 +25,21 @@ DTX3 and DTX5 use automatic rings. The figures are from DTX 0.18.0.
 against DTX5 and by 10.5% against DTX3. The mean and the peak fell on
 every tune.
 
-**Does it need more memory?** For one tune, usually. The files shrank by
-7.0% against DTX5, but the state blocks doubled, since DTX5 used rings of
-60 to 136 bytes. Together they grew by 3.1%. The increase is largest for
-short tunes and tunes with few live columns, at 35% for Hiscore.
+**Does it need more memory?** For one tune, usually. The files are 7.0%
+smaller than with DTX5, but the state blocks are twice as large, since
+DTX5 used rings of 60 to 136 bytes. Together they are 3.1% larger. The
+increase is largest for short tunes and tunes with few live columns, at
+35% for Hiscore.
 
-**And for a set of tunes?** DTX6 needed the least. Subtunes share one
-state block, and the writer selects larger DTX5 rings for a set. The
-tables and the shared block came to 192,902 bytes, 2.2% below DTX5.
+**And for a set of tunes?** There DTX6 needed the least. The subtunes
+share one state block, and for DTX5 the writer selects larger rings in a
+set than for one tune. The tables and the shared block came to 192,902
+bytes, 2.2% below DTX5.
 
-**Can a longer period save more?** On average. With `-period2` the mean
-fell by a further 4.4%, and the p99 rose by 17.8%. With `-period4` a
-table needs 32 columns or fewer (tools.md 4.10).
+**Can a longer period save more?** On average, but not in the longest
+calls. With `-period2` the mean fell by a further 4.4%, and the p99 rose
+by 17.8%. With `-period4` a table needs 32 columns or fewer (tools.md
+4.10).
 
 **Is packing slower?** Yes. Dopaminehufter needed 10 seconds of processor
 time, against 6 under DTX5 with automatic rings.

@@ -1748,4 +1748,26 @@ final class BinariesTest {
             Prg.of(sndh, 0);
         }
     }
+
+    /** The sizes of the player in performance.md, for PC-relative and for
+     *  absolute reads, must be those of the cores. */
+    @Test
+    void performanceHasTheSizesOfTheCores() throws IOException {
+        String doc = Files.readString(Path.of("doc", "performance.md"));
+        for (boolean defer : List.of(false, true)) {
+            for (boolean map : List.of(false, true)) {
+                String row = map ? defer ? "Lookup and deferred" : "Lookup"
+                        : defer ? "Deferred" : "Plain";
+                for (boolean relative : List.of(true, false)) {
+                    int bytes = Binaries.core(false, false, relative, defer, map).length;
+                    assertEquals(bytes, Figures.value(doc, "Player bytes", row, relative ? 0 : 1),
+                            row);
+                    if (!defer && !map) {
+                        assertEquals(bytes, Figures.value(doc, "Build (bytes)",
+                                relative ? "PC-relative" : "Absolute", 2));
+                    }
+                }
+            }
+        }
+    }
 }

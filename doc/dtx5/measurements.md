@@ -4,15 +4,16 @@
 [Play calls](#the-play-call-over-the-ten-tunes) ·
 [Per-tune costs](#the-play-call-of-each-tune)
 
-YMXR 0.31.0, DTX 0.16.0 and MAAT 0.3.0. Same [ten
-tunes](../dtx4/measurements.md#the-tunes) as DTX4 (nine
-[RhYMe](https://rhyme.st/) demos and `square-sync`).
+YMXR 0.31.0, DTX 0.16.0 and MAAT 0.3.0, on the same [ten
+tunes](../dtx4/measurements.md#the-tunes) as DTX4: nine demo songs of
+[RhYMe](https://rhyme.st/) and `square-sync`.
 
 ## The tunes
 
-At most 6 calls can be open (tools.md 4.9). A final call in a span reuses
-the caller's frame. D is the largest depth in the payload across live
-columns.
+In DTX5 a span of the packed data can contain calls, and calls can nest.
+At most 6 can be open at once (tools.md 4.9). A call at the end of a
+span uses the frame of its caller again. D in the table is the largest
+depth over the live columns of the payload.
 
 **Unit 2, automatic rings**
 
@@ -29,10 +30,10 @@ columns.
 | Hiscore | 13 | 4 | 43 | 172 |
 | square-sync | 15 | 1 | 2 | 8 |
 
-With the same rings, DTX5 needs `4 × S` more stack bytes than DTX4 (DTX
-abi.md 3). Across the ten tunes the stack total fell from 10,576 bytes in
-0.29.0 (8 × D per live column) to 3,612 in 0.30.0 (depth counted calls)
-and 2,460 in this release.
+With the same rings, DTX5 needs `4 × S` bytes more than DTX4, for its
+stacks (DTX abi.md 3). Over the ten tunes the stacks were 10,576 bytes
+in 0.29.0, with 8 × D for each live column. In 0.30.0, where the depth
+counts the calls, they were 3,612, and in this release 2,460.
 
 | Maximum depth D | Files out of 180 |
 |---:|---:|
@@ -45,33 +46,36 @@ and 2,460 in this release.
 
 ## How the figures were made
 
-The [DTX4 tests](../dtx4/measurements.md#how-the-figures-were-made)
-supplied both baselines. Testing `-dtx5` alongside `-dtx3` and `-dtx4`
-brought the count to 54 conversions per song.
+The figures were made as [those for
+DTX4](../dtx4/measurements.md#how-the-figures-were-made), with `-dtx5`
+besides `-dtx3` and `-dtx4`. That made 54 conversions for each song.
 
     ymxs-to-ymxr -dtx5 -k2 -m256 < tune.ymxs > tune.ymxr
 
-Use `-k1`, `-k2` or `-k4` with automatic rings or `-m64`, `-m128`,
-`-m256`, `-m512`, `-m1024` (tools.md 4.2). Automatic selection minimises
-packed table plus state block.
+Each format was used at `-k1`, `-k2` and `-k4`, with automatic rings and
+with `-m64`, `-m128`, `-m256`, `-m512` and `-m1024` (tools.md 4.2). An
+automatic ring is the one for which the packed table and the state block
+are smallest together.
 
-Play calls only (tools.md 17). Up to 3,000 frames per tune, 1,536 on
-`square-sync` (768 rows).
+The cycles are those of the play calls, without ticks (tools.md 17),
+over at most 3,000 frames of each tune, and 1,536 on `square-sync`,
+which has 768 rows.
 
     DTX_WRITE=dtx-write python3 68k/test/emu/test_ymxr.py \
         -onlytunes -frames3000 -cycles tune.ymxr
 
-All units used automatic rings. Unit 2 also used fixed rings. Only
-Dopaminehufter and En Route needed `-abs`. A local `test_ymxr.py` copy
-reported frame costs for p99. All 240 runs matched the specification.
+Automatic rings were measured at all units, and fixed rings only at unit
+2. Dopaminehufter and En Route needed `-abs`. For p99, a local copy of
+`test_ymxr.py` printed the cost of each frame. All 240 runs matched the
+specification.
 
 ## The size of the ten tunes
 
-File totals include headers, sources and packed tables. In these and
-the following comparisons, 3, 4 and 5 denote DTX3, DTX4 and DTX5.
-Read “4 vs 3” as the percentage change from DTX3 to DTX4, and “5 vs 4”
-from DTX4 to DTX5. Ring sizes are in bytes. Auto means the writer
-chose the ring size (tools.md 4.2).
+The sizes of the files include the headers, the sources and the packed
+tables. In these and the following comparisons, 3, 4 and 5 denote DTX3,
+DTX4 and DTX5. Read “4 vs 3” as the percentage change from DTX3 to DTX4,
+and “5 vs 4” from DTX4 to DTX5. Ring sizes are in bytes. Auto means the
+writer chose the ring size (tools.md 4.2).
 
 **File bytes**
 
@@ -96,8 +100,8 @@ chose the ring size (tools.md 4.2).
 | 4 | 512 | 452,040 | 397,040 | 386,036 | -12.2% | -2.8% |
 | 4 | 1,024 | 416,656 | 385,656 | 378,264 | -7.4% | -1.9% |
 
-DTX3 files were smaller than DTX5 files only at unit 1 with a 1,024-byte
-ring, by 0.5%.
+DTX3 has smaller files than DTX5 in only one case: at unit 1 with a ring
+of 1,024 bytes, by 0.5%.
 
 ![Figure 1. Total file size for ten tunes by ring size at units 1, 2 and 4.](1-ten-tunes-by-ring.svg)
 
@@ -124,7 +128,7 @@ ring, by 0.5%.
 | 4 | 512 | 135,352 | 135,352 | 136,856 |
 | 4 | 1,024 | 256,656 | 256,656 | 257,844 |
 
-With equal rings DTX5 added 1,188 to 2,912 stack bytes.
+With equal rings, the stacks of DTX5 added 1,188 to 2,912 bytes.
 
 **RAM at playback, file plus state block (bytes)**
 
@@ -149,8 +153,9 @@ With equal rings DTX5 added 1,188 to 2,912 stack bytes.
 | 4 | 512 | 587,392 | 532,392 | 522,892 | -11.0% | -1.8% |
 | 4 | 1,024 | 673,312 | 642,312 | 636,108 | -5.5% | -1.0% |
 
-At ring 1,024 and unit 2, DTX5 saved 96 bytes over DTX3. Since 0.30.0 only
-stacks shrank, by 500 to 1,364 bytes per setting.
+With a ring of 1,024 bytes at unit 2, DTX5 needs only 96 bytes less than
+DTX3. Compared with 0.30.0, only the stacks changed. They are smaller by
+500 to 1,364 bytes, depending on the setting.
 
 ![Figure 2. DTX5 uses the least RAM except at unit 1 with a 1,024-byte ring.](2-file-and-state-by-ring.svg)
 
@@ -188,17 +193,19 @@ Unit 2, automatic rings.
 | Hiscore | 4,280 | 2,720 | 2,112 | 6,400 | 5,236 | 4,044 | -18.2% |
 | square-sync | 2,340 | 2,340 | 2,348 | 1,292 | 1,476 | 1,496 | +14.2% |
 
-Automatic DTX5 rings were within 60 to 144 bytes. Compared with DTX4, nine
-tunes saved 1.3% (En Route) to 22.6% (Hiscore) in combined memory.
-`square-sync` used 0.7% more, 20 extra file bytes and 8 stack bytes.
+The automatic rings of DTX5 were 60 to 144 bytes. Nine tunes needed less
+memory in total than with DTX4, from 1.3% less for En Route to 22.6% for
+Hiscore. `square-sync` needed 0.7% more: 20 bytes in the file and 8 for
+the stacks.
 
 ![Figure 3. At unit 2 with automatic rings, only square-sync uses more RAM with DTX5 than with DTX4.](3-change-per-tune.svg)
 
 ## The play call over the ten tunes
 
-Sort the n frame costs per tune. P99 is rank 0.99 n rounded up (at most 1%
-above). Average the ten means and p99s separately. Peak is the largest
-single cost.
+The p99 of a tune is the cost that at most 1% of its frames exceed: of
+the n costs in order, the one at 0.99 n, rounded up. The mean and the
+p99 here are averages of the figures of the ten tunes. The peak is the
+highest cost of any frame.
 
 **Mean cycles**
 
@@ -241,10 +248,11 @@ single cost.
 | 2 | 512 | 9,206 | 8,808 | 8,808 | -4.3% |
 | 2 | 1,024 | 9,168 | 8,770 | 8,770 | -4.3% |
 
-The first `square-sync` frame set every peak. Against 0.30.0, summed p99
-changed by -0.24% to +0.01%. At span end, reusing a frame saves 6 cycles
-over a push. Other calls cost 8 extra cycles to open, 2 outside a call
-(MAAT RELEASES.md, go/v0.3.0).
+Every peak is the first frame of `square-sync`. Compared with 0.30.0,
+the sum of the p99s changed by -0.24% to +0.01%. A call at the end of a
+span uses a frame again, which saves 6 cycles compared with a push.
+Every other call costs 8 cycles more to open, or 2 if it is not inside
+another call (MAAT RELEASES.md, go/v0.3.0).
 
 ## The play call of each tune
 
@@ -283,7 +291,8 @@ Column numbers identify DTX3, DTX4 and DTX5.
 | Hiscore | pc-relative | 2,954 | 2,860 | 3,498 | 544 | 564 | 623 |
 | square-sync | pc-relative | 9,222 | 8,824 | 8,824 | 656 | 558 | 558 |
 
-Against DTX4, mean cost rose 2.2% to 12.6% on the five smaller rings,
-mostly in advance, and 0.0% to 0.4% on unchanged rings. Quarter-size rings
-raised the mean by 11.0% for Dopaminehufter and 12.6% for Jazz Type Thing
-(60 bytes against 240). At equal rings, means differed by at most 1%.
+Compared with DTX4, the mean rose by 2.2% to 12.6% on the five tunes
+with a smaller ring, mostly in the advance, and by 0.0% to 0.4% where
+the ring is the same. The largest increases are with a ring of a quarter
+of the size, 60 bytes instead of 240: 11.0% for Dopaminehufter and 12.6%
+for Jazz Type Thing. With equal rings, the means differ by at most 1%.
