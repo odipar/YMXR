@@ -430,8 +430,11 @@ Both changes must be c × P. In a core above 32 KB a word is compared
 modulo 2^16, because with the added bytes, and before pieces are left
 out, it can be outside the signed range. With 256 bytes a difference of
 labels in a single byte would not be found, but the source does not have
-any. A short branch across so many bytes cannot be assembled, or is
-found here. All fields in the files of the 96 cores are words.
+any across a piece. `ymxr_envinit` (`68k/player/play.S`) uses distances
+of one byte between the labels `ymxr_noise` and `ymxr_played`, so a new
+piece must not begin or end between them. A short branch across so many
+bytes cannot be assembled, or is found here. All fields in the files of
+the 96 cores are words.
 
 - A size such as `TW2_SIZE` in `68k/player/handlers.S` must be measured
   from the first handler to the end of its piece. Measured to the next
@@ -617,6 +620,10 @@ R11 and R12, by bits 6 and 5 of the shape. Of the eleven tunes in
 `ym/test` only one, which was written by hand, leaves out a register.
 Separate blocks would need a test in init, in every player that has all
 registers.
+
+If every row of a tune leaves R11, R12 and R13 unset, init writes
+branches past the steps of these three (`ymxr_envinit`). The steps stay
+in the player, because another tune of the set can use them.
 
 **Why does each effect have a reference that the linker can choose?**
 The first instance of an effect then does not need a gap. Only the later

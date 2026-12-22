@@ -49,7 +49,7 @@ is the mean number of register columns that a row sets, out of fourteen.
 
 | Register tests | Unset column | Tone pair | Volume group |
 |---|---|---|---|
-| Cycles per test | 22 | 46 | 66 |
+| Cycles per test | 22 | 42 | 66 |
 
 | Rows by tune | Low | Median | High |
 |---|---|---|---|
@@ -105,6 +105,10 @@ At step 6 the only data of the row still in a register is column 13, in
 `d2`. The gate for the volumes would be a bit there. Steps 6 and 7 are
 in the player once (sizes.md), so the gate costs one test.
 
+The bit also makes column 13 nonzero. In a row that sets a volume and
+leaves R11, R12 and the shape, the shared test of these three then
+fails, and the player tests R11 and R12 separately.
+
 | tune | rows with the volume unset | net a frame |
 |---|---|---|
 | Retrigger retune, built | 98% | -45 |
@@ -130,7 +134,7 @@ in the player once (sizes.md), so the gate costs one test.
 
 | Gate | Idle rows | Mean idle share | Saved on skip | Cost otherwise | Mean change |
 |---|---|---|---|---|---|
-| Six tone columns | 0% to 58% | 1/6 | 106 | 30 | +7 |
+| Six tone columns | 0% to 58% | 1/6 | 94 | 30 | +9 |
 
 Even the faster gate would need a new version of the file, with changes
 to SPEC.md 1.5 and 1.7, to the converter and to the tunes of the kit.
