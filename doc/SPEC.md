@@ -367,11 +367,11 @@ included (YMXS, SPEC.md 3.7.1). Cut 0 is the whole source, 0 to R - 1.
 Cuts 1 to U are in the file (3.5). They are not tied to a source: each
 source that uses cut n plays the same rows F to L.
 
-If bit 6 of the effects byte is set, effect i has a cut column. It is 30
-+ i in a file without mappings, and 34 + i in one with mappings (3.3.5).
-Bit 7 is the set bit, and bits 6 to 0 are the cut. So `$80` selects the
-whole source, and `$00` is unset. Without the columns every effect has
-cut 0.
+If bit 6 of the effects byte is set, effect i has a cut column. It is
+30 + i in a file without mappings, and 34 + i in one with mappings
+(3.3.5). Bit 7 is the set bit, and bits 6 to 0 are the cut. So `$80`
+selects the whole source, and `$00` is unset. Without the columns every
+effect has cut 0.
 
 **1.11.2** What a cut column does is in the table of 1.10.2. A recut
 does not change the source, the target, the mapping or the rate. If the
@@ -670,9 +670,9 @@ start (DTX, SPEC.md 1 and 2.2).
 must be the number of columns of the target (2.1, rule 2(b)). The
 *stride* is the distance between two columns, R rounded up to an even
 number (DTX, SPEC.md 2.2). If R is odd there is therefore a zero byte
-between two columns, but not after the last. Row n of column i is at 16
-+ i × stride + n, both counted from 0. The next table begins on a long
-(3.3.1).
+between two columns, but not after the last. Row n of column i is at
+16 + i × stride + n, both counted from 0. The next table begins on a
+long (3.3.1).
 
 **3.1.4** After the last row of the cut, which is R - 1 for cut 0, a
 pending start is performed, if there is one (4.8). Otherwise the source
@@ -779,7 +779,7 @@ otherwise 0.
 
 | Bit | Condition |
 |---|---|
-| i, 0 to 3 | A row starts effect i |
+| i, 0 to 3 | A row starts effect i, or the claim list has it (3.6) |
 | 4 | A row defers a start (4.8) |
 | 5 | Version 10, or a mapping in versions 11 to 16 (1.10) |
 | 6 | Version 11, or a cut in versions 12 to 16 (1.11) |
@@ -919,14 +919,17 @@ have a table.
 | Effects bit 7 set, entry N = 0 for N < S (3.1.7) | `source N is copy from frame, and copy from frame is source S` |
 | Tune table offsets fail 0 ≤ A ≤ B ≤ F | `the table is at A to B, and the file has F bytes` |
 | DTX header variant X outside 3 to 6 (3.3.3, DTX, SPEC.md 2.4) | `the table is DTX X, and a tune's table is DTX3 to DTX6 (SPEC.md 3.3.3)` |
+| Header of the tune table not valid, for example RR > R (DTX, SPEC.md 1) | The message of the DTX reader |
 | Tune table differs from K one-byte columns (3.3.3) | `the table is C columns of W bytes, and a tune's table is K of one (SPEC.md 3.3.3)` |
 | R > 1,048,768 (3.3.3) | `the table is R rows, and a tune's table is 1048768 at most (SPEC.md 3.3.3)` |
+| Payload of the tune table not valid (DTX, SPEC.md 2.4 to 2.7) | The message of the DTX reader |
 | Entry J at row Y ≥ R (3.6) | `entry J of the claim list is at row Y, and the table has R rows` |
 | Entry J at row Y claims effect D while the tune owns its timer (3.6) | `entry J of the claim list claims the timer of effect D at row Y, which the tune has already` |
 | Entry J at row Y restores effect D while the host owns its timer (3.6) | `entry J of the claim list restores the timer of effect D at row Y, which the host has already` |
 | RR < R. Owner of D changes from host before RR to tune at end (3.6) | `the tune has the timer of effect D after the last row, and the host at the repeat row` |
 | RR < R. Owner of D changes from tune before RR to host at end (3.6) | `the host has the timer of effect D after the last row, and the tune at the repeat row` |
 | Source N offsets fail 0 ≤ A ≤ B ≤ F | `source N is at A to B, and the file has F bytes` |
+| Table of source N not valid (DTX, SPEC.md 1, 2.2) | The message of the DTX reader |
 | Source N has C outside 1 to 3 or W ≠ 1 (3.1.3) | `source N is C columns of W bytes, and a source is one, two or three columns of one (SPEC.md 3.1)` |
 
 <a id="tune-versions"></a>
@@ -990,20 +993,20 @@ at 20, and the source index begins there.
 | 12 | 7 | Copy start | Zero entry S after sources 1 to S - 1 (3.1.7) |
 
 **Versions 13 to 16.** Versions 13 to 15 have syncs, and bit 5 of the
-coarse columns is read in every row (1.12). In version 13 every sync has
-length 1. In version 14 bit 4 of the coarse column selects length 1 or
-2. That version is only read. A writer uses version 15, which has length
-columns. In all of these versions a tune can have copy from frame, but
-need not.
+coarse columns is read in every row (1.12). In version 13 every sync
+has length 1. In version 14 bit 4 of the coarse column selects length 1
+or 2. That version is only read. A writer uses version 15, which has
+length columns. In all of these versions a tune can have copy from
+frame, but need not.
 
 In version 16, bits of the word at offset 10 show what the tune has. Bit
-15 is set if a row has a sync or starts an effect on targets 25 to 27.
-Bit 5 of the coarse columns is then read in every row, and is otherwise
-reserved (8). Bit 14 is set if a sync length is above 1. The columns are
-then those of version 15, and otherwise those of version 13. Bit 13 is
-set if there is a bar, after all other columns. The long at 24 is the
-offset of the claim list, also of an empty one, and the source index
-begins at 28 (3.6).
+15 is set if a row has a sync, if a row starts an effect on targets 25
+to 27, or if a sync length is above 1. Bit 5 of the coarse columns is
+then read in every row, and is otherwise reserved (8). Bit 14 is set if
+a sync length is above 1. The columns are then those of version 15, and
+otherwise those of version 13. Bit 13 is set if there is a bar, after
+all other columns. The long at 24 is the offset of the claim list, also
+of an empty one, and the source index begins at 28 (3.6).
 
 **Columns by feature.** The version in this table is that of a tune with
 the mappings and cuts shown, but without copy from frame, syncs and
@@ -1101,7 +1104,7 @@ and there is a form.
 
 The list has the pairs of effect 0 first, then those of 1, 2 and 3.
 Within an effect they are in the order in which they were found, each
-once.
+once. The list has at most 255 pages (BINARIES.md 1.1).
 
 <a id="cut-index"></a>
 
@@ -1205,8 +1208,8 @@ to 1.5):
 
 1. Check that the tune begins with `YMXB`, that the player supports its
    version and features (3.3.5), and that the variant of the image is 3
-   to 6 (DTX3 to DTX6). If not, return -1, and leave the registers and
-   the timers as they are.
+   or more. If not, return -1, and leave the registers and the timers as
+   they are. A tool only binds DTX3 to DTX6 (3.3.3).
 2. Read R, RR, the effects used, and the claim list if there is one
    (3.6).
 3. For each source, find its first row and its loop row, which is RR, or
@@ -1282,7 +1285,7 @@ between them.
 
 Note: the time to read a row is different from row to row. A player that
 reads row 0 at init (4.1 step 5), and each next row at the end of a
-call, after step 4, makes its writes at the same time after each call
+call, after step 5, makes its writes at the same time after each call
 begins.
 
 ### 4.3 An effect's columns
@@ -1432,10 +1435,10 @@ the stop (4.7).
 
 The host calls stop once, after the last frame that it needs.
 
-1. At interrupt level 7, release the implicit timers that the tune uses,
-   for effects 0 to 3 in turn (2.3.3). In the same order, restore the
-   explicit timers that the tune still has, and drop their pending
-   starts (4.8). All other timers stay as they are.
+1. At interrupt level 7, go through effects 0 to 3 in turn. If the timer
+   is implicit and the tune uses it, release it. If it is explicit and
+   the tune still has it, restore it (2.3.3) and drop its pending start
+   (4.8). All other timers stay as they are.
 2. Write 0 to R8, R9 and R10, then 0 to R13 down to R0, then `$FF` to
    R7. This disables all channels and sets both port directions to 1.
 3. If 4.1 cleared vector register bit 3 (5.1.1), restore the register
@@ -1543,9 +1546,10 @@ lower the interrupt level during a tick, and restores the register at
 the stop (4.7, BINARIES.md 2).
 
 **5.1.2** With software end of interrupt, the player may lower the
-interrupt level to 5 after step 5. Then a frame, or a tick of a timer
-with a higher priority, can interrupt the tick. Timers with the same or
-a lower priority wait. Before step 4 the level must not be lowered. A
+interrupt level to 5 after step 5. Then a timer with a higher priority
+can interrupt the tick, also one that calls the frame. Timers with the
+same or a lower priority wait, and so does a frame from the VBL, which
+has level 4. Before step 4 the level must not be lowered. A
 frame could then start another source, and step 4 would move the place
 of that source in place of the one that was read.
 
@@ -2204,7 +2208,6 @@ one byte (3.1.3). RR > R for sources or tunes (3.1.4, 3.3.3).
 | Columns 6, 8, 9 and 10 | Bits 6 and 5 |
 | Column 7 | Bit 6 |
 | Column 13 | Bit 4 |
-| Effects used (3.3) | Bit 7 before version 12 |
 | Source (3.3) | Number above S |
 | Mapping (3.4) | Number above T |
 | Cut (3.5) | Number above U |

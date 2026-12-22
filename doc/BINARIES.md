@@ -1649,7 +1649,8 @@ LF (byte 10).
   is from the start of the image (6.3).
 - Texts are decoded as UTF-8, where an invalid sequence becomes U+FFFD
   (`\ufffd`). Characters above $7E are written as `\uXXXX`, with four
-  hexadecimal digits in lower case.
+  hexadecimal digits in lower case. A quote and a backslash have a
+  backslash before them.
 
 The first line is `{"kind":"K","bytes":F}`, where F is the size of the
 file and K the first row of this table that applies. The rest is as in
@@ -1872,12 +1873,14 @@ a link keeps, the page area, the room and the workspace.
 | Requirement | A tune that fails it |
 |---|---|
 | The `-dtx` option and the unit of the player's reader | The tool reports an error, and init returns -1 (step 3). |
+| Copies from the literal stream (`-copies`) only if a tune named has them | The result is undefined: init does not test this. |
 | The player's bytes plus the tune's are at most the workspace's | Init returns -1 (step 4). |
 | N is at most the room's bytes | Ticks read the host tune. Beyond their reach (5.5) init returns -1. |
-| Each feature is in a tune named, or the player is made with `-carried` | The result is undefined: a link leaves out unused blocks. |
+| Lookup and deferred starts (2.1) only if a tune named needs them, also with `-carried` | Init returns -1 (1.5). |
+| Each other feature is in a tune named, or the player is made with `-carried` | The result is undefined: a link leaves out unused blocks. |
+| No more pages (5.6) than the largest number of a tune named | The result is undefined: the pages overwrite the room. |
 
-A tune the player was made for meets all four. Init tests the first
-three.
+A tune the player was made for meets all of these.
 
 **7.5 Memory.** Allocate one workspace, of the long at 20 of the player,
 and pass it for each tune. The column buffers are in the workspace, and
@@ -1899,4 +1902,4 @@ other plays.
 and save 12 cycles (5.5), at any distance between player and tune: the
 sources are in the room. Where the room would end beyond 32,767 bytes
 from the first handler, the tool selects absolute reads and leaves the
-room out.
+room out. With `-pcrel` this is an error.

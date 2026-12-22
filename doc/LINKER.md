@@ -17,45 +17,37 @@ The sizes and lists below are those of the first 32 cores (#329).
 
 <a id="the-player-today"></a>
 
-## Player sizes before linking
+## Sizes before linking
 
-The whole player, `68k/YMXR.S`, has all handlers for all four effects.
-These are its sizes in bytes, from the listings of rmac, without and
-with the lookup.
+The whole core has all handlers for all four effects. The table has the
+size in bytes of the parts that the linker can leave out, in the plain
+core and in the core with the lookup. A [block](#blocks) is the unit in
+which it does so. `LinkTest` compares the table with the cores.
 
-| region | plain | with the lookup |
-|---|---|---|
-| Jump table | 12 | 12 |
-| Init | 1,574 | 2,810 |
-| `YMXR_stop` and `YMXR_play` | 208 | 208 |
-| Frame | 2,774 | 5,006 |
-| Frame read sites | 156 | 284 |
-| General handlers (four effects) | 272 | 272 |
-| Square handlers | 112 | 112 |
-| One-row handlers | 80 | 80 |
-| Counted, one column | 304 | 304 |
-| Two columns | 376 | 376 |
-| Three columns | 480 | 480 |
-| Counted, two columns | 408 | 408 |
-| Counted, three columns | 512 | 512 |
-| Multi-column place reset | 308 | 124 |
-| Multi-column start | 1,066 | 1,066 |
-| `ymxr_rem` | 64 | 64 |
-| Mask words | 16 | 40 |
-| General, square and one-row instance tables | | 24 |
-| Timer table, instance tables and parked place | 162 | 162 |
-| Lookup routines | | 3,496 |
-| Cut routines | | 2,730 |
-| Copy from frame routines, handlers and frame values | | 1,852 |
-| Sync register steps, frame values, lengths and init | 1,088 | 1,088 |
-| Register steps with sync and copy from frame | | 882 |
-| Sync handlers (four effects), start, map rows, length and value writes, start sync and init loop | 3,066 | 3,536 |
-| Lookup instances and gaps (ten kinds) | | 6,182 |
-| Claim list, per-effect claims and restores, select mask writes | 1,382 | 1,460 |
-| Total player | 14,370 | 33,546 |
+| Part | Blocks | Plain | With the lookup |
+|---|---|---|---|
+| Always kept | | 1,354 | 2,508 |
+| Shared code of the effects | `effects` | 672 | 862 |
+| Effects 0 to 3, each with its timer | `effect0` to `effect3` | 2,654 | 2,750 |
+| Square sources | `square`, `square0` to `square3` | 644 | 644 |
+| Sources of one row | `one`, `one0` to `one3` | 284 | 284 |
+| Counted, one column | `counted`, `counted0` to `counted3` | 386 | 386 |
+| Several columns, start | `several` | 1,502 | 1,318 |
+| Two columns | `two`, `two0` to `two3` | 424 | 424 |
+| Three columns | `three`, `three0` to `three3` | 540 | 540 |
+| Counted, two columns | `envelope`, `envelope0` to `envelope3` | 464 | 464 |
+| Counted, three columns | `countedthree`, `countedthree0` to `countedthree3` | 580 | 580 |
+| Sync of a row | `sync`, `copysync` | 1,102 | 1,984 |
+| Targets of a sync | `synced`, `synced0` to `synced3` | 3,066 | 3,536 |
+| Claim list | `claims`, `claim0` to `claim3`, `claimsync`, `claimcopysync` | 1,394 | 1,472 |
+| Copy from frame | `copy` | 8 | 2,816 |
+| Mappings | `lookup`, `map0` to `map3` |  | 3,622 |
+| Lookup handlers, ten kinds | `lk` to `lh` (below) |  | 6,814 |
+| Cuts | `cut`, `cut0` to `cut3` |  | 3,264 |
+| Whole core | | 15,074 | 34,268 |
 
-In the plain player the handlers are 2,544 bytes. A song with only
-general and square sources uses 384 of them.
+Of the plain core, 2,544 bytes are the tick handlers themselves. A song
+with only general and square sources uses 384 of them.
 
 ## Blocks
 
@@ -592,10 +584,11 @@ registers.
 
 **Why does each effect have a reference that the linker can choose?**
 The first instance of an effect then does not need a gap. Only the later
-ones do, for the same offsets into a page modulo 256. The instances and
-the gaps together are 4,188 bytes. The words of the descriptors, the
-masks and the loops in init make `YMXR_sndh-map.bin` 270 bytes larger
-than it was with a fixed distance, `LOOK_STRIDE`.
+ones do, for the same offsets into a page modulo 256. When this was
+built, the instances and the gaps together stayed at 4,188 bytes. The
+words of the descriptors, the masks and the loops in init made
+`YMXR_sndh-map.bin` 270 bytes larger than with a fixed distance,
+`LOOK_STRIDE`. The first table has the sizes today.
 
 Later changes were the blocks for each effect (#340), the search of the
 rows for counted handlers (#366) and `several` (#367). What the blocks

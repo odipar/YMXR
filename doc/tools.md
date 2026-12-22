@@ -367,9 +367,10 @@ before the first use. The calls between them are the idle *stretches*.
 The flags determine which of these the host gets.
 
 The loop repeats the entries of its rows, so a stretch does not go
-across the repeat row RR. It is within rows 0 to RR - 1, or within RR to
-R - 1. After row R - 1 the same side must have the timer as after row RR
-- 1. The host has it there only if it gets the stretches on both sides.
+across the repeat row RR. It is within rows 0 to RR - 1, or within RR
+to R - 1. After row R - 1 the same side must have the timer as after
+row RR - 1. The host has it there only if it gets the stretches on both
+sides.
 
 A restore belongs in the first call of a stretch, and a claim in the
 last. A call gets at most one entry, if possible. The entries of the
@@ -1177,9 +1178,9 @@ these messages have `frames` in place of `bytes`.
 - If F is not a number: `-fill reads a number of bytes: F`
 - If F is below 1: `-fill reads a number of bytes, 1 or more: F`
 
-If the ring for `-fillNf` would be above 32,766 bytes, the exit code is
-1. In the message, a [ring error](BINARIES.md#ring-errors), M is S and K
-the largest number of frames ahead.
+If the ring for `-fillNf` would be above 32,766 bytes, the exit code
+is 1. In the message, a [ring error](BINARIES.md#ring-errors), M is S
+and K the largest number of frames ahead.
 
 **Warnings.** For tune and multi files the tool has the warnings of 12.5
 and 12.6. L is then the frame length of the program (BINARIES.md 4.11):
@@ -1699,11 +1700,11 @@ after a start that the model missed.
 | `-near` | Test events at frame start with G set to 2,048 MFP cycles unless overridden. |
 
 For `-nearj`, `-neara` and `-neart` see [near
-events](buffered.md#tests). With `-neara` the tick is pending at level
-6. The number of events that the player found to be early must be that
-of the rig. If a switch is pending, the bits of the timer in `$FFFFFA1D`
-must stay the same until the routine for late events writes the select
-at the tick, which can be up to G after the call.
+events](buffered.md#tests). With `-neara` the tick is pending at
+level 6. The number of events that the player found to be early must
+be that of the rig. If a switch is pending, the bits of the timer in
+`$FFFFFA1D` must stay the same until the routine for late events
+writes the select at the tick, which can be up to G after the call.
 
 ### Claim checks
 
