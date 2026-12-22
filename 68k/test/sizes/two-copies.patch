@@ -46,7 +46,7 @@
  ; buffered player adds the word to the register block at a3 instead, and
 --- a/68k/player/play.S
 +++ b/68k/player/play.S
-@@ -115,25 +115,14 @@
+@@ -115,28 +115,14 @@
  ; Step 5: the noise period and the envelope period. After R0 to R5, the
  ; register steps of the sync continue here (sync.S).
  ;
@@ -55,6 +55,9 @@
 -; the value. In most rows R11, R12 and the shape are all 0, and one test covers
 -; the three. The test of R11 comes first, because more rows set R11 than the
 -; other two. d2 is the shape from here to step 8.
+-;
+-; In a tune that never sets the three, init writes branches past these steps
+-; and past step 8 (ymxr_envinit).
 +; The bytes of the envelope period do not have a marker. If the shape column is
 +; 0, both bits for a value of 0 are clear, and a byte is written if it is not
 +; 0, without another test.
@@ -78,15 +81,15 @@
  ; Step 6: the volumes.
  ymxr_volumes:   WRITE   _8,$0800
                  WRITE   _9,$0900
-@@ -145,14 +134,28 @@
+@@ -147,14 +133,28 @@
+ ymxr_mixer:     move.w  #$0700|YM_PORTS,d0
                  or.b    d1,d0
                  YMW     d0
- .no7:
 -; Step 8: the shape, which was read into d2 above. If the row leaves this
 -; column 0, the marker is clear and the register keeps its value.
 +; Step 8: the shape, which was read into d2 above. Step 5 found that the
 +; column is not 0, so only its marker is tested here.
-                 tst.b   d2
+ ymxr_shape:     tst.b   d2
                  bpl.s   ymxr_played
                  move.w  #$0D00,d1
                  move.b  d2,d1
@@ -109,7 +112,7 @@
  ; The row is written. Now the claim list is handled for this row (SPEC.md 3.6,
  ; 4.2), and then the next row is read. The next row is read after all writes
  ; of this call, so that its time does not delay a write to the chip.
-@@ -841,6 +844,9 @@
+@@ -882,6 +882,9 @@
                  dc.w    q_24-ymxr_frame+2,24,q_25-ymxr_frame+2,25
                  dc.w    q_26-ymxr_frame+2,26,q_27-ymxr_frame+2,27
                  dc.w    q_28-ymxr_frame+2,28,q_29-ymxr_frame+2,29

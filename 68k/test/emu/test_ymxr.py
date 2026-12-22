@@ -17845,8 +17845,12 @@ class FrameWalk:
     def registers(self, r):
         """Steps 4 to 8 for the row, from ymxr_regs to ymxr_played."""
         at = self.at
-        total = self.tones(r) + self.walk(at["c_6"], at["c_13"], lambda n: not r[6] & 0x80)
-        total += self.envelope(r) + self.volumes(r)
+        # In a tune that never sets the envelope, init has written a moveq over
+        # the read of the shape, and branches past the steps (ymxr_envinit).
+        never = self.code[at["c_13"]] == 0x74
+        total = self.tones(r) + self.walk(at["c_6"], at["c_8" if never else "c_13"],
+                                          lambda n: not r[6] & 0x80)
+        total += (0 if never else self.envelope(r)) + self.volumes(r)
         return total + self.walk(at["c_7"], at["ymxr_played"],
                                  lambda n: not r[7] & 0x80 if n == 0 else not r[13] & 0x80)
 

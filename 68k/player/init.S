@@ -291,6 +291,9 @@ YMXR_init:
                 .endif
                 bsr     ymxr_col
 .away:          dbra    d2,.site
+; The branches past the steps of the envelope, for a tune that never sets it
+; (play.S).
+                bsr     ymxr_envinit
                 .if     YMXR_MAP
 ; The same for the register steps of copy from frame, and the branch to them
 ; (play.S).

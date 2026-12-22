@@ -120,6 +120,9 @@ ymxr_regs:
 ; the value. In most rows R11, R12 and the shape are all 0, and one test covers
 ; the three. The test of R11 comes first, because more rows set R11 than the
 ; other two. d2 is the shape from here to step 8.
+;
+; In a tune that never sets the three, init writes branches past these steps
+; and past step 8 (ymxr_envinit).
 ymxr_noise:     WRITE   _6,$0600
                 READ2   _13
                 READ    _11
@@ -140,14 +143,13 @@ ymxr_volumes:   WRITE   _8,$0800
                 WRITE   _10,$0A00
 ; Step 7: the mixer, with the port directions of the host.
                 READ    _7
-                bpl.s   .no7
-                move.w  #$0700|YM_PORTS,d0
+                bpl.s   ymxr_shape
+ymxr_mixer:     move.w  #$0700|YM_PORTS,d0
                 or.b    d1,d0
                 YMW     d0
-.no7:
 ; Step 8: the shape, which was read into d2 above. If the row leaves this
 ; column 0, the marker is clear and the register keeps its value.
-                tst.b   d2
+ymxr_shape:     tst.b   d2
                 bpl.s   ymxr_played
                 move.w  #$0D00,d1
                 move.b  d2,d1
@@ -756,6 +758,45 @@ ymxr_kreads:    dc.w    k_0-ymxr_frame+2,k_1-ymxr_frame+2,k_2-ymxr_frame+2
                 dc.w    k_12-ymxr_frame+2,k_13-ymxr_frame+2
                 ENDPIECE copy_3
                 .endif
+
+; ymxr_envinit: aims the branches past the steps of the envelope in a tune that
+; never sets R11, R12 or R13. Init calls it for every subtune, after it has
+; written the reads of the frame. In such a tune the three columns are the
+; constant 0, so that their reads are now moves of it.
+;
+; The four places, with the code of any other tune:
+;
+; - The branch of a row that leaves R6 goes to the volumes, and otherwise to
+;   the read of the shape.
+; - That read becomes a moveq and a branch to the volumes, for a row that sets
+;   R6. The moveq is there because ymxr_col reads it as a move into d2, and so
+;   writes the read back for the next subtune.
+; - The branch of a row that leaves R7 goes to ymxr_played, and otherwise to
+;   the test of the shape.
+; - That test becomes a branch to ymxr_played, for a row that sets R7.
+;
+; The distances from ymxr_noise to ymxr_played are bytes here. A piece between
+; the two labels is therefore not possible (doc/LINKER.md).
+;
+; d0 to d2, d4 and a5 are clobbered.
+ENV_NOISE       equ     ymxr_noise+4            ; the branch of column 6
+ymxr_envinit:   lea     c_13(pc),a5
+                moveq   #c_13-ENV_NOISE-2,d1
+                moveq   #ymxr_shape-ymxr_mixer,d2
+                move.w  #$4A02,d4               ; tst.b d2
+                move.l  c_11-c_13(a5),d0
+                or.l    c_12-c_13(a5),d0
+                or.l    (a5),d0
+                cmp.l   #$123C0000|$143C0000,d0 ; move.b #0,d1 and d2
+                bne.s   .aim
+                move.l  #$74006000+ymxr_volumes-c_13-4,(a5) ; moveq, bra.s
+                moveq   #ymxr_volumes-ENV_NOISE-2,d1
+                moveq   #ymxr_played-ymxr_mixer,d2
+                move.w  #$6000+ymxr_played-ymxr_shape-2,d4  ; bra.s
+.aim:           move.b  d1,ENV_NOISE+1-c_13(a5)
+                move.b  d2,ymxr_mixer-1-c_13(a5)
+                move.w  d4,ymxr_shape-c_13(a5)
+                rts
 
 ; Where the displacement of each read is, one for each column in column order.
 ymxr_reads:
