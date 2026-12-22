@@ -10,9 +10,9 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The host player and the host tune (BINARIES.md 7), as HostTest in the
-// Java tree reads them: the fields against the bytes they locate. ParityTest
-// compares the two trees' files.
+// This tests the host player and the host tune (BINARIES.md 7) in the same
+// way as HostTest in the Java tree: each field against the bytes at its
+// offset. ParityTest compares the files of the two trees.
 func TestHostPlayer(t *testing.T) {
 	tunes := [][]byte{tuneOf(t, "voices", 50), tuneOf(t, "mapped", 50)}
 	made, err := sndh.Host(tunes, sndh.Options{Link: true})

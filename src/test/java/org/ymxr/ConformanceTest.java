@@ -48,21 +48,20 @@ import org.ymxr.Version12.TwoConnection;
 import org.ymxs.YMXS.Voice;
 
 /**
- * The converter writes the conformance kit: every tune under
- * {@code doc/conformance/tunes} is the dump its SOURCES.md row names,
- * converted with the row's options, or the tune its builder builds, and
- * every reference is the reader's report of it (SPEC.md 7). This
- * makes each again and compares, so a change to the converter or the
- * reader that moved a byte of the kit fails here, and writes what is
- * missing beside the kit.
+ * Checks that the converter still writes the conformance kit. Every tune in
+ * {@code doc/conformance/tunes} comes from the dump in its row of SOURCES.md,
+ * with the options there, or from a method that builds it. Every reference is
+ * the record that the reader makes of the tune (SPEC.md 7). This test makes
+ * them all again, so it fails if a change in the converter or the reader
+ * changes a byte of the kit. It writes files that are missing beside the kit.
  */
 final class ConformanceTest {
 
     static final Path KIT = Path.of("doc", "conformance");
     static final Path TUNES = KIT.resolve("tunes");
 
-    /** One tune of the kit: the dump under {@code ym/test} it comes from
-     *  and the options, or the builder that builds it. */
+    /** A tune of the kit: its dump in {@code ym/test} with the options, or
+     *  the method that builds it. */
     record Fixture(String name, @Nullable String dump, List<String> options,
                    @Nullable Supplier<Tune.Written> built) {
 
@@ -76,11 +75,11 @@ final class ConformanceTest {
         }
     }
 
-    /** The version word in {@code wrong-version}: one past the highest
-     *  version the reader reads (SPEC.md 3.3.5). */
+    /** The version in {@code wrong-version}, one higher than the reader knows
+     *  (SPEC.md 3.3.5). */
     static final int WRONG_VERSION = Tune.CLAIM + 1;
 
-    /** SOURCES.md's rows, one a tune. */
+    /** The rows of SOURCES.md, one for each tune. */
     static final List<Fixture> FIXTURES = List.of(
             Fixture.of("chambers", "Chambers of Shaolin 5 - you blew it!.ym", ""),
             Fixture.of("circus", "Circus Attractions  2.ym", ""),
@@ -114,8 +113,8 @@ final class ConformanceTest {
             Fixture.built("claims", "`ClaimsTest.tune`", () -> schema(ClaimsTest.tune())),
             Fixture.built("wrong-version", "`ConformanceTest.wrongVersion`", () -> wrongVersion()));
 
-    /** chambers with another version in its header: what a reader reports
-     *  no report of (R6.1). */
+    /** chambers with another version in its header, for which a reader must
+     *  report an error (R6.1). */
     static Tune.Written wrongVersion() {
         try {
             byte[] dump = Files.readAllBytes(Path.of("ym", "test", "Chambers of Shaolin 5 - you blew it!.ym"));
@@ -128,15 +127,15 @@ final class ConformanceTest {
         }
     }
 
-    /** A YMXS structure as {@code ymxs-to-ymxr} writes it: padded to the
-     *  writer's unit, its columns made by the schema (doc/ymxs.md), and
-     *  packed through the ring the writer chooses, the tune's title its
-     *  name (tools.md 7). */
+    /** A YMXS structure as {@code ymxs-to-ymxr} writes it, with the padding
+     *  for the default unit, the columns of the schema (doc/ymxs.md), the
+     *  ring that the writer chooses, and the title as the name (tools.md 7).
+     */
     static Tune.Written schema(Version12.Tune tune) {
         return schema(Version12.read(tune));
     }
 
-    /** The same of a tune of version 13. */
+    /** The same for a tune of version 13. */
     static Tune.Written schema(org.ymxs.YMXS.Tune tune) {
         Report report = new Report();
         Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, report));
@@ -145,8 +144,8 @@ final class ConformanceTest {
     }
 
     /**
-     * Volume transformation Vn: sixteen entries with entry k = floor(k
-     * * n / 15) (YMXS, SPEC.md 3.6.5).
+     * The volume table Vn, with sixteen entries and entry k = floor(k * n /
+     * 15) (YMXS, SPEC.md 3.6.5).
      */
     private static Transformation volume(int n) {
         List<Integer> entries = new ArrayList<>();
@@ -157,8 +156,8 @@ final class ConformanceTest {
     }
 
     /**
-     * Converts byte keys to volumes: entry k = floor(k / 17), inverted
-     * around 15 when {@code down} is set.
+     * A table from keys of a whole byte to volumes, with entry k = floor(k /
+     * 17), or 15 minus that if {@code down} is set.
      */
     private static Transformation steps(boolean down) {
         List<Integer> entries = new ArrayList<>();
@@ -176,9 +175,9 @@ final class ConformanceTest {
     }
 
     /**
-     * Key rows of {@link #mapped}: fall start, remap while its
-     * replacement is pending, later start reusing kept mapping, and
-     * repeat row.
+     * The rows of {@link #mapped} in which something happens: the start of
+     * the fall, the remap while the next start waits, the later start with
+     * the kept mapping, and the repeat row.
      */
     static final int FALL = 6;
     static final int PENDING = 10;
@@ -186,18 +185,23 @@ final class ConformanceTest {
     static final int REPEAT = 32;
 
     /**
-     * The version 10 conformance tune: four effects exercise fades,
-     * kept mappings, deferred snapshots, remaps before first start and
-     * byte-sized keys (SPEC.md 1.10, 3.4). Encoded through the schema
-     * as the tools encode YMXS.
+     * The tune with mappings of the kit, in version 10 (SPEC.md 1.10, 3.4).
+     * It is converted with the schema, as the tools do with a YMXS structure.
      *
-     * <p>Timer A fades a setR8 loop through decreasing volume tables.
-     * Timer B starts a fall, defers a square, then remaps the fall
-     * while the square retains its captured mapping. A later start
-     * reuses the remap's kept value. Timer C remaps before starting
-     * setToneC and later restores identity. Timer D runs a counted
-     * byte-key ramp through two volume tables. The repeat row restarts
-     * A, B and C and retunes D, preserving its kept mapping.
+     * <ul>
+     * <li>Timer A fades a loop on setR8 through volume tables that become
+     *     quieter.
+     * <li>Timer B starts a fall and then a deferred square, and remaps the
+     *     fall while the square waits with its first mapping. A later start
+     *     uses the mapping of the remap, which is the kept one.
+     * <li>Timer C has a remap before it starts setToneC, and later returns to
+     *     the identity.
+     * <li>Timer D runs a counted source with keys of a whole byte through two
+     *     volume tables.
+     * </ul>
+     *
+     * <p>The repeat row restarts A, B and C, and retunes D, which keeps its
+     * mapping.
      */
     static Version12.Tune mapped() {
         Single pulse = Version12.repeating("pulse", List.of(15, 12, 9, 6), 0);
@@ -259,8 +263,8 @@ final class ConformanceTest {
         effects.get(40).put(Timer.D, new Remap(Version12.mapping(steps(false))));
         effects.get(44).put(Timer.B, new Remap(Version12.mapping(volume(5))));
         effects.get(44).put(Timer.C, Version12.STOP);
-        // the tones of the three voices on, voice C's period the one the
-        // arpeggio's first row writes
+        // the tones of the three voices, where the period of voice C is that
+        // in the first row of the arpeggio
         Map<Register, Integer> first = Map.of(Register.R0, 0x1C, Register.R1, 1,
                 Register.R2, 0x7D, Register.R3, 1, Register.R4, 0x00, Register.R5, 2,
                 Register.R7, 0x38);
@@ -273,10 +277,11 @@ final class ConformanceTest {
     }
 
     /**
-     * The window of YMXS's doc/tunes/cut.json: a triangle of 32 rows on
-     * setR8, started under the cut of rows 0 to 15, moved two rows a frame
-     * by a recut to 16 to 31, then narrowed to 16 to 23 and to 20 to 23;
-     * the last row stops it (YMXS, SPEC.md 3.7.4).
+     * The window of doc/tunes/cut.json in YMXS (SPEC.md 3.7.4 there). A
+     * triangle of 32 rows on setR8 starts with the cut of rows 0 to 15.
+     * Recuts move this window two rows in each frame up to rows 16 to 31, and
+     * then make it smaller, to 16 to 23 and to 20 to 23. The last row stops
+     * it.
      */
     static Version12.Tune cut() {
         List<Integer> values = new ArrayList<>();
@@ -300,11 +305,12 @@ final class ConformanceTest {
     }
 
     /**
-     * The cuts of YMXS's conformance kit, cuts.json: on Timer A a wave of
-     * six rows under the cut 1 to 3, which excludes its repeat row, recut to
-     * 0 to 3, which includes it; a deferred start of a fall that plays once,
-     * under the cut 1 to 2, and a recut to 0 to 1 while it is pending. Timer B
-     * starts the wave under its whole table. The last row stops both.
+     * The cuts of cuts.json in the conformance kit of YMXS. On Timer A, a
+     * wave of six rows starts with the cut 1 to 3, without its repeat row,
+     * and is recut to 0 to 3, with that row. Then a falling source that plays
+     * once has a deferred start with the cut 1 to 2, and is recut to 0 to 1
+     * while it waits. Timer B starts the wave with all its rows. The last row
+     * stops both.
      */
     static Version12.Tune cuts() {
         Single wave = Version12.repeating("wave", List.of(0, 5, 10, 15, 10, 5), 0);
@@ -334,7 +340,7 @@ final class ConformanceTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** The tune of a fixture: converted from its dump, or built. */
+    /** The tune of a fixture, from its dump or from its method. */
     static Tune.Written make(Fixture f) throws IOException {
         if (f.built() != null) {
             return f.built().get();
@@ -343,8 +349,9 @@ final class ConformanceTest {
         return YmToYmxr.convert(dump, f.options(), new Report()).written();
     }
 
-    /** The name and author from the dump's header, the only attribution in
-     *  the file, as two cells; none for a tune built without a dump. */
+    /** The name and the author in the header of the dump, as two cells of the
+     *  table. The file does not have any other credits. For a tune without a
+     *  dump the cells are empty. */
     static String credit(Fixture f) throws IOException {
         if (f.built() != null) {
             return "none | none";
@@ -353,12 +360,14 @@ final class ConformanceTest {
         return song.name() + " | " + song.author();
     }
 
-    /** The reference: the reader's record of the tune, the kit's count of frames. */
+    /** The reference: the record that the reader makes of the tune, for the
+     *  number of frames in the kit. */
     static byte[] reference(byte[] tune) {
         return Trace.record(tune, -1);
     }
 
-    /** The unpacked DTX0 table, empty for an unsupported version. */
+    /** The unpacked DTX0 table, which is empty for a version that is not
+     *  supported. */
     static byte[] rows(byte[] tune) {
         try {
             return org.dtx.Dtx0.write(TuneFile.read(tune).table());
@@ -376,7 +385,7 @@ final class ConformanceTest {
         }
     }
 
-    /** SOURCES.md's row for a fixture. */
+    /** The row of a fixture in SOURCES.md. */
     static String row(Fixture f, byte[] tune, String coverage) throws IOException {
         String from = f.built() != null ? f.dump() : "`" + f.dump() + "`";
         String options = f.options().isEmpty() ? "none" : "`" + String.join(" ", f.options()) + "`";
@@ -384,15 +393,15 @@ final class ConformanceTest {
                 + tune.length + " | " + sha256(tune).substring(0, 16) + " | " + coverage + " |";
     }
 
-    /** MANIFEST.txt's three lines for a fixture: the tune, its rows, and
-     *  the reference, which is not in the kit. */
+    /** The three lines of a fixture in MANIFEST.txt: for the tune, for its
+     *  rows, and for the reference, which is not in the kit. */
     static String manifest(Fixture f, byte[] tune, byte[] rows, byte[] reference) {
         return sha256(tune) + "  " + tune.length + "  tunes/" + f.name() + ".ymxr\n"
                 + sha256(rows) + "  " + rows.length + "  tunes/" + f.name() + ".rows\n"
                 + sha256(reference) + "  " + reference.length + "  " + f.name() + ".jsonl";
     }
 
-    /** The lines of a record. */
+    /** The number of lines in a record. */
     static long lines(byte[] record) {
         return record.length == 0 ? 0 : new String(record, StandardCharsets.US_ASCII).lines().count();
     }
@@ -464,7 +473,8 @@ final class ConformanceTest {
                 "MANIFEST.txt does not match the tunes and the reader; MANIFEST.generated.txt does");
     }
 
-    /** Read explicit target writes from the unpacked DTX0 tables (SPEC.md 1.8.2). */
+    /** The DTX0 tables must have the rows in which the target is written
+     *  (SPEC.md 1.8.2). */
     @Test
     void targetRangeMatchesTheRows() throws IOException {
         var targets = new TreeSet<Integer>();
@@ -569,9 +579,9 @@ final class ConformanceTest {
     }
 
     /**
-     * Checks mapped-fixture documentation against the structure:
-     * transformation order on A and B, fade intervals, largest ramp key
-     * and table length.
+     * The documentation of the mapped tune must agree with it: the order of
+     * the transformations on A and B, the intervals of the fade, the highest
+     * key of the ramp and the length of the table.
      */
     @Test
     void theDocumentsReadTheFiguresOfTheMappedTune() throws IOException {
@@ -613,7 +623,7 @@ final class ConformanceTest {
         assertEquals(steps.entries().size(), Figures.value(sources, "Case", "D, entries", 0));
     }
 
-    /** The whole number of {@code bytes} bytes at {@code at}, most
+    /** The number in {@code bytes} bytes at {@code at}, with the most
      *  significant byte first. */
     private static long big(byte[] file, int at, int bytes) {
         long out = 0;
@@ -624,10 +634,10 @@ final class ConformanceTest {
     }
 
     /**
-     * Verifies the fall ends after the pending-start remap and before
-     * the later start. Thus the remap affects the fall, installation
-     * uses the captured square mapping, and the later start reuses the
-     * kept mapping (SPEC.md 1.10.3).
+     * The fall must end after the remap, which comes while the next start
+     * waits, and before the later start. The remap then changes the fall, the
+     * square starts with its first mapping, and the later start uses the kept
+     * mapping (SPEC.md 1.10.3).
      */
     @Test
     void theMappedTuneRemapsWhileAStartIsPending() {

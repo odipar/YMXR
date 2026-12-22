@@ -37,10 +37,10 @@ import org.ymxs.YMXS.Timer;
 import org.ymxr.Version12.Two;
 
 /**
- * The binaries as the build assembled them, and what the
- * tools make of them: each of the sixty-four cores' descriptors and the
- * stub's as BINARIES.md defines them, an SNDH file from the kit's tunes
- * read back tag by tag and part by part, and a program around it.
+ * Tests the binaries of the build, and the files that the tools make with
+ * them. The descriptors of the sixty-four cores and of the stub must be as in
+ * BINARIES.md. An SNDH file with tunes of the kit is read back, tag by tag
+ * and part by part, and so is a program with it.
  */
 final class BinariesTest {
 
@@ -54,34 +54,35 @@ final class BinariesTest {
         return new String(bytes, at, length, StandardCharsets.ISO_8859_1);
     }
 
-    /** What an exception says, as text. */
+    /** The message of an exception. */
     static String said(Throwable wrong) {
         return String.valueOf(wrong.getMessage());
     }
 
-    /** The bytes of a buffered core's ring block before its two slots:
-     *  the header, the claims' copies and the arming's fields. */
+    /** The size of the ring block of a buffered core without its two slots:
+     *  the header, the copies of the claims, and the fields for the arming.
+     */
     static final int RING_BLOCK = 56;
 
-    /** Where a bra.w at {@code at} lands. */
+    /** The target of the bra.w at {@code at}. */
     static int reaches(byte[] bytes, int at) {
         assertEquals(Sndh.BRA_W, Tune.getWord(bytes, at), "a bra.w at " + at);
         return at + 2 + (short) Tune.getWord(bytes, at + 2);
     }
 
-    /** One core's descriptor: YMXS at 12, the two versions, YMXR_FIXED,
-     *  the flags word at 22, where the handlers begin at 26, the state
-     *  byte in the core, the two offsets it is written with unpatched, and
-     *  three entries that reach even addresses in the core. The switches
-     *  are those of {@code flags}. */
+    /** Checks the descriptor of a core: YMXS at 12, the two versions,
+     *  YMXR_FIXED, the flags at 22, the start of the handlers at 26, the
+     *  state byte in the core, the two offsets that are not filled in yet,
+     *  and three entries that go to even addresses in the core. The switches
+     *  must be those in {@code flags}. */
     private static void assertCore(byte[] core, int flags) throws IOException {
         boolean defer = (flags & Sndh.CORE_DEFER) != 0;
         boolean map = (flags & Sndh.CORE_MAP) != 0;
         assertEquals(0, core.length & 1, "the core is even-sized");
         assertArrayEquals(Sndh.CORE_MAGIC, Arrays.copyOfRange(core, 12, 16));
         assertEquals(1, Tune.getWord(core, 16));
-        // Cores without lookups support version 9; lookup cores also
-        // support versions 10 and 11 (SPEC.md 3.3.5).
+        // A core without lookups plays version 9, and one with lookups also
+        // versions 10 and 11 (SPEC.md 3.3.5).
         assertEquals(map ? Tune.CUT : Tune.UNMAPPED, Tune.getWord(core, 18),
                 "the bound tune version the core reads");
         assertEquals(PlayerTest.equates(defer, map).get("YMXR_VERSION"), Tune.getWord(core, 18),
@@ -91,8 +92,8 @@ final class BinariesTest {
                 Tune.getWord(core, 20),
                 "the workspace's fixed bytes are the player's");
         assertEquals(flags, Tune.getWord(core, 22), "the flags word");
-        // Source reach starts at the first handler for lookup cores, or
-        // the core start when field 26 is zero.
+        // The reach counts from the first handler in a core with lookups, and
+        // from the start of the core if field 26 is zero.
         int handlers = Tune.getWord(core, Sndh.CORE_HANDLERS_AT);
         if (map) {
             assertTrue(handlers > reaches(core, 0) && handlers < core.length
@@ -137,9 +138,9 @@ final class BinariesTest {
     @Test
     void eachOfTheNinetySixCoresHasFlagsThatReadItsSwitchesBack()
             throws IOException {
-        // The tool selects a core by the switches passed and checks it against
-        // the flags word (Sndh.checkCore), so each of the sixty-four settings
-        // needs a separate core whose word reads the setting back. Bit 5, the
+        // The tool selects a core by the switches, and compares it with the
+        // flags (Sndh.checkCore). Each of the sixty-four combinations
+        // therefore needs a separate core with the right flags. Bit 5, the
         // lazy claims of release 0.26.0, is 0 in each (BINARIES.md 2.3).
         Set<String> named = new LinkedHashSet<>();
         for (int at = 0; at < 64; at++) {
@@ -163,8 +164,8 @@ final class BinariesTest {
             if (!map) {
                 assertArrayEquals(core, Binaries.core(monitor, lean, pcrel, defer),
                         "the four switches name the core without the lookup");
-                // Without lookup support, report the unsupported bound
-                // version before checking feature flags.
+                // Without lookups, the error must be about the version of the
+                // bound tune, before the flags are checked.
                 IllegalArgumentException old = assertThrows(IllegalArgumentException.class,
                         () -> Sndh.checkCore(core, monitor, lean, pcrel, defer, true,
                                 Tune.VERSION));
@@ -187,13 +188,13 @@ final class BinariesTest {
             assertEquals(i % 32 >= 16, order.get(i).replace("-cb", "").endsWith("-map.bin"),
                     "the sixteen without the lookup first: " + order);
         }
-        // The thirty-two buffered cores follow in the same order, without
-        // the lean tick, each flags word the setting and bit 7; each
-        // records FRAME_MAX at 36 or past the page area's offset at 40,
-        // one for the cores of a setting of the ticks, the deferred start
-        // and the lookup; its handlers begin at 26; and its workspace's
-        // fixed bytes are those of its plain twin and the ring's block of
-        // 56 + 2 FRAME_MAX bytes at least (BINARIES.md 2.2, 5.2).
+        // The thirty-two buffered cores follow in the same order, without the
+        // lean tick. Their flags have bit 7 as well. FRAME_MAX is at 36, or
+        // at 40 after the offset of the page area, and is the same for all
+        // cores with the same settings for the ticks, the deferred starts and
+        // the lookups. The handlers start at the offset at 26. The fixed part
+        // of the workspace is that of the core without a ring, and at least
+        // the ring block of 56 + 2 FRAME_MAX bytes (BINARIES.md 2.2, 5.2).
         int at = 64;
         Map<String, Integer> frames = new HashMap<>();
         for (boolean callbacks : new boolean[] {false, true}) {
@@ -241,8 +242,8 @@ final class BinariesTest {
     }
 
     /**
-     * Clearing lookup flag bit 4 produces a descriptor error after
-     * version validation (BINARIES.md 2.10).
+     * A core whose flags lack bit 4, for lookups, is an error, which is
+     * reported after the check of the version (BINARIES.md 2.10).
      */
     @Test
     void aCoreWhoseFlagsLackTheLookupIsRejectedForATuneThatMapsAValue() throws IOException {
@@ -264,8 +265,8 @@ final class BinariesTest {
 
     @Test
     void theLeanTickIsTheSameBytesOffEitherCore() throws IOException {
-        // Both switches belong to the player, so the lean tick uses the
-        // same code off the core with the monitor in as off the plain one.
+        // The lean tick belongs to the player, so it saves the same number of
+        // bytes with the monitor as without it.
         int off = Binaries.core().length - Binaries.core(false, true, true).length;
         assertEquals(off, Binaries.core(true, false, true).length
                 - Binaries.core(true, true, true).length,
@@ -275,10 +276,10 @@ final class BinariesTest {
 
     @Test
     void theRowReadThroughTheProgramCounterIsTheSameBytesOnEitherCore() throws IOException {
-        // The third switch belongs to the player as the other two do, so
-        // it puts the same code into the core with the monitor in as into
-        // the plain one: a place is a word where it was a long and a start
-        // does the arithmetic that turns an address into a displacement.
+        // The third switch belongs to the player too, so it adds the same
+        // number of bytes with the monitor as without it. With absolute
+        // addresses a place is a long instead of a word, and a start does not
+        // have to convert an address into a displacement.
         int on = Binaries.core().length - Binaries.core(false, false, false).length;
         assertEquals(on, Binaries.core(true, false, true).length
                 - Binaries.core(true, false, false).length,
@@ -297,10 +298,10 @@ final class BinariesTest {
     }
 
     /**
-     * The binaries under {@code go/binaries/data} are the ones the classes
-     * carry. A Go module fetched by its import path contains the files a
-     * commit has in it, so a Go executable embeds those, and a
-     * stale one would put another core under a tune.
+     * The binaries in {@code go/binaries/data} must be the same as those in
+     * the classes. A Go module that is fetched by its import path has the
+     * files of a commit, and a Go program embeds those. If they were old, a
+     * tune would get another core.
      */
     @Test
     void theBinariesTheGoTreeCarriesAreTheOnesTheBuildAssembled() throws IOException {
@@ -314,8 +315,8 @@ final class BinariesTest {
         }
     }
 
-    /** The Go tree lists the binaries by name, which release/publish.sh
-     *  reads, and its list is the build's, in the build's order. */
+    /** The list of the binaries in the Go tree, which release/publish.sh
+     *  reads, must be that of the build, in the same order. */
     @Test
     void theGoTreeListsTheBinariesTheBuildWrites() throws IOException {
         String go = Files.readString(Path.of("go/binaries/binaries.go"));
@@ -330,7 +331,7 @@ final class BinariesTest {
         }
         assertEquals(new LinkedHashSet<>(written), listed,
                 "go/binaries/binaries.go lists another set of binaries");
-        // the list All returns, with the names of its constants
+        // the list that All returns, with the names of its constants
         int at = go.indexOf("var all = []string{");
         assertTrue(at >= 0, "go/binaries/binaries.go has no list of all");
         String all = go.substring(at, go.indexOf('}', at))
@@ -356,12 +357,11 @@ final class BinariesTest {
     }
 
     /**
-     * The tag block walked from SNDH to HDNS as the tool writes it: the
-     * tags in order, each text tag's text, the '##' count, the clock tag
-     * and its rate, the FLAG letters after its '~', FRMS's longs, the
-     * names, TIME's words, and where the block ends, past HDNS. A zero
-     * byte where a tag would begin is a pad, and is at an odd
-     * position.
+     * The tags from SNDH to HDNS, as the tool writes them: their order, the
+     * text of each text tag, the '##' count, the clock and its rate, the
+     * letters of FLAG after the '~', the longs of FRMS, the names, the words
+     * of TIME, and the end of the block after HDNS. A zero byte before a tag
+     * is padding, and must be at an odd position.
      */
     record Tags(List<String> order, Map<String, String> text, int subtunes, String clock,
                 int rate, String flag, int[] frames, List<String> names, int[] seconds,
@@ -460,12 +460,12 @@ final class BinariesTest {
         return new Tags(order, text, subtunes, clock, rate, flag, frames, names, seconds, at);
     }
 
-    /** The file's parts past the tags: the core named, the subtune table,
-     *  the bound tunes and the workspace, each checked against its place. */
+    /** Checks the parts of the file after the tags: the core, the subtune
+     *  table, the bound tunes and the workspace, each at its place. */
     private static void assertCombined(byte[] core, byte[] sndh, List<byte[]> files, Tags tags)
             throws IOException {
         int header = Sndh.even(tags.end());
-        // a set that needs one reader at several periods has a front before
+        // a set that needs one reader with several periods has a front before
         // the core (BINARIES.md 3.5), and play branches past it
         int front = Front.core(sndh, header) - header;
         for (int entry = 0; entry < 12; entry += 4) {
@@ -477,8 +477,8 @@ final class BinariesTest {
         int tableAt = Tune.getLong(patched, Sndh.CORE_TABLE_AT);
         int workAt = Tune.getLong(patched, Sndh.CORE_WORK_AT);
         boolean lookup = (Tune.getWord(core, Sndh.CORE_FLAGS_AT) & Sndh.CORE_MAP) != 0;
-        // with the lookup in, the page area's offset at 36 too, and the
-        // area between the core and the table (BINARIES.md 2.2, 3.1)
+        // with lookups, the offset of the page area is at 36 too, and the
+        // area is between the core and the table (BINARIES.md 2.2, 3.1)
         int pagesAt = lookup ? Tune.getLong(patched, Sndh.CORE_PAGES_AT) : 0;
         if (front > 0) {
             assertEquals(Front.TABLE_AT, front + Tune.getLong(patched,
@@ -502,11 +502,11 @@ final class BinariesTest {
                 : tableAt >= pagesAt + Sndh.PAGE_BYTES + Sndh.PAGE_SPAN,
                 "the subtune table past the core and its page area");
         assertEquals(files.size(), Tune.getWord(sndh, header + tableAt));
-        // The tunes are between the subtune table and the images, so
-        // that a tune's sources are beside the core
-        // (68k/player/switches.S, YMXR_PCREL); the tunes that agree on
-        // what an image fixes once share one image, so the reader's code
-        // appears once for them (DTX abi.md 1, BINARIES.md 2).
+        // The tunes are between the subtune table and the images, so that
+        // their sources are close to the core (68k/player/switches.S,
+        // YMXR_PCREL). Tunes with the same values in an image share it, so
+        // that the code of the reader is in the file once for them (DTX
+        // abi.md 1, BINARIES.md 2).
         Bound.Set set = Bound.of(files);
         assertEquals(front > 0, Front.oneReader(set, files).images().size()
                 < set.images().size(), "a front where it saves a reader");
@@ -539,10 +539,10 @@ final class BinariesTest {
             imageAt[i] = next;
             next += set.images().get(i).length;
         }
-        // the transformation blocks after the images, on a long: each
-        // subtune's index reads the transformations of its tune file's
-        // block, and its list is the block's, at the furthest end of the
-        // index and of those transformations (BINARIES.md 3.1)
+        // The transformation blocks come after the images, each at a multiple
+        // of 4. The index of each subtune must reach the transformations of
+        // the block in its tune file. Its list must be that of the block, and
+        // comes after the index and these transformations (BINARIES.md 3.1).
         int[] blockAt = new int[files.size()];
         Bound.Transformations laid = Bound.transformations(set.blocks());
         if (laid.bytes().length > 0) {
@@ -559,8 +559,8 @@ final class BinariesTest {
         next = Sndh.even(next);
         for (int i = 0; i < files.size(); i++) {
             byte[] bound = set.tunes().get(i).clone();
-            // Patch image and optional transformation-block offsets
-            // relative to each bound tune.
+            // Fill in the offsets of the image and of the transformation
+            // block, relative to each bound tune.
             Tune.putLong(bound, Bound.IMAGE_AT, imageAt[set.image()[i]] - tuneAt[i]);
             if (blockAt[i] > 0) {
                 Tune.putLong(bound, Bound.TRANSFORMATIONS_AT, blockAt[i] - tuneAt[i]);
@@ -580,11 +580,11 @@ final class BinariesTest {
         }
     }
 
-    /** That the index at {@code at} of {@code file} reads the
-     *  transformations of {@code block}, a tune file's block and its list,
-     *  in their order, and that the block's list is at the furthest end of
-     *  that index and of each transformation it indexes, the ends compared
-     *  unsigned as init compares them (BINARIES.md 1.5 step 6). */
+    /** Checks that the index at {@code at} in {@code file} has the
+     *  transformations of {@code block}, the block of a tune file, in the
+     *  same order. The list of the block must be after the end of the index
+     *  and of each of these transformations. The ends are compared without a
+     *  sign, as in init (BINARIES.md 1.5 step 6). */
     private static void assertIndexes(byte[] block, byte[] file, int at, String what) {
         int count = Tune.getWord(block, 0);
         assertEquals(count, Tune.getWord(file, at), what + ": the count");
@@ -611,9 +611,9 @@ final class BinariesTest {
                 what + ": the list at the furthest end");
     }
 
-    /** A tune file's block of transformations of these entries, the index
-     *  and each transformation on a long from the block's first byte
-     *  (SPEC.md 3.4.3), then the list. */
+    /** The block of a tune file with these transformations: the index, each
+     *  transformation at a multiple of 4 from the start of the block (SPEC.md
+     *  3.4.3), and then the list. */
     private static byte[] block(byte[] list, int[]... entries) {
         int at = 2 + 4 * entries.length;
         int[] where = new int[entries.length];
@@ -635,13 +635,12 @@ final class BinariesTest {
     }
 
     /**
-     * Three blocks that share transformations, the first again whole, and a
-     * subtune without a block: each transformation two blocks index is
-     * stored once, the block whose transformations an earlier block
-     * indexes ends on a copy of its shortest, and each list is at the
-     * furthest end of its block (BINARIES.md 3.1). The bytes are worked out
-     * by hand, and the Go tree's TestTransformations reads the same
-     * ones.
+     * Three blocks with transformations in common, the first block again, and
+     * a subtune without a block. A transformation in two blocks must be
+     * stored once. A block whose transformations are all in earlier blocks
+     * ends with a copy of its shortest one. Each list must be at the end of
+     * its block (BINARIES.md 3.1). The expected bytes are written by hand,
+     * and are the same as in TestTransformations in the Go tree.
      */
     @Test
     void aTransformationTwoBlocksIndexIsStoredOnce() {
@@ -691,8 +690,8 @@ final class BinariesTest {
         assertCombined(Binaries.core(false, false, true), sndh, files, tags);
     }
 
-    /** The CONV tag is the converter the options name, reduced to $20 to
-     *  $7E, and {@link Sndh#CONVERTER} where it is null or blank. */
+    /** The CONV tag has the converter in the options, with only the letters
+     *  $20 to $7E, or {@link Sndh#CONVERTER} if it is null or blank. */
     @Test
     void theConvTagIsTheConverterNamed() throws IOException {
         List<byte[]> files = List.of(tune("plays-once"));
@@ -802,8 +801,8 @@ final class BinariesTest {
     }
 
     /**
-     * The mapped fixture requires both deferred-start and lookup
-     * support (BINARIES.md 2.1).
+     * The mapped tune needs a core with deferred starts and lookups
+     * (BINARIES.md 2.1).
      */
     @Test
     void aSubtuneThatDefersAndMapsIsOnTheCoreWithBoth() throws IOException {
@@ -837,7 +836,7 @@ final class BinariesTest {
         assertEquals(50, tags.rate());
         assertEquals(List.of("TITL", "CONV", "##", "!V", "FLAG", "FRMS", "TIME", "HDNS"),
                 tags.order(), "the clock tag is where TC would be");
-        // effects 0 to 3 run Timers A, D, B and C
+        // effects 0 to 3 run on Timers A, D, B and C
         assertEquals("~ay", Sndh.flag(Sndh.claims(1)));
         assertEquals("~dy", Sndh.flag(Sndh.claims(2)));
         assertEquals("~by", Sndh.flag(Sndh.claims(4)));
@@ -871,11 +870,11 @@ final class BinariesTest {
     }
 
     /**
-     * The version a document reports is the version a tool writes: the
-     * stub's descriptor (BINARIES.md 4.5) and the core's (2.10), each
-     * driven with a binary of another version and read against the row
-     * of its table. 0.4.11 took the stub to version 2 in 4.2 and left
-     * 4.5 reading 1, which a reader of the kit found and this reads.
+     * The versions in the messages of the documents must be those that the
+     * tools write, for the descriptors of the stub (BINARIES.md 4.5) and of
+     * the core (2.10). The test passes a binary with another version to each
+     * tool, and compares the message with the row in the table. In 0.4.11 the
+     * stub became version 2 in 4.2, while 4.5 still had 1.
      */
     @Test
     void theVersionsTheDocumentsReportAreTheOnesWritten() throws IOException {
@@ -897,8 +896,8 @@ final class BinariesTest {
                 old.getMessage());
     }
 
-    /** The line a table of the document reports, opening with those
-     *  words: the one code span of a row that begins so. */
+    /** The message in a table of the document that starts with these words,
+     *  which must be in one row only. */
     private static String reported(String document, String opens) {
         Matcher said = Pattern.compile("`(" + Pattern.quote(opens) + "[^`]*)`").matcher(document);
         assertTrue(said.find(), "the document reports no line opening \"" + opens + "\"");
@@ -908,13 +907,13 @@ final class BinariesTest {
     @Test
     void theFrameTimerTicksEvenlyAtEachRate() throws IOException {
         double most = 0;
-        // 2,457,600 / 64 / 256 is 150, a row every third tick at 50 Hz,
-        // and / 64 / 160 is 240, a row every fourth at 60
+        // 2,457,600 / 64 / 256 is 150, for a row in every third tick at 50
+        // Hz, and / 64 / 160 is 240, for a row in every fourth tick at 60 Hz
         assertEquals(new Prg.Timer(5, 256, 150), Prg.timer(50));
         assertEquals(new Prg.Timer(5, 160, 240), Prg.timer(60));
         assertEquals(new Prg.Timer(5, 192, 200), Prg.timer(200), "a row a tick");
         assertEquals(new Prg.Timer(5, 256, 150), Prg.timer(25), "a row every sixth");
-        // the MFP counts no multiple of 56 or of 88 up to 400
+        // the MFP cannot count a multiple of 56 or 88 up to 400
         assertEquals(new Prg.Timer(5, 98, 392), Prg.timer(56), "a row every seventh");
         assertEquals(new Prg.Timer(5, 218, 176), Prg.timer(88), "a row every second");
         assertEquals(27904, Prg.length(Prg.timer(88), 88));
@@ -1015,7 +1014,7 @@ final class BinariesTest {
         int core = Tune.getLong(patched, Prg.STUB_CORE_AT);
         assertEquals(Sndh.even(tags(sndh).end()), core, "the core's offset");
         assertEquals("YMXS", ascii(sndh, core + 12, 4));
-        // the stub as assembled, its descriptor aside
+        // the stub from the assembler, without its descriptor
         Arrays.fill(patched, Prg.STUB_SUBTUNES_AT, Prg.STUB_DESCRIPTOR, (byte) 0);
         byte[] plain = stub.clone();
         Arrays.fill(plain, Prg.STUB_SUBTUNES_AT, Prg.STUB_DESCRIPTOR, (byte) 0);
@@ -1032,13 +1031,13 @@ final class BinariesTest {
 
     @Test
     void theRasterCoreLeavesTheClockAsItIs() throws IOException {
-        // The ticks of the -raster core mark the background, and the clock
-        // is the plain core's.
+        // The ticks of the core with -raster change the background colour,
+        // and its clock is that of the plain core.
         List<byte[]> files = List.of(tune("chambers"));
         byte[] plain = Sndh.of(files, new Sndh.Options("Plain", null, null, false, false));
         byte[] watched = Sndh.of(files, new Sndh.Options("Watched", null, null, true, false));
-        // the core under a file written unasked reads a row through the
-        // program counter (Sndh.Ticks)
+        // Without a flag, the core reads a row through the program counter
+        // (Sndh.Ticks).
         assertCombined(Binaries.core(false, false, true), plain, files, tags(plain));
         assertCombined(Binaries.core(true, false, true), watched, files, tags(watched));
         assertEquals("TC", tags(plain).clock(), "a set that leaves Timer C free plays from it");
@@ -1051,9 +1050,9 @@ final class BinariesTest {
 
     @Test
     void aFileUsesTheCoreTheThreeSwitchesSelect() throws IOException {
-        // The failure this covers: a file asked for the monitor and the
-        // lean tick used the monitor's core, whose flags record no
-        // the lean tick, and checkCore rejected it.
+        // A file with both the monitor and the lean tick. It once got the
+        // core with only the monitor, whose flags do not have the lean tick,
+        // so that checkCore rejected it.
         List<byte[]> files = List.of(tune("chambers"));
         for (int setting = 0; setting < 8; setting++) {
             boolean monitor = (setting & Sndh.CORE_MONITOR) != 0;
@@ -1073,9 +1072,10 @@ final class BinariesTest {
     @Test
     void aFileWithASubtuneThatDefersAStartUsesTheCoreWithTheDeferredStartIn()
             throws IOException {
-        // A core without the deferred start is smaller and init returns -1
-        // for a tune that defers a start (BINARIES.md 2.1), so a file uses
-        // the larger core only where a subtune's effects byte sets bit 4.
+        // A core without deferred starts is smaller, but its init returns -1
+        // for a tune that needs them (BINARIES.md 2.1). A file must therefore
+        // only have the larger core if bit 4 of the effects is set in a
+        // subtune.
         List<byte[]> plain = List.of(tune("chambers"));
         List<byte[]> deferring = List.of(tune("chambers"), tune("deferred"));
         assertEquals(0, tune("chambers")[Tune.EFFECTS_AT] & Columns.DEFERS);
@@ -1107,10 +1107,10 @@ final class BinariesTest {
     }
 
     /**
-     * Select lookup support only when a subtune sets effects bit 5.
-     * Select deferred support independently from bit 4. Explicitly
-     * supplied cores without lookup support report the unsupported
-     * version before flags (BINARIES.md 2.1, 2.10).
+     * The core must only have lookups if bit 5 of the effects is set in a
+     * subtune, and only have deferred starts if bit 4 is set. For a core that
+     * the caller passes without lookups, the error must be about the version,
+     * before the flags (BINARIES.md 2.1, 2.10).
      */
     @Test
     void aFileWithASubtuneThatMapsAValueUsesTheCoreWithTheLookupIn() throws IOException {
@@ -1163,7 +1163,8 @@ final class BinariesTest {
         assertEquals(variant.length - base.length, Figures.value(doc, "Core file", name, 1));
     }
 
-    /** A buffered twin: the sizes and flags words BINARIES.md 2.1 reads. */
+    /** A core with the ring: the sizes and the flags must be those in
+     *  BINARIES.md 2.1. */
     @Test
     void aBufferedTwinIsTheSizeTheDocumentReads() throws IOException {
         String binaries = Files.readString(Path.of("doc/BINARIES.md"));
@@ -1187,8 +1188,8 @@ final class BinariesTest {
             measured.add(Tune.getWord(core, Sndh.CORE_FIXED_AT));
             frames.add(Tune.getWord(core, Sndh.frameAt(Tune.getWord(core, Sndh.CORE_FLAGS_AT))));
         }
-        // the raster monitor leaves the workspace as it is, without the ring
-        // and with it, and FRAME_MAX
+        // With the raster monitor, the workspace and FRAME_MAX must stay the
+        // same, with and without the ring.
         assertEquals(Tune.getWord(plain, Sndh.CORE_FIXED_AT), Tune.getWord(
                 Binaries.core(true, false, true, false, false, false, false), Sndh.CORE_FIXED_AT),
                 "the workspace with the raster monitor in");
@@ -1216,9 +1217,9 @@ final class BinariesTest {
     }
 
     /**
-     * A twin with callbacks: the sizes and the reach BINARIES.md 2.1
-     * reads, the core -callbacks selects, and the error for a core handed
-     * over without bit 6 (2.10).
+     * A core with callbacks: the sizes and the reach must be those in
+     * BINARIES.md 2.1, -callbacks must select this core, and one without bit
+     * 6 must be an error (2.10).
      */
     @Test
     void aTwinWithCallbacksIsTheSizeTheDocumentReads() throws IOException {
@@ -1252,10 +1253,10 @@ final class BinariesTest {
     }
 
     /**
-     * Measure lookup source reach from the first handler at descriptor
-     * field 26. The shorter fixture fits that displacement; the longer
-     * one requires absolute reads, and -pcrel reports the
-     * handler-relative reach error (BINARIES.md 2.1).
+     * In a core with lookups, the reach counts from the first handler, at
+     * field 26 of the descriptor. The shorter tune is within it. The longer
+     * one needs absolute addresses, and with -pcrel the error must have the
+     * reach from the handler (BINARIES.md 2.1).
      */
     @Test
     void aFileOnTheCoreWithTheLookupIsMeasuredFromItsFirstHandler() throws IOException {
@@ -1301,12 +1302,12 @@ final class BinariesTest {
     }
 
     /**
-     * The handler of a target of a sync reads a source's row in its head,
-     * and the heads come before the general handlers (68k/player/ticks.S,
-     * TICKW). Sources that end past the reach of the first head and within
-     * that of the general handler of effect 0 are past the reach of the
-     * core's first handler: the tool writes the core that reads an address,
-     * and -pcrel reports the file (BINARIES.md 2.1, 5.5).
+     * The handler for a target of a sync reads a row of the source in its
+     * first instructions, and these handlers come before the general ones
+     * (68k/player/ticks.S, TICKW). The sources here end out of reach of the
+     * first of them, but within reach of the general handler of effect 0.
+     * They are out of reach for the core, so the tool must select absolute
+     * addresses, and report an error with -pcrel (BINARIES.md 2.1, 5.5).
      */
     @Test
     void aFileThatSyncsAVoiceIsMeasuredFromTheHeadOfTheFirstHandler() throws IOException {
@@ -1317,7 +1318,8 @@ final class BinariesTest {
         int general = piece(table, "effect0_2").from();
         assertTrue(heads < general, "the heads at " + heads + ", the general handler at "
                 + general);
-        // the end of the file's sources, counted from the core's first byte
+        // the end of the sources in the file, counted from the start of the
+        // core
         int handlers = Tune.getWord(core, Sndh.CORE_HANDLERS_AT);
         IntUnaryOperator end = rows -> Sndh.tunesEnd(core,
                 Bound.of(List.of(syncedSource(rows))), new byte[0]) + handlers;
@@ -1342,16 +1344,16 @@ final class BinariesTest {
                 + " program counter reaches " + Sndh.PCREL_REACH, wrong.getMessage());
     }
 
-    /** The piece of that name in a table. */
+    /** The piece with this name in a table. */
     private static Pieces.Piece piece(Pieces table, String name) {
         return table.pieces().stream().filter(one -> one.name().equals(name)).findFirst()
                 .orElseThrow();
     }
 
-    /** A tune that syncs voice A from a source's rows: a source of that
-     *  many rows on syncToneA on Timer A from row 0, and copy from frame on
-     *  setToneB on Timer B from row 1, which puts the tune on the core with
-     *  the lookup in (BINARIES.md 2.1). */
+    /** A tune with a sync of voice A from a source of {@code rows} rows on
+     *  syncToneA, on Timer A from row 0. It also has copy from frame on
+     *  setToneB, on Timer B from row 1, for which the core must have lookups
+     *  (BINARIES.md 2.1). */
     static byte[] syncedSource(int rows) {
         List<Two> values = new ArrayList<>();
         for (int i = 0; i < rows; i++) {
@@ -1376,8 +1378,8 @@ final class BinariesTest {
     }
 
     /**
-     * Version 10 encoding of the YMXS fade: a square on setR8 through
-     * four volume tables.
+     * The fade of YMXS as version 10: a square on setR8 through four volume
+     * tables.
      */
     static byte[] fade() {
         Version12.Tune tune = YmxsTest.fade();
@@ -1389,13 +1391,13 @@ final class BinariesTest {
     @Test
     void aFileWhoseTunesEndPastTheReachIsRefusedWhereTheDisplacementWasAskedFor()
             throws IOException {
-        // A tick of that core reads its row through a signed word
-        // displacement from the instruction that reads it, so the tool
-        // reads the file's last bound tune against the core's first byte
-        // (BINARIES.md 5.5): the tool reports a file whose tunes end
-        // further off, where init would report -1 on the machine. The tunes
-        // of a set are a few hundred bytes each, so the core is padded to
-        // the reach rather than the file filled with subtunes.
+        // A tick of this core reads its row with a displacement of a signed
+        // word from the instruction. The tool must therefore compare the end
+        // of the last bound tune with the start of the core (BINARIES.md
+        // 5.5), and report an error if it is out of reach. Otherwise only
+        // init would return -1 on the ST. The tunes of the set are only a few
+        // hundred bytes each, so the test makes the core larger instead of
+        // adding many subtunes.
         List<byte[]> files = List.of(tune("turrican"));
         byte[] core = Arrays.copyOf(Binaries.core(false, false, true), Sndh.PCREL_REACH);
         Sndh.Options options = new Sndh.Options("Far", null, null, false, false,
@@ -1404,18 +1406,17 @@ final class BinariesTest {
                 () -> Sndh.of(core, files, options));
         assertTrue(said(wrong).contains("past the core's first byte")
                 && said(wrong).contains(String.valueOf(Sndh.PCREL_REACH)), said(wrong));
-        // the same tunes on the core as it is, whose tunes end within
-        // the reach
+        // the same tunes on the core as it is, whose tunes end within the
+        // reach
         assertTrue(Sndh.of(files, options).length > 0,
                 "the core as assembled packs the tunes that end within its reach");
     }
 
     @Test
     void aFileWhoseTunesEndPastTheReachStandsOnTheCoreThatReadsAnAddress() throws IOException {
-        // A source of 30,000 rows puts the file's one bound tune past the
-        // reach by itself, so the core chosen for it reads a row through
-        // an absolute address (Sndh.Ticks), and -pcrel reports such a file
-        // rather than putting that core under it.
+        // With a source of 30,000 rows, a single bound tune is out of reach.
+        // The tool must then select the core with absolute addresses
+        // (Sndh.Ticks), and report an error with -pcrel.
         List<byte[]> files = List.of(longSource(30000));
         byte[] sndh = Sndh.of(files, new Sndh.Options("Long", null, null, false, false));
         int flags = Tune.getWord(sndh, Sndh.even(tags(sndh).end()) + Sndh.CORE_FLAGS_AT);
@@ -1429,11 +1430,11 @@ final class BinariesTest {
                 && said(wrong).contains(String.valueOf(Sndh.PCREL_REACH)), said(wrong));
     }
 
-    /** A tune file of one source of that many rows, on `setR8`, so that
-     *  its bound tune runs past {@link Sndh#PCREL_REACH} by itself. */
+    /** A tune file with one source of {@code rows} rows on `setR8`, whose
+     *  bound tune alone can be larger than {@link Sndh#PCREL_REACH}. */
     private static byte[] longSource(int rows) {
         byte[][] c = new byte[Columns.C][8];
-        c[7][0] = (byte) (0x80 | 0x3E);                  // voice A's tone alone
+        c[7][0] = (byte) (0x80 | 0x3E);                  // the tone of voice A
         c[0][0] = 0x40;
         c[1][0] = (byte) (0x80 | 1);
         int e0 = Columns.EFFECT;
@@ -1452,12 +1453,12 @@ final class BinariesTest {
     }
 
     /**
-     * The same source through the first volume transformation of {@link
-     * BuiltTunes#fade}, encoded as version 10.
+     * The same source through the first volume table of
+     * {@link BuiltTunes#fade}, as version 10.
      */
     static byte[] longMapped(int rows) {
         byte[][] c = new byte[Columns.MAPPED][8];
-        c[7][0] = (byte) (0x80 | 0x3E);                  // voice A's tone alone
+        c[7][0] = (byte) (0x80 | 0x3E);                  // the tone of voice A
         c[0][0] = 0x40;
         c[1][0] = (byte) (0x80 | 1);
         int e0 = Columns.EFFECT;
@@ -1552,8 +1553,9 @@ final class BinariesTest {
         }
     }
 
-    /** The frame timer of a set that claims Timer C is Timer D: at 50 Hz
-     *  beside the VBL of a colour display, and at another rate alone. */
+    /** If a set claims Timer C, the program uses Timer D for its frames: at
+     *  50 Hz only if the display is not 50 Hz colour, which has the VBL, and
+     *  at another rate always. */
     @Test
     void theFrameTimerIsOneTheSetLeavesFree() throws IOException {
         Map<String, Character> timers = Map.of("y", 'C', "aby", 'C', "abdy", 'C', "cy", 'D',
@@ -1577,20 +1579,20 @@ final class BinariesTest {
         }
     }
 
-    /** The kit's tune of four timers at a rate, in an SNDH file. */
+    /** The tune of the kit with four timers, at this rate, in an SNDH file. */
     private static byte[] four(int rate) throws IOException {
         return four(rate, false);
     }
 
-    /** The same, {@code monitor} on the core with the raster monitor. */
+    /** The same, with {@code monitor} for the core with the raster monitor. */
     private static byte[] four(int rate, boolean monitor) throws IOException {
         byte[] file = tune("four-timers").clone();
         Tune.putWord(file, Tune.FRAME_RATE_AT, rate);
         return Sndh.of(List.of(file), new Sndh.Options("Four", null, null, monitor, false));
     }
 
-    /** An SNDH file of {@link #four} with the FLAG letters named, its clock
-     *  tag !V where they claim Timer C and TC otherwise, as the writer sets
+    /** The SNDH file of {@link #four} with these letters in FLAG. Its clock
+     *  tag is !V if they include Timer C and TC otherwise, as the writer does
      *  it. */
     private static byte[] flagged(byte[] sndh, String letters) {
         int at = Prg.find(sndh, "~abcdy", 0, sndh.length) + 1;
@@ -1645,8 +1647,8 @@ final class BinariesTest {
         assertTrue(said(wrong).contains("no HDNS"), said(wrong));
     }
 
-    /** The banner of both stubs has the version the release is recorded
-     *  under, the first of pom.xml (tools.md 20.3). */
+    /** The banner of both stubs must have the version of the release, which
+     *  is the first version in pom.xml (tools.md 20.3). */
     @Test
     void theBannerHasTheVersionOfThePom() throws IOException {
         Matcher version = Pattern.compile("<version>([^<]+)</version>")
@@ -1663,7 +1665,7 @@ final class BinariesTest {
                 "BINARIES.md 4.6 has another version than pom.xml, " + version.group(1));
     }
 
-    /** The row {@code it plays from} of the program's report (tools.md
+    /** The row {@code it plays from} in the report of a program (tools.md
      *  13.3), as {@code ymxr-prg} prints it. */
     private static String plays(byte[] sndh, byte[] prg, Sndh.Asked asked) {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
@@ -1674,10 +1676,10 @@ final class BinariesTest {
     }
 
     /**
-     * {@code -pal} on a file that leaves the stub Timer C (BINARIES.md
-     * 4.3): bit 2 of the flags word set, every other byte of the program
-     * as without it, and the report's row of the two clocks the display
-     * selects between.
+     * {@code -pal} with a file that leaves Timer C to the stub (BINARIES.md
+     * 4.3): bit 2 of the flags must be set, all other bytes must be the same
+     * as without it, and the report must have the two clocks, of which the
+     * display selects one.
      */
     @Test
     void theClockLeftToTheDisplaySetsBitTwo() throws IOException {
@@ -1696,8 +1698,8 @@ final class BinariesTest {
         assertArrayEquals(plain, pal, "the flags word alone differs");
     }
 
-    /** {@code -pal} on a file whose clock tag is !V and whose set leaves
-     *  Timer C free: the caller's clock is over the tag's, so bit 2 is set
+    /** {@code -pal} with a file whose clock tag is !V and whose set does not
+     *  use Timer C. The flag has priority over the tag, so bit 2 must be set
      *  and bit 1 clear. */
     @Test
     void theClockLeftToTheDisplayIsOverTheClockTag() throws IOException {
@@ -1712,9 +1714,9 @@ final class BinariesTest {
         assertEquals(Prg.FLAG_PAL, Tune.getWord(pal, Prg.HEADER + Prg.STUB_FLAGS_AT));
     }
 
-    /** The program of a -raster core plays from the clock of the plain
-     *  core's program, at 50 Hz and at another rate, with Timer C claimed
-     *  and with it free. */
+    /** A program with the core of -raster must use the same clock as with the
+     *  plain core, at 50 Hz and at another rate, and with and without a claim
+     *  of Timer C. */
     @Test
     void theRasterCorePlaysFromThePlainCoresClock() throws IOException {
         for (int rate : new int[] {50, 60}) {
@@ -1730,9 +1732,9 @@ final class BinariesTest {
                 Prg.HEADER + Prg.STUB_FLAGS_AT), "60 Hz from Timer D, Timer C claimed");
     }
 
-    /** {@code -pal} on a set with a subtune at another rate than 50 Hz, a
-     *  single tune or a set of one rate or of two: the stub's VBL is a
-     *  50 Hz clock. */
+    /** {@code -pal} is an error if a subtune has another rate than 50 Hz, for
+     *  a single tune and for a set with one or two rates. The VBL is only
+     *  used as a clock of 50 Hz. */
     @Test
     void theClockLeftToTheDisplayRequiresFiftyHertz() throws IOException {
         byte[] fifty = tune("chambers");

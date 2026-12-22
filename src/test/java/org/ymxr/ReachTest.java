@@ -19,34 +19,35 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * The reach of a displacement of a word. rmac truncates a PC-relative
- * operand whose label is more than 32,767 bytes away while the assembly
- * succeeds, so each core past 32 KB is assembled with a listing here, and
- * each operand of the form {@code label(pc)} and each word branch to a
- * label is measured against the label's address in the listing's symbol
- * table.
+ * Tests that every displacement of a word can reach its label. If a label is
+ * more than 32,767 bytes away from a PC-relative operand, rmac cuts off the
+ * value without an error. The test therefore assembles each core of more than
+ * 32 KB with a listing. It calculates the distance for each operand
+ * {@code label(pc)} and each word branch, with the addresses in the symbol
+ * table of the listing.
  */
 class ReachTest {
 
     private static final Path RMAC = Path.of("rmac");
 
-    /** The most bytes a displacement of a word reaches either way. */
+    /** The longest distance of a displacement of a word, in both directions. */
     private static final int REACH = 32767;
 
-    /** A listing line of code: its address, its bytes, its source. */
+    /** A line of the listing with code: its address, its bytes and its
+     *  source. */
     private static final Pattern LINE = Pattern.compile(
             "^\\s*(?:\\d+\\s+)?([0-9A-F]{8})\\s+[0-9A-Fx]+\\s+[@-]?\\s*(.*)$");
 
-    /** A symbol table entry: the name, its value in 16 hex digits, a type.
-     *  A name after a dot is a local label: the table has one entry for
-     *  each place that uses the name, in any order, so the name alone has
-     *  no single value. */
+    /** An entry of the symbol table: the name, the value in 16 hex digits,
+     *  and a type. A name after a dot is a local label. Such a name can occur
+     *  several times in the table, in any order, so its value is not known.
+     */
     private static final Pattern SYMBOL = Pattern.compile(
             "(?<![.\\w])([A-Za-z_]\\w*) ([0-9A-F]{16})\\s+[a-z]");
 
-    /** A PC-relative operand of a label, an offset of digits beside it. A
-     *  local label is left out: it is between the same two labels as the
-     *  operand. */
+    /** A PC-relative operand with a label, which can have an offset in
+     *  digits. Local labels are left out, because they are between the same
+     *  two labels as the operand. */
     private static final Pattern PCREL = Pattern.compile(
             "(?<![.\\w])([A-Za-z_]\\w*)(?:[+-]\\d+)?\\(pc");
 
@@ -104,22 +105,23 @@ class ReachTest {
         assertEquals(List.of(), past, "a displacement past " + REACH + " bytes");
     }
 
-    /** An offset of a label from the ring's base, a word of a buffered
-     *  core: a displacement from {@code a4} or the operand of a
-     *  {@code jsr d16(a4)} of a frame's code (68k/player/emits.S). */
+    /** The distance of a label from the base of the ring, a word in a
+     *  buffered core. It is a displacement from {@code a4}, or the operand of
+     *  a {@code jsr d16(a4)} in the code of a frame (68k/player/emits.S). */
     private static final Pattern FROM_BASE = Pattern.compile("([A-Za-z_]\\w*)-ymxr_bbase\\b");
 
-    /** An entry of the sites init writes the ring's addresses into: the
-     *  offset of an immediate from the core's base, a signed word. */
+    /** An entry in the list of the places in which init writes the addresses
+     *  of the ring. It is the offset of an immediate value from the base of
+     *  the core, as a signed word. */
     private static final Pattern SITE = Pattern.compile("([A-Za-z_]\\w*)\\+2-ymxr_base\\b");
 
     /**
-     * Each offset of a buffered core past 32 KB from the ring's base,
-     * 32,768 bytes past the core's base, is a signed word, and so is each
-     * offset of a site init writes from the core's base. rmac masks the
-     * operand of a {@code jsr d16(a4)} to a word, so a label past the
-     * reach assembles; the expansions in the listing are measured against
-     * its symbol table.
+     * In a buffered core of more than 32 KB, the base of the ring is 32,768
+     * bytes after that of the core. Each distance from it must fit in a
+     * signed word, and so must each distance from the base of the core to a
+     * place in which init writes. rmac cuts off the operand of a
+     * {@code jsr d16(a4)} without an error, so the test calculates the
+     * distances from the macros in the listing and its symbol table.
      */
     @Test
     void everyOffsetFromTheRingsBaseIsAWord() throws IOException {
@@ -175,7 +177,7 @@ class ReachTest {
         assertEquals(List.of(), past, "an offset from the ring's base past a word");
     }
 
-    /** The listing of a core, assembled as the build assembles it. */
+    /** The listing of a core, assembled as in the build. */
     private static String listing(Binaries.Binary binary) throws IOException {
         Path work = Files.createTempDirectory("ymxrreach");
         try {

@@ -14,11 +14,12 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// Tunes of version 13 whose starts and changes leave values to the timer
-// (YMXS, SPEC.md 1.7). Each converts to a tune file whose player keeps, at
-// every start of the first pass and of the loop, the target, the select,
-// the count and the mapping YMXS keeps there, or is an error of the writer
-// where the columns have no room for them (doc/ymxs.md).
+// These tests are about tunes of version 13 in which a start or a change
+// leaves out some values, so that those of the timer stay in use (YMXS,
+// SPEC.md 1.7). At every start, in the first pass and in the loop, the player
+// of the converted tune file must have the same target, select, count and
+// mapping as YMXS. If the columns cannot express this, the writer must report
+// an error (doc/ymxs.md).
 
 var (
 	by4  = prescaler(4)
@@ -34,7 +35,7 @@ var (
 		Entries: []int{0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 4, 4, 4, 5}}
 )
 
-// prescaler is the prescaler that divides by by.
+// prescaler returns the prescaler with divisor by.
 func prescaler(by int) ymxs.Prescaler {
 	out, err := ymxs.PrescalerBy(by)
 	if err != nil {
@@ -43,9 +44,9 @@ func prescaler(by int) ymxs.Prescaler {
 	return out
 }
 
-// listing is a tune of the sources, the transformations and the rows at
-// 50 Hz, repeating to repeat, and playing once where repeat is the row
-// count.
+// listing returns a tune with these sources, transformations and rows at 50
+// Hz, which repeats to repeat. If repeat is the number of rows, it plays
+// once.
 func listing(sources []ymxs.Source, transformations []ymxs.Transformation,
 	rows []ymxs.Row, repeat int) ymxs.Tune {
 	table := ymxs.Once(rows)
@@ -56,37 +57,37 @@ func listing(sources []ymxs.Source, transformations []ymxs.Transformation,
 		Transformations: transformations, Table: table}
 }
 
-// keptOf is a tune of the rows over twelve and ten, through half and third.
+// keptOf returns a tune with these rows, the sources twelve and ten, and the
+// transformations half and third.
 func keptOf(rows []ymxs.Row, repeat int) ymxs.Tune {
 	return listing([]ymxs.Source{twelve, ten}, []ymxs.Transformation{half, third}, rows,
 		repeat)
 }
 
-// alone is a row of one operation on the timer.
+// alone returns a row with one operation on the timer.
 func alone(timer ymxs.Timer, operation ymxs.Operation) ymxs.Row {
 	return ymxs.Row{Operations: map[ymxs.Timer]ymxs.Operation{timer: operation}}
 }
 
-// strike is a start of source number source on setR8 at the rate, both
-// resets set.
+// strike returns a start of this source on setR8 with this rate and both
+// resets.
 func strike(source int, prescaler ymxs.Prescaler, count int) ymxs.Start {
 	return ymxs.Starting(source, ymxs.Setting(ymxs.R8), prescaler, count, true, true, false,
 		nil, ymxs.Whole(twelve))
 }
 
-// leaving is a start of source number source that leaves every value to
-// the timer, both resets clear: a change of no field, under the whole
-// table.
+// leaving returns a start of this source that leaves out every value, without
+// resets, which uses all rows of the source.
 func leaving(source int) ymxs.Start {
 	return ymxs.Start{Source: source}
 }
 
-// bend is a change of the count alone.
+// bend returns a change of only the count.
 func bend(count int) ymxs.Change {
 	return ymxs.Change{Count: &count}
 }
 
-// madeOf is the tune as columns.
+// madeOf returns the columns of the tune.
 func madeOf(t *testing.T, tune ymxs.Tune) schema.Made {
 	t.Helper()
 	out, err := schema.Of(tune)
@@ -96,7 +97,7 @@ func madeOf(t *testing.T, tune ymxs.Tune) schema.Made {
 	return out
 }
 
-// lineOf is the line the writer reports for the tune.
+// lineOf returns the message that the writer reports for the tune.
 func lineOf(t *testing.T, tune ymxs.Tune) string {
 	t.Helper()
 	_, err := schema.Of(tune)
@@ -106,19 +107,18 @@ func lineOf(t *testing.T, tune ymxs.Tune) string {
 	return err.Error()
 }
 
-// cell is the column of effect 0, Timer A, at offset at from its target
-// column, at row: 0 target, 1 source, 2 control, 3 count.
+// cell returns the value of a column of effect 0, on Timer A, in this row:
+// with at 0 the target, 1 the source, 2 the control and 3 the count.
 func cell(column [][]byte, at, row int) byte {
 	return column[ymxr.Effect+at][row]
 }
 
-// selectOf is the select of the control column that divides by the
-// prescaler's divisor.
+// selectOf returns the select in the control column for this prescaler.
 func selectOf(prescaler ymxs.Prescaler) byte {
 	return byte(slices.Index(ymxr.Prescaler[:], ymxs.Divides(prescaler)))
 }
 
-// converted is the file of the tune as a converter writes it: padded to
+// converted returns the tune file as a converter writes it, with padding for
 // the unit and packed.
 func converted(t *testing.T, tune ymxs.Tune) []byte {
 	t.Helper()
@@ -135,11 +135,11 @@ func converted(t *testing.T, tune ymxs.Tune) []byte {
 	return out.File
 }
 
-// playsAsKept plays the tune file of the tune through its first pass and
-// its loop, and verifies that at each start the player's kept target,
-// select, count and mapping are the values YMXS keeps after its row in that
-// pass (SPEC.md 1.8.3; YMXS, SPEC.md 1.7), and that a start without a cut
-// runs under the whole table.
+// playsAsKept plays the tune file of the tune through its first pass and its
+// loop. At each start, the kept target, select, count and mapping of the
+// player must be the values that YMXS has after that row in the same pass
+// (SPEC.md 1.8.3; YMXS, SPEC.md 1.7). A start without a cut must use all
+// rows.
 func playsAsKept(t *testing.T, tune ymxs.Tune) {
 	t.Helper()
 	if faults := check.Multi(ymxs.NewMulti(tune)); len(faults) > 0 {
@@ -219,7 +219,7 @@ func playsAsKept(t *testing.T, tune ymxs.Tune) {
 	}
 }
 
-// effectOf is the effect the timer runs.
+// effectOf returns the effect that uses the timer.
 func effectOf(timer ymxs.Timer) int {
 	for i := 0; i < 4; i++ {
 		if schema.Timer(i) == timer {
@@ -229,8 +229,7 @@ func effectOf(timer ymxs.Timer) int {
 	panic(fmt.Sprintf("no effect runs on Timer %s", timer))
 }
 
-// expectByte fails where the byte read differs from the byte the rules
-// write.
+// expectByte fails if the byte is not the one that the rules require.
 func expectByte(t *testing.T, what string, got, want byte) {
 	t.Helper()
 	if got != want {
@@ -238,10 +237,10 @@ func expectByte(t *testing.T, what string, got, want byte) {
 	}
 }
 
-// A start that leaves its target, its prescaler and its count runs on the
-// target and at the rate the timer keeps: on a timer counting at that rate
-// the row sets the source column alone, and on a stopped timer it sets the
-// control and the count columns to the kept rate.
+// A start without target, prescaler and count uses those of the timer. If the
+// timer runs at that rate, the row only sets the source column. If it is
+// stopped, the row also sets the control and count columns, with the kept
+// rate.
 func TestAStartThatLeavesItsTargetAndItsRateRunsOnTheValuesTheTimerKeeps(t *testing.T) {
 	toNine := ymxs.Starting(1, ymxs.Setting(ymxs.R9), by4, 100, false, false, false, nil,
 		ymxs.Whole(twelve))
@@ -268,9 +267,9 @@ func TestAStartThatLeavesItsTargetAndItsRateRunsOnTheValuesTheTimerKeeps(t *test
 }
 
 // A change of the prescaler, the count, the mapping and the cut in one row
-// sets the control, the count, the mapping and the cut columns with the
-// source column unset, and a later start that leaves them runs at the rate
-// and through the mapping, under the whole table.
+// sets their four columns, and leaves the source column unset. A later start
+// without these fields uses the kept rate and mapping, but all rows of its
+// source.
 func TestAChangeOfTheRateTheMappingAndTheCutInOneRowSetsTheirColumns(t *testing.T) {
 	count := 90
 	change := ymxs.Change{Prescaler: &by10, Count: &count,
@@ -297,10 +296,10 @@ func TestAChangeOfTheRateTheMappingAndTheCutInOneRowSetsTheirColumns(t *testing.
 	expectByte(t, "the start's cut column, the whole table", column[cut][2], 0x80)
 }
 
-// A part of a register of the target other than its last, which a start
-// keeps from a change before it, is an error, since a mapping column maps
-// the last value alone (SPEC.md 1.10.1); a part of a register outside the
-// target leaves the effect's mapping as it is.
+// A mapping for a register of the target before the last one must be an error
+// if a start keeps it from an earlier change, because a mapping column only
+// maps the last value (SPEC.md 1.10.1). A mapping for a register that the
+// target does not have must not change the mapping of the effect.
 func TestAPartOfAnotherRegisterThanTheLastIsAnError(t *testing.T) {
 	outside := []ymxs.Row{
 		alone(ymxs.TimerA, strike(1, by4, 100)),
@@ -327,19 +326,19 @@ func TestAPartOfAnotherRegisterThanTheLastIsAnError(t *testing.T) {
 	}
 }
 
-// later is a deferred start of source number source on setR8 at the rate,
-// both resets set.
+// later returns a deferred start of this source on setR8 with this rate and
+// both resets.
 func later(source int, prescaler ymxs.Prescaler, count int) ymxs.Start {
 	return ymxs.Starting(source, ymxs.Setting(ymxs.R8), prescaler, count, true, true, true,
 		nil, ymxs.Whole(twelve))
 }
 
-// retuned is a change of the prescaler and the count.
+// retuned returns a change of the prescaler and the count.
 func retuned(prescaler ymxs.Prescaler, count int) ymxs.Change {
 	return ymxs.Change{Prescaler: &prescaler, Count: &count}
 }
 
-// onA is the rows of the operations, all on Timer A.
+// onA returns a row for each operation, all on Timer A.
 func onA(operations ...ymxs.Operation) []ymxs.Row {
 	var out []ymxs.Row
 	for _, one := range operations {
@@ -348,8 +347,7 @@ func onA(operations ...ymxs.Operation) []ymxs.Row {
 	return out
 }
 
-// expectRates verifies the control and the count column of Timer A in each
-// row.
+// expectRates checks the control and count columns of Timer A in each row.
 func expectRates(t *testing.T, what string, rows []ymxs.Row, want [][2]byte) {
 	t.Helper()
 	column := madeOf(t, keptOf(rows, len(rows))).Columns.Column
@@ -361,10 +359,11 @@ func expectRates(t *testing.T, what string, rows []ymxs.Row, want [][2]byte) {
 	}
 }
 
-// A change while a start can be pending sets the running timer, and the
-// tick of the switch then sets the rate of the start (SPEC.md 4.8), so a
-// change to the same rate after it is written again, the field that equals
-// the start's left out. A start at its frame ends that.
+// A change while a deferred start may still be waiting sets the running
+// timer, and the tick of the switch then sets the rate of the start (SPEC.md
+// 4.8). A second change to the same rate must therefore be written again,
+// except for a field that is equal to that of the start. After a normal start
+// this is not needed any more.
 func TestAChangeToTheRateOfAChangeBeforeTheSwitchIsWritten(t *testing.T) {
 	four, ten := selectOf(by4), selectOf(by10)
 	expectRates(t, "the count", onA(strike(1, by4, 100), later(2, by4, 200),
@@ -377,10 +376,11 @@ func TestAChangeToTheRateOfAChangeBeforeTheSwitchIsWritten(t *testing.T) {
 			{0x80 | ten, 0}, {0, 0}})
 }
 
-// A change that leaves its prescaler and sets the timer's reset after a
-// change of another prescaler than the pending start's is an error: the
-// select depends on the tick of the switch. After a deferred start on a
-// stopped timer, which starts at its frame, it is the start's.
+// A change without prescaler but with a reset of the timer must be an error
+// if an earlier change had another prescaler than the waiting start, because
+// the select then depends on the time of the switch. A deferred start on a
+// stopped timer starts in its frame, so after it the select is that of the
+// start.
 func TestAResetAtAPrescalerTheSwitchCanSetIsAnError(t *testing.T) {
 	reset := bend(50)
 	reset.TimerReset = true
@@ -395,11 +395,11 @@ func TestAResetAtAPrescalerTheSwitchCanSetIsAnError(t *testing.T) {
 			{0xC0 | selectOf(by4), 50}})
 }
 
-// A change on an idle timer sets the values YMXS keeps and leaves the timer
-// idle, so the row leaves the rate columns unset, since a select written
-// there starts the timer (SPEC.md 4.3 step 5); the start after it writes
-// the rate it keeps. The change's mapping column sets the kept mapping for
-// that start (1.10.2).
+// A change on a stopped timer sets the values that YMXS keeps, but does not
+// start the timer. The row must therefore leave the columns of the rate
+// unset, because writing a select would start it (SPEC.md 4.3 step 5). The
+// next start writes the kept rate. The change does write its mapping column,
+// which sets the kept mapping for that start (1.10.2).
 func TestAChangeOnAnIdleTimerKeepsItsValuesForTheStartAfterIt(t *testing.T) {
 	seventy, fifty := 70, 50
 	rows := []ymxs.Row{
@@ -426,8 +426,8 @@ func TestAChangeOnAnIdleTimerKeepsItsValuesForTheStartAfterIt(t *testing.T) {
 		0)
 }
 
-// A start without a cut runs under the whole table of its source, so it
-// writes cut 0 where the kept cut is another (SPEC.md 1.11.2).
+// A start without a cut uses all rows of its source, so it writes cut 0 if
+// the kept cut is another one (SPEC.md 1.11.2).
 func TestAStartWithoutACutAfterACutRunsUnderTheWholeTable(t *testing.T) {
 	wave := ymxs.RepeatingSource("wave", []int{0, 2, 4, 6, 8, 10, 12, 14}, 0)
 	cut := ymxs.Starting(1, ymxs.Setting(ymxs.R8), by4, 100, true, true, false, nil,
@@ -445,8 +445,8 @@ func TestAStartWithoutACutAfterACutRunsUnderTheWholeTable(t *testing.T) {
 	}
 }
 
-// A source no row starts and a transformation no part selects are left
-// out: the tune file is the file of the tune without them.
+// A source without a start and a transformation that is not used must be left
+// out: the tune file is the same as without them.
 func TestAnUnstartedSourceAndAnUnusedTransformationAreLeftOut(t *testing.T) {
 	through := ymxs.Starting(2, ymxs.Setting(ymxs.R8), by4, 100, true, true, false,
 		map[ymxs.Register]int{ymxs.R8: 2}, ymxs.Whole(ten))
@@ -466,9 +466,8 @@ func TestAnUnstartedSourceAndAnUnusedTransformationAreLeftOut(t *testing.T) {
 	expect(t, "the file of the tune without them", converted(t, listed), converted(t, used))
 }
 
-// A voice keeps its sync length until a row sets another (YMXS, SPEC.md
-// 1.6), and every row's sync length column has the length the voice keeps
-// there.
+// A voice keeps its sync length until a row sets another (YMXS, SPEC.md 1.6),
+// and the sync length column of every row must have the current one.
 func TestAVoiceKeepsItsSyncLengthOverTheRows(t *testing.T) {
 	rows := []ymxs.Row{
 		{Registers: map[ymxs.Register]int{ymxs.R0: 30},
@@ -484,10 +483,10 @@ func TestAVoiceKeepsItsSyncLengthOverTheRows(t *testing.T) {
 		[]byte{0, 0, 1, 1})
 }
 
-// A sync length a voice keeps at a row that differs between the first pass
-// and the loop is an error where the voice syncs, since a row has one sync
-// length column a voice, and is written as the first pass has it where the
-// voice does not sync.
+// The sync length of a voice in a row can be different in the first pass and
+// in the loop, while the row has only one column for it. This must be an
+// error if the row syncs the voice. Otherwise the writer uses the length of
+// the first pass.
 func TestASyncLengthThatDiffersInTheLoopIsAnErrorWhereTheVoiceSyncs(t *testing.T) {
 	rows := []ymxs.Row{
 		{SyncSteps: map[ymxs.Voice]int{ymxs.VoiceA: 3, ymxs.VoiceB: 3}},
@@ -506,8 +505,9 @@ func TestASyncLengthThatDiffersInTheLoopIsAnErrorWhereTheVoiceSyncs(t *testing.T
 		columns.Column[ymxr.LengthColumnOf(columns.Effects, 1)], []byte{2, 2, 1})
 }
 
-// Targets 28 to 30, a voice through a sync, have no routine in the player:
-// a start on one, set or kept, is an error of the writer.
+// The player does not have a routine for targets 28 to 30, a voice with a
+// sync. A start on one of them must be an error, both if the start sets it
+// and if it is the kept one.
 func TestATargetOfTwentyEightToThirtyIsAnError(t *testing.T) {
 	chord := ymxs.Source{Name: "chord", Table: ymxs.Repeating([][]int{{51, 3, 12}}, 0)}
 	voice := ymxs.Starting(1, ymxs.SetVoice{Voice: ymxs.VoiceB, Sync: true}, by4, 100, true,
@@ -525,9 +525,9 @@ func TestATargetOfTwentyEightToThirtyIsAnError(t *testing.T) {
 	}
 }
 
-// A start that leaves its count, where the count the timer keeps is the
-// first start's in the first pass and a bend's in the loop: the row leaves
-// the count column unset, and the player keeps the count YMXS keeps in each
+// A start without a count, where the kept count is that of the first start in
+// the first pass, and that of a later change in the loop. The row leaves the
+// count column unset, and the player must have the count of YMXS in each
 // pass.
 func TestACountThatDiffersInTheLoopIsTheOneThePlayerKeeps(t *testing.T) {
 	tune := keptOf([]ymxs.Row{
@@ -542,9 +542,9 @@ func TestACountThatDiffersInTheLoopIsTheOneThePlayerKeeps(t *testing.T) {
 	expectByte(t, "row 2's count column", cell(column, 3, 2), 0)
 }
 
-// A start that leaves its transformation, where the part the timer keeps
-// is the first start's in the first pass and a change's in the loop: the
-// row leaves the mapping column unset.
+// A start without a mapping, where the kept mapping is that of the first
+// start in the first pass, and that of a change in the loop. The row must
+// leave the mapping column unset.
 func TestAMappingThatDiffersInTheLoopIsTheOneThePlayerKeeps(t *testing.T) {
 	through := ymxs.Starting(1, ymxs.Setting(ymxs.R8), by4, 100, true, true, false,
 		map[ymxs.Register]int{ymxs.R8: 1}, ymxs.Whole(twelve))
@@ -558,12 +558,13 @@ func TestAMappingThatDiffersInTheLoopIsTheOneThePlayerKeeps(t *testing.T) {
 		madeOf(t, tune).Columns.Column[ymxr.MappingColumn][1], 0)
 }
 
-// A start that leaves a value that differs between the first pass and the
-// loop is an error where the row sets the column, or where the player keeps
-// another value: the control column of a start on a stopped timer has one
-// select, so a prescaler of 4 in the first pass and of 10 in the loop is an
-// error; and a change of the count on an idle timer leaves the count column
-// unset, so the player keeps the count of the start before it.
+// A start that leaves out a value which is different in the first pass and in
+// the loop. This must be an error if the row has to set the column, or if the
+// player would have another value. In the first case, a start on a stopped
+// timer needs a select in its control column, but the kept prescaler is 4 in
+// the first pass and 10 in the loop. In the second, a change of the count on
+// a stopped timer does not write the count column, so the player still has
+// the count of the start before it.
 func TestAValueThatDiffersInTheLoopIsAnErrorWhereThePlayerKeepsAnother(t *testing.T) {
 	selects := []ymxs.Row{
 		alone(ymxs.TimerA, strike(1, by4, 100)),
@@ -590,8 +591,8 @@ func TestAValueThatDiffersInTheLoopIsAnErrorWhereThePlayerKeepsAnother(t *testin
 	}
 }
 
-// A start that sets every field converts as a start of version 12: the
-// file is the file of the tune of version 12 that reads as this tune.
+// A tune in which every start sets all fields must result in the same file as
+// the corresponding tune of version 12.
 func TestAStartThatSetsEveryFieldIsTheStartOfVersion12(t *testing.T) {
 	rows := []ymxs.Row{alone(ymxs.TimerA, strike(1, by4, 100)), alone(ymxs.TimerA, ymxs.Stop{})}
 	square := RepeatingSource("square 12", []int{12, 0}, 0)

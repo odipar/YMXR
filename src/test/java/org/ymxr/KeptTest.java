@@ -34,19 +34,20 @@ import org.ymxs.YMXS.Tune;
 import org.ymxs.YMXS.Voice;
 
 /**
- * Tunes of version 13 whose starts and changes leave values to the timer
- * (YMXS, SPEC.md 1.7). Each converts to a tune file whose player keeps, at
- * every start of the first pass and of the loop, the target, the select,
- * the count and the mapping YMXS keeps there, or is an error of the writer
- * where the columns have no room for them (doc/ymxs.md).
+ * Tests tunes of version 13 in which a start or a change leaves out some
+ * values, so that those of the timer stay in use (YMXS, SPEC.md 1.7). At
+ * every start, in the first pass and in the loop, the player of the converted
+ * tune file must have the same target, select, count and mapping as YMXS. If
+ * the columns cannot express this, the writer must report an error
+ * (doc/ymxs.md).
  */
 final class KeptTest {
 
     private static final Prescaler BY_4 = Chip.prescaler(4);
     private static final Prescaler BY_10 = Chip.prescaler(10);
 
-    /** A change of no field and no reset, the change of a start that
-     *  leaves every value to the timer and runs under the whole table. */
+    /** A change without any field or reset. A start with it leaves out every
+     *  value, and uses all rows of its source. */
     private static final Change LEAVES = new Change(Optional.empty(), OptionalInt.empty(),
             Map.of(), Optional.empty(), false, false);
 
@@ -71,15 +72,13 @@ final class KeptTest {
         return new Row(Map.of(), Map.of(timer, operation), Set.of(), Map.of(), Set.of(), Set.of());
     }
 
-    /** A start of source {@code source} on setR8 at the rate, both resets
-     *  set. */
+    /** A start of this source on setR8 with this rate and both resets. */
     private static Start struck(int source, Prescaler prescaler, int count) {
         return Tunes.starting(source, Tunes.setting(Register.R8), prescaler, count, true, true,
                 false, Map.of(), Tunes.whole(TWELVE));
     }
 
-    /** A start of source {@code source} that leaves every value to the
-     *  timer, both resets clear. */
+    /** A start of this source that leaves out every value, without resets. */
     private static Start leaving(int source) {
         return new Start(source, Optional.empty(), false, LEAVES);
     }
@@ -93,8 +92,8 @@ final class KeptTest {
         return Schema.of(tune).columns().column;
     }
 
-    /** The column of effect 0, Timer A, at offset {@code at} from its
-     *  target column: 0 target, 1 source, 2 control, 3 count. */
+    /** A column of effect 0, on Timer A: with {@code at} 0 the target, 1 the
+     *  source, 2 the control and 3 the count. */
     private static byte column(byte[][] column, int at, int row) {
         return column[Columns.EFFECT + at][row];
     }
@@ -110,10 +109,10 @@ final class KeptTest {
 
     /**
      * Plays the tune file of {@code tune} through its first pass and its
-     * loop, and verifies that at each start the player's kept target,
-     * select, count and mapping are the values YMXS keeps after its row in
-     * that pass (SPEC.md 1.8.3; YMXS, SPEC.md 1.7), and that a start without
-     * a cut runs under the whole table.
+     * loop. At each start, the kept target, select, count and mapping of the
+     * player must be the values that YMXS has after that row in the same pass
+     * (SPEC.md 1.8.3; YMXS, SPEC.md 1.7). A start without a cut must use all
+     * rows.
      */
     private static void playsAsKept(Tune tune) {
         assertEquals(List.of(), Check.of(Tunes.multi(tune)), "a structure YMXS plays");
@@ -180,10 +179,10 @@ final class KeptTest {
         throw new IllegalArgumentException("no effect runs on Timer " + timer);
     }
 
-    /** A start that leaves its target, its prescaler and its count runs on
-     *  the target and at the rate the timer keeps: on a timer counting at
-     *  that rate the row sets the source column alone, and on a stopped
-     *  timer it sets the control and the count columns to the kept rate. */
+    /** A start without target, prescaler and count uses those of the timer.
+     *  If the timer runs at that rate, the row only sets the source column.
+     *  If it is stopped, the row also sets the control and count columns,
+     *  with the kept rate. */
     @Test
     void aStartThatLeavesItsTargetAndItsRateRunsOnTheValuesTheTimerKeeps() {
         Start toNine = Tunes.starting(1, Tunes.setting(Register.R9), BY_4, 100, false, false,
@@ -210,9 +209,9 @@ final class KeptTest {
     }
 
     /** A change of the prescaler, the count, the mapping and the cut in one
-     *  row sets the control, the count, the mapping and the cut columns with
-     *  the source column unset, and a later start that leaves them runs at
-     *  the rate and through the mapping, under the whole table. */
+     *  row sets their four columns, and leaves the source column unset. A
+     *  later start without these fields uses the kept rate and mapping, but
+     *  all rows of its source. */
     @Test
     void aChangeOfTheRateTheMappingAndTheCutInOneRowSetsTheirColumns() {
         Change change = new Change(Optional.of(BY_10), OptionalInt.of(90),
@@ -238,10 +237,11 @@ final class KeptTest {
         assertEquals((byte) 0x80, column[cut][2], "the start runs under the whole table");
     }
 
-    /** A part of a register of the target other than its last, which a
-     *  start keeps from a change before it, is an error, since a mapping
-     *  column maps the last value alone (SPEC.md 1.10.1); a part of a
-     *  register outside the target leaves the effect's mapping as it is. */
+    /** A mapping for a register of the target before the last one must be an
+     *  error if a start keeps it from an earlier change, because a mapping
+     *  column only maps the last value (SPEC.md 1.10.1). A mapping for a
+     *  register that the target does not have must not change the mapping of
+     *  the effect. */
     @Test
     void aPartOfAnotherRegisterThanTheLastIsAnError() {
         Change other = new Change(Optional.empty(), OptionalInt.empty(),
@@ -267,7 +267,7 @@ final class KeptTest {
                 .getMessage());
     }
 
-    /** The control and the count column of Timer A in each row. */
+    /** The control and count columns of Timer A in each row. */
     private static List<List<Integer>> rates(List<Row> rows) {
         byte[][] column = columns(tune(rows, rows.size()));
         List<List<Integer>> out = new ArrayList<>();
@@ -277,8 +277,8 @@ final class KeptTest {
         return out;
     }
 
-    /** A deferred start of source {@code source} on setR8 at the rate, both
-     *  resets set. */
+    /** A deferred start of this source on setR8 with this rate and both
+     *  resets. */
     private static Start later(int source, Prescaler prescaler, int count) {
         return Tunes.starting(source, Tunes.setting(Register.R8), prescaler, count, true, true,
                 true, Map.of(), Tunes.whole(TWELVE));
@@ -289,10 +289,11 @@ final class KeptTest {
                 Optional.empty(), false, false);
     }
 
-    /** A change while a start can be pending sets the running timer, and
-     *  the tick of the switch then sets the rate of the start (SPEC.md 4.8),
-     *  so a change to the same rate after it is written again, the field
-     *  that equals the start's left out. A start at its frame ends that. */
+    /** A change while a deferred start may still be waiting sets the running
+     *  timer, and the tick of the switch then sets the rate of the start
+     *  (SPEC.md 4.8). A second change to the same rate must therefore be
+     *  written again, except for a field that is equal to that of the start.
+     *  After a normal start this is not needed any more. */
     @Test
     void aChangeToTheRateOfAChangeBeforeTheSwitchIsWritten() {
         int by4 = select(BY_4);
@@ -318,10 +319,11 @@ final class KeptTest {
                         row(Timer.A, rate(BY_10, 100)))), "the prescaler");
     }
 
-    /** A change that leaves its prescaler and sets the timer's reset after
-     *  a change of another prescaler than the pending start's is an error:
-     *  the select depends on the tick of the switch. After a deferred start
-     *  on a stopped timer, which starts at its frame, it is the start's. */
+    /** A change without prescaler but with a reset of the timer must be an
+     *  error if an earlier change had another prescaler than the waiting
+     *  start, because the select then depends on the time of the switch. A
+     *  deferred start on a stopped timer starts in its frame, so after it the
+     *  select is that of the start. */
     @Test
     void aResetAtAPrescalerTheSwitchCanSetIsAnError() {
         Change reset = new Change(Optional.empty(), OptionalInt.of(50), Map.of(),
@@ -343,11 +345,12 @@ final class KeptTest {
                         row(Timer.A, reset))), "a first start");
     }
 
-    /** A change on an idle timer sets the values YMXS keeps and leaves the
-     *  timer idle, so the row leaves the rate columns unset, since a select
-     *  written there starts the timer (SPEC.md 4.3 step 5); the start after
-     *  it writes the rate it keeps. The change's mapping column sets the
-     *  kept mapping for that start (1.10.2). */
+    /** A change on a stopped timer sets the values that YMXS keeps, but does
+     *  not start the timer. The row must therefore leave the columns of the
+     *  rate unset, because writing a select would start it (SPEC.md 4.3 step
+     *  5). The next start writes the kept rate. The change does write its
+     *  mapping column, which sets the kept mapping for that start (1.10.2).
+     */
     @Test
     void aChangeOnAnIdleTimerKeepsItsValuesForTheStartAfterIt() {
         Change change = new Change(Optional.of(BY_10), OptionalInt.of(50),
@@ -375,8 +378,8 @@ final class KeptTest {
         assertEquals(0, column[Columns.MAPPING][4], "row 4 keeps the mapping");
     }
 
-    /** A start without a cut runs under the whole table of its source, so
-     *  it writes cut 0 where the kept cut is another (SPEC.md 1.11.2). */
+    /** A start without a cut uses all rows of its source, so it writes cut 0
+     *  if the kept cut is another one (SPEC.md 1.11.2). */
     @Test
     void aStartWithoutACutAfterACutRunsUnderTheWholeTable() {
         Source wave = Tunes.repeating("wave", List.of(0, 2, 4, 6, 8, 10, 12, 14), 0);
@@ -396,8 +399,8 @@ final class KeptTest {
         assertEquals(List.of(new Cut(2, 5)), columns.cuts, "the cut index");
     }
 
-    /** A source no row starts and a transformation no part selects are left
-     *  out: the tune file is the file of the tune without them. */
+    /** A source without a start and a transformation that is not used must be
+     *  left out: the tune file is the same as without them. */
     @Test
     void anUnstartedSourceAndAnUnusedTransformationAreLeftOut() {
         Start through = Tunes.starting(2, Tunes.setting(Register.R8), BY_4, 100, true, true,
@@ -417,8 +420,8 @@ final class KeptTest {
     }
 
     /** A voice keeps its sync length until a row sets another (YMXS, SPEC.md
-     *  1.6), and every row's sync length column has the length the voice
-     *  keeps there. */
+     *  1.6), and the sync length column of every row must have the current
+     *  one. */
     @Test
     void aVoiceKeepsItsSyncLengthOverTheRows() {
         List<Row> rows = List.of(
@@ -435,10 +438,10 @@ final class KeptTest {
                 columns.column[Columns.length(columns.effects, 1)], "voice B");
     }
 
-    /** A sync length a voice keeps at a row that differs between the first
-     *  pass and the loop is an error where the voice syncs, since a row has
-     *  one sync length column a voice, and is written as the first pass has
-     *  it where the voice does not sync. */
+    /** The sync length of a voice in a row can be different in the first pass
+     *  and in the loop, while the row has only one column for it. This must
+     *  be an error if the row syncs the voice. Otherwise the writer uses the
+     *  length of the first pass. */
     @Test
     void aSyncLengthThatDiffersInTheLoopIsAnErrorWhereTheVoiceSyncs() {
         List<Row> rows = List.of(
@@ -459,8 +462,9 @@ final class KeptTest {
                 "voice B, which no row syncs");
     }
 
-    /** Targets 28 to 30, a voice through a sync, have no routine in the
-     *  player: a start on one, set or kept, is an error of the writer. */
+    /** The player does not have a routine for targets 28 to 30, a voice with
+     *  a sync. A start on one of them must be an error, both if the start
+     *  sets it and if it is the kept one. */
     @Test
     void aTargetOfTwentyEightToThirtyIsAnError() {
         Source chord = new Source("chord", Tunes.repeating(List.of(List.of(51, 3, 12)), 0));
@@ -479,10 +483,10 @@ final class KeptTest {
                         () -> Schema.of(tune(List.of(chord), List.of(), kept, 3))).getMessage());
     }
 
-    /** A start that leaves its count, where the count the timer keeps is
-     *  the first start's in the first pass and a bend's in the loop: the row
-     *  leaves the count column unset, and the player keeps the count YMXS
-     *  keeps in each pass. */
+    /** A start without a count, where the kept count is that of the first
+     *  start in the first pass, and that of a later change in the loop. The
+     *  row leaves the count column unset, and the player must have the count
+     *  of YMXS in each pass. */
     @Test
     void aCountThatDiffersInTheLoopIsTheOneThePlayerKeeps() {
         List<Row> rows = List.of(
@@ -497,9 +501,9 @@ final class KeptTest {
         assertEquals(0, column(column, 3, 2), "row 2 leaves the count column");
     }
 
-    /** A start that leaves its transformation, where the part the timer
-     *  keeps is the first start's in the first pass and a change's in the
-     *  loop: the row leaves the mapping column unset. */
+    /** A start without a mapping, where the kept mapping is that of the first
+     *  start in the first pass, and that of a change in the loop. The row
+     *  must leave the mapping column unset. */
     @Test
     void aMappingThatDiffersInTheLoopIsTheOneThePlayerKeeps() {
         Start through = Tunes.starting(1, Tunes.setting(Register.R8), BY_4, 100, true, true,
@@ -514,13 +518,14 @@ final class KeptTest {
         assertEquals(0, columns(tune)[Columns.MAPPING][1], "row 1 leaves the mapping column");
     }
 
-    /** A start that leaves a value that differs between the first pass and
-     *  the loop is an error where the row sets the column, or where the
-     *  player keeps another value: the control column of a start on a
-     *  stopped timer has one select, so a prescaler of 4 in the first pass
-     *  and of 10 in the loop is an error; and a change of the count on an
-     *  idle timer leaves the count column unset, so the player keeps the
-     *  count of the start before it. */
+    /** A start that leaves out a value which is different in the first pass
+     *  and in the loop. This must be an error if the row has to set the
+     *  column, or if the player would have another value. In the first case,
+     *  a start on a stopped timer needs a select in its control column, but
+     *  the kept prescaler is 4 in the first pass and 10 in the loop. In the
+     *  second, a change of the count on a stopped timer does not write the
+     *  count column, so the player still has the count of the start before
+     *  it. */
     @Test
     void aValueThatDiffersInTheLoopIsAnErrorWhereThePlayerKeepsAnother() {
         List<Row> select = List.of(
@@ -545,9 +550,8 @@ final class KeptTest {
                         () -> Schema.of(tune(count, 1))).getMessage());
     }
 
-    /** A start that sets every field converts as a start of version 12:
-     *  the file is the file of the tune of version 12 that reads as this
-     *  tune. */
+    /** A tune in which every start sets all fields must result in the same
+     *  file as the corresponding tune of version 12. */
     @Test
     void aStartThatSetsEveryFieldIsTheStartOfVersion12() {
         List<Row> rows = new ArrayList<>();

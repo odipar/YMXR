@@ -103,7 +103,7 @@ final class Check {
         for (int call = 0; call < calls && wrong.size() < MOST; call++) {
             int r = model.row();
             if (r == rows) {
-                break;                              // a tune that plays once ends <= break;
+                break;                              // a tune that plays once ends
             }
             model.step();
             int f = frames[r];

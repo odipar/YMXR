@@ -4,21 +4,21 @@ import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 
 /**
- * A YM6! dump written from register vectors, for the tunes built rather
- * than recorded. The two built dumps under {@code ym/test} were written by
- * the rig YMX had, and this writes the same bytes.
+ * Writes a YM6! dump from register vectors, for the tunes that are made by a
+ * program. The two dumps of this kind in {@code ym/test} came from the rig of
+ * YMX, and this writes the same bytes.
  */
 final class GenYm {
 
-    /** R13's value where a frame leaves the envelope running. */
+    /** The value of R13 in a frame that does not restart the envelope. */
     static final int NO_ENVELOPE_CHANGE = 0xFF;
 
     private GenYm() {
     }
 
-    /** A complete YM6! file, interleaved, at 50 Hz, repeating at frame 0:
-     *  {@code source[r][frame]} for R0 to R15, and the drums as 8-bit
-     *  samples, stored as a YM6 file stores them. */
+    /** A complete YM6! file, interleaved, at 50 Hz, which repeats to frame 0.
+     *  {@code source[r][frame]} has R0 to R15. The drums are samples of 8
+     *  bits, which are stored in the format of a YM6 file. */
     static byte[] ym6File(int frames, byte[][] source, byte[]... drums) {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         out.writeBytes("YM6!LeOnArD!".getBytes(StandardCharsets.US_ASCII));

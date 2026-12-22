@@ -11,8 +11,8 @@ import (
 	"github.com/odipar/ymxr/go/sndh"
 )
 
-// said is the lines bound_ reports for the tune file, from the heading
-// on.
+// said returns the lines that bound_ reports for the tune file, from the
+// header on.
 func said(t *testing.T, tune []byte) string {
 	t.Helper()
 	bound, err := sndh.Bound(tune)

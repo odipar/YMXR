@@ -17,8 +17,8 @@ import org.dtx.Packager;
 import org.junit.jupiter.api.Test;
 
 /**
- * The host player and the host tune (BINARIES.md 7): each field against
- * the bytes it locates, the parts of a host tune against those of the tune
+ * Tests the host player and the host tune (BINARIES.md 7): each field against
+ * the bytes at its offset, the parts of a host tune against those of the tune
  * file, and the errors. RigCallsTest plays them.
  */
 final class HostTest {
@@ -26,7 +26,7 @@ final class HostTest {
     private static final Path KIT = Path.of("doc/conformance/tunes");
     private static final int FRONT = 276;
 
-    /** The kit's tune files, but the one of another version. */
+    /** The tune files of the kit, without the one of another version. */
     private static List<byte[]> kit() throws IOException {
         List<byte[]> out = new ArrayList<>();
         try (Stream<Path> at = Files.list(KIT)) {
@@ -51,8 +51,8 @@ final class HostTest {
         return Arrays.copyOfRange(file, at, at + bytes);
     }
 
-    /** A host player is the front, the core, the page area, the room and
-     *  one reader, each where the front's field locates it. */
+    /** A host player has the front, the core, the page area, the room and one
+     *  reader, each at the offset in the front. */
     @Test
     void theFieldsOfAPlayerLocateItsParts() throws IOException {
         List<byte[]> tunes = kit();
@@ -96,10 +96,10 @@ final class HostTest {
                 "the player's bytes and those of the largest tune");
     }
 
-    /** A host tune's three parts are the bound tune without its images,
-     *  the packed table of the tune file and its transformation block, each
-     *  on a long, and its header has the reader's variant, unit and
-     *  period. */
+    /** A host tune has three parts: the bound tune without its images, the
+     *  packed table of the tune file, and its transformation block, each at a
+     *  multiple of 4. Its header has the variant, the unit and the period of
+     *  the reader. */
     @Test
     void aHostTuneHasThePartsOfItsTuneFile() throws IOException {
         int blocks = 0;
@@ -136,9 +136,8 @@ final class HostTest {
         assertTrue(blocks > 0, "no tune of the kit has a transformation");
     }
 
-    /** With ticks that read a row through an absolute address the room is
-     *  empty, and the default comes to them where the room is past the
-     *  reach. */
+    /** If the ticks use absolute addresses, the room is empty. The tool
+     *  selects them by default if the room is out of reach. */
     @Test
     void theRoomIsEmptyWhereTheTicksReachEveryAddress() throws IOException {
         Host.Player far = Host.player(kit(), options(Sndh.Ticks.ABSOLUTE, true, false));
@@ -159,13 +158,13 @@ final class HostTest {
         }
     }
 
-    /** The message of the error a player for {@code tunes} is. */
+    /** The message of the error for a player for {@code tunes}. */
     private static String wrong(List<byte[]> tunes, Sndh.Options options) {
         return String.valueOf(assertThrows(IllegalArgumentException.class,
                 () -> Host.player(tunes, options)).getMessage());
     }
 
-    /** One reader reads the tables of one variant and one unit. */
+    /** One reader can only read tables of one variant with one unit. */
     @Test
     void aSetOfTwoReadersIsAnError() throws IOException {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Synergy Credits.ym"));

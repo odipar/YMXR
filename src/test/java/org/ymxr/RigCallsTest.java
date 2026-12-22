@@ -24,42 +24,46 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 
 /**
- * Checks rig tool calls and capped emulation runs against SPEC.md 4 and 5.
- * The model compares frame writes, MFP programming, handler places and
- * tick writes. Short runs cover starts, retunes and stops; complete runs
- * also reach tune wraps and endings.
+ * Runs the emulation rig, and checks the calls that it makes to the tools.
+ * The rig compares the player with a model of SPEC.md 4 and 5: the writes in
+ * a frame, the settings of the MFP, the places of the handlers, and the
+ * writes in a tick. Short runs reach starts, retunes and stops, and complete
+ * runs also reach the end of a tune and its repeat.
  *
- * <p>Run each combination of source addressing, lean ticks, monitoring,
- * deferred starts and optional lookups. Conformance tunes add multi-column
- * targets, counted sources and mapped deferred starts absent from dumps.
- * Linked players play those tunes and the tunes the rig's generator draws.
- * A complete refill run on one source tune checks reader-image bounds
- * against performance.md.
+ * <p>The runs cover each combination of the addressing of the sources, lean
+ * ticks, the monitor, deferred starts and lookups. The tunes of the
+ * conformance kit add what a dump cannot have: targets of several registers,
+ * counted sources, and deferred starts with mappings. Linked players play
+ * these tunes and random ones. One complete run with -refill compares its
+ * figures with performance.md, which also shows an error in the bounds of the
+ * image.
  *
- * <p>Hatari modes require a TOS image and run separately. Missing local
- * tools skip these tests; bin/suite requires them.
+ * <p>The modes with Hatari need a TOS image, so they are not part of this.
+ * The tests are skipped if a program is missing, except in bin/suite, which
+ * needs them all.
  *
- * <p>A factory starts its rig runs together, at most {@link #parallel()}
- * at a time, and each of its tests waits for its run.
+ * <p>A factory starts all its runs, at most {@link #parallel()} at the same
+ * time, and each test waits for its run.
  */
 final class RigCallsTest {
 
     private static final Path RIG = Path.of("68k", "test", "emu", "test_ymxr.py");
 
-    /** The check of a host player and the tunes a host loads. */
+    /** The program that checks a host player with the tunes that a host
+     *  loads. */
     private static final Path LOADED = Path.of("68k", "test", "emu", "loaded_tunes.py");
 
-    /** The check of an SNDH file with the front of a set. */
+    /** The program that checks an SNDH file with the front of a set. */
     private static final Path FRONT = Path.of("68k", "test", "emu", "set_front.py");
 
-    /** The frames a tune is played for here. Enough to reach a start, a
-     *  retune and a stop on the two built tunes, and short enough that the
-     *  emulator keeps up with a build. */
+    /** The number of frames for each tune in the short runs. This is enough
+     *  for a start, a retune and a stop in the two tunes below, and short
+     *  enough to run in every build. */
     private static final String FRAMES = "-frames24";
 
-    /** The two tunes built for the shapes an effect runs: a drum
-     *  preempting a square on its voice, and a note struck again at the
-     *  rate already running. */
+    /** The two dumps that are made for effects: one with a drum on the voice
+     *  of a square, and one with a note that starts again at the current
+     *  rate. */
     private static final List<String> TUNES =
             List.of("ym/test/Digidrum preempt, built.ym",
                     "ym/test/Retrigger retune, built.ym");
@@ -86,17 +90,17 @@ final class RigCallsTest {
         }
     }
 
-    /** The flags in the rig that belong to another program: the
-     *  assembler's, the emulator's, and DTX's dtx-write, which the rig runs
-     *  to read a table back and to pack one again with a row set by hand,
-     *  at a unit, a ring and its copies. */
+    /** The flags in the rig for other programs: the assembler, the emulator,
+     *  and dtx-write of DTX. The rig uses dtx-write to read a table, and to
+     *  pack one again after it has changed a row, with a unit, a ring and
+     *  copies. */
     private static final List<String> ANOTHER_PROGRAMS =
             List.of("-m68000", "-fr", "-i", "-o", "-l", "-d", "-s", "-c", "-D",
                     "-text", "-k", "-m", "-copies");
 
-    /** The flags the rig reads itself, out of the usage it prints: a line
-     *  of that block opens with the rig's name and the flag. A flag the rig
-     *  documents for itself is no tool's. */
+    /** The flags of the rig itself, from its usage text, in which a line
+     *  starts with the name of the rig and the flag. These are not flags of a
+     *  tool. */
     private static List<String> itsOwn(String said) {
         List<String> out = new ArrayList<>();
         Matcher flag = Pattern.compile("test_ymxr\\.py (-[a-z]+)").matcher(said);
@@ -107,11 +111,12 @@ final class RigCallsTest {
     }
 
     /**
-     * Every flag the rig passes to a tool is one that tool reads.
+     * Every flag that the rig passes to a tool must be a flag of that tool.
+     * Otherwise, a flag that is removed from a tool only shows when the rig
+     * runs.
      *
-     * <p>A flag the rig builds with {@code "-r%d"} reaches the tool as
-     * {@code -r}, so the stems are compared. A tool that drops a flag the
-     * rig passes fails here, which is how a rig rots between runs.
+     * <p>The rig makes some flags with a value, such as {@code "-r%d"} for
+     * {@code -r}, so only the part before the value is compared.
      */
     @Test
     void everyFlagTheRigPassesIsOneTheToolReads() throws IOException {
@@ -141,15 +146,15 @@ final class RigCallsTest {
                 + ", which no tool reads");
     }
 
-    /** What the rig runs: python3 with unicorn, rmac, DTX's dtx-write and
-     *  the tools this repository builds. */
+    /** Skips the test if a program that the rig needs is missing: python3
+     *  with unicorn, rmac, dtx-write of DTX, and the tools of this
+     *  repository. */
     private static void theRigRuns() {
         String missing = missing();
         Assumptions.assumeTrue(missing == null, missing);
     }
 
-    /** The first of the rig's programs absent here, or null where each is
-     *  present. */
+    /** The first program that is missing, or null if all are present. */
     private static @Nullable String missing() {
         if (!runs("python3", "--version")) {
             return "no python3";
@@ -169,13 +174,12 @@ final class RigCallsTest {
         return null;
     }
 
-    /** The property that sets how many rig runs a factory has going at
-     *  once. */
+    /** The property for the number of runs at the same time in a factory. */
     static final String PARALLEL = "rig.parallel";
 
-    /** The rig runs a factory has going at once: {@link #PARALLEL}, or the
-     *  processors the JVM counts. A run is python3 and the tools it starts,
-     *  and it waits on those for most of its time. */
+    /** The number of runs at the same time: {@link #PARALLEL}, or the number
+     *  of processors according to the JVM. A run is python3 and the tools
+     *  that it starts, and most of its time it waits for them. */
     static int parallel() {
         String named = System.getProperty(PARALLEL);
         int count = named == null || named.isEmpty()
@@ -188,19 +192,19 @@ final class RigCallsTest {
     }
 
     /**
-     * The rig run with each argv, started together, {@link #parallel()} at a
-     * time, each run's output in its future in the order of {@code argvs}.
-     * One tool call goes first: after a clean build {@code bin/run} builds the
-     * classes on the first call, under a lock another call waits three
-     * minutes on at most. Where a program of the rig is absent, the futures
-     * stay unstarted, and each test skips in {@link #theRigRuns()} before it
-     * reads one.
+     * Starts a run of the rig for each list of arguments, {@link #parallel()}
+     * at a time, and returns the output of each in the same order. One tool
+     * runs before the others: after a clean build, the first call of
+     * {@code bin/run} builds the classes, and another call waits at most
+     * three minutes for that. If a program is missing, the runs do not start,
+     * and each test is skipped in {@link #theRigRuns()} before it reads the
+     * result.
      */
     private static List<CompletableFuture<String>> started(List<List<String>> argvs) {
         return started(RIG, argvs);
     }
 
-    /** The same with {@code script} in place of the rig's. */
+    /** The same with {@code script} instead of the rig. */
     private static List<CompletableFuture<String>> started(Path script,
             List<List<String>> argvs) {
         List<CompletableFuture<String>> out = new ArrayList<>();
@@ -230,16 +234,16 @@ final class RigCallsTest {
         return out;
     }
 
-    /** What a test reads of its rig run: the arguments of the run, and
-     *  what it printed. */
+    /** The check of a test, which gets the arguments of the run and its
+     *  output. */
     private interface Checked {
         void check(List<String> argv, String said);
     }
 
-    /** A test each set of switches, named by them or {@code plain} for the
-     *  empty set: the rig run with {@code argvOf} the set, started with the
-     *  other runs of the factory ({@link #started}), and {@code checked} on
-     *  what it printed. */
+    /** A test for each set of switches, with the switches as its name, or
+     *  {@code plain} for the empty set. It runs the rig with the arguments of
+     *  {@code argvOf}, together with the other runs of the factory ({@link
+     *  #started}), and passes the output to {@code checked}. */
     private static Stream<DynamicTest> played(List<List<String>> sets, String plain,
             Function<List<String>, List<String>> argvOf, Checked checked) {
         List<List<String>> argvs = sets.stream().map(argvOf).toList();
@@ -251,13 +255,13 @@ final class RigCallsTest {
                 }));
     }
 
-    /** The rig run with {@code argv} after its name, and what it printed. */
+    /** Runs the rig with these arguments and returns its output. */
     private static String rigWith(List<String> argv) throws Exception {
         return rigWith(argv, "");
     }
 
-    /** The same with {@code flags} added to the rig's conversions
-     *  (tools.md 17). */
+    /** The same, with {@code flags} for the conversions of the rig (tools.md
+     *  17). */
     private static String rigWith(List<String> argv, String flags) throws Exception {
         return rigWith(RIG, argv, flags);
     }
@@ -276,16 +280,16 @@ final class RigCallsTest {
         return ran.waitFor() + "\n" + said;
     }
 
-    /** The fill of the runs of the matrix: each implicit timer claimed at
-     *  the first row that runs its effect, and restored at a Stop followed
-     *  by two frames or more (tools.md 4.8). */
+    /** The flags for the timers: each timer without an explicit claim is
+     *  claimed in the first row that uses it, and restored at a stop that is
+     *  followed by two or more frames (tools.md 4.8). */
     private static final List<String> FILL = List.of("-lazy", "-restore2");
 
-    /** The thirty-two cores a release ships, as the rig's switches select
-     *  them, each with and without the fill {@code -lazy -restore2}
-     *  (tools.md 4.8): the plain core, and {@code -abs}, {@code -lean},
-     *  {@code -perf}, {@code -defer}, {@code -map} and the fill alone and
-     *  together, sixty-four runs. */
+    /** The thirty-two cores of a release, as switches of the rig, each with
+     *  and without {@code -lazy -restore2} (tools.md 4.8). These are the
+     *  plain core and every combination of {@code -abs}, {@code -lean},
+     *  {@code -perf}, {@code -defer} and {@code -map}, so there are
+     *  sixty-four runs. */
     private static final List<List<String>> CORES = cores();
 
     private static List<List<String>> cores() {
@@ -304,15 +308,15 @@ final class RigCallsTest {
         return List.copyOf(out);
     }
 
-    /** The property that selects a shard of the sixty-four runs. */
+    /** The property that selects a part of the sixty-four runs. */
     static final String SHARD = "rig.shard";
 
     /**
-     * The cores of a shard. Absent or empty, the shard is every core; {@code
-     * none} is no core; {@code k/n} is each core whose index in {@code all}
-     * leaves k after a division by n, so the shards 0 to n - 1 of n are every
-     * core once. The workflow runs each factory of the matrix in jobs of a
-     * shard each, and its rig job none (.github/workflows/test.yml).
+     * The cores of a part. Without the property, these are all cores, and
+     * with {@code none} there are none. {@code k/n} selects each core whose
+     * index modulo n is k, so that the parts 0 to n - 1 have every core once.
+     * In the workflow, each factory of the matrix has a job for each part,
+     * and the job for the rig uses none (.github/workflows/test.yml).
      */
     static List<List<String>> shard(List<List<String>> all, @Nullable String named) {
         if (named == null || named.isEmpty()) {
@@ -338,10 +342,11 @@ final class RigCallsTest {
         return List.copyOf(out);
     }
 
-    /** The switches a linked player is linked under, the sixteen sets of
-     *  {@code -perf}, {@code -lean}, {@code -abs} and the fill: ymxr-sndh
-     *  picks the deferred start and the lookup by the tunes' effects, and
-     *  links the claims blocks where the fill writes a claim list. */
+    /** The switches for a linked player: the sixteen combinations of
+     *  {@code -perf}, {@code -lean}, {@code -abs} and the flags for the
+     *  timers. ymxr-sndh selects the deferred starts and the lookups from the
+     *  effects of the tunes, and links the blocks for claims if there is a
+     *  claim list. */
     private static final List<List<String>> LINKED = linked();
 
     private static List<List<String>> linked() {
@@ -354,7 +359,7 @@ final class RigCallsTest {
         return List.copyOf(out);
     }
 
-    /** A job of the workflow: its lines from its name to the next job. */
+    /** The lines of a job in the workflow, from its name to the next job. */
     static String job(String workflow, String name) {
         Matcher job = Pattern.compile("^  " + name + ":\\n(.*?)(?=^  [#a-z]|\\z)",
                 Pattern.MULTILINE | Pattern.DOTALL).matcher(workflow);
@@ -363,14 +368,14 @@ final class RigCallsTest {
     }
 
     /**
-     * The jobs of the workflow that run the matrix: the job {@code cores} runs
-     * the built tunes in the sixty-four runs of the cores, {@code linked} the
-     * kit on linked players and {@code generated} the generator's tunes, each
-     * with the sixteen sets of switches. Each job's matrix of shards is 0
-     * to n - 1, each shard runs the factory with {@code -Drig.shard=k/n} and
-     * has at least one run, and the shards are every run once. The suite job
-     * runs every test but this class, and the rig job this class with the
-     * shard none.
+     * The jobs of the workflow for the matrix: {@code cores} runs the two
+     * dumps on the cores, in sixty-four runs, {@code linked} plays the kit on
+     * linked players, and {@code generated} plays random tunes, each with the
+     * sixteen sets of switches. The matrix of a job must have the parts 0 to
+     * n - 1, each part must run the factory with {@code -Drig.shard=k/n} and
+     * have at least one run, and together they must have every run once. The
+     * job for the suite must run every test except this class, and the job
+     * for the rig must run this class without the matrix.
      */
     @Test
     void theShardsOfTheWorkflowAreEveryRunOnce() throws IOException {
@@ -418,13 +423,13 @@ final class RigCallsTest {
                 "none is no core, and an absent shard every core");
     }
 
-    /** The conformance kit's tunes, the 20 of the check of deferred
-     *  starts, the 33 of the check of tunes that map a value, the 17 of the
-     *  check of cuts and the 5 of the check of copy from frame, each on the
-     *  player ymxr-sndh links for it, under each set of switches: the tool's
-     *  core against the rig's link of the assembled core, and every tick
-     *  against the model (doc/LINKER.md, The check). The workflow runs the
-     *  sets in the four jobs {@code linked}. */
+    /** Plays tunes on the player that ymxr-sndh links for each, with each set
+     *  of switches: those of the conformance kit, the 20 tunes for deferred
+     *  starts, the 33 for mappings, the 17 for cuts and the 5 for copy from
+     *  frame. The core of the tool must be the same as the one that the rig
+     *  links from the assembled core, and every tick must agree with the
+     *  model (doc/LINKER.md, The check). The workflow runs the sets in the
+     *  four jobs {@code linked}. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysOnLinkedPlayersOfEverySetOfSwitches() {
         return played(shard(LINKED, System.getProperty(SHARD)), "the plain switches", core -> {
@@ -443,17 +448,17 @@ final class RigCallsTest {
                         + " linked players:\n" + said));
     }
 
-    /** The run of the rig's generator here: the count of tunes and the
-     *  seed. Tune i of the run is tune SEED + i of the generator. */
+    /** The number of random tunes and the seed. Tune i of the run is tune
+     *  SEED + i of the generator. */
     static final int GENERATED = 20;
     static final int SEED = 0;
 
-    /** The flags of that run, as the documents name them. */
+    /** The flags of that run, as the documents have them. */
     static final String DRAWN = "-generated" + GENERATED + " -seed" + SEED;
 
-    /** The operations of issue #341's list, by the names of the rig's
-     *  coverage line: the run requires each of them at least once, so a
-     *  change of the generator that leaves one out fails here. */
+    /** The operations of issue #341, with their names in the line of the rig
+     *  about the coverage. The run must have each of them at least once, so
+     *  that a change in the generator cannot lose one. */
     private static final List<String> COVERED = List.of(
             "starts at the frame on an idle timer", "starts at the frame on a running timer",
             "deferred starts on an idle timer", "deferred starts on a running timer",
@@ -465,8 +470,9 @@ final class RigCallsTest {
             "starts of copy from frame through a transformation",
             "rows that set a register copy from frame runs on");
 
-    /** The operations of {@link #COVERED} the coverage line counts none of,
-     *  and the shapes, effects and targets it finds short of all. */
+    /** The operations of {@link #COVERED} that the line about the coverage
+     *  has with a count of 0, and the shapes, effects and targets of which
+     *  some are missing. */
     static List<String> uncovered(String said) {
         List<String> out = new ArrayList<>();
         Matcher line = Pattern.compile("^coverage: (.*)$", Pattern.MULTILINE).matcher(said);
@@ -491,13 +497,14 @@ final class RigCallsTest {
         return out;
     }
 
-    /** The generator's tunes of {@link #DRAWN}, each on the player
-     *  ymxr-sndh links for it, under each set of switches: the tool's
-     *  core against the rig's link of the assembled core, every tick against
-     *  the model and every frame against the reader's record (doc/LINKER.md,
-     *  The check), and each operation of {@link #COVERED}, each shape, each
-     *  effect and each target in the run. The workflow runs the sixteen sets
-     *  in the two jobs {@code generated}, and its rig job none. */
+    /** Plays the random tunes of {@link #DRAWN} on the player that ymxr-sndh
+     *  links for each, with each set of switches. The core of the tool must
+     *  be the same as the one that the rig links from the assembled core.
+     *  Every tick must agree with the model, and every frame with the record
+     *  of the reader (doc/LINKER.md, The check). The run must have each
+     *  operation of {@link #COVERED}, and each shape, effect and target. The
+     *  workflow runs the sixteen sets in the two jobs {@code generated}, and
+     *  not in the job for the rig. */
     @TestFactory
     Stream<DynamicTest> theRigPlaysGeneratedTunesOnLinkedPlayersOfEverySetOfSwitches() {
         return played(shard(LINKED, System.getProperty(SHARD)), "the plain switches", core -> {
@@ -519,9 +526,9 @@ final class RigCallsTest {
         });
     }
 
-    /** A counted source of one row stops during a start with timerReset
-     *  clear. The frame writes the select and the next tick reads the last
-     *  row and stops again (SPEC.md 1.9.4, 5.1). */
+    /** A counted source of one row stops while a frame starts it again
+     *  without timerReset. The frame writes the select, and the next tick
+     *  reads the last row and stops the timer again (SPEC.md 1.9.4, 5.1). */
     @Test
     void aCountedOneRowSourceCanStopBeforeTheSelect() throws Exception {
         theRigRuns();
@@ -532,9 +539,10 @@ final class RigCallsTest {
                 () -> RIG + " -linked -generated1 -seed116:\n" + said);
     }
 
-    /** The coverage line reads each operation of {@link #COVERED}: a line
-     *  with each at 1 and every shape, effect and target is covered, and one
-     *  with an operation at 0 or a target short is not. */
+    /** Checks how the line about the coverage is read. A line with a count of
+     *  1 for each operation of {@link #COVERED}, and with all shapes, effects
+     *  and targets, is complete. One with a count of 0, or with a target
+     *  missing, is not. */
     @Test
     void theCoverageLineReadsEachOperation() {
         String all = "coverage: 1 " + String.join(", 1 ", COVERED) + "; starts of 7 shapes of 7,"
@@ -545,9 +553,9 @@ final class RigCallsTest {
                 () -> "the line reads " + uncovered(stops));
     }
 
-    /** The defaults of the rig's usage and of tools.md 17.1 against the
-     *  rig's constants, and the run's flags in tools.md, LINKER.md and
-     *  the workflow's generated job. */
+    /** The defaults in the usage text of the rig and in tools.md 17.1 must be
+     *  the constants of the rig, and tools.md, LINKER.md and the workflow
+     *  must have the flags of the run with random tunes. */
     @Test
     void theDocumentsReadTheGeneratedRun() throws IOException {
         String rig = rig();
@@ -593,9 +601,9 @@ final class RigCallsTest {
                         + " does not play the built tunes:\n" + said));
     }
 
-    /** The built tunes packed as DTX4, DTX5 and DTX6 on the plain core: the
-     *  column map of a DTX5 and a DTX6 payload comes after D (DTX SPEC.md
-     *  2.6, 2.7), and init reads each. */
+    /** The two dumps in DTX4, DTX5 and DTX6 on the plain core. In DTX5 and
+     *  DTX6 the column map comes after D (DTX SPEC.md 2.6, 2.7), and init
+     *  must read it in both. */
     @Test
     void theRigPlaysTheBuiltTunesOfEachVariant() throws Exception {
         theRigRuns();
@@ -610,12 +618,12 @@ final class RigCallsTest {
         }
     }
 
-    /** Four of the thirty-two twins with callbacks (BINARIES.md 2.11): the
-     *  plain core's, the lookup's, the lookup and the deferred start's, and
-     *  that with the row read through an absolute address, whose padding is
-     *  the largest. A run inits each subtune of its SNDH cores with and
-     *  without callbacks and plays the built tunes. The fast tests read the
-     *  table and the size of every twin. */
+    /** Four of the thirty-two cores with callbacks (BINARIES.md 2.11): the
+     *  plain one, the one with lookups, the one with lookups and deferred
+     *  starts, and the same with absolute addresses, which has the largest
+     *  padding. A run initialises each subtune of its SNDH cores with and
+     *  without callbacks, and plays the two dumps. The fast tests check the
+     *  table and the size of all these cores. */
     static final List<List<String>> TWINS = List.of(List.of("-cb"), List.of("-cb", "-map"),
             List.of("-cb", "-defer", "-map"), List.of("-cb", "-abs", "-defer", "-map"));
 
@@ -633,12 +641,12 @@ final class RigCallsTest {
                         + " does not play the built tunes on the twins:\n" + said));
     }
 
-    /** The conformance kit's tunes at 50 Hz in one SNDH file, each subtune
-     *  switched to each as the program stub does, at frames of its play
-     *  and where a deferred start's hook is in a handler: the subtune after
-     *  each switch plays as it plays alone, on the plain core and on the
-     *  core that -perf, -lean and -abs select together. The rig makes the
-     *  check where -only names it. */
+    /** All tunes of the conformance kit with 50 Hz in one SNDH file. The rig
+     *  switches from each subtune to each other one, as the stub of a program
+     *  does, at several frames, and also while a deferred start is waiting.
+     *  After a switch, a subtune must play as it does alone. This runs on the
+     *  plain core, and on the core with -perf, -lean and -abs. The rig only
+     *  does this check if -only names it. */
     @TestFactory
     Stream<DynamicTest> theRigSwitchesTheSubtunesOfTheKit() throws IOException {
         String plays = "the subtune after each plays its first 24 frames as it plays alone";
@@ -654,12 +662,13 @@ final class RigCallsTest {
                                 + " does not switch the kit's subtunes:\n" + said));
     }
 
-    /** The kit's tunes loaded one after another for one host player
-     *  (BINARIES.md 7), each at another address, on the cores of the ticks'
-     *  switches: the chip writes of each tune's frames and ticks are those
-     *  of its SNDH file. Four tunes then have a buffered player each, since
-     *  the link for the whole kit keeps nearly every block, and the link
-     *  for one of these leaves blocks out (doc/LINKER.md). */
+    /** The tunes of the kit, loaded one after another for one host player
+     *  (BINARIES.md 7), each at another address, on the cores that the
+     *  switches for the ticks select. The writes to the chip in each frame
+     *  and tick must be those of the SNDH file of the tune. After that, four
+     *  tunes have a buffered player each. A player for the whole kit has
+     *  nearly all blocks, but the player for one of these tunes does not
+     *  (doc/LINKER.md). */
     @TestFactory
     Stream<DynamicTest> oneHostPlayerPlaysEachTuneAHostLoads() {
         List<List<String>> sets = new ArrayList<>(List.of(List.of(),
@@ -684,10 +693,11 @@ final class RigCallsTest {
                 }));
     }
 
-    /** The kit's tunes at 50 Hz and six tunes past the reach, each set in
-     *  an SNDH file with a front (BINARIES.md 3.5), on the cores of the
-     *  ticks' switches: each subtune plays as it plays alone. The room of
-     *  the second set is the room performance.md reads. */
+    /** The tunes of the kit with 50 Hz, and six tunes that the ticks cannot
+     *  reach, each set in an SNDH file with a front (BINARIES.md 3.5), on the
+     *  cores that the switches for the ticks select. Each subtune must play
+     *  as it does alone. performance.md has the size of the room for the
+     *  second set. */
     @TestFactory
     Stream<DynamicTest> eachSubtuneBehindAFrontPlaysAsAlone() throws IOException {
         List<List<String>> sets = List.of(List.of(), List.of("-buffered"),
@@ -714,10 +724,10 @@ final class RigCallsTest {
                 }));
     }
 
-    /** The cycles of the claim list, counted with DTX's cycle counter over
-     *  seven tunes of the kit bound with {@code -lazy -restore2}, on the
-     *  plain player and on that player with the lookup in, against the
-     *  figures performance.md reads. The rig makes the check where -only
+    /** The cycles of the claim list, measured with the cycle counter of DTX,
+     *  and compared with the figures in performance.md. The tunes are seven
+     *  of the kit, bound with {@code -lazy -restore2}, on the plain player
+     *  and on the one with lookups. The rig only does this check if -only
      *  names it. */
     @Test
     void theRigCountsTheCyclesOfTheClaimList() throws Exception {
@@ -731,12 +741,13 @@ final class RigCallsTest {
                         + said);
     }
 
-    /** Exported programs of several subtunes, run whole on the emulated
-     *  68000 with the calls of TOS they make: the row limit over a change of
-     *  subtune, the names of the list, the digit of a number typed, and the
-     *  release of a key down at the start; the bar column of a program of
-     *  -perf on a table of each variant; and the screens of the details
-     *  against a model of their text. The rig makes the check where -only
+    /** Programs with several subtunes, which run completely on an emulated
+     *  68000 with the TOS calls that they make. The test checks the limit of
+     *  the rows after a change of the subtune, the names in the list, the
+     *  digits of a typed number, and that a key which is down at the start
+     *  must be released first. It checks the column of the performance bar
+     *  with a table of each variant, and compares the screens of the details
+     *  with a model of their text. The rig only does this check if -only
      *  names it. */
     @Test
     void theRigRunsTheProgramsOfSeveralSubtunes() throws Exception {
@@ -753,9 +764,9 @@ final class RigCallsTest {
                 () -> RIG + " -onlyprogram does not run the programs:\n" + said);
     }
 
-    /** The conformance kit's tunes, capped: the player's frames against
-     *  the reader's entries, and the tune of another version rejected by
-     *  the binder and the reader. */
+    /** The first frames of the tunes of the conformance kit: the player must
+     *  do what the record of the reader has. The binder and the reader must
+     *  reject the tune of another version. */
     @Test
     void theRigPlaysTheKitAgainstTheReader() throws Exception {
         theRigRuns();
@@ -766,12 +777,12 @@ final class RigCallsTest {
                 () -> RIG + " -kit does not play the kit:\n" + said);
     }
 
-    /** The rig's tune of switches that play performs before their tick, in
-     *  a frame whose row writes the same timer, at the two values of G the
-     *  tools write for a tune with effects: each later tick of the timer
-     *  comes at the same time on both players, and each run goes on to its
-     *  last frame. The rig's near_switches builds the tune, and buffered.md
-     *  has the rule. */
+    /** A tune in which the play call does a switch before its tick, in a
+     *  frame whose row writes the same timer. It runs with the two values of
+     *  G that the tools use for a tune with effects. Each later tick of the
+     *  timer must be at the same time on both players, and each run must
+     *  reach its last frame. The function near_switches of the rig makes the
+     *  tune, and buffered.md has the rule. */
     @TestFactory
     Stream<DynamicTest> theRigPerformsTheSwitchesOfAPlayCall() {
         return played(List.of(List.of("-near102"), List.of("-near506")), "", near -> {
@@ -792,12 +803,12 @@ final class RigCallsTest {
         });
     }
 
-    /** The rig's three tunes of a play call that comes at the tick of a
-     *  switch, its late_calls: in the first the rows after the switch read
-     *  the timer that tick started; in the second the call comes after a
-     *  tick the model has after the row, and the run ends there
-     *  (buffered.md); in the third the row starts that timer again. The
-     *  first and the third run go on to their last frame. */
+    /** Three tunes in which the play call comes at the tick of a switch, from
+     *  the function late_calls of the rig. In the first, the rows after the
+     *  switch read the timer that the tick started. In the second, the call
+     *  comes after a tick that the model has after the row, and the run ends
+     *  there (buffered.md). In the third, the row starts that timer again.
+     *  The first and the third must reach their last frame. */
     @TestFactory
     Stream<DynamicTest> theRigFollowsTheTimersOfALateCall() {
         return played(List.of(
@@ -820,10 +831,10 @@ final class RigCallsTest {
         });
     }
 
-    /** The rig's tunes of a row that drops a pending deferred start
-     *  (ym/ticked/dropped-starts.json), with the ticks fired: the buffered
-     *  player performs every later deferred start as the player without the
-     *  ring does, the one after the halt of a source among them. */
+    /** The tunes in which a row drops a deferred start before it happens
+     *  (ym/ticked/dropped-starts.json), with the ticks running. The buffered
+     *  player must do every later deferred start as the player without the
+     *  ring does, also one after the end of a source. */
     @Test
     void theRigPlaysOnAfterADroppedStart() throws Exception {
         theRigRuns();
@@ -841,12 +852,13 @@ final class RigCallsTest {
                         + " does not play on after the drop:\n" + said);
     }
 
-    /** The kit's two tunes with cuts on the buffered player ymxr-sndh links
-     *  for each, with the ticks fired: every frame and every tick writes as
-     *  on the player without the ring. A source under a cut runs the
-     *  counted handler. The link of these tunes keeps the counted kind and
-     *  leaves out the start of several columns, so the test requires that
-     *  block in the list of blocks left out (doc/LINKER.md, Cuts). */
+    /** The two tunes of the kit with cuts, on the buffered player that
+     *  ymxr-sndh links for each, with the ticks running. Every frame and
+     *  every tick must write the same as on the player without the ring. A
+     *  source with a cut uses the counted handler. The linker keeps that
+     *  handler for these tunes, and leaves out the start of several columns,
+     *  so that block must be in the list of the blocks that are left out
+     *  (doc/LINKER.md, Cuts). */
     @TestFactory
     Stream<DynamicTest> theRigPlaysTheCutsOnLinkedBufferedPlayers() {
         return played(List.of(List.of(), List.of("-abs")), "the plain switches", core -> {
@@ -868,15 +880,16 @@ final class RigCallsTest {
         });
     }
 
-    /** Six tunes of the kit on the buffered player ymxr-sndh links for
-     *  each, through init, a stop, a switch to another subtune and back,
-     *  and with the fill the restores of a claim list, against the whole
-     *  core of the same switches: the same writes, and no use of a block
-     *  left out. An init, a stop or a restore that uses the installer of an
-     *  effect without a deferred start reads or writes the code the link
-     *  keeps after it, and fails here (doc/tools.md 17.1). Five of the six
-     *  leave out an installer beside one kept, and two stop with a deferred
-     *  start pending. */
+    /** Six tunes of the kit on the buffered player that ymxr-sndh links for
+     *  each. The test does an init, a stop, and a switch to another subtune
+     *  and back, and with the flags for the timers also the restores of a
+     *  claim list. The writes must be the same as those of the complete core
+     *  with the same switches, and no block that was left out may be used. An
+     *  init, a stop or a restore could use the installer of an effect without
+     *  deferred starts, and would then read or write the code that follows it
+     *  (doc/tools.md 17.1). In five of the six tunes one installer is left
+     *  out and another is kept, and two stop while a deferred start is
+     *  waiting. */
     @TestFactory
     Stream<DynamicTest> theRigStopsAndSwitchesOnLinkedBufferedPlayers() {
         return played(List.of(List.of(), List.of("-abs"), FILL,
@@ -900,19 +913,19 @@ final class RigCallsTest {
         });
     }
 
-    /** The tune a counted run reads: 182 frames, so the whole tune plays in
-     *  seconds, and a source on Timer D, so the bound image has the table of
-     *  a source beside the tune's. performance.md has its row. */
+    /** The tune for the run that counts cycles. It has 182 frames, so all of
+     *  it plays in seconds, and a source on Timer D, so that the image has a
+     *  table for a source as well. performance.md has a row for it. */
     private static final String COUNTED = "ym/test/Turrican 2 - world completed 1.ym";
 
-    /** The DTX checkout whose rig the counted modes run on: its cycle
-     *  counter, and the packager its classes build. */
+    /** The DTX checkout, whose rig has the cycle counter, and whose classes
+     *  have the packer. */
     private static Path dtxRepo() {
         String named = System.getenv("DTX_REPO");
         return Path.of(named == null || named.isEmpty() ? "../DTX" : named);
     }
 
-    /** Skip the test where that checkout has no rig. */
+    /** Skips the test if that checkout does not have the rig. */
     private static void theDtxRigIsThere() {
         Path rig = dtxRepo().resolve("68k/test/emu/test_dtx.py");
         Assumptions.assumeTrue(Files.isRegularFile(rig),
@@ -920,10 +933,11 @@ final class RigCallsTest {
     }
 
     /**
-     * The rig's {@code -refill} over one tune, whole: the play call, DTX's
-     * advance and the parts of a refill counted, and the tune's row of
-     * performance.md read against the count. A run that reads the image of
-     * the binder wrong fails here in seconds.
+     * The mode {@code -refill} of the rig for one complete tune. It counts
+     * the play call, the advance of DTX and the parts of a refill, and
+     * compares them with the row of the tune in performance.md. If the rig
+     * reads the image of the binder in a wrong way, this fails within
+     * seconds.
      */
     @Test
     void theRigCountsAWholeTuneAgainstTheDocument() throws Exception {
@@ -939,7 +953,7 @@ final class RigCallsTest {
                 () -> RIG + " -refill does not count " + COUNTED + ":\n" + said);
     }
 
-    /** A tool the environment names, or the plain name. */
+    /** The path of a tool in an environment variable, or else its name. */
     private static String named(String variable, String plain) {
         String said = System.getenv(variable);
         return said == null || said.isEmpty() ? plain : said;

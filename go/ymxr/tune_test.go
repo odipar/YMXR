@@ -35,8 +35,8 @@ func TestAMappedTuneWritesVersion10(t *testing.T) {
 		t.Fatalf("the effects used are %#x, and the tune sets bits 5 and 0",
 			file[ymxr.EffectsAt])
 	}
-	// the source index at 20, the name at 24, the transformation index on
-	// the long after the name's five bytes
+	// the source index is at 20, the name at 24, and the transformation index
+	// at the next multiple of 4 after the five bytes of the name
 	if at := ymxr.GetWord(file, ymxr.NameAt); at != 24 {
 		t.Fatalf("the name is at %d, and it follows the index at 20", at)
 	}
@@ -45,8 +45,8 @@ func TestAMappedTuneWritesVersion10(t *testing.T) {
 		t.Fatalf("the transformation index is at %d, and it is the long after the name",
 			index)
 	}
-	// T and two offsets, then each transformation on a long: E and its
-	// entries
+	// T and two offsets, and then each transformation at a multiple of 4: E
+	// and its entries
 	want := []byte{0, 2, 0, 0, 0, 12, 0, 0, 0, 32, 0, 0, 0, 16}
 	want = append(want, fade...)
 	want = append(want, 0, 0, 0, 3, 0, 0, 1, 0, 0, 0)
@@ -98,7 +98,7 @@ func TestAnUnmappedTuneWritesVersion9(t *testing.T) {
 	if v := ymxr.GetWord(file, 4); v != 9 {
 		t.Fatalf("the version is %d, and a table of 30 columns writes 9", v)
 	}
-	// the source index at 16 and the table after it, as before version 10
+	// the source index is at 16 and the table after it, as before version 10
 	if at := ymxr.GetLong(file, ymxr.TableAt); at != 20 {
 		t.Fatalf("the DTX3 table is at %d, and it follows the index of one source", at)
 	}
@@ -112,7 +112,7 @@ func TestAnUnmappedTuneWritesVersion9(t *testing.T) {
 	}
 }
 
-// reads is the reader's line for the file, or the empty string.
+// reads returns the message of the reader for the file, or an empty string.
 func reads(file []byte) string {
 	if _, err := ymxr.Read(file); err != nil {
 		return err.Error()
@@ -164,7 +164,8 @@ func TestTheReaderReportsAVersion10FileInTheOrderOfSpec(t *testing.T) {
 			ymxr.PutWord(f, len(f)-4, 3)
 			return f
 		}), "transformation 2 at " + strconv.Itoa(len(good)-4) + " is outside the file"},
-		// 127 sources, an index of 508 bytes at 20, in a file of 527 bytes
+		// 127 sources, which need an index of 508 bytes at 20, in a file of
+		// 527 bytes
 		{func() []byte {
 			f := make([]byte, ymxr.IndexAt(10)+4*127-1)
 			copy(f, good)
@@ -181,9 +182,10 @@ func TestTheReaderReportsAVersion10FileInTheOrderOfSpec(t *testing.T) {
 	}
 }
 
-// SPEC.md 3.3.3: a table is 1,048,768 rows at most. A payload that loops is
-// a few bytes for any R, so the reader reports R from the header, and the
-// writer reports a column longer than that.
+// A table has at most 1,048,768 rows (SPEC.md 3.3.3). The payload of a table
+// that repeats can be a few bytes for any number of rows, so the reader must
+// report the error from the header. The writer must report it for a column
+// that is longer.
 func TestATableOfMoreRowsThanTheMostIsAnError(t *testing.T) {
 	file := written(t, built.Unmapped(), "")
 	rows := ymxr.GetLong(file, ymxr.TableAt) + 4
@@ -233,7 +235,7 @@ func TestTheRingsFollowThePeriod(t *testing.T) {
 	}{
 		{ymxr.C, 2, []int{60, 120, 240, 480, 960, 1920}},
 		{ymxr.Mapped, 2, []int{68, 136, 272, 544, 1088, 2176}},
-		// at unit 2 an odd column count packs at the even period above it
+		// with unit 2, an odd number of columns uses the next even period
 		{33, 2, []int{68, 136, 272, 544, 1088, 2176}},
 		{37, 2, []int{76, 152, 304, 608, 1216, 2432}},
 		{41, 2, []int{84, 168, 336, 672, 1344, 2688}},
@@ -258,9 +260,9 @@ func TestTheRingsFollowThePeriod(t *testing.T) {
 	}
 }
 
-// DTX's packager finds a period for each ring the writer chooses among, and
-// the period is Period: the column count rounded up to a multiple of the
-// unit, an odd count at unit 2 included.
+// The packer of DTX must find a period for each ring that the writer tries,
+// and it must be Period: the number of columns rounded up to a multiple of
+// the unit, also for an odd number with unit 2.
 func TestEveryRingPacksAtThePeriod(t *testing.T) {
 	const rows = 64
 	for _, columns := range []int{ymxr.C, 33, ymxr.Mapped, 37, 38, 41} {
@@ -376,12 +378,12 @@ func TestThePackingReportReadsTheColumnCount(t *testing.T) {
 	}
 }
 
-// -dtx3, the default, packs the table as DTX3; -dtx4 packs it as DTX4,
-// -dtx5 as DTX5 and -dtx6 as DTX6, every live column a MAAT stream, and
-// ignore -copies; -dtx4 and -dtx5 set the cap T of -capT in the payload
-// (tools.md 4.9). Under -dtx5 and -dtx6 the payload has a D of 1 to the
-// writer's 6, and under -dtx6 a ring of 256 bytes. Each table unpacks to
-// the same rows (SPEC.md 3.3.3).
+// The variant of the table (tools.md 4.9). The default is -dtx3. With -dtx4,
+// -dtx5 and -dtx6 the tool packs every column that changes as a MAAT stream,
+// and ignores -copies. -capT sets the cap T in the payload of DTX4 and DTX5.
+// In DTX5 and DTX6 the payload has a D from 1 to the 6 of the writer, and
+// DTX6 has a ring of 256 bytes. Each table must have the same rows after
+// unpacking (SPEC.md 3.3.3).
 func TestTheVariantPacksTheTableAsDtx3ToDtx6(t *testing.T) {
 	pack := func(packers []dtx.Packer) ymxr.File {
 		t.Helper()
@@ -454,10 +456,10 @@ func TestTheVariantPacksTheTableAsDtx3ToDtx6(t *testing.T) {
 	}
 }
 
-// PackPeriod records the period multiple Q in the payload under each
-// variant, through a ring of two periods of Q C rows or more, and a set
-// packs a file again at its payload's multiple; every table unpacks to
-// the same rows (tools.md 4.10).
+// PackPeriod writes the multiple Q of the period into the payload in each
+// variant, and uses a ring of at least two periods of Q C rows or more. When
+// a set packs a file again, it must use the multiple in its payload. Every
+// table must have the same rows after unpacking (tools.md 4.10).
 func TestThePeriodMultipleIsInThePayload(t *testing.T) {
 	for _, variant := range []ymxr.Variant{ymxr.DTX3, {DTX: dtx.DTX4}, {DTX: dtx.DTX5},
 		{DTX: dtx.DTX6}} {
@@ -476,7 +478,7 @@ func TestThePeriodMultipleIsInThePayload(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// a period under DTX6 divides 256 as well: 32, 64 and 128
+			// in DTX6, a period must also be a divisor of 256: 32, 64 and 128
 			period := ymxr.PeriodAt(ymxr.C, 1, multiple)
 			if variant.DTX == dtx.DTX6 {
 				period = 32 * multiple

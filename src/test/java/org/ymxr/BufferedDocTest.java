@@ -19,12 +19,12 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * buffered.md and its figures against performance.md, A buffered core,
- * and the ring's layout in BINARIES.md 2.12 and buffered.md against the
- * player's equates.
+ * Compares the figures in buffered.md with those in performance.md, section A
+ * buffered core, and the layout of the ring in BINARIES.md 2.12 and
+ * buffered.md with the constants of the player.
  *
- * <p>Compare the charts and summary tables with the rows for the
- * buffered core checked by {@code -split} (tools.md 17.1).
+ * <p>The charts and the summary tables must follow from the rows for the
+ * buffered core, which the rig checks with {@code -split} (tools.md 17.1).
  */
 final class BufferedDocTest {
 
@@ -34,20 +34,22 @@ final class BufferedDocTest {
     private static final Path FIGURES = Path.of("doc/buffered");
     private static final Path EQUATES = Path.of("68k/player/equates.S");
 
-    /** The columns after the core: frames, then the three calls on average and at most. */
+    /** The columns after the name of the core: the number of frames, and then
+     *  the average and the maximum of the three calls. */
     private static final int WITHOUT_AVG = 1, WITHOUT_MAX = 2, PLAY_AVG = 3, PLAY_MAX = 4,
             ADVANCE_AVG = 5, ADVANCE_MAX = 6;
 
-    /** The rows of each table of performance.md, A buffered core: tune to figures. */
+    /** The rows of each table in the section A buffered core of
+     *  performance.md, by tune. */
     private static List<Map<String, int[]>> tables() throws IOException {
         List<Map<String, int[]>> tables = tablesOf("## A buffered core");
         assertEquals(2, tables.size(), "performance.md, A buffered core, has two tables");
         return tables;
     }
 
-    /** The rows of each table of a buffered core in a section of
-     *  performance.md, a table whose second column is the core: tune to
-     *  figures. */
+    /** The rows of each table about a buffered core in a section of
+     *  performance.md, by tune. In such a table the second column is the
+     *  core. */
     private static List<Map<String, int[]>> tablesOf(String heading) throws IOException {
         String text = Files.readString(PERFORMANCE);
         int at = text.indexOf(heading);
@@ -75,9 +77,10 @@ final class BufferedDocTest {
         return tables;
     }
 
-    /** performance.md's table of the tunes past the bound of -split and
-     *  within its tolerance: tune to the cycles past it on average and at
-     *  most, 0 where the cell reads within. */
+    /** The table in performance.md with the tunes that are over the limit of
+     *  -split but within its tolerance. For each tune it returns the cycles
+     *  over the limit, on average and at most, with 0 if the cell is
+     *  "within". */
     private static Map<String, int[]> pastTheBound() throws IOException {
         Map<String, int[]> past = new LinkedHashMap<>();
         Matcher rows = Pattern.compile("(?m)^\\| tune \\| on average \\| at most \\|\n\\|[-|]+\\|\n"
@@ -159,8 +162,8 @@ final class BufferedDocTest {
         }
     }
 
-    /** The least and the most of the advance less the call without the
-     *  ring over the rows. */
+    /** The smallest and the largest difference between the advance and the
+     *  call without the ring, over all rows. */
     private static int[] over(Map<String, int[]> table, int advance, int without) {
         int least = Integer.MAX_VALUE;
         int most = Integer.MIN_VALUE;
@@ -171,15 +174,17 @@ final class BufferedDocTest {
         return new int[] {least, most};
     }
 
-    /** The advance on average within 0.1% of the call without the ring. */
+    /** Whether the average of the advance is within 0.1% of the call without
+     *  the ring. */
     private static boolean level(int[] n) {
         return 1000 * Math.abs(n[ADVANCE_AVG] - n[WITHOUT_AVG]) <= n[WITHOUT_AVG];
     }
 
-    /** The ranges performance.md, A buffered core, cites are its tables':
-     *  the advance over the call without the ring on each of the eleven,
-     *  and of the kit's seven on six on average, level with it on
-     *  `sync-copies`, and on each at most. */
+    /** The ranges in the section A buffered core of performance.md must be
+     *  those of its tables. On average, the advance is higher than the call
+     *  without the ring for each of the eleven dumps and for six of the seven
+     *  tunes of the kit, and equal to it for `sync-copies`. At most, it is
+     *  higher for each of them. */
     @Test
     void advanceRangesMatchBothSamples() throws IOException {
         var tables = tables();
@@ -203,7 +208,7 @@ final class BufferedDocTest {
         assertTrue(level(copies), "sync-copies: the advance within 0.1% of the call without the ring");
     }
 
-    /** Compare Q = 4 with the same dumps at Q = 1. */
+    /** Compares Q = 4 with the same dumps at Q = 1. */
     @Test
     void aPeriodMultipleReadsItsTable() throws IOException {
         Map<String, int[]> one = tables().get(0);
@@ -229,7 +234,8 @@ final class BufferedDocTest {
     private static final Path RIG = Path.of("68k/test/emu/test_ymxr.py");
     private static final Path TOOLS = Path.of("doc/tools.md");
 
-    /** Check the split limits against the rig and the excess cycles against the kit rows. */
+    /** The limits for the split must be those of the rig, and the cycles over
+     *  the limit must follow from the rows of the kit. */
     @Test
     void theBoundOfSplitIsTheRigs() throws IOException {
         Matcher constant = Pattern.compile("(?m)^SPLIT_TOLERANCE = (\\d+)$")
@@ -252,9 +258,10 @@ final class BufferedDocTest {
         List<Map<String, int[]>> tables = tables();
         assertTrue(tables.get(1).keySet().containsAll(past.keySet()),
                 "performance.md's tunes past the bound are the kit's");
-        // The tables round each average, so the bound on average is read
-        // within 2 cycles; at most the table's two figures may come from
-        // two frames, so their sum is the most the frame of both is.
+        // The tables have rounded averages, so the limit for the average is
+        // checked with a margin of 2 cycles. The two maximum values in a row
+        // can come from different frames, so the sum for one frame can be
+        // lower than their sum.
         for (Map<String, int[]> table : tables) {
             for (Map.Entry<String, int[]> row : table.entrySet()) {
                 int[] n = row.getValue();
@@ -286,9 +293,8 @@ final class BufferedDocTest {
         assertTrue(Files.readString(TOOLS).contains("(performance.md#a-buffered-core)"));
     }
 
-    /** The figures buffered.md cites from the tools: G of a subtune
-     *  (Sndh), the frame of a PAL VBL and the frame a timer counts at
-     *  88 Hz (Prg). */
+    /** The figures of the tools in buffered.md: G of a subtune (Sndh), the
+     *  frame of a PAL VBL, and the frame of a timer at 88 Hz (Prg). */
     @Test
     void theToolsFiguresAreTheTools() throws IOException {
         String text = Files.readString(BUFFERED);
@@ -303,7 +309,7 @@ final class BufferedDocTest {
                 Figures.row(text, "Clock source", rate + " Hz timer"));
     }
 
-    /** The rows of the table whose header line is marker, as cells, the header left out. */
+    /** The cells of the rows in the table that has this line as its header. */
     private static List<String[]> table(String text, String marker) {
         int at = text.indexOf("\n" + marker + "\n") + 1;
         assertTrue(at > 0, "the document has a table headed " + marker);
@@ -324,9 +330,9 @@ final class BufferedDocTest {
         return rows.subList(1, rows.size());
     }
 
-    /** The equates of equates.S whose name begins with prefix, each a
-     *  number or a sum of a number and equates above it, those the raster
-     *  monitor adds at 0. */
+    /** The constants of equates.S whose name begins with this prefix. The
+     *  value of each is a number, or a sum of a number and constants before
+     *  it. Those for the raster monitor are 0. */
     private static Map<String, Integer> equates(String prefix) throws IOException {
         Pattern equate = Pattern.compile("^(" + prefix + "\\w*)\\s+equ\\s+([\\w+]+)\\s*(;.*)?$");
         Map<String, Integer> out = new HashMap<>();
@@ -346,9 +352,9 @@ final class BufferedDocTest {
         return out;
     }
 
-    /** A slot as BINARIES.md 2.12 and buffered.md lay it out is the slot
-     *  of the player's equates, and the ring's header is the same in the
-     *  two documents. */
+    /** A slot must be the same in BINARIES.md 2.12, in buffered.md and in the
+     *  constants of the player, and the header of the ring must be the same
+     *  in both documents. */
     @Test
     void theSlotAndTheHeaderAreThePlayers() throws IOException {
         String binaries = Files.readString(BINARIES);
@@ -382,10 +388,10 @@ final class BufferedDocTest {
         assertEquals(header, described, "the ring's header in buffered.md and BINARIES.md 2.12");
     }
 
-    /** The limit of G in BINARIES.md 2.12 is the player's: the runs of
-     *  ymxr_pnact less the one its loop ends after, without another test;
-     *  and the G of the tools against it, at the shortest periods of the
-     *  MFP. */
+    /** The limit of G in BINARIES.md 2.12 must be that of the player: the
+     *  number of passes of the loop in ymxr_pnact, without the last one,
+     *  which does not test. The G of the tools must be within it, also with
+     *  the shortest periods of the MFP. */
     @Test
     void theLimitOfGIsThePlayers() throws IOException {
         String text = Files.readString(BINARIES);

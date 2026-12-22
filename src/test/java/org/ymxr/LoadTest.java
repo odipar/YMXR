@@ -13,17 +13,17 @@ import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 
 /**
- * The warning of the load (Load, tools.md 12.6): its figures against the
- * tables of performance.md, The cycles of a tick on the ST, and its
- * warnings on the tunes of ym/load, each of one kind of tick.
+ * Tests the warning about the load (Load, tools.md 12.6). Its figures must be
+ * those in performance.md, The cycles of a tick on the ST. The warnings are
+ * tested with the tunes of ym/load, each of which has one kind of tick.
  */
 final class LoadTest {
 
     private static final int PC = Sndh.CORE_PCREL;
 
-    /** The ticks a frame of each tune of loads.json, at 50 Hz, and its
-     *  figures: those of a tick on the core as it is and on the lean core,
-     *  and the columns it reads a row of. */
+    /** A tune of loads.json: its ticks in a frame at 50 Hz, the cycles of a
+     *  tick on the normal core and on the lean one, and the number of columns
+     *  in a row. */
     private record Case(int ticks, int[] cycles, int columns) {
     }
 
@@ -35,7 +35,7 @@ final class LoadTest {
         return new int[] {cycles[0] + more, cycles[1] + more};
     }
 
-    /** l1 to l18; l19 and l20 are the two timers of issue 356. */
+    /** l1 to l18; l19 and l20 have the two timers of issue 356. */
     private static final List<Case> CASES = List.of(
             of(8, Load.ONE, 0),
             of(8, Load.SQUARE, 0),
@@ -56,7 +56,7 @@ final class LoadTest {
             of(12, plus(Load.MARKED[0], Load.MAPPED), 1),
             of(16, plus(Load.MARKED[1], Load.MAPPED), 2));
 
-    /** The tunes of the warning, beside ym/ticked. */
+    /** The tunes for the warning, which are beside ym/ticked. */
     private static List<TuneFile> tunes() throws IOException {
         return TickedTest.tunes("../load/loads.json");
     }
@@ -65,7 +65,7 @@ final class LoadTest {
         return String.valueOf(Load.warning(tune, Ticked.length(tune.frameRate()), flags));
     }
 
-    /** The warning of {@code cycles} of ticks in every frame. */
+    /** The warning for ticks of {@code cycles} cycles in every frame. */
     private static String every(long cycles) {
         long frame = Load.cycles(Ticked.length(50));
         return cycles + Load.CALL <= frame ? "null"
@@ -94,8 +94,9 @@ final class LoadTest {
         }
     }
 
-    /** Issue 356: two timers of two columns at 19,200 ticks a second each
-     *  are warned of, at 15,360 with the raster monitor alone. */
+    /** Issue 356: two timers with sources of two columns must get a warning
+     *  at 19,200 ticks per second each, and at 15,360 only with the raster
+     *  monitor. */
     @Test
     void theTunesOfIssue356AreWarnedOfWhereTheyOverflowTheStack() throws IOException {
         List<TuneFile> tunes = tunes();
@@ -112,7 +113,8 @@ final class LoadTest {
                 Load.warnings(List.of(fast, slow), lengths, PC));
     }
 
-    /** The kit's tunes are played on an 8 MHz ST, and have no warning. */
+    /** An 8 MHz ST can play the tunes of the kit, so they must not get a
+     *  warning. */
     @Test
     void theKitHasNoWarning() throws IOException {
         try (var files = Files.list(Path.of("doc/conformance/tunes"))) {

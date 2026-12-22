@@ -13,22 +13,22 @@ import org.junit.jupiter.api.Test;
 import org.ymxs.YMXS.Cut;
 
 /**
- * A tune file of version 11 read: the errors of its header and its cut
- * index (SPEC.md 3.3.4), the lines the check of a file alone reports of its
- * cut columns (6.4), and the bound tune the binder writes of it, alone and
- * in a set whose sources are pooled (BINARIES.md 1.2, 1.3).
+ * Tests files of version 11: the errors in the header and in the cut index
+ * (SPEC.md 3.3.4), the messages of the check about the cut columns (6.4), and
+ * the bound tune, alone and in a set that shares its sources (BINARIES.md
+ * 1.2, 1.3).
  */
 class CutTest {
 
-    /** The kit's {@code cuts}: version 11, two sources, four cuts and the
-     *  cut columns at 30 to 33. */
+    /** The tune {@code cuts} of the kit: version 11, with two sources, four
+     *  cuts, and the cut columns at 30 to 33. */
     static byte[] file() {
         return ConformanceTest.schema(ConformanceTest.cuts()).file();
     }
 
     /**
-     * Files of version 11 written wrong, each with the line a reader
-     * reports of it (SPEC.md 3.3.4), in the order the reader reads them.
+     * Files of version 11 with an error, each with the message that a reader
+     * must report (SPEC.md 3.3.4), in the order of the checks.
      * {@code ParityTest} reads each in both trees.
      */
     static Map<String, byte[]> wrong() {
@@ -51,7 +51,7 @@ class CutTest {
         byte[] many = file.clone();
         Tune.putWord(many, index, 128);
         out.put("the file has 128 cuts, and a version 11 file has 1 to 127", many);
-        // an index of four cuts two bytes from the end
+        // an index of four cuts that starts two bytes before the end
         byte[] short4 = file.clone();
         Tune.putLong(short4, Tune.CUTS_AT, file.length - 2);
         Tune.putWord(short4, file.length - 2, 4);
@@ -86,10 +86,10 @@ class CutTest {
     }
 
     /**
-     * Version 11 check failures: a stop with its cut column set, a cut
-     * number above the file's count, and a cut that ends past the last row
-     * of the source it runs. Java and Go report the same lines (SPEC.md
-     * 6.4).
+     * Tunes that the check must reject: one with a stop that sets the cut
+     * column, one with a cut number that is too high, and one with a cut that
+     * ends after the last row of its source. Both trees must print the same
+     * lines (SPEC.md 6.4).
      */
     static Map<List<String>, byte[]> unchecked() {
         Map<List<String>, byte[]> out = new LinkedHashMap<>();
@@ -103,8 +103,9 @@ class CutTest {
         above[Columns.MAPPING][0] = (byte) (0x80 | 5);
         out.put(List.of("0: effect 0 runs under cut 5, and the file has 4 cuts"),
                 written(tune, above, cuts));
-        // cut 1 ends at row 6 of the wave's six rows, at row 0 and at row 5,
-        // the start of the second pass the padding wrote
+        // cut 1 ends at row 6 of a wave with six rows; it is used in row 0
+        // and in row 5, which is the start of the second copy of the loop
+        // that the padding wrote
         out.put(List.of("0: effect 0 runs source 1 of 6 rows under cut 1, rows 1 to 6",
                 "5: effect 0 runs source 1 of 6 rows under cut 1, rows 1 to 6"),
                 written(tune, columns(tune), List.of(new Cut(1, 6), new Cut(0, 3),
@@ -121,7 +122,7 @@ class CutTest {
         return out;
     }
 
-    /** The tune of these columns and cuts, with the sources of {@code tune}. */
+    /** The tune with these columns and cuts, and the sources of {@code tune}. */
     private static byte[] written(TuneFile tune, byte[][] column, List<Cut> cuts) {
         List<Sources.Source> sources = new java.util.ArrayList<>();
         for (Table s : tune.sources()) {
@@ -143,9 +144,10 @@ class CutTest {
         }
     }
 
-    /** The bound tune of version 11: the cut index copied after the source
-     *  index, its offset at 28, the source index at 32, and the field at 24
-     *  0 where the tune maps no value (BINARIES.md 1.2, 1.3). */
+    /** The bound tune of version 11: the cut index is copied after the source
+     *  index, its offset is at 28, and the source index is at 32. The field
+     *  at 24 is 0 if the tune does not have mappings (BINARIES.md 1.2, 1.3).
+     */
     @Test
     void theBoundTuneHasTheCutIndexAfterTheSourceIndex() {
         byte[] file = file();
@@ -159,8 +161,9 @@ class CutTest {
         assertEquals(0, Tune.getLong(bound, Bound.TRANSFORMATIONS_AT));
         int first = Tune.getLong(bound, 32) & ~Tune.COUNTED;
         assertEquals(Tune.align(cuts + index.length), first, "the first source after it");
-        // two copies of the tune share their sources, so an SNDH file pools
-        // them, and each subtune keeps its header, its index and its cuts
+        // two copies of the tune have the same sources, so an SNDH file
+        // stores them once; each subtune has a separate header, index and
+        // cuts
         Bound.Set set = Bound.of(List.of(file, file));
         assertEquals(cuts + index.length, set.tuneBytes(0));
         assertArrayEquals(index, Arrays.copyOfRange(set.tunes().get(1), cuts,

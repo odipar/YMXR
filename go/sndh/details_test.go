@@ -9,8 +9,8 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// detailsOf is the texts of a program's details, by the longs that open
-// them, the program without a ring.
+// detailsOf returns the texts of the details in a program without a ring,
+// which are found with the longs at their start.
 func detailsOf(prg []byte) []string {
 	at := sndh.Header + ymxr.GetLong(prg, 2)
 	at += at & 1
@@ -22,7 +22,8 @@ func detailsOf(prg []byte) []string {
 	return texts
 }
 
-// The details follow the data, and every other byte is as it was.
+// The details come after the data, and every other byte must be the same as
+// without them.
 func TestTheDetailsFollowTheData(t *testing.T) {
 	file := sndhOf(t, sndh.AskedChosen, tuneOf(t, "chambers", 50), tuneOf(t, "plays-once", 50))
 	plain, err := sndh.Program(file, 0, sndh.AskedChosen)

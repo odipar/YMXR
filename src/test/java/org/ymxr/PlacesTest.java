@@ -10,17 +10,17 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * A tune file read against rule 3 of SPEC.md 6 ({@link Check#places}): a
- * start that leaves bit 5 of the control column at 0 leaves the place at
- * its number modulo the row count of the source it starts (1.8.4), and a
- * start that names a source past the file's is a line.
+ * Tests the check of rule 3 of SPEC.md 6 in a tune file ({@link
+ * Check#places}). A start without bit 5 of the control column continues at
+ * the place modulo the number of rows of its source (1.8.4). A start of a
+ * source that is not in the file must be reported.
  */
 final class PlacesTest {
 
     /**
-     * The starts of {@link YmxsTest#outsideRule3a} with bit 5 at 0, on
-     * another target, across row counts and across the wrap, and one on a
-     * timer that has run none.
+     * The starts of {@link YmxsTest#outsideRule3a} without bit 5: on another
+     * target, with another number of rows, after the tune repeats, and on a
+     * timer that has not run yet.
      */
     private static byte[] written() {
         Schema.Made made = Schema.of(Version12.read(YmxsTest.outsideRule3a()));
@@ -66,7 +66,8 @@ final class PlacesTest {
                 "the writer's bit 5 puts every start inside rule 3");
     }
 
-    /** The tool's verdict on such a file, in both trees ({@code ParityTest}). */
+    /** The tune file with such starts, for the test of both trees ({@code
+     *  ParityTest}). */
     static byte[] outsideRule3a() {
         return written();
     }

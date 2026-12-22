@@ -17,15 +17,14 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * What a tool reports while it works: the account a report prints, the
- * progress lines of a long run, and the conversion's
- * account against the file it wrote. {@code -silent} turns the account
- * off and leaves the notes, and no account reaches standard output,
- * which the tool writes its file to.
+ * Tests what a tool reports: the report itself, the lines of progress of a
+ * long run, and the figures of a conversion, which must be those of the file.
+ * With {@code -silent} only the notes are printed. The report must never be
+ * on standard output, which has the file.
  */
 final class ReportTest {
 
-    /** A report writing into a buffer. */
+    /** A report that writes into a buffer. */
     private record Caught(Report report, ByteArrayOutputStream buffer) {
         String said() {
             return buffer.toString(StandardCharsets.UTF_8);
@@ -78,9 +77,9 @@ final class ReportTest {
     @Test
     void aLongRunSaysHowFarThroughItIsOnceATenth() throws Exception {
         Caught c = caught(true);
-        // A tenth of the run and a second of the clock both have to pass,
-        // so the four steps below produce three lines and not four: the
-        // first is at the report's start.
+        // A line of progress needs a tenth of the run and also a second since
+        // the last line. The four steps below therefore print three lines and
+        // not four, because the time starts with the report.
         for (int done = 1; done <= 4; done++) {
             Thread.sleep(1100);
             c.report().progress("read", done, 4);
@@ -100,8 +99,8 @@ final class ReportTest {
         Caught c = caught(true);
         YmToYmxr.Converted converted = YmToYmxr.convert(dump, List.of(), c.report());
         String said = c.said();
-        // Every figure in the account comes from the conversion, so a
-        // change in either shows here.
+        // all figures come from the conversion, so the test fails if they
+        // change
         assertTrue(said.contains("YM6!: Chambers of Shaolin"), said);
         assertTrue(said.contains("500 at 50 Hz (0:10)"), said);
         assertTrue(said.contains("-k, the unit           " + YmToYmxr.UNIT + ", the default"),
@@ -120,8 +119,8 @@ final class ReportTest {
 
     @Test
     void theTableOfAMappedTuneIsReportedAtItsThirtyFourColumns() {
-        // the packing report reads the column count off the table, so a
-        // table of version 10 has a row for each of its mapping columns
+        // the report of the packing has the number of columns of the table,
+        // so a table of version 10 also has a row for each mapping column
         Caught c = caught(true);
         Tune.Written written = BuiltTunes.mapped(c.report());
         String said = c.said();
@@ -144,9 +143,8 @@ final class ReportTest {
                 + " you blew it!.ym"));
         Caught silent = caught(false);
         Caught saying = caught(true);
-        // Every tool reads -silent, and the tools that pass the converter's
-        // flags on pass it too, so the converter reads it; and a report
-        // says what a conversion did without changing what it wrote.
+        // Every tool has -silent, and a tool that runs the converter passes
+        // it on. The report must not change the file.
         YmToYmxr.Converted with = YmToYmxr.convert(dump, List.of(YmToYmxr.SILENT),
                 silent.report());
         YmToYmxr.Converted said = YmToYmxr.convert(dump, List.of(), saying.report());
@@ -165,8 +163,8 @@ final class ReportTest {
         Caught c = caught(true);
         YmToYmxr.convert(dump, List.of("-k1", "-m1920", "-r10"), c.report());
         String said = c.said();
-        // A flag passed reads as requested, and a source of a kind is
-        // counted with its rows.
+        // the report has the flags as they were passed, and the number of
+        // sources of each kind with their rows
         assertTrue(said.contains("the flags: -k1 -m1920 -r10"), said);
         assertTrue(said.contains("-k, the unit           1, asked for"), said);
         assertTrue(said.contains("-m, the ring           1920 bytes, asked for"), said);
@@ -181,9 +179,9 @@ final class ReportTest {
                 + " you blew it!.ym"));
         Caught c = caught(true);
         byte[] file = YmToYmxr.convert(dump, List.of(), c.report()).written().file();
-        // The account has a row a column; the file has each live column's
-        // streams at a separate offset and each constant column's value,
-        // so the two are compared (DTX, SPEC.md 2.4).
+        // The report has a row for each column, and the file has the offset
+        // of the streams of each column that changes, and the value of each
+        // constant one. The two are compared (DTX, SPEC.md 2.4).
         byte[] table = TuneFile.read(file).packed();
         org.dtx.Dtx3.Payload payload = org.dtx.Dtx3.payload(table);
         String said = c.said();
@@ -198,10 +196,10 @@ final class ReportTest {
         Files.write(work.resolve("t.ymxr"), file);
     }
 
-    /** ymxr-multi's report (tools.md 11.3): each tune's packing report,
-     *  its ring the one chosen for the set, then the set's heading, whose
-     *  figures are the tables in the file it wrote and the largest state
-     *  block among them, then the summary lines. */
+    /** The report of ymxr-multi (tools.md 11.3): the packing of each tune,
+     *  with the ring that was chosen for the set, then a header for the set
+     *  with the size of the tables in the file and of the largest state
+     *  block, and then the summary. */
     @Test
     void aSetReportsEachTunesRingAndTheSetsTablesAndStateBlock(@TempDir Path work)
             throws Exception {
@@ -230,7 +228,8 @@ final class ReportTest {
         assertEquals(2, lines.stream().filter(one -> one.startsWith("the table: ")
                 && one.contains(Tune.CHOSE_FOR_SET + ", ")).count(),
                 "a heading for each tune, its ring chosen for the set: " + said);
-        // the set as the writer chose it, which the file has in it
+        // the tunes as they are in the file, with the ring that the writer
+        // chose
         List<byte[]> read = new java.util.ArrayList<>();
         for (String file : files) {
             read.add(Files.readAllBytes(Path.of(file)));
@@ -257,10 +256,10 @@ final class ReportTest {
     @Test
     void aToolSaysItsAccountOnStandardErrorAndWritesItsFileOnStandardOutput()
             throws Exception {
-        // The account, the progress and the notes go to standard error,
-        // and the file the tool is for goes to standard output, so a run
-        // read through a pipe reads the same with the report on as with it
-        // off (doc/tools.md, What a tool reports).
+        // The report, the progress and the notes go to standard error, and
+        // the file to standard output. A program that reads the output
+        // through a pipe therefore gets the same bytes with and without the
+        // report (doc/tools.md, What a tool reports).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican 2 - world completed 1.ym"));
         byte[][] out = new byte[2][];
         String[] err = new String[2];
@@ -291,9 +290,10 @@ final class ReportTest {
                 "the summary names the tool, on standard error: " + err[0]);
         assertTrue(err[0].contains("the flags:") && err[0].contains("the table: "),
                 "the account is on standard error: " + err[0]);
-        // Turrican 2 has 178 frames repeating to 177: at unit 2 a row goes in
-        // before the repeat, the count is then odd, and the loop of one row
-        // is written twice (SPEC.md 6, rule 6), which is two notes
+        // Turrican 2 has 178 frames and repeats to 177. For unit 2, a row is
+        // added before the repeat row. The number of rows is then odd, so the
+        // loop of one row is written twice (SPEC.md 6, rule 6). This results
+        // in two notes.
         String before = "  padded: 1 unset row at row 177, before the repeat row, so the table"
                 + " packs at unit 2" + System.lineSeparator();
         String after = "  padded: the loop's 1 row written twice, so the table packs at unit 2"

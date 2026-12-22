@@ -10,18 +10,18 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /**
- * Writer regressions: reject frame rates above the header word, align
- * the first bound subtune even, and preserve version 10 transformation
- * blocks.
+ * Tests for errors that the writer once had, or must report: a frame rate
+ * that does not fit in the word of the header, the padding before the first
+ * bound subtune, and the transformation block of version 10.
  *
- * <p>A bound version 10 tune points to its block at offset 24 and
- * starts its source index at 28. The unchanged block follows images in
- * SNDH files. Thirty- and thirty-four-column tables require separate
- * images (BINARIES.md 1.2 to 1.4).
+ * <p>A bound tune of version 10 has the offset of its block at 24, and its
+ * source index at 28. In an SNDH file the block comes after the images and
+ * must be unchanged. Tables with thirty and with thirty-four columns need
+ * separate images (BINARIES.md 1.2 to 1.4).
  */
 final class WriterTest {
 
-    /** A table of one row, the columns a tune of one frame needs. */
+    /** A table of one row, for a tune of one frame. */
     private static Columns oneRow() {
         byte[][] column = new byte[Columns.C][1];
         column[0][0] = (byte) 0x80;
@@ -45,8 +45,9 @@ final class WriterTest {
                 "a player is called at least once a second");
     }
 
-    /** SPEC.md 3.3.3: the most rows of a table, the padding included. A
-     *  row more is an error of the writer (6.5) and of the reader. */
+    /** The highest number of rows in a table, with the padding (SPEC.md
+     *  3.3.3). One more must be an error in the writer (6.5) and in the
+     *  reader. */
     @Test
     void aRowPastTheMostIsAFaultOfTheWriter() {
         byte[][] column = new byte[Columns.C][Tune.MOST_ROWS + 1];
@@ -69,9 +70,9 @@ final class WriterTest {
 
     @Test
     void everySubtuneOfASetBeginsOnAnEvenAddress() {
-        // The set as the binder makes it, with its image replaced by one of
-        // an odd length, so that the byte after the last image is odd:
-        // where subtune 1 was before this fault was fixed.
+        // The set of the binder with an image of an odd length, so that the
+        // byte after the last image is at an odd address. Subtune 1 was there
+        // before the error was fixed.
         Bound.Set bound = Bound.of(List.of(at(50).file(), at(60).file()));
         assertEquals(1, bound.images().size(), "the two tunes share one image");
         Bound.Set odd = new Bound.Set(List.of(new byte[15]), bound.shapes(),
@@ -90,8 +91,8 @@ final class WriterTest {
     }
 
     /**
-     * Tune-file transformation block, from the header pointer at 16 to
-     * the aligned DTX3 table.
+     * The transformation block of a tune file: from the offset in the header
+     * at 16 up to the DTX3 table.
      */
     private static byte[] blockOf(byte[] file) {
         return Arrays.copyOfRange(file, Tune.getLong(file, Tune.TRANSFORMATIONS_AT),
@@ -106,7 +107,8 @@ final class WriterTest {
         int count = file[Tune.COUNT_AT] & 0xFF;
         assertEquals(28, Bound.indexAt(Tune.VERSION));
         assertEquals(24, Bound.indexAt(Tune.UNMAPPED));
-        // DTX1 table 1 at align(28 + 4S), each as the tune file has it
+        // DTX1 table 1 is at align(28 + 4S), and each table is the same as in
+        // the tune file
         assertEquals(Tune.align(28 + 4 * count),
                 Tune.getLong(bound, 28) & ~Tune.COUNTED, "source 1 follows the index");
         int image = Tune.getLong(bound, Bound.IMAGE_AT);
@@ -122,9 +124,9 @@ final class WriterTest {
             assertArrayEquals(Arrays.copyOfRange(file, fileAt & ~Tune.COUNTED, fileEnd),
                     Arrays.copyOfRange(bound, at & ~Tune.COUNTED, end), "source " + (i + 1));
         }
-        // The unchanged transformation block follows the image, then the
-        // list of its pages (BINARIES.md 1.1), padded to a four-byte
-        // boundary.
+        // The unchanged transformation block comes after the image, and then
+        // the list of its pages (BINARIES.md 1.1), with padding to a multiple
+        // of 4.
         byte[] block = Bound.block(file);
         byte[] list = Pages.of(TuneFile.read(file));
         int own = block.length - list.length;
@@ -156,8 +158,8 @@ final class WriterTest {
         assertArrayEquals(new int[] {0, 1, 0}, set.image());
         assertEquals(0, set.blocks().get(0).length);
         assertArrayEquals(Bound.block(ten), set.blocks().get(1));
-        // a bound tune of a set: the image and the block absent, and the
-        // fields at 16 and 24 written 0
+        // a bound tune in a set does not have the image and the block, and
+        // its fields at 16 and 24 are 0
         byte[] bound = set.tunes().get(1);
         assertEquals(0, Tune.getLong(bound, Bound.IMAGE_AT));
         assertEquals(0, Tune.getLong(bound, Bound.TRANSFORMATIONS_AT));
@@ -167,9 +169,9 @@ final class WriterTest {
                 & ~Tune.COUNTED;
         assertEquals(Tune.align(last + ten.length - lastFile), bound.length,
                 "the bound tune ends at its last source");
-        // the SNDH file: the block after the images on a long, the field
-        // at 24 patched to reach it, and source references in both versions;
-        // every offset here counts from the core's first byte
+        // In the SNDH file, the block comes after the images at a multiple of
+        // 4, and the field at 24 has its offset. The sources can be found in
+        // both versions. All offsets here count from the start of the core.
         byte[] core = new byte[64];
         byte[] file = Sndh.combine(core, set, new byte[] {0}, 16);
         int header = Sndh.even(12 + 1);

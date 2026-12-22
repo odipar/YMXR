@@ -24,18 +24,18 @@ import org.ymxs.YMXS.Timer;
 import org.ymxr.Version12.Transformation;
 
 /**
- * A tune that copies from frame, written as version 12 and read back:
- * copy from frame is source S, index entry 0, after the tables, and bit 7 of
- * the effects used marks it (SPEC.md 3.1.7, 3.3). The errors of such a
- * file (3.3.4), its record (7.2, 7.3), its check (6.4), the writer's rule
- * 2(j), and the binder, which binds it at the layout of version 9, 10 or
- * 11 (BINARIES.md 1.2).
+ * Tests a tune with copy from frame, which is written as version 12 and read
+ * back. Copy from frame is source S, with index entry 0, after the tables,
+ * and bit 7 of the effects marks it (SPEC.md 3.1.7, 3.3). The tests cover the
+ * errors in such a file (3.3.4), its record (7.2, 7.3), its check (6.4), rule
+ * 2(j) in the writer, and the bound tune, which has the layout of version 9,
+ * 10 or 11 (BINARIES.md 1.2).
  */
 class CopyTest {
 
-    /** Copy from frame on setR13 on Timer A at row 0, on setVoiceB on Timer D
-     *  at row 1, and a square on setR10 on Timer B, the tune's one table;
-     *  each stopped at row 3. */
+    /** Copy from frame on setR13 with Timer A from row 0, and on setVoiceB
+     *  with Timer D from row 1, and a square on setR10 with Timer B, which is
+     *  the only table. All stop in row 3. */
     static Version12.Tune tune() {
         Single square = Version12.repeating("square 12", List.of(12, 0), 0);
         List<Map<Timer, Effect>> effects = new ArrayList<>();
@@ -62,8 +62,8 @@ class CopyTest {
         return new Version12.Tune("copy", "", "CopyTest", 50, Version12.repeating(rows, 0));
     }
 
-    /** A start of copy from frame on target {@code target} at the divisor
-     *  and count, both resets set, under rows 0 to 0. */
+    /** A start of copy from frame on this target with this divisor and count,
+     *  both resets, and the cut 0 to 0. */
     private static Effect copying(int target, int divisor, int count,
                                   Version12.Mapping mapping) {
         return Version12.copying(Version12.target(target), Chip.prescaler(divisor), count, true, true,
@@ -74,7 +74,8 @@ class CopyTest {
         return ConformanceTest.schema(tune()).file();
     }
 
-    /** The index entry of source n, 1 upward, of a version 12 file. */
+    /** The index entry of source n in a file of version 12, where the first
+     *  is 1. */
     private static int entry(byte[] file, int n) {
         return Tune.getLong(file, Tune.indexAt(Tune.COPY) + 4 * (n - 1));
     }
@@ -117,8 +118,9 @@ class CopyTest {
                 "a register copy from frame runs on is in w: " + lines.get(3));
     }
 
-    /** Files of version 12 written wrong, each with the line a reader reports
-     *  of it (SPEC.md 3.3.4). {@code ParityTest} reads each in both trees. */
+    /** Files of version 12 with an error, each with the message that a reader
+     *  must report (SPEC.md 3.3.4). {@code ParityTest} reads each in both
+     *  trees. */
     static Map<String, byte[]> wrong() {
         byte[] file = file();
         Map<String, byte[]> out = new LinkedHashMap<>();
@@ -154,9 +156,9 @@ class CopyTest {
         assertEquals(entry(file, 1), entry(past, 1));
     }
 
-    /** The tune of {@link #tune} with copy from frame on setR13 through
-     *  transformation 1, half, from row 0 and through transformation 2,
-     *  third, from a remap at row 2. */
+    /** The tune of {@link #tune} with mappings for copy from frame on setR13:
+     *  transformation 1, half, from row 0, and transformation 2, third, from
+     *  a remap in row 2. */
     static Version12.Tune mapped() {
         Transformation half = new Transformation("half", List.of(0, 0, 1, 1, 2, 2, 3, 3, 4,
                 4, 5, 5, 6, 6, 7, 7));
@@ -173,10 +175,10 @@ class CopyTest {
                 Version12.repeating(rows, 0));
     }
 
-    /** Copy from frame through a transformation, at a start and at a remap
-     *  of its timer (rule 2(j)): the mapping column selects each, and the
-     *  list of pages has both in the form of a counted source, plain
-     *  (SPEC.md 3.4.4). */
+    /** Copy from frame with a mapping, in a start and in a remap of its timer
+     *  (rule 2(j)). The mapping column must have both, and the list of pages
+     *  must have both in the form for a counted source, plain (SPEC.md
+     *  3.4.4). */
     @Test
     void copyFromFrameRunsThroughATransformation() {
         byte[] file = ConformanceTest.schema(mapped()).file();
@@ -190,10 +192,10 @@ class CopyTest {
                 Pages.of(read), "the pages of copy from frame on setR13");
     }
 
-    /** The binder binds a tune file of version 12 whose rows map no value
-     *  and cut no source at the layout of version 9: the effects byte as the
-     *  file has it, bit 7 at 1, and the S - 1 tables in the index, copy from
-     *  frame being source S past them (BINARIES.md 1.2). */
+    /** The binder uses the layout of version 9 for a tune of version 12
+     *  without mappings and cuts. The byte with the effects must be that of
+     *  the file, with bit 7 set, and the index must have the S - 1 tables.
+     *  Copy from frame is source S, after them (BINARIES.md 1.2). */
     @Test
     void theBinderBindsVersionTwelveAtTheLayoutOfVersionNine() {
         byte[] tune = file();

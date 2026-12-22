@@ -11,8 +11,9 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The flags words of the buffered cores of ym/slots/kit.txt: bit 2 ticks
-// through the program counter, bit 3 the deferred start, bit 4 the lookup.
+// slotCores has the flags of the buffered cores in ym/slots/kit.txt: bit 2
+// for ticks through the program counter, bit 3 for deferred starts, and bit 4
+// for lookups.
 var slotCores = map[string]int{
 	"plain":         sndh.CoreBuffered | 4,
 	"defer":         sndh.CoreBuffered | 4 | 8,
@@ -22,10 +23,10 @@ var slotCores = map[string]int{
 	"abs-defer-map": sndh.CoreBuffered | 8 | 16,
 }
 
-// S of each tune of the kit on six buffered cores at G 0, 102 and 506 is
-// the rig's figure of ym/slots/kit.txt (#473, decision 29), from the
-// effects byte and byte 10 of its bound tune, as in the Java tree's
-// SlotTest.
+// S of each tune of the kit on six buffered cores, with G = 0, 102 and 506,
+// must be that of the rig in ym/slots/kit.txt (#473, decision 29). It follows
+// from the byte with the effects and byte 10 in the bound tune. SlotTest in
+// the Java tree does the same.
 func TestTheSlotOfEachTuneOfTheKitIsTheRigs(t *testing.T) {
 	paths, err := filepath.Glob("../../doc/conformance/tunes/*.ymxr")
 	if err != nil {
@@ -77,8 +78,8 @@ func TestTheSlotOfEachTuneOfTheKitIsTheRigs(t *testing.T) {
 	}
 }
 
-// S on a core with the raster monitor is S without it: FRAME_MAX of a
-// file on each of the two cores is S of the most a subtune runs.
+// S must be the same with the raster monitor as without it. FRAME_MAX of a
+// file on each of the two cores must be S of the largest possible subtune.
 func TestTheMonitorLeavesASlotAsItIs(t *testing.T) {
 	var most [2]int
 	for i, monitor := range []bool{false, true} {
@@ -99,10 +100,11 @@ func TestTheMonitorLeavesASlotAsItIs(t *testing.T) {
 	}
 }
 
-// A program sizes its ring by the largest S of the file's subtunes: of
-// chambers, without an effect at G 0, 42 bytes, and counted, four effects
-// at G 102, 432 bytes on the core without the lookup (ym/slots/kit.txt),
-// four frames ahead are five slots of 432.
+// The size of the ring in a program follows from the largest S of the
+// subtunes. S is 42 bytes for chambers, which does not have an effect, with G
+// = 0. It is 432 bytes for counted, with four effects and G = 102, on the
+// core without lookups (ym/slots/kit.txt). Four frames ahead then need five
+// slots of 432 bytes.
 func TestARingIsFiveSlotsOfTheLargestSlot(t *testing.T) {
 	file, err := sndh.Of([][]byte{tuneOf(t, "chambers", 50), tuneOf(t, "counted", 50)},
 		sndh.Options{Title: "Ring", Buffered: true, Link: true})

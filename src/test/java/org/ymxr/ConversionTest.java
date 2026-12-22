@@ -22,10 +22,10 @@ import org.ymxs.ym.Dump;
 import org.ymxs.ym.Read;
 
 /**
- * Every tune under ym/test, converted, read back and replayed against the
- * dump it came from: the register a row leaves is the dump's, an effect
- * runs where the dump flags one, and a digidrum runs for the frames its
- * rows run.
+ * Converts every tune in ym/test, reads it back, and compares it with its
+ * dump, frame by frame. Each row must leave the registers of the dump, an
+ * effect must run if the dump has it, and a digidrum must run for the frames
+ * of its rows.
  */
 final class ConversionTest {
 
@@ -46,7 +46,7 @@ final class ConversionTest {
         assertTrue(wrong.isEmpty(), () -> path + ":\n" + String.join("\n", wrong));
     }
 
-    /** A YM3 dump built here: the four bytes of the format, then
+    /** A YM3 dump that the test makes: the four bytes of the format, and then
      *  fourteen vectors of one register each. */
     private static byte[] ym3(String format, int frames, int loop) {
         byte[] data = new byte[4 + 14 * frames + (format.equals("YM3b") ? 4 : 0)];
@@ -54,8 +54,8 @@ final class ConversionTest {
                 data, 0, 4);
         for (int r = 0; r < 14; r++) {
             for (int frame = 0; frame < frames; frame++) {
-                // a value that reads back as itself: four bits fit the
-                // volume registers and the byte fits the rest
+                // a value that every register can store: four bits for the
+                // volumes, and a byte for the others
                 data[4 + r * frames + frame] = (byte) ((r + frame) & 0x0F);
             }
         }
@@ -104,8 +104,8 @@ final class ConversionTest {
                 wrong.getMessage());
     }
 
-    /** A loop frame past the last row repeats the tune to row 0, and the
-     *  tool notes it (YMXS, doc/tools.md 9.2). */
+    /** If the loop frame is after the last row, the tune repeats to row 0,
+     *  and the tool prints a note (YMXS, doc/tools.md 9.2). */
     @Test
     void aLoopFramePastTheLastRowRepeatsToRow0() {
         Report report = new Report();
@@ -116,8 +116,8 @@ final class ConversionTest {
         assertEquals(List.of(), Check.of(ym3("YM3b", 8, 8)), "and the check reads the dump");
     }
 
-    /** The repeat options of ym-to-ymxs: one a call, and a row of the
-     *  dump. */
+    /** The options of ym-to-ymxs for the repeat row: only one in a call, and
+     *  the row must be in the dump. */
     @Test
     void aRepeatOptionIsOneRowOfTheDump() {
         byte[] dump = ym3("YM3!", 8, 0);
@@ -135,10 +135,9 @@ final class ConversionTest {
     }
 
     /**
-     * What the check reads of a converted dump, on a tune file changed
-     * after the conversion: a source with another level is one the dump
-     * does not flag, so the check is of the dump and not of the
-     * converter's sources.
+     * The check must compare a tune file with the dump, and not with the
+     * sources that the converter made. The test therefore changes a source to
+     * another level after the conversion, which the dump does not have.
      */
     @Test
     void theSoundsOfTheCheckAreTheDumps() throws IOException {
@@ -162,10 +161,11 @@ final class ConversionTest {
 
     @Test
     void anOddRowCountIsPaddedToTheUnit() throws IOException {
-        // Thirty-one frames of a dump that repeats, cut to a tune that plays
-        // once: a column of 31 bytes does not divide by a unit of 2 (DTX's
-        // R5.6). SPEC.md 6 rule 6: a row that sets no column goes in at the
-        // end, the table packs at unit 2, and the tool notes it.
+        // Thirty-one frames of a dump that repeats, as a tune that plays
+        // once. A column of 31 bytes cannot be divided by a unit of 2 (R5.6
+        // of DTX), so a row that does not set a column is added at the end
+        // (SPEC.md 6, rule 6). The table then has unit 2, and the tool prints
+        // a note.
         Dump.Song song = cut(31, 0);
         Report report = new Report();
         Schema.Made made = Schema.of(Padding.toUnit(
@@ -175,7 +175,7 @@ final class ConversionTest {
         TuneFile tune = TuneFile.read(written.file());
         assertEquals(32, tune.table().rows(), "the frames and one row that sets no column");
         assertEquals(32, tune.table().repeat(), "a tune that plays once repeats at its row count");
-        // the payload's byte 2 is k, the unit (DTX, SPEC.md 2.3)
+        // byte 2 of the payload is k, the unit (DTX, SPEC.md 2.3)
         assertEquals(2, tune.packed()[Dtx.HEADER + 2] & 0xFF, "the table's unit");
         assertEquals(List.of("padded: 1 unset row at row 31, so the table packs at unit 2"),
                 report.notes().stream().filter(n -> n.startsWith("padded")).toList(),
@@ -184,10 +184,11 @@ final class ConversionTest {
 
     @Test
     void anOddRepeatRowIsPaddedBeforeIt() throws IOException {
-        // A tune of 180 rows repeating to row 177: the repeat row does not
-        // divide by 2, so a row goes in at 177 and the loop starts at 178.
-        // The count, 181, then does not divide either, and the loop is three
-        // rows, fewer than Padding.SHORT, so it is written twice: 184 rows.
+        // A tune of 180 rows that repeats to row 177. That is not a multiple
+        // of 2, so a row is added at 177 and the loop starts at 178. There
+        // are then 181 rows, which is not a multiple of 2 either. The loop
+        // has three rows, fewer than Padding.SHORT, so it is written twice,
+        // for a total of 184 rows.
         Dump.Song song = cut(180, 177);
         Report report = new Report();
         Padding.Padded padded = Padding.toUnit(
@@ -202,8 +203,8 @@ final class ConversionTest {
                              "padded: the loop's 3 rows written twice, so the table packs at unit 2"),
                 report.notes().stream().filter(n -> n.startsWith("padded")).toList(),
                 "one note an addition: " + report.notes());
-        // the frame each row answers to: -1 for the added row, and the loop's
-        // frames 177 to 179 twice over
+        // the frame of each row: -1 for the added one, and the frames 177 to
+        // 179 of the loop twice
         int[] frames = padded.frames();
         assertEquals(184, frames.length, "a frame a row");
         assertEquals(176, frames[176]);
@@ -216,9 +217,10 @@ final class ConversionTest {
 
     @Test
     void aLongOddLoopIsPaddedAtTheEnd() throws IOException {
-        // 165 rows repeating to row 100: the loop is 65 rows, SHORT or more,
-        // so a row that sets no column goes in at the end rather than the
-        // loop being written again, and the frame it adds is one in 65.
+        // A tune of 165 rows that repeats to row 100. The loop has 65 rows,
+        // which is not fewer than SHORT. A row that does not set a column is
+        // therefore added at the end, instead of a second copy of the loop.
+        // This adds one frame to every 65.
         Dump.Song song = cut(165, 100);
         Report report = new Report();
         Padding.Padded padded = Padding.toUnit(
@@ -233,8 +235,9 @@ final class ConversionTest {
 
     @Test
     void aShortOddLoopIsWrittenAgain() throws IOException {
-        // 163 rows repeating to row 100: the loop is 63 rows, one under
-        // SHORT, so it is written twice and the tune plays as it did.
+        // A tune of 163 rows that repeats to row 100. The loop has 63 rows,
+        // one fewer than SHORT, so it is written twice, and the tune sounds
+        // the same.
         Dump.Song song = cut(163, 100);
         Report report = new Report();
         Padding.Padded padded = Padding.toUnit(
@@ -251,8 +254,9 @@ final class ConversionTest {
 
     @Test
     void aLoopIsWrittenUntilTheCountDivides() throws IOException {
-        // 101 rows repeating to row 100 at unit 4: the loop of one row is
-        // written until the count divides by 4, which is four times.
+        // A tune of 101 rows that repeats to row 100, with unit 4. The loop
+        // of one row is repeated until the number of rows is a multiple of 4,
+        // which is four times.
         Dump.Song song = cut(101, 100);
         Report report = new Report();
         Padding.Padded padded = Padding.toUnit(
@@ -263,8 +267,8 @@ final class ConversionTest {
                 "one note: " + report.notes());
     }
 
-    /** The first {@code frames} frames of Turrican - world 4-3 as a dump
-     *  whose loop frame is {@code loop}. */
+    /** The first {@code frames} frames of Turrican - world 4-3, as a dump
+     *  with loop frame {@code loop}. */
     private static Dump.Song cut(int frames, int loop) throws IOException {
         Dump.Song whole = Dump.read(Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym")));
         byte[][] registers = new byte[whole.registers().length][];
@@ -282,11 +286,11 @@ final class ConversionTest {
 
     @Test
     void aSourceOfAnotherShapeIsRejected() throws IOException {
-        // SPEC.md 3.1: a source is one, two or three columns of one byte,
-        // the row shapes 2.1's procedures read, and a reader rejects another
-        // shape as it rejects a tune of another version. The player reads a
-        // source's rows a byte at a time from byte 16 of its table, so a
-        // width of 2 read as this version reads it plays something else.
+        // A source has one, two or three columns of one byte (SPEC.md 3.1),
+        // which are the shapes of the rows in 2.1. A reader must reject any
+        // other shape, as it does for another version. The player reads the
+        // rows byte by byte from byte 16 of the table, so it would play a
+        // source with a width of 2 wrongly.
         byte[] file = YmToYmxr.convert(
                 Files.readAllBytes(Path.of("ym/test/Synergy Credits.ym")),
                 List.of(), new Report()).written().file();
@@ -306,10 +310,10 @@ final class ConversionTest {
 
     @Test
     void aFieldThatStandsOutsideTheFileIsALine() throws IOException {
-        // SPEC.md 3.3.4: a reader reads each offset against the file's
-        // length before it reads bytes through it, and reads the table's
-        // variant and shape, so a file written wrong is one line rather
-        // than the exception a copy out of range throws at the caller.
+        // A reader must compare each offset with the length of the file
+        // before it uses it, and also check the variant and the shape of the
+        // table (SPEC.md 3.3.4). A damaged file then results in a message
+        // instead of an exception.
         byte[] file = YmToYmxr.convert(
                 Files.readAllBytes(Path.of("ym/test/Synergy Credits.ym")),
                 List.of(), new Report()).written().file();
@@ -323,15 +327,16 @@ final class ConversionTest {
                 assertThrows(IllegalArgumentException.class,
                         () -> TuneFile.read(far)).getMessage(),
                 "a table past the file's end is read against its length");
-        // the last source's offset, since the table ends where source 1
-        // begins and a source 1 moved would be the table's line instead
+        // the offset of the last source, because the table ends where source
+        // 1 begins: an error in the offset of source 1 would be reported for
+        // the table
         int count = file[Tune.COUNT_AT] & 0xFF;
         assertTrue(count > 1, "the tune has sources to move: " + count);
         byte[] source = file.clone();
         Tune.putLong(source, index + 4 * (count - 1), file.length + 4);
-        // source N - 1 ends where source N begins, so the line is its
-        // alone: the reader reports the first condition in the order of
-        // SPEC.md 3.3.4's table
+        // Source N - 1 ends where source N begins, so the message about it is
+        // the first one. The reader reports the first error in the order of
+        // the table in SPEC.md 3.3.4.
         int before = Tune.getLong(file, index + 4 * (count - 2));
         assertEquals("source " + (count - 1) + " is at " + before + " to "
                         + (file.length + 4) + ", and the file has " + file.length
@@ -358,11 +363,11 @@ final class ConversionTest {
 
     @Test
     void theCopiesFlagIsTakenAndStatedInTheTable() throws IOException {
-        // -copies packs a live column with copies from its literal stream
-        // where they pack it smaller, which packs a small ring far smaller
-        // (DTX, SPEC.md 2.4). The payload's flags byte records it, and the
-        // binder reads that byte to pick the reader that reads such a table,
-        // so a table packed one way and read the other, which this separates.
+        // With -copies, a column that changes can also have copies from its
+        // literal stream, if that makes it smaller. This helps most with a
+        // small ring (DTX, SPEC.md 2.4). The flags of the payload record it,
+        // and the binder uses them to select the reader for such a table.
+        // This test checks that the two always agree.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
         byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
         byte[] copies = YmToYmxr.convert(dump, List.of("-copies"), new Report())
@@ -377,12 +382,12 @@ final class ConversionTest {
 
     @Test
     void theVariantFlagsPackTheTableAsDtx3ToDtx6() throws IOException {
-        // -dtx3 is the default and packs the table as DTX3; -dtx4 packs it
-        // as DTX4, -dtx5 as DTX5 and -dtx6 as DTX6, every live column a
-        // MAAT stream, and each ignores -copies; -capT sets the cap T in
-        // the payload under -dtx4 and -dtx5 (tools.md 4.9). A DTX6 table
-        // packs through a ring of 256 bytes with a cap of 0, and ignores
-        // -m and -cap. Each table unpacks to the same rows (SPEC.md 3.3.3).
+        // The variant of the table (tools.md 4.9). The default is -dtx3. With
+        // -dtx4, -dtx5 and -dtx6 the tool packs every column that changes as
+        // a MAAT stream, and ignores -copies. -capT sets the cap T in the
+        // payload of DTX4 and DTX5. DTX6 always has a ring of 256 bytes and a
+        // cap of 0, and ignores -m and -cap. Each table must have the same
+        // rows after unpacking (SPEC.md 3.3.3).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
         byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
         byte[] dtx3 = YmToYmxr.convert(dump, List.of("-dtx4", "-dtx3"), new Report())
@@ -440,11 +445,11 @@ final class ConversionTest {
 
     @Test
     void thePeriodFlagSetsThePayloadsMultipleAndItsPeriod() throws IOException {
-        // -periodQ records Q in the payload under each variant, and the
-        // table packs at the least period of Q C rows or more, which the
-        // image's format block records, through a ring of two periods or
-        // more; -period1 is the default, and every table unpacks to the
-        // same rows (tools.md 4.10).
+        // -periodQ writes Q into the payload in each variant (tools.md 4.10).
+        // The period of the table is then the smallest one of at least Q C
+        // rows, which the format block of the image records, and the ring has
+        // at least two periods. The default is -period1, and every table must
+        // have the same rows after unpacking.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
         for (List<String> variant : List.of(List.<String>of(), List.of("-dtx4"),
                 List.of("-dtx5"), List.of("-dtx6"))) {
@@ -460,7 +465,7 @@ final class ConversionTest {
                 }
                 TuneFile read = TuneFile.read(file);
                 Tune.Payload payload = Tune.payload(read.packed());
-                // a period under DTX6 divides 256 as well
+                // in DTX6, a period must also be a divisor of 256
                 int period = Tune.period(columns, YmToYmxr.UNIT, multiple);
                 if (payload.variant() == Dtx.DTX6) {
                     period = Integer.highestOneBit(period - 1) << 1;
@@ -480,8 +485,8 @@ final class ConversionTest {
                 assertEquals(multiple, Tune.payload(set.get(0).table()).multiple(),
                         at + ": a set packs again at the payload's multiple");
                 if (multiple > 1) {
-                    // the period is an image's, so a set of two multiples
-                    // has two images (BINARIES.md 1.4)
+                    // the image has the period, so a set with two multiples
+                    // needs two images (BINARIES.md 1.4)
                     Bound.Set two = Bound.of(List.of(plain, file));
                     assertEquals(2, two.images().size(), at + ": " + two.shapes());
                     assertTrue(two.shapes().get(1).contains(", period multiple " + multiple),
@@ -517,9 +522,9 @@ final class ConversionTest {
 
     @Test
     void aSecondsOfSearchIsTakenAndAnythingElseIsNot() throws IOException {
-        // -copiesS searches S seconds beyond the opening passes. The flag is
-        // the packer's, so the tool reads the number and rejects what is not
-        // one rather than packing at a default nobody asked for.
+        // -copiesS continues the search for S seconds after the first passes.
+        // The flag is for the packer. The tool must read the number itself
+        // and report an error if it is wrong, instead of using a default.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Big - Samantha Fox Strip Poker 6.ym"));
         byte[] searched = YmToYmxr.convert(dump, List.of("-copies0"), new Report())
                 .written().file();
@@ -532,15 +537,14 @@ final class ConversionTest {
 
     @Test
     void aSquareChangedUnderARunningTimerMovesNoPlace() throws IOException {
-        // SPEC.md 6 rule 5: a row that sets the source column sets bit 6 of
-        // the control column where the timer is stopped, and bit 5 unless
-        // the source it starts is a square replacing a square on the same
-        // target. Effect 1 of Synergy Credits starts on row 12, where
-        // no source runs on its timer, and starts another source at another
-        // count on row 36, where the timer has run since. The count row 36
-        // writes loads when the running count reaches zero (1.9), so the
-        // pitch moves and the phase remains; the row moves no place with it,
-        // so its two ticks fall a whole period apart.
+        // A row that starts a source sets bit 6 of the control column if the
+        // timer is stopped, and bit 5 except if a square replaces a square on
+        // the same target (SPEC.md 6, rule 5). In Synergy Credits, effect 1
+        // starts in row 12 while its timer is stopped. In row 36 it starts
+        // another source with another count, while the timer runs. The new
+        // count is loaded when the current one reaches zero (1.9), so the
+        // pitch changes but not the phase. That row does not change the place
+        // either, so there is a whole period between its two ticks.
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Synergy Credits.ym"));
         Table table = TuneFile.read(YmToYmxr.convert(dump, List.of(), new Report())
                 .written().file()).table();
@@ -555,17 +559,17 @@ final class ConversionTest {
         assertEquals(0x80 | 5, table.column(t + 2)[36] & 0xFF,
                 "row 36 starts the source without stopping the timer or moving the place");
         assertEquals(0xEB, table.column(t + 3)[36] & 0xFF, "row 36's count");
-        // Effect 0's source column goes to 0 on row 1944 and row 1950 starts
-        // a square on the target it last ran one on. The timer stopped, so
-        // the row programs it; the rows between them moved no place, so the
-        // row leaves bit 5 clear and the tick reads the row the square left
-        // off at (1.9).
+        // In row 1944 the source column of effect 0 is 0, and row 1950 starts
+        // a square on the target of the last one. The timer was stopped, so
+        // the row sets it up. The rows between them do not change the place,
+        // so the row leaves bit 5 clear, and the tick reads the row where the
+        // last square stopped (1.9).
         assertEquals(0x80, table.column(t2 + 1)[1944] & 0xFF, "row 1944 stops effect 0");
         assertEquals(0x80 | Columns.TIMER_RESET | 2, table.column(t2 + 2)[1950] & 0xFF,
                 "row 1950 programs the timer and moves no place");
-        // Every start on this tune's two effects is a square, and one that
-        // follows a square on the same target moves no place, whether or not
-        // the effect ran between them.
+        // In this tune, every start on the two effects is a square. If the
+        // one before it was a square on the same target, it does not change
+        // the place, also if the effect stopped between them.
         for (int i = 0; i < 2; i++) {
             byte[] target = table.column(Columns.EFFECT + 4 * i);
             byte[] source = table.column(Columns.EFFECT + 4 * i + 1);
@@ -623,11 +627,10 @@ final class ConversionTest {
     }
 
     /**
-     * A count of 0 is the 256 the MFP counts down, so the frames a source
-     * that plays once runs for are reckoned from 256 (SPEC.md 1.9.1, 6.4;
-     * YMXS, SPEC.md 6.4, which reads counted(C)). The reckoning read the
-     * column as it is, so a drum started at a count of 0 ended a frame
-     * after it began.
+     * A count of 0 means 256 for the MFP, so the number of frames of a source
+     * that plays once must be calculated with 256 (SPEC.md 1.9.1, 6.4; YMXS,
+     * SPEC.md 6.4, counted(C)). The calculation once used 0, so that a drum
+     * with this count ended one frame after its start.
      */
     @Test
     void theReckoningReadsACountOf0AsTheCountTheTimerCounts() {

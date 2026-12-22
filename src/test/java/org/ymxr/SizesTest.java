@@ -20,11 +20,12 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 
-/** doc/sizes.md: the links of the dumps of ym/test and of the corpus, the
- *  pieces of each effect's timer code and of the block of the effects, and
- *  the core of the patch of 68k/test/sizes, the second copy of the frame's
- *  steps 6 and 7 applied to a copy of 68k, with its table cut as the build
- *  cuts it. The rig's -onlysizes reads the document's cycles. */
+/** Checks doc/sizes.md: the size of the linked core for the dumps of ym/test
+ *  and for the corpus, the pieces of the timer code of each effect and of the
+ *  block for the effects, and the core with the patch in 68k/test/sizes. That
+ *  patch adds a second copy of steps 6 and 7 of a frame. The test applies it
+ *  to a copy of 68k and makes the table of the pieces as in the build. The
+ *  mode -onlysizes of the rig checks the cycles in the document. */
 class SizesTest {
 
     private static final Path DOC = Path.of("doc/sizes.md");
@@ -33,26 +34,28 @@ class SizesTest {
     private static final Path RMAC = Path.of("rmac");
     private static final String EFFECTS = "effects";
 
-    /** The pieces of an effect's timer code, effect 0's for each. */
+    /** The pieces of the timer code of an effect, with the names for effect
+     *  0. */
     private static final List<String> TIMER =
             List.of("effectN_6", "effectN_7", "effectN_8", "effectN_9");
 
-    /** The plain core of the patch: its bytes and its table. */
+    /** The plain core with the patch: its bytes and its table of pieces. */
     private record Cut(byte[] core, Pieces table) {
     }
 
     private static @Nullable Cut patched;
 
-    /** The plain core assembled from a copy of 68k with the patch applied,
-     *  and its table, once a run. */
+    /** The plain core with its table, assembled from a copy of 68k with the
+     *  patch. It is made once in a run. */
     private static synchronized Cut patched() throws IOException, InterruptedException {
         Cut done = patched;
         if (done != null) {
             return done;
         }
-        // a short path: rmac stops on an include path past about 130
-        // characters. The copy is removed once the core and its table are
-        // read, and kept where the patch or an assembly fails.
+        // The path must be short, because rmac fails if the path of an
+        // include is longer than about 130 characters. The copy is removed
+        // after the core and its table have been read, and kept if the patch
+        // or the assembler fails.
         Path work = Files.createTempDirectory(Path.of("/tmp"), "ymxr");
         Path sources = work.resolve("68k");
         try (Stream<Path> all = Files.walk(Path.of("68k"))) {
@@ -84,7 +87,7 @@ class SizesTest {
         return String.format(Locale.ROOT, "%,d", value);
     }
 
-    /** The bytes a link of the core keeps for the tune. */
+    /** The size of the core that is linked for the tune. */
     private static int linked(byte[] core, Pieces table, TuneFile tune) {
         return Link.link(core, table, Link.blocks(List.of(tune))).length;
     }
@@ -104,8 +107,8 @@ class SizesTest {
         }
     }
 
-    /** The blocks of the plain core a link keeps for the tune, in the
-     *  order of Link.blocks, as LINKER.md's table writes them. */
+    /** The blocks of the plain core that a link keeps for the tune, in the
+     *  order of Link.blocks and in the form of the table in LINKER.md. */
     private static String kept(TuneFile tune) {
         Set<String> has = new LinkedHashSet<>();
         for (Pieces.Piece piece : Pieces.carried(Binaries.CORE).pieces()) {
@@ -116,8 +119,8 @@ class SizesTest {
         return kept.isEmpty() ? "none" : String.join(", ", kept);
     }
 
-    /** The table of the eleven dumps: the blocks kept, the bytes linked,
-     *  and the bytes with the second copy of steps 6 and 7. */
+    /** The table of the eleven dumps: the blocks, the size of the linked
+     *  core, and its size with the second copy of steps 6 and 7. */
     @Test
     void theDocumentReadsTheDumps() throws Exception {
         String doc = Files.readString(DOC);
@@ -138,9 +141,10 @@ class SizesTest {
         assertTrue(missing.isEmpty(), "sizes.md has no rows\n" + String.join("\n", missing));
     }
 
-    /** The pieces of each effect's timer code and of the block of the
-     *  effects, a row each with its bytes, each effect's alike; the floor
-     *  of each core, and the sizes of the places of a few cycles more. */
+    /** The pieces of the timer code of an effect and of the block for the
+     *  effects, each in a row with its size, which is the same for each
+     *  effect. Also the smallest size of each core, and the sizes for the
+     *  places that would become a few cycles slower. */
     @Test
     void theDocumentReadsThePieces() throws Exception {
         String doc = Files.readString(DOC);
@@ -180,7 +184,7 @@ class SizesTest {
         int withCopy = floor(copy.core(), copy.table());
         assertEquals(floor, Figures.value(doc, "Floor", "Plain", 0));
         assertEquals(withCopy, Figures.value(doc, "Floor", "Plain with two copies", 0));
-        // the second copy is in the floor, so every player keeps its bytes
+        // every player has the second copy, because no block can remove it
         assertEquals(copy.core().length - Binaries.core().length, withCopy - floor);
         assertEquals(withCopy - floor, Figures.value(doc, "Change", "One copy", 5));
         String[] names = {"Deferred", "Lookup", "Lookup and deferred"};
@@ -207,14 +211,15 @@ class SizesTest {
         return size == null ? 0 : size;
     }
 
-    /** The floor: the bytes a link keeps for a song of no effect. */
+    /** The smallest size: that of the core that is linked for a tune without
+     *  effects. */
     private static int floor(byte[] core, Pieces table) {
         return Link.link(core, table, Set.of("align")).length;
     }
 
-    /** The block of the lookup: its bytes in the two cores with the lookup
-     *  in, and the kit's cut.ymxr, which cuts a source and maps no value,
-     *  linked without it and with it. */
+    /** The block for lookups: its size in the two cores that have it, and in
+     *  the core for cut.ymxr of the kit, which has cuts but no mappings,
+     *  linked with and without the block. */
     @Test
     void aSongThatCutsAloneLeavesTheLookupOut() throws IOException {
         int[] bytes = new int[2];
@@ -244,12 +249,14 @@ class SizesTest {
         assertEquals(List.of(grouped(without), grouped(kept)), Figures.row(doc, "Tune", "`cut.ymxr`"));
     }
 
-    /** The corpus's table. Each row's bytes are the link of a dump of
-     *  ym/test with the same blocks. Check corpus counts when YM_CORPUS is set. */
+    /** The table for the corpus. The size in each row must be that of the
+     *  linked core for a dump of ym/test with the same blocks. The numbers of
+     *  dumps are only checked if YM_CORPUS is set. */
     @Test
     void theDocumentReadsTheCorpus() throws Exception {
         String doc = Files.readString(DOC);
-        // the links of the dumps of ym/test, by the blocks each keeps
+        // the sizes of the linked cores for the dumps of ym/test, by their
+        // blocks
         Map<String, Integer> links = new TreeMap<>();
         for (Path dump : dumps()) {
             TuneFile tune = converted(dump);
@@ -290,12 +297,13 @@ class SizesTest {
         return Integer.parseInt(grouped.replace(",", ""));
     }
 
-    /** The dumps of the corpus in the folder, by the blocks of the plain
-     *  core each keeps. */
+    /** The number of dumps of the corpus in this directory, by the blocks of
+     *  the plain core that they need. */
     private static Map<String, Integer> corpus(Path folder) throws IOException {
         List<Path> dumps;
         try (Stream<Path> all = Files.list(folder)) {
-            // a dump is a file: the corpus has directories named like one
+            // only files, because the corpus also has directories with a name
+            // like that of a dump
             dumps = all.filter(p -> Files.isRegularFile(p)
                     && p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".ym"))
                     .sorted().toList();

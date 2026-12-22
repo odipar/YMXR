@@ -22,21 +22,23 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The WebAssembly module against the executables (doc/tools.md 20.5): the
- * sixteen tools built for WASI as ymxr.wasm, run under Node through the
- * host the module ships with ({@code wasm/ymxr-node.mjs}), write the bytes,
- * the report and the exit code the Go executables write for the same call.
- * The five of YMXS are its commands at the version go.mod requires.
+ * Compares the WebAssembly module with the programs (doc/tools.md 20.5). The
+ * sixteen tools are built for WASI as ymxr.wasm, and run in Node with the
+ * host that comes with the module ({@code wasm/ymxr-node.mjs}). For the same
+ * call, the output, the report and the exit code must be those of the Go
+ * programs. Five of the tools are the commands of YMXS, in the version of
+ * go.mod.
  *
- * <p>Skipped where go or node is off the path; bin/suite requires both.
+ * <p>The tests are skipped if go or node is missing, except in bin/suite,
+ * which needs both.
  */
 final class WasmTest {
 
-    /** The folder of every file the tests here write, which JUnit removes
-     *  after the last of them. */
+    /** The directory for all files of these tests, which JUnit removes after
+     *  the last one. */
     private static Path scratch;
 
-    /** The Go executables and the module, built once for every test here. */
+    /** The Go programs and the module, which are built once for all tests. */
     private static @Nullable Path built;
 
     @BeforeAll
@@ -83,15 +85,15 @@ final class WasmTest {
         return where;
     }
 
-    /** What one run came to. */
+    /** The result of a run. */
     private record Ran(int exit, byte[] out, String said) {
     }
 
     /** The time limit of a call, in seconds. */
     private static final long LIMIT = 600;
 
-    /** One call, standard input from {@code in}. A call past the limit
-     *  ends, and the test fails with the command in the message. */
+    /** Runs a command with {@code in} as its input. After the time limit it
+     *  is stopped, and the test fails with the command in its message. */
     private static Ran ran(List<String> command, byte[] in) throws IOException, InterruptedException {
         Path input = Files.createTempFile(scratch, "in", ".bin");
         Files.write(input, in);
@@ -101,8 +103,8 @@ final class WasmTest {
         AtomicBoolean late = new AtomicBoolean();
         ran.onExit().orTimeout(LIMIT, TimeUnit.SECONDS).exceptionally(timeout -> {
             late.set(true);
-            // through the handle: Process.destroyForcibly closes the streams
-            // read below
+            // with the handle, because Process.destroyForcibly closes the
+            // streams that are read below
             ran.descendants().forEach(ProcessHandle::destroyForcibly);
             ran.toHandle().destroyForcibly();
             return ran;
@@ -117,7 +119,7 @@ final class WasmTest {
         return new Ran(exit, out, said);
     }
 
-    /** {@code tool} as the executable runs it. */
+    /** Runs the program of {@code tool}. */
     private static Ran executable(String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(built().resolve(tool).toString()));
@@ -125,7 +127,7 @@ final class WasmTest {
         return ran(command, in);
     }
 
-    /** {@code tool} as the module runs it under Node. */
+    /** Runs {@code tool} from the module in Node. */
     private static Ran module(String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of("node", "wasm/ymxr-node.mjs", tool));
@@ -133,7 +135,7 @@ final class WasmTest {
         return ran(command, in);
     }
 
-    /** A progress line, which the clock spaces (ParityTest). */
+    /** A line of progress, whose number depends on the time (ParityTest). */
     private static final Pattern PROGRESS = Pattern.compile(
             "^ {2}(packing the columns|read) \\d+ of \\d+ \\(\\d+%\\)$");
 
@@ -142,8 +144,8 @@ final class WasmTest {
                 .reduce("", (a, b) -> a + b + "\n");
     }
 
-    /** The same call through the executable and the module, which must
-     *  come to the same bytes, report and exit. */
+    /** Makes the same call with the program and with the module, which must
+     *  have the same output, report and exit code. */
     private static byte[] both(String tool, byte[] in, String... flags) throws Exception {
         Ran native_ = executable(tool, in, flags);
         Ran wasm = module(tool, in, flags);
@@ -160,8 +162,8 @@ final class WasmTest {
         }
     }
 
-    /** The calls a page makes to write a file of a structure, every dump's
-     *  structure through each. */
+    /** The calls with which a page writes a file from a structure, for the
+     *  structure of every dump. */
     @Test
     void everyDumpConvertsTheSameAsTheExecutables() throws Exception {
         for (Path dump : dumps()) {
@@ -175,7 +177,7 @@ final class WasmTest {
         }
     }
 
-    /** One dump through the rest of YMXR's twelve, with the report on. */
+    /** One dump through the other tools of YMXR, with the report. */
     @Test
     void theOtherToolsRunTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -193,9 +195,9 @@ final class WasmTest {
         both("ymxr-check", dump);
     }
 
-    /** A dump packed as DTX4 through the tools that write a tune, with
-     *  the report on and a cap, and through the program a page writes,
-     *  which packs a DTX4 table in one run (tools.md 4.9, 20.6). */
+    /** A dump in DTX4 through the tools that write a tune, with the report
+     *  and a cap, and through the tool that a page uses for a program, which
+     *  packs it in one run (tools.md 4.9, 20.6). */
     @Test
     void aDtx4TableIsTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
@@ -208,9 +210,9 @@ final class WasmTest {
         both("ymxr-sndh", tune, "-silent");
     }
 
-    /** A dump packed as DTX5 through the tools that write a tune, with
-     *  the report on and a cap, and through the program a page writes,
-     *  which packs a DTX5 table in one run (tools.md 4.9, 20.6). */
+    /** A dump in DTX5 through the tools that write a tune, with the report
+     *  and a cap, and through the tool that a page uses for a program, which
+     *  packs it in one run (tools.md 4.9, 20.6). */
     @Test
     void aDtx5TableIsTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
@@ -223,9 +225,9 @@ final class WasmTest {
         both("ymxr-sndh", tune, "-silent");
     }
 
-    /** A dump packed as DTX6 through the tools that write a tune, with
-     *  the report on and a cap ignored, and through the program a page writes,
-     *  which packs a DTX6 table in one run (tools.md 4.9, 20.6). */
+    /** A dump in DTX6 through the tools that write a tune, with the report
+     *  and a cap that is ignored, and through the tool that a page uses for a
+     *  program, which packs it in one run (tools.md 4.9, 20.6). */
     @Test
     void aDtx6TableIsTheSameAsTheExecutables() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
@@ -239,9 +241,9 @@ final class WasmTest {
     }
 
     /**
-     * Mapped YMXS through the WebAssembly tools. Embedded cores must
-     * include lookup support and, for the mixed deferred set, both
-     * features with the raster monitor.
+     * A YMXS structure with mappings through the tools of the module. The
+     * core must have lookups, and for the set with a deferred start both
+     * features, also with the raster monitor.
      */
     @Test
     void aMappedTuneIsOnTheSameCoreAsTheExecutables() throws Exception {
@@ -260,7 +262,7 @@ final class WasmTest {
         byte[] linked = both("ymxr-sndh", apart, "-raster");
         byte[] carried = both("ymxr-sndh", apart, "-raster", "-carried");
         assertTrue(linked.length < carried.length, "the writers link the core by default");
-        // tables of 30 and 34 columns share one reader behind a front
+        // tables of 30 and 34 columns share one reader with a front
         // (BINARIES.md 3.5)
         int header = Sndh.even(Tune.getWord(carried, 2) + 2);
         int front = Front.core(carried, header) - header;
@@ -271,8 +273,8 @@ final class WasmTest {
                         + " start and the lookup in");
     }
 
-    /** The two tools that read the files their arguments name: the host
-     *  reads them into the directory the module opens as "/". */
+    /** The two tools with files as arguments. The host reads these files into
+     *  the directory that the module opens as "/". */
     @Test
     void theFilesAToolReadsByNameReadTheSame() throws Exception {
         Path at = Files.createTempDirectory(scratch, "ymxr-named");
@@ -284,8 +286,8 @@ final class WasmTest {
         both("ymxr-multi", new byte[0], "-silent", at.resolve("a.ymxr").toString(),
                 at.resolve("b.ymxr").toString());
         both("ymxr-check", new byte[0], at.toString());
-        // a file that is absent is the system's message, which the WASI
-        // runtime spells with a capital (doc/tools.md 20.5)
+        // The message for a file that does not exist comes from the system.
+        // The WASI runtime writes it with a capital (doc/tools.md 20.5).
         String absent = at.resolve("absent.ym").toString();
         Ran native_ = executable("ymxr-check", new byte[0], absent);
         Ran wasm = module("ymxr-check", new byte[0], absent);
@@ -293,7 +295,7 @@ final class WasmTest {
         assertEquals(native_.said().toLowerCase(), wasm.said().toLowerCase());
     }
 
-    /** The shared cases of ym-to-ymxs in YMXS, through the module. */
+    /** The test cases of YMXS for ym-to-ymxs, with the module. */
     @Test
     void theSharedCasesPassInTheModule() throws Exception {
         Ran check = ran(List.of(built().resolve("check").toString(), "node",
@@ -303,9 +305,9 @@ final class WasmTest {
         assertTrue(lines.matches("check: \\d+ cases pass\n"), lines);
     }
 
-    /** ymxs-check, which a page runs from the module: every dump's
-     *  structure, a structure the check warns of, and text outside the form
-     *  read as the executable reads them. */
+    /** ymxs-check, which a page can run from the module: the structure of
+     *  every dump, a structure with a warning, and a text that is not a
+     *  structure. */
     @Test
     void theCheckReadsTheSameAsTheExecutable() throws Exception {
         for (Path dump : dumps()) {
@@ -321,8 +323,8 @@ final class WasmTest {
         assertEquals(1, module("ymxs-check", text).exit(), "and exits 1");
     }
 
-    /** YMXS's other three tools: two dumps' structures merged into one, the
-     *  merge as CSV, and the CSV back as JSON, and the JSON the merge was. */
+    /** The other three tools of YMXS: they merge the structures of two dumps,
+     *  write the result as CSV, and convert that back to the same JSON. */
     @Test
     void theOtherYmxsToolsWriteTheSameAsTheExecutables() throws Exception {
         List<Path> dumps = dumps();
@@ -336,17 +338,17 @@ final class WasmTest {
         assertArrayEquals(merged, both("ymxs-csv-to-json", csv), "the CSV reads back as the merge");
     }
 
-    /** wasm/ymxr.js as a page runs it, under Node with a thread for the Web
-     *  Worker (src/test/js/ymxr.test.mjs): a run against the run in the same
-     *  thread, the order of the queue, the lines of standard error, a wrong
-     *  call, stop() and a signal. */
+    /** Runs wasm/ymxr.js as in a page, with a Node thread instead of the Web
+     *  Worker (src/test/js/ymxr.test.mjs). It checks a run against one in the
+     *  same thread, the order of the queue, the lines on standard error, an
+     *  error in a call, stop() and a signal. */
     @Test
     void thePageScriptRunsTheQueueAndStopsARun() throws Exception {
         Ran tests = ran(List.of("node", "--test", "src/test/js/ymxr.test.mjs"), new byte[0]);
         assertEquals(0, tests.exit(), new String(tests.out(), StandardCharsets.UTF_8) + tests.said());
     }
 
-    /** Each tool's -help, from the module as from the executable. */
+    /** The -help of each tool, from the module and from the program. */
     @Test
     void theHelpIsTheExecutables() throws Exception {
         for (String tool : List.of("ym-to-ymxr", "ym-to-ymxs", "ymxr-bind", "ymxr-check",
@@ -357,8 +359,9 @@ final class WasmTest {
         }
     }
 
-    /** A wrong call: a flag outside the tool's is the executable's line,
-     *  and a first argument outside the sixteen names them. */
+    /** Errors in a call: for a flag that the tool does not have, the message
+     *  must be that of the program. For a first argument that is not one of
+     *  the sixteen tools, the message must list them. */
     @Test
     void aWrongCallIsTheExecutablesLine() throws Exception {
         both("ymxs-to-sndh", new byte[0], "-z");

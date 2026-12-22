@@ -1,9 +1,9 @@
 package sndh_test
 
-// The warning of the load (load.go, tools.md 12.6) on the tunes of
-// ym/load, each of one kind of tick, as LoadTest in the Java tree, which
-// reads the figures out of performance.md; ParityTest compares the two
-// tools' warnings.
+// These tests are about the warning for the load (load.go, tools.md 12.6),
+// with the tunes of ym/load, each of which has one kind of tick. LoadTest in
+// the Java tree does the same and also reads the figures in performance.md.
+// ParityTest compares the warnings of the tools.
 
 import (
 	"fmt"
@@ -15,16 +15,16 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The flags of a core: the raster monitor, lean, and rows read through the
-// program counter.
+// The flags of a core: the raster monitor, the lean tick, and rows that are
+// read through the program counter.
 const monitorFlag, leanFlag, pcrelFlag = 1, 2, 4
 
-// loads is the tunes of the warning, beside ym/ticked.
+// loads has the tunes for the warning, which are beside ym/ticked.
 const loads = "../load/loads.json"
 
-// loadCase is the count of a tune's timer at 50 Hz and a prescaler of 4,
-// the cycles of a tick on the core as it is and on the lean core, and the
-// columns it reads a row of.
+// loadCase has the count of the timer of a tune, at 50 Hz with a prescaler of
+// 4, the cycles of a tick on the normal core and on the lean one, and the
+// number of columns in a row.
 type loadCase struct {
 	count   int
 	cycles  [2]int
@@ -35,7 +35,7 @@ func plus(cycles [2]int, more int) [2]int {
 	return [2]int{cycles[0] + more, cycles[1] + more}
 }
 
-// loadCases is l1 to l18; l19 and l20 are the two timers of issue 356.
+// loadCases has l1 to l18; l19 and l20 have the two timers of issue 356.
 var loadCases = []loadCase{
 	{8, sndh.LoadOne, 0},
 	{8, sndh.LoadSquare, 0},
@@ -61,7 +61,8 @@ func loadWarning(tune ymxr.File, flags int) string {
 	return sndh.LoadWarning(tune, sndh.LengthOf(tune.FrameRate), flags)
 }
 
-// everyFrame is the warning of those cycles of ticks in every frame.
+// everyFrame returns the warning for ticks of this many cycles in every
+// frame.
 func everyFrame(cycles int) string {
 	frame := sndh.LoadCycles(sndh.LengthOf(50))
 	if int64(cycles)+sndh.LoadCall <= frame {

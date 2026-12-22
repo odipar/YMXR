@@ -7,24 +7,27 @@ import (
 	"github.com/odipar/ymxs/go/ymxs"
 )
 
-// A tune built as version 12 of the structure, read into version 13 as
-// YMXS json.md 2.4 reads a file of version 12: the sources in first-start
-// order, two equal sources one; the transformations in first-use order,
-// rows, then timers A to D, then parts from part 0, two equal
-// transformations one; a start that sets its target, its rate, its cut and
-// the part of every register of its target; a remap that sets, for each
-// target a start on its timer runs on, part i for register i of that
-// target; a retune and a recut as changes; and the sync lengths a row sets
-// where the length of a voice differs from the row before, or at the
-// repeat row from the last row.
+// This file makes a tune of version 12 of the structure, and converts it to
+// version 13 in the way that YMXS reads a file of version 12 (json.md 2.4):
 //
-// The tests written against version 12 build their tunes here, so the
-// bytes they pin are the bytes YMXR writes for a file of version 12 of the
-// tune. The types and the functions are those of YMXS 0.12.0, with the
-// targets of version 13.
+// - The sources are in the order of their first start, and equal sources
+//   become one.
+// - The transformations are in the order of their first use: by row, then by
+//   timer from A to D, then by part from 0. Equal ones become one.
+// - A start sets its target, its rate, its cut and the mapping of every
+//   register of its target.
+// - A remap sets part i for register i of each target that a start on its
+//   timer uses.
+// - A retune and a recut become changes.
+// - A row sets the sync length of a voice if it differs from the row before,
+//   or in the repeat row also if it differs from the last row.
+//
+// Tests that were written for version 12 make their tunes with this file, so
+// they check what YMXR writes for a file of that version. The types and the
+// functions are those of YMXS 0.12.0, with the targets of version 13.
 
-// Tune is a tune of version 12: its rows, which start sources and map
-// through transformations themselves rather than by number.
+// Tune is a tune of version 12. Its rows have the sources and the
+// transformations themselves instead of their numbers.
 type Tune struct {
 	Title    string
 	Composer string
@@ -33,8 +36,8 @@ type Tune struct {
 	Table    ymxs.Table[Row]
 }
 
-// Row is a row of version 12, a sync length of each voice, 1 where the row
-// leaves the voice out.
+// Row is a row of version 12, with a sync length for each voice, which is 1
+// for a voice that is not in it.
 type Row struct {
 	Registers map[ymxs.Register]int
 	Effects   map[ymxs.Timer]Effect
@@ -47,8 +50,7 @@ type Effect interface {
 	effect()
 }
 
-// Start starts a source on a target, at a timing, through a mapping and
-// under a cut.
+// Start starts a source on a target, with a timing, a mapping and a cut.
 type Start struct {
 	Connection Connection
 	Timing     Timing
@@ -57,13 +59,14 @@ type Start struct {
 	Cut        ymxs.Cut
 }
 
-// Connection is a target and the source of its width, or copy from frame.
+// Connection is a target with a source of the same width, or with copy from
+// frame.
 type Connection interface {
 	connection()
 }
 
 // OneConnection, TwoConnection and ThreeConnection are a target of one, two
-// and three registers and a source of that width.
+// or three registers with a source of that width.
 type (
 	OneConnection struct {
 		Target ymxs.Target
@@ -111,7 +114,8 @@ type Source interface {
 	source()
 }
 
-// Single, Pair and Triple are sources of one, two and three values a row.
+// Single, Pair and Triple are sources with one, two and three values in a
+// row.
 type (
 	Single struct {
 		Name  string
@@ -133,7 +137,7 @@ type (
 	}
 )
 
-// Mapping is a part a register of the target, or no parts for the
+// Mapping has a part for each register of the target. Without parts it is the
 // identity.
 type Mapping struct {
 	Parts []Part
@@ -147,7 +151,7 @@ type Part interface {
 // Identity writes each value as it is.
 type Identity struct{}
 
-// Transformation is a lookup table, key k at entry k.
+// Transformation is a table, with the value for key k in entry k.
 type Transformation struct {
 	Name    string
 	Entries []int
@@ -171,19 +175,19 @@ func (Triple) source() {}
 func (Identity) part()       {}
 func (Transformation) part() {}
 
-// RepeatingSource is a source of one value a row that repeats to that row.
+// RepeatingSource returns a source with one value in a row that repeats to
+// this row.
 func RepeatingSource(name string, values []int, repeat int) Single {
 	return Single{Name: name, Table: ymxs.Repeating(values, repeat)}
 }
 
-// Mapped is the mapping of the parts.
+// Mapped returns the mapping with these parts.
 func Mapped(parts ...Part) Mapping {
 	return Mapping{Parts: parts}
 }
 
-// Starting is the start of the source on the target, through the mapping
-// under the cut, and an error where the source has another width than the
-// target.
+// Starting returns a start of the source on the target with the mapping and
+// the cut, or an error if the source does not have the width of the target.
 func Starting(target ymxs.Target, source Source, timing Timing, deferred bool,
 	mapping Mapping, cut ymxs.Cut) (Start, error) {
 	if columns(source) != ymxs.TargetColumns(target) {
@@ -203,12 +207,12 @@ func Starting(target ymxs.Target, source Source, timing Timing, deferred bool,
 		Mapping: mapping, Cut: cut}, nil
 }
 
-// Whole is the cut of the whole table of the source.
+// Whole returns the cut with all rows of the source.
 func Whole(source Source) ymxs.Cut {
 	return ymxs.Cut{First: 0, Last: len(rowsOf(source).Rows) - 1}
 }
 
-// Effects is the effects of a row, in timer order.
+// Effects returns the effects of a row, in the order of the timers.
 func Effects(row Row) []TimerEffect {
 	var out []TimerEffect
 	for _, timer := range ymxs.Timers {
@@ -219,13 +223,13 @@ func Effects(row Row) []TimerEffect {
 	return out
 }
 
-// TimerEffect is one timer and the effect a row sets on it.
+// TimerEffect is a timer with the effect that a row sets on it.
 type TimerEffect struct {
 	Timer  ymxs.Timer
 	Effect Effect
 }
 
-// target is the target of a connection.
+// target returns the target of a connection.
 func target(connection Connection) ymxs.Target {
 	switch c := connection.(type) {
 	case OneConnection:
@@ -240,7 +244,7 @@ func target(connection Connection) ymxs.Target {
 	panic("no connection")
 }
 
-// sourceOf is the source of a connection, and nil for copy from frame.
+// sourceOf returns the source of a connection, or nil for copy from frame.
 func sourceOf(connection Connection) Source {
 	switch c := connection.(type) {
 	case OneConnection:
@@ -253,7 +257,7 @@ func sourceOf(connection Connection) Source {
 	return nil
 }
 
-// columns is the values a row of the source has.
+// columns returns the number of values in a row of the source.
 func columns(source Source) int {
 	switch source.(type) {
 	case Pair:
@@ -264,7 +268,7 @@ func columns(source Source) int {
 	return 1
 }
 
-// nameOf is the name of a source.
+// nameOf returns the name of a source.
 func nameOf(source Source) string {
 	switch s := source.(type) {
 	case Single:
@@ -277,7 +281,7 @@ func nameOf(source Source) string {
 	panic("no source")
 }
 
-// rowsOf is the rows of a source, each a list of its values.
+// rowsOf returns the rows of a source, each as a list of its values.
 func rowsOf(source Source) ymxs.Table[[]int] {
 	var rows [][]int
 	var repeat int
@@ -305,26 +309,26 @@ func rowsOf(source Source) ymxs.Table[[]int] {
 	return ymxs.Once(rows)
 }
 
-// Repeats is whether a source repeats.
+// Repeats reports whether a source repeats.
 func Repeats(source Source) bool {
 	_, repeats := rowsOf(source).Repeat()
 	return repeats
 }
 
-// sourceEqual is whether two sources are one: the same name over the same
-// rows, repeating at the same row.
+// sourceEqual reports whether two sources are equal: they have the same name,
+// the same rows and the same repeat row.
 func sourceEqual(a, b Source) bool {
 	return nameOf(a) == nameOf(b) && ymxs.SourceEqual(ymxs.Source{Table: rowsOf(a)},
 		ymxs.Source{Table: rowsOf(b)})
 }
 
-// transformationEqual is whether two transformations are one.
+// transformationEqual reports whether two transformations are equal.
 func transformationEqual(a, b Transformation) bool {
 	return a.Name == b.Name && slices.Equal(a.Entries, b.Entries)
 }
 
-// Sources is the sources the rows start, in first-start order, two equal
-// sources one.
+// Sources returns the sources that the rows start, in the order of their
+// first start, without duplicates.
 func Sources(tune Tune) []Source {
 	var out []Source
 	for _, row := range tune.Table.Rows {
@@ -340,8 +344,8 @@ func Sources(tune Tune) []Source {
 	return out
 }
 
-// Transformations is the transformations the rows map through, in
-// first-use order, two equal transformations one.
+// Transformations returns the transformations that the rows use, in the order
+// of their first use, without duplicates.
 func Transformations(tune Tune) []Transformation {
 	var out []Transformation
 	for _, row := range tune.Table.Rows {
@@ -357,8 +361,8 @@ func Transformations(tune Tune) []Transformation {
 	return out
 }
 
-// mappingOf is the mapping of a start or a remap, and no parts for another
-// effect.
+// mappingOf returns the mapping of a start or a remap, and an empty one for
+// another effect.
 func mappingOf(effect Effect) Mapping {
 	switch e := effect.(type) {
 	case Start:
@@ -369,7 +373,7 @@ func mappingOf(effect Effect) Mapping {
 	return Mapping{}
 }
 
-// Number is the number of part in list: 0 for the identity.
+// Number returns the number of part in list, where 0 is the identity.
 func Number(list []Transformation, part Part) int {
 	if transformation, ok := part.(Transformation); ok {
 		return indexOf(list, transformation, transformationEqual) + 1
@@ -381,7 +385,7 @@ func indexOf[T any](list []T, one T, equal func(a, b T) bool) int {
 	return slices.IndexFunc(list, func(other T) bool { return equal(other, one) })
 }
 
-// Multi is the tunes, each read into version 13, as a multi.
+// Multi returns these tunes as version 13, in a multi.
 func Multi(tunes ...Tune) ymxs.Multi {
 	var out ymxs.Multi
 	for _, tune := range tunes {
@@ -390,7 +394,7 @@ func Multi(tunes ...Tune) ymxs.Multi {
 	return out
 }
 
-// Read is the tune read into version 13.
+// Read returns the tune as version 13.
 func Read(tune Tune) ymxs.Tune {
 	sources := Sources(tune)
 	used := Transformations(tune)
@@ -426,8 +430,8 @@ func Read(tune Tune) ymxs.Tune {
 				for _, on := range targets[one.Timer] {
 					put(mapping, on, e.Mapping, used)
 				}
-				// a remap on a timer no row starts a source on sets no part,
-				// and the row leaves that timer
+				// a remap on a timer that never starts a source does not set
+				// a part, so the row leaves that timer out
 				if len(mapping) != 0 {
 					operations[one.Timer] = ymxs.Remap(mapping)
 				}
@@ -460,9 +464,9 @@ func Read(tune Tune) ymxs.Tune {
 		Rate: tune.Rate, Sources: listed, Transformations: transformations, Table: table}
 }
 
-// put sets part i of mapping for register i of target, each numbered in
-// used, and the identity for every register where the mapping has no
-// parts.
+// put sets part i of mapping for register i of target, with its number in
+// used. If the mapping does not have any parts, it sets the identity for
+// every register.
 func put(out map[ymxs.Register]int, target ymxs.Target, mapping Mapping,
 	used []Transformation) {
 	for at, register := range ymxs.TargetRegisters(target) {
@@ -473,9 +477,9 @@ func put(out map[ymxs.Register]int, target ymxs.Target, mapping Mapping,
 	}
 }
 
-// lengthsOf is the sync lengths row at sets: the length of each voice where
-// it differs from the row before, 1 before row 0, and at the repeat row
-// also where it differs from the last row's.
+// lengthsOf returns the sync lengths that row at must set: for each voice
+// whose length differs from the row before it, where the length before row 0
+// is 1, and in the repeat row also if it differs from the last row.
 func lengthsOf(rows []Row, at int, table ymxs.Table[Row]) map[ymxs.Voice]int {
 	out := map[ymxs.Voice]int{}
 	repeat, repeats := table.Repeat()

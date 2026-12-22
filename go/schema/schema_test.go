@@ -20,11 +20,12 @@ import (
 
 var square = RepeatingSource("square 12", []int{12, 0}, 0)
 
-// other is a second source of one column, for a start of another source.
+// other is a second source of one column, for tests that start another
+// source.
 var other = RepeatingSource("square 9", []int{9, 0}, 0)
 
-// volumes is Vn of YMXS, SPEC.md 3.6.5: entry k of the sixteen keys of a
-// volume is k times n divided by 15.
+// volumes returns the volume table Vn of YMXS, SPEC.md 3.6.5: entry k of the
+// sixteen is k times n divided by 15.
 func volumes(n int) Transformation {
 	entries := make([]int, 16)
 	for k := range entries {
@@ -33,7 +34,7 @@ func volumes(n int) Transformation {
 	return Transformation{Name: fmt.Sprintf("V%d", n), Entries: entries}
 }
 
-// whole builds a 256-entry table, entry k = floor(k / 16).
+// whole is a table of 256 entries, with entry k = floor(k / 16).
 var whole = func() Transformation {
 	entries := make([]int, 256)
 	for k := range entries {
@@ -42,8 +43,7 @@ var whole = func() Transformation {
 	return Transformation{Name: "8 bits to 4", Entries: entries}
 }()
 
-// timing is a timer from a whole period at the divisor 4 and count 100,
-// the place at row 0.
+// timing returns a rate with divisor 4 and count 100, and both resets.
 func timing(t *testing.T) Timing {
 	t.Helper()
 	prescaler, err := ymxs.PrescalerBy(4)
@@ -53,16 +53,16 @@ func timing(t *testing.T) Timing {
 	return Timing{Prescaler: prescaler, Count: 100, TimerReset: true, PlaceReset: true}
 }
 
-// struck is a struck note of the source on the register, through the
-// mapping.
+// struck returns a start of the source on the register with the mapping and
+// both resets.
 func struck(t *testing.T, register ymxs.Register, source Single,
 	mapping Mapping) Start {
 	t.Helper()
 	return started(t, ymxs.Setting(register), source, false, mapping)
 }
 
-// started is a start of the source on the target through the mapping,
-// deferred or at its row.
+// started returns a start of the source on the target with the mapping, which
+// can be deferred.
 func started(t *testing.T, target ymxs.Target, source Source, deferred bool,
 	mapping Mapping) Start {
 	t.Helper()
@@ -74,23 +74,23 @@ func started(t *testing.T, target ymxs.Target, source Source, deferred bool,
 	return start
 }
 
-// on is a row of one operation on the timer.
+// on returns a row with one operation on the timer.
 func on(timer ymxs.Timer, effect Effect) Row {
 	return Row{Effects: map[ymxs.Timer]Effect{timer: effect}}
 }
 
-// remap is a remap through the mapping.
+// remap returns a remap to the mapping.
 func remap(mapping Mapping) Remap {
 	return Remap{Mapping: mapping}
 }
 
-// tune is the rows at 50 Hz, repeating to the row.
+// tune returns a tune with these rows at 50 Hz, which repeats to this row.
 func tune(rows []Row, repeat int) Tune {
 	return Tune{Rate: 50, Table: ymxs.Repeating(rows, repeat)}
 }
 
-// made is the tune read into version 13 and mapped, and a structure YMXS's
-// check passes.
+// made converts the tune to version 13 and then to columns, after the check
+// of YMXS has accepted it.
 func made(t *testing.T, tune Tune) schema.Made {
 	t.Helper()
 	read := Read(tune)
@@ -104,8 +104,7 @@ func made(t *testing.T, tune Tune) schema.Made {
 	return out
 }
 
-// reported is the line the writer reports for the tune read into version
-// 13.
+// reported returns the message that the writer reports for the tune.
 func reported(t *testing.T, tune Tune) string {
 	t.Helper()
 	_, err := schema.Of(Read(tune))
@@ -115,7 +114,7 @@ func reported(t *testing.T, tune Tune) string {
 	return err.Error()
 }
 
-// file is the tune file of the columns.
+// file returns the tune file with these columns.
 func file(t *testing.T, one schema.Made) []byte {
 	t.Helper()
 	out, err := ymxr.Pack(one.Columns, one.Sources, one.Rate, 1, ymxr.Choose, ymxr.Plain(),
@@ -126,12 +125,12 @@ func file(t *testing.T, one schema.Made) []byte {
 	return out.File
 }
 
-// mapping is column 30 + i, the mapping column of effect i.
+// mapping returns column 30 + i, the mapping column of effect i.
 func mapping(one schema.Made, i int) []byte {
 	return one.Columns.Column[ymxr.MappingColumn+i]
 }
 
-// expect fails where the bytes read differ from the bytes the rules write.
+// expect fails if the bytes are not those that the rules require.
 func expect(t *testing.T, what string, got, want []byte) {
 	t.Helper()
 	if !bytes.Equal(got, want) {
@@ -139,8 +138,8 @@ func expect(t *testing.T, what string, got, want []byte) {
 	}
 }
 
-// Explicit Identity parts and an empty Mapping produce identical start
-// columns.
+// A mapping with only identity parts and an empty mapping must result in the
+// same columns for a start.
 func TestAStartThroughIdentityPartsWritesTheColumnsOfNoParts(t *testing.T) {
 	parts := made(t, tune([]Row{on(ymxs.TimerA, struck(t, ymxs.R8, square,
 		Mapped(Identity{})))}, 0))
@@ -156,8 +155,8 @@ func TestAStartThroughIdentityPartsWritesTheColumnsOfNoParts(t *testing.T) {
 	}
 }
 
-// Identity-only rows, including remaps, produce the same version 9 file
-// as the tune without those remaps (SPEC.md 3.3.5; rule 2(g)).
+// A tune in which all rows and remaps use the identity must result in the
+// same file of version 9 as without these remaps (SPEC.md 3.3.5; rule 2(g)).
 func TestAnIdentityTuneWithIdentityRemapsWritesVersion9(t *testing.T) {
 	identity := Mapped(Identity{})
 	remapped := made(t, tune([]Row{
@@ -185,8 +184,8 @@ func TestAnIdentityTuneWithIdentityRemapsWritesVersion9(t *testing.T) {
 	expect(t, "the tune file", written, file(t, plain))
 }
 
-// A lookup used only by a remap outside the tune does not require
-// version 10 (SPEC.md 6, rule 2(a)).
+// A mapping that only a remap outside the tune uses does not need version 10
+// (SPEC.md 6, rule 2(a)).
 func TestARemapOutsideTheTuneWritesVersion9(t *testing.T) {
 	one := made(t, tune([]Row{{Effects: map[ymxs.Timer]Effect{
 		ymxs.TimerA: struck(t, ymxs.R8, square, Mapping{}),
@@ -198,9 +197,9 @@ func TestARemapOutsideTheTuneWritesVersion9(t *testing.T) {
 	}
 }
 
-// fade starts setVoiceA through identity on both tone values and V15 on
-// volume, then remaps volume through V10, V5 and V0. It repeats from
-// row 0 (YMXS, SPEC.md 3.6.5).
+// fade starts setVoiceA with the identity for both values of the tone and V15
+// for the volume, and then remaps the volume through V10, V5 and V0. It
+// repeats from row 0 (YMXS, SPEC.md 3.6.5).
 func fade(t *testing.T) Tune {
 	t.Helper()
 	voice := Triple{Name: "voice", Table: ymxs.Repeating([]Three{
@@ -217,9 +216,10 @@ func fade(t *testing.T) Tune {
 	}, 0)
 }
 
-// The fade requires version 10: mapping columns, effects bit 5,
-// transformation-index pointer at 16, source index at 20 and tables in
-// YMXS first-use order (SPEC.md 1.10, 3.3, 3.4).
+// The fade needs version 10: mapping columns, bit 5 of the effects, the
+// offset of the transformation index at 16, the source index at 20, and the
+// tables in the order of their first use in the YMXS tune (SPEC.md 1.10, 3.3,
+// 3.4).
 func TestTheFadeWritesVersion10(t *testing.T) {
 	one := made(t, fade(t))
 	if len(one.Columns.Column) != ymxr.Mapped {
@@ -265,8 +265,8 @@ func TestTheFadeWritesVersion10(t *testing.T) {
 	}
 }
 
-// Each fade remap record reports its mapping's last-part number,
-// matching YMXS (SPEC.md 7.4).
+// In the record, each remap of the fade has the number of the last part of
+// its mapping, as in YMXS (SPEC.md 7.4).
 func TestTheRecordOfARemapRowIsTheNumberOfItsLastPart(t *testing.T) {
 	fade := fade(t)
 	list := Transformations(fade)
@@ -295,8 +295,9 @@ func TestTheRecordOfARemapRowIsTheNumberOfItsLastPart(t *testing.T) {
 	}
 }
 
-// Number transformations in YMXS first-use order: rows, then timers A
-// to D. YMXR effect order A, D, B, C does not change these numbers.
+// The transformations have their numbers in the order of their first use in
+// the YMXS tune: by row, and then by timer from A to D. The order of the
+// effects in YMXR, A, D, B, C, does not matter.
 func TestTheTransformationsAreNumberedInTimerOrder(t *testing.T) {
 	one := made(t, tune([]Row{{Effects: map[ymxs.Timer]Effect{
 		ymxs.TimerA: struck(t, ymxs.R8, square, Mapped(volumes(15))),
@@ -310,9 +311,10 @@ func TestTheTransformationsAreNumberedInTimerOrder(t *testing.T) {
 	}
 }
 
-// Starts reuse kept by leaving the mapping column unset. Remaps write
-// it with the source unset. Stops preserve kept, so a later redundant
-// remap can also be omitted (SPEC.md 1.10.2; rule 3(c)).
+// A start with the kept mapping leaves the mapping column unset. A remap
+// writes it, and leaves the source column unset. A stop does not change the
+// kept mapping, so a later remap to it is not written either (SPEC.md 1.10.2;
+// rule 3(c)).
 func TestAStartThroughTheKeptMappingLeavesTheColumnUnset(t *testing.T) {
 	v10 := Mapped(volumes(10))
 	v5 := Mapped(volumes(5))
@@ -329,8 +331,8 @@ func TestAStartThroughTheKeptMappingLeavesTheColumnUnset(t *testing.T) {
 		[]byte{0x81, 0x82, 0, 0x80, 0, 0x81})
 }
 
-// A remap on an idle timer of the tune changes kept. A later start
-// through that mapping leaves the column unset (SPEC.md 1.10.2).
+// A remap on a stopped timer of the tune changes the kept mapping, so a later
+// start with that mapping leaves the column unset (SPEC.md 1.10.2).
 func TestARemapOnAnIdleTimerOfTheTuneIsWritten(t *testing.T) {
 	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
 		on(ymxs.TimerC, remap(Mapped(volumes(5)))),
@@ -339,9 +341,10 @@ func TestARemapOnAnIdleTimerOfTheTuneIsWritten(t *testing.T) {
 	expect(t, "column 33", mapping(one, 3), []byte{0x81, 0})
 }
 
-// A deferred start can differ from current ticks, so a remap equal to
-// kept still needs a write. Once running and pending mappings agree,
-// another identical remap can be omitted (SPEC.md 6, rule 2(g)).
+// After a deferred start with another mapping than the running ticks, a remap
+// must be written even if it is the same as the kept mapping. After that, the
+// running ticks and the waiting start have the same mapping, so a second
+// remap to it can be left out (SPEC.md 6, rule 2(g)).
 func TestARemapEqualToTheKeptMappingAfterADeferredStartIsWritten(t *testing.T) {
 	v5 := Mapped(volumes(5))
 	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
@@ -353,10 +356,10 @@ func TestARemapEqualToTheKeptMappingAfterADeferredStartIsWritten(t *testing.T) {
 	expect(t, "column 30", mapping(one, 0), []byte{0x81, 0x82, 0x82, 0})
 }
 
-// After deferring a different mapping, its installation between frames
-// remains unknown. Remap to the previous running value must be written,
-// including repeated remaps, because pending retains its captured
-// mapping (SPEC.md 1.10.3).
+// After a deferred start with another mapping, the writer does not know in
+// which frame it happens. A remap to the mapping that ran before must
+// therefore be written, and written again if it is repeated, because the
+// waiting start still has its first mapping (SPEC.md 1.10.3).
 func TestARemapWhileAStartIsPendingThroughAnotherIsWritten(t *testing.T) {
 	v10 := Mapped(volumes(10))
 	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
@@ -369,9 +372,9 @@ func TestARemapWhileAStartIsPendingThroughAnotherIsWritten(t *testing.T) {
 	expect(t, "column 30", mapping(one, 0), []byte{0x81, 0x82, 0x81, 0x81})
 }
 
-// Omit a remap when running already matches and no pending start can
-// change it. Deferring the same mapping preserves the known running
-// value (SPEC.md 6, rule 2(g)).
+// A remap is left out if the ticks already use the mapping and a waiting
+// start cannot change it. After a deferred start with the same mapping, the
+// current one is still known (SPEC.md 6, rule 2(g)).
 func TestARemapToTheRunningMappingLeavesTheColumnUnset(t *testing.T) {
 	v5 := Mapped(volumes(5))
 	one := made(t, Tune{Rate: 50, Table: ymxs.Once([]Row{
@@ -383,9 +386,9 @@ func TestARemapToTheRunningMappingLeavesTheColumnUnset(t *testing.T) {
 	expect(t, "column 30", mapping(one, 0), []byte{0x81, 0, 0, 0})
 }
 
-// Mappings survive the wrap. For effects using lookups, the first start
-// or remap after the repeat row restores the required mapping (SPEC.md
-// 6, rule 2(g)).
+// The mappings are still set when the tune repeats. The first start or remap
+// of an effect after the repeat row must therefore write its mapping, if the
+// effect uses tables (SPEC.md 6, rule 2(g)).
 func TestTheRepeatRowWritesTheMappingColumn(t *testing.T) {
 	v10 := Mapped(volumes(10))
 	one := made(t, tune([]Row{
@@ -403,9 +406,9 @@ func TestTheRepeatRowWritesTheMappingColumn(t *testing.T) {
 		[]byte{0x81, 0x81, 0x82})
 }
 
-// An identity-only effect keeps a constant 0 mapping column beside a
-// lookup effect, including starts and remaps after the repeat row
-// (SPEC.md 1.10.3).
+// An effect that only uses the identity has a mapping column with a constant
+// 0, also if another effect uses tables and if it has starts and remaps after
+// the repeat row (SPEC.md 1.10.3).
 func TestAnIdentityEffectKeepsAConstantMappingColumn(t *testing.T) {
 	identity := Mapped(Identity{})
 	one := made(t, tune([]Row{
@@ -430,8 +433,8 @@ func TestAnIdentityEffectKeepsAConstantMappingColumn(t *testing.T) {
 	expect(t, "column 30", mapping(one, 0), []byte{0x81, 0x82, 0, 0, 0, 0})
 }
 
-// remappedThrough is a square started, then a remap a row through each of
-// count transformations.
+// remappedThrough returns a tune with a square that starts, and then a remap
+// in each row, through each of count transformations.
 func remappedThrough(t *testing.T, count int) Tune {
 	t.Helper()
 	rows := []Row{on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{}))}
@@ -442,8 +445,8 @@ func remappedThrough(t *testing.T, count int) Tune {
 	return tune(rows, 0)
 }
 
-// Reject a transformation count above the mapping-column limit; accept
-// and encode the limit (SPEC.md 6.5).
+// The highest number of transformations in a mapping column must be accepted,
+// and one more must be an error (SPEC.md 6.5).
 func TestMoreThan127TransformationsIsALine(t *testing.T) {
 	said := reported(t, remappedThrough(t, ymxr.MostTransformations+1))
 	want := "the tune maps through 128 transformations, and a mapping column numbers 127"
@@ -456,9 +459,9 @@ func TestMoreThan127TransformationsIsALine(t *testing.T) {
 	}
 }
 
-// outsideThrough starts a square, remaps Timer D outside the tune
-// through count tables, then optionally remaps the square through one
-// more.
+// outsideThrough returns a tune with a square that starts, then a remap of
+// Timer D, which is not in the tune, through each of count transformations,
+// and at the end, if last is set, a remap of the square through one more.
 func outsideThrough(t *testing.T, count int, last bool) Tune {
 	t.Helper()
 	rows := []Row{on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{}))}
@@ -473,12 +476,10 @@ func outsideThrough(t *testing.T, count int, last bool) Tune {
 	return tune(rows, 0)
 }
 
-// Remaps outside the tune are omitted and do not require version 10. A
-// remap of version 12 on a timer no row starts reads as a row that leaves
-// that timer alone (YMXS, json.md 6.8), so no part selects its
-// transformations, and another encoded operation that uses a lookup
-// numbers the transformations a part selects alone (SPEC.md 3.3.5, 6.5;
-// rule 2(a)).
+// A remap outside the tune is left out, and does not need version 10. In
+// version 12, a remap of a timer that no row starts has no effect (YMXS,
+// json.md 6.8), so its transformations are not used. Only the transformations
+// that are used get a number (SPEC.md 3.3.5, 6.5; rule 2(a)).
 func TestTransformationsOutsideTheTuneAreLeftOut(t *testing.T) {
 	one := made(t, outsideThrough(t, ymxr.MostTransformations+1, false))
 	if len(one.Columns.Column) != ymxr.C || one.Columns.Effects&ymxr.Maps != 0 ||
@@ -505,8 +506,8 @@ func TestTransformationsOutsideTheTuneAreLeftOut(t *testing.T) {
 	}
 }
 
-// Reject transformations before the target's last value, reporting the
-// original structure row (SPEC.md 1.10.1, 6.5).
+// A mapping of a value before the last one of the target is an error, with
+// the row of the original structure (SPEC.md 1.10.1, 6.5).
 func TestAMappingOfAnotherValueIsALine(t *testing.T) {
 	voice := Triple{Name: "voice", Table: ymxs.Repeating([]Three{
 		{First: 0x60, Second: 1, Third: 15}}, 0)}
@@ -520,9 +521,9 @@ func TestAMappingOfAnotherValueIsALine(t *testing.T) {
 	}
 }
 
-// The YMXS fixture remaps all three setVoiceB values. Reject its
-// fine-tone lookup first, using the latest start's target in the
-// diagnostic.
+// The tune of YMXS has a remap of all three values of setVoiceB. The error
+// must be about the first one, the fine tone, and have the target of the last
+// start.
 func TestARemapOfThreeValuesOnSetVoiceBIsALine(t *testing.T) {
 	chord := Triple{Name: "chord", Table: ymxs.Repeating([]Three{
 		{First: 28, Second: 1, Third: 15}, {First: 214, Second: 0, Third: 12}}, 0)}
@@ -544,8 +545,8 @@ func TestARemapOfThreeValuesOnSetVoiceBIsALine(t *testing.T) {
 	}
 }
 
-// Padding before the repeat row must preserve original structure-row
-// numbers in errors for a later unsupported mapping.
+// If padding is added before the repeat row, an error in a later mapping must
+// still have the row of the original structure.
 func TestTheRowOfAnErrorIsTheRowOfTheStructure(t *testing.T) {
 	tone := Pair{Name: "tone", Table: ymxs.Repeating([]Two{
 		{First: 0x60, Second: 1}}, 0)}
@@ -568,9 +569,9 @@ func TestTheRowOfAnErrorIsTheRowOfTheStructure(t *testing.T) {
 	}
 }
 
-// A one-column source used only through lookups needs counted encoding
-// when keys reach 128. Preserve the full key byte and set source-index
-// bit 31 (SPEC.md 3.1.6).
+// A source of one column that only runs with mappings must be a counted
+// source if it has keys of 128 or more. The key is then stored as a whole
+// byte, and bit 31 of the source index is set (SPEC.md 3.1.6).
 func TestAKeyOf128OnSetR10ThroughATransformationIsCounted(t *testing.T) {
 	sample := RepeatingSource("sample", []int{128, 200, 255, 56, 0}, 0)
 	one := made(t, tune([]Row{on(ymxs.TimerC, struck(t, ymxs.R10, sample,
@@ -584,7 +585,7 @@ func TestAKeyOf128OnSetR10ThroughATransformationIsCounted(t *testing.T) {
 	if ymxr.GetLong(file, ymxr.IndexAt(ymxr.Version))&ymxr.Counted == 0 {
 		t.Fatal("bit 31 of the source's index entry is clear")
 	}
-	// keys below 128 keep the marker
+	// with keys below 128 the source keeps its marker
 	low := made(t, tune([]Row{on(ymxs.TimerC, struck(t, ymxs.R10,
 		RepeatingSource("low", []int{100, 50}, 0), Mapped(whole)))}, 0))
 	if low.Sources.At(1).Counted {
@@ -593,9 +594,9 @@ func TestAKeyOf128OnSetR10ThroughATransformationIsCounted(t *testing.T) {
 	expect(t, "the marked source's rows", low.Sources.At(1).Columns[0], []byte{100, 0x80 | 50})
 }
 
-// Identity values on setR10 must fit its register. YMXS validation
-// rejects byte keys used through identity, including sources shared
-// between identity and lookup starts.
+// With the identity, a value for setR10 must fit in its register. The check
+// of YMXS therefore rejects keys of a whole byte, also if the source has
+// another start with a mapping.
 func TestAKeyOf128ThroughTheIdentityIsAnErrorOfTheStructure(t *testing.T) {
 	sample := RepeatingSource("sample", []int{128, 0}, 0)
 	for _, rows := range [][]Row{
@@ -611,8 +612,9 @@ func TestAKeyOf128ThroughTheIdentityIsAnErrorOfTheStructure(t *testing.T) {
 	}
 }
 
-// Marked setToneX keys must fit below bit 7. setVoiceX volume has a
-// separate marker column and can use full-byte keys.
+// On setToneX a key must be below 128, because the last column also has the
+// marker. On setVoiceX the marker is in another column than the volume, so
+// its keys can be whole bytes.
 func TestAKeyOf128OnAWiderTarget(t *testing.T) {
 	tone := Pair{Name: "tone", Table: ymxs.Repeating([]Two{
 		{First: 0x60, Second: 200}}, 0)}
@@ -635,8 +637,8 @@ func TestAKeyOf128OnAWiderTarget(t *testing.T) {
 	expect(t, "the volume column", one.Sources.At(1).Columns[2], []byte{255})
 }
 
-// Encode setR7 key k as k + 192, preserving both port bits. Reject keys
-// above 63 (SPEC.md 6, rule 2(f)).
+// A key k on setR7 is stored as k + 192, so that both bits of the ports are
+// set. A key above 63 is an error (SPEC.md 6, rule 2(f)).
 func TestSetR7ThroughATransformation(t *testing.T) {
 	ports := Transformation{Name: "ports", Entries: make([]int, 64)}
 	for k := range ports.Entries {
@@ -661,9 +663,9 @@ func TestSetR7ThroughATransformation(t *testing.T) {
 	}
 }
 
-// Reject sharing a source between setR7 and setR0: mixer port bits
-// would become R0 data. Apply the same rule to identity and lookup
-// mappings, in either start order (SPEC.md 6, rule 2(f)).
+// A source cannot be used on both setR7 and setR0, because the bits of the
+// ports would be part of the value on R0. This is an error with and without a
+// mapping, and in either order of the starts (SPEC.md 6, rule 2(f)).
 func TestASourceOnSetR7AndOnAnotherTargetIsALine(t *testing.T) {
 	gate := RepeatingSource("gate", []int{56, 57}, 0)
 	gated := Transformation{Name: "gated", Entries: make([]int, 64)}
@@ -690,7 +692,7 @@ func TestASourceOnSetR7AndOnAnotherTargetIsALine(t *testing.T) {
 	}
 }
 
-// rate is a rate of the divisor by and count, both resets clear.
+// rate returns a rate with this divisor and count, without resets.
 func rate(t *testing.T, by, count int) Timing {
 	t.Helper()
 	prescaler, err := ymxs.PrescalerBy(by)
@@ -700,8 +702,8 @@ func rate(t *testing.T, by, count int) Timing {
 	return Timing{Prescaler: prescaler, Count: count}
 }
 
-// startAt is a start of the source on the register at the timing, through
-// the identity, deferred or at its row.
+// startAt returns a start of the source on the register with this timing and
+// the identity, which can be deferred.
 func startAt(t *testing.T, register ymxs.Register, source Single, timing Timing,
 	deferred bool) Start {
 	t.Helper()
@@ -713,9 +715,9 @@ func startAt(t *testing.T, register ymxs.Register, source Single, timing Timing,
 	return start
 }
 
-// retunedAtTheRepeatRow is three rows that repeat to row 1: a start at the
-// divisor 4 and count 100, a retune to the same rate, then a retune to the
-// divisor by and count, the rate after the last row.
+// retunedAtTheRepeatRow returns three rows that repeat to row 1: a start with
+// divisor 4 and count 100, a retune to the same rate, and a retune to by and
+// count, which is the rate after the last row.
 func retunedAtTheRepeatRow(t *testing.T, by, count int) Tune {
 	return tune([]Row{
 		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
@@ -724,19 +726,25 @@ func retunedAtTheRepeatRow(t *testing.T, by, count int) Tune {
 	}, 1)
 }
 
-// both is a row of one operation on each of Timers A and D.
+// both returns a row with an operation on each of Timers A and D.
 func both(a, d Effect) Row {
 	return Row{Effects: map[ymxs.Timer]Effect{ymxs.TimerA: a, ymxs.TimerD: d}}
 }
 
-// ratesOfTheStructure reads the record of the tune over one pass and one
-// loop (SPEC.md 7.4) against the rates of its rows, and its table against
-// rules 4(b) and 4(d). At the frame of each start and retune of the
-// structure, the kept select and count of its effect are the operation's
-// (YMXS, SPEC.md 7.4); a start that leaves the control column unset follows
-// a start of a repeating source with bit 3 at 0 and no stop between; and
-// the first start or retune after a deferred start sets both rate columns.
-// It returns the starts and retunes of the repeat row read a second time.
+// ratesOfTheStructure compares the record of the tune, over the first pass
+// and one pass of the loop (SPEC.md 7.4), with the rates in its rows, and its
+// table with rules 4(b) and 4(d):
+//
+//   - In the frame of each start and retune, the kept select and count of the
+//     effect are those of the operation (YMXS, SPEC.md 7.4).
+//   - A start may only leave the control column unset if the start before it
+//     has a source that repeats, does not have bit 3 set, and is not followed
+//     by a stop.
+//   - The first start or retune after a deferred start sets both columns of the
+//     rate.
+//
+// It returns the number of starts and retunes in the repeat row when it is
+// read for the second time.
 func ratesOfTheStructure(t *testing.T, one Tune) int {
 	t.Helper()
 	tuneFile := file(t, made(t, one))
@@ -822,17 +830,16 @@ func ratesOfTheStructure(t *testing.T, one Tune) int {
 	return again
 }
 
-// rateColumns is the control and count columns of effect i at row r.
+// rateColumns returns the control and count columns of effect i in row r.
 func rateColumns(one schema.Made, i, r int) []byte {
 	return []byte{one.Columns.Column[ymxr.Effect+4*i+2][r],
 		one.Columns.Column[ymxr.Effect+4*i+3][r]}
 }
 
-// The retune at the repeat row is at the count the timer counts at in the
-// first pass, and the last row leaves another: the repeat row writes the
-// count column, and the second pass records the count of the structure.
-// The select agrees across the wrap, and the control column stays unset
-// (SPEC.md rule 4(e)).
+// The retune in the repeat row has the count of the first pass, but the last
+// row leaves another one. The repeat row must therefore write the count
+// column, and the second pass must record the count of the structure. The
+// select is the same, so the control column stays unset (SPEC.md rule 4(e)).
 func TestTheRepeatRowWritesACountTheLastRowLeavesOtherwise(t *testing.T) {
 	one := retunedAtTheRepeatRow(t, 4, 90)
 	expect(t, "the rate columns of the repeat row", rateColumns(made(t, one), 0, 1),
@@ -842,9 +849,9 @@ func TestTheRepeatRowWritesACountTheLastRowLeavesOtherwise(t *testing.T) {
 	}
 }
 
-// The select the last row leaves differs from the select before the repeat
-// row, and the count agrees: the repeat row writes the control column alone
-// (SPEC.md rule 4(e)).
+// The last row leaves another select than before the repeat row, and the same
+// count. The repeat row must write only the control column (SPEC.md rule
+// 4(e)).
 func TestTheRepeatRowWritesASelectTheLastRowLeavesOtherwise(t *testing.T) {
 	one := retunedAtTheRepeatRow(t, 10, 100)
 	expect(t, "the rate columns of the repeat row", rateColumns(made(t, one), 0, 1),
@@ -854,9 +861,9 @@ func TestTheRepeatRowWritesASelectTheLastRowLeavesOtherwise(t *testing.T) {
 	}
 }
 
-// The timer counts before the repeat row and is stopped after the last row:
-// the start at the repeat row writes both rate columns, so the select it
-// writes starts the timer in the second pass (SPEC.md 4.3 step 5, rule
+// The timer runs before the repeat row, and is stopped after the last row.
+// The start in the repeat row must write both columns of the rate, so that
+// its select starts the timer in the second pass (SPEC.md 4.3 step 5, rule
 // 4(e)).
 func TestTheRepeatRowStartsATimerTheLastRowStops(t *testing.T) {
 	one := tune([]Row{
@@ -871,9 +878,9 @@ func TestTheRepeatRowStartsATimerTheLastRowStops(t *testing.T) {
 	}
 }
 
-// A deferred start on the last row leaves the rate open across the wrap, so
-// the start at the repeat row writes both rate columns (SPEC.md rule 4(d),
-// 4(e)).
+// After a deferred start in the last row, the rate is not known when the tune
+// repeats. The start in the repeat row must therefore write both columns of
+// the rate (SPEC.md rule 4(d), 4(e)).
 func TestAStartPendingAcrossTheWrapOpensTheRate(t *testing.T) {
 	eight := RepeatingSource("eight", []int{9, 8, 7, 6, 5, 4, 3, 2}, 0)
 	one := tune([]Row{
@@ -888,11 +895,12 @@ func TestAStartPendingAcrossTheWrapOpensTheRate(t *testing.T) {
 	}
 }
 
-// A deferred start on the last row leaves the rate open across the wrap, so
-// the retune at the repeat row sets both rate columns (SPEC.md rule 4(d),
-// 4(e)). The record keeps 100 at the repeat row before the fix and after
-// it; 9f66c42 left both columns unset there, and the timer counted at 90 in
-// the second pass until the tick that performs the start.
+// After a deferred start in the last row, the rate is not known when the tune
+// repeats. The retune in the repeat row must therefore set both columns of
+// the rate (SPEC.md rule 4(d), 4(e)). The record cannot show this, because it
+// has 100 in the repeat row in either case. Commit 9f66c42 left both columns
+// unset, and the timer then ran with 90 in the second pass, until the tick in
+// which the start happened.
 func TestTheFirstRetuneAfterADeferredStartAcrossTheWrapSetsBothColumns(t *testing.T) {
 	one := tune([]Row{
 		on(ymxs.TimerA, struck(t, ymxs.R8, square, Mapping{})),
@@ -907,10 +915,10 @@ func TestTheFirstRetuneAfterADeferredStartAcrossTheWrapSetsBothColumns(t *testin
 	}
 }
 
-// Where the last row leaves the select, the count and the counting flag of
-// each effect as they are before the repeat row, the repeat row leaves its
-// rate columns unset as in the first pass, and the tune file is byte for
-// byte the one 9f66c42 wrote.
+// If the last row leaves the select, the count and the state of each timer as
+// they are before the repeat row, the repeat row does not write the columns
+// of the rate. The file must be the same as that of commit 9f66c42, byte for
+// byte.
 func TestARateThatAgreesAcrossTheWrapIsLeftUnset(t *testing.T) {
 	first, err := ymxs.PrescalerBy(4)
 	if err != nil {
@@ -942,7 +950,8 @@ func TestARateThatAgreesAcrossTheWrapIsLeftUnset(t *testing.T) {
 	}
 }
 
-// triangleUnder is a start on setR8 of a triangle of 32 rows, under the cut.
+// triangleUnder returns a start on setR8 of a triangle of 32 rows, with this
+// cut.
 func triangleUnder(t *testing.T, cut ymxs.Cut) Start {
 	t.Helper()
 	values := make([]int, 32)
@@ -961,11 +970,11 @@ func triangleUnder(t *testing.T, cut ymxs.Cut) Start {
 	return start
 }
 
-// Rule 2(i): a start writes the cut column where its value differs from
-// the kept cut, 0 for the whole table; a recut where its cut differs from
-// the running cut, on an idle timer as on a running one; a stop leaves the
-// column unset and the running cut the kept cut. The cut columns are 30 to
-// 33 in a tune that maps no value (SPEC.md 3.3.5).
+// Rule 2(i): a start writes the cut column if its value differs from the kept
+// cut, with 0 for all rows. A recut writes it if its cut differs from the
+// current one, also if the timer is stopped. A stop does not write the
+// column, and the current cut becomes the kept cut. In a tune without
+// mappings, the cut columns are 30 to 33 (SPEC.md 3.3.5).
 func TestTheCutColumnIsWrittenWhereItDiffersFromWhatThePlayerKeeps(t *testing.T) {
 	low := ymxs.Cut{First: 0, Last: 15}
 	high := ymxs.Cut{First: 16, Last: 31}
@@ -992,9 +1001,9 @@ func TestTheCutColumnIsWrittenWhereItDiffersFromWhatThePlayerKeeps(t *testing.T)
 		[]byte{0x81, 0x00, 0x82, 0x00, 0x80, 0x00, 0x83, 0x82})
 }
 
-// A recut on a timer outside the tune leaves every column unset, as a
-// remap there does, where a start inside it numbers its cut (SPEC.md 6,
-// rule 2(a)).
+// A recut on a timer outside the tune does not write a column, as for a
+// remap, also if a start in the tune uses the same cut (SPEC.md 6, rule
+// 2(a)).
 func TestARecutOutsideTheTuneIsLeftOut(t *testing.T) {
 	low := ymxs.Cut{First: 0, Last: 15}
 	with := made(t, tune([]Row{on(ymxs.TimerA, triangleUnder(t, low)),

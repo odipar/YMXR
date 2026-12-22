@@ -27,13 +27,13 @@ import org.ymxs.YMXS.Timer;
 import org.ymxr.Version12.Timing;
 import org.ymxr.Version12.Transformation;
 
-/** The linker (doc/LINKER.md): the tables the build cuts, the link, and
- *  the figures the document reads. */
+/** Tests the linker (doc/LINKER.md): the tables of pieces from the build, the
+ *  link, and the figures in the document. */
 final class LinkTest {
 
     private static final Path KIT = Path.of("doc/conformance/tunes");
 
-    /** The cores the build cuts a table from: every SNDH core. */
+    /** The cores with a table of pieces, which are all SNDH cores. */
     private static List<Binaries.Binary> cut() {
         List<Binaries.Binary> cut = new ArrayList<>();
         for (Binaries.Binary binary : Binaries.all()) {
@@ -61,7 +61,7 @@ final class LinkTest {
                 }
             }
         }
-        // the thirty-two buffered cores, after the sixty-four
+        // the thirty-two buffered cores, after the sixty-four others
         for (String callbacks : List.of("", "-cb")) {
             for (String map : List.of("", "-map")) {
                 for (String defer : List.of("", "-defer")) {
@@ -74,10 +74,11 @@ final class LinkTest {
         assertEquals(all, names);
     }
 
-    /** A table reads back as the text it was written as, its pieces in the
-     *  core's order and apart, each of a block the linker names and of one
-     *  byte or more, a gap aside, and every field inside the code past the
-     *  descriptor, the offset of the first handler aside. */
+    /** The text of a table must be the same after it is read and written. Its
+     *  pieces must be in the order of the core without an overlap. Except for
+     *  a gap, each must belong to a block that the linker knows and have at
+     *  least one byte. Every field must be in the code after the descriptor,
+     *  except for the offset of the first handler. */
     @Test
     void eachTableIsInTheCoresOrder() {
         for (Binaries.Binary binary : cut()) {
@@ -98,10 +99,11 @@ final class LinkTest {
                 blocks.add(piece.block());
                 after = piece.to();
             }
-            // a lean core leaves the level drop out, and without callbacks
-            // the loop over the one-row handlers that writes it; a core without the lookup has
-            // no lookup instances, and the gap before the second bank is in
-            // a core with the deferred start and the lookup
+            // A lean core does not have the piece that lowers the interrupt
+            // level, nor, without callbacks, the loop that writes it into the
+            // handlers of one row. A core without lookups does not have their
+            // instances, and the gap before the second bank is only in a core
+            // with deferred starts and lookups.
             Set<String> all = new LinkedHashSet<>(Link.BLOCKS);
             if (binary.defines().contains("-dYMXR_NEST=0")
                     && !binary.defines().contains("-dYMXR_CALLBACKS=1")) {
@@ -120,10 +122,11 @@ final class LinkTest {
             if (!map || !defer) {
                 all.remove("align");
             }
-            // the remap's piece and the cut's of each effect's frame code,
-            // the cut's routines, the lookup's and the register steps of a
-            // tune that syncs and copies from frame are in a core with the
-            // lookup, and the deferred start's piece in one with it
+            // A core with lookups has the piece for remaps and the one for
+            // cuts in the frame code of each effect, the routines for cuts
+            // and lookups, and the register steps for a tune with syncs and
+            // copy from frame. The piece for deferred starts is in a core
+            // that has them.
             if (!map) {
                 all.remove("cut");
                 all.remove("lookup");
@@ -140,8 +143,8 @@ final class LinkTest {
                 }
             }
             assertEquals(all, blocks, binary.name());
-            // the descriptor's offset of the first handler, in a core with
-            // the lookup or the ring, is the one field before the code
+            // the offset of the first handler in the descriptor is the only
+            // field before the code, in a core with lookups or with the ring
             boolean buffered = binary.name().contains("-buf");
             for (Pieces.Field field : table.fields()) {
                 assertTrue((field.at() >= Sndh.CORE_DESCRIPTOR
@@ -153,8 +156,8 @@ final class LinkTest {
         }
     }
 
-    /** The tables under go/binaries/data are the ones the classes carry,
-     *  and every table there is one of them. */
+    /** The tables in go/binaries/data must be the same as those in the
+     *  classes, without any others. */
     @Test
     void theGoTreeCarriesTheTablesTheBuildCut() throws IOException {
         Path data = Path.of("go/binaries/data");
@@ -175,8 +178,8 @@ final class LinkTest {
         assertEquals(new java.util.TreeSet<>(written), there);
     }
 
-    /** A link that keeps every block is the core byte for byte, and one
-     *  that keeps none is the core less every piece. */
+    /** A link that keeps every block must be the core itself, byte for byte,
+     *  and one that keeps none must be the core without all its pieces. */
     @Test
     void aLinkOfEveryBlockIsTheCore() {
         for (Binaries.Binary binary : cut()) {
@@ -193,15 +196,15 @@ final class LinkTest {
         }
     }
 
-    /** The field at 26 of a core with the lookup in is the first byte of
-     *  its handlers, the head of the handler of a target of a sync of
-     *  effect 0, and the four handlers of a target of a sync are the bytes
-     *  between it and the general handler of effect 0; in a link that
-     *  leaves the four out, the field is the general handler's offset
-     *  (BINARIES.md 2.1, 2.2). The page area is smaller by those bytes. The
-     *  note of 0.22.0 in RELEASES.md reads them: the fewest are those of a
-     *  core without the raster monitor, and the most those of a core with the
-     *  monitor of that release, larger than the monitor's after 0.40.0. */
+    /** In a core with lookups, the field at 26 is the offset of the first
+     *  handler, which is the start of the handler for a target of a sync on
+     *  effect 0. The four handlers for these targets come before the general
+     *  handler of effect 0. A link without them has the offset of the general
+     *  handler in the field (BINARIES.md 2.1, 2.2), and its page area is
+     *  smaller by the size of the four. The note for 0.22.0 in RELEASES.md
+     *  has the lowest and the highest of these sizes, without and with the
+     *  raster monitor of that release. The code of the monitor became smaller
+     *  after 0.40.0. */
     @Test
     void theFieldAt26IsTheFirstByteOfTheHandlersALinkKeeps() throws IOException {
         Set<String> heads = Set.of("synced0", "synced1", "synced2", "synced3");
@@ -209,8 +212,8 @@ final class LinkTest {
         int[] one = {Integer.MAX_VALUE, 0};
         int carried = 0;
         for (Binaries.Binary binary : cut()) {
-            // the sixteen with the lookup in, without callbacks and without
-            // the ring, whose figures RELEASES.md records
+            // the sixteen cores with lookups, but without callbacks and
+            // without the ring, whose figures are in RELEASES.md
             if (!binary.name().contains("-map") || binary.name().endsWith("-cb.bin")
                     || binary.name().contains("-buf")) {
                 continue;
@@ -255,10 +258,10 @@ final class LinkTest {
         assertTrue(one[1] <= Figures.value(releases, "Sync handlers", "Each in a linked core", 1));
     }
 
-    /** The blocks of a tune: each effect it runs, init's and stop's work
-     *  for the effects where it runs one, and the instance of each kind on
-     *  the effect whose rows start a source of the kind, its shape as init
-     *  resolves it. */
+    /** The blocks for a tune: one for each effect that it uses, the code in
+     *  init and stop for these effects, and the handler of each kind for an
+     *  effect with a source of that kind, where the kind is the shape that
+     *  init finds. */
     @Test
     void theBlocksOfTheKitsTunes() throws IOException {
         assertEquals(List.of("align"), List.copyOf(blocks("chambers.ymxr")));
@@ -279,8 +282,9 @@ final class LinkTest {
                 List.copyOf(blocks("voices.ymxr")));
     }
 
-    /** The remap of each effect whose mapping column a tune sets, and the
-     *  deferred start of each effect whose rows defer a start. */
+    /** The block for remaps is there for each effect with a mapping column
+     *  that the tune sets, and the one for deferred starts for each effect
+     *  with such a start. */
     @Test
     void theRemapsAndTheDeferredStartsOfTheKitsTunes() throws IOException {
         Set<String> mapped = blocks("mapped.ymxr");
@@ -292,8 +296,8 @@ final class LinkTest {
                 List.copyOf(blocks("deferred.ymxr")));
     }
 
-    /** The lookup instances of a tune: the kind of each source an effect
-     *  starts through a transformation, on the effect. */
+    /** The handlers with lookups for a tune: for each effect, the kinds of
+     *  the sources that it starts with a mapping. */
     @Test
     void theLookupsOfTheMappedTune() throws IOException {
         Set<String> blocks = blocks("mapped.ymxr");
@@ -306,13 +310,13 @@ final class LinkTest {
                 "mapped.ymxr runs no lookup instance: " + blocks);
     }
 
-    /** A link keeps the counted kind of the sources a start or a recut
-     *  under a cut runs alone (Link.counted): effect 0 starts a source
-     *  through a transformation under its whole table, then another under
-     *  a cut through the identity, so the link keeps the lookup's general
-     *  kind, lk0, and the identity's counted kind, counted0, and leaves out
-     *  the lookup's counted kind, lc0, which a cut through the
-     *  transformation runs (doc/LINKER.md). */
+    /** The linker must keep the counted handler for a source that only runs
+     *  with a cut (Link.counted). Effect 0 starts a source with a mapping and
+     *  all its rows, and then another with a cut and the identity. The link
+     *  must therefore keep the general handler with lookups, lk0, and the
+     *  counted one for the identity, counted0. It must leave out the counted
+     *  one with lookups, lc0, which only a cut with a mapping needs
+     *  (doc/LINKER.md). */
     @Test
     void aLinkKeepsTheCountedKindOfTheSourcesACutRunsAlone() {
         Set<String> blocks = Link.blocks(List.of(TuneFile.read(cutAlone())));
@@ -320,9 +324,9 @@ final class LinkTest {
         assertTrue(!blocks.contains("lc0") && !blocks.contains("lc"), blocks.toString());
     }
 
-    /** The tune file of that test: effect 0 starts a source through a
-     *  transformation under its whole table, then another under a cut
-     *  through the identity. ParityTest links it in both trees. */
+    /** The tune file for that test: effect 0 starts a source with a mapping
+     *  and all its rows, and then another with a cut and the identity.
+     *  ParityTest links it in both trees. */
     static byte[] cutAlone() {
         Single wave = Version12.repeating("wave", List.of(15, 12, 9, 6, 3, 0), 0);
         Single fall = Version12.repeating("fall", List.of(15, 13, 11, 9, 7, 5, 3, 1), 0);
@@ -343,20 +347,20 @@ final class LinkTest {
         return ConformanceTest.schema(tune).file();
     }
 
-    /** A link keeps {@code several} beside an effect's cut block where a
-     *  recut to cut 0 leaves a source on the counted handler, whose
-     *  place's reset under cut 0 runs ymxr_widereset, and leaves it out
-     *  otherwise (Link.counted): effect 0 starts a marked source of one
-     *  column under a cut and recuts it to its whole table, which the
-     *  converter writes as a cut 1 to 127; the same file with that cut
-     *  column at cut 0 keeps {@code several}. */
+    /** The linker must keep {@code several} beside the cut block of an effect
+     *  if a recut to cut 0 leaves a source on the counted handler, because a
+     *  reset of the place then runs ymxr_widereset (Link.counted). Otherwise
+     *  it must leave it out. Effect 0 starts a source of one column with a
+     *  cut, and recuts it to all its rows, which the converter writes as a
+     *  cut from 1 to 127. The same file with cut 0 in that column must keep
+     *  {@code several}. */
     @Test
     void aLinkKeepsSeveralWhereARecutToCutZeroLeavesTheCountedHandler() {
         assertTrue(!Link.blocks(List.of(TuneFile.read(recut(false)))).contains("several"));
         assertTrue(Link.blocks(List.of(TuneFile.read(recut(true)))).contains("several"));
     }
 
-    /** The tune file of that test, its recut at cut 0 where {@code zero}
+    /** The tune file for that test, with cut 0 for the recut if {@code zero}
      *  is true. ParityTest links both in both trees. */
     static byte[] recut(boolean zero) {
         Single fall = Version12.repeating("fall", List.of(15, 13, 11, 9, 7, 5, 3, 1), 0);
@@ -371,21 +375,22 @@ final class LinkTest {
         Report report = new Report();
         Schema.Made made = Schema.of(Padding.toUnit(Version12.read(tune), YmToYmxr.UNIT, report));
         if (zero) {
-            // effect 0's cut column, the first of the last four (SPEC.md 3.3.5)
+            // the cut column of effect 0, the first of the last four (SPEC.md
+            // 3.3.5)
             made.columns().column[made.columns().count() - 4][2] = (byte) 0x80;
         }
         return Tune.write(made.columns(), made.sources(), made.rate(), YmToYmxr.UNIT,
                 Tune.CHOOSE, Tune.packers(), report, tune.title()).file();
     }
 
-    /** A recut leaves the handler of the one-row kind running, a source of
-     *  one column repeating its one row, and moves a source of one row and
-     *  several columns to the counted kind of its columns (Link.counted;
-     *  68k/player/cut.S, ymxr_recut): effect 0 starts a source of one row
-     *  under its whole table and recuts it to that row, which the converter
-     *  writes as a cut 1 to 127. The link keeps no counted kind for the
-     *  one-row kind, the counted kind of two columns for a row of two and of
-     *  three for a row of three. */
+    /** A recut of a source with one row (Link.counted; 68k/player/cut.S,
+     *  ymxr_recut). If it has one column and repeats, the handler for one row
+     *  stays. With several columns, it changes to the counted handler for
+     *  that number of columns. Effect 0 starts such a source with all its
+     *  rows and recuts it to that row, which the converter writes as a cut
+     *  from 1 to 127. The link must not have a counted handler for one
+     *  column, but must have the one for two or three columns if the row has
+     *  as many. */
     @Test
     void aRecutMovesARowOfSeveralColumnsToTheCountedKind() {
         Set<String> one = Link.blocks(List.of(TuneFile.read(oneRow(1))));
@@ -399,9 +404,9 @@ final class LinkTest {
                 three.toString());
     }
 
-    /** The tune file of that test: effect 0 starts a source of one row of
-     *  that many columns, on R8, setToneA or setVoiceA, and recuts it to its
-     *  row. ParityTest links the three in both trees. */
+    /** The tune file for that test: effect 0 starts a source with one row of
+     *  {@code columns} columns, on R8, setToneA or setVoiceA, and recuts it
+     *  to that row. ParityTest links the three in both trees. */
     static byte[] oneRow(int columns) {
         Timing timing = new Timing(Chip.prescaler(4), 100, true, true);
         Version12.Connection connection = switch (columns) {
@@ -429,9 +434,9 @@ final class LinkTest {
         return Link.blocks(List.of(TuneFile.read(Files.readAllBytes(KIT.resolve(name)))));
     }
 
-    /** A linked SNDH file puts the linked core under the tunes: the file's
-     *  core is the link of the carried one, its patched longs aside, and
-     *  its subtune table follows it. */
+    /** A linked SNDH file must have the linked core before its tunes. This
+     *  core is the link of the complete one, except for the longs that are
+     *  filled in, and the subtune table follows it. */
     @Test
     void ymxrSndhLinksTheCoreForTheSet() throws IOException {
         byte[] file = Files.readAllBytes(KIT.resolve("voices.ymxr"));
@@ -448,9 +453,9 @@ final class LinkTest {
         assertEquals(linked.length, Tune.getLong(sndh, at + Sndh.CORE_TABLE_AT));
     }
 
-    /** A set that maps a value links the core with the lookup in: the
-     *  file's core is that core linked, and shorter, its three patched
-     *  longs aside. */
+    /** A set with mappings uses the core with lookups. The core in the file
+     *  must be the link of that one, except for the three longs that are
+     *  filled in, and be shorter. */
     @Test
     void aSetThatMapsAValueLinksTheCoreWithTheLookup() throws IOException {
         byte[] file = Files.readAllBytes(KIT.resolve("mapped.ymxr"));
@@ -471,8 +476,8 @@ final class LinkTest {
                 Arrays.copyOfRange(sndh, at + 40, at + linked.length));
     }
 
-    /** A set that defers a start links the core with the deferred start in:
-     *  the file's core is that core linked, and shorter. */
+    /** A set with deferred starts uses the core that has them. The core in
+     *  the file must be the link of that one, and be shorter. */
     @Test
     void aSetThatDefersAStartLinksTheCoreWithTheDeferredStart() throws IOException {
         byte[] file = Files.readAllBytes(KIT.resolve("deferred.ymxr"));
@@ -490,7 +495,7 @@ final class LinkTest {
                 Arrays.copyOfRange(sndh, at + 36, at + linked.length));
     }
 
-    /** A value that leaves its field is an error of the link. */
+    /** A value that does not fit in its field must be an error of the linker. */
     @Test
     void aValuePastItsFieldIsAnError() {
         byte[] core = new byte[8];
@@ -504,16 +509,17 @@ final class LinkTest {
         assertTrue(said.contains("the word field at 4"), said);
     }
 
-    /** LINKER.md's tables of the kinds: each handler's bytes in the plain
-     *  core and its start's in each effect's frame code, and each lookup
-     *  instance's and its loop of init's in the core with the lookup in. */
+    /** The tables in LINKER.md with the sizes of the handlers: of each kind
+     *  in the plain core with its start in the frame code of each effect, and
+     *  of each kind with lookups with its loop in init, in the core with
+     *  lookups. */
     @Test
     void theDocumentReadsTheSizesOfTheKinds() throws IOException {
         String doc = Files.readString(Path.of("doc/LINKER.md"));
         java.util.Map<String, Integer> plain = sizes(Pieces.carried(Binaries.CORE));
         for (String kind : Link.KINDS) {
-            // a square's and a source of one row's start is a piece of the
-            // handler's block in each effect's frame code
+            // the start of a square and of a source of one row is a piece of
+            // the block of the handler, in the frame code of each effect
             Integer start = plain.get(kind + "0_3");
             assertEquals(List.of("" + plain.get(kind + "0_1"), start == null ? "in `several`" : "" + start),
                     Figures.row(doc, "kind", "`" + kind + "`").subList(0, 2));
@@ -526,8 +532,9 @@ final class LinkTest {
         }
     }
 
-    /** A figure as the documents write it, a comma between each three
-     *  digits in the root locale: under en_NL the default writes 10.144. */
+    /** A number as the documents write it, with a comma after every three
+     *  digits. It uses the root locale, because with en_NL the default would
+     *  be 10.144. */
     private static String grouped(long value) {
         return String.format(java.util.Locale.ROOT, "%,d", value);
     }
@@ -540,8 +547,8 @@ final class LinkTest {
         return out;
     }
 
-    /** LINKER.md's table of the kit: each tune's core, the blocks of the
-     *  core it keeps, and the bytes of that core linked for it. */
+    /** The table in LINKER.md with the tunes of the conformance kit: the core
+     *  of each, the blocks that it keeps, and the size of the linked core. */
     @Test
     void theDocumentReadsTheKitsLinkedCores() throws IOException {
         String doc = Files.readString(Path.of("doc/LINKER.md"));
@@ -559,8 +566,8 @@ final class LinkTest {
         for (String name : names) {
             TuneFile tune = TuneFile.read(Files.readAllBytes(KIT.resolve(name)));
             boolean defers = (tune.effects() & Columns.DEFERS) != 0;
-            // a tune that maps a value, cuts a source or copies from frame
-            // links from a core with the lookup in
+            // a tune with mappings, cuts or copy from frame needs a core with
+            // lookups
             boolean maps = (tune.effects() & (Columns.MAPS | Columns.CUTS | Columns.COPIES))
                     != 0;
             assertTrue(Link.links(defers, maps), name);

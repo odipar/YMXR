@@ -16,11 +16,11 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * The kit of the binaries (doc/conformance-binaries): every file under
- * {@code files} read back as BINARIES.md 6 defines and compared with
- * the record beside it, the manifest read against both, and TASK.md's
- * line counts read against the records. A reader of the document
- * produces those records; this reads them against the one in this tree.
+ * Tests the kit for the binaries (doc/conformance-binaries). Every file in
+ * {@code files} is read as BINARIES.md 6 describes, and compared with the
+ * record beside it. The manifest must agree with both, and the numbers of
+ * lines in TASK.md with the records. Somebody who writes a reader from the
+ * document has to produce the same records.
  */
 final class BinariesConformanceTest {
 
@@ -28,7 +28,7 @@ final class BinariesConformanceTest {
     private static final Path FILES = KIT.resolve("files");
     private static final Path RECORDS = KIT.resolve("records");
 
-    /** The kit's files, in the order MANIFEST.txt lists them. */
+    /** The files of the kit, in the order of MANIFEST.txt. */
     private static List<String> named() throws IOException {
         List<String> names = new ArrayList<>();
         for (String line : Files.readAllLines(KIT.resolve("MANIFEST.txt"))) {
@@ -102,8 +102,8 @@ final class BinariesConformanceTest {
         assertEquals(total, Figures.value(readme, "Binary kit", "Total", 1));
     }
 
-    /** The record's shape: US-ASCII, every line an object free of
-     *  spaces, and a line feed ending each. */
+    /** The form of a record: US-ASCII, in which every line is an object
+     *  without spaces and ends with a line feed. */
     @Test
     void everyRecordIsTheShapeTheDocumentDefines() throws IOException {
         for (String name : named()) {
@@ -119,7 +119,7 @@ final class BinariesConformanceTest {
         }
     }
 
-    /** Where the line has a space outside a text, or -1. */
+    /** The position of a space in the line that is not inside a text, or -1. */
     private static int outsideText(String line) {
         boolean inside = false;
         for (int i = 0; i < line.length(); i++) {
@@ -147,8 +147,8 @@ final class BinariesConformanceTest {
         }
     }
 
-    /** The first line of every record names the kind of its file, and
-     *  the kinds of the kit are the four the document defines. */
+    /** The first line of every record has the kind of its file. Together the
+     *  files of the kit must have the four kinds of the document. */
     @Test
     void theKitHasAFileOfEveryKind() throws IOException {
         List<String> kinds = new ArrayList<>();
@@ -164,8 +164,8 @@ final class BinariesConformanceTest {
         assertEquals(List.of("bound", "multi", "program", "sndh"), kinds);
     }
 
-    /** A name of a multi file is UTF-8 (0.3), and the names of the kit
-     *  are ASCII, so every record is. */
+    /** The names in a multi file are UTF-8 (0.3). Those of the kit are ASCII,
+     *  so every record is too. */
     @Test
     void theKitsNamesAreAscii() throws IOException {
         byte[] multi = Files.readAllBytes(FILES.resolve("set.ymxr"));

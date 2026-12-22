@@ -15,10 +15,10 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * The front of a set (BINARIES.md 3.5) against the figures of
- * performance.md, A set with a front: the kit's tunes at 50 Hz written by
- * ymxr-sndh -carried, and the same set laid out without a front, as a
- * release through 0.41.1 wrote it. set_front.py plays both kinds of file
+ * Checks the figures about the front of a set (BINARIES.md 3.5) in
+ * performance.md, A set with a front. It compares the tunes of the kit at 50
+ * Hz, as ymxr-sndh -carried writes them, with the same set without a front,
+ * as releases up to 0.41.1 wrote it. set_front.py plays both kinds of files
  * (RigCallsTest).
  */
 final class FrontTest {
@@ -27,7 +27,7 @@ final class FrontTest {
     private static final Path DOC = Path.of("doc/performance.md");
     private static final String TABLE = "file";
 
-    /** The kit's tune files at 50 Hz, by name. */
+    /** The tune files of the kit at 50 Hz, by name. */
     private static List<Path> kit() throws IOException {
         List<Path> out = new ArrayList<>();
         try (Stream<Path> at = Files.list(KIT)) {
@@ -67,7 +67,7 @@ final class FrontTest {
         reading.join();
         String report = new String(said[0], UTF_8);
 
-        // the file as written, with a front
+        // the file as the tool writes it, with a front
         int header = Sndh.even(Tune.getWord(sndh, 2) + 2);
         int core = Front.core(sndh, header);
         assertTrue(core > header, "the kit's set has a front");
@@ -86,7 +86,7 @@ final class FrontTest {
         assertTrue(report.contains("the images: 1 image of " + bytes(one) + " bytes"), report);
         assertTrue(report.contains("the front: " + (core - header) + " bytes"), report);
 
-        // the same set without a front: its tags, core and workspace
+        // the same set without a front: its tags, its core and its workspace
         int flags = Tune.getWord(sndh, core + Sndh.CORE_FLAGS_AT);
         byte[] carried = Binaries.core((flags & Sndh.CORE_MONITOR) != 0,
                 (flags & Sndh.CORE_LEAN) != 0, (flags & Sndh.CORE_PCREL) != 0,
@@ -104,7 +104,7 @@ final class FrontTest {
                 "the change of the file");
     }
 
-    /** The bytes of the images of a set, as the report counts them. */
+    /** The size of the images of a set, as in the report. */
     private static int bytes(Bound.Set set) {
         return set.images().stream().mapToInt(image -> image.length).sum();
     }
