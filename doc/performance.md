@@ -177,9 +177,15 @@ the writes and the effects. The player saves cycles in it as follows:
 
 - An effect that the tune does not use is skipped. For one that it uses,
   init replaces the jump with two nops. Three set bits are tested
-  together, and if they are 0, only the count is read.
-- For the tone and the envelope, the byte is tested before the bits that
-  go with it. A select is only made for a write.
+  together, and if they are 0, only the count is read. A [linked
+  player](LINKER.md#pieces) tests only the columns that its tunes need.
+- For a tone period the fine column is read first. If it is not 0, only
+  the set bit of the coarse column is still tested. If both columns are
+  0, the row leaves the period.
+- One test covers R11, R12 and the shape in a row that leaves all three.
+  In a tune that never sets them, init writes branches past their steps.
+- A bit that marks a 0 is only tested for a value of 0, and a select is
+  only made for a write.
 - Init writes constant values into the instructions. That costs 8
   cycles, against 12 through the row pointer.
 
