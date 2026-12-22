@@ -433,7 +433,7 @@ init returns -1 (1.5).
 | Map | 4 | `YMXR_MAP=1`. Reads bound versions through 11. Lookup ticks write transformed entries. Supports starts under cuts, recuts and copy from frame (SPEC.md 1.10, 1.11, 3.1.7). | Required for effects bits 5, 6 or 7 (tune versions 10, 11 and 12 onward). |
 | Lazy | 5 | Clear since 0.27.0. In [0.26.0](lazy.md) `YMXR_LAZY=1` saved vector, control, enable and mask one call before first use and restored them at stop. | Leave each timer unchanged from claim to exit. |
 | Callbacks | 6 | `YMXR_CALLBACKS=1`. Init reads callbacks (2.7). Handler paths reserve four bytes after `rte` (2.11). | Callbacks preserve modified registers and end in `rte`. |
-| Ring | 7 | `YMXR_BUFFERED=1`. Init returns advance in `a0`. Advance prepares slots. Play executes one slot (2.12). | If supplied, reserve header and ring from init to exit. Call advance outside play. |
+| Ring | 7 | `YMXR_BUFFERED=1`. Init returns the address of advance in `a0` if the host passes the signatures (2.7). Advance prepares slots. Play executes one slot (2.12). | If supplied, reserve header and ring from init to exit. Call advance outside play. |
 | Front | 8 | Set in the descriptor of a front, clear in the core after it (3.5). | None. |
 
 **2.4 State byte.** Field 24 is the offset of this byte. Bit 0 is 1
@@ -453,11 +453,11 @@ extra bytes are needed because the file can be loaded at any even
 address, and the workspace must be on a long (3.1).
 
 **2.7 Init.** `d0.w` is the subtune s. Init preserves all registers,
-except `a0` in a buffered core. A host that has more to pass puts `YMXR`
-($594D5852) in both `d1.l` and `d2.l`. A core with callbacks then reads
-the addresses for Timers A to D from `a0` to `a3` (2.11), and a buffered
-core the address of a ring header from `a4` (2.12). Init does the
-following:
+except `a0` in a buffered core (step 8). A host that has more to pass
+puts `YMXR` ($594D5852) in both `d1.l` and `d2.l`. A core with callbacks
+then reads the addresses for Timers A to D from `a0` to `a3` (2.11), and
+a buffered core the address of a ring header from `a4` (2.12). Init does
+the following:
 
 1. If state bit 0 is set, perform exit steps 1 to 4 (2.8).
 2. At level 7 save four timer vectors, TACR, TBCR, TCDCR, IERA,
@@ -474,7 +474,8 @@ following:
 7. Convert bound byte 8 bits 0 to 3 to timer order. Clear explicit
    timers to form the claims byte (1.1, SPEC.md 3.6). The player
    saves explicit timers at claim (5.3).
-8. Set state byte to 1. Buffered cores return advance in `a0` (2.12).
+8. Set state byte to 1. If both signatures match, a buffered core
+   returns the address of advance in `a0` (2.12).
 
 Note: vector $60 is needed because a timer can interrupt while init or
 exit switches it off. If the pending or enable bit is cleared after the
@@ -522,7 +523,7 @@ at 22.
 
 | Condition | Message |
 |---|---|
-| Under 36 bytes, under 40 with F bit 4 set, or bytes 12 to 15 differ from `YMXS` | `not an SNDH core: no YMXS at 12` |
+| Under 36 bytes, or bytes 12 to 15 differ from `YMXS` | `not an SNDH core: no YMXS at 12` |
 | Descriptor V at 16 differs from 1 | `the core's descriptor is version V, and this writes 1` |
 | Version V at 18 below required bound version W | `the core reads bound tunes to version V, and this binds at W` |
 
@@ -1093,9 +1094,9 @@ first error in the table below.
 | Missing `YMXS` after `HDNS` | `the SNDH file has no core: no YMXS past its tags` |
 | R before tag end or entry triple fails to reach C (3.1, 3.4) | `the core begins at C, and the entry triple reaches R` |
 | B bytes from C to file end, B < 36 | `the core begins at C and the file ends B bytes on, short of the core's descriptor, 36 bytes` |
-| An offset in the core, a bound tune or an image past the file's B bytes | `the SNDH file's offsets run past its B bytes` |
 | `-perf` with any non-50 Hz subtune | `-perf paints the play call from the VBL, and every subtune plays at 50 Hz there` |
 | `-perf` with X = `-pal` or `-tc` | `-perf paints the play call from the VBL, and X names another clock` |
+| An offset in the core, a bound tune or an image past the file's B bytes | `the SNDH file's offsets run past its B bytes` |
 
 A writer makes all of these checks. A reader (6.1) leaves out those of
 the stub, `rows`, the clock options, Timers C and D together, and
@@ -1116,12 +1117,13 @@ the keyboard processor.
    program`. Wait (`Crawcin`), restore the palette and exit (`Pterm0`).
 2. For N > 1 print `LEFT, RIGHT or a number picks a tune`, a blank
    line and the list below. For bit 6 place the details (4.13).
-3. Under Supexec at level 7 save VBL vector $70, four timer vectors,
-   IERA, IERB, IMRA, IMRB, TACR, TBCR and TCDCR. Clear those seven
-   registers. Save conterm at $484 and clear bit 0 (YM2149 key click).
-   Save the video base bytes at $FFFF8201 and $FFFF8203. Disable mouse
-   (IKBD $12). Drain BIOS keyboard buffer (Bconstat and Bconin, device
-   2). Start subtune 1 (4.7) and set level 3.
+3. Under Supexec at level 7 save VBL vector $70, HBL vector $68, the
+   background colour, four timer vectors, IERA, IERB, IMRA, IMRB, TACR,
+   TBCR and TCDCR. Clear those seven registers. Save conterm at $484 and
+   clear bit 0 (YM2149 key click). Save the video base bytes at
+   $FFFF8201 and $FFFF8203. Disable mouse (IKBD $12). Drain BIOS
+   keyboard buffer (Bconstat and Bconin, device 2). Start subtune 1
+   (4.7) and set level 3.
 4. For bit 3 call advance (4.11). If ACIA bit 0 at $FFFFFC00 is
    set, call ikbdsys (vector offset 32) outside interrupts with
    `a5` = 0. TOS processes all bytes including repeat and Shift

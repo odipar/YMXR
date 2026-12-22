@@ -152,7 +152,7 @@ a flag checked?
 | Applies to | Condition | Diagnostic |
 |---|---|---|
 | Except `ymxr-check` (8.4) and YMXS tools (22) | Unknown flag | `not a flag of the tool: X` |
-| `ymxr-sndh` | X begins `-copies`, `-cap` or `-period` | `not a flag of the tool: X; a tune file is packed already` |
+| `ymxr-sndh`, `ymxr-prg` | X begins `-copies` or `-cap` | `not a flag of the tool: X; a tune file is packed already` |
 | `ymxr-sndh -host` | X begins `-t`, `-c`, `-w` or `-vbl` and is neither `-callbacks` nor `-carried` | `a host player has no tag block: -host leaves out X` |
 | `-kK`, `-mN`, `-capT`, `-periodQ` | Invalid decimal integer | `not a number: X` |
 | `-copies[S]` | Invalid decimal number | `not a number: X` |
@@ -871,7 +871,7 @@ the subtunes. These switches change the player, and can be combined:
 **What is in the core?** Only the blocks that the tunes need: the tool
 links them (LINKER.md). `-carried` writes the whole core. The flag
 `-link`, from before linking was the default, is still accepted by all
-three tools that write an SNDH file or a program.
+four tools that write an SNDH file or a program.
 
 - The ticks read the rows of a source relative to the program counter,
   if every row is within reach. That is the case if the end of the last
@@ -982,7 +982,8 @@ subtunes that are copied, with `, ` between them.
 `B bytes bound to B2, its table in image I`. B is the size of the tune
 file, and B2 that of the bound tune. Images are numbered from 1. For a
 buffered core `, G X MFP cycles` follows, where X is the G of the
-subtune (BINARIES.md 4.11).
+subtune (BINARIES.md 4.11). If subtunes share the tables of sources, a
+row `the shared sources` with `B bytes` comes after them.
 
 **Images.** An image is a DTX reader. The heading is `the images: N
 images of B bytes, DTX's reader once a set of tunes that share one`, and
@@ -1340,13 +1341,15 @@ These errors have exit code 2.
 |---|---|
 | Packing flags with a tune file | `ym/play.sh: <name> is a tune file, and -k, -m and -r pack one` |
 | Two recording names | `ym/play.sh: <a> and <b> both name a file to record to` |
+| Both `-vbl` and `-tc` | `ym/play.sh: -vbl and -tc name two clocks` |
 | Unknown flag | `ym/play.sh does not read <option>` |
 
 **16.2 `ym/play-ymxs.sh [options] [tune.ymxs] [out.wav]`** plays a
 structure, from a `.ymxs` or `.json` file or from standard input. It
-runs `ymxs-to-prg`, and then Hatari as in 16.1. A second input is an
-error, `<a> and <b> both name a structure; a multi's tunes are its
-subtunes`, with exit code 2.
+runs `ymxs-to-prg`, and then Hatari as in 16.1. Two errors have exit
+code 2: a second input, `<a> and <b> both name a structure; a multi's
+tunes are its subtunes`, and a second name for a recording, `<a> and <b>
+both name a file to record to`.
 
 The script itself reads `-rROWS`, `-vN`, `-silent` and `-h`. It passes
 these flags on to `ymxs-to-prg`: `-kK`, `-mN`, `-periodQ`, `-copies[S]`,
@@ -1369,11 +1372,12 @@ WORK/run.avi`, and then writes the WAV as in 16.1.
 
 **16.4 `ym/cost.sh [-lean] [-silent] tune.ymxr [more ...]`** measures
 the cost of play for each tune (performance.md). It makes an SNDH file
-with `-raster`, and with `-lean` if you pass it, and a program from that
-with `ymxr-prg -perf`. Hatari runs it for `VBLS` frames, 1,500 by
-default, with both drives off, and traces the writes of the background
-colour, from which `ym/cost.py` computes the cost. The message for an
-unknown option is `ym/cost.sh does not read <option>`, with exit code 2.
+with `-carried -raster`, so with the whole core, and with `-lean` if you
+pass it, and a program from that with `ymxr-prg -perf`. Hatari runs it
+for `VBLS` frames, 1,500 by default, with both drives off, and traces
+the writes of the background colour, from which `ym/cost.py` computes
+the cost. The message for an unknown option is `ym/cost.sh does not read
+<option>`, with exit code 2.
 
 **16.5 `Binaries DIR... [-aRMAC] [-sSOURCES]`** is the class
 `org.ymxr.Binaries`. It assembles the cores, the stubs and the clock,
@@ -1689,6 +1693,8 @@ after a start that the model missed.
 |---|---|
 | `-hostc` | Use the program stub's timer calls with L set to 0 in the header. |
 | `-hostcl` | Use the same calls with L set to the timer frame length. |
+| `-hostc200` | As `-hostc`, with Timer C at 200 Hz for every rate. |
+| `-hostcl200` | As `-hostc200`, with L set to L0. |
 | `-lengthL` | Space calls L apart. |
 | `-near` | Test events at frame start with G set to 2,048 MFP cycles unless overridden. |
 
@@ -1900,13 +1906,13 @@ jobs is in 19.2 and 19.6.
 
 The two linked rows are run for all sixteen combinations of `-abs`,
 `-lean`, `-perf` and the fill. The workflow also runs `-refill` on the
-eleven fixtures, and `-cycles -abs` for the build with absolute
-addresses.
+eleven fixtures, `-cycles -abs` for the build with absolute addresses,
+and `-cycles -map` for lookups and cuts.
 
-For `-stub`, `-hatari`, `-clock`, `-cost` and `-xpatch` the workflow
-uses Hatari 2.6.1, built from its tag, with the PAL version of EmuTOS
-1.4, which starts at 50 Hz. To use TOS 2.06 on your computer, set `TOS`
-to the image. The rig passes these settings to Hatari:
+For `-stub`, `-hatari`, `-clock`, `-mixed-clock`, `-cost` and `-xpatch`
+the workflow uses Hatari 2.6.1, built from its tag, with the PAL version
+of EmuTOS 1.4, which starts at 50 Hz. To use TOS 2.06 on your computer,
+set `TOS` to the image. The rig passes these settings to Hatari:
 
 - `--fast-boot on` skips the memory test of TOS 2.06, so that the
   program starts within the limit of VBLs. `--drive-a off --drive-b off`
@@ -2030,7 +2036,7 @@ at the same time. Each has Go, rmac, unicorn and the `dtx-write` of DTX.
 | 1 | `test_ymxr.py -refill` on eleven fixtures |
 | 1 | `-cycles -abs` for the absolute build |
 | 1 | `-cycles -map` for lookup and cuts |
-| 1 | `-stub`, `-hatari`, `-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17) |
+| 1 | `-stub`, `-hatari`, `-clock`, `-mixed-clock`, `-cost`, `-xpatch` under Hatari and EmuTOS (17) |
 
 Where a row has several jobs, each runs a part of one method of
 `RigCallsTest`, through `bin/suite` with `-Drig.shard=k/n` (19.6).
@@ -2066,10 +2072,10 @@ without a Java build, it is skipped.
 tests on your computer. The dependencies must be the releases in
 `pom.xml` (19.2), because another DTX packer can write other bytes.
 
-1. It checks that everything is there: `go`, `python3` with unicorn,
-   rmac (on the path or in `RMAC`), the packer (on the path or in
-   `DTX_WRITE`), a `DTX_REPO` that is built, and a checkout of YMXS in
-   `YMXS_REPO`, for the conformance checks in both languages. If
+1. It checks that everything is there: `go`, `node`, `python3` with
+   unicorn, rmac (on the path or in `RMAC`), the packer (on the path or
+   in `DTX_WRITE`), a `DTX_REPO` that is built, and a checkout of YMXS
+   in `YMXS_REPO`, for the conformance checks in both languages. If
    something is missing, or if `gofmt -l go` lists a file, the exit code
    is 2.
 2. It runs `go test ./...` in `go/`. If that fails, the exit code is 1.
@@ -2159,7 +2165,7 @@ Linux `no such file or directory`.
 
 | Script | Function |
 |---|---|
-| `ymxr-wasi.js` | Implements 21 WASI imports for workers and Node. Buffers standard input, output and error. Mounts caller files read-only at `/`. |
+| `ymxr-wasi.js` | Implements 20 WASI imports for workers and Node. Buffers standard input, output and error. Mounts caller files read-only at `/`. |
 | `ymxr-worker.js` | Runs page tools and packs column groups for both runners. |
 | `ymxr.js` | Exports the page interface below as an ES module. |
 | `ymxr-node.mjs` | Runs the native command line under Node. Loads the adjacent module or `YMXR_WASM`. Makes file and directory arguments available to the tool. Turns off the background compiles of JavaScript, on which Node can hang at exit. |
@@ -2189,19 +2195,24 @@ them.
 | variable | names | read by |
 |---|---|---|
 | `YMXR_68K` | a directory of binaries in place of the embedded ones | the Go tools |
-| `YMXR_FLAGS` | flags added to the rig's conversions | `test_ymxr.py` |
+| `YMXR_FLAGS` | flags added to the rig's conversions | `test_ymxr.py`, `RigCallsTest` |
+| `YMXR_CACHE` | the folder that keeps the output of the tools and the assembled cores for later runs | `test_ymxr.py` |
+| `YMXR_LONGEST` | the file to which each process adds its longest run | `test_ymxr.py` |
+| `YMXR_SLOTS_68K` | the directory of the 68000 sources, `68k` by default | `SlotTest` |
+| `YMXR_WASM` | the module to load | `wasm/ymxr-node.mjs`, `ymxr.test.mjs` |
 | `YMXR_JVM_FLAGS` | JVM flags added to each run of a Java tool, empty by default; `test_ymxr.py` sets `-XX:TieredStopAtLevel=1` for the tools it starts where it is unset | `bin/run` |
 | `YMXR_TICKS` | set, each frame whose tick count differs from the rates' by more than 1 is printed | `test_ymxr.py -hatari` |
 | `YMXR_GENERATED` | the folder a failing tune of the generator is written to, the system's temporary folder by default | `test_ymxr.py -generated` |
 | `COMMIT` | the source commit recorded, `HEAD` by default | `release/manifest.sh` |
 | `TARGETS`, `OUT` | 20.1 | `release/publish.sh` |
-| `YM_CORPUS` | the corpus directory | `test_ymxr.py -corpus`, `ym/convert.py`, `ym/measure.py` |
-| `RMAC` | the assembler, `rmac` by default | `test_ymxr.py` |
-| `DTX_WRITE` | DTX's `dtx-write`, `dtx-write` by default | `test_ymxr.py`, `ym/convert.py` |
+| `YM_CORPUS` | the corpus directory | `test_ymxr.py -corpus`, `ym/convert.py`, `ym/measure.py`, `SizesTest` |
+| `RMAC` | the assembler, `rmac` by default | `test_ymxr.py`, `68k/test/st/build.py`, `RigCallsTest`, `bin/suite` |
+| `DTX_WRITE` | DTX's `dtx-write`, `dtx-write` by default | `test_ymxr.py`, `ym/convert.py`, `RigCallsTest`, `bin/suite` |
 | `DTX_REPO` | the DTX checkout, `../DTX` by default | `test_ymxr.py -cycles`, `RigCallsTest`, `bin/suite` |
 | `YMXS_REPO` | the YMXS checkout, `../YMXS` by default | `ParityTest`, `bin/suite` |
 | `DTX_RING`, `DTX_COPIES`, `JOBS` | 18.1 | `ym/convert.py` |
-| `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `test_ymxr.py` |
+| `HATARI`, `TOS` | the emulator, `hatari`, and a TOS image, `~/hatari-2.6.1_macos/tos-2.06.rom` | `ym/hatari.sh`, `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |
+| `SDL_VIDEODRIVER`, `SDL_AUDIODRIVER` | the drivers of Hatari, `dummy` by default | `ym/cost.sh`, `ym/keys.py`, `test_ymxr.py` |
 | `VBLS` | the frames a run plays | `ym/cost.sh` |
 
 ---
