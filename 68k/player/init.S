@@ -296,11 +296,6 @@ YMXR_init:
                 bsr     ymxr_syncaim
                 ENDPIECE synced_3
 
-                .if     YMXR_AEOI
-                move.b  MFP_VECTOR.w,WS_VECTOR(a6)  ; the mode kept, and the
-                bclr    #3,MFP_VECTOR.w             ; the MFP ends each
-                .endif
-
                 PIECE   effects_3
                 .if     YMXR_NEST
 ; d3 is the highest effect of the tune, the one with the highest priority. The
@@ -1097,6 +1092,17 @@ YMXR_init:
                 move.b  d1,WS_CLAIM+CL_EXPLICIT(a0)
 .clkey:         bsr.w   ymxr_clkey
                 ENDPIECE claims_2
+                .if     YMXR_BUFFERED
+                movea.l (sp),a3                 ; the ring's header
+                bsr.w   ymxr_bring
+                bne.w   .bad6
+                .endif
+; All tests of init come before this point. An init that returns -1 therefore
+; leaves the MFP and the vectors as the host had them (SPEC.md 4.1).
+                .if     YMXR_AEOI
+                move.b  MFP_VECTOR.w,WS_VECTOR(a6)  ; the mode kept, and the
+                bclr    #3,MFP_VECTOR.w             ; the MFP ends each
+                .endif
 ; Claims the implicit timers that the tune uses. Each claim is in the block of
 ; its effect. An effect that is in the claim list is skipped by a test, in the
 ; block for the claims of the effect. Other timers stay as they are.
@@ -1163,9 +1169,7 @@ YMXR_init:
                 bsr.w   ymxr_clmasks
                 ENDPIECE claims_7
                 .if     YMXR_BUFFERED
-                movea.l (sp)+,a3
-                bsr.w   ymxr_bring
-                bne.s   .ringless
+                addq.l  #4,sp
                 .endif
                 .if     YMXR_MAP
                 addq.l  #4,sp
@@ -1173,14 +1177,6 @@ YMXR_init:
                 movea.l (sp)+,a6
                 moveq   #0,d0
                 rts
-                .if     YMXR_BUFFERED
-.ringless:
-                .if     YMXR_MAP
-                addq.l  #4,sp
-                .endif
-                movea.l (sp)+,a6
-                rts
-                .endif
 .bad6:
                 .if     YMXR_BUFFERED
                 addq.l  #4,sp

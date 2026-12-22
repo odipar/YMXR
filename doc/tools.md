@@ -1612,14 +1612,17 @@ the checks in the order below. With `tunes` in the list it plays the
 tunes after them.
 
 `cores`, `sets`, `switches`, `unplaced`, `deferred`, `cutting`, `copying`,
-`mapped`, `fallbacks`, `deferred_sizes`, `mapped_sizes`, `absolute_sizes`,
-`halves`, `voices`, `widekept`, `envelope`, `wholebyte`, `outofreach`,
-`sizes`, `claims`, `program`, `tunes`.
+`mapped`, `fallbacks`, `rejected`, `deferred_sizes`, `mapped_sizes`,
+`absolute_sizes`, `halves`, `voices`, `widekept`, `envelope`, `wholebyte`,
+`outofreach`, `sizes`, `claims`, `program`, `tunes`.
 
 - `cores` reads the places that init writes in the SNDH core, for each
   subtune, with and without callbacks. It also interrupts a tick after it
   has lowered the interrupt level, and calls play and init there. The
   tick must then still write its end of interrupt, and return.
+- `rejected` calls init with a tune that needs pages and has no area for
+  them, and with a ring that is too small. Init must return -1 and leave
+  the chip, the MFP and the vectors as they are.
 - `sizes` compares the calls and ticks of the tunes in `ym/test` on the
   default player and on the [patched
   ones](sizes.md#one-copy-of-steps-6-and-7).

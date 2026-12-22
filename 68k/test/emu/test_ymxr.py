@@ -1109,8 +1109,8 @@ NEAR = None
 # is built and before the tunes: the SNDH cores, the two sets of subtunes, and
 # then the functions below.
 CHECKS = ("cores", "sets", "switches", "unplaced", "deferred", "cutting", "copying", "mapped",
-          "fallbacks", "deferred_sizes", "mapped_sizes", "absolute_sizes", "halves", "voices",
-          "widekept", "envelope", "wholebyte", "outofreach", "sizes", "claims",
+          "fallbacks", "rejected", "deferred_sizes", "mapped_sizes", "absolute_sizes", "halves",
+          "voices", "widekept", "envelope", "wholebyte", "outofreach", "sizes", "claims",
           "program", "tunes")
 
 
@@ -4974,6 +4974,79 @@ def refused(code, symbols, at, bound, count, entries, work):
             " fallback, %d frames, %d ticks; init reports -1 with no area, with one below the"
             " player, past its reach and without a list, and 0 for a list of no page with no area"
             % (k, len(entries), frames, ticks))
+
+
+# The cores of rejected: with the ring, with the lookup and the lean tick, and
+# with the lookup and the ring. The tune with mappings also needs the deferred
+# start (BINARIES.md 2.3).
+REJECTED = (0x84, 0x1E, 0x9C)
+
+
+def rejected():
+    """Checks that the chip, the MFP and the vectors of the four timers are
+    the same after an init that returns -1 (SPEC.md 4.1). init finds two
+    errors only after it has read most of the tune:
+
+    - On a core with the lookup, a tune with mappings has no page area.
+    - On a buffered core, the ring has fewer than two slots. This runs for a
+      tune with implicit timers and for one with claims at init.
+
+    Without the error, init returns 0 for the same tune and claims its
+    timers."""
+    work, ran = tempfile.mkdtemp(prefix="ymxr-rejected"), []
+
+    def tune(name):
+        with open(os.path.join(ROOT, "doc", "conformance", "tunes", name), "rb") as f:
+            return bind(f.read(), work)
+
+    def host(m):
+        """The registers of the MFP and the vectors of its interrupts."""
+        return bytes(m.mu.mem_read(MFP, 0x30)), bytes(m.mu.mem_read(0x100, 0x40))
+
+    def inits(flags, bound, error, area=None, ring=0, enough=0):
+        """Calls init with the error, which is another page area or a ring of
+        ring bytes, and without it, on the core with these flags. The host
+        has its timers, and its handlers end their interrupts themselves."""
+        code, symbols = build(flagged(flags))
+        name = "%s on %s" % (error, core_name(flags))
+        for wrong in (True, False):
+            m = Machine(code, symbols, bound)
+            if wrong and area is not None:
+                m.area = area
+            for at, value in ((0x17, 0x48), (0x19, 5), (0x1B, 2), (0x07, 0x20), (0x13, 0x21)):
+                m.mu.mem_write(MFP + at, bytes([value]))
+            for i, vector in enumerate((0x110, 0x114, 0x120, 0x134)):
+                m.mu.mem_write(vector, struct.pack(">I", 0x00FC0000 + 0x100 * i))
+            m.mu.mem_write(BUFFERED_HEAD, ring_header(ring if wrong else enough, 0))
+            was = host(m)
+            got = m.call("init", a0=FILE, a1=BUFFERED_WS, a3=BUFFERED_HEAD if enough else 0)
+            assert not m.psg, "init writes %r to the chip: %s" % (m.psg, name)
+            if wrong:
+                assert got == 0xFFFFFFFF, "init returns %X: %s" % (got, name)
+                assert not m.mfp and host(m) == was, \
+                    "init returns -1 and writes to the MFP: %s: %s" % (
+                        name, ", ".join("%X = $%02X" % (at & 0xFFFFFF, v) for at, v in m.mfp))
+                continue
+            assert got == 0, "init returns %X without %s" % (got, name)
+            claims = m.byte(BUFFERED_WS + equate("WS_CLAIM", symbols)
+                            + equate("CL_CLAIMS", symbols))
+            assert claims == bound[8] & 15, "init claims %X of the timers %X, without %s" % (
+                claims, bound[8] & 15, name)
+        ran.append(name)
+
+    # claims.ymxr with claims at init for the timers of its list
+    listed = bytearray(tune("claims.ymxr"))
+    listed[24 + 4 * listed[9] + 2] = listed[8] & 15
+    for flags in REJECTED:
+        if flags & 0x10:
+            inits(flags, tune("mapped.ymxr"), "mappings without a page area", area=0)
+        if flags & 0x80:
+            for title, bound in (("implicit timers", tune("four-timers.ymxr")),
+                                 ("claims at init", bytes(listed))):
+                two = 2 * slot_bytes(Tune(bound, work), build(flagged(flags)), 0)
+                inits(flags, bound, "a ring of one slot with " + title, ring=two - 2, enough=two)
+    shutil.rmtree(work, ignore_errors=True)
+    return "an init that returns -1 leaves the chip, the MFP and the vectors: " + "; ".join(ran)
 
 
 def fallback_fills(code, symbols, cycles_of):
@@ -17352,6 +17425,7 @@ def main():
                           ("copying", lambda: copying(code, symbols)),
                           ("mapped", lambda: mapped(code, symbols)),
                           ("fallbacks", lambda: fallbacks(code, symbols)),
+                          ("rejected", rejected),
                           ("deferred_sizes", deferred_sizes),
                           ("mapped_sizes", mapped_sizes),
                           ("absolute_sizes", absolute_sizes),

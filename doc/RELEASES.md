@@ -122,6 +122,14 @@ to 20 cycles later than before.
 In a tune that uses Timer C, the play call now leaves the in-service bit
 of that timer ([BINARIES.md 2.9](BINARIES.md#2-the-sndh-core)).
 
+**An init that returns -1 leaves the timers of the host.** Through 0.43.0
+two errors were found too late. With a ring of fewer than two slots, a
+buffered core had already stopped the timers that the tune uses, also
+Timer C of the system. With mappings and a page area that is too small, a
+lean core left the MFP in automatic end-of-interrupt mode. Init now finds
+both errors before its first write to the MFP ([BINARIES.md
+1.5](BINARIES.md#1-the-bound-tune)).
+
 **`ymxr-layout` reads the files for a host.** These are the host player,
 the host tune and the resident bank. Through 0.43.0 the message was `not
 a file BINARIES.md defines`. The records are in [BINARIES.md 6.6 to

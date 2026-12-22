@@ -254,7 +254,10 @@ block of 1.2. Their offsets, at 16 and 24, are 0 until 3.1 places these
 parts.
 
 **1.5 Init checks.** The init of the player (5.1) makes these checks in
-this order. At the first that fails it returns -1.
+this order. At the first that fails it returns -1. A buffered core also
+checks the size of the ring (2.12). All checks come before the first
+write to the MFP or to a vector, so after a -1 the timers of the host
+are as they were.
 
 1. Require `YMXB` and version `$0007` through `$0009`, or through
    `$000B` with lookup (2.1, SPEC.md 3.3.5).

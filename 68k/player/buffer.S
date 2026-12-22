@@ -7483,7 +7483,6 @@ SB_EVERY        equ     12+FX_START+6+16+FX_DROP
 ; - The ring is divided into slots of the size that the subtune needs
 ;   (ymxr_bslot). Each slot gets the address of its register block, the
 ;   word 56, a count of 0 and the index of the next slot.
-; - The claims that the frames leave become those that init leaves.
 ; - With the lookup, each record gets its effect (FX_BFX).
 ; - The addresses of the header and the ring are written into the
 ;   immediates of the play call and the advance, and the branch of the
@@ -7492,7 +7491,8 @@ SB_EVERY        equ     12+FX_START+6+16+FX_DROP
 ;
 ; The ring in the workspace is two slots of the size that the subtune
 ; needs, which fit in its 2 FRAME_MAX. d0 returns -1 for a ring of fewer
-; than two slots, and otherwise 0. d0 to d3 and a1 to a4 are clobbered.
+; than two slots, and otherwise 0. Init calls this before it claims a timer
+; (init.S). d0 to d3 and a0 to a4 are clobbered.
 ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 move.l  a3,d0
                 bne.s   .host
@@ -7529,7 +7529,6 @@ ymxr_bring:     bsr.w   ymxr_bslot              ; d3 a slot's bytes
                 adda.w  d3,a2
                 tst.w   d1
                 bne.s   .slot
-                move.b  WS_CLAIM+CL_CLAIMS(a6),WS_BUF+BF_CLAIMS(a6)
                 clr.b   WS_BUF+BF_ENDED(a6)
                 .if     YMXR_MAP
                 lea     WS_FX+FX_BFX(a6),a1     ; each record's effect
