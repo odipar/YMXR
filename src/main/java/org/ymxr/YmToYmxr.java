@@ -23,7 +23,8 @@ import org.ymxs.ym.Read;
  */
 public final class YmToYmxr {
 
-    /** The default unit of a table. */
+    /** The default unit of a table. DTX7 has another one
+     *  ({@link Tune.Variant#unit}). */
     static final int UNIT = 2;
 
     /** The flag that turns the report of a tool off. Every tool has it. */
@@ -99,7 +100,6 @@ public final class YmToYmxr {
     }
 
     static Converted convert(Dump.Song song, List<String> flags, Report report) {
-        int unit = UNIT;
         int multiple = 1;
         int ring = Tune.CHOOSE;
         boolean copies = false;
@@ -107,6 +107,7 @@ public final class YmToYmxr {
         // the variant of the table, and the cap for DTX4 and DTX5, or 0
         // without a cap
         Tune.Variant variant = Ymxs.Packing.variant(flags);
+        int unit = variant.unit();
         for (String flag : flags) {
             if (flag.startsWith("-dtx") || flag.startsWith("-cap")) {
                 continue;
@@ -114,9 +115,7 @@ public final class YmToYmxr {
                 unit = Numbers.whole(flag.substring(2));
                 // the padding adds rows up to a multiple of the unit, so the
                 // unit is checked before it
-                if (!Tune.unit(unit)) {
-                    throw new IllegalArgumentException("the unit is 1, 2 or 4, not " + unit);
-                }
+                variant.checkUnit(unit);
             } else if (flag.startsWith("-m")) {
                 ring = Numbers.whole(flag.substring(2));
             } else if (flag.startsWith(Ymxs.Packing.PERIOD)) {
@@ -157,6 +156,9 @@ public final class YmToYmxr {
         }
         flagsRead(report, flags, unit, multiple, ring, repeated(song, option), copies, seconds,
                 variant);
+        if (!variant.periods()) {
+            multiple = 1;
+        }
         Padding.Padded padded = Padding.toUnit(reading.tune(), unit, report);
         Schema.Made made = Schema.of(padded);
         Columns columns = made.columns();
@@ -210,9 +212,16 @@ public final class YmToYmxr {
                                   Tune.Variant variant) {
         report.say("the flags: " + (flags.isEmpty() ? "none, so the defaults below"
                 : String.join(" ", flags)));
-        report.row("-k, the unit", unit + (unit == UNIT ? ", the default" : ", asked for"));
-        report.row("-period, the multiple", multiple + (flags.stream().anyMatch(
-                f -> f.startsWith(Ymxs.Packing.PERIOD)) ? ", asked for" : ", the default"));
+        report.row("-k, the unit", unit + (unit == variant.unit() ? ", the default"
+                : ", asked for"));
+        boolean asked = flags.stream().anyMatch(f -> f.startsWith(Ymxs.Packing.PERIOD));
+        if (variant.periods()) {
+            report.row("-period, the multiple", multiple + (asked ? ", asked for"
+                    : ", the default"));
+        } else if (asked) {
+            report.row("-period", "ignored: a DTX" + variant.dtx()
+                    + " table does not have a period multiple");
+        }
         report.row("-m, the ring", ring == Tune.CHOOSE
                 ? variant.dtx() == Dtx.DTX6 ? "256 bytes, the ring of DTX6"
                 : "the one the writer chooses, the default"
@@ -281,7 +290,7 @@ public final class YmToYmxr {
         Help.of("ym-to-ymxr", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
         Tool tool = Tool.of("ym-to-ymxr", flags, "-k", "-m", "-copies", "-r", "-dtx3", "-dtx4",
-                "-dtx5", "-dtx6", "-cap", Ymxs.Packing.PERIOD);
+                "-dtx5", "-dtx6", "-dtx7", "-cap", Ymxs.Packing.PERIOD);
         Ymxs.only(tool, flags, Ymxs.PACKING, Ymxs.ROWS);
         // The flags are read before the input, so that an error in a number
         // ends the tool with exit 2 before it reads standard input.

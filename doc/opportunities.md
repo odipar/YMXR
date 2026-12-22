@@ -9,13 +9,13 @@ of the others come from test packers or were counted, and each table has
 the basis.
 
 The figures are of December 2026, from YMXR after 0.42.0 with DTX
-0.18.0. Cycles are those of the 68000, without waits for the bus, and
-the mean of a frame unless a table has another heading. A frame is the
-play call and the ticks up to the next call. Memory is the tune file
-plus the state block. The tunes of a set share one state block, as large
-as the largest of them needs. A *dump* is a converted YM file, and a
-*song* is one of the [ten tunes](dtx4/measurements.md#the-tunes) of the
-DTX guides.
+0.18.0. [DTX7](dtx7.md) came later and is not in them. Cycles are those
+of the 68000, without waits for the bus, and the mean of a frame unless
+a table has another heading. A frame is the play call and the ticks up
+to the next call. Memory is the tune file plus the state block. The
+tunes of a set share one state block, as large as the largest of them
+needs. A *dump* is a converted YM file, and a *song* is one of the [ten
+tunes](dtx4/measurements.md#the-tunes) of the DTX guides.
 
 **What should come first?** New 68000 code, because every tune file
 stays as it is. One entry for play, cheaper ticks and a shorter DTX

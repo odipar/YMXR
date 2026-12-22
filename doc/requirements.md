@@ -101,9 +101,11 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
 - **R4.3** The frame procedure writes the row of the tune to the chips,
   and the procedure of a target writes the row of its source (R2.2).
 - **R4.4** The cost of a frame depends on its row, and so on what the
-  writer sets (R3.6). More columns make the most expensive refill
-  longer, because the DTX period is at least the number of columns (DTX,
-  abi.md 4). They do not change the mean cost.
+  writer sets (R3.6). In DTX3 to DTX6 more columns make the most
+  expensive refill longer, because the DTX period is at least the number
+  of columns (DTX, abi.md 4). They do not change the mean cost. In DTX7
+  a refill always has 32 rows. With more than 32 live columns, two of
+  them are refilled in some rows (SPEC.md 3.3.3).
 
 - **R4.5** The limit is for the most expensive frame. It does not
   include ticks, and neither the extra cost of a start with a mapping,

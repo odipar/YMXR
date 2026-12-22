@@ -77,7 +77,7 @@ stays unset, which packs well.
 
 | YMXS input | YMXR encoding |
 |---|---|
-| Register write | Set the register column. For a full-byte zero, set the companion bit (1.1, 1.2, 1.7). |
+| Register write | Set the register column, unless the tune never makes the register heard ([tools.md 7.7](tools.md#7-ymxs-to-ymxr)). For a full-byte zero, set the companion bit (1.1, 1.2, 1.7). |
 | Count 0 | Write 0 with control set and bit 4 set. Count 256 divided clock steps per tick (1.9). |
 | `Start` | Set the source. Write a supplied target if it differs from the kept target. Write control and count for a reset, deferral, rate change or possibly stopped timer. |
 | Inherited value differs across the wrap | Leave the column unset if playback preserves both values (rule 2(l)). |

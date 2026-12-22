@@ -1,0 +1,83 @@
+<svg role="img" aria-labelledby="title description" xmlns="http://www.w3.org/2000/svg" width="820" height="402" viewBox="0 0 820 402">
+<rect width="100%" height="100%" fill="#fcfcfb"/>
+<title id="title">Mean play call by tune</title>
+<desc id="description">DTX7 has the lowest mean play cost on every tune.</desc>
+<text x="12.0" y="22.0" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#0b0b0b" text-anchor="start" font-weight="bold">Mean play call by tune</text>
+<text x="12.0" y="40.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#495665" text-anchor="start" font-weight="normal">68000 cycles over the first 3,000 frames, 1,536 for square-sync. DTX3 and DTX6 are at unit 2 and DTX7 at unit 1, the defaults.</text>
+<rect x="12.0" y="49" width="12" height="10" rx="2" fill="#2457a5"/>
+<text x="29.0" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX3</text>
+<rect x="73.8" y="49" width="12" height="10" rx="2" fill="#8a3fb0"/>
+<text x="90.8" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX6</text>
+<rect x="135.6" y="49" width="12" height="10" rx="2" fill="#c77d00"/>
+<text x="152.6" y="58.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">DTX7</text>
+<text x="12.0" y="86.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Dopaminehufter</text>
+<rect x="190" y="71.0" width="379.7" height="8" rx="2" fill="#2457a5"><title>Dopaminehufter, DTX3: mean 2,028 cycles</title></rect>
+<text x="573.7" y="78.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,028  DTX3</text>
+<rect x="190" y="80.5" width="328.9" height="8" rx="2" fill="#8a3fb0"><title>Dopaminehufter, DTX6: mean 1,757 cycles</title></rect>
+<text x="522.9" y="88.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,757  DTX6</text>
+<rect x="190" y="90.0" width="290.9" height="8" rx="2" fill="#c77d00"><title>Dopaminehufter, DTX7: mean 1,554 cycles</title></rect>
+<text x="484.9" y="97.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,554  DTX7</text>
+<text x="12.0" y="118.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Eeyore</text>
+<rect x="190" y="103.0" width="386.6" height="8" rx="2" fill="#2457a5"><title>Eeyore, DTX3: mean 2,065 cycles</title></rect>
+<text x="580.6" y="110.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,065</text>
+<rect x="190" y="112.5" width="342.3" height="8" rx="2" fill="#8a3fb0"><title>Eeyore, DTX6: mean 1,829 cycles</title></rect>
+<text x="536.3" y="120.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,829</text>
+<rect x="190" y="122.0" width="281.2" height="8" rx="2" fill="#c77d00"><title>Eeyore, DTX7: mean 1,502 cycles</title></rect>
+<text x="475.2" y="129.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,502</text>
+<text x="12.0" y="150.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Imperium</text>
+<rect x="190" y="135.0" width="304.6" height="8" rx="2" fill="#2457a5"><title>Imperium, DTX3: mean 1,627 cycles</title></rect>
+<text x="498.6" y="142.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,627</text>
+<rect x="190" y="144.5" width="285.9" height="8" rx="2" fill="#8a3fb0"><title>Imperium, DTX6: mean 1,527 cycles</title></rect>
+<text x="479.9" y="152.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,527</text>
+<rect x="190" y="154.0" width="216.3" height="8" rx="2" fill="#c77d00"><title>Imperium, DTX7: mean 1,155 cycles</title></rect>
+<text x="410.3" y="161.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,155</text>
+<text x="12.0" y="182.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Deeper - DDrums</text>
+<rect x="190" y="167.0" width="405.2" height="8" rx="2" fill="#2457a5"><title>Deeper - DDrums, DTX3: mean 2,165 cycles</title></rect>
+<text x="599.2" y="174.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,165</text>
+<rect x="190" y="176.5" width="366.9" height="8" rx="2" fill="#8a3fb0"><title>Deeper - DDrums, DTX6: mean 1,960 cycles</title></rect>
+<text x="560.9" y="184.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,960</text>
+<rect x="190" y="186.0" width="307.4" height="8" rx="2" fill="#c77d00"><title>Deeper - DDrums, DTX7: mean 1,642 cycles</title></rect>
+<text x="501.4" y="193.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,642</text>
+<text x="12.0" y="214.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">En Route - The players</text>
+<rect x="190" y="199.0" width="383.2" height="8" rx="2" fill="#2457a5"><title>En Route - The players, DTX3: mean 2,047 cycles</title></rect>
+<text x="577.2" y="206.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,047</text>
+<rect x="190" y="208.5" width="337.5" height="8" rx="2" fill="#8a3fb0"><title>En Route - The players, DTX6: mean 1,803 cycles</title></rect>
+<text x="531.5" y="216.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,803</text>
+<rect x="190" y="218.0" width="279.4" height="8" rx="2" fill="#c77d00"><title>En Route - The players, DTX7: mean 1,493 cycles</title></rect>
+<text x="473.4" y="225.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,493</text>
+<text x="12.0" y="246.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Low Signals</text>
+<rect x="190" y="231.0" width="422.7" height="8" rx="2" fill="#2457a5"><title>Low Signals, DTX3: mean 2,258 cycles</title></rect>
+<text x="616.7" y="238.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,258</text>
+<rect x="190" y="240.5" width="372.8" height="8" rx="2" fill="#8a3fb0"><title>Low Signals, DTX6: mean 1,992 cycles</title></rect>
+<text x="566.8" y="248.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,992</text>
+<rect x="190" y="250.0" width="316.0" height="8" rx="2" fill="#c77d00"><title>Low Signals, DTX7: mean 1,688 cycles</title></rect>
+<text x="510.0" y="257.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,688</text>
+<text x="12.0" y="278.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Jazz Type Thing</text>
+<rect x="190" y="263.0" width="302.7" height="8" rx="2" fill="#2457a5"><title>Jazz Type Thing, DTX3: mean 1,617 cycles</title></rect>
+<text x="496.7" y="270.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,617</text>
+<rect x="190" y="272.5" width="268.8" height="8" rx="2" fill="#8a3fb0"><title>Jazz Type Thing, DTX6: mean 1,436 cycles</title></rect>
+<text x="462.8" y="280.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,436</text>
+<rect x="190" y="282.0" width="201.2" height="8" rx="2" fill="#c77d00"><title>Jazz Type Thing, DTX7: mean 1,075 cycles</title></rect>
+<text x="395.2" y="289.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,075</text>
+<text x="12.0" y="310.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">A New Sound</text>
+<rect x="190" y="295.0" width="346.5" height="8" rx="2" fill="#2457a5"><title>A New Sound, DTX3: mean 1,851 cycles</title></rect>
+<text x="540.5" y="302.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,851</text>
+<rect x="190" y="304.5" width="303.4" height="8" rx="2" fill="#8a3fb0"><title>A New Sound, DTX6: mean 1,621 cycles</title></rect>
+<text x="497.4" y="312.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,621</text>
+<rect x="190" y="314.0" width="245.5" height="8" rx="2" fill="#c77d00"><title>A New Sound, DTX7: mean 1,311 cycles</title></rect>
+<text x="439.5" y="321.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,311</text>
+<text x="12.0" y="342.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">Hiscore</text>
+<rect x="190" y="327.0" width="219.5" height="8" rx="2" fill="#2457a5"><title>Hiscore, DTX3: mean 1,173 cycles</title></rect>
+<text x="413.5" y="334.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,173</text>
+<rect x="190" y="336.5" width="201.9" height="8" rx="2" fill="#8a3fb0"><title>Hiscore, DTX6: mean 1,078 cycles</title></rect>
+<text x="395.9" y="344.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">1,078</text>
+<rect x="190" y="346.0" width="164.5" height="8" rx="2" fill="#c77d00"><title>Hiscore, DTX7: mean 879 cycles</title></rect>
+<text x="358.5" y="353.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">879</text>
+<text x="12.0" y="374.0" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#0b0b0b" text-anchor="start" font-weight="normal">square-sync</text>
+<rect x="190" y="359.0" width="560.0" height="8" rx="2" fill="#2457a5"><title>square-sync, DTX3: mean 2,992 cycles</title></rect>
+<text x="754.0" y="366.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,992</text>
+<rect x="190" y="368.5" width="511.4" height="8" rx="2" fill="#8a3fb0"><title>square-sync, DTX6: mean 2,732 cycles</title></rect>
+<text x="705.4" y="376.0" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,732</text>
+<rect x="190" y="378.0" width="482.3" height="8" rx="2" fill="#c77d00"><title>square-sync, DTX7: mean 2,577 cycles</title></rect>
+<text x="676.3" y="385.5" font-family="Helvetica, Arial, sans-serif" font-size="8.5" fill="#495665" text-anchor="start" font-weight="normal">2,577</text>
+</svg>

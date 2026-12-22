@@ -116,7 +116,7 @@ YMXR_init:
                 beq     .bad6
 .cut:
                 .endif
-                cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 to DTX6 image, 3 or
+                cmp.b   #3,IM_VARIANT(a2)       ; a DTX3 to DTX7 image, 3 or
                 bcs     .bad6                   ; more: its rows come round
 ; The table to read. An image can have more than one table: subtunes for which
 ; the fixed parts of the image are the same share one image, so that its code
@@ -252,8 +252,8 @@ YMXR_init:
 
 ; The reads of the row, as the column map of the table defines them (DTX,
 ; abi.md 2 and SPEC.md 2.4). A live column is read from the ring of its slot,
-; slot times N after the pointer. For a constant column the read becomes an
-; immediate with its value.
+; slot times the stride after the pointer. For a constant column the read
+; becomes an immediate with its value.
 ;
 ; Init writes every read completely, because a set uses one loaded copy for
 ; all of its subtunes, and a column that is live in one can be constant in
@@ -264,7 +264,10 @@ YMXR_init:
                 lea     DT_PAYLOAD(a0),a0       ; the table's payload
                 moveq   #0,d3
                 move.w  (a0),d3                 ; N, the stride from one slot
-                                                ; to the next
+                cmp.b   #7,DT_VARIANT-DT_PAYLOAD(a0)    ; to the next, or 256
+                bne.s   .strided                ; for DTX7, at every N
+                move.w  #256,d3
+.strided:
                 lea     ymxr_reads(pc),a3
                 lea     ymxr_frame(pc),a4
                 moveq   #0,d1
@@ -1296,14 +1299,14 @@ ymxr_inreach:   move.l  DT_ROWS(a3),d0
                 ENDPIECE effects_2
                 .endif
 
-; ymxr_col: writes one read site for column d0 (DTX, SPEC.md 2.4 to 2.7). a0
-; is the payload of the table, d3 is N, and a4 plus d4 is the operand, with
-; the opcode in the word before it. a6 is the workspace. d0, d4, a1 and a5 are
-; clobbered.
+; ymxr_col: writes one read site for column d0 (DTX, SPEC.md 2.4 to 2.8). a0
+; is the payload of the table, d3 is the stride, and a4 plus d4 is the
+; operand, with the opcode in the word before it. a6 is the workspace. d0, d4,
+; a1 and a5 are clobbered.
 ;
 ; The column map is at +8 of the payload, or at +10 for DTX5 and DTX6, which
 ; have D before it. A live column is read with a displacement, its slot times
-; N. For a constant column, the same instruction gets the value as an
+; the stride. For a constant column, the same instruction gets the value as an
 ; immediate. That costs 8 cycles instead of 12, and sets the flags in the same
 ; way. The constant values come after the map, in column order, so the value
 ; of a column is found by counting the constant columns before it.
@@ -1330,15 +1333,15 @@ ymxr_col:       lea     (a4,d4.w),a5            ; the operand
                 .endif
 ; A read of a sync length column enters here, with its operand at a5 (sync.S).
 ymxr_colsync    equ     *
-                lea     8(a0),a1                ; the map
-                cmp.b   #5,DT_VARIANT-DT_PAYLOAD(a0)
-                bcs.s   .map
-                addq.l  #2,a1                   ; DTX5's and DTX6's, behind D
-.map:           moveq   #0,d4
+                moveq   #1,d4                   ; bit 1 of the variant plus 1
+                add.b   DT_VARIANT-DT_PAYLOAD(a0),d4    ; is set for DTX5 and
+                and.w   #2,d4                   ; DTX6, and clear for DTX3,
+                lea     8(a0,d4.w),a1           ; DTX4 and DTX7: the map
+                moveq   #0,d4
                 move.b  (a1,d0.w),d4            ; the column's byte of the map
                 cmp.b   #$FF,d4
                 beq.s   .value
-                mulu.w  d3,d4                   ; its slot times N
+                mulu.w  d3,d4                   ; its slot times the stride
                 move.w  d4,d0
                 bra.s   .put
 .value:         moveq   #0,d4                   ; the constant columns before

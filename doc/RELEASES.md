@@ -6,7 +6,7 @@
 macOS or Linux (x64 or arm64), or use [WebAssembly](../wasm/README.md)
 in browsers and Node. Each of the six native packages includes
 sixteen tools (eleven YMXR, five YMXS), the 68000 binaries and DTX's
-sixty-seven images. Only the assembly step requires rmac.
+seventy-nine images. Only the assembly step requires rmac.
 `BinariesTest` compares `go/binaries/data` with the assembly output.
 
 For flags in your release, run the command with `-help`. See the
@@ -48,10 +48,11 @@ DTX compression option do not select the tune version.
 | Version 16 | [Explicit timer claims](claims.md) or a [bar column](SPEC.md#113-the-bar). Older SNDH files with the [0.26.0 lazy core](lazy.md) run their embedded player. |
 
 **Which decoder applies?** DTX1 stores source tables. DTX3 uses ST4.
-[DTX4](dtx4.md), [DTX5](dtx5.md) and [DTX6](dtx6.md) use MAAT. Releases
-up to 0.41.1 report a DTX6 table as an error. DTX5 from 0.29.0 predates
-per-column depths. On the following error, reconvert from YMXS or the
-dump. Release 0.31.0 reads 0.30.0 DTX5 and writes stream version 3.
+[DTX4](dtx4.md), [DTX5](dtx5.md), [DTX6](dtx6.md) and [DTX7](dtx7.md)
+use MAAT. Releases up to 0.41.1 report a DTX6 table as an error, and
+releases up to 0.43.0 a DTX7 table. DTX5 from 0.29.0 predates per-column
+depths. On the following error, reconvert from YMXS or the dump. Release
+0.31.0 reads 0.30.0 DTX5 and writes stream version 3.
 
     D is X, the deepest of the slots' depths or 1, not Y
 
@@ -99,6 +100,44 @@ For the structure version YMXS 0.18.0 writes see [claims](claims.md) 3.5.
 include the original timings, sizes and test results for each release.
 
 ### After 0.43.0, not yet released
+
+DTX7, a table format with a shorter mean play call. YMXR requires DTX
+0.19.0, which packs with MAAT 0.5.0, and YMXS 0.18.0. An SNDH file or a
+program that was made with 0.43.0 plays as before.
+
+**DTX7.** `-dtx7` packs the table of a tune as DTX7 of DTX 0.19.0. All
+columns that change are then in one MAAT file of format version 5
+([SPEC.md 3.3.3](SPEC.md#33-the-tune-file)), and the mean play call is
+the shortest of all variants. The longest call can be shorter with DTX6.
+[dtx7.md](dtx7.md) compares them. Without a flag the table is still
+DTX3.
+
+With `-dtx7` these flags differ
+([tools.md 4.9](tools.md#4-the-packers-flags-the-padding-and-the-fill)):
+
+| Flag | With `-dtx7` |
+|---|---|
+| `-kK` | 1, the default, or 2 |
+| `-mN` | The nearest multiple of 32 bytes from 64 to 256 |
+| `-periodQ` | Ignored: the period is always 32 rows |
+| `-copies[S]` | Ignored |
+| `-capT` | Ignored |
+
+`ymxr-multi -dtx7` keeps the unit of each tune, but packs a table of
+unit 4 at 2, with a note.
+
+**A set needs a front less often.** In DTX7 the tables with 30 and with
+34 columns have the same period. An SNDH file with both shares one reader
+without a [front](BINARIES.md#3-the-sndh-file).
+
+**Which releases read a DTX7 table?** This one and later. The tools of
+0.43.0 report it as an error. For a game, write the host player again
+together with the DTX7 tunes, because a host player has the reader of
+one variant.
+
+**Init reads a DTX7 table.** It finds the column map and the rings of
+such a table, and the program stub the bar column. This makes each core
+12 bytes longer, and each stub 14.
 
 **A shorter play call and shorter ticks.** A frame of the tunes in
 `ym/test` costs 12% to 20% less ([before and

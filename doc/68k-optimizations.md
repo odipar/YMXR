@@ -56,7 +56,8 @@ Timer C in Hatari. Both runs had the same ticks and rows.
 | 60 Hz | 3,458 | 864 | 416 | 224 |
 
 The [stub for mixed rates](../68k/YMXR_prg.S), at `tick`, was assembled,
-but not run.
+but not run. Both stubs have the shorter masks since the release after
+0.43.0.
 
 ### Effect record lookup
 

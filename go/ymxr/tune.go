@@ -17,7 +17,7 @@ import (
 
 // A tune file (SPEC.md 3.3) has, in this order: the header, the index of the
 // sources, the name, the optional transformations, cuts and claim list, the
-// DTX3 to DTX6 table of the tune, and a DTX1 table for each source. SPEC.md
+// DTX3 to DTX7 table of the tune, and a DTX1 table for each source. SPEC.md
 // 3.3 has the offset of each field. A block begins on a long, and offsets are
 // from the first byte of the file, except for those inside the transformation
 // index.
@@ -218,7 +218,7 @@ func Period(columns, unit int) int {
 }
 
 // Multiples has the multiples of the period that a payload can have: 1, 2 and
-// 4 (DTX SPEC.md 2.4 to 2.7).
+// 4 (DTX SPEC.md 2.4 to 2.7). A DTX7 table does not have one.
 var Multiples = []int{1, 2, 4}
 
 // IsUnit reports whether unit is 1, 2 or 4, the units that DTX packs at.
@@ -273,17 +273,22 @@ func Packers(seconds float64) []dtx.Packer {
 	return []dtx.Packer{st4.Packer{}, st4.Packer{CopiesFlag: true, Seconds: seconds}}
 }
 
-// Variant is the format of a tune's table, DTX3 to DTX6, as selected by
-// -dtx3, the default, to -dtx6, and the limit T of -capT, or 0 without one.
+// Refill is the number of bytes in a refill of a DTX7 table. DTX also has
+// refills of 16 bytes, but with one size a reader can play every DTX7 tune of
+// its unit, as a host player and a set need (SPEC.md 3.3.3).
+const Refill = 32
+
+// Variant is the format of a tune's table, DTX3 to DTX7, as selected by
+// -dtx3, the default, to -dtx7, and the limit T of -capT, or 0 without one.
 type Variant struct {
-	DTX int // dtx.DTX3 to dtx.DTX6
-	Cap int // 0 for DTX3 and DTX6
+	DTX int // dtx.DTX3 to dtx.DTX7
+	Cap int // 0 for DTX3, DTX6 and DTX7
 }
 
 // DTX3 is the default variant.
 var DTX3 = Variant{DTX: dtx.DTX3}
 
-// MAAT reports whether this variant packs with MAAT: DTX4 to DTX6.
+// MAAT reports whether this variant packs with MAAT: DTX4 to DTX7.
 func (v Variant) MAAT() bool {
 	return v.DTX != dtx.DTX3
 }
@@ -293,17 +298,45 @@ func (v Variant) Capped() bool {
 	return v.DTX == dtx.DTX4 || v.DTX == dtx.DTX5
 }
 
-// Nested reports whether this variant has nested calls: DTX5 and DTX6.
+// Nested reports whether this variant has nested calls: DTX5 to DTX7.
 func (v Variant) Nested() bool {
 	return v.DTX >= dtx.DTX5
+}
+
+// Periods reports whether this variant has a period multiple: DTX3 to DTX6.
+func (v Variant) Periods() bool {
+	return v.DTX != dtx.DTX7
+}
+
+// Unit returns the default unit for this variant: 1 for DTX7, and otherwise 2.
+func (v Variant) Unit() int {
+	if v.DTX == dtx.DTX7 {
+		return 1
+	}
+	return 2
+}
+
+// CheckUnit returns an error for a unit that this variant does not have. DTX7
+// has 1 and 2, and the others also have 4.
+func (v Variant) CheckUnit(unit int) error {
+	if v.DTX == dtx.DTX7 && unit != 1 && unit != 2 {
+		return fmt.Errorf("the unit of DTX7 is 1 or 2, not %d", unit)
+	}
+	if !IsUnit(unit) {
+		return fmt.Errorf("the unit is 1, 2 or 4, not %d", unit)
+	}
+	return nil
 }
 
 // ringNote returns the reason why the ring is at bytes and not the size of
 // -m.
 func (v Variant) ringNote(at int) string {
 	why := ": a multiple of the period within the player's reach"
-	if v.DTX == dtx.DTX6 {
+	switch v.DTX {
+	case dtx.DTX6:
 		why = ": the ring of DTX6"
+	case dtx.DTX7:
+		why = ": DTX7 has the multiples of 32 from 64 to 256"
 	}
 	return "the ring is " + report.Count(at, "byte", "bytes") + why
 }
@@ -317,7 +350,7 @@ func packedAs(packers []dtx.Packer) Variant {
 	return DTX3
 }
 
-// PackersOf returns the packers for a variant: for DTX4 to DTX6 a Maat, for
+// PackersOf returns the packers for a variant: for DTX4 to DTX7 a Maat, for
 // which -copies does not have an effect, and for DTX3 those of Packers with
 // copies, or of Plain without.
 func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
@@ -331,8 +364,8 @@ func PackersOf(variant Variant, copies bool, seconds float64) []dtx.Packer {
 }
 
 // VariantOf returns the variant that the flags select: the last of -dtx3 to
-// -dtx6, or DTX3 without any. The cap is the T of -capT, or 0. It is ignored
-// for DTX3 and DTX6.
+// -dtx7, or DTX3 without any. The cap is the T of -capT, or 0. It is ignored
+// for DTX3, DTX6 and DTX7.
 func VariantOf(args []string) (Variant, error) {
 	variant, cap := dtx.DTX3, 0
 	for _, flag := range args {
@@ -345,6 +378,8 @@ func VariantOf(args []string) (Variant, error) {
 			variant = dtx.DTX5
 		case flag == "-dtx6":
 			variant = dtx.DTX6
+		case flag == "-dtx7":
+			variant = dtx.DTX7
 		case strings.HasPrefix(flag, "-dtx"):
 			return Variant{}, fmt.Errorf("not a flag of the tool: %s", flag)
 		case strings.HasPrefix(flag, "-cap"):
@@ -364,19 +399,19 @@ func VariantOf(args []string) (Variant, error) {
 	return named, nil
 }
 
-// Maat selects DTX4 to DTX6 in a list of packers. It does not pack a column
+// Maat selects DTX4 to DTX7 in a list of packers. It does not pack a column
 // itself: DTX packs all live columns of such a table in one call. packTable
 // therefore writes the table itself if the first packer is a Maat, and Pack
 // returns an error. Cap is the highest number of tokens in a refill, or 0
-// (DTX SPEC.md 2.5). DTX5 and DTX6 have at most dtx.DepthDtx5 calls open at
-// once (DTX SPEC.md 2.6, 2.7). count, if it is set, advances by all live
+// (DTX SPEC.md 2.5). DTX5 to DTX7 have at most dtx.DepthDtx5 calls open at
+// once (DTX SPEC.md 2.6 to 2.8). count, if it is set, advances by all live
 // columns of a table at once, where with ST4 it advances by one.
 type Maat struct {
 	Variant
 	count *watched
 }
 
-// Pack returns an error: DTX4 to DTX6 pack all live columns of a table in one
+// Pack returns an error: DTX4 to DTX7 pack all live columns of a table in one
 // call.
 func (m Maat) Pack(column []byte, unit, ring, loop int) ([]byte, error) {
 	return nil, fmt.Errorf("DTX%d packs the live columns of a table in one call", m.DTX)
@@ -419,7 +454,7 @@ type Written struct {
 }
 
 // Write returns the tune file, with its table packed at unit, as DTX3, or as
-// DTX4 to DTX6 if the first packer is a Maat. ring is the size of the ring,
+// DTX4 to DTX7 if the first packer is a Maat. ring is the size of the ring,
 // or Choose. A DTX6 table always has a ring of dtx.RingDtx6. The table has
 // the rows of the tune, without padding. The number of rows and the repeat
 // row must be multiples of the unit (DTX's R8.9), for which the rows are
@@ -435,9 +470,10 @@ type Written struct {
 // through each of the rings that the player can reach. It uses the one for
 // which the table and the state block are smallest together. With a second
 // packer, it packs again with all packers through the best two rings, and
-// uses the better of these. A ring that the caller selects is rounded to the
-// nearest multiple of the period that the player can reach. DTX's reader
-// replays a loop that is longer than the ring.
+// uses the better of these. For DTX7 it uses the ring that DTX chooses. A ring
+// that the caller selects is rounded to the nearest multiple of the period that
+// the player can reach, or for DTX7 of Refill. DTX's reader replays a loop that
+// is longer than the ring.
 func Write(columns Columns, sources *Sources, frameRate, unit, ring int,
 	said *report.Report) (Written, error) {
 	return WriteNamed(columns, sources, frameRate, unit, ring, Plain(), said, "")
@@ -753,7 +789,7 @@ func CutIndex(cuts []Cut) []byte {
 // Candidates packs the table with packer through each of the rings. A ring
 // that cannot have a period at this unit and multiple is left out, with a
 // note (DTX abi.md 4). If all are, that is an error. If there was only one,
-// as for DTX6, the error is that of DTX.
+// as for DTX6 and DTX7, the error is that of DTX.
 func Candidates(column [][]byte, frames, repeat, unit, multiple int, rings []int,
 	packer dtx.Packer, said *report.Report) (map[int]Packed, error) {
 	plain := map[int]Packed{}
@@ -828,7 +864,7 @@ func WithTable(file, table []byte) []byte {
 	return out
 }
 
-// packTable packs the columns as a DTX3 file, or as a DTX4 to DTX6 file if
+// packTable packs the columns as a DTX3 file, or as a DTX4 to DTX7 file if
 // the first packer is a Maat.
 func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 	packers []dtx.Packer) ([]byte, error) {
@@ -843,6 +879,10 @@ func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 				int(maat.count.done.Add(live)-live), maat.count.total)
 		}
 		switch maat.DTX {
+		case dtx.DTX7:
+			options := dtx.DefaultDtx7()
+			options.Unit, options.Ring, options.Refill = unit, ring, Refill
+			return dtx.WriteDtx7(table, options)
 		case dtx.DTX6:
 			return dtx.WriteDtx6Period(table, unit, dtx.DepthDtx5, multiple)
 		case dtx.DTX5:
@@ -853,10 +893,11 @@ func packTable(column [][]byte, frames, repeat, unit, multiple, ring int,
 	return dtx.WriteDtx3Period(table, packers, unit, ring, multiple)
 }
 
-// Payload has the fields of the payload of a DTX3 to DTX6 table (DTX SPEC.md
-// 2.4 to 2.7). The cap is 0 for a variant without one, and so is D. For each
-// column there is the value, if it is constant, and the number of bytes of
-// its stream, which is -1 for a constant column.
+// Payload has the fields of the payload of a DTX3 to DTX7 table (DTX SPEC.md
+// 2.4 to 2.8). The cap is 0 for a variant without one, and so is D. The
+// multiple of DTX7 is 1. For each column there is the value, if it is
+// constant, and the number of bytes of its stream, which is -1 for a constant
+// column.
 type Payload struct {
 	Variant   int
 	Ring      int
@@ -884,13 +925,31 @@ func (p Payload) IsLive(c int) bool {
 	return p.Bytes[c] >= 0
 }
 
-// PayloadOf reads the payload of a DTX3 to DTX6 table.
+// PayloadOf reads the payload of a DTX3 to DTX7 table.
 func PayloadOf(table []byte) (Payload, error) {
 	header, err := dtx.ReadHeader(table)
 	if err != nil {
 		return Payload{}, err
 	}
 	size := len(table) - dtx.HeaderLength
+	if header.Variant == dtx.DTX7 {
+		p, err := dtx.ReadPayload7(table, header)
+		if err != nil {
+			return Payload{}, err
+		}
+		// the stream of a slot ends where that of the next one begins
+		ends := append(p.Rows.Starts[1:len(p.Rows.Starts):len(p.Rows.Starts)],
+			len(p.Rows.Bytes()))
+		bytes := make([]int, len(p.Map))
+		for c := range bytes {
+			bytes[c] = -1
+			if p.IsLive(c) {
+				bytes[c] = ends[p.Map[c]] - p.Rows.Starts[p.Map[c]]
+			}
+		}
+		return Payload{dtx.DTX7, p.Rows.Ring, p.Rows.Unit, 1, 0, p.Rows.Depth, p.Constants,
+			bytes}, nil
+	}
 	if header.Variant != dtx.DTX3 {
 		p, err := dtx.ReadPayload4(table, header)
 		if err != nil {
@@ -922,6 +981,24 @@ func PayloadOf(table []byte) (Payload, error) {
 		}
 	}
 	return Payload{dtx.DTX3, p.Ring, p.Unit, p.Multiple, 0, 0, p.Constants, bytes}, nil
+}
+
+// playable returns an error for a DTX7 table that a tune cannot have. The
+// player reads each live column from its slot, and one reader plays all tunes
+// of a unit (SPEC.md 3.3.3).
+func playable(packed []byte, header dtx.Header) error {
+	payload, err := dtx.ReadPayload7(packed, header)
+	switch {
+	case err != nil:
+		return err
+	case payload.Groups() > 0:
+		return fmt.Errorf("the table has columns in groups, and in a tune's DTX7 table" +
+			" each live column has a slot (SPEC.md 3.3.3)")
+	case payload.Rows.Refill != Refill:
+		return fmt.Errorf("the table has refills of %d bytes, and a tune's DTX7 table has"+
+			" refills of %d (SPEC.md 3.3.3)", payload.Rows.Refill, Refill)
+	}
+	return nil
 }
 
 // State returns the size of the state block for a table, as DTX has it in the
@@ -1012,8 +1089,8 @@ func PlainJobs(columns Columns, unit, multiple, ring int,
 // of live columns. The last slot is one ring less than that number from the
 // first, and the displacement has 16 bits. DTX3 also has a limit of 32,512
 // bytes. DTX4 and DTX5 permit 32,768, but the limit of DTX3 is used for them
-// too, so that all have the same rings. The ring of DTX6 is always within
-// reach.
+// too, so that all have the same rings. The rings of DTX6 and DTX7 are always
+// within reach.
 func ReachOf(live int) int {
 	if live < 2 || Reach/(live-1) > dtx.MaxRingDtx3 {
 		return dtx.MaxRingDtx3
@@ -1077,6 +1154,8 @@ func packed(said *report.Report, written Written, chose string) error {
 	chosen := chose
 	if payload.Variant == dtx.DTX6 {
 		chosen = ""
+	} else if payload.Variant == dtx.DTX7 && chose != "" {
+		chosen = Chose // for each table, also in a set (tools.md 4.7)
 	}
 	multiple := ""
 	if payload.Multiple > 1 {
@@ -1110,8 +1189,8 @@ func packed(said *report.Report, written Written, chose string) error {
 	return nil
 }
 
-// variantOf returns the text for DTX4 to DTX6 in the report of a table: the
-// variant, the cap if there is one, and D for DTX5 and DTX6.
+// variantOf returns the text for DTX4 to DTX7 in the report of a table: the
+// variant, the cap if there is one, and D for DTX5 to DTX7.
 func variantOf(payload Payload) string {
 	if payload.Variant == dtx.DTX3 {
 		return ""
@@ -1141,21 +1220,39 @@ func RingOf(ring, live, columns, unit, multiple int) int {
 	return nearest
 }
 
-// ringsOf returns the rings to try for this variant. DTX6 has only one.
+// ringsOf returns the rings to try for this variant. DTX6 has only one, and
+// for DTX7 the choice is that of DTX, so Choose is the only one.
 func (v Variant) ringsOf(live, columns, unit, multiple int) []int {
-	if v.DTX == dtx.DTX6 {
+	switch v.DTX {
+	case dtx.DTX6:
 		return []int{dtx.RingDtx6}
+	case dtx.DTX7:
+		return []int{Choose}
 	}
 	return RingsOf(live, columns, unit, multiple)
 }
 
 // ringOf returns the ring for this variant if ring is selected with -m. DTX6
-// has only one.
+// has only one, and DTX7 has the multiples of Refill from two of them to 256.
 func (v Variant) ringOf(ring, live, columns, unit, multiple int) int {
-	if v.DTX == dtx.DTX6 {
+	switch v.DTX {
+	case dtx.DTX6:
 		return dtx.RingDtx6
+	case dtx.DTX7:
+		nearest := int((float64(ring)/Refill)+0.5) * Refill
+		return max(2*Refill, min(nearest, dtx.StrideDtx7))
 	}
 	return RingOf(ring, live, columns, unit, multiple)
+}
+
+// unitOf returns the unit for a table that has this one in its file. DTX7 does
+// not have a unit of 4, and packs such a table at 2.
+func (v Variant) unitOf(unit int, said *report.Report) int {
+	if v.DTX == dtx.DTX7 && unit > 2 {
+		said.Note("packed at unit 2: the unit of DTX7 is 1 or 2")
+		return 2
+	}
+	return unit
 }
 
 // Align rounds an offset up to a multiple of four.
@@ -1365,13 +1462,13 @@ func Read(file []byte) (File, error) {
 	if len(packed) > 3 {
 		variant = int(packed[3])
 	}
-	if variant < dtx.DTX3 || variant > dtx.DTX6 {
+	if variant < dtx.DTX3 || variant > dtx.DTX7 {
 		return File{}, fmt.Errorf("the table is DTX%d, and a tune's table is DTX3 to"+
-			" DTX6 (SPEC.md 3.3.3)", variant)
+			" DTX7 (SPEC.md 3.3.3)", variant)
 	}
 	// The number of columns is checked before the payload is read. A payload
 	// has one byte for each column, so with another number it would not be a
-	// valid one (DTX, SPEC.md 2.4 to 2.7).
+	// valid one (DTX, SPEC.md 2.4 to 2.8).
 	shape, err := dtx.ReadHeader(packed)
 	if err != nil {
 		return File{}, err
@@ -1393,6 +1490,11 @@ func Read(file []byte) (File, error) {
 	// limit is therefore checked before a column is unpacked.
 	if shape.Rows > MostRows {
 		return File{}, tooManyRows(shape.Rows)
+	}
+	if variant == dtx.DTX7 {
+		if err := playable(packed, shape); err != nil {
+			return File{}, err
+		}
 	}
 	table, err := dtx.Read(packed)
 	if err != nil {
