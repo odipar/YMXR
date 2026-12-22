@@ -66,8 +66,8 @@ See DTX, SPEC.md and tools.md 19.2 for versions.
   sample and fades (YMXS, SPEC.md 3.6). Only a YMXS tune can have them,
   and a dump always uses the identity. An effect that neither the corpus
   nor YMXS has is left out.
-- **R3.2** The terms of each tracker are translated to the terms of the
-  glossary.
+- **R3.2** Each tracker has its terms. They are translated to one
+  ubiquitous language, that of the glossary.
 - **R3.3** Every choice about playback is made by the writer and is in
   the columns, so that the player only writes what a row has.
 
