@@ -1,20 +1,17 @@
-// Package report is a conversion's account beside the file it
-// writes: the notes and warnings a caller reads back, and, where a tool
-// requires it, a running account of what the conversion did.
+// Package report prints what a tool does, and collects its warnings.
 //
-// A tool reports by default and -silent turns it off. The library's
-// callers pass a report that emits no line, so a test or a corpus run over
-// thousands of dumps prints only what it prints itself.
+// A tool prints its report by default, and -silent turns it off. Code that
+// uses this as a library passes a quiet report, so that a test or a run over
+// thousands of dumps only prints its lines.
 //
-// Lines go to standard error, and what a tool is for goes to standard
-// output. A run whose output is read through a pipe or a file reads the
-// same with the report on as with it off, and the report is on the
-// terminal beside it.
+// The report goes to standard error, and the result of the tool to standard
+// output. A program or a file that reads the result therefore gets the same
+// with and without the report.
 //
-// A long run reports its progress on separate lines, spaced apart by a
-// tenth of the run and by a second of the clock: a run that ends within a
-// second reports no progress, and one of minutes produces about ten such
-// lines.
+// A long run prints its progress. A line comes when another tenth of the run
+// is done, but not within a second after the one before it. A short run
+// therefore does not print progress, and one of minutes prints about ten
+// lines. These are ordinary lines, so a log file has them too.
 package report
 
 import (
@@ -27,36 +24,36 @@ import (
 	"time"
 )
 
-// name is how wide a name is in a reported row.
+// name is the width of the name in a row of the report.
 const name = 22
 
-// apart is how long a run stays quiet about its progress.
+// apart is the shortest time between two lines of progress.
 const apart = time.Second
 
-// Report is one conversion's account.
+// Report is the report of a run.
 type Report struct {
 	mutex sync.Mutex
 	notes []string
 	says  bool
 	to    io.Writer
 
-	// The tenth of a run the last progress line gave, and the clock it
-	// was at.
+	// The tenth of the run at the last line of progress, and the time of that
+	// line.
 	tenth int
 	last  time.Time
 
-	// Preempted is the frames on which a drum on a voice kept a SID there
-	// from running.
+	// Preempted is the number of frames in which a drum kept a SID on the
+	// same voice from running.
 	Preempted    int
 	Sinus        int
 	MissingDrums int
 	CutAtRepeat  int
 }
 
-// Fixed is v with places digits after the point as the Java tree's
-// %.Nf writes it: the shortest decimal that reads back as v, rounded half
-// up. Go's %.Nf rounds the exact value half to even, so 3,600 of 57,600,
-// 6.25 per cent, read 6.2 here and 6.3 there.
+// Fixed returns v with this number of digits after the point, in the same way
+// as %.Nf in Java: it rounds the shortest decimal number that reads as v,
+// with halves up. %.Nf in Go rounds the exact value, with halves to even. For
+// 3,600 of 57,600, which is 6.25 per cent, it would write 6.2 instead of 6.3.
 func Fixed(v float64, places int) string {
 	digits := strconv.FormatFloat(v, 'f', -1, 64)
 	sign := ""
@@ -70,7 +67,7 @@ func Fixed(v float64, places int) string {
 		up := frac[places] >= '5'
 		frac = frac[:places]
 		if up {
-			// add one at the last place kept, carrying left
+			// add one to the last digit that is kept, and carry to the left
 			kept := []byte(whole + frac)
 			i := len(kept) - 1
 			for ; i >= 0 && kept[i] == '9'; i-- {
@@ -90,8 +87,8 @@ func Fixed(v float64, places int) string {
 	return sign + whole + "." + frac
 }
 
-// Count is a count and its noun: one for a count of 1 and many for any
-// other (tools.md 1.9).
+// Count returns a count with its noun: one for a count of 1, and many for the
+// others (tools.md 1.9).
 func Count[N ~int | ~int32 | ~int64](count N, one, many string) string {
 	if count == 1 {
 		return fmt.Sprintf("%d %s", count, one)
@@ -99,28 +96,28 @@ func Count[N ~int | ~int32 | ~int64](count N, one, many string) string {
 	return fmt.Sprintf("%d %s", count, many)
 }
 
-// Quiet is a report that prints no line.
+// Quiet returns a report that does not print.
 func Quiet() *Report {
 	return Of(false)
 }
 
-// Of is a report that prints what the conversion does where says.
+// Of returns a report that prints if says is set.
 func Of(says bool) *Report {
 	return To(says, os.Stderr)
 }
 
-// To is the same, into a writer of the caller's.
+// To returns a report that prints to this writer if says is set.
 func To(says bool, to io.Writer) *Report {
 	return &Report{says: says, to: to, tenth: -1, last: time.Now()}
 }
 
-// Says is whether anything printed here is read: a caller that builds a
-// line at some cost asks first.
+// Says reports whether this report prints. Code that needs much work for a
+// line tests this first.
 func (r *Report) Says() bool {
 	return r.says
 }
 
-// Say puts one line down, at the left margin.
+// Say prints a line, without an indent.
 func (r *Report) Say(line string) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
@@ -133,21 +130,21 @@ func (r *Report) said(line string) {
 	}
 }
 
-// Step puts one line under the line above it.
+// Step prints a line with an indent, as a detail of the line above it.
 func (r *Report) Step(line string) {
 	r.Say("  " + line)
 }
 
-// Row puts one row of a reported table down: a name, then its value.
+// Row prints a row of a table: a name and its value.
 func (r *Report) Row(named, what string) {
 	if r.says {
 		r.Say(fmt.Sprintf("  %-*s %s", name, named, what))
 	}
 }
 
-// Progress says how far through a run of that many steps this is. A line
-// is said where the tenth of the run it is in has moved and a second
-// has passed since the last.
+// Progress prints how many steps of a run are done. It only prints when
+// another tenth of the run is done, and at least a second after the last line
+// of progress.
 func (r *Report) Progress(what string, done, of int) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
@@ -164,7 +161,7 @@ func (r *Report) Progress(what string, done, of int) {
 	r.said(fmt.Sprintf("  %s %d of %d (%d%%)", what, done, of, done*100/of))
 }
 
-// Note records a warning, which is written whether the report is on or off.
+// Note adds a warning. If the report is quiet, the tool prints it at the end.
 func (r *Report) Note(text string) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
@@ -172,9 +169,9 @@ func (r *Report) Note(text string) {
 	r.said("  note: " + text)
 }
 
-// Unsaid is the notes a tool has still to print: the counted ones, which
-// are reached only here, and, where the report is off, the ones it would
-// have said where they happened.
+// Unsaid returns the warnings that the tool still has to print. These are the
+// counts, which are only complete at the end, and with a quiet report also
+// those from Note.
 func (r *Report) Unsaid() []string {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
@@ -185,7 +182,7 @@ func (r *Report) Unsaid() []string {
 	return all
 }
 
-// Notes is every note of the conversion.
+// Notes returns all warnings of the run.
 func (r *Report) Notes() []string {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()

@@ -1,8 +1,8 @@
-// Package check replays a dump against the tune it converts to: the tune
-// file's table stepped frame by frame by the reader model, every frame's
-// registers against the dump's, a volume register an effect owns checked
-// against an unset column instead, and every effect's source, target, rate
-// and count checked against what the dump flags.
+// Package check compares a converted tune with the dump that it was converted
+// from. It plays the rows of the tune file with the model of package trace,
+// and compares the registers of each frame, and the source, the target, the
+// rate and the count of each effect. While an effect writes a volume
+// register, it checks instead that the row does not set that register.
 package check
 
 import (
@@ -15,15 +15,19 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Most is the wrong frames listed for one tune, at most.
+// Most is the highest number of wrong frames that is listed for a tune.
 const Most = 20
 
-// Of lists what is wrong with the dump's conversion at the tool's flags, or
-// an empty list where every frame replays to the dump: the tune's rows are
-// stepped through one pass and the loop once, as the kit's record runs
-// (SPEC.md 7), each row checked against its frame of the dump. The
-// converter reads the dump through YMXS, and the frames, slots and sources
-// it is checked against are read here (ym, sounds).
+// Of returns the differences between a dump and its conversion with these
+// flags. The list is empty if every frame is the same.
+//
+// It plays the first pass and one pass of the loop, as the records of the
+// conformance kit do (SPEC.md 7), and compares each row with its frame of the
+// dump.
+//
+// The converter reads the dump through YMXS. This check reads the frames, the
+// slots and the sources itself (package ym, and sounds), so that it compares
+// two independent readings.
 func Of(dumped []byte, args []string) ([]string, error) {
 	made, err := convert.Of(dumped, args, report.Quiet())
 	if err != nil {
@@ -44,9 +48,9 @@ func Of(dumped []byte, args []string) ([]string, error) {
 		wrong = append(wrong, fmt.Sprintf("the frame rate is %d, not %d", tune.FrameRate,
 			song.PlayerHz))
 	}
-	// the frame of the dump each row of the table answers to (SPEC.md 6,
-	// rule 6): -1 for a row that sets no column, and the rows of a loop
-	// written again answer to its frames again
+	// the frame of the dump for each row of the table (SPEC.md 6, rule 6): -1
+	// for a row that does not set a column; when rows of a loop are repeated
+	// in the table, their frames are repeated here too
 	frames := made.Frames
 	rows := len(frames)
 	if tune.Table.Rows() != rows {
@@ -90,13 +94,13 @@ func Of(dumped []byte, args []string) ([]string, error) {
 	for call := 0; call < calls && len(wrong) < Most; call++ {
 		r := model.Row()
 		if r == rows {
-			break // a tune that plays once has played
+			break // the end of a tune that plays once
 		}
 		model.Step()
 		f := frames[r]
 		if f < 0 {
-			// a row that sets no column: every register keeps its value, and the
-			// effects run on through it
+			// a row that does not set a column: the registers keep their
+			// values, and the effects continue
 			for c := 0; c < 13; c++ {
 				if model.Written[c] >= 0 {
 					wrong = append(wrong, fmt.Sprintf("%d: a row that sets no column wrote R%d",
@@ -115,9 +119,9 @@ func Of(dumped []byte, args []string) ([]string, error) {
 		for i := 0; i < 2; i++ {
 			e := model.Effect[i]
 			slot := slots[i]
-			// A drum on a voice preempts a SID there: while the other
-			// effect runs a drum on this slot's voice, the SID the dump
-			// flags runs no source.
+			// A drum has priority over a SID on the same voice. While the
+			// other effect plays a drum on the voice of this slot, the SID of
+			// the dump does not run.
 			o := model.Effect[1-i]
 			preempted := slot.Kind == ymxr.SID && o.Source != 0 &&
 				kindOf(tune.Sources[o.Source-1]) == ymxr.Drum && o.Target == slot.Target
@@ -172,8 +176,8 @@ func Of(dumped []byte, args []string) ([]string, error) {
 				want = dump[7] | mixer
 			}
 			if owned&(1<<c) != 0 {
-				// While an effect runs on a volume register no row sets
-				// that column (SPEC.md 1.3, section 6 rule 1).
+				// While an effect writes a volume register, a row does not
+				// set that column (SPEC.md 1.3, section 6 rule 1).
 				if c >= 8 && c <= 10 && model.Written[c] >= 0 {
 					wrong = append(wrong, fmt.Sprintf("%d: R%d's column is set to %d while"+
 						" an effect runs on it", f, c, model.Written[c]))
@@ -199,8 +203,8 @@ func Of(dumped []byte, args []string) ([]string, error) {
 	return wrong, nil
 }
 
-// registers is R0 to R13 of one frame with the dump's flag bits masked
-// off, and -1 for R13 where the dump does not write it.
+// registers returns R0 to R13 of a frame, without the flag bits of the dump.
+// R13 is -1 if the dump does not write it.
 func registers(song ym.Song, frame int) [14]int {
 	var out [14]int
 	for i := 0; i < 14; i++ {
@@ -219,16 +223,20 @@ func min(a, b int) int {
 	return b
 }
 
-// Places reports source numbers above the file's source count,
-// transformation numbers above its transformation count, cut numbers above
-// its cut count, stops with a set mapping or cut column, and a start or a
-// recut under a cut that ends past the last row of the source it runs
-// (SPEC.md 6.4, rules 2(b), 2(i), 3(c)). A stop ignores those two columns.
+// Places checks a tune file without a dump (SPEC.md 6.4, rules 2(b), 2(i),
+// 3(c)). It reports:
+//
+//   - the number of a source, a transformation or a cut that the file does not
+//     have
+//   - a stop that sets a mapping or a cut column, which a stop ignores
+//   - a start or a change of the cut after which the cut ends beyond the last
+//     row of its source
 func Places(file ymxr.File) []string {
 	var lines []string
-	// S counts copy from frame, source S without a table (3.1.7)
+	// this count includes copy from frame, the last source, which does not
+	// have a table (3.1.7)
 	sources := file.Count()
-	// the kept cut of each effect after the row, and the source last
+	// the cut of each effect after the row, and the source that was last
 	// started on it, 0 before the first start (SPEC.md 1.11.3)
 	var kept, last [4]int
 	columns := ymxr.TableColumns(file.Table)

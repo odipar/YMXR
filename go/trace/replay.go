@@ -1,7 +1,7 @@
-// Package trace is a reader's report of a tune (SPEC.md 7): one line a
-// play call, the call's result, the registers the frame writes and the
-// effects the row set. The kit's references are the output of this,
-// and the rig checks the 68000 player to it.
+// Package trace makes the record of a tune (SPEC.md 7): a line for each call
+// of play, with the result of the call, the registers that the frame writes,
+// and the effects that the row sets. The reference records of the conformance
+// kit come from this package, and the rig compares the 68000 player with it.
 package trace
 
 import (
@@ -10,20 +10,19 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// The frame model of SPEC.md 4 records registers and effects after each
-// row, without chip writes. Unset registers are -1, as are registers
-// used by an effect from the frame after its start. Ticks, source
-// places and pending starts are outside the model.
+// Effect is the state of an effect after a frame.
 //
-// Written records the current row's register writes, with -1 for
-// omitted registers.
+//   - Source is 0 if the effect is stopped.
+//   - Set tells whether the row sets a column of the effect.
+//   - Timer, Place and Deferred are bits 6, 5 and 3 of the control column.
+//   - Mapping is the mapping of the last start or remap. It begins at 0, which
+//     leaves the values as they are.
+//   - Cut is the cut of the last start or recut. It begins at 0, which is the
+//     whole source.
 //
-// Effect records one effect after a frame: Source 0 means idle. Set
-// marks an effect-column write; Timer, Place and Deferred record
-// control bits 6, 5 and 3. Mapping is the kept mapping, initially 0 for
-// identity, and Cut the kept cut, initially 0 for the whole table. A
-// deferred start can run through a different captured mapping and cut
-// (SPEC.md 1.10.3, 1.11.3, 7.3).
+// Until a deferred start has happened, the source still runs with the mapping
+// and the cut from before it. The model does not have this, since it does not
+// have ticks (SPEC.md 1.10.3, 1.11.3, 7.3).
 type Effect struct {
 	Target   int
 	Source   int
@@ -38,35 +37,38 @@ type Effect struct {
 	Cut      int
 }
 
-// Replay is the model over one table.
+// Replay is the model for a table. Its Registers have the values after the
+// last row, and Written those that this row wrote. A register is -1 if a row
+// has not set it yet, and while an effect writes it, from the row after the
+// start.
 type Replay struct {
 	Registers       [14]int
 	Written         [14]int
 	Effect          [4]Effect
 	EnvelopeWritten bool
-	// Syncs is the voices the last row syncs, bit 0 voice A to bit 2 voice
-	// C: bit 5 of each coarse column in versions 13 to 15, read on every row
+	// Syncs has the voices that the last row syncs, voice A in bit 0 to voice
+	// C in bit 2. This is bit 5 of each coarse column in versions 13 to 15
 	// (SPEC.md 1.12).
 	Syncs int
-	// Evens is the voices whose bit 4 the last row sets, bit 0 voice A to
-	// bit 2 voice C, in version 14, a sync length of 2, read on every row
-	// (SPEC.md 1.12.2).
+	// Evens has the voices with a sync length of 2 in version 14, for which
+	// the last row sets bit 4 of the coarse column, voice A in bit 0 to voice
+	// C in bit 2 (SPEC.md 1.12.2).
 	Evens int
-	// Lengths is the sync length of each voice in the last row, A, B and C,
-	// 1 to 16: the sync length column and 1 in version 15, 2 where bit 4 is
-	// set in version 14, and 1 otherwise (SPEC.md 1.12.2).
+	// Lengths has the sync length of voices A, B and C in the last row, 1 to
+	// 16. In version 15 it is the sync length column plus 1. In version 14 it
+	// is 2 if bit 4 is set. Otherwise it is 1 (SPEC.md 1.12.2).
 	Lengths [3]int
 
 	table   *dtx.Table
 	columns [][]byte
 	row     int
 
-	// effects is the effects used, whose bits 5 and 6 lay out the columns
-	// after 29 (SPEC.md 3.3.5).
+	// effects is the effects byte. Its bits 5 and 6 tell which columns come
+	// after column 29 (SPEC.md 3.3.5).
 	effects int
 }
 
-// Of is a model at the first row of a table of that effects byte.
+// Of returns a model at the first row of a table with this effects byte.
 func Of(table *dtx.Table, effects int) *Replay {
 	out := &Replay{table: table, columns: ymxr.TableColumns(table), effects: effects}
 	for i := range out.Registers {
@@ -75,17 +77,17 @@ func Of(table *dtx.Table, effects int) *Replay {
 	return out
 }
 
-// Row is the row number the next step reads, following the table's repeat.
+// Row returns the row that the next step reads.
 func (m *Replay) Row() int {
 	return m.row
 }
 
-// Rows is how many rows the table has.
+// Rows returns the number of rows in the table.
 func (m *Replay) Rows() int {
 	return m.table.Rows()
 }
 
-// Step reads one frame: the next row, as section 4 writes it.
+// Step plays a frame: it reads the next row as SPEC.md section 4 defines.
 func (m *Replay) Step() {
 	r := make([]byte, len(m.columns))
 	for c := range r {
@@ -100,8 +102,8 @@ func (m *Replay) Step() {
 		if ymxr.HasEvens(m.effects) && r[1+2*v]&ymxr.Even != 0 {
 			m.Evens |= 1 << v
 		}
-		// bits 3 to 0 of the sync length column, the length less 1; bits 7
-		// to 4 are unassigned and left unread (SPEC.md 1.12.2)
+		// bits 3 to 0 of the sync length column are the length less 1; bits 7
+		// to 4 are not assigned, and are ignored (SPEC.md 1.12.2)
 		switch {
 		case ymxr.HasLengths(m.effects):
 			m.Lengths[v] = int(r[ymxr.LengthColumnOf(m.effects, v)]&15) + 1
@@ -118,9 +120,9 @@ func (m *Replay) Step() {
 	for i := 0; i < 4; i++ {
 		t := ymxr.Effect + 4*i
 		was := m.Effect[i]
-		// A row leaves the column of a volume register an effect runs on
-		// unset (SPEC.md 6 rule 1), so the model has no value for it: the
-		// row that stops the effect sets the register again.
+		// While an effect writes a volume register, the rows do not set its
+		// column (SPEC.md 6 rule 1), and the model does not know its value.
+		// The row that stops the effect sets the register again.
 		if was.Source != 0 && was.Target < 13 {
 			m.Registers[was.Target] = -1
 		}
@@ -139,9 +141,9 @@ func (m *Replay) Step() {
 		timer := false
 		place := false
 		deferred := false
-		// Bit 4 marks the count column's 0 as the value the MFP counts 256
-		// for, and a player reads it where the row sets the control column
-		// (SPEC.md 1.1, 1.9).
+		// A 0 in the count column normally means that the row does not set
+		// it. With bit 4 of the control column it is the value 0, with which
+		// the MFP counts 256 (SPEC.md 1.1, 1.9).
 		value := r[t+2]&0x80 != 0 && r[t+2]&ymxr.CountValue != 0
 		if r[t+3] != 0 || value {
 			count = int(r[t+3])
@@ -152,10 +154,9 @@ func (m *Replay) Step() {
 			place = r[t+2]&0x20 != 0
 			deferred = r[t+2]&ymxr.Deferred != 0
 		}
-		// A start or remap can replace the kept mapping, and a start or
-		// recut the kept cut. A remap and a recut preserve the source. A
-		// stop ignores its mapping and cut columns; the check reports that
-		// invalid combination (SPEC.md 1.10, 1.11, 6.4).
+		// A start or a remap can set the mapping, and a start or a recut the
+		// cut. A stop ignores both columns, and ymxr-check reports a stop
+		// that sets them (SPEC.md 1.10, 1.11, 6.4).
 		mc := ymxr.MappingColumnOf(m.effects, i)
 		xc := ymxr.CutColumnOf(m.effects, i)
 		mapped := mc >= 0 && r[mc]&0x80 != 0

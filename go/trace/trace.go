@@ -9,8 +9,9 @@ import (
 	"github.com/odipar/ymxr/go/ymxr"
 )
 
-// Calls is the calls the kit uses for a tune: one pass and the loop once,
-// or the pass and the call that reports its end.
+// Calls returns the number of calls in a record of the kit: the first pass
+// and one pass of the loop, or for a tune that plays once the first pass and
+// the call that reports the end.
 func Calls(table *dtx.Table) int {
 	rows := table.Rows()
 	repeat := table.Repeat()
@@ -20,8 +21,10 @@ func Calls(table *dtx.Table) int {
 	return rows + 1
 }
 
-// Header writes the record's header, including transformation entries
-// after sources in version 10 (SPEC.md 7.2).
+// Header returns the first line of a record: the rate, the effects and the
+// sources, then the transformations if the file has mapping columns, and the
+// cuts if it has cut columns (SPEC.md 7.2). Copy from frame does not have a
+// table, and is left out.
 func Header(tune ymxr.File) string {
 	var line bytes.Buffer
 	fmt.Fprintf(&line, "{\"rate\":%d,\"effects\":%d,\"sources\":[", tune.FrameRate,
@@ -31,7 +34,7 @@ func Header(tune ymxr.File) string {
 			line.WriteByte(',')
 		}
 		line.WriteString("{\"rows\":[")
-		// a byte a column of the row, row 0's columns first (SPEC.md 7.2)
+		// row by row, a byte for each column (SPEC.md 7.2)
 		columns := ymxr.TableColumns(s)
 		for r := 0; r < s.Rows(); r++ {
 			for c := range columns {
@@ -75,10 +78,9 @@ func Header(tune ymxr.File) string {
 	return line.String()
 }
 
-// Trace writes the header and up to calls frame entries, one per line.
-// A frame reporting -1 ends the record. Effect entries of versions 10 and
-// 11 report the kept mapping, and of version 11 the kept cut; ticks and a
-// pending start's mapping and cut are outside the record (SPEC.md 7.3).
+// Trace returns the first line and a line for each frame, up to calls frames.
+// A line with result -1 is the last one. From version 10 on an effect has its
+// mapping, and from version 11 on its cut (SPEC.md 7.3).
 func Trace(tune ymxr.File, calls int) []byte {
 	var out bytes.Buffer
 	out.WriteString(Header(tune))
@@ -104,18 +106,17 @@ func Trace(tune ymxr.File, calls int) []byte {
 			}
 		}
 		out.WriteByte('}')
-		// SPEC.md 7.3: in versions 13 to 15 the voices the row syncs, after
-		// w, where it syncs one; after them, in version 14 the voices whose
-		// bit 4 the row sets, and in version 15 the sync length of each voice
-		// whose length is above 1.
+		// After w come, if there are any, the voices with a sync in versions
+		// 13 to 15, then in version 14 those with bit 4 set, and in version
+		// 15 the sync lengths above 1 (SPEC.md 7.3).
 		voices(&out, "s", model.Syncs)
 		voices(&out, "even", model.Evens)
 		if ymxr.HasLengths(tune.Effects) {
 			lengths(&out, model.Lengths)
 		}
-		// SPEC.md 7.3: in version 16 the effects whose timers the list
-		// claims before the frame, at init or at the end of the call before
-		// it, and those it restores at the end of the frame's call.
+		// In version 16 come the effects whose timers are claimed before this
+		// frame, at init or at the end of the call before it, and those that
+		// are restored at the end of this call (SPEC.md 7.3).
 		claimed := tune.Claims.Init
 		if before >= 0 {
 			claimed = tune.Claims.Claimed(before)
@@ -150,8 +151,8 @@ func Trace(tune ymxr.File, calls int) []byte {
 	return out.Bytes()
 }
 
-// Record is the record of a tune file as bytes, and no byte for a file
-// whose version is not the one this reads (R6.1).
+// Record returns the record of a tune file, which is empty if this reader
+// does not support the version of the file (R6.1).
 func Record(file []byte, calls int) []byte {
 	tune, err := ymxr.Read(file)
 	if err != nil {
@@ -163,9 +164,8 @@ func Record(file []byte, calls int) []byte {
 	return Trace(tune, calls)
 }
 
-// effects writes the effects of bits, bit i for effect i, as key: a list
-// of their numbers in ascending order, and absent where it is empty
-// (SPEC.md 7.3).
+// effects writes a list with the numbers of the effects in bits, in ascending
+// order. The key is left out if there are none (SPEC.md 7.3).
 func effects(out *bytes.Buffer, key string, bits int) {
 	if bits == 0 {
 		return
@@ -184,9 +184,9 @@ func effects(out *bytes.Buffer, key string, bits int) {
 	out.WriteByte(']')
 }
 
-// lengths writes the sync lengths above 1 of the three voices, as lengths
-// and an object of each voice's letter and its length, where a voice has one
-// (SPEC.md 7.3).
+// lengths writes an object with the sync lengths above 1, with the letter of
+// each voice as the key. The object is left out if there are none (SPEC.md
+// 7.3).
 func lengths(out *bytes.Buffer, of [3]int) {
 	first := true
 	for v := 0; v < 3; v++ {
@@ -205,8 +205,8 @@ func lengths(out *bytes.Buffer, of [3]int) {
 	}
 }
 
-// voices writes the voices of mask, bit 0 voice A to bit 2 voice C, as the
-// key and a list of letters, where the mask has one (SPEC.md 7.3).
+// voices writes a list with the letters of the voices in mask, voice A in bit
+// 0 to voice C in bit 2. The key is left out if there are none (SPEC.md 7.3).
 func voices(out *bytes.Buffer, key string, mask int) {
 	if mask == 0 {
 		return

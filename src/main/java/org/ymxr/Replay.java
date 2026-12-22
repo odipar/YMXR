@@ -4,30 +4,39 @@ import java.util.Arrays;
 import org.dtx.Table;
 
 /**
- * The frame procedure of SPEC.md section 4, as a model: what the fourteen
- * registers are after each row, and what each effect runs. A reader in
- * the sense of R2.4, writing to no chip.
+ * A model of the frame in SPEC.md section 4: the values of the fourteen
+ * registers after each row, and what each effect runs. It is a reader as in
+ * R2.4, and does not write to a chip.
  *
- * <p>A register the model has not seen set is -1, and so is a register an
- * effect runs on, from the row after the one that starts it. The effects'
- * ticks are not modelled: a running effect's source, target and rate read
- * what the rows gave, and its place is not followed.
+ * <p>A register is -1 if a row has not set it yet. It is also -1 while an
+ * effect writes it, from the row after the start. The ticks are not part of
+ * the model, so the source, the target and the rate of an effect are those of
+ * the rows, and its place in the source is not known.
  *
- * <p>What the last step wrote is beside the state: {@code written}
- * reports each register's value where the row wrote it and -1 where not,
- * and each effect reports whether the row set it and which control bits
- * the row set. A reader reports that (SPEC.md 7).
+ * <p>The model also has what the last row wrote, which a record needs
+ * (SPEC.md 7). {@code written} has the value of each register that the row
+ * set, and -1 for the others. Each effect tells whether the row set it, and
+ * which control bits it had.
  */
 final class Replay {
 
     /**
-     * One effect after a frame: source 0 means idle. {@code set} marks
-     * an effect-column write; {@code timer}, {@code place} and {@code
-     * deferred} record control bits 6, 5 and 3. {@code mapping} is the
-     * kept mapping, initially 0 for identity, and {@code cut} the kept cut,
-     * initially 0 for the whole table. A deferred start can run through a
-     * different captured mapping and cut; this model omits ticks and
-     * pending starts (SPEC.md 1.10.3, 1.11.3, 7.3).
+     * The state of an effect after a frame.
+     *
+     * <ul>
+     * <li>{@code source} is 0 if the effect is stopped.
+     * <li>{@code set} tells whether the row sets a column of the effect.
+     * <li>{@code timer}, {@code place} and {@code deferred} are bits 6, 5 and
+     *     3 of the control column.
+     * <li>{@code mapping} is the mapping of the last start or remap. It
+     *     begins at 0, which leaves the values as they are.
+     * <li>{@code cut} is the cut of the last start or recut. It begins at 0,
+     *     which is the whole source.
+     * </ul>
+     *
+     * <p>Until a deferred start has happened, the source still runs with the
+     * mapping and the cut from before it. The model does not have this, since
+     * it does not have ticks (SPEC.md 1.10.3, 1.11.3, 7.3).
      */
     record Effect(int target, int source, int select, int count, boolean started,
                   boolean set, boolean timer, boolean place, boolean deferred,
@@ -38,24 +47,24 @@ final class Replay {
 
     final int[] registers = new int[14];
     final int[] written = new int[14];
-    /** The voices the last row syncs, bit 0 voice A to bit 2 voice C: bit
-     *  5 of each coarse column in versions 13 to 15, read on every row
-     *  (SPEC.md 1.12). */
+    /** The voices that the last row syncs, voice A in bit 0 to voice C in bit
+     *  2. This is bit 5 of each coarse column in versions 13 to 15 (SPEC.md
+     *  1.12). */
     int syncs;
-    /** The voices whose bit 4 the last row sets, bit 0 voice A to bit 2
-     *  voice C, in version 14, a sync length of 2, read on every row
-     *  (SPEC.md 1.12.2). */
+    /** The voices with a sync length of 2 in version 14, for which the last
+     *  row sets bit 4 of the coarse column, voice A in bit 0 to voice C in
+     *  bit 2 (SPEC.md 1.12.2). */
     int evens;
-    /** The sync length of each voice in the last row, A, B and C, 1 to 16:
-     *  the sync length column and 1 in version 15, 2 where bit 4 is set in
-     *  version 14, and 1 otherwise (SPEC.md 1.12.2). */
+    /** The sync length of voices A, B and C in the last row, 1 to 16. In
+     *  version 15 it is the sync length column plus 1. In version 14 it is 2
+     *  if bit 4 is set. Otherwise it is 1 (SPEC.md 1.12.2). */
     final int[] lengths = {1, 1, 1};
     final Effect[] effect = new Effect[4];
     boolean envelopeWritten;
     private final Table table;
     private final byte[][] columns;
-    /** The effects used, whose bits 5 and 6 lay out the columns after 29
-     *  (SPEC.md 3.3.5). */
+    /** The effects byte. Its bits 5 and 6 tell which columns come after
+     *  column 29 (SPEC.md 3.3.5). */
     private final int effects;
     private int row;
 
@@ -67,12 +76,12 @@ final class Replay {
         Arrays.fill(effect, Effect.NONE);
     }
 
-    /** The row number the next step reads, following the table's repeat. */
+    /** The row that the next step reads. */
     int row() {
         return row;
     }
 
-    /** One frame: the next row, as section 4 writes it. */
+    /** Plays a frame: it reads the next row as SPEC.md section 4 defines. */
     void step() {
         byte[] r = new byte[columns.length];
         for (int c = 0; c < r.length; c++) {
@@ -83,8 +92,8 @@ final class Replay {
         for (int v = 0; Columns.syncs(effects) && v < 3; v++) {
             syncs |= (r[1 + 2 * v] & Columns.SYNC) != 0 ? 1 << v : 0;
             evens |= Columns.evens(effects) && (r[1 + 2 * v] & Columns.EVEN) != 0 ? 1 << v : 0;
-            // bits 3 to 0 of the sync length column, the length less 1; bits
-            // 7 to 4 are unassigned and left unread (SPEC.md 1.12.2)
+            // bits 3 to 0 of the sync length column are the length less 1;
+            // bits 7 to 4 are not assigned, and are ignored (SPEC.md 1.12.2)
             lengths[v] = Columns.lengths(effects) ? (r[Columns.length(effects, v)] & 15) + 1
                     : (evens & 1 << v) != 0 ? 2 : 1;
         }
@@ -95,9 +104,9 @@ final class Replay {
         for (int i = 0; i < 4; i++) {
             int t = Columns.EFFECT + 4 * i;
             Effect was = effect[i];
-            // A row leaves the column of a volume register an effect runs
-            // on unset (SPEC.md 6 rule 1), so the model has no value for
-            // it: the row that stops the effect sets the register again.
+            // While an effect writes a volume register, the rows do not set
+            // its column (SPEC.md 6 rule 1), and the model does not know its
+            // value. The row that stops the effect sets the register again.
             if (was.source() != 0 && was.target() < 13) {
                 registers[was.target()] = -1;
             }
@@ -113,9 +122,9 @@ final class Replay {
             boolean timer = false;
             boolean place = false;
             boolean deferred = false;
-            // Bit 4 marks the count column's 0 as the value the MFP counts
-            // 256 for, and a player reads it where the row sets the control
-            // column (SPEC.md 1.1, 1.9).
+            // A 0 in the count column normally means that the row does not
+            // set it. With bit 4 of the control column it is the value 0,
+            // with which the MFP counts 256 (SPEC.md 1.1, 1.9).
             boolean value = (r[t + 2] & 0x80) != 0
                     && (r[t + 2] & Columns.COUNT_VALUE) != 0;
             if ((r[t + 3] & 0xFF) != 0 || value) {
@@ -127,10 +136,9 @@ final class Replay {
                 place = (r[t + 2] & 0x20) != 0;
                 deferred = (r[t + 2] & Columns.DEFERRED) != 0;
             }
-            // A start or remap can replace the kept mapping, and a start or
-            // recut the kept cut. A remap and a recut preserve the source.
-            // A stop ignores its mapping and cut columns; the check reports
-            // that invalid combination (SPEC.md 1.10, 1.11, 6.4).
+            // A start or a remap can set the mapping, and a start or a recut
+            // the cut. A stop ignores both columns, and ymxr-check reports a
+            // stop that sets them (SPEC.md 1.10, 1.11, 6.4).
             int m = Columns.mapping(effects, i);
             int x = Columns.cut(effects, i);
             boolean mapped = m >= 0 && (r[m] & 0x80) != 0;

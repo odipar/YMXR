@@ -5,22 +5,23 @@ import org.dtx.Table;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The sources the slots of a dump select, built from the dump alone for
- * {@code ymxr-check}: a SID voice is two rows, its level and 0, a sync
- * buzzer one row, its shape, and a digidrum the recording's levels and a
- * closing row at mid-scale (YMXS, SPEC.md 3.2). The converter's sources
- * are YMXS's, so the check compares two readings of one dump.
+ * Makes the sources for the slots of a dump, from the dump alone. A SID voice
+ * has two rows, its level and 0. A sync buzzer has one row, its shape. A
+ * digidrum has the levels of the recording, and a last row in the middle of
+ * the scale (YMXS, SPEC.md 3.2). The converter gets its sources from YMXS, so
+ * the check compares two independent readings of a dump.
  */
 final class Sounds {
 
-    /** The level a digidrum's last row leaves its register at: mid-scale,
-     *  so the frame write that sets the register back does not click. */
+    /** The level of the last row of a digidrum: the middle of the scale, so
+     *  that there is no click when a frame sets the register again. */
     private static final int PARK = 13;
 
     private final byte[][] drums;
 
-    /** The song's digidrums as 4-bit levels: the high nibble of an 8-bit
-     *  sample, or the byte as it is where the file has 4-bit values. */
+    /** Reads the digidrums of the song as levels of 4 bits: the high four
+     *  bits of an 8-bit sample, or the byte as it is if the file has values
+     *  of 4 bits. */
     Sounds(YmDump.Song song) {
         boolean fourBit = (song.attributes() & YmDump.Song.A_DRUM4BITS) != 0;
         byte[][] source = song.drums();
@@ -33,8 +34,8 @@ final class Sounds {
         }
     }
 
-    /** The source of a slot, or null where the slot is empty, a sinus SID
-     *  or a digidrum outside the dump. */
+    /** The source for a slot, or null if the slot is empty, for a sinus SID,
+     *  and for a digidrum that the dump does not have. */
     Sources.@Nullable Source of(Effects.Slot slot) {
         int data = slot.kind() == Effects.DRUM ? slot.data() & 31 : slot.data() & 15;
         return switch (slot.kind()) {
@@ -53,15 +54,16 @@ final class Sounds {
         return Sources.Source.of(Effects.DRUM, data, rows, rows.length);
     }
 
-    /** Whether a source of a tune file has the rows and the repeat row of
-     *  {@code sound}. */
+    /** Whether a source of a tune file has the same rows and the same repeat
+     *  row as {@code sound}. */
     static boolean same(Table source, Sources.Source sound) {
         return source.columns() == 1 && source.repeat() == sound.repeat()
                 && Arrays.equals(source.column(0), sound.columns()[0]);
     }
 
-    /** The kind of a source of a tune file, by its shape: a digidrum plays
-     *  once, a sync buzzer repeats one row and a SID voice two. */
+    /** The kind of a source in a tune file, which follows from its form: a
+     *  digidrum plays once, a sync buzzer repeats one row, and a SID voice
+     *  two. */
     static int kind(Table source) {
         if (source.repeat() == source.rows()) {
             return Effects.DRUM;
@@ -69,9 +71,9 @@ final class Sounds {
         return source.rows() == 1 ? Effects.BUZZER : Effects.SID;
     }
 
-    /** The value of a source of a tune file: the level of a SID voice, the
-     *  shape of a sync buzzer, or the first digidrum of the dump with its
-     *  rows, -1 where the dump has none. */
+    /** The value of a source in a tune file: the level of a SID voice, the
+     *  shape of a sync buzzer, or the number of the first digidrum in the
+     *  dump with the same rows, or -1 if there is none. */
     int value(Table source) {
         if (kind(source) != Effects.DRUM) {
             return source.column(0)[0] & ~Sources.MARK & 0xFF;

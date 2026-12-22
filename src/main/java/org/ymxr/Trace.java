@@ -8,18 +8,19 @@ import org.dtx.Table;
 import org.ymxs.tool.Tool;
 
 /**
- * What a reader reports of a tune (SPEC.md 7): one line a play call, the
- * call's result, the registers the frame writes and the effects the row
- * set. The kit's references are the output of this tool, and the rig checks
- * the 68000 player to it.
+ * Makes the record of a tune (SPEC.md 7): a line for each call of play, with
+ * the result of the call, the registers that the frame writes, and the
+ * effects that the row sets. The reference records of the conformance kit
+ * come from this program, and the rig compares the 68000 player with it.
  */
 final class Trace {
 
     private Trace() {
     }
 
-    /** The calls the kit uses for a tune: one pass and the loop once, or
-     *  the pass and the call that reports its end. */
+    /** The number of calls in a record of the kit: the first pass and one
+     *  pass of the loop, or for a tune that plays once the first pass and the
+     *  call that reports the end. */
     static int calls(Table table) {
         int rows = table.rows();
         int repeat = table.repeat();
@@ -27,10 +28,10 @@ final class Trace {
     }
 
     /**
-     * The record's header, including transformation entries after
-     * sources where the file has mapping columns, and the cuts where it has
-     * cut columns; copy from frame has no table and is left out (SPEC.md
-     * 7.2).
+     * The first line of a record: the rate, the effects and the sources, then
+     * the transformations if the file has mapping columns, and the cuts if it
+     * has cut columns (SPEC.md 7.2). Copy from frame does not have a table,
+     * and is left out.
      */
     static String header(TuneFile tune) {
         StringBuilder line = new StringBuilder("{\"rate\":").append(tune.frameRate())
@@ -38,7 +39,7 @@ final class Trace {
         for (int i = 0; i < tune.sources().size(); i++) {
             Table s = tune.sources().get(i);
             line.append(i == 0 ? "" : ",").append("{\"rows\":[");
-            // a byte a column of the row, row 0's columns first (SPEC.md 7.2)
+            // row by row, a byte for each column (SPEC.md 7.2)
             byte[][] columns = Columns.of(s);
             for (int r = 0; r < s.rows(); r++) {
                 for (int c = 0; c < columns.length; c++) {
@@ -73,11 +74,10 @@ final class Trace {
     }
 
     /**
-     * Writes the header and up to {@code calls} frame entries to {@code
-     * out}, one per line. A frame reporting -1 ends the record. Effect
-     * entries of versions 10 to 12 report the kept mapping, and of versions
-     * 11 and 12 the kept cut; ticks and a pending start's mapping and cut
-     * are outside the record (SPEC.md 7.3).
+     * Writes the first line and a line for each frame to {@code out}, up to
+     * {@code calls} frames. A line with result -1 is the last one. From
+     * version 10 on an effect has its mapping, and from version 11 on its cut
+     * (SPEC.md 7.3).
      */
     static void trace(TuneFile tune, int calls, PrintStream out) {
         out.print(header(tune));
@@ -103,18 +103,17 @@ final class Trace {
                 }
             }
             line.append('}');
-            // SPEC.md 7.3: in versions 13 to 15 the voices the row syncs,
-            // after w, where it syncs one; after them, in version 14 the
-            // voices whose bit 4 the row sets, and in version 15 the sync
-            // length of each voice whose length is above 1.
+            // After w come, if there are any, the voices with a sync in
+            // versions 13 to 15, then in version 14 those with bit 4 set, and
+            // in version 15 the sync lengths above 1 (SPEC.md 7.3).
             voices(line, "s", model.syncs);
             voices(line, "even", model.evens);
             if (Columns.lengths(tune.effects())) {
                 lengths(line, model.lengths);
             }
-            // SPEC.md 7.3: in version 16 the effects whose timers the list
-            // claims before the frame, at init or at the end of the call
-            // before it, and those it restores at the end of the frame's call.
+            // In version 16 come the effects whose timers are claimed before
+            // this frame, at init or at the end of the call before it, and
+            // those that are restored at the end of this call (SPEC.md 7.3).
             Claims claims = tune.claims();
             effects(line, "claims", before < 0 ? claims.init() : claims.claimed(before));
             effects(line, "restores", claims.restored(f));
@@ -146,8 +145,8 @@ final class Trace {
         }
     }
 
-    /** The record of a tune file as bytes, and no byte for a file whose
-     *  version is not the one this reads (R6.1). */
+    /** The record of a tune file, which is empty if this reader does not
+     *  support the version of the file (R6.1). */
     static byte[] record(byte[] file, int calls) {
         TuneFile tune;
         try {
@@ -162,9 +161,9 @@ final class Trace {
         return bytes.toByteArray();
     }
 
-    /** {@code ymxr-trace}: a tune file on standard input, its record on
-     *  standard output, the first line and one line a row, {@code -rROWS}
-     *  rows or one pass and the loop once without. */
+    /** {@code ymxr-trace}: reads a tune file on standard input, and writes
+     *  its record on standard output. {@code -rROWS} sets the number of rows.
+     *  By default these are the first pass and one pass of the loop. */
     public static void main(String[] args) {
         Help.of("ymxr-trace", args);
         List<String> flags = new ArrayList<>(Arrays.asList(args));
@@ -177,9 +176,9 @@ final class Trace {
             throw tool.wrong(Tool.WRONG, "this is a multi file of several tunes, and a record"
                     + " is of one tune");
         }
-        // A file this reader does not read produces no record, and reports why
-        // (SPEC.md 6, R6.1), so the report reads the header under the
-        // same guard rather than throwing where the record would not.
+        // A file that this reader does not support has no record (SPEC.md 6,
+        // R6.1). The report therefore ignores the error here, and the message
+        // comes below.
         try {
             TuneFile file = TuneFile.read(tune);
             report.say("the tune file: " + Report.count(tune.length, "byte", "bytes"));
@@ -196,17 +195,17 @@ final class Trace {
         }
         byte[] rows = record(tune, calls);
         if (rows.length == 0) {
-            // A file this reader does not read produces no record (R6.1),
-            // and a caller reading the exit is told so.
+            // Without a record the exit code is an error, for programs that
+            // test it (R6.1).
             throw tool.wrong(Tool.WRONG, "no record: this reader does not read the file");
         }
         tool.report(Report.count(rows.length, "byte", "bytes") + " of rows");
         Out.write(tool, rows);
     }
 
-    /** The effects of {@code bits}, bit i for effect i, as {@code key}: a
-     *  list of their numbers in ascending order, and absent where it is
-     *  empty (SPEC.md 7.3). */
+    /** Writes a list with the numbers of the effects in {@code bits}, in
+     *  ascending order. The key is left out if there are none (SPEC.md 7.3).
+     */
     private static void effects(StringBuilder line, String key, int bits) {
         if (bits == 0) {
             return;
@@ -222,9 +221,9 @@ final class Trace {
         line.append(']');
     }
 
-    /** The sync lengths above 1 of the three voices, as {@code lengths}
-     *  and an object of each voice's letter and its length, where a voice
-     *  has one (SPEC.md 7.3). */
+    /** Writes an object with the sync lengths above 1, with the letter of
+     *  each voice as the key. The object is left out if there are none
+     *  (SPEC.md 7.3). */
     private static void lengths(StringBuilder line, int[] lengths) {
         boolean first = true;
         for (int v = 0; v < 3; v++) {
@@ -239,8 +238,8 @@ final class Trace {
         }
     }
 
-    /** The voices of {@code mask}, bit 0 voice A to bit 2 voice C, as the
-     *  key {@code key} and a list of letters, where the mask has one
+    /** Writes a list with the letters of the voices in {@code mask}, voice A
+     *  in bit 0 to voice C in bit 2. The key is left out if there are none
      *  (SPEC.md 7.3). */
     private static void voices(StringBuilder line, String key, int mask) {
         if (mask == 0) {
