@@ -1912,17 +1912,20 @@ final class ParityTest {
     }
 
     /** The flags of a tool's row: each it names, and those of each tool it
-     *  names but the one after {@code except}. */
+     *  names but those after {@code except}. */
     private static TreeSet<String> flagsOf(Map<String, List<String>> table, String tool) {
         var row = java.util.Objects.requireNonNull(table.get("`" + tool + "`"), tool);
         TreeSet<String> flags = new TreeSet<>(List.of("-silent", "-help"));
-        Matcher named = Pattern.compile("`([^`]+)`(?: except `([^`]+)`)?").matcher(row.getLast());
+        Matcher named = Pattern.compile("`([^`]+)`(?: except ((?:`[^`]+`(?:, | and )?)+))?").matcher(row.getLast());
         while (named.find()) {
             String one = named.group(1);
             TreeSet<String> read = one.startsWith("-") ? new TreeSet<>(List.of(one))
                     : flagsOf(table, one);
             if (named.group(2) != null) {
-                assertTrue(read.remove(named.group(2)), one + " has " + named.group(2));
+                for (String left : named.group(2).split(", | and ")) {
+                    String flag = left.strip().replace("`", "");
+                    assertTrue(read.remove(flag), one + " has " + flag);
+                }
             }
             flags.addAll(read);
         }

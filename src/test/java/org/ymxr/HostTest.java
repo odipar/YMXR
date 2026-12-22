@@ -228,6 +228,22 @@ final class HostTest {
         assertTrue(listed > 0);
     }
 
+    /** BINARIES.md 7.7 has the bytes a bank adds to a player and to a tune. */
+    @Test
+    void theDocumentHasTheBytesABankAdds() throws IOException {
+        byte[] counted = tune("counted");
+        Bank bank = Bank.read(Bank.of(List.of(counted, counted), Bank.LEAST).file());
+        int player = Binaries.carried(Binaries.HOST_BANK.name()).length
+                - Binaries.carried(Binaries.HOST.name()).length;
+        byte[] host = Host.tune(counted, Claims.Fill.NONE, bank);
+        int near = Tune.getLong(host, Host.TUNE_NEAR_AT);
+        int tables = Tune.getLong(host, Host.TUNE_LISTED_AT);
+        int adds = Tune.getLong(host, 16) - Host.TUNE_HEAD - near;
+        assertEquals(12 + 8 * tables, adds);
+        assertTrue(Files.readString(Path.of("doc", "BINARIES.md")).contains("A bank adds " + player
+                + " bytes to the player and, to each tune with K tables in\nit, 12 + 8K bytes."));
+    }
+
     /** A tune and a player without a table of the bank are the files
      *  written without one. */
     @Test
