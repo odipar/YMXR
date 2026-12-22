@@ -147,10 +147,10 @@ and `UNHOOK` are for restores.
 ### 4.3 Automatic entries
 
 `ymxs-to-ymxr`, `ymxs-to-sndh` and `ymxs-to-prg` keep the claims that
-are in the tune. For a tune with implicit timers, `ymxr-bind`,
-`ymxr-sndh` and `ymxr-prg` can work out from the table when each timer
-is needed, and add entries for it. They do so for files of versions 9 to
-16.
+are in the tune. For a tune with implicit timers, the last two of these,
+`ymxr-bind`, `ymxr-sndh` and `ymxr-prg` can work out from the table when
+each timer is needed, and add entries for it. They do so for files of
+versions 9 to 16.
 
 - `-lazy` makes the first claim as late as possible.
 - `-restore[G]` restores a timer after a `Stop` if it is idle for at

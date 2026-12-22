@@ -234,7 +234,8 @@ that write starts an idle timer (rule 4(e)).
 | `ymxs-to-sndh` | An SNDH file with one player for all tunes |
 | `ymxs-to-prg` | The same as a program for TOS |
 
-Each tune is a subtune, and all tunes share one ring size (tools.md 4.7).
+Each tune is a subtune. The rings are chosen for the whole set, and can
+differ from tune to tune (tools.md 4.7).
 Reports go to standard error. The title and the composer come from the
 export, and `-tTitle` replaces the title. The README has the commands for
 [a program](../README.md#getting-started) and

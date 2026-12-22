@@ -9,11 +9,10 @@ archive][archive].
 [archive]: https://github.com/odipar/YMXR/blob/8cf41017d08e74f80a1954389c3e2ada1c1fe2c1/doc/lazy.md
 
 The switch in the source was `YMXR_LAZY=1`, 0 by default, and bit 5 of
-the descriptor marked such a core. It doubled the number of cores from
-32 to
-64. `-lazy` could be combined with `-perf` (now `-raster`), with `-lean`
-    and `-abs`, and with the switches that depend on the tune. The
-    program stub stopped all four timers before init.
+the descriptor marked such a core. It doubled the number of cores, to 64
+instead of 32. `-lazy` could be combined with `-perf` (now `-raster`),
+with `-lean` and `-abs`, and with the switches that depend on the tune.
+The program stub stopped all four timers before init.
 
 **What was different?** A normal player claims all timers of a tune at
 init (SPEC.md 4.1 step 6). The lazy player claimed each one a call

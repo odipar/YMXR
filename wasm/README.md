@@ -96,7 +96,7 @@ Set `YMXR_WASM` to load a different module.
 ## What the module needs
 
 The module is a WASI preview 1 command module, its first argument the
-tool. It imports 21 WASI functions, which `ymxr-wasi.js` supplies with no
+tool. It imports 20 WASI functions, which `ymxr-wasi.js` supplies with no
 dependency beyond WebAssembly, `TextEncoder`, `crypto` and `performance`.
 
 The WebAssembly tools match the output bytes, reports and exit codes of
