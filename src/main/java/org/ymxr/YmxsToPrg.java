@@ -39,8 +39,8 @@ public final class YmxsToPrg {
         long rows = Ymxs.rows(tool, flags, 0);
         int ring = Prg.fill(tool, flags);
         boolean pal = Ymxs.pal(tool, flags);
-        List<String> notes = Details.notes(flags);
         Multi multi = Ymxs.read(tool, files);
+        List<String> notes = notes(multi, Details.notes(flags));
         byte[] sndh = YmxsToSndh.sndh(tool, multi, flags, report);
         byte[] program;
         try {
@@ -60,8 +60,19 @@ public final class YmxsToPrg {
         }
     }
 
-    /** The composer and the writer of each tune, those {@code -c} and
-     *  {@code -w} name over them. */
+    /** The note of each tune: its comments, or the {@code -note} at its
+     *  place where the flags set one, an empty one included.
+     *  {@link Details#under} reports more notes than tunes. */
+    private static List<String> notes(Multi multi, List<String> flags) {
+        List<String> notes = new ArrayList<>(flags);
+        for (int i = notes.size(); i < multi.tunes().size(); i++) {
+            notes.add(multi.tunes().get(i).comments());
+        }
+        return notes;
+    }
+
+    /** The author, the composer and the writer of each tune, those
+     *  {@code -c} and {@code -w} name over the composer and the writer. */
     private static List<Details.Credits> credits(Multi multi, List<String> flags) {
         String composer = "";
         String writer = "";
@@ -76,7 +87,8 @@ public final class YmxsToPrg {
         }
         List<Details.Credits> credits = new ArrayList<>();
         for (Tune tune : multi.tunes()) {
-            credits.add(new Details.Credits(composer.isEmpty() ? tune.composer() : composer,
+            credits.add(new Details.Credits(tune.author(),
+                    composer.isEmpty() ? tune.composer() : composer,
                     writer.isEmpty() ? tune.writer() : writer));
         }
         return credits;

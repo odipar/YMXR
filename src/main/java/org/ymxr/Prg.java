@@ -218,7 +218,7 @@ final class Prg {
          *  the call names none. A converter no caller has named is left
          *  out. */
         List<Details.Credits> credits(@Nullable String composed, @Nullable String wrote) {
-            return Collections.nCopies(subtunes, new Details.Credits(
+            return Collections.nCopies(subtunes, new Details.Credits("",
                     composed == null || composed.isEmpty() ? composer : composed,
                     wrote != null && !wrote.isEmpty() ? wrote
                     : converter.equals(Sndh.CONVERTER) ? "" : converter));

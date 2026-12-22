@@ -8,9 +8,9 @@ import (
 )
 
 // The details of a program's subtunes (doc/BINARIES.md 4.13), which the
-// stub prints as a subtune starts: the composer, the writer, the length and
-// the notes of each, a text a subtune at the end of the program's data,
-// before its relocation table.
+// stub prints as a subtune starts: the author, the composer, the writer,
+// the length and the notes of each, a text a subtune at the end of the
+// program's data, before its relocation table.
 
 // Notes is the flag of a note: -noteTEXT is the note of the first subtune,
 // a second one that of the next.
@@ -20,9 +20,10 @@ var Notes = []string{"-note"}
 // each subtune, which the program prints (BINARIES.md 4.13).
 const FlagDetails = 64
 
-// Credits is who composed a subtune and what wrote it, each empty where the
-// input records none.
+// Credits is who made a subtune, who composed it and what wrote it, each
+// empty where the input records none.
 type Credits struct {
+	Author   string
 	Composer string
 	Writer   string
 }
@@ -33,7 +34,7 @@ type Credits struct {
 const label = "\x01"
 
 // labelWide is the columns of a label, its spaces included, so the values
-// of the three are in one column.
+// of the four are in one column.
 const labelWide = 10
 
 // font is the characters $80 to $BF of the ST's font.
@@ -136,8 +137,9 @@ func counted(n int, one string) string {
 	return fmt.Sprintf("%d %ss", n, one)
 }
 
-// detailText is a subtune's text: a row for each of the three the input
-// records, an empty row, and the note.
+// detailText is a subtune's text: a row for each of the four the input
+// records, the author only where it differs from the composer, an empty
+// row, and the note.
 func detailText(credits Credits, length, note string) []byte {
 	var rows [][]byte
 	labelled := func(name, value string) {
@@ -146,6 +148,10 @@ func detailText(credits Credits, length, note string) []byte {
 			rows = append(rows, []byte(fmt.Sprintf("%s%-*s%s%s", label, labelWide, name, label,
 				text)))
 		}
+	}
+	if strings.TrimSpace(string(detailClean(credits.Author))) !=
+		strings.TrimSpace(string(detailClean(credits.Composer))) {
+		labelled("Author:", credits.Author)
 	}
 	labelled("Composer:", credits.Composer)
 	labelled("Writer:", credits.Writer)
@@ -168,8 +174,9 @@ func joinLines(rows [][]byte) string {
 }
 
 // detailLength is how long a subtune, 0 up, plays: its seconds, a part of
-// one counted as one, as the TIME tag's are; its rows and their rate; and
-// the row it repeats from. Empty where the subtune's image is no DTX table.
+// one counted as one, as the TIME tag's are; its rate; and whether it plays
+// once or loops, and to which second it loops where that is past the first
+// row. Empty where the subtune's image is no DTX table.
 func detailLength(file []byte, core, subtune int) string {
 	table := core + ymxr.GetLong(file, core+coreTableAt)
 	tune := core + ymxr.GetLong(file, table+2+4*subtune)
@@ -180,16 +187,19 @@ func detailLength(file []byte, core, subtune int) string {
 		return ""
 	}
 	rows, repeat := ymxr.GetLong(file, at+4), ymxr.GetLong(file, at+10)
-	seconds := (rows + rate - 1) / rate
-	again := fmt.Sprintf("repeats from row %d", repeat)
+	again := "loops to " + clock(repeat/rate)
 	switch {
 	case repeat >= rows:
-		again = "plays once"
+		again = "once"
 	case repeat == 0:
-		again = "repeats"
+		again = "loops"
 	}
-	return fmt.Sprintf("%d:%02d, %s at %d Hz, %s", seconds/60, seconds%60, counted(rows, "row"),
-		rate, again)
+	return fmt.Sprintf("%s at %d Hz, %s", clock((rows+rate-1)/rate), rate, again)
+}
+
+// clock is seconds as minutes, a colon and two digits of seconds.
+func clock(seconds int) string {
+	return fmt.Sprintf("%d:%02d", seconds/60, seconds%60)
 }
 
 // detailClean is a text in the ST's font, a byte a character: the printable

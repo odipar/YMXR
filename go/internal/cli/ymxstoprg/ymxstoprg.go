@@ -46,7 +46,7 @@ func Run(plain dtx.Packer) {
 	if err == nil {
 		prg, err = sndh.Filled(prg, file, flags.FillOfRing(t, args))
 	}
-	notes := sndh.NotesOf(args)
+	notes := notesOf(multi, sndh.NotesOf(args))
 	if err == nil {
 		prg, err = sndh.Details(prg, file, credits(multi, args), notes)
 	}
@@ -66,8 +66,19 @@ func Run(plain dtx.Packer) {
 	}
 }
 
-// credits is the composer and the writer of each tune, those -c and -w name
-// over them.
+// notesOf is the note of each tune: its comments, or the -note at its place
+// where the flags set one, an empty one included. sndh.Details reports more
+// notes than tunes.
+func notesOf(multi ymxs.Multi, flagged []string) []string {
+	notes := append([]string(nil), flagged...)
+	for i := len(notes); i < len(multi.Tunes); i++ {
+		notes = append(notes, multi.Tunes[i].Comments)
+	}
+	return notes
+}
+
+// credits is the author, the composer and the writer of each tune, those -c
+// and -w name over the composer and the writer.
 func credits(multi ymxs.Multi, args []string) []sndh.Credits {
 	composer, writer := "", ""
 	for _, flag := range args {
@@ -82,7 +93,7 @@ func credits(multi ymxs.Multi, args []string) []sndh.Credits {
 	}
 	all := make([]sndh.Credits, len(multi.Tunes))
 	for i, tune := range multi.Tunes {
-		all[i] = sndh.Credits{Composer: composer, Writer: writer}
+		all[i] = sndh.Credits{Author: tune.Author, Composer: composer, Writer: writer}
 		if composer == "" {
 			all[i].Composer = tune.Composer
 		}

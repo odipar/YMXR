@@ -53,8 +53,8 @@ class DetailsTest {
     void theDetailsFollowTheDataAndEveryOtherByteIsAsItWas() throws IOException {
         byte[] sndh = sndh("chambers", "plays-once");
         byte[] plain = Prg.of(sndh, 0);
-        byte[] prg = Details.under(plain, sndh, List.of(new Credits("Somebody", ""),
-                new Credits("", "A tracker")), List.of("One\n\nmore"));
+        byte[] prg = Details.under(plain, sndh, List.of(new Credits("", "Somebody", ""),
+                new Credits("", "", "A tracker")), List.of("One\n\nmore"));
         List<String> texts = texts(prg);
         assertEquals(2, texts.size());
         assertEquals("\1Composer: \1Somebody", texts.get(0).lines().toList().get(0));
@@ -80,7 +80,8 @@ class DetailsTest {
         byte[] even = sndh("chambers");
         byte[] sndh = Arrays.copyOf(even, even.length + 1);
         byte[] plain = Prg.of(sndh, 0);
-        byte[] prg = Details.under(plain, sndh, List.of(new Credits("", "")), List.of("odd"));
+        byte[] prg = Details.under(plain, sndh, List.of(new Credits("", "", "")),
+                List.of("odd"));
         assertEquals(1, plain.length % 2);
         assertEquals(0, prg.length % 2);
         assertEquals("odd", texts(prg).get(0).lines().toList().getLast());
@@ -92,12 +93,12 @@ class DetailsTest {
         byte[] sndh = sndh("chambers");
         byte[] prg = Prg.of(sndh, 0);
         assertEquals("2 notes for 1 subtune", assertThrows(IllegalArgumentException.class,
-                () -> Details.under(prg, sndh, List.of(new Credits("", "")),
+                () -> Details.under(prg, sndh, List.of(new Credits("", "", "")),
                         List.of("", ""))).getMessage());
     }
 
     /** The length is the table's: its rows at the tune's rate, a part of a
-     *  second counted as one, and the row it repeats from. */
+     *  second counted as one, and the second of the row it loops to. */
     @Test
     void theLengthIsThatOfTheTable() throws IOException {
         for (String name : List.of("chambers", "plays-once", "circus")) {
@@ -110,10 +111,10 @@ class DetailsTest {
             int repeat = Tune.getLong(tune, table + 10);
             int rate = Tune.getWord(tune, Tune.FRAME_RATE_AT);
             int seconds = (rows + rate - 1) / rate;
-            assertEquals(String.format("%d:%02d, %d rows at %d Hz, %s", seconds / 60,
-                    seconds % 60, rows, rate, repeat == rows ? "plays once"
-                    : repeat == 0 ? "repeats" : "repeats from row " + repeat),
-                    Details.length(sndh, core, 0), name);
+            assertEquals(String.format("%d:%02d at %d Hz, %s", seconds / 60, seconds % 60,
+                    rate, repeat == rows ? "once" : repeat == 0 ? "loops"
+                    : String.format("loops to %d:%02d", repeat / rate / 60,
+                    repeat / rate % 60)), Details.length(sndh, core, 0), name);
         }
     }
 
@@ -131,8 +132,21 @@ class DetailsTest {
 
     @Test
     void aBlankFieldHasNoRow() {
-        assertEquals("", Details.text(new Credits(" ", ""), "", " "));
-        assertEquals("One", Details.text(new Credits("", ""), "", "One"));
-        assertEquals("\1Length:   \0010:01", Details.text(new Credits("", ""), "0:01", ""));
+        assertEquals("", Details.text(new Credits(" ", " ", ""), "", " "));
+        assertEquals("One", Details.text(new Credits("", "", ""), "", "One"));
+        assertEquals("\1Length:   \0010:01", Details.text(new Credits("", "", ""), "0:01", ""));
+    }
+
+    /** The author comes first, the four values are in one column, and an
+     *  author the composer repeats has no row. */
+    @Test
+    void theAuthorComesFirstWhereItDiffersFromTheComposer() {
+        assertEquals(String.join("\n", "\1Author:   \1Steen", "\1Composer: \1Sandor",
+                        "\1Writer:   \1RhYMe", "\1Length:   \0011:22 at 50 Hz, once", "", "A note"),
+                Details.text(new Credits("Steen", "Sandor", "RhYMe"), "1:22 at 50 Hz, once",
+                        "A note"));
+        assertEquals("\1Composer: \1Steen", Details.text(new Credits("Steen ", "Steen", ""),
+                "", ""));
+        assertEquals("\1Author:   \1Steen", Details.text(new Credits("Steen", "", ""), "", ""));
     }
 }

@@ -39,7 +39,7 @@ there. Link each buffered set with a deferred start again. A file
 written with `-carried` plays as before.
 
 After 0.41.1, `ym-to-ymxs` is the command of
-[YMXS 0.16.0](https://github.com/odipar/YMXS/releases/tag/v0.16.0), and
+[YMXS 0.17.0](https://github.com/odipar/YMXS/releases/tag/v0.17.0), and
 `ym-to-ymxr` reads a dump through the same importer. Both packages write
 the same structure and the same report for a dump. See
 [changed imports](#changed-imports).
@@ -137,7 +137,18 @@ stores L at 16 and G at 22.
 | Report of `ym-to-ymxs` | One line, then counted notes | One line with the counts in it |
 | A dump that does not read | The messages of YMXR | The messages of YMXS (doc/ym.md 3) |
 
-For the structure version YMXS 0.16.0 writes see [claims](claims.md) 3.5.
+For the structure version YMXS 0.17.0 writes see [claims](claims.md) 3.5.
+
+**Which credits does a program show?** After 0.41.1 a tune of YMXS
+0.17.0 has an author and comments, and a program shows them
+([BINARIES.md 4.13](BINARIES.md#4-the-program-stub)).
+
+| Output | Through 0.41.1 | After 0.41.1 |
+|---|---|---|
+| Rows of the details | Composer, writer, length | Author where it differs from the composer, composer, writer, length |
+| Length in the details | `M:SS, R rows at H Hz, ` and `plays once`, `repeats` or `repeats from row Q` | `M:SS at H Hz, ` and `once`, `loops` or `loops to M:SS` |
+| Note of a tune in `ymxs-to-prg` | `-noteTEXT` alone | The tune's comments, unless `-noteTEXT` sets one |
+| COMM of `ymxs-to-sndh` and `ymxs-to-prg` | First tune's composer | First tune's author, or its composer for an empty author |
 
 ## Published
 
