@@ -130,9 +130,9 @@ final class TickedTest {
         for (Multi multi : Text.readAll(Files.readString(TICKED.resolve(name)))) {
             for (org.ymxs.YMXS.Tune tune : multi.tunes()) {
                 Report report = new Report(false);
-                Schema.Made made = Schema.of(Padding.toUnit(tune, YmToYmxr.UNIT, report));
+                Schema.Made made = Schema.of(Padding.toUnit(tune, variant.unit(), report));
                 out.add(Tune.write(made.columns(), made.sources(), made.rate(),
-                        YmToYmxr.UNIT, 1, Tune.CHOOSE, Tune.packers(variant, false, 0),
+                        variant.unit(), 1, Tune.CHOOSE, Tune.packers(variant, false, 0),
                         report, tune.title()).file());
             }
         }
@@ -551,7 +551,7 @@ final class TickedTest {
      *  file (Bound.read). This is tested with each tune of the kit alone,
      *  with those of 50 Hz as a set, and with each set of ym/ticked, whose
      *  subtunes share an image and sources. The core is linked or complete,
-     *  the flags can add claims, and the tables are DTX3 to DTX6. */
+     *  the flags can add claims, and the tables are DTX3 to DTX7. */
     @Test
     void aSubtuneReadsAsItsTuneFile() throws IOException {
         Claims.Fill lazy = new Claims.Fill(true, 50);
@@ -576,7 +576,7 @@ final class TickedTest {
         for (String name : List.of("gaps.json", "copies.json", "deferred-rows.json")) {
             for (Tune.Variant variant : List.of(Tune.DTX3,
                     new Tune.Variant(Dtx.DTX4, 0), new Tune.Variant(Dtx.DTX5, 0),
-                    new Tune.Variant(Dtx.DTX6, 0))) {
+                    new Tune.Variant(Dtx.DTX6, 0), new Tune.Variant(Dtx.DTX7, 0))) {
                 List<byte[]> files = files(name, variant);
                 for (boolean link : List.of(true, false)) {
                     reads(buffered(files, link, lazy), files, link, lazy,

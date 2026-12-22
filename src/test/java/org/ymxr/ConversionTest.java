@@ -2,18 +2,25 @@ package org.ymxr;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.OptionalInt;
 import java.util.stream.Stream;
 import org.dtx.Dtx;
+import org.dtx.Dtx7;
 import org.dtx.Table;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -346,7 +353,7 @@ final class ConversionTest {
                 "a source past the file's end is read against its length");
         byte[] variant = file.clone();
         variant[tableAt + 3] = 1;
-        assertEquals("the table is DTX1, and a tune's table is DTX3 to DTX6 (SPEC.md"
+        assertEquals("the table is DTX1, and a tune's table is DTX3 to DTX7 (SPEC.md"
                         + " 3.3.3)",
                 assertThrows(IllegalArgumentException.class,
                         () -> TuneFile.read(variant)).getMessage(),
@@ -381,13 +388,13 @@ final class ConversionTest {
     }
 
     @Test
-    void theVariantFlagsPackTheTableAsDtx3ToDtx6() throws IOException {
+    void theVariantFlagsPackTheTableAsDtx3ToDtx7() throws IOException {
         // The variant of the table (tools.md 4.9). The default is -dtx3. With
-        // -dtx4, -dtx5 and -dtx6 the tool packs every column that changes as
-        // a MAAT stream, and ignores -copies. -capT sets the cap T in the
-        // payload of DTX4 and DTX5. DTX6 always has a ring of 256 bytes and a
-        // cap of 0, and ignores -m and -cap. Each table must have the same
-        // rows after unpacking (SPEC.md 3.3.3).
+        // -dtx4 to -dtx7 the tool packs every column that changes as a MAAT
+        // stream, and ignores -copies. -capT sets the cap T in the payload of
+        // DTX4 and DTX5. DTX6 always has a ring of 256 bytes and a cap of 0,
+        // and ignores -m and -cap. DTX7 has a ring that DTX chooses. Each
+        // table must have the same rows after unpacking (SPEC.md 3.3.3).
         byte[] dump = Files.readAllBytes(Path.of("ym/test/DBA 5.ym"));
         byte[] plain = YmToYmxr.convert(dump, List.of(), new Report()).written().file();
         byte[] dtx3 = YmToYmxr.convert(dump, List.of("-dtx4", "-dtx3"), new Report())
@@ -433,6 +440,17 @@ final class ConversionTest {
             assertArrayEquals(dtx6, YmToYmxr.convert(dump, List.of("-dtx6", flag),
                     new Report()).written().file(), flag + " is ignored under -dtx6");
         }
+        // the other tables are padded to unit 2, so this one is packed at it
+        TuneFile seven = TuneFile.read(YmToYmxr.convert(dump, List.of("-dtx7", "-k2"),
+                new Report()).written().file());
+        assertEquals(Dtx.DTX7, seven.packed()[3]);
+        Tune.Payload slots = Tune.payload(seven.packed());
+        assertEquals(0, slots.cap(), "DTX7 has no cap");
+        assertTrue(slots.depth() >= 0 && slots.depth() <= org.dtx.Dtx4.DEPTH,
+                () -> "D is " + slots.depth() + ", not 0 to " + org.dtx.Dtx4.DEPTH);
+        assertTrue(slots.ring() % Tune.REFILL == 0 && slots.ring() >= 2 * Tune.REFILL
+                && slots.ring() <= Dtx7.STRIDE,
+                () -> "the ring is " + slots.ring() + ", not a multiple of 32 from 64 to 256");
         for (int c = 0; c < three.table().columns(); c++) {
             assertArrayEquals(three.table().column(c), four.table().column(c),
                     "column " + c + " under DTX4");
@@ -440,6 +458,147 @@ final class ConversionTest {
                     "column " + c + " under DTX5");
             assertArrayEquals(three.table().column(c), six.table().column(c),
                     "column " + c + " under DTX6");
+            assertArrayEquals(three.table().column(c), seven.table().column(c),
+                    "column " + c + " under DTX7");
+        }
+    }
+
+    @Test
+    void dtx7HasTwoUnitsAndSevenRings() throws IOException {
+        // DTX7 packs at unit 1, the default, and at 2, and through the
+        // multiple of 32 bytes from 64 to 256 that is closest to -mN
+        // (tools.md 4.9). When a set packs a file of unit 4 again in DTX7, it
+        // uses unit 2.
+        Tune.Variant dtx7 = new Tune.Variant(Dtx.DTX7, 0);
+        assertEquals(1, dtx7.unit());
+        assertEquals(YmToYmxr.UNIT, Tune.DTX3.unit());
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        for (int[] ring : new int[][] {{1, 64}, {79, 64}, {80, 96}, {200, 192}, {256, 256},
+                {4096, 256}, {Integer.MAX_VALUE, 256}}) {
+            for (int unit = 1; unit <= 2; unit++) {
+                String at = "-k" + unit + " -m" + ring[0];
+                Report report = new Report();
+                Tune.Payload payload = Tune.payload(YmToYmxr.convert(dump, List.of("-dtx7",
+                        "-k" + unit, "-m" + ring[0]), report).written().table());
+                assertEquals(unit, payload.unit(), at);
+                assertEquals(ring[1], payload.ring(), at);
+                assertEquals(ring[0] != ring[1], report.notes().contains("the ring is "
+                        + ring[1] + " bytes: DTX7 has the multiples of 32 from 64 to 256"),
+                        at + ": " + report.notes());
+            }
+        }
+        byte[] four = YmToYmxr.convert(dump, List.of("-k4"), new Report()).written().file();
+        assertEquals(4, Tune.payload(TuneFile.read(four).packed()).unit());
+        Report report = new Report();
+        Tune.Written two = SetRings.ofFiles(List.of(four), Tune.packers(dtx7, false, 0),
+                Tune.CHOOSE, report).get(0);
+        assertEquals(2, Tune.payload(two.table()).unit(), "a set packs a table of unit 4 at 2");
+        assertEquals(List.of("packed at unit 2: the unit of DTX7 is 1 or 2"), report.notes());
+    }
+
+    @Test
+    void aUnitThatTheVariantDoesNotHaveIsAnError() throws IOException {
+        // The unit is an error before rows are added for it. DTX7 does not
+        // have a unit of 4 (tools.md 4.9).
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        for (String unit : List.of("0", "3", "8")) {
+            assertEquals("the unit is 1, 2 or 4, not " + unit,
+                    assertThrows(IllegalArgumentException.class, () -> YmToYmxr.convert(dump,
+                            List.of("-k" + unit), new Report())).getMessage());
+        }
+        for (String unit : List.of("0", "3", "4")) {
+            assertEquals("the unit of DTX7 is 1 or 2, not " + unit,
+                    assertThrows(IllegalArgumentException.class, () -> YmToYmxr.convert(dump,
+                            List.of("-k" + unit, "-dtx7"), new Report())).getMessage());
+        }
+    }
+
+    @Test
+    void theReportListsTheFlagsThatDtx7Ignores() throws IOException {
+        // DTX7 packs at unit 1 by default, and the report has a line for each
+        // flag that it ignores (tools.md 4.9).
+        byte[] dump = Files.readAllBytes(Path.of("ym/test/Digidrum preempt, built.ym"));
+        ByteArrayOutputStream plain = new ByteArrayOutputStream();
+        byte[] file = YmToYmxr.convert(dump, List.of("-dtx7"), report(plain)).written().file();
+        assertEquals(1, Tune.payload(TuneFile.read(file).packed()).unit());
+        String said = plain.toString(StandardCharsets.UTF_8);
+        assertTrue(said.contains("-k, the unit           1, the default"), said);
+        assertTrue(said.contains(" live columns, as DTX7"), said);
+        assertFalse(said.contains("-period"), said);
+        ByteArrayOutputStream ignored = new ByteArrayOutputStream();
+        assertArrayEquals(file, YmToYmxr.convert(dump, List.of("-dtx7", "-copies", "-cap9",
+                "-period2"), report(ignored)).written().file(), "the same file without them");
+        String all = ignored.toString(StandardCharsets.UTF_8);
+        for (String line : List.of(
+                "-period                ignored: a DTX7 table does not have a period multiple",
+                "-cap                   ignored: the cap is DTX4's and DTX5's, and the table is"
+                        + " DTX7",
+                "-copies                ignored: DTX7 packs a live column with MAAT")) {
+            assertTrue(all.contains(line), () -> "no line \"" + line + "\" in:\n" + all);
+        }
+    }
+
+    /** A report that prints to {@code out}. */
+    private static Report report(ByteArrayOutputStream out) {
+        return new Report(true, new PrintStream(out, true, StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void aDtx7TableOfATuneHasOneRefillAndASlotForEachColumn() throws IOException {
+        // A DTX7 table of a tune has refills of 32 bytes and a slot for each
+        // live column, and the size of a column in the report is that of its
+        // stream (SPEC.md 3.3.3).
+        byte[] table = YmToYmxr.convert(Files.readAllBytes(Path.of("ym/test/Digidrum"
+                + " preempt, built.ym")), List.of("-dtx7"), new Report()).written().table();
+        Tune.Payload payload = Tune.payload(table);
+        Dtx7.Payload dtx7 = Dtx7.payload(table);
+        assertEquals(Tune.REFILL, dtx7.rows().refill());
+        assertEquals(dtx7.slots().length, payload.live(), "a slot for each live column");
+        assertEquals(dtx7.rows().bytes().length - dtx7.rows().starts()[0],
+                Arrays.stream(payload.bytes()).filter(bytes -> bytes >= 0).sum(),
+                "the streams of the columns are all bytes from the first one on");
+        for (Map.Entry<String, byte[]> one : unplayable().entrySet()) {
+            assertEquals(one.getKey(), assertThrows(IllegalArgumentException.class,
+                    () -> TuneFile.read(one.getValue())).getMessage());
+        }
+    }
+
+    /** Tune files with a DTX7 table that a tune cannot have, by the message of
+     *  the reader: one with refills of 16 bytes, and one with R0 and R1 in a
+     *  group (SPEC.md 3.3.3). ParityTest reads them in both trees. */
+    static Map<String, byte[]> unplayable() throws IOException {
+        byte[] file = YmToYmxr.convert(Files.readAllBytes(Path.of("ym/test/Digidrum"
+                + " preempt, built.ym")), List.of("-dtx7"), new Report()).written().file();
+        Table table = TuneFile.read(file).table();
+        Dtx7.Options options = Dtx7.Options.DEFAULT;
+        Map<String, byte[]> out = new LinkedHashMap<>();
+        out.put("the table has refills of 16 bytes, and a tune's DTX7 table has refills of 32"
+                + " (SPEC.md 3.3.3)", Tune.withTable(file, Dtx7.write(table,
+                options.at(1, Tune.CHOOSE, 16))));
+        out.put("the table has columns in groups, and in a tune's DTX7 table each live column"
+                + " has a slot (SPEC.md 3.3.3)", Tune.withTable(file, Dtx7.write(table,
+                options.at(1, Tune.CHOOSE, Tune.REFILL)
+                        .withGroups(List.of(new int[] {0, 1})))));
+        return out;
+    }
+
+    @Test
+    void aSetOf30And34ColumnsInDtx7SharesOneImage() {
+        // The period of a DTX7 table is the rows of a refill, so tables of 30
+        // and 34 columns share an image (SPEC.md 3.3.3).
+        for (int unit = 1; unit <= 2; unit++) {
+            List<byte[]> files = new ArrayList<>();
+            for (byte[] file : List.of(BuiltTunes.deferred().file(),
+                    BuiltTunes.mapped().file())) {
+                files.add(Tune.withTable(file, Dtx7.write(TuneFile.read(file).table(),
+                        Dtx7.Options.DEFAULT.at(unit, Tune.CHOOSE, Tune.REFILL))));
+            }
+            Bound.Set set = Bound.of(files);
+            assertEquals(List.of("DTX7 at unit " + unit + ", values of 1"), set.shapes());
+            assertArrayEquals(new int[] {0, 0}, set.image());
+            Bound.Set one = Front.oneReader(set, files);
+            assertEquals(1, one.images().size());
+            assertArrayEquals(new int[] {32, 32}, one.periods());
         }
     }
 
@@ -497,8 +656,8 @@ final class ConversionTest {
     }
 
     @Test
-    void aVariantFlagOtherThanTheFourIsAWrongCall() {
-        for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx7", "-dtx6x", "-cap",
+    void aVariantFlagOtherThanTheFiveIsAWrongCall() {
+        for (String flag : List.of("-dtx2", "-dtx3x", "-dtx440", "-dtx8", "-dtx7x", "-cap",
                 "-capx", "-cap65536", "-cap-1")) {
             assertThrows(IllegalArgumentException.class,
                     () -> Ymxs.Packing.variant(List.of("-dtx4", flag)), flag);
@@ -518,6 +677,9 @@ final class ConversionTest {
                 Ymxs.Packing.variant(List.of("-dtx5", "-cap9", "-dtx6")));
         assertEquals(new Tune.Variant(Dtx.DTX5, 9),
                 Ymxs.Packing.variant(List.of("-dtx6", "-cap9", "-dtx5")));
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0), Ymxs.Packing.variant(List.of("-dtx7")));
+        assertEquals(new Tune.Variant(Dtx.DTX7, 0),
+                Ymxs.Packing.variant(List.of("-dtx7", "-cap9")));
     }
 
     @Test

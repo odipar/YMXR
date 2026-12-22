@@ -42,7 +42,7 @@ final class FrontTest {
     }
 
     private static String number(long value) {
-        return String.format("%,d", value);
+        return String.format(java.util.Locale.ROOT, "%,d", value);
     }
 
     @Test
@@ -100,7 +100,8 @@ final class FrontTest {
                 number(without.length)), apartRow);
         long saved = without.length - sndh.length;
         assertTrue(doc.contains("The file shrank by\n" + number(saved) + " bytes, "
-                        + String.format("%.1f%%", 100.0 * saved / without.length) + "."),
+                        + String.format(java.util.Locale.ROOT, "%.1f%%",
+                        100.0 * saved / without.length) + "."),
                 "the change of the file");
     }
 
