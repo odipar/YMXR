@@ -659,15 +659,42 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 .endm
 
 ; SQUARE: a tick for a square, a source of two rows that repeats from row 0.
-; The handler has the value of a row as its immediate, and switches to the
-; other one by an exclusive or with the difference of the two. It does not
-; have to step a place, test a marker or read a row. The place that SPEC.md
-; 1.9 defines is the row that the immediate now has. Bit 7 tells which one,
-; because the last row of a source has the marker (3.2). The interrupt level
-; is lowered after that switch, and after the add to the pass count if there
-; is one, as in the general handler after the step. For any other source one
-; of the handlers above is used.
+; The handler has the value of a row as its immediate. It does not have to
+; step a place, test a marker or read a row. For any other source one of the
+; handlers above is used.
+;
+; With SQ_TWO there are two handlers, one for each row (SQROW). Each writes
+; its row, and then aims the vector at the other one. The place that SPEC.md
+; 1.9 defines is the row of the handler that the vector names.
+;
+; Otherwise there is one handler. It switches to the other row by an exclusive
+; or with the difference of the two, and the place is the row that the
+; immediate now has.
+;
+; In both forms bit 7 of the immediate tells which row it is, because the last
+; row of a source has the marker (3.2). The interrupt level is lowered after
+; the switch to the other row, and after the add to the pass count if there is
+; one, as in the general handler after the step.
+                .macro  SQROW   name,eoi,eoir,colour
+\name:
+                MARK    \colour
+\{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
+                                                ; +4: the row
+\{name}_aim:    move.w  #$1234,$1234.w          ; the vector (init.S, .sqrow)
+                DROP    \{name}_sr
+                UNMARK  \colour
+                .if     YMXR_AEOI=0
+                move.b  #\eoi,\eoir.w
+                .endif
+                RETURN  \{name}_x1
+                ds.b    2                       ; room for a move.l above
+                .endm
+
                 .macro  SQUARE  name,eoi,eoir,colour,inst
+                .if     SQ_TWO
+                SQROW   \name,\eoi,\eoir,\colour
+                SQROW   \{name}_other,\eoi,\eoir,\colour
+                .else
 \name:
                 MARK    \colour
 \{name}_sel:    move.l  #$08000F00,YM_SELECT.w  ; +2: the target register,
@@ -698,6 +725,7 @@ TPAD_RAM        equ     $0008                   ; the bus error vector
                 bne.w   \inst
 \{name}_htog:   eori.b  #$0F,($12345678).l      ; +3 and +4, as the eori above
                 bra.s   \{name}_after
+                .endif
                 .endif
                 .endm
 

@@ -1272,13 +1272,19 @@ TICKC_X3        equ     ymxr_cnt0_x3-ymxr_cnt0
                 .endif
 
 ; The same offsets for the handler of a square: the register that it selects,
-; the row that it is at, the difference between the two rows, and the address
-; of the current row, which init writes once.
+; and its row. With SQ_TWO, also the write of the vector, and the second of the
+; two handlers. Otherwise the difference between the two rows, the address of
+; the current row, which init writes once, and the end.
 SQ_SEL          equ     ymxr_sq0_sel-ymxr_sq0+2
 SQ_VAL          equ     ymxr_sq0_sel-ymxr_sq0+4
+                .if     SQ_TWO
+SQ_AIM          equ     ymxr_sq0_aim-ymxr_sq0
+SQ_OTHER        equ     ymxr_sq0_other-ymxr_sq0
+                .else
 SQ_MASK         equ     ymxr_sq0_tog-ymxr_sq0+3
 SQ_PTR          equ     ymxr_sq0_tog-ymxr_sq0+4
-SQ_SR           equ     ymxr_sq0_sr-ymxr_sq0          ; the end
+SQ_SR           equ     ymxr_sq0_sr-ymxr_sq0
+                .endif
 SQ_SIZE         equ     ymxr_e_square0_1-ymxr_sq0
                 .if     YMXR_BUFFERED&YMXR_DEFER
 SQ_PASSA        equ     ymxr_sq0_pass-ymxr_sq0+2      ; the pass count's

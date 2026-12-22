@@ -9,12 +9,13 @@ YMXR_PERF       equ     0
                 .endif
 ; Two switches for how a tick ends. By default, a tick lowers the interrupt
 ; level after its writes, so that a faster timer can interrupt a slower one.
-; It also clears its in-service bit, because TOS runs the MFP in software
-; end-of-interrupt mode.
+; Only the ticks of the effect with the highest priority in the tune do not
+; (init.S, ymxr_tail). A tick also clears its in-service bit, because TOS runs
+; the MFP in software end-of-interrupt mode.
 ;
 ; With YMXR_NEST=0 and YMXR_AEOI=1 (rmac -dYMXR_NEST=0 -dYMXR_AEOI=1) a tick
-; does neither. This saves 32 cycles in a tick that writes a row, and 16 in
-; one that ends a source. The host must then accept two things: no MFP
+; does neither. This saves 16 cycles in every tick, and 16 more in one that
+; lowers the level. The host must then accept two things: no MFP
 ; interrupt can interrupt another one, and the player sets the vector register
 ; of the MFP, which it restores at stop.
 ;
@@ -137,4 +138,13 @@ CELL_STRIDE     equ     6+CELL_SIZE
                 .if     ^^defined YMXR_BUFFERED
                 .else
 YMXR_BUFFERED   equ     0
+                .endif
+; Whether a square has two handlers, one for each of its rows, or one that
+; switches between them (ticks.S, SQUARE). Two handlers save 8 cycles a tick.
+; The lookup, the deferred starts and the buffered player use the form with
+; one, where they read and write the current row.
+                .if     YMXR_MAP|YMXR_DEFER|YMXR_BUFFERED
+SQ_TWO          equ     0
+                .else
+SQ_TWO          equ     1
                 .endif

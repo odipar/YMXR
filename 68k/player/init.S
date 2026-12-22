@@ -465,9 +465,12 @@ YMXR_init:
                 ENDPIECE one_1
                 .endif
 
-; The handler of a square has its current row in the instruction that switches
-; between the two. The hook has a copy of that instruction (4.8). Both get the
-; address of the row.
+; With SQ_TWO, each of the two handlers of a square aims the vector at the
+; other one (ticks.S, SQUARE).
+;
+; Otherwise the handler of a square has its current row in the instruction that
+; switches between the two. The hook has a copy of that instruction (4.8). Both
+; get the address of the row.
                 PIECE   square_1
                 lea     ymxr_sq0(pc),a5
                 adda.w  d6,a5
@@ -475,6 +478,13 @@ YMXR_init:
                 moveq   #3,d2
 .sq:            lsr.b   #1,d4
                 bcc.s   .nosq
+                .if     SQ_TWO
+                lea     SQ_OTHER(a5),a4
+                bsr.s   .sqrow
+                exg     a4,a5
+                bsr.s   .sqrow
+                exg     a4,a5
+                .else
                 lea     SQ_VAL(a5),a3
                 move.l  a3,SQ_PTR(a5)
                 .if     YMXR_DEFER
@@ -497,8 +507,39 @@ YMXR_init:
                 bsr     ymxr_tail3
                 dc.w    SQ_SR
                 .endif
+                .endif
                 lea     SQ_SIZE(a5),a5
 .nosq:          dbra    d2,.sq
+                .if     SQ_TWO
+                bra.s   .sqdone
+; Writes the rest of the handler at a5, one of the two of effect 3 - d2: the
+; write that aims the vector at the other one, a4, and the end (ymxr_tailto).
+; A write of the low word is enough if both are in one block of 64 KB. If not,
+; the whole address is written.
+.sqrow:         lea     SQ_AIM(a5),a0
+                move.l  a4,d0
+                move.l  a5,d1
+                eor.l   d0,d1
+                swap    d1
+                tst.w   d1
+                bne.s   .sqfar
+                move.w  #$31FC,(a0)+            ; move.w #low word,vector+2.w
+                move.w  a4,(a0)+
+                moveq   #2,d1
+                bra.s   .sqvec
+.sqfar:         move.w  #$21FC,(a0)+            ; move.l #address,vector.w
+                move.l  a4,(a0)+
+                moveq   #0,d1
+.sqvec:         moveq   #3,d0
+                sub.w   d2,d0
+                lsl.w   #3,d0
+                lea     ymxr_timers(pc),a3
+                add.w   (a3,d0.w),d1            ; the address of the vector
+                move.w  d1,(a0)+
+                lsr.w   #3,d0
+                bra.w   ymxr_tailto
+.sqdone:
+                .endif
                 ENDPIECE square_1
 
 ; The handlers for several columns. The places are in the handler, so init
@@ -1392,7 +1433,7 @@ ymxr_link:
 ; the effect is d3. d0 returns twice the effect, and a0 and a3 are clobbered.
 ;
 ; ymxr_tail3 does the same for effect 3 - d2, for a loop that counts d2 down
-; from 3.
+; from 3. ymxr_tailto writes the end of effect d0 at a0.
 ymxr_tail3:     moveq   #3,d0
                 sub.w   d2,d0
                 .if     YMXR_MAP
@@ -1404,6 +1445,9 @@ ymxr_tailat:
                 movea.l a5,a0
                 adda.w  (a3)+,a0
                 move.l  a3,-(sp)
+                .endif
+                .if     YMXR_NEST|YMXR_CALLBACKS|SQ_TWO
+ymxr_tailto:
                 .if     YMXR_NEST
                 cmp.w   d3,d0
                 beq.s   .first
