@@ -55,6 +55,20 @@ The MC68901 registers are as follows.
 | C | $114 | TCDCR $FFFA1D, bits 7 to 4 | $FFFA23 | IERB $FFFA09, IPRB $FFFA0D, ISRB $FFFA11, IMRB $FFFA15 | 5 |
 | D | $110 | TCDCR $FFFA1D, bits 3 to 0 | $FFFA25 | IERB, IPRB, ISRB, IMRB | 4 |
 
+<a id="the-parts-in-memory"></a>
+
+## The parts in memory
+
+[![At each frame the player writes a row of the tune from the workspace to the chips, and at each timer tick a handler writes a row of an uncompressed source to the YM2149](memory.svg)](memory.svg)
+
+The figure is the program of one tune (4.4). The other outputs have the
+same parts in another order, and add those with a thick border.
+
+[![A set adds a front and a room, buffered playback a ring of frames, and a game has one player for tunes it loads](memory-outputs.svg)](memory-outputs.svg)
+
+A tune that maps values also has a page area after the player and a
+transformation block after the packed table (3.1).
+
 ---
 
 ## 0. The multi file
