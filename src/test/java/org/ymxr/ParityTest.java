@@ -27,29 +27,26 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 /**
- * The two trees against each other, byte for byte.
+ * Compares the Java and the Go tools with each other, byte for byte. With the
+ * same input, both must write the same file in every step: the tune file, the
+ * bound tune, the SNDH file and the program.
  *
- * <p>One input has one output. Java and Go read the same dumps, write the
- * same tune files, bind them the same way and put the same bytes behind
- * the core and the stub, so a caller who runs either has the same file at
- * every step.
+ * <p>The tests run the tools as a user does, with standard input and standard
+ * output. They compare the output and the exit code, and also the report. A
+ * report can have lines of progress, whose number depends on the time, so
+ * these are removed first.
  *
- * <p>The tools are run as a caller runs them: the input on standard input,
- * the output on standard output. Standard output and the exit are
- * compared. A report is prose, and the progress lines a long run prints
- * are spaced by the clock, so a report is compared with those lines
- * dropped.
- *
- * <p>Skipped where Go is not installed, or where the Java tools have not
- * been built; the case of the YMXS kit where the YMXS checkout is absent.
+ * <p>The tests are skipped if Go is not installed or if the Java tools are
+ * not built. The test with the conformance kit of YMXS is skipped without a
+ * checkout of YMXS.
  */
 final class ParityTest {
 
-    /** The folder of every file the tests here write, which JUnit removes
-     *  after the last of them. */
+    /** The directory for all files of these tests, which JUnit removes after
+     *  the last one. */
     private static Path scratch;
 
-    /** Where the Go tools are built, once for every test here. */
+    /** Where the Go tools are, which are built once for all tests. */
     private static @Nullable Path built;
 
     @BeforeAll
@@ -77,11 +74,11 @@ final class ParityTest {
         }
     }
 
-    /** What one run came to. */
+    /** The result of a run: the exit code, the output and the report. */
     private record Ran(int exit, byte[] out, String said) {
     }
 
-    /** {@code tool} run on {@code in}, out of the tree {@code where} names. */
+    /** Runs a tool of the tree in `where` with `in` as its input. */
     private static Ran ran(Path where, String tool, byte[] in, String... flags)
             throws IOException, InterruptedException {
         Path input = Files.createTempFile(scratch, "in", ".bin");
@@ -94,25 +91,27 @@ final class ParityTest {
         return new Ran(ran.waitFor(), out, said);
     }
 
-    /** A progress line, which the clock spaces: the two labels a tool
-     *  reports progress under, the count, and the percentage. Matched by
-     *  the whole line, so a report's line is never read as one. */
+    /** A line of progress: one of the two labels, the count and the
+     *  percentage. The pattern matches the whole line, so that it does not
+     *  match a line of the report. */
     private static final Pattern PROGRESS = Pattern.compile(
             "^ {2}(packing the columns|read) \\d+ of \\d+ \\(\\d+%\\)$");
 
-    /** A report with the lines the clock spaces dropped, which two trees
-     *  reach at different rows. */
+    /** The report without the lines of progress, whose number depends on the
+     *  time. */
     private static String steady(String said) {
         return said.lines().filter(one -> !PROGRESS.matcher(one).matches())
                 .reduce("", (a, b) -> a + b + "\n");
     }
 
-    /** The same call in both trees, which must come to the same bytes. */
+    /** Makes the same call in both trees, which must have the same result,
+     *  and returns the output. */
     private static byte[] both(String tool, byte[] in, String... flags) throws Exception {
         return same(tool, in, flags).out();
     }
 
-    /** The same call in both trees, and the run of the Java tree. */
+    /** Makes the same call in both trees, which must have the same result,
+     *  and returns the run of the Java tool. */
     private static Ran same(String tool, byte[] in, String... flags) throws Exception {
         Ran java = ran(Path.of("bin"), tool, in, flags);
         Ran go = ran(built(), tool, in, flags);
@@ -149,10 +148,10 @@ final class ParityTest {
         }
     }
 
-    /** Every dump packed as DTX4 in both trees, the one call and the two
-     *  stages one file; one with its report, a cap, -copies ignored and
-     *  -cap ignored under -dtx3; and the variant's wrong calls (tools.md
-     *  3.2, 4.9). */
+    /** DTX4: every dump, in one step with ym-to-ymxr and in two steps, which
+     *  must be the same file. One dump with its report, one with a cap, one
+     *  with -copies, which is ignored, and one with -cap for DTX3, which is
+     *  ignored too. Also the errors in the flags (tools.md 3.2, 4.9). */
     @Test
     void aDtx4TableIsTheSameInBothTrees() throws Exception {
         for (Path dump : dumps()) {
@@ -170,10 +169,10 @@ final class ParityTest {
         }
     }
 
-    /** Every dump packed as DTX5 in both trees, the one call and the two
-     *  stages one file; one with its report, a cap and -copies ignored,
-     *  and its SNDH file; and the variant's wrong calls (tools.md 3.2,
-     *  4.9). */
+    /** DTX5: every dump, in one step with ym-to-ymxr and in two steps, which
+     *  must be the same file. One dump with its report, one with a cap, one
+     *  with -copies, which is ignored, and its SNDH file. Also the errors in
+     *  the flags (tools.md 3.2, 4.9). */
     @Test
     void aDtx5TableIsTheSameInBothTrees() throws Exception {
         for (Path dump : dumps()) {
@@ -192,11 +191,12 @@ final class ParityTest {
         }
     }
 
-    /** Every dump packed as DTX6 in both trees, the one call and the two
-     *  stages one file; one with its report, a ring, a cap and -copies
-     *  ignored, and its SNDH file; a tune of 34 columns, which has a period
-     *  of 128 at a multiple of 2 and none at 4; and the variant's wrong
-     *  calls (tools.md 3.2, 4.9, 4.10). */
+    /** DTX6: every dump, in one step with ym-to-ymxr and in two steps, which
+     *  must be the same file. One dump with its report, and with a ring, a
+     *  cap and -copies, which are ignored, and its SNDH file. Then a tune of
+     *  34 columns, whose period is 128 with a multiple of 2, and which cannot
+     *  have a multiple of 4. Also the errors in the flags (tools.md 3.2, 4.9,
+     *  4.10). */
     @Test
     void aDtx6TableIsTheSameInBothTrees() throws Exception {
         for (Path dump : dumps()) {
@@ -222,9 +222,9 @@ final class ParityTest {
         }
     }
 
-    /** A dump packed at each period multiple in both trees, with its
-     *  report, under each variant; the one call and the two stages one
-     *  file; and the multiple's wrong calls (tools.md 3.2, 4.10). */
+    /** A dump with each multiple of the period in each variant, with its
+     *  report, in one step and in two steps. Also the errors in the flag
+     *  (tools.md 3.2, 4.10). */
     @Test
     void aPeriodMultipleIsTheSameInBothTrees() throws Exception {
         byte[] dump = Files.readAllBytes(Path.of("ym/test/Turrican - world 4-3.ym"));
@@ -246,9 +246,10 @@ final class ParityTest {
         }
     }
 
-    /** The starts outside rule 3(a) that the writer sets the place's reset
-     *  on (SPEC.md 6), the one only the wrap makes a breach among them: one
-     *  file and one report, the check's warnings in it. */
+    /** Starts that rule 3(a) does not allow, for which the writer adds the
+     *  reset of the place (SPEC.md 6). One of them only breaks the rule when
+     *  the tune returns to its repeat row. The file and the report must be
+     *  the same, with the warnings of the check. */
     @Test
     void aStartOutsideRule3aConvertsTheSameInBothTrees() throws Exception {
         byte[] structure = org.ymxs.Text.write(Version12.multi(YmxsTest.outsideRule3a()))
@@ -256,8 +257,8 @@ final class ParityTest {
         assertTrue(both("ymxs-to-ymxr", structure).length > 0, "the structure converts");
     }
 
-    /** A deferred start (SPEC.md 4.8): one tune file in both trees, and one
-     *  record of it, bit 3 of the control column as `deferred`. */
+    /** A deferred start (SPEC.md 4.8): the tune file and its record, which
+     *  has bit 3 of the control column as `deferred`. */
     @Test
     void aDeferredStartConvertsTheSameInBothTrees() throws Exception {
         byte[] structure = org.ymxs.Text.write(Version12.multi(YmxsTest.deferred()))
@@ -265,7 +266,7 @@ final class ParityTest {
         byte[] tune = both("ymxs-to-ymxr", structure, "-silent");
         String record = new String(both("ymxr-trace", tune), StandardCharsets.UTF_8);
         assertTrue(record.contains("\"deferred\":true"), record);
-        // the core with the deferred start in, and the report that names it
+        // the core with deferred starts, and the report with its name
         byte[] sndh = both("ymxr-sndh", tune, "-tDeferred");
         assertEquals(Sndh.CORE_PCREL | Sndh.CORE_DEFER, Tune.getWord(sndh,
                 Sndh.even(Tune.getWord(sndh, 2) + 2) + Sndh.CORE_FLAGS_AT));
@@ -273,8 +274,8 @@ final class ParityTest {
         both("ymxr-prg", sndh, "-silent");
     }
 
-    /** Sources of two and of three values a row: one tune file, SNDH file
-     *  and program in both trees. */
+    /** Sources with two and with three values in a row: the tune file, the
+     *  SNDH file and the program. */
     @Test
     void aSourceOfSeveralValuesARowConvertsTheSameInBothTrees() throws Exception {
         byte[] structure = org.ymxs.Text.write(Version12.multi(YmxsTest.several()))
@@ -286,16 +287,17 @@ final class ParityTest {
         both("ymxs-to-prg", structure, "-silent");
     }
 
-    /** {@code tune} as JSON, the input of the tools that read a structure. */
+    /** The tune as JSON, which is the input of the tools that read a
+     *  structure. */
     private static byte[] json(Version12.Tune tune) {
         return org.ymxs.Text.write(Version12.multi(tune)).getBytes(StandardCharsets.UTF_8);
     }
 
     /**
-     * Java/Go parity for mapping conversion: fades, identity
-     * restoration, padding, counted byte keys and identity-only
-     * effects. Compare file, record, check and report; lookup use
-     * requires version 10, otherwise version 9.
+     * Mappings: fades, the return to the identity, padding, counted sources
+     * with keys of a whole byte, and effects that only use the identity. It
+     * compares the file, the record, the check and the report. A tune with
+     * lookups must have version 10, and the others version 9.
      */
     @Test
     void aMappedTuneConvertsTheSameInBothTrees() throws Exception {
@@ -315,17 +317,17 @@ final class ParityTest {
         }
         byte[] sampled = both("ymxs-to-ymxr", json(YmxsTest.sampled()), "-silent");
         assertTrue(TuneFile.read(sampled).counted().get(0), "the sample is counted");
-        // The identity-only effect has a constant 0 mapping column in
-        // both encoders.
+        // An effect that only uses the identity has a mapping column with the
+        // value 0 in all rows.
         byte[] beside = both("ymxs-to-ymxr", json(YmxsTest.identityBeside()), "-silent");
         byte[] column = TuneFile.read(beside).table().column(Columns.MAPPING + 1);
         assertArrayEquals(new byte[column.length], column, "effect 1's mapping column");
     }
 
     /**
-     * Both encoders reproduce the mapped conformance file and reference
-     * record byte for byte. SNDH conversion selects deferred-start and
-     * lookup support (BINARIES.md 2.1).
+     * The mapped tune of the conformance kit: both must write the file and
+     * the record of the kit, byte for byte. The SNDH file must have a core
+     * with deferred starts and lookups (BINARIES.md 2.1).
      */
     @Test
     void theKitsMappedTuneConvertsAndReadsTheSameInBothTrees() throws Exception {
@@ -345,12 +347,12 @@ final class ParityTest {
     }
 
     /**
-     * The list of the pages a tune maps through, after the bound tune's
-     * transformation block (BINARIES.md 1.1, SPEC.md 3.4.4): the kit's
-     * mapped tune, the fade and a mapped tune with deferred starts bound
-     * the same in both trees, the kit's eleven pages six of them on effect
-     * 0, and its SNDH file with the page area after the core, the field
-     * at 36 its offset and the subtune table past it (3.1).
+     * The list of pages after the transformation block of a bound tune
+     * (BINARIES.md 1.1, SPEC.md 3.4.4), for the mapped tune of the kit, the
+     * fade, and a mapped tune with deferred starts. The tune of the kit has
+     * eleven pages, of which six are for effect 0. Its SNDH file has the page
+     * area after the core: the field at 36 has its offset, and the subtune
+     * table comes after it (3.1).
      */
     @Test
     void theListOfPagesAndTheAreaAreTheSameInBothTrees() throws Exception {
@@ -376,29 +378,31 @@ final class ParityTest {
         int area = Sndh.area(carried, Bound.of(List.of(kit)));
         assertEquals(Sndh.even(length), Tune.getLong(sndh, core + Sndh.CORE_PAGES_AT),
                 "the page area right after the core");
-        // a table of 11 bytes, the transformations, for each of the 4
-        // pairs of an effect and a form, and 256 bytes a page
+        // the transformations have 11 bytes, for each of the 4 pairs of an
+        // effect and a form, and a page has 256 bytes
         assertEquals(4 * 11 + 256 * pages + Sndh.PAGE_SPAN, area, "the kit's page area");
         assertEquals(Sndh.even(Sndh.even(length) + area),
                 Tune.getLong(sndh, core + Sndh.CORE_TABLE_AT), "the subtune table past it");
     }
 
     /**
-     * A rate at the repeat row that the last row leaves otherwise (SPEC.md
-     * rule 4(e)): the retune at the repeat row at count 100 with the last
-     * row at 90, then the same with the select, a timer the last row stops,
-     * a start pending across the wrap, a deferred start on the last row,
-     * and rates that agree across it. One tune file and one record in both
-     * trees; in the record of the first, the frame that reads the repeat
-     * row a second time records count 100.
+     * A timer whose rate at the repeat row differs from that after the last
+     * row (SPEC.md rule 4(e)). The cases are: a count of 100 at the repeat
+     * row and 90 in the last row, the same with the select, a timer that the
+     * last row stops, a deferred start that is still waiting when the tune
+     * repeats, a deferred start in the last row, and a tune in which the
+     * rates are equal. The tune file and the record must be the same. In the
+     * record of the first case, the frame that reads the repeat row for the
+     * second time must have count 100.
      */
     @Test
     void aRateAtTheRepeatRowConvertsTheSameInBothTrees() throws Exception {
         byte[] tune = both("ymxs-to-ymxr", json(YmxsTest.repeatCount()), "-silent");
         String[] record = new String(both("ymxr-trace", tune), StandardCharsets.US_ASCII)
                 .split("\n");
-        // padded to unit 2: an unset row before row 1, so the repeat row
-        // is row 2 of four, read again at frame 4, line 5 of the record
+        // Unit 2 adds an empty row before row 1, so that the repeat row is
+        // row 2 of four. It is read again in frame 4, which is line 5 of the
+        // record.
         assertEquals(7, record.length, String.join("\n", record));
         assertTrue(record[5].contains("\"select\":1,\"count\":100,"), record[5]);
         for (Version12.Tune one : List.of(YmxsTest.repeatSelect(),
@@ -409,10 +413,10 @@ final class ParityTest {
     }
 
     /**
-     * Compare Java/Go output for the fade through binding, layout,
-     * multi, SNDH and PRG tools, including reports. A mixed fade/dump
-     * set has separate thirty- and thirty-four-column images and
-     * requires lookup support (BINARIES.md 1.4, 2.1).
+     * The fade through the tools for binding, layout, multi files, SNDH files
+     * and programs, with their reports. A set of the fade and a dump needs
+     * two images, for thirty and for thirty-four columns, and a core with
+     * lookups (BINARIES.md 1.4, 2.1).
      */
     @Test
     void theFadeBindsTheSameInBothTrees() throws Exception {
@@ -461,10 +465,10 @@ final class ParityTest {
     }
 
     /**
-     * Both tools measure source reach from descriptor field 26. The
-     * shorter mapped source fits program-counter reads; the longer
-     * requires absolute reads, and explicit -pcrel reports the same
-     * error (BINARIES.md 2.1).
+     * How far the ticks can read, counted from field 26 of the descriptor
+     * (BINARIES.md 2.1). The shorter source can be read through the program
+     * counter. The longer one needs absolute addresses, and with -pcrel both
+     * tools must report the same error.
      */
     @Test
     void aMappedFileIsMeasuredFromTheFirstHandlerInBothTrees() throws Exception {
@@ -531,10 +535,10 @@ final class ParityTest {
     }
 
     /**
-     * A set past the reach of the ticks has a room within it (BINARIES.md
-     * 3.5). The subtunes of the most bytes stay in the reach, and init
-     * copies the others into the room, which has the bytes of the largest
-     * of them. With absolute reads the set has neither room nor front.
+     * A set that is too large for the ticks has a room that they can reach
+     * (BINARIES.md 3.5). The largest subtunes stay where they are, and init
+     * copies the others into the room, which has the size of the largest of
+     * them. With absolute addresses the set does not need a room or a front.
      */
     @Test
     void aSetPastTheReachHasARoomInBothTrees() throws Exception {
@@ -578,9 +582,9 @@ final class ParityTest {
     }
 
     /**
-     * A set of tune files whose tables are two variants has a reader of
-     * each, and the front writes the period of the subtune into the one it
-     * uses (BINARIES.md 3.5).
+     * A set with tables of two variants has a reader for each. The front
+     * writes the period of the subtune into the reader that it uses
+     * (BINARIES.md 3.5).
      */
     @Test
     void aSetOfTwoVariantsHasAReaderOfEachInBothTrees() throws Exception {
@@ -609,10 +613,10 @@ final class ParityTest {
     }
 
     /**
-     * Offsets inside the transformation index are accepted and copied
-     * through the index end. Layout also reads a negative bound block
-     * offset as signed. Compare Java and Go files and records (SPEC.md
-     * 3.3.4; BINARIES.md 1.1, 1.2).
+     * Two unusual offsets that both trees must treat in the same way: one
+     * that points into the index of the transformations, which is allowed and
+     * copied, and a negative offset of the block in a bound tune, which
+     * layout reads as a signed number (SPEC.md 3.3.4; BINARIES.md 1.1, 1.2).
      */
     @Test
     void aBlockWhoseTransformationsOverlapItsIndexBindsTheSameInBothTrees()
@@ -635,7 +639,7 @@ final class ParityTest {
                 && !record.contains("{\"part\":\"transformations\""), record);
     }
 
-    /** The bytes of {@code the reader's image} in a report of ymxr-bind. */
+    /** The size of the image of the reader in a report of ymxr-bind. */
     private static int imageBytes(String said) {
         Matcher row = Pattern.compile("(?m)^  the reader's image +at \\d+, (\\d+) bytes$")
                 .matcher(said);
@@ -643,11 +647,11 @@ final class ParityTest {
         return Integer.parseInt(row.group(1));
     }
 
-    /** ymxr-bind's report on two tunes with sources, four-timers and DBA
-     *  2, the image from its offset to the bound tune's end and the
-     *  sources from source 1 to the image, and ymxr-layout of the bound
-     *  tune of the kit's counted tune, whose source 1 has bit 31 set in
-     *  its index entry: the same in both trees. */
+    /** The report of ymxr-bind for two tunes with sources, four-timers and
+     *  DBA 2: the image runs from its offset to the end of the bound tune,
+     *  and the sources from source 1 to the image. Also the layout of the
+     *  counted tune of the kit, in which bit 31 of the index entry of source
+     *  1 is set. */
     @Test
     void theBindersReportAndTheCountedSourcesReadTheSameInBothTrees() throws Exception {
         byte[] fourTimers = Files.readAllBytes(Path.of("doc/conformance/tunes/four-timers.ymxr"));
@@ -676,20 +680,19 @@ final class ParityTest {
                 + (first & ~Tune.COUNTED) + "}\n") && !record.contains("\"at\":-"), record);
     }
 
-    /** The YMXS checkout whose conformance kit the case below reads, at
-     *  the release pom.xml requires: YMXS_REPO, ../YMXS by default. */
+    /** The YMXS checkout with the conformance kit, in the version of pom.xml.
+     *  It is the directory in YMXS_REPO, or ../YMXS by default. */
     private static Path ymxsRepo() {
         String named = System.getenv("YMXS_REPO");
         return Path.of(named == null || named.isEmpty() ? "../YMXS" : named);
     }
 
     /**
-     * Compare every YMXS conformance tune through both encoders: file
-     * or error, exit status, record and check. YMXR rejects the
-     * transformation fixture's lookups before the last setVoiceB value
-     * (SPEC.md 6.5), and the sync fixture's start of a target of a sync
-     * through a transformation, which rule 2(k) leaves to a later version
-     * (8.10).
+     * Every tune of the YMXS conformance kit: the file or the error, the exit
+     * code, the record and the check. YMXR cannot convert two of them. The
+     * tune with transformations uses a mapping before the last value of
+     * setVoiceB (SPEC.md 6.5). The tune with syncs starts a target of a sync
+     * through a transformation, which rule 2(k) does not allow yet (8.10).
      */
     @Test
     void everyTuneOfTheYmxsKitConvertsTheSameInBothTrees() throws Exception {
@@ -725,11 +728,11 @@ final class ParityTest {
     }
 
     /**
-     * Unsupported mappings report the original structure row, the same
-     * line and exit 1 in both encoders (SPEC.md 6.5). A remap of version 12
-     * on a timer no row starts reads as a row that leaves that timer as it
-     * is (YMXS, json.md 6.8), so the tune of 127 such remaps and one on
-     * Timer A maps through one transformation and converts the same in both.
+     * For a mapping that is not supported, both must report the same line,
+     * with the row of the original structure, and exit code 1 (SPEC.md 6.5).
+     * In version 12 a remap of a timer that no row starts has no effect
+     * (YMXS, json.md 6.8). A tune with 127 of these and one real remap on
+     * Timer A therefore needs only one transformation, and must be converted.
      */
     @Test
     void aMappingThisFormatCannotEncodeIsTheSameErrorInBothTrees() throws Exception {
@@ -753,15 +756,20 @@ final class ParityTest {
     }
 
     /**
-     * Version 11 in both trees: the kit's two tunes under a cut converted
-     * from their structures and read back, a recut outside the tune left
-     * out, the files of version 11 written wrong, the check's lines of the
-     * cut columns, the bound tune, the layout and the multi file of version
-     * 11, more cuts than a cut column numbers, a cut and a counted source of
-     * more rows than the counted handler counts, a source of two or three
-     * columns of more than 65,534 rows, and the SNDH file of each, whose
-     * core the link keeps by the walk of its rows (SPEC.md 1.11, 3.1.3,
-     * 3.3.4, 3.5, 6.4, 6.5, section 8; BINARIES.md 0, 1; doc/LINKER.md).
+     * Version 11, with cuts (SPEC.md 1.11, 3.1.3, 3.3.4, 3.5, 6.4, 6.5,
+     * section 8; BINARIES.md 0, 1; doc/LINKER.md):
+     *
+     * <ul>
+     * <li>the two tunes of the kit with cuts, converted and read back
+     * <li>a recut of an effect that does not run, which is left out
+     * <li>files of version 11 with errors, and the lines of the check about
+     *     cut columns
+     * <li>the bound tune, the layout and the multi file
+     * <li>too many cuts for a cut column, and sources with too many rows: a
+     *     cut or counted source for the counted handler, and one of two or
+     *     three columns with more than 65,534 rows
+     * <li>the SNDH file of each, whose core has the blocks that the rows need
+     * </ul>
      */
     @Test
     void aTuneUnderACutReadsTheSameInBothTrees() throws Exception {
@@ -774,7 +782,7 @@ final class ParityTest {
             both("ymxr-layout", both("ymxr-bind", file));
             both("ymxr-sndh", file, "-silent");
         }
-        // the blocks the link keeps under a cut, by the walk of the rows
+        // the blocks that the linker keeps for a cut, according to the rows
         both("ymxr-sndh", LinkTest.cutAlone(), "-silent");
         both("ymxr-sndh", LinkTest.recut(false), "-silent");
         both("ymxr-sndh", LinkTest.recut(true), "-silent");
@@ -811,11 +819,11 @@ final class ParityTest {
 
 
     /**
-     * Version 12 in both trees: a tune that copies from frame converted from
-     * its structure and read back, its record and its check, the files of
-     * version 12 written wrong, its bound tune and its SNDH file, and the
-     * writer's lines of copy from frame through a transformation (SPEC.md
-     * 3.1.7, 3.3.4, 3.3.5, rule 2(j), 8.9; BINARIES.md 1.2).
+     * Version 12: a tune with copy from frame, converted and read back, with
+     * its record, its check, its bound tune and its SNDH file. Also files of
+     * version 12 with errors, and the message about copy from frame through a
+     * transformation (SPEC.md 3.1.7, 3.3.4, 3.3.5, rule 2(j), 8.9;
+     * BINARIES.md 1.2).
      */
     @Test
     void aTuneThatCopiesFromFrameReadsTheSameInBothTrees() throws Exception {
@@ -841,9 +849,8 @@ final class ParityTest {
     }
 
     /**
-     * Version 15 in both trees: a tune of sync lengths converted from its
-     * structure to the same bytes, read, checked, bound and written to an
-     * SNDH file the same (SPEC.md 1.12.2, 3.3.5; BINARIES.md 1.2).
+     * Version 15: a tune with sync lengths, converted, read, checked, bound
+     * and written as an SNDH file (SPEC.md 1.12.2, 3.3.5; BINARIES.md 1.2).
      */
     @Test
     void aTuneOfSyncLengthsReadsTheSameInBothTrees() throws Exception {
@@ -857,11 +864,10 @@ final class ParityTest {
     }
 
     /**
-     * Version 13 in both trees: a tune that syncs a voice converted from its
-     * structure and read back, its record and its check, the files of
-     * version 13 written wrong, its bound tune and its SNDH file, and a tune
-     * that syncs at its frame alone (SPEC.md 1.12, 3.3.4, 3.3.5; BINARIES.md
-     * 1.2).
+     * Version 13: a tune with a sync, converted and read back, with its
+     * record, its check, its bound tune and its SNDH file. Also files of
+     * version 13 with errors, and a tune that only syncs at a frame (SPEC.md
+     * 1.12, 3.3.4, 3.3.5; BINARIES.md 1.2).
      */
     @Test
     void aTuneThatSyncsReadsTheSameInBothTrees() throws Exception {
@@ -904,8 +910,8 @@ final class ParityTest {
         assertTrue(java.said().endsWith("ymxs-to-ymxr: " + line + "\n"), java.said());
     }
 
-    /** A tune file with starts outside rule 3(a): one verdict and one exit
-     *  in both trees, and one for the file this writer writes. */
+    /** The check of a tune file with starts that rule 3(a) does not allow,
+     *  and of the file that this writer makes for them. */
     @Test
     void aTuneFileChecksTheSameInBothTrees() throws Exception {
         both("ymxr-check", PlacesTest.outsideRule3a());
@@ -916,10 +922,10 @@ final class ParityTest {
     }
 
     /**
-     * Compare version 10 files, records, malformed-file errors and
-     * mapping checks in Java and Go. Exercise multi repacking and
-     * layout, then deferred/lookup SNDH and PRG output, including the
-     * raster-monitor core and handler-relative source reach
+     * Version 10: files, records, the errors for damaged files, and the check
+     * of the mappings. Then a multi file with its layout, and SNDH files and
+     * programs with deferred starts and lookups, also with the raster
+     * monitor, and with sources that are close to and far from the handlers
      * (BINARIES.md 2.1).
      */
     @Test
@@ -986,11 +992,10 @@ final class ParityTest {
     }
 
     /**
-     * A core linked for the set (doc/LINKER.md) is the same in both trees,
-     * and so is the report of its blocks: each tune of the conformance
-     * kit, a multi file of two that need other blocks, and each switch on
-     * one tune. The three tools link by default, and -carried writes
-     * the full core.
+     * The linked core (doc/LINKER.md) and the report of its blocks: for each
+     * tune of the conformance kit, for a multi file with two tunes that need
+     * different blocks, and for each switch with one tune. All three tools
+     * link by default, and write the complete core with -carried.
      */
     @Test
     void aLinkedCoreIsTheSameInBothTrees() throws Exception {
@@ -1027,7 +1032,8 @@ final class ParityTest {
                 "-silent");
         int at = Sndh.even(Tune.getWord(linked, 2) + 2);
         int from = Sndh.even(Tune.getWord(direct, 2) + 2);
-        // the core and the page area, the patched longs at 28 to 40 aside
+        // the core and the page area, without the longs at 28 to 40, which
+        // are filled in
         int table = Tune.getLong(linked, at + Sndh.CORE_TABLE_AT);
         assertEquals(table, Tune.getLong(direct, from + Sndh.CORE_TABLE_AT),
                 "the subtune table follows the same linked core");
@@ -1039,10 +1045,9 @@ final class ParityTest {
     }
 
     /**
-     * The host player and the host tunes (BINARIES.md 7) are the same in
-     * both trees, with their reports: each tune of the kit, a player for
-     * the kit on each core the switches of the ticks select, and each
-     * error of the flag.
+     * The host player and the host tunes (BINARIES.md 7), with their reports:
+     * each tune of the kit, a player for the kit on each core that the
+     * switches for the ticks select, and each error in the flag.
      */
     @Test
     void aHostPlayerAndItsTunesAreTheSameInBothTrees() throws Exception {
@@ -1102,16 +1107,16 @@ final class ParityTest {
         both("ymxr-sndh", tune, "-silent", "-vbl");
         both("ymxr-sndh", tune, "-silent", "-raster", "-tc");
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-tOne"), "-silent", "-r2000");
-        // the clock the file names, the VBL asked for over it, and the
-        // VBL the monitor names
+        // the clock of the file, the VBL that the call selects instead, and
+        // the VBL that the monitor needs
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent"), "-silent", "-vbl");
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-vbl"), "-silent");
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-raster"), "-silent");
         both("ymxr-prg", both("ymxr-sndh", tune, "-silent", "-raster"), "-silent", "-tc");
     }
 
-    /** The flags word of a program of the tools without bit 6, which every
-     *  one has (BINARIES.md 4.3): the bits of its clock and its ring. */
+    /** The flags of a program without bit 6, which is set in all of them
+     *  (BINARIES.md 4.3). These are the bits for its clock and its ring. */
     private static int clockFlags(byte[] program) {
         int flags = Tune.getWord(program, Prg.HEADER + Prg.STUB_FLAGS_AT);
         assertEquals(Prg.FLAG_DETAILS, flags & Prg.FLAG_DETAILS, "the details");
@@ -1175,16 +1180,22 @@ final class ParityTest {
         both("ymxr-layout", program);
     }
 
-    /** The warning of the buffered core's model of the ticks in both trees
-     *  (tools.md 7.2, 12.5, 13.1): w1 of ym/ticked, a remap after the halt
-     *  of a start the model does not follow, with reads it answers
-     *  otherwise, and the ten probes after it without one, the same line
-     *  from each tool that writes a buffered file, at the lengths of a
-     *  frame of the SNDH file and of a program; the gap from a square to a
-     *  square, g7, with a warning, and the gaps before it and the deferred
-     *  starts after a row without one; the probes of a deferred start, of
-     *  copy from frame beside one and of a resolve past the halt without
-     *  one; and a file of the core without the ring without one. */
+    /** The warning about the model of the ticks in a buffered core (tools.md
+     *  7.2, 12.5, 13.1), for tunes from ym/ticked. Each tool that writes a
+     *  buffered file must print the same line, with the frame lengths of an
+     *  SNDH file and of a program.
+     *
+     *  <ul>
+     *  <li>w1 has a remap after the end of a source whose start the model
+     *      does not follow, and gets a warning. The ten tunes after it do
+     *      not.
+     *  <li>g7 has a square that continues with the timer of another square,
+     *      and gets a warning. The tunes before it, and those with a deferred
+     *      start after a row, do not.
+     *  <li>The tunes with a deferred start, with copy from frame beside it,
+     *      and with a resolve after the end do not get a warning.
+     *  <li>A file with a core without the ring does not get one either.
+     *  </ul> */
     @Test
     void theWarningOfTheTicksIsTheSameInBothTrees() throws Exception {
         byte[] probes = concat(Files.readAllBytes(Path.of("ym/ticked/warned.json")),
@@ -1232,11 +1243,11 @@ final class ParityTest {
                 "copy from frame, two columns and a resolve past the halt");
     }
 
-    /** The warning of the ticks around an SNDH file in both trees (tools.md
-     *  13.1): the lines {@code ymxr-prg} writes around its tune files, at
-     *  each clock, the core linked and carried, for w1 and the probes after
-     *  it; and for w2 a warning in the program and none in the SNDH file,
-     *  whose frame is L0 of 108 Hz. */
+    /** The warning about the ticks for an SNDH file (tools.md 13.1). ymxr-prg
+     *  must print the same lines as for the tune files, with each clock, and
+     *  with the linked and the complete core. This is tested with w1 and the
+     *  tunes after it. w2 only gets a warning in a program, because the
+     *  length of a frame in the SNDH file is L0 of 108 Hz. */
     @Test
     void theWarningAroundAnSndhFileIsThatOfItsTunes() throws Exception {
         byte[] probes = concat(Files.readAllBytes(Path.of("ym/ticked/warned.json")),
@@ -1265,10 +1276,10 @@ final class ParityTest {
     }
 
     /**
-     * The warning of the load (tools.md 12.6) is the same line in both
-     * trees, from each tool that writes an SNDH file or a program, on the
-     * tunes of ym/load: each but l20, which has one with the raster monitor
-     * or with the rows read through an absolute address.
+     * The warning about the load (tools.md 12.6): each tool that writes an
+     * SNDH file or a program must print the same line for the tunes of
+     * ym/load. l20 only gets one with the raster monitor or with absolute
+     * addresses.
      */
     @Test
     void theWarningOfTheLoadIsTheSameInBothTrees() throws Exception {
@@ -1291,26 +1302,30 @@ final class ParityTest {
         assertTrue(loads(same("ymxs-to-sndh", json, "-silent", "-lean")).size() < 19);
     }
 
-    /** The warnings of the load of a run, the tool's name left out. */
+    /** The warnings about the load in a run, without the name of the tool. */
     private static List<String> loads(Ran ran) {
         assertEquals(0, ran.exit(), ran.said());
         return ran.said().lines().filter(one -> one.contains("the ticks use up to"))
                 .map(one -> one.substring(one.indexOf("tune "))).toList();
     }
 
-    /** The lines of a run with the warning of the ticks. */
+    /** The lines of a run with the warning about the ticks. */
     private static List<String> ticks(Ran ran) {
         assertEquals(0, ran.exit(), ran.said());
         return ran.said().lines().filter(one -> one.contains("model of the ticks")).toList();
     }
 
-    /** A ring of frames, {@code -fillNf}, in both trees (tools.md 13.1):
-     *  four frames ahead are five slots of the largest S of the subtunes
-     *  (#473, decision 29) in the stub and two bytes more in the BSS, as
-     *  {@code -fill} and a program on the buffered core without {@code
-     *  -fill}; the data is G a subtune; the most frames a ring of 32,766
-     *  bytes has fit and one more is exit 1, and a wrong number is exit
-     *  2. */
+    /** A ring for a number of frames, {@code -fillNf} (tools.md 13.1):
+     *
+     *  <ul>
+     *  <li>For four frames ahead, the stub has five slots of the largest S of
+     *      the subtunes (#473, decision 29), and the BSS two bytes more. This
+     *      is the same as {@code -fill}, and as a buffered program without
+     *      {@code -fill}. The data has G for each subtune.
+     *  <li>The highest number of frames that fits in a ring of 32,766 bytes
+     *      is accepted. One more is an error with exit code 1, and a wrong
+     *      number one with exit code 2.
+     *  </ul> */
     @Test
     void aRingOfFramesIsTheSameInBothTrees() throws Exception {
         byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
@@ -1360,10 +1375,10 @@ final class ParityTest {
         }
     }
 
-    /** The fill {@code -lazy -restore2} in both trees (tools.md 4.8):
-     *  ymxs-to-sndh writes a file other than the plain one, with bit 5 of
-     *  the core's flags word clear in each, and ymxs-to-prg writes the
-     *  program ymxr-prg makes of that file. */
+    /** {@code -lazy -restore2} (tools.md 4.8): ymxs-to-sndh must write a
+     *  different file with these flags, and bit 5 in the flags of the core
+     *  must be clear in both files. ymxs-to-prg must write the program that
+     *  ymxr-prg makes from that file. */
     @Test
     void theFillIsTheSameInBothTrees() throws Exception {
         byte[] json = org.ymxs.Text.write(Version12.multi(YmxsTest.fade()))
@@ -1380,9 +1395,9 @@ final class ParityTest {
     }
 
     /**
-     * The frame timer in both trees (BINARIES.md 4.3, 4.10): the program
-     * and its report, or the error, of a set that claims Timer C, or that
-     * and Timer D, at 50, 60 and 88 Hz, with each clock of the caller.
+     * The clock of a program (BINARIES.md 4.3, 4.10): the program and its
+     * report, or the error, for a set that uses Timer C, or Timers C and D,
+     * at 50, 60 and 88 Hz, with each clock that the call can select.
      */
     @Test
     void theFrameTimerIsTheSameInBothTrees() throws Exception {
@@ -1399,9 +1414,9 @@ final class ParityTest {
         }
     }
 
-    /** One set of the test above, its {@code FLAG} letters written over
-     *  the file's, with each clock of the caller; the -raster core plays
-     *  from the clock of the plain core. */
+    /** One set of the test above, with these letters written in its
+     *  {@code FLAG} tag, and with each clock that the call can select. With
+     *  -raster the clock must be the same as with the plain core. */
     private static void theFrameTimerOf(byte[] sndh, String letters, int rate)
             throws Exception {
         int at = Prg.find(sndh, "~", 0, sndh.length) + 1;
@@ -1424,10 +1439,11 @@ final class ParityTest {
     }
 
     /**
-     * The details of a program (BINARIES.md 4.13) are the same bytes in both
-     * trees: the credits of each tune, those the flags name over them, the
-     * credits of an SNDH file's tags, notes of letters the ST's font has and
-     * lacks, a note a subtune and fewer; and one note more is exit 1.
+     * The details of a program (BINARIES.md 4.13): the credits of each tune,
+     * those of the flags instead of them, and those of the tags of an SNDH
+     * file. Also notes with letters that the font of the ST has and lacks,
+     * and a note for each subtune or for some of them. With one note too
+     * many, the exit code is 1.
      */
     @Test
     void theDetailsAreTheSameInBothTrees() throws Exception {
@@ -1464,10 +1480,10 @@ final class ParityTest {
     }
 
     /**
-     * {@code -pal} in both trees (tools.md 13.1): the program and its
-     * report from a file whose clock tag is TC and from one whose tag is
-     * !V, a rate other than 50 Hz, the two clocks it is passed with, and the
-     * two SNDH writers, which report {@code -pal} as not a flag of the tool.
+     * {@code -pal} (tools.md 13.1): the program and its report for a file
+     * with the clock tag TC and for one with !V, a rate other than 50 Hz, and
+     * {@code -pal} with each of the two other clock flags. The two tools for
+     * SNDH files must report that {@code -pal} is not a flag of the tool.
      */
     @Test
     void theClockLeftToTheDisplayIsTheSameInBothTrees() throws Exception {
@@ -1517,10 +1533,10 @@ final class ParityTest {
     }
 
     /**
-     * The CONV tag in both trees (BINARIES.md 3.2): the converter
-     * {@code -wWRITER} names, or the writer of a structure's first tune,
-     * and {@code YMXR (ym-to-ymxr)} where both are blank; and the text
-     * {@code ymxr-sndh} reports among the tags (tools.md 12.4).
+     * The CONV tag (BINARIES.md 3.2): the name in {@code -wWRITER}, or else
+     * the writer of the first tune, or {@code YMXR (ym-to-ymxr)} if both are
+     * empty. {@code ymxr-sndh} must have the same text in its report
+     * (tools.md 12.4).
      */
     @Test
     void theConverterIsTheSameInBothTrees() throws Exception {
@@ -1551,10 +1567,10 @@ final class ParityTest {
     }
 
     /**
-     * The TIME tag of a tune that plays once, in both trees. Every dump
-     * under ym/test repeats, so the cases above write 0 alone: the kit's
-     * set has a subtune that repeats and one of 4 frames at 50 Hz, rounded
-     * up to 1, and a dump read with -r plays once.
+     * The TIME tag of a tune that plays once. All dumps in ym/test repeat, so
+     * the other tests only write 0. The set of the kit has a subtune that
+     * repeats, and one of 4 frames at 50 Hz, which is rounded up to 1. A dump
+     * that is read with -r also plays once.
      */
     @Test
     void theTimeTagIsTheSameInBothTrees() throws Exception {
@@ -1598,9 +1614,9 @@ final class ParityTest {
         both("ymxr-prg", sndh, "-silent");
     }
 
-    /** The multi file of those tune files, written by both trees, which
-     *  must be the same bytes. ymxr-multi reads file names rather than
-     *  standard input, so it is run here rather than through both. */
+    /** The multi file of these tune files, which must be the same from both
+     *  trees. ymxr-multi reads files instead of standard input, so this does
+     *  not use the method above. */
     private static byte[] multiOf(List<byte[]> tunes, String... flags) throws Exception {
         Path work = Files.createTempDirectory(scratch, "ymxr-parity");
         List<String> argv = new ArrayList<>();
@@ -1620,31 +1636,27 @@ final class ParityTest {
     }
 
     /**
-     * The report a tool prints where it is not silenced.
+     * The complete reports of the tools.
      *
-     * <p>Every other test here runs the tools with -silent, which reduces
-     * the report to what the tool wrote and its notes. The rest of the
-     * report is where a reader of a run finds its figures: the core's
-     * bytes and the file's parts, what an image fixes and how many tunes
-     * share it, the stub's patches, and what a binding came to. Those
-     * drifted between the trees while every file they name matched byte
-     * for byte, so this runs the same tools without the flag.
-     *
-     * <p>The progress lines are spaced by the clock and come out at
-     * different rows, and steady drops those from both.
+     * <p>The other tests use -silent, which leaves only the summary and the
+     * warnings. The other lines have the figures: the size of the core and of
+     * the parts of the file, the images and how many tunes share each, the
+     * values in the stub, and the parts of a bound tune. These were once
+     * different in the two trees while all files were the same, so this test
+     * runs the tools without the flag. Lines of progress are left out.
      */
     /**
-     * A count of 1 reads in the singular, the same in both trees (tools.md
-     * 1.9): a YM3! dump of one frame, packed at a unit of 1 so that its table
-     * is one row, through the converters and the tools that read its tune
-     * file, a set of that tune alone, and a check of that one dump.
+     * A count of 1 has a noun in the singular (tools.md 1.9). A YM3! dump of
+     * one frame with unit 1 becomes a table of one row. It goes through the
+     * converters and the tools that read its tune file, then as a set of one
+     * tune, and through a check of one dump.
      */
     @Test
     void aCountOfOneIsSingularInBothTrees() throws Exception {
         byte[] dump = new byte[4 + 14];
         System.arraycopy("YM3!".getBytes(StandardCharsets.US_ASCII), 0, dump, 0, 4);
-        dump[4 + 7] = 0x3F;             // R7: every voice off
-        dump[4 + 13] = (byte) 0xFF;     // R13 left as it is
+        dump[4 + 7] = 0x3F;             // R7: all voices off
+        dump[4 + 13] = (byte) 0xFF;     // R13 is not written
         byte[] tune = both("ym-to-ymxr", dump, "-k1");
         both("ym-to-ymxs", dump);
         both("ymxr-bind", tune);
@@ -1692,21 +1704,21 @@ final class ParityTest {
         both("ymxr-bind", tune);
         both("ymxr-trace", tune, "-r200");
         both("ymxr-check", dump);
-        // The stub's two flag rows follow the core, so the plain core and
-        // the one with the raster monitor in report different rows.
+        // The two rows for the flags of the stub depend on the core, so the
+        // plain core and the one with the raster monitor have different
+        // reports.
         both("ymxr-prg", both("ymxr-sndh", tune));
         both("ymxr-prg", both("ymxr-sndh", tune, "-raster", "-tOne", "-cTwo"), "-r2000");
     }
 
     /**
-     * A set of subtunes reported, where the report has the most to say.
+     * The report for a set.
      *
-     * <p>The tunes of one multi file are grouped by what an image fixes
-     * once, the unit among it, so a set that agrees on those shares one
-     * image and one that does not is split. Both cases are here: two tune
-     * files packed at one unit, and two packed at two. The two packed
-     * through rings of 900 and 300 bytes split until DTX3, whose image
-     * leaves the ring to each table.
+     * <p>Tunes can share an image if they have the same reader, for which the
+     * unit must be the same. The test has two tune files with unit 1, which
+     * share an image, and two with unit 2. Those two have rings of 900 and
+     * 300 bytes. They had separate images before DTX3, in which the size of
+     * the ring is a value of each table.
      */
     @Test
     void aSetOfSubtunesIsReportedTheSameInBothTrees() throws Exception {
@@ -1715,16 +1727,16 @@ final class ParityTest {
         byte[] two = both("ym-to-ymxr", dump, "-silent", "-k1");
         byte[] shared = multiOf(List.of(one, one));
         byte[] split = multiOf(List.of(one, two));
-        // One image for the two that agree, and two for the two that do
-        // not: the rows that say so are in the report alone.
+        // One image for the two that are the same, and two for the others.
+        // Only the report has the rows for this.
         both("ymxr-prg", both("ymxr-sndh", shared, "-raster"));
         both("ymxr-prg", both("ymxr-sndh", split));
     }
 
     /**
-     * A set's rings chosen for it (tools.md 4.7): through ymxr-multi under
-     * each of its packing flags, and through ymxs-to-ymxr and ymxs-to-sndh
-     * on a structure of two tunes. One file and one report in both trees.
+     * The ring that is chosen for a set (tools.md 4.7): in ymxr-multi with
+     * each of its flags for the packer, and in ymxs-to-ymxr and ymxs-to-sndh
+     * with a structure of two tunes.
      */
     @Test
     void aSetsRingsAreChosenTheSameInBothTrees() throws Exception {
@@ -1748,23 +1760,21 @@ final class ParityTest {
         both("ymxs-to-sndh", structure, "-copies");
     }
 
-    /** Every tool of the sixteen (tools.md 2), for a check that runs them
-     *  all. `ymxr-check` was left out of this list while the comment over it
-     *  read eleven. */
+    /** All sixteen tools (tools.md 2), for a test that runs each of them. */
     private static final List<String> EVERY_TOOL = List.of("ym-to-ymxs",
             "ym-to-ymxr", "ymxs-to-ymxr", "ymxs-to-sndh", "ymxs-to-prg",
             "ymxr-bind", "ymxr-check", "ymxr-multi", "ymxr-sndh", "ymxr-prg",
             "ymxr-trace", "ymxr-layout", "ymxs-check", "ymxs-merge",
             "ymxs-json-to-csv", "ymxs-csv-to-json");
 
-    /** The commands of YMXS among them (tools.md 22). */
+    /** The commands of YMXS (tools.md 22). */
     private static final List<String> SHARED = List.of("ym-to-ymxs", "ymxs-check",
             "ymxs-merge", "ymxs-json-to-csv", "ymxs-csv-to-json");
 
     /**
-     * The shared cases of ym-to-ymxs in YMXS, through both trees: its
-     * go/cases/check runs each case through a command and compares the exit
-     * code, the output and the report.
+     * The test cases of YMXS for ym-to-ymxs: its program go/cases/check runs
+     * each case with a command, and compares the exit code, the output and
+     * the report.
      */
     @Test
     void theSharedCasesPassInBothTrees() throws Exception {
@@ -1784,8 +1794,9 @@ final class ParityTest {
         }
     }
 
-    /** ym-to-ymxr writes the file ym-to-ymxs and ymxs-to-ymxr write in
-     *  turn, for each dump of ym/test and each repeat option. */
+    /** ym-to-ymxr must write the same file as ym-to-ymxs and ymxs-to-ymxr
+     *  together, for each dump of ym/test and each flag for the repeat row.
+     */
     @Test
     void theDirectConverterWritesTheFileOfTheTwoCommands() throws Exception {
         List<Callable<Void>> calls = new ArrayList<>();
@@ -1799,7 +1810,7 @@ final class ParityTest {
         run(calls);
     }
 
-    /** The calls, four at once. */
+    /** Makes the calls, four at the same time. */
     private static void run(List<Callable<Void>> calls) throws Exception {
         try (var threads = Executors.newFixedThreadPool(4)) {
             for (var ran : threads.invokeAll(calls)) {
@@ -1809,9 +1820,9 @@ final class ParityTest {
     }
 
     /**
-     * The same for the inputs and options of the shared cases: a file of
-     * the two commands, or the exit code and the line of ym-to-ymxs under
-     * the name of ym-to-ymxr. The cases of another flag are left out.
+     * The same for the test cases of YMXS: ym-to-ymxr must write the same
+     * file as the two commands, or have the exit code and the message of
+     * ym-to-ymxs with its name in it. Cases with other flags are left out.
      */
     @Test
     void theDirectConverterReadsTheSharedCasesAsTheTwoCommands() throws Exception {
@@ -1855,8 +1866,8 @@ final class ParityTest {
         return Figures.rows(Files.readString(Path.of("doc", "tools.md")), "Command");
     }
 
-    /** The flags of a tool's row: each it names, and those of each tool it
-     *  names but the one after {@code except}. */
+    /** The flags in the row of a tool: those that it lists, and those of each
+     *  tool that it refers to, except for the one after {@code except}. */
     private static TreeSet<String> flagsOf(Map<String, List<String>> table, String tool) {
         var row = java.util.Objects.requireNonNull(table.get("`" + tool + "`"), tool);
         TreeSet<String> flags = new TreeSet<>(List.of("-silent", "-help"));
@@ -1874,10 +1885,10 @@ final class ParityTest {
     }
 
     /**
-     * Each tool's help, under each of its three names and after an
-     * unknown flag: the text in go/help, or in YMXS for its five commands,
-     * the same in both trees, an exit of 0, and a line a flag of the tool's
-     * row of tools.md 2.
+     * The help of each tool, with each of its three names and after an
+     * unknown flag. It must be the text in go/help, or in YMXS for its five
+     * commands, with exit code 0, and have a line for each flag in the row of
+     * the tool in tools.md 2.
      */
     @Test
     void theHelpIsTheSameInBothTreesAndListsTheFlags() throws Exception {
@@ -1908,12 +1919,12 @@ final class ParityTest {
     }
 
     /**
-     * Two structures as one set, in both trees: named as files, or one
-     * after another on standard input, each of the three tools that read a
-     * structure writes the file it writes of the structure ymxs-merge
-     * writes of the two. A file that is not JSON is an exit of 1 in both
-     * trees, and the line names the file; the parser's message after it
-     * is Jackson's in Java and encoding/json's in Go.
+     * Two structures as one set, either as files or one after another on
+     * standard input. Each of the three tools that read a structure must
+     * write the same file as for the output of ymxs-merge. A file that is not
+     * JSON must have exit code 1 and a message with the name of the file. The
+     * rest of the message is from the parser, so it differs between Java and
+     * Go.
      */
     @Test
     void severalStructuresAreOneSetInBothTrees() throws Exception {
@@ -1941,12 +1952,12 @@ final class ParityTest {
     }
 
     /**
-     * A structure with a byte order mark at its start (YMXS, json.md 1.3,
-     * csv.md 1.2), in both trees: each tool that reads one writes what it
-     * writes without the mark, from standard input and from a file named,
-     * and ymxs-check writes the text it read. A CSV file as a spreadsheet
-     * saves it, with the mark, commas at the end of each line and carriage
-     * returns, reads as the file it opened.
+     * A byte order mark at the start of a structure (YMXS, json.md 1.3,
+     * csv.md 1.2). Each tool must write the same as without it, from standard
+     * input and from a file, and ymxs-check writes the text that it read. A
+     * CSV file that a spreadsheet has saved, with the mark, extra commas at
+     * the end of each line and carriage returns, must be read as the original
+     * file.
      */
     @Test
     void aFileASpreadsheetOrAnEditorSavedReadsTheSameInBothTrees() throws Exception {
@@ -1975,10 +1986,10 @@ final class ParityTest {
     }
 
     /**
-     * The tune files named, and a multi file, linked by ymxr-sndh and
-     * ymxr-prg in both trees. ymxr-prg reads ymxr-sndh's flags beside a
-     * tune file, and writes the program of the SNDH file ymxr-sndh writes
-     * with them; beside an SNDH file such a flag is a wrong call.
+     * Tune files and a multi file as arguments of ymxr-sndh and ymxr-prg. For
+     * tune files, ymxr-prg accepts the flags of ymxr-sndh, and must write the
+     * program for the SNDH file that ymxr-sndh writes with them. For an SNDH
+     * file, such a flag is an error.
      */
     @Test
     void theTuneFilesNamedLinkTheSameInBothTrees() throws Exception {
@@ -2005,9 +2016,8 @@ final class ParityTest {
     }
 
     /**
-     * The tools this runs against the tools tools.md 2 lists. The list
-     * here named ten while the comment over it read eleven, and the tool
-     * left out, {@code ymxr-check}, was left out of the two checks below.
+     * The list of tools above must have all tools of tools.md 2. It once
+     * lacked {@code ymxr-check}, so that two tests below did not run it.
      */
     @Test
     void everyToolTheDocumentListsIsRunHere() throws Exception {
@@ -2017,11 +2027,10 @@ final class ParityTest {
 
     @Test
     void anEmptyInputIsOneFaultInBothTrees() throws Exception {
-        // The three tools whose input is YMXS's JSON form were left out of
-        // this check: an empty text parsed to an absent format in that
-        // tree's Java reader and to a text that is not JSON in its Go one,
-        // and odipar/YMXS#58 reports the second in both. YMXS reads the
-        // second from its 0.4.4 on, so the three read one here now.
+        // Empty input for each tool. The three tools that read JSON were left
+        // out of this test, because the Java reader of YMXS reported an empty
+        // text in a different way (odipar/YMXS#58). Both report the same
+        // since YMXS 0.4.4.
         for (String tool : EVERY_TOOL) {
             Ran java = ran(Path.of("bin"), tool, new byte[0], "-silent");
             Ran go = ran(built(), tool, new byte[0], "-silent");
@@ -2045,8 +2054,8 @@ final class ParityTest {
         }
     }
 
-    /** The record of every file of the binaries kit, from both trees:
-     *  the four kinds of BINARIES.md 6 read the same. */
+    /** The layout record of every file in the binaries kit, for the four
+     *  kinds of BINARIES.md 6. */
     @Test
     void everyFileOfTheBinariesKitRecordsTheSameInBothTrees() throws Exception {
         Path files = Path.of("doc", "conformance-binaries", "files");
@@ -2061,10 +2070,10 @@ final class ParityTest {
     }
 
     /**
-     * A file of the kit cut short, in both trees: cut one byte into each
-     * part its record lists, and of the program inside its stub, before
-     * any SNDH. Each cut records the same in both, the whole record or
-     * the line of tools.md 9.7 where the record reads past the end.
+     * Files of the kit that are cut off: one byte after the start of each
+     * part of the record, and in the stub of the program, before SNDH. Both
+     * must write the same record, or the message of tools.md 9.7 if the
+     * record reads after the end.
      */
     @Test
     void aFileCutShortReadsTheSameInBothTrees() throws Exception {
@@ -2099,10 +2108,10 @@ final class ParityTest {
     }
 
     /**
-     * An SNDH file with a damaged byte in a tag: its name, the count, the
-     * rate, and its text, which is Latin-1. Both trees report the same line
-     * of BINARIES.md 4.5 or write the same file. The third case has a
-     * composer with a letter past ASCII.
+     * An SNDH file with a damaged byte in a tag: in its name, in the count,
+     * in the rate, and in its text, which is Latin-1. Both must report the
+     * same message of BINARIES.md 4.5, or write the same file. The third case
+     * has a composer with a letter that is not ASCII.
      */
     @Test
     void aDamagedTagReadsTheSameInBothTrees() throws Exception {
@@ -2126,8 +2135,8 @@ final class ParityTest {
         }
     }
 
-    /** The longs of a file are unsigned: the most rows a program plays, and
-     *  an offset past the end of a multi file. */
+    /** The longs of a file do not have a sign: the highest number of rows for
+     *  a program, and an offset after the end of a multi file. */
     @Test
     void aLongPastTheSignBitReadsTheSameInBothTrees() throws Exception {
         byte[] sndh = Files.readAllBytes(Path.of("doc", "conformance-binaries", "files",
@@ -2145,8 +2154,8 @@ final class ParityTest {
         assertTrue(java.said().contains("tune 1 is at 42781"), java.said());
     }
 
-    /** A YM3 dump, which has no header: the two trees read the same
-     *  fourteen vectors out of it. */
+    /** A YM3 dump, which does not have a header: both must read the same
+     *  fourteen vectors. */
     @Test
     void aYm3DumpConvertsTheSameInBothTrees() throws Exception {
         byte[] data = new byte[4 + 14 * 40];
@@ -2177,12 +2186,11 @@ final class ParityTest {
     }
 
     /**
-     * A frame rate the word at 6 cannot carry, in both trees. A YMXS rate
-     * reaches 2,147,483,647 (YMXS, SPEC.md 1.3) and the word reads 1 to
-     * 65,535, so a writer reports the rate rather than writing its low
-     * sixteen bits; {@code WriterTest} reads the bound, and this reads the
-     * two trees against each other, which no dump reaches, a dump's rate
-     * being a word.
+     * A frame rate that does not fit in the word at 6. A rate in YMXS can be
+     * up to 2,147,483,647 (YMXS, SPEC.md 1.3), and the word can have 1 to
+     * 65,535. Both must report an error instead of writing the low sixteen
+     * bits. {@code WriterTest} tests the limits. A dump cannot have such a
+     * rate, because it is a word there too.
      */
     @Test
     void aRateThePlayerCannotReadIsOneFaultInBothTrees() throws Exception {
@@ -2201,16 +2209,13 @@ final class ParityTest {
     }
 
     /**
-     * A tune file whose table is outside it, one whose table offset has
-     * bit 31 set, and one whose table is another variant, read in both
-     * trees. SPEC.md 3.3.4 has a line for each; the Java tree took the
-     * bytes through the offset before any check, so a file written wrong
-     * ended in the exception the copy threw where the Go tree reported the
-     * line, and it read the offset at 12 signed, so its line wrote the
-     * offset negative. {@link #aMappedTuneFileReadsTheSameInBothTrees}
-     * reads a file cut inside its source index. The last is a table of
-     * 33,554,432 rows, a gigabyte unpacked, which the reader reports from
-     * the header (SPEC.md 3.3.3).
+     * Tune files with an error in the table, for each of which SPEC.md 3.3.4
+     * has a message: a table that is not in the file, an offset with bit 31
+     * set, and a table of another variant. The last file has a table of
+     * 33,554,432 rows, which would need a gigabyte. The reader must report
+     * this from the header, without unpacking (SPEC.md 3.3.3).
+     * {@link #aMappedTuneFileReadsTheSameInBothTrees} has a file that is cut
+     * off in its source index.
      */
     @Test
     void aFileWrittenWrongIsOneLineInBothTrees() throws Exception {
@@ -2240,9 +2245,9 @@ final class ParityTest {
     }
 
     /**
-     * An SNDH file with an offset past its end, as a damaged copy has: the
-     * subtune table's, a bound tune's, and that of its image. Both trees
-     * report the line of BINARIES.md 4.5 and write no program.
+     * An SNDH file with an offset after its end, as in a damaged file: the
+     * offset of the subtune table, of a bound tune, or of its image. Both
+     * must report the message of BINARIES.md 4.5 and not write a program.
      */
     @Test
     void anSndhFileWithAnOffsetPastItsEndIsOneLineInBothTrees() throws Exception {
@@ -2267,10 +2272,10 @@ final class ParityTest {
     }
 
     /**
-     * A tune file whose name is 32,767 bytes from its start, or records an
-     * offset there: bits 7 to 4 of byte 10 are bits of that offset in the
-     * tune file and marks in the bound tune (BINARIES.md 1.1), so the bound
-     * tune is that of the file without the offset, its low 12 bits aside.
+     * A tune file whose name is at offset 32,767, or that has such an offset.
+     * Bits 7 to 4 of byte 10 belong to this offset in a tune file, but are
+     * flags in a bound tune (BINARIES.md 1.1). The bound tune must therefore
+     * be the same as without the offset, except for its low 12 bits.
      */
     @Test
     void theNamesOffsetLeavesTheMarksOfABoundTuneClear() throws Exception {
@@ -2285,10 +2290,10 @@ final class ParityTest {
     }
 
     /**
-     * A tune file whose sources have bit 7 clear in the last row, as a
-     * damaged copy has (SPEC.md 3.2.1). The model behind the warnings of
-     * tools.md 12.6 ends such a source at its last row, so both trees write
-     * the program.
+     * A tune file whose sources do not have bit 7 in the last row, as in a
+     * damaged file (SPEC.md 3.2.1). The model for the warnings of tools.md
+     * 12.6 ends such a source at its last row, so both must write the
+     * program.
      */
     @Test
     void aSourceWithoutAMarkerIsAProgramInBothTrees() throws Exception {
@@ -2298,7 +2303,7 @@ final class ParityTest {
         int sources = TuneFile.read(file).sources().size();
         assertTrue(sources > 0, "the dump starts a source");
         for (int i = 0; i < sources; i++) {
-            // a source of a dump is one column behind a header of 16 bytes
+            // a source of a dump has one column after a header of 16 bytes
             int at = Tune.getLong(file, index + 4 * i) & ~Tune.COUNTED;
             file[at + 16 + Tune.getLong(file, at + 4) - 1] &= 0x7F;
         }
@@ -2307,12 +2312,10 @@ final class ParityTest {
     }
 
     /**
-     * {@code bin/ymxr-set} against the calls it replaces. The script
-     * converts each dump, puts the tune files in one multi file, makes an
-     * SNDH file around them and writes the program of the stub in front
-     * of that, running the Go tools it builds (tools.md 16.6). The same
-     * four calls through the Java tools write the same program, so the
-     * set the script writes is the set README.md's four calls write.
+     * Compares {@code bin/ymxr-set} with the four calls that it replaces
+     * (tools.md 16.6). The script converts each dump, and makes a multi file,
+     * an SNDH file and a program with the Go tools, which it builds. The four
+     * calls of README.md with the Java tools must write the same program.
      */
     @Test
     void theSetScriptWritesWhatItsFourCallsWrite() throws Exception {
